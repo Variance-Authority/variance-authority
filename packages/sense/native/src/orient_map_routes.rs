@@ -32,7 +32,7 @@ pub(crate) struct Convention {
 }
 
 /// `vinext` serves the files Next.js reads, by the same rules.
-const CONVENTIONS: &[Convention] = &[Convention { name: "next", title: "Next.js", when: &["next", "vinext"] }];
+pub(crate) const CONVENTIONS: &[Convention] = &[Convention { name: "next", title: "Next.js", when: &["next", "vinext"] }];
 
 const COMPONENT: [&str; 4] = [".js", ".jsx", ".ts", ".tsx"];
 
@@ -232,9 +232,9 @@ fn brought<'c>(package: &Package, off: &[String], rows: &'c [Convention]) -> Vec
     rows.iter().filter(|one| !off.iter().any(|name| name == one.name)).filter(brings).collect()
 }
 
-/// Whether a file convention reads `package`, so its files may be routes.
-pub(crate) fn routed(package: &Package, off: &[String]) -> bool {
-    !brought(package, off, CONVENTIONS).is_empty()
+/// The file conventions that read `package`, as a reader calls them; none when its files are no routes.
+pub(crate) fn titles(package: &Package, off: &[String]) -> impl Iterator<Item = &'static str> {
+    brought(package, off, CONVENTIONS).into_iter().map(|one| one.title)
 }
 
 /// The routes of every package a convention reads, by address, then path;

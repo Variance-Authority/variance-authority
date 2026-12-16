@@ -1,5 +1,6 @@
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { sourceIndexPath } from '@variance-authority/sense';
 import { encodeAsSetExecutionIndex, recordOfCases, testCoverageFile } from '@variance-authority/sense/test-selection';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { checkout, run } from './ask-packages.fixture.js';
@@ -49,20 +50,27 @@ async function indexed(files: Readonly<Record<string, string>>): Promise<void> {
   if (code !== 0) throw new Error(`variance index failed on the fixture: ${err}`);
 }
 
-/** A recording of `cases`, each with the paths it visited, or none kept. */
-function recorded(cases: Readonly<Record<string, readonly string[] | undefined>>): void {
-  const names = Object.keys(cases);
-  const file = 'e2e/shop.spec.ts';
-  const visits = names.map((name) => {
-    const paths = cases[name];
-    return paths === undefined ? undefined : { paths, sets: [], on: { table: [], fallback: undefined, segments: new Map() } };
-  });
+const SPEC = 'e2e/shop.spec.ts';
+
+interface Case {
+  readonly id: string;
+  readonly name: string;
+  /** The paths it visited, or undefined for a case that kept none. */
+  readonly paths: readonly string[] | undefined;
+}
+
+/** A recording of `cases`, each named with the paths it visited, or none kept. */
+function recorded(cases: Readonly<Record<string, readonly string[] | undefined>>, at?: string): void {
+  recordedCases(Object.entries(cases).map(([name, paths]) => ({ id: `${SPEC} > ${name}`, name, paths })), at);
+}
+
+function recordedCases(cases: readonly Case[], at = testCoverageFile(root)): void {
+  const visits = cases.map(({ paths }) => (paths === undefined ? undefined : { paths, sets: [], on: { table: [], fallback: undefined, segments: new Map() } }));
   const index = encodeAsSetExecutionIndex(
-    { tests: names.map((name) => ({ id: name, file, name })), modules: [] },
+    { tests: cases.map(({ id, name }) => ({ id, file: SPEC, name })), modules: [] },
     [],
-    names.every((name) => cases[name] === undefined) ? {} : { visits },
+    cases.every(({ paths }) => paths === undefined) ? {} : { visits },
   );
-  const at = testCoverageFile(root);
   mkdirSync(dirname(at), { recursive: true });
   writeFileSync(at, recordOfCases({ index }));
 }
@@ -73,7 +81,7 @@ const ask = async (to: string, asked: { readonly limit?: number; readonly offset
 /** The answer from its routes on, without the files above them. */
 const routes = async (to = PRICE, asked: Parameters<typeof ask>[1] = {}): Promise<string> => {
   const text = await ask(to, asked);
-  const at = text.search(/^\d+ routes? ha|^No route /mu);
+  const at = text.search(/^\d+ routes? ha|^No route |^Not read as routes|^The routes of these files|^No roles are kept/mu);
   return at < 0 ? '' : text.slice(at);
 };
 
@@ -112,7 +120,66 @@ describe('ask discover --to a component of a Next.js application', () => {
 
     const read = await routes();
     expect(read).toContain('- /about — page app/about/page.tsx\n  visited by 1 case: e2e/shop.spec.ts > reads about');
-    expect(read).toContain('- /about in slot @modal — page app/@modal/about/page.tsx\n  visited by 1 case: e2e/shop.spec.ts > reads about');
+    expect(read).toContain("- /about in slot @modal — page app/@modal/about/page.tsx\n  its address was visited by 1 case: e2e/shop.spec.ts > reads about; a recording does not say whether the slot was shown");
+  });
+
+  it('gives a slot no visit to a page outside the layout that holds it', async () => {
+    await indexed({
+      ...SHOP,
+      'app/(store)/layout.tsx': page(),
+      'app/(store)/item/[id]/page.tsx': page(),
+      'app/(store)/@side/[...rest]/page.tsx': page('../../../../components/Price'),
+      'app/admin/@side/[...rest]/page.tsx': page('../../../../components/Price'),
+      'app/admin/users/page.tsx': page(),
+      'pages/old.tsx': page(),
+    });
+    recorded({ 'reads about': ['/about'], 'reads old': ['/old'], 'opens an item': ['/item/1'], 'lists users': ['/admin/users'] });
+
+    const read = await routes();
+    expect(read).toContain("- /[...rest] in slot @side — page app/(store)/@side/[...rest]/page.tsx\n  its address was visited by 1 case: e2e/shop.spec.ts > opens an item; a recording does not say whether the slot was shown");
+    expect(read).toContain("- /admin/[...rest] in slot @side — page app/admin/@side/[...rest]/page.tsx\n  its address was visited by 1 case: e2e/shop.spec.ts > lists users; a recording does not say whether the slot was shown");
+  });
+
+  it('gives a slot the address no other page has', async () => {
+    await indexed({ ...SHOP, 'app/legal/@terms/terms/page.tsx': page('../../../../components/Price') });
+    recorded({ 'reads the terms': ['/legal/terms'] });
+
+    const read = await routes();
+    expect(read).toContain('- /legal/terms in slot @terms — page app/legal/@terms/terms/page.tsx\n  its address was visited by 1 case: ');
+    expect(read).not.toContain('fits no route read here');
+  });
+
+  it('gives an address to the page and to every page that intercepts it, and says a recording does not tell which was shown', async () => {
+    await indexed({
+      ...SHOP,
+      'app/photo/[id]/page.tsx': page('../../../components/Price'),
+      'app/feed/(..)photo/new/page.tsx': page('../../../../components/Price'),
+      'app/shop/(..)photo/[id]/page.tsx': page('../../../../components/Price'),
+      'app/@auth/(.)login/page.tsx': page('../../../components/Price'),
+      'app/@auth/[...catchAll]/page.tsx': page('../../../components/Price'),
+    });
+    recorded({ 'opens a photo': ['/photo/new'], 'signs in': ['/login'] });
+
+    const read = await routes();
+    const photo = 'visited by 1 case: e2e/shop.spec.ts > opens a photo';
+    const untold = '; a recording does not tell an interception from a direct load';
+    expect(read).toContain(`- /photo/[id] — page app/photo/[id]/page.tsx\n  ${photo}\n`);
+    expect(read).toContain(`- /photo/new, intercepting — page app/feed/(..)photo/new/page.tsx\n  its address was ${photo}${untold}`);
+    expect(read).toContain(`- /photo/[id], intercepting — page app/shop/(..)photo/[id]/page.tsx\n  its address was ${photo}${untold}`);
+    expect(read).toContain(`- /login in slot @auth, intercepting — page app/@auth/(.)login/page.tsx\n  its address was visited by 1 case: e2e/shop.spec.ts > signs in${untold}`);
+    expect(read).toContain('- /[...catchAll] in slot @auth — page app/@auth/[...catchAll]/page.tsx\n  its address was visited by 2 cases: ');
+  });
+
+  it('names a file whose path does not read as a route instead of saying no route has it', async () => {
+    await indexed({
+      ...SHOP,
+      'components/Odd.tsx': 'export const Odd = 1;\n',
+      'app/f/[id].json/route.ts': "import '../../../components/Odd';\nexport const GET = () => null;\n",
+      'app/v/layout.tsx': page('../../components/Odd'),
+      'app/v/[a]-[b]/page.tsx': page(),
+    });
+
+    expect(await routes('components/Odd.tsx')).toBe('Not read as routes, because the path does not follow the file convention: app/f/[id].json/route.ts, app/v/[a]-[b]/page.tsx');
   });
 
   it('says so when the files it found carry no route, and names none where the config turns the convention off', async () => {
@@ -125,9 +192,53 @@ describe('ask discover --to a component of a Next.js application', () => {
     await indexed({ ...SHOP, 'variance.config.json': JSON.stringify({ conventions: { next: false } }) });
     expect(await routes()).toBe('');
   });
+
+  it('says why the routes are not read where the config names a convention wrongly', async () => {
+    for (const [conventions, why] of [
+      [{ next: 'false' }, '"conventions.next" must be true or false, not "false"'],
+      [{ nuxt: false }, '"conventions.nuxt" is not a convention read here; the ones read are `next`, `react-router`, `tanstack-router`'],
+    ] as const) {
+      await indexed({ ...SHOP, 'variance.config.json': JSON.stringify({ conventions }) });
+      expect(await routes()).toBe(`The routes of these files were not read: ${root}/variance.config.json: ${why}.`);
+      rmSync(root, { recursive: true, force: true });
+      process.chdir(cwd);
+    }
+    root = '';
+  });
+
+  it('says no roles are kept where the code map left none to read the routes from', async () => {
+    await indexed(SHOP);
+    rmSync(`${sourceIndexPath(root)}.map.state`);
+
+    expect(await routes()).toBe(`No roles are kept beside the source index of ${root}: \`variance index\` derives them in a checkout git lists. The routes of these files are read from them.`);
+  });
 });
 
 describe('ask discover --to with a recorded run', () => {
+  it('tells one test two projects ran as two cases, by their recorded ids', async () => {
+    await indexed(SHOP);
+    const name = 'reads about';
+    recordedCases(['desktop', 'phone'].map((project) => ({ id: `${SPEC} > ${name} (${project})`, name, paths: ['/about'] })));
+
+    expect(await routes()).toContain(`visited by 2 cases: ${SPEC} > ${name} [${SPEC} > ${name} (desktop)], ${SPEC} > ${name} [${SPEC} > ${name} (phone)]\n`);
+  });
+
+  it('says a recording was not read beside each route none of the others visited', async () => {
+    await indexed({ ...SHOP, 'variance.config.json': JSON.stringify({ suites: { e2e: { kind: 'e2e' }, smoke: { kind: 'e2e' } } }) });
+    recorded({ 'reads about': ['/about'] }, testCoverageFile(root, { suite: 'e2e' }));
+    const broken = testCoverageFile(root, { suite: 'smoke' });
+    mkdirSync(dirname(broken), { recursive: true });
+    writeFileSync(broken, 'ab');
+
+    const read = await routes();
+    expect(read).toContain('- /about — page app/about/page.tsx\n  visited by 1 case: ');
+    expect(read).toContain('- / — page app/page.tsx\n  no case read here visited it, and 1 recording was not read\n');
+    expect(read).toContain('  no case read here opened it as a page, and 1 recording was not read; a request a page makes is not recorded\n');
+    expect(read).toMatch(/The recording at \S+smoke\S+coverage\.bin was not read: the record has a truncated header\./u);
+    expect(read).not.toContain('no recorded case');
+  });
+
+
   it('names the cases that visited each route, gives an address to the most specific one, and says which none visited', async () => {
     await indexed(SHOP);
     recorded({
@@ -146,7 +257,7 @@ describe('ask discover --to with a recorded run', () => {
       '- /about — page app/about/page.tsx',
       '  visited by 1 case: e2e/shop.spec.ts > reads about',
       '- /api/price — handler app/api/price/route.ts',
-      '  no recorded case opened it as a page; a request a page makes is not recorded',
+      '  no case that kept its page paths opened it as a page; a request a page makes is not recorded',
       '- /shop/[...rest] — page app/shop/[...rest]/page.tsx, only through layout app/shop/layout.tsx',
       '  visited by 1 case: e2e/shop.spec.ts > finds a shoe',
       '- /shop/sale — page app/shop/sale/page.tsx, only through layout app/shop/layout.tsx',

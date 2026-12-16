@@ -50,6 +50,7 @@ mod large_alloc;
 #[global_allocator]
 static ALLOCATOR: large_alloc::Mapped = large_alloc::Mapped;
 mod conditions;
+mod conventions;
 mod coverage_rows;
 mod crossing_sets;
 mod declarations;
@@ -221,6 +222,7 @@ mod resolve_python;
 mod resolve_rust;
 mod resolve_swift;
 mod route_declarations;
+mod route_applications;
 mod route_match;
 mod route_visits;
 mod routes_reached;

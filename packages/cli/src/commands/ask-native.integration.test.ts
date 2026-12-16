@@ -83,7 +83,7 @@ it.each([
       const name = 'opens café';
       mkdirSync(dirname(recording), { recursive: true });
       const visits = [{ paths: ['/caf%C3%A9', '/elsewhere/é'], sets: [], on: { table: [], fallback: undefined, segments: new Map() } }];
-      writeFileSync(recording, recordOfCases({ index: encodeAsSetExecutionIndex({ tests: [{ id: name, file: 'e2e/web.spec.ts', name }], modules: [] }, [], { visits }) }));
+      writeFileSync(recording, recordOfCases({ index: encodeAsSetExecutionIndex({ tests: [{ id: `e2e/web.spec.ts > ${name}`, file: 'e2e/web.spec.ts', name }], modules: [] }, [], { visits }) }));
     }
     const empty = join(root, 'empty-path');
     mkdirSync(empty);

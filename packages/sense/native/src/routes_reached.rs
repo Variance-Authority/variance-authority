@@ -4,14 +4,14 @@
 //! read from imports: its page, its handler or a layout around it is one of the
 //! files. That a case visited it is read from a recording, which keeps the page
 //! paths a case was on, and a path is given to the most specific route of the
-//! application, reached or not ([`crate::route_match`]).
+//! application, reached or not ([`crate::route_applications`]).
 //!
 //! A run that was not read, or kept no path, is said as that and never as a
 //! route nobody visited.
 
 // compass: variance-authority.reach.relations
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
 use napi_derive::napi;
@@ -19,19 +19,14 @@ use serde_json::Value;
 
 use crate::checkout_layers::{config_read, physical, Layers};
 use crate::help_grep_collapse::plural;
-use crate::orient_map_routes::{routed, routes, OrientRoute};
+use crate::orient_map_routes::{routes, titles, OrientRoute, Routes};
 use crate::orient_map_state::{kept, kept_packages, State};
-use crate::route_match::Patterns;
+use crate::package_owners::{nearest, packages_above};
+use crate::route_applications::applications;
 use crate::route_visits::{visits, Visited};
 
 /// The cases named beside one route, and the paths named that fit none.
 const NAMED: usize = 3;
-
-/// The conventions the root config turns off.
-fn off(config: Option<&Value>) -> Vec<String> {
-    let named = config.and_then(|config| config.get("conventions")).and_then(Value::as_object);
-    named.into_iter().flatten().filter(|(_, on)| **on == Value::Bool(false)).map(|(name, _)| name.clone()).collect()
-}
 
 /// A route some of the files carry.
 struct Reached<'a> {
@@ -65,26 +60,21 @@ struct Served {
     shared: bool,
 }
 
-/// Give each visited path to the route that serves it. The pages of one
-/// application compete, and those filling a parallel slot compete apart: the
-/// framework renders both at one address.
+/// Give each visited path to the route that serves it ([`crate::route_applications`]).
 fn served(state: &State, routes: &[OrientRoute], visited: &Visited) -> Served {
-    let owner = |route: &OrientRoute| state.graph.file_index(&route.path).map(|at| state.graph.owner[at]);
-    let mut groups: BTreeMap<(Option<u32>, Option<&str>), Vec<usize>> = BTreeMap::new();
-    for (row, route) in routes.iter().enumerate() {
-        groups.entry((owner(route), route.slot.as_deref())).or_default().push(row);
-    }
-    let groups: Vec<_> = groups.into_iter().map(|((owner, _), rows)| (owner, Patterns::of(rows.into_iter().map(|row| (row, routes[row].address.as_str()))))).collect();
+    let applications = applications(state, routes);
     let mut served = Served { cases: HashMap::new(), unfit: Vec::new(), shared: false };
     for (path, cases) in &visited.paths {
-        let mut first = None;
-        for (owner, patterns) in &groups {
-            for &row in patterns.serving(path) {
-                served.shared |= *first.get_or_insert(*owner) != *owner;
+        let mut fits = 0;
+        for application in &applications {
+            let rows = application.serving(routes, path);
+            fits += usize::from(!rows.is_empty());
+            for row in rows {
                 served.cases.entry(row).or_default().extend(cases);
             }
         }
-        if first.is_none() {
+        served.shared |= fits > 1;
+        if fits == 0 {
             served.unfit.push(path.clone());
         }
     }
@@ -112,12 +102,53 @@ fn said(one: &Reached<'_>) -> String {
 }
 
 fn visited_by(one: &Reached<'_>, cases: Option<&Vec<usize>>, visited: &Visited) -> String {
-    match cases {
-        Some(cases) => format!("  visited by {} {}: {}", cases.len(), plural(cases.len(), "case", "cases"), few(cases.iter().map(|&at| visited.cases[at].clone()))),
-        // Page paths are what a recording keeps, so a handler a page fetched from leaves none.
-        None if one.route.kind == "handler" => "  no recorded case opened it as a page; a request a page makes is not recorded".to_owned(),
-        None => "  no recorded case visited it".to_owned(),
+    let Some(cases) = cases else { return unvisited(one, visited) };
+    // A recording keeps the address alone, not what the framework showed at it.
+    let (its, untold) = match (one.route.intercepts, &one.route.slot) {
+        (true, _) => ("its address was ", "; a recording does not tell an interception from a direct load"),
+        (false, Some(_)) => ("its address was ", "; a recording does not say whether the slot was shown"),
+        (false, None) => ("", ""),
+    };
+    format!("  {its}visited by {} {}: {}{untold}", cases.len(), plural(cases.len(), "case", "cases"), few(cases.iter().map(|&at| visited.cases[at].clone())))
+}
+
+/// A route no path read was given to, said of the cases whose paths were read and of no other.
+fn unvisited(one: &Reached<'_>, visited: &Visited) -> String {
+    let unread = visited.unread.len();
+    let who = if visited.kept < visited.total { "no case that kept its page paths" } else if unread > 0 { "no case read here" } else { "no recorded case" };
+    let but = if unread == 0 { String::new() } else { format!(", and {unread} {} not read", plural(unread, "recording was", "recordings were")) };
+    // Page paths are what a recording keeps, so a handler a page fetched from leaves none.
+    if one.route.kind == "handler" { format!("  {who} opened it as a page{but}; a request a page makes is not recorded") } else { format!("  {who} visited it{but}") }
+}
+
+/// Those of `unread`, the files whose path did not read as a route, that are
+/// one of `files` or a page one of them is a layout of.
+fn unread_among(unread: Vec<String>, files: &HashSet<&str>) -> Vec<String> {
+    let wraps = |layout: &str, path: &str| {
+        let (folder, file) = layout.rsplit_once('/').unwrap_or(("", layout));
+        let router = match file.split_once('.') {
+            Some(("layout", _)) => path.rsplit('/').next().is_some_and(|name| name.starts_with("page.")) && folder.split('/').any(|part| part == "app"),
+            Some(("_app", _)) => folder.rsplit('/').next() == Some("pages") && !path[..].strip_prefix(folder).is_some_and(|rest| rest.starts_with("/api/")),
+            _ => false,
+        };
+        router && path.strip_prefix(folder).is_some_and(|rest| rest.starts_with('/'))
+    };
+    unread.into_iter().filter(|path| files.contains(path.as_str()) || files.iter().any(|file| wraps(file, path))).collect()
+}
+
+/// Why nothing is said of the routes where the index keeps no map to read them
+/// from; nothing where no manifest above the files names a framework that has any.
+fn unmapped(root: &Path, files: &[&str], off: &[String]) -> Vec<String> {
+    let packages = root.to_str().map(|root| packages_above(root, files.iter().copied())).unwrap_or_default();
+    let directories = packages.iter().enumerate().map(|(at, package)| (package.directory.as_str(), at as u32)).collect();
+    if !files.iter().any(|file| nearest(&directories, file).is_some_and(|at| titles(&packages[at as usize], off).next().is_some())) {
+        return Vec::new();
     }
+    vec![String::new(), format!("No roles are kept beside the source index of {}: `variance index` derives them in a checkout git lists. The routes of these files are read from them.", root.display())]
+}
+
+fn joined(names: BTreeSet<&str>) -> String {
+    names.into_iter().collect::<Vec<_>>().join(", ")
 }
 
 /// The lines that end `discover`'s answer about `files`: the routes they reach,
@@ -125,27 +156,48 @@ fn visited_by(one: &Reached<'_>, cases: Option<&Vec<usize>>, visited: &Visited) 
 /// holds one of them has routes, so the answer there is the files alone.
 pub(crate) fn lines(root: &Path, index: &str, files: &[&str], limit: usize) -> Vec<String> {
     let config = config_read(root).ok().flatten();
-    let off = off(config.as_ref());
+    let (off, refused) = match crate::conventions::off(root, config.as_ref()) {
+        Ok(off) => (off, None),
+        Err(why) => (Vec::new(), Some(why)),
+    };
+    if files.is_empty() {
+        return Vec::new();
+    }
     // The packages lead the state, so a checkout without a routed application reads no further.
-    if files.is_empty() || !kept_packages(index).is_some_and(|(_, packages)| packages.iter().any(|package| routed(package, &off))) {
+    let packages = kept_packages(index);
+    if packages.as_ref().is_some_and(|(_, packages)| !packages.iter().any(|package| titles(package, &off).next().is_some())) {
         return Vec::new();
     }
-    let Some((current, state)) = kept(index) else { return Vec::new() };
-    let owned = |file: &&str| state.graph.file_index(file).is_some_and(|at| state.manifests.get(state.graph.owner[at] as usize).is_some_and(|package| routed(package, &off)));
-    let all = routes(&state, &off).routes;
-    if all.is_empty() || !files.iter().any(owned) {
+    let Some((current, state)) = packages.and_then(|_| kept(index)) else { return unmapped(root, files, &off) };
+    let owners: BTreeSet<u32> = files.iter().filter_map(|file| state.graph.file_index(file)).map(|at| state.graph.owner[at]).collect();
+    let conventions: BTreeSet<_> = owners.iter().filter_map(|&owner| state.manifests.get(owner as usize)).flat_map(|package| titles(package, &off)).collect();
+    if conventions.is_empty() {
         return Vec::new();
     }
+    if let Some(why) = refused {
+        return vec![String::new(), format!("The routes of these files were not read: {why}.")];
+    }
+    let Routes { routes: all, unread } = routes(&state, &off);
     let asked: HashSet<&str> = files.iter().copied().collect();
+    let unread = unread_among(unread, &asked);
+    if all.is_empty() && unread.is_empty() {
+        return Vec::new();
+    }
     let found = reached(&all, &asked);
     let mut lines = vec![String::new()];
-    if found.is_empty() {
-        lines.push("No route has one of these files as its page, handler or layout (Next.js, read from imports).".to_owned());
-    } else {
+    if !found.is_empty() {
+        let conventions: BTreeSet<_> = found.iter().map(|one| one.route.convention.as_str()).collect();
         let wrapped = found.iter().filter(|one| !one.through.is_empty()).count();
         let only = if wrapped == 0 { String::new() } else { format!(", {wrapped} of them through a layout only") };
-        lines.push(format!("{} {} one of these files as page, handler or layout{only} (Next.js, read from imports):", found.len(), plural(found.len(), "route has", "routes have")));
+        lines.push(format!("{} {} one of these files as page, handler or layout{only} ({}, read from imports):", found.len(), plural(found.len(), "route has", "routes have"), joined(conventions)));
         rows(&mut lines, &found, limit, &served_by(root, config.as_ref(), &state, &all));
+    } else if unread.is_empty() {
+        lines.push(format!("No route has one of these files as its page, handler or layout ({}, read from imports).", joined(conventions)));
+    }
+    if !unread.is_empty() {
+        let rest = unread.len().saturating_sub(limit);
+        let more = if rest > 0 { format!(" and {rest} more") } else { String::new() };
+        lines.push(format!("Not read as routes, because the path does not follow the file convention: {}{more}", unread[..unread.len() - rest].join(", ")));
     }
     if !current {
         lines.push("The routes are read from a map of an earlier source index; `variance index` folds it again.".to_owned());

@@ -29,7 +29,7 @@ use crate::route_declarations::{declared, lazy_at, string_at, Declared, FileRout
 
 const REACT_ROUTER: Convention = Convention { name: "react-router", title: "React Router", when: REACT.packages };
 const TANSTACK_ROUTER: Convention = Convention { name: "tanstack-router", title: "TanStack Router", when: TANSTACK.packages };
-const CONVENTIONS: &[Convention] = &[REACT_ROUTER, TANSTACK_ROUTER];
+pub(crate) const CONVENTIONS: &[Convention] = &[REACT_ROUTER, TANSTACK_ROUTER];
 
 /// A route a module declares whose address or page did not read.
 #[napi(object)]

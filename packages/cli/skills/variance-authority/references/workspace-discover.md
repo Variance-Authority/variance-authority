@@ -78,34 +78,48 @@ files, and every page under a layout among them.
 
 ```
 3 routes have one of these files as page, handler or layout, 1 of them through a layout only (Next.js, read from imports):
+- /api/price — handler app/api/price/route.ts
+  no case that kept its page paths opened it as a page; a request a page makes is not recorded
 - /blog/about — page app/blog/about/page.tsx
   visited by 2 cases: e2e/blog.spec.ts > opens about, e2e/blog.spec.ts > shares a post
 - /blog/[slug] — page app/blog/[slug]/page.tsx, only through layout app/blog/layout.tsx
-  no recorded case visited it
-- /api/price — handler app/api/price/route.ts
-  no recorded case opened it as a page; a request a page makes is not recorded
+  no case that kept its page paths visited it
 Visits are read from the recording, where 2 of 5 cases kept their page paths.
 ```
 
 - The route line is read from imports: the file is loaded for that address, and
   whether the page renders what you asked about is not known. *Only through
-  layout* means the page itself does not import it.
+  layout* means the page itself does not import it; those routes are listed last.
 - The line under it is read from the recording: the cases that visited an
   address the route serves. `/blog/about` fits `/blog/[slug]` too and is given to
   the fixed route, as Next.js serves it. Three cases are named and the rest
-  counted.
-- *No recorded case visited it* is said only where a case kept its page paths.
-  With no recording, or one whose cases kept none, one line says the visits are
-  not known. Playwright keeps them; a unit test visits no page.
+  counted. A case whose recorded id says more than its file and name, such as the
+  project it ran in, has the id in brackets.
+- *No recorded case visited it* is said only where every case kept its page
+  paths and every recording was read. Otherwise the line names the cases it
+  speaks for, *no case that kept its page paths* or *no case read here*, and
+  counts the recordings that were not read. With no recording, or one whose cases
+  kept no paths, one line says the visits are not known. Playwright keeps them; a
+  unit test visits no page.
+- A page in a parallel slot, or one that intercepts an address, is listed with
+  the cases that visited *its address*. A recording keeps the address, so it
+  does not say whether the slot was shown, or whether the address was intercepted
+  or loaded directly. A slot is given only the addresses of pages its own layout
+  wraps, and those no other page has.
 - `N visited paths fit no route read here` counts addresses the files do not
-  spell: a `basePath`, a locale prefix, a rewrite, another application. While
-  that line is there, a route with no visit may have been visited under one of
-  them.
+  spell, such as those under a `basePath` or a locale prefix, those a rewrite
+  makes, or those of another application. Such a path can also fit a dynamic
+  route: `/en/about` fits `/[...rest]`, and is listed there instead.
 - Where several applications in the repository have routes, the recording does
   not say which one served a path, and the answer says so.
+- `Not read as routes` names the files whose folders the convention's rules here
+  do not cover, such as `app/v/[a]-[b]/page.tsx`. Their addresses are not known.
 - The routes are those of all the files, not only of the page shown. `--limit`
   cuts both lists, and a later `--offset` page leaves the routes out.
-- A `loading`, `error`, `template` or `not-found` file names no route. Routes
-  of other routers are named by [`orient --roles`](orient.md#orient---roles-folder) only.
+- A file Next.js loads that is no page, handler or layout names no route, such as
+  `loading`, `error`, `template`, `not-found`, `_document`, `sitemap`,
+  `middleware` or the `default` of a slot. The `pageExtensions` setting is not
+  read: pages are the files ending in `.js`, `.jsx`, `.ts` or `.tsx`. Routes of
+  other routers are named by [`orient --roles`](orient.md#orient---roles-folder) only.
 
 [`variance select`](test-selection.md) reads neither list: a visit chooses no test.

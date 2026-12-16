@@ -86,7 +86,7 @@ pub(crate) fn read<'a>(pairs: Option<impl IntoIterator<Item = (&'a str, &'a Valu
 
 /// An object's members in the order the text writes them, which `Value`'s map
 /// keeps only where the crate is built with `preserve_order`.
-struct Members(Vec<(String, Value)>);
+pub(crate) struct Members(pub(crate) Vec<(String, Value)>);
 
 impl<'de> Deserialize<'de> for Members {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
