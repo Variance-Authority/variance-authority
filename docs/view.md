@@ -3,73 +3,102 @@
 `variance view` turns the [execution record](execution-record.md), the file a
 recorded test run leaves, into one HTML file and prints its path. The page holds
 the whole record and reads it in your browser: every test file, case, source
-file and region the run recorded, with nothing cut. It is a single
-self-contained file, with no server, network or account behind it, so you can
-open it from disk, attach it to a CI run as an artifact, or link it from a pull
-request.
+file and region the run recorded, with nothing cut. Beside the record it draws a
+[Map](#the-map) of the repository's packages and what they import,
+which needs no recorded run. It is a single self-contained file, with no server,
+network or account behind it, so you can open it from disk, attach it to a CI run
+as an artifact, or link it from a pull request.
 
 ## Open it
 
 ```bash
-variance view
+npm install --save-dev @variance-authority/cli
+npx variance index
+npx variance view
 ```
 
-The command reads the record, writes `variance-view.html` in the variance cache
-directory, and prints the path. `--suite <name>` reads the record of one
-declared suite when the repository has more than one; without it, the first
-declared suite that has a record is read. Opening the file is yours: the command
-starts no browser. With no record yet, the page holds the
-[Map](#what-each-tab-shows) alone; [make a record](#if-you-have-no-record-yet)
-for the rest.
+`variance index` reads the repository's source, and needs no test run.
+`variance view` writes `variance-view.html` in the variance cache directory and
+prints its path. Opening the file is yours: the command starts no browser.
 
-## What you see first
+With no recorded run yet, the page holds [the Map](#the-map) alone.
+[Make a record](#if-you-have-no-record-yet) and run `variance view` again for
+everything about your tests.
 
-The **Overview** opens first: the suite, the commit, how the run was recorded,
-and how many test files, cases, source files and regions the record holds.
-Where the runs record beside it
-([`coverage.runs.json`](information.md#sense-runtime-information), written by
-the same run) names machines, a **Machines** table lists each
-machine with how many test files it ran, so a run sharded across machines says
-so; a file whose runs name no one machine is counted as `(none named)`. Where
-that runs record is there but names none, cannot be read or stands at another
-commit, the Overview says which instead. A row
-of tabs sits above it, one for each part of the record that is present, and
-**Record** last. A tab holds one or more tables. Each table has a filter box
+## The Map
+
+The Map shows how a repository fits together, and where its tests do and do not
+reach. Every box is a package, and a line runs from a package to one it imports.
+Height is the dependency layer: layer 1 imports no other package, and every
+other package stands one above the highest it imports. Packages that import each
+other share a layer.
+
+Open a package to light what it imports and what imports it. Its page lists
+both, with its files by role and the files the record holds.
+
+A large repository is too many boxes for one picture, so the Map has three
+levels, and each opens on the next:
+
+- **Areas**: above 120 packages, the Map draws areas, the groups whose packages
+  import each other more than the rest. An area stands by the middle layer of
+  its packages, and a thicker line is more imports. An area above 120 packages
+  opens on its own areas, where the imports divide it further.
+- **Packages**: the whole repository where it has 120 or fewer, or one area.
+- **Folders**: what one package is made of, 120 at most, with the imports between
+  them. Where folders import each other in a circle, the imports against its main
+  direction do not count towards the layer.
+
+The search finds a package inside an area too. Four buttons colour the boxes, and
+a legend counts each colour:
+
+- **area**: the area a package is in, whose number the package carries.
+- **layer**: how far up it stands.
+- **role of files**: the share of its files that are production, test, support
+  or a loose end, which nothing that runs reaches.
+- **what tests entered**: the share of its recorded regions a test entered. A
+  region a test entered is not a region it checked. A box the record holds
+  nothing of is drawn hollow.
+
+The Map is drawn from the [source index](source-index.md) that `variance index`
+keeps, not from the record, and says so when the repository has moved on since.
+It draws no files: a folder's page lists the ones the record holds.
+
+## If you have no record yet
+
+The record lives in your [cache](cache.md) and holds, per test file, its time
+and which source files its tests ran. To make one, install
+`@variance-authority/sense` beside the CLI (Playwright also takes
+`@variance-authority/playwright-test`), wrap your runner's configuration with
+[the seam supported frameworks names for it](supported-frameworks.md#record-which-tests-ran-each-line),
+and run the suite as you already do:
+
+```bash
+npx vitest run
+npx jest
+npx rstest run
+npx playwright test
+```
+
+[Run the tests an edit needs](test-an-edit.md#wrap-once-then-set-one-variable)
+covers the install and the wrap for these four, and
+[Record a run](trace.md#record-a-run) says how to keep the record at a path you
+name in CI.
+
+## What you see with a record
+
+With a record, the **Overview** opens first: the suite, the commit, how the run
+was recorded, and how many test files, cases, source files and regions the
+record holds. A row of tabs sits above it, one for each part of the record that
+is present, and **Record** last. A tab holds one or more tables. Each table has a filter box
 that keeps the rows with a cell containing what you type, and each column header
 sorts it, the first click largest first.
 
 ## What each tab shows
 
-- **Map**: the packages of the checkout, drawn by layer. Layer 1 imports no
-  other package, and every other package stands one above the highest it
-  imports; packages that import each other share a layer. A line runs from a
-  package to one it imports. A picture holds at most 120 packages where the
-  imports gather them into areas, so the Map has three levels:
-  - **areas**: a checkout of more than 120 packages is drawn as its areas, the
-    groups whose packages import each other more than the rest. An area stands
-    by the middle layer of its packages, and a thicker line is more imports.
-    Open an area for what is inside it, by the same rule.
-  - **packages**: the whole checkout where it has 120 or fewer, or one area.
-  - **folders**: a package opens on its folders, 120 at most, with the imports
-    between them. A folder stands for the files in it that no smaller box holds,
-    and says how many folders in it are not drawn.
-
-  Four buttons colour the boxes, and a legend counts each colour:
-  - **area**: the area a package is in. The number on a package is its area.
-  - **layer**: how far up it stands. Where the folders of a package import each
-    other in a circle, the imports against its main direction are not counted.
-  - **role of files**: the share of its files that are production, test, support
-    or a loose end, which nothing that runs reaches.
-  - **what tests entered**: the share of its recorded regions a test entered. A
-    region a test entered is not a region it checked. A box the open record
-    holds nothing of is drawn hollow.
-
-  The search finds a package inside an area, and links it.
-
-  Opening a package lights the packages it imports and those that import it, and
-  lists both, with its files by role and its recorded files. The Map is drawn
-  from the [source index](source-index.md) that `variance index` keeps, not from
-  the record, and says so when the checkout has moved on since.
+- **Overview**: the suite, the commit, the counts, and the machines a sharded run
+  used where the run names them.
+- **Map**: the repository's packages and what they import, as a picture: see
+  [the Map](#the-map).
 - **Test files**: every test file with its time, when it started and on which
   worker where the runner gave them, the machine it ran on where the runs name
   one, how many cases and regions it reached, and whether its recording
@@ -114,29 +143,15 @@ Every name in a table is a link. A test file opens what it holds: its cases, the
 regions it entered and its preconditions. A source file opens its regions and
 the test files that entered it; a region opens the test files that entered it.
 
-## If you have no record yet
-
-The record lives in your [cache](cache.md) and holds, per test file, its time
-and which source files its tests ran. To make one, install
-`@variance-authority/sense` and `@variance-authority/cli` (Playwright also takes
-`@variance-authority/playwright-test`), wrap your runner's configuration with
-[the seam supported frameworks names for it](supported-frameworks.md#record-which-tests-ran-each-line),
-and run the suite as you already do:
-
-```bash
-npx vitest run
-npx jest
-npx rstest run
-npx playwright test
-```
-
-[Run the tests an edit needs](test-an-edit.md#wrap-once-then-set-one-variable)
-covers the install and the wrap for these four, and
-[Record a run](trace.md#record-a-run) says how to keep the record at a path you
-name in CI.
-
 ## Limits
 
+- One page holds one suite. `--suite <name>` picks it when the repository declares
+  more than one; without it, the first declared suite that has a record is read.
+- The **Machines** table on the Overview comes from
+  [`coverage.runs.json`](information.md#sense-runtime-information), which the same
+  run writes. A file whose runs name no one machine is counted as `(none named)`.
+  Where that file names no machine, cannot be read or stands at another commit,
+  the Overview says which instead.
 - The page is as large as the record, compressed: a record of a few thousand
   test files makes a page of a few megabytes.
 - The page decompresses the record itself, with `DecompressionStream`, which
@@ -144,10 +159,6 @@ name in CI.
 - With no record on disk, the page holds the Map alone, and the command names on
   stderr where it looked. It writes no page when `--suite` names the suite with
   no record, or when there is no source index to draw the Map from either.
-- The Map draws no files: a folder's page lists the ones the record holds. A
-  repository of one package is one box, which opens on its folders.
-- An area of more than 120 packages that the imports do not divide further is
-  drawn as all of its packages.
 - The History tab reads every kept record in the window whole, once: the first
   open of a wide window fetches each one and says on stderr how far it has
   got. What it learnt from each commit and each record is kept in the cache,
@@ -161,5 +172,5 @@ Read this to share a link to one row.
 
 The address is the page's position: `#<tab>` opens a tab, such as `#files` or
 `#modules`, and `#<kind>/<name>` opens one row: `#test/<file>`, `#module/<file>`,
-`#case/<id>`, `#area/<id>`, `#package/<name>` or `#section/<name>`, the name percent-encoded. An address that
-names nothing the record holds says so.
+`#case/<id>`, `#area/<id>`, `#package/<name>` or `#section/<name>`, the name
+percent-encoded. An address that names nothing the page holds says so.

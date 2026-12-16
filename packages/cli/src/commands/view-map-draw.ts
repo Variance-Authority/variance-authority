@@ -210,7 +210,7 @@ export const MAP_STYLE = `
 .down{font:inherit;background:none;border:0;border-bottom:1px dotted var(--quiet);color:inherit;cursor:pointer;margin-left:1.2rem;padding:0}
 .trail~h2{scroll-margin-top:3.5rem}
 .mapframe{overflow-x:auto}
-svg.map{display:block;width:100%;min-width:64rem;height:auto;overflow:visible;padding:8px 0;box-sizing:content-box}
+svg.map{display:block;width:100%;min-width:64rem;height:auto;overflow:visible;padding:8px 0 36px;box-sizing:content-box}
 .map .band{fill:var(--panel);opacity:.55}
 .map text{font-family:var(--mono);pointer-events:none}
 .map .layer{fill:var(--quiet);font-size:10px}
