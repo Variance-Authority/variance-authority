@@ -109,7 +109,7 @@ After the first test file, six mistakes of ten are found. That is more than the 
 
 It also suggests a simple plan with two steps. While you type: the nearest tests, in seconds. Before or after the change goes in: everything. Then the line isn't a decision about what is tested. It is only a decision about when.
 
-Our own tool, [Variance Authority](../README.md), uses distance in this way on our repository. While we edit, it runs a changed file's own tests. Before a push, it takes those within two imports. The rest is for the server. We picked this two much as others picked their eight. The measurement in this post is the first time we looked at what such a number does, and it was on somebody else's code.
+Our own tool, [Variance Authority](../README.md), [can count these steps](../distance.md), and in our repository we use them in this way. On the server, the tests that a change selects run in two parts: first those up to two imports away, and then all the others. The line divides the work, and nothing falls behind it. While we edit, we don't use a distance at all, but a time limit of a few seconds. And the two? We picked it much as others picked their eight. The measurement in this post is the first time we looked at what such a number does, and it was on somebody else's code.
 
 ## Where it stops working
 

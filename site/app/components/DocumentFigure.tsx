@@ -201,49 +201,37 @@ export default function DocumentFigure({ slug }: { slug: string }) {
     case "one-wrong-letter":
       return (
         <Figure caption={CAPTIONS["one-wrong-letter"]!}>
-          <div>
-            <Trigrams />
-          </div>
+          <Trigrams />
         </Figure>
       );
     case "loaded-or-ran":
       return (
         <Figure caption={CAPTIONS["loaded-or-ran"]!}>
-          <div>
-            <Counters />
-          </div>
+          <Counters />
         </Figure>
       );
     case "what-counts-as-a-change":
       return (
         <Figure caption={CAPTIONS["what-counts-as-a-change"]!}>
-          <div>
-            <Fingerprints />
-          </div>
+          <Fingerprints />
         </Figure>
       );
     case "the-missing-line":
       return (
         <Figure caption={CAPTIONS["the-missing-line"]!}>
-          <div>
-            <Mutants />
-          </div>
+          <Mutants />
         </Figure>
       );
     case "one-more-step":
       return (
         <Figure caption={CAPTIONS["one-more-step"]!}>
-          <div>
-            <Ring />
-          </div>
+          <Ring />
         </Figure>
       );
     case "who-calls-this":
       return (
         <Figure caption={CAPTIONS["who-calls-this"]!}>
-          <div>
-            <NameMatch />
-          </div>
+          <NameMatch />
         </Figure>
       );
     case "how-far-to-test":
@@ -255,9 +243,7 @@ export default function DocumentFigure({ slug }: { slug: string }) {
     case "passes-without-the-code":
       return (
         <Figure caption={CAPTIONS["passes-without-the-code"]!}>
-          <div>
-            <SlowMotion />
-          </div>
+          <SlowMotion />
         </Figure>
       );
     default:
