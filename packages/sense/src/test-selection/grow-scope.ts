@@ -106,14 +106,12 @@ export function scopePlan(
 /**
  * The answer over the rows `read` shows, and under a test, its step counts: `now` is the area of their files;
  * `values` what `valuesRead` said of those files, and `strength` what `keptStrength` read of them.
- * A caller of older scope rows can supply a package lookup through `isPackage`.
  */
 export function scopeAnswer(
   read: NativeScopeRead,
   now: Pick<GrowAreaOf, 'regions' | 'rows'> | undefined,
   values: readonly FunctionValues[],
   strength: ReadonlyMap<string, ReadonlyMap<string, KeptStrength>>,
-  isPackage?: (folder: string) => boolean,
   layerRead?: ScopeLayers,
 ): ScopeAnswer {
   // A function is its lines and name: `areaOf` folds callbacks of one name on the same lines into one, and so does the reader.
@@ -176,10 +174,7 @@ export function scopeAnswer(
     total: read.total,
     unstoried: { functions: read.unstoried, record: read.record, files: read.recordFiles, unrun: read.unrun },
     unproved: { files: read.unjudged, judge: read.judge, unrun: read.unrunFiles },
-    grades: isPackage === undefined ? read.grades : {
-      ...read.grades,
-      scopes: read.grades.scopes.map((one) => ({ ...one, level: one.level === 'folder' && isPackage(one.path) ? ('package' as const) : one.level })),
-    },
+    grades: read.grades,
     ...(read.cases == null ? {} : { cases: { read: read.cases, stopped: read.stopped, stoppedCases: read.stoppedCases } }),
     ...(steps === undefined ? {} : { steps }),
   };

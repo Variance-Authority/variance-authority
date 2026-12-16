@@ -126,7 +126,7 @@ async function scopeGrow(request: ParsedGrow): Promise<ScopedGrow> {
     entries: stories,
     route: (path) => readRoute(request.root, path, { said: true }),
   });
-  const scope = { ...(plan.asked === undefined ? { under: request.scopes } : { enteredBy: plan.asked }), ...scopeAnswer(plan.listed, area?.now, values, strength, undefined, {
+  const scope = { ...(plan.asked === undefined ? { under: request.scopes } : { enteredBy: plan.asked }), ...scopeAnswer(plan.listed, area?.now, values, strength, {
     breaks,
     readings: area?.readings ?? [],
     unread: refused.length > 0 || (area?.refused.length ?? 0) > 0,

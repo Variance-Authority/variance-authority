@@ -65,13 +65,6 @@ describe('the regions an area holds, and what guards each', () => {
     expect(answer.tests).toEqual([{ ref: 't1', file: 'a/pay.test.ts', name: 'charges' }]);
   });
 
-  it('keeps the fifth-argument package lookup for older folder grades', () => {
-    const read = entered([]);
-    const scopes = ['a', 'a/src'].map((path) => ({ path, level: 'folder' as const, median: 'C', counts: [] }));
-    const answer = scopeAnswer({ ...read, grades: { ...read.grades, scopes } }, undefined, [], new Map(), (path) => path === 'a');
-    expect(answer.grades.scopes.map(({ path, level }) => [path, level])).toEqual([['a', 'package'], ['a/src', 'folder']]);
-  });
-
   it('counts only recorded callers of a break, leaving a recorded layer with no reach out', () => {
     const file = 'a/pay.ts';
     const readings = [
@@ -111,7 +104,7 @@ describe('the regions an area holds, and what guards each', () => {
     });
     const first = regionKey({ kind: 'function', name: 'pay', path: 'first', source: true });
     const other = regionKey({ kind, name: 'pay', path, source: true });
-    const answer = scopeAnswer(read, areaOf(readings, ask), [], new Map(), () => false, {
+    const answer = scopeAnswer(read, areaOf(readings, ask), [], new Map(), {
       readings, unread: false, limit: 3,
       breaks: [
         { file, region: first, key: first, operator: 'bumped', change: { start: 1, end: 2, text: '1 → 2' }, test: { ...charges, suite: 'unit' }, verdict: 'proven' },
@@ -138,7 +131,7 @@ describe('the regions an area holds, and what guards each', () => {
     const key = regionKey({ kind: 'function', name: 'pay', path: 'first', source: true });
     const branch = regionKey({ kind: 'branch', name: 'pay', path: 'condition', source: true });
     const test = { ...charges, suite: 'unit' };
-    const answer = scopeAnswer(entered([first, second]), areaOf(readings, ask), [], new Map(), () => false, {
+    const answer = scopeAnswer(entered([first, second]), areaOf(readings, ask), [], new Map(), {
       readings, unread: false, limit: 3,
       breaks: [
         { file, region: key, key, operator: 'bumped', change: { start: 1, end: 2, text: '1 → 2' }, test, verdict: 'proven' },
@@ -163,7 +156,7 @@ describe('the regions an area holds, and what guards each', () => {
     const fn = { file, name: 'pay', path: 'entry', startLine: 1, endLine: 3, grade: 'C', next: 'breaks' as const, missing: [] };
     const key = regionKey({ kind: 'branch', name: 'pay', path: 'condition', source: true });
     const test = { ...charges, suite: 'unit' };
-    const answer = scopeAnswer(entered([fn]), areaOf(readings, ask), [], new Map(), () => false, {
+    const answer = scopeAnswer(entered([fn]), areaOf(readings, ask), [], new Map(), {
       readings, unread: false, limit: 3,
       breaks: [{ file, region: key, key, operator: 'swapped', change: { start: 1, end: 2, text: '< → >' }, test, verdict: 'proven' }],
     });
@@ -182,7 +175,7 @@ describe('the regions an area holds, and what guards each', () => {
     }];
     const fn = { file, name: 'pay', path: 'entry', startLine: 1, endLine: 3, grade: 'C', next: 'breaks' as const, missing: [] };
     const key = regionKey({ kind: 'branch', name: 'pay', path: 'condition', source: true });
-    const answer = scopeAnswer(entered([fn]), areaOf(readings, ask), [], new Map(), () => false, {
+    const answer = scopeAnswer(entered([fn]), areaOf(readings, ask), [], new Map(), {
       readings, unread: false, limit: 3,
       breaks: [{ file, region: key, key, operator: 'empty', test: { ...charges, suite: 'unit' }, verdict: 'survived' }],
     });
@@ -208,10 +201,10 @@ describe('the regions an area holds, and what guards each', () => {
       breaks: [{ file, region: key, key, operator: 'empty', test: { ...usesFee, suite: 'e2e' }, verdict: 'survived' as const }],
     };
     const { cases: _, ...folder } = read;
-    expect(scopeAnswer(folder, now, [], new Map(), () => false, evidence).functions[0]?.breaks)
+    expect(scopeAnswer(folder, now, [], new Map(), evidence).functions[0]?.breaks)
       .toEqual([expect.objectContaining({ operator: 'empty', lines: [4, 4] })]);
-    expect(scopeAnswer(read, now, [], new Map(), () => false, evidence).functions[0]).toMatchObject({ step: { state: 'unknown' } });
-    expect(scopeAnswer(read, now, [], new Map(), () => false, evidence).functions[0]).not.toHaveProperty('breaks');
+    expect(scopeAnswer(read, now, [], new Map(), evidence).functions[0]).toMatchObject({ step: { state: 'unknown' } });
+    expect(scopeAnswer(read, now, [], new Map(), evidence).functions[0]).not.toHaveProperty('breaks');
   });
 
   it('joins a region by its address, not its order among same-named ones', () => {

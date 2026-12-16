@@ -465,7 +465,7 @@ describe('variance grow over a folder, a package or the project', () => {
     const counts = { total: 2, empty: [], unstoried: 0, record: [], recordFiles: 0, unrun: 0, unjudged: 0, judge: [], unrunFiles: 0, stopped: [], stoppedCases: 0, grades: { median: 'C', counts: [], scopes: [], below: 0 } };
     const region = { file: 'src/a.ts', name: 'held', region: 'function', startLine: 1, endLine: 3, kind: 'unknown', own: 0, foreign: { files: 7, cases: 103 } };
     const now = { regions: new Map([['r', region]]), rows: new Map() } as unknown as Pick<GrowAreaOf, 'regions' | 'rows'>;
-    const scope = scopeAnswer({ ...counts, rows: [row('held', 1), row('lost', 5)] }, now, [], new Map(), () => false);
+    const scope = scopeAnswer({ ...counts, rows: [row('held', 1), row('lost', 5)] }, now, [], new Map());
     const text = formatScope({ root: process.cwd(), read: ['unit'], refused: [], scope: { ...scope, under: ['src'] } }, 'text');
     expect(text).toContain('src/a.ts:1-3 held, 3 lines: C, next: breaks a kept `proves` verdict caught; 0 own cases, 103 cases of other packages, reach unknown;');
     expect(text).toContain('src/a.ts:5-7 lost, 3 lines: E, next: a case that enters half of it; not entered: 6, 7-8; reach not read;');
