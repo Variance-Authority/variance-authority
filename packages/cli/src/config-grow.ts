@@ -49,5 +49,5 @@ export function growPolicy(root: string) {
   } catch {
     // A Git history the checkout cannot read supplies no criticality evidence.
   }
-  return { ...declarations, index: sourceIndexPath(root), fixed: fixed?.files ?? [], historyComplete: fixed?.complete ?? false };
+  return { ...declarations, root, index: sourceIndexPath(root), fixed: fixed?.files ?? [], historyComplete: fixed?.complete ?? false };
 }

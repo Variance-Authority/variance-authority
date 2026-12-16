@@ -15,13 +15,11 @@
  * reads the area through `readArea`, as `grow` says it. Nothing runs.
  */
 
-import { join, resolve } from 'node:path';
 import { listStories, readRoute } from '@variance-authority/sense/story';
 import { areaOf, framesOf, keptStrength, type KeptBreak, readScope, regionEffects, scopeAnswer, scopePlan, valuesRead, type FunctionValues, type GrowArea, type GrowAreaOf, type GrowAsk, type ScopeAnswer } from '@variance-authority/sense/test-selection';
 import { growPolicy } from '../config-grow.js';
 import { OperatorError } from '../exit.js';
 import { SCOPE_ROWS, type ParsedGrow } from '../grow-args.js';
-import { packageOf } from '../package-home.js';
 import { citedTests, growReadings, packagesOf, scopeRecords, type GrowReadings, type GrowTest } from './grow-readings.js';
 import { growRefusal } from './grow-text.js';
 
@@ -128,8 +126,7 @@ async function scopeGrow(request: ParsedGrow): Promise<ScopedGrow> {
     entries: stories,
     route: (path) => readRoute(request.root, path, { said: true }),
   });
-  const isPackage = (folder: string): boolean => packageOf(request.root, join(folder, 'package.json')) === resolve(request.root, folder);
-  const scope = { ...(plan.asked === undefined ? { under: request.scopes } : { enteredBy: plan.asked }), ...scopeAnswer(plan.listed, area?.now, values, strength, isPackage, {
+  const scope = { ...(plan.asked === undefined ? { under: request.scopes } : { enteredBy: plan.asked }), ...scopeAnswer(plan.listed, area?.now, values, strength, undefined, {
     breaks,
     readings: area?.readings ?? [],
     unread: refused.length > 0 || (area?.refused.length ?? 0) > 0,

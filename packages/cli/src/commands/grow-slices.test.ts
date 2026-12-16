@@ -133,16 +133,21 @@ describe('variance grow scope policy', () => {
     expect(text.out).toContain('module ' + paths('zz-critical') + ': C; C 1 (critical, derived)');
   });
 
-  it('takes a Maven scope’s package label from the same map as its colour', async () => {
+  it('labels Node and Maven scopes from named manifests with or without a map', async () => {
     const maven = 'modules/ledger';
     const file = maven + '/src/main/java/Ledger.java';
+    const unnamed = 'modules/unnamed';
+    const local = unnamed + '/src/local.ts';
     const root = await checkout({
       suites: { unit: { tests: [CASE], modules: [
         { file: paths('pay'), blocks: [block('pay', 1, 3, [0])] },
         { file, blocks: [block('rate', 2, 2, [0])] },
+        { file: local, blocks: [block('local', 1, 1, [0])] },
       ] } },
       edited: {
         [maven + '/pom.xml']: '<project><artifactId>ledger</artifactId></project>\n',
+        [unnamed + '/package.json']: '{"private":true}\n',
+        [local]: 'export function local() { return 1; }\n',
         [file]: 'public class Ledger {\n  public int rate() { return 1; }\n}\n',
       },
     });
@@ -154,9 +159,14 @@ describe('variance grow scope policy', () => {
         expect.objectContaining({ path: '.', level: 'project' }),
         expect.objectContaining({ path: 'packages/a', level: 'package' }),
         expect.objectContaining({ path: ROOT, level: 'folder' }),
-        expect.objectContaining({ path: maven, level: 'folder' }),
       ]),
     });
+
+    const withoutMap = unavailable.grades.scopes.find(({ path }) => path === maven);
+    expect.soft(withoutMap).toMatchObject({ level: 'package' });
+    expect(withoutMap).not.toHaveProperty('colour');
+    expect.soft(unavailable.grades.scopes.find(({ path }) => path === unnamed)).toMatchObject({ level: 'folder' });
+    expect(unavailable.grades.scopes).toContainEqual(expect.objectContaining({ path: maven + '/src', level: 'folder' }));
 
     await prepareCodeMap(root, undefined, await updateSourceIndex(root));
     const mapped = await answer(root, ...args);
@@ -166,6 +176,7 @@ describe('variance grow scope policy', () => {
         expect.objectContaining({ path: '.', level: 'project' }),
         expect.objectContaining({ path: 'packages/a', level: 'package' }),
         expect.objectContaining({ path: maven + '/src', level: 'folder' }),
+        expect.objectContaining({ path: unnamed, level: 'folder' }),
       ]),
     });
     expect(mapped.grades.scopes.find(({ path }) => path === maven)).toMatchObject({

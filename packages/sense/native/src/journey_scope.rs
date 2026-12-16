@@ -353,7 +353,7 @@ fn read(ask: &ScopeAsk) -> Result<ScopeRead, String> {
 
     let map = ask.policy.as_ref().and_then(|one| crate::orient_map_state::kept(&one.index))
         .and_then(|(current, state)| current.then_some(state));
-    let policy = Policy::of(ask.policy.as_ref(), map)?;
+    let policy = Policy::of(ask.policy.as_ref(), map, files.keys().map(String::as_str))?;
     let rules: HashMap<_, _> = files.keys().map(|file| (file.as_str(), policy.file(file, interned.contains_key(file)))).collect();
     // Role eligibility applies to grading, independently of the recorded scope.
     let mut ranked: HashMap<String, Vec<usize>> = HashMap::new();

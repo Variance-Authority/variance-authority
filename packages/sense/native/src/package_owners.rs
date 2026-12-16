@@ -211,6 +211,12 @@ pub(crate) fn owners<'a>(root: &str, paths: &'a [String]) -> Owners<'a> {
     Owners { packages: named, files }
 }
 
+/// Named packages above recorded files, read once from their ancestor directories.
+pub(crate) fn packages_above<'a>(root: &str, paths: impl Iterator<Item = &'a str>) -> Vec<Package> {
+    let paths = crate::orient_map_read::beside(root, paths);
+    owners(root, &paths).packages
+}
+
 /// Which package owns any path, from packages already read: its nearest named
 /// directory, as [`owners`] answers a listed file. A question takes the
 /// packages the index's code map read (`orient_map_state::packages`), so it
@@ -237,8 +243,7 @@ impl Ownership {
     /// The manifests above every file `layers` hold, read once from the
     /// checkout at `root`: what a question falls back on with no code map.
     pub(crate) fn read(root: &str, layers: &[crate::compact::Layer]) -> Self {
-        let paths = crate::orient_map_read::beside(root, crate::chain_lookup::fold(layers).keys().copied());
-        Self::of(owners(root, &paths).packages)
+        Self::of(packages_above(root, crate::chain_lookup::fold(layers).keys().copied()))
     }
 
     /// The name of the package `path` belongs to, or `""` when none holds it.

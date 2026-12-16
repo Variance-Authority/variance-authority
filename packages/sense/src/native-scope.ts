@@ -3,6 +3,8 @@
 
 export interface NativeScopePolicy {
   index: string;
+  /** Absolute checkout root for manifest evidence when the code map cannot answer. */
+  root?: string;
   fixed: string[];
   historyComplete: boolean;
   slices: { glob: string; colour: 'critical' | 'standard' | 'flexible' }[];

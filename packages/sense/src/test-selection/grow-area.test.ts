@@ -65,6 +65,13 @@ describe('the regions an area holds, and what guards each', () => {
     expect(answer.tests).toEqual([{ ref: 't1', file: 'a/pay.test.ts', name: 'charges' }]);
   });
 
+  it('keeps the fifth-argument package lookup for older folder grades', () => {
+    const read = entered([]);
+    const scopes = ['a', 'a/src'].map((path) => ({ path, level: 'folder' as const, median: 'C', counts: [] }));
+    const answer = scopeAnswer({ ...read, grades: { ...read.grades, scopes } }, undefined, [], new Map(), (path) => path === 'a');
+    expect(answer.grades.scopes.map(({ path, level }) => [path, level])).toEqual([['a', 'package'], ['a/src', 'folder']]);
+  });
+
   it('counts only recorded callers of a break, leaving a recorded layer with no reach out', () => {
     const file = 'a/pay.ts';
     const readings = [
