@@ -179,11 +179,6 @@ async function valueHops(
   return { readings: measured, refused: refused.length > 0 };
 }
 
-/** Select function rows for Values, with their IDs from the area. A named change narrows the rows to touched functions. */
-function valueFunctions(now: Pick<GrowAreaOf, 'regions' | 'changed'>): [string, GrowRegion][] {
-  return [...now.regions].filter(([, row]) => (!now.changed || row.role === 'touched') && row.region === 'function');
-}
-
 /**
  * Each touched function of `now`, `areaOf`'s answer, or with no change named each function of the area, with what its cases'
  * stories say it was handed, in file and line order, and no more than `limit` of the states its guards allow that
@@ -206,7 +201,8 @@ function planValues(
   held: Pick<StoriesHeld, 'entries' | 'route'>,
 ) {
   // Every row by its id, guarded or not: a region to read says no id of its own.
-  const functions = valueFunctions(now)
+  const functions = [...now.regions]
+    .filter(([, row]) => (!now.changed || row.role === 'touched') && row.region === 'function')
     .sort(([, a], [, b]) => codeUnitOrder(a.file, b.file) || a.startLine - b.startLine);
   const files = new Set(functions.map(([, row]) => row.file));
   // Only a module's text is read for guards, and only a module's calls are told by a story's `handed` notes.
