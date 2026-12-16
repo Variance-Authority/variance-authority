@@ -141,8 +141,18 @@ export function captureAfter(
   }
   // Code a map carries to nothing is a module of types compiled to a prologue,
   // which has only the module's region; a file with more was rewritten, and
-  // its map lost on the way.
+  // its map lost on the way, unless what was written holds none of its code.
   if (source === -1 && /\S/.test(code) && done.blocks.length > 1) {
+    const left = leftOf(code, file, id);
+    if (left !== undefined) {
+      const carried = carry ? { carried: composed!.mappings } : {};
+      if (left === 'reference') {
+        const blocks = recordedBlocks(done.blocks, frame, disk, mode ?? 'presence');
+        return { module: { ...unread, instrumented: true, blocks }, code: markLoaded(code, id, done.blocks.length), ...carried };
+      }
+      const marked = markedId(named, disk);
+      return { module: { ...unread, id: marked }, code: markLoaded(code, marked), ...carried };
+    }
     throw new MapRefusal(
       `\`${named}\`: the transforms ahead of the probes rewrote the file and handed on a map with no mappings, ` +
         `so no region of it can be placed in what they wrote. ${remedy}, or leave the file out of \`include\`.`,
@@ -155,6 +165,29 @@ export function captureAfter(
     mappings: done.mappings,
     ...(done.carried === undefined ? {} : { carried: done.carried }),
   };
+}
+
+/** React's calls for an export of a `"use client"` or `"use server"` module whose code runs in another build. */
+const REFERENCE = /\b(?:registerClientReference|createServerReference)\(/;
+/** The server's stand-in for a client export, as the instrumenter names it, whose whole body refuses the call. */
+const STAND_IN = 'registerClientReference.arg0';
+const REFUSES = /^[^{]*\{\s*throw\b/;
+
+/**
+ * What a step that returned an empty map left of `file` in `code`, where that
+ * is none of the code in the file's regions; `undefined` where it may be some.
+ *
+ * - `reference`: React's references to the module's exports. Its code runs in
+ *   another build, whose probes report it, so here the module region alone ran.
+ * - `load`: no function and no branch, such as the bare imports that
+ *   `@vitejs/plugin-rsc` scans. Loading it is all there is to record, and
+ *   which code of the file that ran is not known, so it depends on all of it.
+ */
+function leftOf(code: string, file: string, id: string): 'reference' | 'load' | undefined {
+  const inside = instrument(code, file, id)?.blocks.slice(1);
+  const none = inside?.every(({ name, start, end }) => name === STAND_IN && REFUSES.test(code.slice(start, end)));
+  if (none !== true) return undefined;
+  return REFERENCE.test(code) ? 'reference' : 'load';
 }
 
 /**

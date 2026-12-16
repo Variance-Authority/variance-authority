@@ -211,21 +211,16 @@ export function markedId(path: string, code: string): ModuleId {
 const MARKED = '~';
 
 /**
- * Mark a module as loaded without probing it.
- *
- * For a module no probe may sit in: one whose functions cross into another
- * realm as text, where the first probe throws. The text is unchanged up to its
- * end, and the runtime follows it there, at module scope, which no function
- * carries with it when it crosses. It is one call, the root's `m`, nothing
- * imported: it registers the module's own region and logs it as
- * {@link instrument}'s header does, so every test that loaded the module is in
- * the record — which an edit to it then selects whole, as nothing says what ran.
- *
- * Use the id selected by {@link planModule} or {@link markedId} so the
- * reader knows the module carries only a load mark.
+ * Mark a module as loaded without probing it, where no probe may sit in it:
+ * its functions cross into another realm as text. One call after the text, at
+ * module scope, logs the module's own region as {@link instrument}'s header
+ * does, so an edit to the module selects every test that loaded it. Take `id`
+ * from {@link planModule} or {@link markedId}. Give `regions`, the module's
+ * count, where the same realm may also hold it probed under `id`: the runtime
+ * drops what an id entered when it is registered again with another count.
  */
-export function markLoaded(source: string, id: ModuleId): string {
-  return `${source}\n;globalThis.__VA__.m(${JSON.stringify(id)});`;
+export function markLoaded(source: string, id: ModuleId, regions?: number): string {
+  return `${source}\n;globalThis.__VA__.m(${JSON.stringify(id)}${regions === undefined ? '' : `,${regions}`});`;
 }
 
 /**

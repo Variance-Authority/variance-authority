@@ -594,6 +594,10 @@ jobs:
       # script unminified, so a change names the client component that wrote it
       # rather than `wo`. The server stays up for the rest of the job; the gate reads
       # its sitemap.
+      #
+      # The build a recorded run photographs goes first, into the same `dist`, and
+      # is only built: the probes refuse a file they cannot place, so finishing is
+      # the check. The `grep` is for a build that placed none.
       - name: build what this project observes
         if: matrix.project == 'site' && steps.reach.outputs.observe != 'false'
         shell: bash
@@ -605,6 +609,8 @@ jobs:
           set -euo pipefail
           cd site
           $WRAP yarn install --immutable
+          VARIANCE_AUTHORITY_PROBES=1 yarn build --mode unminified
+          grep -rqE 'site/app/layout\.tsx@[0-9a-f]{32}' dist/server || { echo '::error::the recorded build of the site carries no probes'; exit 1; }
           $WRAP yarn build --mode unminified
           nohup yarn start > "$RUNNER_TEMP/site.log" 2>&1 &
           for _ in $(seq 60); do
