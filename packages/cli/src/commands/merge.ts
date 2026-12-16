@@ -64,11 +64,11 @@ export interface Shard {
   readonly report: CliRunReport;
 }
 
-/** One shard that held a baseline settles it; one that could not say leaves it unsaid. */
+/** One shard over an empty store compared nothing, whatever the others restored. */
 function emptyStoreOf(shards: readonly Shard[]): { readonly emptyStore?: boolean } {
   const said = shards.map(({ report }) => report.emptyStore);
-  if (said.includes(false)) return { emptyStore: false };
-  return said.includes(undefined) ? {} : { emptyStore: true };
+  if (said.includes(true)) return { emptyStore: true };
+  return said.includes(undefined) ? {} : { emptyStore: false };
 }
 
 export function mergeReports(shards: readonly Shard[]): CliRunReport {

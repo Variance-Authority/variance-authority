@@ -95,7 +95,7 @@ export interface CliRunReport extends RunReport {
 
   /**
    * Whether the store this run opened held no baseline at all, of any subject,
-   * engine or path. On a merged report, whether every shard's did.
+   * engine or path. On a merged report, whether any shard's did.
    *
    * Absent when nobody could say: a remote store has no list to read, and
    * ephemeral retention keeps none.

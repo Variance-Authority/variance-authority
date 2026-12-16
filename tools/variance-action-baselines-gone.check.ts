@@ -159,7 +159,9 @@ describe('baselines the base branch had and the cache no longer holds', () => {
 
     expect(await asked({ base, empty: [false] })).toBe('none');
     expect(await asked({ base, empty: [true, true] })).toBe('gone');
-    expect(await asked({ base, empty: [true, false] })).toBe('none');
+    expect(await asked({ base, empty: [false, false] })).toBe('none');
+    // One shard the cache missed compared nothing, whatever the others restored.
+    expect(await asked({ base, empty: [true, false] })).toBe('gone');
   });
 
   it('are unknown when the CLI or the store cannot say what the store held', async () => {
@@ -189,7 +191,7 @@ describe('the verdict over a run that compared nothing', () => {
     const { status, out } = await verdict('gone');
 
     expect(status).toBe(1);
-    expect(out).toContain('::error::variance compared nothing');
+    expect(out).toContain('::error::variance had nothing to compare with');
     expect(out).toContain('run the workflow on main with accept, then re-run this check');
     expect(out).not.toContain('nothing needs review');
   });

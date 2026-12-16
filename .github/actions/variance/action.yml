@@ -934,7 +934,7 @@ runs:
             # `new` passes because nobody has accepted the subject yet. Here
             # somebody had, so a pass would hide whatever this change moved.
             if [ "${BASELINES:-}" = gone ]; then
-              NOTHING="variance compared nothing: $BASE_REF keeps its baselines in the Actions cache, and the cache returned none; GitHub removes an entry nothing restored for seven days. To bring them back, run the workflow on $BASE_REF with accept, then re-run this check"
+              NOTHING="variance had nothing to compare with: $BASE_REF keeps its baselines in the Actions cache, and the cache returned none to this run or to one of its shards; GitHub removes an entry nothing restored for seven days. To bring them back, run the workflow on $BASE_REF with accept, then re-run this check"
               if [ "$EXIT_ZERO_ON_CHANGES" = true ]; then
                 echo "::warning::$NOTHING"
                 exit 0
