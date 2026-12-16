@@ -64,6 +64,7 @@ reference to it, since the owner compacts and deletes its segments.
 ## Implementation coordinates
 
 - `packages/sense/native/src/held_listing.rs`, `packages/sense/native/src/watchman.rs` — the listing an update carries, and Watchman asked whether it stands
+- `packages/sense/native/src/git_inputs.rs` — the files and settings git reads before it answers, asked on every platform
 - `packages/sense/src/published.ts` — `updateSourceIndex`, `publishedSources`, `sourcesWithin`
 - `packages/sense/src/source-index.ts` — the in-memory index the test oracle reads, and the append
 - `packages/sense/src/immutable-log.ts` — the segment chain, and the copy a worktree starts from

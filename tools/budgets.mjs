@@ -227,7 +227,7 @@ export function leadOf(text) {
 }
 
 /** The pages a stranger lands on: the root, `docs/` and every package README. */
-const PAGE = /^(?:README\.md|docs\/(?!AGENTS\.md)[^/]+\.md|packages\/[^/]+\/README\.md)$/;
+const PAGE = /^(?:README\.md|docs\/(?:blog\/)?(?!AGENTS\.md)[^/]+\.md|packages\/[^/]+\/README\.md)$/;
 
 
 // TODO: Rust, shell, YAML and Dockerfile comments are held to no budget here; the addon's tree-sitter reader can read Rust.

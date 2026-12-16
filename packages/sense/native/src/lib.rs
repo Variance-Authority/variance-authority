@@ -70,6 +70,7 @@ mod generation;
 mod git;
 #[cfg(test)]
 mod git_fixture;
+mod git_inputs;
 mod git_store;
 mod git_tree;
 pub use git_tree::{git_tree, git_tree_for, GitTree};
