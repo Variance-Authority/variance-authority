@@ -1,3 +1,4 @@
+import { BLOG_DOCUMENTS } from "../content/blog-docs";
 import { PACKAGE_DOCUMENTS } from "../content/package-docs";
 import { RELEASE_DOCUMENTS } from "../content/release-docs";
 import { SITE } from "../metadata";
@@ -42,6 +43,11 @@ function urlset(): string {
     changeFrequency: "monthly",
     priority: 0.6,
   }));
+  const posts: readonly Entry[] = BLOG_DOCUMENTS.map(({ slug }) => ({
+    url: new URL(`/blog/${slug}`, SITE).toString(),
+    changeFrequency: "monthly",
+    priority: 0.6,
+  }));
   const releases: readonly Entry[] = RELEASE_DOCUMENTS.map(({ version }) => ({
     url: new URL(`/releases/${version}`, SITE).toString(),
     changeFrequency: "monthly",
@@ -49,7 +55,7 @@ function urlset(): string {
   }));
   const entries = [
     ...new Map(
-      [landing, ...documented, ...packages, ...releases].map((entry) => [entry.url, entry]),
+      [landing, ...documented, ...packages, ...posts, ...releases].map((entry) => [entry.url, entry]),
     ).values(),
   ];
 

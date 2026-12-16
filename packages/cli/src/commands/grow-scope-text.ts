@@ -89,7 +89,7 @@ function reachOf({ reach }: ScopeFunction): string {
 
 function inputsOf({ inputs }: ScopeFunction): string {
   if (inputs?.generator === true) return 'a generator';
-  // A function `valuesRead` said nothing of, as one with no parameter no story reached, is not one a story is missing for.
+  // A function `readGrowValues` said nothing of, as one with no parameter no story reached, is not one a story is missing for.
   if (inputs === undefined) return 'values not read';
   if (inputs.stories === 0) return 'no story';
   const stories = plural(inputs.stories, 'story', 'stories');

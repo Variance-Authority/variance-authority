@@ -41,7 +41,7 @@ export const PUBLIC_MARKDOWN = MARKDOWN.filter(
   (file) =>
     (file === 'README.md' ||
       file === '.github/actions/variance/README.md' ||
-      /^docs\/(?:releases\/)?[^/]+\.md$/.test(file) ||
+      /^docs\/(?:(?:blog|releases)\/)?[^/]+\.md$/.test(file) ||
       /^(?:packages|examples|cases)\/[^/]+\/README\.md$/.test(file)) &&
     file !== 'docs/AGENTS.md' &&
     file !== 'docs/visual-guidelines.md',

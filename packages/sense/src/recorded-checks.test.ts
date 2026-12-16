@@ -1,11 +1,11 @@
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { checksAt } from './recorded-checks.js';
 import { recordOfCases } from './test-selection/case-record.js';
 import { encodeChecks, landedChecks, type ChecksSection } from './test-selection/checks-record.js';
-import { commitRunsFile, landChecks, landRun } from './test-selection/commit-runs.js';
+import { commitRunsFile, landChecks, landRun, readCommitRuns } from './test-selection/commit-runs.js';
 import { commitRunsText } from './test-selection/commit-runs-text.js';
 import { encodeTestCoverage } from './test-selection/format.js';
 import type { TestCoverage } from './test-selection/index.js';
@@ -50,6 +50,17 @@ describe('checksAt', () => {
     const read = checksAt(recording);
     expect(read).toMatchObject({ commit: 'c'.repeat(40), missing: [{ check: 'event/titled' }] });
     expect(Date.parse((read as { landed: string }).landed)).toBeGreaterThanOrEqual(before);
+  });
+
+  it('lands the checks when the runs sidecar cannot be read', async () => {
+    const recording = record();
+    writeFileSync(recording, encodeTestCoverage({ version: 3, instrumentation: 'fixture-instrumentation', tests: [], modules: [] }));
+    mkdirSync(commitRunsFile(recording));
+
+    await landChecks(recording, encodeChecks(section));
+
+    expect(checksAt(recording)).toMatchObject({ complete: true, missing: [{ check: 'event/titled' }] });
+    await expect(readCommitRuns(recording)).rejects.toThrow('could not be read');
   });
 
   it('keeps no checks of the run before one that measured nothing and declared none', async () => {

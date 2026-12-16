@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { handedOf } from './grow-values-notes.js';
-import { classOf, valuesOf as valuesGiven, type ParameterGuard } from './grow-values.js';
+import { classOf } from './grow-values-classes.js';
+import { valuesOf as valuesGiven, type ParameterGuard } from './grow-values.js';
 
 /** The classes alone: each class's arbitrary is `grow-arbitraries.test.ts`'s to pin. */
 const valuesOf = (...args: Parameters<typeof valuesGiven>): ReturnType<typeof valuesGiven> => valuesGiven(...args).map((param) => ({

@@ -14,6 +14,7 @@ const SECTIONS = [
   { href: "/#integrate", label: "Start here", wide: true },
   { href: "/#fit", label: "Fit", wide: true },
   { href: "/docs", label: "Docs", wide: false },
+  { href: "/blog", label: "Blog", wide: true },
   { href: "/releases", label: "Releases", wide: true },
 ] as const;
 

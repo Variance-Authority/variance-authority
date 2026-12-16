@@ -105,6 +105,7 @@ impl crate::read::Read {
     }
 }
 
+#[cfg(feature = "grammars")]
 impl crate::languages::shape::Read {
     /// [`crate::read::Read::texted`], for a read another grammar made.
     pub(crate) fn texted(mut self, source: &mut Source) -> Self {
