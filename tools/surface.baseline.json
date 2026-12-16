@@ -3927,6 +3927,7 @@
         "unknownHere": "function",
         "unmeasuredOf": "function",
         "unreachedText": "function",
+        "valueFunctions": "function",
         "valued": "function",
         "valuesRead": "function",
         "whatLanded": "function",

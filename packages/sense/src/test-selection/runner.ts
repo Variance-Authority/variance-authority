@@ -354,7 +354,6 @@ export function observeTestFile(file: string): TestFileObserver | undefined {
         'A process records one test file at a time: call finish() on the first before observing the next.',
     );
   }
-  observing = testFile;
   // Given the checkout, the scope names a precondition's call site from it, as
   // every other host's does, and keeps what Eyes hands each case. Under `loads`
   // a module is marked as the file loads it, before any case opens, so the file
@@ -369,6 +368,7 @@ export function observeTestFile(file: string): TestFileObserver | undefined {
       (site) => saidSite(recording.root, site),
     )
     : collectors.flat(globalThis as { __VA__?: unknown });
+  observing = testFile;
   let loaded: ReadonlyMap<ModuleId, Uint32Array> | undefined;
   let ordinal = 0;
   let finished = false;

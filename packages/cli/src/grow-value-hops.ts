@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import type { Relations } from '@variance-authority/core/relate';
 import { storyDirectory } from '@variance-authority/sense/story';
 import {
-  recordDigestAt, storyPlaces, type GrowReading, type StoriesHeld,
+  recordDigestAt, storyPlaces, valueFunctions, type GrowAreaOf, type GrowAsk, type GrowReading, type StoriesHeld,
 } from '@variance-authority/sense/test-selection';
 import { snapshotHops } from './snapshot-hops.js';
 
@@ -12,6 +12,8 @@ interface ValueHopReadings {
   readonly readings: readonly GrowReading[];
   readonly graph: () => Promise<Relations>;
   readonly refused: readonly { readonly suite: string }[];
+  readonly ask: Pick<GrowAsk, 'functions'>;
+  readonly now: Pick<GrowAreaOf, 'regions' | 'changed'>;
 }
 
 /** A snapshot that was replaced or could not be opened licenses no story match. */
@@ -24,7 +26,12 @@ export function storySnapshotDigest(snapshot: string): string | undefined {
 }
 
 /** Read test-file hops from each suite snapshot that supplied the named functions’ case record. */
-export async function valueHops({ records, readings, graph, refused }: ValueHopReadings, files: ReadonlySet<string>): Promise<StoriesHeld['hops']> {
+export async function valueHops(
+  { records, readings, graph, refused, ask, now }: ValueHopReadings,
+  entries: StoriesHeld['entries'] | undefined,
+): Promise<StoriesHeld['hops']> {
+  if (!ask.functions?.length || !entries?.length) return undefined;
+  const files = new Set(valueFunctions(now).map(([, row]) => row.file));
   const measured = [];
   for (const [at, reading] of readings.entries()) {
     const { snapshot, storySnapshot, at: commit } = records[at]!;

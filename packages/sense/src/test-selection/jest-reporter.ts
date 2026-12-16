@@ -16,13 +16,11 @@
  */
 
 import { rm } from 'node:fs/promises';
-import { dirname, isAbsolute, resolve, sep } from 'node:path';
+import { isAbsolute, sep } from 'node:path';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import type { Digest } from '@variance-authority/core/format';
 import { runTexts } from '../text-digests.js';
 import { instrumentationId, type InstrumentMode } from '../instrument/index.js';
-import { probesRegions } from '../instrument/identity.js';
-import { askedForStories } from '../story/directory.js';
 import { CUT_VARIABLE, cutFiles, removeCut } from './case-cut.js';
 import { foldCases, freshCases } from './case-fold.js';
 import { caseAttempts } from './case-attempts.js';
@@ -62,6 +60,7 @@ import { prepareRecord } from './replaced-record.js';
 import { recordsAlone } from './mainline-layer.js';
 import { handedRecord } from './record-location.js';
 import { refuseUnreadable } from './precondition-entries.js';
+import { newRun, prepareStoryRun } from './selection-run.js';
 import storyRuns from './story-run.cjs';
 
 /**
@@ -177,9 +176,9 @@ class JestCoverageReporter {
     if (!('journeyFile' in this.#config) && results.numTotalTestSuites > 0) this.#refuseUnreadable(this.#config.declared ?? []);
     this.#startedAt = Date.now();
     const recordFile = 'journeyFile' in this.#config ? this.#config.journeyFile : this.#config.coverageFile;
-    const stamp = storyRuns.newRunId();
-    this.#runDirectory = resolve(dirname(recordFile), `.run-${stamp}`);
-    process.env[RUN_DIRECTORY_VARIABLE] = this.#runDirectory;
+    const run = newRun(recordFile, this.#config.root, this.#config.mode ?? 'presence');
+    this.#runDirectory = run.runDirectory;
+    process.env[RUN_DIRECTORY_VARIABLE] = run.runDirectory;
     process.env[ROOT_VARIABLE] = this.#config.root;
     // A Jest started inside a recording run inherits its case scope; the
     // workers read what this run sets, and nothing it does not.
@@ -188,15 +187,12 @@ class JestCoverageReporter {
     delete process.env[STORY_DIRECTORY_VARIABLE];
     // Under `loads` a module is marked as its file loads it, before any case
     // opens: with no case directory the setup file keeps one bucket per file.
-    if (!probesRegions(this.#config.mode)) return;
-    this.#caseDirectory = `${this.#runDirectory}-cases`;
-    process.env[CASE_DIRECTORY_VARIABLE] = this.#caseDirectory;
+    if (!run.cases) return;
+    this.#caseDirectory = run.caseDirectory;
+    process.env[CASE_DIRECTORY_VARIABLE] = run.caseDirectory;
     if (this.#config.continuations === true) process.env[CONTINUATIONS_VARIABLE] = '1';
-    const stories = askedForStories(recordFile);
-    if (stories !== undefined) {
-      storyRuns.writeStoryRun(this.#runDirectory, stamp);
-      process.env[STORY_DIRECTORY_VARIABLE] = stories;
-    }
+    prepareStoryRun(run);
+    if (run.story !== undefined) process.env[STORY_DIRECTORY_VARIABLE] = run.story;
   }
 
   async onRunComplete(_contexts: Iterable<JestTestContext>, results: JestRunResults): Promise<void> {

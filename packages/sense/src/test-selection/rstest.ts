@@ -344,7 +344,7 @@ export function withTestSelection(
   // a mixed suite, and wrapping an absent one is skipped.
   const scope = caseGlobalsSource(`globalThis, globalThis[${JSON.stringify(RSTEST_API)}]`) +
     attendingSource(`globalThis[${JSON.stringify(RSTEST_API)}]`);
-  if (story !== undefined) prepareStoryRun(run);
+  prepareStoryRun(run);
   const seam = writeSeamModule(
     run,
     setupId,

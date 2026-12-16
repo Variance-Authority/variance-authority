@@ -14,6 +14,7 @@ import { openSetColumns } from './execution-set-format.js';
 import { RecordWithoutCoverage } from './format-validation.js';
 import { decodeTestCoverage } from './format.js';
 import { selectTestFiles } from './index.js';
+import storyRuns from './story-run.cjs';
 // The runner's modules `require` the collectors, so they are loaded built, and
 // through the export a runner's author imports.
 const { cutTestFile, instrumentModule, observeTestFile, registerRecording, RECORDING_VARIABLE } =
@@ -275,6 +276,36 @@ describe('a runner with no seam, through @variance-authority/sense/runner', () =
     } finally {
       if (open !== undefined) process.env[RECORDING_VARIABLE] = open;
     }
+  });
+
+  it('can retry opening a test file after a failed story stamp read', async () => {
+    const directory = await cacheDirectory();
+    const runDirectory = resolve(directory, 'run');
+    const stamp = storyRuns.storyRunFile(runDirectory);
+    await mkdir(stamp);
+    const recording = JSON.stringify({
+      root: repository,
+      runDirectory,
+      caseDirectory: resolve(directory, 'cases'),
+      mode: 'presence',
+      continuations: false,
+      story: resolve(directory, 'stories'),
+    });
+    // The test runner's own realm started recording without stories.
+    await execute(process.execPath, ['--input-type=module', '--eval', `
+      import assert from 'node:assert/strict';
+      import { rm, writeFile } from 'node:fs/promises';
+      import { observeTestFile } from '@variance-authority/sense/runner';
+      const [stamp, testFile] = process.argv.slice(1);
+      assert.throws(() => observeTestFile(testFile), { code: 'EISDIR' });
+      await rm(stamp, { recursive: true });
+      await writeFile(stamp, 'cycle');
+      assert.doesNotThrow(() => observeTestFile(testFile).finish());
+    `, stamp, resolve(fixture, 'test/alpha.case.mjs')], {
+      cwd: fixture,
+      env: { ...process.env, [RECORDING_VARIABLE]: recording },
+    });
+    expect(await readdir(runDirectory)).toHaveLength(1);
   });
 
   it('marks a module it cannot parse as loaded, so the test that loaded it still reports it', () => {
