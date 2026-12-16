@@ -57,7 +57,7 @@ describe('the cases of every recorded suite', () => {
     const [widest, , , narrow] = shapeOf(tests, 'size');
     expect(tests.suites.map(({ name }) => name)).toEqual(['unit', 'e2e']);
     expect(widest).toMatchObject({ count: [0, 1], took: [0, 4000] });
-    expect(narrow).toMatchObject({ count: [2, 0], took: [4, 0], timed: 1 });
+    expect(narrow).toMatchObject({ count: [2, 0], took: [4, 0], timed: [1, 0] });
   });
 
   it('keeps the cases whose test file is in a package, the nearest one above it', () => {

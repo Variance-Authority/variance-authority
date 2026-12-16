@@ -74,8 +74,8 @@ export interface Row {
   /** How many cases each suite has in it, and their milliseconds. */
   readonly count: readonly number[];
   readonly took: readonly number[];
-  /** How many of its cases carry a time, which `took` is the sum of. */
-  readonly timed: number;
+  /** How many of each suite's cases carry a time, which `took` is the sum of. */
+  readonly timed: readonly number[];
 }
 
 const inside = (tests: ViewTests, within: string | undefined): ((row: number) => boolean) => {
@@ -88,7 +88,7 @@ const inside = (tests: ViewTests, within: string | undefined): ((row: number) =>
 export function shapeOf(tests: ViewTests, by: Rows, within?: string): readonly Row[] {
   const tiers = TIERS[by];
   const wanted = inside(tests, within);
-  const rows = tiers.map(({ name }) => ({ name, cases: [] as number[], count: tests.suites.map(() => 0), took: tests.suites.map(() => 0), timed: 0 }));
+  const rows = tiers.map(({ name }) => ({ name, cases: [] as number[], count: tests.suites.map(() => 0), took: tests.suites.map(() => 0), timed: tests.suites.map(() => 0) }));
   tests.name.forEach((_, row) => {
     const at = wanted(row) ? tiers.findIndex(({ holds }) => holds(tests, row)) : -1;
     if (at === -1) return;
@@ -99,7 +99,7 @@ export function shapeOf(tests: ViewTests, by: Rows, within?: string): readonly R
     const took = tests.took[row]!;
     if (took === null) return;
     held.took[suite]! += took;
-    held.timed += 1;
+    held.timed[suite]! += 1;
   });
   return rows;
 }

@@ -113,6 +113,12 @@ describe.runIf(BROWSER_AVAILABLE)('the Tests tab in a browser', () => {
   it('gives no time to a row whose cases carry none', async () => {
     await open(`#package/${encodeURIComponent('@t/lone')}`);
     expect(await page.locator('.shape a.tier .tiersaid').allTextContents()).toEqual(['1 case · 100%', 'no time']);
+    expect(await page.locator('.shape .tierbar i').getAttribute('title')).toBe('unit: 1 case, no time');
+  });
+
+  it('says that the cases of a package entered nothing, and not that it has none', async () => {
+    await open(`#package/${encodeURIComponent('@t/kit')}`);
+    expect(await page.locator('.shape .empty, .shape .left').allTextContents()).toEqual(['No case has a row here.', 'Left out: 1 case that entered no recorded function.']);
   });
 
   it('says that a package it does not hold is not there, as for any address', async () => {

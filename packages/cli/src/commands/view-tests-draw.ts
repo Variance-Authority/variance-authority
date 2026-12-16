@@ -102,12 +102,12 @@ export function shapeElement(tests: ViewTests, chosen: ChosenShape, within?: str
         if (value === 0) return;
         const part = html('i', '');
         part.style.cssText = `flex-grow:${value};background:${colours[at]!}`;
-        part.title = `${suiteName(tests.suites[at]!.name)}: ${cases(row.count[at]!)}, ${spent(row.took[at]!)}`;
+        part.title = `${suiteName(tests.suites[at]!.name)}: ${cases(row.count[at]!)}, ${row.timed[at] === 0 ? 'no time' : spent(row.took[at]!)}`;
         filled.append(part);
       });
       const track = html('span', 'tiertrack');
       track.append(filled);
-      tier.append(html('span', 'tiername', row.name), track, html('span', 'tiersaid', `${cases(count)} · ${share(count, whole.count)}`), html('span', 'tiersaid', count > 0 && row.timed === 0 ? 'no time' : `${spent(took)} · ${share(took, whole.took)}`));
+      tier.append(html('span', 'tiername', row.name), track, html('span', 'tiersaid', `${cases(count)} · ${share(count, whole.count)}`), html('span', 'tiersaid', count > 0 && total(row.timed) === 0 ? 'no time' : `${spent(took)} · ${share(took, whole.took)}`));
       tiers.append(tier);
     }
     const { nothing, unpackaged, untimed } = leftOut(tests, by, within);
@@ -122,7 +122,7 @@ export function shapeElement(tests: ViewTests, chosen: ChosenShape, within?: str
     box.replaceChildren(
       bar,
       html('p', 'hint', tests.unsized === undefined ? HINT[by] : `${HINT[by]}; how much code each ran is not known, because ${tests.unsized}`),
-      ...(whole.count === 0 ? [html('p', 'empty', within === undefined ? 'No recorded case can be drawn.' : 'No recorded case has its test file in this package.')] : [legend, tiers]),
+      ...(whole.count === 0 ? [html('p', 'empty', left.length > 0 ? 'No case has a row here.' : within === undefined ? 'No case is recorded.' : 'No recorded case has its test file in this package.')] : [legend, tiers]),
       ...(left.length === 0 ? [] : [html('p', 'left', left.join(' '))]),
     );
   };

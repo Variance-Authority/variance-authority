@@ -21,7 +21,7 @@ const UNIT: readonly Case[] = [
   { name: 'one file', took: 4, entered: [CORE] },
   { name: 'one package', took: 40, entered: [CORE, DEAD] },
   { name: 'two packages', took: 400, entered: [CORE, KIT] },
-  { name: 'enters nothing', took: 3, entered: [] },
+  { name: 'enters nothing', file: 'packages/kit/src/index.test.ts', took: 3, entered: [] },
   { name: 'carries no time', file: 'packages/lone/src/index.test.ts', entered: [CORE] },
 ];
 const E2E: readonly Case[] = [{ name: 'four packages', took: 4000, entered: [CORE, KIT, APP, LONE] }];
@@ -41,7 +41,7 @@ export function write(root: string, suite: string, file: string, cases: readonly
   writeFileSync(at, recordOfCases({ index: encodeAsSetExecutionIndex({ tests, modules }) }));
 }
 
-/** The Map's workspace with two recorded suites, `unit` in `core` but for one case in `lone`, `e2e` in `app`, and a third that recorded nothing. */
+/** The Map's workspace with two recorded suites, `unit` in `core` but for a case in `kit` and one in `lone`, `e2e` in `app`, and a third that recorded nothing. */
 export async function suitesWorkspace(): Promise<string> {
   const root = await mappedWorkspace({ 'variance.config.json': JSON.stringify({ suites: { unit: { kind: 'unit' }, e2e: { kind: 'e2e' }, unrun: { kind: 'unit' } } }) });
   write(root, 'unit', 'packages/core/src/index.test.ts', UNIT);
