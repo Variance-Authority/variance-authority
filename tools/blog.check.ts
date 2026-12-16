@@ -21,10 +21,10 @@ describe('the blog posts', () => {
   });
 
   it.each(BLOG_DOCUMENTS.map((post) => [post.slug, post.source] as const))(
-    '%s says what the other tool does better, and how it was run',
+    '%s says what the other tool does better, and how and when it was run',
     (_, source) => {
       expect(source).toMatch(/^## What .+ (?:does|do) better$/m);
-      expect(source).toMatch(/^## How this was run$/m);
+      expect(source).toMatch(/^## How this was run\n\nRun (?:on|in) .*20\d\d/m);
     },
   );
 });

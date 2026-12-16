@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
-import BlogFigure from "../../../components/blog/BlogFigure";
 import DocsPage from "../../../components/DocsPage";
+import DocumentFigure from "../../../components/DocumentFigure";
 import MarkdownDocument from "../../../components/MarkdownDocument";
 import MarkdownLead from "../../../components/MarkdownLead";
 import { documentDescription, documentToc } from "../../../content/markdown-text";
@@ -43,7 +43,7 @@ export default async function Page({ params }: PageProps) {
       description={<MarkdownLead source={source} sourcePath={sourcePath} />}
       toc={documentToc(source)}
     >
-      <BlogFigure slug={slug} />
+      <DocumentFigure slug={slug} />
       <MarkdownDocument source={source} sourcePath={sourcePath} />
     </DocsPage>
   );
