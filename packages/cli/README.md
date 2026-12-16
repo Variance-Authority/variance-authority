@@ -2921,7 +2921,7 @@ the run does not tell them apart.
 it can say why they failed:
 
 ```bash
-variance culprit --run 1234567890 --records 'variance-shard-*' \
+variance culprit --run 1234567890 --records 'variance-shard-unit-*' \
   --setup 'npm ci && npm run build' -- npx vitest run {files}
 ```
 
@@ -2933,15 +2933,24 @@ variance culprit --run 1234567890 --records 'variance-shard-*' \
 | `commit` | it fails with one commit of the branch and passes on the tree before it |
 
 Each verdict comes with the failing cases and how many runs it stands on. Where
-none can be given, such as when `--setup` fails on the trees that would tell two
-commits apart, the answer is `undecided` and says what is left. Files that failed
-for different reasons get a verdict each, and the last line says how many files
-ran, how many times, and on how many trees. Nothing is reverted and nothing is
-written to GitHub.
+none can be given, the answer is `undecided` and says what is left: `--setup`
+fails on the trees that would tell two commits apart, the file wavers on a tree
+before the one it broke on, or the commit only renamed it. Files that failed for
+different reasons get a verdict each, and the last line says how many files ran,
+how many times, and on how many trees. Nothing is reverted and nothing is written
+to GitHub.
+
+A tree that was not made ready fails every test, so before a failure there is
+blamed on anything, one of up to three files that passed in the red run has to
+pass on that tree. Where none does, or none is recorded, `environment` is never
+the answer. A command run whole has no such file, so it is told a flake or a
+commit and never the environment.
 
 `--records` names the artifacts in which the run uploaded its records, as `gh run
 download --pattern` reads them, and the failing files go where the command says
-`{files}`: a file with a failed case, or one that ended before it reported any.
+`{files}`: every file the run did not finish with all its cases passed. Name the
+records of one suite, the one the command runs: a file of another suite cannot
+run under it.
 A run with no record of its tests, such as a Rust one, takes the command whole,
 with neither:
 
@@ -2954,6 +2963,12 @@ of the same workflow. The record puts the commits that changed a file the failed
 cases read first and removes none, so a commit it did not reach is still found;
 that one is printed with an `escape:` line, since a selection by the same record
 would have skipped the test. A settled outcome is three runs that agree.
+
+A verdict is of a file, not of a case: where two commits broke two cases of one
+file, the first is named. The cost is `--setup` once for each tree, a little over
+the base-two logarithm of the number of suspects, and at least twelve runs of
+each file a commit broke. A run that failed in many files is cheaper to explain
+from a few of them, with the command given whole.
 
 Each tree is checked out by itself in the temporary directory, made ready by
 `--setup` in a shell, and removed after; the checkout you run it from is not

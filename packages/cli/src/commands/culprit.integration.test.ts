@@ -1,7 +1,8 @@
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { EXIT_CLEAN, EXIT_REVIEW } from '../exit.js';
+import { openTrees } from './culprit-trees.js';
 import { culpritFixture } from './culprit.fixture.js';
 import { git } from './review-fixture.js';
 
@@ -23,16 +24,18 @@ const counted = (dir: string, fails: string) =>
   `import { readdirSync, writeFileSync } from 'node:fs';\nconst run = readdirSync(${JSON.stringify(dir)}).length;\nwriteFileSync(${JSON.stringify(dir)} + '/' + run, '');\nif (${fails}) process.exit(1);\n`;
 
 describe('variance culprit', () => {
-  it('names the merge that broke a test, running only the failing file', async () => {
+  it('names the merge that broke a test, bisecting with the failing file alone', async () => {
     const made = await history(FILES, [note(1), note(2), { 'src/total.mjs': sum('a - b') }, note(4), note(5), note(6)]);
     const { code, out, ran } = await ask(made, [failed, passed]);
 
     expect(out).toContain(`commit: ${made.commits[3]!.slice(0, 12)} change 3\n`);
     expect(out).toContain(`${TOTAL} fails with it (3 of 3 runs) and passes without it, at ${made.commits[2]!.slice(0, 12)} (3 of 3 runs)`);
     expect(out).toContain('failed: adds');
-    expect(out).toContain(`Ran 1 test file, ${ran.length} runs at `);
+    // The file that passed runs on the red tree and the named one alone, to show that a test can pass there.
+    expect(ran.filter((one) => one === OTHER)).toHaveLength(2);
+    expect(out).toContain(`Ran 1 test file, ${ran.length - 2} runs at `);
     expect(out).not.toContain('escape');
-    expect(new Set(ran)).toEqual(new Set([TOTAL]));
+    expect(new Set(ran)).toEqual(new Set([TOTAL, OTHER]));
     expect(code).toBe(EXIT_CLEAN);
   });
 
@@ -83,10 +86,74 @@ describe('variance culprit', () => {
 
   it('calls a test that fails on the last green tree too an environment failure', async () => {
     const made = await history({ ...FILES, [TOTAL]: 'process.exit(1);\n' }, [note(1), note(2)]);
-    const { code, out } = await ask(made, [failed]);
+    const { code, out } = await ask(made, [failed, passed]);
 
     expect(out).toContain(`environment: ${TOTAL} fails at ${made.commits[0]!.slice(0, 12)} too (3 of 3 runs), the tree run 3 passed on`);
+    expect(out).toContain('and 2 runs of files that passed in the run, to see that those trees can run tests');
     expect(code).toBe(EXIT_CLEAN);
+  });
+
+  it('gives no verdict on trees where nothing can pass', async () => {
+    const needs = "import { existsSync } from 'node:fs';\nif (!existsSync('installed')) process.exit(1);\n";
+    const made = await history({ ...FILES, [TOTAL]: needs, [OTHER]: needs }, [note(1)]);
+    const { code, out } = await ask(made, [failed, passed]);
+
+    expect(out).toContain(`undecided: ${TOTAL} fails at ${made.commits[1]!.slice(0, 12)} (3 of 3 runs), and so do files that passed there in run 9: --setup does not make the tree ready`);
+    expect(code).toBe(EXIT_REVIEW);
+  });
+
+  it('does not blame the environment where no file shows that a test can pass', async () => {
+    const made = await history({ ...FILES, [TOTAL]: 'process.exit(1);\n' }, [note(1)]);
+    const { code, out } = await ask(made, [failed]);
+
+    expect(out).toContain('no file shows that a test can pass there');
+    expect(out).not.toContain('environment:');
+    expect(code).toBe(EXIT_REVIEW);
+  });
+
+  it('names no merge whose tree fails every test, and says which merges are left', async () => {
+    const broken = { [OTHER]: 'process.exit(1);\n', [TOTAL]: 'process.exit(1);\n' };
+    const made = await history(FILES, [broken, { [OTHER]: '', [TOTAL]: FILES[TOTAL], 'src/total.mjs': sum('a - b') }]);
+    const { code, out } = await ask(made, [failed, passed]);
+
+    expect(out).toContain(`undecided: ${TOTAL} started failing in one of 2 merges`);
+    expect(out).not.toContain('commit:');
+    expect(code).toBe(EXIT_REVIEW);
+  });
+
+  it('gives no verdict on a file that passes now and whose record names no failed case', async () => {
+    const { code, out } = await ask(await history(FILES, [note(1)]), [{ ...failed, ended: 'passed' }], { crashed: [TOTAL] });
+
+    expect(out).toContain(`undecided: ${TOTAL} passes alone (3 of 3 runs), and the record names no case it failed`);
+    expect(code).toBe(EXIT_REVIEW);
+  });
+
+  it('gives no verdict where the test wavers on the green tree and fails steadily on the red one', async () => {
+    const dir = await temporary();
+    const made = await history({ ...FILES, [TOTAL]: counted(dir, 'run % 2 === 0') }, [{ [TOTAL]: 'process.exit(1);\n' }]);
+    const { code, out } = await ask(made, [failed]);
+
+    expect(out).toContain(`undecided: ${TOTAL} fails every run at ${made.commits[1]!.slice(0, 12)} and passed 1 of 2 runs at ${made.commits[0]!.slice(0, 12)}`);
+    expect(code).toBe(EXIT_REVIEW);
+  });
+
+  it('does not blame a merge that only renamed the failing file', async () => {
+    const made = await history({ 'a.txt': '', 'test/old.mjs': 'process.exit(1);\n' }, [{ 'test/old.mjs': null, [TOTAL]: 'process.exit(1);\n' }]);
+    const { code, out } = await ask(made, [failed]);
+
+    expect(out).toContain(`undecided: ${made.commits[1]!.slice(0, 12)} change 1 renamed test/old.mjs to ${TOTAL}`);
+    expect(code).toBe(EXIT_REVIEW);
+  });
+
+  it('gives no verdict when the setup fails on a tree it made ready before', async () => {
+    const dir = await temporary();
+    // The setup fails the second time it runs at one commit, which `at` tells apart.
+    const setup = `import { existsSync, readFileSync, writeFileSync } from 'node:fs';\nconst at = ${JSON.stringify(dir)} + '/' + readFileSync('at', 'utf8');\nif (existsSync(at)) process.exit(1);\nwriteFileSync(at, '');\n`;
+    const made = await history({ ...FILES, at: '0', 'setup.mjs': setup }, [{ at: '1' }, { at: '2', 'src/total.mjs': sum('a - b') }, { at: '3' }, { at: '4' }]);
+    const { code, out } = await ask(made, [failed], { setup: `"${process.execPath}" setup.mjs` });
+
+    expect(out).toContain(`undecided: ${TOTAL} started failing with ${made.commits[2]!.slice(0, 12)} change 2, and --setup failed at ${made.commits[2]!.slice(0, 12)} when it was tried again`);
+    expect(code).toBe(EXIT_REVIEW);
   });
 
   it('gives each merge its own files when two broke different tests, a file that crashed on import included', async () => {
@@ -130,6 +197,24 @@ describe('variance culprit', () => {
     expect(git(made.root, ['status', '--short'])).toBe('');
     expect(readdirSync(made.root).sort()).toEqual(before);
     expect(readdirSync(join(made.root, '.git'))).not.toContain('worktrees');
+  });
+
+  it('leaves no worktree behind when a signal ends it', async () => {
+    const made = await history(FILES, []);
+    const held = process.listeners('SIGTERM');
+    const trees = await openTrees(made.root, { run: [process.execPath, 'run.mjs', join(await temporary(), 'runs'), '{files}'], setup: undefined }, () => {});
+    await trees.tally(made.commits[0]!, TOTAL, 1);
+    expect(git(made.root, ['worktree', 'list']).trim().split('\n')).toHaveLength(2);
+
+    const exit = vi.spyOn(process, 'exit').mockReturnValue(undefined as never);
+    try {
+      for (const each of process.listeners('SIGTERM').filter((one) => !held.includes(one))) each('SIGTERM');
+      expect(exit).toHaveBeenCalledWith(143);
+      expect(git(made.root, ['worktree', 'list']).trim().split('\n')).toHaveLength(1);
+    } finally {
+      exit.mockRestore();
+    }
+    expect(process.listeners('SIGTERM')).toEqual(held);
   });
 
   it('refuses a run whose records name no failed test', async () => {

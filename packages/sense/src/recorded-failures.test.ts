@@ -1,12 +1,15 @@
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
+import { INSTRUMENTATION_ID, instrument } from './instrument/index.js';
 import { recordedFailures } from './recorded-failures.js';
 import { attemptsSection } from './test-selection/__fixtures__/attempts.js';
 import { withCaseSections } from './test-selection/case-record.js';
-import { commitRunsFile } from './test-selection/commit-runs.js';
+import { commitRunsFile, landRun } from './test-selection/commit-runs.js';
 import { commitRunsText } from './test-selection/commit-runs-text.js';
+import { coverageBlock } from './test-selection/coverage-rows.js';
 import { writeTestCoverage } from './test-selection/index.js';
 import { encodeAsSetExecutionIndex } from './test-selection/execution-set-format.js';
 
@@ -47,4 +50,48 @@ it('names the files the run failed, a file that crashed included, and neither a 
     { file: 'test/broken.test.ts', cases: ['holds'], read: ['src/total.ts', 'test/broken.test.ts', 'vitest.config.ts'], beside },
     { file: 'test/crashed.test.ts', cases: [], beside },
   ]);
+});
+
+/** A record of `FILE`'s cases `a` and `b` passing, then one of a later run over it that ended as `ends` says, through the writer a run uses. */
+async function recordedOver(ends: Readonly<Record<string, string>>): Promise<string> {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'va-failures-over-')));
+  const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=F', '-c', 'user.email=f@example.invalid', ...args], { cwd: root, encoding: 'utf8' }).trim();
+  const text = 'export const one = 1;\n';
+  writeFileSync(join(root, 'one.ts'), text);
+  writeFileSync(join(root, 'one.test.ts'), '');
+  git('init', '--quiet');
+  git('add', '-A');
+  const at = join(root, '.git', 'va', 'coverage.bin');
+  for (const ended of [{ a: 'passed', b: 'passed' }, ends]) {
+    git('commit', '--quiet', '--allow-empty', '-m', 'one');
+    const commit = git('rev-parse', 'HEAD');
+    const complete = Object.values(ended).length > 0 && Object.values(ended).every((each) => each === 'passed') && ended !== ends;
+    const { sourceDigest, blocks } = instrument(text, 'one.ts', 'one.ts')!;
+    const ran = Object.keys(ended);
+    const rows = blocks.map((block) => coverageBlock(text, block));
+    await landRun(at, {
+      version: 3, instrumentation: INSTRUMENTATION_ID, commit,
+      tests: [{ file: 'one.test.ts', complete, preconditions: [{ name: 'one.test.ts', digest: 'source:1' }] }],
+      modules: [{ file: 'one.ts', sourceDigest, instrumented: true, blocks: rows.map((row) => ({ ...row, testFiles: ['one.test.ts'] })) }],
+    }, root, join(root, '.git', 'va'), {
+      fresh: encodeAsSetExecutionIndex({
+        tests: ran.map((name) => ({ id: `one.test.ts > ${name}`, file: 'one.test.ts', name, stopped: false })),
+        modules: [{ file: 'one.ts', blocks: rows.map(({ kind, name, path, startLine, endLine, source }) => ({ kind, name, path, startLine: startLine!, endLine: endLine!, source, crossings: ran.map((_, test) => ({ test, distance: 0 })) })) }],
+      }),
+      run: { tests: [{ file: 'one.test.ts', complete }], commit, attempts: Object.entries(ended).map(([name, end]) => ({ case: `one.test.ts > ${name}`, attempt: 1, ended: end })) },
+    });
+  }
+  return at;
+}
+
+it('names a file that failed in a run recorded over an earlier record', async () => {
+  expect(await recordedFailures(await recordedOver({ a: 'failed', b: 'passed' }))).toMatchObject([{ file: 'one.test.ts', cases: ['a'] }]);
+});
+
+it('says the record names no failed case of a file that did not finish', async () => {
+  expect(await recordedFailures(await recordedOver({ a: 'passed', b: 'passed' }))).toEqual([{ file: 'one.test.ts', cases: [], unsure: true, beside: [] }]);
+});
+
+it('reads no case of the earlier record as one a file that crashed ran', async () => {
+  expect(await recordedFailures(await recordedOver({}))).toEqual([{ file: 'one.test.ts', cases: [], beside: [] }]);
 });

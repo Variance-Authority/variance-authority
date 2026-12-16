@@ -87,6 +87,14 @@ export async function failuresOf(root: string, { id, repo }: RedRun, pattern: st
   return [...byFile.values()].sort((left, right) => codeUnitOrder(left.file, right.file));
 }
 
+/** What `file` was called before `commit`, when the commit renamed it. */
+export async function renamedBy(root: string, commit: string, file: string): Promise<string | undefined> {
+  const { stdout } = await gitIn(root, {})(['diff', '--name-status', '--find-renames', '--diff-filter=R', '-z', `${commit}^`, commit]);
+  const fields = stdout.split('\0');
+  const at = fields.findIndex((field, index) => index % 3 === 2 && field === file);
+  return at === -1 ? undefined : fields[at - 1];
+}
+
 /** One file that failed in two records of a run, such as in two projects of one suite. */
 function both(left: RecordedFailure, right: RecordedFailure): RecordedFailure {
   const union = (a: readonly string[], b: readonly string[]) => [...new Set([...a, ...b])].sort(codeUnitOrder);
@@ -94,6 +102,7 @@ function both(left: RecordedFailure, right: RecordedFailure): RecordedFailure {
     file: left.file,
     cases: union(left.cases, right.cases),
     beside: union(left.beside, right.beside),
+    ...(left.unsure === true && right.unsure === true ? { unsure: true as const } : {}),
     ...(left.read === undefined || right.read === undefined ? {} : { read: union(left.read, right.read) }),
   };
 }
