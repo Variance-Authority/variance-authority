@@ -91,6 +91,14 @@ describe('how often each package changed, as a page of `variance view` carries i
     expect((await carried(root)).landed).toEqual({ unread: 'no mainline could be chosen for this checkout' });
   });
 
+  it('says that this clone does not hold the mainline, where the one chosen was never fetched', async () => {
+    const root = await mappedWorkspace();
+    landed(root, [source('core')]);
+    atMainline(root);
+    execFileSync('git', ['update-ref', '-d', 'refs/remotes/origin/main'], { cwd: root });
+    expect((await carried(root)).landed).toEqual({ unread: 'this clone does not hold origin/main; fetch it to count its commits' });
+  });
+
   it('says that a shallow clone holds less of the window', async () => {
     const root = await mappedWorkspace();
     landed(root, [source('core')]);
