@@ -81,10 +81,10 @@ describe('a whole read of a large source file', () => {
     expect(await hook(read('a/index.ts'))).toBeUndefined();
   });
 
-  it.each(['cat big.ts', 'cat -n big.ts', 'nl -ba "big.ts"', 'cd . && cat ./big.ts'])('is read from `%s` too, past what the host kept of it', async (command) => {
+  it.each([['cat big.ts', 500], ['cat -n big.ts', 500], ['cat -n big.ts', 5_003], ['nl -ba "big.ts"', 5_005], ['cd . && cat ./big.ts', 500]])('is read from `%s` too, past the %i characters the host kept of it', async (command, at) => {
     let line = 0;
     const numbered = /-n|nl/.test(command) ? big.replace(/^/gm, () => `${String(++line).padStart(6)}\t`) : big;
-    const output = await hook(bash(command, numbered.slice(0, 500), { persistedOutputPath: '/kept', persistedOutputSize: big.length }));
+    const output = await hook(bash(command, numbered.slice(0, at), { persistedOutputPath: '/kept', persistedOutputSize: big.length }));
 
     expect(output?.['updatedToolOutput'].stdout).toContain('this is its skeleton');
     expect(output?.['updatedToolOutput']).not.toHaveProperty('persistedOutputPath');
@@ -106,13 +106,22 @@ describe('a file read after `cd`', () => {
     expect(logged()[0]).toMatchObject({ file: join(root, 'pkg', 'only.ts') });
   });
 
-  it.each(['cd ~/other && cat only.ts', 'cd - && cat only.ts', 'cd pkg && cat only.ts'])('is not taken for another file of the same name: `%s`', async (command) => {
+  it.each([['cd ~/variance-no-such-folder && cat only.ts', 'not on disk'], ['cd - && cat only.ts', 'another call'], ['cd pkg && cat only.ts', 'another text']])('is not taken for another file of the same name: `%s`', async (command, why) => {
     const other = big.replaceAll('step', 'stage');
 
     writeFileSync(join(root, 'only.ts'), big);
     rmSync(join(root, 'pkg', 'only.ts'));
     expect(await hook({ ...bash(command, other), cwd: root })).toBeUndefined();
-    expect(logged()[0]).toMatchObject({ why: 'another text' });
+    expect(logged()[0]).toMatchObject({ why });
+  });
+
+  it('is not taken for a file that only begins the same', async () => {
+    writeFileSync(join(root, 'only.ts'), big);
+    rmSync(join(root, 'pkg', 'only.ts'));
+
+    expect(await hook({ ...bash('cd pkg && cat only.ts', `${big}export const more = 1;\n`), cwd: root })).toBeUndefined();
+    expect(await hook({ ...bash('cd pkg && cat only.ts', `${big.slice(0, 5_000)}\n// other\n`, { persistedOutputPath: '/kept' }), cwd: root })).toBeUndefined();
+    expect(logged().map((line) => line['why'])).toEqual(['another text', 'another text']);
   });
 
   it('is the one of two files whose text was printed', async () => {
@@ -140,7 +149,8 @@ describe('the whole text after a skeleton', () => {
   });
 
   it('was asked for again when a range takes every line', async () => {
-    const all = read('big.ts', { offset: 1, limit: 800 });
+    // As the host counts: the empty piece after the last line break is a line of the file, and no part of the range.
+    const all = { ...read('big.ts', { offset: 1, limit: 800 }), tool_response: { type: 'text', file: { filePath: join(root, 'big.ts'), content: big.trimEnd(), startLine: 1, numLines: 800, totalLines: 801 } } };
     expect(await hook(all)).toBeUndefined();
     await hook(read('big.ts'));
     expect(await hook(all)).toBeUndefined();

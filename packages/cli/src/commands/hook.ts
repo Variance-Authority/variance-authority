@@ -14,7 +14,7 @@ import { text } from 'node:stream/consumers';
 import { EXIT_CLEAN, type ExitCode } from '../exit.js';
 import type { ParsedHook } from '../hook-args.js';
 import type { Streams } from './configless.js';
-import { beginning, type Call, callOf, type FileRead, pathFrom } from './hook-call.js';
+import { type Call, callOf, type FileRead, isPrinted, pathFrom } from './hook-call.js';
 import { logPath, type LogLine, wasGiven, type Why, write } from './hook-log.js';
 import { skeletonOf } from './hook-skeleton.js';
 
@@ -63,7 +63,7 @@ function fileOf({ paths, printed }: FileRead): string | { readonly why: Why } {
   const there = paths.filter((path) => statSync(path, { throwIfNoEntry: false })?.isFile() === true);
   if (there.length === 0) return paths[0] ?? { why: 'not on disk' };
   if (printed === undefined) return there[0] as string;
-  const same = there.filter((path) => printed !== '' && beginning(readFileSync(path, 'utf8')).startsWith(printed));
+  const same = there.filter((path) => isPrinted(printed, readFileSync(path, 'utf8')));
   return same.length === 1 ? (same[0] as string) : { why: same.length === 0 ? 'another text' : 'either of two files' };
 }
 
