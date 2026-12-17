@@ -182,6 +182,6 @@ export type { DeclarationLookups } from './tools/exported-matches.js';
 export type { ImportedIn } from './tools/uses-count.js';
 export type { Help };
 export { audience, block, importing, line, plural, reach, said } from './tools/format.js';
-export { firstSentence } from './tools/held-sentence.js';
+export { firstSentence } from '@variance-authority/package/help';
 export { sharedSegments } from './tools/shared-segments.js';
 export { doorOf, entriesNamed, isPackage, openingOf, packageOf, specifierOf, unfound } from './tools/find.js';

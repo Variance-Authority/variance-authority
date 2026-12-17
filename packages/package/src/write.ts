@@ -1,4 +1,5 @@
 import type { Documented, Entry, Help, Opening } from './help.js';
+import { PARAGRAPH_BREAK } from './doc.js';
 import { mayBeRead, undecided, undocumented } from './help.js';
 
 /**
@@ -39,9 +40,6 @@ export interface Page {
 function place(page: Page, entry: Pick<Entry, 'at' | 'line'>): string {
   return `${page.base ?? ''}${entry.at}#L${entry.line}`;
 }
-
-/** A blank line: where a doc block's first paragraph ends. */
-export const PARAGRAPH_BREAK = /\n[ \t]*\n/;
 
 /**
  * The first paragraph of a doc block, on one line: what the name is, before

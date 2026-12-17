@@ -43,6 +43,7 @@ export const COMMANDS = [
   'serve',
   'doctor',
   'prune',
+  'hook',
   'job',
   'cargo',
   'python',
@@ -169,6 +170,7 @@ export const PER_COMMAND: Record<(typeof COMMANDS)[number], readonly string[]> =
   serve: ['--just-answer'],
   doctor: ['--baselines'],
   prune: [],
+  hook: ['--log-only'],
   job: ['--suite', '--complete-on'],
   cargo: ['--suite'],
   python: ['--suite'],
@@ -209,6 +211,7 @@ export const USAGE = [
   'variance serve   [--config <path>] [--just-answer] # MCP over stdio',
   'variance doctor  [--config <path>] [--baselines]',
   'variance prune',
+  'variance hook    [--log-only]',
   'variance job     --suite <name> [--complete-on <exit>] -- <command>...',
   'variance cargo   [--suite <name>] [-- <cargo test argument>...]',
   'variance python  [--suite <name>] [-- <pytest argument>...]',
@@ -229,10 +232,10 @@ export const USAGE = [
  *
  * These read no project configuration: they hold a listener, read evidence a run
  * left behind, answer a repository whose tests another runner runs, or work from
- * the repository root, as `prune`, `job`, `cargo` and `carry` do. `carry` still names
+ * the repository root, as `prune`, `hook`, `job`, `cargo` and `carry` do. `carry` still names
  * `--config`, and reads a project only when one is named.
  */
-const CONFIGLESS: readonly string[] = ['watch', 'distill', 'covering', 'grow', 'coverage', 'layers', 'restrictions', 'review', 'story', 'index', 'select', 'shards', 'reach', 'trace', 'view', 'prune', 'job', 'cargo', 'python', 'janus', 'proves', 'culprit', 'carry'];
+const CONFIGLESS: readonly string[] = ['watch', 'distill', 'covering', 'grow', 'coverage', 'layers', 'restrictions', 'review', 'story', 'index', 'select', 'shards', 'reach', 'trace', 'view', 'prune', 'hook', 'job', 'cargo', 'python', 'janus', 'proves', 'culprit', 'carry'];
 
 export function flagsFor(command: (typeof COMMANDS)[number]): readonly string[] {
   return CONFIGLESS.includes(command)
@@ -325,6 +328,9 @@ export function helpFor(command: (typeof COMMANDS)[number]): string {
       : []),
     ...(flags.includes('--workers')
       ? ['--workers: browsers this job opens. Every shard opens its own, so 4 shards × 2 workers is 8 browser worlds.']
+      : []),
+    ...(flags.includes('--log-only')
+      ? ['--log-only: write the log of what it would replace, and replace nothing.']
       : []),
     ...(flags.includes('--whole-files')
       ? ['--whole-files: walk from every changed file whole, without reading the edit; the list is never shorter.']

@@ -86,6 +86,7 @@ export const BOOLEAN = new Set([
   '--wait',
   '--follow-ups',
   '--whole-files',
+  '--log-only',
   '--whole',
   '--exit-zero-on-changes',
   '--embed-images',

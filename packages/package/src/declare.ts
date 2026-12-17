@@ -163,7 +163,7 @@ export function declarationOf(
  * is what a type alias and an ambient declaration both are: the whole of a
  * `type Span = readonly [number, number]` *is* its head.
  */
-function headEnd(node: { readonly end: number }): number {
+export function headEnd(node: { readonly end: number }): number {
   const body = 'body' in node ? (node.body as { readonly start?: number } | null | undefined) : undefined;
   return typeof body?.start === 'number' ? body.start : node.end;
 }
@@ -177,7 +177,7 @@ function headEnd(node: { readonly end: number }): number {
  * annotation, because the value is an implementation detail that may be a
  * thousand-line literal.
  */
-function declaratorEnd(declarator: VariableDeclarator): number {
+export function declaratorEnd(declarator: VariableDeclarator): number {
   const init = declarator.init;
   if (init !== null && (init.type === 'ArrowFunctionExpression' || init.type === 'FunctionExpression')) {
     return init.body?.start ?? init.end;
@@ -185,25 +185,17 @@ function declaratorEnd(declarator: VariableDeclarator): number {
   return declarator.id.end;
 }
 
-/** Every name a declarator introduces, destructuring included. */
-function bindings(pattern: BindingPattern, into: Map<string, Declaration>, declaration: Declaration): void {
+/** Every name a pattern binds, destructuring included, in the order it writes them. */
+export function boundNames(pattern: BindingPattern): readonly string[] {
   switch (pattern.type) {
     case 'Identifier':
-      into.set(pattern.name, declaration);
-      return;
+      return [pattern.name];
     case 'ObjectPattern':
-      for (const property of pattern.properties) {
-        bindings(property.type === 'RestElement' ? property.argument : property.value, into, declaration);
-      }
-      return;
+      return pattern.properties.flatMap((property) => boundNames(property.type === 'RestElement' ? property.argument : property.value));
     case 'ArrayPattern':
-      for (const element of pattern.elements) {
-        if (element === null) continue;
-        bindings(element.type === 'RestElement' ? element.argument : element, into, declaration);
-      }
-      return;
+      return pattern.elements.flatMap((element) => (element === null ? [] : boundNames(element.type === 'RestElement' ? element.argument : element)));
     case 'AssignmentPattern':
-      bindings(pattern.left, into, declaration);
+      return boundNames(pattern.left);
   }
 }
 
@@ -219,7 +211,8 @@ function record(node: Statement, into: Map<string, Declaration>, source: Source,
   if (node.type === 'VariableDeclaration') {
     for (const declarator of node.declarations) {
       const head = headOf(source.text, node.start, declaratorEnd(declarator));
-      bindings(declarator.id, into, declarationOf(source, context, node.kind, head));
+      const declaration = declarationOf(source, context, node.kind, head);
+      for (const name of boundNames(declarator.id)) into.set(name, declaration);
     }
     return;
   }

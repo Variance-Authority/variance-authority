@@ -100,6 +100,7 @@ over it, so a repository that names its cache keeps one answer for everyone.
   suite/<project>/<commit>.bin   every run's suite index, by the commit it names
   share/<digest>.git             a git share's own repository, one per remote URL
   share/read/<suite>/<commit>/   a suite's record as its mainline published it, read by review and select
+  hook/<session>.jsonl           what `variance hook` did with each call of one agent session, in the primary checkout's cache
   report/<digest>/               a run report read from a share, and the images an answer fetched
   report/<digest>.images.json    that run report's image table
 ```

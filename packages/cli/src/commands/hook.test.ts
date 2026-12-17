@@ -1,0 +1,168 @@
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { main } from '../bin.js';
+import '../bin.fixture.js';
+import { runHook } from './hook.js';
+
+let root = '';
+let big = '';
+
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), 'variance-hook-'));
+  mkdirSync(join(root, '.git'));
+  vi.stubEnv('VARIANCE_AUTHORITY_CACHE', join(root, 'cache'));
+  big = Array.from({ length: 200 }, (_, at) => `export function step${at}(value: number): number {\n  // ${'x'.repeat(60)}\n  return value + ${at};\n}\n`).join('');
+  writeFileSync(join(root, 'big.ts'), big);
+  writeFileSync(join(root, 'small.ts'), 'export const one = 1;\n');
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  rmSync(root, { recursive: true, force: true });
+});
+
+/** What the hook prints for one payload, parsed, or undefined when it leaves the output alone. */
+async function hook(payload: unknown, logOnly = false): Promise<Record<string, any> | undefined> {
+  let out = '';
+  const code = await runHook({ command: 'hook', logOnly }, { out: (text) => void (out += text) }, typeof payload === 'string' ? payload : JSON.stringify(payload));
+  expect(code).toBe(0);
+  return out === '' ? undefined : (JSON.parse(out) as Record<string, any>)['hookSpecificOutput'];
+}
+
+function read(name: string, input: Record<string, unknown> = {}, over: Record<string, unknown> = {}): Record<string, unknown> {
+  const filePath = join(root, name);
+  const content = readFileSync(filePath, 'utf8');
+  return { hook_event_name: 'PostToolUse', session_id: 's1', tool_use_id: 't1', cwd: root, tool_name: 'Read', tool_input: { file_path: filePath, ...input }, tool_response: { type: 'text', file: { filePath, content, numLines: content.split('\n').length, startLine: 1 } }, ...over };
+}
+
+function bash(command: string, stdout: string, over: Record<string, unknown> = {}): Record<string, unknown> {
+  return { hook_event_name: 'PostToolUse', session_id: 's1', cwd: root, tool_name: 'Bash', tool_input: { command }, tool_response: { stdout, stderr: '', interrupted: false, ...over } };
+}
+
+function logged(): readonly Record<string, unknown>[] {
+  const held = join(root, 'cache', 'hook');
+  return readdirSync(held).flatMap((name) => readFileSync(join(held, name), 'utf8').trim().split('\n').map((line) => JSON.parse(line) as Record<string, unknown>));
+}
+
+describe('a whole read of a large source file', () => {
+  it('comes back as a skeleton, and the same read again as the text', async () => {
+    const first = await hook(read('big.ts'));
+
+    expect(first?.['hookEventName']).toBe('PostToolUse');
+    const file = first?.['updatedToolOutput'].file;
+    expect(file.content).toContain('[big.ts has 800 lines, and this is its skeleton');
+    expect(file.content).toContain('1–4 export function step0(value: number): number');
+    expect(file.numLines).toBe(file.content.split('\n').length);
+    expect(file.content.length).toBeLessThan(big.length / 2);
+    expect(await hook(read('big.ts'))).toBeUndefined();
+    expect(logged().map((line) => line['did'])).toEqual(['skeleton', 'left']);
+    expect(logged()[1]).toMatchObject({ why: 'asked again' });
+  });
+
+  it('is replaced again for another session and for another agent of this one', async () => {
+    await hook(read('big.ts'));
+
+    expect(await hook(read('big.ts', {}, { session_id: 's2' }))).toBeDefined();
+    expect(await hook(read('big.ts', {}, { agent_id: 'a1' }))).toBeDefined();
+  });
+
+  it('is told from another file of the same name, from whichever directory each is read', async () => {
+    for (const name of ['a', 'b']) {
+      mkdirSync(join(root, name));
+      writeFileSync(join(root, name, 'index.ts'), big);
+    }
+
+    expect(await hook(read('a/index.ts', {}, { cwd: join(root, 'a') }))).toBeDefined();
+    expect(await hook(read('b/index.ts', {}, { cwd: join(root, 'b') }))).toBeDefined();
+    expect(await hook(read('a/index.ts'))).toBeUndefined();
+  });
+
+  it.each(['cat big.ts', 'cat -n big.ts', 'nl -ba "big.ts"', 'cd . && cat ./big.ts'])('is read from `%s` too, past what the host kept of it', async (command) => {
+    const output = await hook(bash(command, big.slice(0, 500), { persistedOutputPath: '/kept', persistedOutputSize: big.length }));
+
+    expect(output?.['updatedToolOutput'].stdout).toContain('this is its skeleton');
+    expect(output?.['updatedToolOutput']).not.toHaveProperty('persistedOutputPath');
+  });
+});
+
+describe('a file read after `cd`', () => {
+  const moved = (cwd: string, command = 'cd pkg && cat only.ts'): Record<string, unknown> => ({ ...bash(command, big), cwd });
+
+  beforeEach(() => {
+    mkdirSync(join(root, 'pkg'));
+    writeFileSync(join(root, 'pkg', 'only.ts'), big);
+  });
+
+  it.each([['moved by it', 'pkg'], ['put back after it', '.']])('is found from the directory the host reports, %s', async (_, at) => {
+    const output = await hook(moved(join(root, at)));
+
+    expect(output?.['updatedToolOutput'].stdout).toContain('this is its skeleton');
+    expect(logged()[0]).toMatchObject({ file: join(root, 'pkg', 'only.ts') });
+  });
+
+  it('is left alone when it could be either of two files', async () => {
+    writeFileSync(join(root, 'only.ts'), big);
+
+    expect(await hook(moved(root))).toBeUndefined();
+    expect(logged()[0]).toMatchObject({ why: 'either of two files' });
+  });
+});
+
+describe('a call it leaves alone', () => {
+  it.each([
+    ['a small file', () => read('small.ts'), 'small'],
+    ['a range', () => read('big.ts', { offset: 10, limit: 5 }), 'a range'],
+    ['a file of another kind', () => { writeFileSync(join(root, 'big.md'), big); return read('big.md'); }, 'not parsed here'],
+    ['a file that does not parse', () => { writeFileSync(join(root, 'broken.ts'), `function (\n${big}`); return read('broken.ts'); }, 'does not parse'],
+    ['a command it does not know', () => bash('cat big.ts | sort', big), 'another call'],
+    ['two files at once', () => bash('cat big.ts small.ts', big), 'another call'],
+    ['a file it cannot find', () => bash('cat gone.ts', ''), 'not on disk'],
+  ])('is %s, and the log says why', async (_, payload, why) => {
+    expect(await hook(payload())).toBeUndefined();
+    expect(logged()).toHaveLength(1);
+    expect(logged()[0]).toMatchObject({ did: 'left', why });
+  });
+
+  it.each(['', 'not json', '[]', '{}', '{"session_id":"../up","cwd":"/"}'])('is %j, with nothing logged', async (payload) => {
+    expect(await hook(payload)).toBeUndefined();
+    expect(readdirSync(root)).not.toContain('cache');
+  });
+
+  it('is every call when the log cannot be written, because a repeat could not be told', async () => {
+    writeFileSync(join(root, 'cache'), 'a file stands where the cache goes');
+
+    expect(await hook(read('big.ts'))).toBeUndefined();
+  });
+});
+
+describe('the log', () => {
+  it('holds what each call cost, and no command and no text', async () => {
+    await hook(read('big.ts'));
+    await hook(bash('deploy --token hunter2', 'done'));
+
+    const [first, second] = logged();
+    expect(first).toMatchObject({ session: 's1', call: 't1', tool: 'Read', file: join(root, 'big.ts'), did: 'skeleton', replaced: true, before: big.length });
+    expect(first?.['after']).toBeLessThan(big.length / 2);
+    expect(typeof first?.['ms']).toBe('number');
+    expect(new Date(String(first?.['at'])).toISOString()).toBe(first?.['at']);
+    expect(second).toMatchObject({ tool: 'Bash', did: 'left', before: 4 });
+    expect(JSON.stringify(second)).not.toContain('hunter2');
+  });
+
+  it('is all that `--log-only` does, every time it is asked', async () => {
+    expect(await hook(read('big.ts'), true)).toBeUndefined();
+    expect(await hook(read('big.ts'), true)).toBeUndefined();
+
+    expect(logged()).toEqual([expect.objectContaining({ did: 'skeleton', replaced: false }), expect.objectContaining({ did: 'skeleton', replaced: false })]);
+  });
+});
+
+describe('`variance hook`', () => {
+  it('names its flag in its own help', async () => {
+    let out = '';
+    expect(await main(['hook', '--help'], { out: (text) => void (out += text), err: () => undefined })).toBe(0);
+    expect(out).toContain('--log-only');
+  });
+});

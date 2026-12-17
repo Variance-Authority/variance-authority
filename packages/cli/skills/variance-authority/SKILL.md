@@ -93,6 +93,7 @@ Without it, the command prints a short diagnostic and exits `2`. Explicit
 | `proves` | optional; refused when it names a `cacheRoot` | the test-selection recording and, after `--`, a command that runs the test file; not on Windows ([the `variance-testing` skill](../variance-testing/references/proves.md)) |
 | `janus` | none | a ref the checkout holds and a command that runs the tests ([story](references/story.md)) |
 | `culprit` | none | a red GitHub Actions run of a branch, `gh` signed in, history back to the last green run, and a command that runs the tests ([the `variance-testing` skill](../variance-testing/SKILL.md#find-why-a-branch-went-red)) |
+| `hook [--log-only]` | none | a host's `PostToolUse` payload on stdin ([hook](references/hook.md)) |
 | `journeys inspect` | none | the record whose storage directory is read |
 
 The config is `variance.config.json` in the working directory, or the file
@@ -148,6 +149,7 @@ when its condition holds, not before.
 | Where should a coding task start? | [code orientation](references/code-orientation.md) | you need a question's complete flags: its link in [the table above](#questions-about-the-code) |
 | Which binary asks a source question, and what does it need before the first one? How literally does an answer read? | [workspace API](references/workspace-api.md) | you need why a name exists or what it connects to: [what is written about a name](references/written-about-a-name.md) |
 | Where am I in this codebase, what runs here, what does this file declare and on which lines, what can it import, and which tests are slowest? | [orient](references/orient.md) | |
+| A file I read came back as a skeleton. How do I get its text, how is that turned on, and what does its log say? | [hook](references/hook.md) | |
 | The client holds an MCP connection, or you are writing its config | [MCP](references/mcp.md) | then the row for the question itself |
 | A Cloudflare tribunal needs setting up, a token, or its Access values; CI says the ingest token is not set | [deploy a tribunal](references/deploy-a-tribunal.md) | |
 
