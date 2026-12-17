@@ -106,6 +106,7 @@ describe('a tribunal as the store of an http share', () => {
       `todomvc/share/images/${sha256(PNG)}`,
       `todomvc/share/mainline/release/2.0/entries/${sha256(bytesOf('the report'))}`,
       'todomvc/share/mainline/release/2.0/manifest.json',
+      'todomvc/share/newest-mainline',
     ]);
   });
 

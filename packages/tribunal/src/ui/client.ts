@@ -92,7 +92,7 @@ export interface ReviewClient {
   pictureBlob(subject: string, picture: string): Promise<Blob>;
   /** The pictures kept of a subject, a page of builds at a time, and its variants. `after` is the `next` of the page before. */
   versions(query: Omit<VersionsQuery, 'after'> & { readonly after?: string | undefined }): Promise<CatalogVersions>;
-  /** The code map a mainline's build published, of `main` where no line is named. */
+  /** The code map a mainline's build published, of the one CI wrote last where no line is named. */
   map(line?: string): Promise<MapAnswer>;
   /** Why the baselines are what they are, grouped by shape. */
   changelog(query?: TribunalChangelogQuery): Promise<TribunalChangelog>;

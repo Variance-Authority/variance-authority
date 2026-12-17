@@ -77,10 +77,10 @@ function Answered({ line, published, newer }: MapAnswer): ReactElement {
   return (
     <>
       <p>
-        No map is published for <code>{line}</code>.
+        No map is published{line === undefined ? null : <> for <code>{line}</code></>}.
       </p>
       <p className="va-note">
-        A build of that mainline publishes it: run <code>variance index</code> and then{' '}
+        A build of {line === undefined ? 'the' : 'that'} mainline publishes it: run <code>variance index</code> and then{' '}
         <code>variance share --publish</code>, with the <code>share</code> in <code>variance.config.json</code> pointing
         at this deployment. The map goes with a visual run&rsquo;s report or a suite&rsquo;s execution record, so the
         build must publish one of those. For a mainline of another name, open <code>/map?line=&lt;name&gt;</code>.

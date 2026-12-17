@@ -92,6 +92,7 @@ describe('the map page', () => {
     expect(said).toContain('run variance index and then variance share --publish');
     expect(said).toContain('the build must publish one of those');
     expect(host.querySelector('svg.map')).toBeNull();
+    expect(await open({})).toContain('No map is published.A build of the mainline publishes it');
   });
 
   it('says why a published map cannot be read, and not that none is published', async () => {
