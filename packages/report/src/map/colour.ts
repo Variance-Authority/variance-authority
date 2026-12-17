@@ -228,7 +228,7 @@ function byGrade({ kind }: Picture, missing: string | undefined, read: ViewGrade
     ...(absent === undefined ? {} : { absent }),
     buckets: [...ranks.map((rank) => ({ name: grades[rank]!, colour: GRADED[rank] ?? CATEGORIES[0] })), { name: 'recorded, no function graded', colour: REST }, { name: 'nothing recorded' }],
     of: ({ directories }) => {
-      const known = directories.flatMap((directory) => (counts[directory] === undefined ? [] : [counts[directory]]));
+      const known = directories.flatMap((directory) => (Object.hasOwn(counts, directory) ? [counts[directory]!] : []));
       if (known.length === 0) return whole(ranks.length + 1);
       const summed = ranks.map((rank) => known.reduce((sum, functions) => sum + functions[rank]!, 0));
       return split(summed) ?? whole(ranks.length);

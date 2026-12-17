@@ -1,6 +1,6 @@
 // compass: variance-authority.reach.crossings
 import { listedDirectories, type DrawnMap } from '@variance-authority/report/map';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { prepareCodeMap, updateSourceIndex } from '@variance-authority/sense';
@@ -58,6 +58,17 @@ describe('the functions at each grade under each directory the Map lists', () =>
     const root = await unevenWorkspace({ 'variance.config.json': JSON.stringify({ suites: { unit: { kind: 'unit' }, e2e: { kind: 'e2e' }, unrun: { kind: 'unit' } } }) });
     writeFileSync(testCoverageFile(root, { suite: 'e2e' }), 'not a record');
     expect(await readGrades(root, located(root, 'unit', 'e2e', 'unrun'), viewMap(root))).toMatchObject({ left: ['e2e: its record does not read'] });
+  });
+
+  it('name a suite whose record cannot be opened, and count the others', async () => {
+    const root = await unevenWorkspace();
+    const [unit, e2e] = located(root, 'unit', 'e2e');
+    rmSync(e2e!.recording);
+    // A link to itself cannot be opened by any user, where a file without read permission opens for root.
+    symlinkSync(e2e!.recording, e2e!.recording);
+    const read = await readGrades(root, [unit!, e2e!], viewMap(root));
+    expect(read).toMatchObject({ left: [expect.stringMatching(/^e2e: its record could not be opened: ELOOP/u)] });
+    expect(Object.keys((read as { counts: object }).counts)).not.toEqual([]);
   });
 
   it('are none where a record that lists its cases does not read further, and it says why', async () => {

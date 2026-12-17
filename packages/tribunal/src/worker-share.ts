@@ -1,4 +1,5 @@
 import { linePath, type ShareLine } from '@variance-authority/core/share';
+import { messageOf } from '@variance-authority/raster';
 import type { R2Like, R2PutOptions, R2Written } from './bindings.js';
 import { digestOf } from './objects.js';
 import { sharable, type Granted } from './worker-auth.js';
@@ -128,7 +129,10 @@ export function createShareRoutes({ bucket, project }: ShareSurface): ShareRoute
     }
     if (!relative.blob && relative.mainline !== undefined) {
       const name = new TextEncoder().encode(relative.mainline).buffer;
-      await stored('the name of the mainline written last', () => bucket.put(newestMainline(project), name));
+      // The manifest is written: an error here would tell CI nothing was published. The next publish of a mainline writes the name.
+      await stored('the name of the mainline written last', () => bucket.put(newestMainline(project), name)).catch((error: unknown) =>
+        console.warn(`mainline ${relative.mainline} was published, and the map page may open on another: ${messageOf(error)}`),
+      );
     }
     return new Response(null, { status: 204, headers: { etag: written.httpEtag } });
   };

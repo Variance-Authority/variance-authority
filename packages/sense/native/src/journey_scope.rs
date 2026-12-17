@@ -49,7 +49,7 @@ pub struct ScopeAsk {
     pub judged: Vec<String>,
     /// The grade the scopes are asked against; absent, the asked scope and the level directly below it are listed.
     pub target: Option<String>,
-    /// Folders to count by themselves, each whatever else is asked holds it, as `grades.counted` answers.
+    /// Folders to count by themselves, each whatever else is asked holds it, as `grades.counted` answers: of the files `scopes` holds, so ask them with `.` there.
     pub counted: Option<Vec<String>>,
     pub policy: Option<ScopePolicy>,
 }
