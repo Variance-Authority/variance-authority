@@ -59,7 +59,7 @@ describe('colour by layer', () => {
 
 describe('colour by role of files', () => {
   it('splits a package by its counts, and one that holds none is in the bucket without a colour', () => {
-    const map: DrawnMap = { ...drawn([{ ...packageAt('a', 1, '1'), folders: [{ path: 'src', counts: [3, 1], takes: [] }] }, packageAt('b', 1, '1')]), roles: ['source', 'test'] };
+    const map: DrawnMap = { ...drawn([{ ...packageAt('a', 1, '1'), folders: [{ folder: 'src', layer: 1, takes: [], counts: [3, 1], unlisted: 0 }] }, packageAt('b', 1, '1')]), roles: ['source', 'test'] };
     const picture = pictureOf(map, undefined);
     const { buckets, of } = colourings(picture, map, { missing: 'nothing is recorded' }).find(({ id }) => id === 'role')!;
     expect(picture.boxes.map((box) => of(box).map(({ bucket, share }) => [buckets[bucket]!.name, share]))).toEqual([[['source', 0.75], ['test', 0.25]], [['no counted file', 1]]]);
