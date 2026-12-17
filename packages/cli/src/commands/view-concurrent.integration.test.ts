@@ -5,6 +5,7 @@ import { mapPane, type ViewConcurrent, type ViewMap } from '@variance-authority/
 import { describe, expect, it } from 'vitest';
 import { commit, gh, git, home, pullRequests, worktree, write } from './ask-concurrent.fixture.js';
 import { viewOutput } from './view-command.js';
+import { readConcurrent } from './view-concurrent-read.js';
 import { atMainline, mappedWorkspace } from './view-map.fixture.js';
 
 const NOW = Date.parse('2026-06-15T12:00:00Z');
@@ -108,6 +109,14 @@ describe('where unmerged work is, as a page of `variance view --concurrent` carr
     const read = await carried(root);
     expect(read.concurrent).toEqual({ unread: 'no mainline could be chosen for this checkout' });
     expect(counted(read)[0]).toBe('not read: no mainline could be chosen for this checkout');
+  });
+
+  it('says why nothing was read where there is no map, or git does not hold the mainline', async () => {
+    const root = await cloned();
+    const { map } = await carried(root, false);
+    const gone = { ref: 'refs/remotes/origin/gone', spoken: 'origin/gone', remote: 'origin' };
+    expect(await readConcurrent(root, gone, NOW, { unread: 'no index' })).toEqual({ unread: 'no index' });
+    expect(await readConcurrent(root, gone, NOW, map)).toEqual({ unread: expect.stringContaining('`refs/remotes/origin/gone` could not be read') });
   });
 
   it('reads no worktree and asks no forge unless it is asked to', async () => {
