@@ -47,8 +47,9 @@ export function leftOutFunctions(root: string, files: readonly string[], record:
 
 /**
  * The functions comments leave out of the files under `scopes`, or of every file, in the text each of `records` ran
- * over, as `readScope` takes them. Git names the files: those of the index that hold the comment, read out of its own
- * store, and those edited since or not tracked yet. Outside a git checkout none is named.
+ * over, as `readScope` takes them. Git names the files: those that hold the comment in the index or at the commit the
+ * record was made at, read out of its own store, and those edited since or not tracked yet. Outside a git checkout
+ * none is named.
  */
 export async function scopeLeftOut(root: string, scopes: readonly string[], records: readonly string[]): Promise<NonNullable<Parameters<typeof readScope>[0]['leftOut']>> {
   const listed = async (...args: string[]): Promise<readonly string[]> => {
@@ -56,12 +57,15 @@ export async function scopeLeftOut(root: string, scopes: readonly string[], reco
     const { stdout } = await promisify(execFile)('git', [...args, '--', ...scopes], { cwd: root, maxBuffer: Infinity }).catch(() => ({ stdout: '' }));
     return stdout.split('\0').filter(Boolean);
   };
+  const holding = (from: string) => listed('grep', '-l', '-z', '-F', '-e', 'variance-disable', from);
   // bound: the files with the comment, and those edited since the commit or not tracked yet
-  const [held, edited] = await Promise.all([listed('grep', '--cached', '-l', '-z', '-F', '-e', 'variance-disable'), listed('ls-files', '-z', '-m', '-o', '--exclude-standard')]);
-  const files = [...new Set([...held, ...edited])];
-  if (files.length === 0) return [];
+  const [held, edited] = await Promise.all([holding('--cached'), listed('ls-files', '-z', '-m', '-o', '--exclude-standard')]);
+  const commits = new Map<string, Promise<readonly string[]>>();
+  // Git names a file of a commit after the commit and a colon.
+  const heldAt = (cut: string) => commits.get(cut) ?? commits.set(cut, holding(cut).then((files) => files.map((file) => file.slice(cut.length + 1)))).get(cut)!;
   const read = await Promise.all(records.map(async (snapshot, record) => {
     const cut = await recordedCommit(snapshot);
+    const files = [...new Set([...held, ...edited, ...(cut === undefined ? [] : await heldAt(cut))])];
     const asked = { snapshot, ...(cut === undefined ? {} : { cut }) };
     return leftOutIn(root, new Map(files.map((file) => [file, asked]))).map(({ file, functions }) => ({ record, file, functions: functions.map(([first, last]): [number, number] => [first, last]) }));
   }));

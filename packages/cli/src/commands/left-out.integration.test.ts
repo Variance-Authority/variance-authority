@@ -240,6 +240,17 @@ describe('code a comment leaves out, over a recorded run', () => {
     expect(text).toContain('A comment leaves 3 functions out of the recording: no grade or count here says whether a case runs them.');
   });
 
+  it('`grow` over a folder reads the comments the run was recorded with, after a commit that removes them', async () => {
+    const git = (...args: string[]) => promisify(execFile)('git', args, { cwd: root });
+    await writeFile(join(root, 'src/table.ts'), FILES['src/table.ts'].replace('/* variance-disable */\n', ''));
+    await git('-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-qam', 'record it');
+    try {
+      expect(JSON.parse(await said('grow', '--file', 'src', '--format', 'json'))).toMatchObject({ leftOut: 3, unstoried: { unrun: 0 } });
+    } finally {
+      await git('reset', '-q', '--hard', 'HEAD~1');
+    }
+  });
+
   it('a story holds what follows the loop, and is not full', async () => {
     const story = await said('story', '--file', 'src/scan.test.ts', '--name', 'counts');
     expect(story).toContain('note');
