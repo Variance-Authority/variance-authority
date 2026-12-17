@@ -98,13 +98,14 @@ export async function grow(request: ParsedGrow): Promise<Grow | ScopedGrow> {
   const area = await readArea(request);
   const { read, refused, said, now } = area;
   const { unnamed: _, tests, ...rest } = said;
+  // Read before the hop walk below, which can outlive the snapshot.
+  const leftOut = leftOutIn(request.root, area.cuts);
   const values = await readGrowValues(request, area, growStories(request.root), {
     readings: area.readings,
     records: area.records,
     refused,
     snapshotHops: async (snapshot, point) => snapshotHops(snapshot, point, await area.graph()),
   });
-  const leftOut = leftOutIn(request.root, area.cuts);
   return { read, ...rest, ...(leftOut.length === 0 ? {} : { leftOut }), tests: citedTests(request.root, tests), refused, ...(values === undefined ? {} : { values }), ...(now.changed ? {} : { every: true as const }) };
 }
 
