@@ -4,6 +4,6 @@
     "from": "packages",
     "to": "tools",
     "type": "restricted",
-    "message": "tools/ imports the packages, so a package that imports tools/ closes a cycle through most of them; a script lists its own files"
+    "message": "tools/ imports the packages, so a package that imports tools/ closes a cycle through most of them; what a package needs lives in a package, beside its users"
   }
 ]

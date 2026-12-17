@@ -4,7 +4,7 @@ import { ruleFiles } from '../packages/cli/src/commands/relations-file.js';
 import { relationBetween } from '../packages/sense/src/restrictions.js';
 
 /**
- * The runner fences, read through the engine `variance restrictions` runs.
+ * The repository's fences, read through the engine `variance restrictions` runs.
  *
  * `yarn restrictions` is green whenever nothing crosses a fence, and it is
  * just as green with no fence at all. These cases say which imports each
@@ -55,6 +55,18 @@ describe('a runner integration', () => {
     expect(verdict('packages/vitest-browser/src/node.ts', 'packages/vitest-browser/src/protocol.ts')).toBe('allowed');
     expect(verdict('cases/rstest-case/e2e/rstest.config.mjs', 'packages/playwright-test/src/index.ts')).not.toBe('restricted');
     expect(verdict('vitest.config.mts', `${SELECTION}/vitest.ts`)).not.toBe('restricted');
+  });
+});
+
+describe('the checks under tools/', () => {
+  it('are closed to a package, whose import back would close a cycle of packages', () => {
+    expect(verdict('packages/sense/scripts/read-width.mjs', 'tools/modules.mjs')).toBe('restricted');
+    expect(verdict('packages/cli/src/a.ts', 'tools/modules.mjs')).toBe('restricted');
+    expect(verdict(`${SELECTION}/a.ts`, 'tools/modules.mjs')).toBe('restricted');
+  });
+
+  it('are open to a test', () => {
+    expect(verdict('packages/help/src/name-questions.test.ts', 'tools/name-questions.mjs')).toBe('allowed');
   });
 });
 

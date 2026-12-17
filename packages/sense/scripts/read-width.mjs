@@ -37,12 +37,10 @@
  * ```
  */
 
-import { execFileSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
 import { cpuUsage } from 'node:process';
-import { join, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import { native } from '../dist/addon.js';
-import { MODULE_EXTENSIONS } from '../dist/read.js';
+import { corpusModules } from './corpus-modules.mjs';
 
 /** Every file, however large: both widths must be given the same bytes. */
 const NO_CAP = 0xffffffff;
@@ -63,9 +61,7 @@ if (addon === undefined) {
   process.exit(1);
 }
 
-const files = execFileSync('git', ['ls-files', '-z', '--', ...MODULE_EXTENSIONS.map((end) => `*${end}`)], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28 })
-  .split('\0')
-  .filter((file) => file !== '' && existsSync(join(root, file)));
+const files = corpusModules(root);
 
 if (files.length === 0) {
   console.error(`no module files under ${root}`);

@@ -11,14 +11,14 @@
  * ```
  */
 
-import { execFileSync, spawn } from 'node:child_process';
-import { createReadStream, existsSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { createReadStream } from 'node:fs';
 import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { native } from '../dist/addon.js';
-import { MODULE_EXTENSIONS } from '../dist/read.js';
+import { corpusModules } from './corpus-modules.mjs';
 import { PARTS, RUNNING, UNNAMED, sharesOfOpen } from './open-shares.mjs';
 
 const NO_CAP = 0xffffffff;
@@ -37,9 +37,7 @@ const seconds = Number(argued.get('seconds') ?? 5);
 const widths = (argued.get('widths') ?? '1,8').split(',').map(Number);
 const addon = native();
 if (addon === undefined) throw new Error('no native scanner built — run `node native/build.mjs` first');
-const files = execFileSync('git', ['ls-files', '-z', '--', ...MODULE_EXTENSIONS.map((end) => `*${end}`)], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28 })
-  .split('\0')
-  .filter((file) => file !== '' && existsSync(join(root, file)));
+const files = corpusModules(root);
 // Only the sampler is root: the policy an `open` is checked against depends on who makes it.
 await new Promise((settle) => spawn('sudo', ['-v'], { stdio: 'inherit' }).once('exit', settle));
 const into = await mkdtemp(join(tmpdir(), 'open-profile-'));
