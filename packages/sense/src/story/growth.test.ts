@@ -5,7 +5,7 @@ import type { Region } from './story-regions.js';
 const { growthOf } = (await import('../../dist/story/growth.js')) as typeof import('./growth.js');
 const { EVALUATING } = (await import('../../dist/story/format.cjs')).default as typeof import('./format.cjs');
 
-/** `pairs.ts`, by ordinal: one loop inside another, a call that sorts, and a function written inside another. */
+/** `pairs.ts`, by ordinal: one loop inside another, a call that sorts, a function written inside another, and a callback the module hands over. */
 const PAIRS: Region[] = [
   { kind: 'module', name: '', path: 'module', startLine: 1, endLine: 60 },
   { kind: 'function', name: 'pairs', path: 'entry', owner: 0, startLine: 10, endLine: 20 },
@@ -17,8 +17,10 @@ const PAIRS: Region[] = [
   { kind: 'function', name: 'make', path: 'entry', owner: 0, startLine: 40, endLine: 50 },
   { kind: 'function', name: 'make/each', path: 'entry', owner: 7, startLine: 41, endLine: 49 },
   { kind: 'loop', name: 'make/each', path: 'for#0/body', owner: 8, startLine: 42, endLine: 44 },
+  { kind: 'function', name: 'on.arg1', path: 'entry', owner: 0, startLine: 52, endLine: 58 },
+  { kind: 'loop', name: 'on.arg1', path: 'for#0/body', owner: 10, startLine: 53, endLine: 55 },
 ];
-const [, PAIR, OUTER, INNER, ORDERED, SORTED, MAPPED, MAKE, EACH, EACH_BODY] = PAIRS.keys() as unknown as number[];
+const [, PAIR, OUTER, INNER, ORDERED, SORTED, MAPPED, MAKE, EACH, EACH_BODY, ON, ON_BODY] = PAIRS.keys() as unknown as number[];
 
 /** One test's tape, from its calls: the function, the note it was handed, and the visits it made. */
 const test = (name: string, ...calls: (readonly [number, string, readonly number[]])[]) => {
@@ -139,5 +141,20 @@ describe('the work of a call against the length of the list it was handed', () =
     };
     expect(growthOf([at('bb', 2, true), at('aa', 1, false)])).toMatchObject({ older: 1, unresolved: 0, handed: 1 });
     expect(growthOf([at('aa', 1, true), at('bb', 2, false)])).toMatchObject({ older: 1, unresolved: 1, handed: 0 });
+  });
+
+  it('reads a callback the module itself hands over as a function of its own', () => {
+    const heard = (n: number) => test(`${n}`, [ON!, `handed rows=ref1 Array(${n})`, times(ON_BODY!, n * n)]);
+    expect(growthOf([heard(2), heard(5)]).grown).toMatchObject([{ name: 'on.arg1', beyond: 15 }]);
+  });
+
+  it('puts the function furthest beyond its list first', () => {
+    const both = (n: number, more: number) => test(`${n}`, [PAIR!, `handed items=ref1 Array(${n})`, times(OUTER!, n + more)], [EACH!, `handed items=ref2 Array(${n})`, times(EACH_BODY!, n * n)]);
+    expect(growthOf([both(1, 0), both(10, 7)]).grown.map(({ name, beyond }) => [name, beyond])).toEqual([['make/each', 90], ['pairs', 7]]);
+  });
+
+  it('counts no call as cut for a line the code printed that was', () => {
+    const one = test('3', [PAIR!, 'handed items=ref1 Array(3)', times(OUTER!, 3)]);
+    expect(growthOf([{ ...one, story: { ...one.story, notes: [...one.story.notes, [1, 'console.log a long li…']] } }])).toMatchObject({ clipped: 0, handed: 1 });
   });
 });
