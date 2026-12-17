@@ -147,6 +147,15 @@ describe('how far a test is from what changed since it was timed', () => {
       git('checkout', '--', 'src/apart.ts');
     });
 
+    it.each(['', '{"head":', 'null', '{}'])('give way to the index when the file does not read, holding %j', async (held) => {
+      const read = await hopsAt(record);
+      await writeFile(join(dirname(record.recording), 'hops.json'), held);
+
+      expect(await hopsAt(record)).toEqual(read);
+      await rm(sourceIndexPath(root));
+      expect(await changeHops(root, record)).toEqual({ unread: expect.stringMatching(/^the distances handed on do not read, and no source index/) });
+    });
+
     it('are not handed on where no index can give them, and the reason is said', async () => {
       await rm(sourceIndexPath(root));
 

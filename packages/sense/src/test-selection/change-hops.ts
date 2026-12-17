@@ -54,17 +54,19 @@ type Change = Omit<HandedHops, 'hops'>;
  *
  * Distances another job handed on beside the record stand when they were worked
  * out for this same change, and no index is read. Otherwise the index answers.
+ * They cover the test files the record holds: one it lacks, which the change
+ * did not touch either, starts as a file no import connects does.
  */
 export async function changeHops(root: string, times: SuiteTimes, from: string = root): Promise<ChangeHops> {
   return unreadWhere(async () => {
     const change = await changeOf(root, times, from);
     if ('unread' in change) return change;
     const handed = 'recording' in times && times.recording !== undefined ? await handedHops(times.recording) : undefined;
-    if (handed !== undefined && sameChange(handed, change)) return hopsIn(change, (file) => handed.hops[file]);
+    if (handed !== undefined && !('unread' in handed) && sameChange(handed, change)) return hopsIn(change, (file) => handed.hops[file]);
     const walked = await walkedHops(root, change);
-    return typeof walked === 'function' || handed === undefined
-      ? walked
-      : { unread: `the distances handed on were worked out for another change, at ${handed.head.slice(0, 12)}, and ${walked.unread}` };
+    if (typeof walked === 'function' || handed === undefined) return walked;
+    const refused = 'unread' in handed ? handed.unread : `were worked out for another change, at ${handed.head.slice(0, 12)}`;
+    return { unread: `the distances handed on ${refused}, and ${walked.unread}` };
   });
 }
 
@@ -131,13 +133,15 @@ function hopsIn(change: Change, away: (file: string) => number | undefined): (fi
   return (file) => (changed.has(file) ? 0 : away(file));
 }
 
-async function handedHops(recording: string): Promise<HandedHops | undefined> {
+/** What was handed on beside the record at `recording`; `undefined` where nothing was. */
+async function handedHops(recording: string): Promise<HandedHops | { readonly unread: string } | undefined> {
   try {
-    return JSON.parse(await readFile(join(dirname(recording), HANDED_HOPS), 'utf8')) as HandedHops;
+    const held = JSON.parse(await readFile(join(dirname(recording), HANDED_HOPS), 'utf8')) as Partial<HandedHops> | null;
+    if (typeof held?.head === 'string' && Array.isArray(held.changed) && held.hops) return held as HandedHops;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
-    throw error;
   }
+  return { unread: 'do not read' };
 }
 
 function sameChange(handed: HandedHops, { head, start, changed }: Change): boolean {

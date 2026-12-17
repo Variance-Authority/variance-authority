@@ -55,6 +55,15 @@ export interface BaseReceived {
   readonly lines: readonly string[];
 }
 
+/** Leave the distances beside the record at `recording`, or say why none go with it: a record can hold cases and no coverage, and so no times. */
+async function hopsBeside(root: string, recording: string): Promise<string | undefined> {
+  try {
+    return await handHops(root, recordedTimes(recording));
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+}
+
 /**
  * Read the line for every suite the share carries, write what it answered to
  * `dir`, which holds nothing yet, and lay it here too, so this job stands on the
@@ -95,7 +104,7 @@ export async function handBase(root: string, dir: string, ask: MainlineAsk = {})
       await cp(base.handed === true ? join(from, FETCHED_MAINLINE) : join(from, base.commit, FETCHED_MAINLINE), join(to, FETCHED_MAINLINE));
       await cp(join(from, base.commit), join(to, base.commit), { recursive: true });
       commits.add(base.commit);
-      const unread = await handHops(root, recordedTimes(join(to, base.commit, basename(base.coverage))));
+      const unread = await hopsBeside(root, join(to, base.commit, basename(base.coverage)));
       lines.push(unread === undefined
         ? `${declared.name}: each test file's distance from the change is handed with it.`
         : `${declared.name}: no distance from the change is handed with it: ${unread}.`);

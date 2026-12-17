@@ -3,14 +3,14 @@ import { cp, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/p
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { recordedTimes, updateSourceIndex } from '@variance-authority/sense';
-import { cacheRootFor, changeHops, declaredSuites, lastFetchedMainline, mainlineReadRoot, readableTestCoverage, readFetchedMainline, seedTestCoverage, testCoverageFile, withIndexLock } from '@variance-authority/sense/test-selection';
+import { cacheRootFor, changeHops, declaredSuites, encodeAsSetExecutionIndex, lastFetchedMainline, mainlineReadRoot, readableTestCoverage, readFetchedMainline, recordOfCases, seedTestCoverage, testCoverageFile, withIndexLock } from '@variance-authority/sense/test-selection';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OperatorError } from '../exit.js';
 import type { Env } from '../share-lines.js';
 import { handBase, handedOutputs, moveBase, receiveBase } from './carry-handed.js';
 import { mainlineBase, mainlineMissed, type MainlineMissed } from './mainline-base.js';
 import { readMissedMainline } from './mainline-missed.js';
-import { forgetLineAnswers, git, gitPublished, publishedAt } from './mainline-fixture.js';
+import { forgetLineAnswers, git, gitPublished, publishedAt, publishRaw } from './mainline-fixture.js';
 import { suiteBase } from './suite-base.js';
 
 /**
@@ -126,6 +126,22 @@ describe('a run stands on the record one job read', () => {
     await writeFile(join(plan, 'src/total.ts'), 'export const applyDiscount = (price: number) => price;\n');
 
     expect((await handBase(plan, handed, { env: LOCAL })).lines).toContainEqual(expect.stringMatching(/^unit: no distance .* no source index is published/));
+  });
+
+  it('hands a record that holds cases and no coverage, and says no distance goes with it', async () => {
+    const { ci, origin, first } = await gitPublished(home, { publish: false });
+    await writeFile(testCoverageFile(ci, { suite: 'unit' }), recordOfCases({
+      index: encodeAsSetExecutionIndex({ tests: [{ id: 'a', file: 'test/total.test.ts', name: 'discounts', stopped: false }], modules: [] }),
+      last: Buffer.from(JSON.stringify({ commit: first, at: '2026-01-01T00:00:00.000Z', files: ['test/total.test.ts'], began: true, cases: [] })),
+    }));
+    await publishRaw(home, ci, first, { share: 'git' });
+    const plan = await job(origin, 'plan');
+    await updateSourceIndex(plan);
+
+    const { lines } = await handBase(plan, handed, { env: LOCAL });
+
+    expect(lines).toContainEqual(expect.stringMatching(/^unit: no distance .*the record holds cases and no coverage/));
+    expect(existsSync(join(handed, 'handed.json'))).toBe(true);
   });
 
   it('hands only the record it read, and names the suites it read', async () => {
