@@ -109,7 +109,7 @@ describe('variance view', () => {
   });
 
   it.each([
-    ['a share section that does not parse', { kind: 'nowhere' }, /^the share section does not parse: /u],
+    ['a share section that does not parse', { kind: 'http', endpoint: '//user:hunter2@nowhere' }, /^the share section of the configuration does not parse; `variance doctor` says why$/u],
     ['a git share this clone has no remote for', { kind: 'git', mainlines: ['main'] }, /^the share could not be opened: /u],
     ['a share no mainline is named for, by the config, the remote or the event', { kind: 'directory', root: 'share' }, /^no mainline could be chosen for this checkout$/u],
   ])('carries a history that says why it holds no series, for %s, and draws the page', async (_, share, why) => {

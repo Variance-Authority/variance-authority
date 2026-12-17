@@ -2687,6 +2687,7 @@
         "REST": "const",
         "Tab": "interface",
         "Table": "interface",
+        "ViewChange": "type",
         "ViewGrades": "type",
         "ViewMap": "type",
         "ViewOwn": "type",

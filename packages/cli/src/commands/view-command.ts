@@ -16,8 +16,9 @@ import { OperatorError } from '../exit.js';
 import { keptInOrder, lineCellOf, READ_REUSE_MS } from '../share-lines.js';
 import { VIEW_SINCE_DEFAULT, type ParsedView } from '../view-args.js';
 import { nearestFirst } from './covering-read.js';
-import { selectMainline } from './mainline-selected.js';
+import { mainlineRead, selectMainline, SHARE_UNPARSED, type MainlineSelection } from './mainline-selected.js';
 import { describeMiss } from './share.js';
+import { readChange } from './view-change-read.js';
 import { historyOf } from './view-history.js';
 import type { History } from './view-history-tables.js';
 import { placedModules, viewMap } from './view-map-read.js';
@@ -37,10 +38,12 @@ export interface ViewHere {
 export async function viewOutput(parsed: ParsedView, cwd: string, here: ViewHere = {}): Promise<{ readonly out: string; readonly err: string }> {
   const { suite, recording, looked, declared } = chosen(cwd, parsed.suite);
   const map = viewMap(cwd);
+  const selected = await selectMainline(cwd);
+  const change = await readChange(cwd, mainlineRead(selected), map);
   const path = resolve(cwd, `${cacheRootFor(cwd)}/variance-view.html`);
-  const write = (carried: Omit<Carried, 'map' | 'code'>): { readonly out: string; readonly err: string } => {
+  const write = (carried: Omit<Carried, 'map' | 'change' | 'code'>): { readonly out: string; readonly err: string } => {
     mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, viewPage({ ...carried, map, code: code() }));
+    writeFileSync(path, viewPage({ ...carried, map, change, code: code() }));
     return { out: `${path}\n`, err: '' };
   };
   if (recording === undefined) {
@@ -51,7 +54,7 @@ export async function viewOutput(parsed: ParsedView, cwd: string, here: ViewHere
     return { ...write({}), err: `view: ${nothing}; the page holds the Map alone\n` };
   }
   const record = readFileSync(recording);
-  const history = await historyFor(cwd, parsed.since ?? VIEW_SINCE_DEFAULT, here);
+  const history = await historyFor(cwd, selected, parsed.since ?? VIEW_SINCE_DEFAULT, here);
   const ran = machinesBeside(recording, await recordedCommit(recording));
   const { attempts, index } = caseSectionsOf(record);
   const under = placedModules(map, record);
@@ -62,9 +65,8 @@ export async function viewOutput(parsed: ParsedView, cwd: string, here: ViewHere
 const NO_SHARE: History = { unread: 'no share is configured, so no mainline record is kept' };
 
 /** The series of the mainline this checkout reads, from the share the root config names, or why there is none. */
-async function historyFor(cwd: string, since: number, here: ViewHere): Promise<History> {
-  const selected = await selectMainline(cwd);
-  if ('unconfigured' in selected) return { unread: `the share section does not parse: ${selected.unconfigured}` };
+async function historyFor(cwd: string, selected: MainlineSelection | { readonly unconfigured: string }, since: number, here: ViewHere): Promise<History> {
+  if ('unconfigured' in selected) return SHARE_UNPARSED;
   if (selected.share === undefined) return NO_SHARE;
   // A configured share is a cell or the miss that says why not; `lineCellOf` answers nothing only where none is.
   const cell = (await lineCellOf({ share: selected.share, cacheRoot: selected.cacheRoot }, { cwd, reuseMs: READ_REUSE_MS }))!;

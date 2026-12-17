@@ -4,18 +4,18 @@
  * the key percent-encoded; one no tab or row answers says so.
  */
 
-import { mapPane, type Detail, type Panes, type PlacedModules, type Tab, type Table, type ViewGrades, type ViewMap, type ViewOwn } from '@variance-authority/report/map';
+import { mapPane, type Detail, type Panes, type PlacedModules, type Tab, type Table, type ViewChange, type ViewGrades, type ViewMap, type ViewOwn } from '@variance-authority/report/map';
 import { testsPane } from './view-tests-pane.js';
 import type { ViewTests } from './view-tests.js';
 import { historyTab, type History } from './view-history-tables.js';
 import type { ViewRecord } from './view-record.js';
 import { openSections, type Sections } from './view-raw.js';
 
-/** The panes of `record`, recorded for `suite`, the mainline series `history`, the checkout's `map` with where in it each recorded file is, and over every suite its cases, `tests`, and what each package's own tests entered, `own`, and the functions at each grade, `grades`, where the page carries them. */
-export function panesOf(record: ViewRecord | undefined, suite: string, history?: History, map?: ViewMap, under?: PlacedModules['under'], tests?: ViewTests, own?: ViewOwn, grades?: ViewGrades): Panes {
+/** The panes of `record`, recorded for `suite`, the mainline series `history`, the checkout's `map` with where in it each recorded file is, and over every suite its cases, `tests`, and what each package's own tests entered, `own`, and the functions at each grade, `grades`, and what the checkout changed, `change`, where the page carries them. */
+export function panesOf(record: ViewRecord | undefined, suite: string, history?: History, map?: ViewMap, under?: PlacedModules['under'], tests?: ViewTests, own?: ViewOwn, grades?: ViewGrades, change?: ViewChange): Panes {
   const shaped = tests === undefined ? undefined : testsPane(tests, suite, record?.cases);
   const modules = record?.coverage?.modules;
-  const mapped = map === undefined ? undefined : mapPane(map, { held: modules === undefined || under === undefined ? undefined : { modules, under }, testsOf: shaped?.ofPackage, own, grades });
+  const mapped = map === undefined ? undefined : mapPane(map, { held: modules === undefined || under === undefined ? undefined : { modules, under }, testsOf: shaped?.ofPackage, own, grades, change });
   if (record === undefined) return { tabs: mapped === undefined ? [] : [mapped.tab], detail: (kind, key) => mapped?.detail(kind, key) };
   const { coverage, cases, before, parts } = record;
   let sections: Sections | undefined;

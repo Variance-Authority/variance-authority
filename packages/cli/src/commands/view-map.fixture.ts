@@ -51,6 +51,12 @@ async function mapped(files: Readonly<Record<string, string>>): Promise<string> 
   return root;
 }
 
+/** Puts `root` where its mainline, `origin/main`, was last fetched. */
+export function atMainline(root: string): void {
+  execFileSync('git', ['update-ref', 'refs/remotes/origin/main', 'HEAD'], { cwd: root });
+  execFileSync('git', ['symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main'], { cwd: root });
+}
+
 const FAMILIES = ['ash', 'bay', 'elm', 'fig', 'fir', 'gum', 'ink', 'ivy', 'nut', 'oak', 'rye', 'sea', 'yew'];
 
 /**

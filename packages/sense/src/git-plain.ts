@@ -33,9 +33,14 @@ export async function gitReading(at: string, args: readonly string[]): Promise<s
   return (await promisify(execFile)('git', [...GIT_PLAIN, ...args], reading(at))).stdout;
 }
 
+/** How a moved file is named: under its new path alone, or with `movesApart` under the one it left too. */
+export interface ChangedNames {
+  readonly movesApart?: boolean;
+}
+
 /** Files a diff from `base` to the working tree names, from the top level `repository`. */
-export async function changedFiles(repository: string, base: string): Promise<readonly string[]> {
-  return named(await gitReading(repository, ['diff', '--name-only', '-z', base, '--']));
+export async function changedFiles(repository: string, base: string, { movesApart = false }: ChangedNames = {}): Promise<readonly string[]> {
+  return named(await gitReading(repository, ['diff', '--name-only', '-z', ...(movesApart ? ['--no-renames'] : []), base, '--']));
 }
 
 /**
@@ -49,8 +54,8 @@ export async function untrackedFiles(repository: string): Promise<readonly strin
 }
 
 /** What the working tree changed from `base`, untracked files included, named from the top level `repository`. */
-export async function changedAndNew(repository: string, base: string): Promise<readonly string[]> {
-  return (await Promise.all([changedFiles(repository, base), untrackedFiles(repository)])).flat();
+export async function changedAndNew(repository: string, base: string, names: ChangedNames = {}): Promise<readonly string[]> {
+  return (await Promise.all([changedFiles(repository, base, names), untrackedFiles(repository)])).flat();
 }
 
 const named = (listed: string): readonly string[] => listed.split('\0').filter((file) => file !== '');

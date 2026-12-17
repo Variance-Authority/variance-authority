@@ -1,11 +1,11 @@
 // compass: variance-authority.reach.crossings
-import { existsSync, mkdtempSync } from 'node:fs';
+import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, type Browser, type Page } from '@playwright/test';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { viewOutput } from './view-command.js';
-import { mappedWorkspace, onePackage, recordWorkspace } from './view-map.fixture.js';
+import { atMainline, mappedWorkspace, onePackage, recordWorkspace } from './view-map.fixture.js';
 
 /** The Map tab of the page `variance view` writes, read from the picture in a browser. */
 
@@ -44,6 +44,8 @@ beforeAll(async () => {
   vi.stubEnv('VARIANCE_AUTHORITY_CACHE', mkdtempSync(join(tmpdir(), 'va-view-map-cache-')));
   browser = await chromium.launch();
   const root = await mappedWorkspace();
+  atMainline(root);
+  writeFileSync(join(root, 'packages/kit/README.md'), 'kit\n');
   bare = await opened(root);
   recordWorkspace(root);
   page = await opened(root);
@@ -67,6 +69,14 @@ const legend = (): Promise<string[]> => page.locator('.legend li').allTextConten
 const bucket = (name: string): Promise<string | null> => node(name).getAttribute('data-bucket');
 
 describe.runIf(BROWSER_AVAILABLE)('the Map tab in a browser', () => {
+  it('parts the package this checkout edited, what stands on it, and the rest, and names the commit compared with', async () => {
+    await open('#map');
+    await colour('this change');
+    expect(await Promise.all(['@t/kit', '@t/app', '@t/core', '@t/lone'].map(bucket))).toEqual(['edited', 'stands on an edited package', 'neither', 'neither']);
+    expect(await page.locator('main').textContent()).toMatch(/1 file differs from [0-9a-f]{9}, where this checkout left origin\/main, in 1 package/u);
+    await colour('layer');
+  });
+
   it('draws every package above every package it takes, and a line for each take', async () => {
     await open('#map');
     const tops = Object.fromEntries(await page.locator('svg.map a.package').evaluateAll((nodes) => nodes.map((held) => [(held as HTMLElement).dataset['key']!, held.getBoundingClientRect()] as const).map(([name, { top, bottom }]) => [name, { top, bottom }] as const)));
@@ -127,6 +137,8 @@ describe.runIf(BROWSER_AVAILABLE)('the Map tab in a browser', () => {
     expect(await bare.locator('svg.map a.package').count()).toBe(5);
     expect(await bare.locator('main').textContent()).toContain('Nothing is recorded');
     expect(await bare.locator('.colour button', { hasText: 'what tests entered' }).isDisabled()).toBe(true);
+    await bare.locator('.colour button', { hasText: 'this change' }).click();
+    expect(await bare.locator('svg.map a.package[data-key="@t/app"]').getAttribute('data-bucket')).toBe('stands on an edited package');
   });
 
   it('opens a repository of one package on its folders', async () => {
