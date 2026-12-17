@@ -506,11 +506,12 @@ tiers that would move, and how many files the importing package would stop
 loading. Each end is a package name or a file's path from the root; a package as
 the importer stands for all its files, tests included, and the first line counts
 those that hold the import. Repeat the flag to leave out several imports in one
-answer. A cycle that would remain is named with what is still in it. An end the
+answer. Where the import was in a cycle and part of it would remain, each cycle
+left is named with what closes it. An end the
 code map does not hold, and an import that is not there, are refused. It takes
 neither `--against` nor `--package`, and answers in text or JSON. JSON has the
 keys of `--against` plus `without`, `closures`, `packageCyclesLeft`, `fileCycles`
-(each cycle with `left` and `leftFiles`) and `behaviourChecked`, which is always
+(each cycle with `left`, the cycles its files would still form, and `leftTotal`) and `behaviourChecked`, which is always
 `false`: only the imports were read, so run the tests once you make the cut.
 
 ## `stack`

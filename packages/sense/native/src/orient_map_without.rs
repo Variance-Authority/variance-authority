@@ -13,7 +13,7 @@ use std::collections::{HashMap, HashSet};
 use rayon::prelude::*;
 
 use super::*;
-use crate::orient_map_cycles::{cycles_of, CLOSED_BY};
+use crate::orient_map_cycles::{cycles_of, OrientFileCycle, CLOSED_BY};
 use crate::orient_map_layers::OrientPackageLayer;
 use crate::orient_map_read::{context, file, File, Request};
 use crate::orient_map_state::State;
@@ -34,6 +34,8 @@ pub struct OrientCutFound {
     pub unknown: Option<String>,
     /// The package `from` is, or is in; absent when an end is unknown.
     pub package: Option<String>,
+    /// The package `to` is, or is in; absent when an end is unknown.
+    pub taken: Option<String>,
     /// How many files hold the import; 0 when there is none to leave out.
     pub files: u32,
 }
@@ -46,10 +48,11 @@ pub struct OrientCutCycle {
     /// The files in it now, and the first `most` of them.
     pub count: u32,
     pub files: Vec<String>,
-    /// How many of them would still import each other in a cycle, and the
-    /// first `most` of those.
-    pub left: u32,
-    pub left_files: Vec<String>,
+    /// How many cycles those files would still form, and the first `limit` of
+    /// them: the cycle itself when it stands, and every cycle inside it when
+    /// it does not.
+    pub left_total: u32,
+    pub left: Vec<OrientFileCycle>,
 }
 
 #[napi(object)]
@@ -112,7 +115,7 @@ struct Out {
 /// The layers and cycles of files there would be without the imports `cuts`
 /// names, from the state kept beside the index at `index`. `undefined` when no
 /// state answers for the index there now.
-/// bound: one row per package, at most `limit` cycles, and at most `most` files of each
+/// bound: one row per package, at most `limit` cycles with at most `limit` left of each, and at most `most` files of each
 #[napi(catch_unwind)]
 pub fn orient_layers_without(index: String, cuts: Vec<OrientCut>, limit: u32, most: u32) -> napi::Result<Option<OrientWithout>> {
     let Some((true, mut state)) = crate::orient_map_state::kept(&index) else { return Ok(None) };
@@ -142,26 +145,24 @@ pub fn orient_layers_without(index: String, cuts: Vec<OrientCut>, limit: u32, mo
     let (_, _, placed) = fold(&state.read(), head.workspaces).map_err(|unmade| unread(unmade.to_owned()))?;
     let after = cycles_of(&state.graph, without);
 
-    let name = |files: &[usize]| files.iter().take(most as usize).map(|&at| state.graph.paths[at].clone()).collect();
+    let told = |&(closed_by, ref files): &(usize, Vec<usize>)| OrientFileCycle {
+        closed_by: CLOSED_BY[closed_by].to_owned(),
+        count: files.len() as u32,
+        files: files.iter().take(most as usize).map(|&at| state.graph.paths[at].clone()).collect(),
+    };
     let (mut total, mut cycles) = (0, Vec::new());
-    for (closed_by, files) in before {
-        let holds = |at: &usize| files.binary_search(at).is_ok();
+    for cycle in &before {
+        let holds = |at: &usize| cycle.1.binary_search(at).is_ok();
         if !out.imports.iter().any(|(from, to)| holds(from) && holds(to)) {
             continue;
         }
         total += 1;
         if cycles.len() < limit as usize {
-            // A cycle closed at one strength can only split into cycles closed at it or a stronger one.
-            let mut left: Vec<usize> = after.iter().filter(|(by, _)| *by <= closed_by).flat_map(|(_, files)| files).copied().filter(holds).collect();
-            left.sort_unstable();
-            left.dedup();
-            cycles.push(OrientCutCycle {
-                closed_by: CLOSED_BY[closed_by].to_owned(),
-                count: files.len() as u32,
-                files: name(&files),
-                left: left.len() as u32,
-                left_files: name(&left),
-            });
+            let stands = after.contains(cycle);
+            let left: Vec<_> = after.iter().filter(|now| if stands { *now == cycle } else { now.1.iter().all(holds) }).collect();
+            let OrientFileCycle { closed_by, count, files } = told(cycle);
+            let left_total = left.len() as u32;
+            cycles.push(OrientCutCycle { closed_by, count, files, left_total, left: left.into_iter().take(limit as usize).map(told).collect() });
         }
     }
     let packages = placed.into_iter().map(|placed| OrientPackageLayer::of(placed, None)).collect();
@@ -170,7 +171,7 @@ pub fn orient_layers_without(index: String, cuts: Vec<OrientCut>, limit: u32, mo
 
 /// Find the imports `cut` names and add them to what is left out.
 fn leave_out(state: &State, layers: &[Layer], cut: &OrientCut, out: &mut Out) -> OrientCutFound {
-    let unknown = |name: &str| OrientCutFound { unknown: Some(name.to_owned()), package: None, files: 0 };
+    let unknown = |name: &str| OrientCutFound { unknown: Some(name.to_owned()), package: None, taken: None, files: 0 };
     let Some(from) = End::of(state, &cut.from) else { return unknown(&cut.from) };
     let Some(to) = End::of(state, &cut.to) else { return unknown(&cut.to) };
     let graph = &state.graph;
@@ -192,5 +193,6 @@ fn leave_out(state: &State, layers: &[Layer], cut: &OrientCut, out: &mut Out) ->
         out.imports.extend(requests.iter().filter_map(|&(_, to)| Some((at, to?))));
         out.requests.entry(graph.paths[at].clone()).or_default().extend(requests.iter().map(|(position, _)| *position));
     }
-    OrientCutFound { unknown: None, package: Some(state.shown[from.owner(state) as usize].name.clone()), files }
+    let package = |end: &End| Some(state.shown[end.owner(state) as usize].name.clone());
+    OrientCutFound { unknown: None, package: package(&from), taken: package(&to), files }
 }

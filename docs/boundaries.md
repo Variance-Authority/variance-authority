@@ -188,9 +188,9 @@ This reads the imports alone. It has checked nothing about behaviour.
 
 Each end is a package name or a file's path. A package as the importer stands
 for every file in it, and the answer counts the files you would have to edit.
-Repeat the flag to leave out several imports at once. A cycle that would
-remain is named too, with the packages or files still in it, so you can see
-that one cut is not enough.
+Repeat the flag to leave out several imports at once. When the import was in a
+cycle and some of it would remain, the answer names each cycle that is left and
+what closes it, so you can see that one cut is not enough.
 
 It does not look for the best import to cut. It also cannot tell you that the
 code still works without the import: the last line of every answer says so.

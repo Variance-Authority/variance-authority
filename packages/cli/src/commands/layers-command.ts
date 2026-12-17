@@ -233,6 +233,17 @@ function listing(packages: readonly PackageLayer[], tiers: Tiers | undefined, fi
   return format === 'markdown' ? `${[...heading, ...lines.map((line) => `- ${line}`), ...note].join('\n')}\n` : `${[...heading, ...lines, ...note].join('\n')}\n`;
 }
 
+type Compared = readonly [moves: LayerMoves, cycles: CycleMoves, tiers: TierMoves | undefined];
+
+/** What changed from one list of packages to another. */
+function compared(base: readonly PackageLayer[], head: readonly PackageLayer[], tiers: Tiers | undefined): Compared {
+  return [layerMoves(base, head), cycleMoves(base, head), tiers === undefined ? undefined : tierMoves(base, head, tiers)];
+}
+
+function json([moves, cycles, tiers]: Compared, beside: object = {}): string {
+  return `${JSON.stringify({ ...beside, ...moves, cycles, ...(tiers === undefined ? {} : { tiers }) })}\n`;
+}
+
 export function layersOutput(request: ParsedLayers): string {
   const head = read(request.root, undefined, "checkout's");
   const tiers = readTiers(request.root);
@@ -243,17 +254,12 @@ export function layersOutput(request: ParsedLayers): string {
   }
   if (request.without !== undefined) {
     const asked = withoutOf(request.root, head, request.without, listed);
-    const moves = layerMoves(head, asked.packages);
-    const cycles = cycleMoves(head, asked.packages);
-    const tiered = tiers === undefined ? undefined : tierMoves(head, asked.packages, tiers);
-    if (request.format === 'json') return `${JSON.stringify({ ...asked.answer, ...moves, cycles, ...(tiered === undefined ? {} : { tiers: tiered }) })}\n`;
-    return withoutLines(asked.answer, text(moves, cycles, tiered));
+    const moved = compared(head, asked.packages, tiers);
+    return request.format === 'json' ? json(moved, asked.answer) : withoutLines(asked.answer, text(...moved));
   }
   if (request.against === undefined) return listing(head, tiers, fileCycles(request.root, listed), request.format);
   const base = read(request.root, request.against, 'base');
-  const moves = layerMoves(base, head);
-  const cycles = cycleMoves(base, head);
-  const tiered = tiers === undefined ? undefined : tierMoves(base, head, tiers);
-  if (request.format === 'json') return `${JSON.stringify({ ...moves, cycles, ...(tiered === undefined ? {} : { tiers: tiered }) })}\n`;
-  return request.format === 'markdown' ? markdown(moves, cycles, tiered) : text(moves, cycles, tiered);
+  const moved = compared(base, head, tiers);
+  if (request.format === 'json') return json(moved);
+  return request.format === 'markdown' ? markdown(...moved) : text(...moved);
 }

@@ -17,16 +17,18 @@ export interface NativeOrientCutFound {
   readonly unknown?: string;
   /** The package `from` is, or is in; absent when an end is unknown. */
   readonly package?: string;
+  /** The package `to` is, or is in; absent when an end is unknown. */
+  readonly taken?: string;
   /** How many files hold the import; 0 when there is none to leave out. */
   readonly files: number;
 }
 
 /** A cycle of files that holds both ends of an import left out, as it is now. */
 export interface NativeOrientCutCycle extends NativeOrientFileCycle {
-  /** How many of its files would still import each other in a cycle. */
-  readonly left: number;
-  /** The first of those, in code-unit order. */
-  readonly leftFiles: readonly string[];
+  /** How many cycles its files would still form. */
+  readonly leftTotal: number;
+  /** The first of them: the cycle itself when it stands, and every cycle inside it when it does not. */
+  readonly left: readonly NativeOrientFileCycle[];
 }
 
 /** The structure without the imports. */

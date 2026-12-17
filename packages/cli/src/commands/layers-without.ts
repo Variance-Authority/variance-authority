@@ -9,7 +9,7 @@
 // compass: variance-authority.reach.relations
 
 import { plural } from '@variance-authority/help/tools';
-import { layersWithout, packageCycles, type CutCycle, type ImportCut, type PackageLayer } from '@variance-authority/sense';
+import { layersWithout, packageCycles, type CutCycle, type FileCycle, type ImportCut, type PackageLayer } from '@variance-authority/sense';
 import { OperatorError } from '../exit.js';
 import { closedBy } from './layers-cycles.js';
 
@@ -24,8 +24,8 @@ export interface WithoutAnswer {
   /** Each import left out, with how many files hold it. */
   readonly without: readonly (ImportCut & { readonly files: number })[];
   /** What each package that loses an import loads at runtime. */
-  readonly closures: readonly { readonly package: string; readonly files: Would; readonly lines: Would }[];
-  /** Cycles of packages that hold an import left out and are not gone: the packages still in one. */
+  readonly closures: readonly { readonly package: string; readonly files: Would }[];
+  /** The cycles the packages of a cycle that holds an import left out would still form. */
   readonly packageCyclesLeft: readonly (readonly string[])[];
   /** The cycles of files that hold an import left out. */
   readonly fileCycles: { readonly total: number; readonly cycles: readonly CutCycle[] };
@@ -51,30 +51,35 @@ export function withoutOf(
   const now = new Map(head.map((entry) => [entry.package, entry]));
   const then = new Map(packages.map((entry) => [entry.package, entry]));
   const losing = [...new Set(found.cuts.map((cut) => cut.package!))];
-  const losers = new Set(losing.filter((name) => now.get(name)!.takes.some((taken) => !then.get(name)!.takes.includes(taken))));
-  const left = packageCycles(packages);
+  const held = packageCycles(head).filter((cycle) => found.cuts.some((cut) => cut.package !== cut.taken && cycle.includes(cut.package!) && cycle.includes(cut.taken!)));
   return {
     packages,
     answer: {
       without: cuts.map((cut, at) => ({ ...cut, files: found.cuts[at]!.files })),
-      closures: losing.map((name) => {
-        const [was, is] = [now.get(name)!, then.get(name)!];
-        return { package: name, files: { now: was.files, without: is.files }, lines: { now: was.lines, without: is.lines } };
-      }),
-      packageCyclesLeft: packageCycles(head)
-        .filter((cycle) => cycle.some((name) => losers.has(name)))
-        .flatMap((cycle) => left.filter((still) => still.every((name) => cycle.includes(name)))),
+      closures: losing.map((name) => ({ package: name, files: { now: now.get(name)!.files, without: then.get(name)!.files } })),
+      packageCyclesLeft: packageCycles(packages).filter((left) => held.some((cycle) => left.every((name) => cycle.includes(name)))),
       fileCycles: { total: found.total, cycles: found.cycles },
       behaviourChecked: false,
     },
   };
 }
 
-function cycleLine({ closedBy: by, count, files, left, leftFiles }: CutCycle): string {
-  const names = left === 0 ? files : leftFiles;
-  const rest = (left === 0 ? count : left) - names.length;
-  const verb = left === 0 ? `${plural(count, 'file')} no longer import` : `${left} of ${plural(count, 'file')} still import`;
-  return `${verb} each other in a cycle${closedBy(by)}: ${names.join(', ')}${rest > 0 ? ` and ${rest} more` : ''}.`;
+/** The files of a cycle that fit, and how many do not. */
+function names({ count, files }: FileCycle): string {
+  const rest = count - files.length;
+  return `${files.join(', ')}${rest > 0 ? ` and ${rest} more` : ''}.`;
+}
+
+/** What becomes of one cycle: it stands, it is gone, or smaller or weaker ones are left of it. */
+function cycleLines(cycle: CutCycle): string[] {
+  const [first] = cycle.left;
+  const stands = first !== undefined && first.count === cycle.count && first.closedBy === cycle.closedBy;
+  const more = cycle.leftTotal - cycle.left.length;
+  return [
+    `${plural(cycle.count, 'file')} ${stands ? 'still' : 'no longer'} import each other in a cycle${closedBy(cycle.closedBy)}: ${names(cycle)}`,
+    ...(stands ? [] : cycle.left.map((left) => `${left.count} of them still do, in a cycle${closedBy(left.closedBy)}: ${names(left)}`)),
+    ...(more > 0 ? [`${plural(more, 'more cycle')} of them not listed.`] : []),
+  ];
 }
 
 /** The answer as text, around the sentences that tell the `moves`. */
@@ -86,11 +91,11 @@ export function withoutLines(answer: WithoutAnswer, moves: string): string {
     `Without ${named.join(' and ')}:`,
     ...moves.trimEnd().split('\n'),
     ...answer.packageCyclesLeft.map((cycle) => `${plural(cycle.length, 'package')} still import each other in a cycle: ${cycle.join(', ')}.`),
-    ...answer.fileCycles.cycles.map(cycleLine),
+    ...answer.fileCycles.cycles.flatMap(cycleLines),
     ...(more > 0 ? [`${plural(more, 'more cycle')} of files not listed.`] : []),
-    ...answer.closures
-      .filter(({ files }) => files.now !== files.without)
-      .map(({ package: name, files }) => `${name} loads ${plural(files.without, 'file')} instead of ${files.now}.`),
+    ...answer.closures.map(({ package: name, files }) => (files.now === files.without
+      ? `${name} still loads ${plural(files.now, 'file')}.`
+      : `${name} loads ${plural(files.without, 'file')} instead of ${files.now}.`)),
     'This reads the imports alone. It has checked nothing about behaviour.',
   ].join('\n')}\n`;
 }

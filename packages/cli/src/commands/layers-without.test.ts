@@ -23,7 +23,7 @@ async function run(argv: readonly string[]) {
 
 const REGISTRY = 'packages/core/src/registry.ts';
 
-const TAKES: Record<string, readonly string[]> = { heavy: [], core: ['plug'], plug: ['core', 'heavy'], app: ['plug'] };
+const TAKES: Record<string, readonly string[]> = { heavy: [], rings: [], core: ['plug'], plug: ['core', 'heavy'], app: ['plug'] };
 
 const FILES: Record<string, string> = {
   'packages/heavy/src/index.ts': "export { big } from './big.js';\n",
@@ -31,7 +31,18 @@ const FILES: Record<string, string> = {
   // `core` takes `plug` in one file, and `plug` takes `core`: the two packages are a cycle.
   'packages/core/src/index.ts': "export { registry } from './registry.js';\nexport const core = 1;\n",
   [REGISTRY]: "import { plug } from '@t/plug';\nexport const registry = () => plug;\n",
+  'packages/plug/src/more.ts': "import { core } from '@t/core';\nexport const more = core;\n",
   'packages/plug/src/index.ts': "import { core } from '@t/core';\nimport { big } from '@t/heavy';\nexport const plug = () => [core, big];\n",
+  // Two pairs, `a` ↔ `b` and `c` ↔ `d`, joined into one circle by `b` → `c` and `d` → `a`.
+  'packages/rings/src/index.ts': "import './a.js';\nexport { k } from './k.js';\n",
+  'packages/rings/src/a.ts': "import './b.js';\n",
+  'packages/rings/src/b.ts': "import './a.js';\nimport './c.js';\n",
+  'packages/rings/src/c.ts': "import './d.js';\n",
+  'packages/rings/src/d.ts': "import './c.js';\nimport './a.js';\n",
+  // `k` → `l` → `m` → `k` loads, and type imports close the same files the other way.
+  'packages/rings/src/k.ts': "import { l } from './l.js';\nexport type K = 1;\nexport const k = l;\n",
+  'packages/rings/src/l.ts': "import { m } from './m.js';\nimport type { K } from './k.js';\nexport type L = K;\nexport const l = m;\n",
+  'packages/rings/src/m.ts': "import { k } from './k.js';\nimport type { L } from './l.js';\nexport type M = L;\nexport const m = () => k;\n",
   // Two circles that share `x` and `y`: `x` ↔ `y`, and `x` → `y` → `z` → `x`.
   'packages/app/src/index.ts': "import { plug } from '@t/plug';\nimport { x } from './x.js';\nexport const app = () => [plug, x];\n",
   'packages/app/src/x.ts': "import { y } from './y.js';\nexport const x = () => y;\n",
@@ -89,18 +100,49 @@ describe('variance layers --without', () => {
     ].join('\n'));
   });
 
-  it('says that a cycle of packages is still there when the import was not what held it', async () => {
+  it('says that a cycle of packages is still there when another file holds the import, and names none the import is not in', async () => {
+    const one = 'packages/plug/src/index.ts';
+    expect((await run(['layers', '--without', `${one}:@t/core`])).out).toContain('2 packages still import each other in a cycle: @t/core, @t/plug.\n');
     const told = (await run(['layers', '--without', '@t/plug:@t/heavy'])).out;
-    expect(told).toContain('@t/plug 2 → 1: no longer takes @t/heavy. Carried 2 packages.\n');
-    expect(told).toContain('2 packages still import each other in a cycle: @t/core, @t/plug.\n');
+    expect(told).toContain('@t/plug 2 → 1: no longer takes @t/heavy.');
+    expect(told).not.toContain('cycle');
   });
 
-  it('takes a file for either end, and says which files of a cycle still import each other', async () => {
+  it('names each cycle left when one splits, and what closes it when only its kind changed', async () => {
+    const at = (name: string) => `packages/rings/src/${name}.ts`;
+    const four = ['a', 'b', 'c', 'd'].map(at);
+    const three = ['k', 'l', 'm'].map(at);
+    expect((await run(['layers', '--without', `${at('d')}:${at('a')}`])).out).toBe([
+      `Without the import of ${at('a')} in ${at('d')}:`,
+      'No package changed layer.',
+      `4 files no longer import each other in a cycle: ${four.join(', ')}.`,
+      `2 of them still do, in a cycle: ${four.slice(0, 2).join(', ')}.`,
+      `2 of them still do, in a cycle: ${four.slice(2).join(', ')}.`,
+      '@t/rings still loads 8 files.',
+      UNCHECKED,
+      '',
+    ].join('\n'));
+    expect((await run(['layers', '--without', `${at('m')}:${at('k')}`])).out).toContain([
+      `3 files no longer import each other in a cycle: ${three.join(', ')}.`,
+      `3 of them still do, in a cycle that only type imports close: ${three.join(', ')}.`,
+      '',
+    ].join('\n'));
+  });
+
+  it('says that a cycle stands when the import only runs through it', async () => {
+    const at = (name: string) => `packages/rings/src/${name}.ts`;
+    const told = (await run(['layers', '--without', `${at('m')}:${at('l')}`])).out;
+    expect(told).toContain(`3 files still import each other in a cycle: ${['k', 'l', 'm'].map(at).join(', ')}.\n`);
+  });
+
+  it('takes a file for either end, and says which files of a cycle are still in one', async () => {
     const [x, y, z] = ['x', 'y', 'z'].map((name) => `packages/app/src/${name}.ts`);
     expect((await run(['layers', '--without', `${z}:${x}`])).out).toBe([
       `Without the import of ${x} in ${z}:`,
       'No package changed layer.',
-      `2 of 3 files still import each other in a cycle: ${x}, ${y}.`,
+      `3 files no longer import each other in a cycle: ${x}, ${y}, ${z}.`,
+      `2 of them still do, in a cycle: ${x}, ${y}.`,
+      '@t/app still loads 9 files.',
       UNCHECKED,
       '',
     ].join('\n'));
@@ -128,12 +170,17 @@ describe('variance layers --without', () => {
     const index = sourceIndexPath(root);
     const base = join(cache, 'base.index');
     for (const beside of ['', '.map', '.map.head']) copyFileSync(`${index}${beside}`, `${base}${beside}`);
+    const cycles = ['x', 'y'].map((name) => `packages/app/src/${name}.ts`);
+    const left = JSON.parse((await run(['layers', '--without', `packages/app/src/z.ts:${cycles[0]}`, '--format', 'json'])).out).fileCycles.cycles[0].left;
     writeFileSync(join(root, REGISTRY), 'export const registry = () => 1;\n');
+    writeFileSync(join(root, 'packages/app/src/z.ts'), 'export const z = () => 1;\n');
     expect((await run(['index'])).code).toBe(EXIT_CLEAN);
     const made = JSON.parse((await run(['layers', '--against', base, '--format', 'json'])).out);
     expect(made.causes).toHaveLength(1);
     expect(asked).toMatchObject(made);
     expect(asked.without).toEqual([{ from: REGISTRY, to: '@t/plug', files: 1 }]);
     expect(asked.behaviourChecked).toBe(false);
+    const listed = JSON.parse((await run(['layers', '--format', 'json'])).out).fileCycles.cycles;
+    expect(left).toEqual(listed.filter((cycle: { files: string[] }) => cycles.every((path) => cycle.files.includes(path))));
   });
 });
