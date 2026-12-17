@@ -13,9 +13,13 @@ export interface OwnCount {
   readonly own: number;
 }
 
-/** The count of every package a recorded suite loaded source of, by directory. */
+/** The count of every package a recorded suite loaded source of, by directory; a package in neither list was loaded by none. */
 export interface OwnCounts {
   readonly packages: Readonly<Record<string, OwnCount>>;
+  /** Why a package a suite did load source of has no count, by directory. */
+  readonly uncounted: Readonly<Record<string, string>>;
+  /** Each suite with a record the counts leave out, and why. */
+  readonly left: readonly string[];
 }
 
 /** The counts a page carries, or why it carries none. */

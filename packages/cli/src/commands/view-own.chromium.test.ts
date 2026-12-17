@@ -57,7 +57,7 @@ describe.runIf(BROWSER_AVAILABLE)('what own tests entered, on the Map in a brows
     await open('#map');
     await colour('own tests');
     const bucket = (name: string) => page.locator(`svg.map a.package[data-key="@t/${name}"]`).getAttribute('data-bucket');
-    expect(await Promise.all(['kit', 'app', 'core', 'lone', 'bare'].map(bucket))).toEqual(['over 75%', 'over 75%', '26–50%', 'none entered by its own tests', 'nothing recorded']);
+    expect(await Promise.all(['kit', 'app', 'core', 'lone', 'bare', 'aside'].map(bucket))).toEqual(['over 75%', 'over 75%', '26–50%', 'none entered by its own tests', 'nothing recorded', 'recorded, not counted']);
     expect(await page.locator('.atlas .hint').textContent()).toContain('entered is not checked');
   });
 
@@ -86,5 +86,8 @@ describe.runIf(BROWSER_AVAILABLE)('what own tests entered, on the Map in a brows
     expect(await rows('Better-tested packages that import it')).toEqual([['@t/app', '100', '50'], ['@t/kit', '100', '50']]);
     expect(await page.locator('dl.facts').textContent()).toContain('its own tests entered50% of 4 regions');
     expect(await page.locator('dl.facts').textContent()).toContain('any test entered100% of 4 regions');
+    await open('#package/%40t%2Faside');
+    await page.locator('h1.title', { hasText: '@t/aside' }).waitFor();
+    expect(await page.locator('dl.facts').textContent()).toContain('its own tests enterednot counted: the workspaces of package.json do not name it');
   });
 });

@@ -62,6 +62,7 @@ function drawnPane(map: DrawnMap, placed: PlacedModules | undefined, tab: Tabbed
     ...(map.current ? [] : [['out of date', 'the source index moved after this map was made; `variance index` makes it again'] as const]),
     ...(modules === undefined ? [['tests', 'Nothing is recorded with regions, so the map cannot show what the tests entered; a recorded run adds that, and the tabs of the record.'] as const] : []),
     ...(ownRead !== undefined && 'unread' in ownRead && map.packages.length > 1 ? [['own tests', `what each package’s own tests entered is not counted: ${ownRead.unread}`] as const] : []),
+    ...(counts === undefined || counts.left.length === 0 ? [] : [['not in the own-test counts', counts.left.join('; ')] as const]),
   ];
   const drawn = (picture: Picture, selected?: string): HTMLElement => mapOf(picture, map, modules !== undefined, chosen, selected, ownRead);
   const areaName = (id: string): string => (id === '' ? 'Map' : `${id} ${map.areas.find((area) => area.id === id)?.name ?? ''}`.trim());
@@ -70,7 +71,9 @@ function drawnPane(map: DrawnMap, placed: PlacedModules | undefined, tab: Tabbed
   const reach = (own: Recorded | undefined) => [['regions recorded', own?.regions], ['regions a test entered', own?.entered]] as const;
   const entered = (held: MapPackage): ReturnType<Tab['facts']> => {
     const count = counts?.packages[held.directory];
-    if (count === undefined) return counts === undefined ? [] : [['its own tests entered', 'nothing recorded']];
+    if (counts === undefined) return [];
+    const why = counts.uncounted[held.directory];
+    if (count === undefined) return [['its own tests entered', why === undefined ? 'nothing recorded' : `not counted: ${why}`]];
     const of = `of ${count.regions.toLocaleString('en-US')} regions`;
     return [['its own tests entered', `${percent(ownShare(count))}% ${of}`], ['any test entered', `${percent(count.any / count.regions)}% ${of}, in every recorded suite; entered is not checked`]];
   };

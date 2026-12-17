@@ -1,5 +1,5 @@
 // compass: variance-authority.reach.crossings
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { testCoverageFile } from '@variance-authority/sense/test-selection';
@@ -17,7 +17,7 @@ afterEach(() => vi.unstubAllEnvs());
 
 const packageAt = (name: string, takes: readonly string[] = []): MapPackage => ({ package: name, directory: name, layer: 1, takes });
 const mapOf = (packages: readonly MapPackage[]): DrawnMap => ({ current: true, roles: [], areas: [], packages });
-const counts = (own: Readonly<Record<string, number>>): OwnCounts => ({ packages: Object.fromEntries(Object.entries(own).map(([name, held]) => [name, { regions: 100, any: 100, own: held }])) });
+const counts = (own: Readonly<Record<string, number>>): OwnCounts => ({ packages: Object.fromEntries(Object.entries(own).map(([name, held]) => [name, { regions: 100, any: 100, own: held }])), uncounted: {}, left: [] });
 
 describe('what the own tests of each package entered', () => {
   const recorded = ['unit', 'e2e'];
@@ -34,10 +34,19 @@ describe('what the own tests of each package entered', () => {
         'packages/kit': { regions: 2, any: 2, own: 2 },
         'packages/lone': { regions: 2, any: 0, own: 0 },
       },
+      uncounted: { 'tools/aside': 'the workspaces of package.json do not name it' },
+      left: [],
     });
     const { entries, ownership } = await coverage({ command: 'coverage', root, packages: true }, undefined);
     const rows = packageRows(entries!, ownership!).filter(({ from }) => from !== 'packages/bare');
     expect((own as OwnCounts).packages).toEqual(Object.fromEntries(rows.map((row) => [row.from, { regions: row.regions, any: row.run, own: row.own }])));
+  });
+
+  it('names a suite whose record it cannot count', async () => {
+    vi.stubEnv('VARIANCE_AUTHORITY_CACHE', mkdtempSync(join(tmpdir(), 'va-view-own-')));
+    const root = await unevenWorkspace();
+    writeFileSync(testCoverageFile(root, { suite: 'e2e' }), 'not a record');
+    expect(await readOwn(root, located(root), viewMap(root))).toMatchObject({ left: ['e2e: its record does not read'] });
   });
 
   it('says why where no suite recorded cases', async () => {

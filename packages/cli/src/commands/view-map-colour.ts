@@ -182,11 +182,12 @@ function byOwn({ kind }: Picture, map: DrawnMap, own: ViewOwn | undefined): Colo
     label: 'what own tests entered',
     hint: `the share of the functions, branches and module bodies of each ${kind.slice(0, -1)} that a test of the same package entered, in every recorded suite; entered is not checked`,
     ...(absent === undefined ? {} : { absent }),
-    buckets: shares('none entered by its own tests'),
+    buckets: [...shares('none entered by its own tests'), { name: 'recorded, not counted' }],
     // A line between areas stands for many imports, some each way; the table below names every one.
     ...(kind === 'packages' ? { marks: { name: 'import of a less-tested package, stronger for a wider gap', strength: (from: string, taken: string) => strengths.get(`${from}\0${taken}`) } } : {}),
     of: ({ packages }) => {
       const held = packages.flatMap((name) => counts?.packages[directories.get(name)!] ?? []);
+      if (held.length === 0 && packages.some((name) => counts?.uncounted[directories.get(name)!] !== undefined)) return whole(6);
       return shareOf(held.reduce((sum, one) => sum + one.own, 0), held.reduce((sum, one) => sum + one.regions, 0));
     },
   };

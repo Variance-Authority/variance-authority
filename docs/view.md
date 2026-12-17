@@ -76,10 +76,11 @@ importing package's did of theirs. The wider the gap, the stronger the line. The
 importing package's tests may pass while what it stands on is barely tested. The
 list under the picture names every such import, the widest gap first, and a
 package's page lists the less-tested packages it imports and the better-tested
-ones that import it. A package with nothing recorded is in no comparison. Between
+ones that import it. A package with nothing recorded is in no comparison, nor is one that
+`package.json` does not name among its workspaces, whose page says so. Between
 areas no line is marked, and the list stands in for it.
 [`variance coverage --packages`](own-fewer-tests.md#ask-which-code-only-distant-tests-run)
-prints the same counts in a terminal.
+counts the same way in a terminal.
 
 The Map is drawn from the [source index](source-index.md) that `variance index`
 keeps, not from the record, so an edit shows once you run `variance index`
