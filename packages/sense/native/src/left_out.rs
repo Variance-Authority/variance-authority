@@ -6,7 +6,11 @@
 
 use napi_derive::napi;
 use oxc_allocator::Allocator;
+use oxc_ast::ast::{ArrowFunctionExpression, Function, Program};
+use oxc_ast_visit::Visit;
 use oxc_parser::Parser;
+use oxc_span::Span;
+use oxc_syntax::scope::ScopeFlags;
 use variance_sense_instrument::native::{dialect, LeftOut};
 
 use crate::read::Lines;
@@ -36,18 +40,60 @@ pub fn left_out(source: String, file: String) -> Option<LeftOutLines> {
     if !source.contains("variance-disable") && !source.contains("variance-enable") {
         return Some(LeftOutLines { lines: Vec::new(), refused: Vec::new() });
     }
-    let allocator = Allocator::default();
-    let parsed = Parser::new(&allocator, &source, dialect(&file)?).parse();
-    if parsed.fatal_error || !parsed.diagnostics.is_empty() {
-        return None;
-    }
-    let left = LeftOut::read(&parsed.program);
-    let lines = Lines::new(&source);
-    Some(LeftOutLines {
-        // A segment's end is past its last character.
-        lines: left.spans.iter().map(|&(start, end)| (lines.at(start), lines.at(end.saturating_sub(1)))).collect(),
-        refused: left.refused.iter().map(|&(at, why)| RefusedComment { line: lines.at(at), why: why.to_owned() }).collect(),
+    read(&source, &file, |_, left| {
+        let lines = Lines::new(&source);
+        LeftOutLines {
+            // A segment's end is past its last character.
+            lines: left.spans.iter().map(|&(start, end)| (lines.at(start), lines.at(end.saturating_sub(1)))).collect(),
+            refused: left.refused.iter().map(|&(at, why)| RefusedComment { line: lines.at(at), why: why.to_owned() }).collect(),
+        }
     })
+}
+
+fn read<T>(source: &str, file: &str, of: impl FnOnce(&Program, LeftOut) -> T) -> Option<T> {
+    let allocator = Allocator::default();
+    let parsed = Parser::new(&allocator, source, dialect(file)?).parse();
+    (!parsed.fatal_error && parsed.diagnostics.is_empty()).then(|| of(&parsed.program, LeftOut::read(&parsed.program)))
+}
+
+/// Whether a function left out of the probes and inside no other function differs between the two texts. Its text is
+/// the module's own region, so the module answers for an edit in it, and no function's region does.
+pub(crate) fn module_functions_differ(file: &str, before: &str, after: &str) -> bool {
+    let of = |text: &str| -> Option<Vec<String>> {
+        if !text.contains("variance-disable") {
+            return Some(Vec::new());
+        }
+        read(text, file, |program, left| {
+            let mut outermost = Outermost { left, found: Vec::new() };
+            outermost.visit_program(program);
+            outermost.found.iter().map(|span| span.source_text(text).to_owned()).collect()
+        })
+    };
+    of(before) != of(after)
+}
+
+/// The functions left out that no function holds.
+struct Outermost {
+    left: LeftOut,
+    found: Vec<Span>,
+}
+
+impl Outermost {
+    fn function(&mut self, span: Span) {
+        if self.left.holds(span.start) {
+            self.found.push(span);
+        }
+    }
+}
+
+impl<'a> Visit<'a> for Outermost {
+    fn visit_function(&mut self, it: &Function<'a>, _: ScopeFlags) {
+        self.function(it.span);
+    }
+
+    fn visit_arrow_function_expression(&mut self, it: &ArrowFunctionExpression<'a>) {
+        self.function(it.span);
+    }
 }
 
 #[cfg(test)]

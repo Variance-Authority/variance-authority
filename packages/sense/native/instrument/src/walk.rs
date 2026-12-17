@@ -319,8 +319,7 @@ impl<'a> Visit<'a> for Walker<'_> {
 
     /// Execution came back: wrapped, so the awaited value survives.
     fn visit_await_expression(&mut self, it: &AwaitExpression<'a>) {
-        // A class member's computed name is in no statement of a segment.
-        if self.entries || self.left.holds(it.span.start) {
+        if self.entries {
             return walk::walk_await_expression(self, it);
         }
         let label = self.step("await");

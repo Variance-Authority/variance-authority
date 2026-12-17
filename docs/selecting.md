@@ -1158,11 +1158,15 @@ Max. To see whether a loop of yours is one of these, time the test that runs it
 with the recorder and without.
 
 What you give up is which of those lines a test reached. A change to one of them
-runs every test that entered the block or function the loop stands in, so more
-tests run and none is missed. A function written between the comments counts as
-such a line. A story goes from the step before the loop to the step after it.
-Ask `variance covering` about one of the lines and it says the line is left out,
-not that no test runs it.
+runs every test that entered the block or function the loop stands in, or, at
+the top level of a file, every test that loaded the file. A story goes from the
+step before the loop to the step after it. Ask `variance covering` about one of
+the lines and it says the line is left out, not that no test runs it.
+
+Keep the comments around the loop, not around a function that is kept and called
+later. A function written between them has no probe of its own. If test files
+share loaded modules (`isolate: false`), one test can make such a function and
+another can call it, and a change to it then runs only the first.
 
 Both comments stand between statements of the same block. If one is missing its
 partner, or stands inside a statement, nothing is left out: the whole file is

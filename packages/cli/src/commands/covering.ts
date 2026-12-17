@@ -75,6 +75,8 @@ export interface StatedRegion extends CoveringRegion {
   readonly state?: RangeState;
   /** Under `--since` with `--cases`: `entered` when a chosen case ran it, `overwritten` when they ran only the text an edit replaced. */
   readonly stood?: 'entered' | 'overwritten';
+  /** A module's own region where an author's comment left code out of the recording: its `passengers` are every case that may have run it. */
+  readonly leftOut?: true;
 }
 
 /** A changed file, its regions stated. */

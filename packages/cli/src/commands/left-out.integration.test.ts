@@ -135,6 +135,22 @@ describe('code a comment leaves out, over a recorded run', () => {
     }
   });
 
+  it('an edit to a function of a file left out selects every case that loaded the file', async () => {
+    await writeFile(join(root, 'src/table.ts'), FILES['src/table.ts'].replace('value * 2', 'value * 3'));
+    try {
+      const since = await said('covering', '--since', 'HEAD');
+      expect(since).toContain('1 left out of the recording');
+      expect(since).toContain('doubles');
+      expect(since).not.toMatch(/no case covered|unwalked/);
+      // `select` prints the files it skips: the one that loaded the table is not among them.
+      let skipped = '';
+      await main(['select', '--since', 'HEAD'], { out: (text) => { skipped += text; }, err: () => {} });
+      expect(skipped.trim()).toBe('src/scan.test.ts');
+    } finally {
+      await writeFile(join(root, 'src/table.ts'), FILES['src/table.ts']);
+    }
+  });
+
   it('a story holds what follows the loop, and is not full', async () => {
     const story = await said('story', '--file', 'src/scan.test.ts', '--name', 'counts');
     expect(story).toContain('note');

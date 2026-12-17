@@ -5,9 +5,10 @@
  * followed with why, since such a file is probed whole.
  */
 
-import { leftOutOf, type LeftOutLines, type Placement } from '@variance-authority/sense/test-selection';
+import { leftOutOf, textsAt, type LeftOutLines, type Placement } from '@variance-authority/sense/test-selection';
 import type { AskedLines } from './covering-lines.js';
 import { runsText } from './covering-at.js';
+import type { StatedChange, StatedRegion } from './covering.js';
 
 /** What comments leave out of the asked lines, in the held text's numbers. */
 export interface LeftOutAsked extends LeftOutLines {
@@ -36,6 +37,24 @@ export function leftOutOfAsked(text: string, file: string, asked: AskedLines | u
   const refused = held?.refused ?? [];
   if (lines.length + refused.length + next.length === 0) return undefined;
   return { lines, refused, ...(next.length === 0 ? {} : { next }) };
+}
+
+/**
+ * `changed` with each module's own region no case entered marked where a comment left code of it out of the recording
+ * at `at`: the cases that loaded the file may have run it, and the record says nothing of which did.
+ */
+export function markLeftOut(changed: readonly StatedChange[], root: string, at: string | undefined): readonly StatedChange[] {
+  const silent = (region: StatedRegion) => region.kind === 'module' && region.tests.length === 0;
+  const asked = changed.filter((file) => file.regions.some(silent)).map((file) => file.file);
+  if (at === undefined || asked.length === 0) return changed;
+  const texts = textsAt(root, new Map([[at, asked]])).get(at);
+  return changed.map((file) => {
+    const text = texts?.get(file.file);
+    const lines = text === undefined ? [] : leftOutOf(text, file.file)?.lines ?? [];
+    if (lines.length === 0) return file;
+    const held = (region: StatedRegion) => silent(region) && lines.some(([start, end]) => start <= region.endLine && region.startLine <= end);
+    return { ...file, regions: file.regions.map((region) => (held(region) ? { ...region, leftOut: true as const } : region)) };
+  });
 }
 
 /** The sentences: what is left out and what stands for it, what the next run leaves out, then each comment not followed. */

@@ -89,9 +89,7 @@ fn a_comment_ahead_of_the_first_statement_leaves_the_file_out() {
 }
 
 #[test]
-fn a_member_of_a_class_and_a_statement_of_a_case_are_left_out() {
-    let out = cutting("class A {\n  /* variance-disable */\n  b = () => 1;\n  static { for (;;) go(); }\n  c() { if (d) e(); }\n  /* variance-enable */\n  h() {}\n}\n");
-    assert_eq!(paths(&out), [":module", "A/h:entry"]);
+fn a_statement_of_a_case_is_left_out() {
     let out = cutting("switch (a) {\n  case 1:\n    /* variance-disable */\n    for (;;) go();\n    /* variance-enable */\n  default: stop();\n}\n");
     assert_eq!(out.blocks.len(), 3);
     assert!(out.code.contains("for (;;) go();\n"));
@@ -109,9 +107,18 @@ fn a_comment_that_cannot_be_followed_is_refused_and_the_file_probed_whole() {
     assert_eq!(read("if (a) b();\n// variance-enable\n"), 1);
     assert_eq!(read("if (a) {\n  // variance-disable\n  b();\n}\n// variance-enable\nc();\n"), 2);
     assert_eq!(read("f(/* variance-disable */ () => 1);\n"), 1);
+    assert_eq!(read("class A {\n  /* variance-disable */\n  b() {}\n  /* variance-enable */\n}\n"), 2);
     assert_eq!(read("// variance-disable-next-line\nif (a) b();\n"), 1);
     // One bad comment leaves nothing out, so no good pair hides that it was refused.
     assert_eq!(read("a();\n/* variance-disable */ if (b) c(); /* variance-enable */\n// variance-enable\n"), 1);
+}
+
+#[test]
+fn a_comment_over_several_lines_and_one_after_a_directive_are_followed() {
+    let out = cutting("a();\n/*\n * variance-disable\n */\nif (a) b();\n/** variance-enable */\n");
+    assert_eq!((paths(&out).len(), out.left.spans.len()), (1, 1));
+    let out = cutting("'use client';\n// variance-disable\nif (a) b();\n");
+    assert_eq!((paths(&out).len(), out.left.refused.len()), (1, 0));
 }
 
 #[test]

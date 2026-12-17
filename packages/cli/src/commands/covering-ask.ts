@@ -25,6 +25,7 @@ import { identities, nearbyWitnesses } from './covering-reach.js';
 import { addedSince, testFile, unloadedFile, unreadCommit, unreadPreconditions } from './covering-unloaded.js';
 import { heldAsPrecondition } from './held-as-precondition.js';
 import { listedIn } from './covering-where.js';
+import { markLeftOut } from './left-out.js';
 import { staleAnswer } from './covering-stale.js';
 import { placeRanges, type placementFor, type CoveringRange } from './covering-frame.js';
 import { changeSince, stated, stoodOn, withCommits } from './covering-since.js';
@@ -163,11 +164,11 @@ export function recordedChange(
   const held = at === undefined ? undefined : existingAt(root, at, unrecorded);
   if (held !== undefined && 'unread' in held) throw unreadCommit(unrecorded[0]!, from, at!, held.unread);
   const absent = held === undefined ? new Set<string>() : new Set(unrecorded.filter((path) => !held.has(path)));
-  return answer.map((file, place) => ({
+  return markLeftOut(answer.map((file, place) => ({
     ...file,
     ...(absent.has(file.file) ? { absentAt: at! } : {}),
     regions: file.regions.map((region, of) => stated(region, reached[place]!.regions[of]!)),
-  }));
+  })), root, at);
 }
 
 /** The asked text of a question about one file, read once: absent when none is held. */

@@ -206,7 +206,11 @@ for (let at = 0; at < text.length; at += 1) { … }
   change inside selects every test that entered the code around, or every test
   that loaded the module when the lines stand at its top level. `variance
   covering` and `variance grow` name the lines as left out, so do not read them
-  as code no test runs.
+  as code no test runs. `covering --since` counts a changed top level apart, as
+  `left out of the recording`, and lists every case that loaded the file.
+- **What it can miss.** A function made between the comments and called later
+  has no probe. With `isolate: false`, a case that calls one another case made
+  is not selected by a change to it. Leave out loops, not such functions.
 - **When to use it.** You measured the loop and its probes are the cost, or one
   loop fills up a story you need. Not to quiet a report, and not on code whose
   branches you want tests chosen by. Comment only the loop: a call it makes to

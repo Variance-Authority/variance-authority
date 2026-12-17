@@ -100,7 +100,11 @@ either text, and stays the configuration's to exclude.
 
 Code between `variance-disable` and `variance-enable` in one statement list takes
 no probe and opens no region: its text stays in the region around it, so an
-edit there still reaches every test that entered that region. The comments are
+edit there still reaches every test that entered that region. Where that region
+is the module itself, an edit inside an unprobed function is an edit to what the
+load made, so it is charged to every test that loaded the module. A closure made
+there that outlives the test that made it carries no probe, so a later caller in
+a shared realm is not charged. The comments are
 read in the author's text and carried onto the transformed one through the map,
 so a transform that drops or moves a comment changes nothing. A comment that cannot be followed leaves
 the file probed whole: a probe too many costs time, and one too few loses

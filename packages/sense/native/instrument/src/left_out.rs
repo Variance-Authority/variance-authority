@@ -7,8 +7,7 @@
 //! stays part of: an edit in it selects the tests that entered that region.
 //!
 //! The pair stands in one list — a module's, a block's, a function's, a
-//! case's, a class's members — so a segment holds whole statements and never
-//! half of a branch. A comment with no such place, with no partner, or with a
+//! case's — so a segment holds whole statements and never half of a branch. A comment with no such place, with no partner, or with a
 //! word this does not know is refused, and then the file is probed whole: a
 //! probe too many costs time, and one too few loses evidence silently.
 
@@ -44,7 +43,7 @@ impl LeftOut {
         let mut asked = Vec::new();
         for comment in &program.comments {
             let Some(text) = program.source_text.get(comment.content_span().start as usize..comment.content_span().end as usize) else { continue };
-            let Some(word) = text.trim_start_matches('*').split_whitespace().next() else { continue };
+            let Some(word) = text.trim_start_matches(|it: char| it == '*' || it.is_whitespace()).split_whitespace().next() else { continue };
             if word != DISABLE && word != ENABLE {
                 if word.starts_with(DISABLE) || word.starts_with(ENABLE) {
                     refused.push((comment.span.start, "the comments are `variance-disable` and `variance-enable` alone"));
@@ -177,7 +176,7 @@ fn spans(items: &[impl GetSpan]) -> impl Iterator<Item = (u32, u32)> + '_ {
 impl<'a> Visit<'a> for Homes {
     fn visit_program(&mut self, it: &Program<'a>) {
         let items: Vec<_> = spans(&it.directives).chain(spans(&it.body)).collect();
-        let first = items.first().map_or(u32::MAX, |item| item.0);
+        let first = it.body.first().map_or(u32::MAX, |item| item.span().start);
         for comment in &mut self.asked {
             comment.first = comment.start < first;
         }
@@ -199,11 +198,6 @@ impl<'a> Visit<'a> for Homes {
     fn visit_static_block(&mut self, it: &StaticBlock<'a>) {
         self.list((it.span.start, it.span.end), &spans(&it.body).collect::<Vec<_>>());
         walk::walk_static_block(self, it);
-    }
-
-    fn visit_class_body(&mut self, it: &ClassBody<'a>) {
-        self.list((it.span.start, it.span.end), &spans(&it.body).collect::<Vec<_>>());
-        walk::walk_class_body(self, it);
     }
 
     /// A clause ends where the next one starts: a comment after its last statement is its own.
