@@ -55,8 +55,8 @@ import { caseOf, storiesText } from './story-list.js';
 export type StoryAnswer =
   | {
     readonly route: Route;
-    readonly zoom?: StoryZoom;
-    /** The loops whose rounds did the same again, read when the zoom asks for them. */
+    readonly zoom?: Exclude<StoryZoom, { readonly repeats: true }>;
+    /** The loops whose rounds did the same again, in place of the route, where `--repeats` asked for them. */
     readonly repeats?: readonly RepeatedRounds[];
     /** The package each file on the route and the test's own file is in, by its manifest; a file under none is absent. */
     readonly packages?: Readonly<Record<string, string>>;
@@ -129,8 +129,8 @@ export async function story(parsed: ParsedStory): Promise<StoryAnswer> {
     ...(newest.written === undefined ? {} : { written: newest.written }),
     ...(compared === undefined ? {} : { unmatched: compared.unmatched }),
   };
-  const repeats = zoom !== undefined && 'repeats' in zoom ? { repeats: readRepeats(parsed.root, newest.path) } : {};
-  return { route, packages, reading, ...repeats, ...(zoom === undefined ? {} : { zoom }) };
+  if (zoom !== undefined && 'repeats' in zoom) return { route, packages, reading, repeats: readRepeats(parsed.root, newest.path) };
+  return { route, packages, reading, ...(zoom === undefined ? {} : { zoom }) };
 }
 
 /** The part of the route a zoom asks for, and the packages it opens. */
@@ -194,9 +194,8 @@ export function formatStory(answer: StoryAnswer, format: 'text' | 'json'): strin
     if (format === 'json') return `${JSON.stringify({ ...headJson(), steps, page: pageJson(route, pattern) }, null, 2)}\n`;
     return `${[...header(route, steps, answer.reading), ...pageText(route, pattern)].join('\n')}\n`;
   }
-  if (answer.zoom !== undefined && 'repeats' in answer.zoom) {
-    const { repeats } = answer;
-    if (repeats === undefined) throw new Error('the repeated rounds were asked for and not read');
+  const { repeats } = answer;
+  if (repeats !== undefined) {
     if (format === 'json') return `${JSON.stringify({ ...headJson(), steps, repeats: repeatsJson(repeats) }, null, 2)}\n`;
     return `${[...header(route, steps, answer.reading), ...repeatsText(route, repeats)].join('\n')}\n`;
   }
