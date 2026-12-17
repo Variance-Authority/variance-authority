@@ -18,7 +18,7 @@ import stories from './format.cjs';
 import type { StoryEntry } from './read.js';
 import { lostSome } from './text.js';
 import { coordinatesOf } from './region-coordinates.js';
-import { callerAround, inCheckout, regionsOfStory, textOf, type KnownRegions, type Region } from './story-regions.js';
+import { CALLBACK, functionAround, inCheckout, regionsOfStory, textOf, type KnownRegions, type Region } from './story-regions.js';
 
 /** The most visits one call made to a region when the longest list it was handed had `length` items, and the test that made it. */
 export interface CallAtLength {
@@ -242,6 +242,19 @@ function beyondOf(calls: readonly CallAtLength[]): Pick<Grown, 'beyond' | 'less'
     if (more.visits / more.length > less.visits / less.length) less = more;
   }
   return most;
+}
+
+/**
+ * The entry of the function whose call a region's work belongs to: the one it is in, and where that is a callback, the
+ * function the callback is written in, since the call handed the list pays for what its callback does. A callback the
+ * module itself hands over is written in no function, and is its own.
+ */
+function callerAround(regions: readonly Region[], region: number): number {
+  const within = functionAround(regions, region);
+  const { name, path, owner } = regions[within]!;
+  if (path !== 'entry' || owner === undefined || !CALLBACK.test(name)) return within;
+  const outer = callerAround(regions, owner);
+  return regions[outer]!.path === 'entry' ? outer : within;
 }
 
 /** A module's regions, each charged to the function whose call its work belongs to, and a comparator's to none. */

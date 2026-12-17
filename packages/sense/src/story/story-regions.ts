@@ -45,20 +45,6 @@ export function functionAround(regions: readonly Region[], region: number): numb
   return nearestOwning(region, (each) => regions[each]!.path === 'entry', (each) => regions[each]!.owner);
 }
 
-/**
- * The entry of the function whose call a region's work belongs to: `functionAround`'s, and where that is a callback, the
- * function the callback is written in. Growth asks this, since the call handed the list pays for what its callback does.
- * Repeats asks `functionAround`, since each run of a callback is a round of its own. A callback the module itself hands
- * over is written in no function, and is its own.
- */
-export function callerAround(regions: readonly Region[], region: number): number {
-  const within = functionAround(regions, region);
-  const { name, path, owner } = regions[within]!;
-  if (path !== 'entry' || owner === undefined || !CALLBACK.test(name)) return within;
-  const outer = callerAround(regions, owner);
-  return regions[outer]!.path === 'entry' ? outer : within;
-}
-
 /** Regions already read from a record, so that reading many stories opens it only for modules none before them held. */
 export type KnownRegions = Map<string, readonly Region[] | undefined>;
 
