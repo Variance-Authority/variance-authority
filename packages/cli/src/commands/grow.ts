@@ -23,6 +23,7 @@ import { SCOPE_ROWS, type ParsedGrow } from '../grow-args.js';
 import { snapshotHops } from '../snapshot-hops.js';
 import { citedTests, growReadings, packagesOf, scopeRecords, type GrowReadings, type GrowTest } from './grow-readings.js';
 import { growRefusal } from './grow-text.js';
+import { scopeLeftOut } from './left-out.js';
 
 function growStories(root: string, listed?: ReturnType<typeof listStories>) {
   return {
@@ -130,6 +131,7 @@ async function scopeGrow(request: ParsedGrow): Promise<ScopedGrow> {
     judged: [...strength.keys()],
     ...(request.target === undefined ? {} : { target: request.target }),
     policy: growPolicy(request.root),
+    leftOut: await scopeLeftOut(request.root, request.scopes, records),
   });
   const plan = scopePlan(request.scopes, read, listed, request.enteredBy);
   if ('refusal' in plan) throw new OperatorError(plan.refusal);

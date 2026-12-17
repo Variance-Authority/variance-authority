@@ -5,13 +5,14 @@
  * followed with why, since such a file is probed whole.
  */
 
-import { leftOutOf, textsAt, type LeftOutLines, type Placement } from '@variance-authority/sense/test-selection';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { leftOutIn, leftOutOf, type LeftOutLines, readScope, recordedCommit, type Placement, type RecordOfRows } from '@variance-authority/sense/test-selection';
 import type { AskedLines } from './covering-lines.js';
 import { runsText } from './covering-at.js';
-import type { StatedChange, StatedRegion } from './covering.js';
 
 /** What comments leave out of the asked lines, in the held text's numbers. */
-export interface LeftOutAsked extends LeftOutLines {
+export interface LeftOutAsked extends Omit<LeftOutLines, 'functions'> {
   /** Segments the held text leaves out and the recording did not: the comments were written since. */
   readonly next?: LeftOutLines['lines'];
 }
@@ -26,35 +27,45 @@ export function leftOutOfAsked(text: string, file: string, asked: AskedLines | u
   const recorded = placement === undefined || placement.recorded === text ? held : placement.recorded === undefined ? undefined : leftOutOf(placement.recorded, file);
   const among = (lines: LeftOutLines['lines'], named: readonly number[] | undefined) =>
     named === undefined ? lines : lines.filter(([start, end]) => named.some((line) => start <= line && line <= end));
-  const placed = asked?.placed.map((line) => line.held);
+  const here = asked === undefined ? undefined : [...asked.placed.map((line) => line.held), ...asked.unplaced];
   const left = (recorded?.lines ?? []).flatMap(([startLine, endLine]): LeftOutLines['lines'] => {
     const now = placement === undefined ? { startLine, endLine } : placement.place({ startLine, endLine })?.lines;
     return now === undefined ? [] : [[now.startLine, now.endLine]];
   });
-  const lines = among(left, placed);
-  const next = recorded === held ? [] : among(held?.lines ?? [], placed === undefined ? undefined : [...placed, ...asked!.unplaced])
+  const lines = among(left, here);
+  const next = recorded === held ? [] : among(held?.lines ?? [], here)
     .filter(([start, end]) => !left.some((one) => one[0] <= end && start <= one[1]));
   const refused = held?.refused ?? [];
   if (lines.length + refused.length + next.length === 0) return undefined;
   return { lines, refused, ...(next.length === 0 ? {} : { next }) };
 }
 
+/** The functions comments leave out of each of `files`, by their lines, in the text the record of its rows ran over. */
+export function leftOutFunctions(root: string, files: readonly string[], record: RecordOfRows): ReadonlyMap<string, LeftOutLines['functions']> {
+  return new Map(leftOutIn(root, new Map(files.map((file) => [file, record]))).map(({ file, functions }) => [file, functions]));
+}
+
 /**
- * `changed` with each module's own region no case entered marked where a comment left code of it out of the recording
- * at `at`: the cases that loaded the file may have run it, and the record says nothing of which did.
+ * The functions comments leave out of the files under `scopes`, or of every file, in the text each of `records` ran
+ * over, as `readScope` takes them. Git names the files: those of the index that hold the comment, read out of its own
+ * store, and those edited since or not tracked yet. Outside a git checkout none is named.
  */
-export function markLeftOut(changed: readonly StatedChange[], root: string, at: string | undefined): readonly StatedChange[] {
-  const silent = (region: StatedRegion) => region.kind === 'module' && region.tests.length === 0;
-  const asked = changed.filter((file) => file.regions.some(silent)).map((file) => file.file);
-  if (at === undefined || asked.length === 0) return changed;
-  const texts = textsAt(root, new Map([[at, asked]])).get(at);
-  return changed.map((file) => {
-    const text = texts?.get(file.file);
-    const lines = text === undefined ? [] : leftOutOf(text, file.file)?.lines ?? [];
-    if (lines.length === 0) return file;
-    const held = (region: StatedRegion) => silent(region) && lines.some(([start, end]) => start <= region.endLine && region.startLine <= end);
-    return { ...file, regions: file.regions.map((region) => (held(region) ? { ...region, leftOut: true as const } : region)) };
-  });
+export async function scopeLeftOut(root: string, scopes: readonly string[], records: readonly string[]): Promise<NonNullable<Parameters<typeof readScope>[0]['leftOut']>> {
+  const listed = async (...args: string[]): Promise<readonly string[]> => {
+    // `git grep` ends 1 when it finds nothing.
+    const { stdout } = await promisify(execFile)('git', [...args, '--', ...scopes], { cwd: root, maxBuffer: Infinity }).catch(() => ({ stdout: '' }));
+    return stdout.split('\0').filter(Boolean);
+  };
+  const [held, edited] = await Promise.all([listed('grep', '--cached', '-l', '-z', '-F', '-e', 'variance-disable'), listed('ls-files', '-z', '-m', '-o', '--exclude-standard')]);
+  // bound: the files with the comment, and those edited since the commit
+  const files = [...new Set([...held, ...edited])];
+  if (files.length === 0) return [];
+  const read = await Promise.all(records.map(async (snapshot, record) => {
+    const cut = await recordedCommit(snapshot);
+    const asked = { snapshot, ...(cut === undefined ? {} : { cut }) };
+    return leftOutIn(root, new Map(files.map((file) => [file, asked]))).map(({ file, functions }) => ({ record, file, functions: functions.map(([first, last]): [number, number] => [first, last]) }));
+  }));
+  return read.flat().filter(({ functions }) => functions.length > 0);
 }
 
 /** The sentences: what is left out and what stands for it, what the next run leaves out, then each comment not followed. */

@@ -38,6 +38,11 @@ struct Asked {
 }
 
 impl LeftOut {
+    /// Whether a text may hold a comment this reads, told before it is parsed.
+    pub fn asked(source: &str) -> bool {
+        source.contains(DISABLE) || source.contains(ENABLE)
+    }
+
     pub fn read(program: &Program) -> Self {
         let mut refused = Vec::new();
         let mut asked = Vec::new();

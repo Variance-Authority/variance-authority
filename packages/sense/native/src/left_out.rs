@@ -29,6 +29,8 @@ pub struct RefusedComment {
 pub struct LeftOutLines {
     /// Each segment's first and last line, its comments included.
     pub lines: Vec<(u32, u32)>,
+    /// The first and last line of each function left out that no other function holds. No region of its own records it.
+    pub functions: Vec<(u32, u32)>,
     /// With one, `lines` is empty: the file is probed whole.
     pub refused: Vec<RefusedComment>,
 }
@@ -37,16 +39,17 @@ pub struct LeftOutLines {
 /// bound: the comments of the one file the caller names
 #[napi(js_name = "leftOut", catch_unwind)]
 pub fn left_out(source: String, file: String) -> Option<LeftOutLines> {
-    if !source.contains("variance-disable") && !source.contains("variance-enable") {
-        return Some(LeftOutLines { lines: Vec::new(), refused: Vec::new() });
+    if !LeftOut::asked(&source) {
+        return Some(LeftOutLines { lines: Vec::new(), functions: Vec::new(), refused: Vec::new() });
     }
-    read(&source, &file, |_, left| {
+    read(&source, &file, |program, left| {
         let lines = Lines::new(&source);
-        LeftOutLines {
-            // A segment's end is past its last character.
-            lines: left.spans.iter().map(|&(start, end)| (lines.at(start), lines.at(end.saturating_sub(1)))).collect(),
-            refused: left.refused.iter().map(|&(at, why)| RefusedComment { line: lines.at(at), why: why.to_owned() }).collect(),
-        }
+        // An end is past the last character.
+        let within = |start: u32, end: u32| (lines.at(start), lines.at(end.saturating_sub(1)));
+        let spans = left.spans.iter().map(|&(start, end)| within(start, end)).collect();
+        let refused = left.refused.iter().map(|&(at, why)| RefusedComment { line: lines.at(at), why: why.to_owned() }).collect();
+        let functions = outermost(program, left).into_iter().map(|span| within(span.start, span.end)).collect();
+        LeftOutLines { lines: spans, functions, refused }
     })
 }
 
@@ -60,19 +63,23 @@ fn read<T>(source: &str, file: &str, of: impl FnOnce(&Program, LeftOut) -> T) ->
 /// the module's own region, so the module answers for an edit in it, and no function's region does.
 pub(crate) fn module_functions_differ(file: &str, before: &str, after: &str) -> bool {
     let of = |text: &str| -> Option<Vec<String>> {
-        if !text.contains("variance-disable") {
+        if !LeftOut::asked(text) {
             return Some(Vec::new());
         }
         read(text, file, |program, left| {
-            let mut outermost = Outermost { left, found: Vec::new() };
-            outermost.visit_program(program);
-            outermost.found.iter().map(|span| span.source_text(text).to_owned()).collect()
+            outermost(program, left).iter().map(|span| span.source_text(text).to_owned()).collect()
         })
     };
     of(before) != of(after)
 }
 
 /// The functions left out that no function holds.
+fn outermost(program: &Program, left: LeftOut) -> Vec<Span> {
+    let mut outermost = Outermost { left, found: Vec::new() };
+    outermost.visit_program(program);
+    outermost.found
+}
+
 struct Outermost {
     left: LeftOut,
     found: Vec<Span>,
@@ -107,6 +114,9 @@ mod tests {
         assert_eq!(read("// variance-disable\na();\n").lines, [(1, 2)]);
         let refused = read("a();\n// variance-disable\nb();\n");
         assert_eq!((refused.lines.len(), refused.refused[0].line), (0, 2));
-        assert_eq!(read("a();\n"), LeftOutLines { lines: Vec::new(), refused: Vec::new() });
+        assert_eq!(read("a();\n"), LeftOutLines { lines: Vec::new(), functions: Vec::new(), refused: Vec::new() });
+        let functions = |source: &str| read(source).functions;
+        assert_eq!(functions("// variance-disable\nconst f = () =>\n  [1].map((x) => x);\nconst two = 2;\n"), [(2, 3)]);
+        assert_eq!(functions("function f() {\n  // variance-disable\n  [1].map((x) => x);\n  // variance-enable\n}\n"), []);
     }
 }

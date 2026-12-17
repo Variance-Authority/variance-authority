@@ -28,6 +28,14 @@ export interface NativeScopeAsk {
   /** Folders to count by themselves, as `grades.counted` answers, whatever other folder holds them: of the files `scopes` holds, so ask them with `.` there. */
   counted?: string[];
   policy?: NativeScopePolicy;
+  leftOut?: NativeScopeLeftOut[];
+}
+
+/** The functions a comment leaves out of one file, by their lines in the text the record at `record` of the ask's ran over. */
+export interface NativeScopeLeftOut {
+  record: number;
+  file: string;
+  functions: [number, number][];
 }
 
 /** One scope graded: a module, a folder, a package or the project, with the median of the level below it and the functions at each grade, `F` to `AAA`. */
@@ -75,6 +83,8 @@ export interface NativeScopeRead {
   record: string[];
   recordFiles: number;
   unrun: number;
+  /** Functions a comment leaves out of the recording: in no grade, and not in `unrun`. */
+  leftOut: number;
   unjudged: number;
   judge: { file: string; test: string }[];
   unrunFiles: number;

@@ -43,6 +43,8 @@ export interface NativeRegionEffects {
 export interface LeftOutLines {
   /** Each segment's first and last line, its comments included. */
   readonly lines: readonly (readonly [number, number])[];
+  /** The first and last line of each function left out that no other function holds: a case that calls one is not recorded. */
+  readonly functions: readonly (readonly [number, number])[];
   /** Each comment not followed, at its line, with why. With one, `lines` is empty: the file is probed whole. */
   readonly refused: readonly { readonly line: number; readonly why: string }[];
 }
@@ -92,7 +94,7 @@ export function leftOutOf(text: string, file: string): LeftOutLines | undefined 
 
 /** Each module of `asked` with a comment {@link leftOutOf} reads, in the text {@link regionEffects} reads. */
 export function leftOutIn(root: string, asked: ReadonlyMap<string, RecordOfRows | undefined>): readonly (LeftOutLines & { readonly file: string })[] {
-  return [...readEach(root, asked, (text, file) => leftOutOf(text, file) ?? { lines: [], refused: [] })]
+  return [...readEach(root, asked, (text, file) => leftOutOf(text, file) ?? { lines: [], functions: [], refused: [] })]
     .flatMap(([file, left]) => ('unread' in left || left.lines.length + left.refused.length === 0 ? [] : [{ file, ...left }]));
 }
 

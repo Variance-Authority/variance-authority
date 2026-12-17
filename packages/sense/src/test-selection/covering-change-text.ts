@@ -14,8 +14,6 @@ export type StatedCoveringRegion = CoveringChange['regions'][number] & {
   readonly state?: RangeState;
   /** Read from chosen cases' side: `entered` when they ran it, `overwritten` when they ran only the text an edit replaced. */
   readonly stood?: 'entered' | 'overwritten';
-  /** A module's own region where an author's comment left code out of the recording: its `passengers` are every case that may have run it. */
-  readonly leftOut?: true;
 };
 
 /** A commit since the ref that changed a file, as git names it. */
@@ -99,7 +97,7 @@ export function formatCoveringChange(
   const elsewhere = unlisted.length - blind.length - unseen.length;
   const holes = blind.filter((region) => (region.stopped?.length ?? 0) > 0);
   const alone = regions.filter((region) =>
-    region.state === undefined ? region.tests.length === 1 && region.overwritten === undefined : region.state === 'alone');
+    region.state === undefined ? region.tests.length === 1 && region.overwritten === undefined && region.leftOut !== true : region.state === 'alone');
   const silent = changed.filter((file) => !file.recorded && file.cases.length === 0);
 
   const since = heading.since === undefined ? '' : ` since ${heading.since}`;
@@ -260,6 +258,10 @@ function claim(region: StatedCoveringRegion): string {
   }
   if (tests === 0 && covered(region.state)) {
     return `covered only by ${region.state === 'alone' ? 'a case' : 'cases'} not listed here${also}`;
+  }
+  if (region.leftOut === true) {
+    const named = tests === 0 ? 'covered by cases not listed here' : count(tests, 'case');
+    return `${named}${also}; a comment leaves the changed code out of the recording, so any other case that loaded the file may have run it`;
   }
   if (tests === 1 && stopped === 0 && region.state === 'walked') return '1 case listed, and cases not listed here also covered it';
   if (tests === 0) {

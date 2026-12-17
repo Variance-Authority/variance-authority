@@ -35,7 +35,7 @@ impl Walker<'_> {
     /// starts the statement among them. A module's statements start after its
     /// imports, where the header that defines `__va` is.
     pub(super) fn slot(&mut self, statements: &[Statement], owner: u32) -> Option<Slot> {
-        if self.entries || self.kept_whole() || !statements.iter().skip(1).any(|it| self.declaration(it).is_some()) {
+        if self.entries || self.unprobed.none() || !statements.iter().skip(1).any(|it| self.declaration(it).is_some()) {
             return None;
         }
         let at = statements.iter().find(|it| !crate::cut::is_prologue(it))?.span().start;
@@ -51,7 +51,7 @@ impl Walker<'_> {
     /// discriminant is walked, it lands in front of an `await` there.
     pub(super) fn cased(&mut self, it: &SwitchStatement) -> Option<Slot> {
         let declares = it.cases.iter().flat_map(|clause| &clause.consequent).any(|it| self.declaration(it).is_some());
-        if self.kept_whole() || !declares {
+        if self.unprobed.none() || !declares {
             return None;
         }
         Some(Slot { owner: self.owner, edit: self.reserve(it.discriminant.span().start), after: ',' })
@@ -61,11 +61,6 @@ impl Walker<'_> {
         let from = self.texts.len() as u32;
         self.edits.push(Edit { at, from, to: from });
         self.edits.len() - 1
-    }
-
-    /// Whether no function of the file is kept free of probes: the usual file, answered without reading its statements.
-    fn kept_whole(&self) -> bool {
-        self.crossing.is_empty() && self.left.spans.is_empty()
     }
 
     /// The span of the function this statement declares, when its text is to hold no probe.
@@ -83,7 +78,7 @@ impl Walker<'_> {
             _ => return None,
         };
         let span = (function.span.start, function.span.end);
-        (self.crossing.contains(&span) || self.left.holds(span.0)).then_some(span)
+        self.unprobed.function(span).then_some(span)
     }
 
     /// Open a crossing declaration's region and add its probe to its block's slot.

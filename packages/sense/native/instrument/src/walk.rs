@@ -56,7 +56,7 @@
 //! mapping to the JavaScript side's UTF-16 offsets is monotone and every
 //! comparison made here in bytes answers the same there.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::fmt::Write;
 
 use oxc_ast::ast::*;
@@ -64,7 +64,7 @@ use oxc_ast_visit::{walk, Visit};
 use oxc_span::GetSpan;
 use oxc_syntax::scope::ScopeFlags;
 
-use crate::left_out::LeftOut;
+use crate::unprobed::Unprobed;
 
 #[path = "walk_block.rs"]
 mod block;
@@ -98,10 +98,8 @@ enum Body<'b, 'a> {
 
 pub struct Walker<'p> {
     entries: bool,
-    /// The functions whose text leaves this realm, by span: `crossing.rs`.
-    crossing: HashSet<(u32, u32)>,
-    /// What the author's comments leave out of this text.
-    pub(crate) left: LeftOut,
+    /// The functions of this text that get no probes.
+    pub(crate) unprobed: Unprobed,
     pub blocks: Vec<Block>,
     pub edits: Vec<Edit>,
     pub texts: String,
@@ -132,11 +130,10 @@ pub struct Walker<'p> {
 }
 
 impl<'p> Walker<'p> {
-    pub(crate) fn new(entries: bool, crossing: HashSet<(u32, u32)>, through: Option<reads::Through<'p>>) -> Self {
+    pub(crate) fn new(entries: bool, unprobed: Unprobed, through: Option<reads::Through<'p>>) -> Self {
         Self {
             entries,
-            crossing,
-            left: LeftOut::default(),
+            unprobed,
             blocks: Vec::new(),
             edits: Vec::new(),
             texts: String::new(),
@@ -199,7 +196,7 @@ impl<'p> Walker<'p> {
         let mut before = 0;
         for statement in statements {
             let start = statement.span().start;
-            let segment = self.left.of(start);
+            let segment = self.unprobed.left.of(start);
             if let Some((label, _)) = decided.take_if(|(_, within)| within.is_none() || *within != segment) {
                 let last = statements.last().expect("a statement implies a last").span().end;
                 // In front of the comment that opens a segment, where one stands between the two statements.

@@ -408,7 +408,7 @@ pub(crate) fn classified(file: &str, before: &str, after: &str) -> Option<Module
     let (kind, names, exports, gone, imported, moved) = match verdict(file, before, after)? {
         Verdict::None => ("none", Vec::new(), Vec::new(), Vec::new(), Vec::new(), Some(Vec::new())),
         Verdict::Load => LOAD,
-        Verdict::Values { names, exports, .. } if names.is_empty() && exports.is_empty() && module_functions_differ(file, before, after) => LOAD,
+        Verdict::Values { .. } if module_functions_differ(file, before, after) => LOAD,
         Verdict::Values { names, exports, gone, imported, moved } => {
             let kind = if names.is_empty() && exports.is_empty() { "bodies" } else { "values" };
             (kind, names, exports, gone, imported, moved)

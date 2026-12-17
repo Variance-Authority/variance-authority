@@ -20,6 +20,7 @@
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { REACHES, type Reach, type Review, type ReviewFile, type ReviewRegion } from './review.js';
+import { overwritten } from './review-scope.js';
 import { MARK, notKnown } from './review-words.js';
 
 /** Past this many functions the worst are drawn and the rest are counted. */
@@ -33,6 +34,7 @@ const CLASS: Readonly<Record<Reach, string>> = {
   unplaced: 'far',
   loaded: 'loaded',
   overwritten: 'notknown',
+  'left-out': 'notknown',
   hole: 'none',
   unwalked: 'none',
   unknown: 'none',
@@ -44,7 +46,7 @@ interface Fn {
   readonly own: ReviewRegion;
   /** Branches and closures inside it that no case ran. */
   readonly bare: number;
-  /** Branches and closures inside it a case ran in a text an edit wrote over. */
+  /** Branches and closures inside it no case is known to have run. */
   readonly notKnown: number;
 }
 
@@ -82,7 +84,7 @@ export function changeGraph(review: Review): readonly string[] {
     lines.push(`  subgraph ${id('f', file)}["${label(file)}"]`, '    direction LR');
     for (const fn of drawn.filter((held) => held.file === file).sort((a, b) => a.own.startLine - b.own.startLine)) {
       const cases = fn.own.cases > 0 ? `${fn.own.cases} case${fn.own.cases === 1 ? '' : 's'}, ${fn.own.changedLineCases} ran a changed line`
-        : fn.own.reach === 'overwritten' ? `${notKnown(true)} it` : 'no case';
+        : overwritten(fn.own) ? `${notKnown(true)} it` : 'no case';
       const bare = `${places(fn.bare, 'no case ran')}${places(fn.notKnown, notKnown(true))}`;
       lines.push(`    ${id('r', key(fn))}["${MARK[fn.own.reach]} ${label(fn.own.name)} · ${fn.own.edit}<br/>${cases}${bare}"]:::${CLASS[fn.own.reach]}`);
     }

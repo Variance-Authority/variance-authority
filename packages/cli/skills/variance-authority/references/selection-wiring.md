@@ -194,7 +194,7 @@ one, or delete the old record.
 
 A loop that runs for each character or each row pays for its probes every round:
 5.7 ns a character recorded, about 420 ns in a story, 1.5 ns left out or not
-recorded, in a loop over 1.2 million characters. Put it between two comments:
+recorded, in a loop over 1.3 million characters. Put it between two comments:
 
 ```ts
 // variance-disable -- runs for every character
@@ -206,7 +206,8 @@ for (let at = 0; at < text.length; at += 1) { … }
   change inside selects every test that entered the code around, or every test
   that loaded the module when the lines stand at its top level. `variance
   covering` and `variance grow` name the lines as left out, so do not read them
-  as code no test runs. `covering --since` counts a changed top level apart, as
+  as code no test runs. `grow` over a folder gives a left-out function no grade
+  and counts it apart. `covering --since` counts a changed top level apart, as
   `left out of the recording`, and lists every case that loaded the file.
 - **What it can miss.** A function made between the comments and called later
   has no probe. With `isolate: false`, a case that calls one another case made

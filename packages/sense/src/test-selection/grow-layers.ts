@@ -87,14 +87,14 @@ function layerCandidates(row: Pick<GrowJoined, 'records' | 'readings'>, readings
   for (const [at, record] of row.records.entries()) {
     const { suite, suiteKind } = readings[row.readings[at]!]!;
     const declared = suiteKind === undefined ? undefined : suite;
-    if (record.tests.length === 0 && !record.loaded && (record.stopped?.length ?? 0) === 0 && (record.overwritten?.length ?? 0) === 0) continue;
+    if (record.tests.length === 0 && !record.loaded && (record.stopped?.length ?? 0) === 0 && (record.overwritten?.length ?? 0) === 0 && record.leftOut !== true) continue;
     const layer = layers.get(suiteKind) ?? { ...(suiteKind === undefined ? {} : { kind: suiteKind }), tests: new Map<string, Case>(), uncertain: false };
     for (const { id, file, name, loaded } of record.tests) {
       if (loaded === true) continue;
       const test = { id, file, name, ...(declared === undefined ? {} : { suite: declared }) };
       layer.tests.set(caseKey(test), test);
     }
-    layer.uncertain ||= record.loaded === true || (record.stopped?.length ?? 0) > 0 || (record.overwritten?.length ?? 0) > 0;
+    layer.uncertain ||= record.loaded === true || (record.stopped?.length ?? 0) > 0 || (record.overwritten?.length ?? 0) > 0 || record.leftOut === true;
     layers.set(suiteKind, layer);
   }
   return [...layers.values()];

@@ -11,7 +11,8 @@ import { main } from '../bin.js';
 import { committedCheckout, repository } from './committed-checkout.fixture.js';
 
 // `scan` loops over a text between two comments, `table.ts` is left out whole, and `crossed.ts` has a comment
-// without its other half. One real run records all three.
+// without its other half. `mixed.ts` leaves out one of its two functions, which reads a value of its own and one of
+// `limit.ts`. One real run records them all.
 
 const SCAN = `import { note } from './note.js';
 
@@ -38,6 +39,30 @@ export default withTestSelection(defineConfig({ test: { include: ['src/*.test.ts
   'src/scan.ts': SCAN,
   'src/table.ts': '/* variance-disable */\nexport const double = (value: number): number => value * 2;\nexport const half = (value: number): number => value / 2;\n',
   'src/crossed.ts': 'export function crossed(value: number): number {\n  // variance-disable\n  return value;\n}\n',
+  'src/limit.ts': 'export const LIMIT = 3;\n',
+  'src/mixed.ts': `import { LIMIT } from './limit.js';
+
+const STEP = 2;
+export const NAME = 'mixed';
+// variance-disable
+export function hot(value: number): number {
+  return value * STEP + LIMIT;
+}
+// variance-enable
+export function named(): string {
+  return NAME;
+}
+`,
+  'src/hot.test.ts': `import { expect, it } from 'vitest';
+import { hot } from './mixed.js';
+
+it('is hot', () => expect(hot(2)).toBe(7));
+`,
+  'src/named.test.ts': `import { expect, it } from 'vitest';
+import { named } from './mixed.js';
+
+it('is named', () => expect(named()).toBe('mixed'));
+`,
   'src/scan.test.ts': `import { expect, it } from 'vitest';
 import { scan } from './scan.js';
 
@@ -65,6 +90,25 @@ describe('code a comment leaves out, over a recorded run', () => {
     await main(argv, { out: (text) => { out += text; }, err: (text) => { err += text; } });
     expect(err).toBe('');
     return out;
+  };
+
+  /** What `read` says while `file` holds `text`, which is put back after. */
+  const during = async <T>(file: keyof typeof FILES, text: string, read: () => Promise<T>): Promise<T> => {
+    expect(text).not.toBe(FILES[file]);
+    await writeFile(join(root, file), text);
+    try {
+      return await read();
+    } finally {
+      await writeFile(join(root, file), FILES[file]);
+    }
+  };
+
+  /** The test files `select` runs for the edit: it prints the ones it skips. */
+  const selected = async (): Promise<readonly string[]> => {
+    let skipped = '';
+    await main(['select', '--since', 'HEAD'], { out: (text) => { skipped += text; }, err: () => {} });
+    const skips = new Set(skipped.split('\n'));
+    return Object.keys(FILES).filter((file) => file.endsWith('.test.ts') && !skips.has(file)).sort();
   };
 
   beforeAll(async () => {
@@ -130,6 +174,10 @@ describe('code a comment leaves out, over a recorded run', () => {
       const since = await said('covering', '--since', 'HEAD');
       expect(since).toContain('counts');
       expect(since).not.toMatch(/no case covered|unwalked/);
+      // The comment stood there when the run was recorded, edited line or not.
+      const line = await said('covering', '--file', 'src/scan.ts', '--line', '8');
+      expect(line).toContain('were left out of the recording by a comment');
+      expect(line).not.toContain('by a comment written since the recording');
     } finally {
       await writeFile(join(root, 'src/scan.ts'), SCAN);
     }
@@ -142,13 +190,54 @@ describe('code a comment leaves out, over a recorded run', () => {
       expect(since).toContain('1 left out of the recording');
       expect(since).toContain('doubles');
       expect(since).not.toMatch(/no case covered|unwalked/);
-      // `select` prints the files it skips: the one that loaded the table is not among them.
-      let skipped = '';
-      await main(['select', '--since', 'HEAD'], { out: (text) => { skipped += text; }, err: () => {} });
-      expect(skipped.trim()).toBe('src/scan.test.ts');
+      expect(await selected()).toEqual(['src/table.test.ts']);
     } finally {
       await writeFile(join(root, 'src/table.ts'), FILES['src/table.ts']);
     }
+  });
+
+  const MIXED = FILES['src/mixed.ts'];
+  const LOADED = ['src/hot.test.ts', 'src/named.test.ts'];
+
+  it.each<[string, keyof typeof FILES, string]>([
+    ['the left-out function and a value beside it', 'src/mixed.ts', MIXED.replace('* STEP', '- STEP').replace("'mixed'", "'other'")],
+    ['the left-out function and a new export', 'src/mixed.ts', `${MIXED.replace('* STEP', '- STEP')}export const added = 1;\n`],
+    ['a value of the file the left-out function reads', 'src/mixed.ts', MIXED.replace('STEP = 2', 'STEP = 4')],
+    ['a value of another file the left-out function reads', 'src/limit.ts', 'export const LIMIT = 4;\n'],
+  ])('an edit to %s selects every test that loaded it', async (_, file, text) => {
+    expect(await during(file, text, selected)).toEqual(LOADED);
+  });
+
+  it('an edit to the recorded function beside a left-out one selects the cases that entered it', async () => {
+    expect(await during('src/mixed.ts', MIXED.replace('return NAME', 'return `${NAME}`'), selected)).toEqual(['src/named.test.ts']);
+  });
+
+  it('no command says that no case runs left-out code, or that a case is the only one to', async () => {
+    await during('src/table.ts', FILES['src/table.ts'].replace('value * 2', 'value * 3'), async () => {
+      const review = await said('review', '--since', 'HEAD');
+      expect(review).toContain('a comment leaves it out of the recording');
+      expect(review).not.toMatch(/[1-9]\d* no case covered|only witness/);
+      const grown = await said('grow', '--since', 'HEAD');
+      expect(grown).toContain('Left out: a comment keeps code of it out of every recording');
+      expect(grown).not.toMatch(/no case runs|A run recorded over/);
+      expect(await said('covering', '--since', 'HEAD')).not.toMatch(/no case covered|only witness/);
+    });
+  });
+
+  it('`grow` over a folder gives left-out functions no grade, and counts them apart from those no case runs', async () => {
+    const answer = JSON.parse(await said('grow', '--file', 'src', '--format', 'json')) as {
+      grades: { scopes: { path: string; counts: number[] }[] };
+      leftOut?: number;
+      unstoried: { unrun: number };
+      functions: { file: string; name: string; grade?: string }[];
+    };
+    expect(answer.leftOut).toBe(3);
+    expect(answer.unstoried.unrun).toBe(0);
+    // The top level of `table.ts` is in no grade either: `limit.ts` alone stands at F, since no test imports it itself.
+    expect(answer.grades.scopes.filter(({ counts }) => counts[0]! > 0).map(({ path }) => path)).toEqual(['src/limit.ts', 'src']);
+    expect(answer.functions.find(({ name }) => name === 'named')?.grade).toBeDefined();
+    const text = await said('grow', '--file', 'src');
+    expect(text).toContain('A comment leaves 3 functions out of the recording: no grade or count here says whether a case runs them.');
   });
 
   it('a story holds what follows the loop, and is not full', async () => {

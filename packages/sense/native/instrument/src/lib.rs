@@ -42,6 +42,7 @@ mod left_out;
 mod lines;
 #[cfg_attr(not(feature = "addon"), allow(dead_code))]
 mod place;
+mod unprobed;
 mod walk;
 
 pub use cadence::{cadence, Cadence};
@@ -138,8 +139,8 @@ pub mod native {
     pub use crate::walk::{Block, Guard, Kind};
     pub use crate::walk::capture::{bound, declared, parameters, Erased};
     pub use crate::walk::guarded::{bare, callee_name, member_path, subject_call, Sites, Subject, Tests};
-    pub use crate::crossing::crossing;
-    pub use crate::walk::reads::{bounded, noted, passes, spelled_literal, Bound, Noted, Passes};
+    pub use crate::walk::reads::{bounded, noted, spelled_literal, Bound, Noted};
+    pub use crate::unprobed::{Passes, Unprobed};
 
     /// How many regions with source of their own a parsed program is cut into
     /// under `presence`.

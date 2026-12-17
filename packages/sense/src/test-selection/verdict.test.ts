@@ -39,6 +39,9 @@ describe.runIf(nativeAvailable())('a module verdict', () => {
     expect(verdictOf(outer, outer.replace('* 2', '* 3'))?.kind).toBe('load');
     expect(verdictOf(outer, outer.replace('=> 1', '=> 2'))?.kind).toBe('bodies');
     expect(verdictOf(outer, outer.replace('// variance-disable\n', '').replace('* 2', '* 3'))?.kind).toBe('load');
+    const beside = `const LIMIT = 10;\n${outer.replace('=> 1', '=> LIMIT')}`;
+    expect(verdictOf(beside, beside.replace('* 2', '* 3').replace('= 10', '= 11'))?.kind).toBe('load');
+    expect(verdictOf(outer, `${outer.replace('* 2', '* 3')}export const two = () => 2;\n`)?.kind).toBe('load');
     const within = 'export function sum(of: number[]) {\n  // variance-disable\n  const all = of.map((one) => one * 2);\n  // variance-enable\n  return all;\n}\n';
     expect(verdictOf(within, within.replace('* 2', '* 3'))?.kind).toBe('bodies');
   });

@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 
 use napi_derive::napi;
 
-use super::{Function, ScopeAsk};
+use super::{Function, LeftOut, ScopeAsk};
 use crate::journey_grade::policy::FilePolicy;
 use crate::journey_grade::{next_of, reach_rank, GRADES};
 use crate::order::code_unit;
@@ -44,7 +44,7 @@ pub struct ScopeStep {
     pub end_line: u32,
 }
 
-pub(super) fn rows_of(ask: &ScopeAsk, mut functions: Vec<Function>, judged: &HashSet<&str>, rules: &HashMap<&str, FilePolicy>) -> (Vec<ScopeRow>, Option<Vec<ScopeStep>>) {
+pub(super) fn rows_of(ask: &ScopeAsk, mut functions: Vec<Function>, judged: &HashSet<&str>, rules: &HashMap<&str, FilePolicy>, left: &LeftOut) -> (Vec<ScopeRow>, Option<Vec<ScopeStep>>) {
     functions.sort_unstable_by(|a, b| {
         let length = |one: &Function| one.end.saturating_sub(one.start);
         length(b)
@@ -60,7 +60,8 @@ pub(super) fn rows_of(ask: &ScopeAsk, mut functions: Vec<Function>, judged: &Has
         .take(ask.rows as usize)
         .map(|function| {
             let rule = &rules[function.file.as_str()];
-            let rank = rule.eligible.then(|| reach_rank(!function.tests.is_empty(), &function.inner));
+            let graded = rule.eligible && !left.function(&function.file, function.start, function.end);
+            let rank = graded.then(|| reach_rank(!function.tests.is_empty(), &function.inner));
             let next = rank.filter(|_| !rule.flexible);
             let missing = next.map(|_| {
                 let mut lines: Vec<ScopeMissing> = function.inner.values().filter(|one| !one.entered)

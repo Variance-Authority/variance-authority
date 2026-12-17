@@ -75,8 +75,6 @@ export interface StatedRegion extends CoveringRegion {
   readonly state?: RangeState;
   /** Under `--since` with `--cases`: `entered` when a chosen case ran it, `overwritten` when they ran only the text an edit replaced. */
   readonly stood?: 'entered' | 'overwritten';
-  /** A module's own region where an author's comment left code out of the recording: its `passengers` are every case that may have run it. */
-  readonly leftOut?: true;
 }
 
 /** A changed file, its regions stated. */
@@ -320,7 +318,7 @@ export async function covering(request: CoveringQuestion, graph: Graph = graphOn
         entered = tests;
       },
     };
-    answer = await ask(request, reader, graph, { from, at: record?.at }, held, (tests) => {
+    answer = await ask(request, reader, graph, { from, at: record?.at, ...(record === undefined ? {} : { snapshot: record.snapshot }) }, held, (tests) => {
       reached = tests;
     });
   } catch (error) {
