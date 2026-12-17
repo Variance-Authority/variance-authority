@@ -7,7 +7,8 @@
  */
 
 import type { Outline } from '@variance-authority/package/outline';
-import { type Call, type FileRead, isPrinted, pathFrom } from './hook-call.js';
+import { said } from '../here.js';
+import { type Call, type FileRead, isPrinted } from './hook-call.js';
 import type { LogLine, Why } from './hook-log.js';
 import { skeletonOf } from './hook-skeleton.js';
 
@@ -64,7 +65,7 @@ export function given(found: Left | Outlined, cwd: string): Answer {
   if ('why' in found) return found;
   const { file, outline } = found;
   if ('error' in outline) return { why: 'no outline', file, error: outline.error };
-  const skeleton = skeletonOf(outline, pathFrom(cwd, file));
+  const skeleton = skeletonOf(outline, said(file, cwd));
   return skeleton === undefined ? { why: 'nothing to show', file } : { file, skeleton };
 }
 

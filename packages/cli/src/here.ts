@@ -21,8 +21,10 @@ import { isAbsolute, relative } from 'node:path';
  * package. A climb through `..` is not something a reader can act on, and a path
  * that leaves the working directory is genuinely elsewhere: saying so is the
  * information.
+ *
+ * `from` is where the reader stands, when that is not where this process runs.
  */
-export function said(path: string): string {
-  const near = relative(process.cwd(), path);
+export function said(path: string, from: string = process.cwd()): string {
+  const near = relative(from, path);
   return near === '' || near.startsWith('..') || isAbsolute(near) ? path : near;
 }

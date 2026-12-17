@@ -8,7 +8,7 @@
  * host with another payload is another reader here, answering the same `Call`.
  */
 
-import { isAbsolute, join, relative, resolve } from 'node:path';
+import { isAbsolute, join, resolve } from 'node:path';
 
 /** A read of one file, as the agent asked for it. */
 export interface FileRead {
@@ -136,10 +136,4 @@ function wholeFileOf(command: string, cwd: string, home: string): FileRead['path
   const to = moved[1] === '~' ? join(home, moved[2] as string) : (moved[2] as string);
   const [stayed, left] = [resolve(cwd, path), resolve(cwd, to, path)];
   return isAbsolute(to) || stayed === left ? [left] : [stayed, left];
-}
-
-/** A path as the agent reads it: from its own directory, and whole when it is outside. */
-export function pathFrom(cwd: string, path: string): string {
-  const near = relative(cwd, path);
-  return near.startsWith('..') ? path : near;
 }

@@ -13,9 +13,10 @@ import { homedir } from 'node:os';
 import { text } from 'node:stream/consumers';
 import { EXIT_CLEAN, type ExitCode } from '../exit.js';
 import type { Streams } from './configless.js';
+import { messageOf } from '../config-values.js';
 import { callOf } from './hook-call.js';
 import { given, lineOf, saidTo, wanted } from './hook-decide.js';
-import { messageOf, outlineAt, standingAt } from './hook-files.js';
+import { outlineAt, standingAt } from './hook-files.js';
 import { givenTo, logPath, write } from './hook-log.js';
 
 /** Answer one call. `input` is the host's payload, read from stdin when absent. */

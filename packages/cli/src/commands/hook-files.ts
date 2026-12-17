@@ -5,7 +5,9 @@
 import { readFileSync, statSync } from 'node:fs';
 import { extname } from 'node:path';
 import { MODULE_EXTENSIONS } from '@variance-authority/sense/read';
-import { type FileRead, pathFrom } from './hook-call.js';
+import { messageOf } from '../config-values.js';
+import { said } from '../here.js';
+import type { FileRead } from './hook-call.js';
 import type { Left, Outlined, Standing } from './hook-decide.js';
 
 /** The files that stand at the paths a call may have read, with their text when a shell printed one. */
@@ -25,12 +27,8 @@ export async function outlineAt(found: Left | { readonly file: string }, cwd: st
   try {
     // Loaded here: the parser is most of what this command loads, and most calls need none of it.
     const { outlineOf } = await import('@variance-authority/package/outline');
-    return { file: found.file, outline: outlineOf(found.file, pathFrom(cwd, found.file)) };
+    return { file: found.file, outline: outlineOf(found.file, said(found.file, cwd)) };
   } catch (error) {
     return { file: found.file, outline: { error: messageOf(error) } };
   }
-}
-
-export function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
