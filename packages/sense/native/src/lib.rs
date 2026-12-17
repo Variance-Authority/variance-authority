@@ -76,6 +76,7 @@ mod git_tree;
 pub use git_tree::{git_tree, git_tree_for, GitTree};
 #[cfg(feature = "grammars")]
 mod grammar;
+mod graph_components;
 mod graph_dominators;
 mod graph_index;
 mod grep_fold;
@@ -158,6 +159,7 @@ mod orient_declarations;
 mod orient_map;
 mod orient_map_catalogued;
 mod orient_map_closure;
+mod orient_map_cycles;
 mod orient_map_entries;
 mod orient_map_folders;
 mod orient_map_head;

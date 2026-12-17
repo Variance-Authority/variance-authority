@@ -135,7 +135,25 @@ with no package layers, built before the code map recorded them, is refused with
 a message that says so.
 
 With neither `--against` nor `--package`, the command lists every package's
-layer, lowest first, and then each cycle of packages. To list an application's
+layer, lowest first, then each cycle of packages, and then each cycle of the files in them:
+
+```
+2 files import each other in a cycle: packages/cart/src/price.ts, packages/cart/src/tax.ts.
+
+2 files import each other in a cycle that only `import()` closes: packages/cart/src/page.ts, packages/cart/src/routes.ts.
+
+3 files import each other in a cycle that only type imports close: packages/cart/src/item.ts, packages/cart/src/list.ts, packages/cart/src/types.ts.
+```
+
+The files of a cycle inside one package cannot be split into two packages
+without those two importing each other, and no package's layer shows it. The
+first kind loads together. The second closes only when the `import()` runs. The
+third is made of `import type` and `export type`, which are gone once the code is
+compiled, and still stands in the way of a split.
+A smaller cycle can sit inside a larger one that a weaker import closes, and
+both are named.
+
+To list an application's
 entry packages and the repository packages they depend on, repeat `--package`:
 
 ```bash
@@ -143,7 +161,8 @@ npm exec -- variance layers --package @app/spa --package @app/ssr
 ```
 
 The answer includes shared dependencies outside the entry packages' directories,
-counts each package once, and keeps the repository's layer numbers. Installed
+counts each package once, and keeps the repository's layer numbers. The cycles
+of files are those with a file in one of these packages. Installed
 packages are excluded. The heading names the selected roots and counts their
 packages and dependency layers.
 

@@ -1,12 +1,12 @@
 /**
- * The sentences `variance layers` prints about packages that import each other
- * in a cycle that a change closed or opened.
+ * The sentences `variance layers` prints about cycles: the files that import
+ * each other, and the packages a change brought into one or out of it.
  */
 
 // compass: variance-authority.reach.relations
 
 import { plural } from '@variance-authority/help/tools';
-import type { CycleMoves, PackageImport } from '@variance-authority/sense';
+import type { CycleMoves, FileCycle, FileCycles, PackageImport } from '@variance-authority/sense';
 
 type Show = (name: string) => string;
 
@@ -27,4 +27,20 @@ export function cycleLines(moves: CycleMoves, show: Show = asWritten): string[][
     ...(removed.length > 0 ? [`Imports removed: ${imports(removed, show)}.`] : []),
   ]);
   return [...now, ...gone];
+}
+
+const CLOSED: Record<FileCycle['closedBy'], string> = {
+  import: '',
+  dynamic: ' that only `import()` closes',
+  type: ' that only type imports close',
+  unknown: ' that imports of an unknown kind close',
+};
+
+/** Each cycle of files as a paragraph, then how many are not listed. */
+export function fileCycleLines({ total, cycles }: FileCycles): string[] {
+  const lines = cycles.flatMap(({ closedBy, count, files }) => {
+    const rest = count > files.length ? ` and ${count - files.length} more` : '';
+    return ['', `${plural(count, 'file')} import each other in a cycle${CLOSED[closedBy]}: ${files.join(', ')}${rest}.`];
+  });
+  return total > cycles.length ? [...lines, '', `${plural(total - cycles.length, 'more cycle')} of files not listed.`] : lines;
 }

@@ -25,6 +25,7 @@
 import { plural } from '@variance-authority/help/tools';
 import {
   cycleMoves,
+  fileCycles,
   layerMoves,
   packageCycles,
   packageLayers,
@@ -32,6 +33,7 @@ import {
   tierMoves,
   tierOf,
   type CycleMoves,
+  type FileCycles,
   type LayerCause,
   type LayerHeld,
   type LayerMoves,
@@ -44,7 +46,7 @@ import {
 import { readTiers } from '../config-declared.js';
 import { OperatorError } from '../exit.js';
 import type { ParsedLayers } from '../layers-args.js';
-import { cycleLines } from './layers-cycles.js';
+import { cycleLines, fileCycleLines } from './layers-cycles.js';
 import { layersFrom, type LayerScope } from './layers-scope.js';
 
 /** First line of the markdown answer, which the poster finds the previous comment by. */
@@ -179,6 +181,16 @@ function markdown(moves: LayerMoves, cycles: CycleMoves, tiers: TierMoves | unde
 
 const UNCOUNTED = 'Installed packages are not in the code map, so no closure counts their lines.';
 
+const UNLISTED = 'Cycles of files are not listed: the code map here keeps no imports between files. `variance index` keeps them in a checkout git lists.';
+
+/** How many cycles of files the listing names. */
+const CYCLES_LISTED = 100;
+
+/** How many files of one cycle: enough to place it where it is read, and all but the largest where a program reads it. */
+function filesListed(format: ParsedLayers['format']): number {
+  return format === 'json' ? 1000 : 20;
+}
+
 /** The packages whose manifest names none of their files, which the listing says once, or nothing. */
 function undeclared(packages: readonly PackageLayer[]): string[] {
   const names = packages
@@ -197,7 +209,7 @@ function placed(entry: PackageLayer, tiers: Tiers | undefined): string {
 }
 
 /** Every package's layer, lowest first, then by name in code-unit order. */
-function listing(packages: readonly PackageLayer[], tiers: Tiers | undefined, format: ParsedLayers['format'], scope?: LayerScope): string {
+function listing(packages: readonly PackageLayer[], tiers: Tiers | undefined, files: FileCycles | undefined, format: ParsedLayers['format'], scope?: LayerScope): string {
   const sorted = [...packages].sort((a, b) => a.layer - b.layer || (a.package < b.package ? -1 : a.package > b.package ? 1 : 0));
   const cycles = packageCycles(packages);
   if (format === 'json') {
@@ -206,11 +218,12 @@ function listing(packages: readonly PackageLayer[], tiers: Tiers | undefined, fo
       layer: entry.layer,
       ...(tiers === undefined ? {} : { ...tierOf(tiers, entry), lines: entry.lines, files: entry.files, unsizedFiles: entry.unsizedFiles, undeclared: entry.undeclared }),
     }));
-    return `${JSON.stringify({ ...(scope === undefined ? {} : { scope }), packages: entries, cycles })}\n`;
+    return `${JSON.stringify({ ...(scope === undefined ? {} : { scope }), packages: entries, cycles, ...(files === undefined ? {} : { fileCycles: files }) })}\n`;
   }
   const lines = sorted.map((entry) => `${entry.layer} ${entry.package}${placed(entry, tiers)}`);
   const note = [
     ...cycles.flatMap((cycle) => ['', `${plural(cycle.length, 'package')} import each other in a cycle: ${cycle.join(', ')}.`]),
+    ...(files === undefined ? ['', UNLISTED] : fileCycleLines(files)),
     ...(tiers === undefined ? [] : ['', UNCOUNTED, ...undeclared(sorted)]),
   ];
   const heading = scope === undefined ? [] : [
@@ -222,11 +235,12 @@ function listing(packages: readonly PackageLayer[], tiers: Tiers | undefined, fo
 export function layersOutput(request: ParsedLayers): string {
   const head = read(request.root, undefined, "checkout's");
   const tiers = readTiers(request.root);
+  const listed = { limit: CYCLES_LISTED, files: filesListed(request.format) };
   if (request.roots !== undefined) {
     const selected = layersFrom(head, request.roots);
-    return listing(selected.packages, tiers, request.format, selected.scope);
+    return listing(selected.packages, tiers, fileCycles(request.root, { ...listed, packages: selected.packages.map((entry) => entry.package) }), request.format, selected.scope);
   }
-  if (request.against === undefined) return listing(head, tiers, request.format);
+  if (request.against === undefined) return listing(head, tiers, fileCycles(request.root, listed), request.format);
   const base = read(request.root, request.against, 'base');
   const moves = layerMoves(base, head);
   const cycles = cycleMoves(base, head);

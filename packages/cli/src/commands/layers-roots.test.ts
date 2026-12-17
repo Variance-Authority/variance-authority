@@ -93,6 +93,7 @@ describe('variance layers from entry packages', () => {
         { package: '@t/spa', layer: 3 }, { package: '@t/ssr', layer: 3 },
       ],
       cycles: [],
+      fileCycles: { total: 0, cycles: [] },
     });
   });
 
@@ -103,6 +104,7 @@ describe('variance layers from entry packages', () => {
       '3 repository packages in 2 dependency layers from @t/cycle-a (dependencies included; installed packages excluded).',
       '', '- 1 @t/core', '- 2 @t/cycle-a', '- 2 @t/cycle-b', '',
       '2 packages import each other in a cycle: @t/cycle-a, @t/cycle-b.', '',
+      '2 files import each other in a cycle: apps/cycle-a/index.ts, apps/cycle-b/index.ts.', '',
     ].join('\n'));
   });
 
