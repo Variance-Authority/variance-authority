@@ -85,7 +85,7 @@ describe.runIf(BROWSER_AVAILABLE)('the Map tab in a browser', () => {
     expect(await Promise.all(['@t/lone', '@t/app', '@t/core'].map(bucket))).toEqual(['2 commits', '1 commit', 'no commit']);
     const listed = page.locator('section.part', { has: page.locator('h2', { hasText: 'Packages by commits' }) }).locator('.body .row');
     expect(await listed.evaluateAll((rows) => rows.map((row) => [...row.querySelectorAll('.cell')].map((cell) => cell.textContent!).join('|')))).toEqual(['@t/lone|2|0|', '@t/app|1|0|']);
-    expect(await page.locator('main').textContent()).toMatch(/3 of the 4 since \d{4}-\d\d-\d\d changed source of a package here/u);
+    expect(await page.locator('main').textContent()).toMatch(/3 of the 4 on origin\/main since \d{4}-\d\d-\d\d changed source of a package here/u);
     await colour('layer');
   });
 

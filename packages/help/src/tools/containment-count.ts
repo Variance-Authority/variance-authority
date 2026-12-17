@@ -65,27 +65,23 @@ function judged(commit: CommitChange, kinds: PathKinds, isPackage: (owner: strin
   return { files, own, ...(left === undefined ? {} : { left }) };
 }
 
-/** How many commits changed the source of each package, over the same commits {@link countContainment} counts. */
-export interface PackageChanges extends Pick<ContainmentCount, 'read' | 'counted' | 'leftOut'> {
+/** How many commits changed the source of each package. A commit is judged as {@link countContainment} judges it, over the packages given, the root among them. */
+export interface PackageChanges extends Pick<ContainmentCount, 'read' | 'counted'> {
   /** By package directory, `.` for the root; a package no counted commit changed has none. */
   readonly changes: ReadonlyMap<string, number>;
 }
 
 /** Counts `commits` for each of `packages`, the directories `kinds` was made of. A commit that changed several counts once for each. */
 export function countPackageChanges(commits: readonly CommitChange[], packages: ReadonlySet<string>, kinds: PathKinds): PackageChanges {
-  const leftOut = { noParent: 0, bot: 0, noSource: 0, noPackage: 0 };
   const changes = new Map<string, number>();
   let counted = 0;
   for (const commit of commits) {
     const { own, left } = judged(commit, kinds, (owner) => packages.has(owner));
-    if (left !== undefined) {
-      leftOut[left] += 1;
-      continue;
-    }
+    if (left !== undefined) continue;
     counted += 1;
     for (const owner of own) changes.set(owner, (changes.get(owner) ?? 0) + 1);
   }
-  return { read: commits.length, counted, leftOut, changes };
+  return { read: commits.length, counted, changes };
 }
 
 /** One counted commit: the packages it changed source in, every package it touched, and where its tests fell. */

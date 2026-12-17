@@ -5,6 +5,8 @@
 export type ViewLanded =
   | { readonly unread: string }
   | {
+      /** The ref the commits were read from, as a person names it, such as `origin/main`. */
+      readonly mainline: string;
       /** The first day of the window, `YYYY-MM-DD`. */
       readonly after: string;
       /** Whether the clone may hold less of the window than the remote does. */
@@ -19,15 +21,15 @@ export type ViewLanded =
 /** What was counted in one sentence, above the picture. */
 export function landedSaid(landed: ViewLanded): string {
   if ('unread' in landed) return `not read: ${landed.unread}`;
-  const { after, shallow, read, counted } = landed;
+  const { mainline, after, shallow, read, counted } = landed;
   const cut = shallow ? '; this is a shallow clone, so the commits it was not fetched with are not counted' : '';
-  return `${counted} of the ${read} since ${after} changed source of a package here${cut}`;
+  return `${counted} of the ${read} on ${mainline} since ${after} changed source of a package here${cut}`;
 }
 
 /** Why no commit can be drawn; nothing where one can. */
 export function landedAbsent(landed: ViewLanded): string | undefined {
   if ('unread' in landed) return landed.unread;
-  return Object.keys(landed.commits).length > 0 ? undefined : `no commit since ${landed.after} changed source of a package here`;
+  return Object.keys(landed.commits).length > 0 ? undefined : `no commit ${landed.shallow ? 'this shallow clone holds ' : ''}since ${landed.after} changed source of a package here`;
 }
 
 /** The counts there are, the fewest first, in at most `most` runs of as equal a number of counts as they divide into. */

@@ -102,7 +102,7 @@ function drawnPane(map: DrawnMap, { held: placed, unrecorded, testsOf, own: ownR
   const standing = once(() => standingOn(map));
   const standOn = (held: MapPackage): number => standing()(new Set([held.package])).size;
   const often = (held: MapPackage): ReturnType<Tab['facts']> =>
-    landed === undefined ? [] : [['commits', 'unread' in landed ? `not read: ${landed.unread}` : `${landed.commits[held.directory] ?? 0} since ${landed.after}`], ['packages that stand on it', standOn(held)]];
+    landed === undefined ? [] : [['commits', 'unread' in landed ? `not read: ${landed.unread}` : `${landed.commits[held.directory] ?? 0} since ${landed.after}${landed.shallow ? ', of those this shallow clone holds' : ''}`], ['packages that stand on it', standOn(held)]];
   const changed = once(() => {
     const commits = landed === undefined || 'unread' in landed ? {} : landed.commits;
     return map.packages.flatMap((held) => (commits[held.directory] === undefined ? [] : [{ held, count: commits[held.directory]! }])).sort((a, b) => b.count - a.count || codeUnitOrder(a.held.package, b.held.package));
@@ -110,7 +110,7 @@ function drawnPane(map: DrawnMap, { held: placed, unrecorded, testsOf, own: ownR
   const byCommits = (after: string): Table => ({
     id: 'landed',
     label: 'Packages by commits',
-    hint: `every package a commit since ${after} changed source of, the most commits first; the packages that stand on it import it directly or through others`,
+    hint: `every package a commit since ${after} changed source of, the most commits first; the packages that stand on it import it directly or through others, not from a test alone; a package’s page says why its share is blank`,
     count: changed().length,
     columns: [
       { name: 'package', at: (row) => changed()[row]?.held.package, link: (row) => address('package', changed()[row]!.held.package) },

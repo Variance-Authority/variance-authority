@@ -58,6 +58,18 @@ export async function selectMainline(
   return { share, cacheRoot, ...(named === undefined ? {} : { named }) };
 }
 
+/** The selected mainline's tracking ref, as git reads it and as a person names it, with `HEAD`'s merge base where there is one; or why none is read. */
+export type MainlineRead = { readonly unread: string } | { readonly ref: string; readonly spoken: string; readonly base?: string };
+
+/** What `selected` gives a read that says on its page why it has nothing. */
+export function mainlineRead(selected: MainlineSelection | { readonly unconfigured: string }): MainlineRead {
+  if ('unconfigured' in selected) return { unread: `the share section does not parse: ${selected.unconfigured}` };
+  if (selected.named === undefined) return { unread: 'no mainline could be chosen for this checkout' };
+  const share = selected.share === undefined ? undefined : { share: selected.share };
+  const { name, base } = selected.named;
+  return { ref: mainlineRef(share, name), spoken: `${shareRemote(share)}/${name}`, ...(base === undefined ? {} : { base }) };
+}
+
 /** The explicit command used when reading a suite's published record. */
 export function shareFetchCommand(suite: string): string {
   return `variance share --suite ${suite}`;

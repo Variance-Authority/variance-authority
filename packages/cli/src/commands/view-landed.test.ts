@@ -6,8 +6,10 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { mapPane, type ViewLanded, type ViewMap } from '@variance-authority/report/map';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { mainlineRead, selectMainline } from './mainline-selected.js';
 import { viewOutput } from './view-command.js';
-import { mappedWorkspace } from './view-map.fixture.js';
+import { readLanded } from './view-landed-read.js';
+import { atMainline, mappedWorkspace, onePackage } from './view-map.fixture.js';
 
 beforeEach(() => vi.stubEnv('VARIANCE_AUTHORITY_CACHE', mkdtempSync(join(tmpdir(), 'va-view-landed-'))));
 afterEach(() => vi.unstubAllEnvs());
@@ -36,8 +38,9 @@ describe('how often each package changed, as a page of `variance view` carries i
     landed(root, [source('core')]);
     landed(root, [source('core')]);
     landed(root, [source('core'), source('kit')]);
+    atMainline(root);
     const read = await carried(root);
-    expect(read.landed).toMatchObject({ after: '2026-06-01', shallow: false, counted: 3, commits: { 'packages/core': 3, 'packages/kit': 1 } });
+    expect(read.landed).toMatchObject({ after: '2026-06-01', mainline: 'origin/main', shallow: false, counted: 3, commits: { 'packages/core': 3, 'packages/kit': 1 } });
     const pane = mapPane(read.map, { landed: read.landed });
     const table = pane.tab.tables().find(({ id }) => id === 'landed')!;
     expect(Array.from({ length: table.count }, (_, row) => table.columns.slice(0, 3).map((column) => column.at(row)))).toEqual([['@t/core', 3, 2], ['@t/kit', 1, 1]]);
@@ -49,13 +52,43 @@ describe('how often each package changed, as a page of `variance view` carries i
     landed(root, ['packages/core/src/index.test.ts']);
     landed(root, ['packages/core/package.json']);
     landed(root, [source('lone')]);
+    atMainline(root);
     expect((await carried(root)).landed).toMatchObject({ counted: 1, commits: { 'packages/lone': 1 } });
   });
 
   it('reads the window `--since` names', async () => {
     const root = await mappedWorkspace();
     landed(root, [source('core')], 20);
+    atMainline(root);
     expect((await carried(root, 28 * DAY)).landed).toMatchObject({ after: '2026-05-18', commits: { 'packages/core': 1 } });
+  });
+
+  it('is what landed on the mainline, whatever a branch commits and merges', async () => {
+    const root = await mappedWorkspace();
+    const git = (...args: readonly string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.test', ...args], { cwd: root });
+    git('branch', 'work');
+    landed(root, [source('core')]);
+    landed(root, [source('core')]);
+    atMainline(root);
+    git('checkout', '-q', 'work');
+    landed(root, [source('lone')]);
+    git('merge', '-q', '--no-edit', 'origin/main');
+    // Read with the two: the fixture's own first commit, which counts in none.
+    expect((await carried(root)).landed).toEqual({ mainline: 'origin/main', after: '2026-06-01', shallow: false, read: 3, counted: 2, commits: { 'packages/core': 2 } });
+  });
+
+  it('counts for a package at the root of the checkout', async () => {
+    const root = await onePackage();
+    landed(root, ['src/a.ts']);
+    atMainline(root);
+    const { landed: read, map } = await carried(root);
+    expect(mapPane(map, { landed: read }).detail('package', 'solo')!.facts.find(([name]) => name === 'commits')).toEqual(['commits', '1 since 2026-06-01']);
+  });
+
+  it('says why nothing is counted where no mainline is known', async () => {
+    const root = await mappedWorkspace();
+    landed(root, [source('core')]);
+    expect((await carried(root)).landed).toEqual({ unread: 'no mainline could be chosen for this checkout' });
   });
 
   it('says that a shallow clone holds less of the window', async () => {
@@ -65,8 +98,7 @@ describe('how often each package changed, as a page of `variance view` carries i
     const clone = mkdtempSync(join(tmpdir(), 'va-view-landed-clone-'));
     execFileSync('git', ['clone', '-q', '--depth', '2', pathToFileURL(root).href, clone]);
     const { map } = await carried(root);
-    const { readLanded } = await import('./view-landed-read.js');
-    const read = readLanded(clone, NOW - 14 * DAY, map);
+    const read = readLanded(clone, mainlineRead(await selectMainline(clone)), NOW - 14 * DAY, map);
     expect(read).toMatchObject({ shallow: true, counted: 1 });
     expect(mapPane(map, { landed: read }).tab.facts().find(([name]) => name === 'commits')?.[1]).toContain('shallow clone');
   });

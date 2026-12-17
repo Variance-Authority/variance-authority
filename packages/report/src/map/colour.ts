@@ -261,7 +261,7 @@ function byLanded({ kind }: Picture, map: DrawnMap, landed: ViewLanded): Colouri
   return {
     id: 'landed',
     label: 'how often it changes',
-    hint: `the commits${'unread' in landed ? '' : ` since ${landed.after}`} that changed source of each package; a merge is one commit, a commit in several packages counts in each, and one by a bot or with no source but tests in none`,
+    hint: `the commits${'unread' in landed ? '' : ` on ${landed.mainline} since ${landed.after}`} that changed source of each package; a merge is one commit, a commit in several packages counts in each, and one by a bot, one with no source but tests and the repository’s first in none`,
     ...(absent === undefined ? {} : { absent }),
     buckets: [...runs.map(([low, high], at) => ({ name: `${spanned(low, high)} ${high === 1 ? 'commit' : 'commits'}`, colour: shade(LANDED, runs.length - 1 - at, runs.length) })), { name: 'no commit', colour: REST }],
     of: ({ packages }) => {

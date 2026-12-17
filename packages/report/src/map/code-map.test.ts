@@ -134,7 +134,7 @@ describe('colour by this change', () => {
 });
 
 describe('colour by how often it changes', () => {
-  const read = (commits: Readonly<Record<string, number>>) => ({ after: '2026-06-01', shallow: false, read: 9, counted: 4, commits });
+  const read = (commits: Readonly<Record<string, number>>) => ({ mainline: 'origin/main', after: '2026-06-01', shallow: false, read: 9, counted: 4, commits });
   const way = (picture: Picture, map: DrawnMap, landed?: Parameters<typeof colourings>[2]['landed']) => colourings(picture, map, { landed }).find(({ id }) => id === 'landed');
   const split = (picture: Picture, map: DrawnMap, commits: Readonly<Record<string, number>>) => {
     const { buckets, of } = way(picture, map, read(commits))!;
@@ -175,6 +175,13 @@ describe('colour by how often it changes', () => {
     expect(facts({ landed, own: { packages: { 'packages/core': { regions: 4, any: 4, own: 1 } }, uncounted: {}, left: [] } })[2]).toEqual(['its own tests entered', '25% of 4 regions']);
     expect(facts({ landed, own: { unread: 'no suite recorded cases' } })[2]).toEqual(['its own tests entered', 'not counted: no suite recorded cases']);
     expect(facts({ landed: { unread: 'no history' } })[0]).toEqual(['commits', 'not read: no history']);
+  });
+
+  it('says a count may be short wherever it stands, in a shallow clone', () => {
+    const map = drawn([packageAt('core', 1, '1')]);
+    const landed = { ...read({}), shallow: true };
+    expect(way(pictureOf(map, undefined), map, landed)!.absent).toBe('no commit this shallow clone holds since 2026-06-01 changed source of a package here');
+    expect(mapPane(map, { landed }).detail('package', 'core')!.facts.find(([name]) => name === 'commits')).toEqual(['commits', '0 since 2026-06-01, of those this shallow clone holds']);
   });
 });
 

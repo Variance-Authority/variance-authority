@@ -71,14 +71,16 @@ a legend counts the boxes of each colour. Five of them need no recorded run:
   again after an edit to see it. A package that imports an edited one only in its
   tests is among the rest, because the Map draws no import a test makes. The
   colouring does not say whether the change is right. Folders are not coloured by it.
-- **how often it changes**: how many commits on your branch's line of history
-  changed each package's source in the last two weeks, or in the window
-  `--since` sets. A merge counts as one commit, and a commit that changes
+- **how often it changes**: how many commits that landed on the mainline changed
+  each package's source in the last two weeks, or in the window `--since` sets.
+  They are read from the mainline as you last fetched it, so your branch's own
+  commits are not among them, and without a mainline the page says why it
+  counts none. A merge counts as one commit, and a commit that changes
   several packages counts in each. Commits by a bot, those that change no
-  source but tests, and the repository's first commit count in none. The brighter the blue, the more
-  commits. The colours divide the counts your repository has, so none marks a
-  limit we chose. Folders are not coloured by it. In a shallow clone the page says that
-  older commits may be missing.
+  source but tests, and the repository's first commit count in none. The
+  brighter the blue, the more commits. The colours divide the counts your
+  repository has, so none marks a limit we chose. Folders are not coloured by
+  it. In a shallow clone the page says that older commits may be missing.
 
 The other three read what your recorded runs hold:
 
@@ -105,7 +107,8 @@ list of packages by commits under the picture. Beside each package's commits it
 gives how many packages stand on it, directly or through others, and the share
 of it its own tests entered. The share needs
 [a recorded run](#if-you-have-no-record-yet); the other two do not. A package's
-page shows the same three figures, and says which is missing. The page does not join them into one score.
+page shows the same three figures, and says which is missing. The page does not
+join them into one score.
 
 While the Map colours by own tests, a dashed line marks each import of a
 less-tested package: one whose own tests entered a smaller share of it than the

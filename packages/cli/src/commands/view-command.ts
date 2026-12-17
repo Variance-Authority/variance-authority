@@ -16,7 +16,7 @@ import { OperatorError } from '../exit.js';
 import { keptInOrder, lineCellOf, READ_REUSE_MS } from '../share-lines.js';
 import { VIEW_SINCE_DEFAULT, type ParsedView } from '../view-args.js';
 import { nearestFirst } from './covering-read.js';
-import { selectMainline, type MainlineSelection } from './mainline-selected.js';
+import { mainlineRead, selectMainline, type MainlineSelection } from './mainline-selected.js';
 import { describeMiss } from './share.js';
 import { readChange } from './view-change-read.js';
 import { readLanded } from './view-landed-read.js';
@@ -40,9 +40,10 @@ export async function viewOutput(parsed: ParsedView, cwd: string, here: ViewHere
   const { suite, recording, looked, declared } = chosen(cwd, parsed.suite);
   const map = viewMap(cwd);
   const selected = await selectMainline(cwd);
-  const change = await readChange(cwd, selected, map);
+  const line = mainlineRead(selected);
+  const change = await readChange(cwd, line, map);
   const since = parsed.since ?? VIEW_SINCE_DEFAULT;
-  const landed = readLanded(cwd, (here.now ?? Date.now()) - since, map);
+  const landed = readLanded(cwd, line, (here.now ?? Date.now()) - since, map);
   const path = resolve(cwd, `${cacheRootFor(cwd)}/variance-view.html`);
   const write = (carried: Omit<Carried, 'map' | 'change' | 'landed' | 'code'>): { readonly out: string; readonly err: string } => {
     mkdirSync(dirname(path), { recursive: true });
