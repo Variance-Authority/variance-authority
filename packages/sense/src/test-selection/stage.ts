@@ -15,8 +15,7 @@ import { resolve } from 'node:path';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { saidAcross } from './case-said.js';
 import { timedAcross } from './case-durations.js';
-import { endpointsAcross } from './case-endpoints.js';
-import { visitsAcross } from './case-visits.js';
+import { pagesAcross, type PagesKept } from './case-visits.js';
 import { packCase, settledAcross, unpackCase } from './cases.js';
 import { limitAcross } from './execution-set-columns.js';
 import { linesAcross } from './reached-lines.js';
@@ -173,10 +172,7 @@ function foldCases(observations: readonly ObservedCase[]): readonly ObservedCase
       ...unpackCase(subject.owner),
       ...settled.get(subject.owner),
       // In the order the attempts ran: the last one's are kept.
-      ...sources.reduce<Pick<ObservedCase, 'visits' | 'endpoints'>>((held, { observed }) => ({
-        ...visitsAcross(held.visits, observed.visits),
-        ...endpointsAcross(held.endpoints, observed.endpoints),
-      }), {}),
+      ...sources.reduce<PagesKept>((held, { observed }) => pagesAcross(held, observed), {}),
       journal: subject.journal,
       ...(tries.length < 2 ? {} : { tries: tries.map(({ attempt }) => attempt) }),
     };

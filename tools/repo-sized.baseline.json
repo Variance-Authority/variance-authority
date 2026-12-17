@@ -592,10 +592,6 @@
     "count": 1
   },
   {
-    "at": "packages/store/src/held.ts walk",
-    "count": 1
-  },
-  {
     "at": "packages/store/src/lfs-fetch.ts namesakes",
     "count": 2
   },

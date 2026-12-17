@@ -7,7 +7,8 @@ import { storyDirectory } from '../story/directory.js';
 import type { Route, StoryEntry } from '../story/read.js';
 import type { CoveringRegion } from './covering-change.js';
 import { areaOf, type GrowReading } from './grow-area.js';
-import { readGrowValues } from './grow-values-read.js';
+import { commitRunsFile, writeCommitRuns } from './commit-runs.js';
+import { readGrowValues, storySnapshotDigest } from './grow-values-read.js';
 
 const NAMES = ['one', 'two', 'three'];
 const charges = { id: 'c', file: 'pay.test.ts', name: 'charges' };
@@ -123,22 +124,16 @@ describe('locality when the case or guard line cannot be placed', () => {
     const request = { root, functions: ['one'], limit: 3 };
     const now = areaOf(readings, { packages: new Map(), ...request });
     const storyRun = 'recorded-cycle';
-    const digest = 'recorded-snapshot';
-    const records = readings.map((_, at) => {
+    const records = await Promise.all(readings.map(async (_, at) => {
       const snapshot = join(root, `suite-${at}.bin`);
-      return {
-        snapshot,
-        storySnapshot: {
-          path: snapshot,
-          digest,
-          readRuns: async () => ({
-            latest: '2026-01-01T00:00:00Z', runs: 1, storySnapshot: digest,
-            landings: [{ files: callers.map(({ file }) => file), storyRun }],
-          }),
-          readDigest: () => digest,
-        },
-      };
-    });
+      writeFileSync(snapshot, 'recorded snapshot');
+      const storySnapshot = storySnapshotDigest(snapshot)!;
+      await writeCommitRuns(commitRunsFile(snapshot), {
+        latest: '2026-01-01T00:00:00Z', runs: 1, storySnapshot,
+        landings: [{ files: callers.map(({ file }) => file), storyRun }],
+      });
+      return { snapshot, storySnapshot };
+    }));
     const tapes = storyDirectory(records[0]!.snapshot);
     const entries = callers.map((test) => ({ file: test.file, name: test.name, path: join(tapes, test.id), visits: 1, storyRun }));
     const values = await readGrowValues(request, { now, cuts: new Map([['pay.ts', undefined]]) }, {

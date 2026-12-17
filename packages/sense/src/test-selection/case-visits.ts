@@ -17,6 +17,7 @@
  * before this column holds for every case. It is never a case that visited none.
  */
 
+import type { AskedEndpoint } from './case-endpoints.js';
 import { caseBytes, decodeCaseLines, encodeCaseLines, invalid, rowsColumn, type CaseLines, type RowsTable } from './case-lines.js';
 import type { Stored } from './format-layout.js';
 import type { ModuleId } from '../instrument/index.js';
@@ -41,17 +42,24 @@ export interface CaseVisits {
   readonly on: CaseLines;
 }
 
+/** What the pages of one case did, each list absent where its source kept none. */
+export interface PagesKept {
+  readonly visits?: readonly ReachedVisit[];
+  readonly endpoints?: readonly AskedEndpoint[];
+}
+
+/** {@link PagesKept} off a source that may spell an absent list `undefined`. */
+type PagesHeld = { readonly [List in keyof PagesKept]: PagesKept[List] | undefined };
+
 /**
- * The visits of one case from two sources, the earlier first: the later one's
- * alone where it kept any. Two attempts laid end to end read as one page that
- * went back.
+ * The pages of one case from two sources, the earlier first: of each list, the
+ * later one's alone where it kept any. Two attempts laid end to end read as one
+ * page that went back.
  */
-export function visitsAcross(
-  first: readonly ReachedVisit[] | undefined,
-  second: readonly ReachedVisit[] | undefined,
-): { readonly visits?: readonly ReachedVisit[] } {
-  const visits = second ?? first;
-  return visits === undefined ? {} : { visits };
+export function pagesAcross(first: PagesHeld, second: PagesHeld): PagesKept {
+  const visits = second.visits ?? first.visits;
+  const endpoints = second.endpoints ?? first.endpoints;
+  return { ...(visits === undefined ? {} : { visits }), ...(endpoints === undefined ? {} : { endpoints }) };
 }
 
 /** Each case's visits over the index's modules, `undefined` for a case that kept none. */
