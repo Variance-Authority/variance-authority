@@ -2,6 +2,8 @@
 
 /** The addon's answer about files that import each other in a cycle: the types of `orient_map_cycles.rs`. */
 
+import type { NativeOrientWithoutCalls } from './native-orient-without.js';
+
 /** One cycle of files. */
 export interface NativeOrientFileCycle {
   /** The weakest kind of import the cycle needs: `dynamic` is an `import()`, and a `type` import is gone once the code is compiled, and `unknown` is one the index cannot tell. */
@@ -20,7 +22,7 @@ export interface NativeOrientFileCycles {
   readonly cycles: readonly NativeOrientFileCycle[];
 }
 
-export interface NativeOrientCycleCalls {
+export interface NativeOrientCycleCalls extends NativeOrientWithoutCalls {
   /** The first `limit` cycles of files in `packages`, or in every package, with the first `most` files of each; `null` when nothing kept beside the index at `index` answers for it now. */
   orientFileCycles?(index: string, packages: readonly string[] | null, limit: number, most: number): NativeOrientFileCycles | null;
 }

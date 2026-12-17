@@ -48,6 +48,7 @@ import { OperatorError } from '../exit.js';
 import type { ParsedLayers } from '../layers-args.js';
 import { cycleLines, fileCycleLines } from './layers-cycles.js';
 import { layersFrom, type LayerScope } from './layers-scope.js';
+import { withoutLines, withoutOf } from './layers-without.js';
 
 /** First line of the markdown answer, which the poster finds the previous comment by. */
 export const LAYERS_MARKER = '<!-- variance-authority:layers -->';
@@ -239,6 +240,14 @@ export function layersOutput(request: ParsedLayers): string {
   if (request.roots !== undefined) {
     const selected = layersFrom(head, request.roots);
     return listing(selected.packages, tiers, fileCycles(request.root, { ...listed, packages: selected.packages.map((entry) => entry.package) }), request.format, selected.scope);
+  }
+  if (request.without !== undefined) {
+    const asked = withoutOf(request.root, head, request.without, listed);
+    const moves = layerMoves(head, asked.packages);
+    const cycles = cycleMoves(head, asked.packages);
+    const tiered = tiers === undefined ? undefined : tierMoves(head, asked.packages, tiers);
+    if (request.format === 'json') return `${JSON.stringify({ ...asked.answer, ...moves, cycles, ...(tiered === undefined ? {} : { tiers: tiered }) })}\n`;
+    return withoutLines(asked.answer, text(moves, cycles, tiered));
   }
   if (request.against === undefined) return listing(head, tiers, fileCycles(request.root, listed), request.format);
   const base = read(request.root, request.against, 'base');

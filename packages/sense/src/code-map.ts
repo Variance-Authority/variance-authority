@@ -21,13 +21,14 @@ import type {
   NativeOrientShipped,
 } from './native-orient.js';
 import type { NativeOrientFileCycles } from './native-orient-cycles.js';
+import type { NativeOrientCut, NativeOrientWithout } from './native-orient-without.js';
 import type { NativeOrientEntrypoint, NativeOrientPackageFolders, NativeOrientRoles } from './native-orient-roles.js';
 import type { SourceUpdate } from './published.js';
 import { sourceIndexPath } from './source-index.js';
 import { declaredEntrypoints } from './test-selection/entrypoints.js';
 import { declaredTsconfig } from './typescript.js';
 
-function entry<Name extends 'prepareOrientMap' | 'orientMapPage' | 'orientLayers' | 'orientShipped' | 'orientRoles' | 'orientPackageFolders' | 'orientFileCycles' | 'nearestDirectories' | 'checkDeclaredRoles'>(name: Name) {
+function entry<Name extends 'prepareOrientMap' | 'orientMapPage' | 'orientLayers' | 'orientShipped' | 'orientRoles' | 'orientPackageFolders' | 'orientFileCycles' | 'orientLayersWithout' | 'nearestDirectories' | 'checkDeclaredRoles'>(name: Name) {
   const scanner = native();
   const call = scanner?.[name];
   if (scanner === undefined || call === undefined) {
@@ -144,6 +145,22 @@ export interface FileCyclesAsk {
  */
 export function fileCycles(root: string, ask: FileCyclesAsk): NativeOrientFileCycles | undefined {
   return entry('orientFileCycles')(sourceIndexPath(root), ask.packages ?? null, ask.limit, ask.files) ?? undefined;
+}
+
+/** Which imports to leave out, and how many of the cycles of files they touch to name, with how many files of each. */
+export interface LayersWithoutAsk {
+  readonly cuts: readonly NativeOrientCut[];
+  readonly limit: number;
+  readonly files: number;
+}
+
+/**
+ * Every package's layer, and the cycles of files that change, as the index
+ * would give them once the imports in `ask.cuts` are gone. Nothing is written,
+ * and nothing is said about behaviour. Absent where {@link codeRoles} is.
+ */
+export function layersWithout(root: string, ask: LayersWithoutAsk): NativeOrientWithout | undefined {
+  return entry('orientLayersWithout')(sourceIndexPath(root), ask.cuts, ask.limit, ask.files) ?? undefined;
 }
 
 /**

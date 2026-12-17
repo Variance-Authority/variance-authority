@@ -36,6 +36,11 @@ const CLOSED: Record<FileCycle['closedBy'], string> = {
   unknown: ' that imports of an unknown kind close',
 };
 
+/** What closes a cycle of files, as the end of the clause that names it. */
+export function closedBy(by: FileCycle['closedBy']): string {
+  return CLOSED[by];
+}
+
 /** Each cycle of files as a paragraph, then how many are not listed. */
 export function fileCycleLines({ total, cycles }: FileCycles): string[] {
   const lines = cycles.flatMap(({ closedBy, count, files }) => {
