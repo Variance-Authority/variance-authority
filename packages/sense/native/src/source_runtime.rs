@@ -76,7 +76,7 @@ impl RuntimeTree {
         );
         let mut seen = vec![false; graph.nodes()];
         breadth_first(&rows.offset, &rows.target, &seeds, |from, next| {
-            if from.is_some_and(|(_, index)| EDGE_KINDS[rows.kind[index] as usize] == "type") {
+            if rows.by_type(from) {
                 return false;
             }
             !std::mem::replace(&mut seen[next as usize], true)
@@ -106,7 +106,7 @@ impl RuntimeTree {
             breadth_first(&rows.offset, &rows.target, seeds, |from, next| {
                 let at = next as usize;
                 if avoid.get(at) == Some(&true)
-                    || from.is_some_and(|(_, edge)| EDGE_KINDS[rows.kind[edge] as usize] == "type")
+                    || rows.by_type(from)
                 {
                     return false;
                 }
@@ -131,7 +131,7 @@ impl RuntimeTree {
                 let at = next as usize;
                 if mask[at] != 0
                     || avoid[at] != 0
-                    || from.is_some_and(|(_, edge)| EDGE_KINDS[rows.kind[edge] as usize] == "type")
+                    || rows.by_type(from)
                 {
                     return false;
                 }

@@ -134,3 +134,11 @@ fn numeric_scope_keeps_union_distances_missing_paths_and_noncanonical_entries() 
     let odd = open(&tree_of(&["/src/a.ts", "src//b.ts", "src/deep/c.ts", "src-sibling/d.ts"], &[], &[]), "");
     assert_eq!(odd.entries("src/*".into(), "own".into()), strings(&["/src/a.ts", "src//b.ts"]));
 }
+
+#[test]
+fn the_loaders_of_a_file_are_not_those_that_import_its_type_and_keeps_a_second_import_of_the_same_file() {
+    let bytes = tree_of(&["a.ts", "both.ts", "typed.ts"], &[("both.ts", "a.ts", "type"), ("both.ts", "a.ts", "imports"), ("typed.ts", "a.ts", "type")], &[]);
+    let tree = open(&bytes, "");
+    assert_eq!(tree.walk(strings(&["a.ts"]), true).files(), strings(&["a.ts", "both.ts", "typed.ts"]));
+    assert_eq!(tree.loaders(strings(&["a.ts"])).files(), strings(&["a.ts", "both.ts"]));
+}

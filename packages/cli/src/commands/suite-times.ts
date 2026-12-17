@@ -10,10 +10,11 @@
  * the primary checkout's record would stand in for it.
  */
 
-import { recordedTimes } from '@variance-authority/sense';
+import { gitReading, recordedTimes } from '@variance-authority/sense';
 import type { SuiteTimes } from '@variance-authority/sense/test-selection';
 import { OperatorError } from '../exit.js';
 import { mainlineMissed } from './mainline-base.js';
+import { mainlineFork } from './select-local.js';
 import { recordedOrMainline } from './suite-base.js';
 
 /** The misses every shard reads alike: nothing published, or no share configured. */
@@ -25,12 +26,29 @@ export interface TimesRequest {
   readonly suite?: string;
   /** Read the record under this checkout's own, as a shard's selection does (`SuiteRequest.beneath`). */
   readonly beneath?: boolean;
+  /**
+   * Read only what this machine holds, and fetch and repin nothing: a run that
+   * orders its files by the times, and takes the same files without them.
+   */
+  readonly fetch?: 'never';
 }
 
 /** Each recorded test file's milliseconds, or why there are none to read. */
 export async function suiteTimes(request: TimesRequest): Promise<SuiteTimes> {
-  const found = await recordedOrMainline(request);
-  if (found.missed !== undefined && !ALIKE.has(found.missed.miss.kind)) throw new OperatorError(mainlineMissed(found.missed));
+  const found = await recordedOrMainline(request, request.fetch === undefined ? {} : { fetch: request.fetch });
+  if (request.fetch !== 'never' && found.missed !== undefined && !ALIKE.has(found.missed.miss.kind)) throw new OperatorError(mainlineMissed(found.missed));
   if (!found.held) return { recording: found.at, unread: 'nothing is recorded there' };
   return recordedTimes(found.at);
+}
+
+/**
+ * Where the change starts for a record taken at `commit`, however the record is
+ * named. A run on a branch moves its record to the branch's own head, from
+ * where nothing has changed, so a commit past the mainline is read back to
+ * where the branch left it. Nothing when no mainline is known here.
+ */
+export async function changeStart(request: { readonly root: string; readonly commit: string }): Promise<string | undefined> {
+  const fork = await mainlineFork(request.root);
+  if (fork === undefined) return undefined;
+  return (await gitReading(request.root, ['merge-base', request.commit, fork])).trim();
 }

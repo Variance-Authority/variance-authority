@@ -23,4 +23,13 @@ describe.runIf(BROWSER_AVAILABLE)('a fullyParallel suite run as two shards after
     expect(second.ran).toEqual(['one.spec.ts', 'two.spec.ts']);
     expect(first.stderr).toMatch(/variance-authority: shard 1\/2 by the times recorded at .*: 1 of 3 files, /);
   }, 180_000);
+
+  it('starts the slowest file first, with no shard asked for', async () => {
+    const whole = await passing(['--workers', '1']);
+    const again = await passing(['--workers', '1'], whole.coverageFile);
+
+    expect(whole.order).toEqual(['one.spec.ts', 'three.spec.ts', 'two.spec.ts']);
+    expect(again.order[0]).toBe('three.spec.ts');
+    expect([...again.order].sort()).toEqual([...whole.order].sort());
+  }, 180_000);
 });

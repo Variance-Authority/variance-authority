@@ -9,7 +9,8 @@
  * `shard`, which places whole files by the rule every runner's shard is placed by,
  * and `sort`, which first asks whether a selected run found a file: Jest calls it
  * once, after every project's filter and before it decides the run has no tests.
- * A selected run's `sort` then fills the transform cache before Jest's workers start.
+ * A selected run's `sort` then fills the transform cache before Jest's workers start,
+ * and what Jest's own sequencer sorted is put in the order `run-order.ts` gives.
  */
 
 /** Where the configuration leaves the sequencer; mirrors `HANDED` in `jest-placing.ts`. */
@@ -20,7 +21,7 @@ interface Shard {
   readonly shardCount: number;
 }
 
-type Sortable = object & { sort: (tests: unknown[]) => unknown };
+type Sortable = object & { sort: (tests: unknown[]) => unknown; hasFailed?: (test: unknown) => boolean };
 
 interface Handed {
   readonly made: (globalConfig: object) => void;
@@ -29,6 +30,8 @@ interface Handed {
   readonly shard: (tests: { path: string }[], options: Shard) => Promise<unknown[]>;
   /** Fills Jest's transform cache with what the record says `tests` load; absent on a run that selects nothing. */
   readonly warming?: (tests: readonly unknown[], globalConfig: object) => Promise<void>;
+  /** Puts what Jest's own sequencer sorted in the order the run starts it; a project's own sequencer keeps its order. */
+  readonly ordered: (sorted: readonly { path: string }[], globalConfig: object, failed: (test: unknown) => boolean) => Promise<unknown>;
 }
 
 class PlacingSequencer {
@@ -50,7 +53,8 @@ class PlacingSequencer {
           return async (tests: unknown[]) => {
             handed.sorting(tests, options.globalConfig);
             await handed.warming?.(tests, options.globalConfig);
-            return target.sort(tests);
+            const sorted = await target.sort(tests) as { path: string }[];
+            return handed.ordered(sorted, options.globalConfig, (test) => target.hasFailed?.(test) === true);
           };
         }
         const value = Reflect.get(target, key, target) as unknown;

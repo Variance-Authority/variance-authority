@@ -20,10 +20,6 @@
     "count": 1
   },
   {
-    "at": "packages/cli/src/commands/since.ts untrackedFiles",
-    "count": 1
-  },
-  {
     "at": "packages/cli/src/commands/source-graph.ts walkSource",
     "count": 1
   },

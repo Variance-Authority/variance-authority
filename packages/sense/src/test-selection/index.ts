@@ -74,14 +74,13 @@ export {
 } from '../native-distill.js';
 export { projectJourneyFile, readScope, selectJourneyFile, type JourneyProjection } from './journey-native.js';
 export { absentText, commitLines, formatCoveringChange, lostText, noneStood, stoodText, unknownHere, unreachedText, type ChangingCommit, type CoveringChangeHeading, type Unreached } from './covering-change-text.js';
-export { limitAcross } from './execution-set-columns.js';
 export { EXECUTION_FORMAT, decodeExecutionIndex, encodeExecutionIndex, isEncodedExecutionIndex } from './execution-format.js';
 export { combineRecords } from './record-combine.js';
 export { type NativeCombinedRecord as CombinedRecord, type NativeCombinedShard as CombinedShard } from '../native-record.js';
 export { finalizeJestJourneys, pendingJourneyDirectory, stitchJourneyArtifacts, type JourneyArtifactResult } from './jest-journey-artifact.js';
 export { aroundText, shareOf } from './case-times.js';
 export { encodeAsSetExecutionIndex, journeyGaps, openSetColumns, type JourneyGaps } from './execution-set-format.js';
-export { type SetColumns, type StringTable, type TestColumns } from './execution-set-columns.js';
+export { limitAcross, type SetColumns, type StringTable, type TestColumns } from './execution-set-columns.js';
 export type { BlockKind, ExecutionNarrowing, ExecutionNarrowingOptions, ImporterReason, SelectionCause, SelectionReason };
 export { readingLines, withEveryReading } from './reading-lines.js';
 export { type FileReading } from './reading.js';
@@ -108,8 +107,10 @@ export { sourceCut } from './coverage-rows.js';
 export { sessionsAgainst, sessionSources, type NamedSession, type SessionFunction, type SessionMap, type SessionRead, type SessionScript, type SessionSource, type SessionState, type SessionsAgainst, type SessionsFile, type SessionsFunction, type SessionVerdict, type SourceRead, type V8Function, type V8Range } from './session.js';
 export { runsAsBefore, type RunsAsBefore } from './runs-as-before.js';
 export { kept, placed, selectedLines, type SuiteSelection, type SuiteTimes } from './suite-selection.js';
-export { askedSelection, landingTimes } from './selection-environment.js';
+export { changeHops, type ChangeHops } from './change-hops.js';
+export { askedSelection, landingTimes, orderingTimes } from './selection-environment.js';
 export { jestCacheDirectory } from './jest-cache-directory.js';
+export { runOrder, type OrderAsked, type RunOrder } from './run-order.js';
 export { shardArgument, shardOf, type ShardAsked, type ShardPart } from './shard-placement.js';
 export { eitherFace, indexFaces, type Face, type Faces, type ReachThrough } from './faces.js';
 export type { JourneyDivergence, JourneyDivergenceOptions, JourneyRegion };
@@ -203,7 +204,7 @@ export { recordBase, recordDigestAt } from './record-base.js';
 // A snapshot read where it lies, for a caller asking several questions of one
 // file and not wanting the seventy megabytes the answers do not touch. The
 // file-taking queries below are this plus a `finally`.
-export { askCoverageFile, isTestCoverageFile, openCoverageFile, type CoverageFile } from './coverage-file.js';
+export { askCoverageFile, isTestCoverageFile, openCoverageFile, recordedCommit, type CoverageFile } from './coverage-file.js';
 export { openTestCoverage, type TestCoverageView } from './format-view.js';
 // What a landing of shards reads of the record they combined into, and the coverage it lands.
 export { landedCoverage, recordedRun, type RecordedRun } from './fold-landing.js';
@@ -454,8 +455,6 @@ export { decodeTestCoverage };
 
 /** A run's coverage as the bytes of a record laid over nothing: the counterpart to {@link decodeTestCoverage}. */
 export { encodeTestCoverage };
-
-export { recordedCommit } from './coverage-file.js';
 
 /**
  * Write one snapshot where readers will find it, whole or not at all.

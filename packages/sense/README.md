@@ -119,7 +119,8 @@ The files are removed in a `sequence.sequencer` that wraps the one your
 configuration names, before it shards and sorts, so every shard divides the
 same list. `--shard` places that list by whole files, by the time each file took
 on the last recorded run, or by file count when the record has no times, as [sharding](https://variance-authority.dev/docs/sharding) shows. Your sequencer still sorts
-each shard, but it does not choose the shard's files. Watch mode does not select.
+each shard, but it does not choose the shard's files. When you name none, the files start in [an order worked out from
+the recorded times](https://variance-authority.dev/docs/sharding#what-order-a-shard-starts-its-files-in). Watch mode does not select.
 `@variance-authority/cli` has to be installed in the project; when the checkout cannot resolve it, the run fails and the message
 names the package.
 
@@ -1060,7 +1061,9 @@ naming each file that never reached the second loader.
 `node:test`. `runNodeTest({ files })` runs the files with `node:test`'s own
 `run()`, one process per file, records each case under its `describe` path, and
 reads `VARIANCE_AUTHORITY_SINCE`: a file the record proves the diff did not
-reach is not started, and the run prints `selected N of M`. It takes the options
+reach is not started, and the run prints `selected N of M`. The files start in [an order
+worked out from the recorded times](https://variance-authority.dev/docs/sharding#what-order-a-shard-starts-its-files-in).
+It takes the options
 `startRecording` takes. [Record and select tests under
 `node:test`](https://variance-authority.dev/docs/node-test) walks through it, and
 says why Bun's `bun test` is not recorded.

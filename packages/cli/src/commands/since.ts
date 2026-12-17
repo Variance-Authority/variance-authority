@@ -17,7 +17,7 @@ import { execFile, execFileSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { promisify } from 'node:util';
 import { join, relative, resolve } from 'node:path';
-import { DIFF_UNDECORATED, GIT_PLAIN, newFileDiff, newFileShown } from '@variance-authority/sense';
+import { changedAndNew, changedFiles, DIFF_UNDECORATED, GIT_PLAIN, newFileDiff, newFileShown, untrackedFiles } from '@variance-authority/sense';
 import { OperatorError } from '../exit.js';
 import type { DiffPoint } from './installed.js';
 import type { MovedExports } from './reach.js';
@@ -67,7 +67,7 @@ export async function changedSince(ref: string, roots: readonly string[] = []): 
     const repository = await topLevel(asked);
     if (repository === undefined) throw new Error(`${asked} is not in a git checkout`);
     const base = await mergeBase(run, ref, repository);
-    return (await changedAndNew(run, repository, base)).map((file) => relative(here, join(repository, file)));
+    return (await changedAndNew(repository, base)).map((file) => relative(here, join(repository, file)));
   } catch (error) {
     throw new OperatorError(
       `\`--since ${ref}\` could not list what changed: ${messageOf(error)}. ` +
@@ -137,7 +137,7 @@ export async function diffSince(
     // An untracked file has no diff of its own: it is shown as the addition it
     // is, so its every line is charged and the graph is asked who imports it.
     // Each is a process of its own, so a few run at once, in the order listed.
-    const untracked = options.to === undefined ? untrackedFiles(run, repository) : Promise.resolve<readonly string[]>([]);
+    const untracked = options.to === undefined ? untrackedFiles(repository) : Promise.resolve<readonly string[]>([]);
     // Both are awaited before either is read, so a failed diff does not leave the listing unawaited.
     const [stdout, files] = await Promise.all([diffed, untracked]);
     const added = Array.from<string>({ length: files.length });
@@ -176,33 +176,6 @@ const NEW_AT_ONCE = 8;
  * is does not move while it runs.
  */
 const tops = new Map<string, Promise<string | undefined>>();
-
-/** Files a diff from `base` to the working tree names, one per record. */
-async function changedFiles(run: Run, repository: string, base: string): Promise<readonly string[]> {
-  const { stdout } = await run('git', [...GIT_PLAIN, 'diff', '--name-only', '-z', base], {
-    cwd: repository,
-    maxBuffer: 32 * 1024 * 1024,
-  });
-  return stdout.split('\0').filter((file) => file !== '');
-}
-
-/**
- * Files the working tree holds and no commit does. A diff never lists them,
- * and "uncommitted edits included" is a lie without them: the new module and
- * the edit that imports it arrive together, and only the edit would show.
- */
-async function untrackedFiles(run: Run, repository: string): Promise<readonly string[]> {
-  const { stdout } = await run('git', [...GIT_PLAIN, 'ls-files', '--others', '--exclude-standard', '-z'], {
-    cwd: repository,
-    maxBuffer: 32 * 1024 * 1024,
-  });
-  return stdout.split('\0').filter((file) => file !== '');
-}
-
-/** What the working tree changed from `base`, untracked files included, named from the top level `repository`. */
-async function changedAndNew(run: Run, repository: string, base: string): Promise<readonly string[]> {
-  return [...(await changedFiles(run, repository, base)), ...(await untrackedFiles(run, repository))];
-}
 
 /** The whole of a new file as one hunk of additions. `--no-index` exits 1 when the sides differ, which they do. */
 async function diffOfNew(run: Run, repository: string, file: string, side: readonly string[]): Promise<string> {
@@ -296,7 +269,6 @@ export async function indexPosition(
   roots: readonly string[] = [],
   suite?: string,
 ): Promise<{ readonly commit: string; readonly changed: number } | undefined> {
-  const run = promisify(execFile);
   const selection = await import('@variance-authority/sense/test-selection');
 
   try {
@@ -308,7 +280,7 @@ export async function indexPosition(
     // FIXME: reads what this machine holds, not the record `select` reads, so a new worktree answers from a stale record (#962).
     const commit = await selection.recordedCommit(await suiteRecord(repository, suite));
     if (commit === undefined) return undefined;
-    const changed = (await changedFiles(run, repository, commit)).length;
+    const changed = (await changedFiles(repository, commit)).length;
     return { commit, changed };
   } catch {
     return undefined;

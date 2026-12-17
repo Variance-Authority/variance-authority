@@ -19,6 +19,10 @@ import { describe, expect, it } from 'vitest';
 import { unbuilt } from '../../unbuilt.mjs';
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
+
+/** The one line a first run says: it has no times to order its files by. */
+const UNTIMED = expect.stringContaining("files start in the runner's own order; no times at");
+
 // Recorded names are relative to the checkout, and this case sits inside it.
 const at = (path) => `${relative(dirname(dirname(root)), root)}/${path}`;
 const modules = fileURLToPath(new URL('../../../node_modules/', import.meta.url));
@@ -116,7 +120,7 @@ live('a Playwright suite over a Storybook it opens itself', () => {
       expect(driven.output).toContain('7 passed');
       // A page with no collector, a worker without the reporter, a record the
       // fold refused: each of them says so here, and none of them may.
-      expect(driven.output).not.toContain('variance-authority:');
+      expect(driven.output.match(/variance-authority:.*/g)).toEqual([UNTIMED]);
 
       // Every spec, including the five that destructure nothing but `page`. The
       // two that replaced their document are whole: each replaced document

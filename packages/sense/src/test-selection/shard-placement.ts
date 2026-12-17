@@ -51,20 +51,28 @@ export function shardOf(files: readonly string[], shard: ShardAsked, times: Suit
   mine.sort((left, right) => cost.get(right)! - cost.get(left)! || codeUnitOrder(left, right));
   const part = `${mine.length} of ${counted(keys.length, 'file')}`;
   if (placement.by === 'count' || 'unread' in times) {
-    const why = 'unread' in times
-      ? `no times at ${times.recording ?? 'the record'}: ${times.unread}`
-      : `${times.recording} holds no time for any of them`;
-    return { take: positions(files, mine), line: `${head} by file count: ${part}; ${why}` };
+    return { take: positions(files, mine), line: `${head} by file count: ${part}; ${untimedWhy(times)}` };
   }
   const load = placement.load;
   const untimed = keys.filter((key) => !times.times.has(key)).length;
-  const at = times.commit === undefined ? times.recording : times.commit.slice(0, 12);
   const span = `shards ${durationText(Math.min(...load))} to ${durationText(Math.max(...load))}`;
   const priced = untimed === 0 ? '' : `; ${untimed} untimed, priced at the median`;
   return {
     take: positions(files, mine),
-    line: `${head} by the times recorded at ${at}: ${part}, ${durationText(load[shard.index - 1] ?? 0)} (${span})${priced}`,
+    line: `${head} by the times recorded at ${recordedAt(times)}: ${part}, ${durationText(load[shard.index - 1] ?? 0)} (${span})${priced}`,
   };
+}
+
+/** Why `times` prices none of a run's files. */
+export function untimedWhy(times: SuiteTimes): string {
+  return 'unread' in times
+    ? `no times at ${times.recording ?? 'the record'}: ${times.unread}`
+    : `${times.recording} holds no time for any of them`;
+}
+
+/** The record `times` were read from, as a line names it: its commit, or its file. */
+export function recordedAt(times: Exclude<SuiteTimes, { readonly unread: string }>): string {
+  return times.commit === undefined ? times.recording : times.commit.slice(0, 12);
 }
 
 /** Every position in `files` of each of `keys`, in the order of `keys`. */

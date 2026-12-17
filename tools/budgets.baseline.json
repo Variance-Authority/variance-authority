@@ -1717,9 +1717,6 @@
   "packages/playwright-test/src/renderers.ts overview": [
     17
   ],
-  "packages/playwright-test/src/reporter.ts overview": [
-    25
-  ],
   "packages/playwright-test/src/rstest.ts overview": [
     16
   ],
@@ -2969,9 +2966,6 @@
   "packages/sense/src/test-selection/vitest-sequencer.ts docblock": [
     12,
     11
-  ],
-  "packages/sense/src/test-selection/vitest-sequencer.ts overview": [
-    28
   ],
   "packages/sense/src/test-selection/vitest-serializers.integration.test.ts block": [
     6

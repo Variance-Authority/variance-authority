@@ -84,6 +84,8 @@ export interface SourceTree {
   unknownFiles(): string[];
   /** Every file reachable from `seeds` along the imports, or against them. */
   walk(seeds: string[], against: boolean): SourceWalk;
+  /** Every file a run of which loads one of `seeds`: the walk against the imports, past every type's. */
+  loaders(seeds: string[]): SourceWalk;
   /** How many files import each of `paths` directly, each importer once; zero for a path the tree does not hold. */
   importers(paths: string[]): number[];
 }

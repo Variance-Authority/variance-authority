@@ -1,11 +1,11 @@
 # Split a test suite across CI jobs
 
 Shard a [supported](supported-frameworks.md#split-a-run-across-ci-jobs) suite with `--shard k/n`, and each shard takes whole test files by how long they took on the last recorded run, not by
-how many there are. Each file goes in turn, longest first, to the shard with
-the least time so far, so the shards finish close together. Each shard
-computes the split from the record the run handed it and the files it collects,
-without talking to the others, so shards that read one record at one commit run
-every file in exactly one shard, and a shard run again takes the files it took.
+how many there are. Each file is handed out in turn, longest first, to the shard with
+the least time so far, so the shards finish close together, and each shard also
+[picks the order it starts them in](#what-order-a-shard-starts-its-files-in).
+Shards that read one record at one commit run every file in exactly one shard,
+without talking to each other, and a shard run again takes the files it took.
 
 Here is this repository's unit suite, 782 test files and 3,259 s of test time,
 on four shards:
@@ -156,10 +156,12 @@ jobs:
           name: variance-base
           path: ${{ runner.temp }}/base
       - run: npx --no-install variance carry receive "$RUNNER_TEMP/base"
+      - run: npx --no-install variance index
       - run: npx vitest run --shard ${{ matrix.shard }}
 ```
 
-The last step is your runner's own shard command: `npx jest --shard` and
+`variance index` reads your imports, so each shard can [start the files nearest
+the change first](#what-order-a-shard-starts-its-files-in). The last step is your runner's own shard command: `npx jest --shard` and
 `npx playwright test --shard` take the same `${{ matrix.shard }}`.
 
 A shard run again now selects what it selected the first time. Selection takes
@@ -393,6 +395,66 @@ shards ran, naming the file and both records.
 
 Computing the whole split costs each shard less than a millisecond: 0.34 ms for
 this repository's 782 files.
+
+## What order a shard starts its files in
+
+A shard runs several files at once, and its last file to start can leave one
+worker busy while the others sit idle. So under Vitest, Jest and Playwright 1.62
+or newer, `withTestSelection` also orders the files, from the same recorded
+times. A run with no `--shard` is ordered too, and so is a `node:test` run
+started by [`runNodeTest`](node-test.md):
+
+1. A file that failed on the last run goes first, under Vitest and Jest, which
+   remember it. Playwright and `node:test` report nothing about the last run.
+2. A test file at most one import from the change goes next, so a test the
+   change breaks fails early.
+3. A test file two imports away goes after those.
+4. Every other file follows.
+
+Inside each of the last three groups the longest goes first, and a file the
+record has no time for counts as the median of the others. The slow files far
+from the change therefore start in the middle of the run, and the short ones
+left for the end keep the workers finishing together. Every run is ordered this
+way, whether it runs a selection or the whole suite.
+
+The change is what differs from the commit the times were recorded at. Once a
+run on your branch has recorded newer times, it is what differs from where the
+branch left its mainline. The distance comes from
+[the source index](source-index.md), so run `variance index` before the tests in
+a CI job. An `import type` does not count, because a run loads nothing through
+it, so a file can be nearer or further here than under `--at-distance`, which
+follows the imports a recorded run took. A new file git does not track yet counts
+as changed. Without an index, or when the clone does not hold that commit, as a
+shallow one may not, no distance is known and the longest file goes first.
+Reading the distances took 86 to 113 ms for this repository's 1,722 test files on a busy
+laptop.
+
+In a model of this repository's last 60 merges, four shards of four workers
+finish a unit test file one import from the change after 3 s on average, where
+longest first finishes it after 75 s, and the slowest shard ends at 107 s either
+way. A suite whose slowest file takes much of a shard pays for the early signal:
+the integration suite's slowest shard ends at 135 s instead of 123 s.
+
+The run prints the order it took once, on stderr, with the record the times came
+from: `files start one import from the change first, then two, then the rest,
+longest first in each, by the times recorded at <commit>`, or `files start
+longest first, …`, ending with why: no file is within two imports, nothing
+changed, or the distances could not be read, such as with no source index.
+
+With no recorded times, the runner's own order stands, and the line says why.
+The runner's order also stands, with no line, when your configuration names its
+own sequencer, under `--shuffle`, in watch mode, and in Playwright's UI mode and
+`--list`.
+
+Vitest and Playwright order the files inside each project, and run the projects
+in the order they already did, so a long file in a later project still starts
+after the earlier projects' files. The tests in a file, and Playwright's setup and teardown
+projects, stay where they were. Inside a project, Playwright starts together the
+files that share worker options, so the order holds within each such set.
+Rstest has no setting that orders files, so it keeps its own order.
+
+An unsharded run reads only a record already on the machine, and downloads none
+to order its files.
 
 ## Keep Jest's transforms between runs
 

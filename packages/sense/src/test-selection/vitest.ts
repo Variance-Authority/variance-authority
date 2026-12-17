@@ -20,8 +20,9 @@ import { recordsAlone } from './mainline-layer.js';
 import { testFilesAt } from './test-files.js';
 import { selectionReporter } from './vitest-reporter.js';
 import { repositoryRoot } from './repository-root.js';
+import { changeHops } from './change-hops.js';
 import type { SuiteSelection } from './suite-selection.js';
-import { askedSelection, landingTimes } from './selection-environment.js';
+import { askedSelection, landingTimes, orderingTimes } from './selection-environment.js';
 import { readCommandLine, seedInBanner, selectingSequencer, type SequencerClass } from './vitest-sequencer.js';
 import { shardArgument } from './shard-placement.js';
 
@@ -285,7 +286,7 @@ export function withTestSelection(
 
 /**
  * The sequencer that drops what the selection skips and places a shard by
- * recorded time. Under `--shard` the run passes with no tests unless the
+ * recorded time, and orders what runs. Under `--shard` the run passes with no tests unless the
  * configuration says otherwise: Vitest 4 refuses a run with fewer files than
  * shards before any sequencer places one, and a shard left no file is a
  * placement, as it is under Jest.
@@ -305,7 +306,7 @@ function selecting(
   const asked = { root, from: configRoot, ...suite, byFile: options.coverageFile !== undefined };
   const times = () => landingTimes(coverageFile, { ...asked, ...(run.alone ? { beneath: true } : {}) })();
   const sequencer = selectingSequencer(own, {
-    root, configRoot, ...(selection === undefined ? {} : { selection }), times, shuffle: sequence?.shuffle,
+    root, configRoot, ...(selection === undefined ? {} : { selection }), times, ordering: orderingTimes(coverageFile, asked), hops: (times) => changeHops(root, times, configRoot), shuffle: sequence?.shuffle,
     sharded: (asked) => { run.alone = recordsAlone(asked, selection !== undefined, handedRecord(root, coverageFile)); },
     // A run that records nothing installs no case runner to read a cut, so it writes none.
     ...(options.record === false ? {} : { cut: (cases: CaseCut) => {

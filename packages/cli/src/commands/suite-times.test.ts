@@ -5,8 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { testCoverageFile, writeTestCoverage } from '@variance-authority/sense/test-selection';
-import { cloneOf, published } from './mainline-fixture.js';
-import { suiteTimes } from './suite-times.js';
+import { cloneOf, git, published } from './mainline-fixture.js';
+import { changeStart, suiteTimes } from './suite-times.js';
 
 describe('the times a sharded run places its files by', () => {
   beforeEach(() => {
@@ -48,6 +48,36 @@ describe('the times a sharded run places its files by', () => {
 
     expect(times).toMatchObject({ commit: first });
     expect(times).not.toHaveProperty('unread');
+  });
+
+  it("fetches no record for a run that only orders its files by them, and reads the one already fetched", async () => {
+    const home = await realpath(mkdtempSync(join(tmpdir(), 'va-times-held-')));
+    const { origin } = await published(home);
+    const clone = await cloneOf(home, origin);
+
+    expect(await suiteTimes({ root: clone, suite: 'unit', fetch: 'never' })).toMatchObject({ unread: 'nothing is recorded there' });
+    await suiteTimes({ root: clone, suite: 'unit' });
+    expect(await suiteTimes({ root: clone, suite: 'unit', fetch: 'never' })).not.toHaveProperty('unread');
+  });
+
+  it('starts the change where the branch left the mainline, for a record a run on the branch took', async () => {
+    const home = await realpath(mkdtempSync(join(tmpdir(), 'va-times-from-')));
+    const { first, origin } = await published(home);
+    const clone = await cloneOf(home, origin);
+    await git(clone, 'checkout', '--quiet', '-b', 'topic');
+    await git(clone, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', 'commit', '--quiet', '--allow-empty', '-m', 'the change');
+    const head = await git(clone, 'rev-parse', 'HEAD');
+
+    expect(await changeStart({ root: clone, commit: head })).toBe(first);
+    expect(await changeStart({ root: clone, commit: first })).toBe(first);
+  });
+
+  it('names no start of the change in a checkout that knows no mainline', async () => {
+    const root = await realpath(mkdtempSync(join(tmpdir(), 'va-times-alone-')));
+    await git(root, 'init', '--quiet');
+    await git(root, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', 'commit', '--quiet', '--allow-empty', '-m', 'alone');
+
+    expect(await changeStart({ root, commit: await git(root, 'rev-parse', 'HEAD') })).toBeUndefined();
   });
 
   it('says where it looked when nothing is recorded', async () => {
