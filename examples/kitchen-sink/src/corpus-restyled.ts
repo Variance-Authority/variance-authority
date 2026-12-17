@@ -56,12 +56,7 @@ export const RESTYLED_CASES: readonly CorpusCase[] = [
       'holds, so the rule is hoisted and wins. Without this case, "flatten conditionals" ' +
       'would be indistinguishable from "discard anything inside an at-rule", and the ' +
       'second would score just as well while silently dropping the responsive half of ' +
-      'every stylesheet it saw. Measured caveat: JSDOM does not evaluate `@media` while ' +
-      'resolving styles, so this case is invisible to a collector built on ' +
-      '`getComputedStyle` and can only be decided by reading `CSSMediaRule.conditionText` ' +
-      'and flattening it explicitly — which is what ADR-0003 step 2 says to do anyway. ' +
-      'The case is therefore a test of whether the collector implemented step 2 or ' +
-      'delegated it to the engine.',
+      'every stylesheet it saw.',
   },
   {
     id: 'token-radius/card',

@@ -253,25 +253,11 @@ describe('cascade fixtures behave as the corpus claims', () => {
     expect(cardBodyColor('css-unmatched-media')).toBe(cardBodyColor('base'));
   });
 
-  it('documents that JSDOM cannot see the true conditional through getComputedStyle', () => {
-    // Deliberately asserting the *limitation*, not the ground truth. JSDOM does not
-    // evaluate `@media` while resolving styles, so the matched-media rule is invisible
-    // here even though it applies in a real engine. That does not make the corpus case
-    // wrong: ADR-0003 step 2 has the collector flatten conditions against the declared
-    // environment by reading `CSSMediaRule.conditionText` itself, which is available in
-    // JSDOM's CSSOM. It does mean a JSDOM collector built on `getComputedStyle` alone
-    // will report `css-matched-media/card` as stable and be wrong. If JSDOM ever gains
-    // media evaluation this test fails, which is the notification we want.
-    expect(cardBodyColor('css-matched-media')).toBe(cardBodyColor('base'));
+  it('lets the true conditional into the cascade', () => {
+    expect(cardBodyColor('css-matched-media')).not.toBe(cardBodyColor('base'));
   });
 
-  it('documents that JSDOM drops shorthands whose value is a var()', () => {
-    // `padding: var(--x) var(--x)` is discarded by JSDOM's declaration parser while
-    // the four longhands survive as literal text — so the two spellings the corpus
-    // calls equivalent are *not* equivalent through `getComputedStyle`. They are
-    // equivalent in a real engine, so `spelling/card` stands as declared; the
-    // consequence is for the collector, which must expand shorthands from the
-    // declared rule text rather than trusting JSDOM to have done it.
+  it('resolves the longhand spelling to the shorthand\'s values', () => {
     const radius = (variant: VariantId): string => {
       const container = freshContainer();
       const rendered = renderCase(container, 'card', variant);
@@ -281,8 +267,7 @@ describe('cascade fixtures behave as the corpus claims', () => {
       container.remove();
       return value;
     };
-    expect(radius('base')).toBe('0');
-    expect(radius('spelling-longhand')).toContain('var(');
+    expect(radius('spelling-longhand')).toBe(radius('base'));
   });
 });
 
