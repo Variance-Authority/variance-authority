@@ -1,24 +1,27 @@
 # From a repeat to a faster program
 
 Read this when somebody asks for code to run faster, or when a story listed work
-that looks needless. A [story](story.md) counts what code did and has no times, so
-it says where to look. Whether a change made anything faster is a measurement.
+that looks needless. A test's [story](story.md) counts what code did and has no times,
+so it says where to look. Whether a change made anything faster is a measurement.
 
 | You need to know | Use | It cannot tell you |
 |---|---|---|
 | Which work is done again, or outgrows its input | `variance story --repeats`, `--growth` | what any of it costs |
-| Where the time goes | `node --cpu-prof` | why that function is slow, or how the time grows |
+| Which test, or which line of it, is slow | `variance ask slowest-tests` ([orient](orient.md#slowest-tests)), then `variance story` on that test before it is recorded as a story | which function under that line holds the time |
+| Which function holds the CPU time | `node --cpu-prof` | why that function is slow, or how the time grows |
 | Whether a change is faster | two builds, timed in turn, beside a control | which part of the change did it |
 | Why one function is slow when its work is right | `node --trace-deopt`, then a benchmark of that function | whether it matters to the program |
 
-The commands below are run on Node 22, 24 and 26. `d8`, V8's own shell, takes the
-same `--trace-` flags and is needed only to rule Node out.
+The commands are for code that runs in Node, and were run on Node 22, 24 and 26.
+`d8`, V8's own shell, is needed only to rule Node out. A profile shows little when
+the code is waiting for a server or a file: for a request to a running application,
+read [its story](live-run.md), which has a time at each step.
 
 ## The steps
 
 1. **Find a place.** `variance story --growth` over tests that hand the code lists of
-   different lengths, or `--repeats` on one test. With a slow command and no
-   place, profile first.
+   different lengths, or `--repeats` on one test. With a slow test, use the
+   second row of the table; with a slow command and no place, profile first.
 2. **Time it at the size real use has**, before any edit. Write a small file that
    builds the input, does the work 12 times in one process and prints the fastest
    turn. Build the input from the test the row names: it has to reach the lines
@@ -37,7 +40,11 @@ same `--trace-` flags and is needed only to rule Node out.
    the ids of their `children`. Add the time up by function, then for a function at
    the top add it up by caller: a helper is usually slow because of who calls it
    so often, and the caller is what changes.
-5. **Change one thing**, and keep the build from before.
+5. **Name the tests that stand on the code**, with
+   `variance covering --file <path> --function <name>` ([covering](covering.md)). Change
+   one thing, keep the build from before, and run those tests before you time
+   anything. An optimisation usually breaks an edge, such as a tie or an empty
+   list, that a large benchmark input does not hold.
 6. **Compare the two builds** as the next section says.
 7. **Hold it.** Ask the story again: the row is gone, or its count fell. A test that
    keeps the gain asserts a count, such as how often a file was opened, never a
@@ -57,7 +64,7 @@ same `--trace-` flags and is needed only to rule Node out.
 - **Compare the two outputs**, byte for byte, on the same input. A faster answer that
   differs is a different answer.
 
-It is faster when the output is the same and the gap is well beyond the one
+It is faster when the tests pass, the output is the same and the gap is well beyond the one
 between before and control. A gap the control also shows is no result: report
 "not measurable" and keep the simpler code.
 
@@ -67,7 +74,8 @@ between before and control. A gap the control also shows is no result: report
 - **One kind of input.** V8 compiles a line for the shapes of object it has seen, so a
   line that is fast alone can be slow in an application. Run other work through the
   same code first, then time it. In Immer 11.2.15 an edit of one row in 1,000
-  with numeric ids takes 1.2 µs alone and 64 µs after ten other shapes of object.
+  with numeric ids took 1.2 µs alone and 64 µs after ten other shapes of object,
+  on Node 26.
 - **One kind of key or size.** Time the cases the change was not made for as well, and
   report the slower ones beside the gain.
 - **A fixed cost around the work.** Where starting the process or a test runner is most of
@@ -100,8 +108,8 @@ The lines compared every subject with every other that shares a part with it. Th
 first benchmark gave subjects that share nothing, and both builds took the same
 time: it never reached those lines. With subjects that share parts, as in the test
 the row names, the profile put 1,870 of about 2,300 ms in `piecesOf`. The fix starts each
-subject from the part fewest others have. Fastest of five rounds, Node 26, a load of
-4 to 6 on 16 cores:
+subject from the part fewest others have. Fastest of five rounds, Node 26, a load
+under 6 on 16 cores:
 
 | subjects | before | after | control |
 |---|--:|--:|--:|

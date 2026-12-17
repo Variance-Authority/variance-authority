@@ -568,7 +568,7 @@ large.
   `variance covering` answers it from the journeys every run already keeps.
 - **Not a performance test or a benchmark.** A loop that runs many thousands of
   times runs many times slower while it is recorded, and a test's story has
-  counts, not times. Use a profiler for time, and a small test to see
+  counts, not times. [Measure the time](#is-the-change-faster), and use a small test to see
   [which loops do the same work again](#which-loops-do-the-same-work-again) or
   [which work outgrows its list](#which-work-outgrows-its-list). The story of a request to a running
   application [does have times](vantage.md#what-each-function-was-handed-and-when-it-ran).
@@ -1001,7 +1001,7 @@ The last lines of the answer count what was not read:
 A story says where work is repeated or grows. It cannot say that a change saved
 any time, and a single timing cannot either, because the same code takes a
 different time on every run. Write a small script that hands the function a large
-input and prints how long it took. Run it in a fresh process on three builds in
+input, does the work a dozen times and prints the fastest. Run it in a fresh process on three builds in
 turn: the code before the change, the code after it, and the code before it once
 more as a control. Repeat that at least five times, and compare the fastest run of
 each build.
@@ -1019,8 +1019,9 @@ The control is what makes the table readable: the same code moved by up to 5%, s
 a gain of 5% would have been no gain. The sizes show the cause as well. Before the
 change, twice the subjects took more than four times as long; after it, twice.
 
-Two more things decide whether the figure is true:
+Three more things decide whether the figure is true:
 
+- **The tests that cover the code still pass.** `variance covering` names them.
 - **The output is the same**, byte for byte, for the same input.
 - **The input reaches the code the row names.** Our first one had subjects that share
   nothing, and both builds took the same time.
