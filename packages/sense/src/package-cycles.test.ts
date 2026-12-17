@@ -53,6 +53,12 @@ describe('cycleMoves', () => {
     expect(cycleMoves(two, one)).toEqual({ now: [{ packages: ['a', 'b', 'x', 'y'], added: [{ from: 'a', to: 'x' }] }], gone: [] });
   });
 
+  it('names every import that closed a cycle, by the package that takes and then by the one taken', () => {
+    const closed = mapped({ z: [1, 'y', 'x'], y: [1, 'z'], x: [1, 'z'] });
+    const added = [{ from: 'x', to: 'z' }, { from: 'z', to: 'x' }, { from: 'z', to: 'y' }];
+    expect(cycleMoves(mapped({ x: [1], z: [1], y: [2, 'z'] }), closed)).toEqual({ now: [{ packages: ['x', 'y', 'z'], added }], gone: [] });
+  });
+
   it('says nothing of a cycle that only lost a package', () => {
     const narrower = mapped({ core: [1, 'helper'], helper: [1, 'core'], feature: [2, 'helper'], app: [3, 'feature'] });
     expect(cycleMoves(CYCLE, narrower)).toEqual({ now: [], gone: [] });
