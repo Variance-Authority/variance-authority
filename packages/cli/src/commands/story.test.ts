@@ -7,7 +7,6 @@ import { parseArgs } from '../parse.js';
 import { formatStory, story } from './story.js';
 import { PAGE_ROWS } from './story-page.js';
 import { ROUND_LIMIT } from './story-repeats.js';
-import { SHOWN } from './story-rows.js';
 
 const place = (file: string, name: string, startLine: number, endLine: number, kind: Place['kind'] = 'function') =>
   ({ token: { place: { file, name, kind, at: `${file}#${name === '' ? 'module' : `${name}/entry`}`, startLine, endLine }, entered: 1, arms: [] as Arm[] } });
@@ -450,7 +449,7 @@ describe('a story read as a route', () => {
     const many = Array.from({ length: 70 }, (_, at) => ({ ...repeats[0]!, at: `src/cart.ts#f${at}/for#0/body`, name: `f${at}` }));
     const text = formatStory({ route: ROUTE, repeats: many }, 'text');
     expect(text.length).toBeLessThan(5000);
-    expect(text).toContain(`\n  and ${70 - SHOWN} more, each made again no more often\n`);
+    expect(text).toContain('\n  and 50 more, each made again no more often\n');
   });
 
   it('keeps the rows --page prints under a cap however many changes match, and counts the rest', () => {
