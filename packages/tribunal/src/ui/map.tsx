@@ -104,5 +104,5 @@ function Drawing({ map }: { readonly map: DrawnMap }): ReactElement {
     return () => removeEventListener('hashchange', turn);
   }, [map]);
 
-  return <div ref={at} className="va-map" />;
+  return <div ref={at} className="va-code-map" />;
 }

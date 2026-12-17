@@ -9,6 +9,7 @@ import { html } from './draw.js';
 import type { Cell, Column, Detail, Table } from './rows.js';
 import { tableOf, written } from './table.js';
 
+/** One tab of a page: what its address shows before any of its parts is opened. */
 export interface Tab {
   readonly id: string;
   readonly label: string;
@@ -18,6 +19,7 @@ export interface Tab {
   element?(): HTMLElement;
 }
 
+/** Everything a page can show, for {@link drawAddress} to pick from. */
 export interface Panes {
   readonly tabs: readonly Tab[];
   /** What an address opens by itself; undefined where it names nothing the record holds. */

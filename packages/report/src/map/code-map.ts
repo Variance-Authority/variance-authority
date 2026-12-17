@@ -64,6 +64,7 @@ export type ViewMap =
       readonly packages: readonly MapPackage[];
     };
 
+/** A code map that could be read, so there is one to draw. */
 export type DrawnMap = Exclude<ViewMap, { readonly unread: string }>;
 
 /** What the record holds of one directory's files. */

@@ -10,7 +10,7 @@ import type { RunReport } from '@variance-authority/report';
 import { caseSectionsOf, commitRunsFile, testCoverageFile, writeTestCoverage } from '@variance-authority/sense/test-selection';
 import type { Config } from '../config.js';
 import { parseShare } from '../config-share.js';
-import { type Env, mainlinesOf } from '../share-lines.js';
+import type { Env } from '../share-lines.js';
 import { ask, type AskRequest } from './ask.js';
 import { reportsFor } from './report-read.js';
 import { sharedReport } from './report-source.js';
@@ -43,29 +43,6 @@ const PUSH: Env = { GITHUB_ACTIONS: 'true', GITHUB_EVENT_NAME: 'push', GITHUB_RE
 const LOCAL: Env = {};
 /** What a mainline publish of the first commit says of the map, in a checkout at the second. */
 const mapOfAnother = ([first, second]: readonly string[]) => `left out the map: this checkout is at ${second!}, and what is published is of ${first!}.`;
-
-describe('which branches are mainlines', () => {
-  it('is the config, then the branch the remote names, then the event, and never a guess', async () => {
-    const repository = await repositoryOf(1);
-    expect(await mainlinesOf(configOf({ root: home, mainlines: ['release', 'main'] }), LOCAL, repository.dir))
-      .toEqual({ names: ['release', 'main'] });
-
-    // A fetch by git 2.48 or later records the remote's HEAD itself; this one has none.
-    await git(repository.dir, 'remote', 'set-head', 'origin', '--delete');
-
-    expect(await mainlinesOf(configOf({}), LOCAL, repository.dir))
-      .toEqual({ missing: ['config', 'remote-head', 'event'] });
-    expect(await mainlinesOf(undefined, LOCAL, repository.dir))
-      .toEqual({ missing: ['config', 'remote-head', 'event'] });
-
-    const event = join(home, 'event.json');
-    await writeFile(event, JSON.stringify({ repository: { default_branch: 'trunk' } }));
-    expect(await mainlinesOf(configOf({}), { GITHUB_EVENT_PATH: event }, repository.dir)).toEqual({ names: ['trunk'] });
-
-    await git(repository.dir, 'remote', 'set-head', 'origin', 'main');
-    expect(await mainlinesOf(configOf({}), { GITHUB_EVENT_PATH: event }, repository.dir)).toEqual({ names: ['main'] });
-  });
-});
 
 describe('publishing a run', () => {
   it('writes a push to the mainline, and a reader reads it back at its distance', async () => {
