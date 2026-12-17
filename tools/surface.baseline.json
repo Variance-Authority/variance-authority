@@ -3349,6 +3349,7 @@
         "NAMESPACE_NAME": "const",
         "Read": "interface",
         "Request": "interface",
+        "dialectOf": "function",
         "isExternal": "function",
         "linesOf": "function",
         "readModule": "function"

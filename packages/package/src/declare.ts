@@ -7,6 +7,7 @@ import type {
   VariableDeclarator,
 } from 'oxc-parser';
 import { parseSync } from 'oxc-parser';
+import { dialectOf } from '@variance-authority/sense/read';
 import { type Writing, headOf, lineAt, readWriting } from './doc.js';
 
 /**
@@ -117,7 +118,7 @@ export function parseFile(parses: Parses, file: string, at: string): Source {
   if (held !== undefined) return held;
 
   const text = readFileSync(file, 'utf8');
-  const parsed = parseSync(file, text);
+  const parsed = parseSync(file, text, dialectOf(file));
   const failure = parsed.errors[0];
   if (failure !== undefined) throw new Error(`${at} does not parse: ${failure.message}`);
 

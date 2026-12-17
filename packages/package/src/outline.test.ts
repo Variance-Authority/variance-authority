@@ -85,6 +85,10 @@ describe('what a file holds', () => {
     expect(named(holds, 'Till').members).toEqual([{ name: 'sum', line: 2 }, { name: 'open', line: 3 }]);
   });
 
+  it('reads JSX in a `.js` file', () => {
+    expect(named(outline('export function Till() {\n  return <b>sum</b>;\n}\n', 'js').holds, 'Till')).toMatchObject({ first: 1, last: 3, exported: true });
+  });
+
   it('names no field after the constant its computed key reads', () => {
     const { holds } = outline("const KEY = 'a';\nclass Till {\n  [KEY] = 1;\n  [KEY + 'b']() {\n    return 1;\n  }\n  sum = 2;\n}\n");
 

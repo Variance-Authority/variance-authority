@@ -6,6 +6,8 @@
  * and the log, and touches neither.
  */
 
+import { extname } from 'node:path';
+import { MODULE_EXTENSIONS } from '@variance-authority/sense/read';
 import type { Outline } from '@variance-authority/package/outline';
 import { type Call, type FileRead, isPrinted, pathFrom } from './hook-call.js';
 import type { LogLine, Why } from './hook-log.js';
@@ -13,9 +15,6 @@ import { skeletonOf } from './hook-skeleton.js';
 
 /** The most bytes of a file that are given as they are: past it, a skeleton is worth its turn. */
 const WHOLE_BYTES = 10_000;
-
-/** The files the parser behind the skeleton reads. */
-const PARSED = /\.[cm]?[jt]sx?$/;
 
 /** A file that stands at one of the paths a call may have read. */
 export interface Standing {
@@ -47,7 +46,7 @@ export function wanted(read: FileRead, there: readonly Standing[], had: Readonly
 
 function whyLeft(read: FileRead, file: string, bytes: number | undefined, had: boolean): Why | undefined {
   if (!read.whole) return read.all && had ? 'asked again' : 'a range';
-  if (!PARSED.test(file)) return 'not parsed here';
+  if (!MODULE_EXTENSIONS.includes(extname(file))) return 'not parsed here';
   if (bytes === undefined) return 'not on disk';
   if (bytes <= WHOLE_BYTES) return 'small';
   if (had) return 'asked again';

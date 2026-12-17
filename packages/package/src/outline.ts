@@ -152,10 +152,9 @@ function topLevel(source: Source, placed: Placed, published: ReadonlySet<string>
   if (node.type === 'EmptyStatement' || typeof node['directive'] === 'string' || (isDefault && node.type === 'Identifier')) return [];
   if (takenBy(source, statement as Statement).length > 0) return [];
 
-  const exported = isDefault || statement.type === 'ExportNamedDeclaration';
   const name = nameOf(node) ?? (isDefault ? 'default' : undefined);
   const own = new Set(name === undefined ? names : [name, ...names]);
-  const opened = open(source, cutOf(source, placed, name), exported || [...own].some((one) => published.has(one)), node);
+  const opened = open(source, cutOf(source, placed, name), [...own].some((one) => published.has(one)), node);
   return [closed(filled(source, opened, node, members), uses, own)];
 }
 

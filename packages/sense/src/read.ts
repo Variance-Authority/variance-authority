@@ -68,6 +68,7 @@
  * barrels are most of them.
  */
 
+import type { ParserOptions } from 'oxc-parser';
 import type { EdgeKind } from '@variance-authority/core/relate';
 import { native, nativeRefusal } from './addon.js';
 import type { BindingMember, MemberDeclaration, OwnUse, SourceSize } from './cache.js';
@@ -326,6 +327,19 @@ export function readModule(file: string, contents: string): Read {
     throw new Error(`sense: reading ${file} needs the native addon, which did not load: ${nativeRefusal()}`);
   }
   return JSON.parse(addon.readSource(file, contents)) as Read;
+}
+
+/**
+ * The dialect `readModule` reads `file` in, as `parseSync`'s options take it:
+ * JSX on for `.js`, `.mjs` and `.cjs`, where oxc's extension default reads it
+ * as an error. Nothing for a file it does not claim.
+ */
+export function dialectOf(file: string): Pick<ParserOptions, 'lang' | 'sourceType'> {
+  const addon = native();
+  if (addon?.parseDialect === undefined) {
+    throw new Error(`sense: parsing ${file} needs the native addon's dialect: ${nativeRefusal() ?? 'build the scanner again'}`);
+  }
+  return addon.parseDialect(file) ?? {};
 }
 
 /**
