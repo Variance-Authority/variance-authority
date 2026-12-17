@@ -37,7 +37,7 @@ export async function changeHops(root: string, times: SuiteTimes, from: string =
     const start = (await (await installed(from))?.changeStart?.({ root, commit })) ?? commit;
     const since = await changedAndNew(root, start);
     const brought = since.length === 0 ? await broughtBy(root, start) : since;
-    if (brought === undefined) return { unread: `nothing differs from ${start.slice(0, 12)}, and this clone does not hold its parent` };
+    if (brought === undefined) return { unread: `nothing differs from ${start.slice(0, 12)}, and this clone holds no parent of it` };
     const changed = new Set(brought);
     if (changed.size === 0) return { unread: `nothing differs from ${start.slice(0, 12)}` };
     const walk = tree.loaders([...changed]);
