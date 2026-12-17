@@ -476,12 +476,43 @@ cycle is named after the list (`cycles` in JSON). These are dependency layers,
 not the recursive areas `orient` groups packages into.
 Selecting roots keeps each package's layer number.
 
+The files that import each other in a cycle come last: the cycles that load
+first, then those only `import()` closes, then those only type imports close, then
+those of an unknown kind, the largest first in each. With `--package` they are the cycles that hold a file of a
+listed package. Files in no package are not searched. Read them
+before you split a package: files in one cycle cannot go to two packages without
+those packages importing each other. A cycle said to be closed only by
+`import()` or only by type imports needs one such import to close. A
+cycle said to be closed by nothing in particular loads together. `import type`, `export type` and `import('…')` in a type are type
+imports; `import { type X }` counts as one that loads. A smaller cycle inside a larger one that a weaker import closes
+is named too. Text names 20 files of a cycle and JSON 1000, always with the
+whole count, and at most 100 cycles are listed. In JSON they are `fileCycles`:
+`total` and `cycles`, each with `closedBy` (`import`, `dynamic`, `type`, or
+`unknown` where the index cannot tell),
+`count` and `files`. In a checkout git does not list, the map
+keeps no imports between files: text says so and JSON leaves `fileCycles` out. `--against` compares cycles
+of packages, not of files.
+
 `--root <path>` selects the checkout. `--format text|markdown|json` selects the
 output; JSON adds `scope` with roots, package and layer counts, and the
 `repository` boundary when roots are given. `--against <index>` compares the
 whole repository with a saved base index and cannot be combined with `--package`.
 It names first each cycle of packages the change closed or opened, with
 the imports added or removed between its packages (`cycles.now` and `cycles.gone` in JSON).
+
+`--without <importer>:<imported>` says what removing an import would do, with
+nothing edited: the cycles of packages and files it would open, the layers and
+tiers that would move, and how many files the importing package would stop
+loading. Each end is a package name or a file's path from the root; a package as
+the importer stands for all its files, tests included, and the first line counts
+those that hold the import. Repeat the flag to leave out several imports in one
+answer. Where the import was in a cycle and part of it would remain, each cycle
+left is named with what closes it. An end the
+code map does not hold, and an import that is not there, are refused. It takes
+neither `--against` nor `--package`, and answers in text or JSON. JSON has the
+keys of `--against` plus `without`, `closures`, `packageCyclesLeft`, `fileCycles`
+(each cycle with `left`, the cycles its files would still form, and `leftTotal`) and `behaviourChecked`, which is always
+`false`: only the imports were read, so run the tests once you make the cut.
 
 ## `stack`
 

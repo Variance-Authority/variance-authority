@@ -51,6 +51,18 @@ async function mapped(files: Readonly<Record<string, string>>): Promise<string> 
   return root;
 }
 
+/** Commits `value` as the whole of `file`. */
+export function commitTo(root: string, file: string, value: string): void {
+  writeFileSync(join(root, file), value);
+  execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.test', 'commit', '-qam', file], { cwd: root });
+}
+
+/** Puts `root` where its mainline, `origin/main`, was last fetched. */
+export function atMainline(root: string): void {
+  execFileSync('git', ['update-ref', 'refs/remotes/origin/main', 'HEAD'], { cwd: root });
+  execFileSync('git', ['symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main'], { cwd: root });
+}
+
 const FAMILIES = ['ash', 'bay', 'elm', 'fig', 'fir', 'gum', 'ink', 'ivy', 'nut', 'oak', 'rye', 'sea', 'yew'];
 
 /**

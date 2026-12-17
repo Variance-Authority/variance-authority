@@ -284,6 +284,15 @@ impl Ownership {
         nearest(&self.directories, path).map_or("", |owner| self.packages[owner as usize].name.as_str())
     }
 
+    /// The package `path` belongs to, or [`NO_OWNER`]; [`Self::directory`] says where it is.
+    pub(crate) fn owner(&self, path: &str) -> u32 {
+        nearest(&self.directories, path).unwrap_or(NO_OWNER)
+    }
+
+    pub(crate) fn directory(&self, owner: u32) -> &str {
+        &self.packages[owner as usize].directory
+    }
+
     /// The packages that hold one of `paths`, each once.
     pub(crate) fn holding<'a>(&self, paths: impl Iterator<Item = &'a str>) -> Vec<&Package> {
         let held: std::collections::BTreeSet<u32> = paths.filter_map(|path| nearest(&self.directories, path)).collect();

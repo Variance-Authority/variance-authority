@@ -14,6 +14,7 @@
 import { EDGE_KINDS, type EdgeKind, type Relations } from '@variance-authority/core/relate';
 import { native, nativeRefusal } from '../addon.js';
 import type { NativeDistillCause, NativeDistillFile, NativeDistillGraph, NativeDistillRecords, NativeDistillRegion, NativeDistillScope } from '../native-distill.js';
+import { sourceIndexPath } from '../source-index.js';
 import { caseSectionsOf, withCaseSections } from './case-record.js';
 import { decodeExecutionIndex, decodeExecutionTests, isRowSpelledExecutionIndex } from './execution-format.js';
 import { encodeAsSetExecutionIndex } from './execution-set-format.js';
@@ -27,9 +28,10 @@ export interface DistillRecords {
    * Every test file the records hold under `within`, a directory from the
    * repository root without a trailing `/` (absent, all of them), record by
    * record, each record's in code-unit order. Given `relations`, each spill is
-   * the import that brought its modules in.
+   * the import that brought its modules in; given the checkout's `root` too,
+   * those imports are summed by the packages they cross between.
    */
-  scope(within: string | undefined, relations?: Relations): NativeDistillScope;
+  scope(within: string | undefined, relations?: Relations, root?: string): NativeDistillScope;
   /** One test file, as the first record that holds it reads it; given `relations`, each unentered module's cause. */
   file(file: string, relations?: Relations): NativeDistillFile;
   /** The cases of `file`, as the case index of the record that holds it names them, in its order. */
@@ -108,7 +110,7 @@ export function readDistillRecords(given: readonly Uint8Array[]): DistillRecords
     return found;
   };
   return {
-    scope: (within, relations) => handle.scope(within, graphOf(relations)),
+    scope: (within, relations, root) => handle.scope(within, graphOf(relations), root === undefined ? undefined : { root, index: sourceIndexPath(root) }),
     file: (file, relations) => handle.file(file, graphOf(relations)),
     cases: (file) => {
       const record = handle.holder(file);

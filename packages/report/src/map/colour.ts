@@ -1,6 +1,8 @@
 // compass: variance-authority.report
 /** Where each box of a picture is placed, and what each colouring says of it. */
 
+import { changeAbsent, changedIn, type ViewChange } from './change.js';
+import { landedAbsent, runsOf, type ViewLanded } from './landed.js';
 import type { Gap, ViewOwn } from './own.js';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { gathered } from './rows.js';
@@ -96,9 +98,12 @@ export const REST = '#8f8580';
 export const CATEGORIES = ['#338ced', '#00a888', '#d28e05', '#e24d8b', '#9887ef'] as const;
 const LAYERS = ['#7a5f24', '#9a7830', '#b7923a', '#d3b160', '#ecd08c'] as const;
 const ENTERED = ['#3f5f48', '#5f8a6d', '#8db59b', '#c4dfcd'] as const;
+const LANDED = ['#2c5688', '#3a76b8', '#4f97e0', '#86bbf1', '#c0dcfa'] as const;
 const ROLES: Readonly<Record<string, string>> = { production: '#338ced', test: '#d28e05', support: REST, 'loose end': '#e24d8b' };
 /** By rank from `F`: what no test entered, then each share entered a shade lighter. Reading what tests check grades higher, in a colour apart. */
 const GRADED = ['#e24d8b', ENTERED[0], ENTERED[1], ENTERED[3]] as const;
+/** The colour of step `at` of `steps`, spread over the whole of `ramp`. */
+const shade = (ramp: readonly string[], at: number, steps: number): string => ramp[steps === 1 ? 2 : Math.round((at * (ramp.length - 1)) / (steps - 1))]!;
 const whole = (bucket: number) => [{ bucket, share: 1 }] as const;
 /** The share of each bucket `counts` has something in; undefined where it has nothing in any. */
 const split = (counts: readonly number[]): ReturnType<Colouring['of']> | undefined => {
@@ -135,7 +140,7 @@ function byLayer({ boxes, kind }: Picture): Colouring {
     return `${from === to ? 'layer' : 'layers'} ${spanned(from, to)}`;
   };
   // The highest layer is drawn first, so the legend names it first.
-  const buckets = Array.from({ length: steps }, (_, index) => steps - 1 - index).map((at) => ({ name: range(at), colour: LAYERS[steps === 1 ? 2 : Math.round((at * (LAYERS.length - 1)) / (steps - 1))]! }));
+  const buckets = Array.from({ length: steps }, (_, index) => steps - 1 - index).map((at) => ({ name: range(at), colour: shade(LAYERS, at, steps) }));
   const middle = kind === 'areas' ? '; an area stands at the middle layer of its packages' : '';
   const hint = kind === 'folders' ? 'a folder is one above the highest it takes; where folders import each other in a circle, the imports against its main direction are not counted' : `layer 1 takes no other package, and every other is one above the highest it takes; packages that import each other share a layer${middle}`;
   return { id: 'layer', label: 'layer', hint, buckets, of: ({ layer }) => whole(steps - 1 - step(layer)) };
@@ -231,6 +236,45 @@ function byGrade({ kind }: Picture, missing: string | undefined, read: ViewGrade
   };
 }
 
+function byChange({ kind }: Picture, map: DrawnMap, change: ViewChange): Colouring {
+  const { edited, standing } = changedIn(map, change);
+  const absent = kind === 'folders' ? 'it is drawn for a package, not for a folder' : changeAbsent(change);
+  return {
+    id: 'change',
+    label: 'this change',
+    hint: 'the packages this checkout edited since it left the mainline, committed or not, and those that import one of them, directly or through others; an import only a test makes is not followed, and it does not say whether the change is right',
+    ...(absent === undefined ? {} : { absent }),
+    buckets: [{ name: 'edited', colour: CATEGORIES[0] }, { name: 'stands on an edited package', colour: CATEGORIES[2] }, { name: 'neither', colour: REST }],
+    of: ({ packages }) => {
+      const [own, above] = [edited, standing].map((held) => packages.filter((name) => held.has(name)).length) as [number, number];
+      return split([own, above, packages.length - own - above]) ?? whole(2);
+    },
+  };
+}
+
+function byLanded({ kind }: Picture, map: DrawnMap, landed: ViewLanded): Colouring {
+  const commits = 'unread' in landed ? {} : landed.commits;
+  const directories = new Map(map.packages.map((held) => [held.package, held.directory]));
+  // Over the whole map, so a package keeps its colour from one picture to the next; the most commits first.
+  const runs = [...runsOf(Object.values(commits), LANDED.length)].reverse();
+  const absent = kind === 'folders' ? 'it is counted for a package, not for a folder' : landedAbsent(landed);
+  return {
+    id: 'landed',
+    label: 'how often it changes',
+    hint: `the commits${'unread' in landed ? '' : ` on ${landed.mainline} since ${landed.after}`} that changed source of each package; a merge is one commit, a commit in several packages counts in each, and one by a bot, one with no source but tests and the repository’s first in none`,
+    ...(absent === undefined ? {} : { absent }),
+    buckets: [...runs.map(([low, high], at) => ({ name: `${spanned(low, high)} ${high === 1 ? 'commit' : 'commits'}`, colour: shade(LANDED, runs.length - 1 - at, runs.length) })), { name: 'no commit', colour: REST }],
+    of: ({ packages }) => {
+      const held = Array<number>(runs.length + 1).fill(0);
+      for (const name of packages) {
+        const count = commits[directories.get(name)!];
+        held[count === undefined ? runs.length : runs.findIndex(([low]) => count >= low)]! += 1;
+      }
+      return split(held) ?? whole(runs.length);
+    },
+  };
+}
+
 /** What a page read beside its map, for the colourings that say something of it. */
 export interface Read {
   /** Why nothing recorded is held. */
@@ -239,9 +283,11 @@ export interface Read {
   /** The imports marked while it colours by own tests. */
   readonly gaps?: readonly Gap[];
   readonly grades?: ViewGrades | undefined;
+  readonly change?: ViewChange | undefined;
+  readonly landed?: ViewLanded | undefined;
 }
 
 /** Every colouring of `picture`, in the order the control lists them. */
-export function colourings(picture: Picture, map: DrawnMap, { missing, own, gaps = [], grades }: Read): readonly Colouring[] {
-  return [byArea(picture), byLayer(picture), byRole(picture, map), byEntered(picture, missing), byOwn(picture, map, missing, own, gaps), byGrade(picture, missing, grades)];
+export function colourings(picture: Picture, map: DrawnMap, { missing, own, gaps = [], grades, change, landed }: Read): readonly Colouring[] {
+  return [byArea(picture), byLayer(picture), byRole(picture, map), byEntered(picture, missing), byOwn(picture, map, missing, own, gaps), byGrade(picture, missing, grades), ...(change === undefined ? [] : [byChange(picture, map, change)]), ...(landed === undefined ? [] : [byLanded(picture, map, landed)])];
 }

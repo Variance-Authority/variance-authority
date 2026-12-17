@@ -11,11 +11,11 @@ export interface ParsedView {
   readonly command: 'view';
   /** `--suite`: the declared suite whose recording is read. Absent: the first that holds one. */
   readonly suite?: string;
-  /** `--since`: how far back the History tab reads kept mainline records, in ms. Absent: two weeks. */
+  /** `--since`: how far back the History tab reads kept mainline records and the Map counts commits, in ms. Absent: two weeks. */
   readonly since?: number;
 }
 
-/** Parse `view`: the suite it reads, and the window of its history. */
+/** Parse `view`: the suite it reads, and the window of its History tab and of the Map's commits. */
 export function parseViewArgs(flags: Flags): ParsedView {
   noPositionals(flags.positionals, 'view');
   const suite = flags.values.get('--suite');

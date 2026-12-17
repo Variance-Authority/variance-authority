@@ -103,6 +103,93 @@ describe('colour by grade', () => {
   });
 });
 
+describe('colour by this change', () => {
+  const read = (edited: readonly string[]) => ({ base: 'abc1234', mainline: 'origin/main', files: edited.length, outside: 0, edited });
+  const split = (picture: Picture, map: DrawnMap, edited: readonly string[]) => {
+    const { buckets, of } = colourings(picture, map, { change: read(edited) }).find(({ id }) => id === 'change')!;
+    return picture.boxes.map((box) => of(box).map(({ bucket, share }) => [buckets[bucket]!.name, share]));
+  };
+  const [EDITED, STANDS, NEITHER] = ['edited', 'stands on an edited package', 'neither'];
+
+  it('parts an edited package, one that imports it through another, and one that does neither', () => {
+    const map = drawn([packageAt('core', 1, '1'), packageAt('kit', 2, '1', ['core']), packageAt('app', 3, '1', ['kit']), packageAt('lone', 1, '1')]);
+    expect(split(pictureOf(map, undefined), map, ['packages/core'])).toEqual([[[EDITED, 1]], [[STANDS, 1]], [[STANDS, 1]], [[NEITHER, 1]]]);
+  });
+
+  it('keeps an edited package edited where it stands on another, and ends where packages import each other', () => {
+    const map = drawn([packageAt('a', 1, '1', ['b']), packageAt('b', 1, '1', ['a']), packageAt('c', 1, '1')]);
+    expect(split(pictureOf(map, undefined), map, ['packages/a'])).toEqual([[[EDITED, 1]], [[STANDS, 1]], [[NEITHER, 1]]]);
+    expect(split(pictureOf(map, undefined), map, ['packages/a', 'packages/b'])).toEqual([[[EDITED, 1]], [[EDITED, 1]], [[NEITHER, 1]]]);
+  });
+
+  it('splits an area by its packages', () => {
+    const map = drawn(Array.from({ length: MOST + 8 }, (_, at) => packageAt(`p${at}`, 1, '1', at === 1 ? ['p0'] : [])));
+    expect(split(pictureOf(map, undefined), map, ['packages/p0'])).toEqual([[[EDITED, 1 / 128], [STANDS, 1 / 128], [NEITHER, 126 / 128]]]);
+  });
+
+  it('is not offered where no change was read, and cannot be chosen where there is none to draw', () => {
+    const map = drawn([packageAt('a', 1, '1')]);
+    const way = (change?: Parameters<typeof colourings>[2]['change']) => colourings(pictureOf(map, undefined), map, { change }).find(({ id }) => id === 'change');
+    expect(way()).toBeUndefined();
+    expect([way(read([]))!.absent, way({ unread: 'no mainline' })!.absent, way(read(['packages/a']))!.absent]).toEqual(['no file of a package differs from abc1234', 'no mainline', undefined]);
+    const folder = (name: string) => ({ folder: name, layer: 1, takes: [], counts: [], unlisted: 0 });
+    const folders = foldersOf({ ...map.packages[0]!, folders: [folder('src'), folder('lib')] }, undefined)!;
+    expect(colourings(folders, map, { change: read(['packages/a']) }).find(({ id }) => id === 'change')!.absent).toBe('it is drawn for a package, not for a folder');
+  });
+});
+
+describe('colour by how often it changes', () => {
+  const read = (commits: Readonly<Record<string, number>>) => ({ mainline: 'origin/main', after: '2026-06-01', shallow: false, read: 9, counted: 4, commits });
+  const way = (picture: Picture, map: DrawnMap, landed?: Parameters<typeof colourings>[2]['landed']) => colourings(picture, map, { landed }).find(({ id }) => id === 'landed');
+  const split = (picture: Picture, map: DrawnMap, commits: Readonly<Record<string, number>>) => {
+    const { buckets, of } = way(picture, map, read(commits))!;
+    return picture.boxes.map((box) => of(box).map(({ bucket, share }) => [buckets[bucket]!.name, share]));
+  };
+
+  it('has a bucket for each count there is, the most commits first, and one for no commit', () => {
+    const map = drawn([packageAt('a', 1, '1'), packageAt('b', 1, '1'), packageAt('c', 1, '1')]);
+    const commits = { 'packages/a': 3, 'packages/b': 1 };
+    expect(way(pictureOf(map, undefined), map, read(commits))!.buckets.map(({ name }) => name)).toEqual(['3 commits', '1 commit', 'no commit']);
+    expect(split(pictureOf(map, undefined), map, commits)).toEqual([[['3 commits', 1]], [['1 commit', 1]], [['no commit', 1]]]);
+  });
+
+  it('gathers many counts into five buckets that name the counts they hold', () => {
+    const map = drawn([1, 2, 3, 4, 5, 6, 40].map((_, at) => packageAt(`p${at}`, 1, '1')));
+    const commits = Object.fromEntries([1, 2, 3, 4, 5, 6, 40].map((count, at) => [`packages/p${at}`, count]));
+    expect(way(pictureOf(map, undefined), map, read(commits))!.buckets.map(({ name }) => name)).toEqual(['40 commits', '6 commits', '4–5 commits', '3 commits', '1–2 commits', 'no commit']);
+  });
+
+  it('splits an area by its packages, and reads a package at the root of the checkout', () => {
+    const many = drawn(Array.from({ length: MOST + 8 }, (_, at) => packageAt(`p${at}`, 1, '1')));
+    expect(split(pictureOf(many, undefined), many, { 'packages/p0': 2 })).toEqual([[['2 commits', 1 / 128], ['no commit', 127 / 128]]]);
+    const root = drawn([{ ...packageAt('root', 1, '1'), directory: '' }]);
+    expect(split(pictureOf(root, undefined), root, { '': 2 })).toEqual([[['2 commits', 1]]]);
+  });
+
+  it('is not offered where no commit was read, and cannot be chosen where there is none to draw', () => {
+    const map = drawn([packageAt('a', 1, '1')]);
+    expect(way(pictureOf(map, undefined), map)).toBeUndefined();
+    expect([read({}), { unread: 'no history' }, read({ 'packages/a': 1 })].map((landed) => way(pictureOf(map, undefined), map, landed)!.absent)).toEqual(['no commit since 2026-06-01 changed source of a package here', 'no history', undefined]);
+  });
+
+  it('puts three figures on a package, and says which is missing', () => {
+    const map = drawn([packageAt('core', 1, '1'), packageAt('kit', 2, '1', ['core']), packageAt('app', 3, '1', ['kit'])]);
+    const facts = (beside: Parameters<typeof mapPane>[1]) => mapPane(map, beside).detail('package', 'core')!.facts.filter(([name]) => ['commits', 'packages that stand on it', 'its own tests entered'].includes(name));
+    const landed = read({ 'packages/core': 3 });
+    expect(facts({ landed })).toEqual([['commits', '3 since 2026-06-01'], ['packages that stand on it', 2], ['its own tests entered', 'nothing recorded']]);
+    expect(facts({ landed, own: { packages: { 'packages/core': { regions: 4, any: 4, own: 1 } }, uncounted: {}, left: [] } })[2]).toEqual(['its own tests entered', '25% of 4 regions']);
+    expect(facts({ landed, own: { unread: 'no suite recorded cases' } })[2]).toEqual(['its own tests entered', 'not counted: no suite recorded cases']);
+    expect(facts({ landed: { unread: 'no history' } })[0]).toEqual(['commits', 'not read: no history']);
+  });
+
+  it('says a count may be short wherever it stands, in a shallow clone', () => {
+    const map = drawn([packageAt('core', 1, '1')]);
+    const landed = { ...read({}), shallow: true };
+    expect(way(pictureOf(map, undefined), map, landed)!.absent).toBe('no commit this shallow clone holds since 2026-06-01 changed source of a package here');
+    expect(mapPane(map, { landed }).detail('package', 'core')!.facts.find(([name]) => name === 'commits')).toEqual(['commits', '0 since 2026-06-01, of those this shallow clone holds']);
+  });
+});
+
 describe('what the Map says above its picture', () => {
   it('is which suites the grades leave out, on every page that draws them', () => {
     const folder = (name: string) => ({ folder: name, layer: 1, takes: [], counts: [], unlisted: 0 });

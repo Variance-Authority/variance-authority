@@ -191,12 +191,16 @@ export {
   codeMapPage,
   codeRoles,
   declaredRoles,
+  fileCycles,
+  layersWithout,
   packageLayers,
   nearestDirectories,
   packageFolders,
   prepareCodeMap,
   shippedFiles,
   type CodeMapRead,
+  type FileCyclesAsk,
+  type LayersWithoutAsk,
   type PreparedCodeMap,
   type RolesAsk,
 } from './code-map.js';
@@ -213,6 +217,8 @@ export {
   type NativeDeclaredRoleFinding as DeclaredRoleFinding,
   type NativeOrientShipped as ShippedFiles,
 } from './native-orient.js';
+export type { NativeOrientFileCycle as FileCycle, NativeOrientFileCycles as FileCycles } from './native-orient-cycles.js';
+export type { NativeOrientCut as ImportCut, NativeOrientCutCycle as CutCycle, NativeOrientWithout as LayersWithout } from './native-orient-without.js';
 export type { NativeOrientRole as CodeRole, NativeOrientRoles as CodeRoles, NativeOrientRoute as CodeRoute, NativeOrientRoot as CodeRoot } from './native-orient-roles.js';
 export { loadedUnprobed, modulePath } from './module-path.js';
 export { checkoutListing, checkoutPath, commonDirectory, existedAt, existingAt, filesNamed, type CheckoutListing, type CheckoutPath } from './checkout-path.js';

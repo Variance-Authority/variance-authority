@@ -7,7 +7,7 @@ use std::collections::HashMap;
 
 use napi_derive::napi;
 
-use crate::orient_map::{kept_bytes, manifest_digest, map_path, Stored};
+use crate::orient_map::{kept_bytes, manifest_digest, map_path, Placed, Stored};
 
 /// One package's place in the dependency layers of a kept map.
 #[napi(object)]
@@ -34,6 +34,23 @@ pub struct OrientPackageLayer {
     /// The innermost area whose page lists it; `undefined` for a package only
     /// the top page lists.
     pub area: Option<OrientPackageArea>,
+}
+
+impl OrientPackageLayer {
+    pub(crate) fn of(placed: Placed, area: Option<OrientPackageArea>) -> Self {
+        OrientPackageLayer {
+            area,
+            package: placed.package,
+            directory: placed.directory,
+            layer: placed.layer,
+            takes: placed.takes,
+            lines: placed.lines as f64,
+            own: placed.own as f64,
+            files: placed.files,
+            unsized_files: placed.unsized_files,
+            undeclared: placed.undeclared,
+        }
+    }
 }
 
 /// An area as the map's pages number and name it.
@@ -97,17 +114,9 @@ pub fn orient_layers(index: String) -> napi::Result<Option<OrientLayers>> {
         stored
             .placed
             .into_iter()
-            .map(|placed| OrientPackageLayer {
-                area: areas.remove(&placed.package).map(|(id, name)| OrientPackageArea { id, name }),
-                package: placed.package,
-                directory: placed.directory,
-                layer: placed.layer,
-                takes: placed.takes,
-                lines: placed.lines as f64,
-                own: placed.own as f64,
-                files: placed.files,
-                unsized_files: placed.unsized_files,
-                undeclared: placed.undeclared,
+            .map(|placed| {
+                let area = areas.remove(&placed.package).map(|(id, name)| OrientPackageArea { id, name });
+                OrientPackageLayer::of(placed, area)
             })
             .collect()
     });

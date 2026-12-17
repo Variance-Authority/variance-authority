@@ -15,6 +15,7 @@ use std::collections::{HashMap, HashSet};
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 
+use crate::graph_components::components;
 use crate::order::code_unit;
 use crate::orient_map_read::Read;
 use crate::orient_map_signals::Signals;
@@ -71,66 +72,13 @@ pub(crate) fn layers(read: &Read) -> (Vec<u32>, u32) {
 
 /// The layer of each node, given the nodes it takes.
 pub(crate) fn layers_of(next: &[Vec<usize>]) -> Vec<u32> {
-    let n = next.len();
-    // Tarjan, without recursion; a component closes after everything it takes.
-    let (mut index, mut low) = (vec![usize::MAX; n], vec![0usize; n]);
-    let (mut on, mut stack, mut counter) = (vec![false; n], Vec::new(), 0usize);
-    let mut component = vec![usize::MAX; n];
-    let mut layer_of: Vec<u32> = Vec::new();
-    for start in 0..n {
-        if index[start] != usize::MAX {
-            continue;
-        }
-        let mut work: Vec<(usize, usize)> = vec![(start, 0)];
-        index[start] = counter;
-        low[start] = counter;
-        counter += 1;
-        stack.push(start);
-        on[start] = true;
-        while let Some(&mut (v, ref mut edge)) = work.last_mut() {
-            if *edge < next[v].len() {
-                let w = next[v][*edge];
-                *edge += 1;
-                if index[w] == usize::MAX {
-                    index[w] = counter;
-                    low[w] = counter;
-                    counter += 1;
-                    stack.push(w);
-                    on[w] = true;
-                    work.push((w, 0));
-                } else if on[w] {
-                    low[v] = low[v].min(index[w]);
-                }
-                continue;
-            }
-            work.pop();
-            if let Some(&(u, _)) = work.last() {
-                low[u] = low[u].min(low[v]);
-            }
-            if low[v] == index[v] {
-                let c = layer_of.len();
-                let mut members = Vec::new();
-                loop {
-                    let w = stack.pop().expect("the component's root is on the stack");
-                    on[w] = false;
-                    component[w] = c;
-                    members.push(w);
-                    if w == v {
-                        break;
-                    }
-                }
-                let layer = members
-                    .iter()
-                    .flat_map(|&i| next[i].iter())
-                    .filter(|&&j| component[j] != c)
-                    .map(|&j| layer_of[component[j]] + 1)
-                    .max()
-                    .unwrap_or(1);
-                layer_of.push(layer);
-            }
-        }
+    let components = components(next);
+    let mut layer_of: Vec<u32> = Vec::with_capacity(components.members.len());
+    for (c, members) in components.members.iter().enumerate() {
+        let taken = members.iter().flat_map(|&i| next[i].iter()).map(|&j| components.of[j]).filter(|&other| other != c);
+        layer_of.push(taken.map(|other| layer_of[other] + 1).max().unwrap_or(1));
     }
-    component.iter().map(|&c| layer_of[c]).collect()
+    components.of.iter().map(|&c| layer_of[c]).collect()
 }
 
 /// Each area's edges, by position in `edges`, in order: those with an end

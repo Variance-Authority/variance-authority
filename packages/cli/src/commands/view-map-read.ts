@@ -36,6 +36,9 @@ export function viewMap(root: string): ViewMap {
   }
 }
 
+/** A package's directory as the owner of a file spells it: the map writes the root as `.` or as nothing, an owner as `.`. */
+export const ownerSpelled = (directory: string): string => (directory === '' ? '.' : directory);
+
 /** Where in `map` each source file of `record` is; nothing where there is no map, or the record holds no source file. */
 export function placedModules(map: ViewMap, record: Uint8Array): PlacedModules['under'] | undefined {
   if ('unread' in map) return undefined;

@@ -6,7 +6,7 @@
 
 import './view-buffer.js';
 import './view-no-node.js';
-import { drawAddress, html, type Panes, type PlacedModules, type ViewGrades, type ViewMap, type ViewOwn } from '@variance-authority/report/map';
+import { drawAddress, html, type Panes, type PlacedModules, type ViewChange, type ViewGrades, type ViewLanded, type ViewMap, type ViewOwn } from '@variance-authority/report/map';
 import type { History } from './view-history-tables.js';
 import type { MachinesBeside } from '@variance-authority/sense';
 import { openRecord } from './view-record.js';
@@ -40,7 +40,16 @@ async function open(): Promise<void> {
   const [bytes, cases] = await Promise.all([carried('recording'), carried('tests')]);
   const tests = cases === undefined ? undefined : (JSON.parse(new TextDecoder().decode(cases)) as ViewTests);
   const record = bytes === undefined ? undefined : openRecord(bytes, carriedJson<MachinesBeside>('ran'), document.body.dataset['attempts'] === 'kept');
-  const panes = panesOf(record, suite, carriedJson<History>('history'), carriedJson<ViewMap>('map'), carriedJson<PlacedModules['under']>('under'), tests, carriedJson<ViewOwn>('own'), carriedJson<ViewGrades>('grades'));
+  const panes = panesOf(record, suite, {
+    history: carriedJson<History>('history'),
+    map: carriedJson<ViewMap>('map'),
+    under: carriedJson<PlacedModules['under']>('under'),
+    tests,
+    own: carriedJson<ViewOwn>('own'),
+    grades: carriedJson<ViewGrades>('grades'),
+    change: carriedJson<ViewChange>('change'),
+    landed: carriedJson<ViewLanded>('landed'),
+  });
   document.querySelector('.tabs')!.replaceChildren(
     ...panes.tabs.map(({ id, label }) => {
       const link = html('a', '', label) as HTMLAnchorElement;

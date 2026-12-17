@@ -109,7 +109,7 @@ describe('the History tab among the panes', () => {
 
   it('sits just before the record tab, and leaves every other tab as it was', () => {
     const without = panesOf(record, 'unit').tabs.map(({ id }) => id);
-    const unread = panesOf(record, 'unit', { unread: 'why' }).tabs.map(({ id }) => id);
+    const unread = panesOf(record, 'unit', { history: { unread: 'why' } }).tabs.map(({ id }) => id);
     expect(unread).toEqual([...without.slice(0, -1), 'history', 'record']);
   });
 });

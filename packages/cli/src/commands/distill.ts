@@ -112,7 +112,7 @@ async function distillRecords(options: DistillOptions): Promise<ScopeDistillatio
   const flat = readingOf(paths, () => distillScope(input));
   if (flat.spills.length === 0) return flat;
   const graph = await fileGraph(options.root);
-  return distillScope({ ...input, relations: graph });
+  return distillScope({ ...input, relations: graph, root: options.root });
 }
 
 /**

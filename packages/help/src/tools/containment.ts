@@ -15,7 +15,7 @@ import type { Tool } from '@variance-authority/mcp/tools';
 import { firstParentChanges, openWorkspace, pathKinds } from '@variance-authority/sense';
 import { operatorError } from '../operator.js';
 import { WINDOW_SCHEMA, windowStart } from './window.js';
-import { SOURCE_EXTENSIONS, countContainment, type ContainmentCount, type Share } from './containment-count.js';
+import { SOURCE_EXTENSIONS, countContainment, countPackageChanges, type ContainmentCount, type PackageChanges, type Share } from './containment-count.js';
 
 /** The figures and what they were read over. */
 export interface Containment extends ContainmentCount {
@@ -52,6 +52,16 @@ export function containmentOf(root: string, input: Readonly<Record<string, unkno
   const read = kinds.sourceTrees(root);
   if (read.refused != null) throw operatorError(`git could not list the files HEAD holds: ${read.refused}`);
   return { reading: 'co-occurrence', after, packages: packages.length, shallow, ...countContainment(commits, new Set(read.trees), kinds) };
+}
+
+/**
+ * How many commits on `line`, a ref, since `after`, a `YYYY-MM-DD`, changed the source of each of `packages`,
+ * directories from `root` with `.` for the root itself. What `containment` leaves out is left out here: a bot's commit,
+ * one with no source and one with no parent. It counts the packages it is given, so unlike there the root may be one.
+ */
+export function packageChanges(root: string, line: string, after: string, packages: readonly string[]): PackageChanges & Pick<Containment, 'after' | 'shallow'> {
+  const { commits, shallow } = fromGit(() => firstParentChanges(root, after, line));
+  return { after, shallow, ...countPackageChanges(commits, new Set(packages), pathKinds(packages, SOURCE_EXTENSIONS)) };
 }
 
 function shared({ count, of }: Share): string {

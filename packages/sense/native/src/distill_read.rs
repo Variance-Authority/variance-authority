@@ -47,6 +47,22 @@ impl Paths {
     }
 }
 
+/// The path ids an answer names, renumbered into a table of only those.
+#[derive(Default)]
+pub(crate) struct Names {
+    ids: HashMap<u32, u32>,
+    pub names: Vec<String>,
+}
+
+impl Names {
+    pub fn id(&mut self, paths: &Paths, path: u32) -> u32 {
+        *self.ids.entry(path).or_insert_with(|| {
+            self.names.push(paths.name(path).to_owned());
+            self.names.len() as u32 - 1
+        })
+    }
+}
+
 /// One coverage row: a module as one recording measured it.
 pub(crate) struct Row {
     pub file: u32,

@@ -38,7 +38,7 @@ use crate::index_chain::Chain;
 use super::written::Payloads;
 use crate::orient_map_head::{Basis, Head};
 use crate::orient_map_state::State;
-use crate::orient_map_read::{context, file, loads_of, out_of, Leaves};
+use crate::orient_map_read::{context, file, loads_of, out_of, File, Leaves};
 use crate::orient_map_tables::{table, Table};
 use super::counted::{Recounted, Resolving};
 
@@ -234,7 +234,7 @@ fn updated(
     }
     let held = state.records;
     state.records = u32::try_from((i64::from(state.records) + records).max(0)).unwrap_or(u32::MAX);
-    let derived = refile(&mut state, layers, &moved, recounted.as_ref(), &left)?;
+    let derived = refile(&mut state, |path, owner| file(layers, path, owner), &moved, recounted.as_ref(), &left)?;
     // No record left, or the first again: the fold says why there is no map, or folds one.
     let tables = derived.tables || (held == 0) != (state.records == 0);
 
@@ -314,7 +314,7 @@ fn changed(before: &[(String, String)], now: &[(String, String)]) -> Result<Vec<
 }
 
 /// What putting the moved files back into the graph moved.
-struct Derived {
+pub(super) struct Derived {
     /// Packages whose table was derived again.
     packages: u32,
     /// Whether what a moved file imports, loads, counts or parses came out
@@ -329,8 +329,10 @@ struct Derived {
 
 /// Read again each moved file that is counted, and each that imports a file
 /// that came or went, and put it back into the graph; walk what its reading
-/// moved, and derive again the tables that read it.
-fn refile(state: &mut State, layers: &[Layer], moved: &[String], recounted: Option<&Recounted>, left: &[u32]) -> Result<Derived, Refused> {
+/// moved, and derive again the tables that read it. `read` reads the file at a
+/// path in a package: the fold's own reading, or one that leaves imports out
+/// (`orient_map_without.rs`).
+pub(super) fn refile<'f>(state: &mut State, read: impl Fn(&str, u32) -> Option<File<'f>> + Sync, moved: &[String], recounted: Option<&Recounted>, left: &[u32]) -> Result<Derived, Refused> {
     let graph = &mut state.graph;
     let mut reread: Vec<usize> = moved.iter().filter_map(|path| graph.file_index(path)).collect();
     if let Some(recounted) = recounted {
@@ -339,19 +341,19 @@ fn refile(state: &mut State, layers: &[Layer], moved: &[String], recounted: Opti
     reread.sort_unstable();
     reread.dedup();
     let mut leaves = Leaves::of(std::mem::take(&mut graph.leaves));
-    let mut read = Vec::with_capacity(reread.len());
+    let mut again = Vec::with_capacity(reread.len());
     {
         let context = context(&graph.paths, &graph.owner, &graph.test, &state.manifests);
         for &at in &reread {
-            let now = file(layers, &graph.paths[at], graph.owner[at]).ok_or(Refused::Unparsed)?;
-            read.push((at, out_of(&now, at, &context), loads_of(&now, &context, &mut leaves), now.lines, now.parsed));
+            let now = read(&graph.paths[at], graph.owner[at]).ok_or(Refused::Unparsed)?;
+            again.push((at, out_of(&now, at, &context), loads_of(&now, &context, &mut leaves), now.lines, now.parsed));
         }
     }
     graph.leaves = leaves.keys;
     // Files came or went, or an entry moved: every walk runs again, and the leaves are numbered again.
     let recount = recounted.is_some_and(|recounted| recounted.moved);
     let (mut imports, mut loads, mut parses) = (recount, recount, false);
-    for (at, out, load, lines, parsed) in read {
+    for (at, out, load, lines, parsed) in again {
         imports |= graph.out[at] != out;
         loads |= graph.loads[at] != load || graph.lines[at] != lines;
         parses |= graph.parsed[at] != parsed;
@@ -385,8 +387,8 @@ fn refile(state: &mut State, layers: &[Layer], moved: &[String], recounted: Opti
     let derived: Vec<(u32, Table)> = files
         .par_iter()
         .map(|(&a, own)| {
-            let read: Vec<_> = own.iter().map(|&at| Some((at, file(layers, &graph.paths[at], a)?))).collect::<Option<_>>()?;
-            Some((a, table(a, read.iter().map(|(at, file)| (*at, file)), &context)))
+            let files: Vec<_> = own.iter().map(|&at| Some((at, read(&graph.paths[at], a)?))).collect::<Option<_>>()?;
+            Some((a, table(a, files.iter().map(|(at, file)| (*at, file)), &context)))
         })
         .collect::<Option<_>>()
         .ok_or(Refused::Unparsed)?;

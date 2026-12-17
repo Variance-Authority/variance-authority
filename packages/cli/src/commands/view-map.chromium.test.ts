@@ -1,11 +1,11 @@
 // compass: variance-authority.reach.crossings
-import { existsSync, mkdtempSync } from 'node:fs';
+import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, type Browser, type Page } from '@playwright/test';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { viewOutput } from './view-command.js';
-import { mappedWorkspace, onePackage, recordWorkspace } from './view-map.fixture.js';
+import { atMainline, commitTo, mappedWorkspace, onePackage, recordWorkspace } from './view-map.fixture.js';
 
 /** The Map tab of the page `variance view` writes, read from the picture in a browser. */
 
@@ -44,6 +44,10 @@ beforeAll(async () => {
   vi.stubEnv('VARIANCE_AUTHORITY_CACHE', mkdtempSync(join(tmpdir(), 'va-view-map-cache-')));
   browser = await chromium.launch();
   const root = await mappedWorkspace();
+  for (const value of [2, 3]) commitTo(root, 'packages/lone/src/index.ts', `export const lone = () => ${value};\n`);
+  commitTo(root, 'packages/app/src/index.ts', "import { core } from '@t/core';\nimport { kit } from '@t/kit';\nexport const app = () => kit() + core();\n");
+  atMainline(root);
+  writeFileSync(join(root, 'packages/kit/README.md'), 'kit\n');
   bare = await opened(root);
   recordWorkspace(root);
   page = await opened(root);
@@ -67,6 +71,24 @@ const legend = (): Promise<string[]> => page.locator('.legend li').allTextConten
 const bucket = (name: string): Promise<string | null> => node(name).getAttribute('data-bucket');
 
 describe.runIf(BROWSER_AVAILABLE)('the Map tab in a browser', () => {
+  it('parts the package this checkout edited, what stands on it, and the rest, and names the commit compared with', async () => {
+    await open('#map');
+    await colour('this change');
+    expect(await Promise.all(['@t/kit', '@t/app', '@t/core', '@t/lone'].map(bucket))).toEqual(['edited', 'stands on an edited package', 'neither', 'neither']);
+    expect(await page.locator('main').textContent()).toMatch(/1 file differs from [0-9a-f]{9}, where this checkout left origin\/main, in 1 package/u);
+    await colour('layer');
+  });
+
+  it('colours by the commits that changed each package, and lists them beside what stands on it and its own tests', async () => {
+    await open('#map');
+    await colour('how often it changes');
+    expect(await Promise.all(['@t/lone', '@t/app', '@t/core'].map(bucket))).toEqual(['2 commits', '1 commit', 'no commit']);
+    const listed = page.locator('section.part', { has: page.locator('h2', { hasText: 'Packages by commits' }) }).locator('.body .row');
+    expect(await listed.evaluateAll((rows) => rows.map((row) => [...row.querySelectorAll('.cell')].map((cell) => cell.textContent!).join('|')))).toEqual(['@t/lone|2|0|', '@t/app|1|0|']);
+    expect(await page.locator('main').textContent()).toMatch(/3 of the 4 on origin\/main since \d{4}-\d\d-\d\d changed source of a package here/u);
+    await colour('layer');
+  });
+
   it('draws every package above every package it takes, and a line for each take', async () => {
     await open('#map');
     const tops = Object.fromEntries(await page.locator('svg.map a.package').evaluateAll((nodes) => nodes.map((held) => [(held as HTMLElement).dataset['key']!, held.getBoundingClientRect()] as const).map(([name, { top, bottom }]) => [name, { top, bottom }] as const)));
@@ -127,6 +149,8 @@ describe.runIf(BROWSER_AVAILABLE)('the Map tab in a browser', () => {
     expect(await bare.locator('svg.map a.package').count()).toBe(5);
     expect(await bare.locator('main').textContent()).toContain('Nothing is recorded');
     expect(await bare.locator('.colour button', { hasText: 'what tests entered' }).isDisabled()).toBe(true);
+    await bare.locator('.colour button', { hasText: 'this change' }).click();
+    expect(await bare.locator('svg.map a.package[data-key="@t/app"]').getAttribute('data-bucket')).toBe('stands on an edited package');
   });
 
   it('opens a repository of one package on its folders', async () => {
