@@ -60,6 +60,7 @@ mod depends;
 mod distill_cases;
 mod distill_gather;
 mod distill_own;
+mod distill_pairs;
 mod distill_rank;
 mod distill_read;
 mod emitted;

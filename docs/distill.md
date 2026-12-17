@@ -44,23 +44,23 @@ exercises the same behaviour. Initialization may supply something the test
 needs, and a component can influence the result without being directly used.
 Distill identifies candidates; the confirming run establishes which ones can go.
 
-Name the case with `--test` and the file that declares it with `--file`.
-`--test` takes the recorded id or the case's whole title, `checkout > submits`;
-`--file` takes the test file's path, relative to the checkout or absolute, and
-names that file alone:
+Ask about one case, or about a whole suite:
 
 ```bash
 npm exec -- variance distill --file test/checkout.spec.ts --test 'checkout > submits'
+npm exec -- variance distill --suite unit
 ```
 
-When more than one case fits, Distill prints the ids of up to five of them and
-stops. Pass one of those ids to `--test`. `--file` without `--test` reads the
-whole file: what it loaded, and how many of its cases entered each module
-([below](#imports-a-file-loads-for-few-of-its-cases)). Name neither, and Distill
-reads every test file, or with `--from <dir>` every one under a folder or a
-package, says how much of their time went to loading rather than to the tests
-([below](#where-a-folders-test-time-went)), and ranks the imports they load for
-nothing ([below](#imports-a-folder-a-suite-or-the-repository-loads-for-nothing)).
+`--test` takes the recorded id or the case's whole title, and `--file` the test
+file's path, relative to the checkout or absolute. When more than one case fits,
+Distill prints the ids of up to five of them and stops: pass one to `--test`.
+`--file` alone reads that whole file: what it loaded, and how many of its cases
+entered each module ([below](#imports-a-file-loads-for-few-of-its-cases)).
+With neither, Distill reads every test file, or with `--from <dir>` every one
+under a folder or a package. It says how much of their time went to loading
+([below](#where-a-folders-test-time-went)), then ranks the imports and the pairs
+of packages that load the most code no test enters
+([below](#imports-a-folder-a-suite-or-the-repository-loads-for-nothing)).
 
 Distill reads the record your last recorded run wrote, `coverage.bin`, and finds
 it the way [test selection](selecting.md) does. With more than one declared
@@ -392,6 +392,32 @@ every import with its modules and the test files it reaches. Lines are the size
 of what loaded, not its time: the time is the `collect` above, measured per
 file and not per import. The fix is at the import named, as it is for one file,
 and every test file the import reaches stops paying.
+
+In a workspace of several packages, the reading then sums the same lines by the
+two packages they cross between. A single import is a line to change; a pair of
+packages is a boundary, and whether one package should need the other at all is
+decided once for every import across it:
+
+```text
+Between packages, what those imports bring in from one other package: 58 pair(s), 9571612 line(s).
+  packages/sense from packages/core: 3613663 line(s) in 433 test file(s), most behind packages/sense/src/test-selection/attempts-record.ts imports packages/core/src/attribute/index.ts
+  packages/cli from packages/store: 961051 line(s) in 294 test file(s), most behind packages/cli/src/dispatch.ts imports packages/cli/src/config-load.ts
+  ...
+These are the lines these tests do without; the product may still need them when it runs.
+```
+
+The import named need not cross packages itself. In the second pair, `dispatch.ts`
+loads another file of its own package for nothing, and that file is what brings
+`packages/store` in: without the named import, that share of the pair does not
+load. The pair counts everything that comes in through the crossing, so what
+`packages/store` imports from a third package is in it too. Code that one import
+brings in through two packages at once, or through a file in no package, is in
+no pair.
+
+A pair high on the list is a question about the split, not a verdict on it. Open
+the import it names first, and run the suite again after the change. A
+repository of one package prints none of this. The text names the five heaviest
+pairs and `--format json` every one, as `pairs`.
 
 You choose the scope:
 

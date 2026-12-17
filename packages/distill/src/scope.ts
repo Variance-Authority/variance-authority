@@ -3,6 +3,7 @@ import type { Relations } from '@variance-authority/core/relate';
 import { readDistillRecords, type DistillRecords, type NativeDistillScope } from '@variance-authority/sense/test-selection';
 import { withheldOf } from './file.js';
 import { importOf, SHARED, UNSEEN } from './own.js';
+import { formatPairs, pairOf, type PackagePair } from './pairs.js';
 import { fileTime, formatScopeTime, scopeTime, type FileTime, type ScopeTime } from './time.js';
 
 /** One record a scope is read from, and the suite it belongs to when one is declared. */
@@ -21,6 +22,8 @@ export interface ScopeDistillInput {
   readonly unrecorded?: readonly string[];
   /** As {@link FileDistillInput.relations}: given, each spill is the import that brought its modules in. */
   readonly relations?: Relations;
+  /** The checkout the packages are read in, from its source index where one stands and from their manifests where none does. Given with `relations`, what the imports bring in is also summed by the packages it crosses between. */
+  readonly root?: string;
 }
 
 /**
@@ -62,6 +65,8 @@ export interface ScopeDistillation {
   readonly lines: number;
   /** Imports heaviest first, then the shared and the unseen; with no file graph given, modules heaviest first. */
   readonly spills: readonly Spill[];
+  /** What the imports brought in across two packages, summed by the two, heaviest first; empty when nothing did. Absent when no `relations` or no `root` was given, so it was not read. */
+  readonly pairs?: readonly PackagePair[];
   /** Where the scope's worker time went, phase by phase. Absent when no test file of it reported its phases. */
   readonly time?: ScopeTime;
 }
@@ -78,7 +83,7 @@ function recordsOf(records: readonly ScopeRecord[]): DistillRecords {
 /** Each test file of the scope read on its own, record by record; refuses a scope that holds none. */
 function scopeOf(input: ScopeDistillInput): { readonly within?: string; readonly scope: NativeDistillScope } {
   const within = input.within === undefined ? undefined : directoryOf(input.within);
-  const scope = recordsOf(input.records).scope(within, input.relations);
+  const scope = recordsOf(input.records).scope(within, input.relations, input.root);
   if (scope.readings.file.length === 0) {
     throw new Error(within === undefined ? 'The record holds no test file.' : `The record holds no test file under \`${within}\`.`);
   }
@@ -164,6 +169,7 @@ export function distillScope(input: ScopeDistillInput): ScopeDistillation {
     loads: scope.loads,
     lines: scope.lines,
     spills,
+    ...(input.relations === undefined || input.root === undefined ? {} : { pairs: scope.pairs.map(pairOf) }),
     ...timeOf(input.records, timed),
   };
 }
@@ -244,6 +250,7 @@ export function formatScopeDistillation(result: ScopeDistillation): string {
     ...imports.slice(0, SPILLS_SHOWN).map((spill) => `  ${headOf(spill)}: ${size([spill])}`),
     ...(folded.length === 0 ? [] : [`  and ${folded.length} more: ${size(folded)}`]),
     ...rest.map((spill) => `  ${headOf(spill)}: ${size([spill])}`),
+    ...(result.pairs === undefined || result.pairs.length === 0 ? [] : ['', ...formatPairs(result.pairs)]),
     ...(result.unrecorded === undefined
       ? []
       : ['', `Not recorded: ${result.unrecorded.length === 1 ? 'suite' : 'suites'} ${result.unrecorded.join(', ')}.`]),

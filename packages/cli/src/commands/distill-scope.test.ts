@@ -44,8 +44,17 @@ const SOURCES: Readonly<Record<string, string>> = {
   'src/chart.ts': 'export const Chart = 1;\n',
 };
 
+/** The same checkout as two packages: the root's, and `ui`, which holds the chart. */
+const PACKAGES: Readonly<Record<string, string>> = {
+  ...SOURCES,
+  'package.json': JSON.stringify({ name: 'shop', workspaces: ['ui'] }),
+  'ui/package.json': JSON.stringify({ name: '@shop/ui' }),
+  'src/cart.ts': "import { Chart } from '../ui/chart';\nexport const Cart = [Chart];\n",
+  'ui/chart.ts': SOURCES['src/chart.ts']!,
+};
+
 /** A record holding `files`, each with one finished case that entered the cart and not the chart. */
-async function recorded(at: string, files: readonly string[]): Promise<void> {
+async function recorded(at: string, files: readonly string[], chart: string): Promise<void> {
   const row = (file: string, endLine: number) => ({
     file, sourceDigest: file, instrumented: true, blocks: [
       { ordinal: 0, kind: 'module' as const, digest: `${file}#0`, name: '', path: '', source: true, testFiles: files, loadedBy: files, startLine: 1, endLine },
@@ -56,7 +65,7 @@ async function recorded(at: string, files: readonly string[]): Promise<void> {
     version: 3,
     instrumentation: 'fixture-instrumentation',
     tests: files.map((file) => ({ file, complete: true, preconditions: [], phases: { collect: 5, cases: 0 } })),
-    modules: [row('src/cart.ts', 5), row('src/chart.ts', 30)],
+    modules: [row('src/cart.ts', 5), row(chart, 30)],
   });
   const block = { kind: 'function', name: 'main', path: 'main', startLine: 2, endLine: 2, source: true };
   writeFileSync(at, withCaseSections(readFileSync(at), {
@@ -64,30 +73,31 @@ async function recorded(at: string, files: readonly string[]): Promise<void> {
       tests: files.map((file) => ({ id: `${file} > one`, file, name: 'one', stopped: false })),
       modules: [
         { file: 'src/cart.ts', blocks: [{ ...block, crossings: files.map((_, test) => ({ test, distance: 0 })) }] },
-        { file: 'src/chart.ts', blocks: [{ ...block, crossings: [] }] },
+        { file: chart, blocks: [{ ...block, crossings: [] }] },
       ],
     }),
   }));
 }
 
 /** A checkout declaring a `unit` and an `e2e` suite, each recorded, with its sources indexed; or, declaring none, one record. */
-async function checkout(suites: { readonly unit?: boolean; readonly e2e: boolean } | 'undeclared' = { e2e: true }): Promise<string> {
+async function checkout(suites: { readonly unit?: boolean; readonly e2e: boolean } | 'undeclared' = { e2e: true }, sources = SOURCES): Promise<string> {
+  const chart = 'ui/chart.ts' in sources ? 'ui/chart.ts' : 'src/chart.ts';
   // The cache is keyed by the path the checkout is at, which a temporary directory's name is not on macOS.
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'va-distill-scope-')));
   made.push(root);
   execFileSync('git', ['init', '--quiet', '--initial-branch', 'main'], { cwd: root, stdio: 'pipe' });
   process.chdir(root);
   if (suites !== 'undeclared') writeFileSync(join(root, 'variance.config.json'), JSON.stringify({ suites: { unit: { kind: 'unit' }, e2e: { kind: 'e2e' } } }));
-  for (const [file, text] of Object.entries(SOURCES)) {
+  for (const [file, text] of Object.entries(sources)) {
     mkdirSync(dirname(join(root, file)), { recursive: true });
     writeFileSync(join(root, file), text);
   }
   execFileSync('git', ['add', '.'], { cwd: root, stdio: 'pipe' });
   execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '--quiet', '-m', 'source'], { cwd: root, stdio: 'pipe' });
-  if (suites === 'undeclared') await recorded(testCoverageFile(root), [...UNIT, ...E2E]);
+  if (suites === 'undeclared') await recorded(testCoverageFile(root), [...UNIT, ...E2E], chart);
   else {
-    if (suites.unit !== false) await recorded(testCoverageFile(root, { suite: 'unit' }), UNIT);
-    if (suites.e2e) await recorded(testCoverageFile(root, { suite: 'e2e' }), E2E);
+    if (suites.unit !== false) await recorded(testCoverageFile(root, { suite: 'unit' }), UNIT, chart);
+    if (suites.e2e) await recorded(testCoverageFile(root, { suite: 'e2e' }), E2E, chart);
   }
   // Published as a pipeline publishes it: under CI a reader refuses to build the index itself.
   expect((await run(['index'])).code).toBe(EXIT_CLEAN);
@@ -104,6 +114,17 @@ describe('distill over a scope of test files', () => {
     expect(answer.code).toBe(EXIT_CLEAN);
     expect(answer.out).toContain('every test file in suites e2e, unit: 3 test file(s), each read.');
     expect(answer.out).toContain('  src/cart.ts imports src/chart.ts: 1 module(s) in 3 test file(s), 90 line(s)');
+    // One directory of source and no package: there is nothing to sum by.
+    expect(answer.out).not.toContain('Between packages');
+  });
+
+  it('sums the imports by the packages they cross between, the root\'s as `.`', async () => {
+    await checkout({ e2e: true }, PACKAGES);
+
+    const answer = await run(['distill']);
+
+    expect(answer.err).toBe('');
+    expect(answer.out).toContain('  . from ui: 90 line(s) in 3 test file(s), most behind src/cart.ts imports ui/chart.ts');
   });
 
   it('reads one suite when `--suite` names it', async () => {

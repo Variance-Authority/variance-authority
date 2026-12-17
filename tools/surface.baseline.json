@@ -809,6 +809,7 @@
         "LoadCause": "type",
         "LoadedModule": "interface",
         "MisplacedMock": "type",
+        "PackagePair": "interface",
         "Region": "interface",
         "ScopeDistillInput": "interface",
         "ScopeDistillation": "interface",
