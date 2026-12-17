@@ -1,6 +1,6 @@
 # Blog
 
-Small puzzles from everyday programming, each taken apart to see how it works inside. Every post starts with one question, goes through the mechanism one step at a time, shows where that mechanism stops working, and gives you something to try in your own code. They can be read in any order. The first is about search, the next three are about which tests to run after an edit, and the next four are about what a test or a tool can fail to see, and the last is about a test that gets slow. Each one uses a different project, so you meet Django, Rich, Hono, jsdom and others on the way.
+Small puzzles from everyday programming, each taken apart to see how it works inside. Every post starts with one question, goes through the mechanism one step at a time, shows where that mechanism stops working, and gives you something to try in your own code. They can be read in any order. The first is about search. The next three are about which tests to run after an edit, the four after them about what a test or a tool can fail to see, and the last about a test that gets slow. Each one uses a different project, so you meet Django, Rich, Hono, jsdom and others on the way.
 
 We build [Variance Authority](../README.md), which records what each test runs, and we meet these puzzles there. You don't need it to read the posts or to try what they suggest. To open a mechanism we run the tools that use it, ours among them, and say what each one did, including the times when ours did worse.
 

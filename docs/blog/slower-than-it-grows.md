@@ -57,7 +57,7 @@ The change that fixed it copies such records with `Object.assign({}, base)` inst
 
 Why is the spread slow? The timings fit this story: V8, the engine inside Node and Chrome, has a fast way to clone an object, and it uses it at that line only while the line has seen few shapes of object. After that it copies key by key. `Object.assign` stays fast for number keys either way. We say "fit", because we read this from the timings and not from V8's source.
 
-This isn't growth. Ten times the items cost about ten times the time, before the fix and after it. It's a cost that switched on once and stayed. And here is the point. A story of this test would look exactly the same before and after. The same lines run, the same number of times. What changed is the path the engine takes *under* one line, and a count of lines can't see under a line. A profiler found it, and benchmarks proved it.
+This isn't growth. Before the fix, ten times the items cost about eleven times the time, 66.7 against 730 µs: a straight line, made fifty times steeper by a cost that switched on once and stayed. And here is the point. A story of this test would look exactly the same before and after. The same lines run, the same number of times. What changed is the path the engine takes *under* one line, and a count of lines can't see under a line. Timings found it, in a fresh process and a used one, and benchmarks at several sizes confirmed it.
 
 The fix isn't free everywhere, by the way. With ids that start at 8,000, or with gaps of 12 between them, editing got about 20% slower, and with string ids nothing changed. The [pull request](https://github.com/theKashey/immer/pull/1) lists all of it.
 
@@ -106,7 +106,7 @@ Our own 64 test files that run in jsdom hardly changed as a whole, because most 
 
 This isn't a new story. In May 2021 somebody [noticed](https://github.com/theKashey/react-focus-lock/issues/151) that a React component with three buttons took 200 ms to render in jsdom. The component was [react-focus-lock](https://github.com/theKashey/react-focus-lock), which keeps the keyboard inside a dialog. To know which elements you can tab to, it asked for each one whether it is hidden. And to know that, it called `getComputedStyle` on the element and on all of its parents, about 5 ms a call in jsdom at that time, as the report measured it. Half a year before, another team had [found](https://github.com/theKashey/react-focus-lock/issues/125) that removing the component cut the time of their 83 tests from 110 to 50 seconds.
 
-The same walk again, elements times parents. The [fix](https://github.com/theKashey/focus-lock/pull/24) kept each answer during one operation, so a parent shared by twenty buttons is asked once, not twenty times. A few days later [tests were added](https://github.com/theKashey/focus-lock/pull/26) that count how many times the expensive call happens, and fail if one more element costs more than it should. Not a test of the answer, a test of the amount of work. And a few months after that, the same person who had found the problem [asked jsdom](https://github.com/jsdom/jsdom/issues/3234) to make `getComputedStyle` itself cheaper.
+The same walk again, elements times parents. The [fix](https://github.com/theKashey/focus-lock/pull/24) kept each answer during one operation, so a parent shared by twenty buttons is asked once, not twenty times. Tests that count how many times the expensive call happens came with the fix, and a few days later [one more](https://github.com/theKashey/focus-lock/pull/26) that fails if one more element costs more than it should. Not a test of the answer, a test of the amount of work. And a few months after that, the same person who had found the problem [asked jsdom](https://github.com/jsdom/jsdom/issues/3234) to make `getComputedStyle` itself cheaper.
 
 So the problem was attacked from both ends. In 2021 the libraries that call jsdom learned to call it less. In 2026 jsdom learned to answer faster. Both help, and neither makes the other unnecessary: a cheap call made a million times is still a million calls.
 
@@ -120,7 +120,7 @@ So far the story only confirmed what a profile had already found. Could it find 
 
 Worse, nothing in the story said so. It looked like a test that did almost nothing. That is the most dangerous kind of mistake for a measuring tool: not a wrong answer, but a confident empty one.
 
-**Second try: jsdom in one file.** We bundled all of jsdom into one ES module, which the recorder does read. Now the stories had 14,845 visits at n = 10, 21,439 at 20, 39,129 at 40 and 92,509 at 80. "What repeats?" on the test with n = 80 put jsdom's `descendantsToArray` first, then the live collection's query: 80 rounds, one for each `.length`, and the same 13 visits at the start of each. That is the painter going back to the can, found without a stopwatch.
+**Second try: jsdom in one file.** We bundled all of jsdom into one ES module, which the recorder does read. Now the stories had 14,845 visits at n = 10, 21,439 at 20, 39,129 at 40 and 92,509 at 80. "What repeats?" on the test with n = 80 put jsdom's `descendantsToArray` first, then the live collection's query: 80 rounds, one for each `.length`, each starting with the same visits. That is the painter going back to the can, found without a stopwatch.
 
 Notice what it saw and what it didn't. The walk itself is one paragraph longer in every round, so no two rounds are the same, and a question about *repeats* can't count it. What it can see is that the same walk is started 80 times.
 
@@ -154,26 +154,31 @@ Four tests and a little arithmetic were enough. One story alone could not say it
 
 You don't need any tool to look for growth in your own suite. Take a test that builds a list, a table or a page, and run it at three sizes, say 100, 200 and 400 rows. Use three, not two, because every test has a fixed cost at the start, and you want to subtract it, as we did above: look at what each doubling *adds*. If the second doubling adds about twice what the first added, the work grows in a straight line. If it adds about four times as much, there is a loop inside a loop somewhere, and it's worth finding before the data in your tests grows.
 
-To keep it from coming back, do what the focus-lock tests did, and count the expensive call instead of timing it:
+To keep it from coming back, do what the focus-lock tests did, and count the expensive call instead of timing it. The same three sizes work here. This test counts the `getComputedStyle` calls that one role query makes on a table:
 
 ```js
-test('twice the rows, at most twice the style lookups', () => {
+test('style lookups grow in a straight line with the rows', () => {
   const original = window.getComputedStyle;
   let count = 0;
   window.getComputedStyle = (...args) => { count++; return original(...args); };
-  const calls = (rows) => {
+  const lookups = (rows) => {
     cleanup();
-    count = 0;
     render(<Table rows={rows} />);
+    count = 0;
+    screen.getAllByRole('row');
     return count;
   };
-  const small = calls(100), large = calls(200);
-  window.getComputedStyle = original;
-  expect(large - small).toBeLessThanOrEqual(small);
+  try {
+    const [a, b, c] = [100, 200, 400].map(lookups);
+    expect(b - a).toBeGreaterThan(0);
+    expect(c - b).toBeLessThanOrEqual(2.5 * (b - a));
+  } finally {
+    window.getComputedStyle = original;
+  }
 });
 ```
 
-Twice the rows may add at most as many calls as the first hundred rows made. A count gives the same answer on every machine, so this test doesn't fail because CI was busy.
+The first check makes sure the test counts something at all; a count of zero passes every limit. The second lets the second doubling add up to 2.5 times what the first added: a straight line adds twice as much, a loop inside a loop four times. A count gives the same answer on every machine, so this test doesn't fail because CI was busy.
 
 In DOM code, look first for live lists in loops: `getElementsByTagName`, `getElementsByClassName`, `children` and `childNodes`, read again after every change. If you only need the count, keep it yourself, or take a list that doesn't follow the page, such as `querySelectorAll`, after the loop.
 
@@ -183,7 +188,7 @@ And when a profile shows you a hot function, ask it one more question: is that f
 
 Run in December 2026, on an Apple M4 Max with Node 26.13. Times move with how busy the machine is, by ten per cent and more between runs, so read them as rough sizes.
 
-- Immer: the [pull request](https://github.com/theKashey/immer/pull/1) against version 11.2.15, timings in a process that had already copied other shapes, the fastest of 40 turns. Node 24.21 and Chromium 156 gain about the same; Node 22.22 doesn't change.
+- Immer: the [pull request](https://github.com/theKashey/immer/pull/1) against version 11.2.15, timings in a process that had already copied other shapes, the fastest of 40 turns. The chat reducer's figures are a median of three rounds, each the fastest of 12. Node 24.21 and Chromium 156 gain about the same; Node 22.22 doesn't change.
 - Testing Library: the [fork's change](https://github.com/thearnica/dom-testing-library/pull/1), medians, 800 rows of a `span`, `label`, `input` and `button`, under jsdom 31.3.0. The comparison of roles ran under jsdom 20.0.0, 30.1.3 and 31.3.0, with SVG and upper-case elements among the 7,260.
 - jsdom: 30.1.3 against 31.3.0, both measured again on 17 December; the first run gave 526 and 7.6 ms at 1,600 rules. The live list took 536 ms at 1,600 in 30 and 487 ms in 31. The [upgrade](https://github.com/Variance-Authority/variance-authority/pull/2710) has the timings of our 64 jsdom test files. The figures for 512 stylesheets are from that jsdom pull request, not ours.
 - The focus-lock history is from its issues and pull requests; we didn't run that code.
