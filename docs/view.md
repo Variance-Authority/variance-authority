@@ -31,7 +31,8 @@ everything about your tests. Where the repository declares several suites,
 ## The Map
 
 The Map shows how a repository fits together, which packages stand on the change
-in your checkout, and where the tests do and do not reach. Every box is a
+in your checkout, which packages change most often, and where the tests do and do
+not reach. Every box is a
 package, and a line runs from a package to one it imports.
 Height is the dependency layer: layer 1 imports no other package, and every
 other package stands one above the highest it imports. Packages that import each
@@ -74,9 +75,9 @@ a legend counts the boxes of each colour. Five of them need no recorded run:
   changed each package's source in the last two weeks, or in the window
   `--since` sets. A merge counts as one commit, and a commit that changes
   several packages counts in each. Commits by a bot, those that change no
-  source but tests, and the repository's first commit count in none. The colours divide the counts your
-  repository has, so the darkest is its least changed package, not a limit we
-  chose. Folders are not coloured by it. In a shallow clone the page says that
+  source but tests, and the repository's first commit count in none. The brighter the blue, the more
+  commits. The colours divide the counts your repository has, so none marks a
+  limit we chose. Folders are not coloured by it. In a shallow clone the page says that
   older commits may be missing.
 
 The other three read what your recorded runs hold:
@@ -101,9 +102,10 @@ The other three read what your recorded runs hold:
 
 To find where a frequent change reaches far and few tests stand close, read the
 list of packages by commits under the picture. Beside each package's commits it
-gives the packages that stand on it and the share of it its own tests entered.
-A package's page shows the same three figures, and says which is missing when
-nothing is recorded. The page does not join them into one score.
+gives how many packages stand on it, directly or through others, and the share
+of it its own tests entered. The share needs
+[a recorded run](#if-you-have-no-record-yet); the other two do not. A package's
+page shows the same three figures, and says which is missing. The page does not join them into one score.
 
 While the Map colours by own tests, a dashed line marks each import of a
 less-tested package: one whose own tests entered a smaller share of it than the
