@@ -49,11 +49,12 @@ const running = (pr, checks) => {
   return pending.length > 0 ? `${named(pending)} still running` : undefined;
 };
 
-/** Whether `agent:done` may go on at `now`, and what is in the way when it may not. `alignment` is the verdict in CodeRabbit's comment, which its status on the head can trail, and `wrote` when CodeRabbit last wrote or began its check. */
-export const handover = (pr, all, { alignment, wrote }, now) => {
+/** Whether `agent:done` may go on at `now`, and what is in the way when it may not. `head` is the commit the verdict was read for, and `alignment` the verdict in CodeRabbit's comment, which its status on the head can trail, and `wrote` when CodeRabbit last wrote or began its check. */
+export const handover = (pr, all, { head, alignment, wrote }, now) => {
   const checks = all.filter((check) => check.name !== UNWAITED);
   const say = (done, why) => ({ done, reason: `#${pr.number}: ${why}.` });
   if (pr.state !== 'OPEN' || pr.isDraft) return say(false, pr.isDraft ? 'it is a draft' : 'it is not open');
+  if (pr.headRefOid !== head) return say(false, 'a push landed while this was read: run it again once its checks finish');
   const failed = failing(checks);
   if (failed.length > 0) return say(false, `${named(failed)} did not pass`);
   const unsettled = running(pr, checks);
@@ -99,7 +100,7 @@ export const verdict = (pr, all) => {
 };
 
 const PULL = `query($owner: String!, $name: String!, $n: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $n) {
-  number state isDraft labels(first: 50) { nodes { name } }
+  number state isDraft headRefOid labels(first: 50) { nodes { name } }
   timelineItems(itemTypes: LABELED_EVENT, last: 100) { nodes { ... on LabeledEvent { createdAt label { name } } } }
   commits(last: 1) { nodes { commit { checkSuites(first: 100) { nodes {
     status app { slug } workflowRun { workflow { name } } checkRuns(first: 100) { nodes { name status } } } } } } } } } }`;

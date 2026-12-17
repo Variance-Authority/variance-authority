@@ -112,9 +112,12 @@ export const inlineOf = (one) => ({
 const gh = (args) => JSON.parse(execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }));
 const all = (path) => gh(['api', '--paginate', '--slurp', path]).flat();
 
-const EDITS = 'query($id: ID!) { node(id: $id) { ... on IssueComment { userContentEdits(first: 100) { nodes { editedAt diff } } } } }';
+const EDITS = `query($id: ID!, $endCursor: String) { node(id: $id) { ... on IssueComment {
+  userContentEdits(first: 100, after: $endCursor) { nodes { editedAt diff } pageInfo { hasNextPage endCursor } } } } }`;
 const editsOf = (id) =>
-  graphql(EDITS, { id }).data.node.userContentEdits.nodes.map((edit) => ({ at: edit.editedAt, body: edit.diff ?? '' }));
+  graphql(EDITS, { id }, '--paginate', '--slurp')
+    .flatMap((page) => page.data.node.userContentEdits.nodes)
+    .map((edit) => ({ at: edit.editedAt, body: edit.diff ?? '' }));
 const mine = (one) => one.user.login === BOT;
 
 /** CodeRabbit's check on a pull request's head, begun when the first of its runs there did, and its comments, the one that holds the Alignment row with its edits. */

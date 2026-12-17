@@ -127,6 +127,14 @@ describe('whether `agent:debugging` comes off', () => {
       expect(reason).toContain("the Alignment verdict never came: name that in the report");
     });
 
+    it('does not where a push landed between the checks it read and the verdict', () => {
+      const moved = { ...labelled, headRefOid: 'older' };
+      expect(handover(moved, judged, { head: 'newer', alignment: 'passed', wrote: WROTE }, at('2026-12-11T06:11:00Z'))).toEqual({
+        done: false,
+        reason: '#7: a push landed while this was read: run it again once its checks finish.',
+      });
+    });
+
     it('does not on a draft', () => {
       expect(handover({ ...labelled, isDraft: true }, judged, { alignment: 'passed', wrote: WROTE }, at('2026-12-11T06:11:00Z')).done).toBe(false);
     });
