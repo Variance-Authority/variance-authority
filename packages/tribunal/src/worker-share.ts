@@ -57,6 +57,9 @@ export interface ShareSurface {
 /** Answers one request under {@link SHARE_PREFIX}, for the capability the router granted. */
 export type ShareRoute = (granted: Granted, path: string, request: Request) => Promise<Response>;
 
+/** Where the name of the mainline CI wrote last is kept, for a reader that is told none. */
+export const newestMainline = (project: string): string => keyIn(project, 'newest-mainline');
+
 /** The key a share's `path` is stored at. */
 export const keyIn = (project: string, path: string): string => `${project}/share/${path}`;
 
@@ -123,12 +126,16 @@ export function createShareRoutes({ bucket, project }: ShareSurface): ShareRoute
           'other writer added. Read it again and write the result',
       });
     }
+    if (!relative.blob && relative.mainline !== undefined) {
+      const name = new TextEncoder().encode(relative.mainline).buffer;
+      await stored('the name of the mainline written last', () => bucket.put(newestMainline(project), name));
+    }
     return new Response(null, { status: 204, headers: { etag: written.httpEtag } });
   };
 }
 
 type Address =
-  | { readonly path: string; readonly blob: false }
+  | { readonly path: string; readonly blob: false; readonly mainline?: string }
   | { readonly path: string; readonly blob: true; readonly digest: string };
 
 /**
@@ -151,7 +158,11 @@ function addressOf(path: string): Address {
 
   const manifest = /^\/share\/(mainline|branch)\/(.+)\/manifest\.json$/.exec(path);
   if (manifest?.[1] !== undefined && manifest[2] !== undefined) {
-    return { path: `${lineOf(manifest[1], manifest[2], path)}/manifest.json`, blob: false };
+    return {
+      path: `${lineOf(manifest[1], manifest[2], path)}/manifest.json`,
+      blob: false,
+      ...(manifest[1] === 'mainline' ? { mainline: manifest[2] } : {}),
+    };
   }
 
   throw new BadRequest(

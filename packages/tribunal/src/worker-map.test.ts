@@ -50,14 +50,17 @@ describe('the map a mainline published', () => {
     expect(await asked()).toEqual([200, { line: 'main', published: { commit: 'aaaa', committed: COMMITTED, map: mapOf('kit') } }]);
   });
 
-  it('is read of the mainline the request names, where a project calls its mainline something else than `main`', async () => {
-    await publish({ kind: 'mainline', name: 'trunk' }, MAP_ENTRY, 'aaaa', encodeMap({ committed: COMMITTED, map: mapOf('kit') }));
-    expect(await asked()).toEqual([200, { line: 'main' }]);
-    expect(await asked('/review/map?line=trunk')).toMatchObject([200, { line: 'trunk', published: { commit: 'aaaa' } }]);
+  it('is of the mainline CI published last, whatever the project calls it, or of the one the request names', async () => {
+    await publish({ kind: 'mainline', name: 'release/2.0' }, MAP_ENTRY, 'aaaa', encodeMap({ committed: COMMITTED, map: mapOf('old') }));
+    await publish({ kind: 'mainline', name: 'trunk' }, MAP_ENTRY, 'bbbb', encodeMap({ committed: COMMITTED, map: mapOf('kit') }));
+    await publish({ kind: 'branch', name: 'feature' }, MAP_ENTRY, 'cccc', encodeMap({ committed: COMMITTED, map: mapOf('other') }));
+    expect(await asked()).toMatchObject([200, { line: 'trunk', published: { commit: 'bbbb' } }]);
+    expect(await asked('/review/map?line=release/2.0')).toMatchObject([200, { line: 'release/2.0', published: { commit: 'aaaa' } }]);
   });
 
-  it('is said to be missing when nothing is published, and when the line holds no map', async () => {
-    expect(await asked()).toEqual([200, { line: 'main' }]);
+  it('is said to be missing when no mainline published, and when the line holds no map', async () => {
+    expect(await asked()).toEqual([200, {}]);
+    expect(await asked('/review/map?line=main')).toEqual([200, { line: 'main' }]);
     await publish(MAIN, 'report-v1', 'aaaa', new Uint8Array([1]));
     expect(await asked()).toEqual([200, { line: 'main' }]);
   });
@@ -73,7 +76,7 @@ describe('the map a mainline published', () => {
   });
 
   it('is a failure, and not a missing map, when the store holds no line it can read or lost the map\'s bytes', async () => {
-    const why = async () => (await asked())[1];
+    const why = async () => (await asked('/review/map?line=main'))[1];
     await publish(MAIN, MAP_ENTRY, 'aaaa', encodeMap({ committed: COMMITTED, map: mapOf('kit') }));
     const whole = bucket.get.bind(bucket);
     const held = (manifest: typeof whole, rest: typeof whole) => vi.spyOn(bucket, 'get').mockImplementation((key) => (key.endsWith('manifest.json') ? manifest : rest)(key));

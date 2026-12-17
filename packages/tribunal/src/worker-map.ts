@@ -2,15 +2,15 @@ import { findEntry, readLine, sharedPath, type LineCell, type ShareMiss } from '
 import { decodeMap, MAP_ENTRY, type PublishedMap } from '@variance-authority/report/map';
 import { seen, type Granted } from './worker-auth.js';
 import { json, optional, requireMethod } from './worker-http.js';
-import { keyIn, stored, type ShareSurface } from './worker-share.js';
+import { keyIn, newestMainline, stored, type ShareSurface } from './worker-share.js';
 
-/** The code map a mainline's publish left in the share, `?line=` naming the mainline. */
+/** The code map a mainline's publish left in the share: of the mainline `?line=` names, or else of the one CI wrote last. */
 export const MAP_PATH = '/review/map';
 
 /** What {@link MAP_PATH} answers. Neither `published` nor `newer`: no map was published there. */
 export interface MapAnswer {
-  /** The mainline it was asked of. */
-  readonly line: string;
+  /** The mainline it is of; absent where none was named and none has published. */
+  readonly line?: string;
   readonly published?: PublishedMap & { readonly commit: string };
   /** The formats the line holds it in, each newer than this deployment reads. */
   readonly newer?: readonly string[];
@@ -24,8 +24,14 @@ export function createMapRoute(surface: ShareSurface): MapRoute {
   return async (granted, url, request) => {
     seen(granted, url.pathname);
     requireMethod(request, 'GET');
-    return json(200, await publishedMap(share, optional(url, 'line') ?? 'main'));
+    const line = optional(url, 'line') ?? (await lastWritten(surface));
+    return json(200, line === undefined ? {} : await publishedMap(share, line));
   };
+}
+
+async function lastWritten({ bucket, project }: ShareSurface): Promise<string | undefined> {
+  const found = await stored('the name of the mainline written last', () => bucket.get(newestMainline(project)));
+  return found === null ? undefined : new TextDecoder().decode(await found.arrayBuffer());
 }
 
 /** The share as this deployment reads it itself, from the keys its own routes write. */
