@@ -25,7 +25,7 @@ export interface NativeScopeAsk {
   judged: string[];
   /** A grade on the ladder. A target lists scopes below it in place of the requested scope and its children. */
   target?: string;
-  /** Folders to count by themselves, as `grades.counted` answers, whatever other folder holds them. */
+  /** Folders to count by themselves, as `grades.counted` answers, whatever other folder holds them: of the files `scopes` holds, so ask them with `.` there. */
   counted?: string[];
   policy?: NativeScopePolicy;
 }

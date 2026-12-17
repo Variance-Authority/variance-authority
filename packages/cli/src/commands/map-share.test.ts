@@ -188,6 +188,26 @@ describe('a map that is not of the commit published', () => {
     expect((await onMainline())?.published?.map.packages.find((one) => one.package === '@t/lone')?.takes).toEqual(['@t/core']);
   });
 
+  it('is left out when it was made from edits the commit does not hold, and not for an edit it does not read', async () => {
+    await writeFile(join(root, 'collected.txt'), 'a file the job wrote');
+    await prepareCodeMap(root, undefined, await updateSourceIndex(root));
+    expect(await left(suiteAt(PUSH))).toEqual([]);
+
+    await writeFile(join(root, 'packages/lone/src/index.ts'), "import { core } from '@t/core';\nexport const lone = () => core();\n");
+    await prepareCodeMap(root, undefined, await updateSourceIndex(root));
+    expect(await left(suiteAt(PUSH))).toEqual(['left out the map: packages/lone/src/index.ts differs from the commit published, so the map may not be of it.']);
+
+    await git(root, 'checkout', '--', '.');
+    await writeFile(join(root, 'packages/lone/package.json'), JSON.stringify({ name: '@t/alone', version: '1.0.0' }));
+    await prepareCodeMap(root, undefined, await updateSourceIndex(root));
+    expect(await left(suiteAt(PUSH))).toEqual(['left out the map: packages/lone/package.json differs from the commit published, so the map may not be of it.']);
+
+    await git(root, 'checkout', '--', '.');
+    await rm(join(root, 'packages/lone/src/index.ts'));
+    await prepareCodeMap(root, undefined, await updateSourceIndex(root));
+    expect(await left(suiteAt(PUSH))).toEqual(['left out the map: packages/lone/src/index.ts differs from the commit published, so the map may not be of it.']);
+  });
+
   it('leaves the source index whole for the record it rides, where the source moved after both were made', async () => {
     await sharedBy({ ...HTTP, sourceIndex: true });
     const edit = async (text: string) => {

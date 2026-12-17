@@ -91,6 +91,11 @@ describe('colour by grade', () => {
     expect(split(pictureOf(map, undefined), map, { '': [0, 0, 0, 1, 0] })).toEqual([[['C', 1]]]);
   });
 
+  it('draws a directory nothing recorded as that, whatever it is called', () => {
+    const map = drawn([{ ...packageAt('a', 1, '1'), directory: 'constructor' }, packageAt('b', 1, '1')]);
+    expect(split(pictureOf(map, undefined), map, { 'packages/b': [0, 0, 0, 1, 0] })).toEqual([[['nothing recorded', 1]], [['C', 1]]]);
+  });
+
   it('cannot be chosen where the functions were not graded, and says why, and can where none was recorded', () => {
     const map = drawn([packageAt('a', 1, '1')]);
     const absent = (read: Parameters<typeof colourings>[2]) => colourings(pictureOf(map, undefined), map, read).find(({ id }) => id === 'grade')!.absent;
@@ -99,6 +104,14 @@ describe('colour by grade', () => {
 });
 
 describe('what the Map says above its picture', () => {
+  it('is which suites the grades leave out, on every page that draws them', () => {
+    const folder = (name: string) => ({ folder: name, layer: 1, takes: [], counts: [], unlisted: 0 });
+    const map: DrawnMap = { ...drawn([{ ...packageAt('a', 1, '1'), folders: [folder('src'), folder('lib')] }]), areas: [{ id: '1', name: 'one', packages: 1, low: 1, high: 1, median: 1 }] };
+    const { tab, detail } = mapPane(map, { grades: { grades: ['F'], counts: {}, left: ['e2e: its record does not read'] } });
+    const facts = [tab.facts(), ...[['area', '1'], ['package', 'a'], ['folder', 'a#src']].map(([kind, key]) => detail(kind!, key!)!.facts)];
+    expect(facts.map((held) => held.filter(([name]) => name === 'not in the grades'))).toEqual(facts.map(() => [['not in the grades', 'e2e: its record does not read']]));
+  });
+
   it('is why there is no picture, where the map could not be read', () => {
     expect(mapPane({ unread: 'the code map could not be read: cut short' }).tab.facts()).toEqual([['map', 'the code map could not be read: cut short']]);
   });

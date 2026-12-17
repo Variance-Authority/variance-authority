@@ -68,5 +68,5 @@ async function publishedMap(share: ReturnType<typeof shareReader>, line: string)
   if (!(bytes instanceof Uint8Array)) throw broken('detail' in bytes ? bytes.detail : 'the share lost its bytes');
   const map = decodeMap(bytes);
   if (map === undefined) throw broken('it is not a map');
-  return { line, published: { commit: entry.commit, ...map } };
+  return { line, published: { ...map, commit: entry.commit } };
 }

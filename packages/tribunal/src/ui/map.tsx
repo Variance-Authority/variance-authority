@@ -27,12 +27,19 @@ export function MapPage({
 }): ReactElement {
   const [answer, setAnswer] = useState<Loaded<MapAnswer>>({ state: 'loading' });
 
+  const reads = useRef(0);
+
+  // Only the newest read may write: an earlier line's answering last would put its map under this one's address.
   const load = useCallback(async (): Promise<void> => {
-    setAnswer({ state: 'loading' });
+    const mine = ++reads.current;
+    const say = (said: Loaded<MapAnswer>): void => {
+      if (reads.current === mine) setAnswer(said);
+    };
+    say({ state: 'loading' });
     try {
-      setAnswer({ state: 'ready', value: await client.map(line) });
+      say({ state: 'ready', value: await client.map(line) });
     } catch (error) {
-      setAnswer({ state: 'failed', why: messageOf(error) });
+      say({ state: 'failed', why: messageOf(error) });
     }
   }, [client, line]);
 

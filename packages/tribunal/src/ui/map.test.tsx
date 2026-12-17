@@ -95,6 +95,19 @@ describe('the map page', () => {
     expect(await open({})).toContain('No map is published.A build of the mainline publishes it');
   });
 
+  it('keeps the map of the line it is on when an earlier line answers last', async () => {
+    const answers = new Map<string | null, (answer: Response) => void>();
+    const client = createReviewClient({
+      endpoint: 'https://tribunal.example',
+      fetch: (input) => new Promise((resolve) => answers.set(new URL(String(input)).searchParams.get('line'), resolve)),
+    });
+    for (const line of ['old', 'new']) {
+      await act(async () => root.render(<ReviewApp client={client} route={{ page: 'map', line }} onNavigate={() => undefined} />));
+    }
+    for (const line of ['new', 'old']) await act(async () => answers.get(line)!(Response.json({ line })));
+    expect(host.querySelector('.va-page')!.textContent).toContain('No map is published for new.');
+  });
+
   it('says why a published map cannot be read, and not that none is published', async () => {
     const said = await open({ error: 'the map published for mainline main cannot be read: it is not a map' });
     expect(said).toContain('it is not a map');

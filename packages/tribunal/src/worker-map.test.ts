@@ -1,7 +1,7 @@
 // The map read, through the whole handler, of what the share's own client wrote.
 
 import { httpLineCell, publishLine, type ShareLine } from '@variance-authority/core/share';
-import { encodeMap, MAP_ENTRY, type DrawnMap } from '@variance-authority/report/map';
+import { encodeMap, MAP_ENTRY, type DrawnMap, type PublishedMap } from '@variance-authority/report/map';
 import { variancePrecondition } from '@variance-authority/sense/precondition';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bearerPolicy, createMemoryR2, createSqliteD1 } from './testing.js';
@@ -48,6 +48,11 @@ describe('the map a mainline published', () => {
     await publish(MAIN, MAP_ENTRY, 'aaaa', encodeMap({ committed: COMMITTED, map: mapOf('kit') }));
     await publish({ kind: 'branch', name: 'main' }, MAP_ENTRY, 'bbbb', encodeMap({ committed: COMMITTED, map: mapOf('other') }));
     expect(await asked()).toEqual([200, { line: 'main', published: { commit: 'aaaa', committed: COMMITTED, map: mapOf('kit') } }]);
+  });
+
+  it('is of the commit its entry names, whatever its own bytes say', async () => {
+    await publish(MAIN, MAP_ENTRY, 'aaaa', encodeMap({ committed: COMMITTED, map: mapOf('kit'), commit: null } as PublishedMap));
+    expect(await asked()).toMatchObject([200, { published: { commit: 'aaaa' } }]);
   });
 
   it('is of the mainline CI published last, whatever the project calls it, or of the one the request names', async () => {
