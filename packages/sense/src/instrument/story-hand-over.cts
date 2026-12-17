@@ -123,20 +123,22 @@ function createHandOver(engine: Engine, parts: Parts | undefined, saying: Saying
 
   const hand = (module: ModuleId, region: number, names: string, values: readonly unknown[]): void => {
     // `^` hands the function itself first: asked before the room is, so a render the tape has no room for is still counted.
-    const at = names.charCodeAt(0) === 64 ? 1 : 0;
+    // `~` says a default ran before this: the note goes back on the step the entry marked, not on the last.
+    const lead = names.charCodeAt(0);
+    const at = lead === 64 || lead === 126 ? 1 : 0;
     const own = names[at] === '^';
     const rendering = own ? handed.rendering(values[0]) : '';
     if (own) names = names.slice(0, at) + names.slice(at + 1);
     // A function that hands what a call returned marks its entry's step first, whatever room is left.
-    if (at === 1) {
+    if (lead === 64) {
       if (parts !== undefined) parts.mark(`${module}\0${region}`);
       else steps.set(`${module}\0${region}`, saying.step());
-      names = names.slice(1);
-      if (names === '') return;
+      if (names === '@') return;
     }
+    if (at === 1) names = names.slice(1);
     if (!room(region)) return;
     try {
-      if (region !== 0) saying.put(`handed ${rendering}${handed.said(names.split(','), own ? values.slice(1) : values).join(', ')}`);
+      if (region !== 0) saying.put(`handed ${rendering}${handed.said(names.split(','), own ? values.slice(1) : values).join(', ')}`, lead === 126 ? `${module}\0${region}` : undefined);
       else held.set(module, saying.put(`holds ${handed.said(names.split(','), values).join(', ')}`));
     } catch {
       // What the story could not say never reaches the code that said it.

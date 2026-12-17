@@ -273,6 +273,28 @@ describe('what a case says on the way', () => {
     expect(tap.read().lines).toEqual([[0, 'case', 8, 0, 1]]);
   });
 
+  it("puts what a function was handed on its own entry, though a default ran code before the body", () => {
+    const source = [
+      'function size(list) { return list.length }',
+      'function walk(items, n = size([1]), odd = n % 2 ? 1 : 0) { return n + odd }',
+    ].join('\n');
+    const engine = probeLog.createEngine(false, probeSet.probeSet);
+    engine.use(engine.open('case'));
+    const tap = storyTap.createTap(engine, storyTap.TAPE_LIMIT);
+    const context = createContext({ __VA__: tap.root });
+    const { code, blocks } = instrument(source, 'fixture.js')!;
+    runInContext(code, context, { filename: 'fixture.js' });
+    tap.reset();
+    runInContext('walk([1, 2, 3])', context);
+
+    const { tape, notes } = tap.read();
+    const under = notes.filter(([, , text]) => text.startsWith('handed ')).map(([at, , text]) => [blocks[tape[at - 1]! & 0x7fffffff]?.name, text]);
+    expect(under).toEqual([
+      ['walk', expect.stringMatching(/^handed items=ref\d+ Array\(3\), n=1, odd=1$/)],
+      ['size', expect.stringMatching(/^handed list=ref\d+ Array\(1\)$/)],
+    ]);
+  });
+
   it('puts what a call returned on the step of the function it returned to, before a test line its callee cut, and counts it when that step was not kept', () => {
     const source = 'function f(v, cb) { const got = cb(v); if (!got) return 0; return 1 }\nfunction g(v) { return v }';
     const told = (limit: number, run = 'f(1, (v) => (g(v), cut(9), v))') => {

@@ -36,7 +36,7 @@ export function growthText({ stories, partial, unresolved, older, clipped, hande
     text.push(`  ${single} ${compared === 0 ? '' : 'more '}${were}`);
   }
   if (older > 0) text.push(`  ${some(older, 'file was', 'files were')} changed between stories: calls at the older text are left out, so record those tests again to compare them`);
-  if (unresolved > 0) text.push(`  ${some(unresolved, 'file')} ran at a text the recording holds no functions for, so the calls it made there are not read`);
+  if (unresolved > 0) text.push(`  ${some(unresolved, 'file')} ran in one story or more at a text the recording holds no functions for, so the calls made there are not read`);
   if (clipped > 0) {
     const [their, are] = clipped === 1 ? ['its', 'it is'] : ['their', 'they are'];
     text.push(`  ${some(clipped, 'call was', 'calls were')} handed more than a note holds, so ${their} longest list is not known and ${are} not read`);

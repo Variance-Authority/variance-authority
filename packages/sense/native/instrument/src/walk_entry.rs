@@ -89,15 +89,21 @@ impl Walker<'_> {
                 }
             }
         }
-        // A probe moved in front of the parameters marks the step there, before a default's calls are taped.
+        // A probe moved in front of the parameters marks the step there, before a default's own steps are taped,
+        // and what was handed over is put back on it.
         let probe = self.probe(entry);
         let marked = match hands {
-            Some(region) if marks => format!("{probe},{}", capture::mark(region)),
+            Some(region) => format!("{probe},{}", capture::mark(region)),
             _ => probe,
         };
         let plan = params::plan(params, &marked, arrow);
+        let stands = match (&plan, marks) {
+            (Some(_), _) => capture::Stands::Marked,
+            (None, true) => capture::Stands::Marks,
+            (None, false) => capture::Stands::Last,
+        };
         let handed = hands.and_then(|region| {
-            capture::call(region, &capture::parameters(params), &capture::paths(params, block, expression), marks && plan.is_none(), reached.as_deref())
+            capture::call(region, &capture::parameters(params), &capture::paths(params, block, expression), stands, reached.as_deref())
         });
         self.at("", entry, |w| {
             for (at, text) in plan.iter().flat_map(|plan| &plan.before) {

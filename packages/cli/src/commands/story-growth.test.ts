@@ -36,7 +36,7 @@ describe('the growth of work between the stories the flags name', () => {
         '      `items` of 1 item in src/pairs.test.ts > pairs 1',
         '  2 more functions were handed lists of one length only, empty ones aside, so there was nothing to compare',
         '  2 files were changed between stories: calls at the older text are left out, so record those tests again to compare them',
-        '  1 file ran at a text the recording holds no functions for, so the calls it made there are not read',
+        '  1 file ran in one story or more at a text the recording holds no functions for, so the calls made there are not read',
         '  3 calls were handed more than a note holds, so their longest list is not known and they are not read',
         '  2 stories lost some of what their test ran or said, so a call or a list can be missing from them',
         '',
