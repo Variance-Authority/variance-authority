@@ -3,8 +3,8 @@
 "@variance-authority/cli": minor
 ---
 
-`variance story --repeats` names the loops, and the callbacks such as one handed
-to `map`, whose every round made some of the same visits, the most made again
+`variance story --repeats` names the loops, and the functions written in a
+call such as `map`, whose every round made some of the same visits, the most made again
 first, with the line, the rounds and the visits. It shows work a test's code did
 again, and says nothing of how long it took or whether it was needed.
 

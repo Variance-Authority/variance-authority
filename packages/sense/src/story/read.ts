@@ -32,22 +32,17 @@
  */
 
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { dirname, isAbsolute, join, relative } from 'node:path';
-import { digestOfSha256 } from '@variance-authority/core/format';
+import { join } from 'node:path';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import type { BlockKind } from '../instrument/index.js';
-import { askCoverageFile } from '../test-selection/coverage-file.js';
-import { BLOCK_KINDS, NO_OWNER } from '../test-selection/format-layout.js';
-import type { TestCoverageView } from '../test-selection/format-view.js';
-import { findModules } from '../test-selection/lookup.js';
 import moduleIds from '../test-selection/module-id.cjs';
 import { coordinatesOf, drawersOf } from './region-coordinates.js';
-import { NO_LINE } from '../test-selection/written-lines.js';
 import { cutText } from './cut.js';
-import { recordOfStories, storyDirectories } from './directory.js';
+import { storyDirectories } from './directory.js';
 import { foldSteps, type Step } from './fold.js';
 import { saidStops } from './said.js';
 import stories from './format.cjs';
+import { inCheckout, regionsOfStory, type Region } from './story-regions.js';
 import { addedTime, extentOf, timeStops, type Extent, type Timing } from './times.js';
 
 /** A declaration a route goes through. */
@@ -183,19 +178,6 @@ export function listStories(root: string): StoryEntry[] {
     || codeUnitOrder(left.path, right.path));
 }
 
-/** Every region a module holds by ordinal, for each row of `story`, where the snapshot beside it holds them. */
-export function regionsOfStory(
-  path: string,
-  story: ReturnType<typeof stories.decodeStory>,
-): { readonly files: readonly string[]; readonly regions: readonly (readonly Region[] | undefined)[] } {
-  const files = story.rows.map(([id]) => moduleIds.pathOf(id));
-  const snapshot = recordOfStories(dirname(path));
-  const regions = existsSync(snapshot)
-    ? askCoverageFile(snapshot, (view) => story.rows.map(([id, count]) => regionsOf(view, id, count)))
-    : story.rows.map(() => undefined);
-  return { files, regions };
-}
-
 /**
  * How a route is drawn. `said` draws, unfolded, the stops something was said at, then each other place visited once:
  * what each place said, files, `unresolved` and `untaken` are the full drawing's, but no stop counts its entries,
@@ -229,18 +211,6 @@ export function drawToldRoute(
 /** The module ids a told story went through, so a reader knows which to name before it draws the route. */
 export function toldModules(bytes: Uint8Array): readonly string[] {
   return stories.decodeStory(bytes).rows.map(([id]) => id);
-}
-
-/** A region as the snapshot holds it, by ordinal. */
-export interface Region {
-  readonly kind: BlockKind;
-  readonly name: string;
-  /** The structure inside the declaration: `entry` or `module` on the declaration's own region. */
-  readonly path: string;
-  /** The ordinal of the region around it, as the record holds it; absent on the module's own. */
-  readonly owner?: number;
-  readonly startLine?: number;
-  readonly endLine?: number;
 }
 
 /** The route of a decoded story whose rows are `files`, each module's regions by ordinal where known. */
@@ -444,36 +414,6 @@ function added(kept: Stop, folded: Stop): Stop {
   return { place: kept.place, entered: kept.entered + folded.entered, arms: [...arms.values()], ...saying, ...addedTime(kept.time, folded.time) };
 }
 
-/**
- * A module's regions by ordinal, from the snapshot row of the path and text
- * the story's row id names, holding the count of regions the story recorded.
- * An id that names no digest is matched on its path and count alone.
- */
-function regionsOf(view: TestCoverageView, id: string, count: number): Region[] | undefined {
-  const parts = moduleIds.ID.exec(id);
-  const digest = parts === null ? undefined : digestOfSha256(parts[3]!);
-  for (const row of findModules(view, parts?.[1] ?? id)) {
-    if (digest !== undefined && view.string(view.moduleSource.at(row)) !== digest) continue;
-    const first = view.moduleBlocks.at(row);
-    const end = view.moduleBlocks.at(row + 1);
-    if (end - first !== count) continue;
-    const regions = Array.from<Region>({ length: count });
-    for (let block = first; block < end; block += 1) {
-      const start = view.blockStart.at(block);
-      const owner = view.blockOwner.at(block);
-      regions[view.blockOrdinal.at(block)] = {
-        kind: BLOCK_KINDS[view.blockKind.at(block)]!,
-        name: view.string(view.blockName.at(block)),
-        path: view.string(view.blockPath.at(block)),
-        ...(owner === NO_OWNER ? {} : { owner }),
-        ...(start === NO_LINE ? {} : { startLine: start, endLine: view.blockEnd.at(block) }),
-      };
-    }
-    if (regions.every((region) => region !== undefined)) return regions;
-  }
-  return undefined;
-}
-
 /** A module's regions placed, by ordinal: the declaration each belongs to, and its coordinate. */
 export interface Placed {
   readonly places: readonly Place[];
@@ -497,8 +437,4 @@ export function placesOf(file: string, regions: readonly Region[]): Placed {
       : places[drawer]!);
   });
   return { places, at };
-}
-
-export function inCheckout(root: string, file: string): string {
-  return isAbsolute(file) ? relative(root, file) : file;
 }

@@ -11,8 +11,8 @@ import { readFileSync } from 'node:fs';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { nearestOwning } from '../instrument/spliced.js';
 import stories from './format.cjs';
-import { inCheckout, regionsOfStory, type Region } from './read.js';
 import { coordinatesOf } from './region-coordinates.js';
+import { inCheckout, regionsOfStory, type Region } from './story-regions.js';
 
 /** A loop, or a callback, whose every round made some of the same visits. */
 export interface RepeatedRounds {
@@ -50,7 +50,8 @@ interface Loop {
 
 type Read = Pick<RepeatedRounds, 'rounds' | 'same' | 'again' | 'fewest' | 'most'>;
 
-const CALLBACK = /\.arg\d+(~\d+)?$/;
+/** A function written in the call itself. One handed over by its name is a declaration like any other, and nothing on the tape says what ran it. */
+const CALLBACK = /\.arg\d+$/;
 
 /**
  * The repeated rounds of a decoded story whose rows are `files`, the most made
@@ -103,7 +104,7 @@ export function repeatedRounds(
     left(visits.length);
     role[body] = 0;
     for (const region of leaves) role[region] = 0;
-    if (most !== undefined) found.push({ ...told, ...(most as Read) });
+    if (most !== undefined) found.push({ ...told, ...most });
   }
   return found.sort((one, other) => other.again - one.again || codeUnitOrder(one.at, other.at));
 }
@@ -203,7 +204,14 @@ function counter(visits: Int32Array, total: number): (opened: readonly number[],
         most = Math.max(most, made);
       }
       if (round === 0) for (const region of touched) shared.set(region, counts[region]!);
-      else for (const [region, times] of shared) shared.set(region, Math.min(times, counts[region]!));
+      else {
+        for (const [region, times] of shared) {
+          const kept = Math.min(times, counts[region]!);
+          // Kept at nothing, a long first round would be walked again by every short one after it.
+          if (kept === 0) shared.delete(region);
+          else if (kept < times) shared.set(region, kept);
+        }
+      }
       for (const region of touched) counts[region] = 0;
       same = 0;
       for (const times of shared.values()) same += times;

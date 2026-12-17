@@ -109,6 +109,8 @@ by guess.
   under the spec line each statement is on
 - `packages/playwright-test/src/requests.ts` — what a Playwright case's
   contexts sent and got back, told at the end of each spec line
+- `packages/sense/src/story/story-regions.ts` — the regions a story's rows stand
+  for, from the record beside it
 - `packages/sense/src/story/repeats.ts` — compares the rounds of one loop, read
   from the tape, since the route keeps only their count
 - `packages/sense/src/story/format.cts` — one case's story on disk

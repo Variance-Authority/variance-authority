@@ -6,6 +6,7 @@ import { dirname, join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { main } from '../bin.js';
 import type { ComparedRun } from './story-compare-run.js';
+import { ROUND_LIMIT } from './story-repeats.js';
 
 const repository = resolve(import.meta.dirname, '../../../..');
 const vitest = dirname(createRequire(import.meta.url).resolve('vitest/package.json'));
@@ -152,8 +153,9 @@ describe('a served change compared over a whole run, on the stories Vitest write
     expect(await repeats('bills three')).toEqual({
       loops: 1,
       found: [{ at: 'src/bill.js#bill/for#0/body', file: 'src/bill.js', name: 'bill', startLine: 5, endLine: 7, rounds: 3, same: 3, again: 6, fewest: 3, most: 3 }],
+      limit: ROUND_LIMIT,
     });
-    expect(await repeats('bills one')).toEqual({ loops: 0, found: [] });
+    expect(await repeats('bills one')).toEqual({ loops: 0, found: [], limit: ROUND_LIMIT });
   });
 
   it('names the value the change hands another file, under green tests, once for the cases it reached', async () => {

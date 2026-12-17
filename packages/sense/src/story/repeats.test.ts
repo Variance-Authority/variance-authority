@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Region } from './read.js';
+import type { Region } from './story-regions.js';
 
 /** The reader as it ships: built, as `read.test.ts` takes it. */
 const { repeatedRounds } = (await import('../../dist/story/repeats.js')) as typeof import('./repeats.js');
@@ -43,6 +43,11 @@ describe('the rounds of a loop that did the same again', () => {
   it('counts the rounds of one run of the function, not of every time it was called', () => {
     expect(read(TOTAL, BODY, PRICE, AFTER, TOTAL, BODY, PRICE, AFTER)).toEqual([]);
     expect(read(TOTAL, BODY, PRICE, BODY, PRICE, AFTER, TOTAL, BODY, PRICE, BODY, PRICE, BODY, PRICE, AFTER)).toMatchObject([{ rounds: 3, again: 4 }]);
+  });
+
+  it('can read the rounds of two calls as one, where a function calls itself, since the tape does not say a call ended', () => {
+    // Two rounds in each call: the outer one's second is read as the inner one's third.
+    expect(read(TOTAL, BODY, PRICE, TOTAL, BODY, PRICE, BODY, PRICE, BODY, PRICE)).toMatchObject([{ rounds: 3, same: 2 }]);
   });
 
   it('reads a callback that ran again as a round, and puts what was made again most first', () => {

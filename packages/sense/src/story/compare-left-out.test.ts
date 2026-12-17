@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Loaded } from './compare.js';
-import type { Region } from './read.js';
+import type { Region } from './story-regions.js';
 import { CART, passed, reading, ROOT, threw } from './__fixtures__/readings.js';
 
 /**

@@ -886,6 +886,7 @@ variance story --name "prices three items" --repeats
 ```text
   2 loops and callbacks made some of the same visits in every round, the most made again first;
   the same visits are not the same input, so read one before you change it
+  a round runs until the next begins, so it can hold work of a generator's or a stored callback's caller, or of another call of the same function
   again 6000  3 rounds, 3000 visits the same in each, of 3002-3032  src/cart.ts:40-46  Cart/priceAll, for
   again    8  5 rounds,    2 visits the same in each, of 2          src/cart.ts:48     Cart/priceAll/map.arg0
 ```
@@ -895,12 +896,23 @@ first row, each of three rounds made the same 3000 visits, so 6000 visits came
 after the first round had already made them. `of` is the fewest and the most
 visits a round made. A story does not hold where the last round ended, so `of`
 leaves that round out, and the last round is compared with the others up to the
-next code of the same function outside the loop. A callback that a call ran
-again, such as the one handed to `map`, is read like the body of a loop. When
-the function ran more than once, the row is the run that repeated most. A story
-does not hold where a run ended either, so a function that calls itself, or whose
-async calls overlap, can have rounds of two runs read as one. A loop whose rounds share nothing but the
-loop itself is not listed, and past 20 rows the answer counts the rest.
+next code of the same function outside the loop. When the function ran more than
+once, the row is the run that repeated most. A loop whose rounds share nothing
+but the loop itself is not listed, and past 20 rows the answer counts the rest.
+
+A function written in a call, such as `map((item) => …)`, is read like the body
+of a loop. One handed over by its name, as in `map(price)`, is not listed.
+Neither is a loop written in the test file itself.
+
+A round is everything that ran until the next one began, so a row can hold work
+that is not the loop's own:
+
+- The loop of a generator gives control back to its caller in every round, and
+  the caller's work is counted with it.
+- A callback that is stored and called later, such as an event listener, is
+  counted with whatever ran between two calls of it.
+- A function that calls itself, or whose async calls overlap, can have rounds of
+  two calls read as one, because a story does not hold where a call ended.
 
 A row is a place to read, not a defect. A loop that does one thing for each of
 ten items is listed as well, and that can be the work that was asked for. The row

@@ -7,7 +7,7 @@ import { encodeTestCoverage } from '../test-selection/format.js';
 import type { CoverageModule } from '../test-selection/index.js';
 
 /** Read from `dist/`: the story format `require`s its neighbours by the names the build gives them. */
-const { regionsOfStory } = (await import('../../dist/story/read.js')) as typeof import('./read.js');
+const { regionsOfStory } = (await import('../../dist/story/story-regions.js')) as typeof import('./story-regions.js');
 
 const HEX = 'ab'.repeat(32);
 

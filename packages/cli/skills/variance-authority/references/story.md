@@ -222,8 +222,9 @@ What a field holds is never written, nor anything inside a `textarea`, a
 `select` or a `contenteditable` region.
 
 To find work the code does again, ask for the loops whose every round made some
-of the same visits. A callback a call ran again, such as `map.arg0`, is read the
-same way:
+of the same visits. A function written in a call, such as `map.arg0`, is read the
+same way; one handed over by name, as in `map(price)`, is not listed, and neither
+is a loop in the test file itself:
 
 ```bash
 variance story --name "prices three items" --repeats    # one row per loop, the most made again first
@@ -238,8 +239,13 @@ A visit is one entry into a function, a branch or a loop body. The first row
 says three rounds each made the same 3000 visits, so 6000 came after the first
 round had made them; `of` is the fewest and the most visits a round made, the
 last round left out, because the story does not hold where it ended. The rows
-are one run of the function, the one that repeated most. A function that calls
-itself, or whose async calls overlap, can have rounds of two runs read as one.
+are one run of the function, the one that repeated most.
+
+A round runs until the next one begins, so check whose work a row holds: the loop
+of a generator is counted with its caller's work, a stored callback such as an
+event listener with whatever ran between two calls of it, and a function that
+calls itself, or whose async calls overlap, can have rounds of two calls read as
+one.
 
 - A row is a place to read, not a defect. The same visits are not the same
   input: a loop that does one thing for each of ten suites is listed too. Open

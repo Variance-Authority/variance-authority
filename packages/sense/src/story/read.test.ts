@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Step } from './fold.js';
-import type { Region, Stop } from './read.js';
+import type { Stop } from './read.js';
+import type { Region } from './story-regions.js';
 
 /**
  * The reader as it ships: built, because the story format it reads `require`s

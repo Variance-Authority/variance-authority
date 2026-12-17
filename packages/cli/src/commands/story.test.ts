@@ -6,7 +6,7 @@ import type { Arm, Place, Route } from '@variance-authority/sense/story';
 import { parseArgs } from '../parse.js';
 import { formatStory, story } from './story.js';
 import { PAGE_ROWS } from './story-page.js';
-import { REPEAT_ROWS } from './story-repeats.js';
+import { REPEAT_ROWS, ROUND_LIMIT } from './story-repeats.js';
 
 const place = (file: string, name: string, startLine: number, endLine: number, kind: Place['kind'] = 'function') =>
   ({ token: { place: { file, name, kind, at: `${file}#${name === '' ? 'module' : `${name}/entry`}`, startLine, endLine }, entered: 1, arms: [] as Arm[] } });
@@ -435,15 +435,16 @@ describe('a story read as a route', () => {
         ...HEAD,
         '  3 loops and callbacks made some of the same visits in every round, the most made again first;',
         '  the same visits are not the same input, so read one before you change it',
+        `  ${ROUND_LIMIT}`,
         '  again 5520  3 rounds, 2760 visits the same in each, of 3002-3032  src/cart.ts:18-22  Cart/removeItem, for',
         '  again    4  2 rounds,    4 visits the same in each, of 4          src/cart.ts:18-22  Cart/labels/map.arg0',
         '  again    2  2 rounds,    2 visits the same in each, of 2          src/cart.ts:18-22  next, while',
         '',
       ].join('\n'),
     );
-    expect(JSON.parse(formatStory({ route: ROUTE, zoom: { repeats: true }, repeats }, 'json'))).toMatchObject({ steps: 5, repeats: { loops: 3, found: repeats } });
+    expect(JSON.parse(formatStory({ route: ROUTE, zoom: { repeats: true }, repeats }, 'json'))).toMatchObject({ steps: 5, repeats: { loops: 3, found: repeats, limit: ROUND_LIMIT } });
     expect(formatStory({ route: ROUTE, zoom: { repeats: true }, repeats: [] }, 'text')).toContain(
-      '\n  no loop or callback made the same visits again in every round\n',
+      '\n  no loop, and no function written in a call, made the same visits again in every round\n',
     );
     const many = Array.from({ length: 70 }, (_, at) => ({ ...repeats[0]!, at: `src/cart.ts#f${at}/for#0/body`, name: `f${at}` }));
     const text = formatStory({ route: ROUTE, zoom: { repeats: true }, repeats: many }, 'text');
