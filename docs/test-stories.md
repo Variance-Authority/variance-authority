@@ -1000,9 +1000,11 @@ The last lines of the answer count what was not read:
 
 A story says where work is repeated or grows. It cannot say that a change saved
 any time, and a single timing cannot either, because the same code takes a
-different time on every run. Run three builds in turn, each in a fresh process: the
-code before the change, the code after it, and the code before it once more as a
-control. Compare the fastest run of each.
+different time on every run. Write a small script that hands the function a large
+input and prints how long it took. Run it in a fresh process on three builds in
+turn: the code before the change, the code after it, and the code before it once
+more as a control. Repeat that at least five times, and compare the fastest run of
+each build.
 
 This is the fix for a row `--growth` listed in our own code, a function that
 compared every subject with every other that shares a part with it:
@@ -1024,9 +1026,10 @@ Two more things decide whether the figure is true:
   nothing, and both builds took the same time.
 
 Keep the gain with a test that asserts a count, such as how often a file was
-opened. A test that asserts a time fails on a busy machine. An agent finds the
-whole sequence, with profiling, in the
-[`variance-authority` skill](../packages/cli/README.md).
+opened. A test that asserts a time fails on a busy machine. Then record the same
+tests again and ask for the list once more: the row should be gone, or smaller.
+The `variance-authority` skill, which ships with [the CLI](../packages/cli/README.md),
+gives a coding agent the whole sequence, profiling included.
 
 ## What each line sent
 
