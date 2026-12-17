@@ -1,0 +1,72 @@
+/**
+ * `variance story --growth`: the functions whose work outgrew the list they
+ * were handed, read across every case the flags name. It ranks them by the
+ * visits beyond the list and judges none: the longer list may have differed
+ * from the shorter one in more than its length.
+ */
+
+import { lines, type CallAtLength, type Growth } from '@variance-authority/sense/story';
+
+/** Rows `--growth` prints at most; the rest are counted, and none of them went further beyond its list than a row printed. */
+export const GROWTH_ROWS = 20;
+
+/** What a row can hold that is not the call's own, said in the answer: the tape has no exits, so a call is read to the next one. */
+export const CALL_LIMIT =
+  'a call runs until its function is entered again, so a function that calls itself, or whose calls overlap, is read in pieces; only the lengths of arrays are read';
+
+const some = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
+
+export function growthText({ stories, partial, handed, compared, grown }: Growth): string[] {
+  const text = [`growth  read from ${some(stories, 'story', 'stories')}`];
+  const shown = grown.slice(0, GROWTH_ROWS);
+  const functions = `${compared} functions`;
+  if (handed === 0) text.push('  no function was handed a list with anything in it');
+  else if (compared > 0 && grown.length === 0) {
+    text.push(`  none of ${functions} handed lists of different lengths visited any code more times than the longer list explains`);
+  } else if (grown.length > 0) {
+    text.push(
+      `  ${grown.length} of ${functions} handed lists of different lengths visited some code more times than the longer list explains, the furthest beyond it first;`,
+      '  a longer list is not the only thing that differs between two calls, so read one before you change it',
+      `  ${CALL_LIMIT}`,
+      ...rowsText(shown),
+    );
+  }
+  if (grown.length > shown.length) text.push(`  and ${grown.length - shown.length} more, none further beyond its list`);
+  const single = handed - compared;
+  if (single > 0) {
+    const were = `${single === 1 ? 'function was' : 'functions were'} handed lists of one length only, so there was nothing to compare`;
+    text.push(`  ${single} ${compared === 0 ? '' : 'more '}${were}`);
+  }
+  if (partial > 0) {
+    text.push(`  ${some(partial, 'story holds', 'stories hold')} only the start of what ${partial === 1 ? 'its' : 'their'} test ran or was handed, and calls after that are not read`);
+  }
+  return text;
+}
+
+function rowsText(shown: Growth['grown']): string[] {
+  const cells = shown.map((row) => ({
+    row,
+    beyond: String(row.beyond),
+    more: [String(row.more.length), String(row.more.visits)] as const,
+    less: [String(row.less.length), String(row.less.visits)] as const,
+    where: `${row.file}${row.startLine === undefined ? '' : `:${lines(row.startLine, row.endLine)}`}`,
+  }));
+  const wide = (of: (cell: (typeof cells)[number]) => string) => Math.max(...cells.map((cell) => of(cell).length));
+  const beyond = wide((cell) => cell.beyond);
+  const where = wide((cell) => cell.where);
+  const length = Math.max(wide((cell) => cell.more[0]), wide((cell) => cell.less[0]));
+  const [most, least] = [wide((cell) => cell.more[1]), wide((cell) => cell.less[1])];
+  const call = ([items, visits]: readonly [string, string], width: number) => `${items.padStart(length)} ${items === '1' ? 'item ' : 'items'} ${visits.padStart(width)} ${visits === '1' ? 'visit ' : 'visits'}`;
+  return cells.flatMap((cell) => [
+    `  beyond ${cell.beyond.padStart(beyond)}  ${call(cell.more, most)}, ${call(cell.less, least)}  ${cell.where.padEnd(where)}  ${cell.row.name}`,
+    ...[cell.row.more, cell.row.less].map((each) => `      ${fromText(each)}`),
+  ]);
+}
+
+const fromText = ({ length, file, test }: CallAtLength) => `${some(length, 'item')} in ${file} > ${test}`;
+
+/** The same rows for json, with how many functions there are and how many were left out. */
+export function growthJson({ grown, ...counts }: Growth): unknown {
+  const more = grown.length - GROWTH_ROWS;
+  return { ...counts, grown: grown.length, found: grown.slice(0, GROWTH_ROWS), ...(more > 0 ? { more } : {}), limit: CALL_LIMIT };
+}

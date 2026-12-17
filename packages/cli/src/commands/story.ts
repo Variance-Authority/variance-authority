@@ -19,6 +19,7 @@ import {
   listStories,
   numbered,
   pick,
+  readGrowth,
   readRepeats,
   readRoute,
   SAID,
@@ -32,6 +33,7 @@ import {
   type Comparison,
   type Drawing,
   type Gap,
+  type Growth,
   type Line,
   type RepeatedRounds,
   type Route,
@@ -45,6 +47,7 @@ import { packageName, packageOf } from '../package-home.js';
 import type { ParsedStory, StoryZoom } from '../story-args.js';
 import { compareCases, compareStory, formatComparison, labelled, listed, type ComparedCase } from './story-compare.js';
 import { compareRun, formatRun, type ComparedRun } from './story-compare-run.js';
+import { growthJson, growthText } from './story-growth.js';
 import { pageJson, pageText } from './story-page.js';
 import { repeatsJson, repeatsText } from './story-repeats.js';
 import { explainedCase, formatExplained, type Explained } from './story-explain.js';
@@ -55,7 +58,7 @@ import { caseOf, storiesText } from './story-list.js';
 export type StoryAnswer =
   | {
     readonly route: Route;
-    readonly zoom?: StoryZoom;
+    readonly zoom?: Exclude<StoryZoom, { readonly growth: true }>;
     /** The loops whose rounds did the same again, read when the zoom asks for them. */
     readonly repeats?: readonly RepeatedRounds[];
     /** The package each file on the route and the test's own file is in, by its manifest; a file under none is absent. */
@@ -73,6 +76,7 @@ export type StoryAnswer =
   | { readonly run: ComparedRun }
   | RecordedOutcomes
   | { readonly explained: Explained }
+  | { readonly growth: Growth }
   | { readonly stories: readonly StoryEntry[] };
 
 /** The story the flags name, read as a route; every candidate when they name several. */
@@ -113,6 +117,9 @@ export async function story(parsed: ParsedStory): Promise<StoryAnswer> {
   if (parsed.name === undefined && typeof compare === 'object') return { run: compareRun(parsed.root, matching, compare.labels) };
   // Readings are listed newest first within a case, so a case's first is its newest.
   const cases = new Set(matching.map(caseOf));
+  if (zoom !== undefined && 'growth' in zoom) {
+    return { growth: readGrowth(parsed.root, matching.filter((entry) => cases.delete(caseOf(entry)))) };
+  }
   if (cases.size > 1) return { stories: matching };
   const compared = compare === undefined ? undefined : compareStory(parsed.root, matching, compare);
   if (compared !== undefined && !('alone' in compared)) return { comparison: compared };
@@ -143,7 +150,7 @@ interface Part {
   readonly kept?: string;
 }
 
-function partOf(lines: readonly Line[], zoom: Exclude<StoryZoom, { readonly page: string } | { readonly repeats: true }> | undefined, packageOf: (file: string) => string | undefined, own: string | undefined): Part {
+function partOf(lines: readonly Line[], zoom: Exclude<StoryZoom, { readonly page: string } | { readonly repeats: true } | { readonly growth: true }> | undefined, packageOf: (file: string) => string | undefined, own: string | undefined): Part {
   const open = new Set(own === undefined ? [] : [own]);
   if (zoom === undefined || 'whole' in zoom) return { lines, open };
   if ('in' in zoom || 'package' in zoom) {
@@ -173,6 +180,7 @@ export function formatStory(answer: StoryAnswer, format: 'text' | 'json'): strin
   if ('run' in answer) return formatRun(answer.run, format);
   if ('outcomes' in answer) return formatOutcomes(answer.outcomes, format);
   if ('explained' in answer) return formatExplained(answer.explained, format);
+  if ('growth' in answer) return format === 'json' ? `${JSON.stringify({ growth: growthJson(answer.growth) }, null, 2)}\n` : `${growthText(answer.growth).join('\n')}\n`;
   if ('stories' in answer) return storiesText(answer.stories, format);
   const { route } = answer;
   const packages = answer.packages ?? {};

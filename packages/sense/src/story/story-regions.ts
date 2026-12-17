@@ -31,17 +31,25 @@ export interface Region {
   readonly endLine?: number;
 }
 
+/** Regions already read from a record, so that reading many stories opens it only for modules none before them held. */
+export type KnownRegions = Map<string, readonly Region[] | undefined>;
+
 /** Every region a module holds by ordinal, for each row of `story`, where the snapshot beside it holds them. */
 export function regionsOfStory(
   path: string,
   story: ReturnType<typeof stories.decodeStory>,
+  known: KnownRegions = new Map(),
 ): { readonly files: readonly string[]; readonly regions: readonly (readonly Region[] | undefined)[] } {
   const files = story.rows.map(([id]) => moduleIds.pathOf(id));
   const snapshot = recordOfStories(dirname(path));
-  const regions = existsSync(snapshot)
-    ? askCoverageFile(snapshot, (view) => story.rows.map(([id, count]) => regionsOf(view, id, count)))
-    : story.rows.map(() => undefined);
-  return { files, regions };
+  const keyOf = (id: string, count: number) => `${snapshot}\0${id}\0${count}`;
+  const unread = story.rows.filter(([id, count]) => !known.has(keyOf(id, count)));
+  if (unread.length > 0 && existsSync(snapshot)) {
+    askCoverageFile(snapshot, (view) => {
+      for (const [id, count] of unread) known.set(keyOf(id, count), regionsOf(view, id, count));
+    });
+  }
+  return { files, regions: story.rows.map(([id, count]) => known.get(keyOf(id, count))) };
 }
 
 /**

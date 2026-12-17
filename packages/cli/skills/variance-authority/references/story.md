@@ -95,8 +95,8 @@ Never record:
   a test's story has no times; the test's own line times come from `story --name`
   with no story recorded. If a story shows a loop count in the thousands, or
   prints that the recording filled up, choose another test. Which work a loop
-  does again is a question of counts, and `--repeats` answers it from a small
-  test.
+  does again, and which work outgrows its list, are questions of counts, and
+  `--repeats` and `--growth` answer them from small tests.
 - **To find which tests run a line.** That is `covering`, from the record every
   run already keeps.
 - **For what an object holds, or a value no function was handed.** A story
@@ -261,6 +261,35 @@ one.
   so a loop that only calls one is not listed. Neither is work two callers each
   do once, so an empty answer does not say nothing was done twice.
 - To see what a round ran, read the steps through the loop's file with `--in`.
+
+To find work that grows faster than its input, record tests that hand the code
+lists of different lengths and ask across them. It reads the newest story of
+every case the flags match, or of every case:
+
+```bash
+variance story --file src/pairs.test.ts --growth    # one row per function, the furthest beyond its list first
+```
+
+```text
+  beyond 72  12 items 144 visits,  6 items 36 visits  src/pairs.ts:12-16  pairs
+      12 items in src/pairs.test.ts > pairs twelve
+      6 items in src/pairs.test.ts > pairs six
+```
+
+One call handed 6 items visited lines 12-16 36 times, 6 for each item. At that
+rate 12 items make 72 visits; the call made 144, so 72 are beyond the list.
+
+- A row is a place to read, not a defect. The longer list can hold bigger items:
+  code that visits each row of each record is listed though its work is its
+  input. Open the line and ask what it goes over.
+- `beyond` of a few visits can be chance. Where no test hands the function a long
+  list, write a run that does, several times longer, and ask again.
+- Counts are not time. Before you change a row, time the function at the sizes
+  real use has, then time it again and compare the two outputs.
+- It sees the lengths of arrays handed to the function, not of a `Map`, a `Set`,
+  a string or a list inside an object, so an empty answer does not say nothing
+  grows. A called function's work is in its own row. Its last lines count the
+  functions seen at one length only and the stories that filled up.
 
 The answer prints a key for its marks. What the key leaves out:
 
