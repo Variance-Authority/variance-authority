@@ -306,7 +306,7 @@ function selecting(
   const asked = { root, from: configRoot, ...suite, byFile: options.coverageFile !== undefined };
   const times = () => landingTimes(coverageFile, { ...asked, ...(run.alone ? { beneath: true } : {}) })();
   const sequencer = selectingSequencer(own, {
-    root, configRoot, ...(selection === undefined ? {} : { selection }), times, ordering: orderingTimes(coverageFile, asked), hops: (times) => changeHops(root, times), shuffle: sequence?.shuffle,
+    root, configRoot, ...(selection === undefined ? {} : { selection }), times, ordering: orderingTimes(coverageFile, asked), hops: (times) => changeHops(root, times, configRoot), shuffle: sequence?.shuffle,
     sharded: (asked) => { run.alone = recordsAlone(asked, selection !== undefined, handedRecord(root, coverageFile)); },
     // A run that records nothing installs no case runner to read a cut, so it writes none.
     ...(options.record === false ? {} : { cut: (cases: CaseCut) => {

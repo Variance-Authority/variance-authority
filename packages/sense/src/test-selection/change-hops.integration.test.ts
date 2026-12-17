@@ -19,10 +19,10 @@ describe('how far a test is from what changed since it was timed', () => {
   const timedAt = (at?: string) => ({ recording: 'coverage.va', times: new Map<string, number>(), ...(at === undefined ? {} : { commit: at }) });
 
   /** A type's import of the change is no distance: a run loads nothing through it. */
-  const hopsAt = async (times: Parameters<typeof changeHops>[1]) => {
-    const hops = await changeHops(root, times);
+  const hopsAt = async (times: Parameters<typeof changeHops>[1], from?: string) => {
+    const hops = await changeHops(root, times, from);
     if (typeof hops !== 'function') throw new Error(hops.unread);
-    return ['own', 'unit', 'panel', 'apart', 'typed'].map((name) => hops(`test/${name}.test.ts`));
+    return ['own', 'unit', 'panel', 'apart', 'typed', 'new'].map((name) => hops(`test/${name}.test.ts`));
   };
 
   beforeAll(async () => {
@@ -54,16 +54,26 @@ describe('how far a test is from what changed since it was timed', () => {
   it('counts the imports from each test to the nearest changed file', async () => {
     await updateSourceIndex(root);
 
-    expect(await hopsAt(timedAt(commit))).toEqual([0, 1, 2, undefined, undefined]);
+    expect(await hopsAt(timedAt(commit))).toEqual([0, 1, 2, undefined, undefined, undefined]);
   });
 
-  it("measures a branch's change from where it started, not from the commit a run on it recorded", async () => {
+  it('counts a test git does not track yet as changed, before the index holds it', async () => {
+    await updateSourceIndex(root);
+    await write('test/new.test.ts', 'export {};\n');
+
+    expect(await hopsAt(timedAt(commit))).toEqual([0, 1, 2, undefined, undefined, 0]);
+    await rm(join(root, 'test/new.test.ts'));
+  });
+
+  it("measures a branch's change from where the cli says it started, not from the commit a run on it recorded", async () => {
     await updateSourceIndex(root);
     git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '--quiet', '-am', 'the change');
     const head = git('rev-parse', 'HEAD');
 
-    expect(await hopsAt(timedAt(head))).toEqual([undefined, undefined, undefined, undefined, undefined]);
-    expect(await hopsAt({ ...timedAt(head), from: commit })).toEqual([0, 1, 2, undefined, undefined]);
+    expect(await changeHops(root, timedAt(head))).toEqual({ unread: `nothing differs from ${head.slice(0, 12)}` });
+    await write('node_modules/@variance-authority/cli/package.json', '{ "name": "@variance-authority/cli", "type": "module", "exports": "./index.js" }');
+    await write('node_modules/@variance-authority/cli/index.js', `export const changeStart = async (asked) => asked.commit === '${head}' ? '${commit}' : undefined;\n`);
+    expect(await hopsAt(timedAt(head), root)).toEqual([0, 1, 2, undefined, undefined, undefined]);
   });
 
   it('is not answered for times of no commit, or of one this clone does not hold', async () => {

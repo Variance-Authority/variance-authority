@@ -166,7 +166,7 @@ export default class implements Reporter {
     // Playwright shuffles after this, whatever the order here, and puts the seed in `config` later still.
     if (process.argv.some((argument) => argument === '--shuffle' || argument.startsWith('--shuffle='))) return;
     await orderFiles(running, this.#root, {
-      times: () => read ?? orderingTimes(this.#snapshot, asked)(), hops: (times) => changeHops(this.#root, times), say,
+      times: () => read ?? orderingTimes(this.#snapshot, asked)(), hops: (times) => changeHops(this.#root, times, this.#start), say,
     });
   }
 

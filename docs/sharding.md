@@ -422,10 +422,11 @@ run on your branch has recorded newer times, it is what differs from where the
 branch left its mainline. The distance comes from
 [the source index](source-index.md), so run `variance index` before the tests in
 a CI job. An `import type` does not count, because a run loads nothing through
-it, and a new test file git does not track yet goes with every other file.
-Without an index, or when the clone does not hold that commit, as a shallow one
-may not, no distance is known and the longest file goes first. Reading the
-distances took 65 to 136 ms for this repository's 1,722 test files on a busy
+it, so a file can be nearer or further here than under `--at-distance`, which
+follows the imports a recorded run took. A new file git does not track yet counts
+as changed. Without an index, or when the clone does not hold that commit, as a
+shallow one may not, no distance is known and the longest file goes first.
+Reading the distances took 86 to 113 ms for this repository's 1,722 test files on a busy
 laptop.
 
 In a model of this repository's last 60 merges, four shards of four workers
@@ -437,8 +438,8 @@ the integration suite's slowest shard ends at 135 s instead of 123 s.
 The run prints the order it took once, on stderr, with the record the times came
 from: `files start one import from the change first, then two, then the rest,
 longest first in each, by the times recorded at <commit>`, or `files start
-longest first, …`, ending with why: no file is within two imports, or the
-distances could not be read, such as with no source index.
+longest first, …`, ending with why: no file is within two imports, nothing
+changed, or the distances could not be read, such as with no source index.
 
 With no recorded times, the runner's own order stands, and the line says why.
 The runner's order also stands, with no line, when your configuration names its

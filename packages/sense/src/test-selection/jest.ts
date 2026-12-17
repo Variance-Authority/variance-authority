@@ -372,7 +372,7 @@ export function withTestSelection(
     rootDir: config.rootDir ?? rootDir,
     ...(projects === undefined ? {} : { projects }),
     ...placingSequencer(config, {
-      root, rootDir, times, ordering: orderingTimes(coverageFile, asked), hops: (read) => changeHops(root, read),
+      root, rootDir, times, ordering: orderingTimes(coverageFile, asked), hops: (read) => changeHops(root, read, rootDir),
       ...(selection === undefined ? {} : { placing: placingPaths }),
       sharded: (asked) => { alone = recordsAlone(asked, selection !== undefined, handedRecord(root, coverageFile)); },
     }),

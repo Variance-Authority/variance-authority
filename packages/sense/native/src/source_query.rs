@@ -68,6 +68,11 @@ impl Rows {
         }
         Rows { offset, target, kind }
     }
+
+    /// Whether a walk came in by a type's import, which no run loads through.
+    pub(crate) fn by_type(&self, from: Option<(u32, usize)>) -> bool {
+        from.is_some_and(|(_, edge)| EDGE_KINDS[self.kind[edge] as usize] == "type")
+    }
 }
 
 /// The tree, read once: every path in code-unit order, both arrow directions,
@@ -189,8 +194,7 @@ impl Graph {
         let rows = if backward { &self.backward } else { &self.forward };
         let (mut depth, mut via) = (vec![NONE; self.nodes()], vec![NONE; self.nodes()]);
         breadth_first(&rows.offset, &rows.target, seeds, |from, next| {
-            let typed = loads && from.is_some_and(|(_, edge)| EDGE_KINDS[rows.kind[edge] as usize] == "type");
-            if typed || depth[next as usize] != NONE {
+            if (loads && rows.by_type(from)) || depth[next as usize] != NONE {
                 return false;
             }
             depth[next as usize] = from.map_or(0, |(node, _)| depth[node as usize] + 1);

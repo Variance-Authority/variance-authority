@@ -102,6 +102,7 @@
         "accept": "function",
         "argumentsOf": "function",
         "ask": "function",
+        "changeStart": "function",
         "collectorPath": "function",
         "commentMarker": "function",
         "doctor": "function",

@@ -1,5 +1,6 @@
 // compass: variance-authority.reach
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
+import { promisify } from 'node:util';
 
 /**
  * Configuration a diff is read under, whatever the operator's own says.
@@ -24,11 +25,14 @@ export const DIFF_LINES: readonly string[] = ['-p', ...DIFF_UNDECORATED, '--no-r
  * lock: a read beside the operator's own git never makes theirs wait.
  */
 export function gitRead(at: string, args: readonly string[]): string {
-  return execFileSync('git', [...GIT_PLAIN, ...args], {
-    cwd: at,
-    encoding: 'utf8',
-    maxBuffer: Infinity,
-    stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' },
-  });
+  return execFileSync('git', [...GIT_PLAIN, ...args], { ...reading(at), stdio: ['ignore', 'pipe', 'pipe'] });
+}
+
+/** {@link gitRead} beside other work: two reads that do not wait for each other. */
+export async function gitReading(at: string, args: readonly string[]): Promise<string> {
+  return (await promisify(execFile)('git', [...GIT_PLAIN, ...args], reading(at))).stdout;
+}
+
+function reading(at: string) {
+  return { cwd: at, encoding: 'utf8', maxBuffer: Infinity, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } } as const;
 }

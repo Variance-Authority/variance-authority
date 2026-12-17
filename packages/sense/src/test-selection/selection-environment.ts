@@ -63,7 +63,9 @@ interface Selector {
     readonly budget?: number;
   }): Promise<SuiteSelection>;
   /** Absent from a cli older than placement by time. */
-  suiteTimes?(request: { readonly root: string; readonly suite?: string; readonly beneath?: boolean; readonly fetch?: 'never'; readonly from?: true }): Promise<SuiteTimes>;
+  suiteTimes?(request: { readonly root: string; readonly suite?: string; readonly beneath?: boolean; readonly fetch?: 'never' }): Promise<SuiteTimes>;
+  /** Absent from a cli older than ordering by distance. */
+  changeStart?(request: { readonly root: string; readonly commit: string }): Promise<string | undefined>;
 }
 
 const CLI = '@variance-authority/cli';
@@ -179,7 +181,6 @@ export function timesFrom(request: SelectionRequest & { readonly recording?: str
         return { unread: `the times are read by ${CLI}, ${why}` };
       }
       return await cli.suiteTimes({
-        from: true,
         root: request.root,
         ...(request.suite === undefined ? {} : { suite: request.suite }),
         ...(request.beneath === true ? { beneath: true } : {}),
@@ -195,7 +196,8 @@ export function timesFrom(request: SelectionRequest & { readonly recording?: str
   };
 }
 
-async function installed(from: string): Promise<Selector | undefined> {
+/** The cli `from` resolves, or nothing when it resolves none. */
+export async function installed(from: string): Promise<Selector | undefined> {
   let entry: string;
   try {
     entry = createRequire(resolve(from, 'package.json')).resolve(CLI);

@@ -69,8 +69,6 @@ export type SuiteTimes =
       readonly untimed?: readonly string[];
       /** The commit the record was taken at; absent when it has no position. */
       readonly commit?: string;
-      /** Where the change the run is for starts: the commit above, or where the checkout left its mainline when the record has moved past that. Read for a run that orders its files. */
-      readonly from?: string;
     }
   | { readonly recording?: string; readonly unread: string };
 

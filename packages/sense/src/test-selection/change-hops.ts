@@ -10,29 +10,37 @@
 
 // compass: variance-authority.reach
 
-import { gitRead } from '../git-plain.js';
+import { gitReading } from '../git-plain.js';
+import { installed } from './selection-environment.js';
 import type { SuiteTimes } from './suite-selection.js';
 
 /** Imports between a repository-relative file and the nearest change, 0 for a changed file; `undefined` when none connect them. */
 export type ChangeHops = ((file: string) => number | undefined) | { readonly unread: string };
 
 /**
- * The hops from what the working tree at the repository root `root` changed
- * since the start `times` name, or why they cannot be read. A file
- * git does not track is not asked for: what imports a new one changed with it.
+ * The hops from what the working tree at the repository root `root` changed,
+ * new files included, or why they cannot be read. The change starts at the
+ * commit of `times`, or where the branch left its mainline when a run on the
+ * branch moved them past it, which the cli that `from` resolves works out.
  */
-export async function changeHops(root: string, times: SuiteTimes): Promise<ChangeHops> {
+export async function changeHops(root: string, times: SuiteTimes, from: string = root): Promise<ChangeHops> {
   if ('unread' in times) return { unread: 'no times were read' };
-  const from = times.from ?? times.commit;
-  if (from === undefined) return { unread: 'the record names no commit' };
+  const { commit } = times;
+  if (commit === undefined) return { unread: 'the record names no commit' };
   try {
     // Loaded by the run that orders, not by every configuration that names the seam.
     const { sourceTreeOf } = await import('../source-tree.js');
     const tree = await sourceTreeOf(root);
     if (tree === null) return { unread: 'no source index is published; run `variance index`' };
-    const changed = gitRead(root, ['diff', '--name-only', '--no-ext-diff', '--no-renames', '-z', from, '--']).split('\0').filter((file) => file !== '');
-    const walk = tree.walk(changed, true, true);
+    const named = async (...asked: string[]) => (await gitReading(root, asked)).split('\0').filter((file) => file !== '');
+    const began = async () => (await (await installed(from))?.changeStart?.({ root, commit })) ?? commit;
+    const [start, added] = await Promise.all([began(), named('ls-files', '--others', '--exclude-standard', '-z')]);
+    const changed = new Set([...added, ...(await named('diff', '--name-only', '--no-ext-diff', '--no-renames', '-z', start, '--'))]);
+    if (changed.size === 0) return { unread: `nothing differs from ${start.slice(0, 12)}` };
+    const walk = tree.walk([...changed], true, true);
     return (file) => {
+      // A new file may not be in the index yet.
+      if (changed.has(file)) return 0;
       const links = walk.chain(file).length;
       return links === 0 ? undefined : links - 1;
     };
