@@ -23,7 +23,7 @@ learn the distances.
 | Between | `352cf6b19`, `5d619c89d` | Mostly longest first, as below |
 | After | `394f461db`, `ee973af17`, `cf0de65e5` | Nearest first, then longest first |
 
-The two builds between had little to be near to. The first, and the Chromium
+The two builds between mostly found nothing to be near to. The first, and the Chromium
 shards of the second, read the record of their own commit and so saw no change,
 which [#2665](https://github.com/Variance-Authority/variance-authority/pull/2665)
 fixed. Most other shards of the second held no test within two imports.
@@ -72,7 +72,7 @@ Seconds in the `test` step, median (range), at equal shard counts:
 | Integration, 9 shards | 171 (155–187), 7 builds | 173, 1 build | 1,152 (1,071–1,281) | 1,288, 1 build |
 | Chromium, 5 shards | 145 (113–168), 12 builds | 160 (149–168), 3 builds | 610 (542–682) | 648 (600–663) |
 
-Earlier builds that ran on a shard count no later build used are left out of the
+Earlier builds that ran on a shard count no build in the later group used are left out of the
 table: three of unit, three of integration and four of Chromium. The three of
 integration, on seven shards, took 212 to 235 s in the slowest and 1,194 to
 1,263 s in all.
