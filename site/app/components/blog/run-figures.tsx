@@ -148,3 +148,34 @@ export function Distance() {
     </Drawing>
   );
 }
+
+const DOUBLINGS = [
+  { step: "10 → 20", added: 6594, straight: 6594 },
+  { step: "20 → 40", added: 17690, straight: 13188 },
+  { step: "40 → 80", added: 53380, straight: 26376 },
+];
+
+/** What each doubling of n adds to the story, against what a straight line would add. */
+export function Doubling() {
+  return (
+    <Drawing height={206} label={`Visits added when n doubles: ${DOUBLINGS.map(({ step, added, straight }) => `${step} added ${added}, a straight line would add ${straight}`).join("; ")}`}>
+      <Words x={398} y={16} anchor="end" fill={IVORY} size={13}>visits added</Words>
+      {DOUBLINGS.map(({ step, added, straight }, at) => {
+        const x = 40 + at * 122;
+        const height = added / 400;
+        const line = straight / 400;
+        return (
+          <g key={step}>
+            <rect x={x} y={170 - height} width={70} height={height} rx={2} fill={at === 2 ? ORANGE : IVORY} />
+            <rect x={x - 4} y={170 - line} width={78} height={line} rx={2} fill="none" stroke={GREEN} strokeWidth={2} strokeDasharray="5 4" />
+            <Words x={x + 35} y={162 - height} anchor="middle" fill={at === 2 ? ORANGE : IVORY}>{added.toLocaleString("en-US")}</Words>
+            <Words x={x + 35} y={188} anchor="middle">{step}</Words>
+          </g>
+        );
+      })}
+      <line x1={2} y1={171} x2={398} y2={171} stroke={WARM} strokeWidth={1.5} />
+      <Words x={2} y={204}>n doubles</Words>
+      <Words x={398} y={204} anchor="end" fill={GREEN}>dashed: a straight line</Words>
+    </Drawing>
+  );
+}
