@@ -267,13 +267,13 @@ lists of different lengths and ask across them. It reads the newest story of
 every case the flags match, or of every case:
 
 ```bash
-variance story --file src/pairs.test.ts --growth    # one row per function, the furthest beyond its list first
+variance story --file src/cart.test.ts --growth    # one row per function, the furthest beyond its list first
 ```
 
 ```text
-  beyond 72  12 items 144 visits,  6 items 36 visits  src/pairs.ts:12-16  pairs
-      12 items in src/pairs.test.ts > pairs twelve
-      6 items in src/pairs.test.ts > pairs six
+  beyond 72  12 items 144 visits,  6 items 36 visits  src/cart.ts:12-16  clashes
+      12 items in src/cart.test.ts > checks twelve offers
+      6 items in src/cart.test.ts > checks six offers
 ```
 
 One call handed 6 items visited lines 12-16 36 times, 6 for each item. At that

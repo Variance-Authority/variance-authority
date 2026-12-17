@@ -42,6 +42,7 @@ export interface Grown {
   readonly more: CallAtLength;
 }
 
+/** What the stories read hold between them about work and the length of the lists it was handed. */
 export interface Growth {
   readonly stories: number;
   /** The stories that hold part of their test: the recording filled up, or values went unnoted. */

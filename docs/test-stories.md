@@ -932,12 +932,11 @@ cover only the part before that: give the test fewer items.
 
 Code that is slow on real data is often fast in its tests, because the tests hand
 it three items. What shows earlier is how its work changes with its input. Give
-the code a short list in one test and a longer one in another, record both, and
-ask for what grew:
+the code a short list in one test and a longer one in another,
+[record both](#record-one), and ask for what grew:
 
 ```bash
-VARIANCE_AUTHORITY_STORY=1 npx vitest run src/pairs.test.ts
-variance story --file src/pairs.test.ts --growth
+variance story --file src/cart.test.ts --growth
 ```
 
 ```text
@@ -945,23 +944,22 @@ growth  read from 2 stories
   1 of 1 functions handed lists of different lengths visited some code more times than the longer list explains, the furthest beyond it first;
   a longer list is not the only thing that differs between two calls, so read one before you change it
   a call runs until its function is entered again, so a function that calls itself, or whose calls overlap, is read in pieces; only the lengths of arrays are read
-  beyond 72  12 items 144 visits,  6 items 36 visits  src/pairs.ts:12-16  pairs
-      12 items in src/pairs.test.ts > pairs twelve
-      6 items in src/pairs.test.ts > pairs six
+  beyond 72  12 items 144 visits,  6 items 36 visits  src/cart.ts:12-16  clashes
+      12 items in src/cart.test.ts > checks twelve offers
+      6 items in src/cart.test.ts > checks six offers
 ```
 
-Handed 6 items, one call of `pairs` went into the code on lines 12 to 16 36
-times, which is 6 for each item. At the same 6 for each, 12 items would make 72
+Handed 6 items, one call of `clashes` ran the code on lines 12 to 16
+36 times, which is 6 for each item. At the same 6 for each, 12 items would make 72
 visits. The call made 144, so 72 are beyond the list: the mark of a loop inside a
 loop. Code that visits each item once, in lists of any length, is not listed, and
 neither is the function a sort compares with. A function has one row, for the
 part of it that went furthest beyond.
 
-`--growth` is the one reading that takes many tests at once. It reads the newest
-story of every test that `--file`, `--name`, `--project` and `--label` match, or
-of every test that has one. Any runner that [records a story](#record-one) will
-do, and the two lengths may come from different test files, or from two calls in
-one test.
+`--growth` reads many tests at once: the newest story of every test that
+`--file`, `--name`, `--project` and `--label` match, or of every test that has
+one. The two lengths may come from different test files, or from two calls in one
+test.
 
 A row is a place to read, not a defect:
 
