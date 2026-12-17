@@ -58,6 +58,12 @@ export async function selectMainline(
   return { share, cacheRoot, ...(named === undefined ? {} : { named }) };
 }
 
+/** The tracking ref of the mainline `name` under `share`, and the remote it tracks. */
+function tracked(share: MainlineSelection['share'], name: string): { readonly ref: string; readonly remote: string } {
+  const config = share === undefined ? undefined : { share };
+  return { ref: mainlineRef(config, name), remote: shareRemote(config) };
+}
+
 /** The selected mainline's tracking ref, as git reads it and as a person names it, with `HEAD`'s merge base where there is one; or why none is read. */
 export type MainlineRead = { readonly unread: string } | { readonly ref: string; readonly spoken: string; readonly base?: string };
 
@@ -68,9 +74,9 @@ export const SHARE_UNPARSED = { unread: 'the share section of the configuration 
 export function mainlineRead(selected: MainlineSelection | { readonly unconfigured: string }): MainlineRead {
   if ('unconfigured' in selected) return SHARE_UNPARSED;
   if (selected.named === undefined) return { unread: 'no mainline could be chosen for this checkout' };
-  const share = selected.share === undefined ? undefined : { share: selected.share };
   const { name, base } = selected.named;
-  return { ref: mainlineRef(share, name), spoken: `${shareRemote(share)}/${name}`, ...(base === undefined ? {} : { base }) };
+  const { ref } = tracked(selected.share, name);
+  return { ref, spoken: ref.slice('refs/remotes/'.length), ...(base === undefined ? {} : { base }) };
 }
 
 /** The explicit command used when reading a suite's published record. */
@@ -115,8 +121,7 @@ export async function measuredMainline(root: string): Promise<{ readonly ref: st
   const selected = await selectMainline(root);
   if ('unconfigured' in selected) throw new OperatorError(`No mainline to measure from: the share section does not parse: ${selected.unconfigured}`);
   if (selected.named === undefined) throw new OperatorError('No mainline to measure from: none is configured, the remote names no head branch, and no CI event names a default one. Set `share.mainlines`, or run `git remote set-head origin --auto`.');
-  const share = selected.share === undefined ? undefined : { share: selected.share };
-  return { ref: mainlineRef(share, selected.named.name), remote: shareRemote(share) };
+  return tracked(selected.share, selected.named.name);
 }
 
 /**
