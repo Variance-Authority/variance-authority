@@ -361,10 +361,17 @@ jobs:
       # The read also names the commit the records were made at, which a pull
       # request's head is merged with below: one commit, or none when the suites'
       # records were made at different commits.
+      #
+      # A run of every file starts those nearest the change first, so the read
+      # carries how far each is, worked out here from the index, and no shard
+      # builds one. Not on a pull request: its head is merged below, so what is
+      # checked out here is not what its shards run.
       - name: read the mainline once
         id: read
         shell: bash
-        run: node packages/cli/dist/bin.js carry hand "$RUNNER_TEMP/base" --format github >> "$GITHUB_OUTPUT"
+        run: |
+          [ "$GITHUB_EVENT_NAME" = pull_request ] || yarn variance index --fast-index
+          node packages/cli/dist/bin.js carry hand "$RUNNER_TEMP/base" --format github >> "$GITHUB_OUTPUT"
 
       # Tried here once for the run, and its answer handed on: a head that
       # conflicts with the record's commit stays merged with the base tip in
@@ -641,9 +648,10 @@ jobs:
       # commit, so the next pull request selects from rows no older than its
       # base. Its shards record alone, as a selection's do, and every shard
       # places its files by the times the same record holds; none asks the
-      # line. The index is published for those runs too: they start the files
-      # nearest the change first, by the distances it holds. Nothing here asks a
-      # question, so what `variance ask` reads is not made.
+      # line. They start the files nearest the change first, by the distances
+      # `base` handed with that record, so only a pull request's shard builds the
+      # index. Nothing here asks a question, so what `variance ask` reads is not
+      # made.
       - name: test
         id: test
         shell: bash
@@ -652,7 +660,7 @@ jobs:
           SUITE: ${{ matrix.suite }}
           SHARD: ${{ matrix.shard }}
         run: |
-          yarn variance index --fast-index
+          [ "$GITHUB_EVENT_NAME" != pull_request ] || yarn variance index --fast-index
           if [ "$SELECT" = true ]; then
             VARIANCE_AUTHORITY_SINCE='' VARIANCE_AUTHORITY_AT_DISTANCE=0-2 VARIANCE_AUTHORITY_PLACE_AT_DISTANCE=0- yarn "test:$SUITE" --shard "$SHARD"
             VARIANCE_AUTHORITY_SINCE='' VARIANCE_AUTHORITY_AT_DISTANCE=3- VARIANCE_AUTHORITY_PLACE_AT_DISTANCE=0- yarn "test:$SUITE" --shard "$SHARD"

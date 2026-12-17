@@ -20,7 +20,7 @@ const since = process.env.BASE || 'HEAD';
 // skip what that run already ran. A squash has no second parent and selects as before.
 const ranAt = near ? spawnSync('git', ['rev-parse', '--verify', '--quiet', 'HEAD^2'], { encoding: 'utf8' }).stdout.trim() : '';
 const summary = ['### Suite plan', '', '| Suite | Selected / collected | Mode | Jobs | Predicted wall |', '| --- | --- | --- | --- | --- |'];
-run('yarn', ['variance', 'index']);
+run('yarn', ['variance', 'index', '--fast-index']);
 const budget = process.env.BUDGET ?? '240';
 for (const [suite, config, unrecorded] of [
   ['unit', 'vitest.config.mts', 2],
