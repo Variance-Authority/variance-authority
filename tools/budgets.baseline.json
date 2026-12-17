@@ -255,10 +255,6 @@
   "examples/kitchen-sink/src/corpus-restyled.ts overview": [
     16
   ],
-  "examples/kitchen-sink/src/corpus.test.tsx block": [
-    8,
-    6
-  ],
   "examples/kitchen-sink/src/corpus.ts block": [
     6
   ],
