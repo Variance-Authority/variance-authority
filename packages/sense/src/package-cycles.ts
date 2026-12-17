@@ -2,22 +2,20 @@
  * Which packages import each other in a cycle, and which cycles a change
  * closed or opened.
  *
- * A code map gives every package of a cycle one layer, and outside a cycle
- * every import goes down to a lower layer. So two packages of one layer are
- * joined by an import only inside a cycle, and following those imports from
- * any of its packages gives the cycle whole. The layers are where the cycles
- * were found, and nothing here finds them again.
+ * `core/relate` finds the cycles; this gives it the imports between packages
+ * and compares what it found in two maps.
  *
  * It performs no I/O: it reads the lists a code map kept.
  */
 
 // compass: variance-authority.reach.relations
 
+import { cyclesOf, relationsOf } from '@variance-authority/core/relate';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import type { NativeOrientPackageLayer } from './native-orient.js';
 
-/** What a cycle is read from: a package, its layer and the packages it imports. */
-export type CyclePackage = Pick<NativeOrientPackageLayer, 'package' | 'layer' | 'takes'>;
+/** What a cycle is read from: a package and the packages it imports. */
+export type CyclePackage = Pick<NativeOrientPackageLayer, 'package' | 'takes'>;
 
 /** One package importing another. */
 export interface PackageImport {
@@ -48,20 +46,13 @@ export interface CycleMoves {
 
 /** Each cycle's packages in code-unit order, the largest cycle first, then by name. */
 export function packageCycles(packages: readonly CyclePackage[]): string[][] {
-  const layers = new Map(packages.map((entry) => [entry.package, entry.layer]));
-  const beside = new Map(packages.map(({ package: from, layer, takes }) =>
-    [from, takes.filter((to) => to !== from && layers.get(to) === layer)]));
-  const cycles: string[][] = [];
-  const placed = new Set<string>();
-  for (const [start, takes] of beside) {
-    if (takes.length === 0 || placed.has(start)) continue;
-    // A set hands out what is added to it while it is read, so this is the whole walk.
-    const cycle = new Set([start]);
-    for (const name of cycle) for (const next of beside.get(name)!) cycle.add(next);
-    for (const name of cycle) placed.add(name);
-    cycles.push([...cycle].sort(codeUnitOrder));
-  }
-  return cycles.sort((a, b) => b.length - a.length || codeUnitOrder(a[0]!, b[0]!));
+  const named = (name: string) => ({ kind: 'package' as const, name });
+  const imports = relationsOf({
+    relations: packages.flatMap(({ package: from, takes }) => takes.map((to) => ({ from: named(from), to: named(to), kind: 'depends-on' as const }))),
+  });
+  return cyclesOf(imports)
+    .map((cycle) => cycle.map((id) => imports.names[id]!).sort(codeUnitOrder))
+    .sort((a, b) => b.length - a.length || codeUnitOrder(a[0]!, b[0]!));
 }
 
 /** The imports between `among` that `held` has and `other` does not, in code-unit order. */

@@ -1,7 +1,6 @@
 /**
  * The sentences `variance layers` prints about packages that import each other
- * in a cycle: the ones a checkout holds, and the ones a change closed or
- * opened.
+ * in a cycle that a change closed or opened.
  */
 
 // compass: variance-authority.reach.relations
@@ -28,9 +27,4 @@ export function cycleLines(moves: CycleMoves, show: Show = asWritten): string[][
     ...(removed.length > 0 ? [`Imports removed: ${imports(removed, show)}.`] : []),
   ]);
   return [...now, ...gone];
-}
-
-/** The cycles a listing holds, each after a blank line, or nothing. */
-export function listedCycles(cycles: readonly (readonly string[])[]): string[] {
-  return cycles.flatMap((cycle) => ['', `${plural(cycle.length, 'package')} import each other in a cycle: ${cycle.join(', ')}.`]);
 }

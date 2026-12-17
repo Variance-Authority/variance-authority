@@ -44,7 +44,7 @@ import {
 import { readTiers } from '../config-declared.js';
 import { OperatorError } from '../exit.js';
 import type { ParsedLayers } from '../layers-args.js';
-import { cycleLines, listedCycles } from './layers-cycles.js';
+import { cycleLines } from './layers-cycles.js';
 import { layersFrom, type LayerScope } from './layers-scope.js';
 
 /** First line of the markdown answer, which the poster finds the previous comment by. */
@@ -204,7 +204,10 @@ function listing(packages: readonly PackageLayer[], tiers: Tiers | undefined, fo
     return `${JSON.stringify({ ...(scope === undefined ? {} : { scope }), packages: entries, cycles })}\n`;
   }
   const lines = sorted.map((entry) => `${entry.layer} ${entry.package}${placed(entry, tiers)}`);
-  const note = [...listedCycles(cycles), ...(tiers === undefined ? [] : ['', UNCOUNTED, ...undeclared(sorted)])];
+  const note = [
+    ...cycles.flatMap((cycle) => ['', `${plural(cycle.length, 'package')} import each other in a cycle: ${cycle.join(', ')}.`]),
+    ...(tiers === undefined ? [] : ['', UNCOUNTED, ...undeclared(sorted)]),
+  ];
   const heading = scope === undefined ? [] : [
     `${plural(scope.packageCount, 'repository package')} in ${plural(scope.layerCount, 'dependency layer')} from ${scope.roots.join(', ')} (dependencies included; installed packages excluded).`, '',
   ];
