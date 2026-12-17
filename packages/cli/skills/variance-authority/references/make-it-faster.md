@@ -7,7 +7,7 @@ so it says where to look. Whether a change made anything faster is a measurement
 | You need to know | Use | It cannot tell you |
 |---|---|---|
 | Which work is done again, or outgrows its input | `variance story --repeats`, `--growth` | what any of it costs |
-| Which test, or which line of it, is slow | `variance ask slowest-tests` ([orient](orient.md#slowest-tests)), then `variance story` on that test before it is recorded as a story | which function under that line holds the time |
+| Which test, or which line of it, is slow | `variance ask slowest-tests` ([orient](orient.md#slowest-tests)); then `variance story` on that test, which prints a time for each line while no story of it is recorded | which function under that line holds the time |
 | Which function holds the CPU time | `node --cpu-prof` | why that function is slow, or how the time grows |
 | Whether a change is faster | two builds, timed in turn, beside a control | which part of the change did it |
 | Why one function is slow when its work is right | `node --trace-deopt`, then a benchmark of that function | whether it matters to the program |
@@ -17,7 +17,8 @@ The commands are for code that runs in Node, and were run on Node 22, 24 and 26.
 with the CPU time first (`time node bench.mjs`): a profile shows waiting as `(idle)`
 and another process as one call, such as `spawnSync`. Profile that process itself,
 and for a request to a running application read [its story](live-run.md), which has
-a time at each step.
+a time at each step. Code that ran in a page is not covered here: the browser's own
+profiler answers for it.
 
 ## The steps
 
@@ -61,7 +62,9 @@ a time at each step.
   round, at least five rounds. Timing all of one build first hands the other a
   warmer, busier machine.
 - **Compare the fastest reading of each arm.** Other work on the machine only adds
-  time, so the smallest reading holds the least of it.
+  time, so the smallest reading holds the least of it. Garbage the change makes is collected on some turns only,
+  which the smallest skips: look at the middle reading and the peak memory as
+  well, and report one that disagrees.
 - **Write the load average beside the figures** (`uptime`). Above the number of cores,
   run it again later.
 - **Compare the two outputs**, byte for byte, on the same input. A faster answer that
@@ -101,7 +104,7 @@ Immer line above. Timing the function on one changed input at a time did.
 
 ## One change, start to end
 
-`--growth` over the tests of a visual comparison put this first:
+`--growth` over the tests of a visual comparison put this first, before the fix:
 
 ```text
   beyond 64  12 items 111 visits, 10 items 39 visits  packages/core/src/attribute/subject-pieces.ts:105-107  piecesOf
@@ -121,4 +124,6 @@ under 6 on 16 cores:
 | 4,000 | 634 ms | 22.2 ms | 645 ms |
 
 Before, twice the subjects took over four times as long; after, twice. The two
-outputs are identical, and the control moved by 5% at most.
+outputs are identical, and the control moved by 5% at most. The case the fix was not
+made for got slower, and its pull request says so: 2,000 stories in groups that
+render alike went from 100 ms to 138.

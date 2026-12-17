@@ -1006,18 +1006,10 @@ turn: the code before the change, the code after it, and the code before it once
 more as a control. Repeat that at least five times, and compare the fastest run of
 each build.
 
-This is the fix for a row `--growth` listed in our own code, a function that
-compared every subject with every other that shares a part with it:
-
-| Subjects | Before | After | Control |
-| --- | --: | --: | --: |
-| 1,000 | 34.2 ms | 5.2 ms | 33.9 ms |
-| 2,000 | 140 ms | 10.8 ms | 134 ms |
-| 4,000 | 634 ms | 22.2 ms | 645 ms |
-
-The control is what makes the table readable: the same code moved by up to 5%, so
-a gain of 5% would have been no gain. The sizes show the cause as well. Before the
-change, twice the subjects took more than four times as long; after it, twice.
+For a function that compared every subject with every other, which `--growth` had
+listed, 2,000 subjects took 140 ms before the fix, 10.8 ms after it and 134 ms in
+the control. The control is what makes the figures readable: the same code moved by
+up to 5%, so a gain of 5% would have been no gain.
 
 Three more things decide whether the figure is true:
 
