@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { colourings, placed } from './colour.js';
 import { mapPane } from './pane.js';
-import { listedDirectories, MOST, pictureOf, recordedBy, type DrawnMap, type MapPackage } from './code-map.js';
+import { foldersOf, listedDirectories, MOST, pictureOf, recordedBy, type DrawnMap, type MapPackage, type Picture } from './code-map.js';
 import { listed } from './rows.js';
 
 const packageAt = (name: string, layer: number, area: string, takes: readonly string[] = []): MapPackage => ({ package: name, directory: `packages/${name}`, layer, takes, area });
@@ -28,7 +28,7 @@ describe('colour by area', () => {
       areas: ['1', '2', '2.1'].map((id) => ({ id, name: `n${id}`, packages: 1, low: 1, high: 1, median: 1 })),
     };
     const picture = pictureOf(map, undefined);
-    const { buckets, of } = colourings(picture, map, 'nothing is recorded').find(({ id }) => id === 'area')!;
+    const { buckets, of } = colourings(picture, map, { missing: 'nothing is recorded' }).find(({ id }) => id === 'area')!;
     expect(buckets.map(({ name }) => name)).toEqual(['1 n1', '2 n2', 'no area']);
     expect(new Set(buckets.map(({ colour }) => colour)).size).toBe(3);
     expect(picture.boxes.map((box) => [box.name, buckets[of(box)[0]!.bucket]!.name])).toEqual([['a', '1 n1'], ['b', '2 n2'], ['loose', 'no area']]);
@@ -39,7 +39,7 @@ describe('colour by layer', () => {
   const named = (...layers: number[]) => {
     const map = drawn(layers.map((layer, at) => packageAt(`p${at}`, layer, '1')));
     const picture = pictureOf(map, undefined);
-    const { buckets, of } = colourings(picture, map, 'nothing is recorded').find(({ id }) => id === 'layer')!;
+    const { buckets, of } = colourings(picture, map, { missing: 'nothing is recorded' }).find(({ id }) => id === 'layer')!;
     return picture.boxes.map((box) => buckets[of(box)[0]!.bucket]!.name);
   };
 
@@ -54,6 +54,47 @@ describe('colour by layer', () => {
 
   it('names its buckets at once however far apart published layers stand', () => {
     expect(named(1, 1e15)[0]).toMatch(/^layers 1–/u);
+  });
+});
+
+describe('colour by role of files', () => {
+  it('splits a package by its counts, and one that holds none is in the bucket without a colour', () => {
+    const map: DrawnMap = { ...drawn([{ ...packageAt('a', 1, '1'), folders: [{ folder: 'src', layer: 1, takes: [], counts: [3, 1], unlisted: 0 }] }, packageAt('b', 1, '1')]), roles: ['source', 'test'] };
+    const picture = pictureOf(map, undefined);
+    const { buckets, of } = colourings(picture, map, { missing: 'nothing is recorded' }).find(({ id }) => id === 'role')!;
+    expect(picture.boxes.map((box) => of(box).map(({ bucket, share }) => [buckets[bucket]!.name, share]))).toEqual([[['source', 0.75], ['test', 0.25]], [['no counted file', 1]]]);
+  });
+});
+
+describe('colour by grade', () => {
+  const folder = (name: string) => ({ folder: name, layer: 1, takes: [], counts: [], unlisted: 0 });
+  const grades = ['F', 'E', 'D', 'C', 'CC'];
+  const split = (picture: Picture, map: DrawnMap, counts: Readonly<Record<string, readonly number[]>>) => {
+    const { buckets, of } = colourings(picture, map, { grades: { grades, counts, left: [] } }).find(({ id }) => id === 'grade')!;
+    return picture.boxes.map((box) => of(box).map(({ bucket, share }) => [buckets[bucket]!.name, share]));
+  };
+
+  it('splits a package and a folder in the proportions of their own counts, and draws one nothing recorded apart from one with no function graded', () => {
+    const map = drawn([{ ...packageAt('a', 1, '1'), folders: [folder('src'), folder('lib')] }, packageAt('b', 1, '1'), packageAt('c', 1, '1')]);
+    const counts = { 'packages/a': [1, 0, 1, 2, 0], 'packages/a/src': [0, 0, 0, 2, 0], 'packages/a/lib': [1, 0, 1, 0, 0], 'packages/c': [0, 0, 0, 0, 0] };
+    expect(split(pictureOf(map, undefined), map, counts)).toEqual([[['C', 0.5], ['D', 0.25], ['F', 0.25]], [['nothing recorded', 1]], [['recorded, no function graded', 1]]]);
+    expect(split(foldersOf(map.packages[0]!, undefined)!, map, counts)).toEqual([[['C', 1]], [['D', 0.5], ['F', 0.5]]]);
+  });
+
+  it('splits an area by the sum of the counts of its packages', () => {
+    const map = drawn(Array.from({ length: MOST + 1 }, (_, at) => packageAt(`p${at}`, 1, '1')));
+    expect(split(pictureOf(map, undefined), map, { 'packages/p0': [3, 0, 0, 0, 0], 'packages/p1': [0, 1, 0, 4, 0] })).toEqual([[['C', 0.5], ['E', 0.125], ['F', 0.375]]]);
+  });
+
+  it('reads a package at the root of the checkout by the directory the counts spell it as', () => {
+    const map = drawn([{ ...packageAt('solo', 1, '1'), directory: '.' }]);
+    expect(split(pictureOf(map, undefined), map, { '': [0, 0, 0, 1, 0] })).toEqual([[['C', 1]]]);
+  });
+
+  it('cannot be chosen where the functions were not graded, and says why, and can where none was recorded', () => {
+    const map = drawn([packageAt('a', 1, '1')]);
+    const absent = (read: Parameters<typeof colourings>[2]) => colourings(pictureOf(map, undefined), map, read).find(({ id }) => id === 'grade')!.absent;
+    expect([absent({ missing: 'the Tribunal holds no record' }), absent({ grades: { unread: 'no addon' } }), absent({ grades: { grades, counts: {}, left: [] } })]).toEqual(['the Tribunal holds no record', 'no addon', undefined]);
   });
 });
 

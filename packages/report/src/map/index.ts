@@ -8,7 +8,7 @@
  */
 
 export { listedDirectories, type DrawnMap, type MapArea, type MapFolder, type MapPackage, type PlacedModules, type ViewMap } from './code-map.js';
-export { CATEGORIES, REST } from './colour.js';
+export { CATEGORIES, REST, type GradeCounts, type ViewGrades } from './colour.js';
 export { html, MAP_STYLE } from './draw.js';
 export { gapsOf, percentOf, type Gap, type OwnCount, type OwnCounts, type ViewOwn } from './own.js';
 export { mapPane, type Beside, type MapPane } from './pane.js';
