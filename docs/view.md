@@ -36,8 +36,8 @@ everything about your tests. Where the repository declares several suites,
 npx variance view --from apps/storefront/src/entry/
 ```
 
-The Map starts with the indexed files under that directory and follows their
-imports, including into packages elsewhere in the checkout. You can also
+The Map starts with every indexed file under that directory, including tests and
+support files. It follows their imports into packages anywhere in the checkout. You can also
 start from one file. Open a package to find the dependencies and consumers
 within this scope. Package layers, file roles and test counts describe the
 whole package. The scoped report is written to `variance-view-from.html`.
@@ -83,8 +83,8 @@ the nine need no recorded run:
   package because they import it directly or through others, and the rest. The
   change is every file that differs from the commit where your checkout left the
   mainline, committed or not, except files git ignores, and the page names that
-  commit. Run `variance view` again after an edit to see it. An import only a test
-  makes is not followed, because the Map draws none, so a package that reaches an
+  commit. Run `variance view` again after an edit to see it. This colouring uses
+  the repository-wide package graph, which omits imports made only by tests, so a package that reaches an
   edited one only through its tests is among the rest. The colouring does not say
   whether the change is right. Folders are not coloured by it.
 - **how often it changes**: how many commits that landed on the mainline changed

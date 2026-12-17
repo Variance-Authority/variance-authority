@@ -57,7 +57,8 @@ beforeAll(async () => {
   solo = await opened(await onePackage());
   scopedRoot = await mappedWorkspace({
     [START]: "import { configured } from '../../../app/src/config.js';\nexport const run = configured;\n",
-    'packages/kit/src/tool/check.ts': "import { core } from '@t/core';\nexport const checked = core();\n",
+    'packages/kit/src/tool/check.ts': "import { core } from '@t/core';\nimport './check.scss';\nexport const checked = core();\n",
+    'packages/kit/src/tool/check.scss': '@use "~@t/core/missing-style";\n',
     'packages/app/src/config.ts': "import '@t/core/missing-subpath';\nexport const configured = true;\n",
   });
   recordWorkspace(scopedRoot);
@@ -194,6 +195,7 @@ describe.runIf(BROWSER_AVAILABLE)('the Map tab in a browser', () => {
   it('starts at every file under a directory and refuses an unknown path', async () => {
     const scoped = await opened(scopedRoot, { command: 'view', from: 'packages/kit/src/tool/' });
     expect(await drawnPackages(scoped)).toEqual(['@t/app', '@t/core', '@t/kit']);
+    expect(await scoped.locator('main').textContent()).toMatch(/2 files with incomplete import data/u);
     await expect(viewOutput({ command: 'view', from: 'missing/' }, scopedRoot)).rejects.toThrow(/missing.*not found/u);
   });
 
