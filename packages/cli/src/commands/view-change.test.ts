@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mapPane, type ViewChange, type ViewMap } from '@variance-authority/report/map';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { selectMainline, type MainlineSelection } from './mainline-selected.js';
+import { mainlineRead, selectMainline, type MainlineSelection } from './mainline-selected.js';
 import { readChange } from './view-change-read.js';
 import { viewOutput } from './view-command.js';
 import { atMainline, mappedWorkspace } from './view-map.fixture.js';
@@ -65,7 +65,7 @@ describe('the change a page of `variance view` draws', () => {
     writeFileSync(join(root, 'README.md'), 'read me\n');
     writeFileSync(join(root, 'packages/core/src/index.ts'), 'export const core = () => 2;\n');
     const selected = { share: undefined, cacheRoot: root, named: { name: 'main', base } } as MainlineSelection;
-    expect(await readChange(join(root, 'packages/core'), selected, map)).toMatchObject({ files: 2, outside: 1, edited: [''] });
+    expect(await readChange(join(root, 'packages/core'), mainlineRead(selected), map)).toMatchObject({ files: 2, outside: 1, edited: [''] });
   });
 
   it('counts a file git no longer tracks and the disk still holds once', async () => {
@@ -105,6 +105,6 @@ describe('the change a page of `variance view` draws', () => {
     const { root } = await branched();
     const { map } = await carried(root);
     const selected = { share: undefined, cacheRoot: root, named: { name: 'main', base: 'f'.repeat(40) } } as MainlineSelection;
-    expect(await readChange(root, selected, map)).toEqual({ unread: expect.stringMatching(/bad object/u) });
+    expect(await readChange(root, mainlineRead(selected), map)).toEqual({ unread: expect.stringMatching(/bad object/u) });
   });
 });

@@ -16,9 +16,9 @@ import { OperatorError } from '../exit.js';
 import { keptInOrder, lineCellOf, READ_REUSE_MS } from '../share-lines.js';
 import { VIEW_SINCE_DEFAULT, type ParsedView } from '../view-args.js';
 import { nearestFirst } from './covering-read.js';
-import { selectMainline, type MainlineSelection } from './mainline-selected.js';
+import { mainlineRead, selectMainline, SHARE_UNPARSED, type MainlineSelection } from './mainline-selected.js';
 import { describeMiss } from './share.js';
-import { readChange, SHARE_UNPARSED } from './view-change-read.js';
+import { readChange } from './view-change-read.js';
 import { historyOf } from './view-history.js';
 import type { History } from './view-history-tables.js';
 import { placedModules, viewMap } from './view-map-read.js';
@@ -39,7 +39,7 @@ export async function viewOutput(parsed: ParsedView, cwd: string, here: ViewHere
   const { suite, recording, looked, declared } = chosen(cwd, parsed.suite);
   const map = viewMap(cwd);
   const selected = await selectMainline(cwd);
-  const change = await readChange(cwd, selected, map);
+  const change = await readChange(cwd, mainlineRead(selected), map);
   const path = resolve(cwd, `${cacheRootFor(cwd)}/variance-view.html`);
   const write = (carried: Omit<Carried, 'map' | 'change' | 'code'>): { readonly out: string; readonly err: string } => {
     mkdirSync(dirname(path), { recursive: true });

@@ -4,20 +4,14 @@
 import type { ViewChange, ViewMap } from '@variance-authority/report/map';
 import { packageOwner } from '@variance-authority/sense';
 import { messageOf } from '../config-values.js';
-import { shareRemote } from '../share-lines.js';
-import type { MainlineSelection } from './mainline-selected.js';
+import type { MainlineRead } from './mainline-selected.js';
 import { changedFrom, topLevel } from './since.js';
 
-/** Said on a page without the parser's reason, which quotes the value as written: it can hold a credential, and a page is passed on. */
-export const SHARE_UNPARSED = { unread: 'the share section of the configuration does not parse; `variance doctor` says why' };
-
-/** The change of the checkout at `root` over the packages of `map`, measured from the mainline `selected`; or why there is none. */
-export async function readChange(root: string, selected: MainlineSelection | { readonly unconfigured: string }, map: ViewMap): Promise<ViewChange> {
+/** The change of the checkout at `root` over the packages of `map`, measured from `line`; or why there is none. */
+export async function readChange(root: string, line: MainlineRead, map: ViewMap): Promise<ViewChange> {
   if ('unread' in map) return { unread: map.unread };
-  if ('unconfigured' in selected) return SHARE_UNPARSED;
-  if (selected.named === undefined) return { unread: 'no mainline could be chosen for this checkout' };
-  const mainline = `${shareRemote(selected.share === undefined ? undefined : { share: selected.share })}/${selected.named.name}`;
-  const { base } = selected.named;
+  if ('unread' in line) return { unread: line.unread };
+  const { base, spoken: mainline } = line;
   if (base === undefined) return { unread: `this clone holds no commit that HEAD and ${mainline} share` };
   try {
     const top = (await topLevel(root)) ?? root;
