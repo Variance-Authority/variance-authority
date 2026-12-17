@@ -527,7 +527,7 @@ export default withTestSelection(defineConfig({ test: {} }), { mode: 'loads' });
 The last column is a short suite. On a suite of about three minutes, `presence`
 adds 6.5%. Almost all of what a mode adds is transform and writing the record,
 and on this short jsdom suite the transform is most of it; inside the tests no
-mode costs anything measurable. Classic coverage adds 34% to the same short
+mode costs anything measurable across a suite. Classic coverage adds 34% to the same short
 run. The long suite, the short ones, the method and classic
 coverage beside them are in
 [what recording costs](#what-recording-costs-while-the-suite-runs).
@@ -542,27 +542,8 @@ probes go:
 | `placement` | `'after-transforms'` | `'before-transforms'` probes each file as read, ahead of your transforms: one parse and no source map, for a run whose transforms only strip types or JSX |
 | `unprobed` | none | the modules you name, such as one whose functions a test hands to `page.evaluate`, run with the `loads` line and no probe inside a finer recording, so a change to one selects every test that loaded it, as at `file-use`. Jest takes globs, Vitest and Rstest a predicate |
 
-To leave out less than a module, such as one loop that runs for every character,
-say it in the code:
-
-```ts
-let words = 0;
-// variance-disable
-for (let at = 0; at < text.length; at += 1) {
-  if (text.charCodeAt(at) === 32) words += 1;
-}
-// variance-enable
-return words;
-```
-
-The lines between the two comments run as you wrote them, with no probe inside.
-Over 1.2 million characters such a loop took 5.7 ns for each one while recorded
-and about 420 ns in [a story](test-stories.md); between the comments it took
-1.5 ns in both, as it does unrecorded. You pay in selection: the record no
-longer knows which of those lines a test reached, so a change to one runs every
-test that reached the code around them. Leave out a loop you have measured, not
-a file you find slow. A `variance-disable` above a file's first statement, with
-no `variance-enable` after it, leaves out the whole file, as `unprobed` does.
+To leave out one loop and not a whole module, use
+[a comment in the code](#leave-a-hot-loop-out).
 
 A `loads` record has no cases, so `cadence`, `continuations` and stories do not
 apply to it. Each `mode` records under its own probes, so when you change it the
@@ -1066,7 +1047,9 @@ are short ones, about ten seconds each. On Zod neither shows. On TanStack Query,
 whose jsdom workers transform many modules in a 12.5 s run, the transform is
 most of the difference, and the ratio is higher: 1.16×.
 
-Inside your tests, recording costs nothing you can measure, at any precision.
+Inside your tests, recording costs nothing you can measure across a suite, at any
+precision; one loop that runs millions of times
+[can be an exception](#leave-a-hot-loop-out).
 Classic coverage — `--coverage` with the V8 provider — adds 37% to the same
 tests on TanStack Query and 12% on Zod. A probe fires only when its code runs,
 so what you pay tracks what your tests ran; the engine's counters are read, and
@@ -1143,6 +1126,48 @@ The second worry is size rather than time — one row per test per region sounds
 like gigabytes before it is written. What the record does instead, what it
 measures at two hundred thousand modules, and how much of it one answer opens
 is in [addressing scale](scale.md).
+
+### Leave a hot loop out
+
+Every round of a loop pays for the probes inside it. That shows only in a loop
+with millions of cheap rounds, such as a scan over each character of a large
+text. Put two comments around it:
+
+```ts
+let words = 0;
+// variance-disable
+for (let at = 0; at < text.length; at += 1) {
+  if (text.charCodeAt(at) === 32) words += 1;
+}
+// variance-enable
+return words;
+```
+
+The lines between them run as you wrote them, with no probe. A function they
+call is recorded as before, unless it is written between the comments too.
+
+| this loop, per character | time |
+|---|---|
+| not recorded | 1.5 ns |
+| recorded | 5.7 ns |
+| recorded as [a story](test-stories.md), one test's every step | about 420 ns |
+| recorded either way, between the comments | 1.5 ns |
+
+Read over 1.3 million characters, the fastest of twelve passes, on an Apple M4
+Max. To see whether a loop of yours is one of these, time the test that runs it
+with the recorder and without.
+
+What you give up is which of those lines a test reached. A change to one of them
+runs every test that entered the block or function the loop stands in, so more
+tests run and none is missed. `variance covering` and `variance grow` say that
+the lines are left out, not that no test runs them.
+
+Both comments stand between statements of the same block. If one is missing its
+partner, or stands inside a statement, nothing is left out: the whole file is
+recorded, and `variance covering --file` says why. The exception is a
+`// variance-disable` above a file's first statement with no `variance-enable`
+after it. It leaves out the whole file, and a change anywhere in the file runs
+every test that loaded it.
 
 ## What a record shows that no graph can
 

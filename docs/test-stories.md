@@ -571,7 +571,7 @@ large.
   counts, not times. Use a profiler for time, and a small test to see
   [which loops do the same work again](#which-loops-do-the-same-work-again). When
   one such loop fills up a story you need for another reason,
-  [leave its lines out](selecting.md#record-as-finely-as-you-select). The story of a request to a running
+  [leave its lines out](selecting.md#leave-a-hot-loop-out). The story of a request to a running
   application [does have times](vantage.md#what-each-function-was-handed-and-when-it-ran).
 - **Not when a stack trace already names the line.** Open that line.
 
