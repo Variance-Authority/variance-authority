@@ -642,7 +642,8 @@ jobs:
       # base. Its shards record alone, as a selection's do, and every shard
       # places its files by the times the same record holds; none asks the
       # line. The index is published for those runs too: they start the files
-      # nearest the change first, by the distances it holds.
+      # nearest the change first, by the distances it holds. Nothing here asks a
+      # question, so what `variance ask` reads is not made.
       - name: test
         id: test
         shell: bash
@@ -651,7 +652,7 @@ jobs:
           SUITE: ${{ matrix.suite }}
           SHARD: ${{ matrix.shard }}
         run: |
-          yarn variance index
+          yarn variance index --fast-index
           if [ "$SELECT" = true ]; then
             VARIANCE_AUTHORITY_SINCE='' VARIANCE_AUTHORITY_AT_DISTANCE=0-2 VARIANCE_AUTHORITY_PLACE_AT_DISTANCE=0- yarn "test:$SUITE" --shard "$SHARD"
             VARIANCE_AUTHORITY_SINCE='' VARIANCE_AUTHORITY_AT_DISTANCE=3- VARIANCE_AUTHORITY_PLACE_AT_DISTANCE=0- yarn "test:$SUITE" --shard "$SHARD"
@@ -1292,7 +1293,7 @@ jobs:
           BASE: ${{ github.event.merge_group.base_sha }}
           RAN_AT: ${{ needs.plan.outputs.ran-at }}
         run: |
-          yarn variance index
+          yarn variance index --fast-index
           VARIANCE_AUTHORITY_SINCE="$BASE" VARIANCE_AUTHORITY_RAN_AT="$RAN_AT" VARIANCE_AUTHORITY_AT_DISTANCE=0-2 yarn "test:$SUITE" --shard "$SHARD"
 
       # What this shard ran, for `publish-queue` to publish once the group's

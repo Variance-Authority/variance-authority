@@ -280,7 +280,7 @@ export async function answerConfigless(
     // same reason: it publishes what they read, and a pipeline that runs them
     // may have configured this tool for nothing else.
     case 'index': {
-      const [{ followUpsOutput, indexOutput }, { stepTicker }] = await Promise.all([
+      const [{ followUpsOutput, fastIndexOutput, indexOutput }, { stepTicker }] = await Promise.all([
         import('./index-command.js'),
         import('./step-progress.js'),
       ]);
@@ -292,6 +292,7 @@ export async function answerConfigless(
       const waiting = (text: string): void => streams.err(text);
       try {
         if (parsed.followUps) streams.out(await followUpsOutput({ ...request, waiting, ...(streams.handBack === undefined ? {} : { handBack: streams.handBack }) }));
+        else if (parsed.fastIndex) streams.out(await fastIndexOutput({ ...request, waiting }));
         else {
           // Waited on, under `--wait` and in CI, the follow-ups still run apart, so their memory never joins the walk's.
           const handed = parsed.wait || streams.detach === undefined ? (streams.apart === undefined ? {} : { apart: streams.apart }) : { detach: streams.detach };

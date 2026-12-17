@@ -82,7 +82,7 @@ than 1.62, or when `--reporter` leaves out
 `@variance-authority/playwright-test/reporter`. The same three runners, sharded
 or not, selecting or not, and `runNodeTest` start files at most one import from the change first, then those
 two imports away, then the rest, longest recorded first in each, unless the project names its own sequencer.
-The distances come from the source index, so run `variance index` first; without it files start longest first, and the line ends with why.
+The distances come from the source index, so run `variance index --fast-index` first; without it files start longest first, and the line ends with why.
 One stderr line says which: `files start …, by the times recorded at
 <commit>`, or `files start in the runner's own order` with the reason. No line is printed, and the runner's order stands, under a shuffle, in watch mode, in Playwright's UI mode and `--list`, or for a project with its own sequencer.
 
@@ -211,6 +211,9 @@ variance reach --since origin/main              # files a diff reaches over impo
   journeys, lexicon and questions has finished, and prints its lines and exits
   as it did. They are built in a process of their own either way, so their
   memory never adds to the index's.
+- **`index --fast-index`** writes the index and makes none of those. Use it
+  in a job that only selects or orders tests. `ask`, `restrictions` and the MCP server
+  need a plain `variance index`.
 
 Which cases ran one line, and what a change did to the cases, is `variance
 covering`, in [covering](covering.md).

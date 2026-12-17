@@ -30,7 +30,7 @@
     "test:coverage": "vitest run --config tools/coverage.config.mts",
     "test:shared": "vitest run --config tools/shared-modules.config.mts",
     "test:loop": "oxlint && tsc --build && VARIANCE_AUTHORITY_SINCE= VARIANCE_AUTHORITY_LOCAL=1 VARIANCE_AUTHORITY_BUDGET=${VARIANCE_AUTHORITY_BUDGET:-15} vitest run \"$@\" && node tools/needs.mjs",
-    "test:since": "variance index && VARIANCE_AUTHORITY_SINCE=${VARIANCE_AUTHORITY_SINCE:-} yarn test",
+    "test:since": "variance index --fast-index && VARIANCE_AUTHORITY_SINCE=${VARIANCE_AUTHORITY_SINCE:-} yarn test",
     "test:watch": "vitest",
     "unrun": "node tools/unrun.mjs",
     "surface": "node tools/surface.mjs",

@@ -161,6 +161,26 @@ is what it always does in CI: a step's log is where its lines are read, and
 nothing may outlive the step that saves the cache. The follow-ups are made in a
 process of their own either way, so their memory never adds to the index's.
 
+A job that only selects or orders tests reads the index and nothing else, so it
+can write the index and stop:
+
+```bash
+variance index --fast-index
+```
+
+It prints the index's line, starts no process and makes no code map, journeys,
+dependency lexicon, questions or grep index.
+
+| What runs next | Command |
+|---|---|
+| a test runner's selection or order, `variance select`, `reach`, `covering` or `shards` | `variance index --fast-index` |
+| `variance ask`, `variance restrictions` or the MCP server | `variance index` |
+
+Nothing is lost by starting with the short one: a later `variance index` makes
+the rest from the index already there. Until then `variance ask` exits `2` and
+names `variance index`, or, where an earlier run had made them, answers from
+those and says they may miss later changes.
+
 The checkouts of one repository, its primary checkout and its worktrees, index
 one at a time. The update and the follow-ups each use every core, so two
 checkouts indexing at once would each take longer than they do one after the

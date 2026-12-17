@@ -12,7 +12,7 @@
  * rather than by every question: the code map, each suite's journeys, the
  * dependency lexicon and the value `variance ask` answers from. One line per
  * artifact on stdout, for the person reading a pipeline log, says what it holds
- * or why it is not.
+ * or why it is not. `--fast-index` stops at the index.
  */
 
 import {
@@ -119,6 +119,17 @@ async function waitedOn(request: IndexRequest, { pid, ended }: Running, alone: A
   for (const line of handed.alone) alone.add(line);
   for (const why of handed.failed) request.failed?.(why);
   return handed.lines;
+}
+
+/**
+ * Write the index and nothing after it, for a job that only selects or orders
+ * its tests. Like `select`, which updates the index too, it takes no lock and
+ * leaves one a gone process held: the follow-ups it names are still unmade, and
+ * the next command that reads them makes them.
+ */
+export async function fastIndexOutput(request: Omit<IndexRequest, 'detach' | 'apart' | 'failed'>): Promise<string> {
+  const alone: Alone = new Set();
+  return report(await written(request, alone), alone, []);
 }
 
 async function inline(request: IndexRequest): Promise<string> {

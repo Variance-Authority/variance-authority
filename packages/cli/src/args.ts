@@ -85,6 +85,7 @@ export const BOOLEAN = new Set([
   '--no-git',
   '--wait',
   '--follow-ups',
+  '--fast-index',
   '--whole-files',
   '--whole',
   '--exit-zero-on-changes',

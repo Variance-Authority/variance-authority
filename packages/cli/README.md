@@ -171,7 +171,7 @@ ids are the safe default after initial setup.
 
 ```bash
 variance run     [--config <path>] [--profile jsdom|chromium] [--subjects <glob>] [--shard <k>/<n>] [--intent <text>] [--run <id> --commit <sha>] [--since <ref>] [--against <ref>] [--suite <name>] [--flakes] [--exit-zero-on-changes]
-variance index   [--no-git] [--wait | --follow-ups]
+variance index   [--no-git] [--wait | --follow-ups | --fast-index]
 variance select  [--since <ref> [--ran-at <commit>]] [--execution <journey-file> [--diff <patch>|-] | --suite <name>] [--at-distance <hops>] [--local] [--format plain|json|vitest|jest|explain] [--no-git]
 variance shards  [--setup <seconds>] [--budget <seconds>] [--max <n>] [--workers <n>] [--since <ref> [--ran-at <commit>] [--collected <file>]] [--at-distance <hops>] [--suite <name>] [--unrecorded <n>] [--format text|json]
 variance reach   --since <ref> [--format plain|json] [--whole-files] [--no-git]
@@ -2442,6 +2442,12 @@ finished is not waited on: the next command that reads them makes them itself
 and prints their lines. `--wait` waits for that process before `index` returns, and
 prints its lines and exits as it did, which is what it always does in CI.
 `--follow-ups` is what the started process runs.
+
+`--fast-index` writes the index and stops. Use it in a job that only selects
+or orders tests, such as a test shard: the code map, the journeys, the
+dependency lexicon and the questions are read by `variance ask`,
+`variance restrictions` and the MCP server, so that job would wait for them and read none. A later
+`variance index` without the flag makes them from the index already there.
 
 In CI, run it as its own step after you restore the cache. A reader that finds
 nothing published there exits `2` and names the missing step, because an index

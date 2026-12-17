@@ -76,7 +76,7 @@ export const PER_COMMAND: Record<(typeof COMMANDS)[number], readonly string[]> =
     '--exit-zero-on-changes',
   ],
   collect: ['--subjects', '--shard', '--workers', '--out'],
-  index: ['--no-git', '--wait', '--follow-ups'],
+  index: ['--no-git', '--wait', '--follow-ups', '--fast-index'],
   select: ['--since', '--ran-at', '--execution', '--diff', '--suite', '--at-distance', '--local', '--format', '--no-git'],
   shards: ['--setup', '--budget', '--max', '--workers', '--since', '--ran-at', '--collected', '--at-distance', '--suite', '--unrecorded', '--format'],
   reach: ['--since', '--format', '--whole-files', '--no-git'],
@@ -186,7 +186,7 @@ export const PER_COMMAND: Record<(typeof COMMANDS)[number], readonly string[]> =
 
 export const USAGE = [
   'variance run     [--config <path>] [--profile jsdom|chromium] [--subjects <glob>] [--shard <k>/<n>] [--intent <text>] [--run <id> --commit <sha>] [--since <ref>] [--against <ref>] [--suite <name>] [--flakes] [--exit-zero-on-changes]',
-  'variance index   [--no-git] [--wait | --follow-ups]',
+  'variance index   [--no-git] [--wait | --follow-ups | --fast-index]',
   'variance select  [--since <ref> [--ran-at <commit>]] [--execution <journey-file> [--diff <patch>|-] | --suite <name>] [--at-distance <hops>] [--local] [--format plain|json|vitest|jest|explain] [--no-git]',
   'variance shards  [--setup <seconds>] [--budget <seconds>] [--max <n>] [--workers <n>] [--since <ref> [--ran-at <commit>] [--collected <file>]] [--at-distance <hops>] [--suite <name>] [--unrecorded <n>] [--format text|json]',
   'variance reach   --since <ref> [--format plain|json] [--whole-files] [--no-git]',
@@ -325,6 +325,9 @@ export function helpFor(command: (typeof COMMANDS)[number]): string {
       : []),
     ...(flags.includes('--follow-ups')
       ? ['--follow-ups: what that process runs; lets go of the lock the other commands wait on when it is done.']
+      : []),
+    ...(flags.includes('--fast-index')
+      ? ['--fast-index: write the index and stop, for a job that only selects or orders tests. `ask`, `restrictions` and the MCP server read what it leaves out.']
       : []),
     ...(flags.includes('--workers')
       ? ['--workers: browsers this job opens. Every shard opens its own, so 4 shards × 2 workers is 8 browser worlds.']
