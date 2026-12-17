@@ -16,6 +16,12 @@ export interface FileRead {
   readonly paths: readonly string[];
   /** Whether the whole file was asked for rather than a range of it. */
   readonly whole: boolean;
+  /** Whether every line came back, by a range or not. */
+  readonly all: boolean;
+  /** Whether the host gave no text, because it had given this file before and the file has not changed. */
+  readonly unchanged: boolean;
+  /** How the text begins that a shell printed, without line numbers: what tells the file from another of its name. */
+  readonly printed?: string;
 }
 
 export interface Call {
@@ -60,11 +66,17 @@ export function callOf(payload: unknown): Call | undefined {
   const file = fieldsOf(response['file']);
   const content = textOf(file['content']);
   const asked = textOf(input['file_path']);
-  if (tool === 'Read' && content !== undefined && asked !== undefined) {
+  const unchanged = response['type'] === 'file_unchanged';
+  if (tool === 'Read' && asked !== undefined && (content !== undefined || unchanged)) {
     return {
       ...call,
-      before: content.length,
-      read: { paths: [resolve(cwd, asked)], whole: (input['offset'] ?? 1) === 1 && input['limit'] === undefined },
+      before: content?.length ?? 0,
+      read: {
+        paths: [resolve(cwd, asked)],
+        whole: (input['offset'] ?? 1) === 1 && input['limit'] === undefined,
+        all: file['startLine'] === 1 && file['numLines'] === file['totalLines'],
+        unchanged,
+      },
       replacedBy: (text) => shown({ ...response, file: { ...file, content: text, numLines: text.split('\n').length } }),
     };
   }
@@ -73,13 +85,21 @@ export function callOf(payload: unknown): Call | undefined {
   return {
     ...call,
     before: stdout?.length ?? 0,
-    ...(stdout === undefined || paths === undefined ? {} : { read: { paths, whole: true } }),
+    ...(stdout === undefined || paths === undefined ? {} : { read: { paths, whole: true, all: true, unchanged: false, printed: beginning(stdout.slice(0, PRINTED_CHARS).replace(/^[ \t]*\d+\t/gm, '')) } }),
     replacedBy: (text) => {
       // The host keeps a long output in a file and names it: the text that replaces it is not in that file.
       const { persistedOutputPath: _path, persistedOutputSize: _size, ...rest } = response;
       return shown({ ...rest, stdout: text });
     },
   };
+}
+
+/** How much of a printed text is compared with a file. */
+const PRINTED_CHARS = 4_000;
+
+/** A text as it is compared: the host trims what a shell printed, and a file may begin with a byte order mark. */
+export function beginning(text: string): string {
+  return text.replace(/\r\n/g, '\n').trim();
 }
 
 function shown(output: Fields): string {

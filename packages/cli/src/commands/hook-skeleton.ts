@@ -48,7 +48,7 @@ export function skeletonOf({ lines, imports, holds }: Outline, name: string): st
   const foreign = new Set(imports.flatMap(({ names }) => names));
   for (const one of holds) add(pieces, one, foreign, 0);
 
-  const head = `[${name} has ${lines} lines, and this is its skeleton, not its text: line ranges, declarations and what each uses. Read the range you need. Repeat the same call for the whole text.]`;
+  const head = `[${name} has ${lines} lines, and this is its skeleton, not its text: line ranges, declarations and what each uses. Read the range you need. For the whole text, repeat the same call or ask for lines 1–${lines}.]`;
   const taken = fitting(pieces, SKELETON_CHARS - head.length - LEFT_OUT_CHARS);
   const rows: string[] = [head];
   for (const piece of pieces) {

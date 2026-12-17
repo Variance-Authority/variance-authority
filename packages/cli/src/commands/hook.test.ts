@@ -36,7 +36,7 @@ async function hook(payload: unknown, logOnly = false): Promise<Record<string, a
 function read(name: string, input: Record<string, unknown> = {}, over: Record<string, unknown> = {}): Record<string, unknown> {
   const filePath = join(root, name);
   const content = readFileSync(filePath, 'utf8');
-  return { hook_event_name: 'PostToolUse', session_id: 's1', tool_use_id: 't1', cwd: root, tool_name: 'Read', tool_input: { file_path: filePath, ...input }, tool_response: { type: 'text', file: { filePath, content, numLines: content.split('\n').length, startLine: 1 } }, ...over };
+  return { hook_event_name: 'PostToolUse', session_id: 's1', tool_use_id: 't1', cwd: root, tool_name: 'Read', tool_input: { file_path: filePath, ...input }, tool_response: { type: 'text', file: { filePath, content, numLines: content.split('\n').length, startLine: 1, totalLines: content.split('\n').length } }, ...over };
 }
 
 function bash(command: string, stdout: string, over: Record<string, unknown> = {}): Record<string, unknown> {
@@ -55,7 +55,7 @@ describe('a whole read of a large source file', () => {
     expect(first?.['hookEventName']).toBe('PostToolUse');
     const file = first?.['updatedToolOutput'].file;
     expect(file.content).toContain('[big.ts has 800 lines, and this is its skeleton');
-    expect(file.content).toContain('1–4 export function step0(value: number): number');
+    expect(file.content).toContain('\n1–4 export function step0');
     expect(file.numLines).toBe(file.content.split('\n').length);
     expect(file.content.length).toBeLessThan(big.length / 2);
     expect(await hook(read('big.ts'))).toBeUndefined();
@@ -82,7 +82,9 @@ describe('a whole read of a large source file', () => {
   });
 
   it.each(['cat big.ts', 'cat -n big.ts', 'nl -ba "big.ts"', 'cd . && cat ./big.ts'])('is read from `%s` too, past what the host kept of it', async (command) => {
-    const output = await hook(bash(command, big.slice(0, 500), { persistedOutputPath: '/kept', persistedOutputSize: big.length }));
+    let line = 0;
+    const numbered = /-n|nl/.test(command) ? big.replace(/^/gm, () => `${String(++line).padStart(6)}\t`) : big;
+    const output = await hook(bash(command, numbered.slice(0, 500), { persistedOutputPath: '/kept', persistedOutputSize: big.length }));
 
     expect(output?.['updatedToolOutput'].stdout).toContain('this is its skeleton');
     expect(output?.['updatedToolOutput']).not.toHaveProperty('persistedOutputPath');
@@ -104,11 +106,46 @@ describe('a file read after `cd`', () => {
     expect(logged()[0]).toMatchObject({ file: join(root, 'pkg', 'only.ts') });
   });
 
+  it.each(['cd ~/other && cat only.ts', 'cd - && cat only.ts', 'cd pkg && cat only.ts'])('is not taken for another file of the same name: `%s`', async (command) => {
+    const other = big.replaceAll('step', 'stage');
+
+    writeFileSync(join(root, 'only.ts'), big);
+    rmSync(join(root, 'pkg', 'only.ts'));
+    expect(await hook({ ...bash(command, other), cwd: root })).toBeUndefined();
+    expect(logged()[0]).toMatchObject({ why: 'another text' });
+  });
+
+  it('is the one of two files whose text was printed', async () => {
+    writeFileSync(join(root, 'only.ts'), big.replaceAll('step', 'stage'));
+
+    expect((await hook(moved(root)))?.['updatedToolOutput'].stdout).toContain('function step0');
+  });
+
   it('is left alone when it could be either of two files', async () => {
     writeFileSync(join(root, 'only.ts'), big);
 
     expect(await hook(moved(root))).toBeUndefined();
     expect(logged()[0]).toMatchObject({ why: 'either of two files' });
+  });
+});
+
+describe('the whole text after a skeleton', () => {
+  it('was asked for again when the host says the file has not changed', async () => {
+    const unchanged = { ...read('big.ts'), tool_response: { type: 'file_unchanged', file: { filePath: join(root, 'big.ts') } } };
+    expect(await hook(unchanged)).toBeUndefined();
+    await hook(read('big.ts'));
+    expect(await hook(unchanged)).toBeUndefined();
+
+    expect(logged().map((line) => line['why'])).toEqual(['unchanged', undefined, 'asked again']);
+  });
+
+  it('was asked for again when a range takes every line', async () => {
+    const all = read('big.ts', { offset: 1, limit: 800 });
+    expect(await hook(all)).toBeUndefined();
+    await hook(read('big.ts'));
+    expect(await hook(all)).toBeUndefined();
+
+    expect(logged().map((line) => line['why'])).toEqual(['a range', undefined, 'asked again']);
   });
 });
 

@@ -16,7 +16,7 @@ import { join } from 'node:path';
 import { primaryCacheRoot, repositoryRoot } from '@variance-authority/sense/cache-root';
 
 /** Why an output was left as it was. */
-export type Why = 'another call' | 'a range' | 'not parsed here' | 'not on disk' | 'either of two files' | 'small' | 'asked again' | 'no outline' | 'nothing to show';
+export type Why = 'another call' | 'a range' | 'not parsed here' | 'not on disk' | 'either of two files' | 'another text' | 'unchanged' | 'small' | 'asked again' | 'no outline' | 'nothing to show';
 
 export interface LogLine {
   /** When the hook ran, as an ISO 8601 instant. */

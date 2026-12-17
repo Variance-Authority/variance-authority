@@ -34,7 +34,7 @@ describe('the skeleton of a file', () => {
 
     expect(text).toBe(
       [
-        '[src/pay.ts has 900 lines, and this is its skeleton, not its text: line ranges, declarations and what each uses. Read the range you need. Repeat the same call for the whole text.]',
+        '[src/pay.ts has 900 lines, and this is its skeleton, not its text: line ranges, declarations and what each uses. Read the range you need. For the whole text, repeat the same call or ask for lines 1–900.]',
         '1 import ./read.js: read',
         '3 const LIMIT',
         '6–80 export function pay(sum: number): Receipt',
