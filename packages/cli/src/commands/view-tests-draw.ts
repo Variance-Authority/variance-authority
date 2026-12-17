@@ -72,7 +72,7 @@ export function shapeElement(tests: ViewTests, chosen: ChosenShape, within?: str
   };
 
   const draw = (): void => {
-    const by: Rows = tests.unsized === undefined ? chosen.rows : 'time';
+    const by = chosen.rows;
     const shape = shapeOf(tests, by, within);
     const whole = { count: total(shape.flatMap(({ count }) => count)), took: total(shape.flatMap(({ took }) => took)) };
     const most = Math.max(...shape.map((row) => total(row[chosen.width])));
