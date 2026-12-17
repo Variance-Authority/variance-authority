@@ -92,11 +92,27 @@ describe('code a comment leaves out, over a recorded run', () => {
   it('`covering` names the cases that entered the code around a line, and says a comment leaves it out', async () => {
     const line = await said('covering', '--file', 'src/scan.ts', '--line', '8');
     expect(line).toContain('counts');
-    expect(line).toContain('Lines 6-10 of src/scan.ts are left out by a comment');
+    expect(line).toContain('Lines 6-10 of src/scan.ts were left out of the recording by a comment');
     expect(await said('covering', '--file', 'src/scan.ts', '--line', '4')).not.toContain('left out');
     const whole = await said('covering', '--file', 'src/table.ts', '--line', '3');
     expect(whole).toContain('doubles');
-    expect(whole).toContain('are left out by a comment');
+    expect(whole).toContain('were left out of the recording by a comment');
+  });
+
+  it('`covering` says what the recording left out, not what the text asks for since', async () => {
+    const removed = SCAN.replace(/ {2}\/\* variance-.*\n/g, '');
+    try {
+      await writeFile(join(root, 'src/scan.ts'), removed);
+      const gone = await said('covering', '--file', 'src/scan.ts', '--line', '7');
+      expect(gone).toContain('Lines 6-8 of src/scan.ts were left out of the recording by a comment');
+      await writeFile(join(root, 'src/note.ts'), 'export function note(words: number): number {\n  // variance-disable\n  return words;\n  // variance-enable\n}\n');
+      const added = await said('covering', '--file', 'src/note.ts', '--line', '3');
+      expect(added).toContain('Lines 2-4 of src/note.ts are left out by a comment written since the recording');
+      expect(added).not.toContain('left out of the recording');
+    } finally {
+      await writeFile(join(root, 'src/scan.ts'), SCAN);
+      await writeFile(join(root, 'src/note.ts'), FILES['src/note.ts']);
+    }
   });
 
   it('names a comment with no other half, and that the file is recorded whole', async () => {
@@ -105,7 +121,7 @@ describe('code a comment leaves out, over a recorded run', () => {
 
   it('`grow` says the lines as left out', async () => {
     const grown = await said('grow', '--file', 'src/scan.ts');
-    expect(grown).toContain('Lines 6-10 of src/scan.ts are left out by a comment');
+    expect(grown).toContain('Lines 6-10 of src/scan.ts were left out of the recording by a comment');
   });
 
   it('an edit inside selects the cases that entered the code around it', async () => {
