@@ -13,6 +13,9 @@ import { layersWithout, packageCycles, type CutCycle, type FileCycle, type Impor
 import { OperatorError } from '../exit.js';
 import { closedBy } from './layers-cycles.js';
 
+/** The last line of every answer about a checkout nobody has edited yet. */
+export const UNCHECKED = 'This reads the imports alone. It has checked nothing about behaviour.';
+
 /** A count now, and what it would be. */
 interface Would {
   readonly now: number;
@@ -96,6 +99,6 @@ export function withoutLines(answer: WithoutAnswer, moves: string): string {
     ...answer.closures.map(({ package: name, files }) => (files.now === files.without
       ? `${name} still loads ${plural(files.now, 'file')}.`
       : `${name} loads ${plural(files.without, 'file')} instead of ${files.now}.`)),
-    'This reads the imports alone. It has checked nothing about behaviour.',
+    UNCHECKED,
   ].join('\n')}\n`;
 }
