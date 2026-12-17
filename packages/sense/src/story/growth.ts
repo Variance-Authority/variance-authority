@@ -51,7 +51,7 @@ export interface Growth {
   readonly stories: number;
   /** The stories that lost some of what their test ran or said, so a call or a list can be missing from them. */
   readonly partial: number;
-  /** Files whose newest text the record beside the stories holds no functions for, so no call in them is read. */
+  /** Files whose newest text the record beside the stories holds no functions for, for one story or more, so the calls those made there are not read. */
   readonly unresolved: number;
   /** Files whose calls at an older text were left out: the newest story that ran a file says which text is compared. */
   readonly older: number;

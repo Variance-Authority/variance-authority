@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { Growth } from '@variance-authority/sense/story';
 import { parseArgs } from '../parse.js';
 import { formatStory } from './story.js';
-import { CALL_LIMIT, GROWTH_ROWS } from './story-growth.js';
+import { CALL_LIMIT } from './story-growth.js';
+import { SHOWN } from './story-rows.js';
 
 const call = (length: number, visits: number) => ({ list: 'items', length, visits, file: 'src/pairs.test.ts', test: `pairs ${length}` });
 const GROWTH: Growth = {
@@ -35,7 +36,7 @@ describe('the growth of work between the stories the flags name', () => {
         '      `items` of 1 item in src/pairs.test.ts > pairs 1',
         '  2 more functions were handed lists of one length only, empty ones aside, so there was nothing to compare',
         '  2 files were changed between stories: calls at the older text are left out, so record those tests again to compare them',
-        '  1 file ran at a text the recording holds no functions for, so no call in it is read',
+        '  1 file ran at a text the recording holds no functions for, so the calls it made there are not read',
         '  3 calls were handed more than a note holds, so their longest list is not known and they are not read',
         '  2 stories lost some of what their test ran or said, so a call or a list can be missing from them',
         '',
@@ -47,8 +48,8 @@ describe('the growth of work between the stories the flags name', () => {
     const { grown, ...counts } = GROWTH;
     expect(JSON.parse(formatStory({ growth: GROWTH }, 'json'))).toEqual({ growth: { ...counts, grown: 2, found: grown, limit: CALL_LIMIT } });
     const many = { ...GROWTH, grown: Array.from({ length: 70 }, (_, at) => ({ ...grown[0]!, at: `src/pairs.ts#f${at}/entry`, name: `f${at}` })) };
-    expect(JSON.parse(formatStory({ growth: many }, 'json'))).toMatchObject({ growth: { grown: 70, more: 70 - GROWTH_ROWS } });
-    expect(formatStory({ growth: many }, 'text')).toContain(`\n  and ${70 - GROWTH_ROWS} more, none further beyond its list\n`);
+    expect(JSON.parse(formatStory({ growth: many }, 'json'))).toMatchObject({ growth: { grown: 70, more: 70 - SHOWN } });
+    expect(formatStory({ growth: many }, 'text')).toContain(`\n  and ${70 - SHOWN} more, none further beyond its list\n`);
   });
 
   it('says nothing grew, and that one length is no comparison, rather than printing no rows', () => {
