@@ -37,10 +37,11 @@
  * ```
  */
 
+import { execFileSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { cpuUsage } from 'node:process';
-import { resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { native } from '../dist/addon.js';
-import { trackedIn } from '../../../tools/modules.mjs';
 import { MODULE_EXTENSIONS } from '../dist/read.js';
 
 /** Every file, however large: both widths must be given the same bytes. */
@@ -62,7 +63,9 @@ if (addon === undefined) {
   process.exit(1);
 }
 
-const files = trackedIn(root, ...MODULE_EXTENSIONS.map((end) => `*${end}`));
+const files = execFileSync('git', ['ls-files', '-z', '--', ...MODULE_EXTENSIONS.map((end) => `*${end}`)], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28 })
+  .split('\0')
+  .filter((file) => file !== '' && existsSync(join(root, file)));
 
 if (files.length === 0) {
   console.error(`no module files under ${root}`);

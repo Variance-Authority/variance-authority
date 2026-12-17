@@ -1,0 +1,9 @@
+[
+  { "from": "packages/**/*.test.*", "to": "tools", "type": "allowed" },
+  {
+    "from": "packages",
+    "to": "tools",
+    "type": "restricted",
+    "message": "tools/ imports the packages, so a package that imports tools/ closes a cycle through most of them; a script lists its own files"
+  }
+]
