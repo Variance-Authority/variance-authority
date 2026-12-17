@@ -85,7 +85,7 @@ export type { BlockKind, ExecutionNarrowing, ExecutionNarrowingOptions, Importer
 export { readingLines, withEveryReading } from './reading-lines.js';
 export { type FileReading } from './reading.js';
 export { atDistance, distanceRange, groupByDistance, remaining, type DistanceGroup } from './at-distance.js';
-export { distanceFromView, distancesFromView, nearestFirst, preconditionDistance, type Bearing, type DistanceOptions, type TestDistance } from './distance.js';
+export { distanceFromView, nearestFirst, preconditionDistance, type Bearing, type DistanceOptions, type TestDistance } from './distance.js';
 export { testsReaching, testsReachingFromView, testFilesLoadingFromView, distanceToSource, distancesToSources } from './at-source.js';
 export type { SourceAudience, SourceAudienceTest, SourcePoint, SourceRegion };
 // The file list a selection will ask about, and its hunks' text, so a caller names

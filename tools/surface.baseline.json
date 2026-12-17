@@ -3752,7 +3752,6 @@
         "distanceFromView": "function",
         "distanceRange": "function",
         "distanceToSource": "function",
-        "distancesFromView": "function",
         "distancesToSources": "function",
         "driftChange": "function",
         "driftFromWalk": "function",
