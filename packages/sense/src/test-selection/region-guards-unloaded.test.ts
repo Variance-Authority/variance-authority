@@ -1,7 +1,7 @@
 // compass: variance-authority.reach
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-describe('a function\'s guards, without the native addon', () => {
+describe('what is read of a module, without the native addon', () => {
   afterEach(() => {
     vi.doUnmock('../addon.js');
     vi.resetModules();
@@ -28,5 +28,12 @@ describe('a function\'s guards, without the native addon', () => {
 
     expect(() => regionGuards('.', new Map()))
       .toThrow('reading a function\'s guards requires the Sense native addon: the loaded addon has no `regionGuards`');
+  });
+
+  it('refuses to read what a comment leaves out, naming why the addon did not load', async () => {
+    const { leftOutOf } = await loaded(() => undefined);
+
+    expect(() => leftOutOf('// variance-disable\n', 'scan.ts'))
+      .toThrow('reading what a comment leaves out requires the Sense native addon: @variance-authority/sense-linux-x64-gnu is not installed');
   });
 });

@@ -223,3 +223,9 @@ fn every_function_region_of_the_text_is_answered_and_one_doing_nothing_says_so()
     let named: Vec<(&str, bool)> = found.iter().map(|it| (it.address.split('\0').next().unwrap_or_default(), it.returns || it.writes || it.clock || it.random || it.fetch)).collect();
     assert_eq!(named, [("a", true), ("b", false)]);
 }
+
+#[test]
+fn a_return_of_a_function_a_comment_leaves_out_is_not_the_return_of_the_one_around_it() {
+    let source = "export function f(a) {\n  // variance-disable\n  const g = () => a * 2;\n  function h() { return a; }\n  // variance-enable\n  a.x = Date.now();\n}\n";
+    assert_eq!(effects(source), [("f".to_owned(), [false, false, true, false, false])]);
+}

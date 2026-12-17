@@ -30,6 +30,7 @@ import {
   stateOf,
   type CoveringRegion,
   type Placement,
+  type LeftOutLines,
   type RangeState,
   type Reach,
   type SourceTestRange,
@@ -132,10 +133,12 @@ async function readStandardInput(): Promise<string> {
 export function placeRanges(
   ranges: readonly SourceTestRange[],
   placement: Placement | undefined,
+  leftOut: LeftOutLines['functions'] = [],
 ): readonly CoveringRange[] {
   const placed: CoveringRange[] = [];
   for (const range of ranges) {
-    const state = stateOf(range);
+    const unseen = leftOut.some(([first, last]) => first <= range.endLine && range.startLine <= last);
+    const state = stateOf(unseen ? { ...range, leftOut: true } : range);
     const stated = state === undefined ? range : { ...range, state };
     if (placement === undefined) {
       placed.push(stated);

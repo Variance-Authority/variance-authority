@@ -94,7 +94,8 @@ Never record:
   loop that runs thousands of times runs many times slower while recorded, and
   a test's story has no times; the test's own line times come from `story --name`
   with no story recorded. If a story shows a loop count in the thousands, or
-  prints that the recording filled up, choose another test. Which work a loop
+  prints that the recording filled up, choose another test, or
+  [leave the loop out](selection-wiring.md#leave-a-hot-loop-out-of-the-recording). Which work a loop
   does again, and which work outgrows its list, are questions of counts, and
   `--repeats` and `--growth` answer them from small tests.
 - **To find which tests run a line.** That is `covering`, from the record every

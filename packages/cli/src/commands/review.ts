@@ -74,9 +74,9 @@ const IMPORT_EDGES: readonly EdgeKind[] = ['imports', 'reexports', 'dynamic', 't
  * `Reach` (`@variance-authority/sense/test-selection`) of a region no case
  * called into.
  */
-export type Reach = 'near' | 'far' | 'unplaced' | 'loaded' | 'overwritten' | 'hole' | 'unwalked' | 'unknown';
+export type Reach = 'near' | 'far' | 'unplaced' | 'loaded' | 'overwritten' | 'left-out' | 'hole' | 'unwalked' | 'unknown';
 
-export const REACHES: readonly Reach[] = ['near', 'far', 'unplaced', 'loaded', 'overwritten', 'hole', 'unwalked', 'unknown'];
+export const REACHES: readonly Reach[] = ['near', 'far', 'unplaced', 'loaded', 'overwritten', 'left-out', 'hole', 'unwalked', 'unknown'];
 
 export interface ReviewRegion {
   readonly kind: string;
@@ -159,7 +159,7 @@ export interface ChangedPackage {
   readonly reaches: Partial<Record<Reach, number>>;
   /** How many of those functions hold changed code no case ran: the ones no case entered, and the ones a case entered that left a branch in them unrun. */
   readonly uncovered: number;
-  /** How many of the rest hold changed code no case is known to have run, a case having run it in a text an edit wrote over; absent, not none, from a review.json written by a build that did not count them. */
+  /** How many of the rest hold changed code no case is known to have run, a case having run it in a text an edit wrote over, or a comment leaving it out of the recording; absent, not none, from a review.json written by a build that did not count them. */
   readonly overwritten?: number;
   /** Whether a test file in its own directory entered them. */
   readonly own: boolean;

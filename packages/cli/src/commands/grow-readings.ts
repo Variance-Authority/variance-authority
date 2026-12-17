@@ -219,7 +219,7 @@ async function wholeFiles(
     return {
       from, ...(at === undefined ? {} : { at }), ...(record === undefined ? {} : { snapshot: record.snapshot }), ...laid,
       ...(storySnapshot === undefined ? {} : { storySnapshot }),
-      changed: recordedChange({ index }, changed, await graph(), { root: source.root, from, at }),
+      changed: recordedChange({ index }, changed, await graph(), { root: source.root, from, at, ...(record === undefined ? {} : { snapshot: record.snapshot }) }),
       tests: index.tests,
     };
   } catch (error) {

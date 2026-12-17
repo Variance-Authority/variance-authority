@@ -25,6 +25,7 @@ import { preconditionText } from './covering-unloaded.js';
 import { formatCoveringRefs } from './covering-refs.js';
 import { heldText, lostText } from '@variance-authority/sense/test-selection';
 import { whereText } from './covering-where.js';
+import { leftOutText } from './left-out.js';
 import { evidenceGapText } from './evidence-gap.js';
 import { staleFile, staleLines } from './covering-stale.js';
 import { frameText, ranText } from './covering-fresh-text.js';
@@ -72,6 +73,7 @@ export function coveringText(answer: Covering, now: number, page: Page, asked?: 
       ...scopeText(answer),
       ...whereText(answer),
       ...said(body),
+      ...(answer.leftOut === undefined ? [] : leftOutText(answer.file ?? '', answer.leftOut)),
       ...hopsText(answer),
       ...motionText(answer.motion),
       ...frameText(answer),

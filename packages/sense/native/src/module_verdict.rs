@@ -42,6 +42,10 @@
 //! reported beside the values. Equal on every count, and what differs runs only
 //! when something calls.
 //!
+//! A function a comment leaves out of the probes (`left_out.rs`) has no region,
+//! so where no other function holds it, its body is the module's to answer for:
+//! an edit there is charged as a load-time change, though the load is the same.
+//!
 //! A name on one side only is a declaration added or removed. Who reads it is
 //! the linter's and the compiler's to say, with one exception the parser can see
 //! and they cannot flag: a top-level name added over a global the old text
@@ -57,6 +61,7 @@ use oxc_ast_visit::Visit;
 use oxc_span::ContentEq;
 use napi_derive::napi;
 
+use crate::left_out::module_functions_differ;
 use crate::module_moved::{exported, Top};
 use crate::module_readers::{bound, declared, interface_of, Erased};
 use crate::module_shape::{parse, plain_class, pure, Lines};
@@ -398,9 +403,12 @@ pub fn module_verdict(file: String, before: String, after: String) -> Option<Mod
 }
 
 pub(crate) fn classified(file: &str, before: &str, after: &str) -> Option<ModuleVerdict> {
+    const LOAD: (&str, Vec<String>, Vec<String>, Vec<String>, Vec<String>, Option<Vec<String>>) =
+        ("load", Vec::new(), Vec::new(), Vec::new(), Vec::new(), None);
     let (kind, names, exports, gone, imported, moved) = match verdict(file, before, after)? {
         Verdict::None => ("none", Vec::new(), Vec::new(), Vec::new(), Vec::new(), Some(Vec::new())),
-        Verdict::Load => ("load", Vec::new(), Vec::new(), Vec::new(), Vec::new(), None),
+        Verdict::Load => LOAD,
+        Verdict::Values { .. } if module_functions_differ(file, before, after) => LOAD,
         Verdict::Values { names, exports, gone, imported, moved } => {
             let kind = if names.is_empty() && exports.is_empty() { "bodies" } else { "values" };
             (kind, names, exports, gone, imported, moved)

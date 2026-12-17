@@ -154,6 +154,30 @@ describe('formatCoveringChange', () => {
     );
   });
 
+  it('names every case that loaded code left out of the recording, and counts it as no gap', () => {
+    const text = formatCoveringChange([file({
+      regions: [region({ kind: 'module', name: '', stopped: [], leftOut: true, passengers: [{ id: 'guest', file: 'test/cart.test.ts', name: 'guest' }] })],
+    })]);
+    expect(text.split('\n')[0]).toBe('1 changed file, 1 changed region: 0 nothing covered, 1 left out of the recording, 0 covered by one case.');
+    expect(text).toContain('left out of the recording by a comment, so any case that loaded the file may have run it (+1 carried in while the module evaluated)\n');
+    expect(text).toContain('test/cart.test.ts');
+    expect(text).not.toContain('no case covered');
+  });
+
+  it('names the cases that entered code a comment leaves out of the recording, and never as the only ones', () => {
+    const text = formatCoveringChange([file({
+      regions: [
+        region({ tests: [witness('guest')], stopped: [], leftOut: true }),
+        region({ startLine: 8, endLine: 10, tests: [witness('guest'), witness('member')], stopped: [witness('refunds')], leftOut: true }),
+      ],
+    })]);
+    const others = 'a comment leaves the changed code out of the recording, so any other case that loaded the file may have run it\n';
+
+    expect(text).toContain(`1-6 function priceOf — 1 case; ${others}`);
+    expect(text).toContain(`8-10 function priceOf — 2 cases, and 1 case that could have reached it stopped first; ${others}`);
+    expect(text).not.toContain('only witness');
+  });
+
   it('says a region a case ran in another text is neither covered nor unwalked, and its one case not alone', () => {
     const other = { id: 'refund', file: 'test/cart.test.ts', name: 'refunds' };
     const text = formatCoveringChange([file({

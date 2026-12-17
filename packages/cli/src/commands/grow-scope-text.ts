@@ -21,7 +21,7 @@ export function formatScope(answer: Scoped, format: 'text' | 'json'): string {
 }
 
 function scopeText({ root, read, refused, scope }: Scoped): readonly string[] {
-  const { functions, total, unstoried, unproved, cases, grades, steps } = scope;
+  const { functions, total, unstoried, unproved, cases, grades, leftOut, steps } = scope;
   const lines = [`Read the record${read.length === 1 ? '' : 's'} of ${read.join(', ')}. Lines are as recorded.`, ''];
   if (steps !== undefined) {
     lines.push(`Recorded steps by current asked breaks — ${steps.held} held, ${steps.gap} with a gap, ${steps.unknown} unknown.`,
@@ -39,6 +39,7 @@ function scopeText({ root, read, refused, scope }: Scoped): readonly string[] {
   if (grades.fixHistoryComplete === false) lines.push('Fix history is incomplete. Some scope colours are unknown.');
   if (grades.ignored !== undefined) lines.push(`${plural(grades.ignored, 'recorded file')} that git ignores ${grades.ignored === 1 ? 'is' : 'are'} not graded.`);
   if (grades.ignoredRead === false) lines.push('Git did not say of every recorded file whether it ignores it. Built files may be graded.');
+  if (leftOut !== undefined) lines.push(`A comment leaves ${plural(leftOut, 'function')} out of the recording: no grade or count here says whether a case runs ${leftOut === 1 ? 'it' : 'them'}. \`variance grow --file <file>\` names the lines.`);
   if (grades.below > grades.scopes.length) lines.push(`  and ${plural(grades.below - grades.scopes.length, 'more scope')} below it; --limit widens it.`);
   lines.push('', `Functions ${where}, longest first: ${functions.length} of ${total}.`);
   for (const one of functions) {
