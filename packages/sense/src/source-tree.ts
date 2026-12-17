@@ -31,7 +31,7 @@ export interface SourceWalk {
   /** The distance of each of {@link SourceWalk.files}, in its order. */
   depths(): number[];
   /** Cross-package imports between reached files, with package ids in the order of the supplied directories. */
-  projectPackages(directories: string[]): {
+  projectPackages(directories: string[], names: string[]): {
     readonly packages: readonly { readonly id: number; readonly takes: readonly number[] }[];
     readonly files: number;
     readonly unresolved: number;
@@ -78,6 +78,8 @@ export interface SourceTree {
   scopedGrep(request: ScopedGrep & { readonly root: string; readonly graphRoot: string }): string;
   /** The lines {@link SourceTree.scopedGrep} prints from the area asked about, read as it reads them; none where it answers from a folder around the start. */
   scopedGrepLines(request: Pick<ScopedGrep, 'query' | 'from' | 'to'> & { readonly root: string; readonly graphRoot: string }): AreaLines;
+  /** The complete source-index publication it was drawn from, where available. */
+  readonly indexDigest?: string | null;
   /** How many files the workspace holds. */
   readonly size: number;
   has(file: string): boolean;

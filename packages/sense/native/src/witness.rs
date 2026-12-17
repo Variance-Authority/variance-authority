@@ -15,6 +15,18 @@ pub(crate) fn workspace_key(directory: &str) -> String {
     format!("{directory}\0\0workspace")
 }
 
+/// A module's requests can resolve through an ancestor member list, including
+/// when a package's imports map rewrites the original request.
+pub(crate) fn remember_workspaces(file: &str, witnesses: &mut Vec<String>) {
+    let mut directory = dirname(file);
+    while directory != "." {
+        witnesses.push(workspace_key(directory));
+        directory = dirname(directory);
+    }
+    witnesses.push(workspace_key(""));
+    witnesses.sort_unstable_by(|a, b| crate::order::code_unit(a, b));
+}
+
 /// What every request named, lexically, and where each settled edge landed —
 /// sorted by code unit, once each.
 ///

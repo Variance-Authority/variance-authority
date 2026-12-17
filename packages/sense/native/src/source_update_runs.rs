@@ -31,8 +31,7 @@ use crate::compact::{Layer, ParseView};
 use crate::index::placed_segment;
 use crate::read::Read;
 use crate::read_any::{language_of, Language};
-use crate::specifier::{package_of, request_of};
-use crate::witness::{dirname, workspace_key};
+use crate::witness::remember_workspaces;
 use crate::record::{built, Indexed, Settling};
 
 /// Where a row's parse lies: its run, and its row in the run.
@@ -138,15 +137,9 @@ pub(super) fn settled(slice: Slice, settling: &Settling, runs: &Runs) -> Vec<Row
         .map(|(((file, identity), (read, _, outcome)), targets)| {
             let mut indexed = built(file, identity, read, *outcome, targets, settling);
             if outcome.parsed() && matches!(language_of(file), Some(Language::Module | Language::Style))
-                && read.requests.iter().any(|request| request_of(&request.value)
-                    .and_then(|value| package_of(value.trim_start_matches('~'), settling.builtins)).is_some())
+                && !read.requests.is_empty()
             {
-                let mut directory = dirname(file);
-                while directory != "." {
-                    indexed.witnesses.push(workspace_key(directory));
-                    directory = dirname(directory);
-                }
-                indexed.witnesses.push(workspace_key(""));
+                remember_workspaces(file, &mut indexed.witnesses);
             }
             indexed
         })

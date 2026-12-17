@@ -23,7 +23,7 @@ use crate::index_chain::OpenedChain;
 use crate::off_thread::{off_thread, OffThread};
 use crate::order::code_unit;
 use crate::segment::NONE;
-use crate::source_tree::{tree, Mocking, EDGE_KINDS, FORMAT, VERSION};
+use crate::source_tree::{Mocking, EDGE_KINDS, FORMAT, VERSION};
 use crate::stored::{partition, Stored};
 
 #[path = "source_runtime.rs"]
@@ -94,6 +94,7 @@ pub(crate) struct Graph {
     hi: u32,
     plain: bool,
     paths_key: OnceLock<String>,
+    index: Option<OpenedChain>,
 }
 
 impl Graph {
@@ -133,7 +134,7 @@ impl Graph {
         let backward = forward.transposed(nodes);
         let unknown = (0..nodes).map(|row| reasons.at(row) != NONE).collect();
         let prefix = if workspace.is_empty() { String::new() } else { format!("{}/", workspace.trim_end_matches('/')) };
-        let mut graph = Graph { text, starts, unknown, forward, backward, prefix, lo: 0, hi: nodes as u32, plain, paths_key: OnceLock::new() };
+        let mut graph = Graph { text, starts, unknown, forward, backward, prefix, lo: 0, hi: nodes as u32, plain, paths_key: OnceLock::new(), index: None };
         if !graph.prefix.is_empty() {
             let prefix = graph.prefix.clone();
             graph.lo = partition(nodes, |row| code_unit(graph.path(row as u32), &prefix).is_lt()) as u32;
@@ -301,7 +302,7 @@ pub fn source_tree_of(root: String, index: String, tsconfig: Option<napi::Either
     off_thread(move || {
         let opened = OpenedChain::read(&index).map_err(napi::Error::from_reason)?;
         let mocking = Mocking::at(&root, tsconfig, code);
-        opened.map(|held| SourceTree::read(&tree(held.layers(), &mocking), ""))
+        opened.map(|held| packages::from_index(held, &mocking))
             .transpose()
             .map_err(napi::Error::from_reason)
     })
@@ -309,6 +310,10 @@ pub fn source_tree_of(root: String, index: String, tsconfig: Option<napi::Either
 
 #[napi]
 impl SourceTree {
+    /// The source-index publication the tree was drawn from, where held whole.
+    #[napi(getter)]
+    pub fn index_digest(&self) -> Option<String> { self.graph.index.as_ref().and_then(packages::index_digest) }
+
     /// How many files the workspace holds.
     #[napi(getter)]
     pub fn size(&self) -> u32 {
@@ -428,9 +433,10 @@ impl SourceWalk {
     }
 
     /// The reached files grouped by their nearest package, with crossings between reached files.
+    /// bound: only the supplied package directories and pairs of those packages are returned.
     #[napi]
-    pub fn project_packages(&self, directories: Vec<String>) -> ProjectedPackages {
-        packages::project(self, &directories)
+    pub fn project_packages(&self, directories: Vec<String>, names: Vec<String>) -> ProjectedPackages {
+        packages::project(self, &directories, &names)
     }
 
     /// One shortest chain from `path` back to a seed: `path` first, the seed

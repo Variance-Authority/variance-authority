@@ -14,6 +14,8 @@ import { compress, TEXT } from '../../../sense/src/test-selection/column-codec.j
 import { encodeAsSetExecutionIndex } from '../../../sense/src/test-selection/execution-set-format.js';
 import { OperatorError } from '../exit.js';
 import { viewOutput } from './view-command.js';
+import { mapFrom } from './view-map-from.js';
+import { viewMap } from './view-map-read.js';
 import { mappedWorkspace, noPackage, recordWorkspace } from './view-map.fixture.js';
 
 /** What `variance view` writes and prints: one file at a fixed place, carrying the record whole. */
@@ -85,6 +87,15 @@ describe('variance view', () => {
     expect(html).not.toContain('<script id="recording"');
     expect(err).toMatch(/^view: nothing is recorded at .*; the page holds the Map alone\n$/u);
     await expect(viewOutput({ command: 'view', suite: 'unit' }, indexed)).rejects.toThrow(/^view: nothing is recorded at /u);
+  });
+
+  it('refuses to combine the package map with another source-index publication', async () => {
+    const indexed = await mappedWorkspace();
+    const map = viewMap(indexed);
+    expect(map).toMatchObject({ current: true });
+    if ('unread' in map) throw new Error(map.unread);
+    await expect(mapFrom(indexed, { ...map, indexDigest: 'another publication' }, 'packages/kit/src/index.ts'))
+      .rejects.toThrow(/the source index moved after the code map was made/u);
   });
 
   it('keeps records of excluded packages out of a scoped root package', async () => {

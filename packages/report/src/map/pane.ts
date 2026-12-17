@@ -166,6 +166,7 @@ function drawnPane(map: DrawnMap, { held: placed, unrecorded, testsOf, own: ownR
     if (!map.areas.some((one) => one.id === id)) return undefined;
     const parents = id.split('.').slice(0, -1).map((_, at, all) => all.slice(0, at + 1).join('.'));
     const held = packagesIn(map, id);
+    if (held.length === 0) return undefined;
     const outer = pictureOf(map, recorded(), parents.at(-1) ?? '');
     return {
       title: areaName(id),

@@ -40,8 +40,7 @@ The Map starts with the indexed files under that directory and follows their
 imports, including into packages elsewhere in the checkout. You can also
 start from one file. Open a package to find the dependencies and consumers
 within this scope. Package layers, file roles and test counts describe the
-whole package. Each start path writes its own HTML file, so you can keep
-several maps open.
+whole package. The scoped report is written to `variance-view-from.html`.
 
 ## The Map
 

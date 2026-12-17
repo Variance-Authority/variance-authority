@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, type Browser, type Page } from '@playwright/test';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { ParsedView } from '../view-args.js';
 import { viewOutput } from './view-command.js';
 import { atMainline, commitTo, mappedWorkspace, onePackage, recordWorkspace } from './view-map.fixture.js';
 
@@ -27,11 +28,13 @@ let browser: Browser;
 let page: Page;
 let bare: Page;
 let solo: Page;
+let scopedRoot: string;
+const START = 'packages/kit/src/tool/main.ts';
 const requests: string[] = [];
 
 // Each written file is its own document, read as a person opens it from disk: the document is the subject, so no page is shared.
-async function opened(root: string, concurrent = false): Promise<Page> {
-  const path = (await viewOutput({ command: 'view', ...(concurrent ? { concurrent } : {}) }, root)).out.trim();
+async function opened(root: string, request: ParsedView = { command: 'view' }): Promise<Page> {
+  const path = (await viewOutput(request, root)).out.trim();
   const made = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   made.on('request', (request) => requests.push(request.url()));
   await made.goto(`file://${path}`);
@@ -50,8 +53,14 @@ beforeAll(async () => {
   writeFileSync(join(root, 'packages/kit/README.md'), 'kit\n');
   bare = await opened(root);
   recordWorkspace(root);
-  page = await opened(root, true);
+  page = await opened(root, { command: 'view', concurrent: true });
   solo = await opened(await onePackage());
+  scopedRoot = await mappedWorkspace({
+    [START]: "import { configured } from '../../../app/src/config.js';\nexport const run = configured;\n",
+    'packages/kit/src/tool/check.ts': "import { core } from '@t/core';\nexport const checked = core();\n",
+    'packages/app/src/config.ts': "import '@t/core/missing-subpath';\nexport const configured = true;\n",
+  });
+  recordWorkspace(scopedRoot);
 }, 60_000);
 
 afterAll(async () => {
@@ -169,7 +178,30 @@ describe.runIf(BROWSER_AVAILABLE)('the Map tab in a browser', () => {
     await solo.locator('h1.title', { hasText: 'lib' }).waitFor();
   });
 
+  it('draws the cross-package import the starting file makes and omits imports of unreached files', async () => {
+    const scoped = await opened(scopedRoot, { command: 'view', from: START });
+    expect(await drawnPackages(scoped)).toEqual(['@t/app', '@t/kit']);
+    expect(await scoped.locator('main').textContent()).toContain(START);
+    expect(await scoped.locator('main').textContent()).toMatch(/1 file with incomplete import data/u);
+    const paths = await scoped.locator('svg.map path.takes').evaluateAll(nodes => nodes.map(node => node.getAttribute('d')).join(''));
+    expect(paths.match(/M/gu)).toHaveLength(1);
+    await scoped.locator('svg.map a.package[data-key="@t/app"]').click();
+    const consumers = scoped.locator('section.part', { has: scoped.getByRole('heading', { name: 'Taken by' }) });
+    await consumers.waitFor();
+    expect(await consumers.locator('.body .row .cell:first-child').allTextContents()).toEqual(['@t/kit']);
+  });
+
+  it('starts at every file under a directory and refuses an unknown path', async () => {
+    const scoped = await opened(scopedRoot, { command: 'view', from: 'packages/kit/src/tool/' });
+    expect(await drawnPackages(scoped)).toEqual(['@t/app', '@t/core', '@t/kit']);
+    await expect(viewOutput({ command: 'view', from: 'missing/' }, scopedRoot)).rejects.toThrow(/missing.*not found/u);
+  });
+
   it('asked the network for nothing but its own file', () => {
     expect(requests.filter((url) => !url.startsWith('file://'))).toEqual([]);
   });
 });
+
+function drawnPackages(page: Page): Promise<string[]> {
+  return page.locator('svg.map a.package').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-key') ?? '').sort());
+}

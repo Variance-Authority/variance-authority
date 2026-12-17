@@ -10,7 +10,6 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
-import { digestFileName, digestString } from '@variance-authority/core/format';
 import { machinesBeside } from '@variance-authority/sense';
 import { attemptsKept, cacheRootFor, caseSectionsOf, declaredSuites, nearestRecord, rawRecord, recordedCommit } from '@variance-authority/sense/test-selection';
 import { OperatorError } from '../exit.js';
@@ -50,8 +49,7 @@ export async function viewOutput(parsed: ParsedView, cwd: string, here: ViewHere
   const now = here.now ?? Date.now();
   const landed = readLanded(cwd, line, now - since, whole);
   const concurrent = parsed.concurrent === true ? { concurrent: await readConcurrent(cwd, line, now, whole) } : {};
-  const scope = 'scope' in map ? map.scope : undefined;
-  const name = scope === undefined ? 'variance-view.html' : `variance-view-${digestFileName(digestString(scope.from))}.html`;
+  const name = parsed.from === undefined ? 'variance-view.html' : 'variance-view-from.html';
   const path = resolve(cwd, cacheRootFor(cwd), name);
   const write = (carried: Omit<Carried, 'map' | 'change' | 'landed' | 'concurrent' | 'code'>): { readonly out: string; readonly err: string } => {
     mkdirSync(dirname(path), { recursive: true });

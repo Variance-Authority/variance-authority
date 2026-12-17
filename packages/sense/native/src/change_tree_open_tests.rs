@@ -101,8 +101,9 @@ fn a_changed_nested_member_list_reopens_the_importer() {
 
     let root = repository("nested-members-kept", &[
         ("package.json", br#"{ "private": true, "workspaces": ["app"] }"#),
-        ("app/package.json", br#"{ "name": "app" }"#),
+        ("app/package.json", br##"{ "name": "app", "imports": { "#tool": "@example/tool/sub" } }"##),
         ("app/src/main.ts", b"export { tool } from '@example/tool/sub';"),
+        ("app/src/aliased.ts", b"export { tool } from '#tool';"),
         ("app/packages/tool/package.json", br#"{ "name": "@example/tool", "exports": { "./sub": "./sub.ts" } }"#),
         ("app/packages/tool/sub.ts", b"export const tool = 1;"),
     ]);
@@ -112,17 +113,20 @@ fn a_changed_nested_member_list_reopens_the_importer() {
         listed(&root, &index, None).update_index(update_options(&root, &index)).unwrap();
         let held = crate::index_chain::OpenedChain::read(index.to_str().unwrap()).unwrap().unwrap();
         let layers = held.layers();
-        let (layer, row) = crate::chain_lookup::fold(&layers)["app/src/main.ts"];
-        let layer = &layers[layer];
-        layer.records.edges_of(&layer.stored, row).into_iter().flatten().map(|(target, _)| target.to_owned()).collect::<Vec<_>>()
+        let records = crate::chain_lookup::fold(layers);
+        ["app/src/main.ts", "app/src/aliased.ts"].map(|file| {
+            let (layer, row) = records[file];
+            let layer = &layers[layer];
+            layer.records.edges_of(&layer.stored, row).into_iter().flatten().map(|(target, _)| target.to_owned()).collect::<Vec<_>>()
+        })
     };
 
-    assert!(update().is_empty());
-    write(&root, "app/package.json", br#"{ "name": "app", "workspaces": ["packages/*"] }"#);
+    assert_eq!(update(), [vec![], vec![]] as [Vec<String>; 2]);
+    write(&root, "app/package.json", br##"{ "name": "app", "imports": { "#tool": "@example/tool/sub" }, "workspaces": ["packages/*"] }"##);
     commit(&root);
-    assert_eq!(update(), ["app/packages/tool/sub.ts"]);
-    write(&root, "app/package.json", br#"{ "name": "app" }"#);
+    assert_eq!(update(), ["app/src/main.ts", "app/src/aliased.ts"].map(|_| vec!["app/packages/tool/sub.ts"]));
+    write(&root, "app/package.json", br##"{ "name": "app", "imports": { "#tool": "@example/tool/sub" } }"##);
     commit(&root);
-    assert!(update().is_empty());
+    assert_eq!(update(), [vec![], vec![]] as [Vec<String>; 2]);
     std::fs::remove_dir_all(&root).unwrap();
 }

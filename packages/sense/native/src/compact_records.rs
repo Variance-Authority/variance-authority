@@ -107,6 +107,11 @@ impl<'a> Records<'a> {
         Some(offsets.range(row).map(move |at| (stored.text(to.at(at)), stored.text(kind.at(at)))))
     }
 
+    pub(crate) fn missing_local_import(&self, stored: &Stored<'a>, row: usize, workspaces: &std::collections::HashSet<&str>) -> bool {
+        self.packages.range(row).any(|at| workspaces.contains(stored.text(self.package_to.at(at))))
+            || self.unresolved.range(row).any(|at| stored.text(self.unresolved_value.at(at)).starts_with('#'))
+    }
+
     /// The rows of the records here whose imports resolve to `path`,
     /// ascending: `targets.path` read backwards, from the columns the encoder
     /// writes beside it.

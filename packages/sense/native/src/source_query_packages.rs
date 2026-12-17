@@ -2,12 +2,15 @@
 
 // compass: variance-authority.reach.relations
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use napi_derive::napi;
 
-use super::SourceWalk;
-use crate::package_owners::nearest;
+use super::{Graph, SourceTree, SourceWalk};
+use crate::index_chain::OpenedChain;
+use crate::package_owners::{by_directory, nearest};
+use crate::source_tree::{tree, Mocking};
+use std::sync::Arc;
 use crate::segment::NONE;
 
 /// One reached package, named by the position of its directory in the input.
@@ -26,18 +29,36 @@ pub struct ProjectedPackages {
     pub unowned: u32,
 }
 
-pub(super) fn project(walk: &SourceWalk, directories: &[String]) -> ProjectedPackages {
-    let by_directory: HashMap<&str, u32> = directories.iter().enumerate().map(|(id, directory)| {
-        (if directory == "." { "" } else { directory.as_str() }, id as u32)
-    }).collect();
+pub(super) fn from_index(index: OpenedChain, mocking: &Mocking) -> Result<SourceTree, String> {
+    let mut graph = Graph::read(&tree(index.layers(), mocking), "")?;
+    graph.index = Some(index);
+    Ok(SourceTree { graph: Arc::new(graph) })
+}
+
+pub(super) fn index_digest(index: &OpenedChain) -> Option<String> {
+    let chain = index.chain();
+    (chain.dropped == 0).then(|| crate::help_store::graph_digest(chain.published()))
+}
+
+pub(super) fn project(walk: &SourceWalk, directories: &[String], names: &[String]) -> ProjectedPackages {
+    let by_directory = by_directory(directories.iter().map(String::as_str));
+    let workspace_names: HashSet<&str> = names.iter().map(String::as_str).collect();
     let graph = &walk.graph;
     let mut owners = vec![NONE; graph.nodes()];
     let mut packages: BTreeMap<u32, BTreeSet<u32>> = BTreeMap::new();
     let (mut files, mut unresolved, mut unowned) = (0, 0, 0);
     for file in walk.reached() {
         files += 1;
-        unresolved += u32::from(graph.unknown[file as usize]);
-        if let Some(owner) = nearest(&by_directory, graph.path(file)) {
+        let path = graph.path(file);
+        let missing = graph.unknown[file as usize] || graph.index.as_ref().is_some_and(|index| {
+            let layers = index.layers();
+            crate::chain_lookup::record(layers, path).is_some_and(|(_, (layer, row))| {
+                let layer = &layers[layer];
+                layer.records.missing_local_import(&layer.stored, row, &workspace_names)
+            })
+        });
+        unresolved += u32::from(missing);
+        if let Some(owner) = nearest(&by_directory, path) {
             owners[file as usize] = owner;
             packages.entry(owner).or_default();
         } else {

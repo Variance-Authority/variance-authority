@@ -17,6 +17,7 @@ export function viewMap(root: string): ViewMap {
     const folders = new Map(read?.map((held) => [held.package, held.folders]));
     return {
       current: layers.current,
+      ...(layers.indexDigest === undefined ? {} : { indexDigest: layers.indexDigest }),
       areas: layers.areas,
       roles: read?.find((held) => held.folders.length > 0)?.folders[0]!.counts.map(({ role }) => role) ?? [],
       packages: packages.map((held) => {

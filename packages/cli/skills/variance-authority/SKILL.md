@@ -99,8 +99,8 @@ Without it, the command prints a short diagnostic and exits `2`. Explicit
 For one entry's Map, run `variance view --from <path>` after `variance index`.
 The start can be a file, a folder, or a folder's own files (`src/*`). Quote
 a path containing spaces or `*`. The Map follows indexed file imports as far
-as they go, drawing the packages and crossings those files reach. It reports
-unresolved imports and refuses a path the index does not hold.
+as they go, drawing the packages and crossings those files reach. It counts reached files with incomplete import data, including unresolved
+workspace imports, and refuses a path the index does not hold.
 
 The config is `variance.config.json` in the working directory, or the file
 `--config <path>` names. There is no search of parent directories and no

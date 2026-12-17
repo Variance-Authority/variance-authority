@@ -57,6 +57,7 @@ export type ViewMap =
   | {
       /** Whether the map was made from the source index as it stands. */
       readonly current: boolean;
+      readonly indexDigest?: string;
       /** The starting path and the indexed files reached from it, when a path was asked for. */
       readonly scope?: {
         readonly from: string;
@@ -186,11 +187,14 @@ export function pictureOf(map: DrawnMap, recorded: ReadonlyMap<string, Recorded>
     const counts = summed(own.map(countsOf).filter((one) => one !== undefined));
     const known = own.flatMap((one) => recorded?.get(one.directory) ?? []);
     const stands = own[0]!;
+    const areaNote = area === undefined ? undefined : map.scope === undefined
+      ? `${area.packages} packages, layers ${area.low}–${area.high}`
+      : `${own.length} packages in this view`;
     return {
       key,
       ...(area === undefined
         ? { kind: 'package' as const, address: address('package', stands.package), name: stands.package, ...(asAreas ? { note: 'a package in no area' } : {}) }
-        : { kind: 'area' as const, address: address('area', area.id), name: `${area.id} ${area.name}`, note: `${area.packages} packages, layers ${area.low}–${area.high}` }),
+        : { kind: 'area' as const, address: address('area', area.id), name: `${area.id} ${area.name}`, note: areaNote! }),
       layer: area?.median ?? stands.layer,
       ...(area === undefined && stands.area === undefined ? {} : { area: area?.id ?? stands.area! }),
       takes,
@@ -200,7 +204,7 @@ export function pictureOf(map: DrawnMap, recorded: ReadonlyMap<string, Recorded>
       directories: own.map((one) => directoryOf(one, '')),
     };
   });
-  return { ...picture, kind: asAreas ? 'areas' : 'packages', label: asAreas ? 'areas by the middle layer of their packages' : 'packages by dependency layer', boxes };
+  return { ...picture, kind: asAreas ? 'areas' : 'packages', label: asAreas ? (map.scope === undefined ? 'areas by the middle layer of their packages' : 'areas by their layer in the full map') : 'packages by dependency layer', boxes };
 }
 
 /** What names a folder of a package in an address. */
