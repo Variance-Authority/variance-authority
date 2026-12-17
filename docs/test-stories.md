@@ -919,8 +919,8 @@ A row is a place to read, not a defect. A loop that does one thing for each of
 ten items is listed as well, and that can be the work that was asked for. The row
 cannot say how long the work took, or whether the rounds were given the same
 input: a visit that opens a file counts as much as one that adds two numbers.
-Work inside a library that is not instrumented makes no visits. Measure the time
-before and after a change.
+Work inside a library that is not instrumented makes no visits. Before you say a
+change is faster, [measure it](#is-the-change-faster).
 
 To see what a round ran, read the steps through the loop's file with
 `--in src/cart.ts`. Work done twice outside a loop, such as two callers that
@@ -976,8 +976,8 @@ A row is a place to read, not a defect:
 - **A listener counts for the call that registered it.** Events that fire after
   `listen(items, onChange)` has returned add to that call, so a subscription can
   be listed for how often it was notified.
-- **It has counts, not times.** Measure the time at a size you expect in real use,
-  before and after a change.
+- **It has counts, not times.** [Measure the time](#is-the-change-faster) at a size
+  you expect in real use, before and after a change.
 
 An empty answer does not say that nothing grows. Only the lengths of arrays are
 read, not those of a `Map`, a `Set` or a string, and a list inside an object is
@@ -995,6 +995,38 @@ The last lines of the answer count what was not read:
   the cut;
 - stories that lost some of what their test ran or said: give the test fewer
   items.
+
+## Is the change faster?
+
+A story says where work is repeated or grows. It cannot say that a change saved
+any time, and a single timing cannot either, because the same code takes a
+different time on every run. Run three builds in turn, each in a fresh process: the
+code before the change, the code after it, and the code before it once more as a
+control. Compare the fastest run of each.
+
+This is the fix for a row `--growth` listed in our own code, a function that
+compared every subject with every other that shares a part with it:
+
+| Subjects | Before | After | Control |
+| --- | --: | --: | --: |
+| 1,000 | 34.2 ms | 5.2 ms | 33.9 ms |
+| 2,000 | 140 ms | 10.8 ms | 134 ms |
+| 4,000 | 634 ms | 22.2 ms | 645 ms |
+
+The control is what makes the table readable: the same code moved by up to 5%, so
+a gain of 5% would have been no gain. The sizes show the cause as well. Before the
+change, twice the subjects took more than four times as long; after it, twice.
+
+Two more things decide whether the figure is true:
+
+- **The output is the same**, byte for byte, for the same input.
+- **The input reaches the code the row names.** Our first one had subjects that share
+  nothing, and both builds took the same time.
+
+Keep the gain with a test that asserts a count, such as how often a file was
+opened. A test that asserts a time fails on a busy machine. An agent finds the
+whole sequence, with profiling, in the
+[`variance-authority` skill](../packages/cli/README.md).
 
 ## What each line sent
 

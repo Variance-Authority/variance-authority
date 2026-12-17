@@ -252,8 +252,8 @@ one.
   the line and ask whether the work depends on the item. Where it does not, it
   can go before the loop; where it does, look for one call that takes all the
   items.
-- It counts work and gives no time. Time the command before and after a change,
-  and compare the two outputs, before you say it is faster.
+- It counts work and gives no time. Before you say a change is faster,
+  [measure it](make-it-faster.md).
 - Record a test that gives the loop two or three items. That is enough to show
   a repeat, and a large input fills the recording up.
 - A visit is not a cost: one that reads a file weighs as much as one that adds
@@ -285,7 +285,7 @@ rate 12 items make 72 visits; the call made 144, so 72 are beyond the list.
 - `beyond` of a few visits can be chance. Where no test hands the function a long
   list, write a run that does, several times longer, and ask again.
 - Counts are not time. Before you change a row, time the function at the sizes
-  real use has, then time it again and compare the two outputs.
+  real use has, as [from a repeat to a faster program](make-it-faster.md) says.
 - A story does not record where a call ends. What a function does after it calls
   itself counts for the inner call, under its shorter list, so a recursive
   function can be listed for visiting each item once. A callback that fires after
