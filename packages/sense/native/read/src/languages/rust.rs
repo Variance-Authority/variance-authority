@@ -1,6 +1,6 @@
 //! What a Rust file asks for and what it publishes.
 //!
-//! [`resolve_rust.rs`](../../../src/resolve_rust.rs) carries the argument, and
+//! `resolve_rust.rs` carries the argument, and
 //! `rust.test.ts` holds this reader to it, and `rust_tests.rs` to the items a
 //! macro call writes: a `mod` declaration names a file and
 //! can be a hole, a `use` path names an item whose module prefix is a fact about

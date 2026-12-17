@@ -1961,9 +1961,8 @@ one marked `guessed` was derived rather than written, so it may lead nowhere.
 When `read.unknown` is set, the text was read in part or not at all, and the
 field says why.
 
-The crate needs a C compiler, for the grammars of Python, Rust, Java, Kotlin
-and Swift. With `default-features = false` it needs none, reads JavaScript,
-TypeScript and stylesheets, and answers `unknown` for a file in those five.
+Building the crate needs a C compiler, for the grammars of Python, Rust, Java,
+Kotlin and Swift.
 
 ## Correct what a file's text declares it imports
 

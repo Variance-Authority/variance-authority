@@ -1,6 +1,6 @@
 //! What a Swift file asks for and what it publishes.
 //!
-//! The argument for the shape is [`resolve_swift.rs`](../../../src/resolve_swift.rs), and
+//! The argument for the shape is `resolve_swift.rs`, and
 //! `swift.test.ts` holds this reader to it: `import Core` names a **target**, so an
 //! import becomes an edge to every file in it and a file's own target becomes
 //! edges to every file beside it. Resolution — the target index and the

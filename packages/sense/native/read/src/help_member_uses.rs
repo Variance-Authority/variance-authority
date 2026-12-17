@@ -8,7 +8,7 @@
 //! Props) =>`) destructures them. A class that writes `implements Props`
 //! implements each instance member it declares by name. Each use records the type's name as the file
 //! writes it; which declaration that name is, through its import, is the
-//! query's join (`member_declarations.rs`), the same one `uses` makes for an import.
+//! query's join (`help_members.rs` in the addon), the same one `uses` makes for an import.
 //!
 //! Bindings are scoped as oxc's walk enters and leaves scopes, so a parameter
 //! that shadows an annotated one, `(props) => props.size`, is no use. A type

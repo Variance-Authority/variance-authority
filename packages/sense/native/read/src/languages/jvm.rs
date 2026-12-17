@@ -1,7 +1,7 @@
 //! What a Java or Kotlin file asks for and what it publishes.
 //!
 //! One reader for both, because the two grammars answer the same two questions
-//! with nodes that differ only in name ([`resolve_jvm.rs`](../../../src/resolve_jvm.rs)
+//! with nodes that differ only in name (`resolve_jvm.rs`
 //! carries the argument, and `jvm.test.ts` holds this reader to it).
 //!
 //! A parse error is unknown only **where an import could have been**: the top

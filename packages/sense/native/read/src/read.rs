@@ -57,6 +57,7 @@ pub struct Read {
     pub unknown: Option<String>,
     /// The checkout leaves the file out of the working tree and git's objects
     /// hold no blob for it (`git_store::Committed::NotHeld`).
+    #[doc(hidden)]
     #[serde(rename = "notHeld", skip_serializing_if = "is_false")]
     pub not_held: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -66,6 +67,7 @@ pub struct Read {
     pub doc: Option<TextSpan>,
     /// What `ask grep` rules the file out by (`grep_signatures.rs`), signed from the
     /// bytes this read: kept beside the parse, never in it.
+    #[doc(hidden)]
     #[serde(skip)]
     pub signature: Option<Vec<u32>>,
 }

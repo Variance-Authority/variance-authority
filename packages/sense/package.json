@@ -156,7 +156,7 @@
   ],
   "scripts": {
     "build": "tsc --build && node native/build.mjs",
-    "test:native": "cargo test --manifest-path native/Cargo.toml --workspace --lib --locked && node native/consumer.mjs",
+    "test:native": "cargo test --manifest-path native/Cargo.toml --workspace --lib --locked && cargo test --manifest-path native/Cargo.toml -p variance-sense-read --doc --locked && node native/consumer.mjs",
     "storage": "node scripts/storage.mjs",
     "probe-write": "node scripts/probe-write.mjs",
     "coverage": "node scripts/coverage.mjs",

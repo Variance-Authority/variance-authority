@@ -1,6 +1,6 @@
 //! What a Python file asks for and what it publishes.
 //!
-//! The reading half of [`resolve_python.rs`](../../../src/resolve_python.rs), which holds
+//! The reading half of `resolve_python.rs`, which holds
 //! the reasoning: one statement is several modules, an import executes the
 //! packages above it, and `if TYPE_CHECKING:` is `import type`. This file is the
 //! walk and nothing else — every judgement it encodes is argued there, and
