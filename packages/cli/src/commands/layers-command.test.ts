@@ -209,7 +209,7 @@ describe('variance layers', () => {
     ].join('\n'));
   });
 
-  it('names the cycle a change closed and the import that closed it, and the cycle once it is the base', async () => {
+  it('names the cycle a change closed or opened and the import that did it, and not a cycle the base has', async () => {
     const root = checkout();
     await run(['index']);
     const base = keepAsBase(root);
@@ -243,6 +243,13 @@ describe('variance layers', () => {
 
     const closed = keepAsBase(root);
     expect((await run(['layers', '--against', closed])).out).toBe('No package changed layer.\n');
+
+    writeFileSync(join(root, 'packages/a/src/index.ts'), 'export const a = () => 1;\n');
+    await run(['index']);
+    expect((await run(['layers', '--against', closed])).out.split('\n').slice(0, 2)).toEqual([
+      '3 packages no longer import each other in a cycle: @t/a, @t/b, @t/c.',
+      'Imports removed: @t/a takes @t/c.',
+    ]);
   });
 
   it('refuses a base that holds no package layers, rather than reading it as nothing moved', async () => {
