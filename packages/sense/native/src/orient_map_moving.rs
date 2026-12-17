@@ -124,12 +124,16 @@ fn carried(state: &State, paths: &[String], to: u32) -> HashMap<String, String> 
     }
     let directories = by_directory(state.manifests.iter().map(|package| package.directory.as_str()));
     let folders: Vec<String> = paths.iter().map(|path| folder(path)).collect();
-    let target = &state.manifests[to as usize].directory;
+    // No directory is called `\0`, so no package is nearer than `to`, the root's included.
+    let target = match state.manifests[to as usize].directory.as_str() {
+        "" => "\0".to_owned(),
+        directory => format!("{directory}/\0"),
+    };
     let goes = |path: &str| {
         let owner = nearest(&directories, path);
         owner != Some(to) && folders.iter().any(|folder| path.starts_with(folder) && !owner.is_some_and(|owner| inside(state, owner, folder)))
     };
-    state.made.iter().filter(|path| goes(path)).map(|path| (path.clone(), format!("{target}/{path}").trim_start_matches('/').to_owned())).collect()
+    state.made.iter().filter(|path| goes(path)).map(|path| (path.clone(), format!("{target}/{path}"))).collect()
 }
 
 /// Take the moved files out of what the packages they left offer, and add to

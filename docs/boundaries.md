@@ -224,9 +224,9 @@ several at once. A package inside a folder goes along with it and stays a packag
 You choose the files: the answer does not suggest others that would be better to
 move. It does not know the `exports` you will write for the move, so it counts a
 moved file as offered by its new package when the old one offered it, and any
-file as offered when the move makes another package import it. Whether a file is
-a test, or an entry that `entrypoints` declares, is read from the folder it is in
-now.
+file as offered when the move makes another package import it, except from a
+generated file. Whether a file is a test, or an entry that `entrypoints`
+declares, is read from the folder it is in now.
 
 ## Tiers say how much code a package pulls in
 

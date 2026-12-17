@@ -61,7 +61,7 @@ beforeAll(async () => {
   cache = mkdtempSync(join(tmpdir(), 'va-layers-move-cache-'));
   vi.stubEnv('VARIANCE_AUTHORITY_CACHE', cache);
   write('.gitignore', 'node_modules\n');
-  write('package.json', JSON.stringify({ private: true, workspaces: ['packages/*'] }));
+  write('package.json', JSON.stringify({ name: '@t/root', private: true, workspaces: ['packages/*'] }));
   write('variance.config.json', JSON.stringify({ tiers: [12, 10, 8, 6, 4, 3, 2] }));
   mkdirSync(join(root, 'node_modules/@t'), { recursive: true });
   for (const [name, offers] of Object.entries(OFFERS)) {
@@ -120,6 +120,10 @@ describe('variance layers --move', () => {
     expect(out).not.toContain('cycle');
     expect(out).toContain('takes @t/deep');
     expect(out).not.toContain('@t/text takes @t/form');
+    // The root package's directory holds every other package's.
+    const root = await run(['layers', '--move', 'packages/form/src/card', '--to', '@t/root']);
+    expect(root.out).toContain('takes @t/deep');
+    expect(root.out).not.toContain('cycle');
   });
 
   it('names a path and a package the code map does not hold, and a move that moves nothing', async () => {

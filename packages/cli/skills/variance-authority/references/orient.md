@@ -519,14 +519,16 @@ do, with nothing edited: the package imports that would appear and go, the
 cycles of packages it would close or open, and the layers and tiers that would
 move. A path is a source file or a folder, from the root; a folder stands for
 every source file under it, and a package inside the folder goes along with it and
-stays a package. Repeat `--move` to move several to the one package.
+stays a package. The folder of a package itself moves that package's files and
+leaves it empty. Repeat `--move` to move several to the one package.
 The answer is the one `--against` gives once the files are moved and every import
 of them is rewritten, with two limits. Whether a file is a test or a declared
 entry is read from the folder it is in now, since the question names no new one.
 And the manifests you will write are not known. The moved files their old package
 offered count as offered by the new one, and so does any file that another package
-would import after the move. A package that offers none of its files today still
-offers none. Only closures and tiers read that.
+would import after the move, unless only a generated file imports it. A package
+that offers none of its files today still offers none. Only closures and tiers
+read that.
 
 A path or a package the code map does not hold is refused, and so is a move that
 moves nothing. It takes none of `--against`, `--without` and `--package`, and
