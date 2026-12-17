@@ -362,3 +362,11 @@ fn a_local_destructured_and_written_computed_from_a_call_or_nested_deeper_or_fro
     let source = "export function f(props) {\n  let { a } = props;\n  a = 2;\n  const { b } = make(props);\n  const { c: { d }, ...rest } = props;\n  const [e] = props;\n  return () => a === 2 || b === 3 || d === 4 || rest === 5 || e === 6;\n}\n";
     assert!(guards(source).iter().all(|guard| !guard.contains("props.") && !guard.contains("props[")), "{:?}", guards(source));
 }
+
+#[test]
+fn a_value_a_comment_leaves_out_has_no_guard_and_a_function_there_lends_its_neighbour_nothing() {
+    let source = "export function f(a) {\n  // variance-disable\n  const v = read() ?? 1;\n  const g = (b) => read() ?? b;\n  // variance-enable\n  return a ? v : g;\n}\n";
+    assert_eq!(guards(source), ["f a value truthy 6"]);
+    let functions = guards_of(source, "f.ts").expect("it parses");
+    assert_eq!(functions.iter().map(|it| it.parameters.clone()).collect::<Vec<_>>(), [["a"]]);
+}

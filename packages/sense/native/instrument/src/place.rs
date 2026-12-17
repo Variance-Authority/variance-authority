@@ -36,6 +36,10 @@
 //!    handed out while an earlier test ran — is module code, fired when the
 //!    module loads and so charged to every test that loaded it.
 //!
+//! Code a comment of the author's leaves out is left out where the map says it
+//! went, and the region around it fires for it. The transformed text's own
+//! comments are not read, since a transform can drop one of a pair.
+//!
 //! A region that ran is never recorded as not running. Some are over-charged.
 //! A transformed region that fires none was written by the project and carries
 //! no probe.
@@ -91,14 +95,15 @@ pub fn place(
     })?;
     let program = &parsed.program;
 
-    let mut walked = cut::regions(program, false, entries);
+    let units: [Vec<u16>; 2] = [transformed.encode_utf16().collect(), authored.encode_utf16().collect()];
+    let mut segments = segments(mappings, source, &starts(transformed), &starts(authored), &units);
+    let left = cut.left.carried(transformed, segments.iter().map(|it| (it.generated, it.original)));
+    let mut walked = cut::regions(program, false, entries, left.clone());
     let mut regions = std::mem::take(&mut walked.blocks);
     if !transformed.is_ascii() {
         let table = Utf16::new(transformed);
         regions.iter_mut().for_each(|block| table.block(block));
     }
-    let units: [Vec<u16>; 2] = [transformed.encode_utf16().collect(), authored.encode_utf16().collect()];
-    let mut segments = segments(mappings, source, &starts(transformed), &starts(authored), &units);
     // An import runs when the module loads, so it can only vouch for module
     // code. One a compiler wrote names the code that asked for it — esbuild maps
     // the `react/jsx-runtime` import to the first JSX element — and read as that
@@ -124,7 +129,7 @@ pub fn place(
     for ordinal in fires.regions.first().into_iter().flatten().filter(|it| **it != 0) {
         head.push_str(&format!("__va({ordinal});"));
     }
-    let walker = cut::walk_firing(program, false, entries, Some(fires), Some(authored_lines(transformed, &segments)), Some(std::mem::take(&mut cut.sites)));
+    let walker = cut::walk_firing(program, false, entries, left, Some(fires), Some(authored_lines(transformed, &segments)), Some(std::mem::take(&mut cut.sites)));
     let mut spliced = cut::splice(transformed, program, walker, true);
     spliced.code.insert_str(spliced.header_byte, &head);
     let mut edits = spliced.edits;

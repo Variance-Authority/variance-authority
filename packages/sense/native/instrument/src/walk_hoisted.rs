@@ -1,6 +1,6 @@
 //! A crossing declaration whose text control can skip: the region it opens and
 //! where its probe stands. Why it opens one is in `walk.rs`, under "Functions
-//! that leave the realm".
+//! that leave the realm". A function a comment leaves out is one of them.
 
 use std::fmt::Write;
 
@@ -35,7 +35,7 @@ impl Walker<'_> {
     /// starts the statement among them. A module's statements start after its
     /// imports, where the header that defines `__va` is.
     pub(super) fn slot(&mut self, statements: &[Statement], owner: u32) -> Option<Slot> {
-        if self.entries || self.crossing.is_empty() || !statements.iter().skip(1).any(|it| self.declaration(it).is_some()) {
+        if self.entries || self.kept_whole() || !statements.iter().skip(1).any(|it| self.declaration(it).is_some()) {
             return None;
         }
         let at = statements.iter().find(|it| !crate::cut::is_prologue(it))?.span().start;
@@ -51,7 +51,7 @@ impl Walker<'_> {
     /// discriminant is walked, it lands in front of an `await` there.
     pub(super) fn cased(&mut self, it: &SwitchStatement) -> Option<Slot> {
         let declares = it.cases.iter().flat_map(|clause| &clause.consequent).any(|it| self.declaration(it).is_some());
-        if self.crossing.is_empty() || !declares {
+        if self.kept_whole() || !declares {
             return None;
         }
         Some(Slot { owner: self.owner, edit: self.reserve(it.discriminant.span().start), after: ',' })
@@ -63,7 +63,12 @@ impl Walker<'_> {
         self.edits.len() - 1
     }
 
-    /// The span of the crossing function this statement declares.
+    /// Whether no function of the file is kept free of probes: the usual file, answered without reading its statements.
+    fn kept_whole(&self) -> bool {
+        self.crossing.is_empty() && self.left.spans.is_empty()
+    }
+
+    /// The span of the function this statement declares, when its text is to hold no probe.
     pub(super) fn declaration(&self, statement: &Statement) -> Option<(u32, u32)> {
         let function = match statement {
             Statement::FunctionDeclaration(it) => it,
@@ -78,7 +83,7 @@ impl Walker<'_> {
             _ => return None,
         };
         let span = (function.span.start, function.span.end);
-        self.crossing.contains(&span).then_some(span)
+        (self.crossing.contains(&span) || self.left.holds(span.0)).then_some(span)
     }
 
     /// Open a crossing declaration's region and add its probe to its block's slot.

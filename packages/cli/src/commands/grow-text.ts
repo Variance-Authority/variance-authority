@@ -16,6 +16,7 @@ import { addedSince, testFile, unloadedFile } from './covering-unloaded.js';
 import type { Grow, ScopedGrow } from './grow.js';
 import type { GrowRecord } from './grow-readings.js';
 import { formatScope } from './grow-scope-text.js';
+import { leftOutText } from './left-out.js';
 import { areaValuesText, valuesText } from './grow-values-text.js';
 
 /** Say the answer as asked. */
@@ -100,6 +101,7 @@ function growText(answer: Grow, limit: number): readonly string[] {
   if (answer.uninstrumented.length > 0) {
     lines.push('', `${plural(answer.uninstrumented.length, 'asked file')} the run loaded but did not instrument: ${answer.uninstrumented.join(', ')}`);
   }
+  for (const { file, ...left } of answer.leftOut ?? []) lines.push('', ...leftOutText(file, left));
   for (const { file, reason } of answer.effectsUnread) {
     lines.push('', `Effects not read: ${file}: ${reason}, so a row of it may be an observability hole offered as a test.`);
   }

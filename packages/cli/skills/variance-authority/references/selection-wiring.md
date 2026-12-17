@@ -190,6 +190,38 @@ replaces the record in the cache and says so in one line. A run fails rather
 than lay itself over a `coverageFile` made under another `mode`: give it a new
 one, or delete the old record.
 
+## Leave a hot loop out of the recording
+
+A loop that runs for each character or each row pays for its probes every round:
+5.7 ns a character recorded, about 420 ns in a story, 1.5 ns left out or not
+recorded, in a loop over 1.2 million characters. Put it between two comments:
+
+```ts
+// variance-disable -- runs for every character
+for (let at = 0; at < text.length; at += 1) { … }
+// variance-enable
+```
+
+- **What it costs.** No run records which of these lines a test reached. A
+  change inside selects every test that entered the code around, or every test
+  that loaded the module when the lines stand at its top level. `variance
+  covering` and `variance grow` name the lines as left out, so do not read them
+  as code no test runs.
+- **When to use it.** You measured the loop and its probes are the cost, or one
+  loop fills up a story you need. Not to quiet a report, and not on code whose
+  branches you want tests chosen by. Comment only the loop: a call it makes to
+  a function outside the lines is recorded as before.
+- **Where the two stand.** Between statements of one block, both in the same one.
+  `// variance-disable` before the first statement of a file, with no
+  `variance-enable`, leaves out the whole file: it is one region, so a change
+  anywhere selects every test that loaded it.
+- **The exact words.** Line and block comments both work. A reason goes after a
+  space; `variance-disable:` is not read. A comment with no partner, or one
+  inside a statement, leaves nothing out: the file is recorded whole, and
+  `covering` and `grow` name the comment and why.
+
+For modules you cannot edit, use `unprobed`.
+
 ## Publish the mainline's record
 
 A suite given `"carry": "share"` is read from the record its mainline

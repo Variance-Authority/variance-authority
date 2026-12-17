@@ -54,7 +54,7 @@ use oxc_span::{GetSpan, Span};
 use oxc_syntax::symbol::SymbolId;
 use oxc_ast_visit::walk;
 use oxc_syntax::scope::ScopeFlags;
-use variance_sense_instrument::native::{bare, bounded, crossing, member_path, noted, parameters, passes, spelled_literal, Block, Kind, Noted, Passes, Sites, Subject, Tests};
+use variance_sense_instrument::native::{bare, bounded, crossing, member_path, noted, parameters, passes, spelled_literal, Block, Kind, LeftOut, Noted, Passes, Sites, Subject, Tests};
 
 use crate::read::Lines;
 use crate::region_effects::{addresses, innermost_function, parsed};
@@ -127,7 +127,9 @@ fn guards(source: &str, blocks: &[Block], program: &Program, scoping: &Scoping, 
             out.push(FunctionGuards { address, parameters: Vec::new(), guards: Vec::new(), generator: false });
         }
     }
-    let own = |bound_at: u32| innermost_function(blocks, at16(bound_at)).and_then(|ordinal| at_ordinal.get(&ordinal).copied());
+    // A function a comment leaves out has no region: what it binds is not its neighbour's.
+    let left = LeftOut::read(program);
+    let own = |bound_at: u32| (!left.holds(bound_at)).then(|| innermost_function(blocks, at16(bound_at))).flatten().and_then(|ordinal| at_ordinal.get(&ordinal).copied());
     for (bound_at, names) in visit.lists {
         if let Some(at) = own(bound_at) {
             out[at].parameters = names;
@@ -180,7 +182,7 @@ fn guards(source: &str, blocks: &[Block], program: &Program, scoping: &Scoping, 
     }
     // A value no parameter holds is read through the tap where the guard reads it, so a write before it changes
     // nothing the guard is said with; which, and under what key, the walk's own `noted` says.
-    let mut functions = Functions { scoping, crossing: crossing(program), out: Vec::new() };
+    let mut functions = Functions { scoping, crossing: crossing(program), left: &left, out: Vec::new() };
     functions.visit_program(program);
     for read in functions.out {
         let Some(at) = own(read.start) else { continue };
@@ -219,14 +221,19 @@ struct Functions<'s> {
     scoping: &'s Scoping,
     /// Every function whose text leaves the realm: the walk passes nothing in it through.
     crossing: HashSet<(u32, u32)>,
+    /// What a comment leaves out: the walk passes nothing in it through either.
+    left: &'s LeftOut,
     out: Vec<Noted>,
 }
 
 impl Functions<'_> {
     /// One function's guards, as the walk [`passes`] them; whether to read the functions inside it.
     fn function<'a>(&mut self, span: Span, generator: bool, params: &FormalParameters<'a>, body: Option<&FunctionBody<'a>>, expression: Option<&Expression<'a>>) -> bool {
+        if self.left.holds(span.start) {
+            return false;
+        }
         match passes(&self.crossing, (span.start, span.end), generator) {
-            Passes::Own => self.out.extend(noted(self.scoping, params, body, expression)),
+            Passes::Own => self.out.extend(noted(self.scoping, params, body, expression).into_iter().filter(|read| !self.left.holds(read.start))),
             Passes::Nested => {}
             Passes::Nothing => return false,
         }

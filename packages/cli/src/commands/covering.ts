@@ -40,6 +40,7 @@ import {
   type HeldLines,
   type ExecutionIndex,
   type RangeState,
+  type LeftOutLines,
 } from '@variance-authority/sense/test-selection';
 import { OperatorError } from '../exit.js';
 import { answerGap, GapRefusal, type EvidenceGap } from './evidence-gap.js';
@@ -59,6 +60,7 @@ import { ranOf, type CoveringRan } from './covering-ran.js';
 import { runsOnce } from './record-runs.js';
 import type { UnrunPart } from './covering-at.js';
 import { lineStatus, type AskedLines } from './covering-lines.js';
+import { leftOutOfAsked } from './left-out.js';
 import { ask, readIndex, type IndexReader } from './covering-ask.js';
 import { graphOnce, type Graph } from './gap-selection.js';
 import type { CoveringAt, CoveringQuestion, ParsedCovering } from '../covering-args.js';
@@ -144,6 +146,8 @@ export interface Covering {
    * text as it is now.
    */
   readonly overwritten?: readonly HeldLines[];
+  /** What the author's comments leave out of the asked lines, or of the file when none was asked, in the text as it is now (`left-out.ts`). */
+  readonly leftOut?: LeftOutLines;
   /** Present when the question named a line or a function. */
   readonly tests?: readonly CoveringTest[];
   /** With `tests` or `ranges`: the cases gathered by test file, the most cases first, nearest first under `--hops`. */
@@ -374,6 +378,7 @@ export async function covering(request: CoveringQuestion, graph: Graph = graphOn
   const ran = request.format === 'refs' ? undefined : read.ran;
   const said: Covering = lines === undefined ? answer : { ...answer, ...lineStatus(lines, read.ranOver ?? (() => false)) };
   const source = { root: request.root, suite: request.suite, execution: request.execution, record: answer.from, graph };
+  const leftOut = text === undefined || answer.file === undefined ? undefined : leftOutOfAsked(text, answer.file, lines);
   const gap = whole === undefined ? undefined : await answerGap({ ...said, ...(files === undefined ? {} : { files }) }, whole, source);
   return {
     ...said,
@@ -385,6 +390,7 @@ export async function covering(request: CoveringQuestion, graph: Graph = graphOn
     ...(scope === undefined ? {} : { scope }),
     ...(where === undefined ? {} : { where }),
     ...(motion === undefined ? {} : { motion }),
+    ...(leftOut === undefined ? {} : { leftOut }),
     ...(gap === undefined ? {} : { gap }),
     ...(found?.source === undefined ? {} : { source: found.source }),
   };

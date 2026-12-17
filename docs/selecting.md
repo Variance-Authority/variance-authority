@@ -542,6 +542,28 @@ probes go:
 | `placement` | `'after-transforms'` | `'before-transforms'` probes each file as read, ahead of your transforms: one parse and no source map, for a run whose transforms only strip types or JSX |
 | `unprobed` | none | the modules you name, such as one whose functions a test hands to `page.evaluate`, run with the `loads` line and no probe inside a finer recording, so a change to one selects every test that loaded it, as at `file-use`. Jest takes globs, Vitest and Rstest a predicate |
 
+To leave out less than a module, such as one loop that runs for every character,
+say it in the code:
+
+```ts
+let words = 0;
+// variance-disable
+for (let at = 0; at < text.length; at += 1) {
+  if (text.charCodeAt(at) === 32) words += 1;
+}
+// variance-enable
+return words;
+```
+
+The lines between the two comments run as you wrote them, with no probe inside.
+Over 1.2 million characters such a loop took 5.7 ns for each one while recorded
+and about 420 ns in [a story](test-stories.md); between the comments it took
+1.5 ns in both, as it does unrecorded. You pay in selection: the record no
+longer knows which of those lines a test reached, so a change to one runs every
+test that reached the code around them. Leave out a loop you have measured, not
+a file you find slow. A `variance-disable` above a file's first statement, with
+no `variance-enable` after it, leaves out the whole file, as `unprobed` does.
+
 A `loads` record has no cases, so `cadence`, `continuations` and stories do not
 apply to it. Each `mode` records under its own probes, so when you change it the
 next run replaces the record in [your cache](cache.md) and says so in one line.

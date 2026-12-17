@@ -16,7 +16,7 @@
  */
 
 import { listStories, readRoute } from '@variance-authority/sense/story';
-import { areaOf, framesOf, keptStrength, type KeptBreak, readGrowValues, readScope, regionEffects, scopeAnswer, scopePlan, type FunctionValues, type GrowArea, type GrowAreaOf, type GrowAsk, type ScopeAnswer } from '@variance-authority/sense/test-selection';
+import { areaOf, framesOf, keptStrength, leftOutIn, type LeftOutLines, type KeptBreak, readGrowValues, readScope, regionEffects, scopeAnswer, scopePlan, type FunctionValues, type GrowArea, type GrowAreaOf, type GrowAsk, type ScopeAnswer } from '@variance-authority/sense/test-selection';
 import { growPolicy } from '../config-grow.js';
 import { OperatorError } from '../exit.js';
 import { SCOPE_ROWS, type ParsedGrow } from '../grow-args.js';
@@ -42,6 +42,8 @@ export interface Grow extends Omit<GrowArea, 'tests' | 'unnamed'> {
   readonly refused: readonly { readonly suite: string; readonly reason: string }[];
   /** Under `--function`, each function named, and with no change named, each function of the area in file and line order: with what its cases' stories say it was handed and what none handed that a guard tells apart. */
   readonly values?: readonly FunctionValues[];
+  /** Each asked file with a comment that leaves lines out of the recording, or asks to and was not followed, in the recorded text. */
+  readonly leftOut?: readonly (LeftOutLines & { readonly file: string })[];
   /** Whether `values` holds every function of the area, as no change was named. */
   readonly every?: true;
 }
@@ -102,7 +104,8 @@ export async function grow(request: ParsedGrow): Promise<Grow | ScopedGrow> {
     refused,
     snapshotHops: async (snapshot, point) => snapshotHops(snapshot, point, await area.graph()),
   });
-  return { read, ...rest, tests: citedTests(request.root, tests), refused, ...(values === undefined ? {} : { values }), ...(now.changed ? {} : { every: true as const }) };
+  const leftOut = leftOutIn(request.root, area.cuts);
+  return { read, ...rest, ...(leftOut.length === 0 ? {} : { leftOut }), tests: citedTests(request.root, tests), refused, ...(values === undefined ? {} : { values }), ...(now.changed ? {} : { every: true as const }) };
 }
 
 /**

@@ -35,6 +35,16 @@ export interface NativeRegionEffects {
   regionEffects?(source: string, file: string, own: string[]): RegionEffects[] | null;
   /** Every guard a function of a module tests a parameter with (`native/src/region_guards.rs`), or `null` when it does not parse. */
   regionGuards?(source: string, file: string): FunctionGuards[] | null;
+  /** The lines the author's comments leave out of the probes (`native/src/left_out.rs`), or `null` when the text does not parse. */
+  leftOut?(source: string, file: string): LeftOutLines | null;
+}
+
+/** What `variance-disable` and `variance-enable` comments leave out of one module, and the comments that were not followed. */
+export interface LeftOutLines {
+  /** Each segment's first and last line, its comments included. */
+  readonly lines: readonly (readonly [number, number])[];
+  /** Each comment not followed, at its line, with why. With one, `lines` is empty: the file is probed whole. */
+  readonly refused: readonly { readonly line: number; readonly why: string }[];
 }
 
 type Effects = readonly RegionEffects[] | { readonly unread: string };
@@ -70,6 +80,20 @@ export function regionGuards(root: string, asked: ReadonlyMap<string, RecordOfRo
   const answers = new Map(readEach(root, asked, read));
   for (const [file] of asked) if (MODULE_EXTENSIONS.includes(extname(file)) && !answers.has(file)) answers.set(file, { unread: UNHELD });
   return answers;
+}
+
+/** What the comments of `text` leave out, or undefined when no comment of it asks for that. */
+export function leftOutOf(text: string, file: string): LeftOutLines | undefined {
+  const read = native()?.leftOut;
+  if (read === undefined) throw new Error(`reading what a comment leaves out requires the Sense native addon: ${whyAbsent('leftOut')}`);
+  const left = read(text, file);
+  return left === null || left.lines.length + left.refused.length === 0 ? undefined : left;
+}
+
+/** Each module of `asked` with a comment {@link leftOutOf} reads, in the text {@link regionEffects} reads. */
+export function leftOutIn(root: string, asked: ReadonlyMap<string, RecordOfRows | undefined>): readonly (LeftOutLines & { readonly file: string })[] {
+  return [...readEach(root, asked, (text, file) => leftOutOf(text, file) ?? { lines: [], refused: [] })]
+    .flatMap(([file, left]) => ('unread' in left || left.lines.length + left.refused.length === 0 ? [] : [{ file, ...left }]));
 }
 
 /** Each module of `asked` as `read` reads it in the text its record ran over, or why that text was not read. */

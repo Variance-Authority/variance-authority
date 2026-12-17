@@ -43,6 +43,13 @@
 //! ownership and digests are the ordinary walk's, computed over the regions that
 //! are left, so a function keeps the address it has under the full walk.
 //!
+//! ## Code left out by a comment
+//!
+//! A statement in a segment `left_out.rs` read is walked as any other, so every
+//! step and anonymous function after it keeps its number, and what it pushed is
+//! dropped: its text is the enclosing region's. A decision in a segment is
+//! followed by its continuation after the segment, not inside it.
+//!
 //! ## Offsets
 //!
 //! Offsets are UTF-8 bytes throughout. Every offset is a node boundary, so the
@@ -56,6 +63,8 @@ use oxc_ast::ast::*;
 use oxc_ast_visit::{walk, Visit};
 use oxc_span::GetSpan;
 use oxc_syntax::scope::ScopeFlags;
+
+use crate::left_out::LeftOut;
 
 #[path = "walk_block.rs"]
 mod block;
@@ -91,6 +100,8 @@ pub struct Walker<'p> {
     entries: bool,
     /// The functions whose text leaves this realm, by span: `crossing.rs`.
     crossing: HashSet<(u32, u32)>,
+    /// What the author's comments leave out of this text.
+    pub(crate) left: LeftOut,
     pub blocks: Vec<Block>,
     pub edits: Vec<Edit>,
     pub texts: String,
@@ -125,6 +136,7 @@ impl<'p> Walker<'p> {
         Self {
             entries,
             crossing,
+            left: LeftOut::default(),
             blocks: Vec::new(),
             edits: Vec::new(),
             texts: String::new(),
@@ -182,23 +194,47 @@ impl<'p> Walker<'p> {
             None => (self.slot(statements, owner), false),
         };
         let mut current = owner;
-        for (index, statement) in statements.iter().enumerate() {
+        // The last decision's label, and the segment it stands in, until a statement outside that segment follows.
+        let mut decided: Option<(String, Option<(u32, u32)>)> = None;
+        let mut before = 0;
+        for statement in statements {
+            let start = statement.span().start;
+            let segment = self.left.of(start);
+            if let Some((label, _)) = decided.take_if(|(_, within)| within.is_none() || *within != segment) {
+                let last = statements.last().expect("a statement implies a last").span().end;
+                // In front of the comment that opens a segment, where one stands between the two statements.
+                let start = segment.map_or(start, |(opened, _)| if opened < before { start } else { opened });
+                let ordinal = self.at(path, current, |w| {
+                    w.open(Kind::Continuation, &format!("{label}/after"), start, last, Some(current))
+                });
+                self.hit(start, ordinal);
+                current = ordinal;
+            }
             if let (Some(slot), Some(span), true) = (slot, self.declaration(statement), cased || current != owner) {
                 self.declared = Some(hoisted::Declared { span, slot });
             }
-            let decision = self.at(path, current, |w| w.statement(statement));
+            before = statement.span().end;
+            // A function declared in a segment opens nothing but the region it is hoisted with.
+            let quiet = segment.is_some() && self.declaration(statement).is_none();
+            let decision = self.at(path, current, |w| if quiet { w.quietly(statement) } else { w.statement(statement) });
             self.declared = None;
-            let (Some(label), Some(next)) = (decision, statements.get(index + 1)) else {
-                continue;
-            };
-            let last = statements.last().expect("a next statement implies a last").span().end;
-            let start = next.span().start;
-            let ordinal = self.at(path, current, |w| {
-                w.open(Kind::Continuation, &format!("{label}/after"), start, last, Some(current))
-            });
-            self.hit(start, ordinal);
-            current = ordinal;
+            if let Some(label) = decision {
+                decided = Some((label, segment));
+            }
         }
+    }
+
+    /// Walk a statement a comment leaves out: its steps and names are taken, and everything it pushed is dropped.
+    fn quietly(&mut self, statement: &Statement) -> Option<String> {
+        let (blocks, edits, texts) = (self.blocks.len(), self.edits.len(), self.texts.len());
+        // A region dropped after has no row in what each region fires.
+        let fires = self.fires.take();
+        let decision = self.statement(statement);
+        self.fires = fires;
+        self.blocks.truncate(blocks);
+        self.edits.truncate(edits);
+        self.texts.truncate(texts);
+        decision
     }
 
     /// `visit` for a statement: the decision label, or nothing.
@@ -283,7 +319,8 @@ impl<'a> Visit<'a> for Walker<'_> {
 
     /// Execution came back: wrapped, so the awaited value survives.
     fn visit_await_expression(&mut self, it: &AwaitExpression<'a>) {
-        if self.entries {
+        // A class member's computed name is in no statement of a segment.
+        if self.entries || self.left.holds(it.span.start) {
             return walk::walk_await_expression(self, it);
         }
         let label = self.step("await");

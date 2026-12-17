@@ -15,6 +15,7 @@ use crate::dialect::dialect;
 use sha2::{Digest, Sha256};
 
 use crate::digest;
+use crate::left_out::LeftOut;
 use crate::walk::{capture, Block, Edit, Kind, Walker};
 
 /// `header_at` and `digests` are the addon's: [`crate::instrument`] reads neither.
@@ -35,6 +36,8 @@ pub struct Cut {
     /// The guard sites, `name@line`, a subject no parameter holds passes through: a transform of the text passes
     /// through these alone.
     pub sites: std::collections::HashSet<String>,
+    /// What the text's comments leave out, in UTF-16 code units.
+    pub left: LeftOut,
 }
 
 /// Calls vitest hoists above everything, so a header must not land in front of them.
@@ -66,6 +69,11 @@ fn cut_in(allocator: &Allocator, source: &str, file: &str, entries: bool) -> Opt
     let mut walker = walk(program, source_type.is_typescript(), entries);
     let digests = own_digests(source, &walker.blocks);
     let sites = std::mem::take(&mut walker.sites);
+    let mut left = std::mem::take(&mut walker.left);
+    if !left.is_empty() && !source.is_ascii() {
+        let table = Utf16::new(source);
+        left.map(|offset| table.at(offset));
+    }
     let spliced = splice(source, program, walker, false);
     Some(Cut {
         code: spliced.code,
@@ -76,6 +84,7 @@ fn cut_in(allocator: &Allocator, source: &str, file: &str, entries: bool) -> Opt
         digests,
         module: parsed.module_record.has_module_syntax,
         sites,
+        left,
     })
 }
 
@@ -211,13 +220,15 @@ impl Utf16 {
 
 /// The walk over a program another parse made, from its module region down.
 pub(crate) fn walk<'a>(program: &'a Program<'a>, typescript: bool, entries: bool) -> Walker<'a> {
-    walk_firing(program, typescript, entries, None, None, None)
+    walk_firing(program, typescript, entries, LeftOut::read(program), None, None, None)
 }
 
 /// The regions of a program another parse made, and nothing the walk would write: no guard's subject is read, so no
-/// scope is built for one.
-pub(crate) fn regions<'a>(program: &'a Program<'a>, typescript: bool, entries: bool) -> Walker<'a> {
-    descend(Walker::new(entries, crate::crossing::crossing(program), None), program, typescript)
+/// scope is built for one. `left` is what is left out of the probes.
+pub(crate) fn regions<'a>(program: &'a Program<'a>, typescript: bool, entries: bool, left: LeftOut) -> Walker<'a> {
+    let mut walker = Walker::new(entries, crate::crossing::crossing(program), None);
+    walker.left = left;
+    descend(walker, program, typescript)
 }
 
 /// The walk, with each region's probe firing the authored regions `fires` names, and each offset on the authored
@@ -227,16 +238,23 @@ pub(crate) fn walk_firing<'a>(
     program: &'a Program<'a>,
     typescript: bool,
     entries: bool,
+    left: LeftOut,
     fires: Option<crate::fires::Fires>,
     lines: Option<Box<dyn Fn(u32) -> Option<(u32, u32)>>>,
     authored: Option<std::collections::HashSet<String>>,
 ) -> Walker<'a> {
-    // Scope analysis `crossing.rs` built for a function named at a crossing call is the one a guard's reader needs.
-    let (crossing, scoping) = crate::crossing::scoped(program);
-    let mut walker = Walker::new(entries, crossing, Some(crate::walk::reads::Through::new(program, scoping, lines)));
+    let mut walker = walker(program, entries, lines);
+    walker.left = left;
     walker.fires = fires;
     walker.authored = authored;
     descend(walker, program, typescript)
+}
+
+/// A walker that passes each guard's subject through.
+fn walker<'a>(program: &'a Program<'a>, entries: bool, lines: Option<Box<dyn Fn(u32) -> Option<(u32, u32)>>>) -> Walker<'a> {
+    // Scope analysis `crossing.rs` built for a function named at a crossing call is the one a guard's reader needs.
+    let (crossing, scoping) = crate::crossing::scoped(program);
+    Walker::new(entries, crossing, Some(crate::walk::reads::Through::new(program, scoping, lines)))
 }
 
 fn descend<'a>(mut walker: Walker<'a>, program: &'a Program<'a>, typescript: bool) -> Walker<'a> {

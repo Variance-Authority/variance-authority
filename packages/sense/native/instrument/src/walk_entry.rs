@@ -1,7 +1,7 @@
 //! What a function's entry opens: a name scope, a region from its parameters to
 //! its end, the probe that marks it and what it hands the story.
 //!
-//! ## Functions that leave the realm
+//! ## Functions that leave the realm, or that a comment leaves out
 //!
 //! A function the module hands to a page as text — `crossing.rs` finds them
 //! before the descent starts — is entered for its name and left at once: it
@@ -18,6 +18,10 @@
 //! anything that can leave. Nothing is placed in its text. Every case of a
 //! `switch` is one block, so a declaration under any case is charged to the
 //! region the `switch` is reached in, and probed in its discriminant.
+//!
+//! A function in a segment `left_out.rs` read is the same case: probes are
+//! kept out of its text because the author asked, and its text is still
+//! somebody's.
 
 use oxc_ast::ast::*;
 use oxc_ast_visit::Visit;
@@ -51,7 +55,7 @@ impl Walker<'_> {
             Body::Block(body) => Some(body.span.end),
             Body::Expression(expression) => Some(expression.span().end),
         };
-        if self.crossing.contains(&(span.start, span.end)) {
+        if self.crossing.contains(&(span.start, span.end)) || self.left.holds(span.start) {
             if let (Some(declared), Some(end)) = (self.declared.take_if(|it| it.span == (span.start, span.end)), end) {
                 self.hoisted(declared.slot, params.span.start, end);
             }
@@ -82,7 +86,7 @@ impl Walker<'_> {
         let passes = reads::passes(&self.crossing, (span.start, span.end), generator) == reads::Passes::Own;
         if let (Some(region), true, Some(through)) = (hands, passes, self.through.as_mut()) {
             for (start, end, site) in through.sites(params, block, expression) {
-                if self.authored.as_ref().is_none_or(|authored| authored.contains(&site)) {
+                if !self.left.holds(start) && self.authored.as_ref().is_none_or(|authored| authored.contains(&site)) {
                     self.sites.insert(site.clone());
                     self.passing.insert((start, end), (region, site));
                     marks = true;
