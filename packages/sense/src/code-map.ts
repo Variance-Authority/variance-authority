@@ -20,13 +20,14 @@ import type {
   NativeOrientMapPrepared,
   NativeOrientShipped,
 } from './native-orient.js';
+import type { NativeOrientFileCycles } from './native-orient-cycles.js';
 import type { NativeOrientEntrypoint, NativeOrientPackageFolders, NativeOrientRoles } from './native-orient-roles.js';
 import type { SourceUpdate } from './published.js';
 import { sourceIndexPath } from './source-index.js';
 import { declaredEntrypoints } from './test-selection/entrypoints.js';
 import { declaredTsconfig } from './typescript.js';
 
-function entry<Name extends 'prepareOrientMap' | 'orientMapPage' | 'orientLayers' | 'orientShipped' | 'orientRoles' | 'orientPackageFolders' | 'nearestDirectories' | 'checkDeclaredRoles'>(name: Name) {
+function entry<Name extends 'prepareOrientMap' | 'orientMapPage' | 'orientLayers' | 'orientShipped' | 'orientRoles' | 'orientPackageFolders' | 'orientFileCycles' | 'nearestDirectories' | 'checkDeclaredRoles'>(name: Name) {
   const scanner = native();
   const call = scanner?.[name];
   if (scanner === undefined || call === undefined) {
@@ -127,6 +128,22 @@ export function codeRoles(root: string, ask: RolesAsk, index: string = sourceInd
  */
 export function packageFolders(root: string, index: string = sourceIndexPath(root)): readonly NativeOrientPackageFolders[] | undefined {
   return entry('orientPackageFolders')(index) ?? undefined;
+}
+
+/** Whose cycles of files to name, and how many of them, with how many files of each. */
+export interface FileCyclesAsk {
+  /** Package names as {@link packageLayers} shows them; every package when absent. */
+  readonly packages?: readonly string[];
+  readonly limit: number;
+  readonly files: number;
+}
+
+/**
+ * The cycles of files in `ask.packages`, or in every package, each with the
+ * weakest kind of import that closes it. Absent where {@link codeRoles} is.
+ */
+export function fileCycles(root: string, ask: FileCyclesAsk, index: string = sourceIndexPath(root)): NativeOrientFileCycles | undefined {
+  return entry('orientFileCycles')(index, ask.packages ?? null, ask.limit, ask.files) ?? undefined;
 }
 
 /**

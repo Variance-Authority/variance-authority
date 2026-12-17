@@ -9,6 +9,7 @@
  * numbers are made.
  */
 
+import type { NativeOrientCycleCalls } from './native-orient-cycles.js';
 import type { NativeOrientEntrypoint, NativeOrientPackageFolders, NativeOrientRoles } from './native-orient-roles.js';
 
 /**
@@ -353,7 +354,7 @@ export interface NativeOrientMapListing {
 }
 
 /** The addon's code-map calls, kept apart from the scanner's other calls. */
-export interface NativeOrientMaps {
+export interface NativeOrientMaps extends NativeOrientCycleCalls {
   /**
    * Fold the source index at `index` into the code map kept beside it, with no
    * scan's listing to carry: git lists the checkout for the map. `scanned` is a

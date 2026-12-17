@@ -476,6 +476,19 @@ cycle is named after the list (`cycles` in JSON). These are dependency layers,
 not the recursive areas `orient` groups packages into.
 Selecting roots keeps each package's layer number.
 
+The files that import each other in a cycle come last, the largest cycle first,
+with `--package` only the cycles that hold a file of a listed package. Read them
+before you split a package: files in one cycle cannot go to two packages without
+those packages importing each other. A cycle said to be closed only by
+`import()` or only by type imports needs one such import to close; any other
+loads together. A smaller cycle inside a larger one that a weaker import closes
+is named too. Text names 20 files of a cycle and JSON 1000, always with the
+whole count, and at most 100 cycles are listed. In JSON they are `fileCycles`:
+`total` and `cycles`, each with `closedBy` (`import`, `dynamic` or `type`),
+`count` and `files`. In a checkout git does not list, the map
+keeps no imports between files: text says so and JSON leaves `fileCycles` out. `--against` compares cycles
+of packages, not of files.
+
 `--root <path>` selects the checkout. `--format text|markdown|json` selects the
 output; JSON adds `scope` with roots, package and layer counts, and the
 `repository` boundary when roots are given. `--against <index>` compares the
