@@ -876,8 +876,8 @@ changes.
 
 A loop's count says how often it went round, and not whether the rounds did the
 same work. A loop over a thousand different items is often fine, while one that
-reads a whole file again for each of three items is often not. Ask for what the
-rounds had in common:
+reads a whole file again for each of three items is often not. Once the test has
+[a story](#record-one), ask it for what the rounds had in common:
 
 ```bash
 variance story --name "prices three items" --repeats
@@ -893,8 +893,9 @@ variance story --name "prices three items" --repeats
 A visit is one entry into a function, a branch or the body of a loop. In the
 first row, each of three rounds made the same 3000 visits, so 6000 visits came
 after the first round had already made them. `of` is the fewest and the most
-visits a round made, without the last round, because a story does not hold where
-that one ended. A callback that a call ran again, such as the one handed to
+visits a round made. A story does not hold where the last round ended, so `of`
+leaves that round out, and the last round is compared with the others up to the
+next code of the same function outside the loop. A callback that a call ran again, such as the one handed to
 `map`, is read like the body of a loop. When the function ran more than once, the
 row is the run that repeated most. A loop whose rounds share nothing but the
 loop itself is not listed, and past 20 rows the answer counts the rest.
@@ -905,6 +906,12 @@ cannot say how long the work took, or whether the rounds were given the same
 input: a visit that opens a file counts as much as one that adds two numbers.
 Work inside a library that is not instrumented makes no visits. Measure the time
 before and after a change.
+
+To see what a round ran, read the steps through the loop's file with
+`--in src/cart.ts`. Work done twice outside a loop, such as two callers that
+compute the same thing, is not listed, so an empty answer does not say that
+nothing was done twice. When the header says the recording filled up, the rows
+cover only the part before that: give the test fewer items.
 
 ## What each line sent
 

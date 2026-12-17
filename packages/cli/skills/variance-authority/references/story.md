@@ -251,7 +251,9 @@ are one run of the function, the one that repeated most.
   a repeat, and a large input fills the recording up.
 - A visit is not a cost: one that reads a file weighs as much as one that adds
   two numbers. Work inside a library that is not instrumented makes no visits,
-  so a loop that only calls one is not listed.
+  so a loop that only calls one is not listed. Neither is work two callers each
+  do once, so an empty answer does not say nothing was done twice.
+- To see what a round ran, read the steps through the loop's file with `--in`.
 
 The answer prints a key for its marks. What the key leaves out:
 
