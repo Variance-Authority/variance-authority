@@ -27,6 +27,7 @@ import {
   RecordWithoutCoverage,
   recordedEyesOf,
 } from '@variance-authority/sense/test-selection';
+import { packagesAround } from '@variance-authority/sense';
 import { mayMock, shadowReach } from '@variance-authority/sense/taint';
 import { messageOf } from '../config-values.js';
 import { checkoutFile } from '../checkout-file.js';
@@ -112,7 +113,13 @@ async function distillRecords(options: DistillOptions): Promise<ScopeDistillatio
   const flat = readingOf(paths, () => distillScope(input));
   if (flat.spills.length === 0) return flat;
   const graph = await fileGraph(options.root);
-  return distillScope({ ...input, relations: graph });
+  return distillScope({ ...input, relations: graph, packagesOf: (files) => packagesOf(options.root, files) });
+}
+
+/** Each file's package, by the package graph of the source index the file graph was just read from; the root's is `.`. */
+function packagesOf(root: string, files: readonly string[]): readonly (string | undefined)[] {
+  const owners = packagesAround(root, files, { rows: 0, names: 0 }).orientation?.owners ?? [];
+  return owners.map(({ directory }) => (directory === '' ? '.' : directory ?? undefined));
 }
 
 /**

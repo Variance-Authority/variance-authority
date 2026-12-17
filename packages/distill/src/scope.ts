@@ -3,6 +3,7 @@ import type { Relations } from '@variance-authority/core/relate';
 import { readDistillRecords, type DistillRecords, type NativeDistillScope } from '@variance-authority/sense/test-selection';
 import { withheldOf } from './file.js';
 import { importOf, SHARED, UNSEEN } from './own.js';
+import { formatPairs, packagePairs, type PackagePair, type PackagesOf } from './pairs.js';
 import { fileTime, formatScopeTime, scopeTime, type FileTime, type ScopeTime } from './time.js';
 
 /** One record a scope is read from, and the suite it belongs to when one is declared. */
@@ -21,6 +22,8 @@ export interface ScopeDistillInput {
   readonly unrecorded?: readonly string[];
   /** As {@link FileDistillInput.relations}: given, each spill is the import that brought its modules in. */
   readonly relations?: Relations;
+  /** Given, the imports are also summed by the packages they run between. */
+  readonly packagesOf?: PackagesOf;
 }
 
 /**
@@ -62,6 +65,8 @@ export interface ScopeDistillation {
   readonly lines: number;
   /** Imports heaviest first, then the shared and the unseen; with no file graph given, modules heaviest first. */
   readonly spills: readonly Spill[];
+  /** The imports between two packages, summed by the two, heaviest first. Absent when no such import loads for nothing, or no `packagesOf` was given. */
+  readonly pairs?: readonly PackagePair[];
   /** Where the scope's worker time went, phase by phase. Absent when no test file of it reported its phases. */
   readonly time?: ScopeTime;
 }
@@ -143,6 +148,7 @@ export function distillScope(input: ScopeDistillInput): ScopeDistillation {
       lines: scope.spillLines[at]!,
     };
   });
+  const pairs = input.packagesOf === undefined ? [] : packagePairs(spills, input.packagesOf);
   // One pass over the rows, none of them kept: what the answer holds is their tally and the withheld.
   const withheld: { file: string; suite?: string; reason: string }[] = [];
   const suites = new Set<string>();
@@ -164,6 +170,7 @@ export function distillScope(input: ScopeDistillInput): ScopeDistillation {
     loads: scope.loads,
     lines: scope.lines,
     spills,
+    ...(pairs.length === 0 ? {} : { pairs }),
     ...timeOf(input.records, timed),
   };
 }
@@ -244,6 +251,7 @@ export function formatScopeDistillation(result: ScopeDistillation): string {
     ...imports.slice(0, SPILLS_SHOWN).map((spill) => `  ${headOf(spill)}: ${size([spill])}`),
     ...(folded.length === 0 ? [] : [`  and ${folded.length} more: ${size(folded)}`]),
     ...rest.map((spill) => `  ${headOf(spill)}: ${size([spill])}`),
+    ...(result.pairs === undefined ? [] : ['', ...formatPairs(result.pairs)]),
     ...(result.unrecorded === undefined
       ? []
       : ['', `Not recorded: ${result.unrecorded.length === 1 ? 'suite' : 'suites'} ${result.unrecorded.join(', ')}.`]),

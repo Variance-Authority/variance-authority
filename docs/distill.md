@@ -393,6 +393,25 @@ of what loaded, not its time: the time is the `collect` above, measured per
 file and not per import. The fix is at the import named, as it is for one file,
 and every test file the import reaches stops paying.
 
+In a workspace of several packages, the reading then sums the same imports by
+the two packages each runs between. A single import is a line to change; a pair
+of packages is a boundary, and whether one package should need the other at all
+is decided once for every import across it:
+
+```text
+Between packages, the same lines by the two packages of each import: 50 pair(s), 3933816 line(s).
+  packages/sense imports packages/core: 2147573 line(s) in 268 test file(s), most by packages/sense/src/test-selection/attempts-record.ts imports packages/core/src/attribute/index.ts
+  ...
+These are the lines these tests do without; the product may still need them when it runs.
+```
+
+Each pair names the test files that pay for it and the import that brings the
+most. An import inside one package is in no pair, so a repository of one
+package prints none of this. The text names the five heaviest pairs and
+`--format json` every one, as `pairs`. A pair high on the list is a question
+about the split, not a verdict on it: the tests do without those lines, and
+nothing here says the product does.
+
 You choose the scope:
 
 - **`--from <dir>`** reads the test files under a directory, a folder or a
