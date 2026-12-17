@@ -13,9 +13,11 @@ so it says where to look. Whether a change made anything faster is a measurement
 | Why one function is slow when its work is right | `node --trace-deopt`, then a benchmark of that function | whether it matters to the program |
 
 The commands are for code that runs in Node, and were run on Node 22, 24 and 26.
-`d8`, V8's own shell, is needed only to rule Node out. A profile shows little when
-the code is waiting for a server or a file: for a request to a running application,
-read [its story](live-run.md), which has a time at each step.
+`d8`, V8's own shell, is needed only to rule Node out. Compare the time that passed
+with the CPU time first (`time node bench.mjs`): a profile shows waiting as `(idle)`
+and another process as one call, such as `spawnSync`. Profile that process itself,
+and for a request to a running application read [its story](live-run.md), which has
+a time at each step.
 
 ## The steps
 
@@ -23,8 +25,9 @@ read [its story](live-run.md), which has a time at each step.
    different lengths, or `--repeats` on one test. With a slow test, use the
    second row of the table; with a slow command and no place, profile first.
 2. **Time it at the size real use has**, before any edit. Write a small file that
-   builds the input, does the work 12 times in one process and prints the fastest
-   turn. Build the input from the test the row names: it has to reach the lines
+   builds the input, does the work 12 times in one process and prints the first
+   and the fastest turn. A command that does the work once pays the first, so
+   report that one for it. Build the input from the test the row names: it has to reach the lines
    the row names.
 3. **Time it at twice that size, and twice again.** Work that follows its input
    doubles; a loop inside a loop takes four times as long. Stop here when the
@@ -71,11 +74,11 @@ between before and control. A gap the control also shows is no result: report
 ## What hides the answer
 
 - **An input that never reaches the slow lines.** Both builds then take the same time.
-- **One kind of input.** V8 compiles a line for the shapes of object it has seen, so a
-  line that is fast alone can be slow in an application. Run other work through the
+- **One kind of input.** A line that is fast alone can be slow in an application, where
+  it has met many shapes of object. Run other work through the
   same code first, then time it. In Immer 11.2.15 an edit of one row in 1,000
-  with numeric ids took 1.2 µs alone and 64 µs after ten other shapes of object,
-  on Node 26.
+  with numeric ids took 1.2 µs alone and 64 µs after ten other shapes of object
+  on Node 24 and 26, and 64 µs both ways on Node 22: measure on the version you run.
 - **One kind of key or size.** Time the cases the change was not made for as well, and
   report the slower ones beside the gain.
 - **A fixed cost around the work.** Where starting the process or a test runner is most of
@@ -107,7 +110,7 @@ Immer line above. Timing the function on one changed input at a time did.
 The lines compared every subject with every other that shares a part with it. The
 first benchmark gave subjects that share nothing, and both builds took the same
 time: it never reached those lines. With subjects that share parts, as in the test
-the row names, the profile put 1,870 of about 2,300 ms in `piecesOf`. The fix starts each
+the row names, a profile of 2,000 of them put 1,870 of about 2,300 ms in `piecesOf`. The fix starts each
 subject from the part fewest others have. Fastest of five rounds, Node 26, a load
 under 6 on 16 cores:
 
