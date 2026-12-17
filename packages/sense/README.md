@@ -1957,7 +1957,8 @@ The name picks the language by its extension: JavaScript and TypeScript, CSS,
 Sass and Less, Python, Rust, Java, Kotlin and Swift. For any other name
 `read_source` returns `None`.
 It opens no file and resolves nothing: a request is what the text asks for, and
-one marked `guessed` was derived rather than written, so it may lead nowhere.
+one marked `guessed` may lead nowhere, as `shop.tax` does when `tax` is a
+function of `shop`.
 When `read.unknown` is set, the text was read in part or not at all, and the
 field says why.
 

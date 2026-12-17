@@ -33,7 +33,7 @@ the change reader in `module_shape.rs` shares.
 
 ## Decision
 
-**There is one module reader, and it is `native/src/read.rs`.**
+**There is one module reader, and it is `native/read/src/read.rs`.**
 `readModule(file, contents)` calls the addon's `readSource`. The batch calls
 read files off the disk, declarations included.
 
@@ -41,7 +41,7 @@ A machine without the addon cannot read a module. It fails and names the reason
 the addon did not load. It never falls back to another reader, and it never
 answers with nothing.
 
-Removed with the reader: `depends.ts` (the directive is `native/src/depends.rs`),
+Removed with the reader: `depends.ts` (the directive is `native/read/src/depends.rs`),
 `transfer.ts` (the parser options only it used), and the harvest walk in
 `harvest.ts`, which now holds only the types the addon hands over. Removed with
 the oracle: the tests that compared the two readers over this repository, and

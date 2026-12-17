@@ -65,8 +65,9 @@ pub struct Request {
     /// `import type`.
     #[serde(skip_serializing_if = "is_false")]
     pub republishes: bool,
-    /// Derived rather than written: Python's `from a.b import c` may name the
-    /// modules `a`, `a.b` and `a.b.c`. One that leads to no file is no request.
+    /// The syntax does not say that it names a file: Python's `from a.b import c`
+    /// may name the modules `a`, `a.b` and `a.b.c`. One that leads to no file is
+    /// no request.
     #[serde(skip_serializing_if = "is_false")]
     pub guessed: bool,
     /// The whole path asked for as the item it names, where the path does not

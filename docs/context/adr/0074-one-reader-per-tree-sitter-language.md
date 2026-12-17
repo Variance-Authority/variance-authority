@@ -64,7 +64,7 @@ assertion and now read through the addon, so the reader they hold is the one
 that runs.
 
 Each `.ts` file still carries the argument for its language — what counts as a
-guess, what is unknown — and each reader in `native/src/languages/` points to
+guess, what is unknown — and each reader in `native/read/src/languages/` points to
 it.
 
 ## What the conversion found
