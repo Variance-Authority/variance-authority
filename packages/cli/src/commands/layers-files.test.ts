@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import '../bin.fixture.js';
 import { main } from '../bin.js';
-import { EXIT_CLEAN } from '../exit.js';
+import { EXIT_CLEAN, EXIT_OPERATOR } from '../exit.js';
 
 /** The cycles of files `variance layers` names, and what closes each. */
 
@@ -118,6 +118,10 @@ describe('the cycles of files in variance layers', () => {
       expect((await run(['index'])).code).toBe(EXIT_CLEAN);
       expect((await run(['layers'])).out).toBe('1 @t/a\n1 @t/b\n\nCycles of files are not listed: the code map here keeps no imports between files. `variance index` keeps them in a checkout git lists.\n');
       expect(JSON.parse((await run(['layers', '--format', 'json'])).out)).not.toHaveProperty('fileCycles');
+      // An import cannot be left out of a map that keeps none.
+      const without = await run(['layers', '--without', '@t/a:@t/b']);
+      expect(without.code).toBe(EXIT_OPERATOR);
+      expect(without.err).toContain('The code map here keeps no imports between files, so it cannot answer without one.');
     } finally {
       process.chdir(root);
       rmSync(bare, { recursive: true, force: true });
