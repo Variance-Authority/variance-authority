@@ -419,13 +419,16 @@ way, whether it runs a selection or the whole suite.
 
 The change is what differs from the commit the times were recorded at. Once a
 run on your branch has recorded newer times, it is what differs from where the
-branch left its mainline. The distance comes from
+branch left its mainline. When nothing differs from that commit, as on a
+mainline build whose commit a merge queue already recorded, it is what that
+commit brought over its first parent. The distance comes from
 [the source index](source-index.md), so run `variance index` before the tests in
 a CI job. An `import type` does not count, because a run loads nothing through
 it, so a file can be nearer or further here than under `--at-distance`, which
 follows the imports a recorded run took. A new file git does not track yet counts
-as changed. Without an index, or when the clone does not hold that commit, as a
-shallow one may not, no distance is known and the longest file goes first.
+as changed. Without an index, or when the clone does not hold that commit or the
+parent it is compared with, as a shallow one may not, no distance is known and
+the longest file goes first. `fetch-depth: 2` is enough for the parent.
 Reading the distances took 86 to 113 ms for this repository's 1,722 test files on a busy
 laptop.
 
