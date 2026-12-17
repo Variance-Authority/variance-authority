@@ -47,13 +47,13 @@ import { fetchFromMainline } from './source-index-share.js';
 
 type PackageLayers = NonNullable<NonNullable<ReturnType<typeof packageLayers>>['packages']>;
 
-/** The code map's packages, read once and only when a ceiling needs them; a map that holds none is an error, not a pass. */
-function mapped(root: string, what: string, needsCurrent: boolean): PackageLayers {
+/** The code map's packages, read once and only when a ceiling needs them; a map that holds none, or is older than the index, is an error, not a pass. */
+function mapped(root: string, what: string): PackageLayers {
   const layers = packageLayers(root);
   if (layers?.packages == null) {
     throw new OperatorError(`A \`${what}\` is written, but the source index holds no package layers to check it against; \`variance index\` folds them.`);
   }
-  if (needsCurrent && !layers.current) {
+  if (!layers.current) {
     throw new OperatorError(`A \`${what}\` is written, but the code map was folded from an older source index; \`variance index\` folds it again.`);
   }
   return layers.packages;
@@ -61,12 +61,12 @@ function mapped(root: string, what: string, needsCurrent: boolean): PackageLayer
 
 function cappedPackages(root: string, files: readonly RuleFile[]): CapViolation[] {
   if (!files.some((file) => (file.caps?.length ?? 0) > 0)) return [];
-  return cappedLayers(mapped(root, 'maxLayer', false), files);
+  return cappedLayers(mapped(root, 'maxLayer'), files);
 }
 
 function budgeted(root: string, files: readonly RuleFile[], tiers: Tiers | undefined): TierCapReport {
   if (tiers === undefined || !files.some((file) => (file.tierCaps?.length ?? 0) > 0)) return { violated: [], undecided: [] };
-  return cappedTiers(mapped(root, 'maxTier', true), files, tiers);
+  return cappedTiers(mapped(root, 'maxTier'), files, tiers);
 }
 
 /** What contradicts the roles docs declare; a stale or missing code map is an error once any role is declared. */

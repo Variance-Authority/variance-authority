@@ -70,7 +70,7 @@ function keepAsBase(root: string): string {
   const index = sourceIndexPath(root);
   const base = join(tmpdir(), `va-layers-base-${Date.now()}-${Math.random().toString(36).slice(2)}`);
   copyFileSync(index, base);
-  if (existsSync(`${index}.map`)) copyFileSync(`${index}.map`, `${base}.map`);
+  for (const beside of ['.map', '.map.head']) if (existsSync(`${index}${beside}`)) copyFileSync(`${index}${beside}`, `${base}${beside}`);
   return base;
 }
 
@@ -209,6 +209,49 @@ describe('variance layers', () => {
     ].join('\n'));
   });
 
+  it('names the cycle a change closed or opened and the import that did it, and not a cycle the base has', async () => {
+    const root = checkout();
+    await run(['index']);
+    const base = keepAsBase(root);
+    // `a` takes `c`, which takes it through `b`: three packages import each other in a cycle.
+    writeFileSync(join(root, 'packages/a/package.json'), JSON.stringify({
+      name: '@t/a',
+      exports: { '.': './src/index.ts' },
+      dependencies: { '@t/c': '*' },
+    }));
+    writeFileSync(join(root, 'packages/a/src/index.ts'), "import { c } from '@t/c';\nexport const a = () => c;\n");
+    await run(['index']);
+
+    const told = await run(['layers', '--against', base]);
+    expect(told.code).toBe(EXIT_CLEAN);
+    expect(told.out.split('\n').slice(0, 2)).toEqual([
+      '3 packages now import each other in a cycle: @t/a, @t/b, @t/c.',
+      'Imports added between them: @t/a takes @t/c.',
+    ]);
+    expect((await run(['layers', '--against', base, '--format', 'markdown'])).out).toContain([
+      '### Dependency layers',
+      '',
+      '3 packages now import each other in a cycle: `@t/a`, `@t/b`, `@t/c`.  ',
+      'Imports added between them: `@t/a` takes `@t/c`.',
+      '',
+    ].join('\n'));
+    expect(JSON.parse((await run(['layers', '--against', base, '--format', 'json'])).out).cycles.gone).toEqual([]);
+
+    const listed = await run(['layers']);
+    expect(listed.out).toContain('3 packages import each other in a cycle: @t/a, @t/b, @t/c.');
+    expect(JSON.parse((await run(['layers', '--format', 'json'])).out).cycles).toEqual([['@t/a', '@t/b', '@t/c']]);
+
+    const closed = keepAsBase(root);
+    expect((await run(['layers', '--against', closed])).out).toBe('No package changed layer.\n');
+
+    writeFileSync(join(root, 'packages/a/src/index.ts'), 'export const a = () => 1;\n');
+    await run(['index']);
+    expect((await run(['layers', '--against', closed])).out.split('\n').slice(0, 2)).toEqual([
+      '3 packages no longer import each other in a cycle: @t/a, @t/b, @t/c.',
+      'Imports removed: @t/a takes @t/c.',
+    ]);
+  });
+
   it('refuses a base that holds no package layers, rather than reading it as nothing moved', async () => {
     checkout();
     await run(['index']);
@@ -217,5 +260,35 @@ describe('variance layers', () => {
 
     expect(refused.code).toBe(EXIT_OPERATOR);
     expect(refused.out).toBe('');
+  });
+
+  it('refuses a map older than the index, rather than printing the layers of older imports', async () => {
+    const root = checkout();
+    await run(['index']);
+    writeFileSync(join(root, 'packages/b/src/index.ts'), 'export const b = [];\n');
+    await run(['index', '--fast-index']);
+
+    const refused = await run(['layers']);
+
+    expect(refused.code).toBe(EXIT_OPERATOR);
+    expect(refused.out).toBe('');
+    expect(refused.err).toContain('The code map was folded from an older source index; `variance index` folds it again.');
+    await run(['index']);
+    expect((await run(['layers'])).code).toBe(EXIT_CLEAN);
+  });
+
+  it('refuses a base whose map is older than it, rather than reporting an import the base already had', async () => {
+    const root = checkout();
+    await run(['index']);
+    writeFileSync(join(root, 'packages/b/src/index.ts'), 'export const b = [];\n');
+    await run(['index', '--fast-index']);
+    const base = keepAsBase(root);
+    await run(['index']);
+
+    const refused = await run(['layers', '--against', base]);
+
+    expect(refused.code).toBe(EXIT_OPERATOR);
+    expect(refused.out).toBe('');
+    expect(refused.err).toContain(`The code map of the base source index at ${base} `);
   });
 });

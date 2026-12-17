@@ -16,7 +16,7 @@
 import { execFile, execFileSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { promisify } from 'node:util';
-import { join, relative, resolve } from 'node:path';
+import { join, relative, resolve, sep } from 'node:path';
 import { changedAndNew, changedFiles, DIFF_UNDECORATED, GIT_PLAIN, newFileDiff, newFileShown, untrackedFiles } from '@variance-authority/sense';
 import { OperatorError } from '../exit.js';
 import type { DiffPoint } from './installed.js';
@@ -67,7 +67,7 @@ export async function changedSince(ref: string, roots: readonly string[] = []): 
     const repository = await topLevel(asked);
     if (repository === undefined) throw new Error(`${asked} is not in a git checkout`);
     const base = await mergeBase(run, ref, repository);
-    return (await changedAndNew(repository, base)).map((file) => relative(here, join(repository, file)));
+    return await changedFrom(here, repository, base);
   } catch (error) {
     throw new OperatorError(
       `\`--since ${ref}\` could not list what changed: ${messageOf(error)}. ` +
@@ -76,6 +76,15 @@ export async function changedSince(ref: string, roots: readonly string[] = []): 
         '(a shallow CI clone needs every commit: `fetch-depth: 0` with `filter: tree:0`).',
     );
   }
+}
+
+/**
+ * What differs from `base` in the checkout whose top is `repository`, named from the directory `here` in
+ * `/`-separated paths, as the index and git spell them. Links in `here` are resolved, because git spells its top that way.
+ */
+export async function changedFrom(here: string, repository: string, base: string, names?: Parameters<typeof changedAndNew>[2]): Promise<readonly string[]> {
+  const from = realpathSync(here);
+  return (await changedAndNew(repository, base, names)).map((file) => relative(from, join(repository, file)).split(sep).join('/'));
 }
 
 /** Where git runs, the context around each hunk, and the snapshot's store, when the diff reads its tree. */

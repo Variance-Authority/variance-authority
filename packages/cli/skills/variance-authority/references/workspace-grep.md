@@ -22,8 +22,9 @@ changed since. A file
 written since, under a folder it starts from or importing into its area, waits
 for the next `variance index`.
 
-20 matching lines or fewer are all listed. Past that the answer lists the first 10,
-nearest first, then says where all of them are: at most 10 rows, each a folder or
+20 matching lines or fewer are all listed. Past that the answer lists, nearest first, every
+line of the files the start point names where those are 20 or fewer, and never
+fewer than the first 10, then says where all of them are: at most 10 rows, each a folder or
 a file with how many lines match under it, most lines first. Where the matching
 files are not all equally far from the start point, a row also says how many
 imports away its nearest file is. The rows count every matching line once: a
@@ -116,8 +117,8 @@ exactly anywhere in that walk is the answer, however near a folded one stands.
 The first line says the path is not found, or that the
 files it reaches hold no match, and then names the folder; the lines that match
 follow. It carries no `note:` line on the area, only one on the files whose
-imports the scan could not resolve. Past 20 lines the first 10 and the
-rows above answer it, and the last line is the whole question that lists every line,
+imports the scan could not resolve. Past 20 lines it collapses as
+above, and the last line is the whole question that lists every line,
 start point and all. The exit code stays 2 for a path that is not found, and is 0 where
 the files it reaches hold no match. The folder always holds the path and is
 never the root, and none is searched for a path with a `.` or `..` folder in it

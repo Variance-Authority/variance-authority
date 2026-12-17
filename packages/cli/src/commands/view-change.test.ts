@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mapPane, type ViewChange, type ViewMap } from '@variance-authority/report/map';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mainlineRead, type MainlineSelection } from './mainline-selected.js';
+import { mainlineRead, selectMainline, type MainlineSelection } from './mainline-selected.js';
 import { readChange } from './view-change-read.js';
 import { viewOutput } from './view-command.js';
 import { atMainline, mappedWorkspace } from './view-map.fixture.js';
@@ -83,7 +83,7 @@ describe('the change a page of `variance view` draws', () => {
 
   it.each([
     ['the clone holds no mainline', {}, () => {}, 'no mainline could be chosen for this checkout'],
-    ['the share section does not parse', { 'variance.config.json': '{"share":{"kind":"nowhere"}}' }, () => {}, 'the share section does not parse: '],
+    ['the share section does not parse', { 'variance.config.json': '{"share":{"kind":"nowhere"}}' }, () => {}, 'the share section of the configuration does not parse'],
     ['the mainline shares no commit with HEAD', {}, (root: string) => {
       atMainline(root);
       git(root, 'update-ref', 'refs/remotes/origin/main', git(root, 'commit-tree', '-m', 'apart', 'HEAD^{tree}'));
@@ -92,6 +92,13 @@ describe('the change a page of `variance view` draws', () => {
     const root = await mappedWorkspace(more);
     arrange(root);
     expect(said(await carried(root))).toContain(`not read: ${why}`);
+  });
+
+  it('carries no value of a share section that does not parse, because the page is a file people pass on', async () => {
+    const root = await mappedWorkspace({ 'variance.config.json': JSON.stringify({ share: { kind: 'http', endpoint: '//user:hunter2@nowhere' } }) });
+    const selected = await selectMainline(root);
+    expect(selected).toEqual({ unconfigured: expect.stringContaining('hunter2') });
+    expect(readFileSync((await viewOutput({ command: 'view' }, root)).out.trim(), 'utf8')).not.toContain('hunter2');
   });
 
   it('is not read where git no longer holds the commit it is measured from, and says what git said', async () => {

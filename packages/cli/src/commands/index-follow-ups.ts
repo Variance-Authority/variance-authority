@@ -170,6 +170,11 @@ export async function awaitFollowUps(index: string, waiting: (lock: FollowUpsLoc
  */
 const READS_THE_INDEX_ALONE: ReadonlySet<Parsed['command']> = new Set(['select']);
 
+/** `index --fast-index` is one of them: it writes the index, as `select` may, and opens none of the four. */
+function indexAlone(parsed: Parsed): boolean {
+  return READS_THE_INDEX_ALONE.has(parsed.command) || (parsed.command === 'index' && parsed.fastIndex === true);
+}
+
 /**
  * Commands with no indexed subject: a questionless `ask` and `journeys combine`,
  * which combines only the records it is named. Neither waits.
@@ -197,7 +202,7 @@ export async function settleFollowUps(parsed: Parsed, streams: { err(text: strin
   const indexing = parsed.command === 'index';
   const cwd = process.cwd();
   const index = sourceIndexPath(cwd);
-  if (READS_THE_INDEX_ALONE.has(parsed.command)) {
+  if (indexAlone(parsed)) {
     await awaitFollowUps(index, (lock) => streams.err(foldingLine(lock)), 'readied');
     return false;
   }
