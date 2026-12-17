@@ -8,13 +8,12 @@
  * host with another payload is another reader here, answering the same `Call`.
  */
 
-import { homedir } from 'node:os';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 
 /** A read of one file, as the agent asked for it. */
 export interface FileRead {
   /** Where the file may be: one path, or two when a `cd` leaves open which directory the payload's is. */
-  readonly paths: readonly string[];
+  readonly paths: readonly [string, ...string[]];
   /** Whether the whole file was asked for rather than a range of it. */
   readonly whole: boolean;
   /** Whether every line came back, by a range or not. */
@@ -57,7 +56,7 @@ function textOf(value: unknown): string | undefined {
 }
 
 /** The call a payload describes, or nothing when it describes none this can act on. */
-export function callOf(payload: unknown): Call | undefined {
+export function callOf(payload: unknown, home: string): Call | undefined {
   const fields = fieldsOf(payload);
   const session = textOf(fields['session_id']);
   const cwd = textOf(fields['cwd']);
@@ -91,7 +90,7 @@ export function callOf(payload: unknown): Call | undefined {
   }
   const stdout = textOf(response['stdout']);
   const command = textOf(input['command']) ?? '';
-  const paths = wholeFileOf(command, cwd);
+  const paths = wholeFileOf(command, cwd, home);
   const printed = (kept: string): Printed => ({
     kept: /\b(?:cat\s+-n|nl\s+-ba)\s/.test(command) ? kept.replace(/^[ \t]*\d+\t/gm, '') : kept,
     cut: response['persistedOutputPath'] !== undefined,
@@ -128,14 +127,15 @@ function shown(output: Fields): string {
  * does anything else. The host reports the directory as the command left it, or
  * as it was when the host puts it back, so a relative `cd` is read both ways.
  */
-function wholeFileOf(command: string, cwd: string): readonly string[] | undefined {
+function wholeFileOf(command: string, cwd: string, home: string): FileRead['paths'] | undefined {
   const moved = /^\s*cd\s+(~(?=[\s/])|(?=[^~-]))([^\s;&|<>$`'"\\*?~]*)\s*&&\s*/.exec(command);
   const found = /^(?:cat(?:\s+-n)?|nl\s+-ba)\s+(?:"([^"$`\\]+)"|'([^']+)'|([^\s;&|<>$`'"\\*?(){}~-][^\s;&|<>$`'"\\*?(){}]*))\s*$/.exec(command.slice(moved?.[0].length ?? 0).trimStart());
   const path = found?.[1] ?? found?.[2] ?? found?.[3];
   if (path === undefined) return undefined;
   if (moved === null) return [resolve(cwd, path)];
-  const to = moved[1] === '~' ? join(homedir(), moved[2] as string) : (moved[2] as string);
-  return isAbsolute(to) ? [resolve(to, path)] : [...new Set([resolve(cwd, path), resolve(cwd, to, path)])];
+  const to = moved[1] === '~' ? join(home, moved[2] as string) : (moved[2] as string);
+  const [stayed, left] = [resolve(cwd, path), resolve(cwd, to, path)];
+  return isAbsolute(to) || stayed === left ? [left] : [stayed, left];
 }
 
 /** A path as the agent reads it: from its own directory, and whole when it is outside. */

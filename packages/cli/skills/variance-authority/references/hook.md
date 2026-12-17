@@ -25,8 +25,7 @@ TypeScript file of more than 10,000 bytes, the agent receives the file's
 - `has` lists the fields of a type or a class, its methods without a body, and
   the values of an enum.
 - `[Left out for length: …]` counts what did not fit. Declarations go in first,
-  longest first, so a file that loses anything loses detail before it loses a
-  declaration.
+  longest first, and detail only into the room they leave.
 
 To get the text, read a range, or repeat the same call: the second whole read of
 a file in a session is never replaced. A host that answers a repeated read with
@@ -65,9 +64,9 @@ When it can neither answer nor log, it says why on stderr.
 
 ## Read its log
 
-Each call adds one JSON line to `<cache>/hook/<session>.jsonl`, in the cache of
+Each call the hook can read adds one JSON line to `<cache>/hook/<session>.jsonl`, in the cache of
 the primary checkout, so the log of a worktree outlives it. Nothing sends it
-anywhere, and nothing deletes it.
+anywhere, and no `variance` command deletes it.
 
 | field | what it holds |
 |---|---|

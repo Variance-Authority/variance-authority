@@ -32,24 +32,25 @@ export interface Left {
   readonly error?: string;
 }
 
-/** The file whose skeleton is wanted, or why the output stays. `given` holds the files whose skeleton this agent has. */
-export function wanted(read: FileRead | undefined, there: readonly Standing[], given: ReadonlySet<string>): Left | { readonly file: string } {
-  if (read === undefined) return { why: 'another call' };
+/** The answer to a call that read no file. */
+export const ANOTHER_CALL: Left = { why: 'another call' };
+
+/** The file whose skeleton is wanted, or why the output stays. `had` holds the files whose skeleton this agent was given. */
+export function wanted(read: FileRead, there: readonly Standing[], had: ReadonlySet<string>): Left | { readonly file: string } {
   const { printed } = read;
   const same = printed === undefined ? there.slice(0, 1) : there.filter(({ text }) => text !== undefined && isPrinted(printed, text));
   if (there.length > 0 && same.length !== 1) return { why: same.length === 0 ? 'another text' : 'either of two files' };
   const file = same[0]?.path ?? read.paths[0];
-  if (file === undefined) return { why: 'not on disk' };
-  const why = whyLeft(read, file, same[0]?.bytes, given.has(file));
+  const why = whyLeft(read, file, same[0]?.bytes, had.has(file));
   return why === undefined ? { file } : { why, file };
 }
 
-function whyLeft(read: FileRead, file: string, bytes: number | undefined, given: boolean): Why | undefined {
-  if (!read.whole) return read.all && given ? 'asked again' : 'a range';
+function whyLeft(read: FileRead, file: string, bytes: number | undefined, had: boolean): Why | undefined {
+  if (!read.whole) return read.all && had ? 'asked again' : 'a range';
   if (!PARSED.test(file)) return 'not parsed here';
   if (bytes === undefined) return 'not on disk';
   if (bytes <= WHOLE_BYTES) return 'small';
-  if (given) return 'asked again';
+  if (had) return 'asked again';
   return read.unchanged ? 'unchanged' : undefined;
 }
 

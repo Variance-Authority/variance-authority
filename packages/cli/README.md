@@ -2796,9 +2796,9 @@ its line range and signature, the functions and long blocks inside it, and what
 it uses. The agent reads the range it needs, or repeats the call for the text.
 
 It is off until you add it to your agent's settings, and no command adds it for
-you. It writes one line per call to a log on this machine, so you can see whether
-the skeletons were enough. [The
-hook reference](skills/variance-authority/references/hook.md) holds the settings
+you. It writes one line per call it can read to a log on this machine, so you can
+see whether the skeletons were enough. [The hook
+reference](skills/variance-authority/references/hook.md) holds the settings
 and the log's fields.
 
 ### `job`: record what a build read

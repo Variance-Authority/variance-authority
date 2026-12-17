@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
@@ -202,6 +202,15 @@ describe('a call it leaves alone', () => {
 });
 
 describe('the log', () => {
+  it('is read past a row that was cut short', async () => {
+    await hook(read('small.ts'));
+    const [name = ''] = readdirSync(join(root, 'cache', 'hook'));
+    appendFileSync(join(root, 'cache', 'hook', name), '{"at":"2026-12-17","did":"skeleton"\n');
+
+    expect(await hook(read('big.ts'))).toBeDefined();
+    expect(await hook(read('big.ts'))).toBeUndefined();
+  });
+
   it('holds what each call cost, and no command and no text', async () => {
     await hook(read('big.ts'));
     await hook(bash('deploy --token hunter2', 'done'));

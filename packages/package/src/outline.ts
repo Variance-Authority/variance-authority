@@ -13,7 +13,7 @@
  * tell an import statement from a `require`, so imports are read here.
  */
 
-import { readModule } from '@variance-authority/sense/read';
+import { type Read as ReadFile, readModule } from '@variance-authority/sense/read';
 import { type Statement, visitorKeys } from 'oxc-parser';
 import { type Placed, type Source, headEnd, parseFile, placedBy, placedIn } from './declare.js';
 import { firstSentence, headOf, lineAt } from './doc.js';
@@ -86,6 +86,9 @@ const FUNCTIONS = new Set(['FunctionExpression', 'ArrowFunctionExpression', 'Cla
 
 const MEMBERS = new Set(['MethodDefinition', 'PropertyDefinition', 'AccessorProperty', 'Property']);
 
+/** What declares members. */
+const TYPES = new Set(['ClassDeclaration', 'ClassExpression', 'TSInterfaceDeclaration', 'TSTypeAliasDeclaration', 'TSEnumDeclaration']);
+
 /** What a module block declares beside functions, classes and variables. */
 const DECLARED = new Set(['TSDeclareFunction', 'TSInterfaceDeclaration', 'TSTypeAliasDeclaration', 'TSEnumDeclaration', 'TSModuleDeclaration']);
 
@@ -96,8 +99,16 @@ interface Open {
   readonly last: number;
   readonly exported: boolean;
   readonly says?: string;
-  readonly members: readonly Member[];
+  readonly members: Member[];
   readonly holds: Open[];
+}
+
+type MembersRead = NonNullable<ReadFile['memberDeclarations']>;
+
+/** What the native reader says of the file, by line. */
+interface Read {
+  readonly uses: readonly Use[];
+  readonly members: MembersRead;
 }
 
 /** What a node is listed as: the text its head is cut from, and the name it goes by. */
@@ -115,9 +126,9 @@ export function outlineOf(file: string, at: string = file): Outline {
   const source = parseFile(new Map(), file, at);
   const { body } = source.parsed.program;
   const imports = body.flatMap((node) => takenBy(source, node));
-  const { ownUses: uses = [], exports = [] } = readModule(file, source.text);
+  const { ownUses: uses = [], exports = [], memberDeclarations: members = [] } = readModule(file, source.text);
   const published = new Set(exports.flatMap((one) => (one.from === undefined && one.local !== undefined ? [one.local] : [])));
-  const holds = placedIn(source).flatMap((placed) => topLevel(source, placed, published, uses));
+  const holds = placedIn(source).flatMap((placed) => topLevel(source, placed, published, { uses, members }));
   return { lines: source.writing.lines.length - (source.text.endsWith('\n') ? 1 : 0), imports, holds };
 }
 
@@ -134,7 +145,7 @@ function exportName(node: { readonly type: string; readonly name?: string; reado
   return node.name ?? String(node.value);
 }
 
-function topLevel(source: Source, placed: Placed, published: ReadonlySet<string>, uses: readonly Use[]): readonly Held[] {
+function topLevel(source: Source, placed: Placed, published: ReadonlySet<string>, { uses, members }: Read): readonly Held[] {
   const { statement, names } = placed;
   const node = placed.node as Node;
   const isDefault = statement.type === 'ExportDefaultDeclaration';
@@ -145,7 +156,7 @@ function topLevel(source: Source, placed: Placed, published: ReadonlySet<string>
   const name = nameOf(node) ?? (isDefault ? 'default' : undefined);
   const own = new Set(name === undefined ? names : [name, ...names]);
   const opened = open(source, cutOf(source, placed, name), exported || [...own].some((one) => published.has(one)), node);
-  return [closed(filled(source, opened, node), uses, own)];
+  return [closed(filled(source, opened, node, members), uses, own)];
 }
 
 /** Where a declaration is cut. A statement that declares nothing goes by its first line. */
@@ -156,7 +167,7 @@ function cutOf(source: Source, { kind, start, end, headEnd, statement }: Placed,
 
 function nameOf(node: Node): string | undefined {
   const named = (node['id'] ?? node['key']) as { readonly type: string; readonly name?: string; readonly value?: unknown } | null | undefined;
-  if (named === null || named === undefined) return undefined;
+  if (named === null || named === undefined || (node['computed'] === true && named.type !== 'Literal')) return undefined;
   if (named.type === 'PrivateIdentifier') return `#${named.name}`;
   return named.name ?? (named.value === undefined ? undefined : String(named.value));
 }
@@ -178,7 +189,7 @@ function open(source: Source, cut: Cut, exported: boolean, node: Node): Open {
     last: lineAt(source.writing, cut.end),
     exported,
     ...(doc === undefined ? {} : { says: firstSentence(doc) }),
-    members: membersOf(source, node),
+    members: [],
     holds: [],
   };
 }
@@ -195,7 +206,7 @@ function closed(one: Open, uses: readonly Use[], own: ReadonlySet<string>): Held
 }
 
 /** Fills an opened declaration with what stands inside it, in one pass over its code. */
-function filled(source: Source, into: Open, root: Node): Open {
+function filled(source: Source, into: Open, root: Node, members: MembersRead): Open {
   const visit = (node: Node, holder: Open, declared: boolean): void => {
     const inner = node === root ? undefined : inside(source, node, declared);
     const within = inner === undefined ? holder : open(source, inner, false, node);
@@ -207,6 +218,7 @@ function filled(source: Source, into: Open, root: Node): Open {
         for (const part of children(child)) visit(part, within, false);
       } else visit(child, within, declares);
     }
+    if (node === root || within !== holder) within.members.push(...membersOf(source, node, within, members));
   };
   visit(root, into, false);
   return into;
@@ -239,38 +251,31 @@ function inside(source: Source, node: Node, declared: boolean): Cut | undefined 
   return long && BLOCKS.has(node.type) ? cut(lineEnd(source, node.start, node.end)) : undefined;
 }
 
-/** What a type, a class or an enum declares itself that holds no code: an overload once, and not when its body is listed. */
-function membersOf(source: Source, node: Node): readonly Member[] {
-  const body = bodyOf(node);
-  const named = (one: Node): readonly string[] => [nameOf(one) ?? []].flat();
-  const coded = new Set(body.filter((one) => inside(source, one, false) !== undefined).flatMap(named));
+/**
+ * What a type, a class or an enum declares itself that holds no code: an overload
+ * once, and not when its body is listed. The native reader names them, but for
+ * the values of an enum and the `#` fields of a class, which are read here.
+ */
+function membersOf(source: Source, node: Node, { name, first, last, holds }: Open, members: MembersRead): readonly Member[] {
+  const type = classIn(node) ?? node;
+  if (!TYPES.has(type.type)) return [];
+  const body = (type['body'] as Node | undefined)?.[type.type === 'TSEnumDeclaration' ? 'members' : 'body'] as readonly Node[] | undefined;
+  const here = (body ?? []).flatMap((one) => {
+    const own = nameOf(one);
+    return own === undefined || (type.type !== 'TSEnumDeclaration' && !own.startsWith('#')) ? [] : [{ name: own, line: lineAt(source.writing, one.start) }];
+  });
+  const on = type.type === 'ClassExpression' ? (nameOf(type) ?? 'a class') : name;
+  // A class made inside a method has no name to tell it by, so what stands inside a listed part is that part's.
+  const read = members.filter((one) => one.on === on && one.line >= first && one.line <= last && !holds.some((part) => one.line > part.first && one.line <= part.last));
+  const listed = new Set(holds.map((part) => part.name));
   const found = new Map<string, Member>();
-  for (const one of body) for (const name of named(one)) if (!coded.has(name) && !found.has(name)) found.set(name, { name, line: lineAt(source.writing, one.start) });
+  for (const one of [...here, ...read].sort((a, b) => a.line - b.line)) if (!listed.has(one.name) && !found.has(one.name)) found.set(one.name, { name: one.name, line: one.line });
   return [...found.values()];
 }
 
-function bodyOf(node: Node): readonly Node[] {
-  const under = (key: string): Node | undefined => (node[key] ?? undefined) as Node | undefined;
-  switch (node.type) {
-    case 'ClassDeclaration':
-    case 'ClassExpression':
-    case 'TSInterfaceDeclaration':
-      return (under('body')?.['body'] ?? []) as readonly Node[];
-    case 'TSEnumDeclaration':
-      return (under('body')?.['members'] ?? []) as readonly Node[];
-    case 'TSTypeLiteral':
-      return node['members'] as readonly Node[];
-    case 'TSIntersectionType':
-      return (node['types'] as readonly Node[]).flatMap(bodyOf);
-    case 'TSTypeAliasDeclaration':
-      return bodyOf(under('typeAnnotation') as Node);
-    case 'VariableDeclarator':
-      return under('init')?.type === 'ClassExpression' ? bodyOf(under('init') as Node) : [];
-    case 'VariableDeclaration':
-      return (node['declarations'] as readonly Node[]).flatMap(bodyOf);
-    case 'ReturnStatement':
-      return under('argument')?.type === 'ClassExpression' ? bodyOf(under('argument') as Node) : [];
-    default:
-      return [];
-  }
+/** The class a variable is bound to or a `return` gives. */
+function classIn(node: Node): Node | undefined {
+  const [only] = (node['declarations'] ?? [node]) as readonly Node[];
+  const value = (only?.['init'] ?? only?.['argument']) as Node | null | undefined;
+  return value?.type === 'ClassExpression' ? value : undefined;
 }

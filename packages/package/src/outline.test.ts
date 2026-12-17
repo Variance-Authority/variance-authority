@@ -55,6 +55,12 @@ describe('what a file holds', () => {
     expect(named(holds, 'Till').holds.map((one) => one.name)).toEqual(['#add']);
   });
 
+  it('lists no directive, no empty statement and no default export of a name', () => {
+    const { holds } = outline("'use strict';\nconst rate = 1;\n;\nexport default rate;\n");
+
+    expect(holds).toMatchObject([{ name: 'rate', first: 2, last: 2, exported: true }]);
+  });
+
   it('reads an `else if` as part of the `if` that opens it, and lists no statement of several locals', () => {
     const { holds } = outline(
       'function pick(at: number) {\n  const low = () => 1, high = () => 2;\n  if (at === 1) {\n    low();\n    low();\n    low();\n  } else if (at === 2) {\n    const late = () => 3;\n    late();\n    high();\n    high();\n  }\n}\n',
@@ -77,6 +83,20 @@ describe('what a file holds', () => {
     const { holds } = outline('interface Till {\n  sum: number;\n  open(): void;\n}\n');
 
     expect(named(holds, 'Till').members).toEqual([{ name: 'sum', line: 2 }, { name: 'open', line: 3 }]);
+  });
+
+  it('names no field after the constant its computed key reads', () => {
+    const { holds } = outline("const KEY = 'a';\nclass Till {\n  [KEY] = 1;\n  [KEY + 'b']() {\n    return 1;\n  }\n  sum = 2;\n}\n");
+
+    expect(named(holds, 'Till').members).toEqual([{ name: 'sum', line: 7 }]);
+    expect(named(holds, 'Till').holds).toMatchObject([{ head: "[KEY + 'b']()", first: 4, last: 6 }]);
+  });
+
+  it('gives a class made by a call its own members, and none of the class a method of it makes', () => {
+    const { holds } = outline('const Till = class {\n  sum = 1;\n  make() {\n    return class {\n      rate = 2;\n    };\n  }\n};\n');
+
+    expect(named(holds, 'Till').members).toEqual([{ name: 'sum', line: 2 }]);
+    expect(named(holds, 'Till').holds[0]?.holds[0]?.members).toEqual([{ name: 'rate', line: 5 }]);
   });
 
   it('gives a declaration its own members, and none of a type written inside it', () => {

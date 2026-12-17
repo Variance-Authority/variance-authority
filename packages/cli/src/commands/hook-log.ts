@@ -52,8 +52,17 @@ export function givenTo(agent: string | undefined, path: string): ReadonlySet<st
   } catch {
     return new Set();
   }
-  const rows = text.split('\n').filter((row) => row.includes('"did":"skeleton"')).map((row) => JSON.parse(row) as LogLine);
+  const rows = text.split('\n').filter((row) => row.includes('"did":"skeleton"')).flatMap(rowOf);
   return new Set(rows.flatMap(({ agent: to, file }) => (to === agent && file !== undefined ? [file] : [])));
+}
+
+/** The line a row holds, or none when its writer was stopped halfway: the rest of the log still counts. */
+function rowOf(row: string): readonly LogLine[] {
+  try {
+    return [JSON.parse(row) as LogLine];
+  } catch {
+    return [];
+  }
 }
 
 /** Append one line. Throws when it cannot, so a caller never acts on what it could not remember. */
