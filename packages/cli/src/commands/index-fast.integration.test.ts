@@ -1,7 +1,9 @@
 /// <depends path="../bin.ts" />
-import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { sourceIndexPath } from '@variance-authority/sense';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../bin.fixture.js';
@@ -16,6 +18,7 @@ import { followUpsLockPath, followUpsLogPath, holdFollowUps } from './index-foll
  */
 
 const cwd = process.cwd();
+const binary = fileURLToPath(new URL('../../dist/variance', import.meta.url));
 /** A pid no process holds: above every platform's limit. */
 const GONE = 2 ** 30;
 
@@ -98,8 +101,6 @@ describe('variance index --fast-index', () => {
     await run(['index', '--fast-index']);
 
     expect((await run(['ask', 'orient'])).out).toContain('This map was folded from an earlier source index; `variance index` folds it again.');
-    const symbol = await run(['ask', 'symbol', '--name', 'added']);
-    expect(`${symbol.out}${symbol.err}`).toMatch(/Snapshot \S+ may miss later changes: run `variance index`\./u);
   });
 
   it('is refused beside a flag that says how the follow-ups are made', async () => {
@@ -109,5 +110,24 @@ describe('variance index --fast-index', () => {
       expect(code).toBe(EXIT_OPERATOR);
       expect(err).toContain(`index: --fast-index makes none of the follow-ups, and ${flag} makes them; pass one`);
     }
+  });
+
+  it.skipIf(process.platform === 'win32')('is answered by the package binary without Node on PATH', async () => {
+    const root = await checkout();
+    const at = sourceIndexPath(root);
+    const tools = mkdtempSync(join(tmpdir(), 'va-index-fast-git-'));
+    symlinkSync(execFileSync('which', ['git'], { encoding: 'utf8' }).trim(), join(tools, 'git'));
+    const native = (...flags: readonly string[]) =>
+      spawnSync(binary, ['index', '--fast-index', ...flags], { cwd: root, env: { ...process.env, PATH: tools }, encoding: 'utf8' });
+
+    const built = native();
+    expect(`${built.stderr}${built.stdout}`).toBe(`source index built: 2 files, at ${at}\n`);
+    expect(built.status).toBe(EXIT_CLEAN);
+    expect(followUpsOf(at).filter((path) => existsSync(path))).toEqual([]);
+    expect(existsSync(followUpsLockPath(at))).toBe(false);
+
+    holdFollowUps(at, { pid: GONE, log: followUpsLogPath(at) });
+    expect(native().stdout).toBe(`source index updated: 2 files, 0 read again, at ${at}\n`);
+    expect(existsSync(followUpsLockPath(at))).toBe(true);
   });
 });

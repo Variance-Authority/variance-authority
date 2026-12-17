@@ -77,6 +77,11 @@ number in two source indexes:
 npm exec -- variance layers --against base.index --format markdown
 ```
 
+`base.index` is a copy of the base's `source-index.bin` after `variance index`,
+with the `.map` and `.map.head` files beside it copied under the same name. A
+map older than its index, on either side, exits `2` instead of reporting edges
+the index already had.
+
 Adding one import to `packages/foo` can lift `foo` from layer 3 to 4, and every
 package that imports `foo` with it. Listing all of them would print one edit
 five hundred times, so the answer names the packages whose own imports changed,
