@@ -65,7 +65,7 @@ export async function changeHops(root: string, times: SuiteTimes, from: string =
     if (handed !== undefined && !('unread' in handed) && sameChange(handed, change)) return hopsIn(change, (file) => handed.hops[file]);
     const walked = await walkedHops(root, change);
     if (typeof walked === 'function' || handed === undefined) return walked;
-    const refused = 'unread' in handed ? handed.unread : `were worked out for another change, at ${handed.head.slice(0, 12)}`;
+    const refused = 'unread' in handed ? handed.unread : `were worked out for another change, ${differs(handed, change)}`;
     return { unread: `the distances handed on ${refused}, and ${walked.unread}` };
   });
 }
@@ -147,6 +147,18 @@ async function handedHops(recording: string): Promise<HandedHops | { readonly un
 function sameChange(handed: HandedHops, { head, start, changed }: Change): boolean {
   return handed.head === head && handed.start === start
     && handed.changed.length === changed.length && handed.changed.every((file, at) => file === changed[at]);
+}
+
+/** What a reader looks at first to learn why the two changes are not one. */
+function differs(handed: HandedHops, change: Change): string {
+  if (handed.head !== change.head) return `at ${handed.head.slice(0, 12)}`;
+  if (handed.start !== change.start) return `counted from ${handed.start.slice(0, 12)}`;
+  const here = new Set(change.changed);
+  const there = new Set(handed.changed);
+  const only = handed.changed.find((file) => !here.has(file));
+  return only !== undefined
+    ? `where ${only} is changed too`
+    : `where ${change.changed.find((file) => !there.has(file))} is not changed`;
 }
 
 /** What `commit`, which the working tree holds unchanged, brought over its first parent; `undefined` where this clone holds no parent of it. */

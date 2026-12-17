@@ -133,7 +133,7 @@ describe('how far a test is from what changed since it was timed', () => {
       await rm(sourceIndexPath(root));
       await write('src/apart.ts', 'export const apart = 3;\n');
 
-      expect(await changeHops(root, record)).toEqual({ unread: expect.stringContaining('handed on were worked out for another change') });
+      expect(await changeHops(root, record)).toEqual({ unread: expect.stringMatching(/handed on were worked out for another change, where src\/apart\.ts is not changed, and no source index/) });
       git('checkout', '--', 'src/apart.ts');
     });
 
@@ -154,6 +154,19 @@ describe('how far a test is from what changed since it was timed', () => {
       expect(await hopsAt(record)).toEqual(read);
       await rm(sourceIndexPath(root));
       expect(await changeHops(root, record)).toEqual({ unread: expect.stringMatching(/^the distances handed on do not read, and no source index/) });
+    });
+
+    it('name a file changed only where they were worked out, such as what a build left there', async () => {
+      await write('src/left.ts', '');
+      await handHops(root, record);
+      await rm(join(root, 'src/left.ts'));
+      await rm(sourceIndexPath(root));
+
+      expect(await changeHops(root, record)).toEqual({ unread: expect.stringContaining('for another change, where src/left.ts is changed too,') });
+    });
+
+    it('are not handed on where no times were read', async () => {
+      expect(await handHops(root, { unread: 'nothing is recorded there' })).toBe('no times were read');
     });
 
     it('are not handed on where no index can give them, and the reason is said', async () => {
