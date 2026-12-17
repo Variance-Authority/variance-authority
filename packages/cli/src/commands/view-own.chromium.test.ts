@@ -71,6 +71,17 @@ describe.runIf(BROWSER_AVAILABLE)('what own tests entered, on the Map in a brows
     expect(await marks()).toBe(0);
   });
 
+  it('splits a box by the grades of its functions, names no single one for it, and draws one nothing is recorded under hollow', async () => {
+    await open('#map');
+    await colour('grade');
+    const box = (name: string) => page.locator(`svg.map a.package[data-key="@t/${name}"]`);
+    expect(await Promise.all(['kit', 'core', 'bare'].map((name) => box(name).getAttribute('data-bucket')))).toEqual(['C', 'C', 'nothing recorded']);
+    expect(await box('lone').getAttribute('data-bucket')).toBe('F');
+    expect(await box('bare').getAttribute('class')).toContain('hollow');
+    expect(await box('lone').locator('title').textContent()).not.toMatch(/median|%/u);
+    expect(await page.locator('.atlas .hint').textContent()).toContain('A grade from F to C is what tests entered, not what they check');
+  });
+
   it('lists those imports under the picture', async () => {
     await open('#map');
     expect(await rows('Imports of a less-tested package')).toEqual([['@t/app', '100', '@t/core', '50', '50'], ['@t/kit', '100', '@t/core', '50', '50']]);

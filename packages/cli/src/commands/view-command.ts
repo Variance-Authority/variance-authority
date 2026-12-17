@@ -20,6 +20,7 @@ import { describeMiss } from './share.js';
 import { historyOf } from './view-history.js';
 import type { History } from './view-history-tables.js';
 import { placedModules, viewMap } from './view-map-read.js';
+import { readGrades } from './view-grades-read.js';
 import { readOwn } from './view-own-read.js';
 import { readTests } from './view-tests-read.js';
 import { viewPage, type Carried } from './view-page.js';
@@ -53,7 +54,8 @@ export async function viewOutput(parsed: ParsedView, cwd: string, here: ViewHere
   const ran = machinesBeside(recording, await recordedCommit(recording));
   const { attempts, index } = caseSectionsOf(record);
   const under = placedModules(map, record);
-  return write({ ...(suite === undefined ? {} : { suite }), record: { recording, size: record.length, packed: gzipSync(rawRecord(record)), attempts: attemptsKept(attempts, index) }, tests: gzipSync(JSON.stringify(readTests(declared, map))), own: await readOwn(cwd, declared, map), history, ...(under === undefined ? {} : { under }), ...(ran === undefined ? {} : { ran }) });
+  const [own, grades] = await Promise.all([readOwn(cwd, declared, map), readGrades(cwd, map)]);
+  return write({ ...(suite === undefined ? {} : { suite }), record: { recording, size: record.length, packed: gzipSync(rawRecord(record)), attempts: attemptsKept(attempts, index) }, tests: gzipSync(JSON.stringify(readTests(declared, map))), own, grades, history, ...(under === undefined ? {} : { under }), ...(ran === undefined ? {} : { ran }) });
 }
 
 const NO_SHARE: History = { unread: 'no share is configured, so no mainline record is kept' };

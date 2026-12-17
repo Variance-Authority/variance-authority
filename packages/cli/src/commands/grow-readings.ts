@@ -117,7 +117,7 @@ export async function growReadings(request: ParsedGrow): Promise<GrowReadings> {
  * Each suite's record a folder is read from, nearest first, as `growReadings` finds them: the native reader walks
  * them where they lie, so nothing of the area is read here.
  */
-export async function scopeRecords(request: ParsedGrow): Promise<{ readonly records: readonly string[]; readonly read: readonly string[]; readonly refused: readonly { readonly suite: string; readonly reason: string }[] }> {
+export async function scopeRecords(request: RecordsAsked): Promise<{ readonly records: readonly string[]; readonly read: readonly string[]; readonly refused: readonly { readonly suite: string; readonly reason: string }[] }> {
   const { source, suites } = sourceOf(request);
   const answers = suites === undefined
     ? [{ ...(await recordFrom(source)), suite: request.suite ?? 'execution' }]
@@ -143,8 +143,11 @@ function withMissed(error: unknown, found: Awaited<ReturnType<typeof recordedOrM
   return new OperatorError(`${error.message} ${missed}.`, { ...(error.kind === undefined ? {} : { kind: error.kind }), cause: error });
 }
 
+/** What names the records an ask reads: the root, and one suite or recording where it names one. */
+type RecordsAsked = Pick<ParsedGrow, 'root' | 'suite' | 'execution'>;
+
 /** The record source `grow` asks, and the suites it reads, as `covering` reads them. */
-function sourceOf(request: ParsedGrow) {
+function sourceOf(request: RecordsAsked) {
   const source = {
     command: 'covering' as const,
     root: request.root,

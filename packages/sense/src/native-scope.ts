@@ -25,6 +25,8 @@ export interface NativeScopeAsk {
   judged: string[];
   /** A grade on the ladder. A target lists scopes below it in place of the requested scope and its children. */
   target?: string;
+  /** Folders to count by themselves, as `grades.counted` answers, whatever other folder holds them. */
+  counted?: string[];
   policy?: NativeScopePolicy;
 }
 
@@ -37,6 +39,12 @@ export interface NativeScopeGrade {
   colour?: 'critical' | 'standard' | 'flexible';
   colourFrom?: 'derived' | 'declared';
   provisional?: true;
+}
+
+/** The functions at each grade under one folder, `F` to `AAA`; zero at each where it is recorded and no file of it is in a grade. */
+export interface NativeScopeCounts {
+  path: string;
+  counts: number[];
 }
 
 /** Identity of a function in the frame that owns its file. */
@@ -77,6 +85,6 @@ export interface NativeScopeRead {
   chose?: string | null;
   stopped: string[];
   stoppedCases: number;
-  /** The median and counts of what was asked, the scopes listed, how many scopes are below the `target`, and how many recorded files are in no grade because git ignores them. */
-  grades: { median?: string; counts: number[]; scopes: NativeScopeGrade[]; below: number; rolesRead?: boolean; fixHistoryComplete?: boolean; ignored?: number; ignoredRead?: boolean; provisional?: true };
+  /** The median and counts of what was asked, the scopes listed, how many scopes are below the `target`, how many recorded files are in no grade because git ignores them, and each folder of `counted` that holds a recorded source file. */
+  grades: { median?: string; counts: number[]; scopes: NativeScopeGrade[]; counted?: NativeScopeCounts[]; below: number; rolesRead?: boolean; fixHistoryComplete?: boolean; ignored?: number; ignoredRead?: boolean; provisional?: true };
 }

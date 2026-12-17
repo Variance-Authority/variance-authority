@@ -7,7 +7,7 @@
 //! median is taken by rank, and between two middle grades the lower one counts. Every scope carries the count of
 //! functions at each grade beside its median, so a scope with half its functions at `F` does not hide behind it.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use napi_derive::napi;
 
@@ -22,9 +22,20 @@ use policy::{Colour, FilePolicy, Policy};
 pub const GRADES: [&str; 12] = ["F", "E", "D", "C", "CC", "CCC", "B", "BB", "BBB", "A", "AA", "AAA"];
 
 /// What `scopeFunctions` is asked of the folder tree: the grade a scope is below, and how many scopes to list.
-pub struct Levels {
+pub struct Levels<'a> {
     pub target: Option<usize>,
     pub limit: usize,
+    /// The folders to count by themselves.
+    pub counted: Option<&'a [String]>,
+}
+
+/// The functions at each grade under one folder.
+#[napi(object)]
+pub struct ScopeCounts {
+    /// The folder, as asked.
+    pub path: String,
+    /// In the order of the ladder from `F` to `AAA`; zero at every grade where the folder is recorded and no file of it is in a grade.
+    pub counts: Vec<u32>,
 }
 
 /// One scope: a module, a folder, a package or the project, with the median of the level below it.
@@ -51,6 +62,9 @@ pub struct ScopeGrades {
     /// Under a target, the scopes below it, worst first; otherwise the asked scope and the level directly below it.
     /// bound: the `limit` the caller asked for
     pub scopes: Vec<ScopeGrade>,
+    /// Each folder of `counted` that holds a recorded source file, in the order asked; absent where none was asked.
+    /// bound: the folders the caller named
+    pub counted: Option<Vec<ScopeCounts>>,
     /// How many scopes are below the target; zero where none was asked.
     pub below: u32,
     pub roles_read: Option<bool>,
@@ -132,7 +146,7 @@ struct Node {
 pub(crate) fn grade_scopes(
     files: &HashMap<String, Vec<usize>>,
     scopes: &[String],
-    levels: &Levels,
+    levels: &Levels<'_>,
     policy: &Policy<'_>,
     rules: &HashMap<&str, FilePolicy>,
 ) -> ScopeGrades {
@@ -225,6 +239,15 @@ pub(crate) fn grade_scopes(
             colour_from: colour.map(|one| one.from().to_owned()),
             provisional: node.provisional.then_some(true),
         }).collect(),
+        counted: levels.counted.map(|asked| {
+            let recorded: HashSet<&str> = rules.keys().flat_map(|file| std::iter::successors(Some(parent(file)), |one| (!one.is_empty()).then(|| parent(one)))).collect();
+            asked.iter().filter_map(|path| {
+                let folder = path.trim_end_matches('/');
+                let folder = if folder == "." { "" } else { folder };
+                let counts = nodes.get(folder).map(|node| node.counts).or_else(|| recorded.contains(folder).then_some([0; 12]))?;
+                Some(ScopeCounts { path: path.clone(), counts: counts.to_vec() })
+            }).collect()
+        }),
         below,
         roles_read: policy.roles_read(),
         fix_history_complete: policy.history_complete(),
