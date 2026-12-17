@@ -5,8 +5,11 @@ import {
   EDGE_KINDS,
   RUNTIME_EDGES,
   closureOf,
+  cyclesOf,
   driftedBetween,
+  nodeAt,
   relationsOfFiles,
+  type EdgeKind,
   type FileRecord,
 } from './index.js';
 
@@ -157,6 +160,14 @@ describe('a cycle', () => {
     );
 
     expect(driftedBetween(closureFor(CYCLE), after).files).toEqual(['a.ts', 'app.ts', 'b.ts']);
+  });
+
+  it('is named by its members alone, over the edge kinds asked for', () => {
+    const relations = relationsOfFiles(CYCLE);
+    const names = (through?: readonly EdgeKind[]) => cyclesOf(relations, through).map((cycle) => cycle.map((id) => nodeAt(relations, id)!.name));
+
+    expect(names()).toEqual([['a.ts', 'b.ts']]);
+    expect(names(['type'])).toEqual([]);
   });
 });
 

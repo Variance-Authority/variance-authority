@@ -92,15 +92,17 @@ describe('variance layers from entry packages', () => {
         { package: '@t/core', layer: 1 }, { package: '@t/shared', layer: 2 }, { package: '@t/tools', layer: 2 },
         { package: '@t/spa', layer: 3 }, { package: '@t/ssr', layer: 3 },
       ],
+      cycles: [],
     });
   });
 
-  it('terminates on a dependency cycle and keeps its existing layer in markdown', async () => {
+  it('terminates on a dependency cycle, keeps its existing layer in markdown and names the cycle', async () => {
     const answer = await run(['layers', '--package', '@t/cycle-a', '--format', 'markdown']);
     expect(answer.code).toBe(EXIT_CLEAN);
     expect(answer.out).toBe([
       '3 repository packages in 2 dependency layers from @t/cycle-a (dependencies included; installed packages excluded).',
       '', '- 1 @t/core', '- 2 @t/cycle-a', '- 2 @t/cycle-b', '',
+      '2 packages import each other in a cycle: @t/cycle-a, @t/cycle-b.', '',
     ].join('\n'));
   });
 

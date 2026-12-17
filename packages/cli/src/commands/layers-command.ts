@@ -24,11 +24,14 @@
 
 import { plural } from '@variance-authority/help/tools';
 import {
+  cycleMoves,
   layerMoves,
+  packageCycles,
   packageLayers,
   tierLabel,
   tierMoves,
   tierOf,
+  type CycleMoves,
   type LayerCause,
   type LayerHeld,
   type LayerMoves,
@@ -41,6 +44,7 @@ import {
 import { readTiers } from '../config-declared.js';
 import { OperatorError } from '../exit.js';
 import type { ParsedLayers } from '../layers-args.js';
+import { cycleLines } from './layers-cycles.js';
 import { layersFrom, type LayerScope } from './layers-scope.js';
 
 /** First line of the markdown answer, which the poster finds the previous comment by. */
@@ -128,8 +132,8 @@ function tierHeadline(moves: TierMoves): string {
   return `${plural(causes, 'package')} changed tier.${rest}`;
 }
 
-function text(moves: LayerMoves, tiers: TierMoves | undefined): string {
-  const lines: string[] = [];
+function text(moves: LayerMoves, cycles: CycleMoves, tiers: TierMoves | undefined): string {
+  const lines = cycleLines(cycles).flat();
   if (quiet(moves)) lines.push('No package changed layer.');
   else {
     if (moves.causes.length > 0) lines.push(headline(moves));
@@ -144,12 +148,13 @@ function text(moves: LayerMoves, tiers: TierMoves | undefined): string {
   return `${lines.join('\n')}\n`;
 }
 
-function markdown(moves: LayerMoves, tiers: TierMoves | undefined): string {
+function markdown(moves: LayerMoves, cycles: CycleMoves, tiers: TierMoves | undefined): string {
   const tiersMoved = tiers !== undefined && tiers.causes.length > 0;
   const held = moves.held.length > 0;
   if (quiet(moves) && !held && !tiersMoved) return '';
   const lines = [LAYERS_MARKER];
   if (!quiet(moves) || held) lines.push('### Dependency layers', '');
+  for (const told of cycleLines(cycles, (name) => `\`${name}\``)) lines.push(told.join('  \n'), '');
   if (!quiet(moves)) {
     if (moves.causes.length > 0) lines.push(headline(moves), '');
     for (const cause of moves.causes) lines.push(`- \`${cause.package}\` ${cause.from} → ${cause.to}: ${edges(cause)}.${cascade(cause)}`);
@@ -194,16 +199,20 @@ function placed(entry: PackageLayer, tiers: Tiers | undefined): string {
 /** Every package's layer, lowest first, then by name in code-unit order. */
 function listing(packages: readonly PackageLayer[], tiers: Tiers | undefined, format: ParsedLayers['format'], scope?: LayerScope): string {
   const sorted = [...packages].sort((a, b) => a.layer - b.layer || (a.package < b.package ? -1 : a.package > b.package ? 1 : 0));
+  const cycles = packageCycles(packages);
   if (format === 'json') {
     const entries = sorted.map((entry) => ({
       package: entry.package,
       layer: entry.layer,
       ...(tiers === undefined ? {} : { ...tierOf(tiers, entry), lines: entry.lines, files: entry.files, unsizedFiles: entry.unsizedFiles, undeclared: entry.undeclared }),
     }));
-    return `${JSON.stringify({ ...(scope === undefined ? {} : { scope }), packages: entries })}\n`;
+    return `${JSON.stringify({ ...(scope === undefined ? {} : { scope }), packages: entries, cycles })}\n`;
   }
   const lines = sorted.map((entry) => `${entry.layer} ${entry.package}${placed(entry, tiers)}`);
-  const note = tiers === undefined ? [] : ['', UNCOUNTED, ...undeclared(sorted)];
+  const note = [
+    ...cycles.flatMap((cycle) => ['', `${plural(cycle.length, 'package')} import each other in a cycle: ${cycle.join(', ')}.`]),
+    ...(tiers === undefined ? [] : ['', UNCOUNTED, ...undeclared(sorted)]),
+  ];
   const heading = scope === undefined ? [] : [
     `${plural(scope.packageCount, 'repository package')} in ${plural(scope.layerCount, 'dependency layer')} from ${scope.roots.join(', ')} (dependencies included; installed packages excluded).`, '',
   ];
@@ -220,7 +229,8 @@ export function layersOutput(request: ParsedLayers): string {
   if (request.against === undefined) return listing(head, tiers, request.format);
   const base = read(request.root, request.against, 'base');
   const moves = layerMoves(base, head);
+  const cycles = cycleMoves(base, head);
   const tiered = tiers === undefined ? undefined : tierMoves(base, head, tiers);
-  if (request.format === 'json') return `${JSON.stringify(tiered === undefined ? moves : { ...moves, tiers: tiered })}\n`;
-  return request.format === 'markdown' ? markdown(moves, tiered) : text(moves, tiered);
+  if (request.format === 'json') return `${JSON.stringify({ ...moves, cycles, ...(tiered === undefined ? {} : { tiers: tiered }) })}\n`;
+  return request.format === 'markdown' ? markdown(moves, cycles, tiered) : text(moves, cycles, tiered);
 }
