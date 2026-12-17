@@ -8,7 +8,12 @@
  * carried along, and never the list of everything that moved.
  *
  * When the root config declares `tiers`, each package is also placed by how
- * much code it pulls in, and a base answer tells the tier moves the same way.
+ * much code it pulls in, and a base answer tells the tier moves the same way:
+ * the few packages that caused them and the count each carried. Installed
+ * packages are not in the code map, so a closure stops at them and the
+ * listing says so once. It also names, once, every package whose manifest
+ * offers none of its files, because the fold had to compute where that
+ * package's shipped code starts rather than read it.
  *
  * Nothing here decides: the exit is clean whatever the answer, and the
  * markdown answer is empty when nothing moved, so a poster clears its comment
