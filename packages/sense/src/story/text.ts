@@ -23,6 +23,11 @@ export function routeText(route: Route, span?: Span): string[] {
   return text;
 }
 
+/** Whether a story lost some of what its test ran or said: the recording filled up, a line had no room, or a page was gone before it was read. */
+export function lostSome(story: { readonly untaped: number; readonly unnoted?: number; readonly lost?: boolean }): boolean {
+  return story.untaped > 0 || (story.unnoted ?? 0) > 0 || story.lost === true;
+}
+
 /** What the tape lost of a route's visits, said when it lost any. */
 export function untapedText(route: Route): string[] {
   return route.untaped > 0 ? [`the recording filled up, and ${route.untaped} later visits are not on this route`] : [];

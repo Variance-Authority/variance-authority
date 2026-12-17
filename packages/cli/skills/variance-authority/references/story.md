@@ -96,8 +96,8 @@ Never record:
   with no story recorded. If a story shows a loop count in the thousands, or
   prints that the recording filled up, choose another test, or
   [leave the loop out](selection-wiring.md#leave-a-hot-loop-out-of-the-recording). Which work a loop
-  does again is a question of counts, and `--repeats` answers it from a small
-  test.
+  does again, and which work outgrows its list, are questions of counts, and
+  `--repeats` and `--growth` answer them from small tests.
 - **To find which tests run a line.** That is `covering`, from the record every
   run already keeps.
 - **For what an object holds, or a value no function was handed.** A story
@@ -262,6 +262,47 @@ one.
   so a loop that only calls one is not listed. Neither is work two callers each
   do once, so an empty answer does not say nothing was done twice.
 - To see what a round ran, read the steps through the loop's file with `--in`.
+
+To find work that grows faster than its input, record tests that hand the code
+lists of different lengths and ask across them. It reads the newest story of
+every case the flags match, or of every case:
+
+```bash
+variance story --file src/cart.test.ts --growth    # the 20 functions furthest beyond their list, a row each
+```
+
+```text
+  beyond 72  12 items 144 visits,  6 items 36 visits  src/cart.ts:12-16  clashes
+      `offers` of 12 items in src/cart.test.ts > checks twelve offers
+      `offers` of 6 items in src/cart.test.ts > checks six offers
+```
+
+One call handed 6 items visited lines 12-16 36 times, 6 for each item. At that
+rate 12 items make 72 visits; the call made 144, so 72 are beyond the list.
+Functions past the twentieth are counted, in JSON too: narrow with `--file` to
+see them. `--growth` takes one `--name`, not several.
+
+- A row is a place to read, not a defect. The longer list can hold bigger items:
+  code that visits each row of each record is listed though its work is its
+  input. Open the line and ask what it goes over.
+- `beyond` of a few visits can be chance. Where no test hands the function a long
+  list, write a run that does, several times longer, and ask again.
+- Counts are not time. Before you change a row, time the function at the sizes
+  real use has, then time it again and compare the two outputs.
+- A story does not record where a call ends. What a function does after it calls
+  itself counts for the inner call, under its shorter list, so a recursive
+  function can be listed for visiting each item once. A callback written in the
+  call with no name of its own, such as `on('change', () => …)`, counts for that
+  call even when it fires after the call returned.
+- It sees the longest array handed to the function, not a `Map`, a `Set` or a
+  string, and a list inside an object only where a guard of the function checks
+  it, so an empty answer does not say nothing grows. A called function's work is
+  in its own row, and so is a named callback's; a callback with no name is in the
+  row of the function it is written in.
+- The last lines count what was not read: functions seen at one length only,
+  files changed between stories (record the older tests again), files the
+  recording holds no functions for, calls handed more than the 240 characters a
+  note holds, and stories that lost some of what their test ran or said.
 
 The answer prints a key for its marks. What the key leaves out:
 

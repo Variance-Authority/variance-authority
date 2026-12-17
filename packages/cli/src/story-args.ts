@@ -19,6 +19,8 @@ export interface ParsedStory {
   readonly label?: string;
   /** Which readings to compare, of one case or of several, instead of reading one route. */
   readonly compare?: StoryCompare;
+  /** Read every case the flags name for the functions whose work outgrew their list, instead of one route. */
+  readonly growth?: true;
 }
 
 /**
@@ -63,6 +65,11 @@ export function parseStory(flags: Flags): ParsedStory {
   if (names.length > 1 && flags.present.has('--compare')) {
     throw new OperatorError('several --name compare those cases, and --compare compares readings of one; name one case with --compare, or drop it');
   }
+  if (flags.present.has('--growth')) {
+    if (zooms.length > 0) throw new OperatorError(`--growth reads every case the flags match and draws no route, so ${zooms[0]!} has nothing to narrow; name one or the other`);
+    if (flags.present.has('--compare')) throw new OperatorError('--growth and --compare are two readings; name one');
+    if (names.length > 1) throw new OperatorError('several --name compare those cases, and --growth reads every case the flags match; name the cases by their --file or --label');
+  }
   const name = names.length > 1 ? undefined : flags.values.get('--name');
   const label = flags.values.get('--label');
   const project = flags.values.get('--project');
@@ -82,6 +89,7 @@ export function parseStory(flags: Flags): ParsedStory {
     ...(project === undefined ? {} : { project }),
     format,
     ...(zoom === undefined ? {} : { zoom }),
+    ...(flags.present.has('--growth') ? { growth: true } : {}),
     ...(label === undefined ? {} : { label }),
     ...(compare === undefined ? {} : { compare }),
   };

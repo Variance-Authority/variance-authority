@@ -84,20 +84,34 @@ pub fn module(program: &Program) -> Vec<String> {
     names
 }
 
+/// The step what a function was handed stands on.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Stands {
+    /// The last one taped, which is the entry's: nothing ran since.
+    Last,
+    /// The last one, kept for the notes of a guard that reads a value no parameter holds: `@`.
+    Marks,
+    /// The one [`mark`] kept in front of the parameters, whose defaults may have taped steps since: `~`.
+    Marked,
+}
+
 /// The dormant call for `region`, or nothing when there is nothing to hand.
 ///
 /// `paths` are named after the bindings and handed no value: the tap reads
 /// each from the binding it starts with, inside its own guard, so the call
-/// runs no getter the function would not. `marks` leads the names with `@`,
-/// for a function whose guards read a value no parameter holds: the tap
-/// keeps the step its entry stands on, which those notes are placed on. `own` names the
+/// runs no getter the function would not. `stands` leads the names with the
+/// step the note stands on. `own` names the
 /// binding the function is reached by: handed first, its names led by `^`.
-pub fn call(region: u32, names: &[String], paths: &[String], marks: bool, own: Option<&str>) -> Option<String> {
-    if names.is_empty() && !marks {
+pub fn call(region: u32, names: &[String], paths: &[String], stands: Stands, own: Option<&str>) -> Option<String> {
+    if names.is_empty() && stands != Stands::Marks {
         return None;
     }
     let mut out = format!("__vaL&&__vaL({region},");
-    let mut said = if marks { String::from("@") } else { String::new() };
+    let mut said = String::from(match stands {
+        Stands::Last => "",
+        Stands::Marks => "@",
+        Stands::Marked => "~",
+    });
     let own = own.filter(|_| !names.is_empty());
     if own.is_some() {
         said.push('^');

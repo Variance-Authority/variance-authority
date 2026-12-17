@@ -119,7 +119,7 @@ pub(crate) fn splice(source: &str, program: &Program, mut walker: Walker<'_>, ke
         (None, None) => prologue,
     };
     let from = walker.texts.len() as u32;
-    if let Some(held) = capture::call(0, &capture::module(program), &[], false, None) {
+    if let Some(held) = capture::call(0, &capture::module(program), &[], capture::Stands::Last, None) {
         walker.texts.push(';');
         walker.texts.push_str(&held);
     }

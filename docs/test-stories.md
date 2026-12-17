@@ -569,8 +569,9 @@ large.
 - **Not a performance test or a benchmark.** A loop that runs many thousands of
   times runs many times slower while it is recorded, and a test's story has
   counts, not times. Use a profiler for time, and a small test to see
-  [which loops do the same work again](#which-loops-do-the-same-work-again). When
-  one such loop fills up a story you need for another reason,
+  [which loops do the same work again](#which-loops-do-the-same-work-again) or
+  [which work outgrows its list](#which-work-outgrows-its-list). When
+  one loop fills up a story you need for another reason,
   [leave its lines out](selecting.md#leave-a-hot-loop-out). The story of a request to a running
   application [does have times](vantage.md#what-each-function-was-handed-and-when-it-ran).
 - **Not when a stack trace already names the line.** Open that line.
@@ -928,6 +929,76 @@ To see what a round ran, read the steps through the loop's file with
 compute the same thing, is not listed, so an empty answer does not say that
 nothing was done twice. When the header says the recording filled up, the rows
 cover only the part before that: give the test fewer items.
+
+## Which work outgrows its list
+
+Code that is slow on real data is often fast in its tests, because the tests hand
+it three items. What shows earlier is how its work changes with its input. Give
+the code a short list in one test and a longer one in another,
+[record both](#record-one), and ask for what grew:
+
+```bash
+variance story --file src/cart.test.ts --growth
+```
+
+```text
+growth  read from 2 stories
+  1 of 1 function handed lists of different lengths visited some code more times than the longer list explains, the furthest beyond it first;
+  a longer list is not the only thing that differs between two calls, so read one before you change it
+  a call runs until its function is entered again, so a callback that fires after the call returned still counts in it, and where a function calls itself or its calls overlap, the call entered last takes the work left of the others; of the lists a call is handed, only the longest array is read
+  beyond 72  12 items 144 visits,  6 items 36 visits  src/cart.ts:12-16  clashes
+      `offers` of 12 items in src/cart.test.ts > checks twelve offers
+      `offers` of 6 items in src/cart.test.ts > checks six offers
+```
+
+Handed 6 items, one call of `clashes` ran the code on lines 12 to 16
+36 times, which is 6 for each item. At the same 6 for each, 12 items would make 72
+visits. The call made 144, so 72 are beyond the list. A loop inside a loop looks
+like this, and so can other work, so read the lines before you decide. Code that
+visits each item once, in lists of any length, is not listed, and neither is the
+function a sort compares with. A function has one row, for the part of it that
+went furthest beyond. Handed several lists, a call is read by the longest, and
+the row names it.
+
+`--growth` reads many tests at once: the newest story of every test that
+`--file`, `--name`, `--project` and `--label` match, or of every test that has
+one. The two lengths may come from different test files, or from two calls in one
+test.
+
+A row is a place to read, not a defect:
+
+- **Two calls can differ in more than length.** A list of twelve records that
+  each hold fifty rows makes more visits than three records of one row each,
+  and the work can still be one visit for each row.
+- **A small `beyond` can be chance.** Work for one or two items often leaves
+  early. Hand the function a list several times longer and see whether the row
+  grows.
+- **A call that calls itself can be listed for the work of another.** A story
+  does not record where a call ends, so the work a function does after it calls
+  itself counts for the inner call, under the inner call's shorter list.
+- **A listener written in the call counts for the function around it.** Events
+  that fire after `listen(items, () => refresh())` has returned add to the call
+  that registered the arrow, so a subscription can be listed for how often it was
+  notified. A listener with a name of its own is its own function.
+- **It has counts, not times.** Measure the time at a size you expect in real use,
+  before and after a change.
+
+An empty answer does not say that nothing grows. Only the lengths of arrays are
+read, not those of a `Map`, a `Set` or a string, and a list inside an object is
+read only where a guard of the function checks it. Work in a function that was
+called is that function's own row, under the list it was handed itself; work in a
+callback with no name is the row of the function it is written in.
+
+The last lines of the answer count what was not read:
+
+- functions handed lists of one length only, empty lists aside;
+- files changed between two stories: only calls at the newest text are compared,
+  so record the older tests again;
+- files the recording holds no functions for, such as a built `dist/`;
+- calls handed more than a note holds, 240 characters: a longer list may be past
+  the cut;
+- stories that lost some of what their test ran or said: give the test fewer
+  items.
 
 ## What each line sent
 

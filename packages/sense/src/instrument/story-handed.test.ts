@@ -145,7 +145,7 @@ describe('what a function was handed, and what a module holds', () => {
 
     runInContext('List()', context);
 
-    expect(tap.read().notes.map(([, , text]) => text).filter((text) => text.startsWith('handed '))).toEqual(['handed a=1', 'handed #1.1 a=1']);
+    expect(tap.read().notes.map(([, , text]) => text).filter((text) => text.startsWith('handed '))).toEqual(['handed #1.1 a=1', 'handed a=1']);
   });
 
   it.each([

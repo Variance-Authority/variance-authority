@@ -33,7 +33,9 @@ nowhere marked beside the ones it took, modules loaded along the way as one
 step, a loop drawn once with how many times it went round — drawn by packages,
 files, declarations, steps or every step, whichever is the finest that fits;
 or, asked for, the loops and callbacks whose every round made some of the same
-visits, ranked by the visits made again and never judged.
+visits, ranked by the visits made again and never judged; or, across every case
+the flags name, the functions whose visits outgrew the list they were handed,
+ranked by the visits beyond it and never judged.
 
 ## Depends on
 
@@ -113,6 +115,8 @@ by guess.
   for, from the record beside it
 - `packages/sense/src/story/repeats.ts` — compares the rounds of one loop, read
   from the tape, since the route keeps only their count
+- `packages/sense/src/story/growth.ts` — joins the length of the list a call was
+  handed to the visits it made, across stories
 - `packages/sense/src/story/format.cts` — one case's story on disk
 - `packages/sense/src/story/story-bytes.cts` — a story's bytes, written with
   nothing but the language, so a page writes them as Node does

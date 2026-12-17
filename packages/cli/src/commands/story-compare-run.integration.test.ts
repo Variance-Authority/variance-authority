@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { main } from '../bin.js';
+import { CALL_LIMIT } from './story-growth.js';
 import type { ComparedRun } from './story-compare-run.js';
 import { ROUND_LIMIT } from './story-repeats.js';
 
@@ -89,6 +90,19 @@ const FILES: Record<string, string> = {
     "test('bills one', () => expect(bill([1])).toBe(4));",
     '',
   ].join('\n'),
+  'src/match.js': [
+    'export function match(left, right) {',
+    '  return left.filter((one) => right.some((other) => other === -one));',
+    '}',
+    '',
+  ].join('\n'),
+  'src/match.test.js': [
+    "import { expect, test } from 'vitest';",
+    "import { match } from './match.js';",
+    "test('matches three', () => expect(match([1, 2, 3], [1, 2, 3])).toEqual([]));",
+    "test('matches six', () => expect(match([1, 2, 3, 4, 5, 6], [1, 2, 3, 4, 5, 6])).toEqual([]));",
+    '',
+  ].join('\n'),
   // A story keeps 4,096 handed lines: `tag` is the last one kept where `prepare` opens one object, and past the end where it opens two.
   'src/long.test.js': [
     "import { expect, test } from 'vitest';",
@@ -136,6 +150,8 @@ describe('a served change compared over a whole run, on the stories Vitest write
     record('long', ...command, 'src/long.test.js');
     record('long-base', ...janus, 'src/long.test.js');
     record('bill', ...command, 'src/bill.test.js');
+    record('match', ...command, 'src/match.test.js');
+    record('match', ...command, 'src/match.test.js');
     const served = [process.execPath, join(repository, 'packages/cli/dist/bin.js'), 'janus', '--since', 'base', '--file', 'src/give.js', '--', ...command];
     for (const label of ['give-head', 'give-base', 'give-head', 'give-base']) record(label, ...(label === 'give-head' ? command : served), 'src/give.test.js');
   }, 120_000);
@@ -156,6 +172,23 @@ describe('a served change compared over a whole run, on the stories Vitest write
       limit: ROUND_LIMIT,
     });
     expect(await repeats('bills one')).toEqual({ loops: 0, found: [], limit: ROUND_LIMIT });
+  });
+
+  it('names the callback whose work outgrew its list, across the stories a run wrote, each read at its newest', async () => {
+    let out = '';
+    const asked = ['story', '--file', 'src/match.test.js', '--growth', '--root', root, '--format', 'json'];
+    expect(await main(asked, { out: (text) => (out += text), err: () => {} })).toBe(0);
+    const call = (length: number, test: string) => ({ list: 'left', length, visits: length * length, file: 'src/match.test.js', test });
+    expect(JSON.parse(out)).toEqual({
+      growth: {
+        stories: 2, partial: 0, unresolved: 0, older: 0, clipped: 0, handed: 1, compared: 1, grown: 1,
+        found: [{
+          at: 'src/match.js#match/filter.arg0/some.arg0/entry', file: 'src/match.js', name: 'match/filter.arg0/some.arg0', startLine: 2, endLine: 2,
+          beyond: 18, less: call(3, 'matches three'), more: call(6, 'matches six'),
+        }],
+        limit: CALL_LIMIT,
+      },
+    });
   });
 
   it('names the value the change hands another file, under green tests, once for the cases it reached', async () => {

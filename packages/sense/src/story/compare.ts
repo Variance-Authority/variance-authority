@@ -34,12 +34,12 @@
  * apart from noise, and the comparison says so rather than guess.
  */
 
+import { lostSome } from './text.js';
 import { readFileSync } from 'node:fs';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import storyFrames from '../instrument/story-frames.cjs';
-import moduleIds from '../test-selection/module-id.cjs';
 import { placesOf, type Place, type StoryEntry } from './read.js';
-import { inCheckout, regionsOfStory, type Region } from './story-regions.js';
+import { inCheckout, regionsOfStory, type Region, textOf } from './story-regions.js';
 import stories from './format.cjs';
 import { unrendered } from './rendered.js';
 import { steady } from './steady.js';
@@ -198,7 +198,7 @@ export function compareLoaded(root: string, sides: readonly LoadedSide[]): Compa
     })),
     unsteady: { places: places.unsteady.length, said: said.unsteady.length, order: order.unsteady },
     leftOut: [...unmatched].sort(codeUnitOrder),
-    incomplete: sides.flatMap((side) => side.readings).filter(({ story }) => story.untaped > 0 || story.unnoted > 0 || story.lost === true).length,
+    incomplete: sides.flatMap((side) => side.readings).filter(({ story }) => lostSome(story)).length,
     single: reads.some((side) => side.length < 2),
   };
 }
@@ -219,7 +219,7 @@ function leftOutFiles(root: string, sides: readonly LoadedSide[], before: boolea
     for (const row of new Set([...(before ? story.before : []), ...story.visits].map((visit) => rowAt(starts, visit & 0x7fffffff)))) {
       const [id] = story.rows[row]!;
       const file = inCheckout(root, files[row]!);
-      texts.set(file, (texts.get(file) ?? new Set()).add(moduleIds.ID.exec(id)?.[3] ?? id));
+      texts.set(file, (texts.get(file) ?? new Set()).add(textOf(id)));
       if (regions[row] === undefined) unnamed.add(file);
     }
   }
