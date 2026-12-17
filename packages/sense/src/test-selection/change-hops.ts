@@ -34,6 +34,7 @@ export async function changeHops(root: string, times: SuiteTimes, from: string =
     if (tree === null) return { unread: 'no source index is published; run `variance index`' };
     const named = async (...asked: string[]) => (await gitReading(root, asked)).split('\0').filter((file) => file !== '');
     const began = async () => (await (await installed(from))?.changeStart?.({ root, commit })) ?? commit;
+    // bound: the change's own new files — ignored files are excluded, so what is left is what the change adds
     const [start, added] = await Promise.all([began(), named('ls-files', '--others', '--exclude-standard', '-z')]);
     const changed = new Set([...added, ...(await named('diff', '--name-only', '--no-ext-diff', '--no-renames', '-z', start, '--'))]);
     if (changed.size === 0) return { unread: `nothing differs from ${start.slice(0, 12)}` };
