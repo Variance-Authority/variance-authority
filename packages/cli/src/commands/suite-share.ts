@@ -35,6 +35,7 @@ import { landSuite } from './journeys-command.js';
 import { mainlineBase, mainlineMissed, mainlineRead, type MainlineBase } from './mainline-base.js';
 import { recordHeld, rootShare } from './mainline-selected.js';
 import { layMainline, mainlinePassedOver } from './suite-base.js';
+import { mapEntryOf } from './map-share.js';
 import { sourceIndexEntryOf } from './source-index-share.js';
 import { describePublish, eyesWritten, unkept, type Here, type RunPublish } from './share.js';
 
@@ -125,9 +126,11 @@ async function publishOnLine(
     ? await sourceIndexEntryOf(root, at).catch((error: unknown) => ({ unpublished: messageOf(error) }))
     : undefined;
   const carried = index !== undefined && 'entry' in index ? index : undefined;
-  const published = await publishLine(cell, run.line, carried === undefined ? [shared] : [shared, carried.entry], {
+  const map = run.line.kind === 'mainline' ? await mapEntryOf(root, at) : undefined;
+  const beside = [...(carried === undefined ? [] : [carried.entry]), ...(map !== undefined && 'entry' in map ? [map.entry] : [])];
+  const published = await publishLine(cell, run.line, [shared, ...beside], {
     descends: run.line.kind === 'mainline' ? await descendsOf(place, run.line.name, root) : async () => undefined,
-    // A suite entry names no image; the source index's segments are its images.
+    // Neither a suite's entry nor the map's names an image; the source index's segments are its images.
     image: async (digest) => {
       if (carried !== undefined) return carried.image(digest);
       throw new Error(`a suite record names no image, and was asked for ${digest}`);
@@ -136,8 +139,11 @@ async function publishOnLine(
   if ('kind' in published) return on({ line: run.line, miss: published, ...noMainline });
   const eyes = entryCarriesEyes(entry) ? eyesWritten([entry.name], published.written) : {};
   const gone = retired === undefined ? {} : { retired: { [entry.name]: retired } };
-  const left = index !== undefined && 'unpublished' in index ? { unpublished: [`the source index: ${index.unpublished}`] } : {};
-  return on({ line: run.line, published, ...eyes, ...gone, ...left, ...noMainline });
+  const left = [
+    ...(index !== undefined && 'unpublished' in index ? [`the source index: ${index.unpublished}`] : []),
+    ...(map !== undefined && 'unpublished' in map ? [`the map: ${map.unpublished}`] : []),
+  ];
+  return on({ line: run.line, published, ...eyes, ...gone, ...(left.length === 0 ? {} : { unpublished: left }), ...noMainline });
 }
 
 /** Where `root` shares its records: the share in its root config, and the cache it reads them into. */

@@ -41,6 +41,8 @@ afterEach(async () => {
 
 const PUSH: Env = { GITHUB_ACTIONS: 'true', GITHUB_EVENT_NAME: 'push', GITHUB_REF_TYPE: 'branch', GITHUB_REF_NAME: 'main' };
 const LOCAL: Env = {};
+/** What a mainline publish of the first commit says of the map, in a checkout at the second. */
+const mapOfAnother = ([first, second]: readonly string[]) => `left out the map: this checkout is at ${second!}, and what is published is of ${first!}.`;
 
 describe('which branches are mainlines', () => {
   it('is the config, then the branch the remote names, then the event, and never a guess', async () => {
@@ -113,7 +115,7 @@ describe('publishing a run', () => {
     await writeFile(commitRunsFile(record), JSON.stringify({ commit: repository.commits[1]!, first: '', latest: '', runs: 1, files: [], standing: [] }));
     await writeFile(join(home, 'collected.txt'), '');
 
-    expect(await publishRun(config, await reportAt(repository.commits[1]!), { env: PUSH, cwd: repository.dir })).toMatchObject({ published: { written: ['suite-index-v2'] }, unpublished: [expect.stringContaining('pass `--collected`')] });
+    expect(await publishRun(config, await reportAt(repository.commits[1]!), { env: PUSH, cwd: repository.dir })).toMatchObject({ published: { written: ['suite-index-v2'] }, unpublished: [expect.stringContaining('pass `--collected`'), expect.stringContaining('the map: ')] });
     expect(await publishSuite(repository.dir, 'unit', { env: PUSH }, { collected: join(home, 'collected.txt') })).toMatchObject({ published: { written: ['suite-v1/unit'] } });
     const found = await mainlineSuite(config, 'unit', { env: LOCAL, cwd: repository.dir });
     expect(found).toMatchObject({ mainline: 'main', commit: repository.commits[1]!, distance: 0 });
@@ -133,11 +135,12 @@ describe('publishing a run', () => {
     const done = await publishRun(config, await reportAt(repository.commits[0]!), { env: PUSH, cwd: repository.dir });
 
     const why = `its record at ${record} was recorded at ${repository.commits[1]!}, not at ${repository.commits[0]!}`;
-    expect(done).toMatchObject({ published: { written: ['suite-index-v2'] }, unpublished: [`suite-v1/unit: ${why}`] });
+    expect(done).toMatchObject({ published: { written: ['suite-index-v2'] }, unpublished: [`suite-v1/unit: ${why}`, expect.stringContaining('the map: ')] });
     const again = { ...config, share: configOf({ root: join(home, 'again'), mainlines: ['main'] }).share } as Config;
     expect(await shareLines(again, { publish: true, report: await reportAt(repository.commits[0]!) }, { env: PUSH, cwd: repository.dir })).toEqual([
       `wrote suite-index-v2 to mainline main in the directory ${join(home, 'again')}.`,
       `left out suite-v1/unit: ${why}.`,
+      mapOfAnother(repository.commits),
     ]);
   });
 
@@ -194,7 +197,7 @@ describe('what a run and `variance share` say', () => {
     const report = await reportAt(repository.commits[0]!);
 
     expect(await shareLines(config, { publish: true, report }, { env: PUSH, cwd: repository.dir }))
-      .toEqual([`wrote suite-index-v2 to mainline main in the directory ${root}.`]);
+      .toEqual([`wrote suite-index-v2 to mainline main in the directory ${root}.`, mapOfAnother(repository.commits)]);
 
     const read = await shareLines(config, { publish: false }, { env: LOCAL, cwd: repository.dir });
     expect(read[0]).toBe(
@@ -253,6 +256,7 @@ describe('what a run and `variance share` say', () => {
     expect(await shareLines(config, { publish: true, report: join(written, 'run.json') }, { env: PUSH, cwd: repository.dir })).toEqual([
       `wrote suite-index-v2, report-v1 to mainline main in the directory ${root}.`,
       `left out 2 image(s) the report names and this machine could not read, the first at ${join(written, 'images', 'before.png')}.`,
+      'left out the map: no code map is kept for this checkout; `variance index` makes one.',
     ]);
   });
 
@@ -270,7 +274,7 @@ describe('what a run and `variance share` say', () => {
     const said = await shareLines(config, { publish: true, report: join(written, 'run.json') }, { env: PUSH, cwd: repository.dir });
 
     expect(said[0]).toBe(`nothing written to mainline main in the directory ${root}.`);
-    expect(said.filter((line) => line.startsWith('left out'))).toEqual([]);
+    expect(said.filter((line) => line.includes('image'))).toEqual([]);
   });
 
   it('says a share token the environment does not hold is missing, and a run never asks for it', async () => {

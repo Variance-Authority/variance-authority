@@ -20,6 +20,7 @@ import { OperatorError } from '../exit.js';
 import { costsEntryOf } from './costs-entry.js';
 import { REPORT_ENTRY, entryCarriesEyes, readSuiteEntry, reportEntryOf, suiteEntry, suiteEntryOf, type NamedImage } from '../share-entries.js';
 import { descendsOf, lineCellOf, lineOfRun, type Env, type MainlinesMissing } from '../share-lines.js';
+import { mapEntryOf } from './map-share.js';
 import { mainlineEntry, type MainlineAt, type MainlineMiss, type MainlineMissed } from './mainline-entry.js';
 import { suiteIndexRoot } from './resources.js';
 import { isSlice, readCliRunReport, suitePartPath, type CliRunReport } from './run-report.js';
@@ -99,7 +100,7 @@ export interface Here {
  * which is why the line is a branch's. `leftOut` is present when the report was
  * written, and names each image the report names that this machine could not
  * read, as the absolute path it was looked for at. `unpublished` is present
- * when a suite's record here was not published, and says for each why.
+ * when a suite's record or the map here was not published, and says for each why.
  * `eyes` names each suite entry whose record carries its cases' Eyes journals,
  * which went with it.
  */
@@ -123,9 +124,9 @@ interface NoMainline {
 /**
  * Publish this run's record to the line it belongs to.
  *
- * The suite index always, the subject costs when the run timed any, and the
- * report and each suite's record when the config gives them to the share to
- * carry. A mainline asks git whether a held entry is newer; a branch line never
+ * The suite index always, the subject costs when the run timed any, the code map
+ * on a mainline, and the report and each suite's record when the config gives
+ * them to the share to carry. A mainline asks git whether a held entry is newer; a branch line never
  * does, because the latest push is the branch.
  */
 export async function publishRun(config: Config, reportPath: string, here: Here = {}): Promise<RunPublish> {
@@ -193,6 +194,12 @@ export async function publishKept(
       entries.push(entry);
       if (entryCarriesEyes(entry)) eyes.push(entry.name);
     }
+  }
+
+  if (run.line.kind === 'mainline') {
+    const map = await mapEntryOf(cwd, at);
+    if ('entry' in map) entries.push(map.entry);
+    else unpublished.push(`the map: ${map.unpublished}`);
   }
 
   const byDigest = new Map(images.map((image) => [image.digest, image.path]));
