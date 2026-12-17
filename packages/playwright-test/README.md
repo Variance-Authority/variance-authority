@@ -660,7 +660,7 @@ Three things decide whether the placement runs:
   and replaces the reporters is not seen: the shard is then split by
   Playwright, test by test, with no line.
 - **`--shard` is on the command line or `shard` in the configuration.** Without
-  either, the reporter places nothing.
+  either, the reporter places nothing, and still [orders the files](#start-the-files-in-a-useful-order).
 
 `PWTEST_SHARD_WEIGHTS` is ignored for placement: Playwright applies the weights
 only in its own split, which the placement turns off, and the recorded times
@@ -670,6 +670,20 @@ command line, and refuses a weight that is not a non-negative number.
 A configuration that names `@variance-authority/playwright-test/reporter` in
 `reporter` itself, without `withTestSelection`, is not refused below
 Playwright 1.62, and Playwright splits its shards test by test.
+
+### Start the files in a useful order
+
+On Playwright 1.62 or newer the reporter also orders each project's spec files,
+with or without `--shard`: those at most one import from the change, then those
+two imports away, then the rest, the longest recorded first in each. Run
+`variance index` before the tests, because the distances come from the source
+index; without one the longest go first, and the run says so. [What order a shard starts its files in](https://variance-authority.dev/docs/sharding#what-order-a-shard-starts-its-files-in)
+gives the whole rule, and the run prints which order it took. Files that share
+worker options start together, so the rule holds within each such set. The order of projects, of the tests in a file and of setup
+and teardown projects is Playwright's. With no recorded times, or under
+`--shuffle`, so is the order of the files. A test that failed last time does not
+go first: Playwright tells a reporter nothing about the last run, and
+`--last-failed` runs those tests alone.
 
 ### Record which spec line reached each region
 

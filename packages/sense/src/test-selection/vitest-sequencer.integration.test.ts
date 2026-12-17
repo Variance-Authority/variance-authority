@@ -2,10 +2,32 @@ import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { vitestSequencer } from './__fixtures__/vitest-sequencer.js';
+import { writeTestCoverage } from './index.js';
 
 // The order the selecting sequencer gives files and tests under a shuffle. The
 // seed it names, and where, is a file of its own.
 const { scratch, output, started, startedWith } = vitestSequencer();
+
+describe('the selecting sequencer over a record that times the files', () => {
+  // `--no-cache` leaves Vitest's own order the largest file first, whatever ran before.
+  it.each([
+    { alpha: 10, beta: 400, delta: 30, gamma: 200 },
+    { alpha: 400, beta: 10, delta: 200, gamma: 30 },
+  ])('starts the longest recorded first: %o', async (recorded) => {
+    const coverage = resolve(await scratch(), 'coverage.bin');
+    await writeTestCoverage(coverage, {
+      version: 3,
+      instrumentation: 'fixture',
+      commit: 'a'.repeat(40),
+      tests: Object.entries(recorded).map(([name, duration]) =>
+        ({ file: `packages/sense/test/fixtures/external-vitest/test/${name}.case.ts`, complete: true, preconditions: [], duration })),
+      modules: [],
+    });
+
+    const longest = Object.entries(recorded).sort(([, one], [, other]) => other - one).map(([name]) => `${name}.case.ts`);
+    expect(await startedWith({ VARIANCE_AUTHORITY_COVERAGE: coverage }, 'vitest.default.config.ts', '--no-cache')).toEqual(longest);
+  });
+});
 
 describe('the selecting sequencer under `sequence.shuffle`', () => {
   // Two seeds that put these four files in two different orders, so an order

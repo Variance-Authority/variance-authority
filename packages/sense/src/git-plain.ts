@@ -1,5 +1,6 @@
 // compass: variance-authority.reach
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
+import { promisify } from 'node:util';
 
 /**
  * Configuration a diff is read under, whatever the operator's own says.
@@ -24,11 +25,36 @@ export const DIFF_LINES: readonly string[] = ['-p', ...DIFF_UNDECORATED, '--no-r
  * lock: a read beside the operator's own git never makes theirs wait.
  */
 export function gitRead(at: string, args: readonly string[]): string {
-  return execFileSync('git', [...GIT_PLAIN, ...args], {
-    cwd: at,
-    encoding: 'utf8',
-    maxBuffer: Infinity,
-    stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' },
-  });
+  return execFileSync('git', [...GIT_PLAIN, ...args], { ...reading(at), stdio: ['ignore', 'pipe', 'pipe'] });
+}
+
+/** {@link gitRead} beside other work: two reads that do not wait for each other. */
+export async function gitReading(at: string, args: readonly string[]): Promise<string> {
+  return (await promisify(execFile)('git', [...GIT_PLAIN, ...args], reading(at))).stdout;
+}
+
+/** Files a diff from `base` to the working tree names, from the top level `repository`. */
+export async function changedFiles(repository: string, base: string): Promise<readonly string[]> {
+  return named(await gitReading(repository, ['diff', '--name-only', '-z', base, '--']));
+}
+
+/**
+ * Files the working tree holds and no commit does. A diff never lists them,
+ * and "uncommitted edits included" is a lie without them: the new module and
+ * the edit that imports it arrive together, and only the edit would show.
+ */
+export async function untrackedFiles(repository: string): Promise<readonly string[]> {
+  // bound: the change's own new files — ignored files are excluded, so what is left is what the change adds
+  return named(await gitReading(repository, ['ls-files', '--others', '--exclude-standard', '-z']));
+}
+
+/** What the working tree changed from `base`, untracked files included, named from the top level `repository`. */
+export async function changedAndNew(repository: string, base: string): Promise<readonly string[]> {
+  return (await Promise.all([changedFiles(repository, base), untrackedFiles(repository)])).flat();
+}
+
+const named = (listed: string): readonly string[] => listed.split('\0').filter((file) => file !== '');
+
+function reading(at: string) {
+  return { cwd: at, encoding: 'utf8', maxBuffer: Infinity, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } } as const;
 }

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { selectionFrom, timesFrom } from './selection-environment.js';
+import { orderingTimes, selectionFrom, timesFrom } from './selection-environment.js';
 
 /** The cli this checkout builds, linked into a scratch checkout as an install would. */
 const CLI = fileURLToPath(new URL('../../../cli', import.meta.url));
@@ -184,6 +184,36 @@ describe('the selection the environment asks for', () => {
       const selection = selectionFrom({ VARIANCE_AUTHORITY_SINCE: '' }, { root, from }, () => {});
 
       expect((await selection!()).declined).toMatch(/^no execution journal at /);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('the times a run orders its files by', () => {
+  it('leave the order to the runner, and fail nothing, when they cannot be read', async () => {
+    const root = await mkdtemp(resolve(tmpdir(), 'variance-ordering-broken-cli-'));
+    try {
+      const cli = resolve(root, 'node_modules', '@variance-authority', 'cli');
+      await mkdir(cli, { recursive: true });
+      await writeFile(resolve(cli, 'package.json'), JSON.stringify({ name: '@variance-authority/cli', type: 'module', main: 'index.js' }));
+      await writeFile(resolve(cli, 'index.js'), "throw new Error('a broken install');");
+
+      expect(await orderingTimes(resolve(root, 'coverage.va'), { root, byFile: false })()).toMatchObject({ unread: expect.stringContaining('a broken install') });
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('are asked of what this machine holds, so ordering a run fetches nothing', async () => {
+    const root = await mkdtemp(resolve(tmpdir(), 'variance-ordering-held-'));
+    try {
+      const cli = resolve(root, 'node_modules', '@variance-authority', 'cli');
+      await mkdir(cli, { recursive: true });
+      await writeFile(resolve(cli, 'package.json'), JSON.stringify({ name: '@variance-authority/cli', type: 'module', main: 'index.js' }));
+      await writeFile(resolve(cli, 'index.js'), 'export async function suiteTimes({ suite, fetch }) { return { unread: JSON.stringify({ suite, fetch }) }; }');
+
+      expect(await orderingTimes(resolve(root, 'coverage.va'), { root, suite: 'unit', byFile: false })()).toEqual({ unread: '{"suite":"unit","fetch":"never"}' });
     } finally {
       await rm(root, { recursive: true, force: true });
     }

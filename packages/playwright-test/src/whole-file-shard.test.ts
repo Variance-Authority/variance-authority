@@ -5,7 +5,7 @@ import { resolve } from 'node:path';
 import type { FullConfig, Suite, TestRun } from '@playwright/test/reporter';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import ExecutionReporter from './reporter.js';
-import { installedPlaywright, reporterArgument } from './whole-file-shard.js';
+import { installedPlaywright, placeWholeFiles, reporterArgument } from './whole-file-shard.js';
 
 let root: string;
 let said: string[];
@@ -40,6 +40,7 @@ function suiteOf(projects: readonly Project[]): Suite {
       parent: rootSuite,
       project: () => ({ name: project.name, dependencies: project.dependencies ?? [], teardown: undefined }),
       suites: [] as unknown[],
+      entries: () => projectSuite.suites,
     };
     projectSuite.suites = project.files.map((file) => ({
       type: 'file',
@@ -70,12 +71,30 @@ async function shard(projects: readonly Project[], current: number | undefined, 
 const files = ['tests/a.spec.ts', 'tests/b.spec.ts', 'tests/c.spec.ts', 'tests/d.spec.ts'];
 
 describe('the reporter that places a Playwright shard by whole files', () => {
+  it('answers the files this shard keeps, so only those are ordered', async () => {
+    const suite = suiteOf([{ name: 'chromium', files }]);
+    const testRun = { skipSharding: () => {}, exclude: () => {} } as unknown as TestRun;
+    const config = { shard: { current: 1, total: 2 } } as unknown as FullConfig;
+
+    const running = await placeWholeFiles({ config, suite, testRun }, root, async () => ({ unread: 'nothing is recorded there' }), () => {});
+
+    expect([...running.values()].map((kept) => kept.map((file) => file.title))).toEqual([['tests/a.spec.ts', 'tests/c.spec.ts']]);
+  });
+
   it('leaves a run that asked for no shard alone', async () => {
     const { kept, testRun } = await shard([{ name: 'chromium', files }], undefined);
 
     expect(kept).toHaveLength(4);
     expect(testRun.skipSharding).not.toHaveBeenCalled();
     expect(testRun.exclude).not.toHaveBeenCalled();
+    expect(said).toEqual([expect.stringContaining("files start in the runner's own order; no times at ")]);
+  });
+
+  it.each(['--shuffle', '--shuffle=7'])('says no order under `%s`, which Playwright applies after this one', async (flag) => {
+    vi.spyOn(process, 'argv', 'get').mockReturnValue(['node', 'cli.js', 'test', flag]);
+
+    await shard([{ name: 'chromium', files }], undefined);
+
     expect(said).toEqual([]);
   });
 
@@ -94,7 +113,7 @@ describe('the reporter that places a Playwright shard by whole files', () => {
       for (const file of fileOf(part)) expect(part).toEqual(expect.arrayContaining([`chromium:${file}`, `firefox:${file}`]));
     }
     expect(said[0]).toMatch(/^variance-authority: shard 1\/2 by file count: 2 of 4 files; no times at .*\n$/);
-    expect(said[1]).toMatch(/^variance-authority: shard 2\/2 by file count: 2 of 4 files; /);
+    expect(said[2]).toMatch(/^variance-authority: shard 2\/2 by file count: 2 of 4 files; /);
   });
 
   it('counts the copies `repeatEach` makes of a file as that one file, and keeps them on one shard', async () => {

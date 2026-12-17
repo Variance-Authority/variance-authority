@@ -8,7 +8,9 @@
  * sequencer and the placement on `globalThis`, as the filter is left.
  *
  * `testSequencer` is a global setting, so the project's own is chained rather
- * than replaced: it sorts, caches and answers everything else. The shard is
+ * than replaced: it sorts, caches and answers everything else. Where the project
+ * names none, what Jest's own sorted starts in the order the recorded times and
+ * the distance from the change give (`run-order.ts`), watch mode aside. The shard is
  * never its: placed by the times recorded, or by file count when none are, as
  * `shard-placement.ts` places every runner's. `sort` is its too, once
  * `refuseUnfound` has asked whether a selected run found anything to select from.
@@ -19,10 +21,12 @@
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type { ChangeHops } from './change-hops.js';
 import { projectPath } from './instrumented-modules.js';
 import { jestDependency } from './jest-dependency.js';
 import { warmRecorded } from './jest-prewarm.js';
 import { refuseUnfound } from './jest-selection.js';
+import { runOrder } from './run-order.js';
 import { shardArgument, shardOf } from './shard-placement.js';
 import type { SuiteTimes } from './suite-selection.js';
 
@@ -52,6 +56,10 @@ export interface PlacingOptions {
    * times, and by a selected run's `sort` for what its tests load late.
    */
   readonly times: () => Promise<SuiteTimes>;
+  /** The times a run that read no record for either orders its files by; absent, Jest's order stands. */
+  readonly ordering?: () => Promise<SuiteTimes>;
+  /** How far each file is from what changed since the times it is ordered by were recorded. */
+  readonly hops?: (times: SuiteTimes) => Promise<ChangeHops>;
   /**
    * Told whether Jest's resolved configuration asks for a shard, from the
    * command line or from `runCLI`, when Jest makes the sequencer: before any
@@ -96,6 +104,7 @@ export function placingSequencer(
   let own: SequencerClass | undefined;
   let read: Promise<SuiteTimes> | undefined;
   let told = false;
+  let toldOrder = false;
   const handed = {
     made: (globalConfig: object) => options.sharded?.((globalConfig as { shard?: unknown }).shard != null),
     sorting: refuseUnfound,
@@ -117,6 +126,20 @@ export function placingSequencer(
       const handed = new Map<string, typeof tests>();
       for (const test of tests) handed.set(test.path, [...(handed.get(test.path) ?? []), test]);
       return [...new Set(part.take.map((at) => across[at]!))].flatMap((path) => handed.get(path) ?? []);
+    },
+    ordered: async (sorted: readonly { path: string }[], globalConfig: object, failed: (test: unknown) => boolean): Promise<unknown> => {
+      const run = globalConfig as { readonly watch?: boolean; readonly watchAll?: boolean };
+      if (path !== undefined || run.watch === true || run.watchAll === true || sorted.length < 2) return sorted;
+      // Warming reads the same record and carries on without one it cannot read; so does this.
+      const times = await (read?.catch((error: unknown) => ({ unread: String(error) })) ?? options.ordering?.());
+      if (times === undefined) return sorted;
+      const hops = await options.hops?.(times);
+      const { groups, line } = runOrder([sorted], {
+        times, ...(hops === undefined ? {} : { hops }), path: (test) => projectPath(options.root, test.path), failed,
+      });
+      if (!toldOrder) say(line);
+      toldOrder = true;
+      return groups[0];
     },
   };
   (globalThis as { [HANDED]?: typeof handed })[HANDED] = handed;

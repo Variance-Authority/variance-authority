@@ -641,7 +641,8 @@ jobs:
       # commit, so the next pull request selects from rows no older than its
       # base. Its shards record alone, as a selection's do, and every shard
       # places its files by the times the same record holds; none asks the
-      # line.
+      # line. The index is published for those runs too: they start the files
+      # nearest the change first, by the distances it holds.
       - name: test
         id: test
         shell: bash
@@ -650,8 +651,8 @@ jobs:
           SUITE: ${{ matrix.suite }}
           SHARD: ${{ matrix.shard }}
         run: |
+          yarn variance index
           if [ "$SELECT" = true ]; then
-            yarn variance index
             VARIANCE_AUTHORITY_SINCE='' VARIANCE_AUTHORITY_AT_DISTANCE=0-2 VARIANCE_AUTHORITY_PLACE_AT_DISTANCE=0- yarn "test:$SUITE" --shard "$SHARD"
             VARIANCE_AUTHORITY_SINCE='' VARIANCE_AUTHORITY_AT_DISTANCE=3- VARIANCE_AUTHORITY_PLACE_AT_DISTANCE=0- yarn "test:$SUITE" --shard "$SHARD"
           else
