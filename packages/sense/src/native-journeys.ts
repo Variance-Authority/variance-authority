@@ -8,7 +8,7 @@
  * `native/src/journeys.rs` prepares and `native/src/journeys_read.rs` answers.
  */
 
-import type { NativeTestFileEntered, NativeTestGroups } from './native-test-groups.js';
+import type { NativeCasesReached, NativeTestFileEntered, NativeTestGroups } from './native-test-groups.js';
 
 /** What preparing the journeys walked and kept. */
 export interface NativeJourneysPrepared {
@@ -456,6 +456,8 @@ export interface NativeJourneys {
   testGroups?(recording: string, path: string): NativeTestGroups;
   /** What the cases of the test file `file` entered, each module placed in its package by the manifests above it under `root`. */
   testFileEntered?(recording: string, root: string, file: string): NativeTestFileEntered;
+  /** How many modules each case of the recording entered, and in how many of the packages at `directories`. */
+  casesReached?(recording: string, directories: readonly string[]): NativeCasesReached;
   /** Which regions each test declared in `file`, chosen by its name among several or the file's one test for `null`, entered, in every module it entered: one answer to a name, in order, read in one pass. */
   testsRan?(recording: string, file: string, names: (string | null)[]): NativeTestRan[];
   /** Where each of `lines` of `file` stood at `commit`: `null` for a line written since. */

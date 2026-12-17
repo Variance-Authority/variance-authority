@@ -219,6 +219,7 @@ export {
   caseBody,
   forksBetween,
   journeysAmong,
+  casesReached,
   journeysAround,
   journeyMap,
   journeyMaps,
@@ -271,6 +272,7 @@ export {
 } from './native-journeys.js';
 export {
   type NativeJourneyPart as JourneyPart,
+  type NativeCasesReached as CasesReached,
   type NativeTestFileEntered as TestFileEntered,
   type NativeTestGroup as TestGroup,
   type NativeTestGroups as TestGroups,

@@ -2,8 +2,8 @@
 /** The cases of every recorded suite as `variance view` puts them in its page: who they are, how long they took, and how much code each entered. */
 
 import { existsSync, readFileSync } from 'node:fs';
-import { nearestDirectories } from '@variance-authority/sense';
-import { columnBytes, members, NO_DURATION, openSetColumns, sectionsOf, type SetColumns } from '@variance-authority/sense/record';
+import { casesReached, nearestDirectories } from '@variance-authority/sense';
+import { columnBytes, NO_DURATION, openSetColumns, sectionsOf, type SetColumns } from '@variance-authority/sense/record';
 import type { ViewMap } from './view-map.js';
 import { each } from './view-rows.js';
 import type { TestSuite, ViewTests } from './view-tests.js';
@@ -71,44 +71,14 @@ function casesOf(recording: string, directories: readonly string[]): readonly Ca
   const { testFile, testName, testDuration } = columns;
   const string = stringsOf(columns);
   const owners = nearestDirectories(directories, columns.strings, testFile);
-  const { modules, reached } = enteredBy(columns, nearestDirectories(directories, columns.strings, columns.moduleFile));
+  const { modules, packages } = casesReached(recording, directories);
   return Array.from(testName, (name, row) => {
     const took = testDuration?.[row] ?? NO_DURATION;
-    return { file: string(testFile[row]!), owner: owners[row]!, name: string(name), took: took === NO_DURATION ? null : took, modules: modules[row]!, reached: reached[row]! };
+    return { file: string(testFile[row]!), owner: owners[row]!, name: string(name), took: took === NO_DURATION ? null : took, modules: modules[row]!, reached: packages[row]! };
   });
 }
 
 function stringsOf({ strings: { blob, offsets } }: SetColumns): (id: number) => string {
   const decoder = new TextDecoder();
   return each((id) => decoder.decode(blob.subarray(offsets[id]!, offsets[id + 1]!)));
-}
-
-/** How many modules each case entered, and in how many of the packages `owners` gives its modules; a module no package holds adds to the first alone. */
-function enteredBy({ testId, moduleFile, moduleBlocks, blockCalled, sets }: SetColumns, owners: Int32Array): { readonly modules: Uint32Array; readonly reached: Uint32Array } {
-  const count = testId.length;
-  const inSet = each((set) => members(sets, set, count));
-  /** Adds one to `into` for each case in any of `called`, however many of them hold it. */
-  const add = (called: ReadonlySet<number>, into: Uint32Array): void => {
-    const seen = new Uint8Array(count);
-    for (const set of called) {
-      for (const row of inSet(set)) {
-        if (seen[row] === 1) continue;
-        seen[row] = 1;
-        into[row]! += 1;
-      }
-    }
-  };
-  const [modules, reached] = [new Uint32Array(count), new Uint32Array(count)];
-  const byPackage = new Map<number, Set<number>>();
-  for (let module = 0; module < moduleFile.length; module += 1) {
-    const called = new Set(blockCalled.subarray(moduleBlocks[module]!, moduleBlocks[module + 1]!));
-    add(called, modules);
-    const at = owners[module]!;
-    if (at === -1) continue;
-    const all = byPackage.get(at) ?? new Set<number>();
-    byPackage.set(at, all);
-    for (const set of called) all.add(set);
-  }
-  for (const called of byPackage.values()) add(called, reached);
-  return { modules, reached };
 }

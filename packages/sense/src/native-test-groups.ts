@@ -87,3 +87,11 @@ export interface NativeTestFileEntered {
   /** Cases that entered modules of more than one package. */
   readonly crossing: number;
 }
+
+/** How much code each case of a recording entered, by its row. */
+export interface NativeCasesReached {
+  /** Modules the case entered a function or inner region of. */
+  readonly modules: Uint32Array;
+  /** Packages those modules sit in; a module no package holds adds none. */
+  readonly packages: Uint32Array;
+}
