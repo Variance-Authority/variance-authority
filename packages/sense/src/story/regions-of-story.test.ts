@@ -7,7 +7,7 @@ import { encodeTestCoverage } from '../test-selection/format.js';
 import type { CoverageModule } from '../test-selection/index.js';
 
 /** Read from `dist/`: the story format `require`s its neighbours by the names the build gives them. */
-const { regionsOfStory } = (await import('../../dist/story/read.js')) as typeof import('./read.js');
+const { regionsOfStory } = (await import('../../dist/story/story-regions.js')) as typeof import('./story-regions.js');
 
 const HEX = 'ab'.repeat(32);
 
@@ -46,5 +46,9 @@ describe('the regions of a story row', () => {
 
   it('are the first text of the path holding as many regions, where the row names no text', () => {
     expect(names(beside(), 'src/cart.ts')).toEqual(['', 'before']);
+  });
+
+  it('are none where the text the row names holds another number of regions', () => {
+    expect(regionsOfStory(beside(), { rows: [[`src/cart.ts@${HEX}`, 3]] } as never).regions).toEqual([undefined]);
   });
 });

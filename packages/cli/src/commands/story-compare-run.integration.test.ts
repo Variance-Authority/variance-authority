@@ -6,6 +6,7 @@ import { dirname, join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { main } from '../bin.js';
 import type { ComparedRun } from './story-compare-run.js';
+import { ROUND_LIMIT } from './story-repeats.js';
 
 const repository = resolve(import.meta.dirname, '../../../..');
 const vitest = dirname(createRequire(import.meta.url).resolve('vitest/package.json'));
@@ -69,6 +70,25 @@ const FILES: Record<string, string> = {
     "test('stamps', () => expect(stamp(process.hrtime.bigint())).toBe(1));",
     '',
   ].join('\n'),
+  'src/bill.js': [
+    'const rate = (kind) => kind.length;',
+    'const price = (item) => item * rate("full");',
+    'export function bill(items) {',
+    '  let total = 0;',
+    '  for (const item of items) {',
+    '    total += price(item);',
+    '  }',
+    '  return total;',
+    '}',
+    '',
+  ].join('\n'),
+  'src/bill.test.js': [
+    "import { expect, test } from 'vitest';",
+    "import { bill } from './bill.js';",
+    "test('bills three', () => expect(bill([1, 2, 3])).toBe(24));",
+    "test('bills one', () => expect(bill([1])).toBe(4));",
+    '',
+  ].join('\n'),
   // A story keeps 4,096 handed lines: `tag` is the last one kept where `prepare` opens one object, and past the end where it opens two.
   'src/long.test.js': [
     "import { expect, test } from 'vitest';",
@@ -115,12 +135,28 @@ describe('a served change compared over a whole run, on the stories Vitest write
     record('part', ...command, 'src/pay.test.js', '-t', 'routes');
     record('long', ...command, 'src/long.test.js');
     record('long-base', ...janus, 'src/long.test.js');
+    record('bill', ...command, 'src/bill.test.js');
     const served = [process.execPath, join(repository, 'packages/cli/dist/bin.js'), 'janus', '--since', 'base', '--file', 'src/give.js', '--', ...command];
     for (const label of ['give-head', 'give-base', 'give-head', 'give-base']) record(label, ...(label === 'give-head' ? command : served), 'src/give.test.js');
   }, 120_000);
 
   afterAll(() => rmSync(root, { recursive: true, force: true }));
 
+  it('names the loop whose every round made the same visits, from the story a run wrote, and none that went round once', async () => {
+    const repeats = async (name: string): Promise<unknown> => {
+      let out = '';
+      const asked = ['story', '--name', name, '--repeats', '--root', root, '--format', 'json'];
+      expect(await main(asked, { out: (text) => (out += text), err: () => {} })).toBe(0);
+      return (JSON.parse(out) as { repeats: unknown }).repeats;
+    };
+
+    expect(await repeats('bills three')).toEqual({
+      loops: 1,
+      found: [{ at: 'src/bill.js#bill/for#0/body', file: 'src/bill.js', name: 'bill', startLine: 5, endLine: 7, rounds: 3, same: 3, again: 6, fewest: 3, most: 3 }],
+      limit: ROUND_LIMIT,
+    });
+    expect(await repeats('bills one')).toEqual({ loops: 0, found: [], limit: ROUND_LIMIT });
+  });
 
   it('names the value the change hands another file, under green tests, once for the cases it reached', async () => {
     const run = await compare('head,base');

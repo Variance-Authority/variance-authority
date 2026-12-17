@@ -1,6 +1,6 @@
 /** Readings a comparison is tested on, built by hand over two files: one whose regions the record holds, one whose it does not. */
 import type { Loaded } from '../compare.js';
-import type { Region } from '../read.js';
+import type { Region } from '../story-regions.js';
 
 export const ROOT = '/checkout';
 

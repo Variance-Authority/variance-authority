@@ -6,6 +6,7 @@ import type { Arm, Place, Route } from '@variance-authority/sense/story';
 import { parseArgs } from '../parse.js';
 import { formatStory, story } from './story.js';
 import { PAGE_ROWS } from './story-page.js';
+import { REPEAT_ROWS, ROUND_LIMIT } from './story-repeats.js';
 
 const place = (file: string, name: string, startLine: number, endLine: number, kind: Place['kind'] = 'function') =>
   ({ token: { place: { file, name, kind, at: `${file}#${name === '' ? 'module' : `${name}/entry`}`, startLine, endLine }, entered: 1, arms: [] as Arm[] } });
@@ -419,6 +420,36 @@ describe('a story read as a route', () => {
     const read = formatStory({ route: paged }, 'text');
     expect(read).toContain('» page +0 −2 nodes');
     expect(read).not.toContain('» dom ');
+  });
+
+  it('answers --repeats with one row per loop, the visits made again first, and says the same visits are not the same input', () => {
+    const loop = { file: 'src/cart.ts', startLine: 18, endLine: 22 };
+    const repeats = [
+      { ...loop, at: 'src/cart.ts#Cart/removeItem/for#0/body', name: 'Cart/removeItem', rounds: 3, same: 2760, again: 5520, fewest: 3002, most: 3032 },
+      { ...loop, at: 'src/cart.ts#Cart/labels/map.arg0/entry', name: 'Cart/labels/map.arg0', rounds: 2, same: 4, again: 4, fewest: 4, most: 4 },
+      { ...loop, at: 'src/cart.ts#next/while#0/body', name: 'next', rounds: 2, same: 2, again: 2, fewest: 2, most: 2 },
+    ];
+    expect(parseArgs(['story', '--repeats'])).toMatchObject({ command: 'story', zoom: { repeats: true } });
+    expect(formatStory({ route: ROUTE, repeats }, 'text')).toBe(
+      [
+        ...HEAD,
+        '  3 loops and callbacks made some of the same visits in every round, the most made again first;',
+        '  the same visits are not the same input, so read one before you change it',
+        `  ${ROUND_LIMIT}`,
+        '  again 5520  3 rounds, 2760 visits the same in each, of 3002-3032  src/cart.ts:18-22  Cart/removeItem, for',
+        '  again    4  2 rounds,    4 visits the same in each, of 4          src/cart.ts:18-22  Cart/labels/map.arg0',
+        '  again    2  2 rounds,    2 visits the same in each, of 2          src/cart.ts:18-22  next, while',
+        '',
+      ].join('\n'),
+    );
+    expect(JSON.parse(formatStory({ route: ROUTE, repeats }, 'json'))).toMatchObject({ steps: 5, repeats: { loops: 3, found: repeats, limit: ROUND_LIMIT } });
+    expect(formatStory({ route: ROUTE, repeats: [] }, 'text')).toContain(
+      '\n  no loop, and no function written in a call, made the same visits again in every round\n',
+    );
+    const many = Array.from({ length: 70 }, (_, at) => ({ ...repeats[0]!, at: `src/cart.ts#f${at}/for#0/body`, name: `f${at}` }));
+    const text = formatStory({ route: ROUTE, repeats: many }, 'text');
+    expect(text.length).toBeLessThan(5000);
+    expect(text).toContain(`\n  and ${70 - REPEAT_ROWS} more, each made again no more often\n`);
   });
 
   it('keeps the rows --page prints under a cap however many changes match, and counts the rest', () => {

@@ -35,15 +35,16 @@ export type StoryCompare =
   | { readonly labels: readonly string[] }
   | { readonly cases: readonly string[] };
 
-/** One file's part of the route, one package's, the steps near one step, all of it, or the changes to the page that hold a pattern. */
+/** One file's part of the route, one package's, the steps near one step, all of it, the changes to the page that hold a pattern, or the loops whose rounds did the same again. */
 export type StoryZoom =
   | { readonly in: string }
   | { readonly package: string }
   | { readonly around: number }
   | { readonly whole: true }
-  | { readonly page: string };
+  | { readonly page: string }
+  | { readonly repeats: true };
 
-const ZOOMS = ['--in', '--package', '--around', '--whole', '--page'] as const;
+const ZOOMS = ['--in', '--package', '--around', '--whole', '--page', '--repeats'] as const;
 
 /** Parse the story reader outside the config-shaped command parser. */
 export function parseStory(flags: Flags): ParsedStory {
@@ -98,6 +99,7 @@ function compareOf(value: string | undefined): StoryCompare | undefined {
 
 function zoomOf(flags: Flags): StoryZoom | undefined {
   if (flags.present.has('--whole')) return { whole: true };
+  if (flags.present.has('--repeats')) return { repeats: true };
   const within = flags.values.get('--in');
   if (within !== undefined) return { in: within };
   const home = flags.values.get('--package');
