@@ -49,7 +49,7 @@ npm install --save-dev @variance-authority/cli
 | `subject-costs-v1` | what each subject took to collect, in whole milliseconds, and the file that declares it | the run report timed a subject, and is not one shard of a sharded build |
 | `report-v1` | the run report byte for byte, and a table from each image path it names to that image's digest | `report.carry` is `"share"` |
 | `suite-v1/<suite>` | that suite's execution record, as this machine recorded it | the suite's `carry` is `"share"`, its execution record here was recorded at the run report's commit, and the line is a branch's: a mainline takes it only from [`share --publish`](#a-suite-with-no-run-report) |
-| `map-v1` | the [code map](orientation.md#start-from-the-map) of the commit: the packages, the areas they gather into and what each imports, with the time of the commit | the share is an `http` one, the line is a mainline's, a `suite-index-v2` or a `suite-v1/<suite>` goes to it, and `variance index` ran in this checkout, at that commit, since the source last changed |
+| `map-v1` | the [code map](orientation.md#start-from-the-map) of the commit: the packages, the areas they gather into and what each imports, with the time of the commit | the share is an `http` one, the line is a mainline's, a `suite-index-v2` or a `suite-v1/<suite>` goes to it, and `variance index` ran in this checkout, at that commit, since the source last changed, with no edit to the source that the commit does not hold |
 
 Every publish of a run report includes `suite-index-v2`, which is what `variance share` reads,
 and the other entries are published only beside it. A line that still holds

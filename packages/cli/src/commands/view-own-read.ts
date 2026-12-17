@@ -18,11 +18,19 @@ export interface Located {
 
 /** The suites of `recorded` whose record keeps its cases, and why each other record is left out; a suite with no record is in neither. */
 export function keepingCases(recorded: readonly Located[]): { readonly kept: readonly Located[]; readonly left: readonly string[] } {
-  const kept = recorded.filter(({ recording }) => keepsCases(recording));
-  const left = recorded.flatMap(({ suite, recording }) => {
-    const keeps = !existsSync(recording) || keepsCases(recording);
-    return keeps === true ? [] : [`${suite ?? 'the suite'}: ${keeps === undefined ? 'its record does not read' : 'its record keeps no cases'}`];
-  });
+  const kept: Located[] = [];
+  const left: string[] = [];
+  for (const one of recorded) {
+    const leave = (why: string) => void left.push(`${one.suite ?? 'the suite'}: its record ${why}`);
+    try {
+      const keeps = keepsCases(one.recording);
+      if (keeps === true) kept.push(one);
+      else if (keeps === undefined) leave('does not read');
+      else if (existsSync(one.recording)) leave('keeps no cases');
+    } catch (error) {
+      leave(`could not be opened: ${messageOf(error)}`);
+    }
+  }
   return { kept, left };
 }
 

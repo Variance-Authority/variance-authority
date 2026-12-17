@@ -4,8 +4,10 @@
  * to draw: the map `variance index` keeps, and nothing a recording adds.
  */
 
+import { basename } from 'node:path';
 import type { ShareEntry, ShareLine } from '@variance-authority/core/share';
 import { encodeMap, MAP_ENTRY } from '@variance-authority/report/map';
+import { readPublishedNames, sourceIndexPath, workingTreeChanges } from '@variance-authority/sense';
 import type { ShareConfig } from '../config-share.js';
 import { messageOf } from '../config-values.js';
 import { committedAt, gitIn } from '../merge-spelling.js';
@@ -52,6 +54,23 @@ async function mapEntryOf(
   const map = viewMap(root);
   if ('unread' in map) return { unpublished: map.unread };
   if (!map.current) return { unpublished: 'the source moved after it was made; `variance index` makes it again' };
-  const committed = await committedAt(gitIn(root, {}), at.commit);
+  const git = gitIn(root, {});
+  const edited = await editedUnder(root, (await git(['rev-parse', '--show-prefix'])).stdout.trim());
+  if (edited !== undefined) return { unpublished: edited };
+  const committed = await committedAt(git, at.commit);
   return { entry: { name: MAP_ENTRY, ...at, bytes: encodeMap({ committed, map }) } };
+}
+
+/**
+ * Why the map may not be of `HEAD`, though it is of the checkout: a file it is
+ * made from, or a manifest, that the working tree holds otherwise or no longer
+ * holds. A file the index has no name for, such as a report the job wrote, is
+ * in no map.
+ */
+async function editedUnder(root: string, prefix: string): Promise<string | undefined> {
+  const changes = await workingTreeChanges(root, prefix);
+  if (changes === undefined) return 'git could not say whether the source is the commit\'s';
+  const { names } = await readPublishedNames(sourceIndexPath(root), changes.changed);
+  const file = changes.changed.find((one) => names.has(one) || basename(one) === 'package.json') ?? changes.gone[0];
+  return file === undefined ? undefined : `${file} differs from the commit published, so the map may not be of it`;
 }

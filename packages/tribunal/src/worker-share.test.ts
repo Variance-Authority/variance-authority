@@ -110,6 +110,18 @@ describe('a tribunal as the store of an http share', () => {
     ]);
   });
 
+  it('answers a manifest it wrote as written when the name of the newest mainline could not be', async () => {
+    const put = bucket.put.bind(bucket);
+    vi.spyOn(bucket, 'put').mockImplementation(async (key, ...rest) => {
+      if (key.endsWith('newest-mainline')) throw new Error('the bucket is busy');
+      return put(key, ...rest);
+    });
+    const said = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    expect(await publishLine(cell(INGEST), MAIN, [entry('report-v1')], { descends, image })).toMatchObject({ written: ['report-v1'] });
+    expect(said).toHaveBeenCalledWith(expect.stringMatching(/mainline release\/2.0 was published.*the bucket is busy/u));
+  });
+
   it('keeps both of two writers that race, by answering the loser with a conflict it retries', async () => {
     // Both writers read the line before either writes it, so both write the
     // first manifest with `If-None-Match: *` and exactly one can win.

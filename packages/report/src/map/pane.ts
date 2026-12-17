@@ -73,13 +73,15 @@ function drawnPane(map: DrawnMap, { held: placed, unrecorded, testsOf, own: ownR
   const gaps = once(() => (counts === undefined ? [] : gapsOf(map, counts)));
   const named = new Map(map.packages.map((held) => [held.package, held]));
   const chosen: Chosen = { colour: 'area' };
+  // On every page that draws the grades: the counts are there, and say nothing of a suite they leave out.
+  const ungraded: ReturnType<Tab['facts']> = grades === undefined || 'unread' in grades || grades.left.length === 0 ? [] : [['not in the grades', grades.left.join('; ')]];
   const notes: ReturnType<Tab['facts']> = [
     ...(map.current ? [] : [['out of date', 'the source index moved after this map was made; `variance index` makes it again'] as const]),
     ...(change === undefined ? [] : [['this change', changeSaid(change)] as const]),
     ...(modules === undefined ? [['tests', unrecorded ?? 'Nothing is recorded with regions, so the map cannot show what the tests entered; a recorded run adds that, and the tabs of the record.'] as const] : []),
     ...(ownRead !== undefined && 'unread' in ownRead && map.packages.length > 1 ? [['own tests', `what each package’s own tests entered is not counted: ${ownRead.unread}`] as const] : []),
     ...(counts === undefined || counts.left.length === 0 ? [] : [['not in the own-test counts', counts.left.join('; ')] as const]),
-    ...(grades === undefined ? [] : 'unread' in grades ? [['grades', `no function is graded: ${grades.unread}`] as const] : grades.left.length === 0 ? [] : [['not in the grades', grades.left.join('; ')] as const]),
+    ...(grades !== undefined && 'unread' in grades ? [['grades', `no function is graded: ${grades.unread}`] as const] : ungraded),
   ];
   const drawn = (picture: Picture, selected?: string): HTMLElement => mapOf(picture, map, { missing: modules === undefined ? unrecorded ?? 'nothing is recorded' : undefined, own: ownRead, gaps: gaps(), grades, change }, chosen, selected);
   const areaName = (id: string): string => (id === '' ? 'Map' : `${id} ${map.areas.find((area) => area.id === id)?.name ?? ''}`.trim());
@@ -123,7 +125,7 @@ function drawnPane(map: DrawnMap, { held: placed, unrecorded, testsOf, own: ownR
     return {
       title: areaName(id),
       element: () => box(trail(steps(['', ...parents])), drawn(pictureOf(map, recorded(), id))),
-      facts: [['packages', held.length]],
+      facts: [['packages', held.length], ...ungraded],
       tables: [...(outer.kind === 'areas' ? around(outer, id, 'area') : []), linked('packages', 'Packages', 'every package in it', PACKAGE, packageRows(held))],
     };
   };
@@ -156,7 +158,7 @@ function drawnPane(map: DrawnMap, { held: placed, unrecorded, testsOf, own: ownR
           ...(folders === undefined ? [] : under('Its folders', `its ${folders.boxes.length} folders`, drawn(folders))),
         );
       },
-      facts: [['directory', held.directory === '' ? '.' : held.directory], ['layer', held.layer], ['area', held.area], ...roleFacts(countsOf(held)), ...entered(held), ...reach(own)],
+      facts: [['directory', held.directory === '' ? '.' : held.directory], ['layer', held.layer], ['area', held.area], ...roleFacts(countsOf(held)), ...entered(held), ...reach(own), ...ungraded],
       tables: [
         linked('takes', 'Takes', 'every package it imports from', PACKAGE, packageRows(held.takes.flatMap((taken) => named.get(taken) ?? []))),
         linked('taken-by', 'Taken by', 'every package that imports from it', PACKAGE, packageRows(takers)),
@@ -176,7 +178,7 @@ function drawnPane(map: DrawnMap, { held: placed, unrecorded, testsOf, own: ownR
     return {
       title: directoryOf(held, folder) || '.',
       element: () => box(trail([...steps(trailOf(map, held)), [name, address('package', name)]]), drawn(picture, folderKey(held, folder))),
-      facts: [['package', name], ['layer', one.layer], ['folders in it, not drawn', one.unlisted || undefined], ...roleFacts(one.counts), ...reach(own)],
+      facts: [['package', name], ['layer', one.layer], ['folders in it, not drawn', one.unlisted || undefined], ...roleFacts(one.counts), ...reach(own), ...ungraded],
       tables: [...around(picture, key, 'folder'), ...files(own, 'folder')],
     };
   };
