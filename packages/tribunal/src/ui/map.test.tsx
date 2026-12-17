@@ -46,13 +46,13 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function open(answer: MapAnswer, line?: string): Promise<string> {
+async function open(answer: MapAnswer | { readonly error: string }, line?: string): Promise<string> {
   const client = createReviewClient({
     endpoint: 'https://tribunal.example',
     fetch: async (input) => {
       const url = new URL(String(input));
       asked.push(`${url.pathname}${url.search}`);
-      return Response.json(answer);
+      return Response.json(answer, { status: 'error' in answer ? 500 : 200 });
     },
   });
   await act(async () => {
@@ -92,6 +92,12 @@ describe('the map page', () => {
     expect(said).toContain('run variance index and then variance share --publish');
     expect(said).toContain('the build must publish one of those');
     expect(host.querySelector('svg.map')).toBeNull();
+  });
+
+  it('says why a published map cannot be read, and not that none is published', async () => {
+    const said = await open({ error: 'the map published for mainline main cannot be read: it is not a map' });
+    expect(said).toContain('it is not a map');
+    expect(said).not.toContain('No map is published');
   });
 
   it('says a map in a newer format needs a newer deployment', async () => {
