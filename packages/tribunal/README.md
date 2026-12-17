@@ -749,7 +749,7 @@ Pass `next` back as `after` for older builds; the last page has none.
 ## The map
 
 `/map` draws the packages of the project by layer, as `variance view` draws them in
-a checkout, and names the commit and the time it was made. Choose an area or a
+a checkout, and names the commit it is of and the time of that commit. Choose an area or a
 package to open it; the address carries what is open.
 
 The mainline's CI publishes it. With a [share](https://variance-authority.dev/docs/sharing#a-tribunal-deployment)

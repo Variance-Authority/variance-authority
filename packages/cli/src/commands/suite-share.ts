@@ -122,13 +122,14 @@ async function publishOnLine(
   if ('unpublished' in entry) return on({ none: `${suiteEntry(suite)} is left out: ${entry.unpublished}` });
 
   const { retired, ...shared } = entry;
+  // Before the source index is taken: asking for the map brings that index up to the checkout, which deletes pieces it replaces.
+  const map = options.mapTaken === true ? {} : await mapBeside(place.share, run.line, root, at);
   // The mainline's source index rides its record, for a checkout another release's index would make read every file.
   // What fails in the index is said beside the record, which publishes without it.
   const index = run.line.kind === 'mainline' && place.share?.sourceIndex === true
     ? await sourceIndexEntryOf(root, at).catch((error: unknown) => ({ unpublished: messageOf(error) }))
     : undefined;
   const carried = index !== undefined && 'entry' in index ? index : undefined;
-  const map = options.mapTaken === true ? {} : await mapBeside(place.share, run.line, root, at);
   const beside = [...(carried === undefined ? [] : [carried.entry]), ...(map.entry === undefined ? [] : [map.entry])];
   const published = await publishLine(cell, run.line, [shared, ...beside], {
     descends: run.line.kind === 'mainline' ? await descendsOf(place, run.line.name, root) : async () => undefined,

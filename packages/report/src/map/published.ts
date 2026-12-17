@@ -17,7 +17,7 @@ export interface PublishedMap {
   readonly map: DrawnMap;
 }
 
-/** The bytes of a published map: the same for the same commit, whichever machine publishes it. */
+/** The bytes of a published map: the same for the same map of the same commit, whichever machine publishes it. */
 export function encodeMap(published: PublishedMap): Uint8Array {
   return new TextEncoder().encode(`${JSON.stringify(published)}\n`);
 }

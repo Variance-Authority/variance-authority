@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { findEntry, readLine } from '@variance-authority/core/share';
 import { decodeMap, MAP_ENTRY } from '@variance-authority/report/map';
-import { prepareCodeMap, updateSourceIndex } from '@variance-authority/sense';
+import { prepareCodeMap, sourceIndexChain, sourceIndexPath, updateSourceIndex } from '@variance-authority/sense';
 import { testCoverageFile } from '@variance-authority/sense/test-selection';
 import { lineCellOf, type Env } from '../share-lines.js';
 import { collectedBoth, DISCOUNTS, git, PUSH, ranWhole, recordIn, reportAt, shareConfig } from './mainline-fixture.js';
@@ -25,13 +25,14 @@ vi.mock('./source-graph.js', async (original) => {
 let home: string;
 let root: string;
 const ENDPOINT = 'https://tribunal.example.test/share';
+const HTTP = { kind: 'http', endpoint: ENDPOINT, mainlines: ['main'] };
 const BRANCH: Env = { ...PUSH, GITHUB_REF_NAME: 'feat' };
 
 beforeEach(async () => {
   home = await mkdtemp(join(tmpdir(), 'variance-map-share-'));
   vi.stubEnv('VARIANCE_AUTHORITY_CACHE', join(home, 'cache'));
   vi.stubGlobal('fetch', store());
-  root = await mappedWorkspace({ 'variance.config.json': configured({ kind: 'http', endpoint: ENDPOINT, mainlines: ['main'] }) });
+  root = await mappedWorkspace({ 'variance.config.json': configured(HTTP) });
 });
 
 afterEach(async () => {
@@ -39,6 +40,12 @@ afterEach(async () => {
   vi.unstubAllGlobals();
   await Promise.all([home, root].map((at) => rm(at, { recursive: true, force: true })));
 });
+
+/** Stands the case in a workspace whose config holds `share` from the start: a process reads a config once. */
+async function sharedBy(share: object) {
+  await rm(root, { recursive: true, force: true });
+  root = await mappedWorkspace({ 'variance.config.json': configured(share) });
+}
 
 const configured = (share: object) =>
   JSON.stringify({ suites: { unit: { kind: 'unit', carry: 'share' }, ui: { kind: 'unit', carry: 'share' } }, share });
@@ -53,7 +60,7 @@ function store() {
   };
 }
 
-const tribunal = () => ({ ...shareConfig(home), share: { kind: 'http', endpoint: ENDPOINT, mainlines: ['main'] } }) as ReturnType<typeof shareConfig>;
+const tribunal = () => ({ ...shareConfig(home), share: HTTP }) as ReturnType<typeof shareConfig>;
 
 /** The published map of mainline `main`, and the commit its entry names; undefined where the line holds none. */
 async function onMainline() {
@@ -125,8 +132,7 @@ describe('the map a mainline build publishes', () => {
   });
 
   it('is neither sent to a share no Tribunal reads nor missed there', async () => {
-    await writeFile(join(root, 'variance.config.json'), configured(shareConfig(home).share!));
-    commitAll('another share');
+    await sharedBy(shareConfig(home).share!);
 
     const done = await suiteAt(PUSH);
     expect(done).toMatchObject({ published: { written: ['suite-v1/unit'] } });
@@ -177,6 +183,22 @@ describe('a map that is not of the commit published', () => {
     await prepareCodeMap(root, undefined, await updateSourceIndex(root));
     expect(await left(suiteAt(PUSH))).toEqual([]);
     expect((await onMainline())?.published?.map.packages.find((one) => one.package === '@t/lone')?.takes).toEqual(['@t/core']);
+  });
+
+  it('leaves the source index whole for the record it rides, where the source moved after both were made', async () => {
+    await sharedBy({ ...HTTP, sourceIndex: true });
+    const edit = async (text: string) => {
+      await writeFile(join(root, 'packages/lone/src/index.ts'), text);
+      commitAll(text);
+    };
+    await edit('export const lone = () => 2;\n');
+    await updateSourceIndex(root);
+    expect((await sourceIndexChain(sourceIndexPath(root)))?.segments.length).toBeGreaterThan(1);
+    await edit('export const lone = () => 3;\n');
+
+    const done = await suiteAt(PUSH);
+    expect(done).toMatchObject({ published: { written: ['suite-v1/unit', expect.stringMatching(/^source-index/)] } });
+    expect(done).toMatchObject({ unpublished: [expect.stringMatching(/^the map: the source moved/)] });
   });
 
   it('is left out of a report made at another commit than the checkout stands on', async () => {

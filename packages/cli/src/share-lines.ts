@@ -469,11 +469,6 @@ export async function headOf(cwd: string): Promise<string | undefined> {
   return (await git(['rev-parse', '--verify', '--quiet', 'HEAD'], cwd))?.trim();
 }
 
-/** When `commit` was committed, as git writes it (`2026-01-02T03:04:05+00:00`); undefined where git cannot say. */
-export async function committedAt(commit: string, cwd: string): Promise<string | undefined> {
-  return (await git(['show', '-s', '--format=%cI', commit], cwd))?.trim();
-}
-
 function git(args: readonly string[], cwd: string): Promise<string | undefined> {
   return new Promise((resolve) => {
     execFile('git', [...args], { cwd, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } }, (error, stdout) =>

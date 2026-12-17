@@ -97,9 +97,4 @@ a.go:hover{color:var(--orange)}
 .track{position:relative;height:26px}
 .bar{position:absolute;top:6px;height:14px;display:flex;border-radius:2px;overflow:hidden;background:var(--green)}
 .bar i{display:block;height:100%}
-.ph.prepare{background:var(--warm)}
-.ph.environment{background:var(--quiet)}
-.ph.setup{background:#b7923a}
-.ph.collect{background:#5f8aa6}
-.ph.cases{background:var(--green)}
 `;

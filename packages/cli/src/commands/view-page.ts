@@ -87,4 +87,9 @@ header{position:static;padding-inline:max(1.25rem,calc((100% - 96rem) / 2 + 1.25
 .tabs a{padding:.5rem .8rem;font-size:12px;color:var(--quiet);border-bottom:2px solid transparent}
 .tabs a:hover{color:var(--ivory)}
 .tabs a[aria-current=page]{color:var(--ivory);border-bottom-color:var(--orange)}
+.ph.prepare{background:var(--warm)}
+.ph.environment{background:var(--quiet)}
+.ph.setup{background:#b7923a}
+.ph.collect{background:#5f8aa6}
+.ph.cases{background:var(--green)}
 `;

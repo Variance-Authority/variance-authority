@@ -8,7 +8,8 @@ import type { ShareEntry, ShareLine } from '@variance-authority/core/share';
 import { encodeMap, MAP_ENTRY } from '@variance-authority/report/map';
 import type { ShareConfig } from '../config-share.js';
 import { messageOf } from '../config-values.js';
-import { committedAt, headOf } from '../share-lines.js';
+import { committedAt, gitIn } from '../merge-spelling.js';
+import { headOf } from '../share-lines.js';
 import { indexUpToCheckout } from './source-graph.js';
 import { viewMap } from './view-map-read.js';
 
@@ -51,7 +52,6 @@ async function mapEntryOf(
   const map = viewMap(root);
   if ('unread' in map) return { unpublished: map.unread };
   if (!map.current) return { unpublished: 'the source moved after it was made; `variance index` makes it again' };
-  const committed = await committedAt(at.commit, root);
-  if (committed === undefined) return { unpublished: `git does not say when ${at.commit} was committed` };
+  const committed = await committedAt(gitIn(root, {}), at.commit);
   return { entry: { name: MAP_ENTRY, ...at, bytes: encodeMap({ committed, map }) } };
 }
