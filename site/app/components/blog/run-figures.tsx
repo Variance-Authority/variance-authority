@@ -149,33 +149,35 @@ export function Distance() {
   );
 }
 
-const DOUBLINGS = [
-  { step: "10 → 20", added: 6594, straight: 6594 },
-  { step: "20 → 40", added: 17690, straight: 13188 },
-  { step: "40 → 80", added: 53380, straight: 26376 },
-];
+const SIZES = [1000, 2000, 4000, 8000];
+const SLOW_MS = [38, 171, 748, 3266];
+const FAST_MS = [7, 14, 30, 59];
 
-/** What each doubling of n adds to the story, against what a straight line would add. */
-export function Doubling() {
+const atX = (subjects: number) => 30 + (subjects / 8000) * 350;
+const atY = (ms: number) => 190 - (ms / 3300) * 160;
+const path = (ms: number[]) => ms.map((value, at) => `${atX(SIZES[at])},${atY(value)}`).join(" ");
+
+/** Time against size, before and after the fix, with the straight line the first point would continue. */
+export function Growth() {
+  const straight = SIZES.map((subjects) => (SLOW_MS[0] * subjects) / 1000);
   return (
-    <Drawing height={206} label={`Visits added when n doubles: ${DOUBLINGS.map(({ step, added, straight }) => `${step} added ${added}, a straight line would add ${straight}`).join("; ")}`}>
-      <Words x={398} y={16} anchor="end" fill={IVORY} size={13}>visits added</Words>
-      {DOUBLINGS.map(({ step, added, straight }, at) => {
-        const x = 40 + at * 122;
-        const height = added / 400;
-        const line = straight / 400;
-        return (
-          <g key={step}>
-            <rect x={x} y={170 - height} width={70} height={height} rx={2} fill={at === 2 ? ORANGE : IVORY} />
-            <rect x={x - 4} y={170 - line} width={78} height={line} rx={2} fill="none" stroke={GREEN} strokeWidth={2} strokeDasharray="5 4" />
-            <Words x={x + 35} y={162 - height} anchor="middle" fill={at === 2 ? ORANGE : IVORY}>{added.toLocaleString("en-US")}</Words>
-            <Words x={x + 35} y={188} anchor="middle">{step}</Words>
-          </g>
-        );
-      })}
-      <line x1={2} y1={171} x2={398} y2={171} stroke={WARM} strokeWidth={1.5} />
-      <Words x={2} y={204}>n doubles</Words>
-      <Words x={398} y={204} anchor="end" fill={GREEN}>dashed: a straight line</Words>
+    <Drawing height={232} label={`Time to find pieces against the number of subjects. Before: ${SLOW_MS.join(", ")} ms. After: ${FAST_MS.join(", ")} ms. A straight line from the first point: ${straight.join(", ")} ms.`}>
+      <Words x={2} y={16} fill={ORANGE} size={13}>before: four times per doubling</Words>
+      <Words x={2} y={34} fill={GREEN}>dashed: a straight line</Words>
+      <Words x={2} y={52} fill={IVORY}>after: twice per doubling</Words>
+      <line x1={30} y1={191} x2={392} y2={191} stroke={WARM} strokeWidth={1.5} />
+      <polyline points={path(straight)} fill="none" stroke={GREEN} strokeWidth={2} strokeDasharray="5 4" />
+      <polyline points={path(FAST_MS)} fill="none" stroke={IVORY} strokeWidth={2.5} />
+      <polyline points={path(SLOW_MS)} fill="none" stroke={ORANGE} strokeWidth={2.5} />
+      {SIZES.map((subjects, at) => (
+        <g key={subjects}>
+          <circle cx={atX(subjects)} cy={atY(SLOW_MS[at])} r={3.5} fill={ORANGE} />
+          <circle cx={atX(subjects)} cy={atY(FAST_MS[at])} r={3} fill={IVORY} />
+          <Words x={atX(subjects)} y={208} anchor="middle">{`${subjects / 1000}k`}</Words>
+        </g>
+      ))}
+      <Words x={372} y={26} anchor="end" fill={ORANGE}>3.3 s</Words>
+      <Words x={2} y={228}>subjects</Words>
     </Drawing>
   );
 }

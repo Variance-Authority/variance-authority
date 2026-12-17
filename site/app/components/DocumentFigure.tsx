@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Counters, Distance, Doubling, Mutants, Ring, SlowMotion } from "./blog/run-figures";
+import { Counters, Distance, Growth, Mutants, Ring, SlowMotion } from "./blog/run-figures";
 import { Fingerprints, NameMatch, Trigrams } from "./blog/word-figures";
 import Attribution from "./Attribution";
 import BetterTests from "./BetterTests";
@@ -75,7 +75,7 @@ const CAPTIONS: Record<string, string> = {
   "passes-without-the-code":
     "While the test looks, both versions are the same. The difference comes ten seconds later.",
   "slower-than-it-grows":
-    "Each doubling of n adds more than the one before. A straight line would add twice as much each time, the dashed boxes; the walk inside jsdom adds about three times as much.",
+    "The time to find which subjects hold each other, at four sizes. Before the fix the line bends up, because each doubling costs four times as much. The dashed line is what twice per doubling looks like. After the fix the time grows that way too, only far lower.",
 };
 
 function Figure({ children, caption }: { children: ReactNode; caption: string }) {
@@ -251,7 +251,7 @@ export default function DocumentFigure({ slug }: { slug: string }) {
     case "slower-than-it-grows":
       return (
         <Figure caption={CAPTIONS["slower-than-it-grows"]!}>
-          <Doubling />
+          <Growth />
         </Figure>
       );
     default:

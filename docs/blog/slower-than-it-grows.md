@@ -4,7 +4,7 @@ A test fills a table with 80 rows and checks it. It takes a moment. Somebody mak
 
 The second loop is there, only not in the test. It is inside a library the test calls, and one call of it costs almost nothing. Only all the calls together are slow, and they get slower with every row you add.
 
-We went looking for such loops in three libraries that many test suites lean on: [Immer](https://github.com/immerjs/immer), [Testing Library](https://github.com/testing-library/dom-testing-library) and [jsdom](https://github.com/jsdom/jsdom). We found one in each, but each time in a different way. Once, counting found nothing, because the cost was where counting cannot look.
+We went looking for such loops in two libraries that many test suites lean on, [Immer](https://github.com/immerjs/immer) and [Testing Library](https://github.com/testing-library/dom-testing-library), in a 2021 fix to a third, and in our own code. Two of the four were really a loop inside a loop. Once, counting found nothing, because the cost was where counting cannot look.
 
 ## A loop you can't see
 
@@ -87,72 +87,50 @@ There was a little growth hidden in it after all, only not along the rows. A sea
 
 This change is in [a fork](https://github.com/thearnica/dom-testing-library/pull/1). It hasn't been offered to Testing Library yet, which has had an open issue about slow role queries since 2020.
 
-## jsdom: where the second loop lives
-
-Under Testing Library sits jsdom. Version 31 [replaced](https://github.com/jsdom/jsdom/pull/4417) the part that works out which CSS rules apply to an element. We asked one question again and again: the computed style of 100 buttons, on pages with more and more rules of the form `.list .item`.
-
-| rules on the page | 100 | 400 | 1,600 |
-| --- | --- | --- | --- |
-| jsdom 30 | 24 ms | 91 ms | 481 ms |
-| jsdom 31 | 2.0 ms | 2.3 ms | 7.8 ms |
-
-Look along the rows, not down the columns. In jsdom 30, four times the rules cost four times the time, then five times. Every element was checked against every rule. In 31 the rules are sorted in advance by what they could match. Its time still grows, 3.4 times from 400 to 1,600 rules, but at a few milliseconds instead of hundreds.
-
-A later change did the same for stylesheets. Tools that put CSS into JavaScript, such as Emotion and styled-components, often add one small stylesheet per component, so a page in a test can have hundreds. Until November, jsdom looked through each of them for every element. Now it [looks only at the ones that could apply](https://github.com/jsdom/jsdom/pull/4456). With 512 sheets, one style question fell from 81.6 to 5.9 µs, by jsdom's own benchmark.
-
-Our own 64 test files that run in jsdom hardly changed as a whole, because most of them never ask for a style. The files that do ask got faster: one from 132 to 68 ms, another from 125 to 71 ms.
-
 ## Five years earlier, the same walk
 
 This isn't a new story. In May 2021 somebody [noticed](https://github.com/theKashey/react-focus-lock/issues/151) that a React component with three buttons took 200 ms to render in jsdom. The component was [react-focus-lock](https://github.com/theKashey/react-focus-lock), which keeps the keyboard inside a dialog. To know which elements you can tab to, it asked for each one whether it is hidden. And to know that, it called `getComputedStyle` on the element and on all of its parents, about 5 ms a call in jsdom at that time, as the report measured it. Half a year before, another team had [found](https://github.com/theKashey/react-focus-lock/issues/125) that removing the component cut the time of their 83 tests from 110 to 50 seconds.
 
 The same walk again, elements times parents. The [fix](https://github.com/theKashey/focus-lock/pull/24) kept each answer during one operation, so a parent shared by twenty buttons is asked once, not twenty times. Tests that count how many times the expensive call happens came with the fix, and a few days later [one more](https://github.com/theKashey/focus-lock/pull/26) that fails if one more element costs more than it should. Not a test of the answer, a test of the amount of work. And a few months after that, the same person who had found the problem [asked jsdom](https://github.com/jsdom/jsdom/issues/3234) to make `getComputedStyle` itself cheaper.
 
-So the problem was attacked from both ends. In 2021 the libraries that call jsdom learned to call it less. In 2026 jsdom learned to answer faster. Both help, and neither makes the other unnecessary: a cheap call made a million times is still a million calls.
+So the problem was attacked from both ends. In 2021 the libraries that call jsdom learned to call it less. In 2026 jsdom 31 learned to answer faster: it [sorts CSS rules in advance](https://github.com/jsdom/jsdom/pull/4417) by what they could match, and [skips stylesheets](https://github.com/jsdom/jsdom/pull/4456) that can't apply, where it used to check every element against every rule. Both help, and neither makes the other unnecessary: a cheap call made a million times is still a million calls.
 
-## Pointing the counter inside jsdom
+## Our own square: which subjects hold each other
 
-Back to the loop from the beginning of this post. It is still there in jsdom 31. It isn't a mistake in jsdom: a live list is what the standard asks for, and browsers have the same problem. They are just much faster at walking a page. In a test it bites, because tests love exactly this shape: add a row, check the count, add a row, check the count.
+The last loop was in our own code, and it is the one where the question "what grows?" did its job.
 
-So far the story only confirmed what a profile had already found. Could it find a cause on its own? We took the loop and asked the story of that test what repeats.
+Variance Authority can compare the stories and pages that a UI suite renders with each other, a reading we call [composition](../composition.md). Each of them, a *subject*, is a set of component renderings: this button with this label, this header with this title. When a small subject has nine tenths of its renderings inside a big one, the small one is a piece of the big one: the chip story inside the footer story inside the page.
 
-**First try: 23 visits.** The whole test, 23 visits. All of them in jsdom's entry file. Our recorder, the part that adds the counters, skips `node_modules`, so we had copied jsdom's source into the project as if it were our own code. That wasn't enough. jsdom loads its parts with `require()`, and `require()` goes through Node directly, not through the test runner, where the recorder adds its counters. Everything behind the entry file was invisible.
+The function that finds those pieces, `piecesOf`, did what most of us would write first. For each subject, for each of its renderings, it walked every other subject that has that rendering too, and counted what the two share. That's fine while most renderings belong to one subject. But one button that 40% of the subjects show makes every subject walk 40% of all the others. Twice the subjects, four times the walks.
 
-Worse, nothing in the story said so. It looked like a test that did almost nothing. That is the most dangerous kind of mistake for a measuring tool: not a wrong answer, but a confident empty one.
+Its tests didn't show it. Each test handed it a few subjects, and it was fast. We found it by asking "what grows?" of about a thousand stories that our own test suite had recorded. `variance story --growth` compares the calls of each function, across all those tests, by the length of the list each call was handed. It put `piecesOf` first: a call handed 10 subjects made 39 visits, and a call handed 12 made 111. A fifth more input, almost three times the work. Fitted over all its calls, the work grew like n to the power 1.7.
 
-**Second try: jsdom in one file.** We bundled all of jsdom into one ES module, which the recorder does read. Now the stories had 14,845 visits at n = 10, 21,439 at 20, 39,129 at 40 and 92,509 at 80. "What repeats?" on the test with n = 80 put jsdom's `descendantsToArray` first, then the live collection's query: 80 rounds, one for each `.length`, each starting with the same visits. That is the painter going back to the can, found without a stopwatch.
+Twelve subjects are nothing, so we generated bigger suites. Each subject had 12 renderings of its own, plus some of six shared ones, each shared one shown by 40% of the subjects:
 
-Notice what it saw and what it didn't. The walk itself is one paragraph longer in every round, so no two rounds are the same, and a question about *repeats* can't count it. What it can see is that the same walk is started 80 times.
-
-**But "what grows?" said nothing.** And this time that's a gap, not a right answer. The question compares calls of one function by the length of the list each call was handed. Here no call is handed a list. Each call of `.length` gets nothing at all. The list is the page, and it grows *between* the calls. Every single call looks reasonable. Only the row of them together isn't.
-
-## Reading growth from four numbers
-
-The growth is there, though, in the four totals. You only have to subtract the right thing.
-
-Every test first builds a new window, and that costs the same at every n. So look not at the totals but at what each doubling adds:
-
-| n doubles | visits added | if the cost were a straight line |
+| subjects | before | after |
 | --- | --- | --- |
-| 10 → 20 | 6,594 | 6,594 |
-| 20 → 40 | 17,690 | 13,188 |
-| 40 → 80 | 53,380 | 26,376 |
+| 1,000 | 38 ms | 7 ms |
+| 2,000 | 171 ms | 14 ms |
+| 4,000 | 748 ms | 30 ms |
+| 8,000 | 3,266 ms | 59 ms |
 
-If the work were a straight line, each doubling would add twice what the one before added, because each adds twice as many paragraphs. It adds 2.7 times as much, then 3 times. For pure squares it would be 4 times. Both are in the mix: some work per paragraph, and the walk that grows with every paragraph. The walk wins more and more as n grows, and that's exactly what you'd expect of a loop inside a loop.
+Before, every doubling cost four times as much as the step before it, and 8,000 subjects took more than three seconds. After, every doubling costs twice as much: a straight line.
 
-Four tests and a little arithmetic were enough. One story alone could not say it.
+The fix came from the nine-tenths rule itself. If a small subject has nine tenths of its renderings inside a big one, the two must share at least one of the small subject's rarest renderings. There isn't room to miss all of them. So a subject is now compared only with the subjects that have one of its rarest renderings, and the button that 40% of them show is followed only from a subject that has little else. This is called prefix filtering, and it comes from database research on joining sets that are nearly the same ([Chaudhuri, Ganti and Kaushik, 2006](https://doi.org/10.1109/ICDE.2006.9)). The answer didn't change: a test compares it with a count of every pair.
+
+It isn't a cure for every suite. When subjects are made almost only of shared renderings, even the rarest ones are common, and the time still grows with the square: 8,000 such subjects went from 7.2 to 1.7 seconds, not to 59 ms. And no real project was timed. How much a real suite's subjects share decides what it gains.
 
 ## Where it stops working
 
-- **A count finds what repeats, on any machine and without a timer.** In Testing Library it put the cause first. In jsdom it did too, but only after we bundled jsdom by hand.
-- **It didn't get there first.** In Testing Library the profile was first. The story confirmed it and named the loop more exactly.
+- **A count finds what repeats, on any machine and without a timer.** In Testing Library it put the cause first, though a profile had got there before it.
+- **A count finds what grows, where a list is handed in.** `piecesOf` looked fast in every test. Only the calls of many tests side by side showed the square, and no timer was needed for that.
 - **It can't see under a line.** Immer's cost was in the engine, and the lines that ran were the same before and after.
-- **It can't see what it doesn't record.** Code loaded with `require()` is missing from a story today, and the story doesn't say so. That's now an [issue](https://github.com/Variance-Authority/variance-authority/issues/2711).
-- **It doesn't yet compare tests with each other.** Work spread over many calls, one call per item that each walks everything so far, is the most common square in DOM code. So is work that grows with depth, as in the failed role search. To see either, you have to compare runs at different sizes, as in the table above. That's the [second issue](https://github.com/Variance-Authority/variance-authority/issues/2712).
+- **It can't see growth between calls.** In the live list at the start of this post, no call of `.length` is handed a list. The list is the page, and it grows between the calls. Work that grows with the depth of a page, as in the failed role search, is the same: depth isn't a list anybody passes in. To see either, you have to compare runs at different sizes yourself. That's an [open issue](https://github.com/Variance-Authority/variance-authority/issues/2712).
+- **It can't see what it doesn't record.** Code that a test loads with `require()` is missing from a story today, and the story doesn't say so. That's [another issue](https://github.com/Variance-Authority/variance-authority/issues/2711).
 
 ## Try it
 
-You don't need any tool to look for growth in your own suite. Take a test that builds a list, a table or a page, and run it at three sizes, say 100, 200 and 400 rows. Use three, not two, because every test has a fixed cost at the start, and you want to subtract it, as we did above: look at what each doubling *adds*. If the second doubling adds about twice what the first added, the work grows in a straight line. If it adds about four times as much, there is a loop inside a loop somewhere, and it's worth finding before the data in your tests grows.
+You don't need any tool to look for growth in your own suite. Take a test that builds a list, a table or a page, and run it at three sizes, say 100, 200 and 400 rows. Use three, not two, because every test has a fixed cost at the start. Three sizes let you look at what each doubling *adds*, and the fixed cost drops out. If the second doubling adds about twice what the first added, the work grows in a straight line. If it adds about four times as much, there is a loop inside a loop somewhere, and it's worth finding before the data in your tests grows.
 
 To keep it from coming back, do what the focus-lock tests did, and count the expensive call instead of timing it. The same three sizes work here. This test counts the `getComputedStyle` calls that one role query makes on a table:
 
@@ -190,6 +168,6 @@ Run in December 2026, on an Apple M4 Max with Node 26.13. Times move with how bu
 
 - Immer: the [pull request](https://github.com/theKashey/immer/pull/1) against version 11.2.15, timings in a process that had already copied other shapes, the fastest of 40 turns. The chat reducer's figures are a median of three rounds, each the fastest of 12. Node 24.21 and Chromium 156 gain about the same; Node 22.22 doesn't change.
 - Testing Library: the [fork's change](https://github.com/thearnica/dom-testing-library/pull/1), medians, 800 rows of a `span`, `label`, `input` and `button`, under jsdom 31.3.0. The comparison of roles ran under jsdom 20.0.0, 30.1.3 and 31.3.0, with SVG and upper-case elements among the 7,260.
-- jsdom: 30.1.3 against 31.3.0, both measured again on 17 December; the first run gave 526 and 7.6 ms at 1,600 rules. The live list took 536 ms at 1,600 in 30 and 487 ms in 31. The [upgrade](https://github.com/Variance-Authority/variance-authority/pull/2710) has the timings of our 64 jsdom test files. The figures for 512 stylesheets are from that jsdom pull request, not ours.
-- The focus-lock history is from its issues and pull requests; we didn't run that code.
-- Stories were recorded with Variance Authority, jsdom bundled into one ES module with esbuild. The table of what each doubling adds is computed from the four totals, and the cost of a new window is taken to be the same at every n.
+- The live list: jsdom 31.3.0, measured again on 17 December. It took 487 ms at 1,600 paragraphs, and 536 ms in jsdom 30.1.3.
+- The focus-lock history and jsdom 31's changes are from their issues and pull requests; we didn't run that code.
+- `piecesOf`: the [issue](https://github.com/Variance-Authority/variance-authority/issues/2690) and the [fix](https://github.com/Variance-Authority/variance-authority/pull/2693). The growth reading ran over about a thousand stories recorded before the fix; the fit of n to the power 1.7 is over calls handed 1 to 12 subjects. Timings are the fastest of five turns, the old and the new code in one process, taking turns, with a load average of about 13. The generated suite is in the pull request.
