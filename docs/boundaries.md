@@ -35,7 +35,7 @@ package may know about what is below it, and what is below it cannot know about
 it. Packages in a cycle collapse into the same step. The cycle that
 nobody chose, where four reasonable imports add up to `core` importing
 `feature` importing `helper` importing `core`, shows up as one step instead of
-four layers, which is a change you can see in a review. Layers do not forbid an
+four layers, and `variance layers` names the packages in it. Layers do not forbid an
 import. They give the graph a down.
 
 **Affected work, which the number does not show.** Depth is separate from how
@@ -102,6 +102,20 @@ each of those imports is an edge it brought or took away:
 Appeared: packages/search 4 (takes packages/format, packages/store)
 ```
 
+When a change makes packages import each other in a cycle, the answer starts
+with the cycle and the imports that closed it, because the layer moves below it
+are only its effect:
+
+```
+3 packages now import each other in a cycle: packages/core, packages/feature, packages/helper.
+Imports added between them: packages/core takes packages/feature.
+```
+
+A cycle that gained or lost packages is named with who joined or left, and one
+the change opened is named with the imports it removed. A cycle the base already
+had, with the same packages, is not repeated. To refuse one, write a
+[restriction](#restrictions-say-which-relationships-must-not-exist).
+
 Across these lists, every package another package started or stopped
 importing is named once.
 
@@ -116,8 +130,8 @@ with no package layers, built before the code map recorded them, is refused with
 a message that says so.
 
 With neither `--against` nor `--package`, the command lists every package's
-layer, lowest first. To list an application's entry packages and the repository
-packages they depend on, repeat `--package`:
+layer, lowest first, and then each cycle of packages. To list an application's
+entry packages and the repository packages they depend on, repeat `--package`:
 
 ```bash
 npm exec -- variance layers --package @app/spa --package @app/ssr

@@ -471,7 +471,8 @@ is refused. Installed packages are excluded.
 
 The heading names the roots and counts packages and dependency layers. A package
 with no dependencies is in layer 1; each dependent package is one layer above
-its deepest dependency. Packages in a dependency cycle share a layer. These
+its deepest dependency. Packages in a dependency cycle share a layer, and each cycle is named after the
+list (`cycles` in JSON). These
 are dependency layers, not the recursive areas `orient` groups packages into.
 Selecting roots keeps each package's layer number.
 
@@ -479,6 +480,8 @@ Selecting roots keeps each package's layer number.
 output; JSON adds `scope` with roots, package and layer counts, and the
 `repository` boundary when roots are given. `--against <index>` compares the
 whole repository with a saved base index and cannot be combined with `--package`.
+It names first each cycle of packages the change closed, changed or opened, with
+the imports that did it (`cycles.now` and `cycles.gone` in JSON).
 
 ## `stack`
 
