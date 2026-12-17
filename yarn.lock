@@ -3820,7 +3820,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@rstest/core@npm:^0.12.6":
+"@rstest/core@npm:0.12.6":
   version: 0.12.6
   resolution: "@rstest/core@npm:0.12.6"
   dependencies:
@@ -3838,6 +3838,27 @@ __metadata:
   bin:
     rstest: ./bin/rstest.js
   checksum: 10c0/8a9e1859cdf1a634aa0fe2c418c6978bde5e6be45a76c30321097fe883a11a545481fe4a052974b07ac9f64d1ff0f9de9a24b03f8014700163515669a7c54b1f
+  languageName: node
+  linkType: hard
+
+"@rstest/core@patch:@rstest/core@npm%3A0.12.6#~/.yarn/patches/@rstest-core-npm-0.12.6-fac19f4505.patch":
+  version: 0.12.6
+  resolution: "@rstest/core@patch:@rstest/core@npm%3A0.12.6#~/.yarn/patches/@rstest-core-npm-0.12.6-fac19f4505.patch::version=0.12.6&hash=3773f8"
+  dependencies:
+    "@rsbuild/core": "npm:~2.3.0"
+    "@types/chai": "npm:^5.2.3"
+    cjs-module-lexer: "npm:^2.3.0"
+  peerDependencies:
+    happy-dom: ^20.8.3
+    jsdom: ">=15.0.0"
+  peerDependenciesMeta:
+    happy-dom:
+      optional: true
+    jsdom:
+      optional: true
+  bin:
+    rstest: ./bin/rstest.js
+  checksum: 10c0/5846035b217761813c2fa11dda555912a4754e9b1602ace2c7ffed9415e0d7f13340154b1896a97c7311144bb73d6c4fed3b06078b0ec0e4225758503987d916
   languageName: node
   linkType: hard
 
