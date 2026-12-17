@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { Readable } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { main } from '../bin.js';
 import '../bin.fixture.js';
@@ -227,5 +228,18 @@ describe('`variance hook`', () => {
     let out = '';
     expect(await main(['hook', '--help'], { out: (text) => void (out += text), err: () => undefined })).toBe(0);
     expect(out).toContain('--log-only');
+  });
+
+  it.each([[[], true], [['--log-only'], false]])('reads the call the host puts on stdin, with %j', async (flags, replaced) => {
+    const stdin = vi.spyOn(process, 'stdin', 'get').mockReturnValue(Readable.from([JSON.stringify(read('big.ts'))]) as unknown as typeof process.stdin);
+    let out = '';
+    try {
+      expect(await main(['hook', ...flags], { out: (text) => void (out += text), err: (text) => void (out += text) })).toBe(0);
+    } finally {
+      stdin.mockRestore();
+    }
+
+    expect(out.includes('this is its skeleton')).toBe(replaced);
+    expect(logged()).toHaveLength(1);
   });
 });

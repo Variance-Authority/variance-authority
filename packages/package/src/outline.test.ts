@@ -47,6 +47,25 @@ describe('what a file holds', () => {
     expect(named(holds, 'Till').holds.map((one) => one.name)).toEqual(['open']);
   });
 
+  it('lists the members of an enum and the private members of a class', () => {
+    const { holds } = outline("enum Way {\n  In,\n  Out = 'out',\n}\nclass Till {\n  #sum = 0;\n  #add() {\n    this.#sum += 1;\n  }\n}\n");
+
+    expect(named(holds, 'Way').members).toEqual([{ name: 'In', line: 2 }, { name: 'Out', line: 3 }]);
+    expect(named(holds, 'Till').members).toEqual([{ name: '#sum', line: 6 }]);
+    expect(named(holds, 'Till').holds.map((one) => one.name)).toEqual(['#add']);
+  });
+
+  it('reads an `else if` as part of the `if` that opens it, and lists no statement of several locals', () => {
+    const { holds } = outline(
+      'function pick(at: number) {\n  const low = () => 1, high = () => 2;\n  if (at === 1) {\n    low();\n    low();\n    low();\n  } else if (at === 2) {\n    const late = () => 3;\n    late();\n    high();\n    high();\n  }\n}\n',
+    );
+
+    const [chain, ...more] = named(holds, 'pick').holds;
+    expect(more).toEqual([]);
+    expect(chain).toMatchObject({ head: 'if (at === 1) {', first: 3, last: 12 });
+    expect(chain?.holds.map((one) => one.name)).toEqual(['late']);
+  });
+
   it('names a test by the call that declares it', () => {
     const { holds } = outline("describe('till', () => {\n  it('opens', () => {\n    open();\n    open();\n    open();\n  });\n});\n");
 
@@ -151,6 +170,10 @@ describe('what a file takes from elsewhere', () => {
       { from: './b.js', names: ['*'], line: 2, exported: true },
       { from: './c.js', names: [], line: 3, exported: false },
     ]);
+  });
+
+  it('lists what `import x = require()` takes', () => {
+    expect(outline("import fs = require('node:fs');\nfs.statSync('.');\n").imports).toEqual([{ from: 'node:fs', names: ['fs'], line: 1, exported: false }]);
   });
 
   it('refuses a file that does not parse', () => {
