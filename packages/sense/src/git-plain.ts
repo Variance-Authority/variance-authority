@@ -44,6 +44,7 @@ export async function changedFiles(repository: string, base: string): Promise<re
  * the edit that imports it arrive together, and only the edit would show.
  */
 export async function untrackedFiles(repository: string): Promise<readonly string[]> {
+  // bound: the change's own new files — ignored files are excluded, so what is left is what the change adds
   return named(await gitReading(repository, ['ls-files', '--others', '--exclude-standard', '-z']));
 }
 
@@ -52,7 +53,6 @@ export async function changedAndNew(repository: string, base: string): Promise<r
   return (await Promise.all([changedFiles(repository, base), untrackedFiles(repository)])).flat();
 }
 
-// bound: the files of one change — ignored files are excluded, so what is left is what the change touches or adds
 const named = (listed: string): readonly string[] => listed.split('\0').filter((file) => file !== '');
 
 function reading(at: string) {
