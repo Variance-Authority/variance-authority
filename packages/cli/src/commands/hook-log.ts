@@ -14,6 +14,7 @@
 import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { primaryCacheRoot, repositoryRoot } from '@variance-authority/sense/cache-root';
+import type { Call } from './hook-call.js';
 
 /** Why an output was left as it was. */
 export type Why = 'another call' | 'a range' | 'not parsed here' | 'not on disk' | 'either of two files' | 'another text' | 'unchanged' | 'small' | 'asked again' | 'no outline' | 'nothing to show';
@@ -44,8 +45,9 @@ export function logPath(cwd: string, session: string): string {
   return join(primaryCacheRoot(repositoryRoot(cwd)), 'hook', `${session}.jsonl`);
 }
 
-/** The files whose skeleton `agent` was already given in this log. */
-export function givenTo(agent: string | undefined, path: string): ReadonlySet<string> {
+/** The files whose skeleton the agent of `call` was already given in this log, which is not opened for a call that read no file. */
+export function givenTo({ agent, read }: Call, path: string): ReadonlySet<string> {
+  if (read === undefined) return new Set();
   let text: string;
   try {
     text = readFileSync(path, 'utf8');

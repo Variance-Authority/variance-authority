@@ -13,8 +13,8 @@ import { homedir } from 'node:os';
 import { text } from 'node:stream/consumers';
 import { EXIT_CLEAN, type ExitCode } from '../exit.js';
 import type { Streams } from './configless.js';
-import { callOf, pathFrom } from './hook-call.js';
-import { ANOTHER_CALL, given, lineOf, wanted } from './hook-decide.js';
+import { callOf } from './hook-call.js';
+import { given, lineOf, saidTo, wanted } from './hook-decide.js';
 import { messageOf, outlineAt, standingAt } from './hook-files.js';
 import { givenTo, logPath, write } from './hook-log.js';
 
@@ -27,11 +27,11 @@ export async function runHook(streams: Pick<Streams, 'out' | 'err'>, input?: str
 
     const { read, cwd } = call;
     const log = logPath(cwd, call.session);
-    const found = read === undefined ? ANOTHER_CALL : wanted(read, standingAt(read), givenTo(call.agent, log));
-    const answer = 'why' in found ? found : given(found.file, await outlineAt(found.file, pathFrom(cwd, found.file)), cwd);
+    const found = wanted(read, standingAt(read), givenTo(call, log));
+    const answer = given(await outlineAt(found, cwd), cwd);
     // Written first: a skeleton nobody remembers giving would be given again to the agent asking for the text.
     write(log, lineOf(call, answer, new Date(), performance.now() - start));
-    if ('skeleton' in answer) streams.out(`${call.replacedBy(answer.skeleton)}\n`);
+    streams.out(saidTo(call, answer));
   } catch (error) {
     // The call already happened, and its output is the agent's whether this ran or not.
     streams.err(`variance hook: ${messageOf(error)}\n`);
