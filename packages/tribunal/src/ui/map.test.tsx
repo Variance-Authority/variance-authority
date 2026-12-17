@@ -90,6 +90,7 @@ describe('the map page', () => {
     expect(asked).toEqual(['/review/map?line=trunk']);
     expect(said).toContain('No map is published for trunk.');
     expect(said).toContain('run variance index and then variance share --publish');
+    expect(said).toContain('the build must publish one of those');
     expect(host.querySelector('svg.map')).toBeNull();
   });
 

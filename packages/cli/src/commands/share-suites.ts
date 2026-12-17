@@ -23,9 +23,10 @@ import { rm } from 'node:fs/promises';
 import type { ParsedShare } from '../share-args.js';
 import { loadRenderless } from '../config-load.js';
 import { EXIT_CLEAN, EXIT_OPERATOR, OperatorError, type ExitCode } from '../exit.js';
+import { headOf } from '../share-lines.js';
 import { namedSuite } from './suite-record.js';
 import { recordsFromQueue, type QueueRequest } from './from-queue.js';
-import { headOf, suiteShare, type SuiteShare } from './suite-share.js';
+import { suiteShare, type SuiteShare } from './suite-share.js';
 import type { Here } from './share.js';
 
 /** What `share` was asked in the root config's form. */
@@ -111,6 +112,7 @@ async function sharedSuites(root: string, options: SuitesShareOptions, here: Her
   const lines: string[] = [];
   const notes: string[] = [];
   const refused: string[] = [];
+  let mapTaken = false;
   const keyed = options.format === 'github';
   for (const suite of suites) {
     if (ranNone(suite)) {
@@ -118,7 +120,8 @@ async function sharedSuites(root: string, options: SuitesShareOptions, here: Her
       continue;
     }
     try {
-      const done = await suiteShare(root, suiteOptions(suite, options, records, collected, partial), here);
+      const done = await suiteShare(root, { ...suiteOptions(suite, options, records, collected, partial), mapTaken }, here);
+      mapTaken ||= done.published === true;
       lines.push(...(keyed ? done.lines.map((line) => line.replace(/^([\w-]+)=/u, `$1-${suite}=`)) : done.lines));
       notes.push(...(done.notes ?? []));
       if (done.exit !== EXIT_CLEAN) refused.push(suite);

@@ -1,4 +1,4 @@
-import { linePath, type LineCell, type ShareLine } from '@variance-authority/core/share';
+import { linePath, sharedPath, type LineCell, type ShareLine } from '@variance-authority/core/share';
 import type { R2Like, R2PutOptions, R2Written } from './bindings.js';
 import { digestOf } from './objects.js';
 import { sharable, type Granted } from './worker-auth.js';
@@ -67,12 +67,12 @@ export function shareReader({ bucket, project }: ShareSurface): Pick<LineCell, '
   };
   return {
     async load(line) {
-      const found = await read(`${linePath(line)}/manifest.json`);
+      const found = await read(sharedPath(line, 'manifest.json'));
       if (found === null) return { kind: 'absent' };
       return { manifest: new Uint8Array(await found.arrayBuffer()), version: found.httpEtag };
     },
     async blob(line, path) {
-      const found = await read(path.startsWith('images/') ? path : `${linePath(line)}/${path}`);
+      const found = await read(sharedPath(line, path));
       return found === null ? { kind: 'absent' } : new Uint8Array(await found.arrayBuffer());
     },
   };

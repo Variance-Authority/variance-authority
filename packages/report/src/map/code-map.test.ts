@@ -1,4 +1,4 @@
-// compass: variance-authority.reach.crossings
+// compass: variance-authority.report
 import { describe, expect, it } from 'vitest';
 import { colourings, placed } from './colour.js';
 import { mapPane } from './pane.js';
@@ -32,6 +32,28 @@ describe('colour by area', () => {
     expect(buckets.map(({ name }) => name)).toEqual(['1 n1', '2 n2', 'no area']);
     expect(new Set(buckets.map(({ colour }) => colour)).size).toBe(3);
     expect(picture.boxes.map((box) => [box.name, buckets[of(box)[0]!.bucket]!.name])).toEqual([['a', '1 n1'], ['b', '2 n2'], ['loose', 'no area']]);
+  });
+});
+
+describe('colour by layer', () => {
+  const named = (...layers: number[]) => {
+    const map = drawn(layers.map((layer, at) => packageAt(`p${at}`, layer, '1')));
+    const picture = pictureOf(map, undefined);
+    const { buckets, of } = colourings(picture, map, 'nothing is recorded').find(({ id }) => id === 'layer')!;
+    return picture.boxes.map((box) => buckets[of(box)[0]!.bucket]!.name);
+  };
+
+  it('puts every package in the bucket that names its layer', () => {
+    expect(named(1, 2, 3)).toEqual(['layer 1', 'layer 2', 'layer 3']);
+    for (const name of named(...Array.from({ length: 23 }, (_, at) => at + 1)).entries()) {
+      const [low, high = low] = name[1].replace(/^layers? /u, '').split('–').map(Number);
+      expect(name[0] + 1).toBeGreaterThanOrEqual(low!);
+      expect(name[0] + 1).toBeLessThanOrEqual(high!);
+    }
+  });
+
+  it('names its buckets at once however far apart published layers stand', () => {
+    expect(named(1, 1e15)[0]).toMatch(/^layers 1–/u);
   });
 });
 

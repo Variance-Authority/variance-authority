@@ -10,7 +10,7 @@ import type { RunReport } from '@variance-authority/report';
 import { caseSectionsOf, commitRunsFile, testCoverageFile, writeTestCoverage } from '@variance-authority/sense/test-selection';
 import type { Config } from '../config.js';
 import { parseShare } from '../config-share.js';
-import type { Env } from '../share-lines.js';
+import { type Env, mainlinesOf } from '../share-lines.js';
 import { ask, type AskRequest } from './ask.js';
 import { reportsFor } from './report-read.js';
 import { sharedReport } from './report-source.js';
@@ -41,8 +41,29 @@ afterEach(async () => {
 
 const PUSH: Env = { GITHUB_ACTIONS: 'true', GITHUB_EVENT_NAME: 'push', GITHUB_REF_TYPE: 'branch', GITHUB_REF_NAME: 'main' };
 const LOCAL: Env = {};
-/** What a mainline publish of the first commit says of the map, in a checkout at the second. */
-const mapOfAnother = ([first, second]: readonly string[]) => `left out the map: this checkout is at ${second!}, and what is published is of ${first!}.`;
+
+describe('which branches are mainlines', () => {
+  it('is the config, then the branch the remote names, then the event, and never a guess', async () => {
+    const repository = await repositoryOf(1);
+    expect(await mainlinesOf(configOf({ root: home, mainlines: ['release', 'main'] }), LOCAL, repository.dir))
+      .toEqual({ names: ['release', 'main'] });
+
+    // A fetch by git 2.48 or later records the remote's HEAD itself; this one has none.
+    await git(repository.dir, 'remote', 'set-head', 'origin', '--delete');
+
+    expect(await mainlinesOf(configOf({}), LOCAL, repository.dir))
+      .toEqual({ missing: ['config', 'remote-head', 'event'] });
+    expect(await mainlinesOf(undefined, LOCAL, repository.dir))
+      .toEqual({ missing: ['config', 'remote-head', 'event'] });
+
+    const event = join(home, 'event.json');
+    await writeFile(event, JSON.stringify({ repository: { default_branch: 'trunk' } }));
+    expect(await mainlinesOf(configOf({}), { GITHUB_EVENT_PATH: event }, repository.dir)).toEqual({ names: ['trunk'] });
+
+    await git(repository.dir, 'remote', 'set-head', 'origin', 'main');
+    expect(await mainlinesOf(configOf({}), { GITHUB_EVENT_PATH: event }, repository.dir)).toEqual({ names: ['main'] });
+  });
+});
 
 describe('publishing a run', () => {
   it('writes a push to the mainline, and a reader reads it back at its distance', async () => {
@@ -92,7 +113,7 @@ describe('publishing a run', () => {
     await writeFile(commitRunsFile(record), JSON.stringify({ commit: repository.commits[1]!, first: '', latest: '', runs: 1, files: [], standing: [] }));
     await writeFile(join(home, 'collected.txt'), '');
 
-    expect(await publishRun(config, await reportAt(repository.commits[1]!), { env: PUSH, cwd: repository.dir })).toMatchObject({ published: { written: ['suite-index-v2'] }, unpublished: [expect.stringContaining('pass `--collected`'), expect.stringContaining('the map: ')] });
+    expect(await publishRun(config, await reportAt(repository.commits[1]!), { env: PUSH, cwd: repository.dir })).toMatchObject({ published: { written: ['suite-index-v2'] }, unpublished: [expect.stringContaining('pass `--collected`')] });
     expect(await publishSuite(repository.dir, 'unit', { env: PUSH }, { collected: join(home, 'collected.txt') })).toMatchObject({ published: { written: ['suite-v1/unit'] } });
     const found = await mainlineSuite(config, 'unit', { env: LOCAL, cwd: repository.dir });
     expect(found).toMatchObject({ mainline: 'main', commit: repository.commits[1]!, distance: 0 });
@@ -112,12 +133,11 @@ describe('publishing a run', () => {
     const done = await publishRun(config, await reportAt(repository.commits[0]!), { env: PUSH, cwd: repository.dir });
 
     const why = `its record at ${record} was recorded at ${repository.commits[1]!}, not at ${repository.commits[0]!}`;
-    expect(done).toMatchObject({ published: { written: ['suite-index-v2'] }, unpublished: [`suite-v1/unit: ${why}`, expect.stringContaining('the map: ')] });
+    expect(done).toMatchObject({ published: { written: ['suite-index-v2'] }, unpublished: [`suite-v1/unit: ${why}`] });
     const again = { ...config, share: configOf({ root: join(home, 'again'), mainlines: ['main'] }).share } as Config;
     expect(await shareLines(again, { publish: true, report: await reportAt(repository.commits[0]!) }, { env: PUSH, cwd: repository.dir })).toEqual([
       `wrote suite-index-v2 to mainline main in the directory ${join(home, 'again')}.`,
       `left out suite-v1/unit: ${why}.`,
-      mapOfAnother(repository.commits),
     ]);
   });
 
@@ -174,7 +194,7 @@ describe('what a run and `variance share` say', () => {
     const report = await reportAt(repository.commits[0]!);
 
     expect(await shareLines(config, { publish: true, report }, { env: PUSH, cwd: repository.dir }))
-      .toEqual([`wrote suite-index-v2 to mainline main in the directory ${root}.`, mapOfAnother(repository.commits)]);
+      .toEqual([`wrote suite-index-v2 to mainline main in the directory ${root}.`]);
 
     const read = await shareLines(config, { publish: false }, { env: LOCAL, cwd: repository.dir });
     expect(read[0]).toBe(
@@ -233,7 +253,6 @@ describe('what a run and `variance share` say', () => {
     expect(await shareLines(config, { publish: true, report: join(written, 'run.json') }, { env: PUSH, cwd: repository.dir })).toEqual([
       `wrote suite-index-v2, report-v1 to mainline main in the directory ${root}.`,
       `left out 2 image(s) the report names and this machine could not read, the first at ${join(written, 'images', 'before.png')}.`,
-      'left out the map: no code map is kept for this checkout; `variance index` makes one.',
     ]);
   });
 
@@ -251,7 +270,7 @@ describe('what a run and `variance share` say', () => {
     const said = await shareLines(config, { publish: true, report: join(written, 'run.json') }, { env: PUSH, cwd: repository.dir });
 
     expect(said[0]).toBe(`nothing written to mainline main in the directory ${root}.`);
-    expect(said.filter((line) => line.includes('image'))).toEqual([]);
+    expect(said.filter((line) => line.startsWith('left out'))).toEqual([]);
   });
 
   it('says a share token the environment does not hold is missing, and a run never asks for it', async () => {

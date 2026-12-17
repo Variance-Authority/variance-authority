@@ -760,7 +760,8 @@ variance index
 variance share --publish
 ```
 
-A branch's build does not replace it. The page reads `main`; open
+The map goes with a visual run's report or a suite's execution record, so the build
+must have one of those to publish. A branch's build does not replace it. The page reads `main`; open
 `/map?line=trunk` for a mainline of another name. With nothing published, the page
 says so and how to publish one.
 

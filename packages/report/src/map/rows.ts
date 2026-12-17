@@ -1,4 +1,4 @@
-// compass: variance-authority.reach.crossings
+// compass: variance-authority.report
 /** What a picture and its tables are made of: tables read a row at a time, and the one thing looked at by itself. Nothing here knows the record. */
 
 /** What a cell holds; undefined where the record does not say. */

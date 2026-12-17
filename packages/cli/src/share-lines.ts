@@ -464,6 +464,11 @@ async function eventOf(env: Env): Promise<GitHubEvent | undefined> {
   }
 }
 
+/** The checkout's HEAD commit, or nothing outside git or before a first commit. */
+export async function headOf(cwd: string): Promise<string | undefined> {
+  return (await git(['rev-parse', '--verify', '--quiet', 'HEAD'], cwd))?.trim();
+}
+
 /** When `commit` was committed, as git writes it (`2026-01-02T03:04:05+00:00`); undefined where git cannot say. */
 export async function committedAt(commit: string, cwd: string): Promise<string | undefined> {
   return (await git(['show', '-s', '--format=%cI', commit], cwd))?.trim();

@@ -63,7 +63,7 @@ import { recordHeld } from './mainline-selected.js';
 import { recordedOrMainline } from './suite-base.js';
 import { oneRecord } from '../args.js';
 import { namedSuite, ownRecord } from './suite-record.js';
-import { headOf } from './suite-share.js';
+import { headOf } from '../share-lines.js';
 import {
   formatSelection,
   selectionNotes,

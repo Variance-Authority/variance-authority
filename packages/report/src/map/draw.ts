@@ -1,4 +1,4 @@
-// compass: variance-authority.reach.crossings
+// compass: variance-authority.report
 /**
  * A picture of the map drawn in the page: an SVG of its boxes, the
  * control that colours them, the legend that counts them and the search.

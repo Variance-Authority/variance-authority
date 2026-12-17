@@ -1,4 +1,4 @@
-// compass: variance-authority.reach.crossings
+// compass: variance-authority.report
 /** The Map tab, and what an area, a package and a folder open: a picture, and the tables about it. */
 
 import { codeUnitOrder } from '@variance-authority/core/segment';

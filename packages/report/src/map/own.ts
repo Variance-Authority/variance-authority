@@ -1,4 +1,4 @@
-// compass: variance-authority.reach.crossings
+// compass: variance-authority.report
 /** What each package's own tests entered, as the page carries it, and the imports that lead from a package to one its own tests cover less. */
 
 import { codeUnitOrder } from '@variance-authority/core/segment';

@@ -1,4 +1,4 @@
-// compass: variance-authority.reach.crossings
+// compass: variance-authority.report
 import { describe, expect, it } from 'vitest';
 import { listed, type Table } from './rows.js';
 import { matching, saidBy, sorted, written } from './table.js';

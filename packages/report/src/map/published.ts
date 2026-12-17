@@ -1,4 +1,4 @@
-// compass: variance-authority.reach.crossings
+// compass: variance-authority.report
 /**
  * The map as a share line carries it: data, which whoever reads it draws with
  * this module. `decodeMap` is what lets a page draw bytes another machine

@@ -1,4 +1,4 @@
-// compass: variance-authority.reach.crossings
+// compass: variance-authority.report
 /**
  * A table drawn in the page: only the rows on screen are elements, so a record
  * of any size scrolls, sorts and filters whole.

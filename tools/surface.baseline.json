@@ -412,7 +412,8 @@
         "publishLine": "function",
         "purgeKept": "function",
         "readLine": "function",
-        "sameSlot": "function"
+        "sameSlot": "function",
+        "sharedPath": "function"
       },
       "./segment": {
         "Column": "type",

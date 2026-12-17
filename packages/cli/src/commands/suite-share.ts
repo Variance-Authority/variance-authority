@@ -30,12 +30,12 @@ import type { DeclaredSuite } from '@variance-authority/sense/test-selection';
 import { messageOf } from '../config-values.js';
 import { EXIT_CLEAN, EXIT_OPERATOR, OperatorError, type ExitCode } from '../exit.js';
 import { entryCarriesEyes, suiteEntry, suiteEntryOf } from '../share-entries.js';
-import { descendsOf, lineCellOf, lineOfRun } from '../share-lines.js';
+import { descendsOf, headOf, lineCellOf, lineOfRun } from '../share-lines.js';
 import { landSuite } from './journeys-command.js';
 import { mainlineBase, mainlineMissed, mainlineRead, type MainlineBase } from './mainline-base.js';
 import { recordHeld, rootShare } from './mainline-selected.js';
 import { layMainline, mainlinePassedOver } from './suite-base.js';
-import { mapEntryOf } from './map-share.js';
+import { mapBeside } from './map-share.js';
 import { sourceIndexEntryOf } from './source-index-share.js';
 import { describePublish, eyesWritten, unkept, type Here, type RunPublish } from './share.js';
 
@@ -51,6 +51,8 @@ export interface SuiteShareOptions {
   readonly collected?: string;
   /** The records are a run of part of the suite, such as the merge queue's: a mainline publishes them marked so. */
   readonly partial?: boolean;
+  /** Another suite of this command took the code map to the line, so this one neither carries nor mentions it. */
+  readonly mapTaken?: boolean;
   /**
    * `github` prints the read as `commit=<sha>` for `$GITHUB_OUTPUT`, empty when
    * the mainline holds no record, and says the read beside it: the commit a
@@ -89,7 +91,7 @@ async function publishOnLine(
   root: string,
   suite: string,
   here: Here,
-  options: Pick<SuiteShareOptions, 'collected' | 'partial'>,
+  options: Pick<SuiteShareOptions, 'collected' | 'partial' | 'mapTaken'>,
 ): Promise<{ readonly done: RunPublish; readonly mainline: boolean }> {
   const env = here.env ?? process.env;
   const selection = await import('@variance-authority/sense/test-selection');
@@ -126,8 +128,8 @@ async function publishOnLine(
     ? await sourceIndexEntryOf(root, at).catch((error: unknown) => ({ unpublished: messageOf(error) }))
     : undefined;
   const carried = index !== undefined && 'entry' in index ? index : undefined;
-  const map = run.line.kind === 'mainline' ? await mapEntryOf(root, at) : undefined;
-  const beside = [...(carried === undefined ? [] : [carried.entry]), ...(map !== undefined && 'entry' in map ? [map.entry] : [])];
+  const map = options.mapTaken === true ? {} : await mapBeside(place.share, run.line, root, at);
+  const beside = [...(carried === undefined ? [] : [carried.entry]), ...(map.entry === undefined ? [] : [map.entry])];
   const published = await publishLine(cell, run.line, [shared, ...beside], {
     descends: run.line.kind === 'mainline' ? await descendsOf(place, run.line.name, root) : async () => undefined,
     // Neither a suite's entry nor the map's names an image; the source index's segments are its images.
@@ -141,7 +143,7 @@ async function publishOnLine(
   const gone = retired === undefined ? {} : { retired: { [entry.name]: retired } };
   const left = [
     ...(index !== undefined && 'unpublished' in index ? [`the source index: ${index.unpublished}`] : []),
-    ...(map !== undefined && 'unpublished' in map ? [`the map: ${map.unpublished}`] : []),
+    ...(map.unpublished === undefined ? [] : [map.unpublished]),
   ];
   return on({ line: run.line, published, ...eyes, ...gone, ...(left.length === 0 ? {} : { unpublished: left }), ...noMainline });
 }
@@ -158,6 +160,8 @@ export interface SuiteShare {
   readonly lines: readonly string[];
   readonly notes?: readonly string[];
   readonly exit: ExitCode;
+  /** Whether the suite's record reached its line, with what goes beside it. */
+  readonly published?: boolean;
 }
 
 /**
@@ -185,7 +189,7 @@ export async function suiteShare(root: string, options: SuiteShareOptions, here:
     }
     const { done, mainline } = await publishOnLine(root, suite, here, options);
     const lines = [...folded, ...describePublish(place.share === undefined ? {} : { share: place.share }, done)];
-    return { lines, exit: (mainline && !('published' in done)) || unkept(done) ? EXIT_OPERATOR : EXIT_CLEAN };
+    return { lines, published: 'published' in done, exit: (mainline && !('published' in done)) || unkept(done) ? EXIT_OPERATOR : EXIT_CLEAN };
   }
   const { read, said, notices, landed } = await baseAndFold(root, options.suite, options.records, here);
   if (options.format !== 'github') return { lines: [said, ...notices, ...landed], exit: EXIT_CLEAN };
@@ -323,11 +327,6 @@ function declaredIn(declared: readonly DeclaredSuite[] | undefined, suite: strin
       ? `the suite "${suite}" is named, and the root variance.config.json declares no suites`
       : `the suite "${suite}" is not declared in the root variance.config.json, which declares ${declared.map((one) => `"${one.name}"`).join(', ')}`,
   );
-}
-
-/** The checkout's HEAD commit, or nothing outside git or before a first commit. */
-export function headOf(cwd: string): Promise<string | undefined> {
-  return gitLine(cwd, ['rev-parse', '--verify', '--quiet', 'HEAD']);
 }
 
 /** git's one line of answer; `empty` when an empty answer is one, as `--show-prefix` gives at the repository root. */

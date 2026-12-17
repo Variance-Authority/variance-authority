@@ -1,4 +1,4 @@
-// compass: variance-authority.reach.relations
+// compass: variance-authority.report
 /**
  * The checkout as pictures: which boxes each one holds, what each box takes
  * and where it stands. Nothing here draws; `draw.ts` does.

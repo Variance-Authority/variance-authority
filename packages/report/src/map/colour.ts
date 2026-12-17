@@ -1,4 +1,4 @@
-// compass: variance-authority.reach.crossings
+// compass: variance-authority.report
 /** Where each box of a picture is placed, and what each colouring says of it. */
 
 import type { Gap, ViewOwn } from './own.js';
@@ -123,8 +123,9 @@ function byLayer({ boxes, kind }: Picture): Colouring {
   const steps = Math.min(all, LAYERS.length);
   const step = (layer: number) => Math.floor(((layer - lowest) * steps) / all);
   const range = (at: number): string => {
-    const held = Array.from({ length: all }, (_, index) => index + lowest).filter((layer) => step(layer) === at);
-    return `${held.length === 1 ? 'layer' : 'layers'} ${spanned(held[0]!, held.at(-1)!)}`;
+    const from = lowest + Math.ceil((at * all) / steps);
+    const to = lowest + Math.ceil(((at + 1) * all) / steps) - 1;
+    return `${from === to ? 'layer' : 'layers'} ${spanned(from, to)}`;
   };
   // The highest layer is drawn first, so the legend names it first.
   const buckets = Array.from({ length: steps }, (_, index) => steps - 1 - index).map((at) => ({ name: range(at), colour: LAYERS[steps === 1 ? 2 : Math.round((at * (LAYERS.length - 1)) / (steps - 1))]! }));
