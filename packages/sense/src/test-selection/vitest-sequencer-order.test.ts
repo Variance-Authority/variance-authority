@@ -1,7 +1,8 @@
-import { resolve } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { describe, expect, it, onTestFinished } from 'vitest';
 import type { SuiteTimes } from './suite-selection.js';
-import { projectsOrdered } from './vitest-order.js';
 import { selectingSequencer, type SelectingOptions, type SequencerContext } from './vitest-sequencer.js';
 
 const root = resolve('/checkout');
@@ -49,12 +50,16 @@ describe('the order Vitest is handed the files it runs', () => {
       .toEqual(['a.test.ts', 'b.test.ts', 'c.test.ts']);
   });
 
-  it('puts it there from Vitest 4\'s cache too, which is asked by project and path', () => {
-    const cache = { getFileTestResults: (key: string) => ({ failed: key === 'unit:a.test.ts' }) };
-    const ctx = { config: { root }, cache };
-    const times = held({ 'a.test.ts': 10, 'b.test.ts': 300 });
+  it('puts it there from Vitest 4\'s cache too, which is asked by project and path', async () => {
+    // A Vitest whose sequencer sorts nothing, with the cache of one that knows no file by its spec.
+    const configRoot = await mkdtemp(join(tmpdir(), 'variance-vitest-order-'));
+    onTestFinished(() => rm(configRoot, { recursive: true, force: true }));
+    await mkdir(join(configRoot, 'node_modules/vitest'), { recursive: true });
+    await writeFile(join(configRoot, 'node_modules/vitest/package.json'), '{"name":"vitest","exports":{"./node":"./node.cjs"}}');
+    await writeFile(join(configRoot, 'node_modules/vitest/node.cjs'), 'exports.BaseSequencer = class { async sort(files) { return files; } };');
+    const ctx = { config: { root }, cache: { getFileTestResults: (key: string) => ({ failed: key === 'unit:a.test.ts' }) } };
 
-    expect(names(projectsOrdered([spec('b.test.ts'), spec('a.test.ts')], (one) => names([one])[0]!, ctx, { times }).files))
+    expect(await sorted([spec('b.test.ts'), spec('a.test.ts')], { configRoot, ordering: async () => held({ 'a.test.ts': 10, 'b.test.ts': 300 }) }, ctx))
       .toEqual(['a.test.ts', 'b.test.ts']);
   });
 

@@ -53,9 +53,9 @@ export async function runNodeTest(options: RunNodeTestOptions): Promise<{ readon
   if (running.length > 1) {
     const times = await orderingTimes(recordFileFor(root, process.cwd(), options), { ...request, byFile: options.coverageFile !== undefined })();
     const hops = await changeHops(root, times);
-    const { order, line } = runOrder(running.map(name), { times, hops });
+    const { groups, line } = runOrder([running], { times, hops, path: name });
     say(line);
-    if (order !== undefined) queue.splice(0, queue.length, ...order.map((at) => running[at]!));
+    queue.splice(0, queue.length, ...groups[0]!);
   }
   const execArgv = ['--import', fileURLToPath(new URL('./node-test-child.js', import.meta.url))];
   const worker = async (): Promise<void> => {

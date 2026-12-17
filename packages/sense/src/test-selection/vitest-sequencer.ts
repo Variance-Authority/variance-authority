@@ -9,21 +9,22 @@
  * Under `--shard k/n` the files left are placed whole (`shard-placement.ts`).
  * The project's own sequencer is chained: it sorts what is left and never cuts
  * the shard. Where Vitest would have ordered the files itself, sharded or not,
- * `vitest-order.ts` does; a project's own sequencer, a shuffle and watch mode
- * keep theirs.
+ * `run-order.ts` does, one project at a time: which files share a worker, and
+ * what runs after what, stay Vitest's. A project's own sequencer, a shuffle and
+ * watch mode keep theirs.
  */
 
 // compass: variance-authority.reach
 
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { dirname, resolve } from 'node:path';
+import { dirname, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { cutOf, type CaseCut } from './case-cut.js';
 import type { ChangeHops } from './change-hops.js';
 import { projectPath } from './instrumented-modules.js';
+import { runOrder } from './run-order.js';
 import { shardOf, type ShardAsked } from './shard-placement.js';
-import { projectsOrdered, type OrderedSpec, type ResultCache } from './vitest-order.js';
 import { kept, placed, selectedLines, type SuiteSelection, type SuiteTimes } from './suite-selection.js';
 
 /** Marks a sequencer that already selects, so a second wrap is the first one. */
@@ -65,8 +66,16 @@ interface BannerLogger {
 }
 
 /** A test file as Vitest 2 hands it to a sequencer: `moduleId`, and the tuple it replaced. */
-interface Spec extends OrderedSpec {
+interface Spec {
+  readonly moduleId?: string;
   readonly 1?: string;
+  readonly project?: { readonly name?: string };
+}
+
+/** What Vitest remembers of each file's last run: by spec from Vitest 5, which deprecates asking by name, and by name in Vitest 4. */
+interface ResultCache {
+  getTestSpecificationResult?(spec: Spec): { readonly failed?: boolean } | undefined;
+  getFileTestResults?(key: string): { readonly failed?: boolean } | undefined;
 }
 
 interface Sequencer {
@@ -205,12 +214,22 @@ export function selectingSequencer(own: SequencerClass | undefined, options: Sel
       if (timed === undefined) return files;
       const times = await timed;
       const hops = await (near ??= options.hops?.(times));
-      const ordered = projectsOrdered(files, (file) => projectPath(options.root, moduleOf(file)), this.#ctx, {
-        times, ...(hops === undefined ? {} : { hops }),
+      // Vitest sorted by group, project and isolation first, so a project's files stand in stretches.
+      const stretches: T[][] = [];
+      for (const file of files) {
+        const last = stretches.at(-1);
+        if (last !== undefined && last[0]!.project === file.project) last.push(file);
+        else stretches.push([file]);
+      }
+      const { groups, line } = runOrder(stretches, {
+        times,
+        ...(hops === undefined ? {} : { hops }),
+        path: (file) => projectPath(options.root, moduleOf(file)),
+        failed: (file) => failedLast(file, this.#ctx),
       });
-      if (!toldOrder && ordered.line !== undefined) say(ordered.line);
+      if (!toldOrder) say(line);
       toldOrder = true;
-      return ordered.files;
+      return groups.flat();
     }
 
     #sequencer(): Promise<Sequencer> {
@@ -310,6 +329,12 @@ function shardAsked(shard: unknown): ShardAsked | undefined {
   if (typeof shard !== 'object' || shard === null) return undefined;
   const { index, count } = shard as { index?: unknown; count?: unknown };
   return typeof index === 'number' && typeof count === 'number' ? { index, count } : undefined;
+}
+
+function failedLast(file: Spec, { cache, config }: SequencerContext): boolean {
+  if (cache?.getTestSpecificationResult !== undefined) return cache.getTestSpecificationResult(file)?.failed === true;
+  const key = `${file.project?.name ?? ''}:${relative(config.root ?? '', moduleOf(file)).split(sep).join('/')}`;
+  return cache?.getFileTestResults?.(key)?.failed === true;
 }
 
 function moduleOf(spec: Spec): string {

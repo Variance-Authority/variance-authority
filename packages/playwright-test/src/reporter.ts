@@ -13,7 +13,7 @@
  * ```
  *
  * It also places a `--shard` (`whole-file-shard.ts`) and orders each project's
- * files (`file-order.ts`), both from `preprocess`.
+ * files, both from `preprocess`.
  */
 
 import type { FullConfig, FullProject, FullResult, Reporter, Suite, TestCase, TestError, TestResult, TestStep } from '@playwright/test/reporter';
@@ -34,13 +34,13 @@ import {
   orderingTimes,
   recordFileFor,
   repositoryRoot,
+  runOrder,
   selectedLines,
   type SuiteTimes,
 } from '@variance-authority/sense/test-selection';
-import { orderFiles } from './file-order.js';
 import { fileSelection, keptFiles } from './file-selection.js';
 import { commandLineGrep, grepOf } from './run-scope.js';
-import { fileOwner, testCaseOf } from './test-coordinate.js';
+import { fileOf, fileOwner, testCaseOf } from './test-coordinate.js';
 import { dirname, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { placeWholeFiles, type Preprocess } from './whole-file-shard.js';
@@ -165,8 +165,18 @@ export default class implements Reporter {
     const running = await placeWholeFiles(params, this.#root, placing, say);
     // Playwright shuffles after this, whatever the order here, and puts the seed in `config` later still.
     if (process.argv.some((argument) => argument === '--shuffle' || argument.startsWith('--shuffle='))) return;
-    await orderFiles(running, this.#root, {
-      times: () => read ?? orderingTimes(this.#snapshot, asked)(), hops: (times) => changeHops(this.#root, times, this.#start), say,
+    if (![...running.values()].some((files) => files.length > 1)) return;
+    const times = await (read ?? orderingTimes(this.#snapshot, asked)());
+    const { groups, line } = runOrder([...running.values()], {
+      times, hops: await changeHops(this.#root, times, this.#start), path: (file) => fileOf(this.#root, file),
+    });
+    say(line);
+    // Playwright makes the groups its workers take by walking each project's
+    // entries after this returns, and `entries()` answers that very array. Files
+    // that share worker options start together, so the order holds inside each group.
+    [...running.keys()].forEach((project, at) => {
+      const rank = new Map(groups[at]!.map((file, place) => [file as unknown, place]));
+      project.entries().sort((one, other) => (rank.get(one) ?? -1) - (rank.get(other) ?? -1));
     });
   }
 

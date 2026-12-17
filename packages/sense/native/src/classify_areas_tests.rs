@@ -243,7 +243,7 @@ fn ranks_the_published_inventory_without_a_checkout() {
     let [blob, off] = strings.columns();
     let graph = encode_as(crate::source_tree::FORMAT, crate::source_tree::VERSION, vec![blob, off, u32s("files.path", ids), u32s("files.unknown", vec![NONE, NONE]), u32s("edges.offset", vec![0, 0, 0]), u32s("edges.target", vec![]), u8s("edges.kind", vec![])]);
     let tree = crate::source_query::open_source_tree(graph.into(), "app".to_owned()).unwrap();
-    let walk = tree.walk(vec!["task/new.ts".to_owned()], false, None);
+    let walk = tree.walk(vec!["task/new.ts".to_owned()], false);
     let scoped = classify_areas("/no-checkout".to_owned(), "task old new".to_owned(), vec![vec![], vec![], vec![]], Some(store.bytes.to_vec().into()), index.clone(), "app".to_owned(), true, Some(&walk), None).unwrap();
     assert_eq!(scoped.areas, answer.areas);
     assert_eq!(scoped.reached, 1);

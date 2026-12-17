@@ -110,7 +110,7 @@ export { kept, placed, selectedLines, type SuiteSelection, type SuiteTimes } fro
 export { changeHops, type ChangeHops } from './change-hops.js';
 export { askedSelection, landingTimes, orderingTimes } from './selection-environment.js';
 export { jestCacheDirectory } from './jest-cache-directory.js';
-export { lineOf, runOrder, type OrderAsked, type RunOrder } from './run-order.js';
+export { runOrder, type OrderAsked, type RunOrder } from './run-order.js';
 export { shardArgument, shardOf, type ShardAsked, type ShardPart } from './shard-placement.js';
 export { eitherFace, indexFaces, type Face, type Faces, type ReachThrough } from './faces.js';
 export type { JourneyDivergence, JourneyDivergenceOptions, JourneyRegion };

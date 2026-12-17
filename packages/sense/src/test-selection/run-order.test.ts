@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { runOrder, type OrderAsked } from './run-order.js';
+import { runOrder, type OrderAsked, type RunOrder } from './run-order.js';
 
 const timed = (entries: Record<string, number>) => ({ recording: '/r/coverage.va', times: new Map(Object.entries(entries)) });
 /** Hops from the change, as a run reads them. */
 const away = (entries: Record<string, number>) => (file: string) => entries[file];
 
-/** The files by name, in the order the rule starts them. */
-const ordered = (files: readonly string[], asked: OrderAsked): readonly string[] | undefined =>
-  runOrder(files, asked).order?.map((at) => files[at]!);
+type Asked = Omit<OrderAsked<string>, 'path'>;
+const run = (groups: readonly (readonly string[])[], asked: Asked): RunOrder<string> => runOrder(groups, { ...asked, path: (file) => file });
+/** One group's files, in the order the rule starts them. */
+const ordered = (files: readonly string[], asked: Asked): readonly string[] => run([files], asked).groups[0]!;
 
 describe('the order a run starts its test files in', () => {
   it('starts the longest first when there is no change to measure from', () => {
@@ -17,17 +18,17 @@ describe('the order a run starts its test files in', () => {
   });
 
   it('leaves the order to the runner when the record times none of the files, or was not read', () => {
-    expect(runOrder(['a', 'b'], { times: timed({ other: 5 }) }))
-      .toEqual({ line: "variance-authority: files start in the runner's own order; /r/coverage.va holds no time for any of them" });
-    expect(runOrder(['a', 'b'], { times: { unread: 'nothing is recorded there' } }))
-      .toEqual({ line: "variance-authority: files start in the runner's own order; no times at the record: nothing is recorded there" });
+    expect(run([['a', 'b']], { times: timed({ other: 5 }) }))
+      .toEqual({ groups: [['a', 'b']], line: "variance-authority: files start in the runner's own order; /r/coverage.va holds no time for any of them" });
+    expect(run([['a', 'b']], { times: { unread: 'nothing is recorded there' } }))
+      .toEqual({ groups: [['a', 'b']], line: "variance-authority: files start in the runner's own order; no times at the record: nothing is recorded there" });
   });
 
   it('says which order it gave and the record it read', () => {
     const times = { ...timed({ a: 10, b: 40 }), commit: '0123456789abcdef' };
 
-    expect(runOrder(['a', 'b'], { times }).line).toBe('variance-authority: files start longest first, by the times recorded at 0123456789ab');
-    expect(runOrder(['a', 'b'], { times, hops: away({ a: 0 }) }).line)
+    expect(run([['a', 'b']], { times }).line).toBe('variance-authority: files start longest first, by the times recorded at 0123456789ab');
+    expect(run([['a', 'b']], { times, hops: away({ a: 0 }) }).line)
       .toBe('variance-authority: files start one import from the change first, then two, then the rest, longest first in each, by the times recorded at 0123456789ab');
   });
 
@@ -50,21 +51,29 @@ describe('the order a run starts its test files in', () => {
     const times = { ...timed({ a: 10, b: 40 }), commit: '0123456789abcdef' };
     const longest = 'variance-authority: files start longest first, by the times recorded at 0123456789ab';
 
-    expect(runOrder(['a', 'b'], { times, hops: away({ a: 3 }) }).line).toBe(`${longest}; none is within two imports of the change`);
-    expect(runOrder(['a', 'b'], { times, hops: { unread: 'no source index is published' } }).line)
+    expect(run([['a', 'b']], { times, hops: away({ a: 3 }) }).line).toBe(`${longest}; none is within two imports of the change`);
+    expect(run([['a', 'b']], { times, hops: { unread: 'no source index is published' } }).line)
       .toBe(`${longest}; how far each is from the change is not known: no source index is published`);
   });
 
   it('starts what failed last time before what is nearest the change', () => {
     const times = timed({ failed: 1, near: 90 });
 
-    expect(ordered(['near', 'failed'], { times, hops: away({ near: 1 }), failed: (at) => at === 1 })).toEqual(['failed', 'near']);
+    expect(ordered(['near', 'failed'], { times, hops: away({ near: 1 }), failed: (file) => file === 'failed' })).toEqual(['failed', 'near']);
   });
 
-  it('hands back every position once, two copies of one file included', () => {
+  it('orders each group by itself, and says what it did of them together', () => {
+    const times = timed({ a: 10, b: 40, c: 20, d: 90 });
+    const { groups, line } = run([['new'], ['a', 'b'], ['c', 'd']], { times, hops: away({ c: 1 }) });
+
+    expect(groups).toEqual([['new'], ['b', 'a'], ['c', 'd']]);
+    expect(line).toMatch(/^variance-authority: files start one import from the change first/);
+  });
+
+  it('hands back every file once for each time it was given', () => {
     const times = timed({ a: 10, b: 40 });
 
-    expect([...runOrder(['a', 'b', 'a'], { times, hops: away({ a: 0 }) }).order!].sort()).toEqual([0, 1, 2]);
+    expect(ordered(['a', 'b', 'a'], { times, hops: away({ a: 0 }) })).toEqual(['a', 'a', 'b']);
   });
 
   it('answers the same whatever order the files were found in', () => {

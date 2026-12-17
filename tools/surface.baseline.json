@@ -3800,7 +3800,6 @@
         "layeredFiles": "function",
         "limitAcross": "function",
         "lineGrain": "function",
-        "lineOf": "function",
         "lostText": "function",
         "machineOwners": "function",
         "mainlineHanded": "function",

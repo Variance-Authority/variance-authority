@@ -134,12 +134,12 @@ export function placingSequencer(
       const times = await (read?.catch((error: unknown) => ({ unread: String(error) })) ?? options.ordering?.());
       if (times === undefined) return sorted;
       const hops = await options.hops?.(times);
-      const { order, line } = runOrder(sorted.map((test) => projectPath(options.root, test.path)), {
-        times, ...(hops === undefined ? {} : { hops }), failed: (at) => failed(sorted[at]),
+      const { groups, line } = runOrder([sorted], {
+        times, ...(hops === undefined ? {} : { hops }), path: (test) => projectPath(options.root, test.path), failed,
       });
       if (!toldOrder) say(line);
       toldOrder = true;
-      return order?.map((at) => sorted[at]) ?? sorted;
+      return groups[0];
     },
   };
   (globalThis as { [HANDED]?: typeof handed })[HANDED] = handed;

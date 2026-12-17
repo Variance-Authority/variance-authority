@@ -35,7 +35,7 @@ export async function changeHops(root: string, times: SuiteTimes, from: string =
     const start = (await (await installed(from))?.changeStart?.({ root, commit })) ?? commit;
     const changed = new Set(await changedAndNew(root, start));
     if (changed.size === 0) return { unread: `nothing differs from ${start.slice(0, 12)}` };
-    const walk = tree.walk([...changed], true, true);
+    const walk = tree.loaders([...changed]);
     return (file) => {
       // A new file may not be in the index yet.
       if (changed.has(file)) return 0;
