@@ -267,7 +267,7 @@ lists of different lengths and ask across them. It reads the newest story of
 every case the flags match, or of every case:
 
 ```bash
-variance story --file src/cart.test.ts --growth    # one row per function, the furthest beyond its list first
+variance story --file src/cart.test.ts --growth    # the 20 functions furthest beyond their list, a row each
 ```
 
 ```text
@@ -278,6 +278,8 @@ variance story --file src/cart.test.ts --growth    # one row per function, the f
 
 One call handed 6 items visited lines 12-16 36 times, 6 for each item. At that
 rate 12 items make 72 visits; the call made 144, so 72 are beyond the list.
+Functions past the twentieth are counted, in JSON too: narrow with `--file` to
+see them. `--growth` takes one `--name`, not several.
 
 - A row is a place to read, not a defect. The longer list can hold bigger items:
   code that visits each row of each record is listed though its work is its
@@ -288,12 +290,14 @@ rate 12 items make 72 visits; the call made 144, so 72 are beyond the list.
   real use has, as [from a repeat to a faster program](make-it-faster.md) says.
 - A story does not record where a call ends. What a function does after it calls
   itself counts for the inner call, under its shorter list, so a recursive
-  function can be listed for visiting each item once. A callback that fires after
-  the call returned, such as an event listener, counts for that call too.
+  function can be listed for visiting each item once. A callback written in the
+  call with no name of its own, such as `on('change', () => …)`, counts for that
+  call even when it fires after the call returned.
 - It sees the longest array handed to the function, not a `Map`, a `Set` or a
   string, and a list inside an object only where a guard of the function checks
   it, so an empty answer does not say nothing grows. A called function's work is
-  in its own row, a callback's in the function it is written in.
+  in its own row, and so is a named callback's; a callback with no name is in the
+  row of the function it is written in.
 - The last lines count what was not read: functions seen at one length only,
   files changed between stories (record the older tests again), files the
   recording holds no functions for, calls handed more than the 240 characters a

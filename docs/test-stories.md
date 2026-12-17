@@ -951,11 +951,12 @@ growth  read from 2 stories
 
 Handed 6 items, one call of `clashes` ran the code on lines 12 to 16
 36 times, which is 6 for each item. At the same 6 for each, 12 items would make 72
-visits. The call made 144, so 72 are beyond the list: the mark of a loop inside a
-loop. Code that visits each item once, in lists of any length, is not listed, and
-neither is the function a sort compares with. A function has one row, for the
-part of it that went furthest beyond. Handed several lists, a call is read by
-the longest, and the row names it.
+visits. The call made 144, so 72 are beyond the list. A loop inside a loop looks
+like this, and so can other work, so read the lines before you decide. Code that
+visits each item once, in lists of any length, is not listed, and neither is the
+function a sort compares with. A function has one row, for the part of it that
+went furthest beyond. Handed several lists, a call is read by the longest, and
+the row names it.
 
 `--growth` reads many tests at once: the newest story of every test that
 `--file`, `--name`, `--project` and `--label` match, or of every test that has
@@ -973,9 +974,10 @@ A row is a place to read, not a defect:
 - **A call that calls itself can be listed for the work of another.** A story
   does not record where a call ends, so the work a function does after it calls
   itself counts for the inner call, under the inner call's shorter list.
-- **A listener counts for the call that registered it.** Events that fire after
-  `listen(items, onChange)` has returned add to that call, so a subscription can
-  be listed for how often it was notified.
+- **A listener written in the call counts for the function around it.** Events
+  that fire after `listen(items, () => refresh())` has returned add to the call
+  that registered the arrow, so a subscription can be listed for how often it was
+  notified. A listener with a name of its own is its own function.
 - **It has counts, not times.** [Measure the time](#is-the-change-faster) at a size
   you expect in real use, before and after a change.
 
@@ -983,7 +985,7 @@ An empty answer does not say that nothing grows. Only the lengths of arrays are
 read, not those of a `Map`, a `Set` or a string, and a list inside an object is
 read only where a guard of the function checks it. Work in a function that was
 called is that function's own row, under the list it was handed itself; work in a
-callback is the row of the function it is written in.
+callback with no name is the row of the function it is written in.
 
 The last lines of the answer count what was not read:
 
