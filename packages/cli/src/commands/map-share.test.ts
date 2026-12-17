@@ -168,10 +168,13 @@ describe('a map that is not of the commit published', () => {
     expect(lines.filter((line) => line.startsWith('left out the map'))).toHaveLength(1);
   });
 
-  it('is left out when its index cannot be read, and the record publishes without it', async () => {
+  it('is left out when its index cannot be read or updated, and the record publishes without it', async () => {
     vi.mocked(indexUpToCheckout).mockRejectedValueOnce(new Error('the index is damaged'));
 
     expect(await left(suiteAt(PUSH))).toEqual(['left out the map: the index is damaged.']);
+
+    vi.mocked(indexUpToCheckout).mockResolvedValueOnce('the source index could not be updated to the checkout');
+    expect(await left(suiteAt(PUSH))).toEqual(['left out the map: the source index could not be updated to the checkout.']);
   });
 
   it('is left out when the source moved after it was made, until `variance index` makes it again', async () => {
