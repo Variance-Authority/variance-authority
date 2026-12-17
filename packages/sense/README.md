@@ -2804,6 +2804,12 @@ changed **test** file with the cases it declares, since the run instruments what
 the tests import rather than the tests themselves. Within a region, `tests`
 called in and `passengers` were only present while the module evaluated.
 
+Pass `leftOut`, the line ranges of the functions a
+[`variance-disable` comment](https://variance-authority.dev/docs/selecting#leave-a-hot-loop-out)
+leaves out, by file, when the diff touches such a file. A region the change
+touches there comes back with `leftOut: true`, and the formatter says its cases
+are not known instead of calling it a hole.
+
 The formatter takes what the caller has evidence for about provenance — the ref
 the diff was taken against, the file the index was read from, the commit it
 stands at — and prints nothing for a field it is not given. A region may also

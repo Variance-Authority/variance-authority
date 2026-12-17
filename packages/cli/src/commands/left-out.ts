@@ -56,8 +56,8 @@ export async function scopeLeftOut(root: string, scopes: readonly string[], reco
     const { stdout } = await promisify(execFile)('git', [...args, '--', ...scopes], { cwd: root, maxBuffer: Infinity }).catch(() => ({ stdout: '' }));
     return stdout.split('\0').filter(Boolean);
   };
+  // bound: the files with the comment, and those edited since the commit or not tracked yet
   const [held, edited] = await Promise.all([listed('grep', '--cached', '-l', '-z', '-F', '-e', 'variance-disable'), listed('ls-files', '-z', '-m', '-o', '--exclude-standard')]);
-  // bound: the files with the comment, and those edited since the commit
   const files = [...new Set([...held, ...edited])];
   if (files.length === 0) return [];
   const read = await Promise.all(records.map(async (snapshot, record) => {

@@ -3679,6 +3679,7 @@
         "ReachThrough": "interface",
         "ReachedRegion": "interface",
         "RecordLocationOptions": "interface",
+        "RecordOfRows": "interface",
         "RecordOrigin": "type",
         "RecordStorage": "interface",
         "RecordWithoutCoverage": "class",

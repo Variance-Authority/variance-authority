@@ -75,6 +75,7 @@ export interface CoveringChange {
   readonly cases: readonly ExecutionTest[];
 }
 
+/** What {@link coveringChange} needs beside the index and the changed lines to tell a hole from code no probe could see. */
 export interface CoveringChangeOptions {
   /**
    * The file graph, carrying the taints' shadows (`relationsOfFiles(records, { shadows })`).
