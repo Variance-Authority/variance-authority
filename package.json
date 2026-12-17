@@ -5,7 +5,7 @@
   "private": true,
   "packageManager": "yarn@4.18.1",
   "engines": {
-    "node": ">=22.12"
+    "node": "^22.22.2 || >=24.15"
   },
   "workspaces": [
     "packages/*",
