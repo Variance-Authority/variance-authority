@@ -47,6 +47,7 @@ describe('a map drawn at an address', () => {
     expect([...main.querySelectorAll<HTMLButtonElement>('button:disabled')].map((each) => [each.textContent, each.title])).toEqual([
       ['what tests entered', 'the recording stays with CI'],
       ['what own tests entered', 'the recording stays with CI'],
+      ['grade of functions', 'the recording stays with CI'],
     ]);
   });
 });

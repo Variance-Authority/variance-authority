@@ -54,7 +54,7 @@ export async function viewOutput(parsed: ParsedView, cwd: string, here: ViewHere
   const ran = machinesBeside(recording, await recordedCommit(recording));
   const { attempts, index } = caseSectionsOf(record);
   const under = placedModules(map, record);
-  const [own, grades] = await Promise.all([readOwn(cwd, declared, map), readGrades(cwd, map)]);
+  const [own, grades] = await Promise.all([readOwn(cwd, declared, map), readGrades(cwd, declared, map)]);
   return write({ ...(suite === undefined ? {} : { suite }), record: { recording, size: record.length, packed: gzipSync(rawRecord(record)), attempts: attemptsKept(attempts, index) }, tests: gzipSync(JSON.stringify(readTests(declared, map))), own, grades, history, ...(under === undefined ? {} : { under }), ...(ran === undefined ? {} : { ran }) });
 }
 

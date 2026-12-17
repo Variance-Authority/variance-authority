@@ -23,7 +23,7 @@ describe('the functions at each grade under each directory the Map lists', () =>
     const root = await checkout({ suites: { unit: INDEX, e2e: { ...INDEX, modules: INDEX.modules.map((one) => ({ ...one, blocks: one.blocks.map((held) => (held.name === 'refund' ? { ...held, crossings: [{ test: 0, distance: 0 }] } : held)) })) } } });
     await prepareCodeMap(root, undefined, await updateSourceIndex(root));
     const map = viewMap(root);
-    const read = await readGrades(root, map);
+    const read = await readGrades(root, [], map);
     if ('unread' in map || 'unread' in read) throw new Error(JSON.stringify(read));
     expect([read.grades, read.left]).toEqual([GRADES, []]);
     const counted = Object.keys(read.counts);
@@ -37,19 +37,20 @@ describe('the functions at each grade under each directory the Map lists', () =>
   it('are absent for a directory nothing is recorded under', async () => {
     const root = await unevenWorkspace();
     const map = viewMap(root) as DrawnMap;
-    const read = await readGrades(root, map);
+    const read = await readGrades(root, [], map);
     if ('unread' in read) throw new Error(read.unread);
     expect([...listedDirectories(map).keys()].filter((one) => read.counts[one] === undefined)).toEqual(['packages/bare', 'packages/bare/src']);
   });
 
-  it('name a suite whose record they leave out', async () => {
-    const root = await unevenWorkspace();
-    writeFileSync(testCoverageFile(root, { suite: 'e2e' }), 'not a record');
-    expect(await readGrades(root, viewMap(root))).toMatchObject({ left: [expect.stringMatching(/^e2e: /u)] });
+  it('name a suite whose record they leave out, and none that has no record', async () => {
+    const root = await unevenWorkspace({ 'variance.config.json': JSON.stringify({ suites: { unit: { kind: 'unit' }, e2e: { kind: 'e2e' }, unrun: { kind: 'unit' } } }) });
+    const recorded = ['unit', 'e2e', 'unrun'].map((suite) => ({ suite, recording: testCoverageFile(root, { suite }) }));
+    writeFileSync(recorded[1]!.recording, 'not a record');
+    expect(await readGrades(root, recorded, viewMap(root))).toMatchObject({ left: [expect.stringMatching(/^e2e: /u)] });
   });
 
   it('are none where no suite recorded, and it says why', async () => {
     const root = await mappedWorkspace();
-    expect(await readGrades(root, viewMap(root))).toEqual({ unread: expect.stringMatching(/./u) });
+    expect(await readGrades(root, [], viewMap(root))).toEqual({ unread: expect.stringMatching(/./u) });
   });
 });
