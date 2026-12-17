@@ -13,7 +13,7 @@
  * tell an import statement from a `require`, so imports are read here.
  */
 
-import { type Read as ReadFile, readModule } from '@variance-authority/sense/read';
+import { readModule } from '@variance-authority/sense/read';
 import { type Statement, visitorKeys } from 'oxc-parser';
 import { type Placed, type Source, headEnd, parseFile, placedBy, placedIn } from './declare.js';
 import { firstSentence, headOf, lineAt } from './doc.js';
@@ -103,7 +103,7 @@ interface Open {
   readonly holds: Open[];
 }
 
-type MembersRead = NonNullable<ReadFile['memberDeclarations']>;
+type MembersRead = NonNullable<ReturnType<typeof readModule>['memberDeclarations']>;
 
 /** What the native reader says of the file, by line. */
 interface Read {
