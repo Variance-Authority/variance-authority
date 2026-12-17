@@ -133,8 +133,13 @@ export function leading(count: { readonly run: number; readonly over?: RunOver }
   return count.over?.this ?? count.run;
 }
 
+/** `part` of `whole` in percent, to one decimal. */
+export function percentOf(part: number, whole: number): number {
+  return Math.round((part / whole) * 1000) / 10;
+}
+
 export function ratio(run: number, regions: number): string {
-  return regions === 0 ? '—' : `${((run / regions) * 100).toFixed(1)}%`;
+  return regions === 0 ? '—' : `${percentOf(run, regions).toFixed(1)}%`;
 }
 
 export function grouped(value: number): string {

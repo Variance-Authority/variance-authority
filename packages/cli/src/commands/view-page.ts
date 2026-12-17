@@ -12,6 +12,7 @@ import { MARK, PAGE } from './report-html-style.js';
 import { MAP_STYLE } from './view-map-draw.js';
 import { TESTS_STYLE } from './view-tests-draw.js';
 import type { PlacedModules, ViewMap } from './view-map.js';
+import type { ViewOwn } from './view-own.js';
 import type { History } from './view-history-tables.js';
 import type { MachinesBeside } from '@variance-authority/sense';
 
@@ -31,6 +32,8 @@ export interface Carried {
   };
   /** The cases of every recorded suite, their JSON gzipped; absent where nothing is recorded. */
   readonly tests?: Buffer;
+  /** What each package's own tests entered over every recorded suite; absent where nothing is recorded. */
+  readonly own?: ViewOwn;
   /** The checkout's packages, or why there is no map of them. */
   readonly map: ViewMap;
   /** Where in the map each source file of the record is; absent where either holds none. */
@@ -65,6 +68,7 @@ export function viewPage(carried: Carried): string {
     ...(carried.tests === undefined ? [] : [packed('tests', carried.tests)]),
     `<script id="map" type="application/json">${json(carried.map)}</script>`,
     ...(carried.under === undefined ? [] : [`<script id="under" type="application/json">${json(carried.under)}</script>`]),
+    ...(carried.own === undefined ? [] : [`<script id="own" type="application/json">${json(carried.own)}</script>`]),
     ...(carried.history === undefined ? [] : [`<script id="history" type="application/json">${json(carried.history)}</script>`]),
     ...(carried.ran === undefined ? [] : [`<script id="ran" type="application/json">${json(carried.ran)}</script>`]),
     `<script>${carried.code.replaceAll('</script', '<\\/script')}</script>`,

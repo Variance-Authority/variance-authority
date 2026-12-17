@@ -85,7 +85,7 @@ describe.runIf(BROWSER_AVAILABLE)('the Map tab in a browser', () => {
 
   it('colours by what the recorded tests entered, a package with nothing recorded apart from one no test entered', async () => {
     await open('#map');
-    await colour('tests');
+    await colour('what tests entered');
     expect(await Promise.all(['@t/core', '@t/kit', '@t/app', '@t/lone'].map(bucket))).toEqual(['over 75%', '26–50%', 'no test entered', 'nothing recorded']);
   });
 
@@ -126,7 +126,7 @@ describe.runIf(BROWSER_AVAILABLE)('the Map tab in a browser', () => {
     expect(await bare.locator('nav.tabs a').allTextContents()).toEqual(['Map']);
     expect(await bare.locator('svg.map a.package').count()).toBe(5);
     expect(await bare.locator('main').textContent()).toContain('Nothing is recorded');
-    expect(await bare.locator('.colour button', { hasText: 'tests' }).isDisabled()).toBe(true);
+    expect(await bare.locator('.colour button', { hasText: 'what tests entered' }).isDisabled()).toBe(true);
   });
 
   it('opens a repository of one package on its folders', async () => {

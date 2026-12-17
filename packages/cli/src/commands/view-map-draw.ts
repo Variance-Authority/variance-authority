@@ -6,6 +6,7 @@
 
 import { colourings, placed, type Colouring } from './view-map-colour.js';
 import { sharedScope, type Box, type DrawnMap, type Picture } from './view-map.js';
+import type { Gap, ViewOwn } from './view-own.js';
 import { address } from './view-rows.js';
 
 /** What the reader chose, kept while they move between addresses. */
@@ -45,6 +46,13 @@ export function trail(steps: readonly (readonly [name: string, to: string])[]): 
   return made;
 }
 
+/** One entry of the legend: what `swatch` stands for, and how many there are. */
+function legendItem(swatch: HTMLElement, name: string, count: number): HTMLElement {
+  const item = html('li', '');
+  item.append(swatch, html('span', '', name), html('b', '', String(count)));
+  return item;
+}
+
 /** `name` as it fits in a box: a path keeps its end, and every other name its start. */
 const fitted = ({ kind, name }: Box, scope: string, wide: number): string => {
   const longest = Math.floor((wide - 14) / LETTER);
@@ -54,9 +62,9 @@ const fitted = ({ kind, name }: Box, scope: string, wide: number): string => {
 };
 
 /** `picture`, with the box at `selected` and its neighbours lit where one is named. */
-export function mapOf(picture: Picture, map: DrawnMap, recorded: boolean, chosen: Chosen, selected?: string): HTMLElement {
+export function mapOf(picture: Picture, map: DrawnMap, recorded: boolean, chosen: Chosen, selected?: string, own?: ViewOwn, gaps?: readonly Gap[]): HTMLElement {
   const { boxes } = picture;
-  const ways = colourings(picture, map, recorded);
+  const ways = colourings(picture, map, recorded, own, gaps);
   const { width, height, wide, tall, rows, at } = placed(picture);
   const scope = sharedScope(map.packages.map((held) => held.package));
   const beside = new Set(boxes.filter(({ key, takes }) => key === selected || takes.has(selected ?? '')).flatMap(({ key, takes }) => (key === selected ? [key, ...takes.keys()] : [key])));
@@ -109,13 +117,17 @@ export function mapOf(picture: Picture, map: DrawnMap, recorded: boolean, chosen
     return { held, node, fill, title };
   });
   if (selected !== undefined) drawing.append(...lines('takes lit', ({ key, taken }) => key === selected || taken === selected));
-  drawing.append(...drawn.map(({ node }) => node));
+  const marked = svg('g', {});
+  drawing.append(marked, ...drawn.map(({ node }) => node));
 
   const colour = (way: Colouring): void => {
     chosen.colour = way.id;
     control.querySelectorAll('button').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset['way'] === way.id)));
     hint.textContent = way.hint;
     const counts = way.buckets.map(() => 0);
+    const marks = way.marks;
+    const strengthOf = ({ key, taken }: (typeof edges)[number]): number => (selected === undefined || key === selected || taken === selected ? marks?.strength(key, taken) ?? 0 : 0);
+    marked.replaceChildren(...[1, 2, 3, 4].flatMap((step) => lines(`mark s${step}`, (edge) => Math.ceil(strengthOf(edge) * 4) === step)));
     for (const { held, node, fill, title } of drawn) {
       const parts = way.of(held);
       let x = 0;
@@ -138,12 +150,11 @@ export function mapOf(picture: Picture, map: DrawnMap, recorded: boolean, chosen
       ...way.buckets.flatMap(({ name, colour: tone }, index) => {
         // A hollow bucket explains an outline, so it is named only where one is drawn.
         if (tone === undefined && counts[index] === 0) return [];
-        const item = html('li', '');
         const swatch = html('i', tone === undefined ? 'swatch hollow' : 'swatch');
         if (tone !== undefined) swatch.style.background = tone;
-        item.append(swatch, html('span', '', name), html('b', '', String(counts[index])));
-        return [item];
+        return [legendItem(swatch, name, counts[index]!)];
       }),
+      ...(marks === undefined ? [] : [legendItem(html('i', 'swatch mark'), marks.name, edges.filter((edge) => strengthOf(edge) > 0).length)]),
     );
   };
   for (const way of ways) {
@@ -202,6 +213,8 @@ export const MAP_STYLE = `
 .legend b{color:var(--quiet);font-weight:400;font-variant-numeric:tabular-nums}
 .swatch{width:12px;height:12px;border-radius:2px}
 .swatch.hollow{border:1px dashed var(--quiet);box-sizing:border-box}
+.swatch.mark{height:0;border-top:2px dashed var(--mark);border-radius:0}
+.atlas{--mark:#e24d8b}
 .found{display:flex;flex-wrap:wrap;gap:.2rem 1rem;list-style:none;margin:0 0 .6rem;padding:0;font-size:12px}
 .found:empty{display:none}
 .trail{font-size:12px;color:var(--quiet);margin:0 0 .8rem}
@@ -217,6 +230,10 @@ svg.map{display:block;width:100%;min-width:64rem;height:auto;overflow:visible;pa
 .map .takes.lit{stroke:var(--orange);stroke-width:1.5;opacity:.85}
 .map .takes.w2{stroke-width:2.5}
 .map .takes.w3{stroke-width:5}
+.map .mark{fill:none;stroke:var(--mark);stroke-width:1;stroke-dasharray:5 3;opacity:.25}
+.map .mark.s2{opacity:.5}
+.map .mark.s3{stroke-width:1.5;opacity:.8}
+.map .mark.s4{stroke-width:2.5;opacity:1}
 .map .ground{fill:var(--deep)}
 .map .edge{fill:none;stroke:var(--hairline)}
 .map .hollow .edge{stroke:var(--quiet);stroke-dasharray:3 3}

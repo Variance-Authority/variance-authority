@@ -8,6 +8,8 @@ import { mappedWorkspace } from './view-map.fixture.js';
 
 const [CORE, DEAD, KIT, APP, LONE] = ['core/src/index.ts', 'core/src/dead.ts', 'kit/src/index.ts', 'app/src/index.ts', 'lone/src/index.ts'].map((file) => `packages/${file}`) as [string, string, string, string, string];
 
+const ASIDE = 'tools/aside/src/index.ts';
+
 interface Case {
   readonly name: string;
   readonly took?: number;
@@ -64,5 +66,30 @@ export async function unpackagedWorkspace(): Promise<string> {
     { name: 'a script', took: 1, entered: [first] },
     { name: 'scripts alone', took: 1, entered: [first, second] },
   ]);
+  return root;
+}
+
+/**
+ * The Map's workspace with `unit` and `e2e` recorded so the packages differ in what their own tests entered:
+ * all of `kit` and of `app`, half of `core` with the rest entered by `app`'s test alone, and none of `lone`,
+ * which takes `kit`. `bare` takes `core`, and no suite loads it. `aside` is outside the workspaces, and `unit` enters it. `more` files join it.
+ */
+export async function unevenWorkspace(more: Readonly<Record<string, string>> = {}): Promise<string> {
+  const manifest = (name: string, taken: string) => JSON.stringify({ name, exports: './src/index.ts', dependencies: { [taken]: 'workspace:*' } });
+  const root = await mappedWorkspace({
+    'variance.config.json': JSON.stringify({ suites: { unit: { kind: 'unit' }, e2e: { kind: 'e2e' } } }),
+    'packages/lone/package.json': manifest('@t/lone', '@t/kit'),
+    [LONE]: "import { kit } from '@t/kit';\nexport const lone = () => kit();\n",
+    'packages/bare/package.json': manifest('@t/bare', '@t/core'),
+    'packages/bare/src/index.ts': "import { core } from '@t/core';\nexport const bare = () => core();\n",
+    'tools/aside/package.json': JSON.stringify({ name: '@t/aside', exports: './src/index.ts' }),
+    [ASIDE]: 'export const aside = () => 1;\n',
+    ...more,
+  });
+  write(root, 'unit', 'packages/core/src/index.test.ts', [
+    { name: 'core', took: 1, entered: [CORE] },
+    { name: 'kit', file: 'packages/kit/src/index.test.ts', took: 1, entered: [KIT, ASIDE] },
+  ]);
+  write(root, 'e2e', 'packages/app/src/index.e2e.ts', [{ name: 'app', took: 1, entered: [APP, DEAD] }]);
   return root;
 }

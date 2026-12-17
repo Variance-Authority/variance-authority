@@ -55,16 +55,32 @@ levels, and each opens on the next:
   direction do not count towards the layer. A repository of one package opens
   here.
 
-The search finds a package inside an area too. Four buttons colour the boxes, and
+The search finds a package inside an area too. Five buttons colour the boxes, and
 a legend counts the boxes of each colour:
 
 - **area**: the area a package is in, whose number the package carries.
 - **layer**: how far up it stands.
 - **role of files**: the share of its files that are production, test, support
   or a loose end, which nothing that runs reaches.
-- **what tests entered**: the share of its recorded regions a test entered. A
-  region a test entered is not a region it checked. A box the record holds
+- **what tests entered**: the share of its recorded regions a test entered,
+  where a region is a function, a branch or a module body. A region a test
+  entered is not a region it checked. A box the record holds
   nothing of is drawn hollow.
+- **what own tests entered**: the share a test of the same package entered, over
+  every recorded suite. A package that only other packages' tests run is at
+  zero here, whatever the colouring above shows. Folders have no such share.
+
+While the Map colours by own tests, a dashed line marks each import of a
+less-tested package: one whose own tests entered a smaller share of it than the
+importing package's did of theirs. The wider the gap, the stronger the line. The
+importing package's tests may pass while what it stands on is barely tested. The
+list under the picture names every such import, the widest gap first, and a
+package's page lists the less-tested packages it imports and the better-tested
+ones that import it. A package with nothing recorded is in no comparison, nor is one that
+`package.json` does not name among its workspaces, whose page says so. Between
+areas no line is marked, and the list stands in for it.
+[`variance coverage --packages`](own-fewer-tests.md#ask-which-code-only-distant-tests-run)
+counts the same way in a terminal.
 
 The Map is drawn from the [source index](source-index.md) that `variance index`
 keeps, not from the record, so an edit shows once you run `variance index`

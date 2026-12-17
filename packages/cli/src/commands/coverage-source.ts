@@ -43,8 +43,10 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isCI } from 'ci-info';
 import {
+  askCoverageFile,
   declaredEntrypoints,
   defaultInclude,
+  sharedPreconditions,
   type ExecutionIndex,
   type RunOver,
 } from '@variance-authority/sense/test-selection';
@@ -218,6 +220,24 @@ function workspacesOf(root: string): readonly string[] | undefined {
   const declared = (manifest as { workspaces?: unknown } | null)?.workspaces;
   const list = Array.isArray(declared) ? declared : (declared as { packages?: unknown } | undefined)?.packages;
   return Array.isArray(list) ? list.filter((item): item is string => typeof item === 'string').map((item) => item.replace(/^\.\//u, '').replace(/\/$/u, '')) : undefined;
+}
+
+/**
+ * What every test in the recording rests on, or nothing when the recording
+ * cannot be opened: the count over the case index stands without it, and the
+ * files the harness loads are then listed with the files nothing loaded.
+ */
+function restsOn(file: string): readonly string[] {
+  try {
+    return askCoverageFile(file, sharedPreconditions);
+  } catch {
+    return [];
+  }
+}
+
+/** The files every test of some recording rests on, over every one of `recordings`. */
+export function harnessOf(recordings: readonly string[]): readonly string[] {
+  return [...new Set(recordings.flatMap(restsOn))].sort();
 }
 
 /**
