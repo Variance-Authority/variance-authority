@@ -35,7 +35,7 @@ import { landSuite } from './journeys-command.js';
 import { mainlineBase, mainlineMissed, mainlineRead, type MainlineBase } from './mainline-base.js';
 import { recordHeld, rootShare } from './mainline-selected.js';
 import { layMainline, mainlinePassedOver } from './suite-base.js';
-import { mapBeside } from './map-share.js';
+import { mapBeside, type MapBeside } from './map-share.js';
 import { sourceIndexEntryOf } from './source-index-share.js';
 import { describePublish, eyesWritten, unkept, type Here, type RunPublish } from './share.js';
 
@@ -51,8 +51,8 @@ export interface SuiteShareOptions {
   readonly collected?: string;
   /** The records are a run of part of the suite, such as the merge queue's: a mainline publishes them marked so. */
   readonly partial?: boolean;
-  /** Another suite of this command took the code map to the line, so this one neither carries nor mentions it. */
-  readonly mapTaken?: boolean;
+  /** What goes beside the record of the code map, where the command has settled it; absent, it is read of the checkout. */
+  readonly map?: MapBeside;
   /**
    * `github` prints the read as `commit=<sha>` for `$GITHUB_OUTPUT`, empty when
    * the mainline holds no record, and says the read beside it: the commit a
@@ -91,7 +91,7 @@ async function publishOnLine(
   root: string,
   suite: string,
   here: Here,
-  options: Pick<SuiteShareOptions, 'collected' | 'partial' | 'mapTaken'>,
+  options: Pick<SuiteShareOptions, 'collected' | 'partial' | 'map'>,
 ): Promise<{ readonly done: RunPublish; readonly mainline: boolean }> {
   const env = here.env ?? process.env;
   const selection = await import('@variance-authority/sense/test-selection');
@@ -123,7 +123,7 @@ async function publishOnLine(
 
   const { retired, ...shared } = entry;
   // Before the source index is taken: asking for the map brings that index up to the checkout, which deletes pieces it replaces.
-  const map = options.mapTaken === true ? {} : await mapBeside(place.share, run.line, root, at);
+  const map = options.map ?? (await mapBeside(place.share, run.line, root, at));
   // The mainline's source index rides its record, for a checkout another release's index would make read every file.
   // What fails in the index is said beside the record, which publishes without it.
   const index = run.line.kind === 'mainline' && place.share?.sourceIndex === true

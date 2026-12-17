@@ -26,7 +26,7 @@ import { EXIT_CLEAN, EXIT_OPERATOR, OperatorError, type ExitCode } from '../exit
 import { headOf } from '../share-lines.js';
 import { namedSuite } from './suite-record.js';
 import { recordsFromQueue, type QueueRequest } from './from-queue.js';
-import { suiteShare, type SuiteShare } from './suite-share.js';
+import { suiteShare, type SuiteShare, type SuiteShareOptions } from './suite-share.js';
 import type { Here } from './share.js';
 
 /** What `share` was asked in the root config's form. */
@@ -112,7 +112,8 @@ async function sharedSuites(root: string, options: SuitesShareOptions, here: Her
   const lines: string[] = [];
   const notes: string[] = [];
   const refused: string[] = [];
-  let mapTaken = false;
+  // One record takes the map to the line: the first that reaches it, and nothing of the map is left for the rest.
+  let left: Pick<SuiteShareOptions, 'map'> = {};
   const keyed = options.format === 'github';
   for (const suite of suites) {
     if (ranNone(suite)) {
@@ -120,8 +121,8 @@ async function sharedSuites(root: string, options: SuitesShareOptions, here: Her
       continue;
     }
     try {
-      const done = await suiteShare(root, { ...suiteOptions(suite, options, records, collected, partial), mapTaken }, here);
-      mapTaken ||= done.published === true;
+      const done = await suiteShare(root, { ...suiteOptions(suite, options, records, collected, partial), ...left }, here);
+      if (done.published === true) left = { map: {} };
       lines.push(...(keyed ? done.lines.map((line) => line.replace(/^([\w-]+)=/u, `$1-${suite}=`)) : done.lines));
       notes.push(...(done.notes ?? []));
       if (done.exit !== EXIT_CLEAN) refused.push(suite);

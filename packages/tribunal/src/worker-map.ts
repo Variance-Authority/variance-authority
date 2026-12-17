@@ -1,8 +1,8 @@
-import { findEntry, readLine, type ShareMiss } from '@variance-authority/core/share';
+import { findEntry, readLine, sharedPath, type LineCell, type ShareMiss } from '@variance-authority/core/share';
 import { decodeMap, MAP_ENTRY, type PublishedMap } from '@variance-authority/report/map';
 import { seen, type Granted } from './worker-auth.js';
 import { json, optional, requireMethod } from './worker-http.js';
-import { shareReader, type ShareSurface } from './worker-share.js';
+import { keyIn, stored, type ShareSurface } from './worker-share.js';
 
 /** The code map a mainline's publish left in the share, `?line=` naming the mainline. */
 export const MAP_PATH = '/review/map';
@@ -25,6 +25,25 @@ export function createMapRoute(surface: ShareSurface): MapRoute {
     seen(granted, url.pathname);
     requireMethod(request, 'GET');
     return json(200, await publishedMap(share, optional(url, 'line') ?? 'main'));
+  };
+}
+
+/** The share as this deployment reads it itself, from the keys its own routes write. */
+function shareReader({ bucket, project }: ShareSurface): Pick<LineCell, 'load' | 'blob'> {
+  const read = async (path: string) => {
+    const key = keyIn(project, path);
+    return stored(`the share object ${key}`, () => bucket.get(key));
+  };
+  return {
+    async load(line) {
+      const found = await read(sharedPath(line, 'manifest.json'));
+      if (found === null) return { kind: 'absent' };
+      return { manifest: new Uint8Array(await found.arrayBuffer()), version: found.httpEtag };
+    },
+    async blob(line, path) {
+      const found = await read(sharedPath(line, path));
+      return found === null ? { kind: 'absent' } : new Uint8Array(await found.arrayBuffer());
+    },
   };
 }
 

@@ -1,4 +1,4 @@
-import { linePath, sharedPath, type LineCell, type ShareLine } from '@variance-authority/core/share';
+import { linePath, type ShareLine } from '@variance-authority/core/share';
 import type { R2Like, R2PutOptions, R2Written } from './bindings.js';
 import { digestOf } from './objects.js';
 import { sharable, type Granted } from './worker-auth.js';
@@ -57,26 +57,8 @@ export interface ShareSurface {
 /** Answers one request under {@link SHARE_PREFIX}, for the capability the router granted. */
 export type ShareRoute = (granted: Granted, path: string, request: Request) => Promise<Response>;
 
-const keyIn = (project: string, path: string): string => `${project}/share/${path}`;
-
-/** The share as this deployment reads it itself, from the keys its own routes write. */
-export function shareReader({ bucket, project }: ShareSurface): Pick<LineCell, 'load' | 'blob'> {
-  const read = async (path: string) => {
-    const key = keyIn(project, path);
-    return stored(`the share object ${key}`, () => bucket.get(key));
-  };
-  return {
-    async load(line) {
-      const found = await read(sharedPath(line, 'manifest.json'));
-      if (found === null) return { kind: 'absent' };
-      return { manifest: new Uint8Array(await found.arrayBuffer()), version: found.httpEtag };
-    },
-    async blob(line, path) {
-      const found = await read(sharedPath(line, path));
-      return found === null ? { kind: 'absent' } : new Uint8Array(await found.arrayBuffer());
-    },
-  };
-}
+/** The key a share's `path` is stored at. */
+export const keyIn = (project: string, path: string): string => `${project}/share/${path}`;
 
 // TODO: nothing deletes a share's objects. A branch line outlives its branch,
 // and an image no manifest names any more stays in the bucket; both need a
@@ -226,7 +208,7 @@ function versionOf(header: string, name: string): string {
  * onto another passes through as it is: the router answers it with a 422,
  * which the publisher reads as *refused*, with the bucket's reason.
  */
-async function stored<T>(where: string, call: () => Promise<T>): Promise<T> {
+export async function stored<T>(where: string, call: () => Promise<T>): Promise<T> {
   try {
     return await call();
   } catch (error) {
