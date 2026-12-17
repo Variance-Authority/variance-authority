@@ -56,11 +56,19 @@ npm exec -- variance distill --file test/checkout.spec.ts --test 'checkout > sub
 When more than one case fits, Distill prints the ids of up to five of them and
 stops. Pass one of those ids to `--test`. `--file` without `--test` reads the
 whole file: what it loaded, and how many of its cases entered each module
-([below](#imports-a-file-loads-for-few-of-its-cases)). Name neither, and Distill
-reads every test file, or with `--from <dir>` every one under a folder or a
-package, says how much of their time went to loading rather than to the tests
-([below](#where-a-folders-test-time-went)), and ranks the imports they load for
-nothing ([below](#imports-a-folder-a-suite-or-the-repository-loads-for-nothing)).
+([below](#imports-a-file-loads-for-few-of-its-cases)).
+
+To ask about a slow suite instead of one test, name neither. Distill then reads
+every test file, or with `--from <dir>` every one under a folder or a package:
+
+```bash
+npm exec -- variance distill --suite unit
+```
+
+It says how much of their time went to loading rather than to the tests
+([below](#where-a-folders-test-time-went)), then ranks the imports, and the
+pairs of packages, that load the most code no test enters
+([below](#imports-a-folder-a-suite-or-the-repository-loads-for-nothing)).
 
 Distill reads the record your last recorded run wrote, `coverage.bin`, and finds
 it the way [test selection](selecting.md) does. With more than one declared
@@ -405,12 +413,17 @@ Between packages, the same lines by the two packages of each import: 50 pair(s),
 These are the lines these tests do without; the product may still need them when it runs.
 ```
 
-Each pair names the test files that pay for it and the import that brings the
-most. An import inside one package is in no pair, so a repository of one
-package prints none of this. The text names the five heaviest pairs and
-`--format json` every one, as `pairs`. A pair high on the list is a question
-about the split, not a verdict on it: the tests do without those lines, and
-nothing here says the product does.
+Each pair says how many test files pay for it and which import brings the most.
+Open that import first. If the file needs one small thing from the other
+package, import the module that holds it rather than the package's index, or
+move it to where it is used. If it needs the code only on some paths, load it
+there with `import()`. Then run the suite again, since the product may need what
+these tests do without: a pair high on the list is a question about the split,
+not a verdict on it.
+
+An import inside one package is in no pair, so a repository of one package
+prints none of this. The text names the five heaviest pairs and
+`--format json` every one, as `pairs`.
 
 You choose the scope:
 
