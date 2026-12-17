@@ -87,6 +87,15 @@ describe('variance view', () => {
     await expect(viewOutput({ command: 'view', suite: 'unit' }, indexed)).rejects.toThrow(/^view: nothing is recorded at /u);
   });
 
+  it('keeps records of excluded packages out of a scoped root package', async () => {
+    const indexed = await mappedWorkspace({ 'starter.ts': 'export const start = () => 1;\n' });
+    recordWorkspace(indexed);
+
+    const html = readFileSync((await viewOutput({ command: 'view', from: 'starter.ts' }, indexed)).out.trim(), 'utf8');
+    const under = /<script id="under" type="application\/json">([^<]*)<\/script>/u.exec(html)![1]!;
+    expect(JSON.parse(under)).toEqual([-1, -1, -1]);
+  });
+
   it('carries the listed folder each recorded source file is under, as the addon says', async () => {
     const indexed = await mappedWorkspace();
     recordWorkspace(indexed);

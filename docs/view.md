@@ -8,7 +8,8 @@ record it draws two pictures. The [Tests tab](#the-tests-tab) shows how large
 and how slow your tests are, across every recorded suite. The [Map](#the-map)
 shows the repository's packages, what they import, which of them stand on your
 edit and, with [`--concurrent`](#see-where-unmerged-work-is), which of them other
-branches are editing. It needs no recorded run. The page is a single
+branches are editing. Start it [from a source path](#start-the-map-from-a-path) to see what that part of the
+repository reaches. It needs no recorded run. The page is a single
 self-contained file, with no server, network or account behind it, so you can open it from disk, attach it
 to a CI run as an artifact, or link it from a pull request.
 
@@ -28,6 +29,19 @@ With no recorded run yet, the page holds [the Map](#the-map) alone.
 [Make a record](#if-you-have-no-record-yet) and run `variance view` again for
 everything about your tests. Where the repository declares several suites,
 `--suite <name>` picks the one whose record the page holds.
+
+### Start the Map from a path
+
+```bash
+npx variance view --from apps/storefront/src/entry/
+```
+
+The Map starts with the indexed files under that directory and follows their
+imports, including into packages elsewhere in the checkout. You can also
+start from one file. Open a package to find the dependencies and consumers
+within this scope. Package layers, file roles and test counts describe the
+whole package. Each start path writes its own HTML file, so you can keep
+several maps open.
 
 ## The Map
 

@@ -144,7 +144,7 @@ export interface EntryPoints {
 }
 
 /** The files a set of paths names, and the paths that named nothing. */
-export function entryPoints(terms: readonly string[], tree: Tree): EntryPoints {
+export function entryPoints(terms: readonly string[], tree: Pick<Tree, 'root' | 'entries'>): EntryPoints {
   const found: string[] = [];
   const unmatched: string[] = [];
   const files = new Set<string>();

@@ -51,12 +51,16 @@ export function filesHeld(map: DrawnMap, files: readonly string[]): { readonly h
   return { held, outside: files.length - [...held.values()].reduce((sum, own) => sum + own.length, 0) };
 }
 
-/** Where in `map` each source file of `record` is; nothing where there is no map, or the record holds no source file. */
-export function placedModules(map: ViewMap, record: Uint8Array): PlacedModules['under'] | undefined {
-  if ('unread' in map) return undefined;
+/** Where in `map` each recorded source file is, using its owner in the full map before applying a scope. */
+export function placedModules(map: ViewMap, record: Uint8Array, whole: ViewMap = map): PlacedModules['under'] | undefined {
+  if ('unread' in map || 'unread' in whole) return undefined;
   try {
     const view = openTestCoverage(record);
-    return [...nearestDirectories([...listedDirectories(map).keys()], view.dictionary(), view.modulePath.all())];
+    const directories = [...listedDirectories(whole).keys()];
+    const owners = nearestDirectories(directories, view.dictionary(), view.modulePath.all());
+    if (map === whole) return [...owners];
+    const visible = new Map([...listedDirectories(map).keys()].map((directory, at) => [directory, at]));
+    return Array.from(owners, (at) => at < 0 ? -1 : visible.get(directories[at]!) ?? -1);
   } catch (error) {
     if (error instanceof RecordWithoutCoverage) return undefined;
     throw error;

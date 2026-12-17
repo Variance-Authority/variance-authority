@@ -30,6 +30,13 @@ export interface SourceWalk {
   files(): string[];
   /** The distance of each of {@link SourceWalk.files}, in its order. */
   depths(): number[];
+  /** Cross-package imports between reached files, with package ids in the order of the supplied directories. */
+  projectPackages(directories: string[]): {
+    readonly packages: readonly { readonly id: number; readonly takes: readonly number[] }[];
+    readonly files: number;
+    readonly unresolved: number;
+    readonly unowned: number;
+  };
   /** One shortest chain from `file` back to a seed: `file` first, the seed last. */
   chain(file: string): SourceLink[];
 }

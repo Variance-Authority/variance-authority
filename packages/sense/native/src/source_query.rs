@@ -33,6 +33,10 @@ pub(crate) use runtime::RuntimeTree;
 #[path = "source_scope.rs"]
 mod scope;
 
+#[path = "source_query_packages.rs"]
+mod packages;
+use packages::ProjectedPackages;
+
 /// One direction of the arrows: each file's row of neighbours, and the kind of each arrow.
 #[derive(Default)]
 struct Rows {
@@ -421,6 +425,12 @@ impl SourceWalk {
     #[napi]
     pub fn depths(&self) -> Vec<u32> {
         self.reached().map(|id| self.walked.depth[id as usize]).collect()
+    }
+
+    /// The reached files grouped by their nearest package, with crossings between reached files.
+    #[napi]
+    pub fn project_packages(&self, directories: Vec<String>) -> ProjectedPackages {
+        packages::project(self, &directories)
     }
 
     /// One shortest chain from `path` back to a seed: `path` first, the seed

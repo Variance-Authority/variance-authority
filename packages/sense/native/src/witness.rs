@@ -10,6 +10,11 @@ use crate::specifier::{is_relative, request_of};
 use crate::style::style_requests;
 use crate::tree::{basename, stem_key};
 
+/// A member-list observation, distinct from any directory or file-stem witness.
+pub(crate) fn workspace_key(directory: &str) -> String {
+    format!("{directory}\0\0workspace")
+}
+
 /// What every request named, lexically, and where each settled edge landed —
 /// sorted by code unit, once each.
 ///

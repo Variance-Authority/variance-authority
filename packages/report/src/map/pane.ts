@@ -81,7 +81,11 @@ function drawnPane(map: DrawnMap, { held: placed, unrecorded, testsOf, own: ownR
   const chosen: Chosen = { colour: 'area' };
   // On every page that draws the grades: the counts are there, and say nothing of a suite they leave out.
   const ungraded: ReturnType<Tab['facts']> = grades === undefined || 'unread' in grades || grades.left.length === 0 ? [] : [['not in the grades', grades.left.join('; ')]];
+  const scope = map.scope;
   const notes: ReturnType<Tab['facts']> = [
+    ...(scope === undefined ? [] : [['from', scope.from], ['starting files', scope.seeds], ['files reached', scope.files], ['package details', 'Layers, file roles and test counts are of the whole package.']] as const),
+    ...(scope === undefined || scope.unresolved === 0 ? [] : [['incomplete imports', `${scope.unresolved} ${scope.unresolved === 1 ? 'file' : 'files'} with incomplete import data`] as const]),
+    ...(scope === undefined || scope.unowned === 0 ? [] : [['files outside the package map', scope.unowned] as const]),
     ...(map.current ? [] : [['out of date', 'the source index moved after this map was made; `variance index` makes it again'] as const]),
     ...(change === undefined ? [] : [['this change', changeSaid(change)] as const]),
     ...(landed === undefined ? [] : [['commits', landedSaid(landed)] as const]),
@@ -227,7 +231,7 @@ function drawnPane(map: DrawnMap, { held: placed, unrecorded, testsOf, own: ownR
 
   return {
     // One package is one box, so a repository of one opens on what it is made of.
-    tab: tab(() => notes, () => drawn((map.packages.length === 1 ? foldersOf(map.packages[0]!, recordedFolders()) : undefined) ?? pictureOf(map, recorded())), () => [...(landed === undefined || 'unread' in landed ? [] : [byCommits(landed.after)]), ...(counts === undefined ? [] : [everyGap()])]),
+    tab: tab(() => notes, () => drawn((map.scope === undefined && map.packages.length === 1 ? foldersOf(map.packages[0]!, recordedFolders()) : undefined) ?? pictureOf(map, recorded())), () => [...(landed === undefined || 'unread' in landed ? [] : [byCommits(landed.after)]), ...(counts === undefined ? [] : [everyGap()])]),
     detail: (kind, key) => (kind === 'area' ? area(key) : kind === 'package' ? ofPackage(key) : ofFolder(key)),
   };
 }

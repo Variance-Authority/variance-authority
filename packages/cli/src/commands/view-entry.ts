@@ -28,8 +28,8 @@ function carriedJson<T>(id: string): T | undefined {
   return held === undefined || held === null ? undefined : (JSON.parse(held) as T);
 }
 
-function draw(panes: Panes, main: HTMLElement): void {
-  const shown = drawAddress(panes, location.hash, main);
+function draw(panes: Panes, main: HTMLElement, hash = location.hash): void {
+  const shown = drawAddress(panes, hash, main);
   document.querySelectorAll('.tabs a').forEach((link) => link.setAttribute('aria-current', link.getAttribute('href') === `#${shown?.id}` ? 'page' : 'false'));
   scrollTo(0, 0);
 }
@@ -40,9 +40,10 @@ async function open(): Promise<void> {
   const [bytes, cases] = await Promise.all([carried('recording'), carried('tests')]);
   const tests = cases === undefined ? undefined : (JSON.parse(new TextDecoder().decode(cases)) as ViewTests);
   const record = bytes === undefined ? undefined : openRecord(bytes, carriedJson<MachinesBeside>('ran'), document.body.dataset['attempts'] === 'kept');
+  const map = carriedJson<ViewMap>('map');
   const panes = panesOf(record, suite, {
     history: carriedJson<History>('history'),
-    map: carriedJson<ViewMap>('map'),
+    map,
     under: carriedJson<PlacedModules['under']>('under'),
     tests,
     own: carriedJson<ViewOwn>('own'),
@@ -59,7 +60,8 @@ async function open(): Promise<void> {
     }),
   );
   addEventListener('hashchange', () => draw(panes, main));
-  draw(panes, main);
+  const scoped = map !== undefined && 'scope' in map && map.scope !== undefined;
+  draw(panes, main, location.hash || (scoped ? '#map' : ''));
   document.body.dataset['opened'] = 'yes';
 }
 

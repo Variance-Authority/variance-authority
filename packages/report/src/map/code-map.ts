@@ -57,6 +57,14 @@ export type ViewMap =
   | {
       /** Whether the map was made from the source index as it stands. */
       readonly current: boolean;
+      /** The starting path and the indexed files reached from it, when a path was asked for. */
+      readonly scope?: {
+        readonly from: string;
+        readonly seeds: number;
+        readonly files: number;
+        readonly unresolved: number;
+        readonly unowned: number;
+      };
       /** Every area, largest first among its siblings. */
       readonly areas: readonly MapArea[];
       /** What a file can be for, in the order every count is in. */
