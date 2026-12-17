@@ -32,10 +32,14 @@ interface Heard {
   readonly [facet: string]: readonly (readonly [string, string | null, string, number])[];
 }
 
-function casesOf(columns: SetColumns, prefix: string, label: string): Cases {
+/** The strings of an opened case index, by id, each decoded once. */
+export function stringsOf({ strings: { blob, offsets } }: SetColumns): (id: number) => string {
   const decoder = new TextDecoder();
-  const { blob, offsets } = columns.strings;
-  const string = each((id) => decoder.decode(blob.subarray(offsets[id]!, offsets[id + 1]!)));
+  return each((id) => decoder.decode(blob.subarray(offsets[id]!, offsets[id + 1]!)));
+}
+
+function casesOf(columns: SetColumns, prefix: string, label: string): Cases {
+  const string = stringsOf(columns);
   const count = columns.testId.length;
   const id = (row: number) => string(columns.testId[row]!);
   const name = (row: number) => string(columns.testName[row]!);

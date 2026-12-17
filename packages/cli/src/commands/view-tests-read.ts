@@ -3,9 +3,9 @@
 
 import { existsSync, readFileSync } from 'node:fs';
 import { casesReached, nearestDirectories } from '@variance-authority/sense';
-import { columnBytes, NO_DURATION, openSetColumns, sectionsOf, type SetColumns } from '@variance-authority/sense/record';
+import { columnBytes, openSetColumns, sectionsOf, testAt } from '@variance-authority/sense/record';
+import { stringsOf } from './view-cases.js';
 import type { ViewMap } from './view-map.js';
-import { each } from './view-rows.js';
 import type { TestSuite, ViewTests } from './view-tests.js';
 
 /** Every case of `recorded`, its code counted by the packages of `map`. */
@@ -68,17 +68,11 @@ function casesOf(recording: string, directories: readonly string[]): readonly Ca
   const sections = sectionsOf(readFileSync(recording));
   const columns = sections.found.has('cases') ? openSetColumns(columnBytes(sections, 'cases').slice()) : undefined;
   if (columns === undefined) throw new Error('its record has no case index');
-  const { testFile, testName, testDuration } = columns;
   const string = stringsOf(columns);
-  const owners = nearestDirectories(directories, columns.strings, testFile);
+  const owners = nearestDirectories(directories, columns.strings, columns.testFile);
   const { modules, packages } = casesReached(recording, directories);
-  return Array.from(testName, (name, row) => {
-    const took = testDuration?.[row] ?? NO_DURATION;
-    return { file: string(testFile[row]!), owner: owners[row]!, name: string(name), took: took === NO_DURATION ? null : took, modules: modules[row]!, reached: packages[row]! };
+  return Array.from(columns.testId, (_, row) => {
+    const { file, name, duration } = testAt(columns, row, string);
+    return { file, owner: owners[row]!, name, took: duration ?? null, modules: modules[row]!, reached: packages[row]! };
   });
-}
-
-function stringsOf({ strings: { blob, offsets } }: SetColumns): (id: number) => string {
-  const decoder = new TextDecoder();
-  return each((id) => decoder.decode(blob.subarray(offsets[id]!, offsets[id + 1]!)));
 }
