@@ -30,8 +30,8 @@ let solo: Page;
 const requests: string[] = [];
 
 // Each written file is its own document, read as a person opens it from disk: the document is the subject, so no page is shared.
-async function opened(root: string): Promise<Page> {
-  const path = (await viewOutput({ command: 'view' }, root)).out.trim();
+async function opened(root: string, concurrent = false): Promise<Page> {
+  const path = (await viewOutput({ command: 'view', ...(concurrent ? { concurrent } : {}) }, root)).out.trim();
   const made = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   made.on('request', (request) => requests.push(request.url()));
   await made.goto(`file://${path}`);
@@ -50,7 +50,7 @@ beforeAll(async () => {
   writeFileSync(join(root, 'packages/kit/README.md'), 'kit\n');
   bare = await opened(root);
   recordWorkspace(root);
-  page = await opened(root);
+  page = await opened(root, true);
   solo = await opened(await onePackage());
 }, 60_000);
 
@@ -87,6 +87,16 @@ describe.runIf(BROWSER_AVAILABLE)('the Map tab in a browser', () => {
     expect(await listed.evaluateAll((rows) => rows.map((row) => [...row.querySelectorAll('.cell')].map((cell) => cell.textContent!).join('|')))).toEqual(['@t/lone|2|0|', '@t/app|1|0|']);
     expect(await page.locator('main').textContent()).toMatch(/3 of the 4 on origin\/main since \d{4}-\d\d-\d\d changed source of a package here/u);
     await colour('layer');
+  });
+
+  it('colours by the unmerged changes that edit each package, and a package names them and the files', async () => {
+    await open('#map');
+    await colour('unmerged work');
+    expect(await Promise.all(['@t/kit', '@t/core'].map(bucket))).toEqual(['1 unmerged change', 'no unmerged change']);
+    await colour('layer');
+    await open('#package/%40t%2Fkit');
+    const rows = page.locator('section.part', { has: page.locator('h2', { hasText: 'Files they edit' }) }).locator('.body .row');
+    expect(await rows.evaluateAll((held) => held.map((row) => [...row.querySelectorAll('.cell')].map((cell) => cell.textContent!).slice(1, 2).join('|')))).toEqual(['packages/kit/README.md']);
   });
 
   it('draws every package above every package it takes, and a line for each take', async () => {

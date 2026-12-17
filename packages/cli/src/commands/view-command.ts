@@ -19,6 +19,7 @@ import { nearestFirst } from './covering-read.js';
 import { mainlineRead, selectMainline, SHARE_UNPARSED, type MainlineSelection } from './mainline-selected.js';
 import { describeMiss } from './share.js';
 import { readChange } from './view-change-read.js';
+import { readConcurrent } from './view-concurrent-read.js';
 import { readLanded } from './view-landed-read.js';
 import { historyOf } from './view-history.js';
 import type { History } from './view-history-tables.js';
@@ -43,11 +44,13 @@ export async function viewOutput(parsed: ParsedView, cwd: string, here: ViewHere
   const line = mainlineRead(selected);
   const change = await readChange(cwd, line, map);
   const since = parsed.since ?? VIEW_SINCE_DEFAULT;
-  const landed = readLanded(cwd, line, (here.now ?? Date.now()) - since, map);
+  const now = here.now ?? Date.now();
+  const landed = readLanded(cwd, line, now - since, map);
+  const concurrent = parsed.concurrent === true ? { concurrent: await readConcurrent(cwd, line, now, map) } : {};
   const path = resolve(cwd, `${cacheRootFor(cwd)}/variance-view.html`);
-  const write = (carried: Omit<Carried, 'map' | 'change' | 'landed' | 'code'>): { readonly out: string; readonly err: string } => {
+  const write = (carried: Omit<Carried, 'map' | 'change' | 'landed' | 'concurrent' | 'code'>): { readonly out: string; readonly err: string } => {
     mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, viewPage({ ...carried, map, change, landed, code: code() }));
+    writeFileSync(path, viewPage({ ...carried, map, change, landed, ...concurrent, code: code() }));
     return { out: `${path}\n`, err: '' };
   };
   if (recording === undefined) {

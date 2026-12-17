@@ -13,14 +13,16 @@ export interface ParsedView {
   readonly suite?: string;
   /** `--since`: how far back the History tab reads kept mainline records and the Map counts commits, in ms. Absent: two weeks. */
   readonly since?: number;
+  /** `--concurrent`: whether the Map also reads the other worktrees and the open pull requests, which asks the forge. */
+  readonly concurrent?: boolean;
 }
 
-/** Parse `view`: the suite it reads, and the window of its History tab and of the Map's commits. */
+/** Parse `view`: the suite it reads, the window of its History tab and of the Map's commits, and whether unmerged work is read. */
 export function parseViewArgs(flags: Flags): ParsedView {
   noPositionals(flags.positionals, 'view');
   const suite = flags.values.get('--suite');
   const since = flags.values.get('--since');
-  return { command: 'view', ...(suite === undefined ? {} : { suite }), ...(since === undefined ? {} : { since: windowOf(since) }) };
+  return { command: 'view', ...(suite === undefined ? {} : { suite }), ...(since === undefined ? {} : { since: windowOf(since) }), ...(flags.present.has('--concurrent') ? { concurrent: true } : {}) };
 }
 
 /** `14d` or `2w`: a window in days or weeks, as ms. A month has no fixed length, so `m` is refused. */

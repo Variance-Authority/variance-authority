@@ -13,7 +13,7 @@
 // compass: variance-authority.report.agent-surface
 
 import { spellingOf, type Spelling, type Tool } from '@variance-authority/mcp/tools';
-import { unmergedChanges, type FilesOnly, type ListedPullRequest, type PlannedPlace, type ProposalPlace, type Sharing, type UnmergedChanges, type UnmergedPlace } from '@variance-authority/sense';
+import { unmergedChanges, unmergedWork, type FilesOnly, type ListedPullRequest, type PlannedPlace, type ProposalPlace, type Sharing, type UnmergedChanges, type UnmergedPlace } from '@variance-authority/sense';
 import { operatorError } from '../operator.js';
 import type { ForgeWords } from './forge-read.js';
 import { mainlineRemote, proposalsOn } from './forge.js';
@@ -94,15 +94,40 @@ export function plannedOf(said: readonly string[]): readonly PlannedPlace[] {
  * something to compare.
  */
 export function concurrentOf(root: string, mainline: Mainline, planned: readonly PlannedPlace[] = []): Concurrent {
+  const { read, proposals } = besideProposals(root, mainline, (listed) => unmergedChanges(root, mainline.ref, listed, planned));
+  return proposals === undefined ? read : { ...read, proposals };
+}
+
+/** One unmerged change, its places as {@link formatConcurrent} names them. */
+export interface UnmergedSaid {
+  readonly places: readonly string[];
+  /** Whether it is the change of the checkout that asked. */
+  readonly here: boolean;
+  /** The files it changes, as git spells them. */
+  readonly files: readonly string[];
+}
+
+/**
+ * Every unmerged change {@link concurrentOf} would compare one with, the
+ * checkout's own among them and none compared, with a sentence for each place
+ * that was not read, or read in part.
+ */
+export function unmergedOf(root: string, mainline: Mainline): { readonly changes: readonly UnmergedSaid[]; readonly missed: readonly string[] } {
+  const { read, proposals } = besideProposals(root, mainline, (listed) => unmergedWork(root, mainline.ref, listed));
+  return { changes: read.changes.map(({ places, here, files }) => ({ places: places.map(placeOf), here, files })), missed: missedOf(read, proposals, 'change') };
+}
+
+/** What `reading` read, and what became of the open proposals it asked for; absent when it asked for none. */
+function besideProposals<T>(root: string, mainline: Mainline, reading: (listed: () => readonly ListedPullRequest[]) => T): { readonly read: T; readonly proposals?: Proposals } {
   let pulls: ReturnType<typeof openProposals> | undefined; // set only when the comparison asked for them
   const listed = (): readonly ListedPullRequest[] => {
     pulls = openProposals(root, mainline.remote);
     return pulls.kind === 'read' ? pulls.listed : [];
   };
   try {
-    const read = unmergedChanges(root, mainline.ref, listed, planned);
-    if (pulls === undefined) return read;
-    return { ...read, proposals: pulls.kind === 'read' ? { kind: 'read', forge: pulls.forge, capped: pulls.listed.length >= pulls.forge.limit } : pulls };
+    const read = reading(listed);
+    if (pulls === undefined) return { read };
+    return { read, proposals: pulls.kind === 'read' ? { kind: 'read', forge: pulls.forge, capped: pulls.listed.length >= pulls.forge.limit } : pulls };
   } catch (error) {
     throw operatorError(
       `The mainline \`${mainline.ref}\` could not be read against this checkout: ${error instanceof Error ? error.message : String(error)}. ` +
@@ -133,6 +158,20 @@ function shared(one: Sharing): readonly string[] {
   ];
 }
 
+/** A sentence for each place not read, or read in part, where what is said of it is what it would `verb`. */
+function missedOf(read: Pick<UnmergedChanges, 'otherBase' | 'filesCut' | 'unread'>, proposals: Proposals | undefined, verb: 'share' | 'change'): readonly string[] {
+  return [
+    ...read.otherBase.map(({ place, base }) => `${numbered(place)}: \`${place.words.cli}\` lists its files against \`${base}\`, not the mainline, so what it ${verb}s may differ from this.`),
+    ...read.filesCut.map((place) => `${numbered(place)}: \`${place.words.cli}\` ${place.words.cut}, so it may ${verb} more than this says.`),
+    ...(proposals?.kind === 'unread' ? [`Open ${proposals.forge.noun}s were not read: ${proposals.why}.`] : []),
+    ...(proposals?.kind === 'none' ? [`No open proposals to read: ${proposals.why}.`] : []),
+    ...(proposals?.kind === 'unasked' ? [`Open proposals were not read: ${proposals.why}.`] : []),
+    ...(proposals?.kind === 'unowned' ? [`Open proposals on ${proposals.host} are not read: no CLI here reads that host (${proposals.why.join('; ')}).`] : []),
+    ...(proposals?.kind === 'read' && proposals.capped ? [`Only the first ${String(proposals.forge.limit)} open ${proposals.forge.noun}s were read; more may be open.`] : []),
+    ...read.unread.map((path) => `Worktree ${path} could not be read.`),
+  ];
+}
+
 /** The question an asker types to name what it plans to change, on the surface it asked on. */
 const naming = (spell: Spelling): string => spell.question(concurrent, { files: '<path>[:<first>-<last>],...' });
 
@@ -159,14 +198,7 @@ export function formatConcurrent(read: Concurrent, spell: Spelling = spellingOf(
     ...(read.sharing.length === 0 ? [`No other unmerged change touches ${read.asked === 'named' ? 'the files named' : 'what this one does'}.`] : read.sharing.flatMap((one) => [...shared(one), ''])),
     ...(read.apart === 0 ? [] : [`${plural(read.apart, 'other change shares', 'other changes share')} nothing with ${read.asked === 'named' ? 'the files named' : 'this one'}.`]),
     ...filesOnly,
-    ...read.otherBase.map(({ place, base }) => `${numbered(place)}: \`${place.words.cli}\` lists its files against \`${base}\`, not the mainline, so what it shares may differ from this.`),
-    ...read.filesCut.map((place) => `${numbered(place)}: \`${place.words.cli}\` ${place.words.cut}, so it may share more than this says.`),
-    ...(proposals?.kind === 'unread' ? [`Open ${proposals.forge.noun}s were not read: ${proposals.why}.`] : []),
-    ...(proposals?.kind === 'none' ? [`No open proposals to read: ${proposals.why}.`] : []),
-    ...(proposals?.kind === 'unasked' ? [`Open proposals were not read: ${proposals.why}.`] : []),
-    ...(proposals?.kind === 'unowned' ? [`Open proposals on ${proposals.host} are not read: no CLI here reads that host (${proposals.why.join('; ')}).`] : []),
-    ...(proposals?.kind === 'read' && proposals.capped ? [`Only the first ${String(proposals.forge.limit)} open ${proposals.forge.noun}s were read; more may be open.`] : []),
-    ...read.unread.map((path) => `Worktree ${path} could not be read.`),
+    ...missedOf(read, proposals, 'share'),
   ].join('\n').replace(/\n+$/u, '');
 }
 

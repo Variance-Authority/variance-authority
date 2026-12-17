@@ -6,9 +6,10 @@ the whole record of one suite and reads it in your browser: every test file,
 case, source file and region the run recorded, with nothing cut. Beside the
 record it draws two pictures. The [Tests tab](#the-tests-tab) shows how large
 and how slow your tests are, across every recorded suite. The [Map](#the-map)
-shows the repository's packages, what they import and which of them stand on
-your edit, and needs no recorded run. The page is a single self-contained file, with
-no server, network or account behind it, so you can open it from disk, attach it
+shows the repository's packages, what they import, which of them stand on your
+edit and, with [`--concurrent`](#see-where-unmerged-work-is), which of them other
+branches are editing. It needs no recorded run. The page is a single
+self-contained file, with no server, network or account behind it, so you can open it from disk, attach it
 to a CI run as an artifact, or link it from a pull request.
 
 ## Open it
@@ -31,9 +32,9 @@ everything about your tests. Where the repository declares several suites,
 ## The Map
 
 The Map shows how a repository fits together, which packages stand on the change
-in your checkout, which packages change most often, and where the tests do and do
-not reach. Every box is a
-package, and a line runs from a package to one it imports.
+in your checkout, which packages change most often, where the tests do and do
+not reach and, with `--concurrent`, where
+[unmerged work](#see-where-unmerged-work-is) is going on. Every box is a package, and a line runs from a package to one it imports.
 Height is the dependency layer: layer 1 imports no other package, and every
 other package stands one above the highest it imports. Packages that import each
 other share a layer.
@@ -57,8 +58,9 @@ levels, and each opens on the next:
   direction do not count towards the layer. A repository of one package opens
   here.
 
-The search finds a package inside an area too. Eight buttons colour the boxes, and
-a legend counts the boxes of each colour. Five of them need no recorded run:
+The search finds a package inside an area too. Eight buttons colour the boxes,
+and `--concurrent` adds a ninth. A legend counts the boxes of each colour. Six of
+the nine need no recorded run:
 
 - **area**: the area a package is in, whose number the package carries.
 - **layer**: how far up it stands.
@@ -82,6 +84,8 @@ a legend counts the boxes of each colour. Five of them need no recorded run:
   brighter the blue, the more commits. The colours divide the counts your
   repository has, so none marks a limit we chose. Folders are not coloured by
   it. In a shallow clone the page says that older commits may be missing.
+- **unmerged work**: how many worktrees and open pull requests edit each package.
+  It is there only [with `--concurrent`](#see-where-unmerged-work-is).
 
 The other three read what your recorded runs hold:
 
@@ -128,6 +132,40 @@ keeps, not from the record, so an edit to an import shows once you run
 `variance index` again. Which files you changed, and how often each
 package changed, is read from git when the page is written. It draws no files: a
 folder's page lists the ones the record holds.
+
+### See where unmerged work is
+
+```bash
+npx variance view --concurrent
+```
+
+This adds the colouring by unmerged work: how many unmerged changes edit each
+package, whatever files of it they edit. It reads every worktree of the
+repository, uncommitted edits included, and asks `gh` or `glab` for the open pull
+or merge requests. Without the flag it does neither.
+
+A worktree and the pull request open for it are one change, and the checkout you
+are in is marked. A package's page names the worktrees and pull requests that
+edit it, and the files of it each one edits. The page says when it read them, and
+names each worktree it could not read and a forge that did not answer.
+
+The count says where to look, and no more:
+
+- Two changes in one package are not called a conflict. To compare your change
+  with the others line by line, ask
+  [`variance ask concurrent`](agent-questions.md).
+- A package with none is not called free. A branch with neither a worktree here
+  nor an open pull request is not read.
+- A branch cut from another open branch counts that branch's files too.
+- A branch merged by squash or rebase still counts while its worktree is there,
+  because git sees its commits as unmerged. Remove the worktree, or bring it up
+  to the mainline, to clear it.
+
+Folders are not coloured by it.
+
+Before you attach this page to a CI run or send it to somebody, know what it
+carries: the paths of the worktrees on your machine, and the names of branches
+and files you have not pushed.
 
 ## If you have no record yet
 
