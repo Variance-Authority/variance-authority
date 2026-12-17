@@ -52,7 +52,7 @@ import { pageJson, pageText } from './story-page.js';
 import { repeatsJson, repeatsText } from './story-repeats.js';
 import { explainedCase, formatExplained, type Explained } from './story-explain.js';
 import { formatOutcomes, recordedOutcomes, type RecordedOutcomes } from './story-outcomes.js';
-import { caseOf, storiesText } from './story-list.js';
+import { newestOfEach, storiesText } from './story-list.js';
 
 /** One route and how much of it to read, sides compared, or the stories to choose from when the flags name more than one case. */
 export type StoryAnswer =
@@ -115,11 +115,9 @@ export async function story(parsed: ParsedStory): Promise<StoryAnswer> {
   }
   // Labels are what a run is recorded under, so with no case named they compare every case, however many there are.
   if (parsed.name === undefined && typeof compare === 'object') return { run: compareRun(parsed.root, matching, compare.labels) };
-  // Readings are listed newest first within a case, so a case's first is its newest.
-  const byCase = new Map<string, StoryEntry>();
-  for (const entry of matching) if (!byCase.has(caseOf(entry))) byCase.set(caseOf(entry), entry);
-  if (parsed.growth === true) return { growth: readGrowth(parsed.root, [...byCase.values()]) };
-  if (byCase.size > 1) return { stories: matching };
+  const cases = newestOfEach(matching);
+  if (parsed.growth === true) return { growth: readGrowth(parsed.root, cases) };
+  if (cases.length > 1) return { stories: matching };
   const compared = compare === undefined ? undefined : compareStory(parsed.root, matching, compare);
   if (compared !== undefined && !('alone' in compared)) return { comparison: compared };
   const newest = compared?.alone ?? matching[0]!;

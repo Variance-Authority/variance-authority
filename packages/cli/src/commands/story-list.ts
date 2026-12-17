@@ -38,6 +38,13 @@ export function caseOf(entry: StoryEntry): string {
   return `${entry.file}\0${entry.name}\0${entry.project ?? ''}`;
 }
 
+/** The newest reading of each case. Readings are listed newest first within a case, so a case's first is its newest. */
+export function newestOfEach(entries: readonly StoryEntry[]): readonly StoryEntry[] {
+  const byCase = new Map<string, StoryEntry>();
+  for (const entry of entries) if (!byCase.has(caseOf(entry))) byCase.set(caseOf(entry), entry);
+  return [...byCase.values()];
+}
+
 /** The labels a case's readings were written under, when any has one. */
 function labels(readings: readonly StoryEntry[]): string {
   const named = [...new Set(readings.map(labelled))].sort();

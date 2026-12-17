@@ -18,7 +18,7 @@ import stories from './format.cjs';
 import type { StoryEntry } from './read.js';
 import { lostSome } from './text.js';
 import { coordinatesOf } from './region-coordinates.js';
-import { CALLBACK, functionAround, inCheckout, regionsOfStory, textOf, type KnownRegions, type Region } from './story-regions.js';
+import { callerAround, inCheckout, regionsOfStory, textOf, type KnownRegions, type Region } from './story-regions.js';
 
 /** The most visits one call made to a region when the longest list it was handed had `length` items, and the test that made it. */
 export interface CallAtLength {
@@ -244,20 +244,11 @@ function beyondOf(calls: readonly CallAtLength[]): Pick<Grown, 'beyond' | 'less'
   return most;
 }
 
-/** A module's regions, each charged to the function it is in; a callback's to the function it is written in, and a comparator's to none. */
+/** A module's regions, each charged to the function whose call its work belongs to, and a comparator's to none. */
 function moduleOf(file: string, regions: readonly Region[]): Module {
-  const isEntry = (each: number) => regions[each]!.path === 'entry';
   const home = regions.map(({ name }, ordinal) => {
-    if (COMPARATOR.test(name)) return -1;
-    let within = functionAround(regions, ordinal);
-    while (isEntry(within) && CALLBACK.test(regions[within]!.name)) {
-      const { owner } = regions[within]!;
-      const outer = owner === undefined ? within : functionAround(regions, owner);
-      // A callback the module itself hands over is in no function, and is its own.
-      if (!isEntry(outer)) break;
-      within = outer;
-    }
-    return isEntry(within) ? within : -1;
+    const within = COMPARATOR.test(name) ? -1 : callerAround(regions, ordinal);
+    return regions[within]?.path === 'entry' ? within : -1;
   });
   return { at: coordinatesOf(file, regions), regions, home };
 }
