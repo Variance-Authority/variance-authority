@@ -16,12 +16,14 @@ const COMMITTED = '2026-06-01T10:00:00+00:00';
 const mapOf = (name: string): DrawnMap => ({ current: true, areas: [], roles: [], packages: [{ package: name, directory: name, layer: 1, takes: [] }] });
 
 let worker: Tribunal;
+let bucket: ReturnType<typeof createMemoryR2>;
 
 beforeEach(async () => {
   variancePrecondition('fixture', { network: 'stubbed' });
+  bucket = createMemoryR2();
   worker = createTribunal({
     db: await createSqliteD1(),
-    bucket: createMemoryR2(),
+    bucket,
     project: 'shop',
     policy: bearerPolicy({ ingest: INGEST, review: REVIEW }),
   });
@@ -67,6 +69,17 @@ describe('the map a mainline published', () => {
   it('is a failure, and not a missing map, when its bytes are no map', async () => {
     await publish(MAIN, MAP_ENTRY, 'aaaa', new Uint8Array([1]));
     expect(await asked()).toEqual([500, { error: 'the map published for mainline main cannot be read: it is not a map' }]);
+  });
+
+  it('is a failure, and not a missing map, when the store holds no line it can read or lost the map\'s bytes', async () => {
+    const why = async () => (await asked())[1];
+    await publish(MAIN, MAP_ENTRY, 'aaaa', encodeMap({ committed: COMMITTED, map: mapOf('kit') }));
+    const whole = bucket.get.bind(bucket);
+    const held = (manifest: typeof whole, rest: typeof whole) => vi.spyOn(bucket, 'get').mockImplementation((key) => (key.endsWith('manifest.json') ? manifest : rest)(key));
+    held(whole, async () => null);
+    expect(await why()).toEqual({ error: 'the map published for mainline main cannot be read: the share lost its bytes' });
+    held(async () => ({ httpEtag: '"1"', arrayBuffer: async () => new TextEncoder().encode('{').buffer }), whole);
+    expect(await why()).toEqual({ error: expect.stringMatching(/^the map published for mainline main cannot be read: ./u) });
   });
 
   it('is refused to the credential CI holds', async () => {
