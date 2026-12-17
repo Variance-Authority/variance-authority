@@ -67,7 +67,7 @@ export async function main(
     // An agent's host calls this after every tool call, so it loads nothing else.
     if (parsed.command === 'hook') {
       const { runHook } = await import('./commands/hook.js');
-      return await runHook(parsed, streams);
+      return await runHook(streams);
     }
     // Wraps a command rather than answering about a project, so its exit is that
     // command's, whatever it was, and nothing below has a say in it.

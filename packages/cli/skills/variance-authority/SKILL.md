@@ -93,7 +93,7 @@ Without it, the command prints a short diagnostic and exits `2`. Explicit
 | `proves` | optional; refused when it names a `cacheRoot` | the test-selection recording and, after `--`, a command that runs the test file; not on Windows ([the `variance-testing` skill](../variance-testing/references/proves.md)) |
 | `janus` | none | a ref the checkout holds and a command that runs the tests ([story](references/story.md)) |
 | `culprit` | none | a red GitHub Actions run of a branch, `gh` signed in, history back to the last green run, and a command that runs the tests ([the `variance-testing` skill](../variance-testing/SKILL.md#find-why-a-branch-went-red)) |
-| `hook [--log-only]` | none | a host's `PostToolUse` payload on stdin ([hook](references/hook.md)) |
+| `hook` | none | a host's `PostToolUse` payload on stdin ([hook](references/hook.md)) |
 | `journeys inspect` | none | the record whose storage directory is read |
 
 The config is `variance.config.json` in the working directory, or the file

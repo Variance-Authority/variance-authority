@@ -177,7 +177,7 @@ export function headEnd(node: { readonly end: number }): number {
  * annotation, because the value is an implementation detail that may be a
  * thousand-line literal.
  */
-export function declaratorEnd(declarator: VariableDeclarator): number {
+function declaratorEnd(declarator: VariableDeclarator): number {
   const init = declarator.init;
   if (init !== null && (init.type === 'ArrowFunctionExpression' || init.type === 'FunctionExpression')) {
     return init.body?.start ?? init.end;
@@ -186,7 +186,7 @@ export function declaratorEnd(declarator: VariableDeclarator): number {
 }
 
 /** Every name a pattern binds, destructuring included, in the order it writes them. */
-export function boundNames(pattern: BindingPattern): readonly string[] {
+function boundNames(pattern: BindingPattern): readonly string[] {
   switch (pattern.type) {
     case 'Identifier':
       return [pattern.name];
@@ -207,30 +207,55 @@ function kindOfDefault(declaration: ExportDefaultDeclarationKind, at: string): D
   return kind;
 }
 
-function record(node: Statement, into: Map<string, Declaration>, source: Source, context: Around): void {
+/** One declaration where it stands, by the offsets its head and its lines are cut at. */
+export interface Placed {
+  /** The declaration itself, or one declarator of a `const`. */
+  readonly node: Statement | ExportDefaultDeclarationKind | VariableDeclarator;
+  /** Absent for a statement that declares nothing. */
+  readonly kind?: DeclarationKind;
+  /** The identifiers it binds. None for `declare module 'x'` and an anonymous default, which bind nothing. */
+  readonly names: readonly string[];
+  /** Where the declaration begins, without the `export` before it. */
+  readonly from: number;
+  readonly headEnd: number;
+  /** What it spans: its whole statement, or its own declarator when the statement has several. */
+  readonly start: number;
+  readonly end: number;
+  /** The statement it is written in, which a doc block is read against. */
+  readonly statement: { readonly type: string; readonly start: number; readonly end: number };
+}
+
+/** The declarations one declaration statement makes: each declarator of a `const`, or the one it is. */
+export function placedBy(node: Statement | ExportDefaultDeclarationKind, statement: Placed['statement'] = node): readonly Placed[] {
+  const { start, end } = statement;
   if (node.type === 'VariableDeclaration') {
-    for (const declarator of node.declarations) {
-      const head = headOf(source.text, node.start, declaratorEnd(declarator));
-      const declaration = declarationOf(source, context, node.kind, head);
-      for (const name of boundNames(declarator.id)) into.set(name, declaration);
-    }
-    return;
+    const alone = node.declarations.length === 1;
+    return node.declarations.map((one) => ({
+      node: one,
+      kind: node.kind,
+      names: boundNames(one.id),
+      from: node.start,
+      headEnd: declaratorEnd(one),
+      ...(alone ? { start, end } : { start: one.start, end: one.end }),
+      statement,
+    }));
   }
-
   const kind = KINDS[node.type];
-  if (kind === undefined) return;
-
-  // `declare module 'x'` names itself with a string literal and an anonymous
-  // `export default class {}` names itself not at all. Neither introduces a
-  // top-level binding, so neither belongs in a map of what this file declares.
   const id = 'id' in node ? node.id : null;
-  if (id === null || id === undefined || id.type !== 'Identifier') return;
+  const names = kind !== undefined && id?.type === 'Identifier' ? [id.name] : [];
+  return [{ node, ...(kind === undefined ? {} : { kind }), names, from: node.start, headEnd: headEnd(node), start, end, statement }];
+}
 
-  // Declaration merging gives a callable function its namespace members. The
-  // callable remains the public head when a CommonJS `export =` names it.
-  if (kind === 'namespace' && into.has(id.name)) return;
+/** Every top-level statement of a file as what it declares, in source order. One that only names another module's exports declares nothing. */
+export function placedIn(source: Source): readonly Placed[] {
+  return source.parsed.program.body.flatMap((node) => {
+    const declared = node.type === 'ExportNamedDeclaration' || node.type === 'ExportDefaultDeclaration' ? node.declaration : node;
+    return declared === null ? [] : placedBy(declared, node);
+  });
+}
 
-  into.set(id.name, declarationOf(source, context, kind, headOf(source.text, node.start, headEnd(node))));
+function declarationAt(source: Source, { statement, from, headEnd: to }: Placed, kind: DeclarationKind): Declaration {
+  return declarationOf(source, around(source, statement.start), kind, headOf(source.text, from, to));
 }
 
 /**
@@ -246,7 +271,22 @@ function record(node: Statement, into: Map<string, Declaration>, source: Source,
  * comment was written, above both of them.
  */
 export function declarationsIn(source: Source): Map<string, Declaration> {
-  return declared(source);
+  const found = new Map<string, Declaration>();
+  for (const placed of placedIn(source)) {
+    const { node, kind, names, statement } = placed;
+    if (statement.type === 'ExportDefaultDeclaration') {
+      const word = kindOfDefault(node as ExportDefaultDeclarationKind, source.at);
+      // A default-exported object literal has no head to quote — the whole of it
+      // is a value, and a config object is a hundred lines of one.
+      found.set('default', 'body' in node ? declarationAt(source, placed, word) : declarationOf(source, around(source, statement.start), word, ''));
+    } else if (kind !== undefined) {
+      const declaration = declarationAt(source, placed, kind);
+      // Declaration merging gives a callable function its namespace members. The
+      // callable remains the public head when a CommonJS `export =` names it.
+      for (const name of names) if (kind !== 'namespace' || !found.has(name)) found.set(name, declaration);
+    }
+  }
+  return found;
 }
 
 /**
@@ -256,36 +296,10 @@ export function declarationsIn(source: Source): Map<string, Declaration> {
  */
 export function everyBindingIn(source: Source): Map<string, readonly Declaration[]> {
   const every = new Map<string, Declaration[]>();
-  for (const node of source.parsed.program.body) {
-    const declaration = node.type === 'ExportNamedDeclaration' || node.type === 'ExportDefaultDeclaration' ? node.declaration : node;
-    if (declaration === null || !('type' in declaration)) continue;
-    const one = new Map<string, Declaration>();
-    record(declaration as Statement, one, source, around(source, node.start));
-    for (const [name, found] of one) every.set(name, [...(every.get(name) ?? []), found]);
+  for (const placed of placedIn(source)) {
+    if (placed.kind === undefined) continue;
+    const declaration = declarationAt(source, placed, placed.kind);
+    for (const name of placed.names) every.set(name, [...(every.get(name) ?? []), declaration]);
   }
   return every;
-}
-
-function declared(source: Source): Map<string, Declaration> {
-  const kinds = new Map<string, Declaration>();
-
-  for (const node of source.parsed.program.body) {
-    const context = around(source, node.start);
-
-    if (node.type === 'ExportDefaultDeclaration') {
-      const kind = kindOfDefault(node.declaration, source.at);
-      // A default-exported object literal has no head to quote — the whole of it
-      // is a value, and a config object is a hundred lines of one.
-      const head = 'body' in node.declaration
-        ? headOf(source.text, node.declaration.start, headEnd(node.declaration))
-        : '';
-      kinds.set('default', declarationOf(source, context, kind, head));
-    } else if (node.type === 'ExportNamedDeclaration') {
-      if (node.declaration !== null) record(node.declaration, kinds, source, context);
-    } else {
-      record(node, kinds, source, context);
-    }
-  }
-
-  return kinds;
 }

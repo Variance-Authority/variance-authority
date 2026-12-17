@@ -197,7 +197,7 @@ variance push    [--config <path>] [--run <id>] [--commit <sha>] [--branch <name
 variance serve   [--config <path>] [--just-answer] # MCP over stdio
 variance doctor  [--config <path>] [--baselines]
 variance prune
-variance hook    [--log-only]
+variance hook
 variance job     --suite <name> [--complete-on <exit>] -- <command>...
 variance cargo   [--suite <name>] [-- <cargo test argument>...]
 variance python  [--suite <name>] [-- <pytest argument>...]
@@ -2797,7 +2797,7 @@ it uses. The agent reads the range it needs, or repeats the call for the text.
 
 It is off until you add it to your agent's settings, and no command adds it for
 you. It writes one line per call to a log on this machine, so you can see whether
-the skeletons were enough; `--log-only` writes the log and replaces nothing. [The
+the skeletons were enough. [The
 hook reference](skills/variance-authority/references/hook.md) holds the settings
 and the log's fields.
 

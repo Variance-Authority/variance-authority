@@ -27,9 +27,9 @@ afterEach(() => {
 /** What the hook prints for one payload, parsed, or undefined when it leaves the output alone. */
 const said: string[] = [];
 
-async function hook(payload: unknown, logOnly = false): Promise<Record<string, any> | undefined> {
+async function hook(payload: unknown): Promise<Record<string, any> | undefined> {
   let out = '';
-  const code = await runHook({ command: 'hook', logOnly }, { out: (text) => void (out += text), err: (text) => void said.push(text) }, typeof payload === 'string' ? payload : JSON.stringify(payload));
+  const code = await runHook({ out: (text) => void (out += text), err: (text) => void said.push(text) }, typeof payload === 'string' ? payload : JSON.stringify(payload));
   expect(code).toBe(0);
   return out === '' ? undefined : (JSON.parse(out) as Record<string, any>)['hookSpecificOutput'];
 }
@@ -207,39 +207,32 @@ describe('the log', () => {
     await hook(bash('deploy --token hunter2', 'done'));
 
     const [first, second] = logged();
-    expect(first).toMatchObject({ session: 's1', call: 't1', tool: 'Read', file: join(root, 'big.ts'), did: 'skeleton', replaced: true, before: big.length });
+    expect(first).toMatchObject({ session: 's1', call: 't1', tool: 'Read', file: join(root, 'big.ts'), did: 'skeleton', before: big.length });
     expect(first?.['after']).toBeLessThan(big.length / 2);
     expect(typeof first?.['ms']).toBe('number');
     expect(new Date(String(first?.['at'])).toISOString()).toBe(first?.['at']);
     expect(second).toMatchObject({ tool: 'Bash', did: 'left', before: 4 });
     expect(JSON.stringify(second)).not.toContain('hunter2');
   });
-
-  it('is all that `--log-only` does, every time it is asked', async () => {
-    expect(await hook(read('big.ts'), true)).toBeUndefined();
-    expect(await hook(read('big.ts'), true)).toBeUndefined();
-
-    expect(logged()).toEqual([expect.objectContaining({ did: 'skeleton', replaced: false }), expect.objectContaining({ did: 'skeleton', replaced: false })]);
-  });
 });
 
 describe('`variance hook`', () => {
-  it('names its flag in its own help', async () => {
-    let out = '';
-    expect(await main(['hook', '--help'], { out: (text) => void (out += text), err: () => undefined })).toBe(0);
-    expect(out).toContain('--log-only');
+  it('takes no flag', async () => {
+    let said = '';
+    expect(await main(['hook', '--log-only'], { out: () => undefined, err: (text) => void (said += text) })).not.toBe(0);
+    expect(said).toContain('--log-only');
   });
 
-  it.each([[[], true], [['--log-only'], false]])('reads the call the host puts on stdin, with %j', async (flags, replaced) => {
+  it('reads the call the host puts on stdin', async () => {
     const stdin = vi.spyOn(process, 'stdin', 'get').mockReturnValue(Readable.from([JSON.stringify(read('big.ts'))]) as unknown as typeof process.stdin);
     let out = '';
     try {
-      expect(await main(['hook', ...flags], { out: (text) => void (out += text), err: (text) => void (out += text) })).toBe(0);
+      expect(await main(['hook'], { out: (text) => void (out += text), err: (text) => void (out += text) })).toBe(0);
     } finally {
       stdin.mockRestore();
     }
 
-    expect(out.includes('this is its skeleton')).toBe(replaced);
+    expect(out).toContain('this is its skeleton');
     expect(logged()).toHaveLength(1);
   });
 });

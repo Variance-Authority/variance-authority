@@ -32,8 +32,6 @@ export interface LogLine {
   readonly why?: Why;
   /** What stopped the outline: the file does not parse, or the parser did not load. */
   readonly error?: string;
-  /** Whether the agent was given the skeleton: `false` under `--log-only`. */
-  readonly replaced: boolean;
   /** Characters of output before and after. The same when it was left. */
   readonly before: number;
   readonly after: number;
@@ -46,19 +44,16 @@ export function logPath(cwd: string, session: string): string {
   return join(primaryCacheRoot(repositoryRoot(cwd)), 'hook', `${session}.jsonl`);
 }
 
-/** Whether `agent` was already given the skeleton of `file` in this log. */
-export function wasGiven(path: string, agent: string | undefined, file: string): boolean {
+/** The files whose skeleton `agent` was already given in this log. */
+export function givenTo(agent: string | undefined, path: string): ReadonlySet<string> {
   let text: string;
   try {
     text = readFileSync(path, 'utf8');
   } catch {
-    return false;
+    return new Set();
   }
-  return text.split('\n').some((row) => {
-    if (!row.includes('"replaced":true')) return false;
-    const line = JSON.parse(row) as LogLine;
-    return line.file === file && line.agent === agent;
-  });
+  const rows = text.split('\n').filter((row) => row.includes('"did":"skeleton"')).map((row) => JSON.parse(row) as LogLine);
+  return new Set(rows.flatMap(({ agent: to, file }) => (to === agent && file !== undefined ? [file] : [])));
 }
 
 /** Append one line. Throws when it cannot, so a caller never acts on what it could not remember. */

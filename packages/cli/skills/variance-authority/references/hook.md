@@ -75,19 +75,15 @@ anywhere, and nothing deletes it.
 | `tool`, `file` | what was called, and the absolute path of the file it read, whole or in part |
 | `did` | `skeleton`, or `left` with the reason in `why`: `small`, `a range`, `asked again`, `another call`, `not parsed here`, `no outline`, `not on disk`, `another text`, `either of two files`, `unchanged`, `nothing to show` |
 | `error` | under `no outline`, what stopped it: the file does not parse, or the parser did not load |
-| `replaced` | whether the agent was given the skeleton |
-| `before`, `after` | characters of output, as the tool gave it and with the skeleton in its place, which under `--log-only` the agent did not see |
+| `before`, `after` | characters of output, as the tool gave it and with the skeleton in its place |
 | `ms` | how long the hook took to decide, without the start of Node |
 
-No command and no file's text is written to it. Run `variance hook --log-only`
-in the settings to write the log and replace nothing: `did` then says
-`skeleton` for every read it would have replaced, repeats included, since the
-agent has not been given one.
+No command and no file's text is written to it.
 
 The question to ask of it is how often a skeleton was not enough. Run this from
 the cache's `hook/` directory; it counts the skeletons given, and the whole
 reads that followed one, by the same call or by a range of every line:
 
 ```bash
-jq -s '{given: map(select(.replaced)) | length, asked_again: map(select(.why == "asked again")) | length}' *.jsonl
+jq -s '{given: map(select(.did == "skeleton")) | length, asked_again: map(select(.why == "asked again")) | length}' *.jsonl
 ```

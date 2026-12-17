@@ -1,0 +1,78 @@
+// compass: variance-authority.report.agent-surface
+
+/**
+ * What the hook does with one call: give the skeleton of the file it read, or
+ * leave the output, and why. It decides from what was already read of the disk
+ * and the log, and touches neither.
+ */
+
+import type { Outline } from '@variance-authority/package/outline';
+import { type Call, type FileRead, isPrinted, pathFrom } from './hook-call.js';
+import type { LogLine, Why } from './hook-log.js';
+import { skeletonOf } from './hook-skeleton.js';
+
+/** The most bytes of a file that are given as they are: past it, a skeleton is worth its turn. */
+const WHOLE_BYTES = 10_000;
+
+/** The files the parser behind the skeleton reads. */
+const PARSED = /\.[cm]?[jt]sx?$/;
+
+/** A file that stands at one of the paths a call may have read. */
+export interface Standing {
+  readonly path: string;
+  readonly bytes: number;
+  /** Its text, read only when a shell printed one to compare it with. */
+  readonly text?: string;
+}
+
+/** An output left as it was. */
+export interface Left {
+  readonly why: Why;
+  readonly file?: string;
+  readonly error?: string;
+}
+
+/** The file whose skeleton is wanted, or why the output stays. `given` holds the files whose skeleton this agent has. */
+export function wanted(read: FileRead | undefined, there: readonly Standing[], given: ReadonlySet<string>): Left | { readonly file: string } {
+  if (read === undefined) return { why: 'another call' };
+  const { printed } = read;
+  const same = printed === undefined ? there.slice(0, 1) : there.filter(({ text }) => text !== undefined && isPrinted(printed, text));
+  if (there.length > 0 && same.length !== 1) return { why: same.length === 0 ? 'another text' : 'either of two files' };
+  const file = same[0]?.path ?? read.paths[0];
+  if (file === undefined) return { why: 'not on disk' };
+  const why = whyLeft(read, file, same[0]?.bytes, given.has(file));
+  return why === undefined ? { file } : { why, file };
+}
+
+function whyLeft(read: FileRead, file: string, bytes: number | undefined, given: boolean): Why | undefined {
+  if (!read.whole) return read.all && given ? 'asked again' : 'a range';
+  if (!PARSED.test(file)) return 'not parsed here';
+  if (bytes === undefined) return 'not on disk';
+  if (bytes <= WHOLE_BYTES) return 'small';
+  if (given) return 'asked again';
+  return read.unchanged ? 'unchanged' : undefined;
+}
+
+/** The skeleton to give for `file`, or why its outline gives none. */
+export function given(file: string, outline: Outline | { readonly error: string }, cwd: string): Left | { readonly file: string; readonly skeleton: string } {
+  if ('error' in outline) return { why: 'no outline', file, error: outline.error };
+  const skeleton = skeletonOf(outline, pathFrom(cwd, file));
+  return skeleton === undefined ? { why: 'nothing to show', file } : { file, skeleton };
+}
+
+/** The log's line for one call and its answer. */
+export function lineOf(call: Call, answer: Left | { readonly file: string; readonly skeleton: string }, at: Date, ms: number): LogLine {
+  const { session, agent, id, tool, before } = call;
+  return {
+    at: at.toISOString(),
+    session,
+    ...(agent === undefined ? {} : { agent }),
+    ...(id === undefined ? {} : { call: id }),
+    tool,
+    ...(answer.file === undefined ? {} : { file: answer.file }),
+    ...('why' in answer ? { did: 'left', why: answer.why, ...(answer.error === undefined ? {} : { error: answer.error }) } : { did: 'skeleton' }),
+    before,
+    after: 'why' in answer ? before : answer.skeleton.length,
+    ms: Math.round(ms),
+  };
+}

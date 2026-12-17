@@ -24,7 +24,6 @@ import { parseCarryArgs, type ParsedCarry } from './carry-args.js';
 import { parseCulpritArgs, type ParsedCulprit } from './culprit-args.js';
 import { parseJanusArgs, type ParsedJanus } from './janus-args.js';
 import { parseProvesArgs, type ParsedProves } from './proves-args.js';
-import { parseHookArgs, type ParsedHook } from './hook-args.js';
 import { parseJobArgs, type ParsedJob } from './job-args.js';
 import { parseCargoArgs, type ParsedCargo } from './cargo-args.js';
 import { parsePythonArgs, type ParsedPython } from './python-args.js';
@@ -126,7 +125,7 @@ export type Parsed =
       readonly reports: readonly string[];
     }
   | ParsedAsk
-  | ParsedDistill | ParsedStory | ParsedCovering | ParsedGrow | ParsedCoverage | ParsedLayers | ParsedRestrictions | ParsedReview | ParsedIndex | ParsedSelect | ParsedShards | ParsedReach | ParsedTrace | ParsedView | ParsedShare | ParsedCarry | ParsedCollect | ParsedHook | ParsedJob | ParsedCargo | ParsedPython | ParsedJanus | ParsedProves | ParsedCulprit
+  | ParsedDistill | ParsedStory | ParsedCovering | ParsedGrow | ParsedCoverage | ParsedLayers | ParsedRestrictions | ParsedReview | ParsedIndex | ParsedSelect | ParsedShards | ParsedReach | ParsedTrace | ParsedView | ParsedShare | ParsedCarry | ParsedCollect | ParsedJob | ParsedCargo | ParsedPython | ParsedJanus | ParsedProves | ParsedCulprit
   | {
       readonly command: 'accept';
       readonly config: string;
@@ -171,6 +170,7 @@ export type Parsed =
   | ParsedPush
   | { readonly command: 'watch' }
   | { readonly command: 'prune' }
+  | { readonly command: 'hook' }
   | { readonly command: 'serve'; readonly config: string; readonly justAnswer?: boolean }
   | { readonly command: 'doctor'; readonly config: string; readonly baselines?: true }
   | ParsedComment
@@ -307,7 +307,6 @@ export function parseArgs(argv: readonly string[]): Parsed {
     case 'share': return parseShareArgs(flags, config);
     case 'collect': return parseCollectArgs(flags, config);
     case 'carry': return parseCarryArgs(flags);
-    case 'hook': return parseHookArgs(flags);
     case 'job': return parseJobArgs(flags);
     case 'cargo': return parseCargoArgs(flags);
     case 'python': return parsePythonArgs(flags);
@@ -419,6 +418,7 @@ export function parseArgs(argv: readonly string[]): Parsed {
     // reach in exactly the directories where somebody most wants to start one.
     case 'watch':
     case 'prune':
+    case 'hook':
       noPositionals(flags.positionals, first);
       return { command: first };
 

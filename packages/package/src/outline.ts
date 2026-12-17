@@ -4,19 +4,18 @@
  * `@variance-authority/package/outline` — what one file holds, and how its
  * parts use each other.
  *
- * [`declare.ts`](./declare.ts) answers for what a file publishes: top level
- * only, and where a name begins. This answers for somebody finding their way in
- * the file itself, so it also says where each declaration ends, which functions
- * and long blocks stand inside it, and which of the file's own declarations and
- * imports it reaches. It reads the file as it stands, with no index and no
+ * [`declare.ts`](./declare.ts) finds each top-level declaration and where it
+ * begins and ends. This adds what somebody finding their way in the file needs:
+ * which functions and long blocks stand inside each one, and which of the file's
+ * own declarations and imports it reaches. It reads the file as it stands, with no index and no
  * workspace. Whose name a use is, `readModule` answers by scope, a line at a
  * time, so two declarations sharing a line share its uses. Its requests do not
  * tell an import statement from a `require`, so imports are read here.
  */
 
 import { readModule } from '@variance-authority/sense/read';
-import { type Statement, type VariableDeclaration, visitorKeys } from 'oxc-parser';
-import { type Source, boundNames, declaratorEnd, headEnd, parseFile } from './declare.js';
+import { type Statement, visitorKeys } from 'oxc-parser';
+import { type Placed, type Source, headEnd, parseFile, placedBy, placedIn } from './declare.js';
 import { firstSentence, headOf, lineAt } from './doc.js';
 
 /** A node as a walk meets it: its type, its span, and whatever else its type carries. */
@@ -118,7 +117,7 @@ export function outlineOf(file: string, at: string = file): Outline {
   const imports = body.flatMap((node) => takenBy(source, node));
   const { ownUses: uses = [], exports = [] } = readModule(file, source.text);
   const published = new Set(exports.flatMap((one) => (one.from === undefined && one.local !== undefined ? [one.local] : [])));
-  const holds = body.flatMap((node) => topLevel(source, node, published, uses));
+  const holds = placedIn(source).flatMap((placed) => topLevel(source, placed, published, uses));
   return { lines: source.writing.lines.length - (source.text.endsWith('\n') ? 1 : 0), imports, holds };
 }
 
@@ -135,40 +134,24 @@ function exportName(node: { readonly type: string; readonly name?: string; reado
   return node.name ?? String(node.value);
 }
 
-function topLevel(source: Source, node: Statement, published: ReadonlySet<string>, uses: readonly Use[]): readonly Held[] {
-  if (takenBy(source, node).length > 0 || ('directive' in node && typeof node.directive === 'string')) return [];
-  const wrapped = node.type === 'ExportNamedDeclaration' || node.type === 'ExportDefaultDeclaration';
-  const declared = (wrapped ? node.declaration : node) as Node | null;
-  if (declared === null || declared.type === 'EmptyStatement' || (wrapped && declared.type === 'Identifier')) return [];
+function topLevel(source: Source, placed: Placed, published: ReadonlySet<string>, uses: readonly Use[]): readonly Held[] {
+  const { statement, names } = placed;
+  const node = placed.node as Node;
+  const isDefault = statement.type === 'ExportDefaultDeclaration';
+  if (node.type === 'EmptyStatement' || typeof node['directive'] === 'string' || (isDefault && node.type === 'Identifier')) return [];
+  if (takenBy(source, statement as Statement).length > 0) return [];
 
-  if (declared.type === 'VariableDeclaration') {
-    const opened: Open[] = [];
-    const own: ReadonlySet<string>[] = [];
-    for (const [declarator, cut] of declarators(declared, node.start, node.end)) {
-      const names = new Set(boundNames(declarator.id));
-      opened.push(filled(source, open(source, cut, wrapped || [...names].some((name) => published.has(name)), declarator as unknown as Node), declarator as unknown as Node));
-      own.push(names);
-    }
-    return opened.map((one, at) => closed(one, uses, own[at] as ReadonlySet<string>));
-  }
-  const name = nameOf(declared) ?? (node.type === 'ExportDefaultDeclaration' ? 'default' : undefined);
-  const block = name === undefined;
-  const cut: Cut = { ...(block ? {} : { name }), start: node.start, headEnd: block ? lineEnd(source, node.start, node.end) : headEnd(declared), end: node.end, subject: node.start };
-  const opened = filled(source, open(source, cut, wrapped || (name !== undefined && published.has(name)), declared), declared);
-  return [closed(opened, uses, new Set(name === undefined ? [] : [name]))];
+  const exported = isDefault || statement.type === 'ExportNamedDeclaration';
+  const name = nameOf(node) ?? (isDefault ? 'default' : undefined);
+  const own = new Set(name === undefined ? names : [name, ...names]);
+  const opened = open(source, cutOf(source, placed, name), exported || [...own].some((one) => published.has(one)), node);
+  return [closed(filled(source, opened, node), uses, own)];
 }
 
-/** Each declarator with where it is cut: one alone takes its whole statement. */
-function declarators(node: Node, start: number, end: number): readonly (readonly [VariableDeclaration['declarations'][number], Cut])[] {
-  const { declarations } = node as unknown as VariableDeclaration;
-  const alone = declarations.length === 1;
-  return declarations.map((one) => [one, {
-    ...(one.id.type === 'Identifier' ? { name: one.id.name } : {}),
-    start: alone ? start : one.start,
-    headEnd: declaratorEnd(one),
-    end: alone ? end : one.end,
-    subject: start,
-  }]);
+/** Where a declaration is cut. A statement that declares nothing goes by its first line. */
+function cutOf(source: Source, { kind, start, end, headEnd, statement }: Placed, name: string | undefined): Cut {
+  const block = kind === undefined && name === undefined;
+  return { ...(name === undefined ? {} : { name }), start, headEnd: block ? lineEnd(source, start, end) : headEnd, end, subject: statement.start };
 }
 
 function nameOf(node: Node): string | undefined {
@@ -246,9 +229,10 @@ function inside(source: Source, node: Node, declared: boolean): Cut | undefined 
   };
   if (node.type === 'FunctionDeclaration' || node.type === 'ClassDeclaration' || (declared && DECLARED.has(node.type))) return cut(headEnd(node));
   if (node.type === 'VariableDeclaration') {
-    const [one, ...more] = declarators(node, node.start, node.end);
+    const [one, ...more] = placedBy(node as unknown as Statement);
     if (one === undefined || more.length > 0) return undefined;
-    return long || declared || FUNCTIONS.has(one[0].init?.type ?? '') ? one[1] : undefined;
+    const value = (one.node as Node)['init'] as Node | null;
+    return long || declared || FUNCTIONS.has(value?.type ?? '') ? cutOf(source, one, nameOf(one.node as Node)) : undefined;
   }
   const value = (node.type === 'ReturnStatement' ? node['argument'] : MEMBERS.has(node.type) ? node['value'] : undefined) as Node | null | undefined;
   if (value !== null && value !== undefined && FUNCTIONS.has(value.type)) return cut(headEnd(value), node.type === 'ReturnStatement' ? value : node);
