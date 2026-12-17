@@ -11,6 +11,7 @@ import type { MachinesBeside } from '@variance-authority/sense';
 import type { PlacedModules, ViewMap } from './view-map.js';
 import { openRecord } from './view-record.js';
 import { panesOf, type Panes, type Tab } from './view-panes.js';
+import type { ViewTests } from './view-tests.js';
 import { tableOf, written } from './view-table.js';
 import type { Cell, Column, Detail, Table } from './view-rows.js';
 
@@ -21,9 +22,9 @@ const made = (tag: string, className = '', text = ''): HTMLElement => {
   return element;
 };
 
-/** The record in the page, base64 of gzip; undefined where none was there to carry. */
-async function carried(): Promise<Uint8Array | undefined> {
-  const held = document.getElementById('recording');
+/** The bytes the page carries at `id`, base64 of gzip; undefined where there were none to carry. */
+async function carried(id: string): Promise<Uint8Array | undefined> {
+  const held = document.getElementById(id);
   if (held === null) return undefined;
   const packed = Uint8Array.from(atob(held.textContent!), (letter) => letter.charCodeAt(0));
   const plain = new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip'));
@@ -65,9 +66,10 @@ function draw(panes: Panes, main: HTMLElement): void {
 async function open(): Promise<void> {
   const main = document.querySelector('main')!;
   const suite = document.body.dataset['suite'] ?? '';
-  const bytes = await carried();
+  const [bytes, cases] = await Promise.all([carried('recording'), carried('tests')]);
+  const tests = cases === undefined ? undefined : (JSON.parse(new TextDecoder().decode(cases)) as ViewTests);
   const record = bytes === undefined ? undefined : openRecord(bytes, carriedJson<MachinesBeside>('ran'), document.body.dataset['attempts'] === 'kept');
-  const panes = panesOf(record, suite, carriedJson<History>('history'), carriedJson<ViewMap>('map'), carriedJson<PlacedModules['under']>('under'));
+  const panes = panesOf(record, suite, carriedJson<History>('history'), carriedJson<ViewMap>('map'), carriedJson<PlacedModules['under']>('under'), tests);
   document.querySelector('.tabs')!.replaceChildren(
     ...panes.tabs.map(({ id, label }) => {
       const link = made('a', '', label) as HTMLAnchorElement;

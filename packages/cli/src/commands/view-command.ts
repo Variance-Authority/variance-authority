@@ -20,6 +20,7 @@ import { describeMiss } from './share.js';
 import { historyOf } from './view-history.js';
 import type { History } from './view-history-tables.js';
 import { placedModules, viewMap } from './view-map-read.js';
+import { readTests } from './view-tests-read.js';
 import { viewPage, type Carried } from './view-page.js';
 
 /** What the command is told while it works, and when it is. */
@@ -31,7 +32,7 @@ export interface ViewHere {
 
 /** The page's path on stdout. */
 export async function viewOutput(parsed: ParsedView, cwd: string, here: ViewHere = {}): Promise<{ readonly out: string; readonly err: string }> {
-  const { suite, recording, looked } = chosen(cwd, parsed.suite);
+  const { suite, recording, looked, declared } = chosen(cwd, parsed.suite);
   const map = viewMap(cwd);
   const path = resolve(cwd, `${cacheRootFor(cwd)}/variance-view.html`);
   const write = (carried: Omit<Carried, 'map' | 'code'>): { readonly out: string; readonly err: string } => {
@@ -51,7 +52,7 @@ export async function viewOutput(parsed: ParsedView, cwd: string, here: ViewHere
   const ran = machinesBeside(recording, await recordedCommit(recording));
   const { attempts, index } = caseSectionsOf(record);
   const under = placedModules(map, record);
-  return write({ ...(suite === undefined ? {} : { suite }), record: { recording, size: record.length, packed: gzipSync(rawRecord(record)), attempts: attemptsKept(attempts, index) }, history, ...(under === undefined ? {} : { under }), ...(ran === undefined ? {} : { ran }) });
+  return write({ ...(suite === undefined ? {} : { suite }), record: { recording, size: record.length, packed: gzipSync(rawRecord(record)), attempts: attemptsKept(attempts, index) }, tests: gzipSync(JSON.stringify(readTests(declared, map))), history, ...(under === undefined ? {} : { under }), ...(ran === undefined ? {} : { ran }) });
 }
 
 const NO_SHARE: History = { unread: 'no share is configured, so no mainline record is kept' };
@@ -76,17 +77,23 @@ async function historyFor(cwd: string, since: number, here: ViewHere): Promise<H
   });
 }
 
-/** The suite asked for, or the first whose record is on disk, and everywhere one was looked for; each is located, none is read. */
-function chosen(root: string, suite: string | undefined): { readonly suite?: string; readonly recording?: string; readonly looked: readonly string[] } {
+interface Located {
+  readonly suite?: string;
+  readonly recording: string;
+}
+
+/** The suite asked for, or the first whose record is on disk, everywhere one was looked for, and where every declared suite's would be; each is located, none is read. */
+function chosen(root: string, suite: string | undefined): { readonly suite?: string; readonly recording?: string; readonly looked: readonly string[]; readonly declared: readonly Located[] } {
   const declared = declaredSuites(root)?.map((held) => held.name);
   if (suite !== undefined && declared !== undefined && !declared.includes(suite)) {
     throw new OperatorError(`view: no suite is declared as ${suite}; the config declares ${declared.join(', ')}`);
   }
-  const located = (suite === undefined ? (declared ?? [undefined]) : [suite]).map((name) => ({
+  const every = (declared ?? [suite]).map((name): Located => ({
     ...(name === undefined ? {} : { suite: name }),
     recording: nearestRecord(root, name === undefined ? {} : { suite: name }).file,
   }));
-  return { ...located.find((held) => existsSync(held.recording)), looked: located.map((held) => held.recording) };
+  const asked = suite === undefined ? every : every.filter((held) => held.suite === suite);
+  return { ...asked.find((held) => existsSync(held.recording)), looked: asked.map((held) => held.recording), declared: every };
 }
 
 /** The page's code, bundled by the package's build. */
