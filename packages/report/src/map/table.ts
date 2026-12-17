@@ -4,7 +4,7 @@
  * of any size scrolls, sorts and filters whole.
  */
 
-import type { Cell, Column, Table } from './view-rows.js';
+import type { Cell, Column, Table } from './rows.js';
 
 const ROW = 26;
 /** Taller than this and some browsers stop placing elements; past it the scroll is scaled. */

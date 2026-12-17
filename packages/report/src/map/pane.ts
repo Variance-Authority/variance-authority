@@ -2,12 +2,11 @@
 /** The Map tab, and what an area, a package and a folder open: a picture, and the tables about it. */
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { percentOf } from './coverage-summary.js';
-import { html, mapOf, trail, type Chosen } from './view-map-draw.js';
-import { countsOf, directoryOf, folderKey, foldersOf, packagesIn, pictureOf, recordedBy, trailOf, type Box, type DrawnMap, type MapPackage, type Picture, type PlacedModules, type Recorded, type ViewMap } from './view-map.js';
-import { gapsOf, type ViewOwn } from './view-own.js';
-import type { Tab } from './view-panes.js';
-import { address, listed, once, rowsOf, type Cell, type Detail, type Table } from './view-rows.js';
+import { html, mapOf, trail, type Chosen } from './draw.js';
+import { countsOf, directoryOf, folderKey, foldersOf, packagesIn, pictureOf, recordedBy, trailOf, type Box, type DrawnMap, type MapPackage, type Picture, type PlacedModules, type Recorded, type ViewMap } from './code-map.js';
+import { gapsOf, percentOf, type ViewOwn } from './own.js';
+import type { Tab } from './show.js';
+import { address, listed, once, rowsOf, type Cell, type Detail, type Table } from './rows.js';
 
 export interface MapPane {
   readonly tab: Tab;

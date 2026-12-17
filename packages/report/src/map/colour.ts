@@ -1,10 +1,10 @@
 // compass: variance-authority.reach.crossings
 /** Where each box of a picture is placed, and what each colouring says of it. */
 
-import type { Gap, ViewOwn } from './view-own.js';
+import type { Gap, ViewOwn } from './own.js';
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { gathered } from './view-rows.js';
-import type { Box, DrawnMap, Picture } from './view-map.js';
+import { gathered } from './rows.js';
+import type { Box, DrawnMap, Picture } from './code-map.js';
 
 const GAP = 10;
 const GUTTER = 90;

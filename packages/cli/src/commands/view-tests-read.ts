@@ -1,11 +1,11 @@
 // compass: variance-authority.reach.crossings
 /** The cases of every recorded suite as `variance view` puts them in its page: who they are, how long they took, and how much code each entered. */
 
+import type { ViewMap } from '@variance-authority/report/map';
 import { existsSync, readFileSync } from 'node:fs';
 import { casesReached, nearestDirectories } from '@variance-authority/sense';
 import { columnBytes, openSetColumns, sectionsOf, testAt } from '@variance-authority/sense/record';
 import { stringsOf } from './view-cases.js';
-import type { ViewMap } from './view-map.js';
 import type { TestSuite, ViewTests } from './view-tests.js';
 
 /** Every case of `recorded`, its code counted by the packages of `map`. */

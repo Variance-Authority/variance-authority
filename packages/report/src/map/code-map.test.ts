@@ -1,9 +1,9 @@
 // compass: variance-authority.reach.crossings
 import { describe, expect, it } from 'vitest';
-import { colourings, placed } from './view-map-colour.js';
-import { mapPane } from './view-map-pane.js';
-import { listedDirectories, MOST, pictureOf, recordedBy, type DrawnMap, type MapPackage } from './view-map.js';
-import { listed } from './view-rows.js';
+import { colourings, placed } from './colour.js';
+import { mapPane } from './pane.js';
+import { listedDirectories, MOST, pictureOf, recordedBy, type DrawnMap, type MapPackage } from './code-map.js';
+import { listed } from './rows.js';
 
 const packageAt = (name: string, layer: number, area: string, takes: readonly string[] = []): MapPackage => ({ package: name, directory: `packages/${name}`, layer, takes, area });
 const drawn = (packages: readonly MapPackage[]): DrawnMap => ({

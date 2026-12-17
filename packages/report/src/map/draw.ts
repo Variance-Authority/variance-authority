@@ -4,10 +4,10 @@
  * control that colours them, the legend that counts them and the search.
  */
 
-import { colourings, placed, type Colouring } from './view-map-colour.js';
-import { sharedScope, type Box, type DrawnMap, type Picture } from './view-map.js';
-import type { Gap, ViewOwn } from './view-own.js';
-import { address } from './view-rows.js';
+import { colourings, placed, type Colouring } from './colour.js';
+import { sharedScope, type Box, type DrawnMap, type Picture } from './code-map.js';
+import type { Gap, ViewOwn } from './own.js';
+import { address } from './rows.js';
 
 /** What the reader chose, kept while they move between addresses. */
 export interface Chosen {

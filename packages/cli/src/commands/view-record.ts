@@ -8,12 +8,13 @@
  * which regions a test file or a case entered.
  */
 
+import { address, type Detail, gathered, listed, once, rowsOf, type Table } from '@variance-authority/report/map';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { columnBytes, NO_BLOB, NO_DURATION, NO_OWNER, openTestCoverage, PHASE_NAMES, RecordWithoutCoverage, sectionsOf, type OpenedSections, type TestCoverageView } from '@variance-authority/sense/record';
 import { kindName, openCases, type Cases } from './view-cases.js';
 import type { MachinesBeside } from '@variance-authority/sense';
 import { openParts, type Parts } from './view-parts.js';
-import { address, each, entered, enteredCounts, gathered, listed, once, ownerOf, rowsOf, span, unless, yes, type Detail, type Sets, type Table } from './view-rows.js';
+import { each, entered, enteredCounts, ownerOf, span, unless, yes, type Sets } from './view-rows.js';
 
 /** The coverage half of a record. */
 export interface CoverageTables {

@@ -1,6 +1,7 @@
 // compass: variance-authority.reach.crossings
 /** What each package's own tests entered over every recorded suite, counted as `variance coverage --packages` counts it, for the page of `variance view`. */
 
+import type { ViewMap, ViewOwn } from '@variance-authority/report/map';
 import { existsSync } from 'node:fs';
 import { packageOwner } from '@variance-authority/sense';
 import { keepsCases, withoutTests, type CountedSuite } from '@variance-authority/sense/test-selection';
@@ -8,8 +9,6 @@ import { messageOf } from '../config-values.js';
 import { packageOwnership, packageRows, partCounter } from './coverage-packages.js';
 import { harnessOf, harnessReach, readSource } from './coverage-source.js';
 import { readExecutionIndex } from './execution-input.js';
-import type { ViewMap } from './view-map.js';
-import type { ViewOwn } from './view-own.js';
 
 /** The counts over `recorded`, for a page that draws `map`; or why there are none. */
 export async function readOwn(root: string, recorded: readonly { readonly suite?: string; readonly recording: string }[], map: ViewMap): Promise<ViewOwn> {

@@ -31,6 +31,10 @@
       "types": "./dist/file.d.ts",
       "default": "./dist/file.js"
     },
+    "./map": {
+      "types": "./dist/map/index.d.ts",
+      "default": "./dist/map/index.js"
+    },
     "./suite-index": {
       "types": "./dist/suite-index.d.ts",
       "default": "./dist/suite-index.js"

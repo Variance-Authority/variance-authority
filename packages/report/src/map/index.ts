@@ -1,0 +1,17 @@
+/**
+ * The code map of a checkout, and the one drawing of it: its boxes, what each
+ * takes, the colourings, and the tables about one area, package or folder.
+ *
+ * Whoever holds the map's data draws it with this, in a page of its own:
+ * {@link mapPane} says what each address shows and {@link drawAddress} draws it.
+ * Every text in the data is drawn as text.
+ */
+
+export { listedDirectories, type DrawnMap, type MapArea, type MapFolder, type MapPackage, type PlacedModules, type ViewMap } from './code-map.js';
+export { CATEGORIES, REST } from './colour.js';
+export { html, MAP_STYLE } from './draw.js';
+export { gapsOf, percentOf, type Gap, type OwnCount, type OwnCounts, type ViewOwn } from './own.js';
+export { mapPane, type MapPane } from './pane.js';
+export { address, gathered, listed, once, rowsOf, type Bar, type Cell, type Column, type Detail, type Table } from './rows.js';
+export { drawAddress, PANE_STYLE, type Panes, type Tab } from './show.js';
+export { sorted, tableOf, written } from './table.js';

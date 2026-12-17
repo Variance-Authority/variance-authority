@@ -1,7 +1,7 @@
 // compass: variance-authority.reach.relations
 /**
  * The checkout as pictures: which boxes each one holds, what each box takes
- * and where it stands. Nothing here draws; `view-map-draw.ts` does.
+ * and where it stands. Nothing here draws; `draw.ts` does.
  *
  * One rule picks the boxes: a picture of more than `MOST` packages is drawn
  * as the areas the code map gathers them into, and each area is a picture by
@@ -10,7 +10,7 @@
  */
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { address, gathered, type Table } from './view-rows.js';
+import { address, gathered, type Table } from './rows.js';
 
 /** The most packages one picture holds as packages. */
 export const MOST = 120;

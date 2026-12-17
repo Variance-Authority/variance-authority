@@ -1,9 +1,9 @@
 // compass: variance-authority.reach.relations
 /** The code map kept beside the source index, as `variance view` puts it in its page. */
 
+import { listedDirectories, type PlacedModules, type ViewMap } from '@variance-authority/report/map';
 import { nearestDirectories, packageFolders, packageLayers } from '@variance-authority/sense';
 import { openTestCoverage, RecordWithoutCoverage } from '@variance-authority/sense/test-selection';
-import { listedDirectories, type PlacedModules, type ViewMap } from './view-map.js';
 
 /** The map of the checkout at `root`, or why there is none: the record is drawn either way. */
 export function viewMap(root: string): ViewMap {
