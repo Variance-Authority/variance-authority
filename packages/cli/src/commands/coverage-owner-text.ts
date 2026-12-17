@@ -15,9 +15,10 @@
  */
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { NEAR_HOPS, SUITE_KINDS, type EarnedCount, type EarnedCoverage, type OwnedFile, type SuiteKind } from '@variance-authority/sense/test-selection';
+import { NEAR_HOPS, SUITE_KINDS, type EarnedCount, type EarnedCoverage, type OwnedFile } from '@variance-authority/sense/test-selection';
 import { grouped, ratio, table } from './coverage-summary.js';
 import type { Coverage } from './coverage.js';
+import { add, packageRows, summedRow, type PackageRow } from './coverage-packages.js';
 
 /** How many children of one directory the tree names before it counts the rest. */
 const NAMED_CHILDREN = 5;
@@ -56,7 +57,7 @@ export function ownershipLines(entries: Entries, ownership: readonly OwnedFile[]
  * reach and every package no test ran, by name; absent when no package was counted.
  */
 function packageReport(entries: Entries, ownership: readonly OwnedFile[], banded: boolean) {
-  const packages = counted(entries, ownership);
+  const packages = packageRows(entries, ownership);
   if (packages.length === 0) return undefined;
   const ran = packages.filter((row) => row.run > 0);
   return { packages, shown: withAll(ran, packages), ...columns(ownership, banded), before: beforeReach(packages), idle: packages.filter((row) => row.run === 0).map((row) => row.from).sort(codeUnitOrder) };
@@ -142,58 +143,11 @@ export function earnedMarkdown(earned: EarnedCoverage | undefined): readonly str
   ];
 }
 
-interface PackageRow {
-  readonly from: string;
-  /** The package's own count: its regions, a file no suite loaded among them, and what ran, as the `own` table counts them. */
-  readonly regions: number;
-  readonly ran: number;
-  /** Of `ran`, the regions that ran before reach: in the coverage, and in no part. */
-  readonly before: number;
-  /** Regions some case called into. */
-  readonly run: number;
-  readonly own: number;
-  readonly others: number;
-  readonly by: Map<string, number>;
-  /** Per kind of suite, the regions its own tests of that kind ran. */
-  readonly kinds: Map<SuiteKind, number>;
-  /** The regions the nearest of its own tests that ran them stood within one hop of. */
-  readonly near: number;
-}
-
-/** Each package the reading listed, summed over the files it owns. */
-function counted(entries: Entries, ownership: readonly OwnedFile[]): readonly PackageRow[] {
-  if (ownership.length === 0) return [];
-  return entries.flatMap((entry) => {
-    if ('missed' in entry) return [];
-    const files = ownership.filter((file) => file.owner === entry.from);
-    return [summed(entry.from, { regions: entry.own.regions, ran: entry.own.ran, before: entry.own.before?.regions ?? 0 }, files.map((file) => ({
-      ...file, near: file.near ?? 0,
-    })))];
-  });
-}
-
 /** The rows shown, and when there are several, every package listed added together under `all`, the ones no test ran among them. */
 function withAll(rows: readonly PackageRow[], every: readonly PackageRow[]): readonly PackageRow[] {
   if (every.length < 2) return rows;
   const sum = (field: 'regions' | 'ran' | 'before') => every.reduce((total, row) => total + row[field], 0);
-  return [...rows, summed('all', { regions: sum('regions'), ran: sum('ran'), before: sum('before') }, every.map((row) => ({ ...row, by: Object.fromEntries(row.by), kinds: Object.fromEntries(row.kinds) })))];
-}
-
-/** What one file, or one package, adds to a row. */
-type Part = Pick<OwnedFile, 'run' | 'own' | 'others' | 'by' | 'kinds'> & { readonly near: number };
-
-/** A row over the given own count, its parts added up. */
-function summed(from: string, { regions, ran, before }: { readonly regions: number; readonly ran: number; readonly before: number }, parts: readonly Part[]): PackageRow {
-  const row = { from, regions, ran, before, run: 0, own: 0, others: 0, by: new Map<string, number>(), kinds: new Map<SuiteKind, number>(), near: 0 };
-  for (const part of parts) {
-    row.run += part.run;
-    row.own += part.own;
-    row.others += part.others;
-    row.near += part.near;
-    add(row.by, part.by);
-    add(row.kinds, part.kinds ?? {});
-  }
-  return row;
+  return [...rows, summedRow('all', { regions: sum('regions'), ran: sum('ran'), before: sum('before') }, every.map((row) => ({ ...row, by: Object.fromEntries(row.by), kinds: Object.fromEntries(row.kinds) })))];
 }
 
 /** The regions run before reach in the given rows: in the coverage, and in no part. */
@@ -349,10 +303,6 @@ function testers(by: ReadonlyMap<string, number>, name: (owner: string) => strin
 
 function node(name: string): Node {
   return { name, regions: 0, by: new Map(), children: new Map() };
-}
-
-function add<Key extends string>(into: Map<Key, number>, counts: Readonly<Partial<Record<Key, number>>>): void {
-  for (const [key, regions] of Object.entries(counts) as [Key, number][]) into.set(key, (into.get(key) ?? 0) + regions);
 }
 
 function larger(left: Node, right: Node): number {

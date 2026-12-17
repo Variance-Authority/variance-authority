@@ -66,3 +66,25 @@ export async function unpackagedWorkspace(): Promise<string> {
   ]);
   return root;
 }
+
+/**
+ * The Map's workspace with `unit` and `e2e` recorded so the packages differ in what their own tests entered:
+ * all of `kit` and of `app`, half of `core` with the rest entered by `app`'s test alone, and none of `lone`,
+ * which takes `kit`. `bare` takes `core`, and no suite loads it.
+ */
+export async function unevenWorkspace(): Promise<string> {
+  const manifest = (name: string, taken: string) => JSON.stringify({ name, exports: './src/index.ts', dependencies: { [taken]: 'workspace:*' } });
+  const root = await mappedWorkspace({
+    'variance.config.json': JSON.stringify({ suites: { unit: { kind: 'unit' }, e2e: { kind: 'e2e' } } }),
+    'packages/lone/package.json': manifest('@t/lone', '@t/kit'),
+    [LONE]: "import { kit } from '@t/kit';\nexport const lone = () => kit();\n",
+    'packages/bare/package.json': manifest('@t/bare', '@t/core'),
+    'packages/bare/src/index.ts': "import { core } from '@t/core';\nexport const bare = () => core();\n",
+  });
+  write(root, 'unit', 'packages/core/src/index.test.ts', [
+    { name: 'core', took: 1, entered: [CORE] },
+    { name: 'kit', file: 'packages/kit/src/index.test.ts', took: 1, entered: [KIT] },
+  ]);
+  write(root, 'e2e', 'packages/app/src/index.e2e.ts', [{ name: 'app', took: 1, entered: [APP, DEAD] }]);
+  return root;
+}

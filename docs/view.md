@@ -55,7 +55,7 @@ levels, and each opens on the next:
   direction do not count towards the layer. A repository of one package opens
   here.
 
-The search finds a package inside an area too. Four buttons colour the boxes, and
+The search finds a package inside an area too. Five buttons colour the boxes, and
 a legend counts the boxes of each colour:
 
 - **area**: the area a package is in, whose number the package carries.
@@ -65,6 +65,19 @@ a legend counts the boxes of each colour:
 - **what tests entered**: the share of its recorded regions a test entered. A
   region a test entered is not a region it checked. A box the record holds
   nothing of is drawn hollow.
+- **what own tests entered**: the share a test of the same package entered, over
+  every recorded suite. A package that only other packages' tests run is at
+  zero here, whatever the colouring above shows. Folders have no such share.
+
+While the Map colours by own tests, a dashed line marks each import of a
+less-tested package: one whose own tests entered a smaller share of it than the
+importing package's did of theirs. The wider the gap, the stronger the line. The
+list under the picture names every such import, the widest gap first, and a
+package's page lists the less-tested packages it imports and the better-tested
+ones that import it. A package with nothing recorded is in no comparison. Between
+areas no line is marked, and the list stands in for it.
+[`variance coverage --packages`](own-fewer-tests.md#ask-which-code-only-distant-tests-run)
+prints the same counts in a terminal.
 
 The Map is drawn from the [source index](source-index.md) that `variance index`
 keeps, not from the record, so an edit shows once you run `variance index`

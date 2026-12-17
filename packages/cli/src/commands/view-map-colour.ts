@@ -1,6 +1,7 @@
 // compass: variance-authority.reach.crossings
 /** Where each box of a picture is placed, and what each colouring says of it. */
 
+import { gapsOf, type ViewOwn } from './view-own.js';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { gathered } from './view-rows.js';
 import type { Box, DrawnMap, Picture } from './view-map.js';
@@ -83,6 +84,8 @@ export interface Colouring {
   /** Why it cannot be chosen. */
   readonly absent?: string;
   readonly buckets: readonly Bucket[];
+  /** The lines it marks, where it marks any. */
+  readonly marks?: { readonly name: string; /** How strong the line is drawn, above 0 and up to 1; nothing for one not marked. */ strength(from: string, taken: string): number | undefined };
   /** The buckets a box is in, by position, with the share of it each holds. */
   of(held: Box): readonly { readonly bucket: number; readonly share: number }[];
 }
@@ -145,29 +148,51 @@ function byRole({ boxes, kind }: Picture, { roles }: DrawnMap): Colouring {
   };
 }
 
+/** The buckets of a share of regions entered, `none` naming the one of a box with nothing entered. */
+const shares = (none: string): readonly Bucket[] => [
+  { name: 'over 75%', colour: ENTERED[3] },
+  { name: '51–75%', colour: ENTERED[2] },
+  { name: '26–50%', colour: ENTERED[1] },
+  { name: 'up to 25%', colour: ENTERED[0] },
+  { name: none, colour: REST },
+  { name: 'nothing recorded' },
+];
+/** The bucket of `entered` out of `regions`. */
+const shareOf = (entered: number, regions: number) => whole(regions === 0 ? 5 : entered === 0 ? 4 : 4 - Math.ceil((entered / regions) * 4));
+
 function byEntered({ kind }: Picture, recorded: boolean): Colouring {
-  const buckets = [
-    { name: 'over 75%', colour: ENTERED[3] },
-    { name: '51–75%', colour: ENTERED[2] },
-    { name: '26–50%', colour: ENTERED[1] },
-    { name: 'up to 25%', colour: ENTERED[0] },
-    { name: 'no test entered', colour: REST },
-    { name: 'nothing recorded' },
-  ];
   return {
     id: 'entered',
     label: 'what tests entered',
     hint: `the share of the recorded functions, branches and module bodies of each ${kind.slice(0, -1)} that a test entered; entered is not checked`,
     ...(recorded ? {} : { absent: 'nothing is recorded' }),
-    buckets,
-    of: ({ recorded: { regions, entered } = { regions: 0, entered: 0 } }) => {
-      if (regions === 0) return whole(5);
-      return whole(entered === 0 ? 4 : 4 - Math.ceil((entered / regions) * 4));
+    buckets: shares('no test entered'),
+    of: ({ recorded: { regions, entered } = { regions: 0, entered: 0 } }) => shareOf(entered, regions),
+  };
+}
+
+function byOwn({ kind }: Picture, map: DrawnMap, own: ViewOwn | undefined): Colouring {
+  const counts = own === undefined || 'unread' in own ? undefined : own;
+  const directories = new Map(map.packages.map((held) => [held.package, held.directory]));
+  const gaps = counts === undefined ? [] : gapsOf(map, counts);
+  const strengths = new Map(gaps.map(({ from, to, gap }) => [`${from.package}\0${to.package}`, gap / gaps[0]!.gap]));
+  const absent = kind === 'folders' ? 'it is counted for a package, not for a folder' : own === undefined ? 'nothing is recorded' : 'unread' in own ? own.unread : undefined;
+  return {
+    id: 'own',
+    label: 'what own tests entered',
+    hint: `the share of the functions, branches and module bodies of each ${kind.slice(0, -1)} that a test of the same package entered, in every recorded suite; entered is not checked`,
+    ...(absent === undefined ? {} : { absent }),
+    buckets: shares('none entered by its own tests'),
+    // A line between areas stands for many imports, some each way; the table below names every one.
+    ...(kind === 'packages' ? { marks: { name: 'import of a less-tested package, stronger for a wider gap', strength: (from: string, taken: string) => strengths.get(`${from}\0${taken}`) } } : {}),
+    of: ({ packages }) => {
+      const held = packages.flatMap((name) => counts?.packages[directories.get(name)!] ?? []);
+      return shareOf(held.reduce((sum, one) => sum + one.own, 0), held.reduce((sum, one) => sum + one.regions, 0));
     },
   };
 }
 
 /** Every colouring of `picture`, in the order the control lists them. */
-export function colourings(picture: Picture, map: DrawnMap, recorded: boolean): readonly Colouring[] {
-  return [byArea(picture), byLayer(picture), byRole(picture, map), byEntered(picture, recorded)];
+export function colourings(picture: Picture, map: DrawnMap, recorded: boolean, own?: ViewOwn): readonly Colouring[] {
+  return [byArea(picture), byLayer(picture), byRole(picture, map), byEntered(picture, recorded), byOwn(picture, map, own)];
 }
