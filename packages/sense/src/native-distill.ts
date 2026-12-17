@@ -46,6 +46,23 @@ export interface NativeDistillScope {
   readonly modules: Uint32Array;
   readonly fileOffset: Uint32Array;
   readonly files: Uint32Array;
+  /** Heaviest first; empty when no graph or no root was given. */
+  readonly pairs: readonly NativeDistillPair[];
+}
+
+/**
+ * What the imports of one package brought in for nothing from the first other
+ * package every way to it enters: `distill_pairs.rs`. Packages are directories, `''` the root's.
+ */
+export interface NativeDistillPair {
+  readonly importer: string;
+  readonly imported: string;
+  readonly lines: number;
+  readonly files: number;
+  readonly heaviestImporter: string;
+  readonly heaviestImported: string;
+  readonly heaviestLazy: boolean;
+  readonly heaviestLines: number;
 }
 
 /** One test file, its modules fewer than all of its cases entered, in the order it lists them. */
@@ -92,7 +109,7 @@ export interface NativeDistillRegion {
 }
 
 export interface NativeDistillRecords {
-  scope(within: string | undefined, graph: NativeDistillGraph | undefined): NativeDistillScope;
+  scope(within: string | undefined, graph: NativeDistillGraph | undefined, root: string | undefined): NativeDistillScope;
   file(file: string, graph: NativeDistillGraph | undefined): NativeDistillFile;
   /** The record that holds `file`, by its place among the records; null when none does. */
   holder(file: string): number | null;

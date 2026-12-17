@@ -21,12 +21,17 @@
 
 use napi_derive::napi;
 
+use crate::distill_pairs::Packages;
 use crate::distill_read::{Paths, Record};
 use crate::graph_dominators::Dominators;
 use crate::journey_graph::JourneyGraph;
+use crate::package_owners::NO_OWNER;
 
 const FILE: u8 = 0;
 const NONE: u32 = u32::MAX;
+/// In `Scratch::enters`: every way stays in the importer's package; the ways enter different ones, or a file in none.
+const HOME: u32 = u32::MAX - 1;
+const PARTED: u32 = u32::MAX - 2;
 
 /// The file graph, and which of its `EDGE_KINDS` a distillation reads.
 #[napi(object, object_to_js = false)]
@@ -145,6 +150,7 @@ pub(crate) struct Scratch {
     carries: Vec<bool>,
     owner: Vec<u32>,
     importer: Vec<u32>,
+    enters: Vec<u32>,
 }
 
 impl Scratch {
@@ -168,6 +174,7 @@ impl Scratch {
             carries: Vec::new(),
             owner: Vec::new(),
             importer: Vec::new(),
+            enters: Vec::new(),
         }
     }
 
@@ -215,7 +222,8 @@ impl Scratch {
     }
 }
 
-/// The cause of each of `asked`, the modules no case of `root` entered.
+/// The cause of each of `asked`, the modules no case of `root` entered, and
+/// with `packages` the two packages an owned one crossed between.
 /// `entered` holds every module `root` loaded that declares a function, with how many of its cases entered it.
 pub(crate) fn causes_of(
     record: &Record,
@@ -223,8 +231,9 @@ pub(crate) fn causes_of(
     root: u32,
     entered: &[(u32, u32)],
     asked: &[u32],
+    packages: Option<&Packages>,
     scratch: &mut Scratch,
-) -> Vec<Cause> {
+) -> Vec<(Cause, Option<(u32, u32)>)> {
     let s = scratch;
     s.reset();
     // Postorder by an explicit stack: an import chain is deeper than a call stack likes.
@@ -318,20 +327,67 @@ pub(crate) fn causes_of(
         }
     }
 
+    if let Some(packages) = packages {
+        enter(s, packages);
+    }
     asked
         .iter()
         .map(|module| {
-            let Some(local) = s.local_of(*module).filter(|local| *local != 0) else { return Cause::Unseen };
+            let Some(local) = s.local_of(*module).filter(|local| *local != 0) else { return (Cause::Unseen, None) };
             let local = local as usize;
             if s.owner[local] == NONE {
-                return Cause::Shared { parts: s.nodes[s.dominators.idom(local) as usize] };
+                return (Cause::Shared { parts: s.nodes[s.dominators.idom(local) as usize] }, None);
             }
             let (importer, imported) = (s.nodes[s.importer[local] as usize], s.nodes[s.owner[local] as usize]);
             // A static import of the same module evaluates it on load, whatever else imports it lazily;
             // removing it moves the load to when the lazy import runs, rather than freeing it.
-            Cause::Import { importer, imported, lazy: !graph.imports(importer).contains(&imported) }
+            let cause = Cause::Import { importer, imported, lazy: !graph.imports(importer).contains(&imported) };
+            let crossed = packages.map(|packages| (packages.of(importer), s.enters[local])).filter(|(_, to)| *to < PARTED);
+            (cause, crossed)
         })
         .collect()
+}
+
+/// For each owned node, the first package other than the owning importer's that every way to it from the import enters.
+/// Everything an owner dominates is reached from it alone, so the answer flows along the edges inside its region; reverse
+/// postorder settles it in one pass but for a cycle, which another pass settles.
+fn enter(s: &mut Scratch, packages: &Packages) {
+    s.enters.clear();
+    s.enters.resize(s.nodes.len(), NONE);
+    let mut moved = true;
+    while moved {
+        moved = false;
+        for at in (0..s.order.len()).rev() {
+            let node = s.order[at] as usize;
+            let owner = s.owner[node];
+            if owner == NONE {
+                continue;
+            }
+            let home = packages.of(s.nodes[s.importer[node] as usize]);
+            let package = packages.of(s.nodes[node]);
+            let through = |before: u32| match before {
+                HOME if home == NO_OWNER || package == NO_OWNER => PARTED,
+                HOME if package == home => HOME,
+                HOME => package,
+                entered => entered,
+            };
+            let enters = if owner as usize == node {
+                through(HOME)
+            } else {
+                s.predecessors[s.into[node] as usize..s.into[node + 1] as usize]
+                    .iter()
+                    .map(|from| s.enters[*from as usize])
+                    .filter(|before| *before != NONE)
+                    .map(through)
+                    .reduce(|one, other| if one == other { one } else { PARTED })
+                    .unwrap_or(NONE)
+            };
+            if s.enters[node] != enters {
+                s.enters[node] = enters;
+                moved = true;
+            }
+        }
+    }
 }
 
 /// The single way into `node` when it owns what it dominates: unused, carrying no used module, one predecessor it does not dominate.

@@ -187,7 +187,7 @@ export {
   type Spill,
   type SpillCause,
 } from './scope.js';
-export type { PackagePair, PackagesOf } from './pairs.js';
+export type { PackagePair } from './pairs.js';
 export { type FileTime, type ScopeTime } from './time.js';
 export { type ImportCharge } from './charge.js';
 export { type MisplacedMock } from './mocks.js';

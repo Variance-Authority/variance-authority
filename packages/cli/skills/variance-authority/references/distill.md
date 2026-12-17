@@ -22,9 +22,9 @@ file again. Name neither `--test` nor `--file`, and distill reads every test
 file of the record the same way, or with `--from <dir>` every one under a
 directory named from the repository root or from `/`, and ranks each import by the lines it loads
 for nothing, counted once in every test file it reaches: the heaviest import
-across a package or a suite. In a workspace it then sums those imports by the
-two packages each runs between, with the test files that pay and the import
-that brings the most: start there to find a package boundary worth cutting, and
+across a package or a suite. In a workspace it then sums those lines by the
+two packages they cross between, with the test files that pay and the import
+that brings the most, which may sit inside the first package with the crossing behind it: start there to find a package boundary worth cutting, and
 read the figure as these tests', since the product may still need the code. With no `--suite`, that reading takes every
 declared suite and names one that has not recorded. `--root` (default: the working
 directory) is the root the record's paths are relative to. `--format json`

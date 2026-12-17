@@ -118,13 +118,13 @@ describe('distill over a scope of test files', () => {
     expect(answer.out).not.toContain('Between packages');
   });
 
-  it('sums the imports by the packages they run between, the root\'s as `.`', async () => {
+  it('sums the imports by the packages they cross between, the root\'s as `.`', async () => {
     await checkout({ e2e: true }, PACKAGES);
 
     const answer = await run(['distill']);
 
     expect(answer.err).toBe('');
-    expect(answer.out).toContain('  . imports ui: 90 line(s) in 3 test file(s), most by src/cart.ts imports ui/chart.ts');
+    expect(answer.out).toContain('  . from ui: 90 line(s) in 3 test file(s), most behind src/cart.ts imports ui/chart.ts');
   });
 
   it('reads one suite when `--suite` names it', async () => {

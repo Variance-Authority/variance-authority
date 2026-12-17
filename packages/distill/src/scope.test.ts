@@ -1,56 +1,6 @@
-import type { ExecutionIndex, TestCoverage } from '@variance-authority/sense/test-selection';
 import { describe, expect, it } from 'vitest';
-import { distillScope, formatScopeDistillation, scopeRows, type ScopeRecord } from './index.js';
-import { graphOf, recordOf } from './record.fixture.js';
-
-type Block = TestCoverage['modules'][number]['blocks'][number];
-
-/** One module: which test files evaluated it, its length, and which of those files' cases entered it. */
-interface Module {
-  readonly by: readonly string[];
-  readonly lines?: number;
-  readonly enteredBy?: readonly string[];
-  readonly barrel?: boolean;
-}
-
-/** A record of test files with one finished case each, from its modules. */
-function record(
-  modules: Readonly<Record<string, Module>>,
-  options: {
-    readonly suite?: string;
-    readonly incomplete?: readonly string[];
-    readonly times?: Readonly<Record<string, Pick<TestCoverage['tests'][number], 'duration' | 'phases'>>>;
-  } = {},
-): ScopeRecord {
-  const files = [...new Set(Object.values(modules).flatMap((module) => module.by))].sort();
-  const coverage: TestCoverage = {
-    version: 3,
-    instrumentation: 'fixture-instrumentation',
-    tests: files.map((file) => ({ file, complete: !options.incomplete?.includes(file), preconditions: [], ...options.times?.[file] })),
-    modules: Object.entries(modules).map(([file, module]) => {
-      const root: Block = {
-        ordinal: 0, kind: 'module', digest: `${file}#root`, name: '', path: '', source: true,
-        testFiles: module.by, loadedBy: module.by, startLine: 1, endLine: module.lines ?? 10,
-      };
-      const run: Block = {
-        ordinal: 1, kind: 'function', owner: 0, digest: `${file}#run`, name: 'run', path: 'run',
-        source: true, testFiles: module.by, startLine: 2, endLine: 2,
-      };
-      return { file, sourceDigest: file, instrumented: true, blocks: module.barrel === true ? [root] : [root, run] };
-    }),
-  };
-  const execution: ExecutionIndex = {
-    tests: files.map((file) => ({ id: `${file} > one`, file, name: 'one', stopped: false })),
-    modules: Object.entries(modules).map(([file, module]) => ({
-      file,
-      blocks: [{
-        kind: 'function', name: 'run', path: 'run', startLine: 2, endLine: 2, source: true,
-        crossings: (module.enteredBy ?? []).map((test) => ({ test: files.indexOf(test), distance: 0 })),
-      }],
-    })),
-  };
-  return { ...(options.suite === undefined ? {} : { suite: options.suite }), record: recordOf(coverage, execution) };
-}
+import { distillScope, formatScopeDistillation, scopeRows } from './index.js';
+import { graphOf, scopeRecord as record } from './record.fixture.js';
 
 const A = 'packages/app/test/a.test.ts';
 const B = 'packages/app/test/b.test.ts';
@@ -379,69 +329,5 @@ describe('scopeRows', () => {
   it('refuses a directory that holds no recorded test file', () => {
     expect(() => [...scopeRows({ within: 'packages/none', records: [record(MODULES)] })])
       .toThrow('The record holds no test file under `packages/none`.');
-  });
-});
-
-describe('the packages a scope\'s imports run between', () => {
-  const packagesOf = (files: readonly string[]): readonly string[] => files.map((file) => file.split('/').slice(0, 2).join('/'));
-  // `app` reaches into `lib` twice, `lib` into `ui` once, and `app` keeps one import to itself.
-  const modules = {
-    'packages/app/src/a.ts': { by: [A], enteredBy: [A] },
-    'packages/app/src/b.ts': { by: [B], enteredBy: [B] },
-    'packages/app/src/heavy.ts': { by: [A], lines: 900 },
-    'packages/lib/src/c.ts': { by: [C], enteredBy: [C] },
-    'packages/lib/src/format.ts': { by: [A], lines: 50 },
-    'packages/lib/src/parse.ts': { by: [A, B], lines: 100 },
-    'packages/ui/src/chart.ts': { by: [C], lines: 220 },
-  };
-  const edges = graphOf({
-    [A]: ['packages/app/src/a.ts'],
-    [B]: ['packages/app/src/b.ts'],
-    [C]: ['packages/lib/src/c.ts'],
-    'packages/app/src/a.ts': ['packages/app/src/heavy.ts', 'packages/lib/src/format.ts', 'packages/lib/src/parse.ts'],
-    'packages/app/src/b.ts': ['packages/lib/src/parse.ts'],
-    'packages/lib/src/c.ts': ['packages/ui/src/chart.ts'],
-  });
-
-  it('ranks the pairs by what their imports load for nothing, each with its test files and its heaviest import', () => {
-    const result = distillScope({ records: [record(modules)], relations: edges, packagesOf });
-
-    expect(result.pairs).toEqual([
-      {
-        importer: 'packages/app', imported: 'packages/lib', lines: 250, files: 2, imports: 3,
-        heaviest: { importer: 'packages/app/src/a.ts', imported: 'packages/lib/src/parse.ts', lines: 100 },
-      },
-      {
-        importer: 'packages/lib', imported: 'packages/ui', lines: 220, files: 1, imports: 1,
-        heaviest: { importer: 'packages/lib/src/c.ts', imported: 'packages/ui/src/chart.ts', lines: 220 },
-      },
-    ]);
-  });
-
-  it('prints the pairs under the imports, and says whose figure it is', () => {
-    const text = formatScopeDistillation(distillScope({ records: [record(modules)], relations: edges, packagesOf }));
-
-    expect(text).toContain([
-      'Between packages, the same lines by the two packages of each import: 2 pair(s), 470 line(s).',
-      '  packages/app imports packages/lib: 250 line(s) in 2 test file(s), most by packages/app/src/a.ts imports packages/lib/src/parse.ts',
-      '  packages/lib imports packages/ui: 220 line(s) in 1 test file(s), most by packages/lib/src/c.ts imports packages/ui/src/chart.ts',
-      'These are the lines these tests do without; the product may still need them when it runs.',
-    ].join('\n'));
-  });
-
-  it('puts an import of a file in no package in no pair', () => {
-    const result = distillScope({
-      records: [record(modules)], relations: edges,
-      packagesOf: (files) => packagesOf(files).map((name) => (name === 'packages/ui' ? undefined : name)),
-    });
-
-    expect(result.pairs?.map(({ importer, imported }) => [importer, imported])).toEqual([['packages/app', 'packages/lib']]);
-  });
-
-  it('says nothing of pairs when every import stays inside one package', () => {
-    const result = distillScope({ records: [record(modules)], relations: edges, packagesOf: (files) => files.map(() => '.') });
-
-    expect(result).not.toHaveProperty('pairs');
-    expect(formatScopeDistillation(result)).not.toContain('Between packages');
   });
 });
