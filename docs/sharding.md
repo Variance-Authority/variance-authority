@@ -156,11 +156,11 @@ jobs:
           name: variance-base
           path: ${{ runner.temp }}/base
       - run: npx --no-install variance carry receive "$RUNNER_TEMP/base"
-      - run: npx --no-install variance index
+      - run: npx --no-install variance index --fast-index
       - run: npx vitest run --shard ${{ matrix.shard }}
 ```
 
-`variance index` reads your imports, so each shard can [start the files nearest
+`variance index --fast-index` reads your imports and makes nothing a shard would not read, so each shard can [start the files nearest
 the change first](#what-order-a-shard-starts-its-files-in). The last step is your runner's own shard command: `npx jest --shard` and
 `npx playwright test --shard` take the same `${{ matrix.shard }}`.
 
@@ -308,7 +308,7 @@ jobs:
           npx vitest list --filesOnly > "$RUNNER_TEMP/collected.txt"
           since=()
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
-            npx --no-install variance index
+            npx --no-install variance index --fast-index
             since=(--since origin/main --collected "$RUNNER_TEMP/collected.txt")
           fi
           shards=$(npx --no-install variance shards --suite unit --setup 90 --workers 8 "${since[@]}" --format json | jq -c .matrix)
@@ -340,7 +340,7 @@ jobs:
       - run: npx --no-install variance carry receive "$RUNNER_TEMP/base"
       - run: |
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
-            npx --no-install variance index
+            npx --no-install variance index --fast-index
             export VARIANCE_AUTHORITY_SINCE=
           fi
           npx vitest run --shard ${{ matrix.shard }}
@@ -422,8 +422,8 @@ run on your branch has recorded newer times, it is what differs from where the
 branch left its mainline. When nothing differs from that commit, as on a
 mainline build whose commit a merge queue already recorded, it is what that
 commit brought over its first parent. The distance comes from
-[the source index](source-index.md), so run `variance index` before the tests in
-a CI job. An `import type` does not count, because a run loads nothing through
+[the source index](source-index.md), so run `variance index --fast-index` before
+the tests in a CI job. An `import type` does not count, because a run loads nothing through
 it, so a file can be nearer or further here than under `--at-distance`, which
 follows the imports a recorded run took. A new file git does not track yet counts
 as changed. Without an index, or when the clone does not hold that commit or the

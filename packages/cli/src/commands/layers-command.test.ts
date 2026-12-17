@@ -70,7 +70,7 @@ function keepAsBase(root: string): string {
   const index = sourceIndexPath(root);
   const base = join(tmpdir(), `va-layers-base-${Date.now()}-${Math.random().toString(36).slice(2)}`);
   copyFileSync(index, base);
-  if (existsSync(`${index}.map`)) copyFileSync(`${index}.map`, `${base}.map`);
+  for (const beside of ['.map', '.map.head']) if (existsSync(`${index}${beside}`)) copyFileSync(`${index}${beside}`, `${base}${beside}`);
   return base;
 }
 
@@ -217,5 +217,35 @@ describe('variance layers', () => {
 
     expect(refused.code).toBe(EXIT_OPERATOR);
     expect(refused.out).toBe('');
+  });
+
+  it('refuses a map older than the index, rather than printing the layers of older imports', async () => {
+    const root = checkout();
+    await run(['index']);
+    writeFileSync(join(root, 'packages/b/src/index.ts'), 'export const b = [];\n');
+    await run(['index', '--fast-index']);
+
+    const refused = await run(['layers']);
+
+    expect(refused.code).toBe(EXIT_OPERATOR);
+    expect(refused.out).toBe('');
+    expect(refused.err).toContain('The code map was folded from an older source index; `variance index` folds it again.');
+    await run(['index']);
+    expect((await run(['layers'])).code).toBe(EXIT_CLEAN);
+  });
+
+  it('refuses a base whose map is older than it, rather than reporting an import the base already had', async () => {
+    const root = checkout();
+    await run(['index']);
+    writeFileSync(join(root, 'packages/b/src/index.ts'), 'export const b = [];\n');
+    await run(['index', '--fast-index']);
+    const base = keepAsBase(root);
+    await run(['index']);
+
+    const refused = await run(['layers', '--against', base]);
+
+    expect(refused.code).toBe(EXIT_OPERATOR);
+    expect(refused.out).toBe('');
+    expect(refused.err).toContain(`The code map of the base source index at ${base} `);
   });
 });
