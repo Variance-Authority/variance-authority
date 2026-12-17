@@ -11,18 +11,24 @@ what it did to this repository's own `main` builds.
 
 **The tests near a change now finish sooner. The builds do not.** The slowest
 unit and Chromium shards take as long as they did, within the spread between
-builds. Integration got slower, for a reason not established. Each shard
-also paid several seconds to learn the distances.
+builds, and so does the runner time of a whole build. Integration reads higher,
+on too few builds to say how much or why. Each shard also pays a few seconds to
+learn the distances.
 
 ## What was compared
 
 | Group | Builds of `main` | Order |
 |---|---|---|
-| Before | 14 green builds, 16 and 17 December | The runner's own |
-| Between | `352cf6b19`, `5d619c89d` | Mostly longest first, because a build that read the record of its own commit saw no change to measure from; fixed in [#2665](https://github.com/Variance-Authority/variance-authority/pull/2665) |
+| Before | The last 16 green builds, `440e1548b` to `74f85b141` | The runner's own |
+| Between | `352cf6b19`, `5d619c89d` | Mostly longest first, as below |
 | After | `394f461db`, `ee973af17`, `cf0de65e5` | Nearest first, then longest first |
 
-`5c07c637f` falls between the last two groups and is left out: it failed in
+The two builds between had little to be near to. The first, and the Chromium
+shards of the second, read the record of their own commit and so saw no change,
+which [#2665](https://github.com/Variance-Authority/variance-authority/pull/2665)
+fixed. Most other shards of the second held no test within two imports.
+
+`5c07c637f` falls after them and is left out: it failed in
 `shared`, a job that does not order its files.
 
 Three builds are few, and each carries a different change. Read the figures as
@@ -33,9 +39,12 @@ a direction, not as a rate.
 For each shard, the moment its last file within two imports of the change
 finished, counted from the runner's start, so without the seconds spent
 learning the order. Each cell is the median shard of one
-build. Distances for every build were computed afterwards in the same way. The
-logs of four earlier builds were read; one changed nothing within two
-imports of a test.
+build. Distances for every build were computed afterwards with
+`changeHops`, the function the shards use, from the commit of the record that
+build read. The logs of `5aafb8845`, `74f85b141`, `c3f93e014` and `ea971b772`
+were read for the earlier group; the last changed nothing within two imports of
+a test. A shard with no near file is left out, and unit ran on five shards in
+two of the earlier builds and on four in the rest.
 
 | Slice | Before, three builds | After, three builds |
 |---|---|---|
@@ -59,22 +68,39 @@ Seconds in the `test` step, median (range), at equal shard counts:
 | Slice | Slowest shard, before | After | All shards, before | After |
 |---|---|---|---|---|
 | Unit, 4 shards | 183 (151–196), 13 builds | 172 (157–186), 3 builds | 579 (498–747) | 583 (574–611) |
-| Integration, 8 shards | 181 (147–202), 5 builds | 206 (205–207), 2 builds | 1,108 (988–1,166) | 1,264 (1,244–1,284) |
-| Integration, 9 shards | 172 (155–187), 6 builds | 173, 1 build | 1,136 (1,071–1,281) | 1,288, 1 build |
-| Chromium, 5 shards | 149 (113–168), 10 builds | 160 (149–168), 3 builds | 610 (542–682) | 648 (600–663) |
+| Integration, 8 shards | 183 (147–202), 6 builds | 206 (205–207), 2 builds | 1,121 (988–1,166) | 1,264 (1,244–1,284) |
+| Integration, 9 shards | 171 (155–187), 7 builds | 173, 1 build | 1,152 (1,071–1,281) | 1,288, 1 build |
+| Chromium, 5 shards | 145 (113–168), 12 builds | 160 (149–168), 3 builds | 610 (542–682) | 648 (600–663) |
 
-Unit and Chromium stay inside their earlier ranges. Integration does not. Total
-runner time per build had a median of 5,565 s before (4,599–6,549) and 5,369 s
-after (5,214–5,469). The time from push to the end of the build is left out:
+Earlier builds that ran on a shard count no later build used are left out of the
+table: three of unit, three of integration and four of Chromium. The three of
+integration, on seven shards, took 212 to 235 s in the slowest and 1,194 to
+1,263 s in all.
+
+Unit and Chromium stay inside their earlier ranges. Total runner time per build
+had a median of 5,359 s before (4,599–6,549) and 5,369 s after (5,214–5,469).
+The time from push to the end of the build is left out:
 it ran from 14 to 70 minutes before the change, mostly waiting for runners.
 
-**Integration takes longer, and the cause is not known.** Over the same files,
-the time the runner printed for each, as a median of four builds before and
-three after, adds up to 1,015 s before and 1,106 s after, about 9% more. 97 files were slower
-and 66 faster, and the largest rises are in `proves-rstest`, `proves-kept` and
-`proves`. The two builds between, which ran mostly longest first, were as slow.
-Either order can put long files side by side, and other changes landed in the
-same hours; nothing here separates the two.
+**Integration reads higher, and the cause is not known.** On eight shards both
+later builds are above every earlier one. On nine, the slowest shard is inside
+the earlier range and the sum is 7 s above it. Learning the order is part of it,
+at a few seconds a shard.
+
+The time the runner printed for each file, as a median of four builds before and
+three after, says the same of the files themselves:
+
+| Slice | Before | After | Files slower | Files faster |
+|---|---|---|---|---|
+| Unit | 971 s | 878 s | 332 | 1,069 |
+| Integration | 1,015 s | 1,106 s | 97 | 66 |
+| Chromium | 501 s | 509 s | 40 | 56 |
+
+Unit fell by as much as integration rose, so a change of this size may be the
+spread between machines. In integration the largest rises are in
+`proves-rstest`, `proves-kept` and `select-native`. The two builds between, which
+ran mostly longest first, were as slow. Either order can put long files side by
+side, and other changes landed in the same hours; nothing here separates them.
 
 ## What learning the order cost
 
@@ -85,18 +111,17 @@ Seconds from the start of the `test` step, median shard:
 |---|---|---|---|
 | Builds the full index | 5.3 | 5.7 | 19 shards of one run |
 | Builds the imports only, `--fast-index` | 2.8 | 4.4 | 16 shards of one run |
-| Reads them beside the recorded times | 0.7 | 1.5 | 17 shards of one run |
 
-The runner started after 1.2 s before any of this. `main` moved to the second row in
-[#2676](https://github.com/Variance-Authority/variance-authority/pull/2676).
-The third is
-[#2686](https://github.com/Variance-Authority/variance-authority/pull/2686),
-measured on its branch and open when this was written.
+Before any of this the runner started after 0.7 to 0.8 s. `main` moved to the
+second row in
+[#2676](https://github.com/Variance-Authority/variance-authority/pull/2676), so
+`394f461db` built the full index and the two later builds did not.
 
 ## What it taught
 
-- **An order is judged by when its signal arrives.** The finish of a shard is
-  set by how the work was split, and the order inside it barely moved it.
+- **An order is judged by when its signal arrives.** For
+  unit and Chromium the finish did not move beyond its usual spread; for
+  integration that is not known.
 - **The first version recomputed what the run already knew.** One job reads the
   recorded times for every shard, and the distances could travel with them. Each
   shard built an index instead.
