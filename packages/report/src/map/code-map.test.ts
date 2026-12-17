@@ -82,7 +82,7 @@ describe('colour by grade', () => {
     expect(split(pictureOf(map, undefined), map, { '': [0, 0, 0, 1, 0] })).toEqual([[['C', 1]]]);
   });
 
-  it('cannot be chosen where no function was graded, and says why', () => {
+  it('cannot be chosen where the functions were not graded, and says why, and can where none was recorded', () => {
     const map = drawn([packageAt('a', 1, '1')]);
     const absent = (read: Parameters<typeof colourings>[2]) => colourings(pictureOf(map, undefined), map, read).find(({ id }) => id === 'grade')!.absent;
     expect([absent({ missing: 'the Tribunal holds no record' }), absent({ grades: { unread: 'no addon' } }), absent({ grades: { grades, counts: {}, left: [] } })]).toEqual(['the Tribunal holds no record', 'no addon', undefined]);

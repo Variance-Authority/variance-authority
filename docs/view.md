@@ -69,14 +69,16 @@ a legend counts the boxes of each colour:
 - **what own tests entered**: the share a test of the same package entered, over
   every recorded suite. A package that only other packages' tests run is at
   zero here, whatever the colouring above shows. Folders have no such share.
-- **grade of functions**: how the functions under a box divide between the
-  grades `variance grow` gives them, over every recorded suite.
-  A file's own top-level code counts as one function. No test entered an F, a
-  test entered under half of an E, half or more of a D, and all of a C. A grade
-  from F to C is what tests entered, not what they check. The box is split in
-  the proportions `variance grow --file <path>` counts there, an area's is the
-  sum of its packages', and no single grade is named for either. A package with
-  nothing recorded is drawn hollow.
+- **grade of functions**: how the functions anywhere under a box, nested
+  packages and folders included, divide between the grades `variance grow`
+  gives them, over every suite recorded on this machine. A file's own top-level
+  code counts as one function. No test entered an F, a test entered under half
+  of an E, half or more of a D, and all of a C. A grade from F to C is what
+  tests entered, not what they check. The box is split in the proportions
+  `variance grow --file <path>` counts there over the same records, and an
+  area's is the sum of its packages', where a package nested in another counts
+  twice. No median is named for either. A package with nothing recorded is drawn
+  hollow.
 
 While the Map colours by own tests, a dashed line marks each import of a
 less-tested package: one whose own tests entered a smaller share of it than the

@@ -132,6 +132,6 @@ function joined(gaps: readonly EvidenceGap[]): EvidenceGap | undefined {
  * nearest judge is the one run first; a suite named `chromium` sorting ahead
  * of `unit` would bury the unit tests under every end-to-end journey.
  */
-function nearestFirst(declared: readonly DeclaredSuite[]): readonly DeclaredSuite[] {
+export function nearestFirst(declared: readonly DeclaredSuite[]): readonly DeclaredSuite[] {
   return [...declared].sort((a, b) => SUITE_KINDS.indexOf(a.kind) - SUITE_KINDS.indexOf(b.kind));
 }

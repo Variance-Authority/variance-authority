@@ -219,7 +219,7 @@ function byGrade({ kind }: Picture, missing: string | undefined, read: ViewGrade
   return {
     id: 'grade',
     label: 'grade of functions',
-    hint: `how the functions under each ${kind.slice(0, -1)} split by the grade variance grow gives them, in every recorded suite, a file’s own top-level code counting as one: F no test entered, E a test entered under half of, D half or more, C all of. A grade from F to C is what tests entered, not what they check`,
+    hint: `how the functions anywhere under each ${kind.slice(0, -1)}, nested ones included, split by the grade variance grow gives them, in every suite recorded on this machine, a file’s own top-level code counting as one: F no test entered, E a test entered under half of, D half or more, C all of. A grade from F to C is what tests entered, not what they check`,
     ...(absent === undefined ? {} : { absent }),
     buckets: [...ranks.map((rank) => ({ name: grades[rank]!, colour: GRADED[rank] ?? CATEGORIES[0] })), { name: 'recorded, no function graded', colour: REST }, { name: 'nothing recorded' }],
     of: ({ directories }) => {

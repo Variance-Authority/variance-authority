@@ -71,7 +71,7 @@ describe.runIf(BROWSER_AVAILABLE)('what own tests entered, on the Map in a brows
     expect(await marks()).toBe(0);
   });
 
-  it('splits a box by the grades of its functions, names no single one for it, and draws one nothing is recorded under hollow', async () => {
+  it('splits a box by the grades of its functions, names no median for it, and draws one nothing is recorded under hollow', async () => {
     await open('#map');
     await colour('grade');
     const box = (name: string) => page.locator(`svg.map a.package[data-key="@t/${name}"]`);
