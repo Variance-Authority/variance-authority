@@ -4,8 +4,8 @@
 
 /** One cycle of files. */
 export interface NativeOrientFileCycle {
-  /** The weakest kind of import the cycle needs: `dynamic` is an `import()`, and a `type` import is gone once the code is compiled. */
-  readonly closedBy: 'import' | 'dynamic' | 'type';
+  /** The weakest kind of import the cycle needs: `dynamic` is an `import()`, and a `type` import is gone once the code is compiled, and `unknown` is one the index cannot tell. */
+  readonly closedBy: 'import' | 'dynamic' | 'type' | 'unknown';
   /** The files in it. */
   readonly count: number;
   /** The first of them, in code-unit order. */

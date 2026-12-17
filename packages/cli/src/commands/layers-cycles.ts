@@ -33,6 +33,7 @@ const CLOSED: Record<FileCycle['closedBy'], string> = {
   import: '',
   dynamic: ' that only `import()` closes',
   type: ' that only type imports close',
+  unknown: ' that imports of an unknown kind close',
 };
 
 /** Each cycle of files as a paragraph, then how many are not listed. */

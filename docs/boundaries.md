@@ -135,7 +135,7 @@ with no package layers, built before the code map recorded them, is refused with
 a message that says so.
 
 With neither `--against` nor `--package`, the command lists every package's
-layer, lowest first, then each cycle of packages, and then each cycle of files:
+layer, lowest first, then each cycle of packages, and then each cycle of the files in them:
 
 ```
 2 files import each other in a cycle: packages/cart/src/price.ts, packages/cart/src/tax.ts.
@@ -148,7 +148,8 @@ layer, lowest first, then each cycle of packages, and then each cycle of files:
 The files of a cycle inside one package cannot be split into two packages
 without those two importing each other, and no package's layer shows it. The
 first kind loads together. The second closes only when the `import()` runs. The
-third is gone once the code is compiled, and still stands in the way of a split.
+third is made of `import type` and `export type`, which are gone once the code is
+compiled, and still stands in the way of a split.
 A smaller cycle can sit inside a larger one that a weaker import closes, and
 both are named.
 

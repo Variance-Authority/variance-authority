@@ -21,7 +21,7 @@ use crate::orient_map_state::Graph;
 #[napi(object)]
 pub struct OrientFileCycle {
     /// The weakest kind of import the cycle needs: `import`, `dynamic` for an
-    /// `import()`, or `type`.
+    /// `import()`, `type`, or `unknown` where the index cannot tell.
     pub closed_by: String,
     /// The files in it.
     pub count: u32,
@@ -39,13 +39,18 @@ pub struct OrientFileCycles {
 }
 
 /// What closes a cycle, from what always loads to what never does.
-const CLOSED_BY: [&str; 3] = ["import", "dynamic", "type"];
+const CLOSED_BY: [&str; 4] = ["import", "dynamic", "type", "unknown"];
 
-fn strength(kind: &str) -> usize {
+/// The place in `CLOSED_BY` of a request of `kind`. What a file says it depends
+/// on in a comment is no import, and closes nothing; a file whose parse does
+/// not match its record has requests of no kind.
+fn strength(kind: &str) -> Option<usize> {
     match kind {
-        "dynamic" => 1,
-        "type" => 2,
-        _ => 0,
+        "imports" | "reexports" | "asset" => Some(0),
+        "dynamic" => Some(1),
+        "type" => Some(2),
+        "depends" => None,
+        _ => Some(3),
     }
 }
 
@@ -92,7 +97,7 @@ fn cycles_of(graph: &Graph, layers: &[crate::compact::Layer]) -> Vec<(usize, Vec
         .map(|&at| {
             let file = crate::orient_map_read::file(layers, &graph.paths[at], graph.owner[at]);
             let requests = file.map(|file| file.requests).unwrap_or_default();
-            requests.iter().filter_map(|request| Some((*place.get(&graph.file_index(request.to?)?)?, strength(request.kind)))).collect()
+            requests.iter().filter_map(|request| Some((*place.get(&graph.file_index(request.to?)?)?, strength(request.kind)?))).collect()
         })
         .collect();
     let mut told: HashSet<Vec<usize>> = HashSet::new();
@@ -114,4 +119,16 @@ fn cycles_of(graph: &Graph, layers: &[crate::compact::Layer]) -> Vec<(usize, Vec
         cycles.extend(found.into_iter().map(|files| (closed_by, files)));
     }
     cycles
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{strength, CLOSED_BY};
+
+    #[test]
+    fn a_request_of_no_kind_claims_nothing_and_a_comment_closes_no_cycle() {
+        let told = |kind| strength(kind).map(|at| CLOSED_BY[at]);
+        assert_eq!(["imports", "reexports", "asset"].map(told), [Some("import"); 3]);
+        assert_eq!([told("dynamic"), told("type"), told(""), told("depends")], [Some("dynamic"), Some("type"), Some("unknown"), None]);
+    }
 }

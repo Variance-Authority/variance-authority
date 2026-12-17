@@ -29,6 +29,9 @@ const FILES: Record<string, string> = {
   'packages/a/src/index.ts': "import './one.js';\nimport './eager.js';\nimport './value.js';\nexport const a = 1;\n",
   'packages/a/src/one.ts': "import { two } from './two.js';\nexport const one = () => two;\n",
   'packages/a/src/two.ts': "import { one } from './one.js';\nexport const two = () => one;\n",
+  // A way back that is a comment, which is no import.
+  'packages/a/src/reads.ts': "import { told } from './told.js';\nexport const reads = told;\n",
+  'packages/a/src/told.ts': '/// <depends path="./reads.ts" />\nexport const told = 1;\n',
   // A way back that loads only when it is called.
   'packages/a/src/eager.ts': "import { lazy } from './lazy.js';\nexport const eager = lazy;\n",
   'packages/a/src/lazy.ts': "export const lazy = () => import('./eager.js');\n",
@@ -74,7 +77,7 @@ const LAZY = '2 files import each other in a cycle that only `import()` closes: 
 const TYPED = '2 files import each other in a cycle that only type imports close: packages/b/src/index.ts, packages/b/src/value.ts.';
 
 describe('the cycles of files in variance layers', () => {
-  it('names each cycle with its files, the largest first, and says when only `import()` or a type import closes it', async () => {
+  it('names each cycle with its files and says when only `import()` or a type import closes it', async () => {
     const answer = await run(['layers']);
     expect(answer.code).toBe(EXIT_CLEAN);
     expect(answer.out).toBe(['1 @t/a', '1 @t/ring', '2 @t/b', '', LONG, '', LOADS, '', LAZY, '', TYPED, ''].join('\n'));

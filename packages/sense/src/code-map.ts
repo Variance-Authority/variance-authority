@@ -142,8 +142,8 @@ export interface FileCyclesAsk {
  * The cycles of files in `ask.packages`, or in every package, each with the
  * weakest kind of import that closes it. Absent where {@link codeRoles} is.
  */
-export function fileCycles(root: string, ask: FileCyclesAsk, index: string = sourceIndexPath(root)): NativeOrientFileCycles | undefined {
-  return entry('orientFileCycles')(index, ask.packages ?? null, ask.limit, ask.files) ?? undefined;
+export function fileCycles(root: string, ask: FileCyclesAsk): NativeOrientFileCycles | undefined {
+  return entry('orientFileCycles')(sourceIndexPath(root), ask.packages ?? null, ask.limit, ask.files) ?? undefined;
 }
 
 /**
