@@ -24,7 +24,7 @@ describe('the order Playwright starts a project\'s files in', () => {
     await orderFiles(new Map([[one.project, one.files]]), root, { times: held, hops: async () => () => undefined, say });
 
     expect(one.order()).toEqual(['b.spec.ts', 'c.spec.ts', 'a.spec.ts']);
-    expect(told).toEqual(['variance-authority: files start longest first, by the times recorded at coverage.bin']);
+    expect(told).toEqual(['variance-authority: files start longest first, by the times recorded at coverage.bin; none is within two imports of the change']);
   });
 
   it('is nearest the change first, the longest of each distance ahead', async () => {
