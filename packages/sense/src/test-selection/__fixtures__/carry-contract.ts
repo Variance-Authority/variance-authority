@@ -218,11 +218,18 @@ export interface RunOptions {
   readonly storyRun?: string;
   /** Who answered the endpoints the run's cases asked; a run given none kept no endpoints. */
   readonly answered?: Answered;
+  /** What the runner timed each test file at; a run given none timed nothing. */
+  readonly ms?: number;
+  /** What the runner timed the one case of each file at. */
+  readonly caseMs?: number;
+  /** The run took only some of the cases of each file, as one under a name filter does. */
+  readonly partial?: true;
 }
 
 /** A run of `tests` over the subject at HEAD, landed into the walk's record. */
 export async function runTests(walk: Walk, tests: readonly string[], options: RunOptions = {}): Promise<void> {
   const { head } = walk;
+  const complete = options.partial !== true;
   const text = options.over ?? walk.text;
   const all = regionsOf(text);
   const lacked = new Set(all.flatMap((region, at) => {
@@ -245,7 +252,9 @@ export async function runTests(walk: Walk, tests: readonly string[], options: Ru
     version: 3,
     instrumentation: INSTRUMENTATION_ID,
     commit: head,
-    tests: tests.map((file) => ({ file, complete: true, preconditions: [{ name: file, digest: `source:${file}` }] })),
+    tests: tests.map((file) => ({
+      file, complete, preconditions: [{ name: file, digest: `source:${file}` }], ...(options.ms === undefined ? {} : { duration: options.ms }),
+    })),
     modules: [{
       file: SUBJECT,
       sourceDigest: instrumented.sourceDigest,
@@ -265,7 +274,7 @@ export async function runTests(walk: Walk, tests: readonly string[], options: Ru
   const sets = new CrossingSets(tests.length);
   sets.intern([]);
   const fresh = encodeSetExecutionIndex({
-    tests: tests.map((file) => ({ id: caseOf(file), file, name: 'runs', ...endpointsIn(walk, file, options.answered) })),
+    tests: tests.map((file) => ({ id: caseOf(file), file, name: 'runs', ...(options.caseMs === undefined ? {} : { duration: options.caseMs }), ...endpointsIn(walk, file, options.answered) })),
     modules: [{
       file: SUBJECT,
       blocks: kept.map(({ block }) => ({
@@ -282,12 +291,12 @@ export async function runTests(walk: Walk, tests: readonly string[], options: Ru
     visits: visitsIn(walk, tests, kept.map((region) => ({ labels: region.labels, entered: entering(region) }))),
   });
   if (options.over !== undefined) walk.texts.push(options.over);
-  walk.actions.push({ action: 'run', tests, ...(options.lacks === undefined ? {} : { lacks: options.lacks }), text: walk.texts.length - 1 });
+  walk.actions.push({ action: complete ? 'run' : 'run in part', tests, ...(options.lacks === undefined ? {} : { lacks: options.lacks }), text: walk.texts.length - 1 });
   await writeFile(resolve(walk.root, SUBJECT), text, 'utf8');
   try {
     await landRun(walk.coverageFile, { ...coverage, ...(options.storyRun === undefined ? {} : { storyRun: options.storyRun }) }, walk.root, walk.cacheRoot, {
       fresh,
-      run: { tests: tests.map((file) => ({ file, complete: true })), commit: head },
+      run: { tests: tests.map((file) => ({ file, complete })), commit: head },
     });
   } finally {
     await writeFile(resolve(walk.root, SUBJECT), walk.text, 'utf8');

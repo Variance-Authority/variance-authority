@@ -10,6 +10,8 @@
 //! - A test `current` recorded complete retires its previous crossings, and so
 //!   does one it recorded incomplete under other preconditions; an incomplete
 //!   one under the same preconditions keeps them.
+//! - A test `current` recorded complete brings its own time; an incomplete one
+//!   is laid over the time held, case by case ([`crate::record_coverage_time`]).
 //! - Each module row of `current` claims a row of `previous` with its path:
 //!   the first unclaimed one built from the same text, else the first
 //!   unclaimed one. A previous region carries its crossings onto the region of
@@ -42,6 +44,7 @@ use crate::record_coverage_columns::{Columns, Region};
 use crate::record_coverage_dictionary::{Merged, Spelled};
 use crate::record_coverage_address::addressed_alike;
 use crate::record_coverage_recut::{is_top, reaches, recut, write_cut, Readings, Recut};
+use crate::record_coverage_time::CaseTimes;
 use crate::record_layout::LAYOUT;
 
 /// What a lay reads besides the two records.
@@ -55,6 +58,8 @@ pub struct LayOptions {
     /// it reached: `none`, `bodies` or `load`. An edit with no reading reaches
     /// every region whose text moved.
     pub readings: Option<std::collections::HashMap<String, String>>,
+    /// The case index of the run `current` is, where `current` does not carry it.
+    pub cases: Option<Buffer>,
 }
 
 /// Lay `current` over `previous`: the coverage record that lands, or `None`
@@ -73,14 +78,19 @@ fn laid(previous: &[u8], current: &[u8], options: LayOptions) -> Result<Option<V
         let Some(held) = read(previous)? else { return Ok(None) };
         let laid = read(current)?.ok_or("the record laid holds no coverage")?;
         let recut = options.recut.as_deref().map(read).transpose()?.flatten();
-        lay(held, laid, recut, &options.readings.unwrap_or_default())?
+        let times = {
+            let text = laid.text()?;
+            let partial = (0..laid.tests()).filter(|test| laid.test_complete[*test] != 1).map(|test| text.at(laid.test_path[test])).collect();
+            CaseTimes::between(previous, options.cases.as_deref().unwrap_or(current), &partial)?
+        };
+        lay(held, laid, recut, &options.readings.unwrap_or_default(), &times)?
     };
     journey_columns::encode(columns, LAYOUT.coverage.format).map(Some)
 }
 
 /// `current` laid over `previous`, as coverage sections.
-fn lay(previous: Coverage, current: Coverage, recut: Option<Coverage>, readings: &Readings) -> Result<Vec<Column>, String> {
-    let Written { merged, mut out, pool, instrumentation, commit } = written(&previous, &current, recut.as_ref(), readings)?;
+fn lay(previous: Coverage, current: Coverage, recut: Option<Coverage>, readings: &Readings, times: &CaseTimes) -> Result<Vec<Column>, String> {
+    let Written { merged, mut out, pool, instrumentation, commit } = written(&previous, &current, recut.as_ref(), readings, times)?;
     // Every row is written, and the dictionaries are all that is read from here.
     let strings: Vec<_> = [Some(previous), Some(current), recut].into_iter().flatten().map(Coverage::into_strings).collect();
     let texts = strings.iter().map(|strings| strings.text()).collect::<Result<Vec<_>, _>>()?;
@@ -103,7 +113,7 @@ struct Written {
     commit: Option<u32>,
 }
 
-fn written(previous: &Coverage, current: &Coverage, fresh: Option<&Coverage>, readings: &Readings) -> Result<Written, String> {
+fn written(previous: &Coverage, current: &Coverage, fresh: Option<&Coverage>, readings: &Readings, times: &CaseTimes) -> Result<Written, String> {
     let (ps, cs) = (previous.text()?, current.text()?);
     let fs = fresh.map(Coverage::text).transpose()?;
     let (before, now) = (ps.at(previous.instrumentation), cs.at(current.instrumentation));
@@ -377,7 +387,12 @@ fn written(previous: &Coverage, current: &Coverage, fresh: Option<&Coverage>, re
         match row {
             Row::Current(test) => {
                 let inputs = settled(current, cs, test).into_iter().map(|(name, digest)| (now[name as usize], now[digest as usize]));
-                out.test(path, u8::from(current.test_complete[test] == 1), current.duration(test), current.phases(test), current.start(test), current.lane(test), inputs);
+                let (file, complete) = (cs.at(current.test_path[test]), current.test_complete[test] == 1);
+                let ((duration, phases), start, lane) = match held.get(file).filter(|before| !complete && previous.timed(**before)) {
+                    Some(&before) => (times.laid(file, (previous, before), (current, test)), previous.start(before), previous.lane(before)),
+                    None => ((current.duration(test), current.phases(test)), current.start(test), current.lane(test)),
+                };
+                out.test(path, u8::from(complete), duration, phases, start, lane, inputs);
             }
             Row::Previous(test) => {
                 let inputs: Vec<(u32, u32)> = if ascending(previous, test) {

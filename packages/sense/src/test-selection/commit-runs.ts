@@ -247,7 +247,7 @@ export async function landRun(
   const over = await recordBytes(coverageFile);
   // What differs from `HEAD` is asked once, for the rows' names and the texts kept.
   const landed = current.commit === undefined ? undefined : await (landing ?? landedTree(root, cacheRoot));
-  const coverage = await layeredOver(coverageFile, over, current, root, cacheRoot, landed);
+  const coverage = await layeredOver(coverageFile, over, current, root, cacheRoot, landed, cases?.fresh);
   const laid = await laying;
   // The rows of a module this run did not record may have been re-cut to the
   // text on disk; the cases held for it are laid onto the same cut (`case-cuts.ts`).
