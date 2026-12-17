@@ -10,6 +10,7 @@ const GROWTH: Growth = {
   partial: 2,
   unresolved: 1,
   older: 2,
+  clipped: 3,
   handed: 5,
   compared: 3,
   grown: [
@@ -32,10 +33,11 @@ describe('the growth of work between the stories the flags name', () => {
         '  beyond  5   3 items   8 visits,  1 item   1 visit   src/tree.ts:40      Tree/walk',
         '      `items` of 3 items in src/pairs.test.ts > pairs 3',
         '      `items` of 1 item in src/pairs.test.ts > pairs 1',
-        '  2 more functions were handed lists of one length only, so there was nothing to compare',
+        '  2 more functions were handed lists of one length only, empty ones aside, so there was nothing to compare',
         '  2 files were changed between stories: calls at the older text are left out, so record those tests again to compare them',
         '  1 file ran at a text the recording holds no functions for, so no call in it is read',
-        '  2 stories hold only part of what their test ran or was handed, and the rest is not read',
+        '  3 calls were handed more than a note holds, so their longest list is not known and they are not read',
+        '  2 stories lost some of what their test ran or said, so a call or a list can be missing from them',
         '',
       ].join('\n'),
     );
@@ -53,9 +55,9 @@ describe('the growth of work between the stories the flags name', () => {
     expect(formatStory({ growth: { ...GROWTH, partial: 0, grown: [] } }, 'text')).toContain(
       `\n  none of 3 functions handed lists of different lengths visited any code more times than the longer list explains\n  ${CALL_LIMIT}\n`,
     );
-    const none = { stories: 1, partial: 0, unresolved: 0, older: 0, compared: 0, grown: [] };
+    const none = { stories: 1, partial: 0, unresolved: 0, older: 0, clipped: 0, compared: 0, grown: [] };
     const alone = formatStory({ growth: { ...none, handed: 1 } }, 'text');
-    expect(alone).toBe('growth  read from 1 story\n  1 function was handed lists of one length only, so there was nothing to compare\n');
+    expect(alone).toBe('growth  read from 1 story\n  1 function was handed lists of one length only, empty ones aside, so there was nothing to compare\n');
     expect(formatStory({ growth: { ...none, handed: 0 } }, 'text')).toBe(
       'growth  read from 1 story\n  no function that could be read was handed a list with anything in it\n',
     );
@@ -63,7 +65,8 @@ describe('the growth of work between the stories the flags name', () => {
 
   it('is asked for alone, not beside another reading or a comparison', () => {
     expect(parseArgs(['story', '--growth', '--file', 'src/pairs.test.ts'])).toMatchObject({ command: 'story', growth: true });
-    expect(() => parseArgs(['story', '--growth', '--repeats'])).toThrow('--repeats and --growth');
-    expect(() => parseArgs(['story', '--growth', '--compare', 'last'])).toThrow('--compare reads no route, so --growth');
+    expect(() => parseArgs(['story', '--growth', '--repeats'])).toThrow('--growth reads every case the flags match and draws no route, so --repeats has nothing to narrow');
+    expect(() => parseArgs(['story', '--growth', '--compare', 'last'])).toThrow('--growth and --compare are two readings; name one');
+    expect(() => parseArgs(['story', '--growth', '--name', 'a', '--name', 'b'])).toThrow('several --name compare those cases');
   });
 });

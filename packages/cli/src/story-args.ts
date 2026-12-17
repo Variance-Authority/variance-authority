@@ -37,7 +37,7 @@ export type StoryCompare =
   | { readonly labels: readonly string[] }
   | { readonly cases: readonly string[] };
 
-/** One file's part of the route, one package's, the steps near one step, all of it, the changes to the page that hold a pattern, the loops whose rounds did the same again. */
+/** One file's part of the route, one package's, the steps near one step, all of it, the changes to the page that hold a pattern, or the loops whose rounds did the same again. */
 export type StoryZoom =
   | { readonly in: string }
   | { readonly package: string }
@@ -46,7 +46,7 @@ export type StoryZoom =
   | { readonly page: string }
   | { readonly repeats: true };
 
-const ZOOMS = ['--in', '--package', '--around', '--whole', '--page', '--repeats', '--growth'] as const;
+const ZOOMS = ['--in', '--package', '--around', '--whole', '--page', '--repeats'] as const;
 
 /** Parse the story reader outside the config-shaped command parser. */
 export function parseStory(flags: Flags): ParsedStory {
@@ -64,6 +64,11 @@ export function parseStory(flags: Flags): ParsedStory {
   if (twice !== undefined) throw new OperatorError(`--name ${twice} is named twice; name each case once`);
   if (names.length > 1 && flags.present.has('--compare')) {
     throw new OperatorError('several --name compare those cases, and --compare compares readings of one; name one case with --compare, or drop it');
+  }
+  if (flags.present.has('--growth')) {
+    if (zooms.length > 0) throw new OperatorError(`--growth reads every case the flags match and draws no route, so ${zooms[0]!} has nothing to narrow; name one or the other`);
+    if (flags.present.has('--compare')) throw new OperatorError('--growth and --compare are two readings; name one');
+    if (names.length > 1) throw new OperatorError('several --name compare those cases, and --growth reads every case the flags match; name the cases by their --file or --label');
   }
   const name = names.length > 1 ? undefined : flags.values.get('--name');
   const label = flags.values.get('--label');

@@ -32,6 +32,11 @@ export interface Region {
   readonly endLine?: number;
 }
 
+/** The digest of the text a story's row ran, or the whole id where it names none. */
+export function textOf(id: string): string {
+  return moduleIds.ID.exec(id)?.[3] ?? id;
+}
+
 /** A function written in the call itself. One handed over by its name is a declaration like any other, and nothing on the tape says what ran it. */
 export const CALLBACK = /\.arg\d+$/;
 

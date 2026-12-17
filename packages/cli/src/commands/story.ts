@@ -52,14 +52,14 @@ import { pageJson, pageText } from './story-page.js';
 import { repeatsJson, repeatsText } from './story-repeats.js';
 import { explainedCase, formatExplained, type Explained } from './story-explain.js';
 import { formatOutcomes, recordedOutcomes, type RecordedOutcomes } from './story-outcomes.js';
-import { caseOf, storiesText } from './story-list.js';
+import { caseOf, newestOf, storiesText } from './story-list.js';
 
 /** One route and how much of it to read, sides compared, or the stories to choose from when the flags name more than one case. */
 export type StoryAnswer =
   | {
     readonly route: Route;
-    readonly zoom?: StoryZoom;
-    /** The loops whose rounds did the same again, read when the zoom asks for them. */
+    readonly zoom?: Exclude<StoryZoom, { readonly repeats: true }>;
+    /** The loops whose rounds did the same again, in place of the route, where `--repeats` asked for them. */
     readonly repeats?: readonly RepeatedRounds[];
     /** The package each file on the route and the test's own file is in, by its manifest; a file under none is absent. */
     readonly packages?: Readonly<Record<string, string>>;
@@ -118,7 +118,7 @@ export async function story(parsed: ParsedStory): Promise<StoryAnswer> {
   // Readings are listed newest first within a case, so a case's first is its newest.
   const cases = new Set(matching.map(caseOf));
   if (parsed.growth === true) {
-    return { growth: readGrowth(parsed.root, matching.filter((entry) => cases.delete(caseOf(entry)))) };
+    return { growth: readGrowth(parsed.root, newestOf(matching)) };
   }
   if (cases.size > 1) return { stories: matching };
   const compared = compare === undefined ? undefined : compareStory(parsed.root, matching, compare);
@@ -136,8 +136,8 @@ export async function story(parsed: ParsedStory): Promise<StoryAnswer> {
     ...(newest.written === undefined ? {} : { written: newest.written }),
     ...(compared === undefined ? {} : { unmatched: compared.unmatched }),
   };
-  const repeats = zoom !== undefined && 'repeats' in zoom ? { repeats: readRepeats(parsed.root, newest.path) } : {};
-  return { route, packages, reading, ...repeats, ...(zoom === undefined ? {} : { zoom }) };
+  if (zoom !== undefined && 'repeats' in zoom) return { route, packages, reading, repeats: readRepeats(parsed.root, newest.path) };
+  return { route, packages, reading, ...(zoom === undefined ? {} : { zoom }) };
 }
 
 /** The part of the route a zoom asks for, and the packages it opens. */
@@ -202,9 +202,8 @@ export function formatStory(answer: StoryAnswer, format: 'text' | 'json'): strin
     if (format === 'json') return `${JSON.stringify({ ...headJson(), steps, page: pageJson(route, pattern) }, null, 2)}\n`;
     return `${[...header(route, steps, answer.reading), ...pageText(route, pattern)].join('\n')}\n`;
   }
-  if (answer.zoom !== undefined && 'repeats' in answer.zoom) {
-    const { repeats } = answer;
-    if (repeats === undefined) throw new Error('the repeated rounds were asked for and not read');
+  const { repeats } = answer;
+  if (repeats !== undefined) {
     if (format === 'json') return `${JSON.stringify({ ...headJson(), steps, repeats: repeatsJson(repeats) }, null, 2)}\n`;
     return `${[...header(route, steps, answer.reading), ...repeatsText(route, repeats)].join('\n')}\n`;
   }

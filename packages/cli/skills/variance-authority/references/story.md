@@ -288,14 +288,16 @@ rate 12 items make 72 visits; the call made 144, so 72 are beyond the list.
   real use has, then time it again and compare the two outputs.
 - A story does not record where a call ends. What a function does after it calls
   itself counts for the inner call, under its shorter list, so a recursive
-  function can be listed for visiting each item once.
+  function can be listed for visiting each item once. A callback that fires after
+  the call returned, such as an event listener, counts for that call too.
 - It sees the longest array handed to the function, not a `Map`, a `Set` or a
   string, and a list inside an object only where a guard of the function checks
   it, so an empty answer does not say nothing grows. A called function's work is
   in its own row, a callback's in the function it is written in.
 - The last lines count what was not read: functions seen at one length only,
   files changed between stories (record the older tests again), files the
-  recording holds no functions for, and stories that hold part of their test.
+  recording holds no functions for, calls handed more than the 240 characters a
+  note holds, and stories that lost some of what their test ran or said.
 
 The answer prints a key for its marks. What the key leaves out:
 

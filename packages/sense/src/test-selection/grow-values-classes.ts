@@ -69,11 +69,17 @@ export function classOf(shown: string): string {
     return number === 0 ? '0' : number < 0 ? 'neg' : 'num';
   }
   const kind = REFERENCE.exec(shown)?.[2] ?? shown;
-  const length = /^Array\((\d+)\)$/.exec(kind)?.[1];
-  if (length !== undefined) return length === '0' ? 'Array(0)' : length === '1' ? 'Array(1)' : 'Array(n)';
+  const length = arrayLengthOf(shown);
+  if (length !== undefined) return length < 2 ? `Array(${length})` : 'Array(n)';
   if (kind.startsWith('function') || kind.startsWith('async ')) return 'function';
   if (kind.startsWith('class')) return 'class';
   return kind;
+}
+
+/** The length of the array a note shows, or nothing where what it shows is no array. */
+export function arrayLengthOf(shown: string): number | undefined {
+  const length = /^Array\((\d+)\)$/.exec(REFERENCE.exec(shown)?.[2] ?? shown)?.[1];
+  return length === undefined ? undefined : Number(length);
 }
 
 /** An array of a length that holds no element, so a huge one costs nothing. */
@@ -91,8 +97,8 @@ export function valueOf(shown: string): Omit<Candidate, 'class'> {
   }
   if (/^-?\d+n$/.test(shown)) return { value: BigInt(shown.slice(0, -1)) };
   // An array's length is shown, and a `.length` guard reads that length.
-  const length = /^Array\((\d+)\)$/.exec(REFERENCE.exec(shown)?.[2] ?? '')?.[1];
-  if (length !== undefined) return { value: sparse(Math.min(Number(length), LONGEST_ARRAY)), partly: 'ref' };
+  const length = arrayLengthOf(shown);
+  if (length !== undefined) return { value: sparse(Math.min(length, LONGEST_ARRAY)), partly: 'ref' };
   const kind = classOf(shown);
   if (FAMILIES[0]!.includes(kind) && shown !== 'NaN') return { value: Number(shown) };
   const value = SAMPLE.has(kind) ? SAMPLE.get(kind) : {};

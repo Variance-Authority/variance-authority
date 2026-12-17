@@ -12,11 +12,11 @@ export const GROWTH_ROWS = 20;
 
 /** What a row can hold that is not the call's own, said in the answer: the tape has no exits, so a call is read to the next one. */
 export const CALL_LIMIT =
-  'a call runs until its function is entered again, so where a function calls itself or its calls overlap, the call entered last takes the work left of the others; of the lists a call is handed, only the longest array is read';
+  'a call runs until its function is entered again, so a callback that fires after the call returned still counts in it, and where a function calls itself or its calls overlap, the call entered last takes the work left of the others; of the lists a call is handed, only the longest array is read';
 
 const some = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 
-export function growthText({ stories, partial, unresolved, older, handed, compared, grown }: Growth): string[] {
+export function growthText({ stories, partial, unresolved, older, clipped, handed, compared, grown }: Growth): string[] {
   const text = [`growth  read from ${some(stories, 'story', 'stories')}`];
   const shown = grown.slice(0, GROWTH_ROWS);
   const functions = `${some(compared, 'function')} handed lists of different lengths`;
@@ -34,13 +34,17 @@ export function growthText({ stories, partial, unresolved, older, handed, compar
   if (grown.length > shown.length) text.push(`  and ${grown.length - shown.length} more, none further beyond its list`);
   const single = handed - compared;
   if (single > 0) {
-    const were = `${single === 1 ? 'function was' : 'functions were'} handed lists of one length only, so there was nothing to compare`;
+    const were = `${single === 1 ? 'function was' : 'functions were'} handed lists of one length only, empty ones aside, so there was nothing to compare`;
     text.push(`  ${single} ${compared === 0 ? '' : 'more '}${were}`);
   }
   if (older > 0) text.push(`  ${some(older, 'file was', 'files were')} changed between stories: calls at the older text are left out, so record those tests again to compare them`);
   if (unresolved > 0) text.push(`  ${some(unresolved, 'file')} ran at a text the recording holds no functions for, so no call in ${unresolved === 1 ? 'it' : 'them'} is read`);
+  if (clipped > 0) {
+    const [their, are] = clipped === 1 ? ['its', 'it is'] : ['their', 'they are'];
+    text.push(`  ${some(clipped, 'call was', 'calls were')} handed more than a note holds, so ${their} longest list is not known and ${are} not read`);
+  }
   if (partial > 0) {
-    text.push(`  ${some(partial, 'story holds', 'stories hold')} only part of what ${partial === 1 ? 'its' : 'their'} test ran or was handed, and the rest is not read`);
+    text.push(`  ${some(partial, 'story', 'stories')} lost some of what ${partial === 1 ? 'its' : 'their'} test ran or said, so a call or a list can be missing from ${partial === 1 ? 'it' : 'them'}`);
   }
   return text;
 }

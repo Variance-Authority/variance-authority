@@ -943,7 +943,7 @@ variance story --file src/cart.test.ts --growth
 growth  read from 2 stories
   1 of 1 function handed lists of different lengths visited some code more times than the longer list explains, the furthest beyond it first;
   a longer list is not the only thing that differs between two calls, so read one before you change it
-  a call runs until its function is entered again, so where a function calls itself or its calls overlap, the call entered last takes the work left of the others; of the lists a call is handed, only the longest array is read
+  a call runs until its function is entered again, so a callback that fires after the call returned still counts in it, and where a function calls itself or its calls overlap, the call entered last takes the work left of the others; of the lists a call is handed, only the longest array is read
   beyond 72  12 items 144 visits,  6 items 36 visits  src/cart.ts:12-16  clashes
       `offers` of 12 items in src/cart.test.ts > checks twelve offers
       `offers` of 6 items in src/cart.test.ts > checks six offers
@@ -973,6 +973,9 @@ A row is a place to read, not a defect:
 - **A call that calls itself can be listed for the work of another.** A story
   does not record where a call ends, so the work a function does after it calls
   itself counts for the inner call, under the inner call's shorter list.
+- **A listener counts for the call that registered it.** Events that fire after
+  `listen(items, onChange)` has returned add to that call, so a subscription can
+  be listed for how often it was notified.
 - **It has counts, not times.** Measure the time at a size you expect in real use,
   before and after a change.
 
@@ -984,11 +987,14 @@ callback is the row of the function it is written in.
 
 The last lines of the answer count what was not read:
 
-- functions handed lists of one length only;
+- functions handed lists of one length only, empty lists aside;
 - files changed between two stories: only calls at the newest text are compared,
   so record the older tests again;
 - files the recording holds no functions for, such as a built `dist/`;
-- stories that hold only part of their test: give the test fewer items.
+- calls handed more than a note holds, 240 characters: a longer list may be past
+  the cut;
+- stories that lost some of what their test ran or said: give the test fewer
+  items.
 
 ## What each line sent
 

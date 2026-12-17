@@ -16,6 +16,7 @@ import { codeUnitOrder } from '@variance-authority/core/segment';
 import { storyDirectory } from '../story/directory.js';
 import type { Route, StoryEntry, readRoute } from '../story/read.js';
 import { unrendered } from '../story/rendered.js';
+import { lostSome } from '../story/text.js';
 import { numbered } from '../story/view.js';
 import { readCommitRuns } from './commit-runs.js';
 import { storyRunsOver } from './commit-runs-text.js';
@@ -283,7 +284,7 @@ function toldOf(route: Route): Told {
     if (notes === undefined) handed.set(key, notes = []);
     for (const said of stop.said ?? []) if (said.startsWith('handed ') || said.startsWith('returned ')) notes.push(told(said));
   }
-  return { partial: route.untaped > 0 || (route.unnoted ?? 0) > 0 || route.lost === true, ...(route.documents === undefined ? {} : { pages: true as const }), unordered, handed };
+  return { partial: lostSome(route), ...(route.documents === undefined ? {} : { pages: true as const }), unordered, handed };
 }
 
 /**

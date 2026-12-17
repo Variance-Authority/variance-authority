@@ -57,4 +57,8 @@ describe('the regions of a story row', () => {
     expect(first).toHaveLength(2);
     expect(regionsOfStory(path, story, known).regions[0]).toBe(first);
   });
+
+  it('are none where the text the row names holds another number of regions', () => {
+    expect(regionsOfStory(beside(), { rows: [[`src/cart.ts@${HEX}`, 3]] } as never).regions).toEqual([undefined]);
+  });
 });

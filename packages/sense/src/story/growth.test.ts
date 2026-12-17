@@ -40,7 +40,7 @@ const pairwise = (n: number) => test(`${n} items`, [PAIR!, `handed items=ref1 Ar
 describe('the work of a call against the length of the list it was handed', () => {
   it('names the region that outgrew the list, with the two lengths and the tests it was read from', () => {
     expect(growthOf([pairwise(3), pairwise(12), pairwise(6)])).toEqual({
-      stories: 3, partial: 0, unresolved: 0, older: 0, handed: 1, compared: 1,
+      stories: 3, partial: 0, unresolved: 0, older: 0, clipped: 0, handed: 1, compared: 1,
       grown: [{
         at: 'src/pairs.ts#pairs/for#0/body/for#0/body', file: 'src/pairs.ts', name: 'pairs', startLine: 12, endLine: 16,
         beyond: 144 - 12 * 6,
@@ -123,13 +123,21 @@ describe('the work of a call against the length of the list it was handed', () =
     };
     expect(growthOf([each(10, 10, { untaped: 90 }), each(20, 200)])).toMatchObject({ partial: 1, compared: 0, grown: [] });
     expect(growthOf([each(10, 10, { lost: true })])).toMatchObject({ partial: 1, handed: 0 });
-    // A value given back past its share is unnoted too, and loses no call.
-    expect(growthOf([each(10, 10, { unnoted: 1 })])).toMatchObject({ partial: 0, handed: 1 });
-    const full = (notes: number, more: object = {}) => {
-      const said = Array.from({ length: notes }, (_, at) => [PAIR!, at % 2 === 0 ? 'handed items=ref1 Array(2)' : 'returned items@1:1=2', []] as [number, string, number[]]);
-      const one = test('full', ...said);
-      return growthOf([{ ...one, story: { ...one.story, unnoted: 1, ...more } }]).partial;
+    // Which kind of line had no room is not written, so any that was lost makes the story one to doubt.
+    expect(growthOf([each(10, 10, { unnoted: 1 })])).toMatchObject({ partial: 1, handed: 1 });
+  });
+
+  it('reads no call whose note was cut, since the longest list may be past the cut, and counts it', () => {
+    const cut = (n: number) => test(`${n}`, [PAIR!, `handed first=ref1 Array(${n}), title='a long na…`, times(OUTER!, n * n)]);
+    expect(growthOf([cut(3), cut(12)])).toMatchObject({ clipped: 2, handed: 0, grown: [] });
+  });
+
+  it('calls a file changed where only its newest text is in the record, as a test recorded again leaves it', () => {
+    const at = (digest: string, written: number, held: boolean) => {
+      const one = test(digest, [PAIR!, 'handed items=ref1 Array(3)', times(OUTER!, 3)]);
+      return { ...one, written, ...(held ? {} : { regions: [undefined] }), story: { ...one.story, rows: [[`src/pairs.ts@${digest}`, PAIRS.length]] as [string, number][] } };
     };
-    expect([full(4096), full(4095), full(1024, { parts: [[0, 0, 1, 1]] }), full(1023, { parts: [[0, 0, 1, 1]] })]).toEqual([1, 0, 1, 0]);
+    expect(growthOf([at('bb', 2, true), at('aa', 1, false)])).toMatchObject({ older: 1, unresolved: 0, handed: 1 });
+    expect(growthOf([at('aa', 1, true), at('bb', 2, false)])).toMatchObject({ older: 1, unresolved: 1, handed: 0 });
   });
 });
