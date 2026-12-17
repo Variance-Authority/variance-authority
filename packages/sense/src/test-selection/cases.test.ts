@@ -168,6 +168,15 @@ describe('folding case frames into an execution index', () => {
       .toEqual(['takes alpha']);
   });
 
+  it('keeps the later frame\'s list of pages or endpoints where it kept one, and the earlier one\'s where it did not', () => {
+    const settled = { ...journal('test/branch.case.ts', 'takes alpha', '1_0', [1]), endpoints: [{ endpoint: 'GET /early' }], visits: [{ path: '/early', modules: [] }] };
+    const later = { ...journal('test/branch.case.ts', 'takes alpha', '1_0', [2]), endpoints: [{ endpoint: 'GET /late' }] };
+    const { index, visits } = ownedExecutionIndexFrom([settled, later], inventory);
+
+    expect(index.tests.map(({ endpoints }) => endpoints)).toEqual([[{ endpoint: 'GET /late' }]]);
+    expect(visits?.map((each) => each?.paths)).toEqual([['/early']]);
+  });
+
   it('carries whether each journey ended, and a finished attempt closes a stopped one', () => {
     const settled = (name: string, stopped: boolean | undefined, hits: number[]): CaseJournal => ({
       ...journal('test/branch.case.ts', name, name, hits),

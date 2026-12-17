@@ -68,6 +68,7 @@ function blanked(path: string): string {
  * and no image, and a scan of images would report it as never approved.
  */
 export async function held(root: string, query: HeldQuery): Promise<readonly string[]> {
+  // bound: the records no planned path addresses, and the entries of one partition.
   const found: string[] = [];
   const named = query.template.source.split('/');
   const enters = (name: string): boolean =>
