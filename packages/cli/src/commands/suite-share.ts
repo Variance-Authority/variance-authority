@@ -161,8 +161,8 @@ export interface SuiteShare {
   readonly lines: readonly string[];
   readonly notes?: readonly string[];
   readonly exit: ExitCode;
-  /** Whether the suite's record reached its line, with what goes beside it. */
-  readonly published?: boolean;
+  /** The suite's record reached its line, with what goes beside it. */
+  readonly published?: true;
 }
 
 /**
@@ -190,7 +190,7 @@ export async function suiteShare(root: string, options: SuiteShareOptions, here:
     }
     const { done, mainline } = await publishOnLine(root, suite, here, options);
     const lines = [...folded, ...describePublish(place.share === undefined ? {} : { share: place.share }, done)];
-    return { lines, published: 'published' in done, exit: (mainline && !('published' in done)) || unkept(done) ? EXIT_OPERATOR : EXIT_CLEAN };
+    return { lines, ...('published' in done ? { published: true } : {}), exit: (mainline && !('published' in done)) || unkept(done) ? EXIT_OPERATOR : EXIT_CLEAN };
   }
   const { read, said, notices, landed } = await baseAndFold(root, options.suite, options.records, here);
   if (options.format !== 'github') return { lines: [said, ...notices, ...landed], exit: EXIT_CLEAN };

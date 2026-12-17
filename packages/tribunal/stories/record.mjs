@@ -79,6 +79,8 @@ execFileSync('yarn', ['workspace', '@variance-authority/case-storybook', 'build-
 let clock = new Date(BUILDS[0].at);
 const { tribunal, service } = await serve();
 const baselines = join(work, 'baselines');
+// Before any build is pushed, which sets the clock again: a decision's date is not the map's to move.
+await publishMap(service.url);
 
 for (const [position, one] of BUILDS.entries()) {
   const config = configFor(one, service.url, baselines);
@@ -90,7 +92,6 @@ for (const [position, one] of BUILDS.entries()) {
   if (position < BUILDS.length - 1) await variance(['accept', '--config', config, '--all'], [0]);
 }
 
-await publishMap(service.url);
 await review(createReviewClient({ endpoint: service.url, token: REVIEW }));
 await service.close();
 
