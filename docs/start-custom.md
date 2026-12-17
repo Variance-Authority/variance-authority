@@ -149,7 +149,7 @@ export default async function collector({ plan }) {
       return {
         ok: true,
         document: acquireDocument(root, options),
-        snapshot: normalize(collect(root, { ...options, engine: 'jsdom@30', portalsOf: () => [] }), {
+        snapshot: normalize(collect(root, { ...options, engine: 'jsdom@31', portalsOf: () => [] }), {
           sourceRoot: process.cwd(),
         }),
       };

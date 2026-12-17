@@ -67,7 +67,7 @@ const viewport = {
 };
 const fonts = ['Inter/400/normal/9f2c1ab4'];
 
-const capture = collect(root, { subject, viewport, engine: 'jsdom@30.0.1', fonts });
+const capture = collect(root, { subject, viewport, engine: 'jsdom@31.3.0', fonts });
 const renderDocument = acquireDocument(root, { subject, viewport, fonts });
 
 console.log(JSON.stringify(capture.root.children[0], null, 2));
@@ -155,9 +155,9 @@ in: the render document carries every face whose family appears in a computed
 `url()`s rewritten to resolve against
 the page rather than the sheet that declared them, and `referencedAssets` adds
 those files to the asset key. A face the subject is not set in is pruned like
-any other rule. jsdom keeps a face's `font-family` and drops its `src`, so a
-face read there cannot be carried; `acquireDocument` reports
-`unreadable-font-face` for it, and the render paints the fallback.
+any other rule. A host drops a `src` whose `tech()` or format it does not support and keeps the
+face's `font-family`, so such a face cannot be carried; `acquireDocument`
+reports `unreadable-font-face` for it, and the render paints the fallback.
 
 ## Images a page made itself
 
@@ -228,7 +228,7 @@ import { provenanceOf, portalContentOf } from '@variance-authority/react';
 const capture = collect(root, {
   subject,
   viewport,
-  engine: 'jsdom@30.0.1',
+  engine: 'jsdom@31.3.0',
   fonts,
   provenanceOf,
   portalsOf: portalContentOf,

@@ -254,7 +254,7 @@ describe('cascade fixtures behave as the corpus claims', () => {
   });
 
   it('lets the true conditional into the cascade', () => {
-    expect(cardBodyColor('css-matched-media')).not.toBe(cardBodyColor('base'));
+    expect(cardBodyColor('css-matched-media')).toBe('rgb(91, 102, 112)');
   });
 
   it('resolves the longhand spelling to the shorthand\'s values', () => {
@@ -267,7 +267,8 @@ describe('cascade fixtures behave as the corpus claims', () => {
       container.remove();
       return value;
     };
-    expect(radius('spelling-longhand')).toBe(radius('base'));
+    expect(radius('base')).toBe('6px');
+    expect(radius('spelling-longhand')).toBe('6px');
   });
 });
 
