@@ -226,12 +226,12 @@ of the same visits. A callback a call ran again, such as `map.arg0`, is read the
 same way:
 
 ```bash
-variance story --name "reviews two files" --repeats    # one row per loop, the most made again first
+variance story --name "prices three items" --repeats    # one row per loop, the most made again first
 ```
 
 ```text
-  again 6000  3 rounds, 3000 visits the same in each, of 3002-3032  src/review.ts:187-198  nearTests, for
-  again    8  5 rounds,    2 visits the same in each, of 2          src/review.ts:192      nearTests/tests.arg0
+  again 6000  3 rounds, 3000 visits the same in each, of 3002-3032  src/cart.ts:40-46  Cart/priceAll, for
+  again    8  5 rounds,    2 visits the same in each, of 2          src/cart.ts:48     Cart/priceAll/map.arg0
 ```
 
 A visit is one entry into a function, a branch or a loop body. The first row

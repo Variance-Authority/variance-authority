@@ -880,14 +880,14 @@ reads a whole file again for each of three items is often not. Ask for what the
 rounds had in common:
 
 ```bash
-variance story --name "reviews two files" --repeats
+variance story --name "prices three items" --repeats
 ```
 
 ```text
   2 loops and callbacks made the same visits in every round, the most made again first;
   the same visits are not the same input, so read one before you change it
-  again 6000  3 rounds, 3000 visits the same in each, of 3002-3032  src/review.ts:187-198  nearTests, for
-  again    8  5 rounds,    2 visits the same in each, of 2          src/review.ts:192      nearTests/tests.arg0
+  again 6000  3 rounds, 3000 visits the same in each, of 3002-3032  src/cart.ts:40-46  Cart/priceAll, for
+  again    8  5 rounds,    2 visits the same in each, of 2          src/cart.ts:48     Cart/priceAll/map.arg0
 ```
 
 A visit is one entry into a function, a branch or the body of a loop. In the

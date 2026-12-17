@@ -1,27 +1,10 @@
 // compass: variance-authority.reach.story
 /**
- * The loops of a story whose rounds did the same again.
+ * The loops of a story whose rounds did the same again: what every round made,
+ * the regions it went into, as many times as the round that went into them
+ * least. Rounds are seldom alike to the visit, so the share is counted.
  *
- * A route counts a loop's rounds, and a count says nothing of what they did: a
- * loop over a thousand items stands above one that read a whole record twice.
- * So this compares the rounds of one loop with each other. A round is the
- * visits from one entry of the loop's body to the next, and what is repeated is
- * what every round made: the regions each went into, as many times as the round
- * that went into them least. Rounds are seldom alike to the visit, since the
- * item differs, so the share is counted rather than asked to be whole.
- *
- * A callback handed to a call, `map.arg0`, is read the same way: each time it
- * ran within one run of the function that wrote it is a round.
- *
- * A loop is read one run of its function at a time, and the run that repeated
- * most stands for it. The same visits are not the same input, so a loop listed
- * here is a place to read, not a defect.
- *
- * The tape has no exits. The last round ends where the function is next seen
- * outside the loop, or is entered again, or the tape ends, so it can be read
- * longer than it was; that adds to `same` only what every other round made as
- * well. A function that calls itself inside its loop starts a new run there, so
- * its rounds are read in pieces.
+ * The same visits are not the same input: a loop listed is a place to read.
  */
 
 import { readFileSync } from 'node:fs';
@@ -65,7 +48,11 @@ interface Loop {
 
 const CALLBACK = /\.arg\d+(~\d+)?$/;
 
-/** The repeated rounds of a decoded story whose rows are `files`, the most made again first. */
+/**
+ * The repeated rounds of a decoded story whose rows are `files`, the most made
+ * again first. A loop is read one run of its function at a time, and the run
+ * that repeated most stands for it.
+ */
 export function repeatedRounds(
   story: Pick<ReturnType<typeof stories.decodeStory>, 'rows' | 'visits'>,
   files: readonly string[],
@@ -93,6 +80,8 @@ export function repeatedRounds(
       let next = first + 1;
       while (next < opened.length && opened[next]! < end) next += 1;
       if (next - first > 1) {
+        // The tape has no exits: the last round ends where the function is next seen outside the loop. Read
+        // too long, it adds to `same` only what every other round made as well.
         const last = opened[next - 1]!;
         const read = counted(opened.subarray(first, next), left.reduce((least, each) => Math.min(least, after(each, last, end)), end));
         // The body itself is in every round, so a round that shares nothing else repeats nothing.
