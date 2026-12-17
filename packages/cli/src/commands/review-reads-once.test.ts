@@ -24,6 +24,7 @@ vi.mock('./since.js', async (original) => {
   return { ...actual, diffPoint: vi.fn(actual.diffPoint) };
 });
 
+const LOCK = '{ "name": "shop", "lockfileVersion": 3, "packages": {} }\n';
 const FILES = ['src/a.ts', 'src/b.ts', 'src/c.ts'];
 
 /** A record of three modules, each entered by the test that imports it and by one that reaches it through `src/all.ts`. */
@@ -71,7 +72,15 @@ describe('what a review of several changed files asks for', () => {
   });
 
   it("asks for each file's text at the base once, and still tells a created file", async () => {
-    const { root, first, against } = await changed({ others: { 'src/other.ts': ['export const one = 1;\n', 'export const one = 2;\n'] } });
+    const { root, first, against } = await changed({ others: {
+      'src/other.ts': ['export const one = 1;\n', 'export const one = 2;\n'],
+      'package.json': ['{ "name": "shop" }\n', '{ "name": "shop", "main": "src/total.ts" }\n'],
+      'package-lock.json': [LOCK, LOCK.replace('shop', 'store')],
+    } });
+    // With a runs record beside it the review also checks drift, which compares the same files' texts again.
+    await writeFile(selection.commitRunsFile(selection.testCoverageFile(root)), JSON.stringify({
+      commit: first, first: '2026-09-26T00:00:00.000Z', latest: '2026-09-26T00:00:00.000Z', runs: 1, files: ['test/total.test.ts'],
+    }));
     await writeFile(join(root, 'src/fresh.ts'), 'export const fresh = 1;\n');
     const actual = await vi.importActual<typeof since>('./since.js');
     const asked: string[] = [];
@@ -84,9 +93,9 @@ describe('what a review of several changed files asks for', () => {
     const answer = await review(parseReviewArgs(readFlags(argv, 'review', flagsFor('review'), synopsisFor('review'))));
 
     expect(answer.files.map(({ file, created }) => [file, created ?? false])).toEqual([
-      ['config.json', false], ['src/fresh.ts', true], ['src/other.ts', false], ['src/total.ts', false], ['test/total.test.ts', false],
+      ['config.json', false], ['package-lock.json', false], ['package.json', false], ['src/fresh.ts', true], ['src/other.ts', false], ['src/total.ts', false], ['test/total.test.ts', false],
     ]);
-    const sources = asked.filter((path) => path.startsWith('src/'));
-    expect(sources.sort()).toEqual(['src/fresh.ts', 'src/other.ts', 'src/total.ts']);
+    expect(answer.runs).toBeDefined();
+    expect(asked.sort()).toEqual(['config.json', 'package-lock.json', 'package.json', 'src/fresh.ts', 'src/other.ts', 'src/total.ts', 'test/total.test.ts', 'variance.config.json']);
   });
 });
