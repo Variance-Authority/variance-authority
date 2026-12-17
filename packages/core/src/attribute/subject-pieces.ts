@@ -108,9 +108,9 @@ export function piecesOf(subjects: readonly SubjectComposition[]): ReadonlyMap<s
     for (const [other, with_] of shared) {
       const theirs = footprints.get(other)?.size ?? 0;
       const share = { subject: other, footprint: theirs, shared: with_ };
-      if (theirs < size && with_ >= HOLDS * theirs) pieces.push(share);
-      else if (theirs > size && with_ >= HOLDS * size) wholes.push(share);
-      else if (theirs === size && with_ === size) alike.push(other);
+      if (theirs < size) pieces.push(share);
+      else if (theirs > size) wholes.push(share);
+      else if (with_ === size) alike.push(other);
     }
     const planned = (a: SubjectShare, b: SubjectShare) => (order.get(a.subject) ?? 0) - (order.get(b.subject) ?? 0);
     pieces.sort((a, b) => b.shared - a.shared || b.footprint - a.footprint || planned(a, b));
@@ -141,11 +141,11 @@ export function piecesOf(subjects: readonly SubjectComposition[]): ReadonlyMap<s
 }
 
 /**
- * For each subject, the others that could be its piece, its whole or alike, with the renderings they share.
+ * For each subject, the others it shares enough with to be a piece, a whole or alike, with the renderings they share.
  *
  * A subject with nine tenths of its footprint inside another shares with it one of its rarest renderings, the tenth
  * it may miss and one more, so only the holders of those are counted. A button half the suite renders the same way
- * is never walked, and it is what made the count grow with the square of the suite.
+ * is followed only from a subject that has little else. A suite made of such subjects still takes time with its square.
  */
 function sharedByNear(
   footprints: ReadonlyMap<string, ReadonlySet<string>>,
