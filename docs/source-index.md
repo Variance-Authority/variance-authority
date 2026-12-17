@@ -169,17 +169,19 @@ variance index --fast-index
 ```
 
 It prints the index's line, starts no process and makes no code map, journeys,
-dependency lexicon, questions or grep index.
+dependency lexicon, questions or grep index. It also leaves the working layer
+unfolded, which the next plain `variance index` folds.
 
 | What runs next | Command |
 |---|---|
 | a test runner's selection or order, `variance select`, `reach`, `covering` or `shards` | `variance index --fast-index` |
-| `variance ask`, `variance restrictions` or the MCP server | `variance index` |
+| anything else, such as `variance ask`, `layers`, `restrictions`, `view` or the MCP server | `variance index` |
 
 Nothing is lost by starting with the short one: a later `variance index` makes
-the rest from the index already there. Until then `variance ask` exits `2` and
-names `variance index`, or, where an earlier run had made them, answers from
-those and says they may miss later changes.
+the rest from the index already there. Until then a command that needs one names
+`variance index`. Where an earlier run had made them, `variance ask` answers from
+those and says they may miss later changes, while `variance layers`
+and a `maxLayer` or `maxTier` rule exit `2` rather than judge older imports.
 
 The checkouts of one repository, its primary checkout and its worktrees, index
 one at a time. The update and the follow-ups each use every core, so two

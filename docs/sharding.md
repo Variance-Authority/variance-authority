@@ -422,8 +422,8 @@ run on your branch has recorded newer times, it is what differs from where the
 branch left its mainline. When nothing differs from that commit, as on a
 mainline build whose commit a merge queue already recorded, it is what that
 commit brought over its first parent. The distance comes from
-[the source index](source-index.md), so run `variance index` before the tests in
-a CI job. An `import type` does not count, because a run loads nothing through
+[the source index](source-index.md), so run `variance index --fast-index` before
+the tests in a CI job. An `import type` does not count, because a run loads nothing through
 it, so a file can be nearer or further here than under `--at-distance`, which
 follows the imports a recorded run took. A new file git does not track yet counts
 as changed. Without an index, or when the clone does not hold that commit or the

@@ -327,7 +327,7 @@ export function helpFor(command: (typeof COMMANDS)[number]): string {
       ? ['--follow-ups: what that process runs; lets go of the lock the other commands wait on when it is done.']
       : []),
     ...(flags.includes('--fast-index')
-      ? ['--fast-index: write the index and stop, for a job that only selects or orders tests. `ask`, `restrictions` and the MCP server read what it leaves out.']
+      ? ['--fast-index: write the index and stop, for a job that only selects or orders tests. Every other reader, `ask`, `layers` and the MCP server among them, needs a plain `variance index`.']
       : []),
     ...(flags.includes('--workers')
       ? ['--workers: browsers this job opens. Every shard opens its own, so 4 shards × 2 workers is 8 browser worlds.']

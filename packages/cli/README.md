@@ -2445,8 +2445,9 @@ prints its lines and exits as it did, which is what it always does in CI.
 
 `--fast-index` writes the index and stops. Use it in a job that only selects
 or orders tests, such as a test shard: the code map, the journeys, the
-dependency lexicon and the questions are read by `variance ask`,
-`variance restrictions` and the MCP server, so that job would wait for them and read none. A later
+dependency lexicon and the questions are for other commands, such as
+`variance ask`, `layers`, `restrictions`, `view` and the MCP server, so that job
+would wait for them and read none. A later
 `variance index` without the flag makes them from the index already there.
 
 In CI, run it as its own step after you restore the cache. A reader that finds
@@ -3073,7 +3074,7 @@ plan:
       run: |
         set -o pipefail
         npx --no-install variance carry hand "$RUNNER_TEMP/base"
-        npx --no-install variance index
+        npx --no-install variance index --fast-index
         npx vitest list --filesOnly > "$RUNNER_TEMP/collected.txt"
         shards=$(npx --no-install variance shards --suite unit --setup 90 --since origin/main --collected "$RUNNER_TEMP/collected.txt" --format json | jq -c .matrix)
         echo "shards=$shards" >> "$GITHUB_OUTPUT"
@@ -3095,7 +3096,7 @@ test:
         name: variance-base
         path: ${{ runner.temp }}/base
     - run: npx --no-install variance carry receive "$RUNNER_TEMP/base"
-    - run: npx --no-install variance index
+    - run: npx --no-install variance index --fast-index
     - run: VARIANCE_AUTHORITY_SINCE= npx vitest run --shard ${{ matrix.shard }}
 ```
 

@@ -218,4 +218,19 @@ describe('variance layers', () => {
     expect(refused.code).toBe(EXIT_OPERATOR);
     expect(refused.out).toBe('');
   });
+
+  it('refuses a map older than the index, rather than printing the layers of older imports', async () => {
+    const root = checkout();
+    await run(['index']);
+    writeFileSync(join(root, 'packages/b/src/index.ts'), 'export const b = [];\n');
+    await run(['index', '--fast-index']);
+
+    const refused = await run(['layers']);
+
+    expect(refused.code).toBe(EXIT_OPERATOR);
+    expect(refused.out).toBe('');
+    expect(refused.err).toContain('The code map was folded from an older source index; `variance index` folds it again.');
+    await run(['index']);
+    expect((await run(['layers'])).code).toBe(EXIT_CLEAN);
+  });
 });

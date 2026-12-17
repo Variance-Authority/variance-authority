@@ -54,6 +54,10 @@ function read(root: string, index: string | undefined, what: string): readonly P
       : `it was folded into no code map, because ${layers.unmade}`;
     throw new OperatorError(`The ${what} source index${index === undefined ? '' : ` at ${index}`} holds no package layers: ${why}.`);
   }
+  // A named base is a copy kept for comparing, and its map is the one kept with it.
+  if (index === undefined && !layers.current) {
+    throw new OperatorError('The code map was folded from an older source index; `variance index` folds it again.');
+  }
   return layers.packages;
 }
 

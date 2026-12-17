@@ -212,8 +212,9 @@ variance reach --since origin/main              # files a diff reaches over impo
   as it did. They are built in a process of their own either way, so their
   memory never adds to the index's.
 - **`index --fast-index`** writes the index and makes none of those. Use it
-  in a job that only selects or orders tests. `ask`, `restrictions` and the MCP server
-  need a plain `variance index`.
+  in a job that only selects or orders tests. Every other
+  reader, such as `ask`, `layers`, `restrictions`, `view` and the MCP server,
+  needs a plain `variance index`.
 
 Which cases ran one line, and what a change did to the cases, is `variance
 covering`, in [covering](covering.md).
