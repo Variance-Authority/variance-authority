@@ -78,6 +78,11 @@ describe('the functions at each grade under each directory the Map lists', () =>
     expect(await readGrades(root, [unit!], map)).toEqual({ unread: expect.stringMatching(/./u) });
   });
 
+  it('are none where the configuration of `grow` is wrong, and it says what is', async () => {
+    const root = await unevenWorkspace({ 'variance.config.json': JSON.stringify({ suites: { unit: { kind: 'unit' }, e2e: { kind: 'e2e' } }, grow: { slices: 'all' } }) });
+    expect(await readGrades(root, located(root, 'unit'), viewMap(root))).toEqual({ unread: expect.stringContaining('must be an array of glob and colour rules') });
+  });
+
   it('are none where no suite recorded, and it says why', async () => {
     const root = await mappedWorkspace();
     expect(await readGrades(root, [{ recording: testCoverageFile(root) }], viewMap(root))).toEqual({ unread: 'no suite recorded its cases' });
