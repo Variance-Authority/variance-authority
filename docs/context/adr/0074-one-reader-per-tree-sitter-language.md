@@ -9,7 +9,7 @@ clause in [ADR-0065](0065-source-scanning-is-one-native-side.md) that
 [ADR-0073](0073-one-module-reader.md) already set aside for modules.
 **Relates to:**
 [`packages/sense/src/record.ts`](../../../packages/sense/src/record.ts),
-[`packages/sense/native/src/languages/mod.rs`](../../../packages/sense/native/src/languages/mod.rs),
+[`packages/sense/native/read/src/languages/mod.rs`](../../../packages/sense/native/read/src/languages/mod.rs),
 [`packages/sense/native/build.mjs`](../../../packages/sense/native/build.mjs)
 
 ## Context

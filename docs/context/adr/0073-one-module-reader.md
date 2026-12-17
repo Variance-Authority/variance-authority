@@ -8,7 +8,7 @@ implementation stays, and stays the oracle", and the line under *What this
 forecloses* that treats the native binary as optional.
 **Relates to:**
 [`packages/sense/src/read.ts`](../../../packages/sense/src/read.ts),
-[`packages/sense/native/src/read.rs`](../../../packages/sense/native/src/read.rs)
+[`packages/sense/native/read/src/read.rs`](../../../packages/sense/native/read/src/read.rs)
 
 ## Context
 
