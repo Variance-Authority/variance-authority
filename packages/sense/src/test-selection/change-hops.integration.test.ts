@@ -2,10 +2,11 @@ import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { updateSourceIndex } from '../published.js';
 import { realPath } from '../resolve.js';
-import { changeHops } from './change-hops.js';
+import { sourceIndexPath } from '../source-index.js';
+import { changeHops, handHops } from './change-hops.js';
 
 describe('how far a test is from what changed since it was timed', () => {
   let root: string;
@@ -28,7 +29,7 @@ describe('how far a test is from what changed since it was timed', () => {
   beforeAll(async () => {
     root = realPath(await mkdtemp(join(tmpdir(), 'variance-change-hops-')));
     await write('package.json', '{ "name": "fixture" }');
-    await write('.gitignore', '.variance-authority/\nnode_modules/\n');
+    await write('.gitignore', '.variance-authority/\n.variance-authority-handed/\nnode_modules/\n');
     await write('src/unit.ts', 'export const unit = 1;\n');
     await write('src/panel.ts', "export { unit } from './unit.js';\n");
     await write('src/apart.ts', 'export const apart = 1;\n');
@@ -99,5 +100,57 @@ describe('how far a test is from what changed since it was timed', () => {
 
     expect(await changeHops(root, timedAt())).toEqual({ unread: 'the record names no commit' });
     expect(await changeHops(root, timedAt('a'.repeat(40)))).toEqual({ unread: expect.stringContaining('a'.repeat(40)) });
+  });
+
+  describe('handed on beside the record', () => {
+    const own = ['own', 'unit', 'panel', 'apart', 'typed'].map((name) => `test/${name}.test.ts`);
+    let record: { recording: string; times: Map<string, number>; untimed: string[]; commit: string };
+
+    beforeEach(async () => {
+      await mkdir(join(root, '.variance-authority-handed'), { recursive: true });
+      record = {
+        recording: join(root, '.variance-authority-handed', 'coverage.bin'),
+        times: new Map(own.slice(1).map((file) => [file, 1])),
+        untimed: own.slice(0, 1),
+        commit,
+      };
+      await updateSourceIndex(root);
+    });
+
+    afterEach(() => rm(join(root, '.variance-authority-handed'), { recursive: true, force: true }));
+
+    it('are the ones an index would give, with no index in the checkout', async () => {
+      const read = await hopsAt(record);
+      expect(await handHops(root, record)).toBeUndefined();
+      await rm(sourceIndexPath(root));
+
+      expect(read).toEqual([0, 1, 2, undefined, undefined, undefined]);
+      expect(await hopsAt(record)).toEqual(read);
+    });
+
+    it('are not used once the checkout holds another change, and the reason is said', async () => {
+      await handHops(root, record);
+      await rm(sourceIndexPath(root));
+      await write('src/apart.ts', 'export const apart = 3;\n');
+
+      expect(await changeHops(root, record)).toEqual({ unread: expect.stringContaining('handed on were worked out for another change') });
+      git('checkout', '--', 'src/apart.ts');
+    });
+
+    it('are not used for a record of another commit, and the index answers where there is one', async () => {
+      await handHops(root, record);
+      const other = { ...record, commit: git('rev-parse', 'HEAD') };
+      await write('src/apart.ts', 'export const apart = 4;\n');
+      await updateSourceIndex(root);
+
+      expect(await hopsAt(other, dirname(root))).toEqual([undefined, undefined, undefined, 1, undefined, undefined]);
+      git('checkout', '--', 'src/apart.ts');
+    });
+
+    it('are not handed on where no index can give them, and the reason is said', async () => {
+      await rm(sourceIndexPath(root));
+
+      expect(await handHops(root, record)).toBe('no source index is published; run `variance index`');
+    });
   });
 });

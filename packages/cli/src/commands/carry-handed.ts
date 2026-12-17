@@ -9,6 +9,10 @@
  * `receive` lays that read in another job's checkout and marks it handed, and
  * no reader there asks the line past it, however far behind the merge base.
  *
+ * Where this checkout holds a source index, each record goes with how far its
+ * test files are from the change (`handHops`), so a shard that runs every file
+ * starts the nearest first and builds no index to learn which they are.
+ *
  * A manifest always lands in the directory, so a host that moved nothing is
  * told apart from a job that read nothing: `receive` stops on the first rather
  * than ask the line on its own. A suite the manifest lists holds the record, or
@@ -18,15 +22,17 @@
 // compass: variance-authority.retention
 
 import { cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import {
   cacheRootFor,
   declaredSuites,
   FETCHED_MAINLINE,
+  handHops,
   mainlineReadRoot,
   readFetchedMainline,
   testCoverageFile,
 } from '@variance-authority/sense/test-selection';
+import { recordedTimes } from '@variance-authority/sense';
 import type { ParsedCarry } from '../carry-args.js';
 import { OperatorError, type ExitCode } from '../exit.js';
 import { printMoved } from './carry-pushed.js';
@@ -89,6 +95,10 @@ export async function handBase(root: string, dir: string, ask: MainlineAsk = {})
       await cp(base.handed === true ? join(from, FETCHED_MAINLINE) : join(from, base.commit, FETCHED_MAINLINE), join(to, FETCHED_MAINLINE));
       await cp(join(from, base.commit), join(to, base.commit), { recursive: true });
       commits.add(base.commit);
+      const unread = await handHops(root, recordedTimes(join(to, base.commit, basename(base.coverage))));
+      lines.push(unread === undefined
+        ? `${declared.name}: each test file's distance from the change is handed with it.`
+        : `${declared.name}: no distance from the change is handed with it: ${unread}.`);
     }
     suites.push(declared.name);
   }
