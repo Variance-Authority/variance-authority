@@ -238,7 +238,7 @@ function byChange({ kind }: Picture, map: DrawnMap, change: ViewChange): Colouri
   return {
     id: 'change',
     label: 'this change',
-    hint: 'the packages this checkout edited since it left the mainline, committed or not, and those that import one of them, directly or through others; it does not say whether the change is right',
+    hint: 'the packages this checkout edited since it left the mainline, committed or not, and those that import one of them, directly or through others; an import only a test makes is not followed, and it does not say whether the change is right',
     ...(absent === undefined ? {} : { absent }),
     buckets: [{ name: 'edited', colour: CATEGORIES[0] }, { name: 'stands on an edited package', colour: CATEGORIES[2] }, { name: 'neither', colour: REST }],
     of: ({ packages }) => {

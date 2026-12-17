@@ -21,7 +21,8 @@ export async function readChange(root: string, selected: MainlineSelection | { r
   try {
     const top = (await topLevel(root)) ?? root;
     const here = realpathSync(root);
-    const files = (await changedAndNew(top, base, { movesApart: true })).map((file) => relative(here, join(top, file)));
+    // A file taken out of the index and left on disk is both deleted and untracked.
+    const files = [...new Set(await changedAndNew(top, base, { movesApart: true }))].map((file) => relative(here, join(top, file)));
     const ownerOf = packageOwner(map.packages.map(({ directory }) => directory));
     // A file above `root` is changed, and in none of the map's packages: the owner would name the root one.
     const owners = files.map((file) => (file.startsWith('../') ? undefined : ownerOf(file)));

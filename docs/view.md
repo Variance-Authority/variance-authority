@@ -6,8 +6,8 @@ the whole record of one suite and reads it in your browser: every test file,
 case, source file and region the run recorded, with nothing cut. Beside the
 record it draws two pictures. The [Tests tab](#the-tests-tab) shows how large
 and how slow your tests are, across every recorded suite. The [Map](#the-map)
-shows the repository's packages, what they import and which of them your edit can
-reach, and needs no recorded run. The page is a single self-contained file, with
+shows the repository's packages, what they import and which of them stand on
+your edit, and needs no recorded run. The page is a single self-contained file, with
 no server, network or account behind it, so you can open it from disk, attach it
 to a CI run as an artifact, or link it from a pull request.
 
@@ -30,8 +30,9 @@ everything about your tests. Where the repository declares several suites,
 
 ## The Map
 
-The Map shows how a repository fits together, where the change in your checkout
-can reach, and where the tests do and do not. Every box is a package, and a line runs from a package to one it imports.
+The Map shows how a repository fits together, which packages stand on the change
+in your checkout, and where the tests do and do not reach. Every box is a
+package, and a line runs from a package to one it imports.
 Height is the dependency layer: layer 1 imports no other package, and every
 other package stands one above the highest it imports. Packages that import each
 other share a layer.
@@ -66,8 +67,9 @@ a legend counts the boxes of each colour. Four of them need no recorded run:
   package because they import it directly or through others, and the rest. The
   change is every file that differs from the commit where your checkout left the
   mainline, committed or not, and the page names that commit. Run `variance view`
-  again after an edit to see it. The colouring says where a change can reach, not
-  whether the change is right. Folders are not coloured by it.
+  again after an edit to see it. A package that imports an edited one only in its
+  tests is among the rest, because the Map draws no import a test makes. The
+  colouring does not say whether the change is right. Folders are not coloured by it.
 
 The other three read what your recorded runs hold:
 

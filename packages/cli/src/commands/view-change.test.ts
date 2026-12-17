@@ -68,6 +68,12 @@ describe('the change a page of `variance view` draws', () => {
     expect(await readChange(join(root, 'packages/core'), selected, map)).toMatchObject({ files: 2, outside: 1, edited: [''] });
   });
 
+  it('counts a file git no longer tracks and the disk still holds once', async () => {
+    const { root } = await branched();
+    git(root, 'rm', '-q', '--cached', 'packages/core/src/dead.ts');
+    expect((await carried(root)).change).toMatchObject({ files: 1, edited: ['packages/core'] });
+  });
+
   it('is none where nothing differs, and the page says so', async () => {
     const { root, base } = await branched();
     const read = await carried(root);
