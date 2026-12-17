@@ -67,7 +67,7 @@ declarations is the one that moved.
 
 - `packages/core/src/attribute/source.ts` — `mergeSourceIndexes`,
   `resolveSource`, `formatSource`, `SourceIndex`
-- `packages/sense/native/src/declarations.rs` — `declarations`, the components
+- `packages/sense/native/read/src/declarations.rs` — `declarations`, the components
   a module declares, read off its parsed tree
 - `packages/sense/src/declarations.ts` — `indexDeclarations`, those names at
   their lines, as a `SourceIndex`

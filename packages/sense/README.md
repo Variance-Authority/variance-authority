@@ -1925,6 +1925,46 @@ it nothing.
 Workspace entries are excluded by every reader. A workspace package is your own
 source, and your own source arrives as changed files.
 
+## Read a source file from your own Rust program
+
+A Rust program that already holds a file's text can read its declarations and
+its imports with the parser the scan uses, without Node and without the index.
+The package ships that reader as a Rust crate, so a project that installed
+sense has it in `node_modules`:
+
+```toml
+# Cargo.toml
+[dependencies]
+variance-sense-read = { path = "node_modules/@variance-authority/sense/native/read" }
+```
+
+```rust
+use variance_sense_read::read_source;
+
+fn main() {
+    let source = "from shop import tax\n\ndef total(x):\n    return x + tax(x)\n";
+    let read = read_source("cart.py", source).expect("a language the crate reads");
+    for symbol in &read.symbols {
+        println!("{} {} {}-{}", symbol.kind, symbol.name, symbol.line, symbol.end_line);
+    }
+    for request in &read.requests {
+        println!("asks for {}", request.value);
+    }
+}
+```
+
+The name picks the language by its extension: JavaScript and TypeScript, CSS,
+Sass and Less, Python, Rust, Java, Kotlin and Swift. For any other name
+`read_source` returns `None`.
+It opens no file and resolves nothing: a request is what the text asks for, and
+one marked `guessed` was derived rather than written, so it may lead nowhere.
+When `read.unknown` is set, the text was read in part or not at all, and the
+field says why.
+
+The crate needs a C compiler, for the grammars of Python, Rust, Java, Kotlin
+and Swift. With `default-features = false` it needs none, reads JavaScript,
+TypeScript and stylesheets, and answers `unknown` for a file in those five.
+
 ## Correct what a file's text declares it imports
 
 The scan writes down what a file's text declares. A test that calls

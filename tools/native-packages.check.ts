@@ -193,10 +193,10 @@ describe('the package that loads them', () => {
   });
 });
 
-describe('the crate a Rust pipeline links', () => {
-  // `native/instrument` is a Cargo path dependency read out of `node_modules`,
-  // so what `yarn pack` packs is the crate a consumer compiles: every
-  // tracked file of it, and nothing else of `native/`. The addon's own crate,
+describe('the crates a Rust project links', () => {
+  // `native/instrument` and `native/read` are Cargo path dependencies read out
+  // of `node_modules`, so what `yarn pack` packs is what a consumer compiles:
+  // every tracked file of both, and nothing else of `native/`. The addon's own crate,
   // its lockfile and its vendored resolver stay in this repository.
   // Run here rather than in a test: no test timeout should judge the machine.
   const packed = execFileSync('yarn', ['pack', '--dry-run', '--json'], { cwd: SENSE, encoding: 'utf8' })
@@ -204,12 +204,13 @@ describe('the crate a Rust pipeline links', () => {
     .flatMap((line) => (line.startsWith('{') ? [(JSON.parse(line) as { location?: string }).location] : []))
     .filter((location): location is string => location?.startsWith('native/') === true);
 
-  it('is packed whole, and alone', () => {
-    const tracked = execFileSync('git', ['ls-files', '--', 'native/instrument'], { cwd: SENSE, encoding: 'utf8' })
+  it('are packed whole, and alone', () => {
+    const tracked = execFileSync('git', ['ls-files', '--', 'native/instrument', 'native/read'], { cwd: SENSE, encoding: 'utf8' })
       .split('\n')
       .filter(Boolean);
 
     expect(tracked).toContain('native/instrument/Cargo.toml');
+    expect(tracked).toContain('native/read/Cargo.toml');
     expect(packed.toSorted()).toEqual(tracked.toSorted());
   });
 });

@@ -147,7 +147,7 @@ export function packageOf(specifier: string): string | null {
  */
 export function specifiersIn(file: string, text: string): readonly string[] {
   const read = readModule(file, text);
-  // `packages/sense/native/src/read.rs` writes a parse error as one reason
+  // `packages/sense/native/read/src/read.rs` writes a parse error as one reason
   // among the loads it could not read. The others are loads of a variable,
   // which name no package; only a parse error hides one that does.
   if (read.unknown?.includes('parse error')) throw new Error(`${file} could not be parsed: ${read.unknown}`);

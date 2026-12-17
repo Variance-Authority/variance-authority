@@ -116,8 +116,8 @@ export interface Parsed {
 }
 
 /**
- * How big one file is, as the scan read it: a module by `native/src/source_size.rs`,
- * a file of a tree-sitter language by `native/src/languages/size.rs`.
+ * How big one file is, as the scan read it: a module by `native/read/src/source_size.rs`,
+ * a file of a tree-sitter language by `native/read/src/languages/size.rs`.
  */
 export interface SourceSize {
   readonly bytes: number;

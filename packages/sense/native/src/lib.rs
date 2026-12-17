@@ -15,10 +15,12 @@
 #![deny(clippy::all)]
 
 use variance_sense_instrument::digest;
+use variance_sense_read::{assigned_object, declared_role, harvest, help_member_uses, loads, member_declarations, order, read, source_size, style};
+#[cfg(feature = "grammars")]
+use variance_sense_read::{grammar, languages};
 
 mod acquire;
 mod append_index;
-mod assigned_object;
 mod batch;
 mod bytes_codec;
 mod condition_definitions;
@@ -51,12 +53,9 @@ mod conditions;
 mod conventions;
 mod coverage_rows;
 mod crossing_sets;
-mod declarations;
-mod declared_role;
 mod declared_roles_check;
 mod dependency_lexicon;
 mod dependency_namespace;
-mod depends;
 mod distill_cases;
 mod distill_gather;
 mod distill_own;
@@ -74,8 +73,6 @@ mod git_inputs;
 mod git_store;
 mod git_tree;
 pub use git_tree::{git_tree, git_tree_for, GitTree};
-#[cfg(feature = "grammars")]
-mod grammar;
 mod graph_components;
 mod graph_dominators;
 mod graph_index;
@@ -83,7 +80,6 @@ mod grep_fold;
 #[cfg(unix)]
 mod grep_file_index;
 mod grep_signatures;
-mod harvest;
 mod chain_lookup;
 mod change_tree;
 mod held;
@@ -134,27 +130,20 @@ mod journeys_record;
 mod journeys_roots;
 mod journeys_steps;
 mod journeys_walk;
-#[cfg(feature = "grammars")]
-mod languages;
 mod lfs;
 mod listing;
-mod loads;
 mod log;
 mod publication_inputs;
 mod publication_seed;
 mod louvain;
 mod mainline_kept;
-mod members;
 pub mod memory_ceiling;
-mod mocks;
 mod module_moved;
 mod module_readers;
 mod module_shape;
 mod module_verdict;
 mod name_table;
-mod nested;
 mod off_thread;
-mod order;
 mod orient_declarations;
 mod orient_map;
 mod orient_map_catalogued;
@@ -188,13 +177,10 @@ mod path;
 mod rarity;
 mod source_trees;
 mod promisor;
-mod read;
 mod region_effects;
 mod region_guards;
 mod read_any;
 mod read_napi;
-mod read_rows;
-mod span_text;
 mod ready_index;
 mod record;
 mod recordings;
@@ -235,14 +221,12 @@ mod source_roots;
 mod seed;
 mod segment;
 mod side_effects;
-mod source_size;
 mod source_query;
 mod source_tree;
 mod source_update;
 mod stages;
 mod specifier;
 mod stored;
-mod style;
 mod text_cut;
 #[cfg(feature = "grammars")]
 mod python_coverage;
@@ -253,7 +237,6 @@ mod rust_cut;
 #[cfg(feature = "grammars")]
 mod rust_coverage;
 mod text_digests;
-mod top_level;
 mod tree;
 #[cfg(unix)]
 mod watchman;

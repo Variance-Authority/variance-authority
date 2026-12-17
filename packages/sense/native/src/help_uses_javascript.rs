@@ -20,10 +20,11 @@ use crate::chain_lookup::live_records;
 use crate::git_store::STORE_CROSSOVER;
 use crate::help_grep::Reader;
 use crate::help_js_export::ToJavaScript;
-use crate::help_members::{member_declarations, Member, A_CLASS, A_TYPE_LITERAL};
+use crate::help_members::{member_declarations, Member};
 use crate::help_member_uses::{DESTRUCTURE, READ};
 use crate::help_name_reads::name_reads;
 use crate::help_origin::{declaration_exported, Parsed};
+use crate::member_declarations::{A_CLASS, A_TYPE_LITERAL};
 use crate::read_any::{language_of, Language};
 
 /// The JavaScript uses of `exports`: a section per package and name, and none

@@ -21,8 +21,6 @@ pub(crate) mod help_grep_answer;
 pub(crate) mod help_grep_collapse;
 #[path = "help_in_file.rs"]
 pub(crate) mod help_in_file;
-#[path = "help_member_uses.rs"]
-pub(crate) mod help_member_uses;
 #[path = "help_handed.rs"]
 pub(crate) mod help_handed;
 #[path = "help_name_reads.rs"]
@@ -63,8 +61,6 @@ pub(crate) mod help_names;
 pub(crate) mod help_names_filter;
 #[path = "help_origin.rs"]
 pub(crate) mod help_origin;
-#[path = "help_own_uses.rs"]
-pub(crate) mod help_own_uses;
 #[path = "help_js_export.rs"]
 pub(crate) mod help_js_export;
 #[path = "help_supertypes.rs"]

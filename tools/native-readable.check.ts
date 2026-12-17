@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
  * One answer to *which files does a scan open*, held in two languages.
  *
  * The reader tables in `language.ts` and `read.ts` say which
- * extensions some reader claims, and `language_of` in `read_any.rs` says which
+ * extensions some reader claims, and `language_of` in `native/read/src/language.rs` says which
  * reader the native seed, read and resolve give each. Nothing compares them at
  * run time.
  *
@@ -49,9 +49,9 @@ const readable = new Set(Object.values(tables).flat());
 
 /** `language_of`'s arms: each extension, by the variant it answers. */
 const native = (() => {
-  const source = read('native/src/read_any.rs');
+  const source = read('native/read/src/language.rs');
   const at = source.indexOf('fn language_of(');
-  if (at === -1) throw new Error('read_any.rs does not declare language_of where this check reads it');
+  if (at === -1) throw new Error('language.rs does not declare language_of where this check reads it');
   const body = source.slice(at, source.indexOf('\n}\n', at));
   const arms = [...body.matchAll(/^\s*((?:"[^"]+"\s*\|?\s*)+)=> Some\(Language::(\w+)\)/gm)];
   return new Map(arms.flatMap((arm) => [...arm[1]!.matchAll(/"([^"]+)"/g)].map((found) => [found[1]!, arm[2]!] as const)));

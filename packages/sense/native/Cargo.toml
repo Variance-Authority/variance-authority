@@ -12,11 +12,11 @@ crate-type = ["cdylib", "rlib"]
 name = "variance"
 path = "src/bin/variance.rs"
 
-# The instrumenter is its own crate so that a Rust transform pipeline can depend
-# on it from `node_modules`; this addon is one of its two callers. The vendored
+# The instrumenter and the language readers are crates of their own so that a
+# Rust project can depend on either from `node_modules`; this addon calls both. The vendored
 # resolver is a patch, not a member.
 [workspace]
-members = ["instrument"]
+members = ["instrument", "read"]
 exclude = ["vendor"]
 
 # The tree-sitter grammars, which are the only part of this crate that can fail
@@ -30,7 +30,7 @@ exclude = ["vendor"]
 # that lost Python, Rust, Java, Kotlin and Swift. Off is a fallback the build
 # script reaches for after the default build has already failed
 # (`build.mjs`), and it costs exactly those five languages: the batch
-# records every file in them as unknown (`read_any.rs`).
+# records every file in them as unknown (`read/src/language.rs`).
 [features]
 default = ["grammars"]
 # The published `variance` command alone: napi's exports compile to nothing, so
@@ -38,14 +38,7 @@ default = ["grammars"]
 # off, because a feature that differs between the addon and the command compiles
 # this crate twice (`build.mjs`).
 published-cli = ["napi/noop"]
-grammars = [
-    "dep:tree-sitter",
-    "dep:tree-sitter-java",
-    "dep:tree-sitter-kotlin-ng",
-    "dep:tree-sitter-python",
-    "dep:tree-sitter-rust",
-    "dep:tree-sitter-swift",
-]
+grammars = ["dep:tree-sitter", "variance-sense-read/grammars"]
 
 [dependencies]
 jiff = "0.2.45"
@@ -60,8 +53,6 @@ llvm_profparser = { version = "0.16", default-features = false }
 # symbols nothing supplies, and would need a compile of their own.
 napi = { version = "3", default-features = false, features = ["napi8", "dyn-symbols"] }
 napi-derive = "3"
-# What napi-derive names an export with, called to answer with the same name.
-convert_case = "0.12"
 # The sharded map and the hasher `oxc_resolver` caches paths with, so the
 # layouts `Emitted` keeps beside that cache cost what it costs.
 dashmap = { version = "6", features = ["rayon"] }
@@ -127,12 +118,9 @@ serde_json = { version = "1", features = ["preserve_order", "raw_value"] }
 sha1 = "0.11"
 sha2 = "0.11"
 variance-sense-instrument = { path = "instrument", features = ["addon"] }
+# The language readers, which a Rust project can depend on too.
+variance-sense-read = { path = "read", default-features = false }
 tree-sitter = { version = "0.27", optional = true }
-tree-sitter-java = { version = "0.23", optional = true }
-tree-sitter-kotlin-ng = { version = "1", optional = true }
-tree-sitter-python = { version = "0.25", optional = true }
-tree-sitter-rust = { version = "0.24", optional = true }
-tree-sitter-swift = { version = "0.7", optional = true }
 zstd = "0.14"
 
 # oxc_resolver deep-copies a tsconfig's `paths` into every config that extends

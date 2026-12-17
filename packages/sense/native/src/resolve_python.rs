@@ -1,6 +1,6 @@
 //! Where a Python specifier lands. A dotted name is a file under one of the
 //! tree's source roots, and a leading dot climbs from the importing file's
-//! package. The reader ([`python.rs`](./languages/python.rs)) is the walk; the
+//! package. The reader ([`python.rs`](../read/src/languages/python.rs)) is the walk; the
 //! argument for what it emits is here, because resolution is what makes it true.
 //!
 //! ## One statement is several modules

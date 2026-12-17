@@ -10,13 +10,14 @@ use crate::harvest::is_bound;
 use crate::compact::Layer;
 use crate::help_declared::DeclaredName;
 use crate::help_js_export::ToJavaScript;
-use crate::help_members::{Member, A_CLASS, A_TYPE_LITERAL};
+use crate::help_members::Member;
 use crate::help_surface::Value;
 use crate::help_member_words::{member_stop, USES_READ_FROM};
 use crate::help_reach::{Reach, Who};
 use crate::help_symbol_answer::{declaration_kind_order, kept_as, unread_line};
 use crate::help_symbol_published::joined_sites;
 use crate::help_usage::{importers, Asked};
+use crate::member_declarations::{A_CLASS, A_TYPE_LITERAL};
 use crate::read_any::{language_of, Language};
 
 use super::javascript::javascript_uses;

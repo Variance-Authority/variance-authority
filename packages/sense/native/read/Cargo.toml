@@ -1,0 +1,53 @@
+[package]
+name = "variance-sense-read"
+version = "0.0.0"
+edition = "2021"
+# oxc's own floor, as `variance-sense-instrument` gives it.
+rust-version = "1.95"
+publish = false
+description = "What one source text declares and asks for, read the way `variance index` reads it."
+license = "MIT"
+
+# No `workspace = true` anywhere: this manifest is read from
+# `node_modules/@variance-authority/sense/native/read`, where no workspace
+# around it ships, so every field is its own.
+[dependencies]
+# What napi-derive names an export with, for a Rust function JavaScript calls.
+convert_case = { version = "0.12", optional = true }
+memchr = "2"
+# The parser is pinned exactly: what it reads decides the answer, and a
+# project's own lockfile must not resolve another one than the addon's.
+oxc_allocator = "=0.157.0"
+oxc_ast = "=0.157.0"
+oxc_ast_visit = "=0.157.0"
+oxc_parser = "=0.157.0"
+oxc_semantic = "=0.157.0"
+oxc_span = "=0.157.0"
+oxc_syntax = { version = "=0.157.0", features = ["to_js_string"] }
+regex = "1"
+rustc-hash = "2"
+serde = { version = "1", features = ["derive", "rc"] }
+# The grammars, pinned for the same reason.
+tree-sitter = { version = "=0.27.1", optional = true }
+tree-sitter-java = { version = "=0.23.5", optional = true }
+tree-sitter-kotlin-ng = { version = "=1.1.0", optional = true }
+tree-sitter-python = { version = "=0.25.0", optional = true }
+tree-sitter-rust = { version = "=0.24.2", optional = true }
+tree-sitter-swift = { version = "=0.7.4", optional = true }
+# The module dialects, line positions and digests, which the instrumenter owns.
+variance-sense-instrument = { path = "../instrument", features = ["addon"] }
+
+# The tree-sitter grammars, each a C parser built on the machine that builds
+# this. Without them the modules and stylesheets are still read, and a file in
+# any other language is answered as unknown.
+[features]
+default = ["grammars"]
+grammars = [
+    "dep:convert_case",
+    "dep:tree-sitter",
+    "dep:tree-sitter-java",
+    "dep:tree-sitter-kotlin-ng",
+    "dep:tree-sitter-python",
+    "dep:tree-sitter-rust",
+    "dep:tree-sitter-swift",
+]

@@ -94,9 +94,9 @@ sentence naming it and the edge is left to the recorded run.
 
 - `packages/sense/src/published.ts` — `updateSourceIndex`, the native update that reads what moved, and `sourcesWithin`, the walk
 - `packages/sense/src/read.ts` — `readModule`, a module's text to its specifiers; every other language is read natively
-- `packages/sense/native/src/declarations.rs` — `declarations`, the components a
+- `packages/sense/native/read/src/declarations.rs` — `declarations`, the components a
   module declares, read off the tree its requests come from
-- `packages/sense/native/src/top_level.rs` — `top_level`, the one walk of a
+- `packages/sense/native/read/src/top_level.rs` — `top_level`, the one walk of a
   module's top-level statements; the declared components, the symbols and the
   declared roles are filters over it
 - `packages/sense/src/resolve.ts` — specifier to file, export conditions,

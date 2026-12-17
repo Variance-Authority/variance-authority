@@ -96,7 +96,7 @@ it has no trend to show and prints the rest.
 **Files no suite recorded are counted in regions, on a ratio of their own.** The
 scan stores each JavaScript and TypeScript file's size on its parse: bytes,
 lines of code, and the regions the instrument's walk cuts from it
-(`packages/sense/native/src/source_size.rs`). A file in scope that no record
+(`packages/sense/native/read/src/source_size.rs`). A file in scope that no record
 loaded adds those regions to a second ratio, *total coverage for X of the R
 regions*, where the regions before reach count as run and their share of the run
 is printed with it. The first ratio's denominator stays what the suites loaded, so
