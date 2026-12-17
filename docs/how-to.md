@@ -36,6 +36,9 @@ application, or a rendered interface, depending on your task.
 
 - [Find out why a test failed or hangs](path-test-failure.md) using a recorded
   run or a live watcher.
+- [Find why a branch went red](../packages/cli/README.md#culprit-why-a-run-on-a-branch-went-red)
+  with `variance culprit`: a flake, the order of the tests, the environment, or
+  the commit that broke them.
 - [Watch an application by hand](vantage.md#watch-an-application-you-use-by-hand)
   while you reproduce a problem in the browser.
 - [Read what one test ran](test-stories.md) from its recorded execution.

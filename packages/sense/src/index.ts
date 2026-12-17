@@ -158,6 +158,7 @@ export {
 } from './recorded-durations.js';
 export { recordedTrace, type RecordedTrace, type TracedCase, type TracedFile, type TracedPhase } from './recorded-trace.js';
 export { UNREPORTED, failedAttempt, recordedAttempts, recordedEnds, retriedIn, unpassedAttempt, type RecordedAttempts, type RanBothWays, type RecordedEnds, type RetriedCase } from './recorded-attempts.js';
+export { recordedFailures, type RecordedFailure } from './recorded-failures.js';
 export { recordedChecks, type RecordedChecks } from './recorded-checks.js';
 export type { ChecksScope } from './test-selection/checks-record.js';
 export { type DurationScope, type ScopeCounts } from './recorded-scope.js';
@@ -325,7 +326,7 @@ export {
   type StoreUse,
 } from './help-reading.js';
 export { memberDeclarationsOf, membersOn, type ContainerMember, type MemberDeclarations, type MemberSite } from './help-members.js';
-export { answerGaps, answerSymbol, answerUses, dispatchNotes, type NameAnswer, type NameAsked } from './native-names.js';
+export { answerGaps, answerSymbol, answerUses, dispatchNotes, routesReached, type NameAnswer, type NameAsked } from './native-names.js';
 export {
   openSourceTree,
   sourceTreeOf,

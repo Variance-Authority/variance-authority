@@ -442,6 +442,28 @@ reading leaves that open, and a `keep` that does not fail is `assert what it
 runs`.
 [orient](../variance-authority/references/orient.md#test-claims)
 
+## Find why a branch went red
+
+```bash
+variance culprit --run <run id or URL> --records '<artifact pattern>' --setup '<install and build>' -- <command> {files}
+```
+
+Give it the red run of a branch, not of a pull request, the records of the one
+suite the command runs, and a `--setup` that makes a bare checkout ready to test.
+It runs the files that run failed, on worktrees of its own, and prints one
+verdict for each reason:
+
+| Verdict | Do |
+|---|---|
+| `commit` | read the commit it names: fix the code, or the test if the change was right. An `escape:` line also says the commit changed no file the record holds that test file as having read |
+| `flake` | do not look for a commit in this run: compare a passing and a failing run with `story --compare outcome` |
+| `order` | find what the files it ran with leave behind: `story --compare alone,file` |
+| `environment` | look outside the repository: a service, a clock, an unpinned install |
+| `undecided` | read what it says is left; exit `1` |
+
+A run whose tests left no record, such as Cargo's, takes the whole command,
+without `--records` and `{files}`.
+
 ## Read a test file's cases as one plan
 
 Asked what a test file tests, what it misses or how to divide it, follow

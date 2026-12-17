@@ -33,7 +33,7 @@ main questions; pick the one that fits what you hold, each is one command:
 | A name and one importing file | [the source lines that use its binding](references/workspace-uses.md) | `variance ask uses --name PaymentRetry --consumer src/billing/invoice.ts` |
 | A name and an area | [the files there that import it](references/workspace-discover.md) | `variance ask discover --imports src/billing/retry.ts#PaymentRetry --path '^src/checkout/'` |
 | A file | [what it reaches through its imports, nearest first; `--declares <regex>` keeps the ones declaring a name](references/workspace-discover.md) | `variance ask discover --from src/billing/invoice.ts --declares Retry` |
-| A file | [what reaches it through imports](references/workspace-discover.md) | `variance ask discover --to src/billing/invoice.ts` |
+| A file | [what reaches it through imports, and the Next.js routes it is loaded for](references/workspace-discover.md) | `variance ask discover --to src/billing/invoice.ts` |
 | Two files | [the files on import paths between them](references/code-orientation.md) | `variance ask discover --from src/PriceCard.tsx --to src/pricing/price.ts` |
 | Two questions | [the files both answer](references/workspace-intersection.md) | `variance ask intersection 'symbol --name PaymentRetry' 'discover --from src/checkout/'` |
 | A file or directory and text to find only there | [the matching lines](references/workspace-discover.md) | `variance ask discover --path '^src/billing/' --text retryCount` |
@@ -92,6 +92,7 @@ Without it, the command prints a short diagnostic and exits `2`. Explicit
 | `grow` | optional; only the root file's `suites` and `cacheRoot` are read | the test-selection recording and the source; `--closes` also reads the mainline record the checkout's record was laid on ([covering](references/covering.md#before-a-change-what-to-read-and-what-is-unguarded)) |
 | `proves` | optional; refused when it names a `cacheRoot` | the test-selection recording and, after `--`, a command that runs the test file; not on Windows ([the `variance-testing` skill](../variance-testing/references/proves.md)) |
 | `janus` | none | a ref the checkout holds and a command that runs the tests ([story](references/story.md)) |
+| `culprit` | none | a red GitHub Actions run of a branch, `gh` signed in, history back to the last green run, and a command that runs the tests ([the `variance-testing` skill](../variance-testing/SKILL.md#find-why-a-branch-went-red)) |
 | `journeys inspect` | none | the record whose storage directory is read |
 
 The config is `variance.config.json` in the working directory, or the file
@@ -102,7 +103,8 @@ variance.config.json`.
 Exit codes: `ask` exits `0` for every answer, including one that describes
 changes. `run`, `report` and `adjudicate` own the verdict and exit `1` when
 something needs review, `restrictions` exits `1` when a rule is broken,
-`grow --closes` exits `1` when it rejects the test, `job` and `janus` exit with
+`grow --closes` exits `1` when it rejects the test, `culprit` exits `1` when it
+leaves a failure undecided, `job` and `janus` exit with
 the command they run, `cargo` exits `101` and `python` `1` when the suite did
 not pass, and
 `review --fail-on-uncovered` exits `1` when a changed function holds code no
