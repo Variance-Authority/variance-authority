@@ -666,6 +666,7 @@
         "carried": "function",
         "changedBefore": "function",
         "closureOf": "function",
+        "cyclesOf": "function",
         "dependenciesOf": "function",
         "dependentsOf": "function",
         "driftedBetween": "function",
