@@ -4,41 +4,44 @@ A test fills a table with 80 rows and checks it. It takes a moment. Somebody mak
 
 The second loop is there, only not in the test. It is inside a library the test calls, and one call of it costs almost nothing. Only all the calls together are slow, and they get slower with every row you add.
 
-We went looking for such loops in two libraries that many test suites lean on, [Immer](https://github.com/immerjs/immer) and [Testing Library](https://github.com/testing-library/dom-testing-library), in a 2021 fix to a third, and in our own code. Two of the four were really a loop inside a loop. Once, counting found nothing, because the cost was where counting cannot look.
+We went looking for such loops in four projects: [react-focus-lock](https://github.com/theKashey/react-focus-lock), [Immer](https://github.com/immerjs/immer), [Testing Library](https://github.com/testing-library/dom-testing-library) and [Variance Authority](../README.md), the tool we build. Two of the four were really a loop inside a loop. Once, counting found nothing, because the cost was where counting cannot look.
 
 ## A loop you can't see
 
-Here is the smallest version of the puzzle. It runs in jsdom, the browser imitation that most JavaScript test runners use when a test needs a page:
+Here is real code, from [focus-lock](https://github.com/theKashey/focus-lock) as it was in May 2021. It is the engine of [react-focus-lock](https://github.com/theKashey/react-focus-lock), which keeps the keyboard inside a dialog. Before it moves the focus, it collects every element you could tab to and drops the hidden ones:
 
-```js
-const list = root.getElementsByTagName('p');
-for (let i = 0; i < n; i++) {
-  root.append(document.createElement('p'));
-  list.length;
-}
+```ts
+const isVisible = (node) =>
+  !node ||
+  node === document ||
+  (!isElementHidden(window.getComputedStyle(node, null)) &&
+    isVisible(node.parentNode));
+
+const filterFocusable = (nodes) =>
+  toArray(nodes).filter((node) => isVisible(node));
 ```
 
-One loop, `n` rounds. Each round adds one paragraph and asks how many there are. With 100 paragraphs this takes about 2.4 milliseconds in jsdom 31. With 1,600, sixteen times as many, it takes about half a second: two hundred times as long.
+We left out the lines for shadow roots; the rest is as it was. One `filter`, one call for each element. Where is the second loop? In `isVisible(node.parentNode)`. An element is visible only if its parent is visible too, so every call climbs up to the top of the page and asks `getComputedStyle` at every step. Twenty buttons in one form climb through the same form, the same dialog and the same page, twenty times.
 
-Where is the second loop? In the word *live*. `getElementsByTagName` doesn't give you a list of the paragraphs that exist now. It gives you a window onto the page, and the window always shows the page as it is. Add a paragraph, and the list has one more, without anybody asking.
+Think of twenty people in one office who each want to know whether the building is open. Each of them walks down to the front door to look. Every walk is short, and nobody does anything wrong. But the door is checked twenty times, and in a bigger building with more floors, more people walk further.
 
-To keep that promise, jsdom must count the paragraphs again after any change. It does keep the answer, so asking twice in a row is cheap. But every `append` changes the page, and the kept answer is thrown away. So the next `.length` walks through the whole page again. In round 1 it walks over one paragraph, in round 2 over two, in round 1,600 over 1,600. Together that is about 1,600 × 1,600 ÷ 2, more than a million steps, for a loop that looks like 1,600.
+In a browser, `getComputedStyle` is fast, and nobody noticed. In jsdom, the browser imitation that most JavaScript test runners use when a test needs a page, it was about 5 ms a call, as [the report](https://github.com/theKashey/react-focus-lock/issues/151) measured it, and a dialog with three buttons took 200 ms to render. Half a year before, another team had [found](https://github.com/theKashey/react-focus-lock/issues/125) that removing the component cut the time of their 83 tests from 110 to 50 seconds.
 
-Think of a painter who paints the stripe down the middle of a road, and leaves the paint can where he started. For every stripe he walks back to the can. The tenth walk is ten stripes long, the hundredth is a hundred. Each walk is short when he makes it, and nothing he does is wrong. But each day he paints fewer stripes than the day before, because he spends the day walking.
+And one call wasn't a fixed price either. A bigger page usually has more styles, and until this year jsdom checked an element against every CSS rule on the page. In jsdom 30, the style of 100 buttons took 24 ms with 100 rules and 481 ms with 1,600. So the cost was elements, times parents, times rules: a bigger page made all three bigger at once.
 
 ## What a profiler shows, and what it doesn't
 
 The usual tool for a slow test is a profiler. It stops the program many times a second and writes down where it was. At the end it says: 70% of the time was spent in this function.
 
-That's very useful. But it answers *where the time went*, and not *why it grows*. Profile the loop above with 80 paragraphs and with 800. Both times the same function is at the top, with about the same share. The picture is ten times bigger, and that's all. The fact that matters, that ten times more paragraphs cost a hundred times more, is not in either picture. It is only in the difference between them.
+That's very useful. But it answers *where the time went*, and not *why it grows*. Profile a test of that dialog with 20 buttons and with 200. Both times `getComputedStyle` is at the top, with about the same share. The picture is bigger, and that's all. The fact that matters, that ten times more buttons cost far more than ten times as much, is not in either picture. It is only in the difference between them.
 
 So, to see growth, you have to measure at two sizes and compare. A factor of a hundred is easy to see with a stopwatch. The hard cases are the small ones: a test that takes 2.6 times as long when the data doubles, where a straight line would take 2. Times change with the machine. The laptop gets warm, a browser tab wakes up, the garbage collector comes at a bad moment, and a difference of 30% gets lost between two runs. And a stopwatch says how much, but not which loop.
 
 ## Count instead of time
 
-A count doesn't care about any of that. Every time a line runs, add one to its counter. We call one such run of a line a *visit*. If the `.length` in our loop walks over 50 paragraphs, that's 50 visits of the line that steps to the next paragraph, on a fast laptop and a slow one, today and tomorrow.
+A count doesn't care about any of that. Every time a line runs, add one to its counter. We call one such run of a line a *visit*. If `isVisible` climbs through six parents, that's six visits of its line, on a fast laptop and a slow one, today and tomorrow.
 
-To count, something has to add a counter to every line before the code runs. [Variance Authority](../README.md), the tool we build, does that as the test runner loads each file, and writes what it counted into a *story*: a record of which lines a test ran, in which order, and how often. You can ask a story two questions:
+To count, something has to add a counter to every line before the code runs. Variance Authority does that as the test runner loads each file, and writes what it counted into a *story*: a record of which lines a test ran, in which order, and how often. You can ask a story two questions:
 
 - **What repeats?** Which loop makes the same visits in every round? Work that is done again and again with the same result is the usual sign of an answer that should have been kept and wasn't.
 - **What grows?** One function was called with short lists and with long ones. Did its work grow faster than the list?
@@ -87,11 +90,9 @@ There was a little growth hidden in it after all, only not along the rows. A sea
 
 This change is in [a fork](https://github.com/thearnica/dom-testing-library/pull/1). It hasn't been offered to Testing Library yet, which has had an open issue about slow role queries since 2020.
 
-## Five years earlier, the same walk
+## Back to focus-lock: a test that counts
 
-This isn't a new story. In May 2021 somebody [noticed](https://github.com/theKashey/react-focus-lock/issues/151) that a React component with three buttons took 200 ms to render in jsdom. The component was [react-focus-lock](https://github.com/theKashey/react-focus-lock), which keeps the keyboard inside a dialog. To know which elements you can tab to, it asked for each one whether it is hidden. And to know that, it called `getComputedStyle` on the element and on all of its parents, about 5 ms a call in jsdom at that time, as the report measured it. Half a year before, another team had [found](https://github.com/theKashey/react-focus-lock/issues/125) that removing the component cut the time of their 83 tests from 110 to 50 seconds.
-
-The same walk again, elements times parents. The [fix](https://github.com/theKashey/focus-lock/pull/24) kept each answer during one operation, so a parent shared by twenty buttons is asked once, not twenty times. Tests that count how many times the expensive call happens came with the fix, and a few days later [one more](https://github.com/theKashey/focus-lock/pull/26) that fails if one more element costs more than it should. Not a test of the answer, a test of the amount of work. And a few months after that, the same person who had found the problem [asked jsdom](https://github.com/jsdom/jsdom/issues/3234) to make `getComputedStyle` itself cheaper.
+Now the loop from the beginning of this post, and how it was fixed. The [fix](https://github.com/theKashey/focus-lock/pull/24) kept each answer during one operation, so a parent shared by twenty buttons is asked once, not twenty times. In focus-lock's own tests, one operation went from 32 calls of `getComputedStyle` to 16, and with the focus already inside the dialog, from 24 to 8. Tests that count how many times the expensive call happens came with the fix, and a few days later [one more](https://github.com/theKashey/focus-lock/pull/26) that fails if one more element costs more than it should. Not a test of the answer, a test of the amount of work. And a few months after that, the same person who had found the problem [asked jsdom](https://github.com/jsdom/jsdom/issues/3234) to make `getComputedStyle` itself cheaper.
 
 So the problem was attacked from both ends. In 2021 the libraries that call jsdom learned to call it less. In 2026 jsdom 31 learned to answer faster: it [sorts CSS rules in advance](https://github.com/jsdom/jsdom/pull/4417) by what they could match, and [skips stylesheets](https://github.com/jsdom/jsdom/pull/4456) that can't apply, where it used to check every element against every rule. Both help, and neither makes the other unnecessary: a cheap call made a million times is still a million calls.
 
@@ -125,7 +126,7 @@ It isn't a cure for every suite. When subjects are made almost only of shared re
 - **A count finds what repeats, on any machine and without a timer.** In Testing Library it put the cause first, though a profile had got there before it.
 - **A count finds what grows, where a list is handed in.** `piecesOf` looked fast in every test. Only the calls of many tests side by side showed the square, and no timer was needed for that.
 - **It can't see under a line.** Immer's cost was in the engine, and the lines that ran were the same before and after.
-- **It can't see growth between calls.** In the live list at the start of this post, no call of `.length` is handed a list. The list is the page, and it grows between the calls. Work that grows with the depth of a page, as in the failed role search, is the same: depth isn't a list anybody passes in. To see either, you have to compare runs at different sizes yourself. That's an [open issue](https://github.com/Variance-Authority/variance-authority/issues/2712).
+- **It can't see growth between calls.** Take a live list, such as the one `getElementsByTagName` returns, and read its `.length` after every `append`. jsdom walks the whole page again on every read, but no call is handed a list. The list is the page, and it grows between the calls. Work that grows with the depth of a page, as in the failed role search, is the same: depth isn't a list anybody passes in. To see either, you have to compare runs at different sizes yourself. That's an [open issue](https://github.com/Variance-Authority/variance-authority/issues/2712).
 - **It can't see what it doesn't record.** Code that a test loads with `require()` is missing from a story today, and the story doesn't say so. That's [another issue](https://github.com/Variance-Authority/variance-authority/issues/2711).
 
 ## Try it
@@ -168,6 +169,6 @@ Run in December 2026, on an Apple M4 Max with Node 26.13. Times move with how bu
 
 - Immer: the [pull request](https://github.com/theKashey/immer/pull/1) against version 11.2.15, timings in a process that had already copied other shapes, the fastest of 40 turns. The chat reducer's figures are a median of three rounds, each the fastest of 12. Node 24.21 and Chromium 156 gain about the same; Node 22.22 doesn't change.
 - Testing Library: the [fork's change](https://github.com/thearnica/dom-testing-library/pull/1), medians, 800 rows of a `span`, `label`, `input` and `button`, under jsdom 31.3.0. The comparison of roles ran under jsdom 20.0.0, 30.1.3 and 31.3.0, with SVG and upper-case elements among the 7,260.
-- The live list: jsdom 31.3.0, measured again on 17 December. It took 487 ms at 1,600 paragraphs, and 536 ms in jsdom 30.1.3.
-- The focus-lock history and jsdom 31's changes are from their issues and pull requests; we didn't run that code.
+- focus-lock: the code is from the base of its [fix](https://github.com/theKashey/focus-lock/pull/24), and the call counts are from that fix's tests. The 5 ms and 200 ms are from the issue, and jsdom 31's changes from its pull requests; we didn't run that code.
+- jsdom 30.1.3: the style of 100 buttons under more and more rules of the form `.list .item`, measured on 17 December.
 - `piecesOf`: the [issue](https://github.com/Variance-Authority/variance-authority/issues/2690) and the [fix](https://github.com/Variance-Authority/variance-authority/pull/2693). The growth reading ran over about a thousand stories recorded before the fix; the fit of n to the power 1.7 is over calls handed 1 to 12 subjects. Timings are the fastest of five turns, the old and the new code in one process, taking turns, with a load average of about 13. The generated suite is in the pull request.
