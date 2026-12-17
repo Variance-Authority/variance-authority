@@ -306,6 +306,11 @@ impl Coverage {
         held
     }
 
+    /// Whether the runner of test `test` gave it a duration or a phase.
+    pub fn timed(&self, test: usize) -> bool {
+        self.phases(test).into_iter().chain([self.duration(test)]).any(|word| word != LAYOUT.coverage.no_duration)
+    }
+
     /// The start of test `test`; both words `coverage.no_duration` where none was given.
     pub fn start(&self, test: usize) -> Start {
         let mut held = [LAYOUT.coverage.no_duration; START];

@@ -2,7 +2,7 @@
 /** The Map tab, and what an area, a package and a folder open: a picture, and the tables about it. */
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { mapOf, trail, type Chosen } from './view-map-draw.js';
+import { html, mapOf, trail, type Chosen } from './view-map-draw.js';
 import { countsOf, directoryOf, folderKey, foldersOf, packagesIn, pictureOf, recordedBy, trailOf, type Box, type DrawnMap, type MapPackage, type Picture, type PlacedModules, type Recorded, type ViewMap } from './view-map.js';
 import type { Tab } from './view-panes.js';
 import { address, listed, once, rowsOf, type Cell, type Detail, type Table } from './view-rows.js';
@@ -36,14 +36,14 @@ function around({ boxes }: Picture, key: string, what: string): readonly Table[]
   ];
 }
 
-/** The pane of `map`, coloured by `held`, the record's source files, where there are any. */
-export function mapPane(map: ViewMap, held: PlacedModules | undefined): MapPane {
+/** The pane of `map`, coloured by `held`, the record's source files, where there are any; `testsOf` draws a package's own cases. */
+export function mapPane(map: ViewMap, held: PlacedModules | undefined, testsOf?: (name: string) => HTMLElement): MapPane {
   const tab = (facts: Tab['facts'], element?: () => HTMLElement): Tab => ({ id: 'map', label: 'Map', tables: () => [], facts, ...(element === undefined ? {} : { element }) });
   if ('unread' in map) return { tab: tab(() => [['map', map.unread]]), detail: () => undefined };
-  return drawnPane(map, held, tab);
+  return drawnPane(map, held, tab, testsOf);
 }
 
-function drawnPane(map: DrawnMap, placed: PlacedModules | undefined, tab: (facts: Tab['facts'], element: () => HTMLElement) => Tab): MapPane {
+function drawnPane(map: DrawnMap, placed: PlacedModules | undefined, tab: (facts: Tab['facts'], element: () => HTMLElement) => Tab, testsOf: ((name: string) => HTMLElement) | undefined): MapPane {
   const modules = placed?.modules;
   const found = once(() => (placed === undefined ? undefined : recordedBy(map, placed)));
   const recorded = () => found()?.packages;
@@ -91,17 +91,21 @@ function drawnPane(map: DrawnMap, placed: PlacedModules | undefined, tab: (facts
         const folders = foldersOf(held, recordedFolders());
         const way = trail(steps(above));
         const around = drawn(pictureOf(map, recorded(), above.at(-1)), name);
-        if (folders === undefined) return box(way, around);
-        const heading = document.createElement('h2');
-        heading.textContent = 'Its folders';
-        // The picture around a package can be many screens tall, and its folders are under it.
-        const down = document.createElement('button');
-        down.type = 'button';
-        down.className = 'down';
-        down.textContent = `its ${folders.boxes.length} folders ↓`;
-        down.addEventListener('click', () => heading.scrollIntoView());
-        way.append(down);
-        return box(way, around, heading, drawn(folders));
+        // The picture around a package can be many screens tall, and these are under it.
+        const under = (title: string, jump: string, picture: HTMLElement): readonly HTMLElement[] => {
+          const heading = html('h2', '', title);
+          const down = html('button', 'down', `${jump} ↓`) as HTMLButtonElement;
+          down.type = 'button';
+          down.addEventListener('click', () => heading.scrollIntoView());
+          way.append(down);
+          return [heading, picture];
+        };
+        return box(
+          way,
+          around,
+          ...(testsOf === undefined ? [] : under('Its tests', 'its tests', testsOf(name))),
+          ...(folders === undefined ? [] : under('Its folders', `its ${folders.boxes.length} folders`, drawn(folders))),
+        );
       },
       facts: [['directory', held.directory === '' ? '.' : held.directory], ['layer', held.layer], ['area', held.area], ...roleFacts(countsOf(held)), ...reach(own)],
       tables: [

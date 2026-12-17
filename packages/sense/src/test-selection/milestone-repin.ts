@@ -138,9 +138,9 @@ async function repin(coverageFile: string, record: LastFetched, root: string, la
   const commit = states.some((state) => state.commit === own.commit) ? own.commit : record.commit;
   // Under the milestone's probes, so a subset of nothing lays the milestone as it is.
   const subset = { ...ownSubset(own, kept), instrumentation, ...(commit === undefined ? {} : { commit }) };
-  const bytes = layCoverage(milestone, subset, await carriedSources(root, milestone, subset));
-
   const ownCases = caseSectionsOf(ownBytes);
+  const bytes = layCoverage(milestone, subset, await carriedSources(root, milestone, subset), undefined, undefined, ownCases.index);
+
   const milestoneCases = caseSectionsOf(milestone);
   const view = openTestCoverage(bytes);
   // The milestone's rows of a module this checkout did not record may have been

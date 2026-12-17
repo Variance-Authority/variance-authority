@@ -383,13 +383,18 @@ pub(crate) fn nearest<K: std::borrow::Borrow<str> + std::hash::Hash + Eq>(direct
     }
 }
 
+/// Each directory's position, for `nearest`. The root is `''` or `.`.
+pub(crate) fn by_directory<'a>(directories: impl Iterator<Item = &'a str>) -> HashMap<&'a str, u32> {
+    directories.zip(0..).map(|(directory, at)| (if directory == "." { "" } else { directory }, at)).collect()
+}
+
 /// Which of `directories` each path is under, by position, `-1` for a path under
 /// none. The paths are the ids `paths` of the strings `blob` and `offsets` hold,
 /// as a record stores them. The root is `''` or `.`.
 /// bound: one number for each path the caller names
 #[napi]
 pub fn nearest_directories(directories: Vec<String>, blob: Buffer, offsets: Uint32Array, paths: Uint32Array) -> napi::Result<Int32Array> {
-    let at: HashMap<&str, u32> = directories.iter().zip(0..).map(|(directory, at)| (if directory == "." { "" } else { directory.as_str() }, at)).collect();
+    let at = by_directory(directories.iter().map(String::as_str));
     let under = |id: &u32| -> Result<i32, String> {
         let bounds = offsets.get(*id as usize..).and_then(|rest| rest.get(..2)).ok_or_else(|| format!("the strings hold no string {id}"))?;
         let bytes = blob.get(bounds[0] as usize..bounds[1] as usize).ok_or_else(|| format!("string {id} is outside the strings"))?;

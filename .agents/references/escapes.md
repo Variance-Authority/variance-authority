@@ -76,3 +76,9 @@ which then says which question would have seen the test.
    strict tsconfig, the helpers a break adds failed the test file before any
    case ran: the canary said nothing, every fine break read untried, and a
    typed function a break emptied read not judged. #2562.
+18. **Does the verdict reach whoever acts on it?** A row in a comment that a bot
+   edits in place turns no check red and notifies nobody. In one day six pull
+   requests merged with CodeRabbit's Alignment failed, read before the verdict
+   landed or behind a check that said skipped. And a rule a reviewer may wave
+   through is no rule: the `alignment` reviewer named the same duplicates and
+   marked them not blocking. #2653.

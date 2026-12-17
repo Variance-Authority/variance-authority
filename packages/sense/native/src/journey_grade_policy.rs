@@ -15,7 +15,7 @@ use crate::package_owners::{parent, Package};
 #[napi(object)]
 pub struct ScopePolicy {
     pub index: String,
-    /// Absolute checkout root for manifest evidence when the code map cannot answer.
+    /// Absolute checkout root: where git is asked what it ignores, and for manifest evidence when the code map cannot answer.
     pub root: Option<String>,
     pub fixed: Vec<String>,
     pub history_complete: bool,
@@ -81,10 +81,12 @@ pub(crate) struct Policy<'a> {
     history: Option<bool>,
     slices: Vec<(Regex, Colour)>,
     support: Vec<Regex>,
+    /// Recorded files git ignores: a built file a run loaded, which no map will hold and nobody edits; and whether git answered for every file it was asked about.
+    ignored: (HashSet<String>, bool),
 }
 
 impl<'a> Policy<'a> {
-    pub(crate) fn of(ask: Option<&'a ScopePolicy>, map: Option<State>, manifests: Vec<Package>) -> Result<Self, String> {
+    pub(crate) fn of(ask: Option<&'a ScopePolicy>, map: Option<State>, manifests: Vec<Package>, ignored: (HashSet<String>, bool)) -> Result<Self, String> {
         let (fixed, slices, support) = ask.map(|one| (one.fixed.as_slice(), one.slices.as_slice(), one.support.as_slice())).unwrap_or_default();
         let pattern = |value: &str| Regex::new(&glob(value)).map_err(|error| error.to_string());
         let packages = map.as_ref().zip(ask).map(|(map, ask)| Self::packages(map, ask))
@@ -98,12 +100,13 @@ impl<'a> Policy<'a> {
                 Ok((pattern(one.glob.trim_end_matches('/'))?, Colour::parse(&one.colour)?))
             }).collect::<Result<_, String>>()?,
             support: support.iter().map(|one| pattern(one)).collect::<Result<_, _>>()?,
+            ignored,
         })
     }
 
     pub(crate) fn file(&self, path: &str, recorded_test: bool) -> FilePolicy {
         let role = self.map.as_ref().and_then(|map| map.graph.file_index(path).map(|at| map.graph.roles.role[at]));
-        let eligible = !recorded_test && match role {
+        let eligible = !recorded_test && !self.ignored.0.contains(path) && match role {
             Some(Role::Test) => false,
             Some(Role::Support) => self.support.iter().any(|glob| glob.is_match(path)),
             _ => true,
@@ -163,6 +166,16 @@ impl<'a> Policy<'a> {
 
     pub(super) fn roles_read(&self) -> Option<bool> {
         self.history.map(|_| self.map.is_some())
+    }
+
+    /// How many recorded files were left out because git ignores them; `None` when none was.
+    pub(super) fn ignored(&self) -> Option<u32> {
+        (!self.ignored.0.is_empty()).then_some(self.ignored.0.len() as u32)
+    }
+
+    /// `false` when git did not answer for every file it was asked about, so an ignored one may be graded.
+    pub(super) fn ignored_read(&self) -> Option<bool> {
+        (!self.ignored.1).then_some(false)
     }
 
     pub(super) fn history_complete(&self) -> Option<bool> {

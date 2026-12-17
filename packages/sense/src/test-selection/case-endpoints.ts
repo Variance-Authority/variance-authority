@@ -34,18 +34,6 @@ export interface AskedEndpoint {
 /** Who answered, by the place it is stored under; 0 is not known. */
 const ANSWERS = [undefined, 'mocked', 'cached', 'server'] as const;
 
-/**
- * The endpoints of one case from two sources, the earlier first: the later
- * one's alone where it kept any, as `visitsAcross` keeps paths.
- */
-export function endpointsAcross(
-  first: readonly AskedEndpoint[] | undefined,
-  second: readonly AskedEndpoint[] | undefined,
-): { readonly endpoints?: readonly AskedEndpoint[] } {
-  const endpoints = second ?? first;
-  return endpoints === undefined ? {} : { endpoints };
-}
-
 /** One case's bytes, none for a case whose endpoints were not kept. */
 export function encodeCaseEndpoints(endpoints: readonly AskedEndpoint[] | undefined): Uint8Array {
   if (endpoints === undefined) return new Uint8Array(0);

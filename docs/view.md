@@ -2,10 +2,12 @@
 
 `variance view` turns the [execution record](execution-record.md), the file a
 recorded test run leaves, into one HTML file and prints its path. The page holds
-the whole record and reads it in your browser: every test file, case, source
-file and region the run recorded, with nothing cut. Beside the record it draws a
-[Map](#the-map) of the repository's packages and what they import,
-which needs no recorded run. It is a single self-contained file, with no server,
+the whole record of one suite and reads it in your browser: every test file,
+case, source file and region the run recorded, with nothing cut. Beside the
+record it draws two pictures. The [Tests tab](#the-tests-tab) shows how large
+and how slow your tests are, across every recorded suite. The [Map](#the-map)
+shows the repository's packages and what they import, and needs no recorded run.
+The page is a single self-contained file, with no server,
 network or account behind it, so you can open it from disk, attach it to a CI run
 as an artifact, or link it from a pull request.
 
@@ -23,7 +25,8 @@ prints its path. Opening the file is yours: the command starts no browser.
 
 With no recorded run yet, the page holds [the Map](#the-map) alone.
 [Make a record](#if-you-have-no-record-yet) and run `variance view` again for
-everything about your tests.
+everything about your tests. Where the repository declares several suites,
+`--suite <name>` picks the one whose record the page holds.
 
 ## The Map
 
@@ -103,6 +106,8 @@ sorts it, the first click largest first.
   used where the run names them.
 - **Map**: the repository's packages and what they import, as a picture: see
   [the Map](#the-map).
+- **Tests**: the cases of every suite the repository records, as a picture of
+  rows: see [the Tests tab](#the-tests-tab).
 - **Test files**: every test file with its time, when it started and on which
   worker where the runner gave them, the machine it ran on where the runs name
   one, how many cases and regions it reached, and whether its recording
@@ -147,9 +152,32 @@ Every name in a table is a link. A test file opens what it holds: its cases, the
 regions it entered and its preconditions. A source file opens its regions and
 the test files that entered it; a region opens the test files that entered it.
 
+## The Tests tab
+
+The Tests tab draws every recorded case once, in rows, so you see how many of
+your tests are small and where their time goes. Two buttons choose the rows:
+
+- **code entered**: how much of the repository the case ran, from one source
+  file, through one package and 2–3 packages, to 4 or more.
+- **time taken**: how long the case took, from under 10 ms to over 10 s.
+
+Two more choose what makes a row wide: the number of its cases, or their total
+time. Each colour is a suite, and the legend counts its cases. The five largest
+suites have a colour of their own and the rest share a grey one. A row opens its
+cases, the slowest first. A package's page on the Map draws the same picture of
+the cases whose test file is in that package.
+
+Rows by code entered count the files a case ran, not what its name or its suite
+calls it: a test in a suite named `unit` that runs five packages stands in the
+top row. A line below the picture counts what is missing from it: cases that
+entered no recorded function, cases that ran several files and none in a
+package, and cases that carry no time.
+
 ## Limits
 
-- One page holds one suite. `--suite <name>` picks it when the repository declares
+- One page holds the record of one suite, and the [Tests tab](#the-tests-tab)
+  alone draws the cases of the others. A case of another suite is listed there,
+  and does not open. `--suite <name>` picks it when the repository declares
   more than one; without it, the first declared suite that has a record is read.
 - The **Machines** table on the Overview comes from
   [`coverage.runs.json`](information.md#sense-runtime-information), which the same
@@ -176,5 +204,5 @@ Read this to share a link to one row.
 
 The address is the page's position: `#<tab>` opens a tab, such as `#files` or
 `#modules`, and `#<kind>/<name>` opens one row: `#test/<file>`, `#module/<file>`,
-`#case/<id>`, `#area/<id>`, `#package/<name>`, `#folder/<package>#<path>` or
+`#case/<id>`, `#tier/<size|time>/<row>`, `#area/<id>`, `#package/<name>`, `#folder/<package>#<path>` or
 `#section/<name>`, the part after the slash percent-encoded. An address that names nothing the page holds says so.
