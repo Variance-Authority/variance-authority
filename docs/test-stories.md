@@ -568,7 +568,7 @@ large.
   `variance covering` answers it from the journeys every run already keeps.
 - **Not a performance test or a benchmark.** A loop that runs many thousands of
   times runs many times slower while it is recorded, and a test's story has
-  counts, not times. Use a profiler for time, and a small test to see
+  counts, not times. [Measure the time](#is-the-change-faster), and use a small test to see
   [which loops do the same work again](#which-loops-do-the-same-work-again) or
   [which work outgrows its list](#which-work-outgrows-its-list). When
   one loop fills up a story you need for another reason,
@@ -921,8 +921,8 @@ A row is a place to read, not a defect. A loop that does one thing for each of
 ten items is listed as well, and that can be the work that was asked for. The row
 cannot say how long the work took, or whether the rounds were given the same
 input: a visit that opens a file counts as much as one that adds two numbers.
-Work inside a library that is not instrumented makes no visits. Measure the time
-before and after a change.
+Work inside a library that is not instrumented makes no visits. Before you say a
+change is faster, [measure it](#is-the-change-faster).
 
 To see what a round ran, read the steps through the loop's file with
 `--in src/cart.ts`. Work done twice outside a loop, such as two callers that
@@ -980,8 +980,8 @@ A row is a place to read, not a defect:
   that fire after `listen(items, () => refresh())` has returned add to the call
   that registered the arrow, so a subscription can be listed for how often it was
   notified. A listener with a name of its own is its own function.
-- **It has counts, not times.** Measure the time at a size you expect in real use,
-  before and after a change.
+- **It has counts, not times.** [Measure the time](#is-the-change-faster) at a size
+  you expect in real use, before and after a change.
 
 An empty answer does not say that nothing grows. Only the lengths of arrays are
 read, not those of a `Map`, a `Set` or a string, and a list inside an object is
@@ -999,6 +999,34 @@ The last lines of the answer count what was not read:
   the cut;
 - stories that lost some of what their test ran or said: give the test fewer
   items.
+
+## Is the change faster?
+
+A story says where work is repeated or grows. It cannot say that a change saved
+any time, and a single timing cannot either, because the same code takes a
+different time on every run. Write a small script that hands the function a large
+input, does the work a dozen times and prints the fastest. Run it in a fresh process on three builds in
+turn: the code before the change, the code after it, and the code before it once
+more as a control. Repeat that at least five times, and compare the fastest run of
+each build.
+
+For a function that compared every subject with every other, which `--growth` had
+listed, 2,000 subjects took 140 ms before the fix, 10.8 ms after it and 134 ms in
+the control. The control is what makes the figures readable: the same code moved by
+up to 5%, so a gain of 5% would have been no gain.
+
+Three more things decide whether the figure is true:
+
+- **The tests that cover the code still pass.** `variance covering` names them.
+- **The output is the same**, byte for byte, for the same input.
+- **The input reaches the code the row names.** Our first one had subjects that share
+  nothing, and both builds took the same time.
+
+Keep the gain with a test that asserts a count, such as how often a file was
+opened. A test that asserts a time fails on a busy machine. Then record the same
+tests again and ask for the list once more: the row should be gone, or smaller.
+The `variance-authority` skill, which ships with [the CLI](../packages/cli/README.md),
+gives a coding agent the whole sequence, profiling included.
 
 ## What each line sent
 
