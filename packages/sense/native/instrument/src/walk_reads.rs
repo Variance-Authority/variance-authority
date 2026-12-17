@@ -17,7 +17,7 @@
 //! tells only the empty length apart, so the local's member reads are kept. A local
 //! declared to hold a parameter's path and never written is that path, never passed through. A
 //! generator's guards are none, and nothing in a function whose text leaves the
-//! realm is: [`passes`].
+//! realm is: [`Passes`](crate::unprobed::Passes).
 //!
 //! The key is the local's name or the call's [`callee_name`]; the site the tap
 //! notes is the key and the authored line and column the subject starts at.
@@ -295,28 +295,6 @@ fn number(value: f64) -> Option<String> {
         return None;
     }
     Some(if value.fract() == 0.0 && value.abs() < 1e15 { format!("{}", value as i64) } else { format!("{value}") })
-}
-
-/// Whose guards the walk passes through the tap, of a function spanning `span`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Passes {
-    /// Its own, and each nested function's as that one's.
-    Own,
-    /// None of its own, as a generator's, which hands nothing; each nested function's as that one's.
-    Nested,
-    /// Nothing in its text, which leaves the realm: `crossing.rs`.
-    Nothing,
-}
-
-/// [`Passes`] of a function, given every span `crossing.rs` finds.
-pub fn passes(crossing: &HashSet<(u32, u32)>, span: (u32, u32), generator: bool) -> Passes {
-    if crossing.contains(&span) {
-        Passes::Nothing
-    } else if generator {
-        Passes::Nested
-    } else {
-        Passes::Own
-    }
 }
 
 /// What the walk needs to pass a guard's subject through the tap, asked only when a function hands its values: the

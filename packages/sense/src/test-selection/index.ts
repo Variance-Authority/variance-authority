@@ -39,7 +39,7 @@ export { caseHeard, heardSplit, heldText, heldValues, readSplit, readsOf, rowOf,
 export { changeInRecord, changeReadOf, hunksByFile, placeAcross, placeInText, placeInTexts, type ChangeRead, type HeldLines, type Hunk, type Placement, writtenOf } from './placed.js';
 export { joinedRecord, outermostOf, reachOf, regionRecord, stateOf, type RangeState, type Reach, type ReachRecord, type ReachedRegion } from './range-state.js';
 export { areaOf, GROW_KINDS, growArea, growCounts, regionCaseFiles, type GrowArea, type GrowAreaOf, type GrowAsk, type GrowCounts, type GrowKind, type GrowMove, type GrowPackage, type GrowReading, type GrowRegion, type GrowRole, type GrowTest, type RegionEffects, type Unobserved } from './grow-area.js';
-export { regionEffects } from './region-effects.js';
+export { leftOutIn, leftOutOf, regionEffects, type LeftOutLines, type RecordOfRows } from './region-effects.js';
 export { readGrowValues, storySnapshotDigest, type CaseName, type FunctionStates, type FunctionValues } from './grow-values-read.js';
 export { framesOf } from './grow-rows.js';
 export { scopeAnswer, scopePlan, type ScopeAnswer, type ScopeFunction } from './grow-scope.js';

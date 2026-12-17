@@ -3,6 +3,7 @@
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { changeSaid, standingOn, type ViewChange } from './change.js';
+import { concurrentCounts, concurrentIn, concurrentSaid, type ViewConcurrent } from './concurrent.js';
 import type { ViewGrades } from './colour.js';
 import { html, mapOf, trail, type Chosen } from './draw.js';
 import { countsOf, directoryOf, folderKey, foldersOf, packagesIn, pictureOf, recordedBy, trailOf, type Box, type DrawnMap, type MapPackage, type Picture, type PlacedModules, type Recorded, type ViewMap } from './code-map.js';
@@ -56,6 +57,8 @@ export interface Beside {
   readonly change?: ViewChange | undefined;
   /** Counts the commits that changed each package; absent where the page is of no checkout. */
   readonly landed?: ViewLanded | undefined;
+  /** Counts the unmerged changes that edit each package; absent where they were not asked for. */
+  readonly concurrent?: ViewConcurrent | undefined;
 }
 
 /** The pane of `map`, with what is `beside` it. */
@@ -67,7 +70,7 @@ export function mapPane(map: ViewMap, beside: Beside = {}): MapPane {
 
 type Tabbed = (facts: Tab['facts'], element?: () => HTMLElement, tables?: Tab['tables']) => Tab;
 
-function drawnPane(map: DrawnMap, { held: placed, unrecorded, testsOf, own: ownRead, grades, change, landed }: Beside, tab: Tabbed): MapPane {
+function drawnPane(map: DrawnMap, { held: placed, unrecorded, testsOf, own: ownRead, grades, change, landed, concurrent }: Beside, tab: Tabbed): MapPane {
   const modules = placed?.modules;
   const found = once(() => (placed === undefined ? undefined : recordedBy(map, placed)));
   const recorded = () => found()?.packages;
@@ -82,12 +85,14 @@ function drawnPane(map: DrawnMap, { held: placed, unrecorded, testsOf, own: ownR
     ...(map.current ? [] : [['out of date', 'the source index moved after this map was made; `variance index` makes it again'] as const]),
     ...(change === undefined ? [] : [['this change', changeSaid(change)] as const]),
     ...(landed === undefined ? [] : [['commits', landedSaid(landed)] as const]),
+    ...(concurrent === undefined ? [] : [['unmerged work', concurrentSaid(concurrent)] as const]),
+    ...(concurrent === undefined || 'unread' in concurrent || concurrent.missed.length === 0 ? [] : [['not read whole', concurrent.missed.join(' ')] as const]),
     ...(modules === undefined ? [['tests', unrecorded ?? 'Nothing is recorded with regions, so the map cannot show what the tests entered; a recorded run adds that, and the tabs of the record.'] as const] : []),
     ...(ownRead !== undefined && 'unread' in ownRead && map.packages.length > 1 ? [['own tests', `what each package’s own tests entered is not counted: ${ownRead.unread}`] as const] : []),
     ...(counts === undefined || counts.left.length === 0 ? [] : [['not in the own-test counts', counts.left.join('; ')] as const]),
     ...(grades !== undefined && 'unread' in grades ? [['grades', `no function is graded: ${grades.unread}`] as const] : ungraded),
   ];
-  const drawn = (picture: Picture, selected?: string): HTMLElement => mapOf(picture, map, { missing: modules === undefined ? unrecorded ?? 'nothing is recorded' : undefined, own: ownRead, gaps: gaps(), grades, change, landed }, chosen, selected);
+  const drawn = (picture: Picture, selected?: string): HTMLElement => mapOf(picture, map, { missing: modules === undefined ? unrecorded ?? 'nothing is recorded' : undefined, own: ownRead, gaps: gaps(), grades, change, landed, concurrent }, chosen, selected);
   const areaName = (id: string): string => (id === '' ? 'Map' : `${id} ${map.areas.find((area) => area.id === id)?.name ?? ''}`.trim());
   const steps = (areas: readonly string[]) => areas.map((id) => [areaName(id), id === '' ? 'map' : address('area', id)] as const);
   const roleFacts = (counts: readonly number[] = []) => counts.flatMap((files, at) => (files === 0 ? [] : [[`${map.roles[at]} files`, files] as const]));
@@ -105,6 +110,17 @@ function drawnPane(map: DrawnMap, { held: placed, unrecorded, testsOf, own: ownR
   const standOn = (held: MapPackage): number => standing()(new Set([held.package])).size;
   const often = (held: MapPackage): ReturnType<Tab['facts']> =>
     landed === undefined ? [] : [['commits', 'unread' in landed ? `not read: ${landed.unread}` : `${landed.commits[held.directory] ?? 0} since ${landed.after}${landed.shallow ? ', of those this shallow clone holds' : ''}`], ['packages that stand on it', standOn(held)]];
+  const unmerged = once(() => (concurrent === undefined ? {} : concurrentCounts(concurrent)));
+  const beingEdited = (held: MapPackage): ReturnType<Tab['facts']> =>
+    concurrent === undefined ? [] : [['unmerged changes', 'unread' in concurrent ? `not read: ${concurrent.unread}` : unmerged()[held.directory] ?? 0]];
+  const unmergedAt = (held: MapPackage): readonly Table[] => {
+    if (concurrent === undefined || unmerged()[held.directory] === undefined) return [];
+    const changes = concurrentIn(concurrent, held.directory);
+    return [
+      listed({ id: 'unmerged', label: 'Unmerged changes that edit it', hint: 'every worktree and open pull request read that edits a file of it, a worktree and its pull request as one; two of them in one package are no conflict' }, ['change', 'files of it'], changes.map(({ said, files }) => [said, files.length])),
+      listed({ id: 'unmerged-files', label: 'Files they edit', hint: 'each change above with every file of it that change edits' }, ['change', 'file'], changes.flatMap(({ said, files }) => files.map((file) => [said, file]))),
+    ];
+  };
   const changed = once(() => {
     const commits = landed === undefined || 'unread' in landed ? {} : landed.commits;
     return map.packages.flatMap((held) => (commits[held.directory] === undefined ? [] : [{ held, count: commits[held.directory]! }])).sort((a, b) => b.count - a.count || codeUnitOrder(a.held.package, b.held.package));
@@ -183,10 +199,11 @@ function drawnPane(map: DrawnMap, { held: placed, unrecorded, testsOf, own: ownR
           ...(folders === undefined ? [] : under('Its folders', `its ${folders.boxes.length} folders`, drawn(folders))),
         );
       },
-      facts: [['directory', held.directory === '' ? '.' : held.directory], ['layer', held.layer], ['area', held.area], ...roleFacts(countsOf(held)), ...often(held), ...entered(held), ...reach(own), ...ungraded],
+      facts: [['directory', held.directory === '' ? '.' : held.directory], ['layer', held.layer], ['area', held.area], ...roleFacts(countsOf(held)), ...often(held), ...beingEdited(held), ...entered(held), ...reach(own), ...ungraded],
       tables: [
         linked('takes', 'Takes', 'every package it imports from', PACKAGE, packageRows(held.takes.flatMap((taken) => named.get(taken) ?? []))),
         linked('taken-by', 'Taken by', 'every package that imports from it', PACKAGE, packageRows(takers)),
+        ...unmergedAt(held),
         ...gapsAt(held),
         ...files(own, 'package'),
       ],

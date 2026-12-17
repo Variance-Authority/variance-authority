@@ -16,13 +16,14 @@
  */
 
 import { listStories, readRoute } from '@variance-authority/sense/story';
-import { areaOf, framesOf, keptStrength, type KeptBreak, readGrowValues, readScope, regionEffects, scopeAnswer, scopePlan, type FunctionValues, type GrowArea, type GrowAreaOf, type GrowAsk, type ScopeAnswer } from '@variance-authority/sense/test-selection';
+import { areaOf, framesOf, keptStrength, leftOutIn, type LeftOutLines, type KeptBreak, readGrowValues, readScope, regionEffects, scopeAnswer, scopePlan, type FunctionValues, type GrowArea, type GrowAreaOf, type GrowAsk, type ScopeAnswer } from '@variance-authority/sense/test-selection';
 import { growPolicy } from '../config-grow.js';
 import { OperatorError } from '../exit.js';
 import { SCOPE_ROWS, type ParsedGrow } from '../grow-args.js';
 import { snapshotHops } from '../snapshot-hops.js';
 import { citedTests, growReadings, packagesOf, scopeRecords, type GrowReadings, type GrowTest } from './grow-readings.js';
 import { growRefusal } from './grow-text.js';
+import { scopeLeftOut } from './left-out.js';
 
 function growStories(root: string, listed?: ReturnType<typeof listStories>) {
   return {
@@ -42,6 +43,8 @@ export interface Grow extends Omit<GrowArea, 'tests' | 'unnamed'> {
   readonly refused: readonly { readonly suite: string; readonly reason: string }[];
   /** Under `--function`, each function named, and with no change named, each function of the area in file and line order: with what its cases' stories say it was handed and what none handed that a guard tells apart. */
   readonly values?: readonly FunctionValues[];
+  /** Each asked file with a comment that leaves lines out of the recording, or asks to and was not followed, in the recorded text. */
+  readonly leftOut?: readonly (LeftOutLines & { readonly file: string })[];
   /** Whether `values` holds every function of the area, as no change was named. */
   readonly every?: true;
 }
@@ -96,13 +99,15 @@ export async function grow(request: ParsedGrow): Promise<Grow | ScopedGrow> {
   const area = await readArea(request);
   const { read, refused, said, now } = area;
   const { unnamed: _, tests, ...rest } = said;
+  // Read before the hop walk below, which can outlive the snapshot.
+  const leftOut = leftOutIn(request.root, area.cuts);
   const values = await readGrowValues(request, area, growStories(request.root), {
     readings: area.readings,
     records: area.records,
     refused,
     snapshotHops: async (snapshot, point) => snapshotHops(snapshot, point, await area.graph()),
   });
-  return { read, ...rest, tests: citedTests(request.root, tests), refused, ...(values === undefined ? {} : { values }), ...(now.changed ? {} : { every: true as const }) };
+  return { read, ...rest, ...(leftOut.length === 0 ? {} : { leftOut }), tests: citedTests(request.root, tests), refused, ...(values === undefined ? {} : { values }), ...(now.changed ? {} : { every: true as const }) };
 }
 
 /**
@@ -126,6 +131,7 @@ async function scopeGrow(request: ParsedGrow): Promise<ScopedGrow> {
     judged: [...strength.keys()],
     ...(request.target === undefined ? {} : { target: request.target }),
     policy: growPolicy(request.root),
+    leftOut: await scopeLeftOut(request.root, request.scopes, records),
   });
   const plan = scopePlan(request.scopes, read, listed, request.enteredBy);
   if ('refusal' in plan) throw new OperatorError(plan.refusal);

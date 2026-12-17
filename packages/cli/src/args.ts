@@ -57,7 +57,7 @@ export const REPEATABLE: Readonly<Record<string, ReadonlySet<string>>> = {
   covering: new Set(['--read', '--where']),
   grow: new Set(['--file', '--function']),
   story: new Set(['--name']),
-  layers: new Set(['--package', '--without']),
+  layers: new Set(['--package', '--without', '--move']),
   janus: new Set(['--file']),
 };
 
@@ -97,6 +97,7 @@ export const BOOLEAN = new Set([
   '--fail-on-lost',
   '--fan-in',
   '--local',
+  '--concurrent',
   '--as-base',
   '--story',
   '--declarations',

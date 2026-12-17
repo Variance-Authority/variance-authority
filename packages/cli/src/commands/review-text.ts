@@ -18,7 +18,7 @@ import { functionsIn, motionText } from './covering-motion.js';
 import { changeGraph } from './review-graph.js';
 import { changedPackagesMarkdown } from './review-changed-packages.js';
 import { installLines } from './review-install.js';
-import { caseTree, countAfter, countOf, functionsMarkdown, leftOutOfCount, namedList, outermost, ranThisChange, regionKind, uncoveredFunctions, uncoveredMarkdown, unrecordedFiles } from './review-scope.js';
+import { caseTree, countAfter, countOf, functionsMarkdown, leftOutOfCount, namedList, outermost, overwritten, ranThisChange, regionKind, uncoveredFunctions, uncoveredMarkdown, unrecordedFiles } from './review-scope.js';
 import { REACHES, type Reach, type Review, type ReviewFile, type ReviewRegion } from './review.js';
 import { LEGEND, MARK, notKnown, REACH_TEXT } from './review-words.js';
 import { describeDistance } from './share.js';
@@ -339,7 +339,7 @@ function summary(review: Review, code: (value: string) => string): readonly stri
     ];
   }
   const uncovered = regions.filter((region) => region.reach === 'hole' || region.reach === 'unwalked' || region.reach === 'unknown');
-  const unknown = regions.filter((region) => region.reach === 'overwritten');
+  const unknown = regions.filter((region) => overwritten(region));
   const holding = review.files.filter((file) => outermost(file).length > 0).length;
   const lines = [
     `${regions.length} changed region${regions.length === 1 ? '' : 's'} in ${holding} file${holding === 1 ? '' : 's'}: ${edits(regions)}.`,

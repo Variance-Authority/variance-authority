@@ -246,7 +246,7 @@ pub(crate) fn finish<'a>(layers: &'a [Layer<'a>], start: Start<'a>, made: impl F
 }
 
 /// What a file's rows are read against: `owner` and `test` may be empty
-/// while only the counted files and the packages are asked.
+/// while no file's package is asked.
 pub(crate) fn context<'c>(paths: &'c [String], owner: &'c [u32], test: &'c [bool], manifests: &'c [Package]) -> Context<'c> {
     let directories = manifests.iter().enumerate().map(|(at, package)| (package.directory.as_str(), at as u32)).collect();
     // The shallowest manifest declaring a name answers a bare specifier of it.

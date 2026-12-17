@@ -53,9 +53,10 @@ impl Context<'_> {
         crate::order::index_of(self.paths, path)
     }
 
-    /// Any path's package, tracked or not: its nearest package directory.
+    /// Any path's package: the one a counted file is held in, else its nearest
+    /// package directory.
     pub(crate) fn owner_of(&self, path: &str) -> Option<u32> {
-        crate::package_owners::nearest(&self.directories, path)
+        self.counted(path).map(|at| self.owner[at]).or_else(|| crate::package_owners::nearest(&self.directories, path))
     }
 
     /// The package a request takes from: its target's, or the one the bare
@@ -104,7 +105,7 @@ pub(crate) fn table<'f>(a: u32, files: impl Iterator<Item = (usize, &'f File<'f>
             // What a package is taken for is read from shipped code taking
             // shipped code, through a request that takes rather than republishes.
             let Some(provider) = request.to.and_then(|to| context.counted(to)) else { continue };
-            if !carries_code(file.path) || provider == at || context.test[provider] || request.republishes || context.owner[provider] != b {
+            if !carries_code(file.path) || provider == at || context.test[provider] || request.republishes {
                 continue;
             }
             for &name in &request.names {

@@ -35,6 +35,25 @@ describe.runIf(nativeAvailable())('the readers of a changed value', () => {
     });
   });
 
+  it('charges the module for a read in a function left out of the probes that no other function holds', () => {
+    const text = [
+      'const LIMIT = 10;',
+      '// variance-disable',
+      'export const hot = (n: number) => n < LIMIT;',
+      '// variance-enable',
+      'export function sum(of: number[]) {',
+      '  // variance-disable',
+      '  const all = of.filter((n) => n < LIMIT);',
+      '  // variance-enable',
+      '  return all;',
+      '}',
+      '',
+    ].join('\n');
+    expect(readersOf('src/limits.ts', text, ['LIMIT'], false)).toMatchObject({ reads: [{ line: 7, name: 'LIMIT' }], load: ['LIMIT'] });
+    const imported = text.replace('const LIMIT = 10;', "import { LIMIT } from './cap';");
+    expect(readersOf('src/limits.ts', imported, ['LIMIT'], true)).toMatchObject({ reads: [{ line: 7, name: 'LIMIT' }], load: ['LIMIT'] });
+  });
+
   it('finds an imported value under its local name, through a namespace, and handed on by a re-export', () => {
     const text = [
       "import { LIMIT as cap, other } from './limits';",

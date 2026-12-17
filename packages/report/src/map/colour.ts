@@ -2,6 +2,7 @@
 /** Where each box of a picture is placed, and what each colouring says of it. */
 
 import { changeAbsent, changedIn, type ViewChange } from './change.js';
+import { concurrentAbsent, concurrentCounts, type ViewConcurrent } from './concurrent.js';
 import { landedAbsent, runsOf, type ViewLanded } from './landed.js';
 import type { Gap, ViewOwn } from './own.js';
 import { codeUnitOrder } from '@variance-authority/core/segment';
@@ -98,7 +99,7 @@ export const REST = '#8f8580';
 export const CATEGORIES = ['#338ced', '#00a888', '#d28e05', '#e24d8b', '#9887ef'] as const;
 const LAYERS = ['#7a5f24', '#9a7830', '#b7923a', '#d3b160', '#ecd08c'] as const;
 const ENTERED = ['#3f5f48', '#5f8a6d', '#8db59b', '#c4dfcd'] as const;
-const LANDED = ['#2c5688', '#3a76b8', '#4f97e0', '#86bbf1', '#c0dcfa'] as const;
+const COUNTED = ['#2c5688', '#3a76b8', '#4f97e0', '#86bbf1', '#c0dcfa'] as const;
 const ROLES: Readonly<Record<string, string>> = { production: '#338ced', test: '#d28e05', support: REST, 'loose end': '#e24d8b' };
 /** By rank from `F`: what no test entered, then each share entered a shade lighter. Reading what tests check grades higher, in a colour apart. */
 const GRADED = ['#e24d8b', ENTERED[0], ENTERED[1], ENTERED[3]] as const;
@@ -252,28 +253,61 @@ function byChange({ kind }: Picture, map: DrawnMap, change: ViewChange): Colouri
   };
 }
 
-function byLanded({ kind }: Picture, map: DrawnMap, landed: ViewLanded): Colouring {
-  const commits = 'unread' in landed ? {} : landed.commits;
+/** What tells one colouring by a count from another. */
+interface Counting extends Pick<Colouring, 'id' | 'label' | 'hint' | 'absent'> {
+  /** By directory, as the map spells it; a package with none has none. */
+  readonly counts: Readonly<Record<string, number>>;
+  /** What is counted, one of them and several. */
+  readonly one: string;
+  readonly many: string;
+}
+
+/** Each package by the run its count falls in, an area split by its packages. */
+function byCount(map: DrawnMap, { counts, one, many, ...named }: Counting): Colouring {
   const directories = new Map(map.packages.map((held) => [held.package, held.directory]));
-  // Over the whole map, so a package keeps its colour from one picture to the next; the most commits first.
-  const runs = [...runsOf(Object.values(commits), LANDED.length)].reverse();
-  const absent = kind === 'folders' ? 'it is counted for a package, not for a folder' : landedAbsent(landed);
+  // Over the whole map, so a package keeps its colour from one picture to the next; the highest count first.
+  const runs = [...runsOf(Object.values(counts), COUNTED.length)].reverse();
   return {
-    id: 'landed',
-    label: 'how often it changes',
-    hint: `the commits${'unread' in landed ? '' : ` on ${landed.mainline} since ${landed.after}`} that changed source of each package; a merge is one commit, a commit in several packages counts in each, and one by a bot, one with no source but tests and the repository’s first in none`,
-    ...(absent === undefined ? {} : { absent }),
-    buckets: [...runs.map(([low, high], at) => ({ name: `${spanned(low, high)} ${high === 1 ? 'commit' : 'commits'}`, colour: shade(LANDED, runs.length - 1 - at, runs.length) })), { name: 'no commit', colour: REST }],
+    ...named,
+    buckets: [...runs.map(([low, high], at) => ({ name: `${spanned(low, high)} ${high === 1 ? one : many}`, colour: shade(COUNTED, runs.length - 1 - at, runs.length) })), { name: `no ${one}`, colour: REST }],
     of: ({ packages }) => {
       const held = Array<number>(runs.length + 1).fill(0);
       for (const name of packages) {
-        const count = commits[directories.get(name)!];
+        const count = counts[directories.get(name)!];
         held[count === undefined ? runs.length : runs.findIndex(([low]) => count >= low)]! += 1;
       }
       return split(held) ?? whole(runs.length);
     },
   };
 }
+
+/** Why a count kept by package is not drawn, or `absent`. */
+const unlessFolders = ({ kind }: Picture, absent: string | undefined): Pick<Colouring, 'absent'> => {
+  const why = kind === 'folders' ? 'it is counted for a package, not for a folder' : absent;
+  return why === undefined ? {} : { absent: why };
+};
+
+const byLanded = (picture: Picture, map: DrawnMap, landed: ViewLanded): Colouring =>
+  byCount(map, {
+    id: 'landed',
+    label: 'how often it changes',
+    hint: `the commits${'unread' in landed ? '' : ` on ${landed.mainline} since ${landed.after}`} that changed source of each package; a merge is one commit, a commit in several packages counts in each, and one by a bot, one with no source but tests and the repository’s first in none`,
+    ...unlessFolders(picture, landedAbsent(landed)),
+    counts: 'unread' in landed ? {} : landed.commits,
+    one: 'commit',
+    many: 'commits',
+  });
+
+const byConcurrent = (picture: Picture, map: DrawnMap, concurrent: ViewConcurrent): Colouring =>
+  byCount(map, {
+    id: 'concurrent',
+    label: 'unmerged work',
+    hint: 'how many unmerged changes edit each package, whatever files of it they edit: a worktree, with its uncommitted edits, and the pull request open for it are one change. Two in one package are no conflict, and a package with none may still be one that a change not read here edits. A branch cut from another counts that branch’s files too, and a branch merged by squash or rebase counts while its worktree stands',
+    ...unlessFolders(picture, concurrentAbsent(concurrent)),
+    counts: concurrentCounts(concurrent),
+    one: 'unmerged change',
+    many: 'unmerged changes',
+  });
 
 /** What a page read beside its map, for the colourings that say something of it. */
 export interface Read {
@@ -285,9 +319,10 @@ export interface Read {
   readonly grades?: ViewGrades | undefined;
   readonly change?: ViewChange | undefined;
   readonly landed?: ViewLanded | undefined;
+  readonly concurrent?: ViewConcurrent | undefined;
 }
 
 /** Every colouring of `picture`, in the order the control lists them. */
-export function colourings(picture: Picture, map: DrawnMap, { missing, own, gaps = [], grades, change, landed }: Read): readonly Colouring[] {
-  return [byArea(picture), byLayer(picture), byRole(picture, map), byEntered(picture, missing), byOwn(picture, map, missing, own, gaps), byGrade(picture, missing, grades), ...(change === undefined ? [] : [byChange(picture, map, change)]), ...(landed === undefined ? [] : [byLanded(picture, map, landed)])];
+export function colourings(picture: Picture, map: DrawnMap, { missing, own, gaps = [], grades, change, landed, concurrent }: Read): readonly Colouring[] {
+  return [byArea(picture), byLayer(picture), byRole(picture, map), byEntered(picture, missing), byOwn(picture, map, missing, own, gaps), byGrade(picture, missing, grades), ...(change === undefined ? [] : [byChange(picture, map, change)]), ...(landed === undefined ? [] : [byLanded(picture, map, landed)]), ...(concurrent === undefined ? [] : [byConcurrent(picture, map, concurrent)])];
 }

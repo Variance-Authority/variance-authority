@@ -21,14 +21,14 @@ import type {
   NativeOrientShipped,
 } from './native-orient.js';
 import type { NativeOrientFileCycles } from './native-orient-cycles.js';
-import type { NativeOrientCut, NativeOrientWithout } from './native-orient-without.js';
+import type { NativeOrientCut, NativeOrientMoving, NativeOrientWithout } from './native-orient-without.js';
 import type { NativeOrientEntrypoint, NativeOrientPackageFolders, NativeOrientRoles } from './native-orient-roles.js';
 import type { SourceUpdate } from './published.js';
 import { sourceIndexPath } from './source-index.js';
 import { declaredEntrypoints } from './test-selection/entrypoints.js';
 import { declaredTsconfig } from './typescript.js';
 
-function entry<Name extends 'prepareOrientMap' | 'orientMapPage' | 'orientLayers' | 'orientShipped' | 'orientRoles' | 'orientPackageFolders' | 'orientFileCycles' | 'orientLayersWithout' | 'nearestDirectories' | 'checkDeclaredRoles'>(name: Name) {
+function entry<Name extends 'prepareOrientMap' | 'orientMapPage' | 'orientLayers' | 'orientShipped' | 'orientRoles' | 'orientPackageFolders' | 'orientFileCycles' | 'orientLayersWithout' | 'orientLayersMoving' | 'nearestDirectories' | 'checkDeclaredRoles'>(name: Name) {
   const scanner = native();
   const call = scanner?.[name];
   if (scanner === undefined || call === undefined) {
@@ -161,6 +161,15 @@ export interface LayersWithoutAsk {
  */
 export function layersWithout(root: string, ask: LayersWithoutAsk): NativeOrientWithout | undefined {
   return entry('orientLayersWithout')(sourceIndexPath(root), ask.cuts, ask.limit, ask.files) ?? undefined;
+}
+
+/**
+ * Every package's layer as the index would give it once the files at `paths`,
+ * each a file or a folder from the root, are in the package `to`. Nothing is
+ * written, and nothing is said about behaviour. Absent where {@link codeRoles} is.
+ */
+export function layersMoving(root: string, paths: readonly string[], to: string): NativeOrientMoving | undefined {
+  return entry('orientLayersMoving')(sourceIndexPath(root), paths, to) ?? undefined;
 }
 
 /**
