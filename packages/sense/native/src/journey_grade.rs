@@ -151,26 +151,27 @@ pub(crate) fn grade_scopes(
     rules: &HashMap<&str, FilePolicy>,
 ) -> ScopeGrades {
     let mut nodes: BTreeMap<String, Node> = BTreeMap::new();
-    for (file, ranks) in files {
-        if ranks.is_empty() {
-            continue;
-        }
-        let mut counts = [0u32; 12];
-        for &rank in ranks {
-            counts[rank] += 1;
-        }
-        let at = median(&mut ranks.clone());
-        let rule = &rules[file.as_str()];
-        let provisional = rule.provisional;
-        let has_below_target = !rule.flexible && levels.target.is_some_and(|target| counts[..target].iter().any(|&count| count > 0));
-        nodes.insert(file.clone(), Node { median: at, counts, below: Vec::new(), module: true, provisional, has_below_target });
-        // Every folder up to the project holds the file, whose counts it adds.
+    let mut recorded: HashSet<&str> = HashSet::new();
+    for (&file, rule) in rules {
+        let graded = files.get(file).filter(|ranks| !ranks.is_empty()).map(|ranks| {
+            let mut counts = [0u32; 12];
+            for &rank in ranks {
+                counts[rank] += 1;
+            }
+            let has_below_target = !rule.flexible && levels.target.is_some_and(|target| counts[..target].iter().any(|&count| count > 0));
+            nodes.insert(file.to_owned(), Node { median: median(&mut ranks.clone()), counts, below: Vec::new(), module: true, provisional: rule.provisional, has_below_target });
+            counts
+        });
+        // Every folder up to the project holds the file, whose counts it adds; a file in no grade only has it recorded.
         let mut folder = parent(file);
         loop {
-            let node = nodes.entry(folder.to_owned()).or_insert_with(|| Node { median: 0, counts: [0; 12], below: Vec::new(), module: false, provisional: false, has_below_target: false });
-            node.provisional |= provisional;
-            for (total, add) in node.counts.iter_mut().zip(counts) {
-                *total += add;
+            recorded.insert(folder);
+            if let Some(counts) = graded {
+                let node = nodes.entry(folder.to_owned()).or_insert_with(|| Node { median: 0, counts: [0; 12], below: Vec::new(), module: false, provisional: false, has_below_target: false });
+                node.provisional |= rule.provisional;
+                for (total, add) in node.counts.iter_mut().zip(counts) {
+                    *total += add;
+                }
             }
             if folder.is_empty() {
                 break;
@@ -240,12 +241,10 @@ pub(crate) fn grade_scopes(
             provisional: node.provisional.then_some(true),
         }).collect(),
         counted: levels.counted.map(|asked| {
-            let recorded: HashSet<&str> = rules.keys().flat_map(|file| std::iter::successors(Some(parent(file)), |one| (!one.is_empty()).then(|| parent(one)))).collect();
             asked.iter().filter_map(|path| {
                 let folder = path.trim_end_matches('/');
                 let folder = if folder == "." { "" } else { folder };
-                let counts = nodes.get(folder).map(|node| node.counts).or_else(|| recorded.contains(folder).then_some([0; 12]))?;
-                Some(ScopeCounts { path: path.clone(), counts: counts.to_vec() })
+                recorded.contains(folder).then(|| ScopeCounts { path: path.clone(), counts: nodes.get(folder).map_or([0; 12], |node| node.counts).to_vec() })
             }).collect()
         }),
         below,
