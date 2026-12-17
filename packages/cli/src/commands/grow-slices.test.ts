@@ -1,6 +1,6 @@
 // compass: variance-authority.reach
 import { execFileSync } from 'node:child_process';
-import { readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { digestString } from '@variance-authority/core/format';
 import { EXTREME, cacheRootFor, type ScopeFunction } from '@variance-authority/sense/test-selection';
@@ -91,7 +91,7 @@ interface Grade {
 interface Answer {
   readonly total: number;
   readonly functions: readonly ScopeFunction[];
-  readonly grades: { readonly median?: string; readonly counts: readonly number[]; readonly scopes: readonly Grade[]; readonly below: number; readonly provisional?: true };
+  readonly grades: { readonly median?: string; readonly counts: readonly number[]; readonly scopes: readonly Grade[]; readonly below: number; readonly ignored?: number; readonly ignoredRead?: boolean; readonly provisional?: true };
 }
 
 async function answer(root: string, ...args: string[]): Promise<Answer> {
@@ -386,5 +386,62 @@ describe('variance grow scope policy', () => {
     const limited = await answer(root, '--file', ROOT, '--file', 'packages/b', '--target', 'B', '--limit', '1');
     expect(limited.grades.scopes).toHaveLength(1);
     expect(limited.grades.provisional).toBe(true);
+  });
+
+  it.each([['a current map', true], ['no map', false]])('leaves a recorded file git ignores out of every grade, and counts it, with %s', async (_, publishRoles) => {
+    const pkg = 'packages/a';
+    const built = pkg + '/dist/pay.js';
+    const root = await checkout({
+      suites: { unit: { tests: [CASE], modules: [
+        { file: paths('pay'), blocks: [block('pay', 1, 3, [0])] },
+        { file: built, blocks: [block('unused', 1, 1, [])] },
+      ] } },
+      edited: { '.gitignore': 'dist\n', [pkg + '/package.json']: JSON.stringify({ name: 'a', exports: './src/pay.ts' }) },
+    });
+    await mkdir(join(root, pkg, 'dist'));
+    await writeFile(join(root, built), 'export function unused() { return 1; }\n');
+    const scan = await updateSourceIndex(root);
+    if (publishRoles) await prepareCodeMap(root, undefined, scan);
+
+    const listed = await answer(root, '--file', pkg, ...FULL_SCOPES);
+    expect(listed.grades).toMatchObject({ median: 'C', counts: [0, 0, 0, 1, ...Array<number>(8).fill(0)], ignored: 1 });
+    expect(listed.grades.scopes.map(({ path }) => path)).toEqual([pkg, ROOT]);
+    expect(listed.functions.find(({ name }) => name === 'unused')).not.toHaveProperty('grade');
+    const text = await grow(root, '--file', pkg);
+    expect(text.out).toContain('1 recorded file that git ignores is not graded.');
+    const source = await answer(root, '--file', ROOT, ...FULL_SCOPES);
+    expect(source.grades).not.toHaveProperty('ignored');
+    expect(source.grades).not.toHaveProperty('ignoredRead');
+  });
+
+  it('asks git about a built file beside a recorded file of a submodule, and says when git does not answer', async () => {
+    const pkg = 'packages/a';
+    const built = pkg + '/dist/pay.js';
+    const vendored = pkg + '/vendor/lib.js';
+    const root = await checkout({
+      suites: { unit: { tests: [CASE], modules: [
+        { file: paths('pay'), blocks: [block('pay', 1, 3, [0])] },
+        { file: built, blocks: [block('unused', 1, 1, [])] },
+        { file: vendored, blocks: [block('lib', 1, 1, [0])] },
+      ] } },
+      edited: { '.gitignore': 'dist\n', [pkg + '/package.json']: JSON.stringify({ name: 'a', exports: './src/pay.ts' }) },
+    });
+    const head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
+    execFileSync('git', ['update-index', '--add', '--cacheinfo', `160000,${head},${pkg}/vendor`], { cwd: root });
+
+    // Not checked out, so nothing on disk says the path is a submodule's: git refuses the question.
+    const unread = await answer(root, '--file', pkg, ...FULL_SCOPES);
+    expect(unread.grades).toMatchObject({ ignoredRead: false });
+    expect(unread.grades).not.toHaveProperty('ignored');
+    expect((await grow(root, '--file', pkg)).out).toContain('Git did not say of every recorded file whether it ignores it. Built files may be graded.');
+
+    await mkdir(join(root, pkg, 'vendor'));
+    execFileSync('git', ['init', '-q'], { cwd: join(root, pkg, 'vendor') });
+    const read = await answer(root, '--file', pkg, ...FULL_SCOPES);
+    expect(read.grades).toMatchObject({ median: 'C', ignored: 1 });
+    expect(read.grades).not.toHaveProperty('ignoredRead');
+
+    await writeFile(join(root, pkg, 'vendor', '.gitignore'), 'lib.js\n');
+    expect((await answer(root, '--file', pkg, ...FULL_SCOPES)).grades).toMatchObject({ median: 'C', ignored: 2 });
   });
 });
