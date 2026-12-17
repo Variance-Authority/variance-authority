@@ -1159,15 +1159,18 @@ with the recorder and without.
 
 What you give up is which of those lines a test reached. A change to one of them
 runs every test that entered the block or function the loop stands in, so more
-tests run and none is missed. `variance covering` and `variance grow` say that
-the lines are left out, not that no test runs them.
+tests run and none is missed. A function written between the comments counts as
+such a line. A story goes from the step before the loop to the step after it.
+Ask `variance covering` about one of the lines and it says the line is left out,
+not that no test runs it.
 
 Both comments stand between statements of the same block. If one is missing its
 partner, or stands inside a statement, nothing is left out: the whole file is
-recorded, and `variance covering --file` says why. The exception is a
-`// variance-disable` above a file's first statement with no `variance-enable`
-after it. It leaves out the whole file, and a change anywhere in the file runs
-every test that loaded it.
+recorded, and `variance covering --file` says why.
+
+To leave out a whole file, write `// variance-disable` above its first statement
+and no `variance-enable`. A change anywhere in that file runs every test that
+loaded it.
 
 ## What a record shows that no graph can
 
