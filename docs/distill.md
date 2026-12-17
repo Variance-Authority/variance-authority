@@ -44,30 +44,22 @@ exercises the same behaviour. Initialization may supply something the test
 needs, and a component can influence the result without being directly used.
 Distill identifies candidates; the confirming run establishes which ones can go.
 
-Name the case with `--test` and the file that declares it with `--file`.
-`--test` takes the recorded id or the case's whole title, `checkout > submits`;
-`--file` takes the test file's path, relative to the checkout or absolute, and
-names that file alone:
+Ask about one case, or about a whole suite:
 
 ```bash
 npm exec -- variance distill --file test/checkout.spec.ts --test 'checkout > submits'
-```
-
-When more than one case fits, Distill prints the ids of up to five of them and
-stops. Pass one of those ids to `--test`. `--file` without `--test` reads the
-whole file: what it loaded, and how many of its cases entered each module
-([below](#imports-a-file-loads-for-few-of-its-cases)).
-
-To ask about a slow suite instead of one test, name neither. Distill then reads
-every test file, or with `--from <dir>` every one under a folder or a package:
-
-```bash
 npm exec -- variance distill --suite unit
 ```
 
-It says how much of their time went to loading rather than to the tests
-([below](#where-a-folders-test-time-went)), then ranks the imports, and the
-pairs of packages, that load the most code no test enters
+`--test` takes the recorded id or the case's whole title, and `--file` the test
+file's path, relative to the checkout or absolute. When more than one case fits,
+Distill prints the ids of up to five of them and stops: pass one to `--test`.
+`--file` alone reads that whole file: what it loaded, and how many of its cases
+entered each module ([below](#imports-a-file-loads-for-few-of-its-cases)).
+With neither, Distill reads every test file, or with `--from <dir>` every one
+under a folder or a package. It says how much of their time went to loading
+([below](#where-a-folders-test-time-went)), then ranks the imports and the pairs
+of packages that load the most code no test enters
 ([below](#imports-a-folder-a-suite-or-the-repository-loads-for-nothing)).
 
 Distill reads the record your last recorded run wrote, `coverage.bin`, and finds
