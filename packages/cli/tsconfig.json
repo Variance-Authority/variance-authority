@@ -17,6 +17,7 @@
     { "path": "../history" },
     { "path": "../mcp" },
     { "path": "../observe" },
+    { "path": "../package" },
     { "path": "../sense" },
     { "path": "../playwright" },
     { "path": "../png" },

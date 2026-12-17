@@ -10,11 +10,11 @@
 
 // compass: variance-authority.report.agent-surface
 
+import { firstSentence } from '@variance-authority/package/help';
 import type { Tool } from '@variance-authority/mcp/tools';
 import { nextPage, OFFSET_SCHEMA, START_POINT_SCHEMA, pageAt, pageOf, spellingOf, startPointArg, type Page, type Spelling } from '@variance-authority/mcp/tools';
 import type { Help } from '@variance-authority/package/help';
 import { dependencyStack, type DependencySkill, type Stack, type StackRow } from '../dependency-lexicon.js';
-import { firstSentence } from './held-sentence.js';
 
 /** Rows shown when the question names no limit. */
 const SHOWN = 40;

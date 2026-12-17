@@ -1701,6 +1701,10 @@
         "./help": {
           "types": "./dist/help.d.ts",
           "default": "./dist/help.js"
+        },
+        "./outline": {
+          "types": "./dist/outline.d.ts",
+          "default": "./dist/outline.js"
         }
       },
       "files": [
@@ -1762,6 +1766,7 @@
         "WorkspaceManifests": "interface",
         "boundDeclaration": "function",
         "everyEntry": "function",
+        "firstSentence": "function",
         "gatheringUsage": "function",
         "kindOf": "function",
         "landing": "function",
@@ -1773,12 +1778,20 @@
         "readUsage": "function",
         "readWorkspaceManifests": "function",
         "requested": "function",
+        "sentencesOf": "function",
         "undecided": "function",
         "undocumented": "function",
         "usageFrom": "function",
         "writeGaps": "function",
         "writeIndex": "function",
         "writeLlms": "function"
+      },
+      "./outline": {
+        "Held": "interface",
+        "Member": "interface",
+        "Outline": "interface",
+        "Taken": "interface",
+        "outlineOf": "function"
       }
     }
   },
@@ -3336,6 +3349,7 @@
         "NAMESPACE_NAME": "const",
         "Read": "interface",
         "Request": "interface",
+        "dialectOf": "function",
         "isExternal": "function",
         "linesOf": "function",
         "readModule": "function"
@@ -3958,7 +3972,9 @@
         "writtenOf": "function"
       },
       "./cache-root": {
-        "cacheRootFor": "function"
+        "cacheRootFor": "function",
+        "primaryCacheRoot": "function",
+        "repositoryRoot": "function"
       },
       "./memory-ceiling": {
         "NativeMemoryCeiling": "interface",

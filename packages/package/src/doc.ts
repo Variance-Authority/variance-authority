@@ -109,3 +109,27 @@ export function lineAt(writing: Writing, offset: number): number {
 export function headOf(text: string, from: number, to: number): string {
   return text.slice(from, to).trimEnd().replace(/;$/, '');
 }
+
+/** A blank line: where a doc block's first paragraph ends. */
+export const PARAGRAPH_BREAK = /\n[ \t]*\n/;
+
+/** A code block's fences and what they hold: code is no sentence of the doc. */
+const CODE_BLOCK = /^[ \t]*```[\s\S]*?^[ \t]*```[ \t]*$/gm;
+
+/** A sentence ends where a stop meets the capital, the code or the bracket that opens the next. */
+const SENTENCE_BREAK = /(?<=[.!?])\s+(?=[A-Z`[(])/;
+
+/** Each sentence of a doc, on one line, in order. A tag line starts a new one. */
+export function sentencesOf(doc: string): readonly string[] {
+  return doc
+    .replace(CODE_BLOCK, '')
+    .split(PARAGRAPH_BREAK)
+    .flatMap((paragraph) => paragraph.split(/\n(?=[ \t]*@)/))
+    .flatMap((part) => part.replace(/\s+/g, ' ').trim().split(SENTENCE_BREAK))
+    .filter((sentence) => sentence !== '');
+}
+
+/** A doc's first sentence, on one line, or the empty string when it has none. */
+export function firstSentence(doc: string): string {
+  return sentencesOf(doc)[0] ?? '';
+}

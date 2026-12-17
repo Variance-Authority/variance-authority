@@ -8,5 +8,9 @@
  * so that asking it does not load the parser, the resolver and the glob matcher
  * `@variance-authority/sense/test-selection` carries. The Vitest plugin asks it
  * at config load to keep its render cache out of a committed baseline root.
+ *
+ * {@link primaryCacheRoot} is the cache a checkout shares with the worktrees cut
+ * from it, for what has to outlive the worktree that wrote it.
  */
-export { cacheRootFor } from './cache-layers.js';
+export { cacheRootFor, primaryCacheRoot } from './cache-layers.js';
+export { repositoryRoot } from './repository-root.js';

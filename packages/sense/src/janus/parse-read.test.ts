@@ -1,8 +1,8 @@
 import { expect, it, vi } from 'vitest';
 
-vi.mock('../instrument/spliced.js', async (original) => ({
-  ...(await original<typeof import('../instrument/spliced.js')>()),
-  instrumenter: () => ({}),
+vi.mock('../addon.js', async (original) => ({
+  ...(await original<typeof import('../addon.js')>()),
+  native: () => ({}),
 }));
 
 const { parseRead } = await import('./break-text.js');

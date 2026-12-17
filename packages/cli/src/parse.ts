@@ -170,6 +170,7 @@ export type Parsed =
   | ParsedPush
   | { readonly command: 'watch' }
   | { readonly command: 'prune' }
+  | { readonly command: 'hook' }
   | { readonly command: 'serve'; readonly config: string; readonly justAnswer?: boolean }
   | { readonly command: 'doctor'; readonly config: string; readonly baselines?: true }
   | ParsedComment
@@ -417,6 +418,7 @@ export function parseArgs(argv: readonly string[]): Parsed {
     // reach in exactly the directories where somebody most wants to start one.
     case 'watch':
     case 'prune':
+    case 'hook':
       noPositionals(flags.positionals, first);
       return { command: first };
 
