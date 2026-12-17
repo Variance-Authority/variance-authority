@@ -84,7 +84,7 @@ or not, selecting or not, and `runNodeTest` start files at most one import from 
 two imports away, then the rest, longest recorded first in each, unless the project names its own sequencer.
 The distances come from the source index, so run `variance index` first; without it files start longest first, and the line ends with why.
 One stderr line says which: `files start …, by the times recorded at
-<commit>`, or `files start in the runner's own order` with the reason.
+<commit>`, or `files start in the runner's own order` with the reason. No line is printed under a shuffle, in Vitest's or Jest's watch mode, or for a project with its own sequencer.
 
 To combine records written by `withTestSelection` into the one record an
 unsharded run would have written, name every shard and an output file:

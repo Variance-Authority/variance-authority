@@ -48,6 +48,7 @@ export async function runNodeTest(options: RunNodeTestOptions): Promise<{ readon
 
   // One `run()` per file: a case is declared from the wrapper, so Node names the wrapper as the file of a failing case, and only the stream that holds one file can say whose it was.
   const failed = new Set<string>();
+  const took = new Map<string, number>();
   const queue = [...running];
   if (running.length > 1) {
     const times = await orderingTimes(recordFileFor(root, process.cwd(), options), { ...request, byFile: options.coverageFile !== undefined })();
@@ -67,6 +68,10 @@ export async function runNodeTest(options: RunNodeTestOptions): Promise<{ readon
         const cause = (error.cause ?? error) as { stack?: string; message?: string };
         process.stderr.write(`not ok ${event.name} (${relative(process.cwd(), file!)})\n${cause.stack ?? cause.message ?? String(cause)}\n`);
       });
+      // Node sums up the file, then the whole `run()`, whose summary names no file.
+      stream.on('test:summary', (event) => {
+        if (event.file !== undefined) took.set(file!, event.duration_ms);
+      });
       stream.on('test:stderr', (event) => process.stderr.write(event.message));
       stream.on('test:stdout', (event) => process.stdout.write(event.message));
       // Draining the stream is what makes `run()` go.
@@ -75,6 +80,9 @@ export async function runNodeTest(options: RunNodeTestOptions): Promise<{ readon
   };
   await Promise.all(Array.from({ length: Math.min(availableParallelism(), running.length) }, worker));
 
-  await recording.finish(running.map((file) => ({ file, complete: !failed.has(file) })));
+  await recording.finish(running.map((file) => {
+    const duration = took.get(file);
+    return { file, complete: !failed.has(file), ...(duration === undefined ? {} : { duration }) };
+  }));
   return { passed: failed.size === 0 };
 }

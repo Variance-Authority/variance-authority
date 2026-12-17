@@ -11,7 +11,7 @@
 
 // compass: variance-authority.reach
 
-import { relative } from 'node:path';
+import { relative, sep } from 'node:path';
 import { lineOf, runOrder, type OrderAsked, type RunOrder } from './run-order.js';
 
 /** The part of a Vitest project that places its files among the others'. */
@@ -69,6 +69,6 @@ export function projectsOrdered<T extends OrderedSpec>(
 
 function failedLast(file: OrderedSpec, { cache, config }: OrderContext): boolean {
   if (cache?.getTestSpecificationResult !== undefined) return cache.getTestSpecificationResult(file)?.failed === true;
-  const key = `${file.project?.name ?? ''}:${relative(config.root ?? '', file.moduleId ?? '')}`;
+  const key = `${file.project?.name ?? ''}:${relative(config.root ?? '', file.moduleId ?? '').split(sep).join('/')}`;
   return cache?.getFileTestResults?.(key)?.failed === true;
 }

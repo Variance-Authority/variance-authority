@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { decodeExecutionIndex } from './execution-format.js';
 import { INSTRUMENTATION_ID } from '../instrument/identity.js';
 import { coveringTests, narrowByExecution, selectTestFiles, writeTestCoverage } from './index.js';
+import { recordedTimes } from '../recorded-durations.js';
 
 const execute = promisify(execFile);
 const here = dirname(fileURLToPath(import.meta.url));
@@ -175,6 +176,17 @@ describe('node:test, through @variance-authority/sense/node-test', () => {
 
     expect((await readFile(started, 'utf8')).trim().split('\n')).toEqual(['beta.test.cjs', 'gamma.test.mjs', 'alpha.test.mjs']);
     expect(stderr).toContain('variance-authority: files start longest first, by the times recorded at aaaaaaaaaaaa');
+  });
+
+  it('records what each file took, which the next run orders by', async () => {
+    const first = await record();
+    const recorded = recordedTimes(first.coverageFile);
+    if ('unread' in recorded) throw new Error(recorded.unread);
+    expect([...recorded.times.keys()].sort()).toEqual(['alpha.test.mjs', 'beta.test.cjs', 'gamma.test.mjs'].map((file) => at(`test/${file}`)));
+    expect([...recorded.times.values()].every((took) => took > 0)).toBe(true);
+
+    const { stderr } = await record({}, (coverageFile) => copyFile(first.coverageFile, coverageFile));
+    expect(stderr).toMatch(/files start .*, by the times recorded at /);
   });
 
   it('keeps `skip` and `only` on what the module exports', async () => {

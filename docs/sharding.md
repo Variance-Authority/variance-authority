@@ -443,11 +443,11 @@ changed, or the distances could not be read, such as with no source index.
 
 With no recorded times, the runner's own order stands, and the line says why.
 The runner's order also stands, with no line, when your configuration names its
-own sequencer, under `--shuffle`, and in watch mode.
+own sequencer, under `--shuffle`, and in Vitest's and Jest's watch mode.
 
 Vitest and Playwright order the files inside each project, and run the projects
-in the order they already did, so a long file in a later project still waits for
-the earlier ones. The tests in a file, and Playwright's setup and teardown
+in the order they already did, so a long file in a later project still starts
+after the earlier projects' files. The tests in a file, and Playwright's setup and teardown
 projects, stay where they were. Inside a project, Playwright starts together the
 files that share worker options, so the order holds within each such set.
 Rstest has no setting that orders files, so it keeps its own order.
