@@ -52,6 +52,9 @@ beforeAll(() => {
   write('edge/at.ts', 'edge\n'.repeat(20));
   write('edge/over.ts', 'edge  \n'.repeat(21));
   write('wide/c/c1.ts', 'broad\n'.repeat(30));
+  write('own/far.ts', 'broad\n'.repeat(30));
+  write('own/full.ts', 'broad\n'.repeat(15));
+  write('own/few.ts', 'broad\n'.repeat(3));
   const leaves = Array.from({ length: MANY }, (_, at) => leaf(at));
   for (const [at, file] of leaves.entries()) write(file, `export const leaf${at} = ${at === MANY - 1 ? "'haystack'" : at};\n`);
   tree = treeOf(
@@ -67,6 +70,9 @@ beforeAll(() => {
       ...leaves.map((file) => reads(file)),
       reads('wide/index.ts', ...NEAR, 'wide/c/c1.ts'),
       reads('wide/c/c1.ts', ...FAR),
+      reads('own/far.ts'),
+      reads('own/full.ts', 'own/far.ts'),
+      reads('own/few.ts', 'own/far.ts'),
       ...[...NEAR, ...FAR].map((file) => reads(file)),
     ],
     root,
@@ -313,6 +319,33 @@ describe('grep over more lines than it shows', () => {
     const text = ask({ query: 'broad', from: 'wide/index.ts', offset: 5 });
     expect(text).toContain('Rows 6–25 of 210.');
     expect(text).toContain('185 more not shown; `offset` 25 shows the next 20.');
+  });
+
+  it('lists every line of the start point where it holds no more than it shows, before rows that count them all', () => {
+    const lines = ask({ query: 'broad', from: 'own/full.ts' }).split('\n');
+    expect(lines.slice(0, 21)).toEqual([
+      '45 matching lines in 2 files, the first 15, nearest first:',
+      '0 imports away:',
+      'own/full.ts',
+      ...Array.from({ length: 15 }, (_, at) => `  ${at + 1}: broad`),
+      'All 45, by path, most lines first:',
+      'own/far.ts — 30 lines, 1 import away',
+      'own/full.ts — 15 lines, 0 imports away',
+    ]);
+  });
+
+  it('lists the first 10 nearest first where the start point holds fewer', () => {
+    const lines = ask({ query: 'broad', from: 'own/few.ts' }).split('\n');
+    expect(lines.slice(0, 16)).toEqual([
+      '33 matching lines in 2 files, the first 10, nearest first:',
+      '0 imports away:',
+      'own/few.ts',
+      ...Array.from({ length: 3 }, (_, at) => `  ${at + 1}: broad`),
+      '1 import away:',
+      'own/far.ts',
+      ...Array.from({ length: 7 }, (_, at) => `  ${at + 1}: broad`),
+      'All 33, by path, most lines first:',
+    ]);
   });
 
   it('shows every line where they are no more than it shows', () => {
