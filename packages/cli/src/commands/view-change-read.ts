@@ -19,8 +19,7 @@ export async function readChange(root: string, selected: MainlineSelection | { r
   const { base } = selected.named;
   if (base === undefined) return { unread: `this clone holds no commit that HEAD and ${mainline} share` };
   try {
-    const top = await topLevel(root);
-    if (top === undefined) return { unread: `${root} is not in a git checkout` };
+    const top = (await topLevel(root)) ?? root;
     const here = realpathSync(root);
     const files = (await changedAndNew(top, base, { movesApart: true })).map((file) => relative(here, join(top, file))).filter((file) => !file.startsWith('../'));
     const ownerOf = packageOwner(map.packages.map(({ directory }) => directory));

@@ -5,6 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mapPane, type ViewChange, type ViewMap } from '@variance-authority/report/map';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { MainlineSelection } from './mainline-selected.js';
+import { readChange } from './view-change-read.js';
 import { viewOutput } from './view-command.js';
 import { atMainline, mappedWorkspace } from './view-map.fixture.js';
 
@@ -64,7 +66,23 @@ describe('the change a page of `variance view` draws', () => {
     expect(said(read)).toBe(`no file differs from ${base.slice(0, 9)}, where this checkout left origin/main`);
   });
 
-  it('is not read where the clone holds no mainline, and the page says why', async () => {
-    expect(said(await carried(await mappedWorkspace()))).toMatch(/^not read: /u);
+  it.each([
+    ['the clone holds no mainline', {}, () => {}, 'no mainline could be chosen for this checkout'],
+    ['the share section does not parse', { 'variance.config.json': '{"share":{"kind":"nowhere"}}' }, () => {}, 'the share section does not parse: '],
+    ['the mainline shares no commit with HEAD', {}, (root: string) => {
+      atMainline(root);
+      git(root, 'update-ref', 'refs/remotes/origin/main', git(root, 'commit-tree', '-m', 'apart', 'HEAD^{tree}'));
+    }, 'this clone holds no commit that HEAD and origin/main share'],
+  ])('is not read where %s, and the page says why', async (_, more, arrange, why) => {
+    const root = await mappedWorkspace(more);
+    arrange(root);
+    expect(said(await carried(root))).toContain(`not read: ${why}`);
+  });
+
+  it('is not read where git no longer holds the commit it is measured from, and says what git said', async () => {
+    const { root } = await branched();
+    const { map } = await carried(root);
+    const selected = { share: undefined, cacheRoot: root, named: { name: 'main', base: 'f'.repeat(40) } } as MainlineSelection;
+    expect(await readChange(root, selected, map)).toEqual({ unread: expect.stringMatching(/bad object/u) });
   });
 });
