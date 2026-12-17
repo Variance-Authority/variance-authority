@@ -18,7 +18,7 @@ import { VIEW_SINCE_DEFAULT, type ParsedView } from '../view-args.js';
 import { nearestFirst } from './covering-read.js';
 import { selectMainline, type MainlineSelection } from './mainline-selected.js';
 import { describeMiss } from './share.js';
-import { readChange } from './view-change-read.js';
+import { readChange, SHARE_UNPARSED } from './view-change-read.js';
 import { historyOf } from './view-history.js';
 import type { History } from './view-history-tables.js';
 import { placedModules, viewMap } from './view-map-read.js';
@@ -66,7 +66,7 @@ const NO_SHARE: History = { unread: 'no share is configured, so no mainline reco
 
 /** The series of the mainline this checkout reads, from the share the root config names, or why there is none. */
 async function historyFor(cwd: string, selected: MainlineSelection | { readonly unconfigured: string }, since: number, here: ViewHere): Promise<History> {
-  if ('unconfigured' in selected) return { unread: `the share section does not parse: ${selected.unconfigured}` };
+  if ('unconfigured' in selected) return SHARE_UNPARSED;
   if (selected.share === undefined) return NO_SHARE;
   // A configured share is a cell or the miss that says why not; `lineCellOf` answers nothing only where none is.
   const cell = (await lineCellOf({ share: selected.share, cacheRoot: selected.cacheRoot }, { cwd, reuseMs: READ_REUSE_MS }))!;

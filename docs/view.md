@@ -66,10 +66,11 @@ a legend counts the boxes of each colour. Four of them need no recorded run:
 - **this change**: the packages you edited, the ones that stand on an edited
   package because they import it directly or through others, and the rest. The
   change is every file that differs from the commit where your checkout left the
-  mainline, committed or not, and the page names that commit. Run `variance view`
-  again after an edit to see it. A package that imports an edited one only in its
-  tests is among the rest, because the Map draws no import a test makes. The
-  colouring does not say whether the change is right. Folders are not coloured by it.
+  mainline, committed or not, except files git ignores, and the page names that
+  commit. Run `variance view` again after an edit to see it. An import only a test
+  makes is not followed, because the Map draws none, so a package that reaches an
+  edited one only through its tests is among the rest. The colouring does not say
+  whether the change is right. Folders are not coloured by it.
 
 The other three read what your recorded runs hold:
 
