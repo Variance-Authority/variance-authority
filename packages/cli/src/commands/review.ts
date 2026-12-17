@@ -323,10 +323,8 @@ export async function review(request: ParsedReview, { motion: moves = true } = {
   const { relations, sources } = graph;
   const names = notUpdated === undefined ? graph.names : new Map<string, string>();
   const changed = changedLines(forward);
-  const reading = readJourneyChange(forward, textsAt(await prefetch(point, [...changed.keys()], named)), {
-    root,
-    relations,
-  });
+  const based = await prefetch(point, [...changed.keys()], named);
+  const reading = readJourneyChange(forward, textsAt(based), { root, relations });
   const readings = new Map(reading.readings.map((read) => [read.file, read]));
 
   const from = await recordedExecutionFile(root, request.suite, recorded.file);
@@ -354,7 +352,7 @@ export async function review(request: ParsedReview, { motion: moves = true } = {
   for (const file of [...changed.keys()].sort()) {
     const read = readings.get(file);
     const change = covered.get(file);
-    const created = await point.at(named(file)) === undefined && existsSync(resolve(root, file));
+    const created = !based.has(file) && existsSync(resolve(root, file));
     // A file no run at this commit wrote has no base, so it has no answer either: absent, not every case added.
     const cases = comparable(file) ? casesMoved(file, held, full, created) : undefined;
     files.push({

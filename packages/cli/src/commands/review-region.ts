@@ -21,7 +21,7 @@ import { resolve } from 'node:path';
 import {
   coveringChange,
   coveringTestsInFile,
-  distanceToSource,
+  distancesToSources,
   hunksOf,
   caseHeard,
   type CoveringRegion,
@@ -184,8 +184,8 @@ export async function nearTests(
   relations: Relations,
 ): Promise<ReadonlyMap<string, Bearings>> {
   const bearings = new Map<string, Bearings>();
-  for (const file of files) {
-    const { distances } = await distanceToSource(coverageFile, { file }, { relations });
+  const placed = await distancesToSources(coverageFile, files.map((file) => ({ file })), { relations });
+  for (const { audience: { file }, distances } of placed) {
     const tests = (kept: (bearing: string) => boolean): ReadonlySet<string> =>
       new Set(distances.filter((distance) => kept(distance.bearing)).map((distance) => distance.test));
     bearings.set(file, {
