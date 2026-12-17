@@ -60,6 +60,7 @@ command is `cat <file>`, `cat -n <file>` or `nl -ba <file>`, with or without a
 `cd <folder> &&` before it. Any other call, a `cd` that leaves open which of two
 files was read, a file that does not parse, and a
 payload the hook cannot read leave the output as it was, and the hook exits `0`.
+When it can neither answer nor log, it says why on stderr.
 
 ## Read its log
 
@@ -71,7 +72,8 @@ anywhere, and nothing deletes it.
 |---|---|
 | `at`, `session`, `agent`, `call` | when, and which call: `call` is the host's id, which finds the command and the text in the host's own transcript |
 | `tool`, `file` | what was called, and the absolute path of the file it read, whole or in part |
-| `did` | `skeleton`, or `left` with the reason in `why`: `small`, `a range`, `asked again`, `another call`, `not parsed here`, `does not parse`, `not on disk`, `either of two files`, `nothing to show` |
+| `did` | `skeleton`, or `left` with the reason in `why`: `small`, `a range`, `asked again`, `another call`, `not parsed here`, `no outline`, `not on disk`, `either of two files`, `nothing to show` |
+| `error` | under `no outline`, what stopped it: the file does not parse, or the parser did not load |
 | `replaced` | whether the agent was given the skeleton |
 | `before`, `after` | characters of output, as the tool gave it and with the skeleton in its place, which under `--log-only` the agent did not see |
 | `ms` | how long the hook took to decide, without the start of Node |

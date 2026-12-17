@@ -16,7 +16,7 @@ import { join } from 'node:path';
 import { primaryCacheRoot, repositoryRoot } from '@variance-authority/sense/cache-root';
 
 /** Why an output was left as it was. */
-export type Why = 'another call' | 'a range' | 'not parsed here' | 'not on disk' | 'either of two files' | 'small' | 'asked again' | 'does not parse' | 'nothing to show';
+export type Why = 'another call' | 'a range' | 'not parsed here' | 'not on disk' | 'either of two files' | 'small' | 'asked again' | 'no outline' | 'nothing to show';
 
 export interface LogLine {
   /** When the hook ran, as an ISO 8601 instant. */
@@ -30,6 +30,8 @@ export interface LogLine {
   readonly file?: string;
   readonly did: 'skeleton' | 'left';
   readonly why?: Why;
+  /** What stopped the outline: the file does not parse, or the parser did not load. */
+  readonly error?: string;
   /** Whether the agent was given the skeleton: `false` under `--log-only`. */
   readonly replaced: boolean;
   /** Characters of output before and after. The same when it was left. */

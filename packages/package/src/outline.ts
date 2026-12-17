@@ -1,4 +1,4 @@
-// compass: variance-authority.reach
+// compass: variance-authority.report.agent-surface
 
 /**
  * `@variance-authority/package/outline` — what one file holds, and how its
@@ -10,11 +10,12 @@
  * and long blocks stand inside it, and which of the file's own declarations and
  * imports it reaches. It reads the file as it stands, with no index and no
  * workspace. Whose name a use is, `readModule` answers by scope, a line at a
- * time, so two declarations sharing a line share its uses.
+ * time, so two declarations sharing a line share its uses. Its requests do not
+ * tell an import statement from a `require`, so imports are read here.
  */
 
 import { readModule } from '@variance-authority/sense/read';
-import { type Expression, type Statement, type VariableDeclaration, visitorKeys } from 'oxc-parser';
+import { type Statement, type VariableDeclaration, visitorKeys } from 'oxc-parser';
 import { type Source, boundNames, declaratorEnd, headEnd, parseFile } from './declare.js';
 import { firstSentence, headOf, lineAt } from './doc.js';
 
@@ -115,8 +116,8 @@ export function outlineOf(file: string, at: string = file): Outline {
   const source = parseFile(new Map(), file, at);
   const { body } = source.parsed.program;
   const imports = body.flatMap((node) => takenBy(source, node));
-  const published = new Set(body.flatMap(namesPublishedLater));
-  const uses = readModule(file, source.text).ownUses ?? [];
+  const { ownUses: uses = [], exports = [] } = readModule(file, source.text);
+  const published = new Set(exports.flatMap((one) => (one.from === undefined && one.local !== undefined ? [one.local] : [])));
   const holds = body.flatMap((node) => topLevel(source, node, published, uses));
   return { lines: source.writing.lines.length - (source.text.endsWith('\n') ? 1 : 0), imports, holds };
 }
@@ -132,13 +133,6 @@ function takenBy(source: Source, node: Statement): readonly Taken[] {
 
 function exportName(node: { readonly type: string; readonly name?: string; readonly value?: unknown }): string {
   return node.name ?? String(node.value);
-}
-
-/** The local names a statement publishes apart from where they are declared. */
-function namesPublishedLater(node: Statement): readonly string[] {
-  if (node.type === 'ExportNamedDeclaration' && node.source === null) return node.specifiers.map((one) => exportName(one.local));
-  const one: Expression | { readonly type: string } | undefined = node.type === 'ExportDefaultDeclaration' ? node.declaration : node.type === 'TSExportAssignment' ? node.expression : undefined;
-  return one?.type === 'Identifier' && 'name' in one ? [one.name] : [];
 }
 
 function topLevel(source: Source, node: Statement, published: ReadonlySet<string>, uses: readonly Use[]): readonly Held[] {

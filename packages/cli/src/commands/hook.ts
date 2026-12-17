@@ -25,7 +25,7 @@ const WHOLE_BYTES = 10_000;
 const PARSED = /\.[cm]?[jt]sx?$/;
 
 /** Answer one call. `input` is the host's payload, read from stdin when absent. */
-export async function runHook({ logOnly }: ParsedHook, streams: Pick<Streams, 'out'>, input?: string): Promise<ExitCode> {
+export async function runHook({ logOnly }: ParsedHook, streams: Pick<Streams, 'out' | 'err'>, input?: string): Promise<ExitCode> {
   try {
     const start = performance.now();
     const call = callOf(JSON.parse(input ?? (await text(process.stdin))));
@@ -44,7 +44,7 @@ export async function runHook({ logOnly }: ParsedHook, streams: Pick<Streams, 'o
       ...(call.id === undefined ? {} : { call: call.id }),
       tool: call.tool,
       ...(file === undefined ? {} : { file }),
-      ...('why' in answer ? { did: 'left', why: answer.why } : { did: 'skeleton' }),
+      ...('why' in answer ? { did: 'left', ...answer } : { did: 'skeleton' }),
       replaced: given !== undefined && !logOnly,
       before: call.before,
       after: given?.length ?? call.before,
@@ -53,13 +53,14 @@ export async function runHook({ logOnly }: ParsedHook, streams: Pick<Streams, 'o
     // Written first: a skeleton nobody remembers giving would be given again to the agent asking for the text.
     write(log, line);
     if (given !== undefined && !logOnly) streams.out(`${call.replacedBy(given)}\n`);
-  } catch {
+  } catch (error) {
     // The call already happened, and its output is the agent's whether this ran or not.
+    streams.err(`variance hook: ${messageOf(error)}\n`);
   }
   return EXIT_CLEAN;
 }
 
-async function answerTo(call: Call, file: string | undefined, log: string): Promise<{ readonly skeleton: string } | { readonly why: Why }> {
+async function answerTo(call: Call, file: string | undefined, log: string): Promise<{ readonly skeleton: string } | { readonly why: Why; readonly error?: string }> {
   const { read } = call;
   if (read === undefined) return { why: 'another call' };
   if (!read.whole) return { why: 'a range' };
@@ -70,15 +71,19 @@ async function answerTo(call: Call, file: string | undefined, log: string): Prom
   if (size <= WHOLE_BYTES) return { why: 'small' };
   if (wasGiven(log, call.agent, file)) return { why: 'asked again' };
 
-  // Loaded here: the parser is most of what this command loads, and most calls need none of it.
-  const { outlineOf } = await import('@variance-authority/package/outline');
   const name = pathFrom(call.cwd, file);
   let outline;
   try {
+    // Loaded here: the parser is most of what this command loads, and most calls need none of it.
+    const { outlineOf } = await import('@variance-authority/package/outline');
     outline = outlineOf(file, name);
-  } catch {
-    return { why: 'does not parse' };
+  } catch (error) {
+    return { why: 'no outline', error: messageOf(error) };
   }
   const skeleton = skeletonOf(outline, name);
   return skeleton === undefined ? { why: 'nothing to show' } : { skeleton };
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }

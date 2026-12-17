@@ -24,9 +24,11 @@ afterEach(() => {
 });
 
 /** What the hook prints for one payload, parsed, or undefined when it leaves the output alone. */
+const said: string[] = [];
+
 async function hook(payload: unknown, logOnly = false): Promise<Record<string, any> | undefined> {
   let out = '';
-  const code = await runHook({ command: 'hook', logOnly }, { out: (text) => void (out += text) }, typeof payload === 'string' ? payload : JSON.stringify(payload));
+  const code = await runHook({ command: 'hook', logOnly }, { out: (text) => void (out += text), err: (text) => void said.push(text) }, typeof payload === 'string' ? payload : JSON.stringify(payload));
   expect(code).toBe(0);
   return out === '' ? undefined : (JSON.parse(out) as Record<string, any>)['hookSpecificOutput'];
 }
@@ -111,11 +113,25 @@ describe('a file read after `cd`', () => {
 });
 
 describe('a call it leaves alone', () => {
+  it('logs what went wrong when a file has no outline', async () => {
+    writeFileSync(join(root, 'broken.ts'), `function (\n${big}`);
+    await hook(read('broken.ts'));
+
+    expect(logged()[0]?.error).toMatch(/^broken\.ts does not parse: /);
+  });
+
+  it('says on stderr what stopped it from answering or logging', async () => {
+    said.length = 0;
+
+    expect(await hook('not a payload')).toBeUndefined();
+    expect(said.join('')).toMatch(/^variance hook: .*JSON/);
+  });
+
   it.each([
     ['a small file', () => read('small.ts'), 'small'],
     ['a range', () => read('big.ts', { offset: 10, limit: 5 }), 'a range'],
     ['a file of another kind', () => { writeFileSync(join(root, 'big.md'), big); return read('big.md'); }, 'not parsed here'],
-    ['a file that does not parse', () => { writeFileSync(join(root, 'broken.ts'), `function (\n${big}`); return read('broken.ts'); }, 'does not parse'],
+    ['a file that does not parse', () => { writeFileSync(join(root, 'broken.ts'), `function (\n${big}`); return read('broken.ts'); }, 'no outline'],
     ['a command it does not know', () => bash('cat big.ts | sort', big), 'another call'],
     ['two files at once', () => bash('cat big.ts small.ts', big), 'another call'],
     ['a file it cannot find', () => bash('cat gone.ts', ''), 'not on disk'],
