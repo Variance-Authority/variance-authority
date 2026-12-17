@@ -68,9 +68,10 @@
  * barrels are most of them.
  */
 
+import type { ParserOptions } from 'oxc-parser';
 import type { EdgeKind } from '@variance-authority/core/relate';
 import { native, nativeRefusal } from './addon.js';
-import type { BindingMember, OwnUse, SourceSize } from './cache.js';
+import type { BindingMember, MemberDeclaration, OwnUse, SourceSize } from './cache.js';
 import type { SourceSymbol, TextSpan } from './harvest.js';
 import type { ImportDiff } from './taint/index.js';
 import { lineOfStart, lineStarts } from './test-selection/line-starts.js';
@@ -278,6 +279,9 @@ export interface Read {
   /** Every line that uses a name the file declares at its top level or binds by an import. Absent when there are none. */
   readonly ownUses?: readonly OwnUse[];
 
+  /** Every member of an interface, a type literal or a class the file declares. Absent when it declares none. */
+  readonly memberDeclarations?: readonly MemberDeclaration[];
+
   /** Every name read off a binding a named import takes. Absent when there are none. */
   readonly bindingMembers?: readonly BindingMember[];
 
@@ -323,6 +327,19 @@ export function readModule(file: string, contents: string): Read {
     throw new Error(`sense: reading ${file} needs the native addon, which did not load: ${nativeRefusal()}`);
   }
   return JSON.parse(addon.readSource(file, contents)) as Read;
+}
+
+/**
+ * The dialect `readModule` reads `file` in, as `parseSync`'s options take it:
+ * JSX on for `.js`, `.mjs` and `.cjs`, where oxc's extension default reads it
+ * as an error. Nothing for a file it does not claim.
+ */
+export function dialectOf(file: string): Pick<ParserOptions, 'lang' | 'sourceType'> {
+  const addon = native();
+  if (addon?.parseDialect === undefined) {
+    throw new Error(`sense: parsing ${file} needs the native addon's dialect: ${nativeRefusal() ?? 'build the scanner again'}`);
+  }
+  return addon.parseDialect(file) ?? {};
 }
 
 /**

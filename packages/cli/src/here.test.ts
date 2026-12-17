@@ -20,6 +20,13 @@ describe('a path said from where the reader is', () => {
     expect(said(elsewhere)).toBe(elsewhere);
   });
 
+  it('is said from another directory when the reader stands there', () => {
+    const base = resolve(tmpdir(), 'somewhere');
+
+    expect(said(resolve(base, 'pkg/big.ts'), base)).toBe('pkg/big.ts');
+    expect(said(resolve(process.cwd(), 'big.ts'), base)).toBe(resolve(process.cwd(), 'big.ts'));
+  });
+
   it('leaves the working directory itself alone', () => {
     // `relative` calls it the empty string, which names nothing.
     expect(said(process.cwd())).toBe(process.cwd());

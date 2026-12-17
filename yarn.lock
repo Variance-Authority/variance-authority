@@ -5267,6 +5267,7 @@ __metadata:
     "@variance-authority/history": "workspace:^"
     "@variance-authority/mcp": "workspace:^"
     "@variance-authority/observe": "workspace:^"
+    "@variance-authority/package": "workspace:^"
     "@variance-authority/playwright": "workspace:^"
     "@variance-authority/png": "workspace:^"
     "@variance-authority/png-sharp": "workspace:^"

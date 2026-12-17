@@ -32,6 +32,10 @@
     "./help": {
       "types": "./dist/help.d.ts",
       "default": "./dist/help.js"
+    },
+    "./outline": {
+      "types": "./dist/outline.d.ts",
+      "default": "./dist/outline.js"
     }
   },
   "main": "./dist/index.js",
