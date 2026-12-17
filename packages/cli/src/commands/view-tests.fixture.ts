@@ -72,9 +72,9 @@ export async function unpackagedWorkspace(): Promise<string> {
 /**
  * The Map's workspace with `unit` and `e2e` recorded so the packages differ in what their own tests entered:
  * all of `kit` and of `app`, half of `core` with the rest entered by `app`'s test alone, and none of `lone`,
- * which takes `kit`. `bare` takes `core`, and no suite loads it. `aside` is outside the workspaces, and `unit` enters it.
+ * which takes `kit`. `bare` takes `core`, and no suite loads it. `aside` is outside the workspaces, and `unit` enters it. `more` files join it.
  */
-export async function unevenWorkspace(): Promise<string> {
+export async function unevenWorkspace(more: Readonly<Record<string, string>> = {}): Promise<string> {
   const manifest = (name: string, taken: string) => JSON.stringify({ name, exports: './src/index.ts', dependencies: { [taken]: 'workspace:*' } });
   const root = await mappedWorkspace({
     'variance.config.json': JSON.stringify({ suites: { unit: { kind: 'unit' }, e2e: { kind: 'e2e' } } }),
@@ -84,6 +84,7 @@ export async function unevenWorkspace(): Promise<string> {
     'packages/bare/src/index.ts': "import { core } from '@t/core';\nexport const bare = () => core();\n",
     'tools/aside/package.json': JSON.stringify({ name: '@t/aside', exports: './src/index.ts' }),
     [ASIDE]: 'export const aside = () => 1;\n',
+    ...more,
   });
   write(root, 'unit', 'packages/core/src/index.test.ts', [
     { name: 'core', took: 1, entered: [CORE] },

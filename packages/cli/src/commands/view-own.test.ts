@@ -2,7 +2,7 @@
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { testCoverageFile } from '@variance-authority/sense/test-selection';
+import { caseSectionsAt, testCoverageFile, writeTestCoverage } from '@variance-authority/sense/test-selection';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { packageRows } from './coverage-packages.js';
 import { coverage } from './coverage.js';
@@ -40,6 +40,26 @@ describe('what the own tests of each package entered', () => {
     const { entries, ownership } = await coverage({ command: 'coverage', root, packages: true }, undefined);
     const rows = packageRows(entries!, ownership!).filter(({ from }) => from !== 'packages/bare');
     expect((own as OwnCounts).packages).toEqual(Object.fromEntries(rows.map((row) => [row.from, { regions: row.regions, any: row.run, own: row.own }])));
+  });
+
+  it('is that count where the test harness loads source no suite recorded', async () => {
+    vi.stubEnv('VARIANCE_AUTHORITY_CACHE', mkdtempSync(join(tmpdir(), 'va-view-own-')));
+    const root = await unevenWorkspace({
+      'vitest.config.mts': "import { setup } from './packages/core/src/setup.js';\nexport default setup();\n",
+      'packages/core/src/setup.ts': 'export const setup = () => 1;\n',
+    });
+    const [unit] = located(root);
+    const cases = caseSectionsAt(unit!.recording);
+    const file = 'packages/core/src/index.test.ts';
+    await writeTestCoverage(unit!.recording, {
+      version: 3, instrumentation: 'fixture', modules: [],
+      tests: [{ file, complete: true, preconditions: [{ name: file, digest: 'source:test' }, { name: 'vitest.config.mts', digest: 'source:config' }] }],
+    }, cases);
+    const own = await readOwn(root, located(root), viewMap(root)) as OwnCounts;
+    const { entries, ownership } = await coverage({ command: 'coverage', root, packages: true }, undefined);
+    const core = packageRows(entries!, ownership!).find(({ from }) => from === 'packages/core')!;
+    expect(core.before).toBeGreaterThan(0);
+    expect(own.packages['packages/core']).toEqual({ regions: core.regions, any: core.run, own: core.own });
   });
 
   it('names a suite whose record it cannot count', async () => {

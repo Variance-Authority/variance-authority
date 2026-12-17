@@ -18,7 +18,6 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import {
-  askCoverageFile,
   coverageAtDistance,
   countCoverage,
   coverageChange,
@@ -27,7 +26,6 @@ import {
   earnedCoverage,
   keepsCases,
   recordedCommit,
-  sharedPreconditions,
   testCoverageFile,
   testHops,
   type CountedSuite,
@@ -46,7 +44,7 @@ import { selectedRecordOf } from './mainline-selected.js';
 import { parseAtDistance } from './select-leg.js';
 import { carriedOver, diffFromBase } from './base-diff.js';
 import { baseCommit } from './covering-motion.js';
-import { coverageSource, harnessReach, readSource, within, type CoverageSource, type MissedEntry } from './coverage-source.js';
+import { coverageSource, harnessOf, harnessReach, readSource, within, type CoverageSource, type MissedEntry } from './coverage-source.js';
 import { packageOwnership, partCounter } from './coverage-packages.js';
 import { readExecutionIndex } from './execution-input.js';
 import { mainlineBase, mainlineMissed } from './mainline-base.js';
@@ -177,7 +175,6 @@ export async function coverage(request: ParsedCoverage, over: typeof textOver | 
   const suites: CoverageSuite[] = [];
   const now: CountedSuite[] = [];
   const bases: CountedSuite[] = [];
-  const harness = new Set<string>();
   // Every file a counted suite loads: the modules it instrumented, its test
   // files, and what every test rests on. Unscoped, because `--from` narrows
   // the count, not what the suites load.
@@ -203,7 +200,6 @@ export async function coverage(request: ParsedCoverage, over: typeof textOver | 
     for (const test of whole.tests) loaded.add(test.file);
     const index = within(whole, scope);
     const recorded = await recordedCommit(from);
-    for (const entry of restsOn(from)) harness.add(entry);
     // Over which text each region ran: asked of the whole index, so `--from` and each package count the same answers.
     now.push({
       ...(one === undefined ? {} : { name: one.name, kind: one.kind }), index,
@@ -254,7 +250,8 @@ export async function coverage(request: ParsedCoverage, over: typeof textOver | 
   const at = await head(request.root);
   const count = countCoverage(now);
   const indexes = now.map((one) => one.index);
-  const reach = 'missed' in reading ? undefined : harnessReach(reading.records, [...harness].sort());
+  const harness = harnessOf(records);
+  const reach = 'missed' in reading ? undefined : harnessReach(reading.records, harness);
   const ofPart = partCounter(now, reach);
   for (const entry of harness) loaded.add(entry);
   const unloadedChange = await changeNoSuiteLoads(request.root, suites, loaded);
@@ -288,19 +285,6 @@ export async function coverage(request: ParsedCoverage, over: typeof textOver | 
           }),
         }),
   };
-}
-
-/**
- * What every test in the recording rests on, or nothing when the recording
- * cannot be opened: the count over the case index stands without it, and the
- * files the harness loads are then listed with the files nothing loaded.
- */
-function restsOn(file: string): readonly string[] {
-  try {
-    return askCoverageFile(file, sharedPreconditions);
-  } catch {
-    return [];
-  }
 }
 
 /** The base a suite is compared with: `--against`, or its mainline's published record. */

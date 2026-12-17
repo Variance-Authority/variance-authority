@@ -6,7 +6,7 @@ import { packageOwner } from '@variance-authority/sense';
 import { keepsCases, withoutTests, type CountedSuite } from '@variance-authority/sense/test-selection';
 import { messageOf } from '../config-values.js';
 import { packageOwnership, packageRows, partCounter } from './coverage-packages.js';
-import { readSource } from './coverage-source.js';
+import { harnessOf, harnessReach, readSource } from './coverage-source.js';
 import { readExecutionIndex } from './execution-input.js';
 import type { ViewMap } from './view-map.js';
 import type { ViewOwn } from './view-own.js';
@@ -30,8 +30,7 @@ export async function readOwn(root: string, recorded: readonly { readonly suite?
     const suites = await Promise.all(kept.map(async ({ suite, recording }): Promise<CountedSuite> => ({ ...(suite === undefined ? {} : { name: suite }), index: await readExecutionIndex(recording) })));
     const ownership = packageOwnership(suites, ownerOf, entries);
     const loaded = new Set(ownership.map(({ owner }) => owner));
-    // What the harness reaches changes which regions ran before any test, and neither figure here holds those.
-    const count = partCounter(suites, undefined);
+    const count = partCounter(suites, harnessReach(reading.records, harnessOf(kept.map(({ recording }) => recording))));
     const rows = packageRows(entries.flatMap((entry) => ('missed' in entry || !loaded.has(entry.from) ? [] : [{ from: entry.from, own: count(entry.own) }])), ownership);
     const packages = Object.fromEntries(rows.filter(({ regions }) => regions > 0).map(({ from, regions, run, own }) => [from, { regions, any: run, own }]));
     // The map draws packages the count does not list, and one of those that ran is not one nothing recorded.

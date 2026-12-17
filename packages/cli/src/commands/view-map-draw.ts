@@ -46,10 +46,10 @@ export function trail(steps: readonly (readonly [name: string, to: string])[]): 
   return made;
 }
 
-/** What the legend says of the marked lines. */
-function markItem(name: string, count: number): HTMLElement {
+/** One entry of the legend: what `swatch` stands for, and how many there are. */
+function legendItem(swatch: HTMLElement, name: string, count: number): HTMLElement {
   const item = html('li', '');
-  item.append(html('i', 'swatch mark'), html('span', '', name), html('b', '', String(count)));
+  item.append(swatch, html('span', '', name), html('b', '', String(count)));
   return item;
 }
 
@@ -150,13 +150,11 @@ export function mapOf(picture: Picture, map: DrawnMap, recorded: boolean, chosen
       ...way.buckets.flatMap(({ name, colour: tone }, index) => {
         // A hollow bucket explains an outline, so it is named only where one is drawn.
         if (tone === undefined && counts[index] === 0) return [];
-        const item = html('li', '');
         const swatch = html('i', tone === undefined ? 'swatch hollow' : 'swatch');
         if (tone !== undefined) swatch.style.background = tone;
-        item.append(swatch, html('span', '', name), html('b', '', String(counts[index])));
-        return [item];
+        return [legendItem(swatch, name, counts[index]!)];
       }),
-      ...(marks === undefined ? [] : [markItem(marks.name, edges.filter((edge) => strengthOf(edge) > 0).length)]),
+      ...(marks === undefined ? [] : [legendItem(html('i', 'swatch mark'), marks.name, edges.filter((edge) => strengthOf(edge) > 0).length)]),
     );
   };
   for (const way of ways) {
