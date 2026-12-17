@@ -198,6 +198,33 @@ what closes it, so you can see that one cut is not enough.
 It does not look for the best import to cut. It also cannot tell you that the
 code still works without the import: the last line of every answer says so.
 
+### Try a move before you make it
+
+`--move <path>` with `--to <package>` answers for the checkout as it would be
+with a file in another package:
+
+```bash
+npm exec -- variance layers --move packages/core/src/format.ts --to @app/feature
+```
+
+```
+With packages/core/src/format.ts in @app/feature:
+2 packages no longer import each other in a cycle: @app/core, @app/feature.
+Imports removed: @app/core takes @app/feature.
+1 package changed its layer by its own dependencies.
+@app/shell 3 → 4: takes @app/feature, no longer takes @app/core.
+This reads the imports alone. It has checked nothing about behaviour.
+```
+
+Every file that imports the moved one now takes it from its new package, which
+is how a move can also close a cycle. A path can be a folder, which stands for
+every source file under it, and you can repeat `--move` to move several at once.
+
+You choose the files: the answer does not suggest others that would be better to
+move. The index does not hold what the new package's `exports` would say after
+the move, so a moved file counts as offered there when its old package offered
+it or when a file in another package imports it.
+
 ## Tiers say how much code a package pulls in
 
 A layer counts how long the chain under a package is. A tier counts how much

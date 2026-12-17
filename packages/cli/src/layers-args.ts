@@ -12,6 +12,8 @@ export interface ParsedLayers {
   readonly roots?: readonly string[];
   /** Imports to answer without. */
   readonly without?: readonly ImportCut[];
+  /** Files and folders to answer for as if they were in another package. */
+  readonly moving?: { readonly paths: readonly string[]; readonly to: string };
   readonly root: string;
   readonly format: LayersFormat;
 }
@@ -39,11 +41,19 @@ export function parseLayersArgs(flags: Flags): ParsedLayers {
   const without = [...new Set(flags.repeated.get('--without') ?? [])].map(cut);
   if (without.length > 0 && (against !== undefined || roots.length > 0)) throw new OperatorError('--without cannot be combined with --against or --package.');
   if (without.length > 0 && format === 'markdown') throw new OperatorError('--without answers in text or json.');
+  const paths = [...new Set(flags.repeated.get('--move') ?? [])];
+  const to = flags.values.get('--to');
+  if (paths.length > 0 !== (to !== undefined) || paths.some((path) => path.trim() === '') || to?.trim() === '') {
+    throw new OperatorError('--move and --to are given together: the files or folders to move, and the package to move them to.');
+  }
+  if (paths.length > 0 && (against !== undefined || roots.length > 0 || without.length > 0)) throw new OperatorError('--move cannot be combined with --against, --without or --package.');
+  if (paths.length > 0 && format === 'markdown') throw new OperatorError('--move answers in text or json.');
   return {
     command: 'layers',
     ...(against === undefined ? {} : { against: resolve(against) }),
     ...(roots.length === 0 ? {} : { roots }),
     ...(without.length === 0 ? {} : { without }),
+    ...(to === undefined ? {} : { moving: { paths, to } }),
     root: resolve(flags.values.get('--root') ?? process.cwd()),
     format,
   };

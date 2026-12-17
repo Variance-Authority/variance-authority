@@ -514,6 +514,20 @@ keys of `--against` plus `without`, `closures`, `packageCyclesLeft`, `fileCycles
 (each cycle with `left`, the cycles its files would still form, and `leftTotal`) and `behaviourChecked`, which is always
 `false`: only the imports were read, so run the tests once you make the cut.
 
+`--move <path> --to <package>` says what moving a file to another package would
+do, with nothing edited: the package imports that would appear and go, the
+cycles of packages it would close or open, and the layers and tiers that would
+move. A path is a source file or a folder, from the root; a folder stands for
+every source file under it. Repeat `--move` to move several to the one package.
+The answer is the one `--against` gives once the files are moved and every import
+of them is rewritten. A moved file counts as offered by its new package when its
+old one offered it or another package would import it; the index cannot know the
+manifest you will write. A path or a package the code
+map does not hold is refused, and so is a move that moves nothing. It takes none
+of `--against`, `--without` and `--package`, and answers in text or JSON: the keys
+of `--against` plus `move`, `to`, `files` (how many change package) and
+`behaviourChecked`, always `false`. It proposes no other set of files.
+
 ## `stack`
 
 Every third-party package the manifest that owns `--from` lets that place use,

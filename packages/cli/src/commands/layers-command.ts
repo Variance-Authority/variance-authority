@@ -48,6 +48,7 @@ import { OperatorError } from '../exit.js';
 import type { ParsedLayers } from '../layers-args.js';
 import { cycleLines, fileCycleLines } from './layers-cycles.js';
 import { layersFrom, type LayerScope } from './layers-scope.js';
+import { movingLines, movingOf } from './layers-moving.js';
 import { withoutLines, withoutOf } from './layers-without.js';
 
 /** First line of the markdown answer, which the poster finds the previous comment by. */
@@ -259,6 +260,11 @@ export function layersOutput(request: ParsedLayers): string {
     const asked = withoutOf(request.root, head, request.without, listed);
     const moved = compared(head, asked.packages, tiers);
     return request.format === 'json' ? json(moved, asked.answer) : withoutLines(asked.answer, text(...moved));
+  }
+  if (request.moving !== undefined) {
+    const asked = movingOf(request.root, head, request.moving);
+    const moved = compared(head, asked.packages, tiers);
+    return request.format === 'json' ? json(moved, asked.answer) : movingLines(asked.answer, text(...moved));
   }
   if (request.against === undefined) return listing(head, tiers, fileCycles(request.root, listed), request.format);
   const base = read(request.root, request.against, 'base');
