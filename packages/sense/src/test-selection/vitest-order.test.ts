@@ -5,7 +5,7 @@ import { projectsOrdered } from './vitest-order.js';
 import { selectingSequencer, type SelectingOptions, type SequencerContext } from './vitest-sequencer.js';
 
 const root = resolve('/checkout');
-const project = (name: string, isolate = true) => ({ name, config: { isolate, maxWorkers: 1, sequence: { groupOrder: 0 } } });
+const project = (name: string, isolate = true) => ({ name, config: { isolate, sequence: { groupOrder: 0 } } });
 const unit = project('unit');
 const spec = (file: string, of = unit) => ({ moduleId: resolve(root, file), project: of });
 const names = (specs: readonly { moduleId: string }[]) => specs.map((one) => one.moduleId.slice(root.length + 1));
@@ -13,7 +13,7 @@ const held = (files: Record<string, number>): SuiteTimes => ({ recording: 'cover
 
 /** Vitest's context, with the results its own cache holds from the last run. */
 const context = (failed: readonly string[] = [], config: object = {}): SequencerContext => ({
-  config: { root, maxWorkers: 1, ...config },
+  config: { root, ...config },
   state: { getPaths: () => [] },
   cache: {
     getTestSpecificationResult: (one: { moduleId: string }) => ({ failed: failed.includes(names([one])[0]!), duration: 1 }),
@@ -37,7 +37,7 @@ describe('the order Vitest is handed the files it runs', () => {
     const files = [spec('a.test.ts'), spec('b.test.ts'), spec('c.test.ts')];
 
     expect(await sorted(files, {
-      hops: async (times) => ('unread' in times ? undefined : (file) => ({ 'a.test.ts': 0, 'b.test.ts': 4, 'c.test.ts': 1 })[file]),
+      hops: async () => (file) => ({ 'a.test.ts': 0, 'b.test.ts': 4, 'c.test.ts': 1 })[file],
       ordering: async () => held({ 'a.test.ts': 10, 'b.test.ts': 300, 'c.test.ts': 90 }),
     })).toEqual(['c.test.ts', 'a.test.ts', 'b.test.ts']);
   });
@@ -51,7 +51,7 @@ describe('the order Vitest is handed the files it runs', () => {
 
   it('puts it there from Vitest 4\'s cache too, which is asked by project and path', () => {
     const cache = { getFileTestResults: (key: string) => ({ failed: key === 'unit:a.test.ts' }) };
-    const ctx = { config: { root, maxWorkers: 1 }, cache };
+    const ctx = { config: { root }, cache };
     const times = held({ 'a.test.ts': 10, 'b.test.ts': 300 });
 
     expect(names(projectsOrdered([spec('b.test.ts'), spec('a.test.ts')], (one) => names([one])[0]!, ctx, { times }).files))

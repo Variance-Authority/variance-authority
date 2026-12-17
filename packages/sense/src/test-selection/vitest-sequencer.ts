@@ -40,7 +40,6 @@ export interface SequencerContext {
   readonly config: {
     readonly root?: string;
     readonly watch?: boolean;
-    readonly maxWorkers?: number;
     readonly shard?: unknown;
     readonly sequence?: { readonly shuffle?: unknown; seed?: number };
     /** Read by Vitest 3 and 4 when the run ends; set here when the selection leaves the run nothing. */
@@ -89,7 +88,7 @@ export interface SelectingOptions {
   /** The times a run that takes no shard orders its files by, read once; absent, Vitest's order stands. */
   readonly ordering?: () => Promise<SuiteTimes>;
   /** How far each file is from what changed since the times it is ordered by were recorded, read once. */
-  readonly hops?: (times: SuiteTimes) => Promise<ChangeHops | undefined>;
+  readonly hops?: (times: SuiteTimes) => Promise<ChangeHops>;
   /**
    * Told, as each sequencer is made, whether the run asked for `--shard`, as
    * the runner resolved it: the sequencer is made under any reporter, and a
@@ -123,7 +122,7 @@ export function selectingSequencer(own: SequencerClass | undefined, options: Sel
   const say = options.say ?? ((line: string) => process.stderr.write(`${line}\n`));
   let asked: Promise<SuiteSelection> | undefined;
   let timed: Promise<SuiteTimes> | undefined;
-  let near: Promise<ChangeHops | undefined> | undefined;
+  let near: Promise<ChangeHops> | undefined;
   let said = false;
   let told = false;
   let toldOrder = false;

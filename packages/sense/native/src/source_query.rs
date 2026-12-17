@@ -184,12 +184,13 @@ impl Graph {
     /// One breadth-first search from every seed at once. Each file keeps the
     /// one it was entered from, so the way back is a shortest chain, and the
     /// first row wins a tie.
-    pub(crate) fn walk(&self, seeds: &[u32], backward: bool) -> Walked {
-
+    /// `loads` steps over a type's import, which no run loads through.
+    pub(crate) fn walk(&self, seeds: &[u32], backward: bool, loads: bool) -> Walked {
         let rows = if backward { &self.backward } else { &self.forward };
         let (mut depth, mut via) = (vec![NONE; self.nodes()], vec![NONE; self.nodes()]);
         breadth_first(&rows.offset, &rows.target, seeds, |from, next| {
-            if depth[next as usize] != NONE {
+            let typed = loads && from.is_some_and(|(_, edge)| EDGE_KINDS[rows.kind[edge] as usize] == "type");
+            if typed || depth[next as usize] != NONE {
                 return false;
             }
             depth[next as usize] = from.map_or(0, |(node, _)| depth[node as usize] + 1);
@@ -381,12 +382,13 @@ impl SourceTree {
     }
 
     /// Every file reachable from `seeds` along the imports, or against them
-    /// when `against`. A seed the tree does not hold reaches nothing.
+    /// when `against`; with `loads`, only along those a run loads through. A
+    /// seed the tree does not hold reaches nothing.
     #[napi]
-    pub fn walk(&self, seeds: Vec<String>, against: bool) -> SourceWalk {
+    pub fn walk(&self, seeds: Vec<String>, against: bool, loads: Option<bool>) -> SourceWalk {
         let graph = &self.graph;
         let seeds: Vec<u32> = seeds.iter().filter_map(|seed| graph.seed(seed)).collect();
-        SourceWalk { walked: graph.walk(&seeds, against), graph: Arc::clone(graph) }
+        SourceWalk { walked: graph.walk(&seeds, against, loads.unwrap_or(false)), graph: Arc::clone(graph) }
     }
 }
 

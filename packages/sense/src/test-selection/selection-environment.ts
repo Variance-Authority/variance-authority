@@ -63,7 +63,7 @@ interface Selector {
     readonly budget?: number;
   }): Promise<SuiteSelection>;
   /** Absent from a cli older than placement by time. */
-  suiteTimes?(request: { readonly root: string; readonly suite?: string; readonly beneath?: boolean; readonly fetch?: 'never' }): Promise<SuiteTimes>;
+  suiteTimes?(request: { readonly root: string; readonly suite?: string; readonly beneath?: boolean; readonly fetch?: 'never'; readonly from?: true }): Promise<SuiteTimes>;
 }
 
 const CLI = '@variance-authority/cli';
@@ -179,6 +179,7 @@ export function timesFrom(request: SelectionRequest & { readonly recording?: str
         return { unread: `the times are read by ${CLI}, ${why}` };
       }
       return await cli.suiteTimes({
+        from: true,
         root: request.root,
         ...(request.suite === undefined ? {} : { suite: request.suite }),
         ...(request.beneath === true ? { beneath: true } : {}),

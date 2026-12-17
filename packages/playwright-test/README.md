@@ -677,7 +677,7 @@ On Playwright 1.62 or newer the reporter also orders each project's spec files,
 with or without `--shard`: those at most one import from the change, then those
 two imports away, then the rest, the longest recorded first in each. Run
 `variance index` before the tests, because the distances come from the source
-index; without one the longest go first. [What order a shard starts its files in](https://variance-authority.dev/docs/sharding#what-order-a-shard-starts-its-files-in)
+index; without one the longest go first, and the run says so. [What order a shard starts its files in](https://variance-authority.dev/docs/sharding#what-order-a-shard-starts-its-files-in)
 gives the whole rule, and the run prints which order it took. Files that share
 worker options start together, so the rule holds within each such set. The order of projects, of the tests in a file and of setup
 and teardown projects is Playwright's. With no recorded times, or under

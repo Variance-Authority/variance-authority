@@ -82,7 +82,7 @@ than 1.62, or when `--reporter` leaves out
 `@variance-authority/playwright-test/reporter`. The same three runners, sharded
 or not, selecting or not, and `runNodeTest` start files at most one import from the change first, then those
 two imports away, then the rest, longest recorded first in each, unless the project names its own sequencer.
-The distances come from the source index, so run `variance index` first; without it files start longest first.
+The distances come from the source index, so run `variance index` first; without it files start longest first, and the line ends with why.
 One stderr line says which: `files start …, by the times recorded at
 <commit>`, or `files start in the runner's own order` with the reason.
 

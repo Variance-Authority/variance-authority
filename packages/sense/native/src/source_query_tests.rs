@@ -55,7 +55,7 @@ fn sample() -> Vec<u8> {
 #[test]
 fn a_forward_walk_reaches_every_import_once_at_its_shortest_distance() {
     let tree = open(&sample(), "");
-    let walk = tree.walk(strings(&["a.ts"]), false);
+    let walk = tree.walk(strings(&["a.ts"]), false, None);
     assert_eq!(walk.files(), strings(&["a.ts", "b.ts", "c.ts", "d.ts"]));
     assert_eq!(walk.depths(), vec![0, 1, 2, 1]);
     assert!(walk.chain("lone.ts".into()).is_empty());
@@ -64,7 +64,7 @@ fn a_forward_walk_reaches_every_import_once_at_its_shortest_distance() {
 #[test]
 fn a_chain_leads_back_to_the_seed_and_names_the_kind_that_is_not_a_type() {
     let tree = open(&sample(), "");
-    let walk = tree.walk(strings(&["c.ts"]), true);
+    let walk = tree.walk(strings(&["c.ts"]), true, None);
     let chain = walk.chain("a.ts".into());
     let said: Vec<(String, Option<String>)> = chain.into_iter().map(|link| (link.file, link.kind)).collect();
     assert_eq!(said, vec![("a.ts".into(), Some("imports".into())), ("b.ts".into(), Some("reexports".into())), ("c.ts".into(), None)]);
@@ -81,7 +81,7 @@ fn a_workspace_below_the_root_sees_its_own_files_and_walks_the_whole_graph() {
     assert_eq!(tree.paths(1, 10), strings(&["y.ts"]));
     assert_eq!(tree.unknown_files(), strings(&["app/y.ts"]));
     assert_eq!(tree.unknown_among(strings(&["lib/z.ts", "app/x.ts", "gone.ts"])), strings(&["lib/z.ts"]));
-    let walk = tree.walk(strings(&["x.ts"]), false);
+    let walk = tree.walk(strings(&["x.ts"]), false, None);
     assert_eq!(walk.files(), strings(&["app/x.ts", "app/y.ts", "lib/z.ts"]));
 }
 
@@ -133,4 +133,12 @@ fn numeric_scope_keeps_union_distances_missing_paths_and_noncanonical_entries() 
     assert!(tree.scope_for("/repo/app", strings(&["missing.ts"]), vec![]).err().unwrap().contains("not found"));
     let odd = open(&tree_of(&["/src/a.ts", "src//b.ts", "src/deep/c.ts", "src-sibling/d.ts"], &[], &[]), "");
     assert_eq!(odd.entries("src/*".into(), "own".into()), strings(&["/src/a.ts", "src//b.ts"]));
+}
+
+#[test]
+fn a_walk_of_what_a_run_loads_steps_over_a_type_and_keeps_a_second_import_of_the_same_file() {
+    let bytes = tree_of(&["a.ts", "both.ts", "typed.ts"], &[("both.ts", "a.ts", "type"), ("both.ts", "a.ts", "imports"), ("typed.ts", "a.ts", "type")], &[]);
+    let tree = open(&bytes, "");
+    assert_eq!(tree.walk(strings(&["a.ts"]), true, None).files(), strings(&["a.ts", "both.ts", "typed.ts"]));
+    assert_eq!(tree.walk(strings(&["a.ts"]), true, Some(true)).files(), strings(&["a.ts", "both.ts"]));
 }

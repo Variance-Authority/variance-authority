@@ -377,7 +377,7 @@ fn reach(
         }
         (found.into_iter().collect(), format!("`{term}`"), Evidence::new(), None)
     };
-    let walk = tree.walk(seeds, backward);
+    let walk = tree.walk(seeds, backward, None);
     let mut files: HashMap<_, _> = walk
         .reached_with_depth()
         .map(|(file, distance)| (file.to_owned(), distance + u32::from(seed.is_some())))

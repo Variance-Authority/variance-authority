@@ -40,7 +40,7 @@ describe('the order Jest is handed the files it runs', () => {
 
   it('is nearest the change first, read from the times the files are ordered by', async () => {
     const hops = new Map([['a.test.ts', 0], ['b.test.ts', 4], ['c.test.ts', 1]]);
-    configured({ ordering: held, hops: async (times) => ('unread' in times ? undefined : (file) => hops.get(file)) });
+    configured({ ordering: held, hops: async () => (file) => hops.get(file) });
 
     expect(await sorted()).toEqual(['c.test.ts', 'a.test.ts', 'b.test.ts']);
   });

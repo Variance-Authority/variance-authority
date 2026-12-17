@@ -15,7 +15,7 @@ import type { SuiteTimes } from './suite-selection.js';
 
 export interface OrderAsked {
   readonly times: SuiteTimes;
-  /** Imports between each file and the change (`change-hops.ts`); absent, the files start in order of time alone. */
+  /** Imports between each file and the change (`change-hops.ts`); where they could not be read, the files start in order of time alone and the line says why. */
   readonly hops?: ChangeHops;
   /** Whether the runner remembers the file at this position failing. */
   readonly failed?: (at: number) => boolean;
@@ -31,8 +31,8 @@ export interface RunOrder {
 
 /**
  * The positions of `files` in the order to start them, or none when the record
- * times none of them. A failed file goes first, then one the record does not
- * time. Then three tiers, each longest first: what is at most one import from
+ * times none of them. A failed file goes first. Then three tiers, a file the
+ * record does not time priced at the median of the rest, each longest first: what is at most one import from
  * the change, what is two away, and every other file. The near tiers fail
  * early, and the slow files of the last start in the middle of the run, so the
  * short ones are what its tail is made of.
@@ -43,21 +43,22 @@ export function runOrder(files: readonly string[], asked: OrderAsked): RunOrder 
   if (cost === undefined || 'unread' in recorded) {
     return { line: `variance-authority: files start in the runner's own order; ${untimedWhy(recorded)}` };
   }
-  const { times } = recorded;
   const line = (said: string) => `variance-authority: files start ${said}, by the times recorded at ${recordedAt(recorded)}`;
 
   const longest = longestFirst(files, cost);
   const failed = longest.filter((at) => asked.failed?.(at) === true);
   const leading = new Set(failed);
-  for (const at of longest) if (!times.has(files[at]!)) leading.add(at);
-  const order = [...leading];
   const rest = longest.filter((at) => !leading.has(at));
   const tiers: [number[], number[], number[]] = [[], [], []];
-  for (const at of rest) tiers[tierOf(asked.hops?.(files[at]!))].push(at);
+  const { hops } = asked;
+  const away = typeof hops === 'function' ? hops : undefined;
+  for (const at of rest) tiers[tierOf(away?.(files[at]!))].push(at);
   const near = tiers[0].length + tiers[1].length > 0;
   return {
-    order: [...order, ...tiers.flat()],
-    line: line(near ? 'one import from the change first, then two, then the rest, longest first in each' : 'longest first'),
+    order: [...failed, ...tiers.flat()],
+    line: near
+      ? line('one import from the change first, then two, then the rest, longest first in each')
+      : `${line('longest first')}${hops === undefined ? '' : typeof hops === 'function' ? '; none is within two imports of the change' : `; how far each is from the change is not known: ${hops.unread}`}`,
   };
 }
 

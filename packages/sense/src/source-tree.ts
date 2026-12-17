@@ -82,8 +82,8 @@ export interface SourceTree {
   unknownAmong(files: string[]): string[];
   /** Every workspace file whose imports could not all be read, below the graph root. */
   unknownFiles(): string[];
-  /** Every file reachable from `seeds` along the imports, or against them. */
-  walk(seeds: string[], against: boolean): SourceWalk;
+  /** Every file reachable from `seeds` along the imports, or against them; `loads` follows only those a run loads through, and no type's. */
+  walk(seeds: string[], against: boolean, loads?: boolean): SourceWalk;
   /** How many files import each of `paths` directly, each importer once; zero for a path the tree does not hold. */
   importers(paths: string[]): number[];
 }

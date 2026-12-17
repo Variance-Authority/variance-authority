@@ -18,6 +18,13 @@ describe('how far a test is from what changed since it was timed', () => {
   };
   const timedAt = (at?: string) => ({ recording: 'coverage.va', times: new Map<string, number>(), ...(at === undefined ? {} : { commit: at }) });
 
+  /** A type's import of the change is no distance: a run loads nothing through it. */
+  const hopsAt = async (times: Parameters<typeof changeHops>[1]) => {
+    const hops = await changeHops(root, times);
+    if (typeof hops !== 'function') throw new Error(hops.unread);
+    return ['own', 'unit', 'panel', 'apart', 'typed'].map((name) => hops(`test/${name}.test.ts`));
+  };
+
   beforeAll(async () => {
     root = realPath(await mkdtemp(join(tmpdir(), 'variance-change-hops-')));
     await write('package.json', '{ "name": "fixture" }');
@@ -29,6 +36,7 @@ describe('how far a test is from what changed since it was timed', () => {
     await write('test/panel.test.ts', "import '../src/panel.js';\n");
     await write('test/apart.test.ts', "import '../src/apart.js';\n");
     await write('test/own.test.ts', 'export {};\n');
+    await write('test/typed.test.ts', "import type { unit } from '../src/unit.js';\nexport type One = typeof unit;\n");
     git('init', '--quiet');
     git('add', '.');
     git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '--quiet', '-m', 'fixture');
@@ -40,21 +48,28 @@ describe('how far a test is from what changed since it was timed', () => {
   afterAll(() => rm(root, { recursive: true, force: true }));
 
   it('is not answered before a source index is published', async () => {
-    expect(await changeHops(root, timedAt(commit))).toBeUndefined();
+    expect(await changeHops(root, timedAt(commit))).toEqual({ unread: 'no source index is published; run `variance index`' });
   });
 
   it('counts the imports from each test to the nearest changed file', async () => {
     await updateSourceIndex(root);
 
-    const hops = (await changeHops(root, timedAt(commit)))!;
+    expect(await hopsAt(timedAt(commit))).toEqual([0, 1, 2, undefined, undefined]);
+  });
 
-    expect(['own', 'unit', 'panel', 'apart'].map((name) => hops(`test/${name}.test.ts`))).toEqual([0, 1, 2, undefined]);
+  it("measures a branch's change from where it started, not from the commit a run on it recorded", async () => {
+    await updateSourceIndex(root);
+    git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '--quiet', '-am', 'the change');
+    const head = git('rev-parse', 'HEAD');
+
+    expect(await hopsAt(timedAt(head))).toEqual([undefined, undefined, undefined, undefined, undefined]);
+    expect(await hopsAt({ ...timedAt(head), from: commit })).toEqual([0, 1, 2, undefined, undefined]);
   });
 
   it('is not answered for times of no commit, or of one this clone does not hold', async () => {
     await updateSourceIndex(root);
 
-    expect(await changeHops(root, timedAt())).toBeUndefined();
-    expect(await changeHops(root, timedAt('a'.repeat(40)))).toBeUndefined();
+    expect(await changeHops(root, timedAt())).toEqual({ unread: 'the record names no commit' });
+    expect(await changeHops(root, timedAt('a'.repeat(40)))).toEqual({ unread: expect.stringContaining('a'.repeat(40)) });
   });
 });

@@ -52,7 +52,7 @@ export async function runNodeTest(options: RunNodeTestOptions): Promise<{ readon
   if (running.length > 1) {
     const times = await orderingTimes(recordFileFor(root, process.cwd(), options), { ...request, byFile: options.coverageFile !== undefined })();
     const hops = await changeHops(root, times);
-    const { order, line } = runOrder(running.map(name), { times, ...(hops === undefined ? {} : { hops }) });
+    const { order, line } = runOrder(running.map(name), { times, hops });
     say(line);
     if (order !== undefined) queue.splice(0, queue.length, ...order.map((at) => running[at]!));
   }

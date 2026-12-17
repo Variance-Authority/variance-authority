@@ -59,7 +59,7 @@ export interface PlacingOptions {
   /** The times a run that read no record for either orders its files by; absent, Jest's order stands. */
   readonly ordering?: () => Promise<SuiteTimes>;
   /** How far each file is from what changed since the times it is ordered by were recorded. */
-  readonly hops?: (times: SuiteTimes) => Promise<ChangeHops | undefined>;
+  readonly hops?: (times: SuiteTimes) => Promise<ChangeHops>;
   /**
    * Told whether Jest's resolved configuration asks for a shard, from the
    * command line or from `runCLI`, when Jest makes the sequencer: before any

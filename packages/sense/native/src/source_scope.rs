@@ -61,7 +61,7 @@ impl SourceTree {
         let mut depth = vec![NONE; graph.nodes()];
         for (seeds, backward) in [(&down, false), (&up, true)] {
             if seeds.is_empty() { continue; }
-            let walked = graph.walk(seeds, backward);
+            let walked = graph.walk(seeds, backward, false);
             for (depth, next) in depth.iter_mut().zip(walked.depth) { *depth = (*depth).min(next); }
         }
         let mut unresolved = 0;

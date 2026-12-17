@@ -39,10 +39,20 @@ describe('the order a run starts its test files in', () => {
       .toEqual(['one', 'changed', 'twoLong', 'two', 'slow', 'three', 'quick']);
   });
 
-  it('starts what failed last time first, then what the record does not time', () => {
-    const times = timed({ a: 10, b: 40, c: 20 });
+  it('starts a file the record does not time among those as near as it, at the median time', () => {
+    const times = timed({ near: 5, a: 10, b: 40, c: 20 });
 
-    expect(ordered(['a', 'b', 'new', 'c'], { times, failed: (at) => at === 0 })).toEqual(['a', 'new', 'b', 'c']);
+    expect(ordered(['a', 'b', 'new', 'newNear', 'c', 'near'], { times, hops: away({ near: 1, newNear: 1 }) }))
+      .toEqual(['newNear', 'near', 'b', 'c', 'new', 'a']);
+  });
+
+  it('says why when nothing is near: no file is, or the distances were not read', () => {
+    const times = { ...timed({ a: 10, b: 40 }), commit: '0123456789abcdef' };
+    const longest = 'variance-authority: files start longest first, by the times recorded at 0123456789ab';
+
+    expect(runOrder(['a', 'b'], { times, hops: away({ a: 3 }) }).line).toBe(`${longest}; none is within two imports of the change`);
+    expect(runOrder(['a', 'b'], { times, hops: { unread: 'no source index is published' } }).line)
+      .toBe(`${longest}; how far each is from the change is not known: no source index is published`);
   });
 
   it('starts what failed last time before what is nearest the change', () => {

@@ -156,10 +156,12 @@ jobs:
           name: variance-base
           path: ${{ runner.temp }}/base
       - run: npx --no-install variance carry receive "$RUNNER_TEMP/base"
+      - run: npx --no-install variance index
       - run: npx vitest run --shard ${{ matrix.shard }}
 ```
 
-The last step is your runner's own shard command: `npx jest --shard` and
+`variance index` reads your imports, so each shard can [start the files nearest
+the change first](#what-order-a-shard-starts-its-files-in). The last step is your runner's own shard command: `npx jest --shard` and
 `npx playwright test --shard` take the same `${{ matrix.shard }}`.
 
 A shard run again now selects what it selected the first time. Selection takes
@@ -404,33 +406,39 @@ started by [`runNodeTest`](node-test.md):
 
 1. A file that failed on the last run goes first, under Vitest and Jest, which
    remember it. Playwright and `node:test` report nothing about the last run.
-2. A file the record has no time for goes next.
-3. A test file at most one import from the change goes next, then one two
-   imports away, so a test the change breaks fails early.
+2. A test file at most one import from the change goes next, so a test the
+   change breaks fails early.
+3. A test file two imports away goes after those.
 4. Every other file follows.
 
-Inside each of the last three groups the longest goes first. The slow files far
+Inside each of the last three groups the longest goes first, and a file the
+record has no time for counts as the median of the others. The slow files far
 from the change therefore start in the middle of the run, and the short ones
 left for the end keep the workers finishing together. Every run is ordered this
 way, whether it runs a selection or the whole suite.
 
-The change is what differs from the commit the times were recorded at, and the
-distance comes from [the source index](source-index.md), so run `variance index`
-before the tests in a CI job. Without an index, or when the clone does not hold
-that commit, as a shallow one may not, no distance is known and the longest file
-goes first. Reading the distances took 35 to 80 ms for this repository's 1,644
-test files.
+The change is what differs from the commit the times were recorded at. Once a
+run on your branch has recorded newer times, it is what differs from where the
+branch left its mainline. The distance comes from
+[the source index](source-index.md), so run `variance index` before the tests in
+a CI job. An `import type` does not count, because a run loads nothing through
+it, and a new test file git does not track yet goes with every other file.
+Without an index, or when the clone does not hold that commit, as a shallow one
+may not, no distance is known and the longest file goes first. Reading the
+distances took 65 to 136 ms for this repository's 1,722 test files on a busy
+laptop.
 
 In a model of this repository's last 60 merges, four shards of four workers
 finish a unit test file one import from the change after 3 s on average, where
-longest first finishes it after 76 s, and the slowest shard ends at 106 s either
+longest first finishes it after 75 s, and the slowest shard ends at 107 s either
 way. A suite whose slowest file takes much of a shard pays for the early signal:
-the integration suite's slowest shard ends at 130 s instead of 123 s.
+the integration suite's slowest shard ends at 135 s instead of 123 s.
 
 The run prints the order it took once, on stderr, with the record the times came
 from: `files start one import from the change first, then two, then the rest,
 longest first in each, by the times recorded at <commit>`, or `files start
-longest first, …` when no file is near or no distance is known.
+longest first, …`, ending with why: no file is within two imports, or the
+distances could not be read, such as with no source index.
 
 With no recorded times, the runner's own order stands, and the line says why.
 The runner's order also stands, with no line, when your configuration names its

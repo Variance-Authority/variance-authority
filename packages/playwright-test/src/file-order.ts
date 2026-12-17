@@ -25,7 +25,7 @@ import { fileOf } from './test-coordinate.js';
 
 export interface FileOrder {
   readonly times: () => Promise<SuiteTimes>;
-  readonly hops: (times: SuiteTimes) => Promise<ChangeHops | undefined>;
+  readonly hops: (times: SuiteTimes) => Promise<ChangeHops>;
   readonly say: (line: string) => void;
 }
 
@@ -41,7 +41,7 @@ export async function orderFiles(
   const said: RunOrder[] = [];
   for (const [project, files] of running) {
     if (files.length === 0) continue;
-    const given = runOrder(files.map((file) => fileOf(root, file)), { times: read, ...(near === undefined ? {} : { hops: near }) });
+    const given = runOrder(files.map((file) => fileOf(root, file)), { times: read, hops: near });
     said.push(given);
     if (given.order === undefined) continue;
     const rank = new Map(given.order.map((at, place) => [files[at], place]));
