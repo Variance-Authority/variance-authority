@@ -1,5 +1,6 @@
 // compass: variance-authority.retention
 
+import type { Dirent } from 'node:fs';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Digest } from '@variance-authority/core/format';
@@ -67,8 +68,30 @@ function blanked(path: string): string {
  * and no image, and a scan of images would report it as never approved.
  */
 export async function held(root: string, query: HeldQuery): Promise<readonly string[]> {
+  // bound: the records no planned path addresses, and the entries of one partition.
   const found: string[] = [];
-  await walk(root, '', query, found);
+  const named = query.template.source.split('/');
+  const enters = (name: string): boolean =>
+    identityOfPartition(name) === undefined && (!name.startsWith('.') || named.includes(name));
+  for await (const { directory, under, entries } of walk(root, enters)) {
+    for (const entry of entries) {
+      const path = under === '' ? entry.name : `${under}/${entry.name}`;
+      if (isRecord(entry)) {
+        const stem = path.slice(0, -'.json'.length);
+        if (!query.template.matches(stem, query.engine) || query.planned.has(stem)) continue;
+        if (query.widened?.(stem) !== true) found.push(stem);
+        continue;
+      }
+      if (!entry.isDirectory() || identityOfPartition(entry.name) !== query.digest) continue;
+      const inside = await orAbsent(() => readdir(join(directory, entry.name), { withFileTypes: true }), directory);
+      for (const record of inside ?? []) {
+        if (!isRecord(record)) continue;
+        const leaf = record.name.slice(0, -'.json'.length);
+        if (query.planned.has(`${path}/${leaf}`)) continue;
+        found.push(under === '' ? decoded(leaf) : `${under}/${decoded(leaf)}`);
+      }
+    }
+  }
   return found.sort();
 }
 
@@ -77,55 +100,43 @@ export async function held(root: string, query: HeldQuery): Promise<readonly str
  * one, and passes over the render cache, which a first run fills as it paints.
  */
 export async function holdsAny(root: string): Promise<boolean> {
-  // bound: the entries of the directories above the one being read; no name is kept.
-  const entries = (await orAbsent(() => readdir(root, { withFileTypes: true }), root)) ?? [];
-  if (entries.some((entry) => entry.isFile() && entry.name.endsWith('.json'))) return true;
-  for (const entry of entries) {
-    if (!entry.isDirectory() || entry.name === 'node_modules' || entry.name === 'by-document') continue;
-    if (await holdsAny(join(root, entry.name))) return true;
-  }
+  for await (const { entries } of walk(root, () => true)) if (entries.some(isRecord)) return true;
   return false;
 }
 
+/** One directory of the store, and its path under the root. */
+interface Walked {
+  readonly directory: string;
+  readonly under: string;
+  readonly entries: readonly Dirent[];
+}
+
 /**
- * One walk serves both kinds, because a template with `{dir}` places baselines
- * anywhere in the repository and an old `beside` partition could be anywhere
- * too.
+ * Every directory under `directory` that may hold a record, each before those
+ * inside it. One walk serves every layout, because a template with `{dir}`
+ * places baselines anywhere in the repository and an old `beside` partition
+ * could be anywhere too.
  *
- * Not descended into: `node_modules`, a directory whose name starts with `.`
- * unless the template names it, another identity's partition — baselines this
- * run is not entitled to an opinion about — and `by-document`, the render
- * cache, which is keyed by document digest and names no subject.
+ * Never descended into: `node_modules`, and `by-document`, the render cache,
+ * which is keyed by document digest and names no subject. `enters` refuses the
+ * rest by name: {@link held} a directory whose name starts with `.` unless the
+ * template names it, and a partition, which it reads itself when it is its own
+ * identity's — baselines of another are ones this run has no opinion about.
  */
-async function walk(directory: string, under: string, query: HeldQuery, found: string[]): Promise<void> {
+async function* walk(directory: string, enters: (name: string) => boolean, under = ''): AsyncGenerator<Walked> {
+  // bound: the entries of the directories above the one being read.
   const entries = await orAbsent(() => readdir(directory, { withFileTypes: true }), directory);
   if (entries === null) return;
-  const named = query.template.source.split('/');
+  yield { directory, under, entries };
   for (const entry of entries) {
-    const path = under === '' ? entry.name : `${under}/${entry.name}`;
-    if (entry.isFile()) {
-      if (!entry.name.endsWith('.json')) continue;
-      const stem = path.slice(0, -'.json'.length);
-      if (!query.template.matches(stem, query.engine) || query.planned.has(stem)) continue;
-      if (query.widened?.(stem) !== true) found.push(stem);
-      continue;
-    }
     if (!entry.isDirectory() || entry.name === 'node_modules' || entry.name === 'by-document') continue;
-    if (entry.name.startsWith('.') && !named.includes(entry.name)) continue;
-    const identity = identityOfPartition(entry.name);
-    if (identity === undefined) {
-      await walk(join(directory, entry.name), path, query, found);
-      continue;
-    }
-    if (identity !== query.digest) continue;
-    const inside = await orAbsent(() => readdir(join(directory, entry.name), { withFileTypes: true }), directory);
-    for (const record of inside ?? []) {
-      if (!record.isFile() || !record.name.endsWith('.json')) continue;
-      const leaf = record.name.slice(0, -'.json'.length);
-      if (query.planned.has(`${path}/${leaf}`)) continue;
-      found.push(under === '' ? decoded(leaf) : `${under}/${decoded(leaf)}`);
-    }
+    if (!enters(entry.name)) continue;
+    yield* walk(join(directory, entry.name), enters, under === '' ? entry.name : `${under}/${entry.name}`);
   }
+}
+
+function isRecord(entry: Dirent): boolean {
+  return entry.isFile() && entry.name.endsWith('.json');
 }
 
 /**

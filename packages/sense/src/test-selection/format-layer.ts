@@ -13,22 +13,17 @@ import { landedNames, type LandedTree } from './kept-texts.js';
 import type { CoverageModule, TestCoverage } from './index.js';
 
 /**
- * The record `current` laid over the record `previous`, both as bytes, through
- * the addon's lay: the one lay every writer goes through, a runner's teardown
- * and a landing alike, read and written column to column so a run that
- * re-recorded ten modules of two hundred thousand never makes the other rows
- * objects. A `previous` that measured nothing is nothing to lay over, and
- * `current` lands as it is.
- *
- * One build reads what it wrote and records under one set of probes. So a
- * `previous` this build cannot read, or one under other probes, is another
- * build's, and the lay refuses it with the reason rather than drop its
- * evidence: the error names neither file, and the caller says which it was.
+ * The record `current` laid over the record `previous`, both as bytes, column to
+ * column in the addon: the one lay a runner's teardown and a landing go through.
+ * A `previous` that measured nothing leaves `current` as it is; one this build
+ * cannot read, or under other probes, is refused with the reason, and the caller
+ * names the file. `cases` is the run's case index, where `current` carries none:
+ * it says which part of a file's held time an incomplete run replaces.
  */
 export function layRecord(
   previous: Uint8Array,
   current: Uint8Array,
-  options: { readonly recut?: Buffer; readonly readings?: EditReadings } = {},
+  options: { readonly recut?: Buffer; readonly readings?: EditReadings; readonly cases?: Uint8Array } = {},
 ): Buffer {
   const lay = native()?.layRecords;
   if (lay === undefined) {
@@ -38,6 +33,7 @@ export function layRecord(
   return lay(bytes(previous), bytes(current), {
     ...(options.recut === undefined ? {} : { recut: options.recut }),
     ...(options.readings === undefined ? {} : { readings: Object.fromEntries(options.readings) }),
+    ...(options.cases === undefined ? {} : { cases: bytes(options.cases) }),
   }) ?? bytes(current);
 }
 
@@ -70,7 +66,8 @@ export function foreignProbes(previous: Uint8Array | Bytes, run: string | undefi
  * (`carriedSources`); those modules are cut again in it here, under the
  * snapshot's own recipe, and the lay carries their crossings onto the fresh
  * regions. `readings` says what each edit reached ({@link editReadings}).
- * `names` is git's name for each re-cut text ({@link landedNames}).
+ * `names` is git's name for each re-cut text ({@link landedNames}), and
+ * `cases` the case index `current` recorded, when it kept one.
  */
 export function layCoverage(
   previous: Uint8Array | undefined,
@@ -78,12 +75,14 @@ export function layCoverage(
   onDisk: ReadonlyMap<string, string> = new Map(),
   readings?: EditReadings,
   names: ReadonlyMap<string, string> = new Map(),
+  cases?: Uint8Array,
 ): Buffer {
   const encoded = encodeTestCoverage(current);
   if (previous === undefined) return encoded;
   return layRecord(previous, encoded, {
     ...(onDisk.size === 0 ? {} : { recut: cutRecord(current.instrumentation, onDisk, names) }),
     ...(readings === undefined ? {} : { readings }),
+    ...(cases === undefined ? {} : { cases }),
   });
 }
 
@@ -149,13 +148,14 @@ export async function layeredOver(
   root: string,
   cacheRoot?: string,
   tree?: LandedTree,
+  cases?: Uint8Array,
 ): Promise<Buffer> {
   if (previous === undefined) return encodeTestCoverage(named(current, await landedNames(tree, current.modules, new Map())));
   try {
     const onDisk = await carriedSources(root, previous, current);
     const names = await landedNames(tree, current.modules, onDisk);
     const run = named(current, names);
-    return layCoverage(previous, run, onDisk, await editReadings(root, previous, run, onDisk, cacheRoot), names);
+    return layCoverage(previous, run, onDisk, await editReadings(root, previous, run, onDisk, cacheRoot), names, cases);
   } catch (error) {
     throw anotherBuilds(file, error);
   }

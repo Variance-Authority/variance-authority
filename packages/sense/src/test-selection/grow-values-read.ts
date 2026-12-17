@@ -17,7 +17,7 @@ import { storyDirectory } from '../story/directory.js';
 import type { Route, StoryEntry, readRoute } from '../story/read.js';
 import { unrendered } from '../story/rendered.js';
 import { numbered } from '../story/view.js';
-import { readCommitRuns, type CommitRuns } from './commit-runs.js';
+import { readCommitRuns } from './commit-runs.js';
 import { storyRunsOver } from './commit-runs-text.js';
 import type { StateMoves } from './grow-moves.js';
 import { statesOf, type StateAxis, type StateOutcomes } from './grow-states.js';
@@ -86,38 +86,17 @@ interface ValuesStories {
   readonly route: (path: string, drawing: Parameters<typeof readRoute>[2]) => Route;
 }
 
-interface CapturedGrowSnapshot {
-  readonly path: string;
-  readonly digest: string;
-  readonly readRuns: () => Promise<CommitRuns | undefined>;
-  readonly readDigest: () => string | undefined;
-}
-
 interface ValuesLocality {
   readonly readings: readonly GrowReading[];
-  readonly records: readonly { readonly at?: string; readonly snapshot?: string; readonly storySnapshot?: CapturedGrowSnapshot }[];
+  /** `storySnapshot` is {@link storySnapshotDigest} of `snapshot`, taken before the case index beside it was read. */
+  readonly records: readonly { readonly at?: string; readonly snapshot?: string; readonly storySnapshot?: string }[];
   readonly refused: readonly { readonly suite: string }[];
   readonly snapshotHops: (snapshot: string, point: { readonly file: string }) =>
     Promise<ReadonlyMap<string, number | undefined> | undefined>;
 }
 
-/**
- * Capture the coverage snapshot's digest before reading the matching case index.
- * Only named-function Values can use the digest.
- */
-export function captureGrowSnapshot(functions: readonly string[], snapshot: string | undefined): CapturedGrowSnapshot | undefined {
-  if (functions.length === 0 || snapshot === undefined) return undefined;
-  const digest = storySnapshotDigest(snapshot);
-  return digest === undefined ? undefined : {
-    path: snapshot,
-    digest,
-    readRuns: () => readCommitRuns(snapshot).catch(() => undefined),
-    readDigest: () => storySnapshotDigest(snapshot),
-  };
-}
-
 /** Digest of a snapshot for story provenance, absent when its bytes cannot be read. */
-function storySnapshotDigest(snapshot: string): string | undefined {
+export function storySnapshotDigest(snapshot: string): string | undefined {
   try {
     return recordDigestAt(snapshot);
   } catch {
@@ -160,8 +139,8 @@ async function valueHops(
     const { snapshot, storySnapshot, at: commit } = records[at]!;
     const byFile = new Map<string, ReadonlyMap<string, number | undefined>>();
     let places;
-    if (snapshot !== undefined && storySnapshot?.path === snapshot) {
-      const runs = storyRunsOver(await storySnapshot.readRuns(), storySnapshot.digest);
+    if (snapshot !== undefined && storySnapshot !== undefined) {
+      const runs = storyRunsOver(await readCommitRuns(snapshot).catch(() => undefined), storySnapshot);
       if (runs?.storySnapshot !== undefined) {
         const tests = new Set(reading.changes.flatMap(({ regions }) => regions.flatMap(({ tests }) => tests.map(({ file }) => file))));
         places = testPlaces({ commit, runs, tests: [...tests] }).places;
@@ -171,7 +150,7 @@ async function valueHops(
           if (hops !== undefined) byFile.set(file, hops);
         }
         // Placements and hops must still describe the snapshot that supplied the case record.
-        if (storySnapshot.readDigest() !== storySnapshot.digest) {
+        if (storySnapshotDigest(snapshot) !== storySnapshot) {
           places = undefined;
           byFile.clear();
         }

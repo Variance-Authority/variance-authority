@@ -37,6 +37,8 @@ function scopeText({ root, read, refused, scope }: Scoped): readonly string[] {
   }
   if (grades.rolesRead === false) lines.push('Code roles unavailable. Run `variance index` to publish them.');
   if (grades.fixHistoryComplete === false) lines.push('Fix history is incomplete. Some scope colours are unknown.');
+  if (grades.ignored !== undefined) lines.push(`${plural(grades.ignored, 'recorded file')} that git ignores ${grades.ignored === 1 ? 'is' : 'are'} not graded.`);
+  if (grades.ignoredRead === false) lines.push('Git did not say of every recorded file whether it ignores it. Built files may be graded.');
   if (grades.below > grades.scopes.length) lines.push(`  and ${plural(grades.below - grades.scopes.length, 'more scope')} below it; --limit widens it.`);
   lines.push('', `Functions ${where}, longest first: ${functions.length} of ${total}.`);
   for (const one of functions) {

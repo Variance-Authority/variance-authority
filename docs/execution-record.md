@@ -571,6 +571,18 @@ with neither is untimed. Two projects' figures are summed before the larger is
 taken, so the cost is that of both runs. `variance ask slowest-tests` ranks
 files by this cost and a sharded run places them by it.
 
+That cost stands for a run of the whole file, and a run of a part of it is laid
+over it. A name filter, a cancelled run or a failure can leave a file recorded
+incomplete: each case that ran and finished then brings its own time in place of
+the one it had, the phases before the cases bring theirs, and the rest of the
+file keeps the time it had. Where the record or the run kept no cases, or the
+cases add up to more than the file took, as ones that ran side by side do, the
+cases move nothing. The time is never below what the part itself took, since the
+whole costs at least that.
+The start and lane stay those of the run before. The next run that completes the
+file replaces the time, longer or shorter. A Playwright `--grep` run records its
+file as complete, so its time replaces the one before it.
+
 The case index in the coverage record carries the same figure for each case,
 in a `tests.duration` column of its own: Vitest's task result, Jest's assertion
 result, Rstest's test result, Playwright's `testInfo.duration`, or the

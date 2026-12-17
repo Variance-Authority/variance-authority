@@ -355,14 +355,20 @@ fn read(ask: &ScopeAsk) -> Result<ScopeRead, String> {
 
     let map = ask.policy.as_ref().and_then(|one| crate::orient_map_state::kept(&one.index))
         .and_then(|(current, state)| current.then_some(state));
-    let manifests = ask.policy.as_ref().and_then(|one| one.root.as_deref())
-        .filter(|root| map.is_none() && Path::new(root).is_absolute())
-        .map(|root| {
-            let relative = files.keys().map(String::as_str)
-                .filter(|path| Path::new(path).components().all(|component| matches!(component, Component::Normal(_))));
-            packages_above(root, relative)
-        }).unwrap_or_default();
-    let policy = Policy::of(ask.policy.as_ref(), map, manifests)?;
+    let root = ask.policy.as_ref().and_then(|one| one.root.as_deref()).filter(|root| Path::new(root).is_absolute());
+    // A path outside the checkout is neither a package's nor git's to answer for.
+    let inside = || files.keys().map(String::as_str)
+        .filter(|path| Path::new(path).components().all(|component| matches!(component, Component::Normal(_))));
+    let manifests = root.filter(|_| map.is_none()).map(|root| packages_above(root, inside())).unwrap_or_default();
+    // Git is asked only about files the map does not hold: a source file newer than it is told from one git ignores.
+    let ignored = root.map_or_else(|| (HashSet::new(), true), |root| {
+        let unmapped: Vec<&[u8]> = inside()
+            .filter(|file| !interned.contains_key(*file) && map.as_ref().is_none_or(|map| map.graph.file_index(file).is_none()))
+            .map(str::as_bytes).collect();
+        let (found, whole) = crate::git::worktree_moved::ignored(Path::new(root), &unmapped);
+        (found.into_iter().filter_map(|path| String::from_utf8(path).ok()).collect(), whole)
+    });
+    let policy = Policy::of(ask.policy.as_ref(), map, manifests, ignored)?;
     let rules: HashMap<_, _> = files.keys().map(|file| (file.as_str(), policy.file(file, interned.contains_key(file)))).collect();
     // Role eligibility applies to grading, independently of the recorded scope.
     let mut ranked: HashMap<String, Vec<usize>> = HashMap::new();

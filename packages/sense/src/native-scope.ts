@@ -3,7 +3,7 @@
 
 export interface NativeScopePolicy {
   index: string;
-  /** Absolute checkout root for manifest evidence when the code map cannot answer. */
+  /** Absolute checkout root: where git is asked what it ignores, and for manifest evidence when the code map cannot answer. */
   root?: string;
   fixed: string[];
   historyComplete: boolean;
@@ -77,6 +77,6 @@ export interface NativeScopeRead {
   chose?: string | null;
   stopped: string[];
   stoppedCases: number;
-  /** The median and counts of what was asked, the scopes listed, and how many scopes are below the `target`. */
-  grades: { median?: string; counts: number[]; scopes: NativeScopeGrade[]; below: number; rolesRead?: boolean; fixHistoryComplete?: boolean; provisional?: true };
+  /** The median and counts of what was asked, the scopes listed, how many scopes are below the `target`, and how many recorded files are in no grade because git ignores them. */
+  grades: { median?: string; counts: number[]; scopes: NativeScopeGrade[]; below: number; rolesRead?: boolean; fixHistoryComplete?: boolean; ignored?: number; ignoredRead?: boolean; provisional?: true };
 }

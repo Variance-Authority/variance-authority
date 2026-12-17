@@ -87,18 +87,19 @@ export interface Colouring {
   of(held: Box): readonly { readonly bucket: number; readonly share: number }[];
 }
 
-const REST = '#8f8580';
+/** What is in no category of its own. */
+export const REST = '#8f8580';
 /** Told apart in this order under the common colour deficiencies; orange is left for what is selected. */
-const AREAS = ['#338ced', '#00a888', '#d28e05', '#e24d8b', '#9887ef'] as const;
+export const CATEGORIES = ['#338ced', '#00a888', '#d28e05', '#e24d8b', '#9887ef'] as const;
 const LAYERS = ['#7a5f24', '#9a7830', '#b7923a', '#d3b160', '#ecd08c'] as const;
 const ENTERED = ['#3f5f48', '#5f8a6d', '#8db59b', '#c4dfcd'] as const;
 const ROLES: Readonly<Record<string, string>> = { production: '#338ced', test: '#d28e05', support: REST, 'loose end': '#e24d8b' };
 const whole = (bucket: number) => [{ bucket, share: 1 }] as const;
 
 function byArea({ areas, kind }: Picture): Colouring {
-  const named = areas.slice(0, AREAS.length);
+  const named = areas.slice(0, CATEGORIES.length);
   const smaller = areas.length > named.length;
-  const buckets: Bucket[] = [...named.map(({ id, name }, at) => ({ name: `${id} ${name}`, colour: AREAS[at]! })), ...(smaller ? [{ name: 'a smaller area', colour: REST }] : []), { name: 'no area' }];
+  const buckets: Bucket[] = [...named.map(({ id, name }, at) => ({ name: `${id} ${name}`, colour: CATEGORIES[at]! })), ...(smaller ? [{ name: 'a smaller area', colour: REST }] : []), { name: 'no area' }];
   return {
     id: 'area',
     label: 'area',

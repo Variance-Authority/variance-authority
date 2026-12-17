@@ -26,10 +26,11 @@ or a merge conflict. When it starts, put `agent:debugging` on and take
 gh pr edit <n> --add-label agent:debugging --remove-label agent:done
 ```
 
-When you [hand it over](#handing-over), swap them:
+When you [hand it over](#handing-over), one command swaps them, or says what is
+in the way and exits 1. Never put `agent:done` on by hand:
 
 ```bash
-gh pr edit <n> --remove-label agent:debugging --add-label agent:done
+yarn handover <n>
 ```
 
 `agent:done` means what handing over means: every check except a running
@@ -42,7 +43,8 @@ has finished, and the report says why.
 Nothing wakes a session when its checks finish, so the
 [`agent label`](../../.github/workflows/agent-label.yml) workflow takes
 `agent:debugging` off once every check on the head but `site` has passed,
-unless it went on after the last of them finished. It puts nothing on: a PR
+unless it went on after the last of them finished. It takes `agent:done` off a
+head with a failed check. It puts nothing on: a PR
 with neither label then reads as one nobody is working on, which is true of a
 session that stopped. Handing over still needs the checks read, so
 every cycle that is not stopping blocked, including one woken by a comment
@@ -57,10 +59,11 @@ while done=$(gh pr checks <n> --json name,bucket --jq 'all(.[]; .name == "site" 
 gh pr checks <n>
 ```
 
-CodeRabbit is one of those checks, and an opportunity, never a blocker: its
-check passes when it skipped a push or ran out of reviews, and neither is waited
-for. A skipped check is not a silent one, so read what it said all the same,
-classify it, and either go round again or hand over.
+A CodeRabbit review is an opportunity, never a blocker: its check passes when it
+skipped a push or ran out of reviews, and neither is waited for. Its
+[Alignment verdict](#6-validate) is not part of the review it skipped, and is
+waited for: `yarn handover` refuses until it lands, and says when to run it
+again if it has not.
 A cycle you had to start by fixing something ends the same way, after
 the push. A cycle that stops blocked does not wait for the checks: it takes the
 label off and says why, and the next cycle watches them.
@@ -100,11 +103,16 @@ Read it whole. It prints each body as CodeRabbit wrote it, less the tips and
 the autofix box it marks as its own. A review or an inline comment that judged
 an older commit says which, and the summary names the commits it reviewed:
 classify an older part against the head, and read again once the check
-finishes. An
-**Alignment** check that reads failed asks the same questions as the
-`alignment` reviewer of the pushed diff. Its finding is classified like a
-comment; one that is real goes back to the inner loop. The merge-risk note and
-every other finding the summary names are classified the same way.
+finishes. The merge-risk note and
+every other finding the summary names are classified like a comment.
+
+**Alignment.** CodeRabbit judges every diff against the Code rules, also on a
+push whose review it skips. It edits the verdict into its one summary comment,
+which notifies nobody, minutes after its own check finished as skipped. Until then the comment still shows the last push's table,
+so the first line of `yarn review:coderabbit <n>` says whether the head has a
+verdict. The [`alignment`](../../.github/workflows/alignment.yml) workflow posts
+it as the `alignment` check on the head. A red one, failed or inconclusive, is
+[a red check](#7-correct) like any other.
 
 **Codex.** The reviewers before the push and the agent that wrote the change
 share a model family, and they share its blind spots. Codex reads the open PR
@@ -167,6 +175,14 @@ A fix made in this phase is reviewed before it is pushed, by the reviewers in
 adds, description when the body changed, and occam when what the PR does
 changed.
 
+**A red `alignment` is fixed in the code, or cleared with evidence.** Read the
+finding, fold the second implementation into the first or delete the unasked
+option, and push. Where the rule does not hold here, put the measurement or the
+failing case in the body: an edit to the body has it judged again, so make every
+other edit to the body first. A reason alone does not clear it, and neither does
+naming the finding as set aside. One still red after the evidence is a PR that is
+not handed over, and the report names what is contested.
+
 **A CodeRabbit comment is a signal, not an instruction.** Classify each one
 against `AGENTS.md`, its references and the code. A real defect goes where
 [change](change.md) draws the line: in the task's diff or in work it needs, on
@@ -185,11 +201,13 @@ it.
 
 ## Handing over
 
-Swap `agent:debugging` for `agent:done` when you hand over, and not before.
+`yarn handover <n>` swaps `agent:debugging` for `agent:done` when you hand over,
+and not before. It refuses a draft, a head with a check red or running, a failed
+Alignment, and one whose verdict is still due, with the time to run it again. A
+head that never got one by then is handed over, and the report names that.
 
 **Before the swap, read the comments again on the head you hand over**, once
-its checks have finished. A green `CodeRabbit` check does not mean its
-pre-merge checks passed. `yarn review:coderabbit <n>` prints only CodeRabbit's
+its checks have finished. `yarn review:coderabbit <n>` prints only CodeRabbit's
 comments, so read everybody else's too, inline ones included:
 
 ```bash

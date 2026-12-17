@@ -18,7 +18,9 @@
  */
 
 import { caseBytes, decodeCaseLines, encodeCaseLines, invalid, rowsColumn, type CaseLines, type RowsTable } from './case-lines.js';
+import type { CaseJournal } from './cases.js';
 import type { Stored } from './format-layout.js';
+import type { ObservedCase } from './observed.js';
 import type { ModuleId } from '../instrument/index.js';
 import { valuesOverIndex, type IndexedModule } from './reached-lines.js';
 import { LAYOUT } from './record-layout.js';
@@ -42,16 +44,17 @@ export interface CaseVisits {
 }
 
 /**
- * The visits of one case from two sources, the earlier first: the later one's
- * alone where it kept any. Two attempts laid end to end read as one page that
- * went back.
+ * The pages of one case from two sources, the earlier first: of each list, the
+ * later one's alone where it kept any. Two attempts laid end to end read as one
+ * page that went back.
  */
-export function visitsAcross(
-  first: readonly ReachedVisit[] | undefined,
-  second: readonly ReachedVisit[] | undefined,
-): { readonly visits?: readonly ReachedVisit[] } {
-  const visits = second ?? first;
-  return visits === undefined ? {} : { visits };
+export function pagesAcross(
+  first: Pick<ObservedCase, 'visits' | 'endpoints'>,
+  second: Pick<ObservedCase, 'visits' | 'endpoints'>,
+): Pick<CaseJournal, 'visits' | 'endpoints'> {
+  const visits = second.visits ?? first.visits;
+  const endpoints = second.endpoints ?? first.endpoints;
+  return { ...(visits === undefined ? {} : { visits }), ...(endpoints === undefined ? {} : { endpoints }) };
 }
 
 /** Each case's visits over the index's modules, `undefined` for a case that kept none. */

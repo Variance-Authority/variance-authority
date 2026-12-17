@@ -5,7 +5,9 @@ import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { afterEach, describe, expect, it } from 'vitest';
+import { fileTimes } from '../recorded-durations.js';
 import { decodeTestCoverage } from './format.js';
+import { openTestCoverage } from './format-view.js';
 
 const execute = promisify(execFile);
 const here = dirname(fileURLToPath(import.meta.url));
@@ -19,10 +21,14 @@ afterEach(async () => {
   await Promise.all(temporary.splice(0).map((path) => rm(path, { recursive: true, force: true })));
 });
 
-/** A recording of the fixture under one of its configurations and a command line. */
-async function recording(config: string, flags: readonly string[]) {
+async function directoryOfRun(): Promise<string> {
   const directory = await mkdtemp(resolve(tmpdir(), 'variance-authority-vitest-'));
   temporary.push(directory);
+  return directory;
+}
+
+/** A run of the fixture under one of its configurations and a command line, over the record in `directory` where it holds one. */
+async function runIn(directory: string, config: string, flags: readonly string[], started = resolve(directory, 'started')): Promise<string> {
   const coverageFile = resolve(directory, 'coverage.bin');
   await execute(process.execPath, [vitest, 'run', ...flags, '--config', resolve(fixture, config)], {
     cwd: fixture,
@@ -30,14 +36,19 @@ async function recording(config: string, flags: readonly string[]) {
       ...process.env,
       VARIANCE_AUTHORITY_COVERAGE: coverageFile,
       VARIANCE_AUTHORITY_CACHE: directory,
-      CUT_STARTED: resolve(directory, 'started'),
+      CUT_STARTED: started,
     },
   }).catch((error: unknown) => {
     // A cancelled run exits with the failure it cancelled on; what is read
     // here is the recording it left.
     if (!flags.includes('--bail')) throw error;
   });
-  return decodeTestCoverage(await readFile(coverageFile));
+  return coverageFile;
+}
+
+/** A recording of the fixture under one of its configurations and a command line. */
+async function recording(config: string, flags: readonly string[]) {
+  return decodeTestCoverage(await readFile(await runIn(await directoryOfRun(), config, flags)));
 }
 
 /** Each recorded file, and whether it was recorded whole. */
@@ -92,6 +103,26 @@ describe('a file the runner cut on its own', () => {
     const expected = [[ext('test/bails.cut.ts'), false], [ext('test/cancelled.cut.ts'), false]];
     expect(await cut(cancelled)).toEqual(expected);
     expect(await cut(['--reporter', 'dot', ...cancelled])).toEqual(expected);
+  });
+
+  it('lays the time of the cases that ran over the run that took every case, under a name filter and under a cancel', async () => {
+    // Whole, the first test waits out the cancel that never comes, 4 s; either cut ends long before that.
+    const directory = await directoryOfRun();
+    const file = ext('test/cancelled.cut.ts');
+    const left = async (flags: readonly string[], started: string) => {
+      const record = await readFile(await runIn(directory, 'vitest.cut.config.ts', flags, resolve(directory, started)));
+      const test = decodeTestCoverage(record).tests.find((one) => one.file === file)!;
+      return { complete: test.complete, ms: new Map(fileTimes(openTestCoverage(record))).get(file) };
+    };
+
+    const whole = await left(['test/cancelled.cut.ts'], 'whole');
+    expect(whole.complete).toBe(true);
+    expect(whole.ms).toBeGreaterThanOrEqual(3_900);
+    for (const [flags, started] of [[['-t', 'takes the gamma path', 'test/cancelled.cut.ts'], 'filtered'], [cancelled, 'cancelled']] as const) {
+      const part = await left(flags, started);
+      expect(part.complete).toBe(false);
+      expect(part.ms, started).toBeGreaterThanOrEqual(3_900);
+    }
   });
 
   it('was cut between its two tests, so the cancel is what refuses it', async () => {

@@ -1,4 +1,4 @@
-//! What the cases of one test file entered, read off the cases alone: how many
+//! What cases entered, one test file's or a whole recording's, read off the cases alone: how many
 //! modules, in which packages, and how many cases stayed in one module or
 //! crossed into a second package.
 //!
@@ -8,12 +8,13 @@
 
 // compass: variance-authority.reach.relations
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::HashMap;
 
+use napi::bindgen_prelude::Uint32Array;
 use napi_derive::napi;
 
 use crate::journey_masks::{JourneyMasks, Shape};
-use crate::package_owners::{nearest, owners, shown};
+use crate::package_owners::{by_directory, nearest, owners, shown};
 
 /// Package names listed; the rest are counted.
 const LISTED: usize = 10;
@@ -66,42 +67,101 @@ fn unread(error: &str) -> String {
     }
 }
 
+/// How much code each case entered, by its row in the recording.
+#[napi(object)]
+pub struct CasesReached {
+    /// Modules the case entered a function or inner region of.
+    pub modules: Uint32Array,
+    /// Packages those modules sit in; a module no package holds adds none.
+    pub packages: Uint32Array,
+}
+
+/// How many modules each case of `recording` entered, and in how many of the
+/// packages at `directories`. The root is `''` or `.`.
+/// bound: two numbers for each case of the one recording named
+#[napi(catch_unwind)]
+pub fn cases_reached(recording: String, directories: Vec<String>) -> napi::Result<CasesReached> {
+    let counts = JourneyMasks::open(&recording).and_then(|masks| reached(&masks, &directories)).map_err(napi::Error::from_reason)?;
+    Ok(CasesReached { modules: Uint32Array::new(counts.modules), packages: Uint32Array::new(counts.packages) })
+}
+
+fn reached(masks: &JourneyMasks, directories: &[String]) -> Result<Counts, String> {
+    let at = by_directory(directories.iter().map(String::as_str));
+    let entered = modules_entered(masks, |_| true)?;
+    let package: HashMap<u32, Option<u32>> =
+        entered.iter().map(|&(module, _)| Ok((module, nearest(&at, masks.journey.module_file(module as usize)?)))).collect::<Result<_, String>>()?;
+    Ok(per_case(&entered, masks.journey.tests(), |module| package[&module]))
+}
+
+/// Each module a case `wanted` takes entered a function or inner region of,
+/// with those cases, each once.
+fn modules_entered(masks: &JourneyMasks, wanted: impl Fn(u32) -> bool) -> Result<Vec<(u32, Vec<u32>)>, String> {
+    // Each case set is expanded once, keeping only the wanted cases in it.
+    let mut kept: HashMap<u32, Vec<u32>> = HashMap::new();
+    let mut entered: Vec<(u32, Vec<u32>)> = Vec::new();
+    for module in masks.bits.chunk_by(|a, b| a.module == b.module) {
+        let mut cases: Vec<u32> = Vec::new();
+        let mut called: Vec<u32> = module.iter().filter(|bit| bit.shape != Shape::Module).map(|bit| bit.called).collect();
+        called.sort_unstable();
+        called.dedup();
+        for set in called {
+            if !kept.contains_key(&set) {
+                kept.insert(set, masks.journey.members(set)?.into_iter().filter(|&case| wanted(case)).collect());
+            }
+            cases.extend(&kept[&set]);
+        }
+        cases.sort_unstable();
+        cases.dedup();
+        if !cases.is_empty() {
+            entered.push((module[0].module, cases));
+        }
+    }
+    Ok(entered)
+}
+
+/// By case: the modules it entered, and the packages `package` places them in.
+struct Counts {
+    modules: Vec<u32>,
+    packages: Vec<u32>,
+}
+
+fn per_case(entered: &[(u32, Vec<u32>)], cases: usize, package: impl Fn(u32) -> Option<u32>) -> Counts {
+    let mut counts = Counts { modules: vec![0; cases], packages: vec![0; cases] };
+    let mut placed: Vec<(u32, &[u32])> = Vec::new();
+    for (module, by) in entered {
+        for &case in by {
+            counts.modules[case as usize] += 1;
+        }
+        placed.extend(package(*module).map(|at| (at, by.as_slice())));
+    }
+    // A package's modules stand together, so a case is counted once for each.
+    placed.sort_unstable_by_key(|&(at, _)| at);
+    let mut last = vec![None; cases];
+    for (at, by) in placed {
+        for &case in by {
+            if last[case as usize].replace(at) != Some(at) {
+                counts.packages[case as usize] += 1;
+            }
+        }
+    }
+    counts
+}
+
 pub(crate) fn entered(masks: &JourneyMasks, root: &str, file: &str) -> Result<TestFileEntered, String> {
     let wanted: Vec<bool> = masks.journey.test_file_names()?.into_iter().map(|test| test == file).collect();
     let cases = wanted.iter().filter(|&&own| own).count() as u32;
     if cases == 0 {
         return Ok(empty(Some(format!("the recording holds no case of {file}"))));
     }
-    // Each case set is expanded once and dropped, keeping only the asked file's
-    // cases in it: a stitched recording's sets are too many to hold whole.
-    let mut kept: HashMap<u32, Vec<u32>> = HashMap::new();
-    let mut by_case: HashMap<u32, BTreeSet<u32>> = HashMap::new();
-    for bit in &masks.bits {
-        if bit.shape == Shape::Module {
-            continue;
-        }
-        if !kept.contains_key(&bit.called) {
-            let own = masks.journey.members(bit.called)?.into_iter().filter(|&case| wanted.get(case as usize).copied().unwrap_or(false)).collect();
-            kept.insert(bit.called, own);
-        }
-        for &case in &kept[&bit.called] {
-            by_case.entry(case).or_default().insert(bit.module);
-        }
-    }
-    let modules: BTreeSet<u32> = by_case.values().flatten().copied().collect();
+    let entered = modules_entered(masks, |case| wanted.get(case as usize).copied().unwrap_or(false))?;
+    let modules: Vec<u32> = entered.iter().map(|&(module, _)| module).collect();
     let paths: Vec<&str> = modules.iter().map(|&module| masks.journey.module_file(module as usize)).collect::<Result<_, _>>()?;
     let listing = crate::orient_map_read::beside(root, paths.iter().copied());
     let named = owners(root, &listing).packages;
-    let directories: HashMap<&str, u32> = named.iter().enumerate().map(|(at, package)| (package.directory.as_str(), at as u32)).collect();
+    let directories = by_directory(named.iter().map(|package| package.directory.as_str()));
     let package: HashMap<u32, Option<u32>> = modules.iter().zip(&paths).map(|(&module, path)| (module, nearest(&directories, path))).collect();
 
-    let mut crossing = 0;
-    let mut one_module = 0;
-    for entered in by_case.values() {
-        one_module += u32::from(entered.len() == 1);
-        let packages: BTreeSet<u32> = entered.iter().filter_map(|module| package[module]).collect();
-        crossing += u32::from(packages.len() > 1);
-    }
+    let counts = per_case(&entered, wanted.len(), |module| package[&module]);
     let (_, shown) = shown(&named);
     let mut names: Vec<&str> = package.values().flatten().map(|&at| shown[at as usize].as_str()).collect();
     names.sort_by(|a, b| crate::order::code_unit(a, b));
@@ -110,12 +170,12 @@ pub(crate) fn entered(masks: &JourneyMasks, root: &str, file: &str) -> Result<Te
     Ok(TestFileEntered {
         not_recorded: None,
         cases,
-        idle: cases - by_case.len() as u32,
+        idle: cases - counts.modules.iter().filter(|&&count| count > 0).count() as u32,
         modules: modules.len() as u32,
         packages: names.into_iter().take(LISTED).map(str::to_owned).collect(),
         more,
         unpackaged: package.values().filter(|owner| owner.is_none()).count() as u32,
-        one_module,
-        crossing,
+        one_module: counts.modules.iter().filter(|&&count| count == 1).count() as u32,
+        crossing: counts.packages.iter().filter(|&&count| count > 1).count() as u32,
     })
 }

@@ -72,6 +72,10 @@ export interface ScopeAnswer {
     readonly scopes: readonly (Readonly<Omit<NativeScopeGrade, 'counts'>> & { readonly counts: readonly number[] })[];
     readonly rolesRead?: boolean;
     readonly fixHistoryComplete?: boolean;
+    /** How many recorded files of the area are in no grade because git ignores them; absent when none is. */
+    readonly ignored?: number;
+    /** `false` when git did not say of every recorded file whether it ignores it, so an ignored one may be graded; absent otherwise. */
+    readonly ignoredRead?: boolean;
     readonly provisional?: true;
   };
   /** Under a test: how many of its cases the records hold, and those that stopped before they finished, the first `limit` and how many. */
