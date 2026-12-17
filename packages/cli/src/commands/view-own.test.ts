@@ -73,6 +73,7 @@ describe('what the own tests of each package entered', () => {
     const root = await unevenWorkspace();
     const [recordings, map] = [located(root), viewMap(root)];
     expect(await readOwn(root, recordings, { unread: 'no code map' })).toEqual({ unread: 'no code map' });
+    expect(await readOwn(root, recordings, { ...map as DrawnMap, packages: (map as DrawnMap).packages.slice(0, 1) })).toEqual({ unread: 'the repository is one package' });
 
     const manifest = join(root, 'package.json');
     const named = readFileSync(manifest, 'utf8');

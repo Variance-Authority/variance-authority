@@ -60,6 +60,24 @@ describe('the functions at each grade under each directory the Map lists', () =>
     expect(await readGrades(root, located(root, 'unit', 'e2e', 'unrun'), viewMap(root))).toMatchObject({ left: ['e2e: its record does not read'] });
   });
 
+  it('are none where a record that lists its cases does not read further, and it says why', async () => {
+    const root = await unevenWorkspace();
+    const [unit] = located(root, 'unit');
+    const whole = readFileSync(unit!.recording);
+    const map = viewMap(root);
+
+    // Another spelling of its cases: the same record under a version `grow` does not read.
+    const respelled = Buffer.from(whole);
+    const at = respelled.lastIndexOf('"version":') + '"version":'.length;
+    respelled.write('0', at);
+    writeFileSync(unit!.recording, respelled);
+    expect(await readGrades(root, [unit!], map)).toEqual({ unread: expect.stringContaining('record the suite again') });
+
+    // Its header still reads and lists its cases; what follows does not.
+    writeFileSync(unit!.recording, Buffer.from(whole).fill(0xff, Math.floor(whole.length / 2)));
+    expect(await readGrades(root, [unit!], map)).toEqual({ unread: expect.stringMatching(/./u) });
+  });
+
   it('are none where no suite recorded, and it says why', async () => {
     const root = await mappedWorkspace();
     expect(await readGrades(root, [{ recording: testCoverageFile(root) }], viewMap(root))).toEqual({ unread: 'no suite recorded its cases' });
