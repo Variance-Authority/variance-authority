@@ -33,6 +33,28 @@ export async function gitReading(at: string, args: readonly string[]): Promise<s
   return (await promisify(execFile)('git', [...GIT_PLAIN, ...args], reading(at))).stdout;
 }
 
+/** Files a diff from `base` to the working tree names, from the top level `repository`. */
+export async function changedFiles(repository: string, base: string): Promise<readonly string[]> {
+  return named(await gitReading(repository, ['diff', '--name-only', '-z', base, '--']));
+}
+
+/**
+ * Files the working tree holds and no commit does. A diff never lists them,
+ * and "uncommitted edits included" is a lie without them: the new module and
+ * the edit that imports it arrive together, and only the edit would show.
+ */
+export async function untrackedFiles(repository: string): Promise<readonly string[]> {
+  return named(await gitReading(repository, ['ls-files', '--others', '--exclude-standard', '-z']));
+}
+
+/** What the working tree changed from `base`, untracked files included, named from the top level `repository`. */
+export async function changedAndNew(repository: string, base: string): Promise<readonly string[]> {
+  return (await Promise.all([changedFiles(repository, base), untrackedFiles(repository)])).flat();
+}
+
+// bound: the files of one change — ignored files are excluded, so what is left is what the change touches or adds
+const named = (listed: string): readonly string[] => listed.split('\0').filter((file) => file !== '');
+
 function reading(at: string) {
   return { cwd: at, encoding: 'utf8', maxBuffer: Infinity, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } } as const;
 }

@@ -72,6 +72,14 @@ describe('the times a sharded run places its files by', () => {
     expect(await changeStart({ root: clone, commit: first })).toBe(first);
   });
 
+  it('names no start of the change in a checkout that knows no mainline', async () => {
+    const root = await realpath(mkdtempSync(join(tmpdir(), 'va-times-alone-')));
+    await git(root, 'init', '--quiet');
+    await git(root, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', 'commit', '--quiet', '--allow-empty', '-m', 'alone');
+
+    expect(await changeStart({ root, commit: await git(root, 'rev-parse', 'HEAD') })).toBeUndefined();
+  });
+
   it('says where it looked when nothing is recorded', async () => {
     const root = mkdtempSync(join(tmpdir(), 'va-times-bare-'));
 

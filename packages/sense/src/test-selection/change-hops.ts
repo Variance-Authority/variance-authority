@@ -10,7 +10,7 @@
 
 // compass: variance-authority.reach
 
-import { gitReading } from '../git-plain.js';
+import { changedAndNew } from '../git-plain.js';
 import { installed } from './selection-environment.js';
 import type { SuiteTimes } from './suite-selection.js';
 
@@ -32,11 +32,8 @@ export async function changeHops(root: string, times: SuiteTimes, from: string =
     const { sourceTreeOf } = await import('../source-tree.js');
     const tree = await sourceTreeOf(root);
     if (tree === null) return { unread: 'no source index is published; run `variance index`' };
-    const named = async (...asked: string[]) => (await gitReading(root, asked)).split('\0').filter((file) => file !== '');
-    const began = async () => (await (await installed(from))?.changeStart?.({ root, commit })) ?? commit;
-    // bound: the change's own new files — ignored files are excluded, so what is left is what the change adds
-    const [start, added] = await Promise.all([began(), named('ls-files', '--others', '--exclude-standard', '-z')]);
-    const changed = new Set([...added, ...(await named('diff', '--name-only', '--no-ext-diff', '--no-renames', '-z', start, '--'))]);
+    const start = (await (await installed(from))?.changeStart?.({ root, commit })) ?? commit;
+    const changed = new Set(await changedAndNew(root, start));
     if (changed.size === 0) return { unread: `nothing differs from ${start.slice(0, 12)}` };
     const walk = tree.walk([...changed], true, true);
     return (file) => {

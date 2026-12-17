@@ -10,9 +10,7 @@
  * the primary checkout's record would stand in for it.
  */
 
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
-import { recordedTimes } from '@variance-authority/sense';
+import { gitReading, recordedTimes } from '@variance-authority/sense';
 import type { SuiteTimes } from '@variance-authority/sense/test-selection';
 import { OperatorError } from '../exit.js';
 import { mainlineMissed } from './mainline-base.js';
@@ -52,5 +50,5 @@ export async function suiteTimes(request: TimesRequest): Promise<SuiteTimes> {
 export async function changeStart(request: { readonly root: string; readonly commit: string }): Promise<string | undefined> {
   const fork = await mainlineFork(request.root);
   if (fork === undefined) return undefined;
-  return (await promisify(execFile)('git', ['merge-base', request.commit, fork], { cwd: request.root })).stdout.trim();
+  return (await gitReading(request.root, ['merge-base', request.commit, fork])).trim();
 }

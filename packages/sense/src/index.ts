@@ -107,7 +107,7 @@ export { SOURCE_INDEX_VERSION } from './source-index-format.js';
 
 export { firstParentChanges, firstParentChangesBetween, recentFixes, type CommitChange, type CommitChanges } from './commit-changes.js';
 export { landedChanges, unheldBy, type LandedChanges, type LandedCut, type LandedRegion, type LandedRemoval, type LandedUnpaired } from './landed-changes.js';
-export { DIFF_UNDECORATED, GIT_PLAIN, gitRead } from './git-plain.js';
+export { changedAndNew, changedFiles, DIFF_UNDECORATED, GIT_PLAIN, gitRead, gitReading, untrackedFiles } from './git-plain.js';
 export { newFileDiff, newFileShown } from './new-file-diff.js';
 export { holdsCommit, unmergedChanges, type ListedPullRequest, type PlannedPlace, type UnmergedChanges } from './unmerged-changes.js';
 export type { FilesOnly, ProposalPlace, ProposalWords, Sharing, UnmergedPlace } from './unmerged-sharing.js';
