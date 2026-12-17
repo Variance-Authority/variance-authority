@@ -156,6 +156,25 @@ describe('how far a test is from what changed since it was timed', () => {
       expect(await changeHops(root, record)).toEqual({ unread: expect.stringMatching(/^the distances handed on do not read, and no source index/) });
     });
 
+    it('name the commit they were worked out at, once the checkout is at another', async () => {
+      const at = git('rev-parse', 'HEAD');
+      await handHops(root, record);
+      git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '--quiet', '--allow-empty', '-m', 'another');
+      await rm(sourceIndexPath(root));
+
+      const read = await changeHops(root, record);
+      git('reset', '--quiet', '--soft', at);
+      expect(read).toEqual({ unread: expect.stringContaining(`for another change, at ${at.slice(0, 12)}, and no source index`) });
+    });
+
+    it('name the commit their change was counted from, for a record of another commit', async () => {
+      await handHops(root, record);
+      await rm(sourceIndexPath(root));
+
+      expect(await changeHops(root, { ...record, commit: git('rev-parse', 'HEAD') }, dirname(root)))
+        .toEqual({ unread: expect.stringContaining(`for another change, counted from ${commit.slice(0, 12)}, and no source index`) });
+    });
+
     it('name a file changed only where they were worked out, such as what a build left there', async () => {
       await write('src/left.ts', '');
       await handHops(root, record);
