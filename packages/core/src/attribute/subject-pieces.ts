@@ -110,7 +110,7 @@ export function piecesOf(subjects: readonly SubjectComposition[]): ReadonlyMap<s
       const share = { subject: other, footprint: theirs, shared: with_ };
       if (theirs < size) pieces.push(share);
       else if (theirs > size) wholes.push(share);
-      else if (with_ === size) alike.push(other);
+      else alike.push(other);
     }
     const planned = (a: SubjectShare, b: SubjectShare) => (order.get(a.subject) ?? 0) - (order.get(b.subject) ?? 0);
     pieces.sort((a, b) => b.shared - a.shared || b.footprint - a.footprint || planned(a, b));
@@ -170,7 +170,8 @@ function sharedByNear(
         if (theirs === undefined || theirs.size < mine.size) continue;
         let shared = 0;
         for (const each of mine) if (theirs.has(each)) shared += 1;
-        if (shared < HOLDS * mine.size) continue;
+        // Two of one size are alike or nothing to each other, and a pair kept here is kept for the whole suite.
+        if (shared < (theirs.size === mine.size ? mine.size : HOLDS * mine.size)) continue;
         link(subject, other, shared);
         link(other, subject, shared);
       }
