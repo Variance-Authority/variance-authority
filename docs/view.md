@@ -62,8 +62,9 @@ a legend counts the boxes of each colour:
 - **layer**: how far up it stands.
 - **role of files**: the share of its files that are production, test, support
   or a loose end, which nothing that runs reaches.
-- **what tests entered**: the share of its recorded regions a test entered. A
-  region a test entered is not a region it checked. A box the record holds
+- **what tests entered**: the share of its recorded regions a test entered,
+  where a region is a function, a branch or a module body. A region a test
+  entered is not a region it checked. A box the record holds
   nothing of is drawn hollow.
 - **what own tests entered**: the share a test of the same package entered, over
   every recorded suite. A package that only other packages' tests run is at
@@ -72,6 +73,7 @@ a legend counts the boxes of each colour:
 While the Map colours by own tests, a dashed line marks each import of a
 less-tested package: one whose own tests entered a smaller share of it than the
 importing package's did of theirs. The wider the gap, the stronger the line. The
+importing package's tests may pass while what it stands on is barely tested. The
 list under the picture names every such import, the widest gap first, and a
 package's page lists the less-tested packages it imports and the better-tested
 ones that import it. A package with nothing recorded is in no comparison. Between

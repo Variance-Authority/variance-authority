@@ -18,12 +18,15 @@ const BROWSER_AVAILABLE = ((): boolean => {
 })();
 
 if (!BROWSER_AVAILABLE) {
-  console.warn('\npackages/cli view own tests in a browser: skipped.\n  no browser — npx playwright install chromium\n');
+  console.warn(
+    '\npackages/cli view own tests in a browser: skipped.\n  no browser — npx playwright install chromium\n',
+  );
 }
 
 let browser: Browser;
 let page: Page;
 
+// The written file is its own document, read as a person opens it from disk: the document is the subject, and every test shares the one page.
 beforeAll(async () => {
   if (!BROWSER_AVAILABLE) return;
   vi.stubEnv('VARIANCE_AUTHORITY_CACHE', mkdtempSync(join(tmpdir(), 'va-view-own-cache-')));
