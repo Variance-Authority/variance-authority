@@ -419,7 +419,9 @@ way, whether it runs a selection or the whole suite.
 
 The change is what differs from the commit the times were recorded at. Once a
 run on your branch has recorded newer times, it is what differs from where the
-branch left its mainline. The distance comes from
+branch left its mainline. When nothing differs from that commit, as on a
+mainline build whose commit a merge queue already recorded, it is what that
+commit brought over its first parent. The distance comes from
 [the source index](source-index.md), so run `variance index` before the tests in
 a CI job. An `import type` does not count, because a run loads nothing through
 it, so a file can be nearer or further here than under `--at-distance`, which
