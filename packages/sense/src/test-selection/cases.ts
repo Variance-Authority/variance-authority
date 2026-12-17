@@ -132,8 +132,7 @@ import type { CaseLines } from './case-lines.js';
 import type { CoverageBlock, WrittenLines } from './index.js';
 import type { SetExecutionModule } from './execution-set-format.js';
 import { linesAcross, linesOverIndex, type ReachedLines } from './reached-lines.js';
-import { endpointsAcross } from './case-endpoints.js';
-import { visitsAcross, visitsOverIndex, type CaseVisits, type ReachedVisit } from './case-visits.js';
+import { pagesAcross, visitsOverIndex, type CaseVisits, type ReachedVisit } from './case-visits.js';
 
 /**
  * Where the worker half hands the case scope to the runner half.
@@ -353,8 +352,7 @@ export function ownedExecutionIndexFrom(
       ...limitAcross(first.limit, journal.limit),
       ...saidAcross(first.said, journal.said),
       ...linesAcross(first.lines, journal.lines),
-      ...visitsAcross(first.visits, journal.visits),
-      ...endpointsAcross(first.endpoints, journal.endpoints),
+      ...pagesAcross(first, journal),
     });
   }
   const cases = [...byCase.values()];

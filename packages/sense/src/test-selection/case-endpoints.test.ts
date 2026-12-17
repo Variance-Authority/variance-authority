@@ -1,6 +1,7 @@
 // compass: variance-authority.reach.crossings
 import { describe, expect, it } from 'vitest';
-import { decodeCaseEndpoints, encodeCaseEndpoints, endpointsAcross, endpointsColumn, type AskedEndpoint } from './case-endpoints.js';
+import { decodeCaseEndpoints, encodeCaseEndpoints, endpointsColumn, type AskedEndpoint } from './case-endpoints.js';
+import { pagesAcross } from './case-visits.js';
 
 const ASKED: readonly AskedEndpoint[] = [
   { method: 'GET', path: '/api/cart', answer: 'mocked' },
@@ -28,8 +29,8 @@ describe('the endpoints of a case as the index stores them', () => {
   });
 
   it('keeps the later source\'s list whole, even one that asked nothing', () => {
-    expect(endpointsAcross(ASKED, [])).toEqual({ endpoints: [] });
-    expect(endpointsAcross(ASKED, undefined)).toEqual({ endpoints: ASKED });
-    expect(endpointsAcross(undefined, undefined)).toEqual({});
+    expect(pagesAcross({ endpoints: ASKED }, { endpoints: [] })).toEqual({ endpoints: [] });
+    expect(pagesAcross({ endpoints: ASKED }, {})).toEqual({ endpoints: ASKED });
+    expect(pagesAcross({}, {})).toEqual({});
   });
 });
