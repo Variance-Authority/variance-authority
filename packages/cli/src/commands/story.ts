@@ -195,7 +195,8 @@ export function formatStory(answer: StoryAnswer, format: 'text' | 'json'): strin
     return `${[...header(route, steps, answer.reading), ...pageText(route, pattern)].join('\n')}\n`;
   }
   if (answer.zoom !== undefined && 'repeats' in answer.zoom) {
-    const repeats = answer.repeats ?? [];
+    const { repeats } = answer;
+    if (repeats === undefined) throw new Error('the repeated rounds were asked for and not read');
     if (format === 'json') return `${JSON.stringify({ ...headJson(), steps, repeats: repeatsJson(repeats) }, null, 2)}\n`;
     return `${[...header(route, steps, answer.reading), ...repeatsText(route, repeats)].join('\n')}\n`;
   }

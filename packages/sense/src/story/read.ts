@@ -37,7 +37,7 @@ import { digestOfSha256 } from '@variance-authority/core/format';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import type { BlockKind } from '../instrument/index.js';
 import { askCoverageFile } from '../test-selection/coverage-file.js';
-import { BLOCK_KINDS } from '../test-selection/format-layout.js';
+import { BLOCK_KINDS, NO_OWNER } from '../test-selection/format-layout.js';
 import type { TestCoverageView } from '../test-selection/format-view.js';
 import { findModules } from '../test-selection/lookup.js';
 import moduleIds from '../test-selection/module-id.cjs';
@@ -237,6 +237,8 @@ export interface Region {
   readonly name: string;
   /** The structure inside the declaration: `entry` or `module` on the declaration's own region. */
   readonly path: string;
+  /** The ordinal of the region around it, as the record holds it; absent on the module's own. */
+  readonly owner?: number;
   readonly startLine?: number;
   readonly endLine?: number;
 }
@@ -458,10 +460,12 @@ function regionsOf(view: TestCoverageView, id: string, count: number): Region[] 
     const regions = Array.from<Region>({ length: count });
     for (let block = first; block < end; block += 1) {
       const start = view.blockStart.at(block);
+      const owner = view.blockOwner.at(block);
       regions[view.blockOrdinal.at(block)] = {
         kind: BLOCK_KINDS[view.blockKind.at(block)]!,
         name: view.string(view.blockName.at(block)),
         path: view.string(view.blockPath.at(block)),
+        ...(owner === NO_OWNER ? {} : { owner }),
         ...(start === NO_LINE ? {} : { startLine: start, endLine: view.blockEnd.at(block) }),
       };
     }

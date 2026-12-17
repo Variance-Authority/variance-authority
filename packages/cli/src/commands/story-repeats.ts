@@ -13,7 +13,7 @@ export const REPEAT_ROWS = 20;
 export function repeatsText(route: Route, repeats: readonly RepeatedRounds[]): string[] {
   if (repeats.length === 0) {
     const partial = route.untaped > 0 || route.unresolved.length > 0 ? ' in what the story holds' : '';
-    return [`  no loop or callback made the same visits in every round${partial}`];
+    return [`  no loop or callback made the same visits again in every round${partial}`];
   }
   const shown = repeats.slice(0, REPEAT_ROWS);
   const cells = shown.map((row) => {
@@ -29,7 +29,7 @@ export function repeatsText(route: Route, repeats: readonly RepeatedRounds[]): s
   const where = wide((cell) => cell.where);
   const rest = repeats.length - shown.length;
   return [
-    `  ${repeats.length === 1 ? '1 loop or callback' : `${repeats.length} loops and callbacks`} made the same visits in every round, the most made again first;`,
+    `  ${repeats.length === 1 ? '1 loop or callback' : `${repeats.length} loops and callbacks`} made some of the same visits in every round, the most made again first;`,
     '  the same visits are not the same input, so read one before you change it',
     ...cells.map((cell) =>
       `  again ${cell.again.padStart(again)}  ${cell.rounds.padStart(rounds)} rounds, ${cell.same.padStart(same)} visits the same in each, of ${cell.of.padEnd(of)}`
@@ -46,6 +46,6 @@ export function repeatsJson(repeats: readonly RepeatedRounds[]): unknown {
 
 /** A loop by its function and its keyword, a callback by its own name. */
 function nameOf({ at, name }: RepeatedRounds): string {
-  const loop = /(for|while|do)#\d+\/body$/.exec(at)?.[1];
-  return loop === undefined ? name : `${name === '' ? '(top level)' : name}, ${loop}`;
+  const loop = /(for|while)#\d+\/body$/.exec(at)?.[1];
+  return loop === undefined ? name : `${name}, ${loop}`;
 }

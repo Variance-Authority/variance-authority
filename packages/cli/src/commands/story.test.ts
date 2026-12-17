@@ -427,23 +427,23 @@ describe('a story read as a route', () => {
     const repeats = [
       { ...loop, at: 'src/cart.ts#Cart/removeItem/for#0/body', name: 'Cart/removeItem', rounds: 3, same: 2760, again: 5520, fewest: 3002, most: 3032 },
       { ...loop, at: 'src/cart.ts#Cart/labels/map.arg0/entry', name: 'Cart/labels/map.arg0', rounds: 2, same: 4, again: 4, fewest: 4, most: 4 },
-      { ...loop, at: 'src/cart.ts#while#0/body', name: '', rounds: 2, same: 2, again: 2, fewest: 2, most: 2 },
+      { ...loop, at: 'src/cart.ts#next/while#0/body', name: 'next', rounds: 2, same: 2, again: 2, fewest: 2, most: 2 },
     ];
     expect(parseArgs(['story', '--repeats'])).toMatchObject({ command: 'story', zoom: { repeats: true } });
     expect(formatStory({ route: ROUTE, zoom: { repeats: true }, repeats }, 'text')).toBe(
       [
         ...HEAD,
-        '  3 loops and callbacks made the same visits in every round, the most made again first;',
+        '  3 loops and callbacks made some of the same visits in every round, the most made again first;',
         '  the same visits are not the same input, so read one before you change it',
         '  again 5520  3 rounds, 2760 visits the same in each, of 3002-3032  src/cart.ts:18-22  Cart/removeItem, for',
         '  again    4  2 rounds,    4 visits the same in each, of 4          src/cart.ts:18-22  Cart/labels/map.arg0',
-        '  again    2  2 rounds,    2 visits the same in each, of 2          src/cart.ts:18-22  (top level), while',
+        '  again    2  2 rounds,    2 visits the same in each, of 2          src/cart.ts:18-22  next, while',
         '',
       ].join('\n'),
     );
     expect(JSON.parse(formatStory({ route: ROUTE, zoom: { repeats: true }, repeats }, 'json'))).toMatchObject({ steps: 5, repeats: { loops: 3, found: repeats } });
     expect(formatStory({ route: ROUTE, zoom: { repeats: true }, repeats: [] }, 'text')).toContain(
-      '\n  no loop or callback made the same visits in every round\n',
+      '\n  no loop or callback made the same visits again in every round\n',
     );
     const many = Array.from({ length: 70 }, (_, at) => ({ ...repeats[0]!, at: `src/cart.ts#f${at}/for#0/body`, name: `f${at}` }));
     const text = formatStory({ route: ROUTE, zoom: { repeats: true }, repeats: many }, 'text');

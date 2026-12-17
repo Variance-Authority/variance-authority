@@ -238,7 +238,8 @@ A visit is one entry into a function, a branch or a loop body. The first row
 says three rounds each made the same 3000 visits, so 6000 came after the first
 round had made them; `of` is the fewest and the most visits a round made, the
 last round left out, because the story does not hold where it ended. The rows
-are one run of the function, the one that repeated most.
+are one run of the function, the one that repeated most. A function that calls
+itself, or whose async calls overlap, can have rounds of two runs read as one.
 
 - A row is a place to read, not a defect. The same visits are not the same
   input: a loop that does one thing for each of ten suites is listed too. Open

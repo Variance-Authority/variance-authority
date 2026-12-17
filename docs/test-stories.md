@@ -884,7 +884,7 @@ variance story --name "prices three items" --repeats
 ```
 
 ```text
-  2 loops and callbacks made the same visits in every round, the most made again first;
+  2 loops and callbacks made some of the same visits in every round, the most made again first;
   the same visits are not the same input, so read one before you change it
   again 6000  3 rounds, 3000 visits the same in each, of 3002-3032  src/cart.ts:40-46  Cart/priceAll, for
   again    8  5 rounds,    2 visits the same in each, of 2          src/cart.ts:48     Cart/priceAll/map.arg0
@@ -895,9 +895,11 @@ first row, each of three rounds made the same 3000 visits, so 6000 visits came
 after the first round had already made them. `of` is the fewest and the most
 visits a round made. A story does not hold where the last round ended, so `of`
 leaves that round out, and the last round is compared with the others up to the
-next code of the same function outside the loop. A callback that a call ran again, such as the one handed to
-`map`, is read like the body of a loop. When the function ran more than once, the
-row is the run that repeated most. A loop whose rounds share nothing but the
+next code of the same function outside the loop. A callback that a call ran
+again, such as the one handed to `map`, is read like the body of a loop. When
+the function ran more than once, the row is the run that repeated most. A story
+does not hold where a run ended either, so a function that calls itself, or whose
+async calls overlap, can have rounds of two runs read as one. A loop whose rounds share nothing but the
 loop itself is not listed, and past 20 rows the answer counts the rest.
 
 A row is a place to read, not a defect. A loop that does one thing for each of
