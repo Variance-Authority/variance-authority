@@ -76,16 +76,19 @@ function edges(cause: LayerCause | LayerHeld): string {
   ].join(', ');
 }
 
-function cascade(cause: LayerCause): string {
+function cascade(cause: LayerCause | LayerHeld): string {
   return cause.carried.length > 0 ? ` Carried ${plural(cause.carried.length, 'package')}.` : '';
+}
+
+/** How many packages moved with `by`, as a sentence to follow the one that counts them. */
+function others(by: readonly (LayerCause | LayerHeld)[]): string {
+  const carried = by.reduce((sum, entry) => sum + entry.carried.length, 0);
+  return carried > 0 ? ` ${plural(carried, 'other package')} moved with ${by.length === 1 ? 'it' : 'them'}.` : '';
 }
 
 function headline(moves: LayerMoves): string {
   const causes = moves.causes.length;
-  const rest = moves.carried > 0
-    ? ` ${plural(moves.carried, 'other package')} moved with ${causes === 1 ? 'it' : 'them'}.`
-    : '';
-  return `${plural(causes, 'package')} ${causes === 1 ? 'changed its layer' : 'changed layer'} by ${causes === 1 ? 'its' : 'their'} own dependencies.${rest}`;
+  return `${plural(causes, 'package')} ${causes === 1 ? 'changed its layer' : 'changed layer'} by ${causes === 1 ? 'its' : 'their'} own dependencies.${others(moves.causes)}`;
 }
 
 /** A package that came or went, with its layer and the edges it brought or took away. */
@@ -106,11 +109,11 @@ function quiet(moves: LayerMoves): boolean {
 
 function heldHeadline(moves: LayerMoves): string {
   const count = moves.held.length;
-  return `${plural(count, 'package')} changed ${count === 1 ? 'its' : 'their'} own dependencies and kept ${count === 1 ? 'its layer' : 'their layers'}.`;
+  return `${plural(count, 'package')} changed ${count === 1 ? 'its' : 'their'} own dependencies and kept ${count === 1 ? 'its layer' : 'their layers'}.${others(moves.held)}`;
 }
 
 function heldLine(held: LayerHeld): string {
-  return `${held.package} ${held.layer}: ${edges(held)}.`;
+  return `${held.package} ${held.layer}: ${edges(held)}.${cascade(held)}`;
 }
 
 

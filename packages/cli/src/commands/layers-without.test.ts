@@ -23,7 +23,7 @@ async function run(argv: readonly string[]) {
 
 const REGISTRY = 'packages/core/src/registry.ts';
 
-const TAKES: Record<string, readonly string[]> = { heavy: [], rings: [], core: ['plug'], plug: ['core', 'heavy'], app: ['plug'] };
+const TAKES: Record<string, readonly string[]> = { heavy: [], rings: [], host: ['heavy', 'addon'], addon: ['host'], core: ['plug'], plug: ['core', 'heavy'], app: ['plug'] };
 
 const FILES: Record<string, string> = {
   'packages/heavy/src/index.ts': "export { big } from './big.js';\n",
@@ -33,6 +33,9 @@ const FILES: Record<string, string> = {
   [REGISTRY]: "import { plug } from '@t/plug';\nexport const registry = () => plug;\n",
   'packages/plug/src/more.ts': "import { core } from '@t/core';\nexport const more = core;\n",
   'packages/plug/src/index.ts': "import { core } from '@t/core';\nimport { big } from '@t/heavy';\nexport const plug = () => [core, big];\n",
+  // `host` and `addon` are a cycle too, and `host` takes another package from the layer below.
+  'packages/host/src/index.ts': "import { addon } from '@t/addon';\nimport { big } from '@t/heavy';\nexport const host = () => [addon, big];\n",
+  'packages/addon/src/index.ts': "import { host } from '@t/host';\nexport const addon = () => host;\n",
   // Two pairs, `a` ↔ `b` and `c` ↔ `d`, joined into one circle by `b` → `c` and `d` → `a`.
   'packages/rings/src/index.ts': "import './a.js';\nexport { k } from './k.js';\n",
   'packages/rings/src/a.ts': "import './b.js';\n",
@@ -96,6 +99,15 @@ describe('variance layers --without', () => {
       `3 files no longer import each other in a cycle: packages/core/src/index.ts, ${REGISTRY}, packages/plug/src/index.ts.`,
       '@t/core loads 2 files instead of 5.',
       UNCHECKED,
+      '',
+    ].join('\n'));
+  });
+
+  it('says which import moved a package when the one that held the import keeps its layer', async () => {
+    expect((await run(['layers', '--without', '@t/host:@t/addon'])).out).toContain([
+      'Imports removed: @t/host takes @t/addon.',
+      '1 package changed its own dependencies and kept its layer. 1 other package moved with it.',
+      '@t/host 2: no longer takes @t/addon. Carried 1 package.',
       '',
     ].join('\n'));
   });

@@ -100,6 +100,9 @@ new edge in the package graph, and the answer names it too:
 packages/app 6: takes packages/format.
 ```
 
+Such a package can still move others. When its import opens or closes a cycle,
+the packages that shared the cycle's layer move, and they are counted under it.
+
 A package that is new or gone is named with the packages it imports, because
 each of those imports is an edge it brought or took away:
 
