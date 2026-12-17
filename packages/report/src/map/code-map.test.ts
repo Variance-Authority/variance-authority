@@ -236,3 +236,34 @@ describe('where a box of the Map stands', () => {
     expect([...at].sort((a, b) => a[1].y - b[1].y).map(([key]) => key)).toEqual(['far', 'top', 'low']);
   });
 });
+
+describe('colour by unmerged work', () => {
+  const change = (place: string, files: Readonly<Record<string, readonly string[]>>) => ({ places: [place], files });
+  const read = (...changes: ReturnType<typeof change>[]) => ({ at: '2026-06-15T12:00:00.000Z', mainline: 'origin/main', changes, outside: 0, missed: [] });
+  const way = (picture: Picture, map: DrawnMap, concurrent?: Parameters<typeof colourings>[2]['concurrent']) => colourings(picture, map, { concurrent }).find(({ id }) => id === 'concurrent');
+
+  it('counts the changes that edit a package, not the files they edit, and keeps one for none', () => {
+    const map = drawn([packageAt('a', 1, '1'), packageAt('b', 1, '1'), packageAt('c', 1, '1')]);
+    const held = way(pictureOf(map, undefined), map, read(change('one', { 'packages/a': ['x', 'y', 'z'] }), change('two', { 'packages/a': ['x'], 'packages/b': ['w'] })))!;
+    expect(pictureOf(map, undefined).boxes.map((box) => held.of(box).map(({ bucket }) => held.buckets[bucket]!.name))).toEqual([['2 unmerged changes'], ['1 unmerged change'], ['no unmerged change']]);
+  });
+
+  it('is not offered where nothing was read, and cannot be chosen where no change edits a package', () => {
+    const map = drawn([packageAt('a', 1, '1')]);
+    expect(way(pictureOf(map, undefined), map)).toBeUndefined();
+    expect([read(change('one', {})), { unread: 'no mainline' }, read(change('one', { 'packages/a': ['x'] }))].map((concurrent) => way(pictureOf(map, undefined), map, concurrent)!.absent)).toEqual(['no unmerged change that was read edits a package here', 'no mainline', undefined]);
+  });
+
+  it('says how many files the changes edit in no package of the map', () => {
+    const said = (outside: number) => mapPane(drawn([packageAt('a', 1, '1')]), { concurrent: { ...read(change('one', { 'packages/a': ['x'] })), outside } }).tab.facts().find(([fact]) => fact === 'unmerged work')![1];
+    expect([0, 1, 2].map((outside) => String(said(outside)).split('; ').slice(1))).toEqual([['1 of them edits a package here'], ['1 of them edits a package here', '1 file they edit is in no package of this map'], ['1 of them edits a package here', '2 files they edit are in no package of this map']]);
+  });
+
+  it('lists, for a package, each change with its own files, and sets no file above another for being edited twice', () => {
+    const map = drawn([packageAt('a', 1, '1')]);
+    const { tables } = mapPane(map, { concurrent: read(change('one', { 'packages/a': ['x', 'y'] }), change('two', { 'packages/a': ['y'] })) }).detail('package', 'a')!;
+    const files = tables.find(({ id }) => id === 'unmerged-files')!;
+    expect(files.count).toBe(3);
+    expect([0, 1, 2].map((row) => files.columns.map((column) => column.at(row)))).toEqual([['one', 'x'], ['one', 'y'], ['two', 'y']]);
+  });
+});

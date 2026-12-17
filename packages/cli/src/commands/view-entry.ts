@@ -6,7 +6,7 @@
 
 import './view-buffer.js';
 import './view-no-node.js';
-import { drawAddress, html, type Panes, type PlacedModules, type ViewChange, type ViewGrades, type ViewLanded, type ViewMap, type ViewOwn } from '@variance-authority/report/map';
+import { drawAddress, html, type Panes, type PlacedModules, type ViewChange, type ViewConcurrent, type ViewGrades, type ViewLanded, type ViewMap, type ViewOwn } from '@variance-authority/report/map';
 import type { History } from './view-history-tables.js';
 import type { MachinesBeside } from '@variance-authority/sense';
 import { openRecord } from './view-record.js';
@@ -49,6 +49,7 @@ async function open(): Promise<void> {
     grades: carriedJson<ViewGrades>('grades'),
     change: carriedJson<ViewChange>('change'),
     landed: carriedJson<ViewLanded>('landed'),
+    concurrent: carriedJson<ViewConcurrent>('concurrent'),
   });
   document.querySelector('.tabs')!.replaceChildren(
     ...panes.tabs.map(({ id, label }) => {

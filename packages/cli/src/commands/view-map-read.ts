@@ -1,8 +1,8 @@
 // compass: variance-authority.reach.relations
 /** The code map kept beside the source index, as `variance view` puts it in its page. */
 
-import { listedDirectories, type PlacedModules, type ViewMap } from '@variance-authority/report/map';
-import { nearestDirectories, packageFolders, packageLayers } from '@variance-authority/sense';
+import { listedDirectories, type DrawnMap, type PlacedModules, type ViewMap } from '@variance-authority/report/map';
+import { nearestDirectories, packageFolders, packageLayers, packageOwner } from '@variance-authority/sense';
 import { openTestCoverage, RecordWithoutCoverage } from '@variance-authority/sense/test-selection';
 
 /** The map of the checkout at `root`, or why there is none: the record is drawn either way. */
@@ -38,6 +38,18 @@ export function viewMap(root: string): ViewMap {
 
 /** A package's directory as the owner of a file spells it: the map writes the root as `.` or as nothing, an owner as `.`. */
 export const ownerSpelled = (directory: string): string => (directory === '' ? '.' : directory);
+
+/** Which of `files`, spelled from the checkout's root, each package of `map` holds, by its directory and in the map's order; and how many none does. */
+export function filesHeld(map: DrawnMap, files: readonly string[]): { readonly held: ReadonlyMap<string, readonly string[]>; readonly outside: number } {
+  const ownerOf = packageOwner(map.packages.map(({ directory }) => directory));
+  // A file above the root is in none of the map's packages: the owner would name the root one.
+  const inside = files.filter((file) => !file.startsWith('../')).map((file) => ({ file, owner: ownerOf(file) }));
+  const held = new Map(map.packages.flatMap(({ directory }) => {
+    const own = inside.flatMap(({ file, owner }) => (owner === ownerSpelled(directory) ? [file] : []));
+    return own.length === 0 ? [] : [[directory, own] as const];
+  }));
+  return { held, outside: files.length - [...held.values()].reduce((sum, own) => sum + own.length, 0) };
+}
 
 /** Where in `map` each source file of `record` is; nothing where there is no map, or the record holds no source file. */
 export function placedModules(map: ViewMap, record: Uint8Array): PlacedModules['under'] | undefined {
