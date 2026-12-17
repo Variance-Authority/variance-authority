@@ -133,6 +133,51 @@ describe('colour by this change', () => {
   });
 });
 
+describe('colour by how often it changes', () => {
+  const read = (commits: Readonly<Record<string, number>>) => ({ after: '2026-06-01', shallow: false, read: 9, counted: 4, commits });
+  const way = (picture: Picture, map: DrawnMap, landed?: Parameters<typeof colourings>[2]['landed']) => colourings(picture, map, { landed }).find(({ id }) => id === 'landed');
+  const split = (picture: Picture, map: DrawnMap, commits: Readonly<Record<string, number>>) => {
+    const { buckets, of } = way(picture, map, read(commits))!;
+    return picture.boxes.map((box) => of(box).map(({ bucket, share }) => [buckets[bucket]!.name, share]));
+  };
+
+  it('has a bucket for each count there is, the most commits first, and one for no commit', () => {
+    const map = drawn([packageAt('a', 1, '1'), packageAt('b', 1, '1'), packageAt('c', 1, '1')]);
+    const commits = { 'packages/a': 3, 'packages/b': 1 };
+    expect(way(pictureOf(map, undefined), map, read(commits))!.buckets.map(({ name }) => name)).toEqual(['3 commits', '1 commit', 'no commit']);
+    expect(split(pictureOf(map, undefined), map, commits)).toEqual([[['3 commits', 1]], [['1 commit', 1]], [['no commit', 1]]]);
+  });
+
+  it('gathers many counts into five buckets that name the counts they hold', () => {
+    const map = drawn([1, 2, 3, 4, 5, 6, 40].map((_, at) => packageAt(`p${at}`, 1, '1')));
+    const commits = Object.fromEntries([1, 2, 3, 4, 5, 6, 40].map((count, at) => [`packages/p${at}`, count]));
+    expect(way(pictureOf(map, undefined), map, read(commits))!.buckets.map(({ name }) => name)).toEqual(['40 commits', '6 commits', '4–5 commits', '3 commits', '1–2 commits', 'no commit']);
+  });
+
+  it('splits an area by its packages, and reads a package at the root of the checkout', () => {
+    const many = drawn(Array.from({ length: MOST + 8 }, (_, at) => packageAt(`p${at}`, 1, '1')));
+    expect(split(pictureOf(many, undefined), many, { 'packages/p0': 2 })).toEqual([[['2 commits', 1 / 128], ['no commit', 127 / 128]]]);
+    const root = drawn([{ ...packageAt('root', 1, '1'), directory: '' }]);
+    expect(split(pictureOf(root, undefined), root, { '': 2 })).toEqual([[['2 commits', 1]]]);
+  });
+
+  it('is not offered where no commit was read, and cannot be chosen where there is none to draw', () => {
+    const map = drawn([packageAt('a', 1, '1')]);
+    expect(way(pictureOf(map, undefined), map)).toBeUndefined();
+    expect([read({}), { unread: 'no history' }, read({ 'packages/a': 1 })].map((landed) => way(pictureOf(map, undefined), map, landed)!.absent)).toEqual(['no commit since 2026-06-01 changed source of a package here', 'no history', undefined]);
+  });
+
+  it('puts three figures on a package, and says which is missing', () => {
+    const map = drawn([packageAt('core', 1, '1'), packageAt('kit', 2, '1', ['core']), packageAt('app', 3, '1', ['kit'])]);
+    const facts = (beside: Parameters<typeof mapPane>[1]) => mapPane(map, beside).detail('package', 'core')!.facts.filter(([name]) => ['commits', 'packages that stand on it', 'its own tests entered'].includes(name));
+    const landed = read({ 'packages/core': 3 });
+    expect(facts({ landed })).toEqual([['commits', '3 since 2026-06-01'], ['packages that stand on it', 2], ['its own tests entered', 'nothing recorded']]);
+    expect(facts({ landed, own: { packages: { 'packages/core': { regions: 4, any: 4, own: 1 } }, uncounted: {}, left: [] } })[2]).toEqual(['its own tests entered', '25% of 4 regions']);
+    expect(facts({ landed, own: { unread: 'no suite recorded cases' } })[2]).toEqual(['its own tests entered', 'not counted: no suite recorded cases']);
+    expect(facts({ landed: { unread: 'no history' } })[0]).toEqual(['commits', 'not read: no history']);
+  });
+});
+
 describe('what the Map says above its picture', () => {
   it('is why there is no picture, where the map could not be read', () => {
     expect(mapPane({ unread: 'the code map could not be read: cut short' }).tab.facts()).toEqual([['map', 'the code map could not be read: cut short']]);

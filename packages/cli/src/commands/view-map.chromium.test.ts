@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { chromium, type Browser, type Page } from '@playwright/test';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { viewOutput } from './view-command.js';
-import { atMainline, mappedWorkspace, onePackage, recordWorkspace } from './view-map.fixture.js';
+import { atMainline, commitTo, mappedWorkspace, onePackage, recordWorkspace } from './view-map.fixture.js';
 
 /** The Map tab of the page `variance view` writes, read from the picture in a browser. */
 
@@ -44,6 +44,8 @@ beforeAll(async () => {
   vi.stubEnv('VARIANCE_AUTHORITY_CACHE', mkdtempSync(join(tmpdir(), 'va-view-map-cache-')));
   browser = await chromium.launch();
   const root = await mappedWorkspace();
+  for (const value of [2, 3]) commitTo(root, 'packages/lone/src/index.ts', `export const lone = () => ${value};\n`);
+  commitTo(root, 'packages/app/src/index.ts', "import { core } from '@t/core';\nimport { kit } from '@t/kit';\nexport const app = () => kit() + core();\n");
   atMainline(root);
   writeFileSync(join(root, 'packages/kit/README.md'), 'kit\n');
   bare = await opened(root);
@@ -74,6 +76,16 @@ describe.runIf(BROWSER_AVAILABLE)('the Map tab in a browser', () => {
     await colour('this change');
     expect(await Promise.all(['@t/kit', '@t/app', '@t/core', '@t/lone'].map(bucket))).toEqual(['edited', 'stands on an edited package', 'neither', 'neither']);
     expect(await page.locator('main').textContent()).toMatch(/1 file differs from [0-9a-f]{9}, where this checkout left origin\/main, in 1 package/u);
+    await colour('layer');
+  });
+
+  it('colours by the commits that changed each package, and lists them beside what stands on it and its own tests', async () => {
+    await open('#map');
+    await colour('how often it changes');
+    expect(await Promise.all(['@t/lone', '@t/app', '@t/core'].map(bucket))).toEqual(['2 commits', '1 commit', 'no commit']);
+    const listed = page.locator('section.part', { has: page.locator('h2', { hasText: 'Packages by commits' }) }).locator('.body .row');
+    expect(await listed.evaluateAll((rows) => rows.map((row) => [...row.querySelectorAll('.cell')].map((cell) => cell.textContent!).join('|')))).toEqual(['@t/lone|2|0|', '@t/app|1|0|']);
+    expect(await page.locator('main').textContent()).toMatch(/3 of the 4 since \d{4}-\d\d-\d\d changed source of a package here/u);
     await colour('layer');
   });
 

@@ -41,14 +41,21 @@ export function changeAbsent(change: ViewChange): string | undefined {
 export function changedIn(map: DrawnMap, change: ViewChange): { readonly edited: ReadonlySet<string>; readonly standing: ReadonlySet<string> } {
   const directories = new Set('unread' in change ? [] : change.edited);
   const edited = new Set(map.packages.filter(({ directory }) => directories.has(directory)).map((held) => held.package));
+  return { edited, standing: standingOn(map)(edited) };
+}
+
+/** Answers, for packages by name, every other package that imports one of them, directly or through others. */
+export function standingOn(map: DrawnMap): (names: ReadonlySet<string>) => ReadonlySet<string> {
   const takers = new Map<string, string[]>();
   for (const { package: name, takes } of map.packages) for (const taken of takes) {
     const held = takers.get(taken);
     if (held === undefined) takers.set(taken, [name]);
     else held.push(name);
   }
-  const reached = new Set(edited);
-  // A set is walked in the order it grows, so this ends when nothing new imports what it holds.
-  for (const name of reached) for (const taker of takers.get(name) ?? []) reached.add(taker);
-  return { edited, standing: new Set([...reached].filter((name) => !edited.has(name))) };
+  return (names) => {
+    const reached = new Set(names);
+    // A set is walked in the order it grows, so this ends when nothing new imports what it holds.
+    for (const name of reached) for (const taker of takers.get(name) ?? []) reached.add(taker);
+    return new Set([...reached].filter((name) => !names.has(name)));
+  };
 }

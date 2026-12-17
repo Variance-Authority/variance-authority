@@ -19,6 +19,7 @@ import { nearestFirst } from './covering-read.js';
 import { selectMainline, type MainlineSelection } from './mainline-selected.js';
 import { describeMiss } from './share.js';
 import { readChange } from './view-change-read.js';
+import { readLanded } from './view-landed-read.js';
 import { historyOf } from './view-history.js';
 import type { History } from './view-history-tables.js';
 import { placedModules, viewMap } from './view-map-read.js';
@@ -40,10 +41,12 @@ export async function viewOutput(parsed: ParsedView, cwd: string, here: ViewHere
   const map = viewMap(cwd);
   const selected = await selectMainline(cwd);
   const change = await readChange(cwd, selected, map);
+  const since = parsed.since ?? VIEW_SINCE_DEFAULT;
+  const landed = readLanded(cwd, (here.now ?? Date.now()) - since, map);
   const path = resolve(cwd, `${cacheRootFor(cwd)}/variance-view.html`);
-  const write = (carried: Omit<Carried, 'map' | 'change' | 'code'>): { readonly out: string; readonly err: string } => {
+  const write = (carried: Omit<Carried, 'map' | 'change' | 'landed' | 'code'>): { readonly out: string; readonly err: string } => {
     mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, viewPage({ ...carried, map, change, code: code() }));
+    writeFileSync(path, viewPage({ ...carried, map, change, landed, code: code() }));
     return { out: `${path}\n`, err: '' };
   };
   if (recording === undefined) {
@@ -54,7 +57,7 @@ export async function viewOutput(parsed: ParsedView, cwd: string, here: ViewHere
     return { ...write({}), err: `view: ${nothing}; the page holds the Map alone\n` };
   }
   const record = readFileSync(recording);
-  const history = await historyFor(cwd, selected, parsed.since ?? VIEW_SINCE_DEFAULT, here);
+  const history = await historyFor(cwd, selected, since, here);
   const ran = machinesBeside(recording, await recordedCommit(recording));
   const { attempts, index } = caseSectionsOf(record);
   const under = placedModules(map, record);

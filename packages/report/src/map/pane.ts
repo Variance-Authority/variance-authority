@@ -2,10 +2,11 @@
 /** The Map tab, and what an area, a package and a folder open: a picture, and the tables about it. */
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { changeSaid, type ViewChange } from './change.js';
+import { changeSaid, standingOn, type ViewChange } from './change.js';
 import type { ViewGrades } from './colour.js';
 import { html, mapOf, trail, type Chosen } from './draw.js';
 import { countsOf, directoryOf, folderKey, foldersOf, packagesIn, pictureOf, recordedBy, trailOf, type Box, type DrawnMap, type MapPackage, type Picture, type PlacedModules, type Recorded, type ViewMap } from './code-map.js';
+import { landedSaid, type ViewLanded } from './landed.js';
 import { gapsOf, percentOf, type ViewOwn } from './own.js';
 import type { Tab } from './show.js';
 import { address, listed, once, rowsOf, type Cell, type Detail, type Table } from './rows.js';
@@ -53,6 +54,8 @@ export interface Beside {
   readonly grades?: ViewGrades | undefined;
   /** Marks the packages the checkout edited; absent where the page is of no checkout. */
   readonly change?: ViewChange | undefined;
+  /** Counts the commits that changed each package; absent where the page is of no checkout. */
+  readonly landed?: ViewLanded | undefined;
 }
 
 /** The pane of `map`, with what is `beside` it. */
@@ -64,7 +67,7 @@ export function mapPane(map: ViewMap, beside: Beside = {}): MapPane {
 
 type Tabbed = (facts: Tab['facts'], element?: () => HTMLElement, tables?: Tab['tables']) => Tab;
 
-function drawnPane(map: DrawnMap, { held: placed, unrecorded, testsOf, own: ownRead, grades, change }: Beside, tab: Tabbed): MapPane {
+function drawnPane(map: DrawnMap, { held: placed, unrecorded, testsOf, own: ownRead, grades, change, landed }: Beside, tab: Tabbed): MapPane {
   const modules = placed?.modules;
   const found = once(() => (placed === undefined ? undefined : recordedBy(map, placed)));
   const recorded = () => found()?.packages;
@@ -76,24 +79,46 @@ function drawnPane(map: DrawnMap, { held: placed, unrecorded, testsOf, own: ownR
   const notes: ReturnType<Tab['facts']> = [
     ...(map.current ? [] : [['out of date', 'the source index moved after this map was made; `variance index` makes it again'] as const]),
     ...(change === undefined ? [] : [['this change', changeSaid(change)] as const]),
+    ...(landed === undefined ? [] : [['commits', landedSaid(landed)] as const]),
     ...(modules === undefined ? [['tests', unrecorded ?? 'Nothing is recorded with regions, so the map cannot show what the tests entered; a recorded run adds that, and the tabs of the record.'] as const] : []),
     ...(ownRead !== undefined && 'unread' in ownRead && map.packages.length > 1 ? [['own tests', `what each package’s own tests entered is not counted: ${ownRead.unread}`] as const] : []),
     ...(counts === undefined || counts.left.length === 0 ? [] : [['not in the own-test counts', counts.left.join('; ')] as const]),
     ...(grades === undefined ? [] : 'unread' in grades ? [['grades', `no function is graded: ${grades.unread}`] as const] : grades.left.length === 0 ? [] : [['not in the grades', grades.left.join('; ')] as const]),
   ];
-  const drawn = (picture: Picture, selected?: string): HTMLElement => mapOf(picture, map, { missing: modules === undefined ? unrecorded ?? 'nothing is recorded' : undefined, own: ownRead, gaps: gaps(), grades, change }, chosen, selected);
+  const drawn = (picture: Picture, selected?: string): HTMLElement => mapOf(picture, map, { missing: modules === undefined ? unrecorded ?? 'nothing is recorded' : undefined, own: ownRead, gaps: gaps(), grades, change, landed }, chosen, selected);
   const areaName = (id: string): string => (id === '' ? 'Map' : `${id} ${map.areas.find((area) => area.id === id)?.name ?? ''}`.trim());
   const steps = (areas: readonly string[]) => areas.map((id) => [areaName(id), id === '' ? 'map' : address('area', id)] as const);
   const roleFacts = (counts: readonly number[] = []) => counts.flatMap((files, at) => (files === 0 ? [] : [[`${map.roles[at]} files`, files] as const]));
   const reach = (own: Recorded | undefined) => [['regions recorded', own?.regions], ['regions a test entered', own?.entered]] as const;
   const entered = (held: MapPackage): ReturnType<Tab['facts']> => {
     const count = counts?.packages[held.directory];
-    if (counts === undefined) return [];
+    // The page that counts commits sets this share beside them, so there it says why it has none.
+    if (counts === undefined) return landed === undefined ? [] : [['its own tests entered', ownRead !== undefined && 'unread' in ownRead ? `not counted: ${ownRead.unread}` : 'nothing recorded']];
     const why = counts.uncounted[held.directory];
     if (count === undefined) return [['its own tests entered', why === undefined ? 'nothing recorded' : `not counted: ${why}`]];
     const of = `of ${count.regions.toLocaleString('en-US')} regions`;
     return [['its own tests entered', `${percentOf(count.own, count.regions)}% ${of}`], ['any test entered', `${percentOf(count.any, count.regions)}% ${of}, in every recorded suite; entered is not checked`]];
   };
+  const standing = once(() => standingOn(map));
+  const standOn = (held: MapPackage): number => standing()(new Set([held.package])).size;
+  const often = (held: MapPackage): ReturnType<Tab['facts']> =>
+    landed === undefined ? [] : [['commits', 'unread' in landed ? `not read: ${landed.unread}` : `${landed.commits[held.directory] ?? 0} since ${landed.after}`], ['packages that stand on it', standOn(held)]];
+  const changed = once(() => {
+    const commits = landed === undefined || 'unread' in landed ? {} : landed.commits;
+    return map.packages.flatMap((held) => (commits[held.directory] === undefined ? [] : [{ held, count: commits[held.directory]! }])).sort((a, b) => b.count - a.count || codeUnitOrder(a.held.package, b.held.package));
+  });
+  const byCommits = (after: string): Table => ({
+    id: 'landed',
+    label: 'Packages by commits',
+    hint: `every package a commit since ${after} changed source of, the most commits first; the packages that stand on it import it directly or through others`,
+    count: changed().length,
+    columns: [
+      { name: 'package', at: (row) => changed()[row]?.held.package, link: (row) => address('package', changed()[row]!.held.package) },
+      { name: 'commits', at: (row) => changed()[row]?.count },
+      { name: 'packages that stand on it', at: (row) => (changed()[row] === undefined ? undefined : standOn(changed()[row]!.held)) },
+      { name: 'its own tests entered, %', at: (row) => { const count = counts?.packages[changed()[row]?.held.directory ?? '']; return count === undefined ? undefined : percentOf(count.own, count.regions); } },
+    ],
+  });
   const everyGap = (): Table => {
     const table = listed({ id: 'gaps', label: 'Imports of a less-tested package', hint: 'every import that goes from a package to one whose own tests entered a smaller share of it, in every recorded suite; entered is not checked' }, ['package', 'own tests entered, %', 'imports', 'its own tests entered, %', 'gap'], gaps().map(({ from, to, high, low, gap }) => [from.package, high, to.package, low, gap]));
     const opens = (at: number) => (row: number): string => address('package', (at === 0 ? gaps()[row]!.from : gaps()[row]!.to).package);
@@ -156,7 +181,7 @@ function drawnPane(map: DrawnMap, { held: placed, unrecorded, testsOf, own: ownR
           ...(folders === undefined ? [] : under('Its folders', `its ${folders.boxes.length} folders`, drawn(folders))),
         );
       },
-      facts: [['directory', held.directory === '' ? '.' : held.directory], ['layer', held.layer], ['area', held.area], ...roleFacts(countsOf(held)), ...entered(held), ...reach(own)],
+      facts: [['directory', held.directory === '' ? '.' : held.directory], ['layer', held.layer], ['area', held.area], ...roleFacts(countsOf(held)), ...often(held), ...entered(held), ...reach(own)],
       tables: [
         linked('takes', 'Takes', 'every package it imports from', PACKAGE, packageRows(held.takes.flatMap((taken) => named.get(taken) ?? []))),
         linked('taken-by', 'Taken by', 'every package that imports from it', PACKAGE, packageRows(takers)),
@@ -183,7 +208,7 @@ function drawnPane(map: DrawnMap, { held: placed, unrecorded, testsOf, own: ownR
 
   return {
     // One package is one box, so a repository of one opens on what it is made of.
-    tab: tab(() => notes, () => drawn((map.packages.length === 1 ? foldersOf(map.packages[0]!, recordedFolders()) : undefined) ?? pictureOf(map, recorded())), () => (counts === undefined ? [] : [everyGap()])),
+    tab: tab(() => notes, () => drawn((map.packages.length === 1 ? foldersOf(map.packages[0]!, recordedFolders()) : undefined) ?? pictureOf(map, recorded())), () => [...(landed === undefined || 'unread' in landed ? [] : [byCommits(landed.after)]), ...(counts === undefined ? [] : [everyGap()])]),
     detail: (kind, key) => (kind === 'area' ? area(key) : kind === 'package' ? ofPackage(key) : ofFolder(key)),
   };
 }
