@@ -1,5 +1,5 @@
 // compass: variance-authority.reach.crossings
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { testCoverageFile } from '@variance-authority/sense/test-selection';
@@ -47,6 +47,24 @@ describe('what the own tests of each package entered', () => {
     const root = await unevenWorkspace();
     writeFileSync(testCoverageFile(root, { suite: 'e2e' }), 'not a record');
     expect(await readOwn(root, located(root), viewMap(root))).toMatchObject({ left: ['e2e: its record does not read'] });
+  });
+
+  it('says why where there is nothing to count by', async () => {
+    vi.stubEnv('VARIANCE_AUTHORITY_CACHE', mkdtempSync(join(tmpdir(), 'va-view-own-')));
+    const root = await unevenWorkspace();
+    const [recordings, map] = [located(root), viewMap(root)];
+    expect(await readOwn(root, recordings, { unread: 'no code map' })).toEqual({ unread: 'no code map' });
+
+    const manifest = join(root, 'package.json');
+    const named = readFileSync(manifest, 'utf8');
+    writeFileSync(manifest, named.replace('packages/*', 'elsewhere/*'));
+    expect(await readOwn(root, recordings, map)).toEqual({ unread: 'the workspaces of package.json name no package the source index holds' });
+    writeFileSync(manifest, named);
+
+    const whole = readFileSync(recordings[0]!.recording);
+    // Its header still reads and lists its cases; what follows does not.
+    writeFileSync(recordings[0]!.recording, Buffer.from(whole).fill(0xff, Math.floor(whole.length / 2)));
+    expect(await readOwn(root, recordings, map)).toEqual({ unread: expect.stringMatching(/./u) });
   });
 
   it('says why where no suite recorded cases', async () => {

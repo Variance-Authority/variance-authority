@@ -26,7 +26,7 @@ export async function readOwn(root: string, recorded: readonly { readonly suite?
     const reading = await readSource(root, undefined, true);
     if ('missed' in reading) return { unread: reading.missed };
     const { entries = [], ownerOf } = reading;
-    if (ownerOf === undefined) return { unread: 'the source index names no package' };
+    if (ownerOf === undefined) return { unread: 'the workspaces of package.json name no package the source index holds' };
     const suites = await Promise.all(kept.map(async ({ suite, recording }): Promise<CountedSuite> => ({ ...(suite === undefined ? {} : { name: suite }), index: await readExecutionIndex(recording) })));
     const ownership = packageOwnership(suites, ownerOf, entries);
     const loaded = new Set(ownership.map(({ owner }) => owner));
