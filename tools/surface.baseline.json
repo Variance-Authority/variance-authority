@@ -2966,6 +2966,8 @@
         "native/instrument/Cargo.toml",
         "native/instrument/build.rs",
         "native/instrument/src/*.rs",
+        "native/read/Cargo.toml",
+        "native/read/src/**/*.rs",
         "python/variance_pytest.py",
         "record-layout.json",
         "scripts/probe-write.mjs"

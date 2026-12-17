@@ -3702,9 +3702,6 @@
   "tools/documented.check.ts overview": [
     20
   ],
-  "tools/native-grammars.check.ts docblock": [
-    14
-  ],
   "tools/native-packages.check.ts block": [
     11
   ],

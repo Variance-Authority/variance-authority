@@ -2198,7 +2198,6 @@ name = "sense-native"
 version = "0.0.0"
 dependencies = [
  "bstr",
- "convert_case",
  "dashmap",
  "fast-glob",
  "gix-command",
@@ -2250,12 +2249,8 @@ dependencies = [
  "tempfile",
  "tikv-jemallocator",
  "tree-sitter",
- "tree-sitter-java",
- "tree-sitter-kotlin-ng",
- "tree-sitter-python",
- "tree-sitter-rust",
- "tree-sitter-swift",
  "variance-sense-instrument",
+ "variance-sense-read",
  "yaml_serde",
  "zstd",
 ]
@@ -2738,6 +2733,31 @@ dependencies = [
  "oxc_span",
  "oxc_syntax",
  "sha2",
+]
+
+[[package]]
+name = "variance-sense-read"
+version = "0.0.0"
+dependencies = [
+ "convert_case",
+ "memchr",
+ "oxc_allocator",
+ "oxc_ast",
+ "oxc_ast_visit",
+ "oxc_parser",
+ "oxc_semantic",
+ "oxc_span",
+ "oxc_syntax",
+ "regex",
+ "rustc-hash",
+ "serde",
+ "tree-sitter",
+ "tree-sitter-java",
+ "tree-sitter-kotlin-ng",
+ "tree-sitter-python",
+ "tree-sitter-rust",
+ "tree-sitter-swift",
+ "variance-sense-instrument",
 ]
 
 [[package]]

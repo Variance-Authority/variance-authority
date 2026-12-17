@@ -13,7 +13,7 @@ import { sourceIndexPath } from './source-index.js';
 /**
  * The kind of a top-level name a file binds to a value it does not define
  * there, as `const { spawn } = require('./child')` and `const child = require('./child')`
- * do (`BINDING` in `native/src/harvest.rs`).
+ * do (`BINDING` in `native/read/src/harvest.rs`).
  */
 export const BINDING = 'binding';
 

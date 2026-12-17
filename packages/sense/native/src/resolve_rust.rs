@@ -2,7 +2,7 @@
 //! code walks the module tree those lines build, segment by segment, and the
 //! file the walk stands in is the answer. The tree is read once per world, off
 //! every `.rs` file's parse, so asking is a lookup. The reader
-//! ([`rust.rs`](./languages/rust.rs)) is held to the argument here.
+//! ([`rust.rs`](../read/src/languages/rust.rs)) is held to the argument here.
 //!
 //! There is no specifier that names a path. There is a *module tree*, declared
 //! statement by statement, and a set of paths that follow from it.

@@ -203,7 +203,7 @@ import still passes, so its tag is a line and the rank does not read it.
   door and not always the declaring file. It is the decision `restrictedImports`
   takes on one edge. A `restricted` decision names the directory of its rule file
   and the rule's `message`. A candidate is restricted when every door is.
-- **`@deprecated`.** `tags_in` in `packages/sense/native/src/declared_role.rs`
+- **`@deprecated`.** `tags_in` in `packages/sense/native/read/src/declared_role.rs`
   already walks doc lines outside fences; that walk is shared, not copied, and
   reached through `sense` as `describedWordsNative` is, it returns a tag and its text
   from the candidate's own `doc`. A tag here opens a line outside a fence, so prose that mentions it is not

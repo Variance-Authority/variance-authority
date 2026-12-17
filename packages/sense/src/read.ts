@@ -6,7 +6,7 @@
  * that file over there" is deliberate: resolution needs a disk and a resolution
  * algorithm, and this needs neither, so every rule about what counts as an edge
  * is assertable against a string. The other readers sit in the native addon —
- * `native/src/style.rs` and `native/src/languages/` — and everything below the
+ * `native/read/src/style.rs` and `native/read/src/languages/` — and everything below the
  * headings here is about the module one.
  *
  * ## A request is not a name
@@ -146,7 +146,7 @@ export interface Request {
    * modules that might exist — `a`, `a.b`, and `a.b.c` if `c` is a submodule
    * rather than a name `a/b/__init__.py` defines — and nothing in the statement
    * says which. Emitting only what is written misses a tenth of the first-party
-   * edges in a real repository (`native/src/languages/python.rs`),
+   * edges in a real repository (`native/read/src/languages/python.rs`),
    * so the rest are derived and marked.
    *
    * A guess that resolves is an ordinary edge. A guess that does not is
@@ -317,7 +317,7 @@ export function linesOf(contents: string): (offset: number) => number {
 
 /**
  * One module's requests, published names, symbols and mocks, read by the native
- * addon (`native/src/read.rs`) from text the caller already holds. There is one
+ * addon (`native/read/src/read.rs`) from text the caller already holds. There is one
  * module reader and it is the native one, so a machine the addon did not reach
  * cannot read a module and says why rather than reading it some other way.
  */

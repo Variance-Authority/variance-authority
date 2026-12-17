@@ -5,6 +5,7 @@
 /// <depends path="../native/build.mjs" />
 /// <depends path="../native/instrument/Cargo.toml" />
 /// <depends path="../native/instrument/build.rs" />
+/// <depends path="../native/read/Cargo.toml" />
 /// <depends path="../native/rust-toolchain.toml" />
 /// <depends path="../native/vendor/oxc_resolver/Cargo.toml" />
 /// <depends path="../record-layout.json" />

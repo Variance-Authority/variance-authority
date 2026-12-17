@@ -1,6 +1,6 @@
 /**
  * The top-level declarations a module reader harvests, as the native reader
- * (`native/src/harvest.rs`) hands them over.
+ * (`native/read/src/harvest.rs`) hands them over.
  */
 
 /** A source span in the UTF-16 offsets JavaScript strings use. */
