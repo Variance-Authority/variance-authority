@@ -1,7 +1,7 @@
-// compass: variance-authority.reach.crossings
+// compass: variance-authority.report
 import { describe, expect, it } from 'vitest';
-import { listed, type Table } from './view-rows.js';
-import { matching, saidBy, sorted, written } from './view-table.js';
+import { listed, type Table } from './rows.js';
+import { matching, saidBy, sorted, written } from './table.js';
 
 /** How a table in the page filters, sorts and writes its rows, apart from drawing them. */
 

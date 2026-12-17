@@ -284,7 +284,7 @@ export interface HeldLine {
 }
 
 /** Read what a line holds, or why it cannot be read. */
-export async function readLine(cell: LineCell, line: ShareLine): Promise<HeldLine | ShareMiss> {
+export async function readLine(cell: Pick<LineCell, 'load' | 'blob'>, line: ShareLine): Promise<HeldLine | ShareMiss> {
   const loaded = await cell.load(line);
   if (!('manifest' in loaded)) return loaded;
   const manifest = decodeManifest(loaded.manifest);

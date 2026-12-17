@@ -1,13 +1,12 @@
-// compass: variance-authority.reach.crossings
+// compass: variance-authority.report
 /**
  * A picture of the map drawn in the page: an SVG of its boxes, the
  * control that colours them, the legend that counts them and the search.
  */
 
-import { colourings, placed, type Colouring } from './view-map-colour.js';
-import { sharedScope, type Box, type DrawnMap, type Picture } from './view-map.js';
-import type { Gap, ViewOwn } from './view-own.js';
-import { address } from './view-rows.js';
+import { colourings, placed, type Colouring, type Read } from './colour.js';
+import { sharedScope, type Box, type DrawnMap, type Picture } from './code-map.js';
+import { address } from './rows.js';
 
 /** What the reader chose, kept while they move between addresses. */
 export interface Chosen {
@@ -62,9 +61,9 @@ const fitted = ({ kind, name }: Box, scope: string, wide: number): string => {
 };
 
 /** `picture`, with the box at `selected` and its neighbours lit where one is named. */
-export function mapOf(picture: Picture, map: DrawnMap, recorded: boolean, chosen: Chosen, selected?: string, own?: ViewOwn, gaps?: readonly Gap[]): HTMLElement {
+export function mapOf(picture: Picture, map: DrawnMap, read: Read, chosen: Chosen, selected?: string): HTMLElement {
   const { boxes } = picture;
-  const ways = colourings(picture, map, recorded, own, gaps);
+  const ways = colourings(picture, map, read);
   const { width, height, wide, tall, rows, at } = placed(picture);
   const scope = sharedScope(map.packages.map((held) => held.package));
   const beside = new Set(boxes.filter(({ key, takes }) => key === selected || takes.has(selected ?? '')).flatMap(({ key, takes }) => (key === selected ? [key, ...takes.keys()] : [key])));

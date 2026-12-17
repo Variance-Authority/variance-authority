@@ -27,7 +27,7 @@ changed screenshots into something you can act on:
 - **`changelogOf`** folds what a reviewer accepted into a record of *why* a
   baseline is what it is, ready to go into the commit message that lands it.
 
-This package compares nothing itself. It has no browser, no renderer and no
+This package compares nothing itself. It starts no browser and has no renderer and no
 baseline store. Something else produces a `RunReport` — the `variance` CLI does,
 and so can your own runner — and this reads it.
 
@@ -231,11 +231,17 @@ than re-running the analysis. The producing API is in
 |---|---|---|
 | `.` | nothing | `RunReport`, `ObservationRecord`, `PresentationSignalRecord`, `RegionRecord`, `NotObserved`, `clusterChanges`, `adjudicateRun`, `changelogOf` |
 | `./file` | a filesystem | `readRunReport`, `writeRunReport`, `readSuiteIndex`, `writeSuiteIndex` |
+| `./map` | a browser to draw in; nothing to encode or decode | `mapPane`, `drawAddress`, `PANE_STYLE`, `MAP_STYLE`, `encodeMap`, `decodeMap`, `MAP_ENTRY` |
 | `./suite-index` | nothing | `suiteIndexOf`, `encodeSuiteIndex`, `decodeSuiteIndex`, `SuiteIndex`, `SubjectCoverage`, `SuiteProvenance` |
 
 Import `./file` only when this process should read or write a local path. An
 object store, a pull request comment or a socket carries the same `RunReport`
 value without it.
+
+`./map` draws a project's code map: `variance view` and a Tribunal deployment both
+draw with it. `mapPane` says what each address shows, `drawAddress` draws one into an
+element, and every name goes in as text. `encodeMap` and `decodeMap` carry
+the map between machines as data, and `decodeMap` refuses anything else.
 
 `./suite-index` is the part of a report that is not about the run: what the suite
 is made of — its subjects, its components, every name each one goes by. That is a

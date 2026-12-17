@@ -1,11 +1,11 @@
 // compass: variance-authority.reach.crossings
+import type { Table } from '@variance-authority/report/map';
 import { encodeTestCoverage, rawRecord } from '@variance-authority/sense/test-selection';
 import { describe, expect, it } from 'vitest';
 import { seriesOf, type Summarised } from './view-history.js';
 import { historyTab, movedOf } from './view-history-tables.js';
 import { panesOf } from './view-panes.js';
 import { openRecord } from './view-record.js';
-import type { Table } from './view-rows.js';
 
 /** The History tab as the page draws it from the summaries `variance view` carried. */
 

@@ -1,4 +1,5 @@
 // compass: variance-authority.reach.crossings
+import type { Table } from '@variance-authority/report/map';
 import { attemptsKept, encodeTestCoverage, rawRecord, withCaseSections } from '@variance-authority/sense/test-selection';
 import { describe, expect, it } from 'vitest';
 // Sense publishes the readers of attempts and of the case index and not their writers.
@@ -6,7 +7,6 @@ import { attemptsSection } from '../../../sense/src/test-selection/__fixtures__/
 import { encodeAsSetExecutionIndex } from '../../../sense/src/test-selection/execution-set-format.js';
 import { panesOf } from './view-panes.js';
 import { openRecord } from './view-record.js';
-import type { Table } from './view-rows.js';
 
 /** The record as the page reads it: the tabs it offers, the rows they hold, and what an address opens. */
 

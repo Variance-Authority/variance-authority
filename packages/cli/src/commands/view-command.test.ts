@@ -1,4 +1,5 @@
 // compass: variance-authority.reach.crossings
+import { type DrawnMap, listedDirectories } from '@variance-authority/report/map';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -14,7 +15,6 @@ import { encodeAsSetExecutionIndex } from '../../../sense/src/test-selection/exe
 import { OperatorError } from '../exit.js';
 import { viewOutput } from './view-command.js';
 import { mappedWorkspace, noPackage, recordWorkspace } from './view-map.fixture.js';
-import { listedDirectories, type DrawnMap } from './view-map.js';
 
 /** What `variance view` writes and prints: one file at a fixed place, carrying the record whole. */
 

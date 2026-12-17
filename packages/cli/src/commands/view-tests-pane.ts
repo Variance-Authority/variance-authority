@@ -1,12 +1,11 @@
 // compass: variance-authority.reach.crossings
 /** The Tests tab, and the cases a row of it opens. */
 
+import { address, type Detail, sorted, type Tab, type Table } from '@variance-authority/report/map';
 import type { Cases } from './view-cases.js';
-import type { Tab } from './view-panes.js';
-import { address, span, type Detail, type Table } from './view-rows.js';
+import { span } from './view-rows.js';
 import { shapeElement, suiteName, type ChosenShape } from './view-tests-draw.js';
 import { shapeOf, type Rows, type ViewTests } from './view-tests.js';
-import { sorted } from './view-table.js';
 
 export interface TestsPane {
   readonly tab: Tab;

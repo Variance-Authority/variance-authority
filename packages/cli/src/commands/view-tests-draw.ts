@@ -5,10 +5,7 @@
  * and the controls that choose which.
  */
 
-import { CATEGORIES, REST } from './view-map-colour.js';
-import { html } from './view-map-draw.js';
-import { address } from './view-rows.js';
-import { written } from './view-table.js';
+import { address, CATEGORIES, html, REST, written } from '@variance-authority/report/map';
 import { leftOut, shapeOf, type Rows, type ViewTests } from './view-tests.js';
 
 type Width = 'count' | 'took';

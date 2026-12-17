@@ -5,8 +5,8 @@
  * was, and what each case read before. Each is shown as it is stored.
  */
 
+import { type Cell, listed, once, type Table } from '@variance-authority/report/map';
 import { decodeAttempts, decodeCase, decodeReadings } from '@variance-authority/sense/record';
-import { listed, once, type Cell, type Table } from './view-rows.js';
 import type { Cases } from './view-cases.js';
 
 /** One part, as facts and tables. */

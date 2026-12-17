@@ -412,7 +412,8 @@
         "publishLine": "function",
         "purgeKept": "function",
         "readLine": "function",
-        "sameSlot": "function"
+        "sameSlot": "function",
+        "sharedPath": "function"
       },
       "./segment": {
         "Column": "type",
@@ -2527,6 +2528,10 @@
           "types": "./dist/file.d.ts",
           "default": "./dist/file.js"
         },
+        "./map": {
+          "types": "./dist/map/index.d.ts",
+          "default": "./dist/map/index.js"
+        },
         "./suite-index": {
           "types": "./dist/suite-index.d.ts",
           "default": "./dist/suite-index.js"
@@ -2656,6 +2661,51 @@
         "readSuiteIndex": "function",
         "writeRunReport": "function",
         "writeSuiteIndex": "function"
+      },
+      "./map": {
+        "Bar": "interface",
+        "Beside": "interface",
+        "CATEGORIES": "const",
+        "Cell": "type",
+        "Column": "interface",
+        "Detail": "interface",
+        "DrawnMap": "type",
+        "Gap": "interface",
+        "GradeCounts": "interface",
+        "MAP_ENTRY": "const",
+        "MAP_STYLE": "const",
+        "MapArea": "interface",
+        "MapFolder": "interface",
+        "MapPackage": "interface",
+        "MapPane": "interface",
+        "OwnCount": "interface",
+        "OwnCounts": "interface",
+        "PANE_STYLE": "const",
+        "Panes": "interface",
+        "PlacedModules": "interface",
+        "PublishedMap": "interface",
+        "REST": "const",
+        "Tab": "interface",
+        "Table": "interface",
+        "ViewGrades": "type",
+        "ViewMap": "type",
+        "ViewOwn": "type",
+        "address": "const",
+        "decodeMap": "function",
+        "drawAddress": "function",
+        "encodeMap": "function",
+        "gapsOf": "function",
+        "gathered": "function",
+        "html": "const",
+        "listed": "function",
+        "listedDirectories": "function",
+        "mapPane": "function",
+        "once": "function",
+        "percentOf": "function",
+        "rowsOf": "function",
+        "sorted": "function",
+        "tableOf": "function",
+        "written": "function"
       },
       "./suite-index": {
         "SubjectCoverage": "interface",

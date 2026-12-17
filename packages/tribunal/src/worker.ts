@@ -70,6 +70,7 @@ import {
   type AttestedRoute,
 } from './worker-attested.js';
 import { CATALOG_PATH, createCatalogRoutes, type CatalogRoute } from './worker-catalog.js';
+import { createMapRoute, MAP_PATH, type MapRoute } from './worker-map.js';
 import { CONCERNS_PATH, createConcernRoutes, type ConcernRoute } from './worker-concerns.js';
 import { SHARE_PREFIX, createShareRoutes, type ShareRoute } from './worker-share.js';
 
@@ -184,8 +185,9 @@ export function createTribunal(options: TribunalOptions): Tribunal {
   const attested = createAttestedRoutes(review);
   const concerns = createConcernRoutes(options);
   const catalog = createCatalogRoutes(options);
+  const map = createMapRoute(options);
   const retentionDays = options.retentionDays ?? 30;
-  const surfaces: Surfaces = { baselines, history, review, attested, share, concerns, catalog, retentionDays };
+  const surfaces: Surfaces = { baselines, history, review, attested, share, concerns, catalog, map, retentionDays };
 
   return {
     async fetch(request: Request): Promise<Response> {
@@ -233,6 +235,7 @@ interface Surfaces {
   readonly share: ShareRoute;
   readonly concerns: ConcernRoute;
   readonly catalog: CatalogRoute;
+  readonly map: MapRoute;
   readonly retentionDays: number;
 }
 
@@ -396,6 +399,7 @@ async function route(
   // ---------------------------------------------------------------- review
   if (path === CONCERNS_PATH || path.startsWith(`${CONCERNS_PATH}/`)) return surfaces.concerns(principal, url, request);
   if (path === CATALOG_PATH || path.startsWith(`${CATALOG_PATH}/`)) return surfaces.catalog(granted, url, request);
+  if (path === MAP_PATH) return surfaces.map(granted, url, request);
   if (path === '/review/builds' && request.method === 'POST') {
     // The one review route the ingest token owns, and the only one it owns:
     // posting a build is what CI does, and everything else on this surface is
@@ -481,7 +485,7 @@ async function route(
       `${CACHE_FIND_PATH}, ${CACHE_PUT_PATH}), the history routes (${OBSERVATIONS_PATH}, ` +
       `${APPROVALS_PATH}, ${CURRENT_PATH}, ${LAST_CHANGED_PATH}, ${CHURN_PATH}, ` +
       `${FLAKINESS_PATH}, ${VALUE_JOURNEY_PATH}, ${REACH_PATH}), /review/builds, /review/have, ` +
-      `${CATALOG_PATH}, ${CHANGELOG_PATH}, ${DECISIONS_PATH}, ${CONCERNS_PATH} and the share under ${SHARE_PREFIX}. ` +
+      `${CATALOG_PATH}, ${MAP_PATH}, ${CHANGELOG_PATH}, ${DECISIONS_PATH}, ${CONCERNS_PATH} and the share under ${SHARE_PREFIX}. ` +
       `${VERSION_PATH} says which API ` +
       'version this is: a path from a different one is a client and a service that disagree ' +
       'about a recorded shape',

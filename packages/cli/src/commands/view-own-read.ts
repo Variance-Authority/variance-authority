@@ -1,6 +1,7 @@
 // compass: variance-authority.reach.crossings
 /** What each package's own tests entered over every recorded suite, counted as `variance coverage --packages` counts it, for the page of `variance view`. */
 
+import type { ViewMap, ViewOwn } from '@variance-authority/report/map';
 import { existsSync } from 'node:fs';
 import { packageOwner } from '@variance-authority/sense';
 import { keepsCases, withoutTests, type CountedSuite } from '@variance-authority/sense/test-selection';
@@ -8,20 +9,41 @@ import { messageOf } from '../config-values.js';
 import { packageOwnership, packageRows, partCounter } from './coverage-packages.js';
 import { harnessOf, harnessReach, readSource } from './coverage-source.js';
 import { readExecutionIndex } from './execution-input.js';
-import type { ViewMap } from './view-map.js';
-import type { ViewOwn } from './view-own.js';
+
+/** Where a suite's record would lie. */
+export interface Located {
+  readonly suite?: string;
+  readonly recording: string;
+}
+
+/** The suites of `recorded` whose record keeps its cases, and why each other record is left out; a suite with no record is in neither. */
+export function keepingCases(recorded: readonly Located[]): { readonly kept: readonly Located[]; readonly left: readonly string[] } {
+  const kept: Located[] = [];
+  const left: string[] = [];
+  for (const one of recorded) {
+    const leave = (why: string) => void left.push(`${one.suite ?? 'the suite'}: its record ${why}`);
+    try {
+      const keeps = keepsCases(one.recording);
+      if (keeps === true) kept.push(one);
+      else if (keeps === undefined) leave('does not read');
+      else if (existsSync(one.recording)) leave('keeps no cases');
+    } catch (error) {
+      leave(`could not be opened: ${messageOf(error)}`);
+    }
+  }
+  return { kept, left };
+}
+
+/** What both counts of a page say where no record keeps cases. */
+export const NO_CASES = 'no suite recorded its cases';
 
 /** The counts over `recorded`, for a page that draws `map`; or why there are none. */
-export async function readOwn(root: string, recorded: readonly { readonly suite?: string; readonly recording: string }[], map: ViewMap): Promise<ViewOwn> {
+export async function readOwn(root: string, recorded: readonly Located[], map: ViewMap): Promise<ViewOwn> {
   // Nothing draws the counts without packages to compare.
   if ('unread' in map) return { unread: map.unread };
   if (map.packages.length < 2) return { unread: 'the repository is one package' };
-  const kept = recorded.filter(({ recording }) => keepsCases(recording));
-  const left = recorded.flatMap(({ suite, recording }) => {
-    const keeps = !existsSync(recording) || keepsCases(recording);
-    return keeps === true ? [] : [`${suite ?? 'the suite'}: ${keeps === undefined ? 'its record does not read' : 'its record keeps no cases'}`];
-  });
-  if (kept.length === 0) return { unread: 'no suite recorded its cases' };
+  const { kept, left } = keepingCases(recorded);
+  if (kept.length === 0) return { unread: NO_CASES };
   try {
     const reading = await readSource(root, undefined, true);
     if ('missed' in reading) return { unread: reading.missed };

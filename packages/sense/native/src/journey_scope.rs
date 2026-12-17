@@ -49,6 +49,8 @@ pub struct ScopeAsk {
     pub judged: Vec<String>,
     /// The grade the scopes are asked against; absent, the asked scope and the level directly below it are listed.
     pub target: Option<String>,
+    /// Folders to count by themselves, each whatever else is asked holds it, as `grades.counted` answers: of the files `scopes` holds, so ask them with `.` there.
+    pub counted: Option<Vec<String>>,
     pub policy: Option<ScopePolicy>,
 }
 
@@ -436,7 +438,7 @@ fn read(ask: &ScopeAsk) -> Result<ScopeRead, String> {
     let (rows, judged_steps) = rows_of(ask, functions, &judged, &rules);
     let target = ask.target.as_deref().map(rank_of).transpose()?;
     let everything = [".".to_owned()];
-    let grades = grade_scopes(&ranked, if ask.scopes.is_empty() { &everything } else { &ask.scopes }, &Levels { target, limit: ask.limit as usize }, &policy, &rules);
+    let grades = grade_scopes(&ranked, if ask.scopes.is_empty() { &everything } else { &ask.scopes }, &Levels { target, limit: ask.limit as usize, counted: ask.counted.as_deref() }, &policy, &rules);
     Ok(ScopeRead {
         rows,
         judged_steps,

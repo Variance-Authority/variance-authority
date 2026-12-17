@@ -1,4 +1,5 @@
 // compass: variance-authority.reach.crossings
+import { type DrawnMap, gapsOf, type MapPackage, type OwnCounts } from '@variance-authority/report/map';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -7,9 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { packageRows } from './coverage-packages.js';
 import { coverage } from './coverage.js';
 import { viewMap } from './view-map-read.js';
-import type { DrawnMap, MapPackage } from './view-map.js';
 import { readOwn } from './view-own-read.js';
-import { gapsOf, type OwnCounts } from './view-own.js';
 import { mappedWorkspace } from './view-map.fixture.js';
 import { unevenWorkspace } from './view-tests.fixture.js';
 
@@ -74,6 +73,7 @@ describe('what the own tests of each package entered', () => {
     const root = await unevenWorkspace();
     const [recordings, map] = [located(root), viewMap(root)];
     expect(await readOwn(root, recordings, { unread: 'no code map' })).toEqual({ unread: 'no code map' });
+    expect(await readOwn(root, recordings, { ...map as DrawnMap, packages: (map as DrawnMap).packages.slice(0, 1) })).toEqual({ unread: 'the repository is one package' });
 
     const manifest = join(root, 'package.json');
     const named = readFileSync(manifest, 'utf8');

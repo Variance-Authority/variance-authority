@@ -1,13 +1,13 @@
-// compass: variance-authority.reach.crossings
+// compass: variance-authority.report
 /** The Map tab, and what an area, a package and a folder open: a picture, and the tables about it. */
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { percentOf } from './coverage-summary.js';
-import { html, mapOf, trail, type Chosen } from './view-map-draw.js';
-import { countsOf, directoryOf, folderKey, foldersOf, packagesIn, pictureOf, recordedBy, trailOf, type Box, type DrawnMap, type MapPackage, type Picture, type PlacedModules, type Recorded, type ViewMap } from './view-map.js';
-import { gapsOf, type ViewOwn } from './view-own.js';
-import type { Tab } from './view-panes.js';
-import { address, listed, once, rowsOf, type Cell, type Detail, type Table } from './view-rows.js';
+import type { ViewGrades } from './colour.js';
+import { html, mapOf, trail, type Chosen } from './draw.js';
+import { countsOf, directoryOf, folderKey, foldersOf, packagesIn, pictureOf, recordedBy, trailOf, type Box, type DrawnMap, type MapPackage, type Picture, type PlacedModules, type Recorded, type ViewMap } from './code-map.js';
+import { gapsOf, percentOf, type ViewOwn } from './own.js';
+import type { Tab } from './show.js';
+import { address, listed, once, rowsOf, type Cell, type Detail, type Table } from './rows.js';
 
 export interface MapPane {
   readonly tab: Tab;
@@ -38,16 +38,30 @@ function around({ boxes }: Picture, key: string, what: string): readonly Table[]
   ];
 }
 
-/** The pane of `map`, coloured by `held`, the record's source files, where there are any; `testsOf` draws a package's own cases, and `own` counts what its own tests entered. */
-export function mapPane(map: ViewMap, held: PlacedModules | undefined, testsOf?: (name: string) => HTMLElement, own?: ViewOwn): MapPane {
+/** What a page holds beside the map; each is drawn where it is there. */
+export interface Beside {
+  /** The record's source files, and where in the map each is. */
+  readonly held?: PlacedModules | undefined;
+  /** Why there are none, where the page knows better than that nothing was recorded. */
+  readonly unrecorded?: string;
+  /** Draws a package's own cases. */
+  readonly testsOf?: ((name: string) => HTMLElement) | undefined;
+  /** Counts what each package's own tests entered. */
+  readonly own?: ViewOwn | undefined;
+  /** Counts the functions at each grade. */
+  readonly grades?: ViewGrades | undefined;
+}
+
+/** The pane of `map`, with what is `beside` it. */
+export function mapPane(map: ViewMap, beside: Beside = {}): MapPane {
   const tab: Tabbed = (facts, element, tables = () => []) => ({ id: 'map', label: 'Map', tables, facts, ...(element === undefined ? {} : { element }) });
   if ('unread' in map) return { tab: tab(() => [['map', map.unread]]), detail: () => undefined };
-  return drawnPane(map, held, tab, testsOf, own);
+  return drawnPane(map, beside, tab);
 }
 
 type Tabbed = (facts: Tab['facts'], element?: () => HTMLElement, tables?: Tab['tables']) => Tab;
 
-function drawnPane(map: DrawnMap, placed: PlacedModules | undefined, tab: Tabbed, testsOf: ((name: string) => HTMLElement) | undefined, ownRead: ViewOwn | undefined): MapPane {
+function drawnPane(map: DrawnMap, { held: placed, unrecorded, testsOf, own: ownRead, grades }: Beside, tab: Tabbed): MapPane {
   const modules = placed?.modules;
   const found = once(() => (placed === undefined ? undefined : recordedBy(map, placed)));
   const recorded = () => found()?.packages;
@@ -56,13 +70,16 @@ function drawnPane(map: DrawnMap, placed: PlacedModules | undefined, tab: Tabbed
   const gaps = once(() => (counts === undefined ? [] : gapsOf(map, counts)));
   const named = new Map(map.packages.map((held) => [held.package, held]));
   const chosen: Chosen = { colour: 'area' };
+  // On every page that draws the grades: the counts are there, and say nothing of a suite they leave out.
+  const ungraded: ReturnType<Tab['facts']> = grades === undefined || 'unread' in grades || grades.left.length === 0 ? [] : [['not in the grades', grades.left.join('; ')]];
   const notes: ReturnType<Tab['facts']> = [
     ...(map.current ? [] : [['out of date', 'the source index moved after this map was made; `variance index` makes it again'] as const]),
-    ...(modules === undefined ? [['tests', 'Nothing is recorded with regions, so the map cannot show what the tests entered; a recorded run adds that, and the tabs of the record.'] as const] : []),
+    ...(modules === undefined ? [['tests', unrecorded ?? 'Nothing is recorded with regions, so the map cannot show what the tests entered; a recorded run adds that, and the tabs of the record.'] as const] : []),
     ...(ownRead !== undefined && 'unread' in ownRead && map.packages.length > 1 ? [['own tests', `what each package’s own tests entered is not counted: ${ownRead.unread}`] as const] : []),
     ...(counts === undefined || counts.left.length === 0 ? [] : [['not in the own-test counts', counts.left.join('; ')] as const]),
+    ...(grades !== undefined && 'unread' in grades ? [['grades', `no function is graded: ${grades.unread}`] as const] : ungraded),
   ];
-  const drawn = (picture: Picture, selected?: string): HTMLElement => mapOf(picture, map, modules !== undefined, chosen, selected, ownRead, gaps());
+  const drawn = (picture: Picture, selected?: string): HTMLElement => mapOf(picture, map, { missing: modules === undefined ? unrecorded ?? 'nothing is recorded' : undefined, own: ownRead, gaps: gaps(), grades }, chosen, selected);
   const areaName = (id: string): string => (id === '' ? 'Map' : `${id} ${map.areas.find((area) => area.id === id)?.name ?? ''}`.trim());
   const steps = (areas: readonly string[]) => areas.map((id) => [areaName(id), id === '' ? 'map' : address('area', id)] as const);
   const roleFacts = (counts: readonly number[] = []) => counts.flatMap((files, at) => (files === 0 ? [] : [[`${map.roles[at]} files`, files] as const]));
@@ -104,7 +121,7 @@ function drawnPane(map: DrawnMap, placed: PlacedModules | undefined, tab: Tabbed
     return {
       title: areaName(id),
       element: () => box(trail(steps(['', ...parents])), drawn(pictureOf(map, recorded(), id))),
-      facts: [['packages', held.length]],
+      facts: [['packages', held.length], ...ungraded],
       tables: [...(outer.kind === 'areas' ? around(outer, id, 'area') : []), linked('packages', 'Packages', 'every package in it', PACKAGE, packageRows(held))],
     };
   };
@@ -137,7 +154,7 @@ function drawnPane(map: DrawnMap, placed: PlacedModules | undefined, tab: Tabbed
           ...(folders === undefined ? [] : under('Its folders', `its ${folders.boxes.length} folders`, drawn(folders))),
         );
       },
-      facts: [['directory', held.directory === '' ? '.' : held.directory], ['layer', held.layer], ['area', held.area], ...roleFacts(countsOf(held)), ...entered(held), ...reach(own)],
+      facts: [['directory', held.directory === '' ? '.' : held.directory], ['layer', held.layer], ['area', held.area], ...roleFacts(countsOf(held)), ...entered(held), ...reach(own), ...ungraded],
       tables: [
         linked('takes', 'Takes', 'every package it imports from', PACKAGE, packageRows(held.takes.flatMap((taken) => named.get(taken) ?? []))),
         linked('taken-by', 'Taken by', 'every package that imports from it', PACKAGE, packageRows(takers)),
@@ -157,7 +174,7 @@ function drawnPane(map: DrawnMap, placed: PlacedModules | undefined, tab: Tabbed
     return {
       title: directoryOf(held, folder) || '.',
       element: () => box(trail([...steps(trailOf(map, held)), [name, address('package', name)]]), drawn(picture, folderKey(held, folder))),
-      facts: [['package', name], ['layer', one.layer], ['folders in it, not drawn', one.unlisted || undefined], ...roleFacts(one.counts), ...reach(own)],
+      facts: [['package', name], ['layer', one.layer], ['folders in it, not drawn', one.unlisted || undefined], ...roleFacts(one.counts), ...reach(own), ...ungraded],
       tables: [...around(picture, key, 'folder'), ...files(own, 'folder')],
     };
   };

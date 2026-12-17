@@ -1,7 +1,7 @@
-// compass: variance-authority.reach.relations
+// compass: variance-authority.report
 /**
  * The checkout as pictures: which boxes each one holds, what each box takes
- * and where it stands. Nothing here draws; `view-map-draw.ts` does.
+ * and where it stands. Nothing here draws; `draw.ts` does.
  *
  * One rule picks the boxes: a picture of more than `MOST` packages is drawn
  * as the areas the code map gathers them into, and each area is a picture by
@@ -10,7 +10,7 @@
  */
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { address, gathered, type Table } from './view-rows.js';
+import { address, gathered, type Table } from './rows.js';
 
 /** The most packages one picture holds as packages. */
 export const MOST = 120;
@@ -64,6 +64,7 @@ export type ViewMap =
       readonly packages: readonly MapPackage[];
     };
 
+/** A code map that could be read, so there is one to draw. */
 export type DrawnMap = Exclude<ViewMap, { readonly unread: string }>;
 
 /** What the record holds of one directory's files. */
@@ -131,6 +132,8 @@ export interface Box {
   readonly recorded?: Pick<Recorded, 'regions' | 'entered'>;
   /** The packages it stands for. */
   readonly packages: readonly string[];
+  /** The directories it stands for: its packages', or the folder's own. */
+  readonly directories: readonly string[];
 }
 
 export interface Picture {
@@ -186,6 +189,7 @@ export function pictureOf(map: DrawnMap, recorded: ReadonlyMap<string, Recorded>
       ...(counts === undefined ? {} : { counts }),
       ...(known.length === 0 ? {} : { recorded: { regions: known.reduce((sum, one) => sum + one.regions, 0), entered: known.reduce((sum, one) => sum + one.entered, 0) } }),
       packages: own.map((one) => one.package),
+      directories: own.map((one) => directoryOf(one, '')),
     };
   });
   return { ...picture, kind: asAreas ? 'areas' : 'packages', label: asAreas ? 'areas by the middle layer of their packages' : 'packages by dependency layer', boxes };
@@ -208,7 +212,8 @@ export function foldersOf(held: MapPackage, recorded: ReadonlyMap<string, Record
     areas: [],
     boxes: folders.map((one, at): Box => {
       const files = one.counts.reduce((sum, count) => sum + count, 0);
-      const known = recorded?.get(directoryOf(held, one.folder));
+      const directory = directoryOf(held, one.folder);
+      const known = recorded?.get(directory);
       return {
         key: key(at),
         kind: 'folder',
@@ -220,6 +225,7 @@ export function foldersOf(held: MapPackage, recorded: ReadonlyMap<string, Record
         counts: one.counts,
         ...(known === undefined ? {} : { recorded: known }),
         packages: [],
+        directories: [directory],
       };
     }),
   };

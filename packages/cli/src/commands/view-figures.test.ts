@@ -1,4 +1,5 @@
 // compass: variance-authority.reach.crossings
+import type { Table } from '@variance-authority/report/map';
 import { encodeTestCoverage, rawRecord, recordOfCases, withCaseSections } from '@variance-authority/sense/test-selection';
 import { describe, expect, it } from 'vitest';
 // Sense publishes the case index's readers and not its writer, which only a
@@ -7,7 +8,6 @@ import { encodeAsSetExecutionIndex } from '../../../sense/src/test-selection/exe
 import type { MachinesBeside } from '@variance-authority/sense';
 import { panesOf } from './view-panes.js';
 import { openRecord } from './view-record.js';
-import type { Table } from './view-rows.js';
 
 /** What surrounded a run, as the page shows it: each line's load and memory, and the machine each test file ran on. */
 

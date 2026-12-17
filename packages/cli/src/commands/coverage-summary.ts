@@ -1,4 +1,5 @@
 // compass: variance-authority.reach.crossings
+import { percentOf } from '@variance-authority/report/map';
 import type { RunOver, SuiteChange, SuiteCount } from '@variance-authority/sense/test-selection';
 import { code } from './comment-text.js';
 import type { CoverageSource } from './coverage-source.js';
@@ -131,11 +132,6 @@ export function banded(answer: Coverage): string {
 /** The regions a count leads with: what ran over this text where the count parts it by text, else what ran. */
 export function leading(count: { readonly run: number; readonly over?: RunOver }): number {
   return count.over?.this ?? count.run;
-}
-
-/** `part` of `whole` in percent, to one decimal. */
-export function percentOf(part: number, whole: number): number {
-  return Math.round((part / whole) * 1000) / 10;
 }
 
 export function ratio(run: number, regions: number): string {

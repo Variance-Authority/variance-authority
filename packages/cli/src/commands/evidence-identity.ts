@@ -7,7 +7,7 @@ import type { Config } from '../config.js';
 import { CLI_VERSION } from '../version.js';
 import { identityOf } from './history.js';
 import { sourceFiles } from './source-graph.js';
-import { headOf } from './suite-share.js';
+import { headOf } from '../share-lines.js';
 import { recipeOf, type EvidenceBuild, type EvidenceDiagnostic, type EvidenceRecipe } from './evidence-part.js';
 
 /**

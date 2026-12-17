@@ -27,7 +27,7 @@
  * ordering below comes from the tier that has provenance, which is why `cause`
  * is a field on a region rather than a guess made here.
  *
- * ## Nine addresses, because this is a service and not a report
+ * ## Ten addresses, because this is a service and not a report
  *
  * This file is the router and nothing else. Every page is its own module and its
  * own URL, and [`docket.tsx`](./docket.tsx) holds a build and the three stages
@@ -60,6 +60,7 @@ import { BuildPage } from './docket.js';
 import { CatalogPage } from './catalog.js';
 import { ComparePage } from './compare.js';
 import { ChangelogPage } from './history.js';
+import { MapPage } from './map.js';
 import { NotesPage } from './notes.js';
 import { useRoute } from './navigation.js';
 import { Reading, SignIn } from './reading.js';
@@ -153,6 +154,14 @@ export function ReviewApp({
     return (
       <SignIn.Provider value={entry}>
         <ComparePage client={client} a={here.a} b={here.b} go={go} />
+      </SignIn.Provider>
+    );
+  }
+
+  if (here.page === 'map') {
+    return (
+      <SignIn.Provider value={entry}>
+        <MapPage client={client} line={here.line} go={go} />
       </SignIn.Provider>
     );
   }

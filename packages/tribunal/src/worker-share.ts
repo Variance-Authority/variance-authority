@@ -1,4 +1,5 @@
 import { linePath, type ShareLine } from '@variance-authority/core/share';
+import { messageOf } from '@variance-authority/raster';
 import type { R2Like, R2PutOptions, R2Written } from './bindings.js';
 import { digestOf } from './objects.js';
 import { sharable, type Granted } from './worker-auth.js';
@@ -57,13 +58,17 @@ export interface ShareSurface {
 /** Answers one request under {@link SHARE_PREFIX}, for the capability the router granted. */
 export type ShareRoute = (granted: Granted, path: string, request: Request) => Promise<Response>;
 
+/** Where the name of the mainline CI wrote last is kept, for a reader that is told none. */
+export const newestMainline = (project: string): string => keyIn(project, 'newest-mainline');
+
+/** The key a share's `path` is stored at. */
+export const keyIn = (project: string, path: string): string => `${project}/share/${path}`;
+
 // TODO: nothing deletes a share's objects. A branch line outlives its branch,
 // and an image no manifest names any more stays in the bucket; both need a
 // sweep that reads every manifest under the project, which R2Like's missing
 // `list` rules out today.
 export function createShareRoutes({ bucket, project }: ShareSurface): ShareRoute {
-  const keyOf = (path: string): string => `${project}/share/${path}`;
-
   return async (granted, path, request) => {
     const writes = request.method === 'PUT' || request.method === 'POST';
     if (!writes && request.method !== 'GET' && request.method !== 'HEAD') {
@@ -75,7 +80,7 @@ export function createShareRoutes({ bucket, project }: ShareSurface): ShareRoute
 
     sharable(granted, writes, path);
     const relative = addressOf(path);
-    const key = keyOf(relative.path);
+    const key = keyIn(project, relative.path);
 
     if (!writes) {
       const found = await stored(`the share object ${key}`, () => bucket.get(key));
@@ -122,12 +127,19 @@ export function createShareRoutes({ bucket, project }: ShareSurface): ShareRoute
           'other writer added. Read it again and write the result',
       });
     }
+    if (!relative.blob && relative.mainline !== undefined) {
+      const name = new TextEncoder().encode(relative.mainline).buffer;
+      // The manifest is written: an error here would tell CI nothing was published. The next publish of a mainline writes the name.
+      await stored('the name of the mainline written last', () => bucket.put(newestMainline(project), name)).catch((error: unknown) =>
+        console.warn(`mainline ${relative.mainline} was published, and the map page may open on another: ${messageOf(error)}`),
+      );
+    }
     return new Response(null, { status: 204, headers: { etag: written.httpEtag } });
   };
 }
 
 type Address =
-  | { readonly path: string; readonly blob: false }
+  | { readonly path: string; readonly blob: false; readonly mainline?: string }
   | { readonly path: string; readonly blob: true; readonly digest: string };
 
 /**
@@ -150,7 +162,11 @@ function addressOf(path: string): Address {
 
   const manifest = /^\/share\/(mainline|branch)\/(.+)\/manifest\.json$/.exec(path);
   if (manifest?.[1] !== undefined && manifest[2] !== undefined) {
-    return { path: `${lineOf(manifest[1], manifest[2], path)}/manifest.json`, blob: false };
+    return {
+      path: `${lineOf(manifest[1], manifest[2], path)}/manifest.json`,
+      blob: false,
+      ...(manifest[1] === 'mainline' ? { mainline: manifest[2] } : {}),
+    };
   }
 
   throw new BadRequest(
@@ -207,7 +223,7 @@ function versionOf(header: string, name: string): string {
  * onto another passes through as it is: the router answers it with a 422,
  * which the publisher reads as *refused*, with the bucket's reason.
  */
-async function stored<T>(where: string, call: () => Promise<T>): Promise<T> {
+export async function stored<T>(where: string, call: () => Promise<T>): Promise<T> {
   try {
     return await call();
   } catch (error) {

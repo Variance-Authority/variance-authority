@@ -61,7 +61,7 @@ describe.runIf(BROWSER_AVAILABLE)('the Tests tab in a browser', () => {
   it('draws the cases of every suite by size, and by time when asked', async () => {
     await open('#tests');
     expect(await rows()).toEqual(['4 or more packages', '2–3 packages', 'one package', 'one file']);
-    expect(await page.locator('.shape .legend li').allTextContents()).toEqual(['e2e1', 'unit4']);
+    expect(await page.locator('.shape .legend li').allTextContents()).toEqual(['unit4', 'e2e1']);
     await press('time taken');
     expect(await rows()).toEqual(['1–10 s', '0.1–1 s', '10–100 ms', 'under 10 ms']);
     await press('code entered');

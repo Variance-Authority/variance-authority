@@ -1,10 +1,10 @@
-// compass: variance-authority.reach.crossings
+// compass: variance-authority.report
 /** Where each box of a picture is placed, and what each colouring says of it. */
 
-import type { Gap, ViewOwn } from './view-own.js';
+import type { Gap, ViewOwn } from './own.js';
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { gathered } from './view-rows.js';
-import type { Box, DrawnMap, Picture } from './view-map.js';
+import { gathered } from './rows.js';
+import type { Box, DrawnMap, Picture } from './code-map.js';
 
 const GAP = 10;
 const GUTTER = 90;
@@ -97,7 +97,14 @@ export const CATEGORIES = ['#338ced', '#00a888', '#d28e05', '#e24d8b', '#9887ef'
 const LAYERS = ['#7a5f24', '#9a7830', '#b7923a', '#d3b160', '#ecd08c'] as const;
 const ENTERED = ['#3f5f48', '#5f8a6d', '#8db59b', '#c4dfcd'] as const;
 const ROLES: Readonly<Record<string, string>> = { production: '#338ced', test: '#d28e05', support: REST, 'loose end': '#e24d8b' };
+/** By rank from `F`: what no test entered, then each share entered a shade lighter. Reading what tests check grades higher, in a colour apart. */
+const GRADED = ['#e24d8b', ENTERED[0], ENTERED[1], ENTERED[3]] as const;
 const whole = (bucket: number) => [{ bucket, share: 1 }] as const;
+/** The share of each bucket `counts` has something in; undefined where it has nothing in any. */
+const split = (counts: readonly number[]): ReturnType<Colouring['of']> | undefined => {
+  const all = counts.reduce((sum, held) => sum + held, 0);
+  return all === 0 ? undefined : counts.flatMap((held, bucket) => (held === 0 ? [] : [{ bucket, share: held / all }]));
+};
 
 function byArea({ areas, kind }: Picture): Colouring {
   const named = areas.slice(0, CATEGORIES.length);
@@ -123,8 +130,9 @@ function byLayer({ boxes, kind }: Picture): Colouring {
   const steps = Math.min(all, LAYERS.length);
   const step = (layer: number) => Math.floor(((layer - lowest) * steps) / all);
   const range = (at: number): string => {
-    const held = Array.from({ length: all }, (_, index) => index + lowest).filter((layer) => step(layer) === at);
-    return `${held.length === 1 ? 'layer' : 'layers'} ${spanned(held[0]!, held.at(-1)!)}`;
+    const from = lowest + Math.ceil((at * all) / steps);
+    const to = lowest + Math.ceil(((at + 1) * all) / steps) - 1;
+    return `${from === to ? 'layer' : 'layers'} ${spanned(from, to)}`;
   };
   // The highest layer is drawn first, so the legend names it first.
   const buckets = Array.from({ length: steps }, (_, index) => steps - 1 - index).map((at) => ({ name: range(at), colour: LAYERS[steps === 1 ? 2 : Math.round((at * (LAYERS.length - 1)) / (steps - 1))]! }));
@@ -141,10 +149,7 @@ function byRole({ boxes, kind }: Picture, { roles }: DrawnMap): Colouring {
     hint: `what the files of each ${kind.slice(0, -1)} are for; one that holds several is counted in each`,
     ...(kept ? {} : { absent: 'the code map keeps no roles where git does not list the checkout' }),
     buckets: [...roles.map((name) => ({ name, colour: ROLES[name] ?? REST })), { name: 'no counted file' }],
-    of: ({ counts = [] }) => {
-      const files = counts.reduce((sum, held) => sum + held, 0);
-      return files === 0 ? whole(roles.length) : counts.flatMap((held, bucket) => (held === 0 ? [] : [{ bucket, share: held / files }]));
-    },
+    of: ({ counts = [] }) => split(counts) ?? whole(roles.length),
   };
 }
 
@@ -160,22 +165,22 @@ const shares = (none: string): readonly Bucket[] => [
 /** The bucket of `entered` out of `regions`. */
 const shareOf = (entered: number, regions: number) => whole(regions === 0 ? 5 : entered === 0 ? 4 : 4 - Math.ceil((entered / regions) * 4));
 
-function byEntered({ kind }: Picture, recorded: boolean): Colouring {
+function byEntered({ kind }: Picture, missing: string | undefined): Colouring {
   return {
     id: 'entered',
     label: 'what tests entered',
     hint: `the share of the recorded functions, branches and module bodies of each ${kind.slice(0, -1)} that a test entered; entered is not checked`,
-    ...(recorded ? {} : { absent: 'nothing is recorded' }),
+    ...(missing === undefined ? {} : { absent: missing }),
     buckets: shares('no test entered'),
     of: ({ recorded: { regions, entered } = { regions: 0, entered: 0 } }) => shareOf(entered, regions),
   };
 }
 
-function byOwn({ kind }: Picture, map: DrawnMap, own: ViewOwn | undefined, gaps: readonly Gap[]): Colouring {
+function byOwn({ kind }: Picture, map: DrawnMap, missing: string | undefined, own: ViewOwn | undefined, gaps: readonly Gap[]): Colouring {
   const counts = own === undefined || 'unread' in own ? undefined : own;
   const directories = new Map(map.packages.map((held) => [held.package, held.directory]));
   const strengths = new Map(gaps.map(({ from, to, gap }) => [`${from.package}\0${to.package}`, gap / gaps[0]!.gap]));
-  const absent = kind === 'folders' ? 'it is counted for a package, not for a folder' : own === undefined ? 'nothing is recorded' : 'unread' in own ? own.unread : undefined;
+  const absent = kind === 'folders' ? 'it is counted for a package, not for a folder' : own === undefined ? missing ?? 'nothing is recorded' : 'unread' in own ? own.unread : undefined;
   return {
     id: 'own',
     label: 'what own tests entered',
@@ -192,7 +197,51 @@ function byOwn({ kind }: Picture, map: DrawnMap, own: ViewOwn | undefined, gaps:
   };
 }
 
-/** Every colouring of `picture`, with `gaps` marked while it colours by own tests, in the order the control lists them. */
-export function colourings(picture: Picture, map: DrawnMap, recorded: boolean, own?: ViewOwn, gaps: readonly Gap[] = []): readonly Colouring[] {
-  return [byArea(picture), byLayer(picture), byRole(picture, map), byEntered(picture, recorded), byOwn(picture, map, own, gaps)];
+/** The functions at each grade under every directory a suite recorded, as `variance grow --file <directory>` counts them. */
+export interface GradeCounts {
+  /** The ladder, lowest first, in the order every count is in. */
+  readonly grades: readonly string[];
+  /** By directory, as {@link listedDirectories} spells it; a directory nothing is recorded under has none. */
+  readonly counts: Readonly<Record<string, readonly number[]>>;
+  /** Each suite the counts leave out, and why. */
+  readonly left: readonly string[];
+}
+
+/** The counts a page carries, or why it carries none. */
+export type ViewGrades = GradeCounts | { readonly unread: string };
+
+function byGrade({ kind }: Picture, missing: string | undefined, read: ViewGrades | undefined): Colouring {
+  const { grades, counts }: Pick<GradeCounts, 'grades' | 'counts'> = read === undefined || 'unread' in read ? { grades: [], counts: {} } : read;
+  const held = grades.map((_, rank) => Object.values(counts).some((functions) => functions[rank]! > 0));
+  // The highest first, as the shares are, and only those a function is at.
+  const ranks = grades.flatMap((_, at) => (held[grades.length - 1 - at] ? [grades.length - 1 - at] : []));
+  const absent = read === undefined ? missing ?? 'nothing is recorded' : 'unread' in read ? read.unread : undefined;
+  return {
+    id: 'grade',
+    label: 'grade of functions',
+    hint: `how the functions anywhere under each ${kind.slice(0, -1)}, nested ones included, split by the grade variance grow gives them, in every suite recorded on this machine, a file’s own top-level code counting as one: F no test entered, E a test entered under half of, D half or more, C all of. A grade from F to C is what tests entered, not what they check`,
+    ...(absent === undefined ? {} : { absent }),
+    buckets: [...ranks.map((rank) => ({ name: grades[rank]!, colour: GRADED[rank] ?? CATEGORIES[0] })), { name: 'recorded, no function graded', colour: REST }, { name: 'nothing recorded' }],
+    of: ({ directories }) => {
+      const known = directories.flatMap((directory) => (Object.hasOwn(counts, directory) ? [counts[directory]!] : []));
+      if (known.length === 0) return whole(ranks.length + 1);
+      const summed = ranks.map((rank) => known.reduce((sum, functions) => sum + functions[rank]!, 0));
+      return split(summed) ?? whole(ranks.length);
+    },
+  };
+}
+
+/** What a page read beside its map, for the colourings that say something of it. */
+export interface Read {
+  /** Why nothing recorded is held. */
+  readonly missing?: string | undefined;
+  readonly own?: ViewOwn | undefined;
+  /** The imports marked while it colours by own tests. */
+  readonly gaps?: readonly Gap[];
+  readonly grades?: ViewGrades | undefined;
+}
+
+/** Every colouring of `picture`, in the order the control lists them. */
+export function colourings(picture: Picture, map: DrawnMap, { missing, own, gaps = [], grades }: Read): readonly Colouring[] {
+  return [byArea(picture), byLayer(picture), byRole(picture, map), byEntered(picture, missing), byOwn(picture, map, missing, own, gaps), byGrade(picture, missing, grades)];
 }

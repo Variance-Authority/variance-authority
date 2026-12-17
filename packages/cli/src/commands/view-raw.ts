@@ -4,8 +4,8 @@
  * them as its values. What no other tab names is still shown here.
  */
 
+import { address, type Detail, listed, type Table } from '@variance-authority/report/map';
 import { columnBlob, columnBytes, columnWords, framedHeader, sectionsOf, type OpenedSections } from '@variance-authority/sense/record';
-import { address, listed, type Detail, type Table } from './view-rows.js';
 
 /** Every section of the record, those inside a framed part after it, each by its path. */
 export interface Sections {

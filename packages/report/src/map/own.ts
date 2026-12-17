@@ -1,9 +1,13 @@
-// compass: variance-authority.reach.crossings
+// compass: variance-authority.report
 /** What each package's own tests entered, as the page carries it, and the imports that lead from a package to one its own tests cover less. */
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { percentOf } from './coverage-summary.js';
-import type { DrawnMap, MapPackage } from './view-map.js';
+import type { DrawnMap, MapPackage } from './code-map.js';
+
+/** `part` of `whole` in percent, to one decimal. */
+export function percentOf(part: number, whole: number): number {
+  return Math.round((part / whole) * 1000) / 10;
+}
 
 /** The regions of one package, the source no test loaded among them, and those entered. */
 export interface OwnCount {
