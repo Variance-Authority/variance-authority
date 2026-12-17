@@ -36,7 +36,9 @@ export async function changeHops(root: string, times: SuiteTimes, from: string =
     if (tree === null) return { unread: 'no source index is published; run `variance index`' };
     const start = (await (await installed(from))?.changeStart?.({ root, commit })) ?? commit;
     const since = await changedAndNew(root, start);
-    const changed = new Set(since.length === 0 ? await broughtBy(root, start) : since);
+    const brought = since.length === 0 ? await broughtBy(root, start) : since;
+    if (brought === undefined) return { unread: `nothing differs from ${start.slice(0, 12)}, and this clone does not hold its parent` };
+    const changed = new Set(brought);
     if (changed.size === 0) return { unread: `nothing differs from ${start.slice(0, 12)}` };
     const walk = tree.loaders([...changed]);
     return (file) => {
@@ -50,8 +52,12 @@ export async function changeHops(root: string, times: SuiteTimes, from: string =
   }
 }
 
-/** What `commit`, which the working tree holds unchanged, brought over its first parent; nothing where this clone holds no parent. */
-async function broughtBy(root: string, commit: string): Promise<readonly string[]> {
-  const parent = await gitReading(root, ['rev-parse', '--verify', '--quiet', `${commit}^1`]).catch(() => undefined);
-  return parent === undefined ? [] : changedFiles(root, parent.trim());
+/** What `commit`, which the working tree holds unchanged, brought over its first parent; `undefined` where this clone holds no parent of it. */
+async function broughtBy(root: string, commit: string): Promise<readonly string[] | undefined> {
+  const parent = await gitReading(root, ['rev-parse', '--verify', '--quiet', `${commit}^1`]).catch((error: { readonly code?: unknown }) => {
+    // Under `--quiet`, 1 is git's answer that there is none. Anything else is git failing.
+    if (error.code === 1) return undefined;
+    throw error;
+  });
+  return parent === undefined ? undefined : changedFiles(root, parent.trim());
 }

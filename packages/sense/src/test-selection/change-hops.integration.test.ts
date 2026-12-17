@@ -85,12 +85,12 @@ describe('how far a test is from what changed since it was timed', () => {
     expect(await hopsAt(timedAt(head), dirname(root))).toEqual([0, 1, 2, undefined, undefined, undefined]);
   });
 
-  it('is not answered when nothing has changed since a commit that has no parent', async () => {
+  it('is not answered when nothing has changed since a commit whose parent this clone does not hold', async () => {
     const head = git('rev-parse', 'HEAD');
     git('checkout', '--quiet', commit);
     await updateSourceIndex(root);
 
-    expect(await changeHops(root, timedAt(commit), dirname(root))).toEqual({ unread: `nothing differs from ${commit.slice(0, 12)}` });
+    expect(await changeHops(root, timedAt(commit), dirname(root))).toEqual({ unread: `nothing differs from ${commit.slice(0, 12)}, and this clone does not hold its parent` });
     git('checkout', '--quiet', head);
   });
 
