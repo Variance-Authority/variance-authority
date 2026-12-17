@@ -28,7 +28,7 @@ describe('colour by area', () => {
       areas: ['1', '2', '2.1'].map((id) => ({ id, name: `n${id}`, packages: 1, low: 1, high: 1, median: 1 })),
     };
     const picture = pictureOf(map, undefined);
-    const { buckets, of } = colourings(picture, map, false).find(({ id }) => id === 'area')!;
+    const { buckets, of } = colourings(picture, map, 'nothing is recorded').find(({ id }) => id === 'area')!;
     expect(buckets.map(({ name }) => name)).toEqual(['1 n1', '2 n2', 'no area']);
     expect(new Set(buckets.map(({ colour }) => colour)).size).toBe(3);
     expect(picture.boxes.map((box) => [box.name, buckets[of(box)[0]!.bucket]!.name])).toEqual([['a', '1 n1'], ['b', '2 n2'], ['loose', 'no area']]);
@@ -37,11 +37,11 @@ describe('colour by area', () => {
 
 describe('what the Map says above its picture', () => {
   it('is why there is no picture, where the map could not be read', () => {
-    expect(mapPane({ unread: 'the code map could not be read: cut short' }, undefined).tab.facts()).toEqual([['map', 'the code map could not be read: cut short']]);
+    expect(mapPane({ unread: 'the code map could not be read: cut short' }).tab.facts()).toEqual([['map', 'the code map could not be read: cut short']]);
   });
 
   it('is that the map is out of date, once the source index has moved', () => {
-    const named = (current: boolean) => mapPane({ ...drawn([packageAt('a', 1, '1')]), current }, undefined).tab.facts().map(([name]) => name);
+    const named = (current: boolean) => mapPane({ ...drawn([packageAt('a', 1, '1')]), current }).tab.facts().map(([name]) => name);
     expect([named(true), named(false)]).toEqual([['tests'], ['out of date', 'tests']]);
   });
 });

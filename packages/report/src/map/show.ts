@@ -36,10 +36,19 @@ function shownTables(tables: readonly Table[]): HTMLElement[] {
   return tables.map((table) => (table.count === 0 ? html('p', 'empty', `${table.label}: none${table.hint === '' ? '' : ` (${table.hint})`}`) : tableOf(table)));
 }
 
+/** `key` as it was before it was percent-encoded; as it stands where it never was. */
+function decoded(key: string): string {
+  try {
+    return decodeURIComponent(key);
+  } catch {
+    return key;
+  }
+}
+
 /** Draws in `main` what the address `hash` opens among `panes`, and gives the tab it drew, if one. */
 export function drawAddress(panes: Panes, hash: string, main: HTMLElement): Tab | undefined {
   const [kind = '', ...rest] = hash.slice(1).split('/');
-  const key = decodeURIComponent(rest.join('/'));
+  const key = decoded(rest.join('/'));
   const tab: Tab | undefined = panes.tabs.find(({ id }) => id === kind);
   const detail: Detail | undefined = tab === undefined && kind !== '' ? panes.detail(kind, key) : undefined;
   const shown = tab ?? (kind === '' ? panes.tabs[0] : undefined);

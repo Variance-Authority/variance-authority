@@ -1,4 +1,4 @@
-import { linePath, type ShareLine } from '@variance-authority/core/share';
+import { linePath, type LineCell, type ShareLine } from '@variance-authority/core/share';
 import type { R2Like, R2PutOptions, R2Written } from './bindings.js';
 import { digestOf } from './objects.js';
 import { sharable, type Granted } from './worker-auth.js';
@@ -57,13 +57,32 @@ export interface ShareSurface {
 /** Answers one request under {@link SHARE_PREFIX}, for the capability the router granted. */
 export type ShareRoute = (granted: Granted, path: string, request: Request) => Promise<Response>;
 
+const keyIn = (project: string, path: string): string => `${project}/share/${path}`;
+
+/** The share as this deployment reads it itself, from the keys its own routes write. */
+export function shareReader({ bucket, project }: ShareSurface): Pick<LineCell, 'load' | 'blob'> {
+  const read = async (path: string) => {
+    const key = keyIn(project, path);
+    return stored(`the share object ${key}`, () => bucket.get(key));
+  };
+  return {
+    async load(line) {
+      const found = await read(`${linePath(line)}/manifest.json`);
+      if (found === null) return { kind: 'absent' };
+      return { manifest: new Uint8Array(await found.arrayBuffer()), version: found.httpEtag };
+    },
+    async blob(line, path) {
+      const found = await read(path.startsWith('images/') ? path : `${linePath(line)}/${path}`);
+      return found === null ? { kind: 'absent' } : new Uint8Array(await found.arrayBuffer());
+    },
+  };
+}
+
 // TODO: nothing deletes a share's objects. A branch line outlives its branch,
 // and an image no manifest names any more stays in the bucket; both need a
 // sweep that reads every manifest under the project, which R2Like's missing
 // `list` rules out today.
 export function createShareRoutes({ bucket, project }: ShareSurface): ShareRoute {
-  const keyOf = (path: string): string => `${project}/share/${path}`;
-
   return async (granted, path, request) => {
     const writes = request.method === 'PUT' || request.method === 'POST';
     if (!writes && request.method !== 'GET' && request.method !== 'HEAD') {
@@ -75,7 +94,7 @@ export function createShareRoutes({ bucket, project }: ShareSurface): ShareRoute
 
     sharable(granted, writes, path);
     const relative = addressOf(path);
-    const key = keyOf(relative.path);
+    const key = keyIn(project, relative.path);
 
     if (!writes) {
       const found = await stored(`the share object ${key}`, () => bucket.get(key));

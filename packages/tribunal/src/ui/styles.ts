@@ -48,6 +48,7 @@ import { CONCERN_STYLES } from './styles-concerns.js';
 import { DOCKET_STYLES } from './styles-docket.js';
 import { FINDING_STYLES } from './styles-findings.js';
 import { JOURNEY_STYLES } from './styles-journeys.js';
+import { MAP_STYLES } from './styles-map.js';
 import { SAME_IMAGE_STYLES } from './styles-same-image.js';
 import { STAGE_STYLES } from './styles-stage.js';
 import { VARIATION_PICTURE_STYLES } from './styles-variations.js';
@@ -425,6 +426,7 @@ ${DOCKET_STYLES}
 ${FINDING_STYLES}
 ${CONCERN_STYLES}
 ${CATALOG_STYLES}
+${MAP_STYLES}
 ${ACTION_STYLES}
 /* Folded, because on a run of three hundred stories this is three hundred lines
    of nothing — and present, because a green subject that is green by declaration

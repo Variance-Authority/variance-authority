@@ -11,7 +11,7 @@ export { listedDirectories, type DrawnMap, type MapArea, type MapFolder, type Ma
 export { CATEGORIES, REST } from './colour.js';
 export { html, MAP_STYLE } from './draw.js';
 export { gapsOf, percentOf, type Gap, type OwnCount, type OwnCounts, type ViewOwn } from './own.js';
-export { mapPane, type MapPane } from './pane.js';
+export { mapPane, type Beside, type MapPane } from './pane.js';
 export { decodeMap, encodeMap, MAP_ENTRY, type PublishedMap } from './published.js';
 export { address, gathered, listed, once, rowsOf, type Bar, type Cell, type Column, type Detail, type Table } from './rows.js';
 export { drawAddress, PANE_STYLE, type Panes, type Tab } from './show.js';

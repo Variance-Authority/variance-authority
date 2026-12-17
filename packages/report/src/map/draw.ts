@@ -62,9 +62,9 @@ const fitted = ({ kind, name }: Box, scope: string, wide: number): string => {
 };
 
 /** `picture`, with the box at `selected` and its neighbours lit where one is named. */
-export function mapOf(picture: Picture, map: DrawnMap, recorded: boolean, chosen: Chosen, selected?: string, own?: ViewOwn, gaps?: readonly Gap[]): HTMLElement {
+export function mapOf(picture: Picture, map: DrawnMap, missing: string | undefined, chosen: Chosen, selected?: string, own?: ViewOwn, gaps?: readonly Gap[]): HTMLElement {
   const { boxes } = picture;
-  const ways = colourings(picture, map, recorded, own, gaps);
+  const ways = colourings(picture, map, missing, own, gaps);
   const { width, height, wide, tall, rows, at } = placed(picture);
   const scope = sharedScope(map.packages.map((held) => held.package));
   const beside = new Set(boxes.filter(({ key, takes }) => key === selected || takes.has(selected ?? '')).flatMap(({ key, takes }) => (key === selected ? [key, ...takes.keys()] : [key])));

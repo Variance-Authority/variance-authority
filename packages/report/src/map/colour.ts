@@ -160,22 +160,22 @@ const shares = (none: string): readonly Bucket[] => [
 /** The bucket of `entered` out of `regions`. */
 const shareOf = (entered: number, regions: number) => whole(regions === 0 ? 5 : entered === 0 ? 4 : 4 - Math.ceil((entered / regions) * 4));
 
-function byEntered({ kind }: Picture, recorded: boolean): Colouring {
+function byEntered({ kind }: Picture, missing: string | undefined): Colouring {
   return {
     id: 'entered',
     label: 'what tests entered',
     hint: `the share of the recorded functions, branches and module bodies of each ${kind.slice(0, -1)} that a test entered; entered is not checked`,
-    ...(recorded ? {} : { absent: 'nothing is recorded' }),
+    ...(missing === undefined ? {} : { absent: missing }),
     buckets: shares('no test entered'),
     of: ({ recorded: { regions, entered } = { regions: 0, entered: 0 } }) => shareOf(entered, regions),
   };
 }
 
-function byOwn({ kind }: Picture, map: DrawnMap, own: ViewOwn | undefined, gaps: readonly Gap[]): Colouring {
+function byOwn({ kind }: Picture, map: DrawnMap, missing: string | undefined, own: ViewOwn | undefined, gaps: readonly Gap[]): Colouring {
   const counts = own === undefined || 'unread' in own ? undefined : own;
   const directories = new Map(map.packages.map((held) => [held.package, held.directory]));
   const strengths = new Map(gaps.map(({ from, to, gap }) => [`${from.package}\0${to.package}`, gap / gaps[0]!.gap]));
-  const absent = kind === 'folders' ? 'it is counted for a package, not for a folder' : own === undefined ? 'nothing is recorded' : 'unread' in own ? own.unread : undefined;
+  const absent = kind === 'folders' ? 'it is counted for a package, not for a folder' : own === undefined ? missing ?? 'nothing is recorded' : 'unread' in own ? own.unread : undefined;
   return {
     id: 'own',
     label: 'what own tests entered',
@@ -192,7 +192,7 @@ function byOwn({ kind }: Picture, map: DrawnMap, own: ViewOwn | undefined, gaps:
   };
 }
 
-/** Every colouring of `picture`, with `gaps` marked while it colours by own tests, in the order the control lists them. */
-export function colourings(picture: Picture, map: DrawnMap, recorded: boolean, own?: ViewOwn, gaps: readonly Gap[] = []): readonly Colouring[] {
-  return [byArea(picture), byLayer(picture), byRole(picture, map), byEntered(picture, recorded), byOwn(picture, map, own, gaps)];
+/** Every colouring of `picture`, `missing` saying why nothing recorded is held, with `gaps` marked while it colours by own tests, in the order the control lists them. */
+export function colourings(picture: Picture, map: DrawnMap, missing: string | undefined, own?: ViewOwn, gaps: readonly Gap[] = []): readonly Colouring[] {
+  return [byArea(picture), byLayer(picture), byRole(picture, map), byEntered(picture, missing), byOwn(picture, map, missing, own, gaps)];
 }

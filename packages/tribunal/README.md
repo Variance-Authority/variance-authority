@@ -419,6 +419,7 @@ write across origins on purpose. Only `GET /auth/me` and the sign-in answer a ca
 | `GET /review/catalog[?query&after]` | review or view | every subject the project has, in the order of [the catalog](#the-catalog) |
 | `GET /review/catalog/picture?subject&picture` | review or view | the picture a catalog item or a note names, immutable and cacheable |
 | `GET /review/catalog/versions?subject[&picture&from&after]` | review or view | the pictures kept of a subject, and its variants, for [comparing](#comparing-two-pictures) |
+| `GET /review/map[?line]` | review or view | the code map the mainline `line`, default `main`, last published: `{"line","published":{"commit","committed","map"}}`. No `published` when there is none, and `newer` names the formats of one this deployment cannot read |
 | `GET /review/changelog[?component&subject&since&limit]` | review, share or view | every approval, grouped by shape |
 | `GET /review/decisions[?build&subject&limit]` | review, share or view | every decision, newest first, reversals included: `{"decisions":[{"build","subject","decision","by","at","note"}]}`. Names `build`, `subject` or both; `limit` defaults to 200 and goes no higher |
 | `POST /review/sweep[?days=N]` | review | retention, below |
@@ -744,6 +745,28 @@ the other.
 prefer one place when several keep it. Only the first page has the baselines and
 `variants`. A page holds 100 builds.
 Pass `next` back as `after` for older builds; the last page has none.
+
+## The map
+
+`/map` draws the packages of the project by layer, as `variance view` draws them in
+a checkout, and names the commit and the time it was made. Choose an area or a
+package to open it; the address carries what is open.
+
+The mainline's CI publishes it. With a [share](https://variance-authority.dev/docs/sharing#a-tribunal-deployment)
+that points at this deployment, run two steps in the build of the mainline:
+
+```bash
+variance index
+variance share --publish
+```
+
+A branch's build does not replace it. The page reads `main`; open
+`/map?line=trunk` for a mainline of another name. With nothing published, the page
+says so and how to publish one.
+
+Only data is published, and the deployment's own page draws it, so a build cannot put
+a script on this origin. What the tests entered is not published:
+`variance view` in a checkout draws that.
 
 ## Notes
 

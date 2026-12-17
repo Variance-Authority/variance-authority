@@ -952,6 +952,12 @@ jobs:
         with:
           suites: ${{ needs.record.outputs.shared }}
 
+      # The code map is made beside the source index, and the publish below
+      # carries the one it finds: it builds none itself.
+      - name: index the source
+        shell: bash
+        run: node packages/cli/dist/bin.js index
+
       # `share --publish`, handed the records the suite jobs handed on, lands
       # each suite's as `record` folded them, over nothing: the mainline's
       # record is replaced, not carried forward. It then publishes every suite

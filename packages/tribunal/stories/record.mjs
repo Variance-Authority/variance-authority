@@ -28,6 +28,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { httpLineCell, publishLine } from '@variance-authority/core/share';
+import { encodeMap, MAP_ENTRY } from '@variance-authority/report/map';
 import { serveTribunal } from '@variance-authority/tribunal/node';
 import { bearerPolicy, createMemoryR2, createSqliteD1 } from '@variance-authority/tribunal/testing';
 import { createReviewClient } from '@variance-authority/tribunal/ui';
@@ -88,6 +90,7 @@ for (const [position, one] of BUILDS.entries()) {
   if (position < BUILDS.length - 1) await variance(['accept', '--config', config, '--all'], [0]);
 }
 
+await publishMap(service.url);
 await review(createReviewClient({ endpoint: service.url, token: REVIEW }));
 await service.close();
 
@@ -186,6 +189,33 @@ async function variance(args, accepted) {
   }
 }
 
+/**
+ * A mainline's code map, through the share's own client. Written here and not
+ * read from this checkout, whose own map changes with nearly every commit.
+ */
+async function publishMap(endpoint) {
+  const names = ['app', 'checkout', 'ui', 'format'];
+  const map = {
+    current: true,
+    areas: [],
+    roles: ['production', 'test'],
+    packages: names.map((name, at) => ({
+      package: `@shop/${name}`,
+      directory: `packages/${name}`,
+      layer: names.length - at,
+      takes: names.slice(at + 1).map((taken) => `@shop/${taken}`),
+      folders: [{ folder: 'src', layer: 1, takes: [], counts: [8 - at, at + 1], unlisted: 0 }],
+    })),
+  };
+  const [{ commit, at: committed }] = BUILDS;
+  const cell = httpLineCell({ endpoint: `${endpoint}/share/`, headers: { authorization: `Bearer ${INGEST}` } });
+  const entry = { name: MAP_ENTRY, commit, bytes: encodeMap({ committed, map }) };
+  await publishLine(cell, { kind: 'mainline', name: 'main' }, [entry], {
+    descends: async () => false,
+    image: async () => undefined,
+  });
+}
+
 /** Give a run report the hour and the intent its build is recorded under. */
 function fileAt(path, one) {
   const report = JSON.parse(readFileSync(path, 'utf8'));
@@ -239,6 +269,8 @@ async function read(client, files) {
   const names = {};
   const builds = (await client.builds()).map((one) => one.build).sort();
   await client.changelog();
+  await client.map();
+  await client.map('trunk');
   await client.catalog();
   await client.catalog({ query: 'button' });
   await client.concerns({ limit: 50 });

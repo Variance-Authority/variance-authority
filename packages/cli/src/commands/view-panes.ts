@@ -15,7 +15,7 @@ import { openSections, type Sections } from './view-raw.js';
 export function panesOf(record: ViewRecord | undefined, suite: string, history?: History, map?: ViewMap, under?: PlacedModules['under'], tests?: ViewTests, own?: ViewOwn): Panes {
   const shaped = tests === undefined ? undefined : testsPane(tests, suite, record?.cases);
   const modules = record?.coverage?.modules;
-  const mapped = map === undefined ? undefined : mapPane(map, modules === undefined || under === undefined ? undefined : { modules, under }, shaped?.ofPackage, own);
+  const mapped = map === undefined ? undefined : mapPane(map, { held: modules === undefined || under === undefined ? undefined : { modules, under }, testsOf: shaped?.ofPackage, own });
   if (record === undefined) return { tabs: mapped === undefined ? [] : [mapped.tab], detail: (kind, key) => mapped?.detail(kind, key) };
   const { coverage, cases, before, parts } = record;
   let sections: Sections | undefined;

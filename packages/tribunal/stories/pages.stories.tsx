@@ -37,6 +37,8 @@ export const SubjectUnchanged = at({ page: 'subject', build: CHANGED, subject: '
 export const Run = at({ page: 'run', build: CHANGED });
 export const Catalog = at({ page: 'catalog' });
 export const CatalogSearch = at({ page: 'catalog', query: 'button' });
+export const Map = at({ page: 'map' });
+export const MapUnpublished = at({ page: 'map', line: 'trunk' });
 export const Notes = at({ page: 'notes' });
 export const NotesSearch = at({ page: 'notes', query: 'padding', state: 'noted' });
 const afterOf = (build: string, subject: string): Compared => ({
