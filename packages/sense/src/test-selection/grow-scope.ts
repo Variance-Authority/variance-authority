@@ -63,6 +63,8 @@ export interface ScopeAnswer {
   readonly unstoried: { readonly functions: number; readonly record: readonly string[]; readonly files: number; readonly unrun: number };
   /** Files no kept verdict judged, by their longest function: the first `limit`, each with a test file whose cases ran it, how many in all, and how many no case ran. */
   readonly unproved: { readonly files: number; readonly judge: readonly { readonly file: string; readonly test: string }[]; readonly unrun: number };
+  /** How many functions of the area's files a comment leaves out of the recording: none has a grade or is among those no case ran. Absent when none is. */
+  readonly leftOut?: number;
   /** The requested median, function counts by grade, and listed scopes. The code map names packages when it answers. */
   readonly grades: {
     /** Absent when the requested scopes hold no eligible grade. */
@@ -179,6 +181,7 @@ export function scopeAnswer(
     unstoried: { functions: read.unstoried, record: read.record, files: read.recordFiles, unrun: read.unrun },
     unproved: { files: read.unjudged, judge: read.judge, unrun: read.unrunFiles },
     grades: read.grades,
+    ...(read.leftOut === 0 ? {} : { leftOut: read.leftOut }),
     ...(read.cases == null ? {} : { cases: { read: read.cases, stopped: read.stopped, stoppedCases: read.stoppedCases } }),
     ...(steps === undefined ? {} : { steps }),
   };

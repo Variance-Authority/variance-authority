@@ -59,6 +59,7 @@ import { ranOf, type CoveringRan } from './covering-ran.js';
 import { runsOnce } from './record-runs.js';
 import type { UnrunPart } from './covering-at.js';
 import { lineStatus, type AskedLines } from './covering-lines.js';
+import { leftOutOfAsked, type LeftOutAsked } from './left-out.js';
 import { ask, readIndex, type IndexReader } from './covering-ask.js';
 import { graphOnce, type Graph } from './gap-selection.js';
 import type { CoveringAt, CoveringQuestion, ParsedCovering } from '../covering-args.js';
@@ -144,6 +145,8 @@ export interface Covering {
    * text as it is now.
    */
   readonly overwritten?: readonly HeldLines[];
+  /** What the author's comments left out of the recording among the asked lines, or in the file when none was asked, and what they leave out of the next run (`left-out.ts`). */
+  readonly leftOut?: LeftOutAsked;
   /** Present when the question named a line or a function. */
   readonly tests?: readonly CoveringTest[];
   /** With `tests` or `ranges`: the cases gathered by test file, the most cases first, nearest first under `--hops`. */
@@ -315,7 +318,7 @@ export async function covering(request: CoveringQuestion, graph: Graph = graphOn
         entered = tests;
       },
     };
-    answer = await ask(request, reader, graph, { from, at: record?.at }, held, (tests) => {
+    answer = await ask(request, reader, graph, { from, at: record?.at, ...(record === undefined ? {} : { snapshot: record.snapshot }) }, held, (tests) => {
       reached = tests;
     });
   } catch (error) {
@@ -374,6 +377,9 @@ export async function covering(request: CoveringQuestion, graph: Graph = graphOn
   const ran = request.format === 'refs' ? undefined : read.ran;
   const said: Covering = lines === undefined ? answer : { ...answer, ...lineStatus(lines, read.ranOver ?? (() => false)) };
   const source = { root: request.root, suite: request.suite, execution: request.execution, record: answer.from, graph };
+  const leftOut = text === undefined || answer.file === undefined || answer.preconditionOf !== undefined
+    ? undefined
+    : leftOutOfAsked(text, answer.file, lines, framed === undefined || 'unheld' in framed ? undefined : framed);
   const gap = whole === undefined ? undefined : await answerGap({ ...said, ...(files === undefined ? {} : { files }) }, whole, source);
   return {
     ...said,
@@ -385,6 +391,7 @@ export async function covering(request: CoveringQuestion, graph: Graph = graphOn
     ...(scope === undefined ? {} : { scope }),
     ...(where === undefined ? {} : { where }),
     ...(motion === undefined ? {} : { motion }),
+    ...(leftOut === undefined ? {} : { leftOut }),
     ...(gap === undefined ? {} : { gap }),
     ...(found?.source === undefined ? {} : { source: found.source }),
   };
