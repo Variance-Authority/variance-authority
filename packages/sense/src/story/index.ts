@@ -18,5 +18,6 @@ export { PAGE_STORY, type PageStory } from './page-story.js';
 export { numbered, through, window, type Gap, type Line } from './view.js';
 export { BUDGET, drawings, pick, type Drawing, type Through } from './levels.js';
 export { armStarts, drawingText, gapText, routeText, SAID, saidText, spanText, unnotedText, unresolvedText, untapedText, type Starts } from './text.js';
+export { readRepeats, type RepeatedRounds } from './repeats.js';
 export { toldSpan, type Extent, type Span, type Timing } from './times.js';
 export { pageChanges, type PageChange, type PageSearch } from './changes.js';

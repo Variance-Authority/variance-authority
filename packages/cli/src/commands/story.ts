@@ -19,6 +19,7 @@ import {
   listStories,
   numbered,
   pick,
+  readRepeats,
   readRoute,
   SAID,
   saidText,
@@ -32,6 +33,7 @@ import {
   type Drawing,
   type Gap,
   type Line,
+  type RepeatedRounds,
   type Route,
   type StoryEntry,
   type Through,
@@ -44,6 +46,7 @@ import type { ParsedStory, StoryZoom } from '../story-args.js';
 import { compareCases, compareStory, formatComparison, labelled, listed, type ComparedCase } from './story-compare.js';
 import { compareRun, formatRun, type ComparedRun } from './story-compare-run.js';
 import { pageJson, pageText } from './story-page.js';
+import { repeatsJson, repeatsText } from './story-repeats.js';
 import { explainedCase, formatExplained, type Explained } from './story-explain.js';
 import { formatOutcomes, recordedOutcomes, type RecordedOutcomes } from './story-outcomes.js';
 import { caseOf, storiesText } from './story-list.js';
@@ -53,6 +56,8 @@ export type StoryAnswer =
   | {
     readonly route: Route;
     readonly zoom?: StoryZoom;
+    /** The loops whose rounds did the same again, read when the zoom asks for them. */
+    readonly repeats?: readonly RepeatedRounds[];
     /** The package each file on the route and the test's own file is in, by its manifest; a file under none is absent. */
     readonly packages?: Readonly<Record<string, string>>;
     /** Which reading of the case this is, and how many are kept. */
@@ -124,7 +129,8 @@ export async function story(parsed: ParsedStory): Promise<StoryAnswer> {
     ...(newest.written === undefined ? {} : { written: newest.written }),
     ...(compared === undefined ? {} : { unmatched: compared.unmatched }),
   };
-  return { route, packages, reading, ...(zoom === undefined ? {} : { zoom }) };
+  const repeats = zoom !== undefined && 'repeats' in zoom ? { repeats: readRepeats(parsed.root, newest.path) } : {};
+  return { route, packages, reading, ...repeats, ...(zoom === undefined ? {} : { zoom }) };
 }
 
 /** The part of the route a zoom asks for, and the packages it opens. */
@@ -137,7 +143,7 @@ interface Part {
   readonly kept?: string;
 }
 
-function partOf(lines: readonly Line[], zoom: Exclude<StoryZoom, { readonly page: string }> | undefined, packageOf: (file: string) => string | undefined, own: string | undefined): Part {
+function partOf(lines: readonly Line[], zoom: Exclude<StoryZoom, { readonly page: string } | { readonly repeats: true }> | undefined, packageOf: (file: string) => string | undefined, own: string | undefined): Part {
   const open = new Set(own === undefined ? [] : [own]);
   if (zoom === undefined || 'whole' in zoom) return { lines, open };
   if ('in' in zoom || 'package' in zoom) {
@@ -187,6 +193,11 @@ export function formatStory(answer: StoryAnswer, format: 'text' | 'json'): strin
     const pattern = answer.zoom.page;
     if (format === 'json') return `${JSON.stringify({ ...headJson(), steps, page: pageJson(route, pattern) }, null, 2)}\n`;
     return `${[...header(route, steps, answer.reading), ...pageText(route, pattern)].join('\n')}\n`;
+  }
+  if (answer.zoom !== undefined && 'repeats' in answer.zoom) {
+    const repeats = answer.repeats ?? [];
+    if (format === 'json') return `${JSON.stringify({ ...headJson(), steps, repeats: repeatsJson(repeats) }, null, 2)}\n`;
+    return `${[...header(route, steps, answer.reading), ...repeatsText(route, repeats)].join('\n')}\n`;
   }
   const part = partOf(lines, answer.zoom, packageOf, own);
   const drawn = drawings(part.lines, packageOf, part.open);

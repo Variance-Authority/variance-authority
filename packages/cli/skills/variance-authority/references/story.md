@@ -94,7 +94,9 @@ Never record:
   loop that runs thousands of times runs many times slower while recorded, and
   a test's story has no times; the test's own line times come from `story --name`
   with no story recorded. If a story shows a loop count in the thousands, or
-  prints that the recording filled up, choose another test.
+  prints that the recording filled up, choose another test. Which work a loop
+  does again is a question of counts, and `--repeats` answers it from a small
+  test.
 - **To find which tests run a line.** That is `covering`, from the record every
   run already keeps.
 - **For what an object holds, or a value no function was handed.** A story
@@ -218,6 +220,38 @@ how many more to narrow. A search that finds nothing says how many changes it
 read, and that it may be incomplete when the page outgrew the story's share.
 What a field holds is never written, nor anything inside a `textarea`, a
 `select` or a `contenteditable` region.
+
+To find work the code does again, ask for the loops whose every round made some
+of the same visits. A callback a call ran again, such as `map.arg0`, is read the
+same way:
+
+```bash
+variance story --name "reviews two files" --repeats    # one row per loop, the most made again first
+```
+
+```text
+  again 6000  3 rounds, 3000 visits the same in each, of 3002-3032  src/review.ts:187-198  nearTests, for
+  again    8  5 rounds,    2 visits the same in each, of 2          src/review.ts:192      nearTests/tests.arg0
+```
+
+A visit is one entry into a function, a branch or a loop body. The first row
+says three rounds each made the same 3000 visits, so 6000 came after the first
+round had made them; `of` is the fewest and the most visits a round made, the
+last round left out, because the story does not hold where it ended. The rows
+are one run of the function, the one that repeated most.
+
+- A row is a place to read, not a defect. The same visits are not the same
+  input: a loop that does one thing for each of ten suites is listed too. Open
+  the line and ask whether the work depends on the item. Where it does not, it
+  can go before the loop; where it does, look for one call that takes all the
+  items.
+- It counts work and gives no time. Time the command before and after a change,
+  and compare the two outputs, before you say it is faster.
+- Record a test that gives the loop two or three items. That is enough to show
+  a repeat, and a large input fills the recording up.
+- A visit is not a cost: one that reads a file weighs as much as one that adds
+  two numbers. Work inside a library that is not instrumented makes no visits,
+  so a loop that only calls one is not listed.
 
 The answer prints a key for its marks. What the key leaves out:
 
@@ -352,7 +386,8 @@ The recording keeps which code ran, not calls and returns, so no step names a
 parent; the step numbers are what join two parts you read.
 
 The route is a map. It does not give the order of every visit inside a step or
-how each pass of a loop differed; use a debugger for that. What the route could
+how each pass of a loop differed; use a debugger for that. `--repeats` says what
+the passes had in common. What the route could
 not show, it names in the header:
 
 - *drawn as the file alone* — the recording does not have that file's

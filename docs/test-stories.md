@@ -568,7 +568,8 @@ large.
   `variance covering` answers it from the journeys every run already keeps.
 - **Not a performance test or a benchmark.** A loop that runs many thousands of
   times runs many times slower while it is recorded, and a test's story has
-  counts, not times. Use a profiler for time. The story of a request to a running
+  counts, not times. Use a profiler for time, and a small test to see
+  [which loops do the same work again](#which-loops-do-the-same-work-again). The story of a request to a running
   application [does have times](vantage.md#what-each-function-was-handed-and-when-it-ran).
 - **Not when a stack trace already names the line.** Open that line.
 
@@ -871,6 +872,40 @@ that lands at another commit on every failing run is set apart like any other
 line the code said. A test run without a document has no `page` note and no
 changes.
 
+## Which loops do the same work again
+
+A loop's count says how often it went round, and not whether the rounds did the
+same work. A loop over a thousand different items is often fine, while one that
+reads a whole file again for each of three items is often not. Ask for what the
+rounds had in common:
+
+```bash
+variance story --name "reviews two files" --repeats
+```
+
+```text
+  2 loops and callbacks made the same visits in every round, the most made again first;
+  the same visits are not the same input, so read one before you change it
+  again 6000  3 rounds, 3000 visits the same in each, of 3002-3032  src/review.ts:187-198  nearTests, for
+  again    8  5 rounds,    2 visits the same in each, of 2          src/review.ts:192      nearTests/tests.arg0
+```
+
+A visit is one entry into a function, a branch or the body of a loop. In the
+first row, each of three rounds made the same 3000 visits, so 6000 visits came
+after the first round had already made them. `of` is the fewest and the most
+visits a round made, without the last round, because a story does not hold where
+that one ended. A callback that a call ran again, such as the one handed to
+`map`, is read like the body of a loop. When the function ran more than once, the
+row is the run that repeated most. A loop whose rounds share nothing but the
+loop itself is not listed, and past 20 rows the answer counts the rest.
+
+A row is a place to read, not a defect. A loop that does one thing for each of
+ten items is listed as well, and that can be the work that was asked for. The row
+cannot say how long the work took, or whether the rounds were given the same
+input: a visit that opens a file counts as much as one that adds two numbers.
+Work inside a library that is not instrumented makes no visits. Measure the time
+before and after a change.
+
 ## What each line sent
 
 Under Playwright, a line of the spec on which the page sent a request, got an
@@ -988,7 +1023,9 @@ change between runs of the same code, so `--compare` leaves them out.
   so.
 - **The order inside one step, or how each pass of a loop differed.** A step
   lists its branches in the order the code has them, and a loop is shown once,
-  with the counts of all its passes added together. Use a debugger for that.
+  with the counts of all its passes added together. Use a debugger for that;
+  [`--repeats`](#which-loops-do-the-same-work-again) says only what the passes
+  had in common.
 - **Calls and returns.** A story is not a call stack. The step before another is
   the code that ran just before it, not always its caller, and code after an `await`
   appears where it ran, not under the call that started it.
