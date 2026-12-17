@@ -83,8 +83,13 @@ export async function changedSince(ref: string, roots: readonly string[] = []): 
  * `/`-separated paths, as the index and git spell them. Links in `here` are resolved, because git spells its top that way.
  */
 export async function changedFrom(here: string, repository: string, base: string, names?: Parameters<typeof changedAndNew>[2]): Promise<readonly string[]> {
+  return (await changedAndNew(repository, base, names)).map(spelledFrom(here, repository));
+}
+
+/** Spells a path git gives from the top of `repository` as it is from `here`. */
+export function spelledFrom(here: string, repository: string): (file: string) => string {
   const from = realpathSync(here);
-  return (await changedAndNew(repository, base, names)).map((file) => relative(from, join(repository, file)).split(sep).join('/'));
+  return (file) => relative(from, join(repository, file)).split(sep).join('/');
 }
 
 /** Where git runs, the context around each hunk, and the snapshot's store, when the diff reads its tree. */

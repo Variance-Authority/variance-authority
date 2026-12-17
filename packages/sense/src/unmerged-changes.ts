@@ -272,13 +272,43 @@ export function unmergedChanges(root: string, mainline: string, pullRequests: ()
   const mine = asked === 'named' ? { ...changed, lines: plannedAt(planned, changed) } : changed;
   if (filesOf(mine).size === 0) return { mainline, base: mine.base, files: 0, asked, sharing: [], apart: 0, unread: [], filesCut: [], otherBase: [] };
 
+  const { candidates, unread } = candidatesOf(here, head, mainline, pullRequests, 'others');
+  const sharing: Sharing[] = [];
+  const filesCut: ProposalPlace[] = [];
+  const otherBase: { place: ProposalPlace; base: string }[] = [];
+  const isMainline = mainlineBranch(here, mainline);
+  let apart = 0;
+  for (const candidate of candidates) {
+    const readings = [candidate, ...candidate.pulled]
+      .filter(({ read }) => !('change' in read) || filesOf(read.change).size > 0);
+    if (readings.length === 0) continue;
+    const shared: Sharing[] = [];
+    for (const reading of readings) {
+      const { place, read, pull } = reading;
+      const against = readAgainst(here, mine, read, pull?.files ?? []);
+      partlyRead(reading, isMainline, filesCut, otherBase);
+      const one = sharingOf(mine.lines, [place], against.theirs, against.carried, against.filesOnly);
+      if (one !== undefined) shared.push(one);
+    }
+    // Each place is named with what its own reading shares: places of one change that share the same are named together.
+    if (shared.length === 0) apart += 1;
+    else sharing.push(...together(shared));
+  }
+  return { mainline, base: mine.base, files: filesOf(mine).size, asked, sharing, apart, unread, filesCut, otherBase };
+}
+
+/**
+ * Every change of the repository at `here`, whose commit is `head`: each worktree's, with the pull requests that are that
+ * change seen again, and each pull request that is none's. `which` says whether this checkout's change is among them.
+ */
+function candidatesOf(here: string, head: string, mainline: string, pullRequests: () => readonly ListedPullRequest[], which: 'every' | 'others'): { readonly candidates: Iterable<Candidate>; readonly unread: readonly string[] } {
   const trees = worktreesOf(here);
   const ownBranch = trees.find((tree) => real(tree.path) === here)?.branch;
   const byHead = new Map<string, Candidate>();
   const byBranch = new Map<string, Candidate>();
   const unread: string[] = [];
   for (const tree of trees) {
-    if (real(tree.path) === here) continue;
+    if (which === 'others' && real(tree.path) === here) continue;
     if (tree.gone) {
       unread.push(tree.path);
       continue;
@@ -305,7 +335,7 @@ export function unmergedChanges(root: string, mainline: string, pullRequests: ()
     // and otherwise when it points at that worktree's commit: worktrees cut at one commit differ by their edits, and the branch tells them apart.
     const sameRepository = pull.crossRepository !== true;
     const named = sameRepository ? byBranch.get(pull.branch) : undefined;
-    if (named === undefined && (pull.head === head || (sameRepository && ownBranch !== undefined && pull.branch === ownBranch))) continue;
+    if (which === 'others' && named === undefined && (pull.head === head || (sameRepository && ownBranch !== undefined && pull.branch === ownBranch))) continue;
     const place: ProposalPlace = { kind: 'pull-request', number: pull.number, branch: pull.branch, words: pull.words };
     if (pull.head === undefined) {
       // No commit to share with another: it is its own change, keyed by its number.
@@ -320,29 +350,48 @@ export function unmergedChanges(root: string, mainline: string, pullRequests: ()
     if (seen === undefined) byHead.set(pull.head, { place, read, pull, pulled: [] });
     else seen.pulled.push({ place, read, pull });
   }
+  return { candidates: byHead.values(), unread };
+}
 
-  const sharing: Sharing[] = [];
+/** One change that is not merged: every place it was seen in, and the files it changes from where it left the mainline, as git spells them. */
+export interface UnmergedChange {
+  readonly places: readonly UnmergedPlace[];
+  /** Whether it is the change of the checkout that asked. */
+  readonly here: boolean;
+  readonly files: readonly string[];
+}
+
+/** Every change of a repository that is not merged, and what of them could not be read whole. */
+export interface UnmergedWork extends Pick<UnmergedChanges, 'unread' | 'filesCut' | 'otherBase'> {
+  readonly changes: readonly UnmergedChange[];
+}
+
+/**
+ * Every unmerged change {@link unmergedChanges} would set beside one, this
+ * checkout's among them, and none set beside another. A change seen in a
+ * worktree and in its pull request is one change, of the files either holds.
+ */
+export function unmergedWork(root: string, mainline: string, pullRequests: () => readonly ListedPullRequest[]): UnmergedWork {
+  const here = real(git(root, ['rev-parse', '--show-toplevel']).trim());
+  // Asked before any change is read: a mainline git does not hold is a refusal, not every worktree unread.
+  const isMainline = mainlineBranch(here, mainline);
+  const { candidates, unread } = candidatesOf(here, git(here, ['rev-parse', 'HEAD']).trim(), mainline, pullRequests, 'every');
   const filesCut: ProposalPlace[] = [];
   const otherBase: { place: ProposalPlace; base: string }[] = [];
-  const isMainline = mainlineBranch(here, mainline);
-  let apart = 0;
-  for (const candidate of byHead.values()) {
-    const readings = [candidate, ...candidate.pulled]
-      .filter(({ read }) => !('change' in read) || filesOf(read.change).size > 0);
-    if (readings.length === 0) continue;
-    const shared: Sharing[] = [];
-    for (const { place, read, pull } of readings) {
-      const against = readAgainst(here, mine, read, pull?.files ?? []);
-      if (against.filesOnly !== undefined && place.kind === 'pull-request' && pull !== undefined) {
-        if (pull.filesCut === true) filesCut.push(place);
-        if (pull.base !== undefined && !isMainline(pull.base)) otherBase.push({ place, base: pull.base });
-      }
-      const one = sharingOf(mine.lines, [place], against.theirs, against.carried, against.filesOnly);
-      if (one !== undefined) shared.push(one);
-    }
-    // Each place is named with what its own reading shares: places of one change that share the same are named together.
-    if (shared.length === 0) apart += 1;
-    else sharing.push(...together(shared));
+  const changes: UnmergedChange[] = [];
+  for (const candidate of candidates) {
+    const readings = [candidate, ...candidate.pulled];
+    for (const reading of readings) partlyRead(reading, isMainline, filesCut, otherBase);
+    const files = new Set(readings.flatMap(({ read, pull }) => ('change' in read ? [...filesOf(read.change)] : pull?.files ?? [])));
+    const places = readings.map(({ place }) => place);
+    if (files.size > 0) changes.push({ places, here: places.some((place) => place.kind === 'worktree' && real(place.path) === here), files: [...files].sort() });
   }
-  return { mainline, base: mine.base, files: filesOf(mine).size, asked, sharing, apart, unread, filesCut, otherBase };
+  return { changes, unread, filesCut, otherBase };
+}
+
+/** Names `reading` where only the files its host lists were read, and the list may not be what git would say. */
+function partlyRead({ place, read, pull }: Reading, isMainline: (branch: string) => boolean, filesCut: ProposalPlace[], otherBase: { place: ProposalPlace; base: string }[]): void {
+  if ('change' in read || pull === undefined || place.kind !== 'pull-request') return;
+  if (pull.filesCut === true) filesCut.push(place);
+  if (pull.base !== undefined && !isMainline(pull.base)) otherBase.push({ place, base: pull.base });
 }

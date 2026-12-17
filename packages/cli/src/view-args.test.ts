@@ -10,6 +10,10 @@ describe('what view is asked for', () => {
     expect(parseArgs(['view', '--since', '2w', '--suite', 'unit'])).toEqual({ command: 'view', suite: 'unit', since: 14 * DAY });
   });
 
+  it('reads --concurrent as asking for the unmerged work', () => {
+    expect(parseArgs(['view', '--concurrent'])).toEqual({ command: 'view', concurrent: true });
+  });
+
   it('leaves the window to its default when --since is not given', () => {
     expect(parseArgs(['view'])).toEqual({ command: 'view' });
   });

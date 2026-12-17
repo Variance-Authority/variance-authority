@@ -122,6 +122,8 @@ describe('the cycles of files in variance layers', () => {
       const without = await run(['layers', '--without', '@t/a:@t/b']);
       expect(without.code).toBe(EXIT_OPERATOR);
       expect(without.err).toContain('The code map here keeps no imports between files, so it cannot answer without one.');
+      const moving = await run(['layers', '--move', 'packages/a/src/index.ts', '--to', '@t/b']);
+      expect(moving.err).toContain('The code map here keeps no imports between files, so it cannot answer for a move.');
     } finally {
       process.chdir(root);
       rmSync(bare, { recursive: true, force: true });

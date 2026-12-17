@@ -12,7 +12,7 @@ import type { ViewRecord } from './view-record.js';
 import { openSections, type Sections } from './view-raw.js';
 
 /** What the page carries beside the record; each is drawn where it is there. */
-export interface PageRead extends Pick<Beside, 'own' | 'grades' | 'change' | 'landed'> {
+export interface PageRead extends Pick<Beside, 'own' | 'grades' | 'change' | 'landed' | 'concurrent'> {
   /** The mainline series. */
   readonly history?: History | undefined;
   /** The checkout's packages, and where in them each recorded file is. */
@@ -23,10 +23,10 @@ export interface PageRead extends Pick<Beside, 'own' | 'grades' | 'change' | 'la
 }
 
 /** The panes of `record`, recorded for `suite`, with what else the page read. */
-export function panesOf(record: ViewRecord | undefined, suite: string, { history, map, under, tests, own, grades, change, landed }: PageRead = {}): Panes {
+export function panesOf(record: ViewRecord | undefined, suite: string, { history, map, under, tests, own, grades, change, landed, concurrent }: PageRead = {}): Panes {
   const shaped = tests === undefined ? undefined : testsPane(tests, suite, record?.cases);
   const modules = record?.coverage?.modules;
-  const mapped = map === undefined ? undefined : mapPane(map, { held: modules === undefined || under === undefined ? undefined : { modules, under }, testsOf: shaped?.ofPackage, own, grades, change, landed });
+  const mapped = map === undefined ? undefined : mapPane(map, { held: modules === undefined || under === undefined ? undefined : { modules, under }, testsOf: shaped?.ofPackage, own, grades, change, landed, concurrent });
   if (record === undefined) return { tabs: mapped === undefined ? [] : [mapped.tab], detail: (kind, key) => mapped?.detail(kind, key) };
   const { coverage, cases, before, parts } = record;
   let sections: Sections | undefined;

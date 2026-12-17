@@ -344,6 +344,8 @@ mod packages;
 mod written;
 #[path = "orient_map_without.rs"]
 mod without;
+#[path = "orient_map_moving.rs"]
+mod moving;
 
 /// The map's pages and what they hold, or why there is nothing to fold.
 fn fold(read: &Read, workspaces: bool) -> Result<(Made, Vec<Page>, Vec<Placed>), &'static str> {

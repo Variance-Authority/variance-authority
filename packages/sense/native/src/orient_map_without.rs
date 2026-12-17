@@ -118,22 +118,39 @@ struct Out {
 /// bound: one row per package, at most `limit` cycles with at most `limit` left of each, and at most `most` files of each
 #[napi(catch_unwind)]
 pub fn orient_layers_without(index: String, cuts: Vec<OrientCut>, limit: u32, most: u32) -> napi::Result<Option<OrientWithout>> {
-    let Some((true, mut state)) = crate::orient_map_state::kept(&index) else { return Ok(None) };
-    let Some(head) = crate::orient_map_head::read(&index).map_err(napi::Error::from_reason)? else { return Ok(None) };
+    asking(&index, |state, layers, workspaces| without(state, layers, workspaces, &cuts, limit, most))
+}
+
+/// Ask `question` of the state kept beside the index at `index`, with the
+/// chain its files are read from and whether the checkout declares workspaces;
+/// `None` when no state answers for the index there now. The state is the
+/// question's own copy, so what it moves in it is written nowhere.
+pub(super) fn asking<T>(index: &str, question: impl FnOnce(State, &[Layer], bool) -> Result<T, String>) -> napi::Result<Option<T>> {
+    let Some((true, state)) = crate::orient_map_state::kept(index) else { return Ok(None) };
+    let Some(head) = crate::orient_map_head::read(index).map_err(napi::Error::from_reason)? else { return Ok(None) };
     let unread = |error: String| napi::Error::from_reason(format!("the source index at {index} did not read: {error}"));
-    let Some(chain) = read_chain(&index).map_err(unread)? else { return Ok(None) };
+    let Some(chain) = read_chain(index).map_err(unread)? else { return Ok(None) };
     let segments: Vec<&[u8]> = chain.segments.iter().map(|segment| &segment[..]).collect();
     let layers = crate::compact::opened(&segments, "segment").map_err(unread)?;
+    question(state, &layers, head.workspaces).map(Some).map_err(unread)
+}
 
+/// Every package as the map would show it, folded from a state a question moved.
+pub(super) fn packages(state: &State, workspaces: bool) -> Result<Vec<OrientPackageLayer>, String> {
+    let (_, _, placed) = fold(&state.read(), workspaces)?;
+    Ok(placed.into_iter().map(|placed| OrientPackageLayer::of(placed, None)).collect())
+}
+
+fn without(mut state: State, layers: &[Layer], workspaces: bool, cuts: &[OrientCut], limit: u32, most: u32) -> Result<OrientWithout, String> {
     let mut out = Out::default();
-    let found: Vec<OrientCutFound> = cuts.iter().map(|cut| leave_out(&state, &layers, cut, &mut out)).collect();
+    let found: Vec<OrientCutFound> = cuts.iter().map(|cut| leave_out(&state, layers, cut, &mut out)).collect();
     if found.iter().any(|cut| cut.files == 0) {
-        return Ok(Some(OrientWithout { cuts: found, packages: None, total: 0, cycles: Vec::new() }));
+        return Ok(OrientWithout { cuts: found, packages: None, total: 0, cycles: Vec::new() });
     }
 
-    let before = cycles_of(&state.graph, |path, owner| file(&layers, path, owner));
+    let before = cycles_of(&state.graph, |path, owner| file(layers, path, owner));
     let without = |path: &str, owner: u32| -> Option<File> {
-        let mut file = file(&layers, path, owner)?;
+        let mut file = file(layers, path, owner)?;
         if let Some(gone) = out.requests.get(path) {
             let mut at = 0;
             file.requests.retain(|_| { at += 1; !gone.contains(&(at - 1)) });
@@ -141,8 +158,8 @@ pub fn orient_layers_without(index: String, cuts: Vec<OrientCut>, limit: u32, mo
         Some(file)
     };
     let moved: Vec<String> = out.requests.keys().cloned().collect();
-    super::part::refile(&mut state, without, &moved, None, &[]).map_err(|why| unread(why.to_string()))?;
-    let (_, _, placed) = fold(&state.read(), head.workspaces).map_err(|unmade| unread(unmade.to_owned()))?;
+    super::part::refile(&mut state, without, &moved, None, &[]).map_err(|why| why.to_string())?;
+    let packages = packages(&state, workspaces)?;
     let after = cycles_of(&state.graph, without);
 
     let told = |&(closed_by, ref files): &(usize, Vec<usize>)| OrientFileCycle {
@@ -165,8 +182,7 @@ pub fn orient_layers_without(index: String, cuts: Vec<OrientCut>, limit: u32, mo
             cycles.push(OrientCutCycle { closed_by, count, files, left_total, left: left.into_iter().take(limit as usize).map(told).collect() });
         }
     }
-    let packages = placed.into_iter().map(|placed| OrientPackageLayer::of(placed, None)).collect();
-    Ok(Some(OrientWithout { cuts: found, packages: Some(packages), total, cycles }))
+    Ok(OrientWithout { cuts: found, packages: Some(packages), total, cycles })
 }
 
 /// Find the imports `cut` names and add them to what is left out.

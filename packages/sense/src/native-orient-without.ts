@@ -1,6 +1,6 @@
 // compass: variance-authority.reach.relations
 
-/** The addon's answer about a checkout without some of its imports: the types of `orient_map_without.rs`. */
+/** The addon's answers about a checkout nobody has edited yet: without some of its imports (`orient_map_without.rs`), or with files in another package (`orient_map_moving.rs`). */
 
 import type { NativeOrientFileCycle } from './native-orient-cycles.js';
 import type { NativeOrientPackageLayer } from './native-orient.js';
@@ -43,7 +43,19 @@ export interface NativeOrientWithout {
   readonly cycles: readonly NativeOrientCutCycle[];
 }
 
+/** The structure with files in another package. */
+export interface NativeOrientMoving {
+  /** The first thing asked that the code map does not hold: a path, or the package. */
+  readonly unknown?: string;
+  /** How many files would change package. */
+  readonly files: number;
+  /** Every package as it would be; absent when nothing would move. */
+  readonly packages?: readonly NativeOrientPackageLayer[];
+}
+
 export interface NativeOrientWithoutCalls {
+  /** The structure with the files at `paths`, each a counted file or a folder, in the package `to`; `null` when nothing kept beside the index at `index` answers for it now. */
+  orientLayersMoving?(index: string, paths: readonly string[], to: string): NativeOrientMoving | null;
   /** The structure without `cuts`, with the first `limit` cycles of files they touch and the first `most` files of each; `null` when nothing kept beside the index at `index` answers for it now. */
   orientLayersWithout?(index: string, cuts: readonly NativeOrientCut[], limit: number, most: number): NativeOrientWithout | null;
 }

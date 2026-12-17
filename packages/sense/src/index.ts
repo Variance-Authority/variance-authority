@@ -109,7 +109,7 @@ export { firstParentChanges, firstParentChangesBetween, recentFixes, type Commit
 export { landedChanges, unheldBy, type LandedChanges, type LandedCut, type LandedRegion, type LandedRemoval, type LandedUnpaired } from './landed-changes.js';
 export { changedAndNew, changedFiles, DIFF_UNDECORATED, GIT_PLAIN, gitRead, gitReading, untrackedFiles } from './git-plain.js';
 export { newFileDiff, newFileShown } from './new-file-diff.js';
-export { holdsCommit, unmergedChanges, type ListedPullRequest, type PlannedPlace, type UnmergedChanges } from './unmerged-changes.js';
+export { holdsCommit, unmergedChanges, unmergedWork, type ListedPullRequest, type PlannedPlace, type UnmergedChange, type UnmergedChanges, type UnmergedWork } from './unmerged-changes.js';
 export type { FilesOnly, ProposalPlace, ProposalWords, Sharing, UnmergedPlace } from './unmerged-sharing.js';
 export { classifyNames, type ClassifiedNames } from './classify-names.js';
 export { classifiedAreas, type AreasAsked, type ClassifiedAreas, type RankedArea } from './classified-areas.js';
@@ -192,6 +192,7 @@ export {
   codeRoles,
   declaredRoles,
   fileCycles,
+  layersMoving,
   layersWithout,
   packageLayers,
   nearestDirectories,
@@ -218,7 +219,7 @@ export {
   type NativeOrientShipped as ShippedFiles,
 } from './native-orient.js';
 export type { NativeOrientFileCycle as FileCycle, NativeOrientFileCycles as FileCycles } from './native-orient-cycles.js';
-export type { NativeOrientCut as ImportCut, NativeOrientCutCycle as CutCycle, NativeOrientWithout as LayersWithout } from './native-orient-without.js';
+export type { NativeOrientCut as ImportCut, NativeOrientCutCycle as CutCycle, NativeOrientMoving as LayersMoving, NativeOrientWithout as LayersWithout } from './native-orient-without.js';
 export type { NativeOrientRole as CodeRole, NativeOrientRoles as CodeRoles, NativeOrientRoute as CodeRoute, NativeOrientRoot as CodeRoot } from './native-orient-roles.js';
 export { loadedUnprobed, modulePath } from './module-path.js';
 export { checkoutListing, checkoutPath, commonDirectory, existedAt, existingAt, filesNamed, type CheckoutListing, type CheckoutPath } from './checkout-path.js';
