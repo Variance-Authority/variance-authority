@@ -16,6 +16,7 @@ use napi_derive::napi;
 use rayon::prelude::*;
 
 use crate::graph_components::components;
+use crate::orient_map_read::File;
 use crate::orient_map_state::Graph;
 
 #[napi(object)]
@@ -39,7 +40,7 @@ pub struct OrientFileCycles {
 }
 
 /// What closes a cycle, from what always loads to what never does.
-const CLOSED_BY: [&str; 4] = ["import", "dynamic", "type", "unknown"];
+pub(crate) const CLOSED_BY: [&str; 4] = ["import", "dynamic", "type", "unknown"];
 
 /// The place in `CLOSED_BY` of a request of `kind`. What a file says it depends
 /// on in a comment is no import, and closes nothing; a file whose parse does
@@ -70,7 +71,7 @@ pub fn orient_file_cycles(index: String, packages: Option<Vec<String>>, limit: u
     let within = |at: usize| asked.as_ref().is_none_or(|names| names.contains(&state.shown[graph.owner[at] as usize].name));
     let mut total = 0;
     let mut cycles = Vec::new();
-    for (closed_by, files) in cycles_of(graph, &layers) {
+    for (closed_by, files) in cycles_of(graph, |path, owner| crate::orient_map_read::file(&layers, path, owner)) {
         if !files.iter().any(|&at| within(at)) {
             continue;
         }
@@ -88,14 +89,15 @@ pub fn orient_file_cycles(index: String, packages: Option<Vec<String>>, limit: u
 
 /// Every cycle with the strength that closes it, in the order it is told. A
 /// cycle is told once, at the first strength that brings those files together.
-fn cycles_of(graph: &Graph, layers: &[crate::compact::Layer]) -> Vec<(usize, Vec<usize>)> {
+/// `read` reads the file at a path in a package.
+pub(crate) fn cycles_of<'f>(graph: &Graph, read: impl Fn(&str, u32) -> Option<File<'f>> + Sync) -> Vec<(usize, Vec<usize>)> {
     let mut members: Vec<usize> = components(&graph.out).members.into_iter().filter(|files| files.len() > 1).flatten().collect();
     members.sort_unstable();
     let place: HashMap<usize, usize> = members.iter().enumerate().map(|(local, &at)| (at, local)).collect();
     let imports: Vec<Vec<(usize, usize)>> = members
         .par_iter()
         .map(|&at| {
-            let file = crate::orient_map_read::file(layers, &graph.paths[at], graph.owner[at]);
+            let file = read(&graph.paths[at], graph.owner[at]);
             let requests = file.map(|file| file.requests).unwrap_or_default();
             requests.iter().filter_map(|request| Some((*place.get(&graph.file_index(request.to?)?)?, strength(request.kind)?))).collect()
         })

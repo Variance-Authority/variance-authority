@@ -500,6 +500,20 @@ whole repository with a saved base index and cannot be combined with `--package`
 It names first each cycle of packages the change closed or opened, with
 the imports added or removed between its packages (`cycles.now` and `cycles.gone` in JSON).
 
+`--without <importer>:<imported>` says what removing an import would do, with
+nothing edited: the cycles of packages and files it would open, the layers and
+tiers that would move, and how many files the importing package would stop
+loading. Each end is a package name or a file's path from the root; a package as
+the importer stands for all its files, tests included, and the first line counts
+those that hold the import. Repeat the flag to leave out several imports in one
+answer. Where the import was in a cycle and part of it would remain, each cycle
+left is named with what closes it. An end the
+code map does not hold, and an import that is not there, are refused. It takes
+neither `--against` nor `--package`, and answers in text or JSON. JSON has the
+keys of `--against` plus `without`, `closures`, `packageCyclesLeft`, `fileCycles`
+(each cycle with `left`, the cycles its files would still form, and `leftTotal`) and `behaviourChecked`, which is always
+`false`: only the imports were read, so run the tests once you make the cut.
+
 ## `stack`
 
 Every third-party package the manifest that owns `--from` lets that place use,

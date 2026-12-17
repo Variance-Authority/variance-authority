@@ -2,18 +2,10 @@
  * Which packages changed dependency layer between two code maps, told as the
  * few moves that caused it and the count each one carried along.
  *
- * A package that moves layer moves the layer of everything above it. Listing
- * all of them would print one edit five hundred times, so a mover is one of two
- * things: a **cause**, whose own dependencies changed and whose layer moved
- * with them, or **carried**, whose dependencies are exactly what they were and
- * which moved only because something below it did. Each carried package is
- * counted under one cause, found by following the dependency that moved it
- * down to a cause, so the counts add up to the total.
- *
- * A package whose own dependencies changed and whose layer did not is **held**.
- * Between causes, held packages and the packages that appeared or vanished,
- * every dependency a package started or stopped taking is told once, whether
- * or not a layer moved.
+ * A package that moves layer moves everything above it, so a mover is either a
+ * **cause**, whose own dependencies changed, or **carried**, whose dependencies
+ * are what they were. Each carried package is counted once, under the package
+ * that moved it, so the counts add up to the total.
  *
  * It performs no I/O: it compares two lists a code map kept.
  */
@@ -22,6 +14,7 @@
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import type { NativeOrientPackageLayer as PackageLayer } from './native-orient.js';
+import { packageCycles } from './package-cycles.js';
 
 /** One package whose own dependencies changed and whose layer moved with them. */
 export interface LayerCause {
@@ -36,7 +29,11 @@ export interface LayerCause {
   readonly carried: readonly string[];
 }
 
-/** One package whose own dependencies changed and whose layer did not. */
+/**
+ * One package whose own dependencies changed and whose layer did not. It still
+ * carries packages when its change opened or closed a cycle: the packages of a
+ * cycle share a layer, so the others move and it may not.
+ */
 export interface LayerHeld {
   readonly package: string;
   readonly layer: number;
@@ -44,6 +41,8 @@ export interface LayerHeld {
   readonly added: readonly string[];
   /** Packages it stopped importing, in code-unit order. */
   readonly removed: readonly string[];
+  /** Packages that moved only because of this one, in code-unit order. */
+  readonly carried: readonly string[];
 }
 
 /** A package in only one of the two maps, with its layer and every package it takes there. */
@@ -58,7 +57,7 @@ export interface LayerPresence {
 export interface LayerMoves {
   /** Largest cascade first, then the largest move, then name. */
   readonly causes: readonly LayerCause[];
-  /** Movers whose dependencies did not change: the sum of every cause's `carried`. */
+  /** Movers whose dependencies did not change: the sum of every `carried`, of the causes and the held. */
   readonly carried: number;
   /** Packages in both maps whose dependencies changed and whose layer held, in code-unit order. */
   readonly held: readonly LayerHeld[];
@@ -86,7 +85,7 @@ export function layerMoves(base: readonly PackageLayer[], head: readonly Package
   const vanished = base.filter((entry) => !after.has(entry.package)).map(presence).sort((a, b) => codeUnitOrder(a.package, b.package));
 
   const moved = new Map<string, { from: PackageLayer; to: PackageLayer }>();
-  const held: LayerHeld[] = [];
+  const held: Omit<LayerHeld, 'carried'>[] = [];
   for (const to of head) {
     const from = before.get(to.package);
     if (from === undefined) continue;
@@ -97,7 +96,6 @@ export function layerMoves(base: readonly PackageLayer[], head: readonly Package
       if (added.length > 0 || removed.length > 0) held.push({ package: to.package, layer: to.layer, added, removed });
     }
   }
-  held.sort((a, b) => codeUnitOrder(a.package, b.package));
 
   const changed = (name: string): boolean => {
     const { from, to } = moved.get(name)!;
@@ -117,45 +115,65 @@ export function layerMoves(base: readonly PackageLayer[], head: readonly Package
     return (near.length > 0 ? near : moving).sort(codeUnitOrder);
   };
 
-  // Each mover's cause and how many dependencies down it sits from it.
-  const owner = new Map<string, { cause: string; steps: number }>();
-  const walking = new Set<string>();
-  const ownerOf = (name: string): { cause: string; steps: number } => {
-    const known = owner.get(name);
-    if (known !== undefined) return known;
-    let found: { cause: string; steps: number } = { cause: name, steps: 0 };
-    if (!changed(name) && !walking.has(name)) {
-      walking.add(name);
-      let chosen = false;
-      for (const dependency of movers(name)) {
-        const below = ownerOf(dependency);
-        if (!chosen || below.steps + 1 < found.steps) {
-          found = { cause: below.cause, steps: below.steps + 1 };
-          chosen = true;
-        }
-      }
-      walking.delete(name);
+  const users = new Map<string, string[]>();
+  const unchanged = [...moved.keys()].filter((name) => !changed(name));
+  for (const name of unchanged) {
+    for (const dependency of movers(name)) users.set(dependency, [...(users.get(dependency) ?? []), name]);
+  }
+
+  // Whom each mover is counted under, the nearest first: one ring of movers at
+  // a time, from the packages in `owner` up to whoever they moved.
+  const owner = new Map<string, string>();
+  const carry = (start: readonly string[]): void => {
+    for (let ring = start; ring.length > 0;) {
+      const next = [...new Set(ring.flatMap((name) => users.get(name) ?? []))].filter((name) => !owner.has(name));
+      const below = new Set(ring);
+      const found = next.map((name) => [name, owner.get(movers(name).find((dependency) => below.has(dependency))!)!] as const);
+      for (const [name, cause] of found) owner.set(name, cause);
+      ring = next;
     }
-    owner.set(name, found);
-    return found;
   };
+  const sources = [...moved.keys()].filter(changed);
+  for (const name of sources) owner.set(name, name);
+  carry(sources);
+
+  // No dependency moved what is left, so the cycle it is in opened or closed.
+  // It is counted under the package whose import did that.
+  if (unchanged.some((name) => !owner.has(name))) {
+    const turned: string[] = [];
+    for (const cycle of [...packageCycles(base), ...packageCycles(head)]) {
+      const among = new Set(cycle);
+      const turning = cycle.find((name) => {
+        const [was, is] = [before.get(name)?.takes ?? [], after.get(name)?.takes ?? []];
+        return before.has(name) && after.has(name) && [...without(was, is), ...without(is, was)].some((other) => among.has(other));
+      });
+      if (turning === undefined) continue;
+      for (const name of cycle) {
+        if (!moved.has(name) || owner.has(name)) continue;
+        owner.set(name, turning);
+        turned.push(name);
+      }
+    }
+    carry(turned);
+  }
 
   const carriedBy = new Map<string, string[]>();
   for (const name of moved.keys()) {
-    const { cause } = ownerOf(name);
-    if (cause !== name) carriedBy.set(cause, [...(carriedBy.get(cause) ?? []), name]);
+    const cause = owner.get(name);
+    if (cause !== undefined && cause !== name) carriedBy.set(cause, [...(carriedBy.get(cause) ?? []), name]);
   }
+  const carriedUnder = (name: string): string[] => (carriedBy.get(name) ?? []).sort(codeUnitOrder);
 
   const causes: LayerCause[] = [];
   for (const [name, { from, to }] of moved) {
-    if (ownerOf(name).cause !== name) continue;
+    if (!changed(name)) continue;
     causes.push({
       package: name,
       from: from.layer,
       to: to.layer,
       added: without(to.takes, from.takes),
       removed: without(from.takes, to.takes),
-      carried: (carriedBy.get(name) ?? []).sort(codeUnitOrder),
+      carried: carriedUnder(name),
     });
   }
   causes.sort(
@@ -164,5 +182,9 @@ export function layerMoves(base: readonly PackageLayer[], head: readonly Package
       Math.abs(b.to - b.from) - Math.abs(a.to - a.from) ||
       codeUnitOrder(a.package, b.package),
   );
-  return { causes, carried: causes.reduce((sum, cause) => sum + cause.carried.length, 0), held, appeared, vanished };
+  const holding = held
+    .map((entry) => ({ ...entry, carried: carriedUnder(entry.package) }))
+    .sort((a, b) => codeUnitOrder(a.package, b.package));
+  const carried = [...causes, ...holding].reduce((sum, entry) => sum + entry.carried.length, 0);
+  return { causes, carried, held: holding, appeared, vanished };
 }

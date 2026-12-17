@@ -18,7 +18,27 @@ function chain(length: number, bottom: string): Takes {
   return takes;
 }
 
+/** The same, where packages that take each other in a cycle share a layer. */
+function cyclic(takes: Takes, layers: Record<string, number>): ReturnType<typeof layered> {
+  return Object.keys(takes).sort().map((name) => ({ package: name, directory: name, layer: layers[name]!, takes: [...takes[name]!].sort() }));
+}
+
 describe('layerMoves', () => {
+  it('names the package whose import opened or closed a cycle when its own layer held, with what moved because of it', () => {
+    const closed = cyclic({ heavy: [], core: ['heavy', 'plug'], plug: ['core'], app: ['plug'] }, { heavy: 1, core: 2, plug: 2, app: 3 });
+    const open = cyclic({ heavy: [], core: ['heavy'], plug: ['core'], app: ['plug'] }, { heavy: 1, core: 2, plug: 3, app: 4 });
+    const held = { package: 'core', layer: 2, carried: ['app', 'plug'] };
+    expect(layerMoves(closed, open)).toMatchObject({ causes: [], carried: 2, held: [{ ...held, added: [], removed: ['plug'] }] });
+    expect(layerMoves(open, closed)).toMatchObject({ causes: [], carried: 2, held: [{ ...held, added: ['plug'], removed: [] }] });
+  });
+
+  it('counts every package of a cycle that something below it lifted', () => {
+    const takes = { low: [], a: ['b', 'c'], b: ['a'], c: ['a', 'low'] };
+    const base = cyclic({ ...takes, under: [] }, { low: 1, a: 2, b: 2, c: 2, under: 1 });
+    const head = cyclic({ ...takes, low: ['under'], under: [] }, { low: 2, a: 3, b: 3, c: 3, under: 1 });
+    expect(layerMoves(base, head)).toMatchObject({ causes: [{ package: 'low', carried: ['a', 'b', 'c'] }], carried: 3 });
+  });
+
   it('says nothing when no layer moved', () => {
     const map = layered({ core: [], ui: ['core'] });
     expect(layerMoves(map, map)).toEqual({ causes: [], carried: 0, held: [], appeared: [], vanished: [] });
@@ -67,7 +87,7 @@ describe('layerMoves', () => {
     const head = layered({ low: [], mid: ['low'], side: [], top: ['low', 'mid'] });
     const moves = layerMoves(base, head);
     expect(moves.causes).toEqual([]);
-    expect(moves.held).toEqual([{ package: 'top', layer: 3, added: ['low'], removed: ['side'] }]);
+    expect(moves.held).toEqual([{ package: 'top', layer: 3, added: ['low'], removed: ['side'], carried: [] }]);
   });
 
   it('never names a cause as held: every changed dependency is told once', () => {

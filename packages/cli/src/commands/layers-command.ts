@@ -48,6 +48,7 @@ import { OperatorError } from '../exit.js';
 import type { ParsedLayers } from '../layers-args.js';
 import { cycleLines, fileCycleLines } from './layers-cycles.js';
 import { layersFrom, type LayerScope } from './layers-scope.js';
+import { withoutLines, withoutOf } from './layers-without.js';
 
 /** First line of the markdown answer, which the poster finds the previous comment by. */
 export const LAYERS_MARKER = '<!-- variance-authority:layers -->';
@@ -75,16 +76,19 @@ function edges(cause: LayerCause | LayerHeld): string {
   ].join(', ');
 }
 
-function cascade(cause: LayerCause): string {
+function cascade(cause: LayerCause | LayerHeld): string {
   return cause.carried.length > 0 ? ` Carried ${plural(cause.carried.length, 'package')}.` : '';
+}
+
+/** How many packages moved with `by`, as a sentence to follow the one that counts them. */
+function others(by: readonly (LayerCause | LayerHeld)[]): string {
+  const carried = by.reduce((sum, entry) => sum + entry.carried.length, 0);
+  return carried > 0 ? ` ${plural(carried, 'other package')} moved with ${by.length === 1 ? 'it' : 'them'}.` : '';
 }
 
 function headline(moves: LayerMoves): string {
   const causes = moves.causes.length;
-  const rest = moves.carried > 0
-    ? ` ${plural(moves.carried, 'other package')} moved with ${causes === 1 ? 'it' : 'them'}.`
-    : '';
-  return `${plural(causes, 'package')} ${causes === 1 ? 'changed its layer' : 'changed layer'} by ${causes === 1 ? 'its' : 'their'} own dependencies.${rest}`;
+  return `${plural(causes, 'package')} ${causes === 1 ? 'changed its layer' : 'changed layer'} by ${causes === 1 ? 'its' : 'their'} own dependencies.${others(moves.causes)}`;
 }
 
 /** A package that came or went, with its layer and the edges it brought or took away. */
@@ -105,11 +109,11 @@ function quiet(moves: LayerMoves): boolean {
 
 function heldHeadline(moves: LayerMoves): string {
   const count = moves.held.length;
-  return `${plural(count, 'package')} changed ${count === 1 ? 'its' : 'their'} own dependencies and kept ${count === 1 ? 'its layer' : 'their layers'}.`;
+  return `${plural(count, 'package')} changed ${count === 1 ? 'its' : 'their'} own dependencies and kept ${count === 1 ? 'its layer' : 'their layers'}.${others(moves.held)}`;
 }
 
 function heldLine(held: LayerHeld): string {
-  return `${held.package} ${held.layer}: ${edges(held)}.`;
+  return `${held.package} ${held.layer}: ${edges(held)}.${cascade(held)}`;
 }
 
 
@@ -232,6 +236,17 @@ function listing(packages: readonly PackageLayer[], tiers: Tiers | undefined, fi
   return format === 'markdown' ? `${[...heading, ...lines.map((line) => `- ${line}`), ...note].join('\n')}\n` : `${[...heading, ...lines, ...note].join('\n')}\n`;
 }
 
+type Compared = readonly [moves: LayerMoves, cycles: CycleMoves, tiers: TierMoves | undefined];
+
+/** What changed from one list of packages to another. */
+function compared(base: readonly PackageLayer[], head: readonly PackageLayer[], tiers: Tiers | undefined): Compared {
+  return [layerMoves(base, head), cycleMoves(base, head), tiers === undefined ? undefined : tierMoves(base, head, tiers)];
+}
+
+function json([moves, cycles, tiers]: Compared, beside: object = {}): string {
+  return `${JSON.stringify({ ...beside, ...moves, cycles, ...(tiers === undefined ? {} : { tiers }) })}\n`;
+}
+
 export function layersOutput(request: ParsedLayers): string {
   const head = read(request.root, undefined, "checkout's");
   const tiers = readTiers(request.root);
@@ -240,11 +255,14 @@ export function layersOutput(request: ParsedLayers): string {
     const selected = layersFrom(head, request.roots);
     return listing(selected.packages, tiers, fileCycles(request.root, { ...listed, packages: selected.packages.map((entry) => entry.package) }), request.format, selected.scope);
   }
+  if (request.without !== undefined) {
+    const asked = withoutOf(request.root, head, request.without, listed);
+    const moved = compared(head, asked.packages, tiers);
+    return request.format === 'json' ? json(moved, asked.answer) : withoutLines(asked.answer, text(...moved));
+  }
   if (request.against === undefined) return listing(head, tiers, fileCycles(request.root, listed), request.format);
   const base = read(request.root, request.against, 'base');
-  const moves = layerMoves(base, head);
-  const cycles = cycleMoves(base, head);
-  const tiered = tiers === undefined ? undefined : tierMoves(base, head, tiers);
-  if (request.format === 'json') return `${JSON.stringify({ ...moves, cycles, ...(tiered === undefined ? {} : { tiers: tiered }) })}\n`;
-  return request.format === 'markdown' ? markdown(moves, cycles, tiered) : text(moves, cycles, tiered);
+  const moved = compared(base, head, tiers);
+  if (request.format === 'json') return json(moved);
+  return request.format === 'markdown' ? markdown(...moved) : text(...moved);
 }

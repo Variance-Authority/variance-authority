@@ -15,7 +15,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::orient_map_read::File;
+use crate::orient_map_read::{File, Request};
 use crate::read_any::carries_code;
 
 /// One package's table, every list in code-unit order of what it is keyed by.
@@ -57,6 +57,13 @@ impl Context<'_> {
     pub(crate) fn owner_of(&self, path: &str) -> Option<u32> {
         crate::package_owners::nearest(&self.directories, path)
     }
+
+    /// The package a request takes from: its target's, or the one the bare
+    /// specifier it was written as names.
+    pub(crate) fn taken(&self, request: &Request) -> Option<u32> {
+        let target = request.to.and_then(|to| self.owner_of(to));
+        target.or_else(|| request.value.filter(|value| bare(value)).and_then(|value| self.named.get(package_of(value)).copied()))
+    }
 }
 
 pub(crate) fn bare(value: &str) -> bool {
@@ -76,10 +83,9 @@ pub(crate) fn table<'f>(a: u32, files: impl Iterator<Item = (usize, &'f File<'f>
     let mut uses: HashMap<(u32, &str), u32> = HashMap::new();
     for (at, file) in files {
         table.unread += u32::from(!file.parsed);
-        let targets: Vec<Option<u32>> = file.requests.iter().map(|request| request.to.and_then(|to| context.owner_of(to))).collect();
         if context.test[at] {
             let mut seen: HashSet<u32> = HashSet::new();
-            for &b in targets.iter().flatten() {
+            for b in file.requests.iter().filter_map(|request| context.owner_of(request.to?)) {
                 if b != a && seen.insert(b) {
                     *tested.entry(b).or_default() += 1;
                 }
@@ -89,9 +95,8 @@ pub(crate) fn table<'f>(a: u32, files: impl Iterator<Item = (usize, &'f File<'f>
         table.source += 1;
         let mut taken: HashSet<u32> = HashSet::new();
         let mut names: HashSet<(u32, &str)> = HashSet::new();
-        for (request, &target) in file.requests.iter().zip(&targets) {
-            let b = target.or_else(|| request.value.filter(|value| bare(value)).and_then(|value| context.named.get(package_of(value)).copied()));
-            let Some(b) = b else { continue };
+        for request in &file.requests {
+            let Some(b) = context.taken(request) else { continue };
             if b == a || request.asset {
                 continue;
             }

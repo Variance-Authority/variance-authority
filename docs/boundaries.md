@@ -100,6 +100,9 @@ new edge in the package graph, and the answer names it too:
 packages/app 6: takes packages/format.
 ```
 
+Such a package can still move others. When its import opens or closes a cycle,
+the packages that shared the cycle's layer move, and they are counted under it.
+
 A package that is new or gone is named with the packages it imports, because
 each of those imports is an edge it brought or took away:
 
@@ -165,6 +168,35 @@ counts each package once, and keeps the repository's layer numbers. The cycles
 of files are those with a file in one of these packages. Installed
 packages are excluded. The heading names the selected roots and counts their
 packages and dependency layers.
+
+### Try a cut before you make it
+
+`--without <importer>:<imported>` answers for the checkout as it would be
+without one import, so you can see what removing it would change before you edit
+anything:
+
+```bash
+npm exec -- variance layers --without packages/core/src/registry.ts:@app/feature
+```
+
+```
+Without the import of @app/feature in packages/core/src/registry.ts:
+2 packages no longer import each other in a cycle: @app/core, @app/feature.
+Imports removed: @app/core takes @app/feature.
+1 package changed its layer by its own dependencies.
+@app/core 2 → 1: no longer takes @app/feature.
+@app/core loads 2 files instead of 5.
+This reads the imports alone. It has checked nothing about behaviour.
+```
+
+Each end is a package name or a file's path. A package as the importer stands
+for every file in it, and the answer counts the files you would have to edit.
+Repeat the flag to leave out several imports at once. When the import was in a
+cycle and some of it would remain, the answer names each cycle that is left and
+what closes it, so you can see that one cut is not enough.
+
+It does not look for the best import to cut. It also cannot tell you that the
+code still works without the import: the last line of every answer says so.
 
 ## Tiers say how much code a package pulls in
 
