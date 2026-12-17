@@ -3835,6 +3835,7 @@
         "growCallers": "function",
         "growCloses": "function",
         "growCounts": "function",
+        "handHops": "function",
         "heardSplit": "function",
         "heldCommitRuns": "function",
         "heldText": "function",

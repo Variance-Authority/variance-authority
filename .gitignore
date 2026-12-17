@@ -33,6 +33,10 @@ packages/sense/npm/*/scan.node.tree
 packages/sense/npm/*/variance.exe
 packages/sense/npm/*/variance.exe.tree
 
+# What zig keeps beside a cross-compiled scanner. A job that builds the scanner
+# and one that is handed it must list the same changed files.
+.zig-cache/
+
 # The two copies of `dist` the probe-overhead benchmark compares. Inside the
 # package because a bare specifier only resolves from somewhere `node_modules` is
 # reachable, and removed in a `finally` — this catches an interrupted run.

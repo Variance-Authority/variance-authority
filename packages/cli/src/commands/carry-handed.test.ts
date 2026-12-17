@@ -2,14 +2,15 @@ import { existsSync } from 'node:fs';
 import { cp, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { cacheRootFor, declaredSuites, lastFetchedMainline, mainlineReadRoot, readableTestCoverage, readFetchedMainline, seedTestCoverage, testCoverageFile, withIndexLock } from '@variance-authority/sense/test-selection';
+import { recordedTimes, updateSourceIndex } from '@variance-authority/sense';
+import { cacheRootFor, changeHops, declaredSuites, encodeAsSetExecutionIndex, lastFetchedMainline, mainlineReadRoot, readableTestCoverage, readFetchedMainline, recordOfCases, seedTestCoverage, testCoverageFile, withIndexLock } from '@variance-authority/sense/test-selection';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OperatorError } from '../exit.js';
 import type { Env } from '../share-lines.js';
 import { handBase, handedOutputs, moveBase, receiveBase } from './carry-handed.js';
 import { mainlineBase, mainlineMissed, type MainlineMissed } from './mainline-base.js';
 import { readMissedMainline } from './mainline-missed.js';
-import { forgetLineAnswers, git, gitPublished, publishedAt } from './mainline-fixture.js';
+import { forgetLineAnswers, git, gitPublished, publishedAt, publishRaw } from './mainline-fixture.js';
 import { suiteBase } from './suite-base.js';
 
 /**
@@ -95,6 +96,52 @@ describe('a run stands on the record one job read', () => {
     await git(plan, 'pull', '--quiet');
 
     expect(await read(plan)).toMatchObject({ commit: first, earlier: { reused: 'handed' } });
+  });
+
+  it('hands each test file\'s distance from the change, which a shard with no index of its own orders by', async () => {
+    const { origin, first } = await gitPublished(home);
+    const plan = await job(origin, 'plan');
+    await writeFile(join(plan, 'test/total.test.ts'), "it('discounts twice', () => {});\n");
+    await updateSourceIndex(plan);
+    await handBase(plan, handed, { env: LOCAL });
+
+    const shard = await job(origin, 'shard');
+    await receiveBase(shard, handed);
+    const base = await read(shard);
+    if (base === undefined || 'miss' in base) throw new Error('the shard read no record');
+    const times = recordedTimes(base.coverage);
+    await writeFile(join(shard, 'src/other.ts'), '');
+    expect(await changeHops(shard, times)).toEqual({ unread: expect.stringContaining('worked out for another change') });
+    await rm(join(shard, 'src/other.ts'));
+    await writeFile(join(shard, 'test/total.test.ts'), "it('discounts twice', () => {});\n");
+    const hops = await changeHops(shard, times);
+
+    expect(times).toMatchObject({ commit: first });
+    expect(typeof hops === 'function' ? ['test/total.test.ts', 'test/other.test.ts'].map(hops) : hops).toEqual([0, undefined]);
+  });
+
+  it('says why no distance is handed where the checkout holds no source index', async () => {
+    const { origin } = await gitPublished(home);
+    const plan = await job(origin, 'plan');
+    await writeFile(join(plan, 'src/total.ts'), 'export const applyDiscount = (price: number) => price;\n');
+
+    expect((await handBase(plan, handed, { env: LOCAL })).lines).toContainEqual(expect.stringMatching(/^unit: no distance .* no source index is published/));
+  });
+
+  it('hands a record that holds cases and no coverage, and says no distance goes with it', async () => {
+    const { ci, origin, first } = await gitPublished(home, { publish: false });
+    await writeFile(testCoverageFile(ci, { suite: 'unit' }), recordOfCases({
+      index: encodeAsSetExecutionIndex({ tests: [{ id: 'a', file: 'test/total.test.ts', name: 'discounts', stopped: false }], modules: [] }),
+      last: Buffer.from(JSON.stringify({ commit: first, at: '2026-01-01T00:00:00.000Z', files: ['test/total.test.ts'], began: true, cases: [] })),
+    }));
+    await publishRaw(home, ci, first, { share: 'git' });
+    const plan = await job(origin, 'plan');
+    await updateSourceIndex(plan);
+
+    const { lines } = await handBase(plan, handed, { env: LOCAL });
+
+    expect(lines).toContainEqual(expect.stringMatching(/^unit: no distance .*the record holds cases and no coverage/));
+    expect(existsSync(join(handed, 'handed.json'))).toBe(true);
   });
 
   it('hands only the record it read, and names the suites it read', async () => {
