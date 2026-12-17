@@ -39,7 +39,7 @@ import {
   type SuiteTimes,
 } from '@variance-authority/sense/test-selection';
 import { fileSelection, keptFiles } from './file-selection.js';
-import { commandLineGrep, grepOf } from './run-scope.js';
+import { commandLineGrep, flagged, grepOf, runMode } from './run-scope.js';
 import { fileOf, fileOwner, testCaseOf } from './test-coordinate.js';
 import { dirname, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -164,7 +164,7 @@ export default class implements Reporter {
     const placing = () => (read ??= landingTimes(this.#snapshot, asked)());
     const running = await placeWholeFiles(params, this.#root, placing, say);
     // Playwright shuffles after this, whatever the order here, and puts the seed in `config` later still.
-    if (process.argv.some((argument) => argument === '--shuffle' || argument.startsWith('--shuffle='))) return;
+    if (runMode(process.argv, process.env) !== undefined || flagged(process.argv, '--shuffle')) return;
     if (![...running.values()].some((files) => files.length > 1)) return;
     const times = await (read ?? orderingTimes(this.#snapshot, asked)());
     const { groups, line } = runOrder([...running.values()], {

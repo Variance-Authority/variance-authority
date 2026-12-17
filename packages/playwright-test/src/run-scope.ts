@@ -1,4 +1,7 @@
 /**
+ * What only the command line and the environment say of a run: its mode, and
+ * its greps as the record's checks scope spells them.
+ *
  * How a run's greps are spelled in the record's checks scope: a project's as
  * the pattern Playwright compiled, the command line's as it was typed, because
  * Playwright keeps the command line's from every reporter and only the
@@ -23,4 +26,19 @@ export function commandLineGrep<Key extends string>(key: Key, flags: readonly st
   }
   if (said === undefined) return {};
   return { [key]: said } as Partial<Record<Key, string>>;
+}
+
+/** Whether `argv` gives one of `flags`, alone or with a value. */
+export function flagged(argv: readonly string[], ...flags: readonly string[]): boolean {
+  return argv.some((argument) => flags.some((flag) => argument === flag || argument.startsWith(`${flag}=`)));
+}
+
+/**
+ * The mode of a run that is not one pass over the suite, which neither selects
+ * nor orders its files: `watch`, UI mode included, starts what its reader picks,
+ * and `list` starts nothing. Playwright tells no reporter or configuration.
+ */
+export function runMode(argv: readonly string[], env: NodeJS.ProcessEnv): 'watch' | 'list' | undefined {
+  if (env['PWTEST_WATCH'] !== undefined || flagged(argv, '--ui', '--ui-port', '--ui-host')) return 'watch';
+  return flagged(argv, '--list') ? 'list' : undefined;
 }

@@ -27,7 +27,10 @@ beforeEach(() => {
   });
   held.times = recorded;
   held.hops = nowhere;
-  return () => vi.restoreAllMocks();
+  return () => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+  };
 });
 
 /** The files in the order one project's entries, the array Playwright makes its groups from, stand in after `preprocess`. */
@@ -76,6 +79,20 @@ describe('the order Playwright starts a project\'s files in', () => {
     held.times = () => Promise.reject(new Error('read'));
 
     expect(await started(['a.spec.ts'])).toEqual(['a.spec.ts']);
+    expect(told).toEqual([]);
+  });
+
+  it.each([
+    ['--ui', ['--ui'], {}],
+    ['--ui-port', ['--ui-port=0'], {}],
+    ['watch mode', [], { PWTEST_WATCH: '1' }],
+    ['--list', ['--list'], {}],
+    ['--shuffle', ['--shuffle=7'], {}],
+  ])('is Playwright\'s own, with no line, under %s', async (_mode, flags, env) => {
+    vi.spyOn(process, 'argv', 'get').mockReturnValue(['node', 'playwright', 'test', ...flags]);
+    for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
+
+    expect(await started(['a.spec.ts', 'b.spec.ts', 'c.spec.ts'])).toEqual(['a.spec.ts', 'b.spec.ts', 'c.spec.ts']);
     expect(told).toEqual([]);
   });
 });

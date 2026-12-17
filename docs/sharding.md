@@ -443,7 +443,8 @@ changed, or the distances could not be read, such as with no source index.
 
 With no recorded times, the runner's own order stands, and the line says why.
 The runner's order also stands, with no line, when your configuration names its
-own sequencer, under `--shuffle`, and in Vitest's and Jest's watch mode.
+own sequencer, under `--shuffle`, in watch mode, and in Playwright's UI mode and
+`--list`.
 
 Vitest and Playwright order the files inside each project, and run the projects
 in the order they already did, so a long file in a later project still starts
