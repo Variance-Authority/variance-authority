@@ -262,7 +262,7 @@ export function layersOutput(request: ParsedLayers): string {
     return request.format === 'json' ? json(moved, asked.answer) : withoutLines(asked.answer, text(...moved));
   }
   if (request.moving !== undefined) {
-    const asked = movingOf(request.root, head, request.moving);
+    const asked = movingOf(request.root, request.moving);
     const moved = compared(head, asked.packages, tiers);
     return request.format === 'json' ? json(moved, asked.answer) : movingLines(asked.answer, text(...moved));
   }

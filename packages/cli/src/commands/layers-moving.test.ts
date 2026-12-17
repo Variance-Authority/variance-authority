@@ -34,10 +34,22 @@ const FILES: Record<string, string> = {
   'packages/core/src/format.test.ts': "import { format } from './format.js';\nformat();\n",
   'packages/view/src/index.ts': "import { core } from '@t/core';\nexport const view = core;\n",
   'packages/app/src/index.ts': "import { format } from '@t/core/format';\nexport const app = format;\n",
+  // What a folder carries with it: a generated file, which the map does not count, and a package of its own.
+  '.gitattributes': '**/__generated__/** linguist-generated\n',
+  'packages/form/src/index.ts': "export { card } from './card/card.js';\n",
+  'packages/form/src/query.ts': "import { query } from './card/__generated__/query.js';\nexport const again = query;\n",
+  'packages/form/src/card/card.ts': "import { query } from './__generated__/query.js';\nimport { deep } from './deep/index.js';\nexport const card = [query, deep];\n",
+  'packages/form/src/card/__generated__/query.ts': 'export const query = 1;\n',
+  'packages/form/src/card/deep/package.json': JSON.stringify({ name: '@t/deep', main: './index.ts' }),
+  'packages/form/src/card/deep/index.ts': 'export const deep = 1;\n',
+  // `local` is loaded by `part` alone, so `side` offers it only once `part` is elsewhere.
+  'packages/side/src/index.ts': 'export const side = 1;\n',
+  'packages/side/src/part.ts': "import { local } from './local.js';\nexport const part = local;\n",
+  'packages/side/src/local.ts': `export const local = 1;\n${Array.from({ length: 8 }, (_, at) => `export const line${at} = ${at};\n`).join('')}`,
 };
 
 // `view` offers what it does not hold yet, so its manifest need not change when the files arrive.
-const OFFERS: Record<string, readonly string[]> = { text: ['inner/split'], core: ['format'], view: ['format', 'words'], app: [] };
+const OFFERS: Record<string, readonly string[]> = { text: ['inner/split'], core: ['format'], view: ['format', 'words', 'card/card', 'card/__generated__/query', 'part'], app: [], form: [], side: ['part'] };
 
 const write = (file: string, text: string) => {
   mkdirSync(dirname(join(root, file)), { recursive: true });
@@ -102,13 +114,21 @@ describe('variance layers --move', () => {
     expect(named.out).toBe(folder.out);
   });
 
+  it('carries the generated files and the packages inside a moved folder along with it', async () => {
+    const { out } = await run(['layers', '--move', 'packages/form/src/card', '--to', '@t/text']);
+    expect(out).toContain('With packages/form/src/card in @t/text:\n');
+    expect(out).not.toContain('cycle');
+    expect(out).toContain('takes @t/deep');
+    expect(out).not.toContain('@t/text takes @t/form');
+  });
+
   it('names a path and a package the code map does not hold, and a move that moves nothing', async () => {
     const refused = async (...argv: string[]) => {
       const { code, err } = await run(['layers', ...argv]);
       expect(code).toBe(EXIT_OPERATOR);
       return err;
     };
-    expect(await refused('--move', 'packages/core/src/nothing.ts', '--to', '@t/view')).toContain('`packages/core/src/nothing.ts` is neither a source file of the code map nor a folder that holds one.');
+    expect(await refused('--move', 'packages/core/src/nothing.ts', '--to', '@t/view')).toContain('`packages/core/src/nothing.ts` is neither a source file of the code map nor a folder that holds one outside the packages in it.');
     expect(await refused('--move', FORMAT, '--to', '@t/nobody')).toContain('`@t/nobody` is not a package of the code map.');
     expect(await refused('--move', FORMAT, '--to', '@t/core')).toContain('Nothing would move: @t/core holds these files already.');
     expect(await refused('--move', FORMAT)).toContain('--move and --to are given together');
@@ -118,13 +138,19 @@ describe('variance layers --move', () => {
 
   // Last, because it edits the checkout.
   it('answers as `--against` does once the files are moved', async () => {
-    const argv = ['layers', '--move', FORMAT, '--move', WORDS, '--to', '@t/view', '--format', 'json'];
+    const argv = ['layers', '--move', FORMAT, '--move', WORDS, '--move', 'packages/form/src/card', '--move', 'packages/side/src/part.ts', '--to', '@t/view', '--format', 'json'];
     const asked = JSON.parse((await run(argv)).out);
     const index = sourceIndexPath(root);
     const base = join(cache, 'base.index');
     for (const beside of ['', '.map', '.map.head']) copyFileSync(`${index}${beside}`, `${base}${beside}`);
     renameSync(join(root, FORMAT), join(root, 'packages/view/src/format.ts'));
     renameSync(join(root, WORDS), join(root, 'packages/view/src/words.ts'));
+    renameSync(join(root, 'packages/form/src/card'), join(root, 'packages/view/src/card'));
+    renameSync(join(root, 'packages/side/src/part.ts'), join(root, 'packages/view/src/part.ts'));
+    write('packages/form/src/index.ts', "export { card } from '@t/view/card/card';\n");
+    write('packages/form/src/query.ts', "import { query } from '@t/view/card/__generated__/query';\nexport const again = query;\n");
+    write('packages/view/src/part.ts', "import { local } from '@t/side/local';\nexport const part = local;\n");
+    write('packages/side/package.json', JSON.stringify({ name: '@t/side', exports: { '.': './src/index.ts', './local': './src/local.ts' } }));
     write('packages/view/src/format.ts', "import { view } from './index.js';\nexport const format = () => view;\n");
     write('packages/view/src/words.ts', "import { split } from '@t/text/inner/split';\nexport const words = split;\n");
     write('packages/text/src/index.ts', "import { words } from '@t/view/words';\nexport const text = words;\n");
@@ -135,6 +161,6 @@ describe('variance layers --move', () => {
     const made = JSON.parse((await run(['layers', '--against', base, '--format', 'json'])).out);
     expect(made.tiers.causes.length).toBeGreaterThan(0);
     expect(made.cycles.now).toHaveLength(1);
-    expect(asked).toEqual({ move: [FORMAT, WORDS], to: '@t/view', files: 2, ...made, behaviourChecked: false });
+    expect(asked).toEqual({ move: [FORMAT, WORDS, 'packages/form/src/card', 'packages/side/src/part.ts'], to: '@t/view', files: 4, ...made, behaviourChecked: false });
   });
 });

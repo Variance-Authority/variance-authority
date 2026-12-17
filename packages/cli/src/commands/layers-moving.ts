@@ -25,15 +25,14 @@ export interface MovingAnswer {
 
 export function movingOf(
   root: string,
-  head: readonly PackageLayer[],
   { paths, to }: NonNullable<ParsedLayers['moving']>,
 ): { readonly packages: readonly PackageLayer[]; readonly answer: MovingAnswer } {
-  if (!head.some((entry) => entry.package === to)) throw new OperatorError(`\`${to}\` is not a package of the code map.`);
   const found = layersMoving(root, paths, to);
   if (found === undefined) {
     throw new OperatorError('The code map here keeps no imports between files, so it cannot answer for a move. `variance index` keeps them in a checkout git lists.');
   }
-  if (found.unknown !== undefined) throw new OperatorError(`\`${found.unknown}\` is neither a source file of the code map nor a folder that holds one.`);
+  if (found.unknown === to) throw new OperatorError(`\`${to}\` is not a package of the code map.`);
+  if (found.unknown !== undefined) throw new OperatorError(`\`${found.unknown}\` is neither a source file of the code map nor a folder that holds one outside the packages in it.`);
   if (found.packages === undefined) throw new OperatorError(`Nothing would move: ${to} holds these files already.`);
   return { packages: found.packages, answer: { move: paths, to, files: found.files, behaviourChecked: false } };
 }

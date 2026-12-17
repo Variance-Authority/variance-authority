@@ -216,14 +216,17 @@ Imports removed: @app/core takes @app/feature.
 This reads the imports alone. It has checked nothing about behaviour.
 ```
 
-Every file that imports the moved one now takes it from its new package, which
-is how a move can also close a cycle. A path can be a folder, which stands for
-every source file under it, and you can repeat `--move` to move several at once.
+Every import of the moved file that the index resolved now takes it from its new
+package, which is how a move can also close a cycle. A path can be a folder,
+which stands for every source file under it, and you can repeat `--move` to move
+several at once. A package inside a folder goes along with it and stays a package.
 
 You choose the files: the answer does not suggest others that would be better to
-move. The index does not hold what the new package's `exports` would say after
-the move, so a moved file counts as offered there when its old package offered
-it or when a file in another package imports it.
+move. It does not know the `exports` you will write for the move, so it counts a
+moved file as offered by its new package when the old one offered it, and any
+file as offered when the move makes another package import it. Whether a file is
+a test, or an entry that `entrypoints` declares, is read from the folder it is in
+now.
 
 ## Tiers say how much code a package pulls in
 
