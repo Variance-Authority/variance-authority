@@ -187,7 +187,30 @@ export function distanceFromView(
   narrowing: ExecutionNarrowing,
   options: DistanceOptions = {},
 ): readonly TestDistance[] {
+  return distancesFromView(coverage, [narrowing], options)[0]!;
+}
+
+/**
+ * {@link distanceFromView} for each of several narrowings of one view, in their
+ * order. What each test entered is read from every region of the view once, for
+ * all of them.
+ */
+export function distancesFromView(
+  coverage: TestCoverageView,
+  narrowings: readonly ExecutionNarrowing[],
+  options: DistanceOptions = {},
+): readonly (readonly TestDistance[])[] {
+  if (narrowings.length === 0) return [];
   const entered = enteredByTest(coverage);
+  return narrowings.map((narrowing) => placedFrom(coverage, narrowing, entered, options));
+}
+
+function placedFrom(
+  coverage: TestCoverageView,
+  narrowing: ExecutionNarrowing,
+  entered: ReadonlyMap<number, ReadonlySet<string>>,
+  options: DistanceOptions,
+): readonly TestDistance[] {
   const placed = (narrowing.because ?? []).map((cause) => place(coverage, cause, entered, options));
   const selected = new Set(narrowing.entered);
   const read = (narrowing.readings ?? []).filter(reachesThrough).map((reading) => reading.file);
