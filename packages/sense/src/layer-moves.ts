@@ -2,21 +2,10 @@
  * Which packages changed dependency layer between two code maps, told as the
  * few moves that caused it and the count each one carried along.
  *
- * A package that moves layer moves the layer of everything above it. Listing
- * all of them would print one edit five hundred times, so a mover is one of two
- * things: a **cause**, whose own dependencies changed and whose layer moved
- * with them, or **carried**, whose dependencies are exactly what they were and
- * which moved only because something below it did. Each carried package is
- * counted once, under the package found by following the dependency that moved
- * it down to one whose own dependencies changed, so the counts add up to the
- * total.
- *
- * A package whose own dependencies changed and whose layer did not is **held**.
- * It still carries packages when its change opened or closed a cycle: the
- * packages of a cycle share a layer, so the others move and it may not.
- * Between causes, held packages and the packages that appeared or vanished,
- * every dependency a package started or stopped taking is told once, whether
- * or not a layer moved.
+ * A package that moves layer moves everything above it, so a mover is either a
+ * **cause**, whose own dependencies changed, or **carried**, whose dependencies
+ * are what they were. Each carried package is counted once, under the package
+ * that moved it, so the counts add up to the total.
  *
  * It performs no I/O: it compares two lists a code map kept.
  */
@@ -40,7 +29,11 @@ export interface LayerCause {
   readonly carried: readonly string[];
 }
 
-/** One package whose own dependencies changed and whose layer did not. */
+/**
+ * One package whose own dependencies changed and whose layer did not. It still
+ * carries packages when its change opened or closed a cycle: the packages of a
+ * cycle share a layer, so the others move and it may not.
+ */
 export interface LayerHeld {
   readonly package: string;
   readonly layer: number;

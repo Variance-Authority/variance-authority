@@ -124,7 +124,6 @@ export const PER_COMMAND: Record<(typeof COMMANDS)[number], readonly string[]> =
     '--name',
     '--line',
     '--package',
-    '--without',
     '--subpath',
     '--query',
     '--map',
