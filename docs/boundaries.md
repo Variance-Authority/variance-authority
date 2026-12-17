@@ -103,20 +103,20 @@ Appeared: packages/search 4 (takes packages/format, packages/store)
 ```
 
 When a change makes packages import each other in a cycle, the answer starts
-with the cycle and the imports that closed it, because the layer moves below it
-are only its effect:
+with the cycle and the imports added between its packages, because the layer
+moves below it are only its effect:
 
 ```
 3 packages now import each other in a cycle: packages/core, packages/feature, packages/helper.
 Imports added between them: packages/core takes packages/feature.
 ```
 
-A cycle that gained or lost packages is named with who joined or left, and one
-the change opened is named with the imports it removed. A cycle the base already
-had, with the same packages, is not repeated. To refuse one, write a
-[restriction](#restrictions-say-which-relationships-must-not-exist).
+A cycle that took in another package is named the same way, and one the change
+opened is named with the imports it removed. A cycle the base already had is not
+repeated. To refuse one, write a
+[restriction](#restrictions-say-what-is-not-allowed).
 
-Across these lists, every package another package started or stopped
+Across the lists of packages, every package another package started or stopped
 importing is named once.
 
 You can still say yes; no layer is wrong by itself. The reviewer sees what the

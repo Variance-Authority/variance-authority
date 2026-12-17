@@ -96,7 +96,7 @@ describe('variance layers from entry packages', () => {
     });
   });
 
-  it('terminates on a dependency cycle keeps its existing layer in markdown and names the cycle', async () => {
+  it('terminates on a dependency cycle, keeps its existing layer in markdown and names the cycle', async () => {
     const answer = await run(['layers', '--package', '@t/cycle-a', '--format', 'markdown']);
     expect(answer.code).toBe(EXIT_CLEAN);
     expect(answer.out).toBe([

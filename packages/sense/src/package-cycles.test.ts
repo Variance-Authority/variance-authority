@@ -22,7 +22,7 @@ describe('packageCycles', () => {
 describe('cycleMoves', () => {
   it('names the cycle a change closed and the import that closed it', () => {
     expect(cycleMoves(CHAIN, CYCLE)).toEqual({
-      now: [{ packages: ['core', 'feature', 'helper'], joined: ['core', 'feature', 'helper'], left: [], added: [{ from: 'core', to: 'feature' }], removed: [] }],
+      now: [{ packages: ['core', 'feature', 'helper'], added: [{ from: 'core', to: 'feature' }] }],
       gone: [],
     });
   });
@@ -39,18 +39,22 @@ describe('cycleMoves', () => {
     });
   });
 
-  it('names who joined a cycle the base already had', () => {
-    const wider = mapped({ core: [1, 'app'], helper: [1, 'core'], feature: [1, 'helper'], app: [1, 'feature'] });
-    expect(cycleMoves(CYCLE, wider).now).toEqual([
-      { packages: ['app', 'core', 'feature', 'helper'], joined: ['app'], left: [], added: [{ from: 'core', to: 'app' }], removed: [{ from: 'core', to: 'feature' }] },
-    ]);
-  });
-
-  it('names who left a cycle that is still there', () => {
-    const narrower = mapped({ core: [1, 'helper'], helper: [1, 'core'], feature: [2, 'helper'], app: [3, 'feature'] });
-    expect(cycleMoves(CYCLE, narrower)).toEqual({
-      now: [{ packages: ['core', 'helper'], joined: [], left: ['feature'], added: [{ from: 'core', to: 'helper' }], removed: [{ from: 'core', to: 'feature' }] }],
+  it('names a cycle that took another package in, whole, with the import that did it', () => {
+    const wider = mapped({ core: [1, 'feature', 'app'], helper: [1, 'core'], feature: [1, 'helper'], app: [1, 'feature'] });
+    expect(cycleMoves(CYCLE, wider)).toEqual({
+      now: [{ packages: ['app', 'core', 'feature', 'helper'], added: [{ from: 'core', to: 'app' }] }],
       gone: [],
     });
+  });
+
+  it('names the import that made two cycles one', () => {
+    const two = mapped({ a: [1, 'b'], b: [1, 'a'], x: [2, 'y', 'a'], y: [2, 'x'] });
+    const one = mapped({ a: [1, 'b', 'x'], b: [1, 'a'], x: [1, 'y', 'a'], y: [1, 'x'] });
+    expect(cycleMoves(two, one)).toEqual({ now: [{ packages: ['a', 'b', 'x', 'y'], added: [{ from: 'a', to: 'x' }] }], gone: [] });
+  });
+
+  it('says nothing of a cycle that only lost a package', () => {
+    const narrower = mapped({ core: [1, 'helper'], helper: [1, 'core'], feature: [2, 'helper'], app: [3, 'feature'] });
+    expect(cycleMoves(CYCLE, narrower)).toEqual({ now: [], gone: [] });
   });
 });
