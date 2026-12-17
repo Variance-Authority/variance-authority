@@ -43,6 +43,17 @@ pub struct OrientPackageArea {
     pub name: String,
 }
 
+/// An area with the span of its packages' layers, as its row on a page gives it.
+#[napi(object)]
+pub struct OrientAreaLayers {
+    pub id: String,
+    pub name: String,
+    pub packages: u32,
+    pub low: u32,
+    pub high: u32,
+    pub median: u32,
+}
+
 #[napi(object)]
 pub struct OrientLayers {
     /// The source-index manifest this map was folded from.
@@ -53,6 +64,9 @@ pub struct OrientLayers {
     /// nothing to fold, and `unmade` says why.
     pub packages: Option<Vec<OrientPackageLayer>>,
     pub unmade: Option<String>,
+    /// Every area of every page, largest first among those of one page.
+    /// bound: one row per area
+    pub areas: Vec<OrientAreaLayers>,
 }
 
 /// Every package's layer from the map kept beside the index at `index`.
@@ -69,7 +83,12 @@ pub fn orient_layers(index: String) -> napi::Result<Option<OrientLayers>> {
     // A page lists only the packages no area inside it took, so each package
     // is listed on exactly one page.
     let mut areas: HashMap<String, (String, String)> = HashMap::new();
-    for page in stored.pages.into_iter().filter(|page| !page.id.is_empty()) {
+    let mut spans = Vec::new();
+    for page in stored.pages {
+        spans.extend(page.rows.into_iter().map(|row| OrientAreaLayers { id: row.id, name: row.name, packages: row.packages, low: row.low, high: row.high, median: row.median }));
+        if page.id.is_empty() {
+            continue;
+        }
         for package in page.list {
             areas.insert(package, (page.id.clone(), page.name.clone()));
         }
@@ -92,5 +111,5 @@ pub fn orient_layers(index: String) -> napi::Result<Option<OrientLayers>> {
             })
             .collect()
     });
-    Ok(Some(OrientLayers { index_digest: answering, current, packages, unmade: stored.unmade }))
+    Ok(Some(OrientLayers { index_digest: answering, current, packages, unmade: stored.unmade, areas: spans }))
 }

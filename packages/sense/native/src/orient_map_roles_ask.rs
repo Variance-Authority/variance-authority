@@ -15,7 +15,7 @@ use napi_derive::napi;
 use crate::entrypoints::Entrypoint;
 use crate::orient_map_roles::Role;
 use crate::orient_map_route_tables::{tables, OrientUnreadRoute};
-use crate::orient_map_routes::{routes, OrientRoute};
+use crate::orient_map_routes::{loaded, routes, OrientRoute};
 
 /// The patterns the root config's `entrypoints` declares under one directory,
 /// relative to it: `*` within one segment, `**` any number of them.
@@ -169,11 +169,12 @@ pub fn orient_roles(root: String, index: String, from: Option<String>, files: Op
     roots.sort_by(|a, b| b.files.cmp(&a.files).then_with(|| crate::order::code_unit(&a.name, &b.name)));
     let loose: Vec<usize> = inside.iter().copied().filter(|&at| roles.role[at] == Role::Loose).collect();
     let off = off.unwrap_or_default();
-    let mut served = routes(&state, &off);
+    let read = routes(&state, &off);
+    let mut served: Vec<OrientRoute> = read.routes.into_iter().map(|one| one.route).collect();
     let declared = tables(&root, &index, &state, &off).map_err(|error| napi::Error::from_reason(format!("the source index at {index} did not read: {error}")))?;
-    served.routes.extend(declared.routes);
-    served.routes.sort_by(|a, b| crate::order::code_unit(&a.address, &b.address).then_with(|| crate::order::code_unit(&a.path, &b.path)));
-    let loaded = served.served();
+    served.extend(declared.routes);
+    served.sort_by(|a, b| crate::order::code_unit(&a.address, &b.address).then_with(|| crate::order::code_unit(&a.path, &b.path)));
+    let loaded = loaded(&served);
     let shown: Vec<usize> = loose.iter().copied().take(limit as usize).collect();
     let importing = if shown.is_empty() { Vec::new() } else { importers(&index, &graph.paths, &shown)? };
     let loose_ends = shown
@@ -193,23 +194,23 @@ pub fn orient_roles(root: String, index: String, from: Option<String>, files: Op
                 OrientFileRole {
                     role: Some(roles.role[at].word().to_owned()),
                     roots: roles.reach[at].iter().map(|&root| name(root as usize)).collect(),
-                    serves: served.routes.iter().filter(|route| route.path == path).count() as u32,
-                    routes: served.routes.iter().filter(|route| route.path == path).take(limit as usize).cloned().collect(),
-                    wraps: served.routes.iter().filter(under_it).count() as u32,
-                    wrapped: served.routes.iter().filter(under_it).take(limit as usize).cloned().collect(),
+                    serves: served.iter().filter(|route| route.path == path).count() as u32,
+                    routes: served.iter().filter(|route| route.path == path).take(limit as usize).cloned().collect(),
+                    wraps: served.iter().filter(under_it).count() as u32,
+                    wrapped: served.iter().filter(under_it).take(limit as usize).cloned().collect(),
                     path,
                 }
             }
             None => OrientFileRole { path, role: None, roots: Vec::new(), serves: 0, routes: Vec::new(), wraps: 0, wrapped: Vec::new() },
         })
         .collect();
-    let routed: Vec<&OrientRoute> = served.routes.iter().filter(|route| under(&route.path)).collect();
+    let routed: Vec<&OrientRoute> = served.iter().filter(|route| under(&route.path)).collect();
     let unread_routes: Vec<&OrientUnreadRoute> = declared.unread.iter().filter(|route| under(&route.path)).collect();
-    let unread: Vec<&String> = served.unread.iter().filter(|path| under(path)).collect();
+    let unread: Vec<&String> = read.unread.iter().map(|one| &one.path).filter(|path| under(path)).collect();
     Ok(Some(OrientRoles {
         current,
         files: inside.len() as u32,
-        counts: Role::ALL.iter().map(|role| OrientRoleCount { role: role.word().to_owned(), files: counts[*role as usize] }).collect(),
+        counts: counted(&counts),
         roots,
         loose: loose.len() as u32,
         loose_served: loose.iter().filter(|&&at| loaded.contains(graph.paths[at].as_str())).count() as u32,
@@ -222,6 +223,10 @@ pub fn orient_roles(root: String, index: String, from: Option<String>, files: Op
         unread_routes: unread_routes.into_iter().take(limit as usize).cloned().collect(),
         asked,
     }))
+}
+
+pub(crate) fn counted(counts: &[u32; 4]) -> Vec<OrientRoleCount> {
+    Role::ALL.iter().map(|role| OrientRoleCount { role: role.word().to_owned(), files: counts[*role as usize] }).collect()
 }
 
 /// Whether a declaration under `directory` covers some of the folder `prefix`

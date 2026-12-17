@@ -142,6 +142,17 @@ export function failedAttempt(ended: string): boolean {
   return ended === 'failed' || ended === 'timedOut';
 }
 
+/**
+ * Whether a run failed a case, from its last attempt where the run kept one, or
+ * from whether its body stopped where the run kept none; undefined when the
+ * record does not say. `kept` is whether the run kept attempts at all: a case
+ * without one in a run that did is one its runner's report did not answer for.
+ */
+export function failedCase(attempt: { readonly ended: string } | undefined, kept: boolean, stopped: boolean | undefined): boolean | undefined {
+  if (attempt === undefined) return stopped === true || (kept ? undefined : stopped);
+  return failedAttempt(attempt.ended) || (attempt.ended === 'passed' ? false : undefined);
+}
+
 /** Whether an attempt's end tells against a pin: neither a pass nor a skip, so a reported failure, a stop (`interrupted`) or {@link UNREPORTED}. */
 export function unpassedAttempt(ended: string): boolean {
   return ended !== 'passed' && ended !== 'skipped';

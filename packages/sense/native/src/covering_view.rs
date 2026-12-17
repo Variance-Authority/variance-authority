@@ -88,11 +88,7 @@ pub(super) struct Case<'a> {
 
 impl Case<'_> {
     pub(super) fn label(&self) -> String {
-        if self.id == format!("{} > {}", self.file, self.name) {
-            self.name.to_owned()
-        } else {
-            format!("{} [{}]", self.name, self.id)
-        }
+        crate::case_shard::label(self.id, self.file, self.name)
     }
 }
 

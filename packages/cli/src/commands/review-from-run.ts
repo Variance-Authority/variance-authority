@@ -28,12 +28,12 @@ export interface RunRequest {
   readonly root: string;
 }
 
-/** A run named by id or by its URL, and the repository the URL names. */
-export function runOf(text: string): { readonly id: string; readonly repo?: string } {
+/** A run named by id or by its URL, and the repository the URL names; `flag` is the option that took it. */
+export function runOf(text: string, flag = '--from-run'): { readonly id: string; readonly repo?: string } {
   if (/^\d+$/u.test(text)) return { id: text };
   const url = /github\.com\/([^/]+\/[^/]+)\/actions\/runs\/(\d+)/u.exec(text);
   if (url !== null) return { id: url[2]!, repo: url[1]! };
-  throw new OperatorError(`--from-run takes a run id or the URL of a run, not \`${text}\``);
+  throw new OperatorError(`${flag} takes a run id or the URL of a run, not \`${text}\``);
 }
 
 /** Downloads the run's review artifact with `gh` and reads the review it holds. */

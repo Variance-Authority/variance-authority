@@ -23,6 +23,8 @@
 
 use std::collections::HashMap;
 
+use napi::bindgen_prelude::{Buffer, Int32Array, Uint32Array};
+use napi_derive::napi;
 use rayon::prelude::*;
 use serde::Deserialize;
 
@@ -281,6 +283,12 @@ impl Ownership {
     pub(crate) fn package_of(&self, path: &str) -> &str {
         nearest(&self.directories, path).map_or("", |owner| self.packages[owner as usize].name.as_str())
     }
+
+    /// The packages that hold one of `paths`, each once.
+    pub(crate) fn holding<'a>(&self, paths: impl Iterator<Item = &'a str>) -> Vec<&Package> {
+        let held: std::collections::BTreeSet<u32> = paths.filter_map(|path| nearest(&self.directories, path)).collect();
+        held.into_iter().map(|at| &self.packages[at as usize]).collect()
+    }
 }
 
 /// Under test, how many manifests each checkout has had read or looked for
@@ -373,4 +381,20 @@ pub(crate) fn nearest<K: std::borrow::Borrow<str> + std::hash::Hash + Eq>(direct
         }
         directory = parent(directory);
     }
+}
+
+/// Which of `directories` each path is under, by position, `-1` for a path under
+/// none. The paths are the ids `paths` of the strings `blob` and `offsets` hold,
+/// as a record stores them. The root is `''` or `.`.
+/// bound: one number for each path the caller names
+#[napi]
+pub fn nearest_directories(directories: Vec<String>, blob: Buffer, offsets: Uint32Array, paths: Uint32Array) -> napi::Result<Int32Array> {
+    let at: HashMap<&str, u32> = directories.iter().zip(0..).map(|(directory, at)| (if directory == "." { "" } else { directory.as_str() }, at)).collect();
+    let under = |id: &u32| -> Result<i32, String> {
+        let bounds = offsets.get(*id as usize..).and_then(|rest| rest.get(..2)).ok_or_else(|| format!("the strings hold no string {id}"))?;
+        let bytes = blob.get(bounds[0] as usize..bounds[1] as usize).ok_or_else(|| format!("string {id} is outside the strings"))?;
+        let path = std::str::from_utf8(bytes).map_err(|_| format!("string {id} is not UTF-8"))?;
+        Ok(nearest(&at, path).map_or(-1, |found| found as i32))
+    };
+    paths.iter().map(under).collect::<Result<Vec<i32>, String>>().map(Int32Array::new).map_err(napi::Error::from_reason)
 }
