@@ -38,7 +38,7 @@ So, to see growth, you have to measure at two sizes and compare. A factor of a h
 
 A count doesn't care about any of that. Every time a line runs, add one to its counter. We call one such run of a line a *visit*. If the `.length` in our loop walks over 50 paragraphs, that's 50 visits of the line that steps to the next paragraph, on a fast laptop and a slow one, today and tomorrow.
 
-To count, something has to add a counter to every line before the code runs. [Variance Authority](../../README.md), the tool we build, does that as the test runner loads each file, and writes what it counted into a *story*: a record of which lines a test ran, in which order, and how often. You can ask a story two questions:
+To count, something has to add a counter to every line before the code runs. [Variance Authority](../README.md), the tool we build, does that as the test runner loads each file, and writes what it counted into a *story*: a record of which lines a test ran, in which order, and how often. You can ask a story two questions:
 
 - **What repeats?** Which loop makes the same visits in every round? Work that is done again and again with the same result is the usual sign of an answer that should have been kept and wasn't.
 - **What grows?** One function was called with short lists and with long ones. Did its work grow faster than the list?
