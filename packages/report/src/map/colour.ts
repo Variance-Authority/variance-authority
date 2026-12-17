@@ -1,6 +1,7 @@
 // compass: variance-authority.report
 /** Where each box of a picture is placed, and what each colouring says of it. */
 
+import { changeAbsent, changedIn, type ViewChange } from './change.js';
 import type { Gap, ViewOwn } from './own.js';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { gathered } from './rows.js';
@@ -231,6 +232,22 @@ function byGrade({ kind }: Picture, missing: string | undefined, read: ViewGrade
   };
 }
 
+function byChange({ kind }: Picture, map: DrawnMap, change: ViewChange): Colouring {
+  const { edited, standing } = changedIn(map, change);
+  const absent = kind === 'folders' ? 'it is drawn for a package, not for a folder' : changeAbsent(change);
+  return {
+    id: 'change',
+    label: 'this change',
+    hint: 'the packages this checkout edited since it left the mainline, committed or not, and those that import one of them, directly or through others; it does not say whether the change is right',
+    ...(absent === undefined ? {} : { absent }),
+    buckets: [{ name: 'edited', colour: CATEGORIES[0] }, { name: 'stands on an edited package', colour: CATEGORIES[2] }, { name: 'neither', colour: REST }],
+    of: ({ packages }) => {
+      const [own, above] = [edited, standing].map((held) => packages.filter((name) => held.has(name)).length) as [number, number];
+      return split([own, above, packages.length - own - above]) ?? whole(2);
+    },
+  };
+}
+
 /** What a page read beside its map, for the colourings that say something of it. */
 export interface Read {
   /** Why nothing recorded is held. */
@@ -239,9 +256,10 @@ export interface Read {
   /** The imports marked while it colours by own tests. */
   readonly gaps?: readonly Gap[];
   readonly grades?: ViewGrades | undefined;
+  readonly change?: ViewChange | undefined;
 }
 
 /** Every colouring of `picture`, in the order the control lists them. */
-export function colourings(picture: Picture, map: DrawnMap, { missing, own, gaps = [], grades }: Read): readonly Colouring[] {
-  return [byArea(picture), byLayer(picture), byRole(picture, map), byEntered(picture, missing), byOwn(picture, map, missing, own, gaps), byGrade(picture, missing, grades)];
+export function colourings(picture: Picture, map: DrawnMap, { missing, own, gaps = [], grades, change }: Read): readonly Colouring[] {
+  return [byArea(picture), byLayer(picture), byRole(picture, map), byEntered(picture, missing), byOwn(picture, map, missing, own, gaps), byGrade(picture, missing, grades), ...(change === undefined ? [] : [byChange(picture, map, change)])];
 }

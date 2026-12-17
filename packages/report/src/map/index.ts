@@ -7,6 +7,7 @@
  * Every text in the data is drawn as text.
  */
 
+export type { ViewChange } from './change.js';
 export { listedDirectories, type DrawnMap, type MapArea, type MapFolder, type MapPackage, type PlacedModules, type ViewMap } from './code-map.js';
 export { CATEGORIES, REST, type GradeCounts, type ViewGrades } from './colour.js';
 export { html, MAP_STYLE } from './draw.js';

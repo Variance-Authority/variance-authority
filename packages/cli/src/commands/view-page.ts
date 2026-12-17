@@ -7,7 +7,7 @@
  * is shown is decided in the page, from the bytes.
  */
 
-import { MAP_STYLE, PANE_STYLE, type PlacedModules, type ViewGrades, type ViewMap, type ViewOwn } from '@variance-authority/report/map';
+import { MAP_STYLE, PANE_STYLE, type PlacedModules, type ViewChange, type ViewGrades, type ViewMap, type ViewOwn } from '@variance-authority/report/map';
 import { chip, text } from './report-html-elements.js';
 import { MARK, PAGE } from './report-html-style.js';
 import { TESTS_STYLE } from './view-tests-draw.js';
@@ -34,6 +34,8 @@ export interface Carried {
   readonly own?: ViewOwn;
   /** The functions at each grade under every directory of the map, over every recorded suite; absent where nothing is recorded. */
   readonly grades?: ViewGrades;
+  /** What the checkout changed since it left the mainline, or why that was not read. */
+  readonly change: ViewChange;
   /** The checkout's packages, or why there is no map of them. */
   readonly map: ViewMap;
   /** Where in the map each source file of the record is; absent where either holds none. */
@@ -67,6 +69,7 @@ export function viewPage(carried: Carried): string {
     ...(record === undefined ? [] : [packed('recording', record.packed)]),
     ...(carried.tests === undefined ? [] : [packed('tests', carried.tests)]),
     `<script id="map" type="application/json">${json(carried.map)}</script>`,
+    `<script id="change" type="application/json">${json(carried.change)}</script>`,
     ...(carried.under === undefined ? [] : [`<script id="under" type="application/json">${json(carried.under)}</script>`]),
     ...(carried.own === undefined ? [] : [`<script id="own" type="application/json">${json(carried.own)}</script>`]),
     ...(carried.grades === undefined ? [] : [`<script id="grades" type="application/json">${json(carried.grades)}</script>`]),

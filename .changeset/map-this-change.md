@@ -1,0 +1,7 @@
+---
+'@variance-authority/cli': minor
+'@variance-authority/report': minor
+'@variance-authority/sense': minor
+---
+
+The Map of `variance view` colours by this change: the packages edited since the checkout left the mainline, committed or not, the packages that import one of them directly or through others, and the rest. The page names the commit it compares with, and says so where nothing differs. `changedFiles` and `changedAndNew` take `movesApart`, which names a moved file under the path it left too.

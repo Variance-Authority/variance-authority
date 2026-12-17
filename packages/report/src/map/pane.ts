@@ -2,6 +2,7 @@
 /** The Map tab, and what an area, a package and a folder open: a picture, and the tables about it. */
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
+import { changeSaid, type ViewChange } from './change.js';
 import type { ViewGrades } from './colour.js';
 import { html, mapOf, trail, type Chosen } from './draw.js';
 import { countsOf, directoryOf, folderKey, foldersOf, packagesIn, pictureOf, recordedBy, trailOf, type Box, type DrawnMap, type MapPackage, type Picture, type PlacedModules, type Recorded, type ViewMap } from './code-map.js';
@@ -50,6 +51,8 @@ export interface Beside {
   readonly own?: ViewOwn | undefined;
   /** Counts the functions at each grade. */
   readonly grades?: ViewGrades | undefined;
+  /** Marks the packages the checkout edited; absent where the page is of no checkout. */
+  readonly change?: ViewChange | undefined;
 }
 
 /** The pane of `map`, with what is `beside` it. */
@@ -61,7 +64,7 @@ export function mapPane(map: ViewMap, beside: Beside = {}): MapPane {
 
 type Tabbed = (facts: Tab['facts'], element?: () => HTMLElement, tables?: Tab['tables']) => Tab;
 
-function drawnPane(map: DrawnMap, { held: placed, unrecorded, testsOf, own: ownRead, grades }: Beside, tab: Tabbed): MapPane {
+function drawnPane(map: DrawnMap, { held: placed, unrecorded, testsOf, own: ownRead, grades, change }: Beside, tab: Tabbed): MapPane {
   const modules = placed?.modules;
   const found = once(() => (placed === undefined ? undefined : recordedBy(map, placed)));
   const recorded = () => found()?.packages;
@@ -72,12 +75,13 @@ function drawnPane(map: DrawnMap, { held: placed, unrecorded, testsOf, own: ownR
   const chosen: Chosen = { colour: 'area' };
   const notes: ReturnType<Tab['facts']> = [
     ...(map.current ? [] : [['out of date', 'the source index moved after this map was made; `variance index` makes it again'] as const]),
+    ...(change === undefined ? [] : [['this change', changeSaid(change)] as const]),
     ...(modules === undefined ? [['tests', unrecorded ?? 'Nothing is recorded with regions, so the map cannot show what the tests entered; a recorded run adds that, and the tabs of the record.'] as const] : []),
     ...(ownRead !== undefined && 'unread' in ownRead && map.packages.length > 1 ? [['own tests', `what each package’s own tests entered is not counted: ${ownRead.unread}`] as const] : []),
     ...(counts === undefined || counts.left.length === 0 ? [] : [['not in the own-test counts', counts.left.join('; ')] as const]),
     ...(grades === undefined ? [] : 'unread' in grades ? [['grades', `no function is graded: ${grades.unread}`] as const] : grades.left.length === 0 ? [] : [['not in the grades', grades.left.join('; ')] as const]),
   ];
-  const drawn = (picture: Picture, selected?: string): HTMLElement => mapOf(picture, map, { missing: modules === undefined ? unrecorded ?? 'nothing is recorded' : undefined, own: ownRead, gaps: gaps(), grades }, chosen, selected);
+  const drawn = (picture: Picture, selected?: string): HTMLElement => mapOf(picture, map, { missing: modules === undefined ? unrecorded ?? 'nothing is recorded' : undefined, own: ownRead, gaps: gaps(), grades, change }, chosen, selected);
   const areaName = (id: string): string => (id === '' ? 'Map' : `${id} ${map.areas.find((area) => area.id === id)?.name ?? ''}`.trim());
   const steps = (areas: readonly string[]) => areas.map((id) => [areaName(id), id === '' ? 'map' : address('area', id)] as const);
   const roleFacts = (counts: readonly number[] = []) => counts.flatMap((files, at) => (files === 0 ? [] : [[`${map.roles[at]} files`, files] as const]));

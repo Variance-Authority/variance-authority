@@ -55,7 +55,7 @@ levels, and each opens on the next:
   direction do not count towards the layer. A repository of one package opens
   here.
 
-The search finds a package inside an area too. Six buttons colour the boxes, and
+The search finds a package inside an area too. Seven buttons colour the boxes, and
 a legend counts the boxes of each colour:
 
 - **area**: the area a package is in, whose number the package carries.
@@ -79,6 +79,12 @@ a legend counts the boxes of each colour:
   area's is the sum of its packages', where a package nested in another counts
   twice. No median is named for either. A package with nothing recorded is drawn
   hollow.
+- **this change**: the packages you edited, the ones that stand on an edited
+  package because they import it directly or through others, and the rest. The
+  change is every file that differs from the commit where your checkout left the
+  mainline, committed or not, and the page names that commit. It says where a
+  change can reach, not whether the change is right. Folders are not coloured by
+  it.
 
 While the Map colours by own tests, a dashed line marks each import of a
 less-tested package: one whose own tests entered a smaller share of it than the
@@ -93,8 +99,9 @@ areas no line is marked, and the list stands in for it.
 counts the same way in a terminal.
 
 The Map is drawn from the [source index](source-index.md) that `variance index`
-keeps, not from the record, so an edit shows once you run `variance index`
-again. It draws no files: a folder's page lists the ones the record holds.
+keeps, not from the record, so an edit to an import shows once you run
+`variance index` again. Which files you changed is read from git when the page
+is written. It draws no files: a folder's page lists the ones the record holds.
 
 ## If you have no record yet
 

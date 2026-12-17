@@ -98,6 +98,41 @@ describe('colour by grade', () => {
   });
 });
 
+describe('colour by this change', () => {
+  const read = (edited: readonly string[]) => ({ base: 'abc1234', mainline: 'origin/main', files: edited.length, outside: 0, edited });
+  const split = (picture: Picture, map: DrawnMap, edited: readonly string[]) => {
+    const { buckets, of } = colourings(picture, map, { change: read(edited) }).find(({ id }) => id === 'change')!;
+    return picture.boxes.map((box) => of(box).map(({ bucket, share }) => [buckets[bucket]!.name, share]));
+  };
+  const [EDITED, STANDS, NEITHER] = ['edited', 'stands on an edited package', 'neither'];
+
+  it('parts an edited package, one that imports it through another, and one that does neither', () => {
+    const map = drawn([packageAt('core', 1, '1'), packageAt('kit', 2, '1', ['core']), packageAt('app', 3, '1', ['kit']), packageAt('lone', 1, '1')]);
+    expect(split(pictureOf(map, undefined), map, ['packages/core'])).toEqual([[[EDITED, 1]], [[STANDS, 1]], [[STANDS, 1]], [[NEITHER, 1]]]);
+  });
+
+  it('keeps an edited package edited where it stands on another, and ends where packages import each other', () => {
+    const map = drawn([packageAt('a', 1, '1', ['b']), packageAt('b', 1, '1', ['a']), packageAt('c', 1, '1')]);
+    expect(split(pictureOf(map, undefined), map, ['packages/a'])).toEqual([[[EDITED, 1]], [[STANDS, 1]], [[NEITHER, 1]]]);
+    expect(split(pictureOf(map, undefined), map, ['packages/a', 'packages/b'])).toEqual([[[EDITED, 1]], [[EDITED, 1]], [[NEITHER, 1]]]);
+  });
+
+  it('splits an area by its packages', () => {
+    const map = drawn(Array.from({ length: MOST + 8 }, (_, at) => packageAt(`p${at}`, 1, '1', at === 1 ? ['p0'] : [])));
+    expect(split(pictureOf(map, undefined), map, ['packages/p0'])).toEqual([[[EDITED, 1 / 128], [STANDS, 1 / 128], [NEITHER, 126 / 128]]]);
+  });
+
+  it('is not offered where no change was read, and cannot be chosen where there is none to draw', () => {
+    const map = drawn([packageAt('a', 1, '1')]);
+    const way = (change?: Parameters<typeof colourings>[2]['change']) => colourings(pictureOf(map, undefined), map, { change }).find(({ id }) => id === 'change');
+    expect(way()).toBeUndefined();
+    expect([way(read([]))!.absent, way({ unread: 'no mainline' })!.absent, way(read(['packages/a']))!.absent]).toEqual(['no file of a package differs from abc1234', 'no mainline', undefined]);
+    const folder = (name: string) => ({ folder: name, layer: 1, takes: [], counts: [], unlisted: 0 });
+    const folders = foldersOf({ ...map.packages[0]!, folders: [folder('src'), folder('lib')] }, undefined)!;
+    expect(colourings(folders, map, { change: read(['packages/a']) }).find(({ id }) => id === 'change')!.absent).toBe('it is drawn for a package, not for a folder');
+  });
+});
+
 describe('what the Map says above its picture', () => {
   it('is why there is no picture, where the map could not be read', () => {
     expect(mapPane({ unread: 'the code map could not be read: cut short' }).tab.facts()).toEqual([['map', 'the code map could not be read: cut short']]);
