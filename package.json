@@ -39,6 +39,7 @@
     "owners": "node tools/owners.mjs",
     "restrictions": "variance index && variance restrictions",
     "review:codex": "node tools/codex-review.mjs",
+    "handover": "node tools/handover.mjs",
     "review:coderabbit": "node tools/coderabbit-review.mjs",
     "clones": "node tools/clones.mjs",
     "repo-sized": "node tools/repo-sized.mjs",

@@ -4,7 +4,8 @@ name: agent label
 # that put it on is often gone when the head's checks finish: nothing wakes it.
 # This takes the label off once every check on the head but `site` has
 # passed, unless a cycle put it on again after they finished. A red head keeps
-# it: a failure is what does reach a session. It puts nothing on.
+# it: a failure is what does reach a session. It puts nothing on. It takes
+# `agent:done` off a head with a failed check, which is not handed over.
 # `tools/agent-label.mjs` holds the rule and says why.
 #
 # A check finishes as the last job of a workflow run or of an app's check suite,
