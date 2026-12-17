@@ -400,6 +400,7 @@ impl SourceTree {
 
     /// Every file a run of which loads one of `seeds`: the walk against the
     /// imports, past every type's, which no run loads through.
+    /// bound: the files one change names; what they reach stays here
     #[napi]
     pub fn loaders(&self, seeds: Vec<String>) -> SourceWalk {
         let graph = &self.graph;
