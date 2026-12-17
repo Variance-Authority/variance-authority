@@ -98,7 +98,13 @@ describe('the imports that go from a package to one its own tests cover less', (
   it('are named widest gap first, and an import of a package covered as well or better is not', () => {
     const map = mapOf([packageAt('a', ['b', 'c', 'd']), packageAt('b', ['a']), packageAt('c', ['b']), packageAt('d')]);
     const gaps = gapsOf(map, counts({ a: 90, b: 70, c: 20, d: 90 }));
-    expect(gaps.map(({ from, to, gap }) => [from.package, to.package, Math.round(gap * 100)])).toEqual([['a', 'c', 70], ['a', 'b', 20]]);
+    expect(gaps.map(({ from, to, gap }) => [from.package, to.package, gap])).toEqual([['a', 'c', 70], ['a', 'b', 20]]);
+  });
+
+  it('leave out two packages whose shares read the same', () => {
+    const map = mapOf([packageAt('a', ['b']), packageAt('b')]);
+    const near = { [map.packages[0]!.directory]: { regions: 10_000, any: 5001, own: 5001 }, [map.packages[1]!.directory]: { regions: 10_000, any: 5000, own: 5000 } };
+    expect(gapsOf(map, { packages: near, uncounted: {}, left: [] })).toEqual([]);
   });
 
   it('leave out a package nothing recorded, at either end', () => {

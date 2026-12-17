@@ -2,6 +2,7 @@
 /** What each package's own tests entered, as the page carries it, and the imports that lead from a package to one its own tests cover less. */
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
+import { percentOf } from './coverage-summary.js';
 import type { DrawnMap, MapPackage } from './view-map.js';
 
 /** The regions of one package, the source no test loaded among them, and those entered. */
@@ -29,18 +30,13 @@ export type ViewOwn = OwnCounts | { readonly unread: string };
 export interface Gap {
   readonly from: MapPackage;
   readonly to: MapPackage;
-  /** The share of each that its own tests entered, and how far apart they are. */
+  /** The share of each that its own tests entered, in percent as the page writes it, and how many points apart they are. */
   readonly high: number;
   readonly low: number;
   readonly gap: number;
 }
 
-/** The share of `count` its package's own tests entered. */
-export const ownShare = (count: OwnCount): number => count.own / count.regions;
-/** A share in percent, to one decimal. */
-export const percent = (share: number): number => Math.round(share * 1000) / 10;
-
-/** The imports of `map` that go from a package to one its own tests cover less, the widest gap first; a package with no count is at neither end. */
+/** The imports of `map` that go from a package to one its own tests cover less, the widest gap first; two shares that read the same are no gap, and a package with no count is at neither end. */
 export function gapsOf(map: DrawnMap, { packages }: OwnCounts): readonly Gap[] {
   const named = new Map(map.packages.map((held) => [held.package, held]));
   return map.packages
@@ -51,8 +47,8 @@ export function gapsOf(map: DrawnMap, { packages }: OwnCounts): readonly Gap[] {
         const to = named.get(taken);
         const lower = to === undefined ? undefined : packages[to.directory];
         if (to === undefined || lower === undefined) return [];
-        const [high, low] = [ownShare(upper), ownShare(lower)];
-        return high > low ? [{ from, to, high, low, gap: high - low }] : [];
+        const [high, low] = [percentOf(upper.own, upper.regions), percentOf(lower.own, lower.regions)];
+        return high > low ? [{ from, to, high, low, gap: Math.round((high - low) * 10) / 10 }] : [];
       });
     })
     .sort((a, b) => b.gap - a.gap || codeUnitOrder(a.from.package, b.from.package) || codeUnitOrder(a.to.package, b.to.package));

@@ -1,7 +1,7 @@
 // compass: variance-authority.reach.crossings
 /** Where each box of a picture is placed, and what each colouring says of it. */
 
-import { gapsOf, type ViewOwn } from './view-own.js';
+import type { Gap, ViewOwn } from './view-own.js';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { gathered } from './view-rows.js';
 import type { Box, DrawnMap, Picture } from './view-map.js';
@@ -171,10 +171,9 @@ function byEntered({ kind }: Picture, recorded: boolean): Colouring {
   };
 }
 
-function byOwn({ kind }: Picture, map: DrawnMap, own: ViewOwn | undefined): Colouring {
+function byOwn({ kind }: Picture, map: DrawnMap, own: ViewOwn | undefined, gaps: readonly Gap[]): Colouring {
   const counts = own === undefined || 'unread' in own ? undefined : own;
   const directories = new Map(map.packages.map((held) => [held.package, held.directory]));
-  const gaps = counts === undefined ? [] : gapsOf(map, counts);
   const strengths = new Map(gaps.map(({ from, to, gap }) => [`${from.package}\0${to.package}`, gap / gaps[0]!.gap]));
   const absent = kind === 'folders' ? 'it is counted for a package, not for a folder' : own === undefined ? 'nothing is recorded' : 'unread' in own ? own.unread : undefined;
   return {
@@ -193,7 +192,7 @@ function byOwn({ kind }: Picture, map: DrawnMap, own: ViewOwn | undefined): Colo
   };
 }
 
-/** Every colouring of `picture`, in the order the control lists them. */
-export function colourings(picture: Picture, map: DrawnMap, recorded: boolean, own?: ViewOwn): readonly Colouring[] {
-  return [byArea(picture), byLayer(picture), byRole(picture, map), byEntered(picture, recorded), byOwn(picture, map, own)];
+/** Every colouring of `picture`, with `gaps` marked while it colours by own tests, in the order the control lists them. */
+export function colourings(picture: Picture, map: DrawnMap, recorded: boolean, own?: ViewOwn, gaps: readonly Gap[] = []): readonly Colouring[] {
+  return [byArea(picture), byLayer(picture), byRole(picture, map), byEntered(picture, recorded), byOwn(picture, map, own, gaps)];
 }

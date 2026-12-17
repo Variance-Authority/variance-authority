@@ -2,9 +2,10 @@
 /** The Map tab, and what an area, a package and a folder open: a picture, and the tables about it. */
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
+import { percentOf } from './coverage-summary.js';
 import { html, mapOf, trail, type Chosen } from './view-map-draw.js';
 import { countsOf, directoryOf, folderKey, foldersOf, packagesIn, pictureOf, recordedBy, trailOf, type Box, type DrawnMap, type MapPackage, type Picture, type PlacedModules, type Recorded, type ViewMap } from './view-map.js';
-import { gapsOf, ownShare, percent, type ViewOwn } from './view-own.js';
+import { gapsOf, type ViewOwn } from './view-own.js';
 import type { Tab } from './view-panes.js';
 import { address, listed, once, rowsOf, type Cell, type Detail, type Table } from './view-rows.js';
 
@@ -13,9 +14,6 @@ export interface MapPane {
   /** What `area/<id>`, `package/<name>` or `folder/<package>#<path>` opens. */
   detail(kind: string, key: string): Detail | undefined;
 }
-
-/** How many points apart two shares read, as the table writes them. */
-const between = (high: number, low: number): number => Math.round((percent(high) - percent(low)) * 10) / 10;
 
 type Row = readonly [address: string, ...cells: Cell[]];
 
@@ -64,7 +62,7 @@ function drawnPane(map: DrawnMap, placed: PlacedModules | undefined, tab: Tabbed
     ...(ownRead !== undefined && 'unread' in ownRead && map.packages.length > 1 ? [['own tests', `what each package’s own tests entered is not counted: ${ownRead.unread}`] as const] : []),
     ...(counts === undefined || counts.left.length === 0 ? [] : [['not in the own-test counts', counts.left.join('; ')] as const]),
   ];
-  const drawn = (picture: Picture, selected?: string): HTMLElement => mapOf(picture, map, modules !== undefined, chosen, selected, ownRead);
+  const drawn = (picture: Picture, selected?: string): HTMLElement => mapOf(picture, map, modules !== undefined, chosen, selected, ownRead, gaps());
   const areaName = (id: string): string => (id === '' ? 'Map' : `${id} ${map.areas.find((area) => area.id === id)?.name ?? ''}`.trim());
   const steps = (areas: readonly string[]) => areas.map((id) => [areaName(id), id === '' ? 'map' : address('area', id)] as const);
   const roleFacts = (counts: readonly number[] = []) => counts.flatMap((files, at) => (files === 0 ? [] : [[`${map.roles[at]} files`, files] as const]));
@@ -75,16 +73,16 @@ function drawnPane(map: DrawnMap, placed: PlacedModules | undefined, tab: Tabbed
     const why = counts.uncounted[held.directory];
     if (count === undefined) return [['its own tests entered', why === undefined ? 'nothing recorded' : `not counted: ${why}`]];
     const of = `of ${count.regions.toLocaleString('en-US')} regions`;
-    return [['its own tests entered', `${percent(ownShare(count))}% ${of}`], ['any test entered', `${percent(count.any / count.regions)}% ${of}, in every recorded suite; entered is not checked`]];
+    return [['its own tests entered', `${percentOf(count.own, count.regions)}% ${of}`], ['any test entered', `${percentOf(count.any, count.regions)}% ${of}, in every recorded suite; entered is not checked`]];
   };
   const everyGap = (): Table => {
-    const table = listed({ id: 'gaps', label: 'Imports of a less-tested package', hint: 'every import that goes from a package to one whose own tests entered a smaller share of it, in every recorded suite; entered is not checked' }, ['package', 'own tests entered, %', 'imports', 'its own tests entered, %', 'gap'], gaps().map(({ from, to, high, low }) => [from.package, percent(high), to.package, percent(low), between(high, low)]));
+    const table = listed({ id: 'gaps', label: 'Imports of a less-tested package', hint: 'every import that goes from a package to one whose own tests entered a smaller share of it, in every recorded suite; entered is not checked' }, ['package', 'own tests entered, %', 'imports', 'its own tests entered, %', 'gap'], gaps().map(({ from, to, high, low, gap }) => [from.package, high, to.package, low, gap]));
     const opens = (at: number) => (row: number): string => address('package', (at === 0 ? gaps()[row]!.from : gaps()[row]!.to).package);
     return { ...table, columns: table.columns.map((column, at) => (at === 0 || at === 2 ? { ...column, link: opens(at) } : column)) };
   };
   const gapsAt = (held: MapPackage): readonly Table[] => {
     if (counts?.packages[held.directory] === undefined) return [];
-    const beside = (end: 'from' | 'to', share: 'high' | 'low'): Row[] => gaps().filter((gap) => gap[end === 'from' ? 'to' : 'from'] === held).map((gap) => [address('package', gap[end].package), gap[end].package, percent(gap[share]), between(gap.high, gap.low)]);
+    const beside = (end: 'from' | 'to', share: 'high' | 'low'): Row[] => gaps().filter((gap) => gap[end === 'from' ? 'to' : 'from'] === held).map((gap) => [address('package', gap[end].package), gap[end].package, gap[share], gap.gap]);
     const names = ['package', 'its own tests entered, %', 'gap'];
     return [
       linked('less-tested', 'Less-tested packages it imports', 'their own tests entered a smaller share of them than its own tests did of it', names, beside('to', 'low')),

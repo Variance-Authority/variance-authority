@@ -6,7 +6,7 @@
 
 import { colourings, placed, type Colouring } from './view-map-colour.js';
 import { sharedScope, type Box, type DrawnMap, type Picture } from './view-map.js';
-import type { ViewOwn } from './view-own.js';
+import type { Gap, ViewOwn } from './view-own.js';
 import { address } from './view-rows.js';
 
 /** What the reader chose, kept while they move between addresses. */
@@ -62,9 +62,9 @@ const fitted = ({ kind, name }: Box, scope: string, wide: number): string => {
 };
 
 /** `picture`, with the box at `selected` and its neighbours lit where one is named. */
-export function mapOf(picture: Picture, map: DrawnMap, recorded: boolean, chosen: Chosen, selected?: string, own?: ViewOwn): HTMLElement {
+export function mapOf(picture: Picture, map: DrawnMap, recorded: boolean, chosen: Chosen, selected?: string, own?: ViewOwn, gaps?: readonly Gap[]): HTMLElement {
   const { boxes } = picture;
-  const ways = colourings(picture, map, recorded, own);
+  const ways = colourings(picture, map, recorded, own, gaps);
   const { width, height, wide, tall, rows, at } = placed(picture);
   const scope = sharedScope(map.packages.map((held) => held.package));
   const beside = new Set(boxes.filter(({ key, takes }) => key === selected || takes.has(selected ?? '')).flatMap(({ key, takes }) => (key === selected ? [key, ...takes.keys()] : [key])));
