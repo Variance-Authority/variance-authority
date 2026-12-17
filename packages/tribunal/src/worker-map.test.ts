@@ -50,9 +50,10 @@ describe('the map a mainline published', () => {
     expect(await asked()).toEqual([200, { line: 'main', published: { commit: 'aaaa', committed: COMMITTED, map: mapOf('kit') } }]);
   });
 
-  it('is read of the mainline the request names', async () => {
-    await publish({ kind: 'mainline', name: 'release/2.0' }, MAP_ENTRY, 'aaaa', encodeMap({ committed: COMMITTED, map: mapOf('kit') }));
-    expect(await asked('/review/map?line=release/2.0')).toMatchObject([200, { line: 'release/2.0', published: { commit: 'aaaa' } }]);
+  it('is read of the mainline the request names, where a project calls its mainline something else than `main`', async () => {
+    await publish({ kind: 'mainline', name: 'trunk' }, MAP_ENTRY, 'aaaa', encodeMap({ committed: COMMITTED, map: mapOf('kit') }));
+    expect(await asked()).toEqual([200, { line: 'main' }]);
+    expect(await asked('/review/map?line=trunk')).toMatchObject([200, { line: 'trunk', published: { commit: 'aaaa' } }]);
   });
 
   it('is said to be missing when nothing is published, and when the line holds no map', async () => {
