@@ -29,9 +29,8 @@ use crate::package_owners::NO_OWNER;
 
 const FILE: u8 = 0;
 const NONE: u32 = u32::MAX;
-/// In `Scratch::enters`: every way stays in the importer's package; the ways enter different ones, or a file in none.
-const HOME: u32 = u32::MAX - 1;
-const PARTED: u32 = u32::MAX - 2;
+/// In `Scratch::enters`: the ways that leave the importer's package enter different ones, or a file in none.
+const PARTED: u32 = u32::MAX - 1;
 
 /// The file graph, and which of its `EDGE_KINDS` a distillation reads.
 #[napi(object, object_to_js = false)]
@@ -150,7 +149,8 @@ pub(crate) struct Scratch {
     carries: Vec<bool>,
     owner: Vec<u32>,
     importer: Vec<u32>,
-    enters: Vec<u32>,
+    /// Whether some way stays in the importer's package, and the package the others enter first.
+    enters: Vec<(bool, u32)>,
 }
 
 impl Scratch {
@@ -342,18 +342,20 @@ pub(crate) fn causes_of(
             // A static import of the same module evaluates it on load, whatever else imports it lazily;
             // removing it moves the load to when the lazy import runs, rather than freeing it.
             let cause = Cause::Import { importer, imported, lazy: !graph.imports(importer).contains(&imported) };
-            let crossed = packages.map(|packages| (packages.of(importer), s.enters[local])).filter(|(_, to)| *to < PARTED);
+            let crossed = packages.map(|packages| (packages.of(importer), s.enters[local])).filter(|(_, (stays, to))| !stays && *to < PARTED).map(|(from, (_, to))| (from, to));
             (cause, crossed)
         })
         .collect()
 }
 
-/// For each owned node, the first package other than the owning importer's that every way to it from the import enters.
-/// Everything an owner dominates is reached from it alone, so the answer flows along the edges inside its region; reverse
-/// postorder settles it in one pass but for a cycle, which another pass settles.
+/// For each owned node, the first package other than the owning importer's that every way to it from the import enters,
+/// and whether some way enters none. Everything an owner dominates is reached from it alone, so the answer flows along
+/// the edges inside its region; reverse postorder settles it in one pass but for a cycle, which another pass settles.
+/// The two are held apart because a package may import its importer back: the file it comes back to is loaded from home
+/// too, and what is behind that file still enters one package first.
 fn enter(s: &mut Scratch, packages: &Packages) {
     s.enters.clear();
-    s.enters.resize(s.nodes.len(), NONE);
+    s.enters.resize(s.nodes.len(), (false, NONE));
     let mut moved = true;
     while moved {
         moved = false;
@@ -365,28 +367,34 @@ fn enter(s: &mut Scratch, packages: &Packages) {
             }
             let home = packages.of(s.nodes[s.importer[node] as usize]);
             let package = packages.of(s.nodes[node]);
-            let through = |before: u32| match before {
-                HOME if home == NO_OWNER || package == NO_OWNER => PARTED,
-                HOME if package == home => HOME,
-                HOME => package,
-                entered => entered,
+            let mut enters = s.enters[node];
+            let mut arrive = |(stays, entered): (bool, u32)| {
+                if stays && package == home && home != NO_OWNER {
+                    enters.0 = true;
+                } else if stays {
+                    enters.1 = join(enters.1, if home == NO_OWNER || package == NO_OWNER { PARTED } else { package });
+                }
+                enters.1 = join(enters.1, entered);
             };
-            let enters = if owner as usize == node {
-                through(HOME)
+            if owner as usize == node {
+                arrive((true, NONE));
             } else {
-                s.predecessors[s.into[node] as usize..s.into[node + 1] as usize]
-                    .iter()
-                    .map(|from| s.enters[*from as usize])
-                    .filter(|before| *before != NONE)
-                    .map(through)
-                    .reduce(|one, other| if one == other { one } else { PARTED })
-                    .unwrap_or(NONE)
-            };
+                s.predecessors[s.into[node] as usize..s.into[node + 1] as usize].iter().for_each(|from| arrive(s.enters[*from as usize]));
+            }
             if s.enters[node] != enters {
                 s.enters[node] = enters;
                 moved = true;
             }
         }
+    }
+}
+
+/// One package where both name the same or one names none.
+fn join(one: u32, other: u32) -> u32 {
+    match (one, other) {
+        (NONE, only) | (only, NONE) => only,
+        _ if one == other => one,
+        _ => PARTED,
     }
 }
 

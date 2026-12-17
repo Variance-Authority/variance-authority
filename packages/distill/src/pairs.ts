@@ -46,7 +46,7 @@ export function formatPairs(pairs: readonly PackagePair[]): readonly string[] {
   const lines = (some: readonly PackagePair[]): number => some.reduce((sum, pair) => sum + pair.lines, 0);
   const folded = pairs.slice(PAIRS_SHOWN);
   return [
-    `Between packages, what those imports bring in from another package: ${pairs.length} pair(s), ${lines(pairs)} line(s).`,
+    `Between packages, what those imports bring in from one other package: ${pairs.length} pair(s), ${lines(pairs)} line(s).`,
     ...pairs.slice(0, PAIRS_SHOWN).map((pair) =>
       `  ${pair.importer} from ${pair.imported}: ${pair.lines} line(s) in ${pair.files} test file(s), most behind ${importOf(pair.heaviest)}`),
     ...(folded.length === 0 ? [] : [`  and ${folded.length} more: ${lines(folded)} line(s)`]),

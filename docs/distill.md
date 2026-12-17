@@ -399,7 +399,7 @@ packages is a boundary, and whether one package should need the other at all is
 decided once for every import across it:
 
 ```text
-Between packages, what those imports bring in from another package: 58 pair(s), 9571612 line(s).
+Between packages, what those imports bring in from one other package: 58 pair(s), 9571612 line(s).
   packages/sense from packages/core: 3613663 line(s) in 433 test file(s), most behind packages/sense/src/test-selection/attempts-record.ts imports packages/core/src/attribute/index.ts
   packages/cli from packages/store: 961051 line(s) in 294 test file(s), most behind packages/cli/src/dispatch.ts imports packages/cli/src/config-load.ts
   ...
@@ -408,10 +408,11 @@ These are the lines these tests do without; the product may still need them when
 
 The import named need not cross packages itself. In the second pair, `dispatch.ts`
 loads another file of its own package for nothing, and that file is what brings
-`packages/store` in: removing the named import removes the crossing with it. The
-pair counts everything that comes in through the crossing, so what
+`packages/store` in: without the named import, that share of the pair does not
+load. The pair counts everything that comes in through the crossing, so what
 `packages/store` imports from a third package is in it too. Code that one import
-brings in through two packages at once is in no pair.
+brings in through two packages at once, or through a file in no package, is in
+no pair.
 
 A pair high on the list is a question about the split, not a verdict on it. Open
 the import it names first, and run the suite again after the change. A

@@ -22,7 +22,7 @@ export interface ScopeDistillInput {
   readonly unrecorded?: readonly string[];
   /** As {@link FileDistillInput.relations}: given, each spill is the import that brought its modules in. */
   readonly relations?: Relations;
-  /** The checkout the packages' manifests are read in. Given with `relations`, what the imports bring in is also summed by the packages it crosses between. */
+  /** The checkout the packages are read in, from its source index where one stands and from their manifests where none does. Given with `relations`, what the imports bring in is also summed by the packages it crosses between. */
   readonly root?: string;
 }
 
@@ -65,7 +65,7 @@ export interface ScopeDistillation {
   readonly lines: number;
   /** Imports heaviest first, then the shared and the unseen; with no file graph given, modules heaviest first. */
   readonly spills: readonly Spill[];
-  /** What the imports brought in across two packages, summed by the two, heaviest first. Absent when nothing did, or no `root` was given. */
+  /** What the imports brought in across two packages, summed by the two, heaviest first; empty when nothing did. Absent when no `relations` or no `root` was given, so it was not read. */
   readonly pairs?: readonly PackagePair[];
   /** Where the scope's worker time went, phase by phase. Absent when no test file of it reported its phases. */
   readonly time?: ScopeTime;
@@ -169,7 +169,7 @@ export function distillScope(input: ScopeDistillInput): ScopeDistillation {
     loads: scope.loads,
     lines: scope.lines,
     spills,
-    ...(scope.pairs.length === 0 ? {} : { pairs: scope.pairs.map(pairOf) }),
+    ...(input.relations === undefined || input.root === undefined ? {} : { pairs: scope.pairs.map(pairOf) }),
     ...timeOf(input.records, timed),
   };
 }
@@ -250,7 +250,7 @@ export function formatScopeDistillation(result: ScopeDistillation): string {
     ...imports.slice(0, SPILLS_SHOWN).map((spill) => `  ${headOf(spill)}: ${size([spill])}`),
     ...(folded.length === 0 ? [] : [`  and ${folded.length} more: ${size(folded)}`]),
     ...rest.map((spill) => `  ${headOf(spill)}: ${size([spill])}`),
-    ...(result.pairs === undefined ? [] : ['', ...formatPairs(result.pairs)]),
+    ...(result.pairs === undefined || result.pairs.length === 0 ? [] : ['', ...formatPairs(result.pairs)]),
     ...(result.unrecorded === undefined
       ? []
       : ['', `Not recorded: ${result.unrecorded.length === 1 ? 'suite' : 'suites'} ${result.unrecorded.join(', ')}.`]),

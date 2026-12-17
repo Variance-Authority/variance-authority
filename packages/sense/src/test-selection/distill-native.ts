@@ -14,6 +14,7 @@
 import { EDGE_KINDS, type EdgeKind, type Relations } from '@variance-authority/core/relate';
 import { native, nativeRefusal } from '../addon.js';
 import type { NativeDistillCause, NativeDistillFile, NativeDistillGraph, NativeDistillRecords, NativeDistillRegion, NativeDistillScope } from '../native-distill.js';
+import { sourceIndexPath } from '../source-index.js';
 import { caseSectionsOf, withCaseSections } from './case-record.js';
 import { decodeExecutionIndex, decodeExecutionTests, isRowSpelledExecutionIndex } from './execution-format.js';
 import { encodeAsSetExecutionIndex } from './execution-set-format.js';
@@ -109,7 +110,7 @@ export function readDistillRecords(given: readonly Uint8Array[]): DistillRecords
     return found;
   };
   return {
-    scope: (within, relations, root) => handle.scope(within, graphOf(relations), root),
+    scope: (within, relations, root) => handle.scope(within, graphOf(relations), root === undefined ? undefined : { root, index: sourceIndexPath(root) }),
     file: (file, relations) => handle.file(file, graphOf(relations)),
     cases: (file) => {
       const record = handle.holder(file);

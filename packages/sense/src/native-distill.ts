@@ -46,7 +46,7 @@ export interface NativeDistillScope {
   readonly modules: Uint32Array;
   readonly fileOffset: Uint32Array;
   readonly files: Uint32Array;
-  /** Heaviest first; empty when no graph or no root was given. */
+  /** Heaviest first; empty when no graph or no checkout was given. */
   readonly pairs: readonly NativeDistillPair[];
 }
 
@@ -109,7 +109,7 @@ export interface NativeDistillRegion {
 }
 
 export interface NativeDistillRecords {
-  scope(within: string | undefined, graph: NativeDistillGraph | undefined, root: string | undefined): NativeDistillScope;
+  scope(within: string | undefined, graph: NativeDistillGraph | undefined, checkout: { readonly root: string; readonly index: string } | undefined): NativeDistillScope;
   file(file: string, graph: NativeDistillGraph | undefined): NativeDistillFile;
   /** The record that holds `file`, by its place among the records; null when none does. */
   holder(file: string): number | null;

@@ -12,28 +12,35 @@ use napi_derive::napi;
 
 use crate::distill_read::Paths;
 use crate::order::code_unit;
-use crate::package_owners::{owners, NO_OWNER};
+use crate::package_owners::{packages_above, Ownership};
 
 /// Each path's package, by path id.
 pub(crate) struct Packages {
     of: Vec<u32>,
-    directories: Vec<String>,
+    owners: Ownership,
 }
 
 impl Packages {
-    /// The packages of every file in `paths`, by the manifests above them in the checkout at `root`.
-    pub fn read(root: &str, paths: &Paths) -> Packages {
+    /// The packages the code map beside the index at `index` read; failing that, the manifests
+    /// above every file in `paths`, read once from the checkout at `root`.
+    pub fn read(root: &str, index: &str, paths: &Paths) -> Packages {
         let names = || (0..paths.len() as u32).map(|id| paths.name(id));
-        let listed = crate::orient_map_read::beside(root, names());
-        let owned = owners(root, &listed);
-        let of = names().map(|name| owned.files.get(name).map_or(NO_OWNER, |&(owner, _)| owner)).collect();
-        Packages { of, directories: owned.packages.into_iter().map(|package| package.directory).collect() }
+        let owners = crate::orient_map_state::packages(index).unwrap_or_else(|| packages_above(root, names()));
+        let owners = Ownership::of(owners);
+        Packages { of: names().map(|name| owners.owner(name)).collect(), owners }
     }
 
     /// The package of a path, `NO_OWNER` when no manifest is above it.
     pub fn of(&self, path: u32) -> u32 {
         self.of[path as usize]
     }
+}
+
+/// Where the packages are read: the checkout, and its source index.
+#[napi(object)]
+pub struct DistillCheckout {
+    pub root: String,
+    pub index: String,
 }
 
 /// Two packages, by the lines the first brought in from the second on for nothing, heaviest first.
@@ -55,8 +62,7 @@ pub struct DistillPair {
 #[derive(Default)]
 struct Pair {
     lines: u64,
-    files: u32,
-    last: Option<usize>,
+    files: Vec<u32>,
     by: HashMap<(u32, u32), (bool, u64)>,
 }
 
@@ -65,12 +71,12 @@ struct Pair {
 pub(crate) struct Pairs(HashMap<(u32, u32), Pair>);
 
 impl Pairs {
-    /// `lines` of one module the test file read `at` this place loaded, owned by `import` and crossing between `pair`.
-    pub fn add(&mut self, pair: (u32, u32), at: usize, import: (u32, u32), lazy: bool, lines: u64) {
+    /// `lines` of one module `file` loaded, owned by `import` and crossing between `pair`.
+    pub fn add(&mut self, pair: (u32, u32), file: u32, import: (u32, u32), lazy: bool, lines: u64) {
         let held = self.0.entry(pair).or_default();
         held.lines += lines;
-        if held.last.replace(at) != Some(at) {
-            held.files += 1;
+        if held.files.last() != Some(&file) {
+            held.files.push(file);
         }
         held.by.entry(import).or_insert((lazy, 0)).1 += lines;
     }
@@ -79,7 +85,10 @@ impl Pairs {
         let mut pairs: Vec<DistillPair> = self
             .0
             .into_iter()
-            .map(|((from, to), pair)| {
+            .map(|((from, to), mut pair)| {
+                // Two suites may record one test file.
+                pair.files.sort_unstable();
+                pair.files.dedup();
                 let (import, (lazy, most)) = pair
                     .by
                     .into_iter()
@@ -90,10 +99,10 @@ impl Pairs {
                     })
                     .expect("a pair is made by the import that owns its first module");
                 DistillPair {
-                    importer: packages.directories[from as usize].clone(),
-                    imported: packages.directories[to as usize].clone(),
+                    importer: packages.owners.directory(from).to_owned(),
+                    imported: packages.owners.directory(to).to_owned(),
                     lines: pair.lines as f64,
-                    files: pair.files,
+                    files: pair.files.len() as u32,
                     heaviest_importer: paths.name(import.0).to_owned(),
                     heaviest_imported: paths.name(import.1).to_owned(),
                     heaviest_lazy: lazy,

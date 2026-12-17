@@ -17,7 +17,7 @@ use napi_derive::napi;
 use rayon::prelude::*;
 
 use crate::distill_own::{causes_of, Cause, DistillGraph, FileGraph, Scratch};
-use crate::distill_pairs::{DistillPair, Packages, Pairs};
+use crate::distill_pairs::{DistillCheckout, DistillPair, Packages, Pairs};
 use crate::distill_read::{Names, Paths, Record};
 use crate::distill_cases::DistillRegion;
 use crate::distill_rank::{ranked, Ranked, IMPORT, SHARED, UNSEEN};
@@ -67,7 +67,7 @@ pub struct DistillScope {
     pub modules: Uint32Array,
     pub file_offset: Uint32Array,
     pub files: Uint32Array,
-    /// What the imports brought in across packages; empty without a graph and a root.
+    /// What the imports brought in across packages; empty without a graph and a checkout.
     pub pairs: Vec<DistillPair>,
 }
 
@@ -154,10 +154,10 @@ struct Gathered {
 #[napi]
 impl DistillRecords {
     /// Every test file the records hold under `within` (a directory without a trailing `/`; absent, all of them),
-    /// record by record in code-unit order, and with a graph each spill's import; with the checkout's `root` too, what
+    /// record by record in code-unit order, and with a graph each spill's import; with the `checkout` too, what
     /// those imports brought in across packages.
     #[napi(catch_unwind)]
-    pub fn scope(&mut self, within: Option<String>, graph: Option<DistillGraph>, root: Option<String>) -> napi::Result<DistillScope> {
+    pub fn scope(&mut self, within: Option<String>, graph: Option<DistillGraph>, checkout: Option<DistillCheckout>) -> napi::Result<DistillScope> {
         let graph = graph.map(|graph| FileGraph::new(&graph, &mut self.paths)).transpose().map_err(napi::Error::from_reason)?;
         let paths = &self.paths;
         let inside = |file: u32| within.as_ref().is_none_or(|within| {
@@ -186,7 +186,7 @@ impl DistillRecords {
         let size = paths.len();
         let records = &self.records;
         let graph = graph.as_ref();
-        let packages = root.filter(|_| graph.is_some()).map(|root| Packages::read(&root, paths));
+        let packages = checkout.filter(|_| graph.is_some()).map(|at| Packages::read(&at.root, &at.index, paths));
         let packages = packages.as_ref();
         // One scratch per worker thread, taken by the thread that runs the reading: never contended.
         let scratches: Vec<Mutex<Option<Scratch>>> = (0..rayon::current_num_threads().max(1)).map(|_| Mutex::new(None)).collect();
@@ -205,8 +205,8 @@ impl DistillRecords {
             .map_err(napi::Error::from_reason)?;
         // Gathered in reading order, one test file after another: the sums and the sets do not depend on how the work was split.
         let mut gathered = Gathered::default();
-        for (at, ((_, file), (_, loads))) in work.iter().zip(&read).enumerate() {
-            gather(&mut gathered, at, *file, loads);
+        for ((_, file), (_, loads)) in work.iter().zip(&read) {
+            gather(&mut gathered, *file, loads);
         }
         gathered.rows = read.into_iter().map(|(reading, _)| reading).collect();
         Ok(self.present(&work, gathered, packages))
@@ -392,7 +392,7 @@ fn loads_of(reading: &Reading, caused: bool) -> Vec<Load> {
         .collect()
 }
 
-fn gather(held: &mut Gathered, at: usize, file: u32, loads: &[Load]) {
+fn gather(held: &mut Gathered, file: u32, loads: &[Load]) {
     for load in loads {
         let spill = held.spills.entry(load.key).or_default();
         spill.lazy = load.lazy;
@@ -402,7 +402,7 @@ fn gather(held: &mut Gathered, at: usize, file: u32, loads: &[Load]) {
         }
         spill.lines += load.lines;
         if let Some(pair) = load.crossed {
-            held.pairs.add(pair, at, (load.key.1, load.key.2), load.lazy, load.lines);
+            held.pairs.add(pair, file, (load.key.1, load.key.2), load.lazy, load.lines);
         }
         held.loads += 1;
         held.lines += load.lines;

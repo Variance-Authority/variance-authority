@@ -104,11 +104,38 @@ describe('the packages a scope\'s imports cross between', () => {
       .toEqual([['packages/app', 'packages/lib', 400]]);
   });
 
+  it('counts what is behind a file the other package imports back', () => {
+    // Both ways to `two` enter `lib` first; `plan` itself is loaded from its own package too.
+    const given = {
+      'packages/app/src/a.ts': { by: [A], enteredBy: [A] },
+      'packages/app/src/index.ts': { by: [A], lines: 30 },
+      'packages/app/src/plan.ts': { by: [A], lines: 20 },
+      'packages/lib/src/one.ts': { by: [A], lines: 10 },
+      'packages/lib/src/two.ts': { by: [A], lines: 500 },
+    };
+    const relations = graphOf({
+      [A]: ['packages/app/src/a.ts'],
+      'packages/app/src/a.ts': ['packages/app/src/index.ts'],
+      'packages/app/src/index.ts': ['packages/app/src/plan.ts', 'packages/lib/src/one.ts'],
+      'packages/lib/src/one.ts': ['packages/app/src/plan.ts'],
+      'packages/app/src/plan.ts': ['packages/lib/src/two.ts'],
+    });
+
+    expect(pairsOf(given, relations)?.map(({ importer, imported, lines }) => [importer, imported, lines]))
+      .toEqual([['packages/app', 'packages/lib', 510]]);
+  });
+
+  it('counts a test file two suites record once', () => {
+    const { pairs } = distillScope({ records: [record(modules), record(modules)], relations: edges, root: checkout(...PACKAGES) });
+
+    expect(pairs?.map(({ lines, files }) => [lines, files])).toEqual([[500, 2], [440, 1]]);
+  });
+
   it('prints the pairs under the imports, and says whose figure it is', () => {
     const text = formatScopeDistillation(distillScope({ records: [record(modules)], relations: edges, root: checkout(...PACKAGES) }));
 
     expect(text).toContain([
-      'Between packages, what those imports bring in from another package: 2 pair(s), 470 line(s).',
+      'Between packages, what those imports bring in from one other package: 2 pair(s), 470 line(s).',
       '  packages/app from packages/lib: 250 line(s) in 2 test file(s), most behind packages/app/src/a.ts imports packages/lib/src/parse.ts',
       '  packages/lib from packages/ui: 220 line(s) in 1 test file(s), most behind packages/lib/src/c.ts imports packages/ui/src/chart.ts',
       'These are the lines these tests do without; the product may still need them when it runs.',
@@ -123,7 +150,8 @@ describe('the packages a scope\'s imports cross between', () => {
   it('says nothing of pairs when every import stays inside one package', () => {
     const result = distillScope({ records: [record(modules)], relations: edges, root: checkout('') });
 
-    expect(result).not.toHaveProperty('pairs');
+    expect(result.pairs).toEqual([]);
+    expect(distillScope({ records: [record(modules)], relations: edges })).not.toHaveProperty('pairs');
     expect(formatScopeDistillation(result)).not.toContain('Between packages');
   });
 });
