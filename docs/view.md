@@ -6,10 +6,10 @@ the whole record of one suite and reads it in your browser: every test file,
 case, source file and region the run recorded, with nothing cut. Beside the
 record it draws two pictures. The [Tests tab](#the-tests-tab) shows how large
 and how slow your tests are, across every recorded suite. The [Map](#the-map)
-shows the repository's packages and what they import, and needs no recorded run.
-The page is a single self-contained file, with no server,
-network or account behind it, so you can open it from disk, attach it to a CI run
-as an artifact, or link it from a pull request.
+shows the repository's packages, what they import and which of them your edit can
+reach, and needs no recorded run. The page is a single self-contained file, with
+no server, network or account behind it, so you can open it from disk, attach it
+to a CI run as an artifact, or link it from a pull request.
 
 ## Open it
 
@@ -30,8 +30,8 @@ everything about your tests. Where the repository declares several suites,
 
 ## The Map
 
-The Map shows how a repository fits together, and where its tests do and do not
-reach. Every box is a package, and a line runs from a package to one it imports.
+The Map shows how a repository fits together, where the change in your checkout
+can reach, and where the tests do and do not. Every box is a package, and a line runs from a package to one it imports.
 Height is the dependency layer: layer 1 imports no other package, and every
 other package stands one above the highest it imports. Packages that import each
 other share a layer.
@@ -56,12 +56,21 @@ levels, and each opens on the next:
   here.
 
 The search finds a package inside an area too. Seven buttons colour the boxes, and
-a legend counts the boxes of each colour:
+a legend counts the boxes of each colour. Four of them need no recorded run:
 
 - **area**: the area a package is in, whose number the package carries.
 - **layer**: how far up it stands.
 - **role of files**: the share of its files that are production, test, support
   or a loose end, which nothing that runs reaches.
+- **this change**: the packages you edited, the ones that stand on an edited
+  package because they import it directly or through others, and the rest. The
+  change is every file that differs from the commit where your checkout left the
+  mainline, committed or not, and the page names that commit. Run `variance view`
+  again after an edit to see it. The colouring says where a change can reach, not
+  whether the change is right. Folders are not coloured by it.
+
+The other three read what your recorded runs hold:
+
 - **what tests entered**: the share of its recorded regions a test entered,
   where a region is a function, a branch or a module body. A region a test
   entered is not a region it checked. A box the record holds
@@ -79,12 +88,6 @@ a legend counts the boxes of each colour:
   area's is the sum of its packages', where a package nested in another counts
   twice. No median is named for either. A package with nothing recorded is drawn
   hollow.
-- **this change**: the packages you edited, the ones that stand on an edited
-  package because they import it directly or through others, and the rest. The
-  change is every file that differs from the commit where your checkout left the
-  mainline, committed or not, and the page names that commit. It says where a
-  change can reach, not whether the change is right. Folders are not coloured by
-  it.
 
 While the Map colours by own tests, a dashed line marks each import of a
 less-tested package: one whose own tests entered a smaller share of it than the
