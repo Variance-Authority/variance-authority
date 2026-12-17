@@ -31,7 +31,8 @@ everything about your tests. Where the repository declares several suites,
 ## The Map
 
 The Map shows how a repository fits together, which packages stand on the change
-in your checkout, and where the tests do and do not reach. Every box is a
+in your checkout, which packages change most often, and where the tests do and do
+not reach. Every box is a
 package, and a line runs from a package to one it imports.
 Height is the dependency layer: layer 1 imports no other package, and every
 other package stands one above the highest it imports. Packages that import each
@@ -56,8 +57,8 @@ levels, and each opens on the next:
   direction do not count towards the layer. A repository of one package opens
   here.
 
-The search finds a package inside an area too. Seven buttons colour the boxes, and
-a legend counts the boxes of each colour. Four of them need no recorded run:
+The search finds a package inside an area too. Eight buttons colour the boxes, and
+a legend counts the boxes of each colour. Five of them need no recorded run:
 
 - **area**: the area a package is in, whose number the package carries.
 - **layer**: how far up it stands.
@@ -71,6 +72,16 @@ a legend counts the boxes of each colour. Four of them need no recorded run:
   makes is not followed, because the Map draws none, so a package that reaches an
   edited one only through its tests is among the rest. The colouring does not say
   whether the change is right. Folders are not coloured by it.
+- **how often it changes**: how many commits that landed on the mainline changed
+  each package's source in the last two weeks, or in the window `--since` sets.
+  They are read from the mainline as you last fetched it, so your branch's own
+  commits are not among them, and without a mainline the page says why it
+  counts none. A merge counts as one commit, and a commit that changes
+  several packages counts in each. Commits by a bot, those that change no
+  source but tests, and the repository's first commit count in none. The
+  brighter the blue, the more commits. The colours divide the counts your
+  repository has, so none marks a limit we chose. Folders are not coloured by
+  it. In a shallow clone the page says that older commits may be missing.
 
 The other three read what your recorded runs hold:
 
@@ -92,6 +103,14 @@ The other three read what your recorded runs hold:
   twice. No median is named for either. A package with nothing recorded is drawn
   hollow.
 
+To find where a frequent change reaches far and few tests stand close, read the
+list of packages by commits under the picture. Beside each package's commits it
+gives how many packages stand on it, directly or through others, and the share
+of it its own tests entered. The share needs
+[a recorded run](#if-you-have-no-record-yet); the other two do not. A package's
+page shows the same three figures, and says which is missing. The page does not
+join them into one score.
+
 While the Map colours by own tests, a dashed line marks each import of a
 less-tested package: one whose own tests entered a smaller share of it than the
 importing package's did of theirs. The wider the gap, the stronger the line. The
@@ -106,8 +125,9 @@ counts the same way in a terminal.
 
 The Map is drawn from the [source index](source-index.md) that `variance index`
 keeps, not from the record, so an edit to an import shows once you run
-`variance index` again. Which files you changed is read from git when the page
-is written. It draws no files: a folder's page lists the ones the record holds.
+`variance index` again. Which files you changed, and how often each
+package changed, is read from git when the page is written. It draws no files: a
+folder's page lists the ones the record holds.
 
 ## If you have no record yet
 
@@ -181,7 +201,8 @@ sorts it, the first click largest first.
   suite time moved most from the one kept before, over the test files both
   runs timed, with the files that moved it. A record it does not draw, such as
   a partial run or one the share could not hand over, is named with why.
-  `--since <n>d` or `--since <n>w` widens or narrows the window. Where there is
+  `--since <n>d` or `--since <n>w` widens or narrows the window, here and
+  for the Map's count of commits. Where there is
   no series to draw, because no share is configured or it keeps nothing in the
   window, the tab says why.
 - **Record**: every section of the file with its size; open one to see its

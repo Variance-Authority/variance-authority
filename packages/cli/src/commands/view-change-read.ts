@@ -6,6 +6,7 @@ import { packageOwner } from '@variance-authority/sense';
 import { messageOf } from '../config-values.js';
 import type { MainlineRead } from './mainline-selected.js';
 import { changedFrom, topLevel } from './since.js';
+import { ownerSpelled } from './view-map-read.js';
 
 /** The change of the checkout at `root` over the packages of `map`, measured from `line`; or why there is none. */
 export async function readChange(root: string, line: MainlineRead, map: ViewMap): Promise<ViewChange> {
@@ -20,8 +21,7 @@ export async function readChange(root: string, line: MainlineRead, map: ViewMap)
     const ownerOf = packageOwner(map.packages.map(({ directory }) => directory));
     // A file above `root` is changed, and in none of the map's packages: the owner would name the root one.
     const owners = files.map((file) => (file.startsWith('../') ? undefined : ownerOf(file)));
-    // The map spells a package at the root as `.` or as nothing, and the owner of its files is `.`.
-    const held = map.packages.map(({ directory }) => ({ directory, files: owners.filter((owner) => owner === (directory === '' ? '.' : directory)).length })).filter((one) => one.files > 0);
+    const held = map.packages.map(({ directory }) => ({ directory, files: owners.filter((owner) => owner === ownerSpelled(directory)).length })).filter((one) => one.files > 0);
     return { base, mainline, files: files.length, outside: files.length - held.reduce((sum, one) => sum + one.files, 0), edited: held.map(({ directory }) => directory) };
   } catch (error) {
     return { unread: messageOf(error) };
