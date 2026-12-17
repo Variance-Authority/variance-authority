@@ -38,7 +38,7 @@ describe('the change a page of `variance view` draws', () => {
     writeFileSync(join(root, 'README.md'), 'read me\n');
     const read = await carried(root);
     expect(read.change).toEqual({ base, mainline: 'origin/main', files: 3, outside: 1, edited: ['packages/core', 'packages/lone'] });
-    expect(said(read)).toBe(`3 files differ from ${base.slice(0, 9)}, where this checkout left origin/main, in 2 packages; 1 of them is in no package`);
+    expect(said(read)).toBe(`3 files differ from ${base.slice(0, 9)}, where this checkout left origin/main, in 2 packages; 1 of them is in no package of this map`);
   });
 
   it('holds a package at the root of the checkout for a file no other package holds', async () => {
@@ -57,6 +57,15 @@ describe('the change a page of `variance view` draws', () => {
     git(root, 'add', '-A');
     git(root, 'commit', '-qm', 'move');
     expect((await carried(root)).change).toMatchObject({ edited: ['packages/core', 'packages/kit'] });
+  });
+
+  it('counts a file above the folder the page is of, and gives it to no package, the root one included', async () => {
+    const { root, base } = await branched();
+    const { map } = await carried(root);
+    writeFileSync(join(root, 'README.md'), 'read me\n');
+    writeFileSync(join(root, 'packages/core/src/index.ts'), 'export const core = () => 2;\n');
+    const selected = { share: undefined, cacheRoot: root, named: { name: 'main', base } } as MainlineSelection;
+    expect(await readChange(join(root, 'packages/core'), selected, map)).toMatchObject({ files: 2, outside: 1, edited: [''] });
   });
 
   it('is none where nothing differs, and the page says so', async () => {

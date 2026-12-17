@@ -21,9 +21,10 @@ export async function readChange(root: string, selected: MainlineSelection | { r
   try {
     const top = (await topLevel(root)) ?? root;
     const here = realpathSync(root);
-    const files = (await changedAndNew(top, base, { movesApart: true })).map((file) => relative(here, join(top, file))).filter((file) => !file.startsWith('../'));
+    const files = (await changedAndNew(top, base, { movesApart: true })).map((file) => relative(here, join(top, file)));
     const ownerOf = packageOwner(map.packages.map(({ directory }) => directory));
-    const owners = files.map(ownerOf);
+    // A file above `root` is changed, and in none of the map's packages: the owner would name the root one.
+    const owners = files.map((file) => (file.startsWith('../') ? undefined : ownerOf(file)));
     // The map spells a package at the root as `.` or as nothing, and the owner of its files is `.`.
     const held = map.packages.map(({ directory }) => ({ directory, files: owners.filter((owner) => owner === (directory === '' ? '.' : directory)).length })).filter((one) => one.files > 0);
     return { base, mainline, files: files.length, outside: files.length - held.reduce((sum, one) => sum + one.files, 0), edited: held.map(({ directory }) => directory) };
