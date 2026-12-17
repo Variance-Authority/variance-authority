@@ -171,7 +171,7 @@ ids are the safe default after initial setup.
 
 ```bash
 variance run     [--config <path>] [--profile jsdom|chromium] [--subjects <glob>] [--shard <k>/<n>] [--intent <text>] [--run <id> --commit <sha>] [--since <ref>] [--against <ref>] [--suite <name>] [--flakes] [--exit-zero-on-changes]
-variance index   [--no-git] [--wait | --follow-ups]
+variance index   [--no-git] [--wait | --follow-ups | --fast-index]
 variance select  [--since <ref> [--ran-at <commit>]] [--execution <journey-file> [--diff <patch>|-] | --suite <name>] [--at-distance <hops>] [--local] [--format plain|json|vitest|jest|explain] [--no-git]
 variance shards  [--setup <seconds>] [--budget <seconds>] [--max <n>] [--workers <n>] [--since <ref> [--ran-at <commit>] [--collected <file>]] [--at-distance <hops>] [--suite <name>] [--unrecorded <n>] [--format text|json]
 variance reach   --since <ref> [--format plain|json] [--whole-files] [--no-git]
@@ -2443,6 +2443,13 @@ and prints their lines. `--wait` waits for that process before `index` returns, 
 prints its lines and exits as it did, which is what it always does in CI.
 `--follow-ups` is what the started process runs.
 
+`--fast-index` writes the index and stops. Use it in a job that only selects
+or orders tests, such as a test shard: the code map, the journeys, the
+dependency lexicon and the questions are for other commands, such as
+`variance ask`, `layers`, `restrictions`, `view` and the MCP server, so that job
+would wait for them and read none. A later
+`variance index` without the flag makes them from the index already there.
+
 In CI, run it as its own step after you restore the cache. A reader that finds
 nothing published there exits `2` and names the missing step, because an index
 built quietly by the reader would hide a cache that never arrived. On your own
@@ -3067,7 +3074,7 @@ plan:
       run: |
         set -o pipefail
         npx --no-install variance carry hand "$RUNNER_TEMP/base"
-        npx --no-install variance index
+        npx --no-install variance index --fast-index
         npx vitest list --filesOnly > "$RUNNER_TEMP/collected.txt"
         shards=$(npx --no-install variance shards --suite unit --setup 90 --since origin/main --collected "$RUNNER_TEMP/collected.txt" --format json | jq -c .matrix)
         echo "shards=$shards" >> "$GITHUB_OUTPUT"
@@ -3089,7 +3096,7 @@ test:
         name: variance-base
         path: ${{ runner.temp }}/base
     - run: npx --no-install variance carry receive "$RUNNER_TEMP/base"
-    - run: npx --no-install variance index
+    - run: npx --no-install variance index --fast-index
     - run: VARIANCE_AUTHORITY_SINCE= npx vitest run --shard ${{ matrix.shard }}
 ```
 

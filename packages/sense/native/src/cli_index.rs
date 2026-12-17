@@ -26,11 +26,15 @@ use super::source;
 
 #[path = "cli_index_journeys.rs"]
 pub(crate) mod journeys;
+#[path = "cli_index_fast.rs"]
+mod fast;
 #[path = "cli_index_handed.rs"]
 mod handed;
 
 /// How this process was asked to run, before a launcher has read the manifests.
 enum Asked {
+    /// The index and none of its follow-ups.
+    Fast,
     Wait,
     Detach,
     /// A follow-ups process, holding the listing and the manifests its launcher read.
@@ -99,18 +103,20 @@ pub(super) fn answer(
     out: impl FnOnce(&str),
 ) -> Option<(i32, String)> {
     let is_worker = args.first() == Some(&"--native-follow-ups");
-    let input = || -> Option<(bool, bool)> {
-        let (mut wait, mut no_git) = (false, false);
+    let input = || -> Option<(bool, bool, bool)> {
+        let (mut wait, mut no_git, mut fast) = (false, false, false);
         for &arg in &args[usize::from(is_worker)..] {
             match arg {
                 "--wait" if !is_worker && !wait => wait = true,
                 "--no-git" if !no_git => no_git = true,
+                "--fast-index" if !is_worker && !fast => fast = true,
                 _ => return None,
             }
         }
-        Some((wait, no_git))
+        // Node says why the two are refused together.
+        (!(fast && wait)).then_some((wait, no_git, fast))
     };
-    let (wait, no_git) = input()?;
+    let (wait, no_git, fast) = input()?;
     let asked = if is_worker {
         // A launcher opens this pipe before spawning and closes it if it
         // cannot transfer ownership. The worker does nothing before the hand-off,
@@ -124,6 +130,8 @@ pub(super) fn answer(
             Ok(handed) => Asked::Worker(handed),
             Err(error) => return Some((2, format!("the follow-ups were handed to this process without the listing they are made over: {error}\n"))),
         }
+    } else if fast {
+        Asked::Fast
     } else if wait || ci() {
         Asked::Wait
     } else {
@@ -160,11 +168,15 @@ fn entry(
     {
         return None;
     }
-    let recordings = journeys::recordings(&layers, config.as_ref())?;
     let turn_path = layers.base.join(".work/index-turn");
     let root_text = root.to_str()?;
     let index = index.to_str()?;
     let turn_path = turn_path.to_str()?;
+    if matches!(asked, Asked::Fast) {
+        let listing = Listing::of(root, index, layers.parse_store_paths())?;
+        return fast::run(root_text, index, turn_path, &tsconfig, no_git, listing, waiting, &layers).transpose();
+    }
+    let recordings = journeys::recordings(&layers, config.as_ref())?;
     // A worker takes the manifests its launcher read; only a launcher reads them.
     let mode = match asked {
         Asked::Worker(handed) => Mode::Worker(handed),
@@ -203,16 +215,8 @@ fn run(
                 reservation.handed_back()?;
                 return Ok(None);
             };
-            let existed = Path::new(index).try_exists().map_err(|error| format!("{index}: {error}"))?;
-            let update = crate::stages::timed("index/source", || source::refresh(&tree, root, index, &tsconfig, no_git, Some((&layers, stores))))
-                .ok_or("source index could not read its TypeScript configuration")?
-                .map_err(|error| error.reason)?;
-            if let Some(why) = &update.refused {
-                let reason = why.strip_prefix(index).and_then(|s| s.strip_prefix(": ")).unwrap_or(why);
-                return Err(format!("source index not written: {reason}, at {index}"));
-            }
-            layers.mark(Path::new(root));
-            (reservation, Some(detach), (listed.then_some(tree), started, source_line(&update, existed, index)), manifests)
+            let describe = fast::updated(&tree, root, index, &tsconfig, no_git, &layers, stores)?;
+            (reservation, Some(detach), (listed.then_some(tree), started, describe), manifests)
         }
     };
     if let Some(detached) = launching {

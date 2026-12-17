@@ -81,7 +81,7 @@ function keepAsBase(root: string): string {
   const index = sourceIndexPath(root);
   const base = join(tmpdir(), `va-tiers-base-${Date.now()}-${Math.random().toString(36).slice(2)}`);
   copyFileSync(index, base);
-  copyFileSync(`${index}.map`, `${base}.map`);
+  for (const beside of ['.map', '.map.head']) copyFileSync(`${index}${beside}`, `${base}${beside}`);
   return base;
 }
 

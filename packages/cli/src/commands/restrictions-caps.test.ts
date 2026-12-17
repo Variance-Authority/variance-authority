@@ -122,4 +122,20 @@ describe('variance restrictions with a maxLayer', () => {
     expect(refused.code).toBe(EXIT_OPERATOR);
     expect(refused.err).toContain('.relations.json, rule 1');
   });
+
+  it('refuses to check a ceiling against a map older than the index, rather than passing it', async () => {
+    checkout([{ for: 'packages', maxLayer: 5 }]);
+    writeFileSync('packages/f/src/index.ts', 'export const f = [];\n');
+    await run(['index']);
+    expect((await run(['restrictions'])).code).toBe(EXIT_CLEAN);
+    writeFileSync('packages/f/src/index.ts', "import { e } from '@t/e';\nexport const f = [e];\n");
+    await run(['index', '--fast-index']);
+
+    const refused = await run(['restrictions']);
+
+    expect(refused.code).toBe(EXIT_OPERATOR);
+    expect(refused.err).toContain('the code map was folded from an older source index; `variance index` folds it again.');
+    await run(['index']);
+    expect((await run(['restrictions'])).code).toBe(EXIT_REVIEW);
+  });
 });

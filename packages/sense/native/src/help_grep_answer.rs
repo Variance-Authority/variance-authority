@@ -37,7 +37,9 @@ pub(crate) struct Said {
 /// Matching lines shown when no limit is said.
 const SHOWN: usize = 20;
 
-/// Of an answer past that, the lines shown above where they all are.
+/// Of an answer past that, the fewest lines shown above where they all are:
+/// every line of the files the start point names is shown where they are no
+/// more than [`SHOWN`].
 const FIRST: usize = 10;
 
 /// What an answer read folded means by it.
@@ -333,9 +335,12 @@ fn written(roots: &Roots, query: &str, found: Found, said: &Said, around: Option
             None => format!("`{}` {total}", surface.input("limit")),
             Some(Around { start, .. }) => surface.question("grep", &[("query", Value::Text(query)), (start.direction, Value::List(&[start.path])), ("limit", Value::Text(&total.to_string()))]),
         };
+        // The lines stand nearest first, so the start point's own are a prefix.
+        let own = found.file.partition_point(|&at| distances[at as usize] == 0);
+        let shown = if own <= SHOWN { own.max(FIRST) } else { FIRST };
         let first = if loose.is_some() { "The first" } else { "the first" };
-        let mut lines = vec![format!("{heading}{then}{first} {FIRST}, nearest first:")];
-        lines.extend(listed(&found, 0..FIRST, &files, &distances));
+        let mut lines = vec![format!("{heading}{then}{first} {shown}, nearest first:")];
+        lines.extend(listed(&found, 0..shown, &files, &distances));
         // `discover` reads its text as written, so it repeats no folded answer.
         let start = if loose.is_some() { None } else { repeatable(roots, &scope, query) };
         lines.extend(collapsed(held.collect(), query, start, notes, &all, surface));

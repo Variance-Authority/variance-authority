@@ -70,10 +70,28 @@ describe('how far a test is from what changed since it was timed', () => {
     git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '--quiet', '-am', 'the change');
     const head = git('rev-parse', 'HEAD');
 
-    expect(await changeHops(root, timedAt(head))).toEqual({ unread: `nothing differs from ${head.slice(0, 12)}` });
+    await write('src/apart.ts', 'export const apart = 2;\n');
+    expect(await hopsAt(timedAt(head))).toEqual([undefined, undefined, undefined, 1, undefined, undefined]);
+    git('checkout', '--', 'src/apart.ts');
     await write('node_modules/@variance-authority/cli/package.json', '{ "name": "@variance-authority/cli", "type": "module", "exports": "./index.js" }');
     await write('node_modules/@variance-authority/cli/index.js', `export const changeStart = async (asked) => asked.commit === '${head}' ? '${commit}' : undefined;\n`);
     expect(await hopsAt(timedAt(head), root)).toEqual([0, 1, 2, undefined, undefined, undefined]);
+  });
+
+  it('measures from what the recorded commit brought when nothing has changed since it', async () => {
+    const head = git('rev-parse', 'HEAD');
+    await updateSourceIndex(root);
+
+    expect(await hopsAt(timedAt(head), dirname(root))).toEqual([0, 1, 2, undefined, undefined, undefined]);
+  });
+
+  it('is not answered when nothing has changed since a commit this clone holds no parent of', async () => {
+    const head = git('rev-parse', 'HEAD');
+    git('checkout', '--quiet', commit);
+    await updateSourceIndex(root);
+
+    expect(await changeHops(root, timedAt(commit), dirname(root))).toEqual({ unread: `nothing differs from ${commit.slice(0, 12)}, and this clone holds no parent of it` });
+    git('checkout', '--quiet', head);
   });
 
   it('is not answered for times of no commit, or of one this clone does not hold', async () => {

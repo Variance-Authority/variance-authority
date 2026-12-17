@@ -41,7 +41,7 @@ import type { ParsedReview } from '../review-args.js';
 import { motionAgainst, motionOfRuns, runsWrote, type CoveringMotion } from './covering-motion.js';
 import { readExecutionFor, readExecutionIndex, recordedExecutionFile } from './execution-input.js';
 import { heldAsPrecondition, type HeldAsPrecondition } from './held-as-precondition.js';
-import { installDiff, type DiffPoint, type InstallDiff } from './installed.js';
+import { askedOnce, installDiff, type DiffPoint, type InstallDiff } from './installed.js';
 import { mainlineBase, mainlineMissed, type MainlineRecord } from './mainline-base.js';
 import { readReviewDrift, type ReviewDrift } from './review-drift.js';
 import { reviewedCommit } from './review-head.js';
@@ -298,7 +298,8 @@ export async function review(request: ParsedReview, { motion: moves = true } = {
       { kind: 'unrecorded' },
     );
   }
-  const point = await diffPoint(ref, [], root);
+  const base = await diffPoint(ref, [], root);
+  const point = base === undefined ? undefined : askedOnce(base);
   const forward = point === undefined ? undefined : await diffSince(ref, [], point.base, { cwd: root });
   const backward = point === undefined ? undefined : await diffSince(ref, [], point.base, { cwd: root, reverse: true });
   if (point === undefined || forward === undefined || backward === undefined) {
@@ -323,10 +324,8 @@ export async function review(request: ParsedReview, { motion: moves = true } = {
   const { relations, sources } = graph;
   const names = notUpdated === undefined ? graph.names : new Map<string, string>();
   const changed = changedLines(forward);
-  const reading = readJourneyChange(forward, textsAt(await prefetch(point, [...changed.keys()], named)), {
-    root,
-    relations,
-  });
+  const based = await prefetch(point, [...changed.keys()], named);
+  const reading = readJourneyChange(forward, textsAt(based), { root, relations });
   const readings = new Map(reading.readings.map((read) => [read.file, read]));
 
   const from = await recordedExecutionFile(root, request.suite, recorded.file);
@@ -354,7 +353,7 @@ export async function review(request: ParsedReview, { motion: moves = true } = {
   for (const file of [...changed.keys()].sort()) {
     const read = readings.get(file);
     const change = covered.get(file);
-    const created = await point.at(named(file)) === undefined && existsSync(resolve(root, file));
+    const created = !based.has(file) && existsSync(resolve(root, file));
     // A file no run at this commit wrote has no base, so it has no answer either: absent, not every case added.
     const cases = comparable(file) ? casesMoved(file, held, full, created) : undefined;
     files.push({
