@@ -272,8 +272,8 @@ variance story --file src/cart.test.ts --growth    # one row per function, the f
 
 ```text
   beyond 72  12 items 144 visits,  6 items 36 visits  src/cart.ts:12-16  clashes
-      12 items in src/cart.test.ts > checks twelve offers
-      6 items in src/cart.test.ts > checks six offers
+      `offers` of 12 items in src/cart.test.ts > checks twelve offers
+      `offers` of 6 items in src/cart.test.ts > checks six offers
 ```
 
 One call handed 6 items visited lines 12-16 36 times, 6 for each item. At that
@@ -286,10 +286,16 @@ rate 12 items make 72 visits; the call made 144, so 72 are beyond the list.
   list, write a run that does, several times longer, and ask again.
 - Counts are not time. Before you change a row, time the function at the sizes
   real use has, then time it again and compare the two outputs.
-- It sees the lengths of arrays handed to the function, not of a `Map`, a `Set`,
-  a string or a list inside an object, so an empty answer does not say nothing
-  grows. A called function's work is in its own row. Its last lines count the
-  functions seen at one length only and the stories that filled up.
+- A story does not record where a call ends. What a function does after it calls
+  itself counts for the inner call, under its shorter list, so a recursive
+  function can be listed for visiting each item once.
+- It sees the longest array handed to the function, not a `Map`, a `Set` or a
+  string, and a list inside an object only where a guard of the function checks
+  it, so an empty answer does not say nothing grows. A called function's work is
+  in its own row, a callback's in the function it is written in.
+- The last lines count what was not read: functions seen at one length only,
+  files changed between stories (record the older tests again), files the
+  recording holds no functions for, and stories that hold part of their test.
 
 The answer prints a key for its marks. What the key leaves out:
 

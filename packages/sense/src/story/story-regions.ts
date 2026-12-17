@@ -14,6 +14,7 @@ import { askCoverageFile } from '../test-selection/coverage-file.js';
 import { BLOCK_KINDS, NO_OWNER } from '../test-selection/format-layout.js';
 import type { TestCoverageView } from '../test-selection/format-view.js';
 import { findModules } from '../test-selection/lookup.js';
+import { nearestOwning } from '../instrument/spliced.js';
 import moduleIds from '../test-selection/module-id.cjs';
 import { NO_LINE } from '../test-selection/written-lines.js';
 import { recordOfStories } from './directory.js';
@@ -29,6 +30,14 @@ export interface Region {
   readonly owner?: number;
   readonly startLine?: number;
   readonly endLine?: number;
+}
+
+/** A function written in the call itself. One handed over by its name is a declaration like any other, and nothing on the tape says what ran it. */
+export const CALLBACK = /\.arg\d+$/;
+
+/** The entry of the function a region is in, or the module's own region where it is in none. */
+export function functionAround(regions: readonly Region[], region: number): number {
+  return nearestOwning(region, (each) => regions[each]!.path === 'entry', (each) => regions[each]!.owner);
 }
 
 /** Regions already read from a record, so that reading many stories opens it only for modules none before them held. */

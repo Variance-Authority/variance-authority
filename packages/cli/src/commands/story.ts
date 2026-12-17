@@ -58,7 +58,7 @@ import { caseOf, storiesText } from './story-list.js';
 export type StoryAnswer =
   | {
     readonly route: Route;
-    readonly zoom?: Exclude<StoryZoom, { readonly growth: true }>;
+    readonly zoom?: StoryZoom;
     /** The loops whose rounds did the same again, read when the zoom asks for them. */
     readonly repeats?: readonly RepeatedRounds[];
     /** The package each file on the route and the test's own file is in, by its manifest; a file under none is absent. */
@@ -88,7 +88,7 @@ export async function story(parsed: ParsedStory): Promise<StoryAnswer> {
   const recorded = compare === 'outcome' ? recordedOutcomes(parsed.root, all, parsed.name, file) : undefined;
   if (recorded !== undefined) return recorded;
   // The record keeps one run of a case, under no project, so a project asked for is a story's to tell.
-  const plain = compare === undefined && parsed.zoom === undefined && parsed.label === undefined && parsed.project === undefined;
+  const plain = compare === undefined && parsed.zoom === undefined && parsed.growth === undefined && parsed.label === undefined && parsed.project === undefined;
   const explained = plain ? await explainedCase(parsed.root, all, parsed.name, file) : undefined;
   if (explained !== undefined) return explained;
   if (all.length === 0) {
@@ -117,7 +117,7 @@ export async function story(parsed: ParsedStory): Promise<StoryAnswer> {
   if (parsed.name === undefined && typeof compare === 'object') return { run: compareRun(parsed.root, matching, compare.labels) };
   // Readings are listed newest first within a case, so a case's first is its newest.
   const cases = new Set(matching.map(caseOf));
-  if (zoom !== undefined && 'growth' in zoom) {
+  if (parsed.growth === true) {
     return { growth: readGrowth(parsed.root, matching.filter((entry) => cases.delete(caseOf(entry)))) };
   }
   if (cases.size > 1) return { stories: matching };
@@ -150,7 +150,7 @@ interface Part {
   readonly kept?: string;
 }
 
-function partOf(lines: readonly Line[], zoom: Exclude<StoryZoom, { readonly page: string } | { readonly repeats: true } | { readonly growth: true }> | undefined, packageOf: (file: string) => string | undefined, own: string | undefined): Part {
+function partOf(lines: readonly Line[], zoom: Exclude<StoryZoom, { readonly page: string } | { readonly repeats: true }> | undefined, packageOf: (file: string) => string | undefined, own: string | undefined): Part {
   const open = new Set(own === undefined ? [] : [own]);
   if (zoom === undefined || 'whole' in zoom) return { lines, open };
   if ('in' in zoom || 'package' in zoom) {

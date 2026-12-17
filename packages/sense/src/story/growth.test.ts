@@ -40,12 +40,12 @@ const pairwise = (n: number) => test(`${n} items`, [PAIR!, `handed items=ref1 Ar
 describe('the work of a call against the length of the list it was handed', () => {
   it('names the region that outgrew the list, with the two lengths and the tests it was read from', () => {
     expect(growthOf([pairwise(3), pairwise(12), pairwise(6)])).toEqual({
-      stories: 3, partial: 0, handed: 1, compared: 1,
+      stories: 3, partial: 0, unresolved: 0, older: 0, handed: 1, compared: 1,
       grown: [{
         at: 'src/pairs.ts#pairs/for#0/body/for#0/body', file: 'src/pairs.ts', name: 'pairs', startLine: 12, endLine: 16,
         beyond: 144 - 12 * 6,
-        less: { length: 6, visits: 36, file: 'src/pairs.test.ts', test: '6 items' },
-        more: { length: 12, visits: 144, file: 'src/pairs.test.ts', test: '12 items' },
+        less: { list: 'items', length: 6, visits: 36, file: 'src/pairs.test.ts', test: '6 items' },
+        more: { list: 'items', length: 12, visits: 144, file: 'src/pairs.test.ts', test: '12 items' },
       }],
     });
   });
@@ -88,5 +88,48 @@ describe('the work of a call against the length of the list it was handed', () =
   it('counts the stories that hold part of their test', () => {
     const cut = pairwise(3);
     expect(growthOf([{ ...cut, story: { ...cut.story, untaped: 4 } }, pairwise(4)])).toMatchObject({ stories: 2, partial: 1 });
+  });
+
+  it('holds a longer list against no visits where a shorter one never went into the code', () => {
+    const none = test('two items', [PAIR!, 'handed items=ref1 Array(2)', []]);
+    expect(growthOf([none, pairwise(12)]).grown).toMatchObject([{ beyond: 144 - 12, less: { length: 2, visits: 0, test: 'two items' }, more: { visits: 144 } }]);
+  });
+
+  it('reads no length out of a string, and names the parameter that was the longest list', () => {
+    const said = (n: number) => test(`${n}`, [PAIR!, `handed said='see x=ref1 Array(${n}) here'`, times(OUTER!, n * n)]);
+    expect(growthOf([said(2), said(9)])).toMatchObject({ handed: 0, grown: [] });
+    const two = (n: number) => test(`${n}`, [PAIR!, `handed few=ref1 Array(1), many=ref2 Array(${n})`, times(OUTER!, n * n)]);
+    expect(growthOf([two(2), two(9)]).grown).toMatchObject([{ less: { list: 'many', length: 2 }, more: { list: 'many', length: 9 } }]);
+  });
+
+  it('compares calls at the newest text of a file alone, and counts the files an older one was left out of', () => {
+    const at = (digest: string, written: number, n: number, visits: number) => {
+      const one = test(`${n}`, [PAIR!, `handed items=ref1 Array(${n})`, times(OUTER!, visits)]);
+      return { ...one, written, story: { ...one.story, rows: [[`src/pairs.ts@${digest}`, PAIRS.length]] as [string, number][] } };
+    };
+    expect(growthOf([at('aa', 1, 12, 144), at('bb', 2, 6, 6)])).toMatchObject({ older: 1, handed: 1, compared: 0, grown: [] });
+    expect(growthOf([at('bb', 2, 6, 6), at('aa', 1, 12, 144), at('aa', 1, 3, 9)])).toMatchObject({ older: 1, handed: 1, compared: 0, grown: [] });
+    expect(growthOf([at('bb', 1, 12, 144), at('bb', 2, 6, 36)])).toMatchObject({ older: 0, grown: [{ beyond: 72 }] });
+  });
+
+  it('counts the files the record holds no functions for', () => {
+    expect(growthOf([{ ...pairwise(3), regions: [undefined] }, { ...pairwise(12), regions: [undefined] }])).toMatchObject({ unresolved: 1, handed: 0, grown: [] });
+  });
+
+  it('leaves out a call the tape was cut in, and says which stories hold part of their test', () => {
+    const each = (n: number, visits: number, more: object = {}) => {
+      const one = test(`${n}`, [PAIR!, `handed items=ref1 Array(${n})`, times(OUTER!, visits)]);
+      return { ...one, story: { ...one.story, ...more } };
+    };
+    expect(growthOf([each(10, 10, { untaped: 90 }), each(20, 200)])).toMatchObject({ partial: 1, compared: 0, grown: [] });
+    expect(growthOf([each(10, 10, { lost: true })])).toMatchObject({ partial: 1, handed: 0 });
+    // A value given back past its share is unnoted too, and loses no call.
+    expect(growthOf([each(10, 10, { unnoted: 1 })])).toMatchObject({ partial: 0, handed: 1 });
+    const full = (notes: number, more: object = {}) => {
+      const said = Array.from({ length: notes }, (_, at) => [PAIR!, at % 2 === 0 ? 'handed items=ref1 Array(2)' : 'returned items@1:1=2', []] as [number, string, number[]]);
+      const one = test('full', ...said);
+      return growthOf([{ ...one, story: { ...one.story, unnoted: 1, ...more } }]).partial;
+    };
+    expect([full(4096), full(4095), full(1024, { parts: [[0, 0, 1, 1]] }), full(1023, { parts: [[0, 0, 1, 1]] })]).toEqual([1, 0, 1, 0]);
   });
 });

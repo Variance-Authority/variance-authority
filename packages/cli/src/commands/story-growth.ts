@@ -12,20 +12,20 @@ export const GROWTH_ROWS = 20;
 
 /** What a row can hold that is not the call's own, said in the answer: the tape has no exits, so a call is read to the next one. */
 export const CALL_LIMIT =
-  'a call runs until its function is entered again, so a function that calls itself, or whose calls overlap, is read in pieces; only the lengths of arrays are read';
+  'a call runs until its function is entered again, so where a function calls itself or its calls overlap, the call entered last takes the work left of the others; of the lists a call is handed, only the longest array is read';
 
 const some = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 
-export function growthText({ stories, partial, handed, compared, grown }: Growth): string[] {
+export function growthText({ stories, partial, unresolved, older, handed, compared, grown }: Growth): string[] {
   const text = [`growth  read from ${some(stories, 'story', 'stories')}`];
   const shown = grown.slice(0, GROWTH_ROWS);
-  const functions = `${compared} functions`;
-  if (handed === 0) text.push('  no function was handed a list with anything in it');
+  const functions = `${some(compared, 'function')} handed lists of different lengths`;
+  if (handed === 0) text.push('  no function that could be read was handed a list with anything in it');
   else if (compared > 0 && grown.length === 0) {
-    text.push(`  none of ${functions} handed lists of different lengths visited any code more times than the longer list explains`);
+    text.push(`  none of ${functions} visited any code more times than the longer list explains`, `  ${CALL_LIMIT}`);
   } else if (grown.length > 0) {
     text.push(
-      `  ${grown.length} of ${functions} handed lists of different lengths visited some code more times than the longer list explains, the furthest beyond it first;`,
+      `  ${grown.length} of ${functions} visited some code more times than the longer list explains, the furthest beyond it first;`,
       '  a longer list is not the only thing that differs between two calls, so read one before you change it',
       `  ${CALL_LIMIT}`,
       ...rowsText(shown),
@@ -37,8 +37,10 @@ export function growthText({ stories, partial, handed, compared, grown }: Growth
     const were = `${single === 1 ? 'function was' : 'functions were'} handed lists of one length only, so there was nothing to compare`;
     text.push(`  ${single} ${compared === 0 ? '' : 'more '}${were}`);
   }
+  if (older > 0) text.push(`  ${some(older, 'file was', 'files were')} changed between stories: calls at the older text are left out, so record those tests again to compare them`);
+  if (unresolved > 0) text.push(`  ${some(unresolved, 'file')} ran at a text the recording holds no functions for, so no call in ${unresolved === 1 ? 'it' : 'them'} is read`);
   if (partial > 0) {
-    text.push(`  ${some(partial, 'story holds', 'stories hold')} only the start of what ${partial === 1 ? 'its' : 'their'} test ran or was handed, and calls after that are not read`);
+    text.push(`  ${some(partial, 'story holds', 'stories hold')} only part of what ${partial === 1 ? 'its' : 'their'} test ran or was handed, and the rest is not read`);
   }
   return text;
 }
@@ -63,7 +65,7 @@ function rowsText(shown: Growth['grown']): string[] {
   ]);
 }
 
-const fromText = ({ length, file, test }: CallAtLength) => `${some(length, 'item')} in ${file} > ${test}`;
+const fromText = ({ list, length, file, test }: CallAtLength) => `\`${list}\` of ${some(length, 'item')} in ${file} > ${test}`;
 
 /** The same rows for json, with how many functions there are and how many were left out. */
 export function growthJson({ grown, ...counts }: Growth): unknown {

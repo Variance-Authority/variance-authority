@@ -12,14 +12,19 @@
 
 import { readFileSync } from 'node:fs';
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { nearestOwning } from '../instrument/spliced.js';
+import storyTap from '../instrument/story-tap.cjs';
+import { REFERENCE } from '../test-selection/grow-values-classes.js';
+import { handedOf } from '../test-selection/grow-values-notes.js';
+import moduleIds from '../test-selection/module-id.cjs';
 import stories from './format.cjs';
 import type { StoryEntry } from './read.js';
 import { coordinatesOf } from './region-coordinates.js';
-import { inCheckout, regionsOfStory, type KnownRegions, type Region } from './story-regions.js';
+import { CALLBACK, functionAround, inCheckout, regionsOfStory, type KnownRegions, type Region } from './story-regions.js';
 
 /** The most visits one call made to a region when the longest list it was handed had `length` items, and the test that made it. */
 export interface CallAtLength {
+  /** The parameter that list was, as the function names it. */
+  readonly list: string;
   readonly length: number;
   readonly visits: number;
   readonly file: string;
@@ -45,8 +50,12 @@ export interface Grown {
 /** What the stories read hold between them about work and the length of the lists it was handed. */
 export interface Growth {
   readonly stories: number;
-  /** The stories that hold part of their test: the recording filled up, or values went unnoted. */
+  /** The stories that hold part of their test: the recording or its notes filled up, or a page was gone before it was read. */
   readonly partial: number;
+  /** Files a story ran at a text the record beside it holds no functions for, so no call in them is read. */
+  readonly unresolved: number;
+  /** Files whose calls at an older text were left out: the newest story that ran a file says which text is compared. */
+  readonly older: number;
   /** Functions a call handed a list that was not empty. */
   readonly handed: number;
   /** Those handed lists of two lengths or more, which is what a comparison takes. */
@@ -59,7 +68,9 @@ export interface Growth {
 export interface StoryRead {
   readonly file: string;
   readonly name: string;
-  readonly story: Pick<ReturnType<typeof stories.decodeStory>, 'rows' | 'visits' | 'notes' | 'untaped' | 'unnoted'>;
+  readonly story: Pick<ReturnType<typeof stories.decodeStory>, 'rows' | 'visits' | 'notes' | 'untaped' | 'unnoted' | 'lost' | 'parts' | 'stamps'>;
+  /** When the story was written, in milliseconds since the epoch. */
+  readonly written?: number;
   readonly files: readonly string[];
   readonly regions: readonly (readonly Region[] | undefined)[];
 }
@@ -71,17 +82,15 @@ export function readGrowth(root: string, entries: readonly StoryEntry[]): Growth
     for (const entry of entries) {
       const story = stories.decodeStory(readFileSync(entry.path));
       const { files, regions } = regionsOfStory(entry.path, story, known);
-      yield { file: entry.file, name: entry.name, story, files: files.map((file) => inCheckout(root, file)), regions };
+      yield { file: entry.file, name: entry.name, story, ...(entry.written === undefined ? {} : { written: entry.written }), files: files.map((file) => inCheckout(root, file)), regions };
     }
   };
   return growthOf(reads());
 }
 
-/** A function written in the call itself is work of the function around it. */
-const CALLBACK = /\.arg\d+$/;
 /** A sort compares more often than it has items, whatever it is handed. */
 const COMPARATOR = /(?:^|\/)(?:sort|toSorted)\.arg0(?:\/|$)/;
-const LIST = /=ref\d+ Array\((\d+)\)/g;
+const LIST = /^Array\((\d+)\)$/;
 
 /** A module's regions as calls are counted: the function each is charged to, where one is. */
 interface Module {
@@ -90,63 +99,80 @@ interface Module {
   readonly home: readonly number[];
 }
 
-/** What one function was seen to do: by region, the call that made the most visits at each length. */
+/** What one function was seen to do at one text of its file: a call at each length, and by region the visits of the call that made the most. */
 interface Function {
-  readonly lengths: Set<number>;
-  readonly regions: Map<string, { readonly module: Module; readonly ordinal: number; readonly calls: Map<number, CallAtLength> }>;
+  readonly file: string;
+  readonly text: string;
+  readonly lengths: Map<number, CallAtLength>;
+  readonly regions: Map<string, { readonly region: Region; readonly calls: Map<number, CallAtLength> }>;
 }
 
 /** The growth between the calls `reads` hold. */
 export function growthOf(reads: Iterable<StoryRead>): Growth {
   const modules = new Map<readonly Region[], Module>();
   const functions = new Map<string, Function>();
+  // The text each file had in the newest story that ran it.
+  const newest = new Map<string, { readonly text: string; readonly written: number }>();
+  const unresolved = new Set<string>();
   let read = 0;
   let partial = 0;
-  for (const { file, name: test, story, files, regions } of reads) {
+  for (const { file, name: test, written = 0, story, files, regions } of reads) {
     read += 1;
-    if (story.untaped > 0 || story.unnoted > 0) partial += 1;
+    const cut = story.untaped > 0 || story.lost === true;
     const total = story.rows.reduce((sum, [, count]) => sum + count, 0);
     const home = new Int32Array(total).fill(-1);
-    const from: (readonly [Module, number] | undefined)[] = Array.from({ length: total });
+    const from: (readonly [module: Module, ordinal: number, row: number] | undefined)[] = Array.from({ length: total });
     let base = 0;
-    story.rows.forEach(([, count], row) => {
+    const texts = story.rows.map(([id, count], row) => {
+      const [path, text] = [files[row]!, textOf(id)];
+      if (written > (newest.get(path)?.written ?? -1)) newest.set(path, { text, written });
       const own = regions[row];
-      if (own !== undefined) {
+      if (own === undefined) unresolved.add(path);
+      else {
         let module = modules.get(own);
-        if (module === undefined) modules.set(own, module = moduleOf(files[row]!, own));
+        if (module === undefined) modules.set(own, module = moduleOf(path, own));
         module.home.forEach((within, ordinal) => {
           if (within !== -1) home[base + ordinal] = base + within;
-          from[base + ordinal] = [module, ordinal];
+          from[base + ordinal] = [module, ordinal, row];
         });
       }
       base += count;
+      return text;
     });
-    const handed = new Map<number, number>();
+    const handed = new Map<number, Pick<CallAtLength, 'list' | 'length'>>();
+    let noted = 0;
     for (const [at, said] of story.notes) {
+      // The two kinds share one room: what a guard passed is said as `returned`.
+      if (said.startsWith('returned ')) noted += 1;
       if (!said.startsWith('handed ')) continue;
-      let longest = 0;
-      for (const [, length] of said.matchAll(LIST)) longest = Math.max(longest, Number(length));
-      if (longest > 0) handed.set(at - 1, longest);
+      noted += 1;
+      const longest = longestOf(said);
+      if (longest !== undefined) handed.set(at - 1, longest);
     }
+    // `unnoted` counts values given back past their share too, and those lose no call: a story that lost a handed list kept all its room holds,
+    // which is smaller for what a page or a running server told in parts.
+    const room = story.parts === undefined && story.stamps === undefined ? storyTap.NOTE_LIMIT : storyTap.PART_NOTES;
+    if (cut || (story.unnoted > 0 && noted >= room)) partial += 1;
     // A region is charged to one function, so one count for each region serves every call at once.
     const counts = new Int32Array(total);
-    const open = new Map<number, { readonly length: number; readonly touched: number[] }>();
+    const open = new Map<number, { readonly call: CallAtLength; readonly touched: number[] }>();
     const close = (entry: number) => {
-      const call = open.get(entry);
-      if (call === undefined) return;
+      const opened = open.get(entry);
+      if (opened === undefined) return;
       open.delete(entry);
-      const [within, ordinal] = from[entry]!;
-      const key = within.at[ordinal]!;
+      const { call, touched } = opened;
+      const [within, ordinal, row] = from[entry]!;
+      const key = `${within.at[ordinal]!}\0${texts[row]!}`;
       let known = functions.get(key);
-      if (known === undefined) functions.set(key, known = { lengths: new Set(), regions: new Map() });
-      known.lengths.add(call.length);
-      for (const region of call.touched) {
-        const visits = counts[region]!;
-        counts[region] = 0;
-        const [module, own] = from[region]!;
+      if (known === undefined) functions.set(key, known = { file: files[row]!, text: texts[row]!, lengths: new Map(), regions: new Map() });
+      if (!known.lengths.has(call.length)) known.lengths.set(call.length, call);
+      for (const visited of touched) {
+        const visits = counts[visited]!;
+        counts[visited] = 0;
+        const [module, own] = from[visited]!;
         let seen = known.regions.get(module.at[own]!);
-        if (seen === undefined) known.regions.set(module.at[own]!, seen = { module, ordinal: own, calls: new Map() });
-        if ((seen.calls.get(call.length)?.visits ?? 0) < visits) seen.calls.set(call.length, { length: call.length, visits, file, test });
+        if (seen === undefined) known.regions.set(module.at[own]!, seen = { region: module.regions[own]!, calls: new Map() });
+        if ((seen.calls.get(call.length)?.visits ?? 0) < visits) seen.calls.set(call.length, { ...call, visits });
       }
     };
     // The tape has no exits: a call runs until its function is entered again, or to the end.
@@ -156,38 +182,61 @@ export function growthOf(reads: Iterable<StoryRead>): Growth {
       if (entry === -1) return;
       if (visit === entry) {
         close(entry);
-        const length = handed.get(at);
-        if (length !== undefined) open.set(entry, { length, touched: [] });
+        const list = handed.get(at);
+        if (list !== undefined) open.set(entry, { call: { ...list, visits: 0, file, test }, touched: [] });
         return;
       }
-      const call = open.get(entry);
-      if (call === undefined) return;
-      if (counts[visit] === 0) call.touched.push(visit);
+      const opened = open.get(entry);
+      if (opened === undefined) return;
+      if (counts[visit] === 0) opened.touched.push(visit);
       counts[visit]! += 1;
     });
-    for (const entry of open.keys()) close(entry);
+    // Where the tape was cut, the calls still open made more visits than it holds.
+    if (!cut) for (const entry of open.keys()) close(entry);
   }
   const grown: Grown[] = [];
+  const older = new Set<string>();
+  let handed = 0;
   let compared = 0;
-  for (const { lengths, regions } of functions.values()) {
+  for (const { file, text, lengths, regions } of functions.values()) {
+    if (newest.get(file)!.text !== text) {
+      older.add(file);
+      continue;
+    }
+    handed += 1;
     if (lengths.size < 2) continue;
     compared += 1;
     let most: Grown | undefined;
-    for (const [at, { module, ordinal, calls }] of regions) {
-      const beyond = beyondOf(calls);
+    for (const [at, { region: { name, startLine, endLine }, calls }] of regions) {
+      // A call that never went into the region made no visits to it, which is what a longer one is held against.
+      const beyond = beyondOf([...lengths].map(([length, call]) => calls.get(length) ?? call));
       if (beyond === undefined || beyond.beyond < (most?.beyond ?? 0) || (beyond.beyond === most?.beyond && codeUnitOrder(most.at, at) < 0)) continue;
-      const { name, startLine, endLine } = module.regions[ordinal]!;
-      most = { at, file: at.slice(0, at.indexOf('#')), name, ...(startLine === undefined ? {} : { startLine, endLine }), ...beyond };
+      most = { at, file, name, ...(startLine === undefined ? {} : { startLine, endLine }), ...beyond };
     }
     if (most !== undefined) grown.push(most);
   }
   grown.sort((one, other) => other.beyond - one.beyond || codeUnitOrder(one.at, other.at));
-  return { stories: read, partial, handed: functions.size, compared, grown };
+  return { stories: read, partial, unresolved: unresolved.size, older: older.size, handed, compared, grown };
+}
+
+/** The digest of the text a story's row ran, or nothing where its id names none. */
+function textOf(id: string): string {
+  return moduleIds.ID.exec(id)?.[3] ?? '';
+}
+
+/** The longest list a `handed` note shows, and the parameter it was; none where every list was empty or there was none. */
+function longestOf(said: string): Pick<CallAtLength, 'list' | 'length'> | undefined {
+  let longest: Pick<CallAtLength, 'list' | 'length'> | undefined;
+  for (const [list, value] of handedOf(said)) {
+    const length = Number(LIST.exec(REFERENCE.exec(value)?.[2] ?? '')?.[1] ?? 0);
+    if (length > (longest?.length ?? 0)) longest = { list, length };
+  }
+  return longest;
 }
 
 /** The call that made the most visits beyond the worst a shorter list made for each item, or beyond one for each: going once over a list is no growth, however few of a shorter one's items got there. */
-function beyondOf(calls: ReadonlyMap<number, CallAtLength>): Pick<Grown, 'beyond' | 'less' | 'more'> | undefined {
-  const [first, ...longer] = [...calls.values()].sort((one, other) => one.length - other.length);
+function beyondOf(calls: readonly CallAtLength[]): Pick<Grown, 'beyond' | 'less' | 'more'> | undefined {
+  const [first, ...longer] = [...calls].sort((one, other) => one.length - other.length);
   let less = first!;
   let most: Pick<Grown, 'beyond' | 'less' | 'more'> | undefined;
   for (const more of longer) {
@@ -198,15 +247,15 @@ function beyondOf(calls: ReadonlyMap<number, CallAtLength>): Pick<Grown, 'beyond
   return most;
 }
 
+/** A module's regions, each charged to the function it is in; a callback's to the function it is written in, and a comparator's to none. */
 function moduleOf(file: string, regions: readonly Region[]): Module {
   const isEntry = (each: number) => regions[each]!.path === 'entry';
-  const around = (each: number) => regions[each]!.owner;
   const home = regions.map(({ name }, ordinal) => {
     if (COMPARATOR.test(name)) return -1;
-    let within = nearestOwning(ordinal, isEntry, around);
+    let within = functionAround(regions, ordinal);
     while (isEntry(within) && CALLBACK.test(regions[within]!.name)) {
-      const owner = around(within);
-      const outer = owner === undefined ? within : nearestOwning(owner, isEntry, around);
+      const { owner } = regions[within]!;
+      const outer = owner === undefined ? within : functionAround(regions, owner);
       // A callback the module itself hands over is in no function, and is its own.
       if (!isEntry(outer)) break;
       within = outer;

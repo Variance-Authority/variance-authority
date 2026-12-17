@@ -9,10 +9,9 @@
 
 import { readFileSync } from 'node:fs';
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { nearestOwning } from '../instrument/spliced.js';
 import stories from './format.cjs';
 import { coordinatesOf } from './region-coordinates.js';
-import { inCheckout, regionsOfStory, type Region } from './story-regions.js';
+import { CALLBACK, functionAround, inCheckout, regionsOfStory, type Region } from './story-regions.js';
 
 /** A loop, or a callback, whose every round made some of the same visits. */
 export interface RepeatedRounds {
@@ -49,9 +48,6 @@ interface Loop {
 }
 
 type Read = Pick<RepeatedRounds, 'rounds' | 'same' | 'again' | 'fewest' | 'most'>;
-
-/** A function written in the call itself. One handed over by its name is a declaration like any other, and nothing on the tape says what ran it. */
-const CALLBACK = /\.arg\d+$/;
 
 /**
  * The repeated rounds of a decoded story whose rows are `files`, the most made
@@ -116,7 +112,7 @@ const LEAVES = 2;
 function loopsOf(file: string, regions: readonly Region[], base: number, home: Int32Array): Loop[] {
   const at = coordinatesOf(file, regions);
   const held = new Map<number, number[]>();
-  const functionOf = (from: number) => nearestOwning(from, (each) => regions[each]!.path === 'entry', (each) => regions[each]!.owner);
+  const functionOf = (from: number) => functionAround(regions, from);
   regions.forEach((_, ordinal) => {
     const within = functionOf(ordinal);
     home[base + ordinal] = base + within;

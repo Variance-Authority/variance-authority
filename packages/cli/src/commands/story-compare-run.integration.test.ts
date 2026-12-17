@@ -178,10 +178,10 @@ describe('a served change compared over a whole run, on the stories Vitest write
     let out = '';
     const asked = ['story', '--file', 'src/match.test.js', '--growth', '--root', root, '--format', 'json'];
     expect(await main(asked, { out: (text) => (out += text), err: () => {} })).toBe(0);
-    const call = (length: number, test: string) => ({ length, visits: length * length, file: 'src/match.test.js', test });
+    const call = (length: number, test: string) => ({ list: 'left', length, visits: length * length, file: 'src/match.test.js', test });
     expect(JSON.parse(out)).toEqual({
       growth: {
-        stories: 2, partial: 0, handed: 1, compared: 1, grown: 1,
+        stories: 2, partial: 0, unresolved: 0, older: 0, handed: 1, compared: 1, grown: 1,
         found: [{
           at: 'src/match.js#match/filter.arg0/some.arg0/entry', file: 'src/match.js', name: 'match/filter.arg0/some.arg0', startLine: 2, endLine: 2,
           beyond: 18, less: call(3, 'matches three'), more: call(6, 'matches six'),

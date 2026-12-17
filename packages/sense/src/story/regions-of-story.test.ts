@@ -47,4 +47,14 @@ describe('the regions of a story row', () => {
   it('are the first text of the path holding as many regions, where the row names no text', () => {
     expect(names(beside(), 'src/cart.ts')).toEqual(['', 'before']);
   });
+
+  it('are kept for the next story beside the same record, which is then not opened again', () => {
+    const path = beside();
+    const story = { rows: [[`src/cart.ts@${HEX}`, 2]] } as never;
+    const known = new Map();
+    const first = regionsOfStory(path, story, known).regions[0];
+    writeFileSync(join(path, '..', '..', 'coverage.bin'), '');
+    expect(first).toHaveLength(2);
+    expect(regionsOfStory(path, story, known).regions[0]).toBe(first);
+  });
 });

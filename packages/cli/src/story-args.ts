@@ -19,6 +19,8 @@ export interface ParsedStory {
   readonly label?: string;
   /** Which readings to compare, of one case or of several, instead of reading one route. */
   readonly compare?: StoryCompare;
+  /** Read every case the flags name for the functions whose work outgrew their list, instead of one route. */
+  readonly growth?: true;
 }
 
 /**
@@ -35,15 +37,14 @@ export type StoryCompare =
   | { readonly labels: readonly string[] }
   | { readonly cases: readonly string[] };
 
-/** One file's part of the route, one package's, the steps near one step, all of it, the changes to the page that hold a pattern, the loops whose rounds did the same again, or, over every case the flags name, the functions whose work outgrew their list. */
+/** One file's part of the route, one package's, the steps near one step, all of it, the changes to the page that hold a pattern, the loops whose rounds did the same again. */
 export type StoryZoom =
   | { readonly in: string }
   | { readonly package: string }
   | { readonly around: number }
   | { readonly whole: true }
   | { readonly page: string }
-  | { readonly repeats: true }
-  | { readonly growth: true };
+  | { readonly repeats: true };
 
 const ZOOMS = ['--in', '--package', '--around', '--whole', '--page', '--repeats', '--growth'] as const;
 
@@ -83,6 +84,7 @@ export function parseStory(flags: Flags): ParsedStory {
     ...(project === undefined ? {} : { project }),
     format,
     ...(zoom === undefined ? {} : { zoom }),
+    ...(flags.present.has('--growth') ? { growth: true } : {}),
     ...(label === undefined ? {} : { label }),
     ...(compare === undefined ? {} : { compare }),
   };
@@ -101,7 +103,6 @@ function compareOf(value: string | undefined): StoryCompare | undefined {
 function zoomOf(flags: Flags): StoryZoom | undefined {
   if (flags.present.has('--whole')) return { whole: true };
   if (flags.present.has('--repeats')) return { repeats: true };
-  if (flags.present.has('--growth')) return { growth: true };
   const within = flags.values.get('--in');
   if (within !== undefined) return { in: within };
   const home = flags.values.get('--package');
