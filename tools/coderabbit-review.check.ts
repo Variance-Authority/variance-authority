@@ -28,7 +28,7 @@ describe("CodeRabbit's Alignment verdict on the head", () => {
   const wrote = (...edits: [string, string][]) => [
     { at: edits.at(-1)![0], body: edits.at(-1)![1], edits: edits.map(([time, body]) => ({ at: `2026-12-16T${time}Z`, body })) },
   ];
-  const of = (...edits: [string, string][]) => alignmentOf({ check, comments: wrote(...edits) });
+  const of = (...edits: [string, string][]) => alignmentOf({ check, comments: wrote(...edits) })?.state;
   const marked = (doing: string, body: string) => `<!-- This is an auto-generated comment: ${doing} by coderabbit.ai -->\n${body}`;
 
   it('is the row of the summary comment, in either shape it writes', () => {
@@ -51,6 +51,21 @@ describe("CodeRabbit's Alignment verdict on the head", () => {
 
   it('stands when a marker is put back over a head already judged', () => {
     expect(of(['12:15:36', named('Passed')], ['14:00:00', marked('skip review', named('Passed'))])).toBe('passed');
+  });
+
+  it("is not the placeholder it writes when it lost the last push's explanation", () => {
+    const lost = `|  Alignment | ![Error](${icon('error')}) (previously flagged, unaddressed) | Details from the previous assessment are unavailable. | |`;
+    expect(of(['11:00:00', named('Error')], ['12:15:36', lost])).toBeUndefined();
+    expect(of(['12:15:36', named('Error')], ['12:40:00', lost])).toBe('failed');
+  });
+
+  it('is the state as written when its icon is not one known here', () => {
+    expect(of(['12:15:36', named('Passed').replace('checks-passed', 'checks-warning')])).toBe('warning');
+  });
+
+  it('says which comment holds it', () => {
+    const [comment] = wrote(['12:15:36', named('Error')]);
+    expect(alignmentOf({ check, comments: [{ ...wrote(['12:20:00', 'a reply'])[0], url: 'reply' }, { ...comment, url: 'summary' }] })).toEqual({ state: 'failed', url: 'summary' });
   });
 
   it('is absent while the head has no CodeRabbit check', () => {

@@ -95,7 +95,7 @@ describe('whether `agent:debugging` comes off', () => {
     const at = (when: string) => Date.parse(when);
 
     it('does on a green head with the verdict on it, however lately CodeRabbit wrote', () => {
-      expect(handover(labelled, judged, { wrote: '2026-12-11T06:10:30Z' }, at('2026-12-11T06:11:00Z'))).toEqual({
+      expect(handover(labelled, judged, { alignment: 'passed', wrote: '2026-12-11T06:10:30Z' }, at('2026-12-11T06:11:00Z'))).toEqual({
         done: true,
         reason: "#7: every check but 'site' passed.",
       });
@@ -104,6 +104,10 @@ describe('whether `agent:debugging` comes off', () => {
     it('does not on a red one, and names what failed', () => {
       const red = [...finished, check('alignment', NEVER, 'fail')];
       expect(handover(labelled, red, { wrote: WROTE }, at('2026-12-11T06:11:00Z'))).toEqual({ done: false, reason: '#7: alignment did not pass.' });
+    });
+
+    it('does not over a failed verdict newer than the status on the head', () => {
+      expect(handover(labelled, judged, { alignment: 'failed', wrote: WROTE }, at('2026-12-11T07:00:00Z')).done).toBe(false);
     });
 
     it('does not over a failed verdict whose status was never posted', () => {
@@ -120,11 +124,11 @@ describe('whether `agent:debugging` comes off', () => {
     it('does on a head the verdict never came to, and says to name it', () => {
       const { done, reason } = handover(labelled, finished, { wrote: WROTE }, at('2026-12-11T06:14:00Z'));
       expect(done).toBe(true);
-      expect(reason).toContain("'alignment' never came: name that in the report");
+      expect(reason).toContain("the Alignment verdict never came: name that in the report");
     });
 
     it('does not on a draft', () => {
-      expect(handover({ ...labelled, isDraft: true }, judged, { wrote: WROTE }, at('2026-12-11T06:11:00Z')).done).toBe(false);
+      expect(handover({ ...labelled, isDraft: true }, judged, { alignment: 'passed', wrote: WROTE }, at('2026-12-11T06:11:00Z')).done).toBe(false);
     });
   });
 

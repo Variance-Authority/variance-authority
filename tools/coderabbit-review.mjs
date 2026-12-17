@@ -16,7 +16,7 @@
 
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { graph } from './github.mjs';
+import { graphql } from './github.mjs';
 
 const BOT = 'coderabbitai[bot]';
 
@@ -26,8 +26,9 @@ const FURNITURE = [/<!-- tips_start -->[\s\S]*?<!-- tips_end -->/g, /<!-- autopi
 /** `body` as CodeRabbit wrote it, less the spans it marks as furniture. */
 export const unfurnished = (body) => FURNITURE.reduce((text, span) => text.replace(span, ''), body).trim();
 
-const STATE = /pre-merge-checks-(error|passed|inconclusive)\.svg/;
-const STATES = { error: 'failed', passed: 'passed', inconclusive: 'inconclusive' };
+const STATE = /pre-merge-checks-(\w+)\.svg/;
+/** What it writes in place of an explanation it lost. The state beside it is the last push's, not a verdict. */
+const LOST = 'Details from the previous assessment are unavailable.';
 
 /** The Alignment row of a comment, as its state and explanation; its name stands in a cell of its own or after the state's icon. */
 const rowOf = (body) => {
@@ -37,22 +38,25 @@ const rowOf = (body) => {
     ?.split('|')
     .map((cell) => cell.trim());
   const at = cells?.findIndex((cell) => STATE.test(cell)) ?? -1;
-  return at === -1 ? undefined : { state: STATES[STATE.exec(cells[at])[1]], said: cells[at + 1] };
+  if (at === -1 || cells[at + 1] === LOST) return undefined;
+  const [, icon] = STATE.exec(cells[at]);
+  return { state: icon === 'error' ? 'failed' : icon, said: cells[at + 1] };
 };
 
 /**
- * Its Alignment verdict on the head: `failed`, `passed`, `inconclusive`, or
- * `undefined` while it has judged only an older push. Its comment names no head
- * and keeps the last push's row until the next verdict replaces it, so a row
- * counts when its words first appeared after its check on the head began.
+ * Its Alignment verdict on the head, `failed`, `passed` or `inconclusive`, and
+ * the comment that holds it; `undefined` while it has judged only an older push.
+ * Its comment keeps the last push's row, and not always the head it judged,
+ * until the next verdict replaces it, so a row counts when its words first
+ * appeared after its check on the head began.
  */
 export const alignmentOf = ({ check, comments }) => {
-  for (const { edits } of comments) {
+  for (const { url, edits } of comments) {
     const rows = edits.map((edit) => ({ at: Date.parse(edit.at), ...rowOf(edit.body) })).filter((row) => row.state);
     const last = rows.toSorted((one, other) => one.at - other.at).at(-1);
     if (!check || !last) continue;
     const same = rows.filter((row) => row.state === last.state && row.said === last.said);
-    if (same.every((row) => row.at >= Date.parse(check.startedAt))) return last.state;
+    if (same.every((row) => row.at >= Date.parse(check.startedAt))) return { state: last.state, url };
   }
   return undefined;
 };
@@ -80,7 +84,8 @@ const judged = (commit, head) => (commit && commit !== head ? ` — judged ${com
  * says so; the summary comment names the range it reviewed itself.
  */
 export const report = ({ number, head, check, comments, reviews, inline }) => {
-  const alignment = ALIGNMENT[alignmentOf({ check, comments })] ?? "no verdict on the head yet. Any table below is an older push's: read again";
+  const state = alignmentOf({ check, comments })?.state;
+  const alignment = state ? (ALIGNMENT[state] ?? `${state} on the head, which is no pass`) : "no verdict on the head yet. Any table below is an older push's: read again";
   const parts = [`Alignment on #${number}: ${alignment}.`, `CodeRabbit on #${number}: ${verdict(check)}.`];
   for (const comment of comments) parts.push(`== comment, last written ${comment.at}\n${unfurnished(comment.body)}`);
   for (const review of reviews) {
@@ -107,13 +112,14 @@ export const inlineOf = (one) => ({
 const gh = (args) => JSON.parse(execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }));
 const all = (path) => gh(['api', '--paginate', '--slurp', path]).flat();
 
-const SAID = `query($owner: String!, $name: String!, $n: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $n) {
-  headRefOid comments(first: 100) { nodes { author { login } url updatedAt body
-    userContentEdits(first: 100) { nodes { editedAt diff } } } } } } }`;
+const EDITS = 'query($id: ID!) { node(id: $id) { ... on IssueComment { userContentEdits(first: 100) { nodes { editedAt diff } } } } }';
+const editsOf = (id) =>
+  graphql(EDITS, { id }).data.node.userContentEdits.nodes.map((edit) => ({ at: edit.editedAt, body: edit.diff ?? '' }));
+const mine = (one) => one.user.login === BOT;
 
-/** CodeRabbit's check on a pull request's head, begun when the first of its runs there did, and its comments with every edit of them. */
+/** CodeRabbit's check on a pull request's head, begun when the first of its runs there did, and its comments, the one that holds the Alignment row with its edits. */
 export const read = (n) => {
-  const { headRefOid: head, comments } = graph(SAID, { n }).pullRequest;
+  const head = gh(['api', `repos/{owner}/{repo}/pulls/${n}`]).head.sha;
   const runs = gh(['api', `repos/{owner}/{repo}/commits/${head}/check-runs?check_name=CodeRabbit&filter=all`])
     .check_runs.toSorted((one, other) => Date.parse(one.started_at) - Date.parse(other.started_at));
   const last = runs.at(-1);
@@ -121,20 +127,19 @@ export const read = (n) => {
     number: n,
     head,
     check: last && { status: last.status, conclusion: last.conclusion, title: last.output?.title, startedAt: runs[0].started_at },
-    comments: comments.nodes
-      .filter((one) => `${one.author?.login}[bot]` === BOT)
+    comments: all(`repos/{owner}/{repo}/issues/${n}/comments`)
+      .filter(mine)
       .map((one) => ({
-        at: one.updatedAt,
-        url: one.url,
+        at: one.updated_at,
+        url: one.html_url,
         body: one.body,
-        edits: [{ at: one.updatedAt, body: one.body }, ...one.userContentEdits.nodes.map((edit) => ({ at: edit.editedAt, body: edit.diff ?? '' }))],
+        edits: [{ at: one.updated_at, body: one.body }, ...(STATE.test(one.body) ? editsOf(one.node_id) : [])],
       })),
   };
 };
 
 const main = () => {
   const { number } = gh(['pr', 'view', ...process.argv.slice(2), '--json', 'number']);
-  const mine = (one) => one.user.login === BOT;
   console.log(
     report({
       ...read(number),

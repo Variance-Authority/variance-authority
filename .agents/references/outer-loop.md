@@ -108,8 +108,7 @@ every other finding the summary names are classified like a comment.
 
 **Alignment.** CodeRabbit judges every diff against the Code rules, also on a
 push whose review it skips. It edits the verdict into its one summary comment,
-which notifies nobody, at the median 3 and at p95 22 minutes after its own check
-finished as skipped. Until then the comment still shows the last push's table,
+which notifies nobody, minutes after its own check finished as skipped. Until then the comment still shows the last push's table,
 so the first line of `yarn review:coderabbit <n>` says whether the head has a
 verdict. The [`alignment`](../../.github/workflows/alignment.yml) workflow posts
 it as the `alignment` check on the head. A red one, failed or inconclusive, is

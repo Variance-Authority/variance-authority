@@ -19,7 +19,7 @@ const UNWAITED = 'site';
 const PASSING = new Set(['pass', 'skipping']);
 
 /**
- * How long after CodeRabbit last wrote its Alignment is still awaited. It
+ * How long after CodeRabbit last wrote or began its check its Alignment is still awaited. It
  * posts no verdict on some heads at all, and 95% of 157 it did post had landed
  * within 22 minutes.
  */
@@ -49,7 +49,7 @@ const running = (pr, checks) => {
   return pending.length > 0 ? `${named(pending)} still running` : undefined;
 };
 
-/** Whether `agent:done` may go on at `now`, and what is in the way when it may not. `alignment` is the verdict CodeRabbit's comment gives, for a head whose status was not posted, and `wrote` when it last wrote. */
+/** Whether `agent:done` may go on at `now`, and what is in the way when it may not. `alignment` is the verdict in CodeRabbit's comment, which its status on the head can trail, and `wrote` when CodeRabbit last wrote or began its check. */
 export const handover = (pr, all, { alignment, wrote }, now) => {
   const checks = all.filter((check) => check.name !== UNWAITED);
   const say = (done, why) => ({ done, reason: `#${pr.number}: ${why}.` });
@@ -59,11 +59,11 @@ export const handover = (pr, all, { alignment, wrote }, now) => {
   const unsettled = running(pr, checks);
   if (unsettled) return say(false, unsettled);
   const passed = `every check but '${UNWAITED}' passed`;
-  if (checks.some((check) => check.name === 'alignment') || alignment === 'passed') return say(true, passed);
+  if (alignment === 'passed') return say(true, passed);
   if (alignment) return say(false, `CodeRabbit's Alignment verdict is ${alignment}`);
   const due = wrote ? Date.parse(wrote) + VERDICT_DUE : now;
-  if (now < due) return say(false, `CodeRabbit's 'alignment' is not on the head yet: run this again after ${new Date(due).toISOString()}`);
-  return say(true, `${passed}, and 'alignment' never came: name that in the report`);
+  if (now < due) return say(false, `CodeRabbit has given no Alignment verdict on the head yet: run this again after ${new Date(due).toISOString()}`);
+  return say(true, `${passed}, and the Alignment verdict never came: name that in the report`);
 };
 
 /** Whether `agent:done` comes off: a check failed after the handover, or it went on over one that had. */

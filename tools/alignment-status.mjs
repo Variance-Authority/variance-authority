@@ -13,13 +13,13 @@ import { alignmentOf, read } from './coderabbit-review.mjs';
 const n = Number(process.argv[2]);
 const said = read(n);
 const alignment = alignmentOf(said);
-console.log(`#${n} ${said.head}: alignment ${alignment ?? 'has no verdict yet: nothing posted'}`);
+console.log(`#${n} ${said.head}: alignment ${alignment?.state ?? 'has no verdict yet: nothing posted'}`);
 if (alignment && !process.env.DRY_RUN) {
   const fields = {
-    state: alignment === 'passed' ? 'success' : 'failure',
+    state: alignment.state === 'passed' ? 'success' : 'failure',
     context: 'alignment',
-    description: `CodeRabbit: ${alignment}. yarn review:coderabbit ${n}`,
-    target_url: said.comments.find((comment) => alignmentOf({ ...said, comments: [comment] })).url,
+    description: `CodeRabbit: ${alignment.state}. yarn review:coderabbit ${n}`,
+    target_url: alignment.url,
   };
   const flags = Object.entries(fields).flatMap(([key, value]) => ['-f', `${key}=${value}`]);
   execFileSync('gh', ['api', `repos/{owner}/{repo}/statuses/${said.head}`, ...flags], { stdio: ['ignore', 'ignore', 'inherit'] });
