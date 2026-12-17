@@ -3276,6 +3276,7 @@
         "retriedIn": "function",
         "reusableHelpPublication": "function",
         "ripgrepNative": "function",
+        "routesReached": "function",
         "runGraphOf": "function",
         "saturationNative": "function",
         "scopeDirectory": "function",

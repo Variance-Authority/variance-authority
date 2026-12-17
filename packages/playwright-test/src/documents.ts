@@ -174,6 +174,8 @@ interface Adopted {
   readonly watch: Watch;
   /** Stops hearing its requests, when the run tells them. */
   readonly unhear: () => void;
+  /** Stops following where its pages go, once the last drain is in. */
+  readonly unfollow: () => void;
   settled: boolean;
 }
 
@@ -304,6 +306,7 @@ function testDocuments(recorder: NonNullable<RecorderFixture['varianceRecorder']
       if (!(await drain(framesOf(context), last))) lost = true;
       tell(last, heard);
     }
+    entry.unfollow();
     if (entry.watch.lost() || !inTime) lost = true;
   };
 
@@ -326,7 +329,12 @@ function testDocuments(recorder: NonNullable<RecorderFixture['varianceRecorder']
           taped.add(context);
           await context.addInitScript(recorder.storyPage);
         }
-        return { watch: watchDocuments(context, carried), unhear: requests?.hear(context) ?? (() => {}), settled: false };
+        return {
+          watch: watchDocuments(context, carried),
+          unhear: requests?.hear(context) ?? (() => {}),
+          unfollow: recorder.follow(context, owner, subject),
+          settled: false,
+        };
       })();
       adopted.set(context, adoption);
       await adoption;

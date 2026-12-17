@@ -32,7 +32,7 @@ fn lands_each_region_on_the_one_at_its_lines_when_the_text_did_not_change() {
 #[test]
 fn lands_nothing_when_the_edit_could_not_be_had_and_says_so() {
     let regions = module(&[("module", 1, 9), ("function", 2, 4)]);
-    assert_eq!(landed_through(&regions, &regions, None, None), Pairing { lands: vec![-1, -1], overwrote: vec![-1, -1], unread: true });
+    assert_eq!(landed_through(&regions, &regions, None, None), Pairing { lands: vec![-1, -1], inherits: vec![false, false], overwrote: vec![-1, -1], unread: true });
     assert!(!landed_through(&regions, &regions, None, Some(&Edit::default())).unread);
 }
 

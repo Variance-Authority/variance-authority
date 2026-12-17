@@ -25,6 +25,7 @@ import { PAGE_STORY, type PageStory } from '../story/page-story.js';
 import { CARRIED_SOURCE } from './carried.js';
 import { COLLECTOR_IMPORT, servedCollectorImport, VIRTUAL_COLLECTOR } from './collector-import.js';
 import { EXECUTION_GLOBAL } from './execution-global.js';
+import { VISITED_SOURCE, type PageVisit } from './visited.js';
 
 /** What one module reported: the ordinals it entered, deduplicated. */
 export interface ExecutedModule {
@@ -59,6 +60,8 @@ export type PageRead = readonly [facet: 'read' | 'misused', item: readonly [name
 export interface ExecutionJournal {
   readonly instrumentation: string;
   readonly modules: readonly ExecutedModule[];
+  /** The paths the page was on since the drain before, in order; absent in a frame, and where no document had one. */
+  readonly visits?: readonly PageVisit[];
   /**
    * What the page's code read between two drains, each key and value once per
    * document, at its first site, after what the documents it replaced read;
@@ -446,12 +449,15 @@ if (globalThis.__VA__ === undefined) {
   // What the page's code reads goes out with what it entered, for the driver
   // to lay on the case it drained.
   const reader = ${pageReaderSource()};
+${VISITED_SOURCE}
   const drain = (opens) => {
     // In the order the page first registered each module, drain after drain.
-    const own = lists(engine.take(bucket), true);
+    const own = visits.take();
     if (carries) engine.carry();
     const before = carry.take();
-    const drained = { instrumentation: ${JSON.stringify(instrumentation)}, modules: before === undefined ? own : joined(before.modules, own) };
+    const parts = before === undefined ? own : [...(before.visits ?? [{}]).map(({ path, modules }) => ({ path, modules: modules ?? before.modules })), ...own];
+    const drained = { instrumentation: ${JSON.stringify(instrumentation)}, modules: parts.length === 1 ? parts[0].modules : joined(parts.map(({ modules }) => modules)) };
+    if (parts.some(({ path }) => path !== undefined)) drained.visits = parts.length === 1 ? [{ path: parts[0].path }] : parts;
     if (before !== undefined) drained.replaced = 1 + (before.replaced ?? 0);
     if (reader !== undefined || before?.read !== undefined) drained.read = [...(before?.read ?? []), ...(reader?.take() ?? [])];
     if (story !== undefined) {
@@ -466,7 +472,7 @@ ${CARRIED_SOURCE}
     instrumentation: ${JSON.stringify(instrumentation)},
     drain,
     reset() {
-      engine.take(bucket);
+      visits.take();
       reader?.take();
       if (carries) engine.carry();
       carry.forget();

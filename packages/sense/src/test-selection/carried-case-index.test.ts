@@ -81,7 +81,7 @@ function casesOf(file: string, text: string, tests: readonly string[]): Uint8Arr
   const sets = new CrossingSets(tests.length);
   sets.intern([]);
   return encodeSetExecutionIndex({
-    tests: tests.map((test) => ({ id: caseOf(test), file: test, name: 'runs' })),
+    tests: tests.map((test) => ({ id: caseOf(test), file: test, name: 'runs', endpoints: [{ method: 'GET', path: `/${test}`, answer: 'server' }] })),
     modules: [{
       file,
       blocks: regions.map(({ block }) => ({
@@ -105,6 +105,8 @@ interface Landed {
   /** The lines the rows and the case index hold each of `FILE`'s functions at. */
   readonly rows: readonly string[];
   readonly index: readonly string[] | undefined;
+  /** The path each case asked, by its test file. */
+  readonly asked: Readonly<Record<string, readonly string[] | undefined>>;
 }
 
 interface Repository {
@@ -145,6 +147,7 @@ async function inRepository(text: string, moved: string, body: (at: Repository) 
       ])),
       rows: functions(rows.blocks),
       index: held === undefined ? undefined : functions(held.blocks),
+      asked: Object.fromEntries(index.tests.map(({ file, endpoints }) => [file, endpoints?.map(({ path }) => path)])),
     };
   } finally {
     await rm(scratch, { recursive: true, force: true });
@@ -277,6 +280,7 @@ describe('a case index carried over a module whose text moved on disk', () => {
 
   it('stands at the lines the rows were re-cut to, when the record is repinned onto a newer milestone', async () => {
     const landed = await repinOver(TEXT, MOVED);
+    expect(landed.asked).toMatchObject({ [ONE]: [`/${ONE}`], [TWO]: [`/${TWO}`] });
 
     expect(landed.rows).toEqual(['a 3-5', 'b 7-9']);
     expect(landed.index).toEqual(landed.rows);

@@ -86,7 +86,7 @@ pub(crate) fn read<'a>(pairs: Option<impl IntoIterator<Item = (&'a str, &'a Valu
 
 /// An object's members as the text writes them, a name written twice included:
 /// `Value`'s map keeps one of the two, and the second has to be refused.
-struct Members(Vec<(String, Value)>);
+pub(crate) struct Members(pub(crate) Vec<(String, Value)>);
 
 impl<'de> Deserialize<'de> for Members {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {

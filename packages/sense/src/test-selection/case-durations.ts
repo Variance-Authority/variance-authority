@@ -41,6 +41,19 @@ export type CaseDurations = (file: string, name: string, id: string) => number |
 /** A lookup that times no case, for a run whose runner reported none. */
 export const UNTIMED: CaseDurations = () => undefined;
 
+/**
+ * The time of one case across the frames written under its coordinate: what
+ * the frames carry, summed, since each timed frame is an attempt the runner
+ * timed; a frame that carries none is work that outlived the case, not time.
+ */
+export function timedAcross(
+  first: number | undefined,
+  second: number | undefined,
+): { readonly duration?: number } {
+  if (first === undefined && second === undefined) return {};
+  return { duration: (first ?? 0) + (second ?? 0) };
+}
+
 /** The limit a runner reported for one recorded case, or `undefined` when it reported none. */
 export type CaseLimits = (file: string, name: string) => number | undefined;
 

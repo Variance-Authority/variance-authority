@@ -27,7 +27,7 @@ export type {
   VarianceEventsOptions,
   VarianceEventWorkerFixtures,
 } from './events.js';
-export type { ExecutionRecorder } from './execution.js';
+export type { ExecutionRecorder } from './execution-recorder.js';
 export type { ExecutionRecording } from './execution-recording.js';
 export type { ObservedTest } from './test-coordinate.js';
 export { SELECTION_REPORTER, withTestSelection } from './with-test-selection.js';

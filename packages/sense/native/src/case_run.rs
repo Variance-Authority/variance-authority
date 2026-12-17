@@ -284,7 +284,7 @@ fn folded(
     let again = (!detail.retried.is_empty()).then(|| placed.iter().map(|at| Placed { module: at.module.clone(), ordinals: at.ordinals.clone() }).collect());
     let attempts = again.map(|placed| super::case_attempts::attempt_readings(run, &detail.retried, placed, &shape, budget)).transpose()?.flatten();
     let folded = fold(run, placed, budget, Some(&shape), |modules, lines, sets| {
-        let extras = CaseExtras { durations, limits, times: detail.times.clone(), lines, always_timed: true };
+        let extras = CaseExtras { durations, limits, times: detail.times.clone(), lines, visits: Vec::new(), endpoints: Vec::new(), always_timed: true };
         journey_format::encode(&tests, &extras, modules, sets, None)
     })?;
     Ok(CaseIndexFold { bytes: folded.bytes.into(), passes: folded.passes, crossings: folded.crossings as f64, attempts: attempts.map(Buffer::from) })

@@ -256,6 +256,14 @@ impl<'a> Parsed<'a> {
         self.resolved.iter().flatten().copied()
     }
 
+    /// Each line that reads `name` off a module the file holds as an object, with the file that module is.
+    pub(crate) fn reads_off_modules<'s>(&'s self, name: &'s str) -> impl Iterator<Item = (u32, &'a str)> + 's {
+        let (text, parses) = (&self.layer.stored, &self.layer.parses);
+        parses.members.range(self.row)
+            .filter(move |&member| text.text(parses.member_name.at(member)) == name)
+            .filter_map(|member| Some((parses.member_line.at(member), self.resolved[parses.member_request.at(member) as usize]?)))
+    }
+
     /// Requests that bind imports locally, in the order the parse wrote them.
     pub(crate) fn import_requests(&self) -> impl Iterator<Item = RequestRow<'a>> + '_ {
         let (text, parses) = (&self.layer.stored, &self.layer.parses);

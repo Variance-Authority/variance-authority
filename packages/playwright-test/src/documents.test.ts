@@ -1,7 +1,7 @@
 import type { BrowserContext, Frame, Page, TestInfo } from '@playwright/test';
 import { claimPageSource } from '@variance-authority/sense/journal';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { ExecutionRecorder } from './execution.js';
+import type { ExecutionRecorder } from './execution-recorder.js';
 import { varianceDocumentFixtures } from './documents.js';
 
 type ContextFixture = (
@@ -46,6 +46,7 @@ function recorderHeld(): ExecutionRecorder & { readonly marked: boolean[] } {
   return {
     marked,
     owner: () => 'tests/shop.spec.ts',
+    follow: () => () => {},
     note: () => new Promise<number>(() => {}),
     mark: (_owner: string, complete: boolean) => marked.push(complete),
   } as unknown as ExecutionRecorder & { readonly marked: boolean[] };
@@ -59,6 +60,7 @@ function recorderCarrying(carried: number): ExecutionRecorder & { readonly marke
     marked,
     lost,
     owner: () => 'tests/shop.spec.ts',
+    follow: () => () => {},
     note: async () => carried,
     mark: (_owner: string, complete: boolean) => marked.push(complete),
     lose: (_owner: string, subject: { id: string }) => lost.push(subject.id),

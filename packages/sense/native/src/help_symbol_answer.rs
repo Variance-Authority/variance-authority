@@ -12,6 +12,7 @@ use crate::help_key::{can_keep, Keys, SLOT};
 use crate::help_local_names::local_names;
 use crate::help_declared::{declared, DeclaredName, Matching};
 use crate::help_member_words::{member_stop, said, READ_FROM};
+use crate::help_js_export::ToJavaScript;
 use crate::help_members::member_sites;
 use crate::help_name_scope::{owner_of, PackageScope};
 use crate::help_origin::declaration_exported;
@@ -465,7 +466,7 @@ fn block(layers: &[Layer], held: &DeclaredName) -> String {
     let by = if held.by.is_empty() { String::new() } else { format!(" by {}", held.by) };
     let mut lines = vec![format!("{} [{}]", held.name, held.kind), format!("{}, at {}:{}{by}", kept_as(held), held.at, held.line)];
     lines.extend(held.signature.iter().chain(&held.doc).cloned());
-    let reach = Reach::of(layers, held);
+    let reach = Reach::of(held, ToJavaScript::of_kept(layers, held));
     lines.extend(reach.to_javascript.as_ref().map(|export| export.note(&held.name)));
     let within = reach.within();
     lines.push(match &reach.who {

@@ -620,6 +620,38 @@ hold one case twice, the combined record keeps the row that ran longest in
 all, and of two as long the lower. No selection, key or
 digest reads the section.
 
+A `visits.blob` section, with its offsets in `visits.off`, is the page paths of
+every Playwright case, one row a case: how many paths it visited, then each as
+its length and its UTF-8 bytes, in the order visited, a path visited twice
+twice. After them come the distinct sets of visits the case's regions ran on,
+and for each of the case's regions, in region order, one more than the set it
+is in, or `0` where its path is not known. A path is
+`location.pathname` as the page had it, with no origin, query or hash. A case
+whose pages were at no such address holds a count of `0`. A case no page was
+followed for, as under every other runner, holds an empty row, and an index
+written before the section has none: either way the case reads as having no
+paths kept, never as having visited none. Where shards or projects hold one
+case twice, one row is kept whole and the two are never joined. A retried case
+keeps the paths of the last attempt that opened a browser context, and a region
+only an earlier attempt ran has no known path. A region an edit
+added, held to its case by the region around it, has no known path until the
+case runs again. No selection, key or digest reads the section.
+
+An `endpoints.blob` section, with its offsets in `endpoints.off`, is the
+endpoints every Playwright case asked of the application's own origin by `fetch`
+or XHR, one row a case: how many, then for each who answered, `1` mocked, `2`
+cached, `3` server and `0` not known, and its method, a space and its path, as
+their length and UTF-8 bytes. A path has no origin, query or hash. The order is
+the one they were first asked in, and an endpoint two parties answered is there
+once for each. A case that asked none holds a count of `0`; a case whose
+endpoints were not kept, as under every other runner, holds an empty row, and an
+index written before the section has none. Where shards or projects hold one case
+twice, one row is kept whole, from the run whose visits are kept, and the two
+are never joined. A retried case keeps the endpoints of the last attempt that
+opened a browser context. The row names no region, so an edit leaves it
+as it was until the case runs again. No selection, key or digest reads the
+section.
+
 **Attempts.** A runner that retries a case reports one outcome for it, the last,
 so a case that failed and then passed reads as a pass. The record keeps what
 that outcome folds away, in a `cases.attempts` section beside the case index:

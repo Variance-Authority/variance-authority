@@ -147,6 +147,11 @@ export interface NativeRecords {
     index: Buffer,
     id: string,
   ): { module: string; name: string; path: string; start: number; end: number; value?: number }[] | null;
+  /** The paths case `id` visited and the visits each region ran on, by place in `paths`, as `visitedRegions` documents it. */
+  visitedRegionsOfCase?(
+    index: Buffer,
+    id: string,
+  ): { paths: string[]; regions: { region: { module: string; name: string; path: string; start: number; end: number; value?: number }; on: number[] }[] } | null;
   /**
    * Where each region of `inventories` lands among `table`'s, one file's own cut, by position:
    * at the region of its shape, else at the innermost source region enclosing it; `null` where none does.

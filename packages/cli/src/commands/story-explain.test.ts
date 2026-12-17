@@ -176,6 +176,37 @@ describe('a case explained from the record', () => {
     expect(formatExplained({ ...EXPLAINED, lined: false, statements: [], hooks: [] }, 'text')).toContain('recorded without statement lines');
   });
 
+  it('prints each page path in the order visited with what ran on it, and nothing of paths where the record keeps none', () => {
+    const text = formatExplained({
+      ...EXPLAINED,
+      paths: [{ path: '/', regions: [], declarations: [] }, { path: '/b', regions: [handle], declarations: [{ region: handle, arms: 0 }] }],
+      pathless: { regions: [late], declarations: [{ region: late, arms: 0 }] },
+    }, 'text');
+
+    expect(text).toMatch(/page paths in the order visited.*\n {4}\/\n {4}\/b\n {6}@acme\/page\n {8}handle .*\n {4}no page path known\n {6}@acme\/page\n {8}late /u);
+    expect(formatExplained({ ...EXPLAINED, paths: [] }, 'text')).toContain('\n  no page path visited\n');
+    expect(formatExplained(EXPLAINED, 'text')).not.toContain('page path');
+  });
+
+  it('prints each endpoint with who answered it, says a case asked none, and nothing where the record keeps none', () => {
+    const endpoints = [
+      { method: 'GET', path: '/api/cart', answer: 'mocked' },
+      { method: 'GET', path: '/api/price', answer: 'server' },
+      { method: 'GET', path: '/api/price', answer: 'cached' },
+      { method: 'POST', path: '/api/out' },
+    ] as const;
+
+    expect(formatExplained({ ...EXPLAINED, endpoints }, 'text')).toContain(`
+  endpoints of its own origin in the order first asked, with who answered
+    GET /api/cart   mocked by the test
+    GET /api/price  answered by the server
+    GET /api/price  cached by the browser
+    POST /api/out   not known
+`);
+    expect(formatExplained({ ...EXPLAINED, endpoints: [] }, 'text')).toContain('asked no endpoint of its own origin');
+    expect(formatExplained(EXPLAINED, 'text')).not.toContain('endpoint');
+  });
+
   it('answers in JSON with the explanation whole', () => {
     expect(JSON.parse(formatExplained(EXPLAINED, 'json'))).toEqual({ explained: EXPLAINED });
   });
