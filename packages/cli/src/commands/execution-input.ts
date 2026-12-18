@@ -60,7 +60,8 @@ export function replacedCases(record: string): ExecutionIndex | undefined {
  * A journey file is read by the addon, which keeps only the changed modules and
  * the regions the change can ask about: a stitched day of shards holds hundreds
  * of millions of crossings, and decoding all of them to answer four changed lines
- * exhausts the heap. Every other spelling is decoded whole, as before.
+ * exhausts the heap. Every other spelling is decoded whole, and keeps the
+ * changed modules alone too, so a caller reads one shape whichever answered.
  */
 export async function readExecutionFor(
   file: string,
@@ -69,7 +70,7 @@ export async function readExecutionFor(
   const projected = await projectJourneyFile(file, changed);
   if (projected !== undefined) return projected;
   const index = await readExecutionIndex(file);
-  return { index, files: index.modules.map((module) => module.file) };
+  return { index: { ...index, modules: index.modules.filter((module) => changed.has(module.file)) }, files: index.modules.map((module) => module.file) };
 }
 
 /**

@@ -40,16 +40,12 @@
  */
 
 import { readFileSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { isCI } from 'ci-info';
-import { codeUnitOrder } from '@variance-authority/core/segment';
 import {
   askCoverageFile,
   declaredEntrypoints,
-  decodeExecutionTests,
   defaultInclude,
-  isEncodedExecutionIndex,
   sharedPreconditions,
   type ExecutionIndex,
   type RunOver,
@@ -292,10 +288,8 @@ export function coverageSource(
  * A scope is read by the addon's projection of its modules, every region of
  * each, so no crossing outside it becomes an object; a record of hundreds of
  * millions of crossings otherwise fills the heap before anything is counted.
- * The projection's cases lack their duration and limit, so the cases are read
- * from their columns, which keep both. Without a scope every module is
- * counted, and the index is decoded whole; so is a spelling the addon does not
- * read, as `readExecutionFor` says.
+ * Without a scope every module is counted, and the index is decoded whole; so
+ * is a spelling the addon does not read, as `readExecutionFor` says.
  */
 export async function readWithin(
   file: string,
@@ -305,11 +299,7 @@ export async function readWithin(
     const index = await readExecutionIndex(file);
     return { index, files: index.modules.map((module) => module.file) };
   }
-  // In code-unit order, the order a record keeps its modules in, so the projection lists them as a decode would.
-  const { index, files } = await readExecutionFor(file, new Map([...scope].sort(codeUnitOrder).map((module) => [module, []])));
-  const bytes = await readFile(file);
-  const tests = isEncodedExecutionIndex(bytes) ? decodeExecutionTests(bytes) : index.tests;
-  return { index: within({ tests, modules: index.modules }, scope), files };
+  return readExecutionFor(file, new Map([...scope].map((module) => [module, []])));
 }
 
 /** The index with only the modules `scope` holds. Unchanged when there is no scope. */
