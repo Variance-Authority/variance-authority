@@ -8,7 +8,6 @@ use std::collections::HashMap;
 use serde_json::{json, Map, Value};
 
 use super::places::Place;
-use crate::rust_coverage::File;
 
 /// The bit that marks a word of the tape as the number of the thread whose hits follow.
 pub(super) const THREAD: u32 = 1 << 31;
@@ -50,7 +49,7 @@ fn threads(tape: &[u32]) -> Vec<Vec<std::ops::Range<usize>>> {
 /// The story of one test, its header and its visits: an entry a visit, and a round of a loop a visit of its body;
 /// its family the line of `test`, the guard that enters the test's own function, where the tape first holds it.
 /// The tape ended with nothing left off.
-pub(super) fn told(files: &[File], test_file: &str, name: &str, guards: &[Place], tape: &[u32], test: Option<(u32, usize)>) -> (Map<String, Value>, Vec<i32>) {
+pub(super) fn told(files: &[(&str, u32)], test_file: &str, name: &str, guards: &[Place], tape: &[u32], test: Option<(u32, usize)>) -> (Map<String, Value>, Vec<i32>) {
     let mut bases: HashMap<usize, u32> = HashMap::new();
     let mut rows: Vec<(String, u32)> = Vec::new();
     let mut visits: Vec<i32> = Vec::new();
@@ -95,8 +94,8 @@ pub(super) fn told(files: &[File], test_file: &str, name: &str, guards: &[Place]
                 }
             };
             let base = *bases.entry(file).or_insert_with(|| {
-                let count = files[file].blocks();
-                rows.push((files[file].id().to_owned(), count));
+                let (id, count) = files[file];
+                rows.push((id.to_owned(), count));
                 total += count;
                 total - count
             });
@@ -128,23 +127,6 @@ pub(super) fn closed(mut header: Map<String, Value>, left: Option<(u64, u64)>) -
         None => header.insert("lost".into(), json!(true)),
     };
     Value::Object(header).to_string()
-}
-
-/// Each block of `places` rustc wrote no other function into, as `own` says, charged to the function whose entry it
-/// follows in the table where its line and column put it in another: a function's guards follow its entry's.
-pub(super) fn owned(places: &mut [Place], entry: &[bool], own: &[bool]) {
-    let mut entered = None;
-    for index in 0..places.len() {
-        match places[index] {
-            Place::Entry(file, function) => entered = Some((file, function)),
-            _ if entry[index] => entered = None,
-            Place::Inside { file, function, .. } if own[index] && entered.is_some_and(|its| its != (file, function)) => {
-                let (file, function) = entered.unwrap();
-                places[index] = Place::Inside { file, function, body: None };
-            }
-            _ => {}
-        }
-    }
 }
 
 /// The guard that enters the test `name` of the crate `crate_name`, and its line, among the entries `named` holds.

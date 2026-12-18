@@ -9,7 +9,6 @@ use std::path::{Path, PathBuf};
 
 use variance_sense_instrument::native::Kind;
 
-use super::told::owned;
 use crate::rust_coverage::File;
 
 /// An image the table names: where it was loaded and its file.
@@ -195,4 +194,21 @@ fn loader(path: &Path) -> Option<(addr2line::Loader, u64)> {
     let bytes = std::fs::read(path).ok()?;
     let start = object::File::parse(&*bytes).ok()?.segments().filter(|segment| segment.file_range().1 > 0).map(|segment| segment.address()).min()?;
     Some((addr2line::Loader::new(path).ok()?, start))
+}
+
+/// Each block of `places` rustc wrote no other function into, as `own` says, charged to the function whose entry it
+/// follows in the table where its line and column put it in another: a function's guards follow its entry's.
+pub(super) fn owned(places: &mut [Place], entry: &[bool], own: &[bool]) {
+    let mut entered = None;
+    for index in 0..places.len() {
+        match places[index] {
+            Place::Entry(file, function) => entered = Some((file, function)),
+            _ if entry[index] => entered = None,
+            Place::Inside { file, function, .. } if own[index] && entered.is_some_and(|its| its != (file, function)) => {
+                let (file, function) = entered.unwrap();
+                places[index] = Place::Inside { file, function, body: None };
+            }
+            _ => {}
+        }
+    }
 }

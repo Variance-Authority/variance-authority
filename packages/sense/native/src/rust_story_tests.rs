@@ -105,14 +105,14 @@ fn a_story_names_each_file_once_in_the_order_entered_and_its_family_by_the_line_
     let guards = vec![Place::Nowhere, Place::Entry(file, test), Place::Entry(file, grows), Place::Entry(file, dedupe), outside, body, Place::Entry(file, contains), body, body];
     // Two rounds through the `for`, a call to `contains` in each, the second taking the branch after it.
     // The test is guard 2, entered at line 21 after nothing the story keeps.
-    let (header, visits) = told(&places.files, "/w/src/lib.rs", "tests::at_8", &guards, &[1, 2, 3, 4, 5, 6, 7, 8, 5, 6, 7, 8, 9, 5], Some((2, 21)));
+    let (header, visits) = told(&places.files.iter().map(|file| (file.id(), file.blocks())).collect::<Vec<_>>(), "/w/src/lib.rs", "tests::at_8", &guards, &[1, 2, 3, 4, 5, 6, 7, 8, 5, 6, 7, 8, 9, 5], Some((2, 21)));
     assert_eq!(header["rows"], json!([[places.files[file].id(), places.files[file].blocks()]]));
     assert_eq!(visits, [test, grows, dedupe, round, contains, round, contains].map(|ordinal| ordinal as i32).to_vec());
     assert_eq!(header["file"], "/w/src/lib.rs");
     assert_eq!(header["name"], "tests::at_8");
     assert_eq!(header["lines"], json!([[0, 21, 0]]));
     // Without the test's entry the story names no family.
-    assert_eq!(told(&places.files, "/w/src/lib.rs", "tests::at_8", &guards, &[3, 4], None).0.get("lines"), None);
+    assert_eq!(told(&places.files.iter().map(|file| (file.id(), file.blocks())).collect::<Vec<_>>(), "/w/src/lib.rs", "tests::at_8", &guards, &[3, 4], None).0.get("lines"), None);
 }
 
 // A `loop` goes back to the top of its body with no block outside it between: a round is going back to the block it was first gone into by.
@@ -122,7 +122,7 @@ fn a_round_that_comes_back_without_leaving_the_body_is_the_block_it_was_first_go
     let (dedupe, round) = (ordinal(&places, file, "dedupe", "entry"), ordinal(&places, file, "dedupe", "for#0/body"));
     let body = Place::Inside { file, function: dedupe, body: Some(round) };
     let guards = vec![Place::Entry(file, dedupe), body, body];
-    let (_, visits) = told(&places.files, "/w/src/lib.rs", "t", &guards, &[1, 2, 3, 2, 3, 2], None);
+    let (_, visits) = told(&places.files.iter().map(|file| (file.id(), file.blocks())).collect::<Vec<_>>(), "/w/src/lib.rs", "t", &guards, &[1, 2, 3, 2, 3, 2], None);
     assert_eq!(visits, [dedupe, round, round, round].map(|ordinal| ordinal as i32).to_vec());
 }
 
@@ -134,7 +134,7 @@ fn a_call_that_returns_into_a_body_is_no_round_of_it() {
     let (outside, head, after) = (Place::Inside { file, function: dedupe, body: None }, Place::Inside { file, function: dedupe, body: Some(round) }, Place::Inside { file, function: dedupe, body: Some(round) });
     let guards = vec![Place::Entry(file, dedupe), outside, head, after, outside];
     // One round, a call to itself that runs none and leaves by the block after its `for`, and the rest of the round after it returns.
-    let (_, visits) = told(&places.files, "/w/src/lib.rs", "t", &guards, &[1, 2, 3, 1, 2, 5, 4, 2], None);
+    let (_, visits) = told(&places.files.iter().map(|file| (file.id(), file.blocks())).collect::<Vec<_>>(), "/w/src/lib.rs", "t", &guards, &[1, 2, 3, 1, 2, 5, 4, 2], None);
     assert_eq!(visits, [dedupe, round, dedupe].map(|ordinal| ordinal as i32).to_vec());
 }
 
@@ -180,7 +180,7 @@ fn a_round_that_takes_another_branch_into_the_body_is_one_more() {
     let (outside, inside) = (Place::Inside { file, function: dedupe, body: None }, Place::Inside { file, function: dedupe, body: Some(round) });
     // The entry, the iterator's `next`, the block before the branch, then one branch of the body or the other.
     let guards = vec![Place::Entry(file, dedupe), outside, outside, inside, inside];
-    let (_, visits) = told(&places.files, "/w/src/lib.rs", "t", &guards, &[1, 2, 3, 4, 2, 3, 5, 2, 3, 4, 2, 3, 5, 2], None);
+    let (_, visits) = told(&places.files.iter().map(|file| (file.id(), file.blocks())).collect::<Vec<_>>(), "/w/src/lib.rs", "t", &guards, &[1, 2, 3, 4, 2, 3, 5, 2, 3, 4, 2, 3, 5, 2], None);
     assert_eq!(visits, [dedupe, round, round, round, round].map(|ordinal| ordinal as i32).to_vec());
 }
 
@@ -193,7 +193,7 @@ fn a_round_is_gone_into_from_its_own_function_whatever_the_round_called_first() 
     let (outside, inside, callee) = (Place::Inside { file, function: dedupe, body: None }, Place::Inside { file, function: dedupe, body: Some(round) }, Place::Inside { file, function: contains, body: None });
     let guards = vec![Place::Entry(file, dedupe), outside, inside, Place::Entry(file, contains), callee];
     // Three rounds: the first calls nothing, the second `contains` once, the third twice.
-    let (_, visits) = told(&places.files, "/w/src/lib.rs", "t", &guards, &[1, 2, 3, 2, 4, 5, 3, 2, 4, 5, 4, 5, 3, 2], None);
+    let (_, visits) = told(&places.files.iter().map(|file| (file.id(), file.blocks())).collect::<Vec<_>>(), "/w/src/lib.rs", "t", &guards, &[1, 2, 3, 2, 4, 5, 3, 2, 4, 5, 4, 5, 3, 2], None);
     assert_eq!(visits, [dedupe, round, contains, round, contains, contains, round].map(|ordinal| ordinal as i32).to_vec());
 }
 
@@ -221,7 +221,7 @@ fn each_threads_hits_are_told_apart_one_thread_after_another() {
     let guards = vec![Place::Entry(file, dedupe), outside, inside];
     // Two threads each enter `dedupe` and go round once, the second starting before the first goes round.
     let tape = [THREAD, 1, THREAD | 1, 1, THREAD, 2, 3, THREAD | 1, 2, 3, 2];
-    let (_, visits) = told(&places.files, "/w/src/lib.rs", "t", &guards, &tape, None);
+    let (_, visits) = told(&places.files.iter().map(|file| (file.id(), file.blocks())).collect::<Vec<_>>(), "/w/src/lib.rs", "t", &guards, &tape, None);
     assert_eq!(visits, [dedupe, round, dedupe, round].map(|ordinal| ordinal as i32).to_vec());
 }
 
@@ -271,6 +271,6 @@ fn a_block_in_a_while_let_pattern_is_the_bodys() {
 fn a_hit_the_table_cannot_place_is_untaped() {
     let (_root, places, file) = places();
     let entry = Place::Entry(file, ordinal(&places, file, "dedupe", "entry"));
-    let (header, visits) = told(&places.files, "/w/src/lib.rs", "t", &[Place::Nowhere, entry, Place::Unread], &[1, 2, 3, 9], None);
+    let (header, visits) = told(&places.files.iter().map(|file| (file.id(), file.blocks())).collect::<Vec<_>>(), "/w/src/lib.rs", "t", &[Place::Nowhere, entry, Place::Unread], &[1, 2, 3, 9], None);
     assert_eq!((header["untaped"].clone(), visits.len()), (json!(2), 1));
 }

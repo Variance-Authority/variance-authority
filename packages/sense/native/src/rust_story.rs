@@ -85,7 +85,8 @@ pub fn rust_stories(root: String, test_file: String, tests: Vec<RustTaped>) -> V
             let (guards, named) = places.guards(&parse(&table)?);
             let own = own_entry(&named, &test.crate_name, &test.name);
             let (tape, left) = ended(&bytes);
-            let (header, visits) = told(&places.files, &test_file, &test.name, &guards, &tape, own);
+            let files: Vec<(&str, u32)> = places.files.iter().map(|file| (file.id(), file.blocks())).collect();
+            let (header, visits) = told(&files, &test_file, &test.name, &guards, &tape, own);
             Some(RustStory { header: closed(header, left), visits: Int32Array::new(visits) })
         })
         .collect()
