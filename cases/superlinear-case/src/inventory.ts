@@ -78,7 +78,7 @@ export const INVENTORY: readonly Case[] = [
     fix: 'Cache `isSubtreeInaccessible` per query, and walk `querySelectorAll(\'*\')` once into one list per role. The parse and outerHTML costs are unfixed.',
     source: 'thearnica/dom-testing-library#1',
     labels: [
-      { id: 'ancestors', caller: 'getMissingError$1', callee: 'isInaccessible', real: true },
+      { id: 'ancestors', caller: 'getRoles', callee: 'isInaccessible', real: true },
       { id: 'parse', caller: 'HTMLDocumentParser/pump', callee: 'NodeImpl/_preInsert', real: true },
       { id: 'parse-adapter', caller: 'HTMLDocumentParser/pump', callee: 'JSDOMParse5Adapter/insertBefore', real: true },
       { id: 'parse-insert', caller: 'HTMLDocumentParser/pump', callee: 'NodeImpl/_insert', real: true },
@@ -209,8 +209,7 @@ export const INVENTORY: readonly Case[] = [
       { id: 'lines', caller: 'sessionsAgainst', callee: 'sourceLines', real: false, class: 'called once, linear' },
       { id: 'search', caller: 'sessionsAgainst', callee: 'lineOfStart', real: false, class: 'binary search' },
     ],
-    // `--growth` lost `filter` with #2725's walk; #2768 brings it back.
-    marks: { ...none, repeats: ['each'] },
+    marks: { ...none, growth: ['filter'], repeats: ['each'] },
   },
   {
     id: 'grow-candidates',
