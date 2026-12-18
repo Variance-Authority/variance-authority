@@ -25,7 +25,6 @@ import {
   type RunOver,
 } from '@variance-authority/sense/test-selection';
 import type { FileSize, ListedScope, SizeSum, SourceTree } from '@variance-authority/sense';
-import type { FileRecord } from '@variance-authority/core/relate';
 import { messageOf } from '../config-values.js';
 import { OperatorError } from '../exit.js';
 import { readExecutionFor, readExecutionIndex } from './execution-input.js';
@@ -98,8 +97,6 @@ export interface Scoped {
 export type TreeReading =
   | {
       readonly tree: SourceTree;
-      /** What the index holds, for the names of what it records and the package graph. */
-      readonly records: readonly FileRecord[];
       /** Each package, or each directory with declared entry points, when `--from` named none. */
       readonly entries?: ListedEntries;
       /** With `--packages`: the package that holds a file, among every listed package, one of nothing but tests too. */
@@ -119,7 +116,8 @@ export async function readTree(root: string, packages: boolean, from?: string): 
   const sense = await import('@variance-authority/sense');
   let published;
   try {
-    published = await sense.publishedSources(root, {
+    // The state alone: the tree reads the index, and no record crosses to JavaScript.
+    published = await sense.publishedNames(root, [], {
       ci: isCI,
       step: 'variance index',
       announce: (line) => process.stderr.write(`variance: ${line}\n`),
@@ -139,10 +137,9 @@ export async function readTree(root: string, packages: boolean, from?: string): 
     // The ratio over what the suites loaded is still true without the tree.
     return { missed: messageOf(error) };
   }
-  const dirs = packages ? packageDirectories(sense, root, published.records) : from === undefined ? declaredDirectories(root) : [];
+  const dirs = packages ? packageDirectories(sense, root, tree, published.path) : from === undefined ? declaredDirectories(root) : [];
   return {
     tree,
-    records: published.records,
     ...(dirs.length === 0 ? {} : { entries: { root, tree, directories: entriesOf(root, dirs) } }),
     ...(packages ? { ownerOf: sense.packageOwner(dirs) } : {}),
   };
@@ -206,13 +203,9 @@ async function treeOf(sense: typeof import('@variance-authority/sense'), root: s
  * Every package directory the package graph puts a file the index holds in,
  * but the root's, and within the root manifest's `workspaces` when it has them.
  */
-function packageDirectories(sense: typeof import('@variance-authority/sense'), root: string, records: readonly FileRecord[]): readonly string[] {
-  const around = sense.packagesAround(root, records.map((record) => record.file), { rows: 0, names: 0 });
-  if (around.orientation === undefined) throw new OperatorError(`\`--packages\` reads the package graph, and no source index is published at ${around.index}`);
+function packageDirectories(sense: typeof import('@variance-authority/sense'), root: string, tree: SourceTree, index: string): readonly string[] {
   const workspaces = workspacesOf(root);
-  const dirs = new Set(around.orientation.owners.map((owner) => owner.directory ?? '')
-    .filter((dir) => dir !== '' && (workspaces === undefined || workspaces.some((pattern) => sense.matchesGlob(pattern, dir)))));
-  return [...dirs].sort();
+  return tree.packageDirectories(root, index).filter((dir) => workspaces === undefined || workspaces.some((pattern) => sense.matchesGlob(pattern, dir)));
 }
 
 // TODO: a pnpm repository names its workspaces in `pnpm-workspace.yaml`, which

@@ -97,7 +97,9 @@ export interface SourceGraph {
 }
 
 /** The source index's name for the text each file it holds holds now: its git blob name. A file it does not hold has none. */
-export type IndexNames = ReadonlyMap<string, string>;
+export interface IndexNames {
+  get(file: string): string | undefined;
+}
 
 /** The name `records`, the source index, gives the text each file it holds holds now; a file it holds no name for is in none. */
 export function indexNames(records: readonly FileRecord[]): IndexNames {

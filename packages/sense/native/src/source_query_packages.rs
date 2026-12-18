@@ -169,3 +169,36 @@ fn areas_of(packages: &[ProjectedPackage], inputs: &[PackageToProject]) -> Vec<P
         ProjectedArea { id: id.to_owned(), packages, low, high, median }
     }).collect()
 }
+
+#[napi]
+impl SourceTree {
+    /// The git blob name the index's newest record gives the text of `file`,
+    /// or `null` where the tree was drawn from no index or it holds none.
+    #[napi]
+    pub fn name(&self, file: String) -> Option<String> {
+        let layers = self.graph.index.as_ref()?.layers();
+        let (_, (layer, row)) = crate::chain_lookup::record(layers, &file)?;
+        let (stored, records) = (&layers[layer].stored, &layers[layer].records);
+        stored.optional(records.digest.at(row)).map(str::to_owned)
+    }
+
+    /// Each package directory but the root's that holds a file the index
+    /// holds, in code-unit order: the packages the code map beside the index
+    /// at `index` read, or the manifests above its files, read here so no
+    /// record crosses to ask it.
+    /// bound: the repository's packages.
+    #[napi]
+    pub fn package_directories(&self, root: String, index: String) -> Vec<String> {
+        let Some(opened) = self.graph.index.as_ref() else { return Vec::new() };
+        let layers = opened.layers();
+        let owners = crate::package_owners::Ownership::indexed(&root, &index, layers);
+        let live = crate::chain_lookup::live_records(layers);
+        let mut directories: Vec<String> = owners.holding(live.iter().map(|&(file, _)| file))
+            .into_iter()
+            .filter(|package| !package.directory.is_empty())
+            .map(|package| package.directory.clone())
+            .collect();
+        directories.sort_by(|left, right| crate::order::code_unit(left, right));
+        directories
+    }
+}
