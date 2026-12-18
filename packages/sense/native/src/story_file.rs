@@ -60,7 +60,7 @@ fn framed(bytes: &[u8]) -> Option<(usize, &[u8])> {
 pub(crate) fn decode(bytes: &[u8]) -> Result<Story, String> {
     let damaged = || DAMAGED.to_owned();
     let (body, text) = framed(bytes).ok_or_else(damaged)?;
-    let mut header: serde_json::Map<String, serde_json::Value> = serde_json::from_slice(text).map_err(|_| damaged())?;
+    let mut header = parsed(text).ok_or_else(damaged)?;
     let fields: Header = serde_json::from_value(serde_json::Value::Object(header.clone())).map_err(|_| damaged())?;
     let width = if fields.stamped == Some(true) { 12 } else { 4 };
     let count = (bytes.len() - body) / width;
@@ -92,9 +92,38 @@ pub(crate) fn header_of(path: &Path) -> Result<(serde_json::Map<String, serde_js
     }
     let mut text = vec![0u8; length as usize];
     file.read_exact(&mut text).map_err(|_| damaged())?;
-    let header: serde_json::Map<String, serde_json::Value> = serde_json::from_slice(&text).map_err(|_| damaged())?;
+    let header = parsed(&text).ok_or_else(damaged)?;
     let before = header.get("before").and_then(serde_json::Value::as_u64).ok_or_else(damaged)?;
     Ok((header, ((size - body) / 4).saturating_sub(before)))
+}
+
+/// A header's JSON as `JSON.parse` reads it. `JSON.stringify` writes half a surrogate pair, as a string a test generated
+/// can hold, as its escape, which JSON allows and Rust's strings cannot hold: it reads as U+FFFD.
+fn parsed(text: &[u8]) -> Option<serde_json::Map<String, serde_json::Value>> {
+    let half = |at: usize| {
+        let code = text.get(at..at + 6).filter(|escape| escape.starts_with(b"\\u")).and_then(|escape| std::str::from_utf8(&escape[2..]).ok()).and_then(|hex| u16::from_str_radix(hex, 16).ok())?;
+        Some(code).filter(|code| (0xD800..0xE000).contains(code))
+    };
+    let mut repaired: Option<Vec<u8>> = None;
+    let mut at = 0;
+    while at < text.len() {
+        if text[at] != b'\\' {
+            at += 1;
+            continue;
+        }
+        let Some(code) = half(at) else {
+            // An escape other than half a pair, its second byte passed over with it, so `\\` never starts one.
+            at += 2;
+            continue;
+        };
+        if (0xD800..0xDC00).contains(&code) && half(at + 6).is_some_and(|low| low >= 0xDC00) {
+            at += 12;
+            continue;
+        }
+        repaired.get_or_insert_with(|| text.to_vec())[at..at + 6].copy_from_slice(b"\\uFFFD");
+        at += 6;
+    }
+    serde_json::from_slice(repaired.as_deref().unwrap_or(text)).ok()
 }
 
 #[cfg(test)]
@@ -145,5 +174,23 @@ mod tests {
         assert_eq!((story.before, story.visits, story.stamps), (vec![2], vec![0], Some(vec![5.5])));
         assert!(!story.header.contains_key("before") && !story.header.contains_key("stamped"));
         assert_eq!(decode(&bytes[..bytes.len() - 4]).err().as_deref(), Some(DAMAGED));
+    }
+
+    #[test]
+    fn a_note_holding_half_a_surrogate_pair_reads_as_a_replacement_character() {
+        // `JSON.stringify` writes a string fast-check generated, half a pair and all, as `\ud884`; JavaScript reads it
+        // back, and the story is still a story.
+        let header = br#"{"file":"a.test.ts","name":"adds","rows":[],"before":0,"untaped":0,"notes":[[0,"\ud884x\ud83d\ude00\\ud884\udc00"]]}"#;
+        let mut bytes = MAGIC.to_vec();
+        bytes.extend((header.len() as u32).to_le_bytes());
+        bytes.extend(header);
+        bytes.resize(bytes.len().next_multiple_of(4), b' ');
+        let story = decode(&bytes).unwrap();
+        assert_eq!(story.header["notes"][0][1], "\u{FFFD}x\u{1F600}\\ud884\u{FFFD}");
+        let path = std::env::temp_dir().join(format!("half-a-pair-{}.story", std::process::id()));
+        std::fs::write(&path, &bytes).unwrap();
+        let read = header_of(&path);
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(read.unwrap().0["notes"][0][1], "\u{FFFD}x\u{1F600}\\ud884\u{FFFD}");
     }
 }

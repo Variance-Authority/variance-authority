@@ -194,11 +194,12 @@ describe('a served change compared over a whole run, on the stories Vitest write
 
   it('names the caller that calls once per item into a callback that walks every item, from the stories a run wrote', async () => {
     let out = '';
-    const asked = ['story', '--file', 'src/match.test.js', '--amplifiers', '--limit', '1', '--root', root, '--format', 'json'];
+    const asked = ['story', '--file', 'src/match.test.js', '--amplifiers', '--root', root, '--format', 'json'];
     expect(await main(asked, { out: (text) => (out += text), err: () => {} })).toBe(0);
-    const { amplifiers } = JSON.parse(out) as { amplifiers: Record<string, unknown> };
-    expect(amplifiers).toMatchObject({ stories: 2, partial: 0, unresolved: 0, unreadable: 0, more: (amplifiers.edges as number) - 1, limit: CALLER_LIMIT });
-    expect(amplifiers.found).toEqual([{
+    const { amplifiers } = JSON.parse(out) as { amplifiers: { edges: number; found: unknown[] } };
+    expect(amplifiers).toMatchObject({ stories: 2, partial: 0, unresolved: 0, unreadable: 0, limit: CALLER_LIMIT });
+    expect(amplifiers.found).toHaveLength(Math.min(amplifiers.edges, 20));
+    expect(amplifiers.found[0]).toEqual({
       caller: { file: 'src/match.js', name: 'match', startLine: 1, endLine: 3 },
       callee: { file: 'src/match.js', name: 'match/filter.arg0', startLine: 2, endLine: 2 },
       stories: 2, beyond: 3 * 4 - 4 + 6 * 7 - 7, callsPerEntry: [3, 6], visitsPerCall: [4, 7], quadratic: false, growing: 0, growingIn: [],
@@ -206,7 +207,7 @@ describe('a served change compared over a whole run, on the stories Vitest write
         { file: 'src/match.test.js', name: 'matches six', callsPerEntry: 6, visitsPerCall: 7 },
         { file: 'src/match.test.js', name: 'matches three', callsPerEntry: 3, visitsPerCall: 4 },
       ],
-    }]);
+    });
   });
 
   it('names the value the change hands another file, under green tests, once for the cases it reached', async () => {
