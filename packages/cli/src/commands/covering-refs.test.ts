@@ -20,6 +20,15 @@ const WHOLE_FILE: Covering = {
 };
 
 describe('an answer with every case named once', () => {
+  it('names a range more cases entered than a call takes as arguments', () => {
+    const many = Array.from({ length: 200_000 }, (_, case_) => at(`renders ${case_}`));
+    const hub: Covering = { file: 'packages/ioc/src/reset/index.ts', from: 'coverage.bin', ranges: [{ startLine: 1, endLine: 5, state: 'walked', tests: many }] };
+
+    const refs = formatCovering(hub, 'refs', Date.now());
+
+    expect(refs).toContain('\n1-5 walked: 1-200000\n');
+  });
+
   it('says a file with no recorded line holds none, and names no file it was read from', () => {
     expect(formatCovering({ file: 'src/a.ts', from: '/cache/coverage.bin', ranges: [] }, 'text', Date.now()).split('\n')[0]).toBe('No line of src/a.ts is recorded.');
   });

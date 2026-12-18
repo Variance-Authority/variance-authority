@@ -137,9 +137,10 @@ export function formatCoveringChange(
     }
     for (const region of file.regions) {
       lines.push(`  ${extent(region)} — ${region.stood === 'overwritten' ? 'overwritten, not entered: ' : ''}${claim(region)}${carried(region.passengers)}`);
-      lines.push(...region.tests.flatMap(witness));
-      if (unseen.includes(region)) lines.push(...(region.passengers ?? []).flatMap(witness));
-      lines.push(...(region.stopped ?? []).map((test) => `    stopped first: ${describe(test)}`));
+      // One push per line: a region every case of a hub entered names more of them than a call takes as arguments.
+      for (const test of region.tests) for (const line of witness(test)) lines.push(line);
+      if (unseen.includes(region)) for (const test of region.passengers ?? []) for (const line of witness(test)) lines.push(line);
+      for (const test of region.stopped ?? []) lines.push(`    stopped first: ${describe(test)}`);
     }
     if (file.unknown !== undefined) lines.push(unknownHere(file.unknown));
   }
