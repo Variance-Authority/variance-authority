@@ -118,8 +118,9 @@ export class CaseLinesBuilder {
   /** A module's segment as it was stored, every region of it at the values it held. */
   segment(module: number, segment: Segment): void {
     this.#begin(module);
-    this.#values.push(...segment.values);
-    this.#starts.push(...segment.starts);
+    // A loop, not a spread: V8 refuses a call past about 125k arguments.
+    for (const value of segment.values) this.#values.push(value);
+    for (const start of segment.starts) this.#starts.push(start);
     this.#close();
   }
 

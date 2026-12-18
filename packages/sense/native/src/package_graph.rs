@@ -32,6 +32,7 @@ use crate::compact::Layer;
 use crate::git::Oid;
 use crate::index_chain::{read_chain, Chain};
 use crate::package_owners::{owners, Owners, NO_OWNER};
+use crate::package_reexports::republished;
 
 use crate::package_flows::{flows, OrientFlows, Uses};
 
@@ -358,57 +359,6 @@ pub(crate) fn join_parses(layers: &[Layer], crossings: &mut [Crossing]) {
     });
 }
 
-/// One name an `export … from` passes on: `imported` is `*` for a star, and
-/// `exported` is absent for a bare `export *`. `type_only` for `export type`
-/// and `export { type … }`, which a walk over runtime edges does not follow
-/// and every other walk does.
-pub(crate) struct Passed<'a> {
-    pub imported: &'a str,
-    pub exported: Option<&'a str>,
-    pub type_only: bool,
-}
-
-/// What the republishing request `request` of the parse at `row` passes on.
-/// It is read from the parse's exports, not the request's bindings, for the
-/// reason `uses.ts` gives. `None` when the parse never recorded its export
-/// list, which reads as the whole module.
-pub(crate) fn passed_on<'a>(layer: &'a Layer<'a>, row: usize, request: usize) -> Option<Vec<Passed<'a>>> {
-    let (text, parses) = (&layer.stored, &layer.parses);
-    Some(passed_exports(layer, row, request)?.map(|export| Passed {
-        imported: text.optional(parses.export_imported.at(export)).unwrap_or("*"),
-        exported: text.optional(parses.export_exported.at(export)),
-        type_only: parses.export_type[export] == 1,
-    }).collect())
-}
-
-/// The exports carried by this request, including stars that bind no name.
-pub(crate) fn passed_exports<'a>(layer: &'a Layer<'a>, row: usize, request: usize) -> Option<impl Iterator<Item = usize> + 'a> {
-    let (text, parses) = (&layer.stored, &layer.parses);
-    if parses.exports_present[row] != 1 {
-        return None;
-    }
-    let value = parses.request_value.at(request);
-    let kind = parses.request_kind.at(request);
-    let erased = text.text(kind) == "type";
-    let split = parses.requests.range(row).any(|other| parses.request_republishes[other] == 1
-        && parses.request_value.at(other) == value && parses.request_kind.at(other) != kind);
-    // A named export belongs to the group whose binding gives it that name.
-    // Bare stars bind no name, and their type flag is the statement keyword.
-    let names = split.then(|| parses.request_bindings.range(request)
-        .map(|binding| parses.binding_local.at(binding)).collect::<HashSet<_>>());
-    Some(parses
-        .exports
-        .range(row)
-        .filter(move |&export| parses.export_from.at(export) == value)
-        .filter(move |&export| names.as_ref().is_none_or(|names| {
-            let name = parses.export_exported.at(export);
-            match text.optional(name) {
-                Some(_) => names.contains(&name),
-                None => (parses.export_type[export] == 1) == erased,
-            }
-        })))
-}
-
 /// The names one crossing record takes across a package line, once each per
 /// other package; `None` when its parse is not there or does not line up with
 /// its targets, which `usesByTarget` refuses in the same way.
@@ -418,6 +368,8 @@ fn units<'a>(layers: &'a [Layer<'a>], owners: &Owners, parties: &Parties, crossi
     let (stored, records) = (&layers[record_layer].stored, &layers[record_layer].records);
     let (text, parses) = (&layers[parse_layer].stored, &layers[parse_layer].parses);
     let (targets, requests) = (records.targets.range(record_row), parses.requests.range(parse_row));
+    // Read once, and only for a file that republishes.
+    let passes = std::cell::OnceCell::new();
     if targets.len() != requests.len() {
         return None;
     }
@@ -433,8 +385,8 @@ fn units<'a>(layers: &'a [Layer<'a>], owners: &Owners, parties: &Parties, crossi
         // The map answers a question about source, so a name passed on
         // type-only is taken, as an `import type` binding is.
         if parses.request_republishes[request] == 1 {
-            match passed_on(&layers[parse_layer], parse_row, request) {
-                Some(passed) => names.extend(passed.into_iter().map(|passed| passed.imported)),
+            match passes.get_or_init(|| republished(&layers[parse_layer], parse_row)) {
+                Some(republished) => names.extend(republished.passed_on(request).into_iter().map(|passed| passed.imported)),
                 None => names.push("*"),
             }
         } else {

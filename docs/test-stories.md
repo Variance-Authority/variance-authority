@@ -1133,8 +1133,9 @@ place to read, not a defect:
   `quadratic` or `unproven`. It can be `growing`: a call costing more for the
   calls before it is work the code under test carried.
 - **A story records no returns.** A function counts as returned once another
-  function runs and the story never comes back to it, so a call made as the last
-  thing a function does is counted for the caller below it. The row then names
+  function runs and the story comes back neither to it nor, before its caller
+  goes on, to a callback written in it, so a call made as the last thing a
+  function does is counted for the caller below it. The row then names
   that function, `through` it `or directly`: open both. A callback written
   inside its caller counts for that caller.
 - **It has counts, not times.** [Measure the time](#is-the-change-faster) before

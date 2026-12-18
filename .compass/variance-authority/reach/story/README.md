@@ -77,7 +77,8 @@ parts of a route: a visit is not a call, a function that returns leaves no
 mark, so no step is drawn as another's parent. `--amplifiers` alone reads
 calls, and says it infers them: only a function's entry is a call, and its
 caller is the function below it on a stack the tape does not hold, kept only
-while the story comes back to that function, so a call made last thing is
+while the story comes back to that function, or to a callback written in it
+before its caller goes on, so a call made last thing is
 charged to the caller below, and a function nothing instrumented called is the
 runner's.
 

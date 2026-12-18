@@ -170,6 +170,7 @@ mod orient_map_walk;
 mod package_flows;
 mod package_graph;
 mod package_owners;
+mod package_reexports;
 mod parse_columns;
 mod parse_origin;
 mod parse_store;
