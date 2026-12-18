@@ -8,6 +8,7 @@ use napi_derive::napi;
 
 use super::{Graph, SourceTree, SourceWalk};
 use crate::index_chain::OpenedChain;
+use crate::orient_map_pages::layers_of;
 use crate::package_owners::{by_directory, nearest};
 use crate::source_tree::{tree, Mocking};
 use std::sync::Arc;
@@ -17,7 +18,10 @@ use crate::segment::NONE;
 #[napi(object)]
 pub struct ProjectedPackage {
     pub id: u32,
+    pub layer: u32,
     pub takes: Vec<u32>,
+    /// Targets for which every reached import is type-only.
+    pub type_only_takes: Vec<u32>,
 }
 
 /// The packages a file walk reaches and the files it could not account for.
@@ -46,7 +50,7 @@ pub(super) fn project(walk: &SourceWalk, directories: &[String], names: &[String
     let workspace_names: HashSet<&str> = names.iter().map(String::as_str).collect();
     let graph = &walk.graph;
     let mut owners = vec![NONE; graph.nodes()];
-    let mut packages: BTreeMap<u32, BTreeSet<u32>> = BTreeMap::new();
+    let mut packages: BTreeMap<u32, BTreeMap<u32, bool>> = BTreeMap::new();
     let mut start_packages = BTreeSet::new();
     let (mut files, mut unresolved, mut unowned) = (0, 0, 0);
     for file in walk.reached() {
@@ -71,16 +75,25 @@ pub(super) fn project(walk: &SourceWalk, directories: &[String], names: &[String
         }
     }
     for file in walk.reached() {
-        let Some(takes) = packages.get_mut(&owners[file as usize]) else { continue };
+        let from = owners[file as usize];
+        let Some(takes) = packages.get_mut(&from) else { continue };
         for edge in graph.forward.of(file) {
-            let from = owners[file as usize];
             let to = owners[graph.forward.target[edge] as usize];
             if to != NONE && to != from {
-                takes.insert(to);
+                let type_only = graph.forward.is_type(edge);
+                *takes.entry(to).or_insert(true) &= type_only;
             }
         }
     }
-    ProjectedPackages { files, unresolved, unowned, start_packages: start_packages.into_iter().collect(), packages: packages.into_iter().map(|(id, takes)| {
-        ProjectedPackage { id, takes: takes.into_iter().collect() }
-    }).collect() }
+
+    let mut next = vec![Vec::new(); directories.len()];
+    for (&id, takes) in &packages {
+        next[id as usize] = takes.keys().map(|&to| to as usize).collect();
+    }
+    let layers = layers_of(&next);
+    let packages = packages.into_iter().map(|(id, takes)| {
+        let type_only_takes = takes.iter().filter_map(|(&to, &type_only)| type_only.then_some(to)).collect();
+        ProjectedPackage { id, layer: layers[id as usize], takes: takes.into_keys().collect(), type_only_takes }
+    }).collect();
+    ProjectedPackages { files, unresolved, unowned, start_packages: start_packages.into_iter().collect(), packages }
 }

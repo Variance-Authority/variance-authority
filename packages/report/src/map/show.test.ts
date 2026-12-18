@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { mapPane } from './pane.js';
 import { drawAddress } from './show.js';
-import type { DrawnMap } from './code-map.js';
+import { MOST, type DrawnMap } from './code-map.js';
 
 const HOSTILE = '<script>globalThis.ran = true</script><img src=x onerror="globalThis.ran = true">';
 const map: DrawnMap = {
@@ -48,6 +48,45 @@ describe('a map drawn at an address', () => {
     expect(table.count).toBe(2);
     expect([names!.at(0), layers!.at(0), names!.link!(0)]).toEqual([HOSTILE, 2, `package/${encodeURIComponent(HOSTILE)}`]);
     expect([names!.at(1), layers!.at(1)]).toEqual(['core', 1]);
+  });
+
+  it('names a type-only crossing on both package pages', () => {
+    const [consumer, dependency] = map.packages;
+    const view = { ...map, packages: [{ ...consumer!, typeOnlyTakes: ['core'] }, dependency!] };
+    const { detail } = mapPane(view);
+    for (const [pack, label] of [[HOSTILE, 'Takes'], ['core', 'Taken by']] as const) {
+      const table = detail('package', pack)?.tables.find((one) => one.label === label);
+      expect(table?.columns.find((column) => column.name === 'import')?.at(0)).toBe('Type only');
+      const main = shown(`#package/${encodeURIComponent(pack)}`, undefined, view);
+      expect(main.querySelector('svg.map path.takes.lit.type-only')).not.toBeNull();
+    }
+  });
+
+  it('draws a grouped connector as type only when all its package pairs are type only', () => {
+    const packages = [
+      { package: 'a', directory: 'a', layer: 2, takes: ['b', 'c'], typeOnlyTakes: ['b'], area: '1' },
+      { package: 'b', directory: 'b', layer: 1, takes: [], area: '2' },
+      { package: 'c', directory: 'c', layer: 1, takes: [], area: '2' },
+      { package: 'x', directory: 'x', layer: 2, takes: ['z'], typeOnlyTakes: ['z'], area: '1' },
+      { package: 'z', directory: 'z', layer: 1, takes: [], area: '3' },
+      ...Array.from({ length: MOST }, (_, at) => ({ package: `p${at}`, directory: `p${at}`, layer: 1, takes: [], area: '3' })),
+    ];
+    const areas = ['1', '2', '3'].map((id) => ({ id, name: id, packages: MOST, low: 1, high: 31, median: 30 }));
+    const scope = { from: 'a/', seeds: 1, startPackages: ['a'], files: packages.length, unresolved: 0, unowned: 0 };
+    const main = shown('#map', undefined, { ...map, packages, areas, scope });
+    const [dashed] = main.querySelectorAll('svg.map path.takes.type-only');
+    const [mixed] = main.querySelectorAll('svg.map path.takes:not(.type-only)');
+    expect(dashed?.classList.contains('w2')).toBe(true);
+    expect(mixed?.classList.contains('w3')).toBe(true);
+    expect(main.querySelector('.legend .type-only')?.parentElement?.textContent).toBe('Type only1');
+  });
+
+  it('positions an area by the middle layer of its reached packages', () => {
+    const packages = Array.from({ length: MOST + 1 }, (_, at) => ({ package: `p${at}`, directory: `p${at}`, layer: at === 0 ? 1 : 2, takes: at === 0 ? [] : ['p0'], area: '1' }));
+    const areas = [{ id: '1', name: 'area', packages: packages.length + 20, low: 9, high: 31, median: 30 }];
+    const scope = { from: 'src/', seeds: 1, startPackages: ['p0'], files: packages.length, unresolved: 0, unowned: 0 };
+    const main = shown('#map', undefined, { ...map, packages, areas, scope });
+    expect(main.querySelector('svg.map a.area title')?.textContent).toContain('layer 2, takes 0');
   });
 
   it('says an area address has no results when its packages lie outside the scope', () => {

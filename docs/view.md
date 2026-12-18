@@ -38,11 +38,12 @@ npx variance view --from apps/storefront/src/entry/
 
 The Map starts with every indexed file under that directory, including tests and
 support files. It follows their imports into packages anywhere in the checkout. You can also
-start from one file. Open a package to find the dependencies and consumers
-within this scope. Package layers, file roles and test counts describe the
-whole package. The **Starting packages** table lists the owners of the starting
-files, highest layer first. The scoped report is written to
-`variance-view-from.html`.
+start from one file. Package layers follow the imports shown. Open a package to
+find its dependencies and consumers in the scope. A dashed line and **Type only**
+mark crossings where every reached import is type-only. File roles and test
+counts describe the whole package. The **Starting packages** table lists the
+owners of the starting files, highest layer first. The scoped report is written
+to `variance-view-from.html`.
 
 ## The Map
 

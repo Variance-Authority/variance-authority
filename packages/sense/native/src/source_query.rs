@@ -73,9 +73,14 @@ impl Rows {
         Rows { offset, target, kind }
     }
 
+    /// Whether this edge is an import that the compiler erases.
+    fn is_type(&self, edge: usize) -> bool {
+        EDGE_KINDS[self.kind[edge] as usize] == "type"
+    }
+
     /// Whether a walk came in by a type's import, which no run loads through.
     pub(crate) fn by_type(&self, from: Option<(u32, usize)>) -> bool {
-        from.is_some_and(|(_, edge)| EDGE_KINDS[self.kind[edge] as usize] == "type")
+        from.is_some_and(|(_, edge)| self.is_type(edge))
     }
 }
 

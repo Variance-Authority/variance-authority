@@ -193,6 +193,41 @@ describe.runIf(BROWSER_AVAILABLE)('the Map tab in a browser', () => {
     expect(await consumers.locator('.body .row .cell:first-child').allTextContents()).toEqual(['@t/kit']);
   });
 
+  it('layers the packages by the imports the starting file actually reaches', async () => {
+    const scoped = await opened(scopedRoot, { command: 'view', from: START });
+    await scoped.getByRole('group', { name: 'colour by' }).getByRole('button', { name: 'layer', exact: true }).click();
+    const packages = scoped.locator('svg.map a.package');
+    expect(await packages.evaluateAll((nodes) => Object.fromEntries(
+      nodes.map((node) => [node.getAttribute('data-key'), node.getAttribute('data-bucket')]),
+    ))).toEqual({ '@t/kit': 'layer 2', '@t/app': 'layer 1' });
+    expect(await startingPackages(scoped).locator('.body .row .cell:nth-child(2)').allTextContents()).toEqual(['2']);
+  });
+
+  it('marks a type-only crossing on the connector and on both package pages', async () => {
+    const root = await mappedWorkspace({
+      [START]: "import type { Config } from '../../../app/src/config.js';\nimport type { Core } from '../../../core/src/index.js';\nimport './check.js';\nexport type Tool = Config & Core;\n",
+      'packages/kit/src/tool/check.ts': "import { core } from '@t/core';\nexport const checked = core();\n",
+      'packages/app/src/config.ts': 'export type Config = { enabled: boolean };\n',
+      'packages/core/src/index.ts': 'export const core = () => 1;\nexport type Core = { id: string };\n',
+    });
+    const scoped = await opened(root, { command: 'view', from: START });
+    const paths = await scoped.locator('svg.map path.takes').evaluateAll((nodes) =>
+      nodes.map((node) => [getComputedStyle(node).strokeDasharray !== 'none', node.getAttribute('d')?.match(/M/gu)?.length]));
+    expect(paths).toEqual(expect.arrayContaining([[true, 1], [false, 1]]));
+    expect(await scoped.locator('.legend li', { hasText: 'Type only' }).count()).toBe(1);
+
+    const visit = async (name: string) => {
+      await scoped.evaluate((name) => { location.hash = `#package/${encodeURIComponent(name)}`; }, name);
+      await scoped.getByRole('heading', { name, exact: true }).waitFor();
+    };
+    const relationships = (heading: RegExp) => scoped.locator('section.part', { has: scoped.getByRole('heading', { name: heading }) }).locator('.body .row');
+    await visit('@t/kit');
+    expect(await relationships(/^Takes\b/u).filter({ hasText: '@t/app' }).textContent()).toContain('Type only');
+    expect(await relationships(/^Takes\b/u).filter({ hasText: '@t/core' }).textContent()).not.toContain('Type only');
+    await visit('@t/app');
+    expect(await relationships(/^Taken by\b/u).filter({ hasText: '@t/kit' }).textContent()).toContain('Type only');
+  });
+
   it('starts at every file under a directory and refuses an unknown path', async () => {
     const scoped = await opened(scopedRoot, { command: 'view', from: 'packages/kit/src/tool/' });
     expect(await drawnPackages(scoped)).toEqual(['@t/app', '@t/core', '@t/kit']);

@@ -22,10 +22,13 @@ export async function mapFrom(root: string, map: ViewMap, from: string): Promise
     map.packages.map(({ directory }) => directory),
     map.packages.map(({ package: name }) => name),
   );
-  const packages = walk.packages.map(({ id, takes }) => ({
+  const nameOf = (id: number) => map.packages[id]!.package;
+  const packages = walk.packages.map(({ id, layer, takes, typeOnlyTakes }) => ({
     ...map.packages[id]!,
-    takes: takes.map((target) => map.packages[target]!.package),
+    layer,
+    takes: takes.map(nameOf),
+    ...(typeOnlyTakes.length === 0 ? {} : { typeOnlyTakes: typeOnlyTakes.map(nameOf) }),
   }));
-  const startPackages = walk.startPackages.map((id) => map.packages[id]!.package);
+  const startPackages = walk.startPackages.map(nameOf);
   return { ...map, packages, scope: { from: start, seeds: files.size, startPackages, files: walk.files, unresolved: walk.unresolved, unowned: walk.unowned } };
 }

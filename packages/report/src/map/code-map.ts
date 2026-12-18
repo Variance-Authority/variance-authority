@@ -15,6 +15,8 @@ import { address, gathered, type Table } from './rows.js';
 /** The most packages one picture holds as packages. */
 export const MOST = 120;
 
+export const TYPE_ONLY = 'Type only';
+
 /** One folder of a package: the files whose nearest listed folder it is. */
 export interface MapFolder {
   /** Its path below the package's directory; empty for the package's own. */
@@ -35,6 +37,8 @@ export interface MapPackage {
   readonly layer: number;
   /** The packages it imports from. */
   readonly takes: readonly string[];
+  /** Targets reached exclusively through indexed type imports, where known. */
+  readonly typeOnlyTakes?: readonly string[];
   /** The id of the innermost area that lists it, such as `4.1`. */
   readonly area?: string;
   /** Absent where the map kept no roles. */
@@ -133,11 +137,12 @@ export interface Box {
   readonly name: string;
   /** A second line, where the name does not say how much it stands for. */
   readonly note?: string;
-  /** Its layer in the checkout; an area's is the middle one of its packages. */
+  /** Its layer in the view; an area's is the middle one of its packages. */
   readonly layer: number;
   readonly area?: string;
   /** The boxes of the same picture it imports from, and for how many pairs of packages, one importing the other, each stands. */
   readonly takes: ReadonlyMap<string, number>;
+  readonly typeOnlyTakes?: ReadonlySet<string>;
   readonly counts?: readonly number[];
   readonly recorded?: Pick<Recorded, 'regions' | 'entered'>;
   /** The packages it stands for. */
@@ -181,31 +186,41 @@ export function pictureOf(map: DrawnMap, recorded: ReadonlyMap<string, Recorded>
     const own = rows.map((row) => held[row]!);
     const area = areas.find((one) => one.id === key);
     const takes = new Map<string, number>();
-    for (const taken of own.flatMap((one) => one.takes)) {
-      const to = boxed.get(taken);
-      if (to !== undefined && to !== key) takes.set(to, (takes.get(to) ?? 0) + 1);
+    const typeOnlyTakes = new Set<string>();
+    for (const one of own) {
+      const typeOnly = new Set(one.typeOnlyTakes);
+      for (const taken of one.takes) {
+        const to = boxed.get(taken);
+        if (to === undefined || to === key) continue;
+        const pairs = takes.get(to) ?? 0;
+        takes.set(to, pairs + 1);
+        if (typeOnly.has(taken) && (pairs === 0 || typeOnlyTakes.has(to))) typeOnlyTakes.add(to);
+        else typeOnlyTakes.delete(to);
+      }
     }
     const counts = summed(own.map(countsOf).filter((one) => one !== undefined));
     const known = own.flatMap((one) => recorded?.get(one.directory) ?? []);
     const stands = own[0]!;
-    const areaNote = area === undefined ? undefined : map.scope === undefined
+    const layers = map.scope === undefined || area === undefined ? undefined : own.map(({ layer }) => layer).sort((a, b) => a - b);
+    const areaNote = area === undefined ? undefined : layers === undefined
       ? `${area.packages} packages, layers ${area.low}–${area.high}`
-      : `${own.length} packages in this view`;
+      : `${own.length} packages, layers ${layers[0]}–${layers.at(-1)}`;
     return {
       key,
       ...(area === undefined
         ? { kind: 'package' as const, address: address('package', stands.package), name: stands.package, ...(asAreas ? { note: 'a package in no area' } : {}) }
         : { kind: 'area' as const, address: address('area', area.id), name: `${area.id} ${area.name}`, note: areaNote! }),
-      layer: area?.median ?? stands.layer,
+      layer: layers?.[Math.floor(layers.length / 2)] ?? area?.median ?? stands.layer,
       ...(area === undefined && stands.area === undefined ? {} : { area: area?.id ?? stands.area! }),
       takes,
+      ...(typeOnlyTakes.size === 0 ? {} : { typeOnlyTakes }),
       ...(counts === undefined ? {} : { counts }),
       ...(known.length === 0 ? {} : { recorded: { regions: known.reduce((sum, one) => sum + one.regions, 0), entered: known.reduce((sum, one) => sum + one.entered, 0) } }),
       packages: own.map((one) => one.package),
       directories: own.map((one) => directoryOf(one, '')),
     };
   });
-  return { ...picture, kind: asAreas ? 'areas' : 'packages', label: asAreas ? (map.scope === undefined ? 'areas by the middle layer of their packages' : 'areas by their layer in the full map') : 'packages by dependency layer', boxes };
+  return { ...picture, kind: asAreas ? 'areas' : 'packages', label: asAreas ? 'areas by the middle layer of their packages' : 'packages by dependency layer', boxes };
 }
 
 /** What names a folder of a package in an address. */
