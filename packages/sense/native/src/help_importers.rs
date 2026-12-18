@@ -14,7 +14,7 @@ use crate::compact::Layer;
 use crate::help_member_uses::IMPLEMENT;
 use crate::help_origin::star_passes;
 use crate::chain_lookup::importers;
-use crate::package_graph::{join_parses, passed_on, Crossing};
+use crate::package_graph::{join_parses, republished, Crossing};
 use crate::package_owners::{Ownership, NO_OWNER};
 use crate::resolve_jvm::enclosing_types;
 
@@ -195,6 +195,8 @@ fn importers_of(owners: &Ownership, layers: &[Layer], wanted: &Wanted, deepest: 
             let first = parses.requests.at(row) as usize;
             let by = owners.package_of(crossing.file);
             let kind = kind_of(crossing.file);
+            // Read once, and only for a file that republishes.
+            let passes = std::cell::OnceCell::new();
             for request in parses.requests.range(row) {
                 let Some((from, names)) = resolved[request - first].and_then(|path| Some((path, wanted.get(path)?))) else { continue };
                 if parses.request_republishes[request] != 1 {
@@ -234,7 +236,7 @@ fn importers_of(owners: &Ownership, layers: &[Layer], wanted: &Wanted, deepest: 
                         .flat_map(|(want, origins)| origins.iter().map(move |(&origin, &typed)| (crossing.file.to_owned(), want.clone(), origin, typed || type_only)))
                         .collect()
                 };
-                match passed_on(&layers[layer], row, request) {
+                match passes.get_or_init(|| republished(&layers[layer], row)).as_ref().map(|republished| republished.passed_on(request)) {
                     // An export list the parse never recorded reads as the whole
                     // module, and as types when the whole statement says `export type`.
                     None => passed.extend(pass(&|name| name != "default", text.text(parses.request_kind.at(request)) == "type")),

@@ -368,45 +368,75 @@ pub(crate) struct Passed<'a> {
     pub type_only: bool,
 }
 
-/// What the republishing request `request` of the parse at `row` passes on.
-/// It is read from the parse's exports, not the request's bindings, for the
-/// reason `uses.ts` gives. `None` when the parse never recorded its export
-/// list, which reads as the whole module.
-pub(crate) fn passed_on<'a>(layer: &'a Layer<'a>, row: usize, request: usize) -> Option<Vec<Passed<'a>>> {
-    let (text, parses) = (&layer.stored, &layer.parses);
-    Some(passed_exports(layer, row, request)?.map(|export| Passed {
-        imported: text.optional(parses.export_imported.at(export)).unwrap_or("*"),
-        exported: text.optional(parses.export_exported.at(export)),
-        type_only: parses.export_type[export] == 1,
-    }).collect())
-}
-
-/// The exports carried by this request, including stars that bind no name.
-pub(crate) fn passed_exports<'a>(layer: &'a Layer<'a>, row: usize, request: usize) -> Option<impl Iterator<Item = usize> + 'a> {
-    let (text, parses) = (&layer.stored, &layer.parses);
+/// What the republishing requests of the parse at `row` pass on, read from its
+/// exports, not the requests' bindings, for the reason `uses.ts` gives. The
+/// exports are grouped once by the module they come from, so each request reads
+/// only its own. `None` when the parse never recorded its export list, which
+/// reads as the whole module.
+pub(crate) fn republished<'a>(layer: &'a Layer<'a>, row: usize) -> Option<Republished<'a>> {
+    let parses = &layer.parses;
     if parses.exports_present[row] != 1 {
         return None;
     }
-    let value = parses.request_value.at(request);
-    let kind = parses.request_kind.at(request);
-    let erased = text.text(kind) == "type";
-    let split = parses.requests.range(row).any(|other| parses.request_republishes[other] == 1
-        && parses.request_value.at(other) == value && parses.request_kind.at(other) != kind);
-    // A named export belongs to the group whose binding gives it that name.
-    // Bare stars bind no name, and their type flag is the statement keyword.
-    let names = split.then(|| parses.request_bindings.range(request)
-        .map(|binding| parses.binding_local.at(binding)).collect::<HashSet<_>>());
-    Some(parses
-        .exports
-        .range(row)
-        .filter(move |&export| parses.export_from.at(export) == value)
-        .filter(move |&export| names.as_ref().is_none_or(|names| {
-            let name = parses.export_exported.at(export);
-            match text.optional(name) {
-                Some(_) => names.contains(&name),
-                None => (parses.export_type[export] == 1) == erased,
-            }
-        })))
+    #[cfg(test)]
+    read::add(parses.requests.range(row).len() + parses.exports.range(row).len());
+    let mut from: HashMap<u32, Vec<usize>> = HashMap::new();
+    for export in parses.exports.range(row) {
+        from.entry(parses.export_from.at(export)).or_default().push(export);
+    }
+    let mut kinds: HashMap<u32, Vec<u32>> = HashMap::new();
+    for request in parses.requests.range(row).filter(|&request| parses.request_republishes[request] == 1) {
+        kinds.entry(parses.request_value.at(request)).or_default().push(parses.request_kind.at(request));
+    }
+    Some(Republished { layer, from, kinds })
+}
+
+/// A parse's exports by the module each comes from, and its republishing
+/// requests' kinds by the module each names: [`republished`]'s answer.
+pub(crate) struct Republished<'a> {
+    layer: &'a Layer<'a>,
+    from: HashMap<u32, Vec<usize>>,
+    kinds: HashMap<u32, Vec<u32>>,
+}
+
+impl<'a> Republished<'a> {
+    /// What the request `request` passes on.
+    pub(crate) fn passed_on(&self, request: usize) -> Vec<Passed<'a>> {
+        let (text, parses) = (&self.layer.stored, &self.layer.parses);
+        self.exports(request)
+            .map(|export| Passed {
+                imported: text.optional(parses.export_imported.at(export)).unwrap_or("*"),
+                exported: text.optional(parses.export_exported.at(export)),
+                type_only: parses.export_type[export] == 1,
+            })
+            .collect()
+    }
+
+    /// The exports carried by the request `request`, including stars that bind no name, in the order the parse
+    /// wrote them.
+    pub(crate) fn exports(&self, request: usize) -> impl Iterator<Item = usize> + '_ {
+        let (text, parses) = (&self.layer.stored, &self.layer.parses);
+        let value = parses.request_value.at(request);
+        let kind = parses.request_kind.at(request);
+        let erased = text.text(kind) == "type";
+        // A type and a value request of one module split its exports between them.
+        let split = self.kinds.get(&value).is_some_and(|kinds| kinds.iter().any(|other| *other != kind));
+        // A named export belongs to the group whose binding gives it that name.
+        // Bare stars bind no name, and their type flag is the statement keyword.
+        let names = split.then(|| parses.request_bindings.range(request).map(|binding| parses.binding_local.at(binding)).collect::<HashSet<_>>());
+        let exports = self.from.get(&value).map_or(&[][..], Vec::as_slice);
+        #[cfg(test)]
+        read::add(exports.len());
+        exports.iter().copied().filter(move |&export| {
+            names.as_ref().is_none_or(|names| {
+                let name = parses.export_exported.at(export);
+                match text.optional(name) {
+                    Some(_) => names.contains(&name),
+                    None => (parses.export_type[export] == 1) == erased,
+                }
+            })
+        })
+    }
 }
 
 /// The names one crossing record takes across a package line, once each per
@@ -418,6 +448,8 @@ fn units<'a>(layers: &'a [Layer<'a>], owners: &Owners, parties: &Parties, crossi
     let (stored, records) = (&layers[record_layer].stored, &layers[record_layer].records);
     let (text, parses) = (&layers[parse_layer].stored, &layers[parse_layer].parses);
     let (targets, requests) = (records.targets.range(record_row), parses.requests.range(parse_row));
+    // Read once, and only for a file that republishes.
+    let passes = std::cell::OnceCell::new();
     if targets.len() != requests.len() {
         return None;
     }
@@ -433,8 +465,8 @@ fn units<'a>(layers: &'a [Layer<'a>], owners: &Owners, parties: &Parties, crossi
         // The map answers a question about source, so a name passed on
         // type-only is taken, as an `import type` binding is.
         if parses.request_republishes[request] == 1 {
-            match passed_on(&layers[parse_layer], parse_row, request) {
-                Some(passed) => names.extend(passed.into_iter().map(|passed| passed.imported)),
+            match passes.get_or_init(|| republished(&layers[parse_layer], parse_row)) {
+                Some(republished) => names.extend(republished.passed_on(request).into_iter().map(|passed| passed.imported)),
                 None => names.push("*"),
             }
         } else {
@@ -463,6 +495,20 @@ fn units<'a>(layers: &'a [Layer<'a>], owners: &Owners, parties: &Parties, crossi
         seen.extend(names.into_iter().map(|name| (other, name)));
     }
     Some(seen.into_iter().collect())
+}
+
+/// The rows of a file's requests and exports read to answer what its requests pass on, counted on this thread.
+#[cfg(test)]
+pub(crate) mod read {
+    thread_local!(static READ: std::cell::Cell<usize> = const { std::cell::Cell::new(0) });
+
+    pub(crate) fn add(count: usize) {
+        READ.with(|read| read.set(read.get() + count));
+    }
+
+    pub(crate) fn take() -> usize {
+        READ.with(|read| read.replace(0))
+    }
 }
 
 #[cfg(all(test, unix))]

@@ -22,7 +22,7 @@ use napi_derive::napi;
 
 use crate::compact::Layer;
 use crate::chain_lookup::{parse, record};
-use crate::package_graph::{join_parses, passed_exports, passed_on, Crossing};
+use crate::package_graph::{join_parses, republished, Crossing};
 use crate::package_owners::NO_OWNER;
 use crate::resolve_export::{resolve_export, Bound, Exports, Modules, Passes, Reached};
 
@@ -215,10 +215,11 @@ impl<'a> Parsed<'a> {
         let (text, parses) = (&self.layer.stored, &self.layer.parses);
         let rows = if parses.exports_present[self.row] == 1 { parses.exports.range(self.row) } else { 0..0 };
         let mut targets = std::collections::HashMap::new();
+        let republished = republished(self.layer, self.row);
         for (request, &target) in parses.requests.range(self.row).zip(&self.resolved) {
             let Some(target) = target else { continue };
             if parses.request_republishes[request] == 1 || text.text(parses.request_kind.at(request)) == "reexports" {
-                for export in passed_exports(self.layer, self.row, request).into_iter().flatten() {
+                for export in republished.iter().flat_map(|republished| republished.exports(request)) {
                     targets.insert(export, target);
                 }
             }
@@ -326,13 +327,14 @@ impl<'a> Parsed<'a> {
         }
         let mut passes = Passes { named: None, stars: Vec::new() };
         let first = parses.requests.at(self.row) as usize;
+        let republished = republished(self.layer, self.row);
         for request in parses.requests.range(self.row) {
             if parses.request_republishes[request] != 1 && text.text(parses.request_kind.at(request)) != "reexports" {
                 continue;
             }
             let to = self.resolved[request - first];
             // A walk to a declaration follows `export type { … } from` as it follows any other.
-            for one in passed_on(self.layer, self.row, request).unwrap_or_default() {
+            for one in republished.iter().flat_map(|republished| republished.passed_on(request)) {
                 match (one.imported, one.exported) {
                     ("*", None) => passes.stars.push(to),
                     // A module exports a name once; a second is a syntax error, and the
