@@ -146,7 +146,7 @@ pub(crate) struct Parsed<'a> {
     /// What its re-exports pass on, grouped on first use, and only for a file that republishes.
     grouped: std::cell::OnceCell<Option<Republished<'a>>>,
     /// Its declarations by name, read once when a name is first asked.
-    declared: std::cell::OnceCell<Declared<'a>>,
+    declared: Declared<'a>,
 }
 
 /// One export of a parse, as the scan's `Export` holds it, with the text the
@@ -187,7 +187,7 @@ impl<'a> Parsed<'a> {
         if resolved.len() != layer.parses.requests.range(row).len() {
             return None;
         }
-        Some(Parsed { layer, row, resolved, grouped: std::cell::OnceCell::new(), declared: std::cell::OnceCell::new() })
+        Some(Parsed { layer, row, resolved, grouped: std::cell::OnceCell::new(), declared: declared(layer, row) })
     }
 
     /// The file's top-level declaration of `name`: the one written on `line`
@@ -196,7 +196,7 @@ impl<'a> Parsed<'a> {
     // FIXME: `export { Rate }` binds both `interface Rate` and `const Rate`,
     // and answers the first alone; spec 0104 answers each declaration apart.
     pub(crate) fn declares(&self, name: &str, line: Option<u32>) -> Option<usize> {
-        self.declared.get_or_init(|| declared(self.layer, self.row)).of(name, line)
+        self.declared.of(name, line)
     }
 
     /// The declaration `symbol` of `file`, as [`ExportedDeclaration`] holds it.

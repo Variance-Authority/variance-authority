@@ -8,33 +8,54 @@ use std::collections::HashMap;
 
 use crate::compact::Layer;
 
-/// The declarations of one parse row by name, each name's in the order the parse wrote them: read once, so each
-/// lookup reads only the declarations of its own name.
+/// The declarations of one parse row by name, each name's in the order the parse wrote them. The first lookup reads
+/// up to its declaration, as a file one resolution passes through is asked once; a second reads every name once, so
+/// each lookup after it reads only the declarations of its own name.
 pub(crate) struct Declared<'a> {
     layer: &'a Layer<'a>,
-    by_name: HashMap<&'a str, Vec<usize>>,
+    row: usize,
+    asked: std::cell::Cell<bool>,
+    by_name: std::cell::OnceCell<HashMap<&'a str, Vec<usize>>>,
 }
 
-/// The declarations of `row` in `layer`.
+/// The declarations of `row` in `layer`, read when first asked.
 pub(crate) fn declared<'a>(layer: &'a Layer<'a>, row: usize) -> Declared<'a> {
-    let (text, parses) = (&layer.stored, &layer.parses);
-    let mut by_name: HashMap<&str, Vec<usize>> = HashMap::new();
-    for symbol in parses.symbols.range(row) {
-        #[cfg(test)]
-        read::add(1);
-        by_name.entry(text.text(parses.symbol_name.at(symbol))).or_default().push(symbol);
-    }
-    Declared { layer, by_name }
+    Declared { layer, row, asked: std::cell::Cell::new(false), by_name: std::cell::OnceCell::new() }
 }
 
-impl Declared<'_> {
+impl<'a> Declared<'a> {
     /// The declaration of `name`: the one on `line` when two share the name, else the first.
     pub(crate) fn of(&self, name: &str, line: Option<u32>) -> Option<usize> {
-        let named = self.by_name.get(name)?;
+        let (text, parses) = (&self.layer.stored, &self.layer.parses);
+        if self.by_name.get().is_none() && !self.asked.replace(true) {
+            let mut first = None;
+            for symbol in parses.symbols.range(self.row) {
+                #[cfg(test)]
+                read::add(1);
+                if text.text(parses.symbol_name.at(symbol)) == name {
+                    if line.is_none_or(|line| parses.symbol_line.at(symbol) == line) {
+                        return Some(symbol);
+                    }
+                    first = first.or(Some(symbol));
+                }
+            }
+            return first;
+        }
+        let named = self.by_name.get_or_init(|| self.by_name()).get(name)?;
         #[cfg(test)]
         read::add(named.len());
-        let parses = &self.layer.parses;
         named.iter().copied().find(|&symbol| Some(parses.symbol_line.at(symbol)) == line).or(named.first().copied())
+    }
+
+    fn by_name(&self) -> HashMap<&'a str, Vec<usize>> {
+        let (text, parses) = (&self.layer.stored, &self.layer.parses);
+        let mut by_name: HashMap<&str, Vec<usize>> = HashMap::new();
+        for symbol in parses.symbols.range(self.row) {
+            #[cfg(test)]
+            read::add(1);
+            by_name.entry(text.text(parses.symbol_name.at(symbol))).or_default().push(symbol);
+        }
+        by_name
     }
 }
 
@@ -130,6 +151,19 @@ mod tests {
         };
         let (small, large) = (read(100), read(800));
         assert!(small >= 100 && large < small * 12, "{small} rows read at 100 exports, {large} at 800");
+    }
+
+    // A file a resolution reads once, as each export a chain passes through is: its lookup stops at the declaration,
+    // where reading every name first would read the whole file.
+    #[test]
+    fn one_lookup_reads_up_to_its_declaration() {
+        let source: String = (0..800).map(|i| format!("export const a{i} = {i};\n")).collect();
+        let bytes = layer_of(&source);
+        let layer = Layer::open(&bytes).unwrap();
+        read::take();
+        let symbol = declared(&layer, 0).of("a1", Some(2)).unwrap();
+        assert_eq!(layer.parses.symbol_line.at(symbol), 2);
+        assert!(read::take() <= 2, "one lookup read every declaration");
     }
 
     #[test]
