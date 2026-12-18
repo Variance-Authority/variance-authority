@@ -38,13 +38,21 @@ export function offered(shown: readonly string[], guards: readonly ParameterGuar
 function candidates(observed: readonly Candidate[], guards: readonly ParameterGuard[]): readonly Candidate[] {
   const handed = new Set(observed.map((one) => one.class));
   const out: Candidate[] = [];
+  // Where each class stands in `out`, which holds a class once: a parameter compared with k literals is not walked k times.
+  const placed = new Map<string, number>();
+  const put = (one: Candidate): void => void placed.set(one.class, out.push(one) - 1);
   const add = (kind: string, value: unknown, compared = false): void => {
     if (handed.has(kind)) return;
-    const at = out.findIndex((one) => one.class === kind);
-    if (at === -1) out.push({ class: kind, value, ...(compared ? { compared } : {}) });
+    const at = placed.get(kind);
+    if (at === undefined) put({ class: kind, value, ...(compared ? { compared } : {}) });
     // A sample that is the compared value stands for it, and so goes as that value: its constant, not its class.
     else if (compared && Object.is(out[at]!.value, value)) out[at] = { ...out[at]!, compared };
   };
+  // Only a sampled class or the length's own can stand for a length, so those are all that are put to the guard.
+  const stood = (sized: Candidate, guard: ParameterGuard): boolean => [...SAMPLE.keys(), sized.class].some((kind) => {
+    const at = placed.get(kind);
+    return at !== undefined && standsFor(out[at]!, sized, guard);
+  });
   for (const family of FAMILIES) if (family.some((kind) => handed.has(kind))) for (const kind of family) add(kind, SAMPLE.get(kind));
   for (const guard of guards) {
     const literals = literalsOf(guard), [literal] = literals;
@@ -56,13 +64,13 @@ function candidates(observed: readonly Candidate[], guards: readonly ParameterGu
         // A class no case handed carries the value's outcome only where it stands for it; a handed class, or one a
         // sample already stands for, hides it, so the value is named.
         const kind = classOf(shownOf(value));
-        const sampled = out.find((one) => one.class === kind);
-        add(handed.has(kind) || (sampled !== undefined && !Object.is(sampled.value, value)) ? shownOf(value) : kind, value, true);
+        const sampled = placed.get(kind);
+        add(handed.has(kind) || (sampled !== undefined && !Object.is(out[sampled]!.value, value)) ? shownOf(value) : kind, value, true);
       }
     } else if (guard.subject === 'length') {
       for (const length of literals) {
         const sized = ofLength(length, observed);
-        if (sized !== undefined && !observed.some((one) => lengthOf(one, sized) === length) && !out.some((one) => standsFor(one, sized, guard))) out.push(sized);
+        if (sized !== undefined && !observed.some((one) => lengthOf(one, sized) === length) && !stood(sized, guard)) put(sized);
       }
     }
   }
@@ -101,13 +109,13 @@ export function lengthOf({ value }: Candidate, { value: like }: Candidate): numb
 }
 
 /**
- * Whether a class already says what a length would: it has only that length, or every length it has goes the same way
- * at the guard. An open class has no longest member, so its shortest and `Infinity` are put to the guard.
+ * Whether a sampled class, or the length's own, already says what a length would: it has only that length, or every
+ * length it has goes the same way at the guard. An open class has no longest member, so its shortest and `Infinity` are put to the guard.
  */
 function standsFor(one: Candidate, sized: Candidate, guard: ParameterGuard): boolean {
   const own = lengthOf(one, sized), length = lengthOf(sized, sized)!;
   if (own === undefined) return false;
-  if (!OPEN.has(one.class)) return own === length && (SAMPLE.has(one.class) || one.class === sized.class);
+  if (!OPEN.has(one.class)) return own === length;
   const went = (n: number): boolean => compared(n, guard.operator!, literalOf(guard.literal!));
   return !EQUALITY.has(guard.operator!) && own <= length && went(own) === went(length) && went(Infinity) === went(length);
 }
