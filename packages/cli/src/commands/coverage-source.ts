@@ -40,12 +40,16 @@
  */
 
 import { readFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { isCI } from 'ci-info';
+import { codeUnitOrder } from '@variance-authority/core/segment';
 import {
   askCoverageFile,
   declaredEntrypoints,
+  decodeExecutionTests,
   defaultInclude,
+  isEncodedExecutionIndex,
   sharedPreconditions,
   type ExecutionIndex,
   type RunOver,
@@ -54,6 +58,7 @@ import type { FileSize, SourceScope } from '@variance-authority/sense';
 import { beforeReach, relationsOfFiles, type FileRecord } from '@variance-authority/core/relate';
 import { messageOf } from '../config-values.js';
 import { OperatorError } from '../exit.js';
+import { readExecutionFor, readExecutionIndex } from './execution-input.js';
 import { fetchFromMainline } from './source-index-share.js';
 
 /** Files in scope that no suite recorded, added up, and each one. */
@@ -278,6 +283,33 @@ export function coverageSource(
     regions: count.regions + beforeRegions + unloaded.regions,
     ...(count.over === undefined ? {} : { over: { this: count.over.this, older: count.over.older, notKnown: count.over.notKnown } }),
   };
+}
+
+/**
+ * The case index at `file` with only the modules `scope` holds, and the name of
+ * every module the index records, in scope or not.
+ *
+ * A scope is read by the addon's projection of its modules, every region of
+ * each, so no crossing outside it becomes an object; a record of hundreds of
+ * millions of crossings otherwise fills the heap before anything is counted.
+ * The projection's cases lack their duration and limit, so the cases are read
+ * from their columns, which keep both. Without a scope every module is
+ * counted, and the index is decoded whole; so is a spelling the addon does not
+ * read, as `readExecutionFor` says.
+ */
+export async function readWithin(
+  file: string,
+  scope: ReadonlySet<string> | undefined,
+): Promise<{ readonly index: ExecutionIndex; readonly files: readonly string[] }> {
+  if (scope === undefined) {
+    const index = await readExecutionIndex(file);
+    return { index, files: index.modules.map((module) => module.file) };
+  }
+  // In code-unit order, the order a record keeps its modules in, so the projection lists them as a decode would.
+  const { index, files } = await readExecutionFor(file, new Map([...scope].sort(codeUnitOrder).map((module) => [module, []])));
+  const bytes = await readFile(file);
+  const tests = isEncodedExecutionIndex(bytes) ? decodeExecutionTests(bytes) : index.tests;
+  return { index: within({ tests, modules: index.modules }, scope), files };
 }
 
 /** The index with only the modules `scope` holds. Unchanged when there is no scope. */
