@@ -43,6 +43,7 @@ pub struct RustTaped {
 /// `root` is the checkout: a block outside it is no region. `test_file` is the
 /// file the stories are of, as the record's journals name the test file.
 /// What the tests' processes started told their own tapes, which are not read.
+// bound: the tests of one test file, which the caller names and runs.
 #[napi(js_name = "rustStories", catch_unwind)]
 pub fn rust_stories(root: String, test_file: String, tests: Vec<RustTaped>) -> Vec<Option<Buffer>> {
     let mut places = Places { root: PathBuf::from(root), files: Vec::new(), read: HashMap::new(), images: HashMap::new() };

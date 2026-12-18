@@ -18,6 +18,7 @@ import type { ConditionDefinitions } from './condition-definitions.js';
 import type { NativeStoryAmplifiers } from './story/amplifiers.js';
 import type { NativeStoryReader } from './story/decode.js';
 import type { NativeRegionEffects } from './test-selection/region-effects.js';
+import type { NativeCargo } from './test-selection/cargo-recording.js';
 import type { Digest } from '@variance-authority/core/format';
 import type { NativeInstrumented, NativePlaced } from './instrument/spliced.js';
 import { keyFor, parseWay } from './files.js';
@@ -28,7 +29,7 @@ import type {
   NativeJourneyGraph, NativeJourneySelection, NativeJourneyChange,
   NativeJourneyProjection, NativeJourneyFold, NativeJourneyFoldResult,
   NativeJourneyModule, NativeJourneyStitch, NativeJourneyStitchResult, NativeCaseJournals,
-  NativeCaseCut, NativeCaseEdit, NativeCaseLayers, NativeCaseRegion, NativeCaseRunFiles, NativeRustCoverage,
+  NativeCaseCut, NativeCaseEdit, NativeCaseLayers, NativeCaseRegion, NativeCaseRunFiles,
 } from './native-journey.js';
 import type { AskedLine, FileDeclarations, LineHeld } from './orient.js';
 import type { NativeCasesEntered, NativeDependencyLexicon, NativeExternalOrientation, NativeOrientation, NativeOrientMapListing, NativeOrientMaps } from './native-orient.js';
@@ -169,7 +170,7 @@ export interface NativeAttemptsRun {
   ran?: string[] | undefined;
 }
 
-export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon, NativeJourneys, NativeRecords, NativeDistill, NativeSaid, NativeRunCrossingsFold, NativeCommitTexts, NativeMainlineKept, NativeMemoryCeiling, NativeSourceIndexes, NativePaths, NativeCheckouts, NativeRegionEffects, NativeStoryAmplifiers, NativeStoryReader {
+export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon, NativeJourneys, NativeRecords, NativeDistill, NativeSaid, NativeRunCrossingsFold, NativeCommitTexts, NativeMainlineKept, NativeMemoryCeiling, NativeSourceIndexes, NativePaths, NativeCheckouts, NativeRegionEffects, NativeStoryAmplifiers, NativeStoryReader, NativeCargo {
   /** Same-file const source dependencies of conditions in the given line range. */
   conditionDefinitions?(file: string, source: string, first: number, last: number): ConditionDefinitions;
   /**
@@ -191,18 +192,6 @@ export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon
    * shifts they were made from, or `null`: `native/instrument/src/cadence.rs`.
    */
   cadence(source: string, file: string, awaited?: boolean): { code: string; mappings: string; shifts: number[] } | null;
-  /**
-   * Read Rust regions under `root` from each test's profiles, its own first,
-   * against the executables in `binaries`. Return the measured case regions
-   * and the compile inputs that keep their test file in selection
-   * (`native/src/rust_coverage.rs`).
-   */
-  rustCoverage(binaries: string[], profiles: string[][], root: string, compiled: string[], launched: string[]): NativeRustCoverage;
-  /**
-   * Each test's story of `testFile`, read from the tape and the guard table its process wrote to `directory`, or
-   * `null` where it left none (`native/src/rust_story.rs`).
-   */
-  rustStories(root: string, testFile: string, tests: { name: string; directory: string; pid: number }[]): (Buffer | null)[];
   /**
    * For each test, the lines of each Python file under `root` it ran, charged to
    * the functions around them: a module id and the ordinals of the Python
