@@ -48,7 +48,7 @@ to `variance-view-from.html`.
 
 ### Switch starts in the live Map
 
-Run `variance view --live` after indexing, then open the local address it
+Run `variance view live` after indexing, then open the local address it
 prints. Enter a file or directory in **Start from** and choose **Show Map**.
 The drawing updates in place.
 

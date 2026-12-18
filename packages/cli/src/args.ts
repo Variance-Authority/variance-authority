@@ -99,7 +99,6 @@ export const BOOLEAN = new Set([
   '--fan-in',
   '--local',
   '--concurrent',
-  '--live',
   '--as-base',
   '--story',
   '--declarations',

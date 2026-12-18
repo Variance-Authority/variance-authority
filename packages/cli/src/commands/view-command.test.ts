@@ -97,7 +97,7 @@ describe('variance view', () => {
   });
 
   it('serves the live Map routes and reports that a single package declares no workspace', async () => {
-    const server = await serveLiveView({ command: 'view', live: true }, await onePackage());
+    const server = await serveLiveView({ command: 'view live' }, await onePackage());
     try {
       expect((await fetch(server.url)).status).toBe(200);
       expect((await fetch(new URL('another', server.url))).status).toBe(404);
@@ -113,7 +113,7 @@ describe('variance view', () => {
   it('starts the live Map when the workspace declaration is unreadable and reports it on selection', async () => {
     const indexed = await mappedWorkspace();
     commitTo(indexed, 'package.json', JSON.stringify({ workspaces: false }));
-    const server = await serveLiveView({ command: 'view', live: true }, indexed);
+    const server = await serveLiveView({ command: 'view live' }, indexed);
     try {
       expect((await fetch(server.url)).status).toBe(200);
       const workspace = await fetch(new URL('map?workspace=1', server.url));

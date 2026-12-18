@@ -302,7 +302,7 @@ describe.runIf(BROWSER_AVAILABLE)('the Map tab in a browser', () => {
       'outside/unused/package.json': packageFile('@outside/unused'),
       'outside/unused/src/index.ts': 'export const unused = 1;',
     });
-    const held = await serveLiveView({ command: 'view', live: true }, root);
+    const held = await serveLiveView({ command: 'view live' }, root);
     try {
       const expected = ['@outside/api', '@outside/root-api', '@outside/yaml-api', '@t/app', '@t/core', '@t/kit', '@t/lone', 'yaml-member'];
       const all = [...expected, '@outside/outer', '@outside/unused', '@outside/yaml-unused', 'fixture-near', 'fixture-yaml'].sort();
@@ -341,7 +341,7 @@ describe.runIf(BROWSER_AVAILABLE)('the Map tab in a browser', () => {
       [start]: "export { kit } from './index.js';",
       'packages/kit/src/withline.ts': 'export const alternate = 0;',
     });
-    const held = await serveLiveView({ command: 'view', live: true, from: initial }, root);
+    const held = await serveLiveView({ command: 'view live', from: initial }, root);
     try {
       const live = await showing(held.url);
       const submit = live.getByRole('button', { name: 'Show Map' });

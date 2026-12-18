@@ -62,7 +62,7 @@ it('prints the live Map address when view is asked to serve', async () => {
     url: 'http://127.0.0.1:12345/', err: '', close: async () => {},
   });
   try {
-    const parsed = parseArgs(['view', '--live']);
+    const parsed = parseArgs(['view', 'live']);
     if (!withoutConfig(parsed)) throw new Error('`view` answers without a config');
     const out = vi.fn();
     await answerConfigless(parsed, { out, err: vi.fn() });
