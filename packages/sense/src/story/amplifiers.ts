@@ -58,6 +58,8 @@ export interface NativeAmplifiers {
 export interface NativeStoryAmplifiers {
   /** The `limit` edges of `stories`, a reading's path each, with the most visits beyond one call per caller entry: `native/src/story_amplifiers_napi.rs`. */
   storyAmplifiers?(stories: string[], limit: number): NativeAmplifiers;
+  /** One story's visits, and a digest of the function each visit is placed in, as `storyAmplifiers` reads them: held to `regionsOfStory` by a test. */
+  storyFunctions?(story: string): { readonly visits: number; readonly digest: string };
 }
 
 /** A function a row names, by its path in the checkout. */

@@ -4,6 +4,8 @@
 //! digest and region count, never a guess), its enter graph walked
 //! ([`crate::story_amplifiers`]) and the story let go. Only the top rows cross.
 
+// compass: variance-authority.reach.story
+
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
@@ -17,7 +19,8 @@ use crate::record_layout::LAYOUT;
 use crate::story_amplifiers::{self, Amplifier, Edge, Place, Read, Shape};
 use crate::story_file;
 
-/// A function, by its record among those beside the stories, the record's module row and its entry's ordinal.
+/// A function as one record holds it: by its record among those beside the stories, the record's module row and its
+/// entry's ordinal. Rows are keyed by [`Regions::identity`] instead, so two records' sightings of one function merge.
 type Function = (u32, u32, u32);
 
 /// A function within one record: its module row and its entry's ordinal.
@@ -88,7 +91,7 @@ pub struct Amplifiers {
 }
 
 /// The amplifiers `stories` hold, a reading's path each, `limit` rows, the most visits beyond one call per caller entry first.
-/// bound: the `limit` the caller names, each row with at most three stories; `stories` is the set the caller named
+/// bound: out, the `limit` rows the caller names, each with at most three stories; in, one path per case the flags match, and with no filter every newest story path, the list `listStories` already holds in JS
 #[napi(catch_unwind)]
 pub fn story_amplifiers(stories: Vec<String>, limit: u32) -> napi::Result<Amplifiers> {
     let mut directories: Vec<&Path> = stories.iter().filter_map(|story| Path::new(story).parent()).collect();
@@ -114,8 +117,12 @@ pub fn story_amplifiers(stories: Vec<String>, limit: u32) -> napi::Result<Amplif
     let unresolved = told.iter().flatten().flat_map(|(_, unresolved, _)| unresolved).collect::<rustc_hash::FxHashSet<_>>().len() as u32;
     let unreadable = told.iter().filter(|one| one.is_none()).count() as u32;
     let reads: Vec<Read<Edge<Function>>> = told.into_iter().enumerate().filter_map(|(story, one)| one.map(|(partial, _, edges)| Read { story, partial, edges })).collect();
-    let rows = story_amplifiers::amplifiers(&reads, usize::MAX);
-    let named = |(directory, row, ordinal): Function| regions[directory as usize].named((row, ordinal));
+    let (reads, functions) = story_amplifiers::merged(reads, |(directory, row, ordinal): Function| (regions[directory as usize].identity(row), ordinal));
+    let rows = story_amplifiers::amplifiers(&reads);
+    let named = |function: u32| {
+        let (directory, row, ordinal) = functions[function as usize];
+        regions[directory as usize].named((row, ordinal))
+    };
     Ok(Amplifiers {
         partial: reads.iter().filter(|read| read.partial).count() as u32,
         unresolved,
@@ -124,7 +131,7 @@ pub fn story_amplifiers(stories: Vec<String>, limit: u32) -> napi::Result<Amplif
         found: rows
             .into_iter()
             .take(limit as usize)
-            .map(|row: Amplifier<Function>| AmplifierRow {
+            .map(|row: Amplifier<u32>| AmplifierRow {
                 caller: row.caller.map(named),
                 callee: named(row.callee),
                 stories: row.stories as u32,
@@ -138,6 +145,48 @@ pub fn story_amplifiers(stories: Vec<String>, limit: u32) -> napi::Result<Amplif
             })
             .collect(),
     })
+}
+
+/// One story as `--amplifiers` reads it: its visits since the case began, and a digest of the function each visit is
+/// placed in, so a test can hold this reader to `regionsOfStory` and `functionAround` in TypeScript.
+#[napi(object)]
+pub struct StoryFunctions {
+    pub visits: u32,
+    pub digest: String,
+}
+
+/// Each visit of the story at `story` placed as the walk places it: its story row, its function's entry, whether it is
+/// that entry, whether the function is written in a call, and the entry of the function it is written inside; hashed
+/// with FNV-1a over 64 bits.
+#[napi(catch_unwind)]
+pub fn story_functions(story: String) -> napi::Result<StoryFunctions> {
+    let path = Path::new(&story);
+    let record = path.parent().map(record_beside).transpose().map_err(napi::Error::from_reason)?.flatten();
+    let regions = Regions::new(record.as_ref()).map_err(napi::Error::from_reason)?;
+    let bytes = std::fs::read(path).map_err(|error| napi::Error::from_reason(error.to_string()))?;
+    let decoded = story_file::decode(&bytes).map_err(napi::Error::from_reason)?;
+    let mut lines: Vec<String> = Vec::new();
+    for (row, (id, count)) in decoded.rows.iter().enumerate() {
+        let module = regions.module(id, *count);
+        for ordinal in 0..*count {
+            lines.push(match &module {
+                None => format!("{row}\t-\n"),
+                Some(module) => {
+                    let around = module.around[ordinal as usize];
+                    let outer = module.outer[around as usize];
+                    let outer = if outer == u32::MAX { "-".to_owned() } else { outer.to_string() };
+                    format!("{row}\t{around}\t{}\t{}\t{outer}\n", u8::from(around == ordinal), u8::from(module.callback[around as usize]))
+                }
+            });
+        }
+    }
+    let mut hash: u64 = 0xcbf29ce484222325;
+    for visit in &decoded.visits {
+        for byte in lines.get((visit & i32::MAX) as usize).map_or("?\n", String::as_str).bytes() {
+            hash = (hash ^ u64::from(byte)).wrapping_mul(0x100000001b3);
+        }
+    }
+    Ok(StoryFunctions { visits: decoded.visits.len() as u32, digest: format!("{hash:016x}") })
 }
 
 /// The record a story directory sits beside, `recordOfStories` in `story/directory.ts`, read; `None` where there is none.
@@ -257,6 +306,12 @@ impl<'a> Regions<'a> {
             return Some(Module { row: *row, around, callback, outer });
         }
         None
+    }
+
+    /// A module row's path and the digest of its text: the same in every record that holds that text.
+    fn identity(&self, row: u32) -> (&'a str, &'a str) {
+        let (coverage, text) = (self.coverage.unwrap(), self.text.unwrap());
+        (text.at(coverage.module_path[row as usize]), text.at(coverage.module_source[row as usize]))
     }
 
     /// The block of module row `row` at `ordinal`.

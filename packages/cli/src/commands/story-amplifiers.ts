@@ -9,8 +9,7 @@
  */
 
 import { lines, type Amplified, type Amplifier, type Amplifiers } from '@variance-authority/sense/story';
-import { some } from './story-growth.js';
-import { widthOf } from './story-rows.js';
+import { rowsJson, some, widthOf } from './story-rows.js';
 
 /** How the caller of a call is read, said in the answer: the tape records no returns. */
 export const CALLER_LIMIT =
@@ -40,7 +39,7 @@ export function amplifiersText({ found, edges, stories, partial, unresolved, unr
       ...rowsText(found),
     );
   }
-  if (edges > found.length) text.push(`  and ${edges - found.length} more, none further beyond one call; --limit widens it`);
+  if (edges > found.length) text.push(`  and ${edges - found.length} more, ranked lower; --limit widens it`);
   if (unresolved > 0) text.push(`  ${some(unresolved, 'file')} ran in one story or more at a text the recording holds no functions for, so the calls made there are not read`);
   if (partial > 0) {
     text.push(`  ${some(partial, 'story', 'stories')} lost some of what ${partial === 1 ? 'its' : 'their'} test ran, so ${partial === 1 ? 'its counts are' : 'their counts are'} short and mark nothing`);
@@ -65,5 +64,5 @@ function rowsText(rows: readonly Amplifier[]): string[] {
 
 /** The same rows for json, with how many edges there are, how many `--limit` left out, and how a caller is read. */
 export function amplifiersJson({ found, ...counts }: Amplifiers): unknown {
-  return { ...counts, found, ...(counts.edges > found.length ? { more: counts.edges - found.length } : {}), limit: CALLER_LIMIT };
+  return rowsJson(counts, found, CALLER_LIMIT, counts.edges);
 }

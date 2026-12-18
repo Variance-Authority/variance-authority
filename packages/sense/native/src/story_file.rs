@@ -2,6 +2,8 @@
 //! a `u32` length and that much JSON padded to 4, then an `i32` a visit, those
 //! before the case first, then an `f64` a visit where the header says `stamped`.
 
+// compass: variance-authority.reach.story
+
 use serde::Deserialize;
 
 /// A story file's first eight bytes: `MAGIC` in `story-bytes.cts`.

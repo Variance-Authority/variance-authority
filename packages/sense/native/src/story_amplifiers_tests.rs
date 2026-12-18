@@ -1,4 +1,6 @@
-use super::{amplifiers, walk, Place, Read, Shape};
+// compass: variance-authority.reach.story
+
+use super::{amplifiers, merged, walk, Edge, Place, Read, Shape};
 
 const F: u32 = 0;
 const G: u32 = 1;
@@ -32,7 +34,7 @@ fn read(n: u32, walked: impl Fn(u32) -> u32) -> Read {
 #[test]
 fn a_call_per_item_that_walks_every_item_so_far_is_the_first_row_and_quadratic() {
     let reads = [4, 8, 16].map(|n| read(n, |item| item));
-    let rows = amplifiers(&reads, 10);
+    let rows = amplifiers(&reads);
     let first = &rows[0];
     assert_eq!((first.caller, first.callee), (Some(F), G));
     assert!(first.quadratic, "f → g grows both ways: {first:?}");
@@ -44,7 +46,7 @@ fn a_call_per_item_that_walks_every_item_so_far_is_the_first_row_and_quadratic()
 #[test]
 fn a_call_per_item_that_walks_one_item_is_never_quadratic() {
     let reads = [4, 8, 16].map(|n| read(n, |_| 1));
-    let rows = amplifiers(&reads, 10);
+    let rows = amplifiers(&reads);
     assert_eq!((rows[0].caller, rows[0].callee), (Some(F), G));
     assert!(rows.iter().all(|row| !row.quadratic), "{rows:?}");
 }
@@ -99,7 +101,7 @@ fn a_callback_written_inside_its_caller_is_called_by_it_though_the_caller_visits
 
 #[test]
 fn one_story_whose_ith_call_walks_i_items_marks_its_edge_growing() {
-    let rows = amplifiers(&[read(32, |item| item)], 10);
+    let rows = amplifiers(&[read(32, |item| item)]);
     let row = rows.iter().find(|row| (row.caller, row.callee) == (Some(F), G)).unwrap();
     assert_eq!((row.growing, row.growing_in.clone()), (1, vec![32]), "{row:?}");
     assert!(!row.quadratic, "one story is no evidence across stories: {row:?}");
@@ -108,18 +110,46 @@ fn one_story_whose_ith_call_walks_i_items_marks_its_edge_growing() {
 
 #[test]
 fn one_story_whose_every_call_costs_the_same_marks_nothing_growing() {
-    let rows = amplifiers(&[read(32, |_| 5)], 10);
+    let rows = amplifiers(&[read(32, |_| 5)]);
     assert!(rows.iter().all(|row| row.growing == 0), "{rows:?}");
 }
 
 #[test]
 fn one_story_whose_calls_cost_a_noisy_constant_marks_nothing_growing() {
-    let rows = amplifiers(&[read(32, |item| 4 + item * 7 % 5)], 10);
+    let rows = amplifiers(&[read(32, |item| 4 + item * 7 % 5)]);
     assert!(rows.iter().all(|row| row.growing == 0), "{rows:?}");
 }
 
 #[test]
 fn a_story_with_too_few_calls_to_tell_marks_nothing_growing() {
-    let rows = amplifiers(&[read(4, |item| item)], 10);
+    let rows = amplifiers(&[read(4, |item| item)]);
     assert!(rows.iter().all(|row| row.growing == 0), "{rows:?}");
+}
+
+#[test]
+fn a_caller_the_story_only_resumed_counts_its_first_call_as_no_work_beyond() {
+    // `f` never entered on the tape, only resumed, then calls `g` three times, each of two visits.
+    let visits = [1, 3, 4, 1, 3, 4, 1, 3, 4, 2];
+    let edges = walk(&visits, &places(), &plain(2));
+    let call = edges.iter().find(|edge| edge.caller == Some(F)).unwrap();
+    assert_eq!((call.caller_entries, call.calls, call.visits), (0, 3, 6));
+    let rows = amplifiers(&[Read { story: 0, partial: false, edges }]);
+    let row = rows.iter().find(|row| row.caller == Some(F)).unwrap();
+    assert_eq!(row.beyond, 4.0, "two calls beyond the one each run, of two visits each: {row:?}");
+}
+
+#[test]
+fn one_function_two_records_hold_is_one_function_in_a_row() {
+    // The same caller and callee, by their path, text and entry, under another record's rows in each story.
+    let edge = |caller, callee| Edge { caller: Some(caller), callee, caller_entries: 1, calls: 3, visits: 9, growing: false };
+    let reads = vec![
+        Read { story: 0, partial: false, edges: vec![edge((0, 5, 0), (0, 5, 2))] },
+        Read { story: 1, partial: false, edges: vec![edge((1, 7, 0), (1, 7, 2))] },
+    ];
+    let same = |(record, row, entry): (u32, u32, u32)| ("src/list.js", "v1:ab", entry, (record, row) == (0, 5) || (record, row) == (1, 7));
+    let (reads, functions) = merged(reads, same);
+    let rows = amplifiers(&reads);
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert_eq!(rows[0].stories, 2);
+    assert_eq!(functions[rows[0].callee as usize], (0, 5, 2), "named from the first record that held it");
 }

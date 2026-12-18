@@ -13,6 +13,8 @@
 //! own top frame is a recursion, except a callback, which is entered again by
 //! whatever holds it.
 
+// compass: variance-authority.reach.story
+
 use rustc_hash::FxHashMap;
 
 /// A tape region's function, by its index in the story, and whether the region is its entry.
@@ -197,8 +199,8 @@ const GROWING_SLOPE: f64 = 0.5;
 /// How many stories a row names as its worst.
 const WORST: usize = 3;
 
-/// The edges of `reads` whose callers call again and again, most visits beyond one call per entry first, `limit` of them.
-pub(crate) fn amplifiers<F: Copy + Eq + std::hash::Hash + Ord>(reads: &[Read<Edge<F>>], limit: usize) -> Vec<Amplifier<F>> {
+/// The edges of `reads` whose callers call again and again, marked ones first, then the most visits beyond one call per entry.
+pub(crate) fn amplifiers<F: Copy + Eq + std::hash::Hash + Ord>(reads: &[Read<Edge<F>>]) -> Vec<Amplifier<F>> {
     type Crossed<'a, F> = Vec<(usize, bool, &'a Edge<F>)>;
     let mut by_edge: FxHashMap<(Option<F>, F), Crossed<F>> = FxHashMap::default();
     for read in reads {
@@ -209,8 +211,10 @@ pub(crate) fn amplifiers<F: Copy + Eq + std::hash::Hash + Ord>(reads: &[Read<Edg
     let mut rows: Vec<Amplifier<F>> = by_edge
         .into_iter()
         .filter_map(|((caller, callee), crossed)| {
-            let ratio = |edge: &Edge<F>| (edge.calls as f64 / edge.caller_entries.max(1) as f64, edge.visits as f64 / edge.calls.max(1) as f64);
-            let beyond: f64 = crossed.iter().map(|(_, _, edge)| (edge.calls as f64 - edge.caller_entries as f64).max(0.0) * ratio(edge).1).sum();
+            // A caller the story only resumed has no entry on the tape, and still ran once.
+            let runs = |edge: &Edge<F>| edge.caller_entries.max(1) as f64;
+            let ratio = |edge: &Edge<F>| (edge.calls as f64 / runs(edge), edge.visits as f64 / edge.calls.max(1) as f64);
+            let beyond: f64 = crossed.iter().map(|(_, _, edge)| (edge.calls as f64 - runs(edge)).max(0.0) * ratio(edge).1).sum();
             if beyond <= 0.0 {
                 return None;
             }
@@ -244,8 +248,33 @@ pub(crate) fn amplifiers<F: Copy + Eq + std::hash::Hash + Ord>(reads: &[Read<Edg
         .collect();
     let marked = |row: &Amplifier<F>| row.quadratic || row.growing > 0;
     rows.sort_by(|one, other| marked(other).cmp(&marked(one)).then_with(|| other.beyond.total_cmp(&one.beyond)).then_with(|| (one.caller, one.callee).cmp(&(other.caller, other.callee))));
-    rows.truncate(limit);
     rows
+}
+
+/// `reads` with each function named by the first of those `identity` calls the same, and that first by its new name: one
+/// function two records hold is one function.
+pub(crate) fn merged<K: Copy, I: Eq + std::hash::Hash>(reads: Vec<Read<Edge<K>>>, identity: impl Fn(K) -> I) -> (Vec<Read<Edge<u32>>>, Vec<K>) {
+    let mut named: FxHashMap<I, u32> = FxHashMap::default();
+    let mut firsts: Vec<K> = Vec::new();
+    let mut name = |function: K| {
+        *named.entry(identity(function)).or_insert_with(|| {
+            firsts.push(function);
+            firsts.len() as u32 - 1
+        })
+    };
+    let reads = reads
+        .into_iter()
+        .map(|read| Read {
+            story: read.story,
+            partial: read.partial,
+            edges: read
+                .edges
+                .into_iter()
+                .map(|edge| Edge { caller: edge.caller.map(&mut name), callee: name(edge.callee), caller_entries: edge.caller_entries, calls: edge.calls, visits: edge.visits, growing: edge.growing })
+                .collect(),
+        })
+        .collect();
+    (reads, firsts)
 }
 
 /// Whether visits per call grow with calls per entry across `points`: their ranks agree and the growth is steep.

@@ -6,14 +6,14 @@
  */
 
 import { lines, type CallAtLength, type Growth } from '@variance-authority/sense/story';
-import { rowsJson, shownOf, widthOf } from './story-rows.js';
+import { rowsJson, shownOf, some, widthOf } from './story-rows.js';
 
-/** What a row can hold that is not the call's own, said in the answer: the tape has no exits, so a call is read to the next one. */
+/**
+ * What a row can hold that is not the call's own, said in the answer: the tape has no exits, so a call is read to the next one.
+ * `--amplifiers` reads calls on a stack of frames instead (`CALLER_LIMIT`), so the two measure different things.
+ */
 export const CALL_LIMIT =
   'a call runs until its function is entered again, so a callback that fires after the call returned still counts in it, and where a function calls itself or its calls overlap, the call entered last takes the work left of the others; of the lists a call is handed, only the longest array is read';
-
-/** A count and its noun, singular where the count is one. */
-export const some = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 
 export function growthText({ stories, partial, unresolved, older, clipped, handed, compared, grown }: Growth): string[] {
   const text = [`growth  read from ${some(stories, 'story', 'stories')}`];
