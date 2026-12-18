@@ -39,6 +39,8 @@ pub(crate) struct Place {
     pub entry: bool,
     /// The region it is written in, by its index among the story's regions; `None` for a module's own.
     pub owner: Option<u32>,
+    /// Where an await returns: the activation goes on after other code ran, maybe another activation of its function.
+    pub resume: bool,
 }
 
 /// What a function is, besides its regions.
@@ -59,7 +61,8 @@ pub(crate) struct Edge<F = u32> {
     pub caller_entries: u64,
     pub calls: u64,
     pub visits: u64,
-    /// Each activation of the caller that called along the edge: its calls' inclusive visits, in call order.
+    /// Each activation of the caller that called along the edge: its calls' inclusive visits, in call order. An activation
+    /// one of whose calls took work of an activation resumed from before it, as concurrent async calls do, is left out.
     pub runs: Vec<Vec<u64>>,
     /// The function most of the edge's uncertain calls may have come through, and how many did: a frame the call popped
     /// on its entry, since a call made as a function's last act looks like one made after it returned.
@@ -87,6 +90,16 @@ struct Frame {
     /// The call the frame is, by its place in the story's calls, and its ordinal on its edge.
     call: Option<(usize, usize)>,
     visits: u64,
+    /// Where on the tape the frame began, and the earliest place an activation resumed above it had been before: an
+    /// activation older than the frame, whose work a call cannot claim.
+    begun: usize,
+    oldest: usize,
+    /// Whether an await returned into the frame while another activation of its function might still be waiting on one:
+    /// that return may be the other's, so the frame's work is not its own.
+    awaited: bool,
+    /// The functions of activations above it popped by anything but an await returning: each may only have gone to
+    /// wait, until an await returns into this frame.
+    pending: Vec<u32>,
 }
 
 /// The enter graph of one story whose tape is `visits`, each naming a region of `places`, whose functions are
@@ -158,23 +171,31 @@ pub(crate) fn walk(visits: &[i32], places: &[Option<Place>], shapes: &[Shape]) -
     let mut on_stack = vec![0u32; functions];
     let mut edges: Vec<Edge> = Vec::new();
     let mut calls: Vec<Call> = Vec::new();
-    // Each edge's calls in call order, each with its caller's activation and its inclusive visits once the call is popped.
-    let mut costs: Vec<Vec<(u32, u64)>> = Vec::new();
+    // Each edge's calls in call order, each with its caller's activation, its inclusive visits once the call is popped,
+    // and whether those hold work of an activation begun before it.
+    let mut costs: Vec<Vec<(u32, u64, bool)>> = Vec::new();
     let mut through: Vec<FxHashMap<u32, u64>> = Vec::new();
     let mut activations = 0u32;
     let mut edge_of: FxHashMap<(Option<u32>, u32), usize> = FxHashMap::default();
-    let mut stack: Vec<Frame> = vec![Frame { activation: 0, function: u32::MAX, call: None, visits: 0 }];
-    let pop = |stack: &mut Vec<Frame>, edges: &mut Vec<Edge>, calls: &mut [Call], costs: &mut [Vec<(u32, u64)>], on_stack: &mut [u32], end: Option<usize>| {
+    let mut stack: Vec<Frame> = vec![Frame { activation: 0, function: u32::MAX, call: None, visits: 0, begun: 0, oldest: usize::MAX, awaited: false, pending: Vec::new() }];
+    let pop = |stack: &mut Vec<Frame>, edges: &mut Vec<Edge>, calls: &mut [Call], costs: &mut [Vec<(u32, u64, bool)>], on_stack: &mut [u32], end: Option<usize>| {
         let frame = stack.pop().unwrap();
         on_stack[frame.function as usize] -= 1;
         if let Some((call, ordinal)) = frame.call {
             let call = &mut calls[call];
             edges[call.edge].visits += frame.visits;
             costs[call.edge][ordinal].1 = frame.visits;
+            costs[call.edge][ordinal].2 = frame.oldest < frame.begun || frame.awaited;
             (call.end, call.closed) = (end.unwrap_or(visits.len()), end.is_some());
         }
-        stack.last_mut().unwrap().visits += frame.visits;
+        let below = stack.last_mut().unwrap();
+        below.visits += frame.visits;
+        below.oldest = below.oldest.min(frame.oldest);
+        frame.function
     };
+    // How many activations of each function may be waiting: popped by anything but an await returning, and not yet
+    // settled by an await returning into the frame they were popped onto.
+    let mut waiting = vec![0u32; functions];
     for (at, place) in tape.iter().enumerate() {
         let function = place.function;
         let here = Some(origin[at]);
@@ -187,14 +208,22 @@ pub(crate) fn walk(visits: &[i32], places: &[Option<Place>], shapes: &[Shape]) -
         };
         if resumes[at] && top == function && on_stack[function as usize] > 1 {
             // The outer call goes on: the inner one has ended.
-            pop(&mut stack, &mut edges, &mut calls, &mut costs, &mut on_stack, here);
+            let gone = pop(&mut stack, &mut edges, &mut calls, &mut costs, &mut on_stack, here);
+            if !place.resume {
+                waiting[gone as usize] += 1;
+                stack.last_mut().unwrap().pending.push(gone);
+            }
         }
         let returned = !place.entry && on_stack[function as usize] > 0;
         // The frame an entry popped last, below which its caller stands: the call may have been that frame's last act.
         let mut popped = None;
         if returned {
             while stack.last().unwrap().function != function {
-                pop(&mut stack, &mut edges, &mut calls, &mut costs, &mut on_stack, here);
+                let gone = pop(&mut stack, &mut edges, &mut calls, &mut costs, &mut on_stack, here);
+                if !place.resume {
+                    waiting[gone as usize] += 1;
+                    stack.last_mut().unwrap().pending.push(gone);
+                }
             }
         } else if !recursion {
             while stack.len() > 1 && {
@@ -203,7 +232,11 @@ pub(crate) fn walk(visits: &[i32], places: &[Option<Place>], shapes: &[Shape]) -
             } {
                 let frame = stack.last().unwrap().function;
                 popped = (frame != function).then_some(frame);
-                pop(&mut stack, &mut edges, &mut calls, &mut costs, &mut on_stack, here);
+                let gone = pop(&mut stack, &mut edges, &mut calls, &mut costs, &mut on_stack, here);
+                if !place.resume {
+                    waiting[gone as usize] += 1;
+                    stack.last_mut().unwrap().pending.push(gone);
+                }
             }
         }
         if place.entry || !returned {
@@ -222,13 +255,22 @@ pub(crate) fn walk(visits: &[i32], places: &[Option<Place>], shapes: &[Shape]) -
                 }
                 edges[edge].calls += 1;
                 entries[function as usize] += 1;
-                costs[edge].push((caller.activation, 0));
+                costs[edge].push((caller.activation, 0, false));
                 calls.push(Call { function, edge, start: origin[at], end: visits.len(), closed: false });
                 (calls.len() - 1, costs[edge].len() - 1)
             });
             on_stack[function as usize] += 1;
             activations += 1;
-            stack.push(Frame { activation: activations, function, call, visits: 0 });
+            // A resume carries where its activation was before, so every call open above that place took work it did not do:
+            // an await returning amid concurrent calls lands in whichever call the walk holds open.
+            let oldest = if place.entry { usize::MAX } else { last[function as usize] };
+            stack.push(Frame { activation: activations, function, call, visits: 0, begun: at, oldest, awaited: false, pending: Vec::new() });
+        } else if place.resume {
+            let frame = stack.last_mut().unwrap();
+            for settled in frame.pending.drain(..) {
+                waiting[settled as usize] -= 1;
+            }
+            frame.awaited |= waiting[function as usize] > 0;
         }
         stack.last_mut().unwrap().visits += 1;
         last[function as usize] = at;
@@ -238,9 +280,14 @@ pub(crate) fn walk(visits: &[i32], places: &[Option<Place>], shapes: &[Shape]) -
     }
     for ((edge, mut costs), through) in edges.iter_mut().zip(costs).zip(through) {
         edge.caller_entries = edge.caller.map_or(1, |caller| entries[caller as usize]);
-        // Each activation's calls in call order: a stable sort keeps the order within one.
-        costs.sort_by_key(|(activation, _)| *activation);
-        edge.runs = costs.chunk_by(|one, other| one.0 == other.0).map(|run| run.iter().map(|(_, cost)| *cost).collect()).collect();
+        // Each activation's calls in call order: a stable sort keeps the order within one. An activation one of whose calls
+        // took another activation's work proves nothing, as a story that lost part of its test proves nothing.
+        costs.sort_by_key(|(activation, _, _)| *activation);
+        edge.runs = costs
+            .chunk_by(|one, other| one.0 == other.0)
+            .filter(|run| run.iter().all(|(_, _, foreign)| !foreign))
+            .map(|run| run.iter().map(|(_, cost, _)| *cost).collect())
+            .collect();
         edge.through = through.into_iter().max_by(|one, other| one.1.cmp(&other.1).then(other.0.cmp(&one.0)));
     }
     (edges, calls)

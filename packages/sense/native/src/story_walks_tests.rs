@@ -180,7 +180,7 @@ fn placed(tree: &Tree) -> (Vec<Option<Place>>, Vec<Shape>, Vec<Option<u32>>) {
     let places = (0..count)
         .map(|region| {
             let owner = tree.owner[region as usize];
-            Some(Place { function: function(around[region as usize]), entry: around[region as usize] == region, owner: (owner != NONE).then_some(owner) })
+            Some(Place { function: function(around[region as usize]), entry: around[region as usize] == region, owner: (owner != NONE).then_some(owner), resume: false })
         })
         .collect();
     let shapes = entries

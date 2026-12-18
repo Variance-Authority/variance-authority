@@ -11,7 +11,7 @@ const SQUARE: f64 = 1.5;
 /// How many calls a growing activation needs: the fewest that hold four quarters, and a rank correlation of 0.8 over
 /// eight comes by chance about once in a hundred.
 const GROWING_CALLS: usize = 8;
-/// The rank correlation a call's ordinal and its visits need, and a call count and its median cost across tests:
+/// The rank correlation a call's ordinal and its visits need, and a call count and a call's median cost across stories:
 /// accumulated state grows steadily, data-driven cost jumps.
 const RANKS: f64 = 0.8;
 /// How many times the first quarter's mean visits the last quarter's must reach: for `a + b·i`, the growing term is then
@@ -61,13 +61,13 @@ fn ramp(visits: &[f64]) -> bool {
     spread - explained < spread - step
 }
 
-/// Whether one test family's activations, each `(calls, visits)`, make the square: the family is [`sized`], and visits
-/// against calls are steeper than 1.5 in log-log.
+/// Whether one test family's stories, each `(calls, visits)` a run, make the square: the family is [`sized`], and its
+/// calls and costs [`rise`] together.
 pub(crate) fn quadratic(points: &[(f64, f64)]) -> bool {
-    sized(points) && steep(points)
+    sized(points) && rise(points, SPAN)
 }
 
-/// Whether activations, each `(calls, visits)`, reach three call counts or more, the most at least four times the
+/// Whether stories, each `(calls, visits)` a run, reach three call counts or more, the most at least four times the
 /// fewest: enough sizes to answer whether the calls make the square, either way.
 pub(crate) fn sized(points: &[(f64, f64)]) -> bool {
     let mut counts: Vec<f64> = points.iter().map(|point| point.0).collect();
@@ -76,18 +76,25 @@ pub(crate) fn sized(points: &[(f64, f64)]) -> bool {
     counts.len() >= SIZES && *counts.last().unwrap() >= SPAN * counts[0]
 }
 
-/// Whether stories of different tests, each `(calls, visits)` a run, rise together as a square would: three stories or
-/// more at call counts the most of which is at least twice the fewest, the median cost of a call ranking with the count, and steeper than 1.5. A lead to a
-/// test at several sizes, never a mark.
+/// Whether stories of different tests, each `(calls, visits)` a run, three or more, rise together as a square would. A
+/// lead to a test at several sizes, never a mark.
 pub(crate) fn unproven(points: &[(f64, f64)]) -> bool {
+    points.len() >= SIZES && rise(points, LEAD)
+}
+
+/// Whether stories, each `(calls, visits)` a run, rise as the square: their call counts span `wide` times, the median
+/// cost of a call at each count ranks with the count, and visits against calls are steeper than 1.5. A cost one input
+/// sets jumps with that input, while cost a caller's calls build up climbs with their count: a family whose rows are
+/// different inputs, not one input scaled, rarely ranks.
+fn rise(points: &[(f64, f64)], wide: f64) -> bool {
     let mut each: Vec<(f64, f64)> = points.iter().map(|(calls, visits)| (*calls, visits / calls)).collect();
     each.sort_by(|one, other| one.0.total_cmp(&other.0).then(one.1.total_cmp(&other.1)));
     let (counts, medians): (Vec<f64>, Vec<f64>) =
         each.chunk_by(|one, other| one.0 == other.0).map(|count| (count[0].0, (count[(count.len() - 1) / 2].1 + count[count.len() / 2].1) / 2.0)).unzip();
-    points.len() >= SIZES && counts.len() >= 2 && counts[counts.len() - 1] >= LEAD * counts[0] && pearson(&ranked(&counts), &ranked(&medians)).is_some_and(|ranks| ranks >= RANKS) && steep(points)
+    counts.len() >= 2 && counts[counts.len() - 1] >= wide * counts[0] && pearson(&ranked(&counts), &ranked(&medians)).is_some_and(|ranks| ranks >= RANKS) && steep(points)
 }
 
-fn steep(points: &[(f64, f64)]) -> bool {
+pub(crate) fn steep(points: &[(f64, f64)]) -> bool {
     let logs: Vec<(f64, f64)> = points.iter().map(|(calls, visits)| (calls.ln(), visits.max(1.0).ln())).collect();
     slope(&logs).is_some_and(|slope| slope >= SQUARE)
 }

@@ -3,7 +3,7 @@
 //! order, and a point is one story's calls and visits a run. Each row's class was settled by a measurement outside
 //! the stories (issues 2728 to 2732, and the timings that cleared the false rows), never by these rules.
 
-use super::{growing, quadratic, unproven};
+use super::{growing, quadratic, sized, steep, unproven};
 
 fn steps(first: u64, step: u64, count: u64) -> Vec<u64> {
     (0..count).map(|ordinal| first + step * ordinal).collect()
@@ -102,4 +102,26 @@ fn a_row_of_many_stories_each_its_own_size_is_not_quadratic_and_its_pooled_costs
     let all: Vec<(f64, f64)> = families.concat();
     assert!(families.iter().all(|family| !quadratic(family)));
     assert!(!unproven(&all));
+}
+
+#[test]
+fn a_family_whose_rows_are_different_inputs_is_not_quadratic_though_its_points_are_steep() {
+    // The shape of the Berry trial's shell-parser rows (peg$parseCommand -> peg$parseArgument and four more): one
+    // `it.each` over different commands, linear when each is scaled alone (slopes 0.92 to 1.17 up to 8,000). Rebuilt
+    // from that shape, not read from the stories: each row's arguments cost what its own strings hold.
+    let family = each(&[(2.0, 30.0), (3.0, 10.0), (5.0, 45.0), (8.0, 20.0), (10.0, 90.0)]);
+    assert!(sized(&family) && steep(&family), "the slope alone would mark it");
+    assert!(!quadratic(&family));
+    assert!(!unproven(&family));
+}
+
+#[test]
+fn a_row_whose_calls_stay_near_two_a_run_while_its_input_grows_is_neither_quadratic_nor_unproven() {
+    // The Berry trial's Manifest/exportTo -> sortMap: 2 to 2.3 calls each run, each dearer only because the root
+    // manifest it sorts is larger. Calls do not multiply, whatever each costs.
+    let family = each(&[(2.0, 100.0), (2.1, 400.0), (2.3, 1600.0)]);
+    assert!(steep(&family));
+    assert!(!quadratic(&family));
+    assert!(!unproven(&family));
+    assert!(!growing(&[100, 120]));
 }

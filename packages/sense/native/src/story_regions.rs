@@ -10,6 +10,7 @@ use rustc_hash::FxHashMap;
 
 use crate::journey_columns::FileFrame;
 use crate::record_coverage::{self, Coverage};
+use crate::record_layout::LAYOUT;
 use crate::story_amplifiers::{Place, Shape};
 
 /// A function within one record: its module row and its entry's ordinal.
@@ -34,6 +35,8 @@ pub(crate) struct Module {
     pub owner: Vec<u32>,
     /// Each region's block row in the record.
     pub block: Vec<u32>,
+    /// Whether each region is where an await returns.
+    pub resume: Vec<bool>,
 }
 
 /// One module's regions by ordinal, as the record holds them.
@@ -181,7 +184,7 @@ impl<'a> Regions<'a> {
                         functions.len() as u32 - 1
                     });
                     let owner = module.owner[ordinal as usize];
-                    Place { function, entry: entry == ordinal, owner: (owner != u32::MAX).then_some(base + owner) }
+                    Place { function, entry: entry == ordinal, owner: (owner != u32::MAX).then_some(base + owner), resume: module.resume[ordinal as usize] }
                 }));
             }
         }
@@ -232,7 +235,8 @@ impl<'a> Regions<'a> {
             let callback = tree.name.iter().map(|name| written_in_a_call(name)).collect();
             let outer = tree.owner.iter().map(|up| if *up == u32::MAX { u32::MAX } else { around[*up as usize] }).collect();
             let owner = tree.owner;
-            return Some(Module { row: *row, around, callback, outer, owner, block: at });
+            let resume = blocks().map(|block| LAYOUT.coverage.block_kinds[coverage.block_kind[block] as usize] == "resume").collect();
+            return Some(Module { row: *row, around, callback, outer, owner, block: at, resume });
         }
         None
     }

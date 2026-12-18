@@ -8,7 +8,7 @@ const G: u32 = 1;
 /// Tape regions: `f`'s entry, its loop body and the code after its loop, then `g`'s entry and loop body; each body
 /// region is owned by its function's entry.
 fn places() -> Vec<Option<Place>> {
-    let at = |function, owner: Option<u32>| Some(Place { function, entry: owner.is_none(), owner });
+    let at = |function, owner: Option<u32>| Some(Place { function, entry: owner.is_none(), owner, resume: false });
     vec![at(F, None), at(F, Some(0)), at(F, Some(0)), at(G, None), at(G, Some(3))]
 }
 
@@ -103,7 +103,7 @@ fn visits_made_while_a_module_evaluated_and_regions_no_record_holds_are_passed_o
 #[test]
 fn a_callback_written_inside_its_caller_is_called_by_it_though_the_caller_visits_nothing_after() {
     // `match(left, right) { return left.filter((one) => right.some((other) => …)) }`: three functions of one region each.
-    let at = |function| Some(Place { function, entry: true, owner: None });
+    let at = |function| Some(Place { function, entry: true, owner: None, resume: false });
     let places = [at(0), at(1), at(2)];
     let shapes = [Shape { callback: false, enclosing: None }, Shape { callback: true, enclosing: Some(0) }, Shape { callback: true, enclosing: Some(1) }];
     let mut visits = vec![0];
@@ -215,7 +215,7 @@ fn a_named_function_the_runner_calls_back_to_back_is_called_each_time() {
 fn a_function_entered_again_before_it_goes_on_in_its_own_body_is_a_recursion() {
     // `g`: its entry, then two regions it owns, `a` before `b`. The outer `g` visits `a`, calls `g`, whose call ends in
     // `b`, then goes on in `a`: a region before `b` that does not hold it, so the outer call resumed.
-    let at = |owner: Option<u32>| Some(Place { function: 0, entry: owner.is_none(), owner });
+    let at = |owner: Option<u32>| Some(Place { function: 0, entry: owner.is_none(), owner, resume: false });
     let places = [at(None), at(Some(0)), at(Some(0))];
     let edges = walk(&[0, 1, 0, 2, 1], &places, &plain(1)).0;
     let calls = |caller| edges.iter().find(|edge| edge.caller == caller && edge.callee == 0).map(|edge| (edge.calls, edge.visits));
@@ -284,7 +284,7 @@ fn calls_that_grow_only_across_the_callers_activations_mark_nothing_growing() {
 fn calls_whose_cost_steps_up_once_mark_nothing_growing() {
     // `guardText`, `[2, 2, 2, 2, 2, 9, 9, 9]`: an arm that starts to run. `CaseLinesBuilder/add`, `[2, 2, 2, 6, 6, 6, 6,
     // 6]`: a buffer that starts to flush. `encodeJournal` → `gaps`: a gap the journal reached. Each rises once, not each call.
-    let at = |function, owner: Option<u32>| Some(Place { function, entry: owner.is_none(), owner });
+    let at = |function, owner: Option<u32>| Some(Place { function, entry: owner.is_none(), owner, resume: false });
     let places = vec![at(F, None), at(F, Some(0)), at(F, Some(0)), at(G, None), at(G, Some(3))];
     for costs in [vec![2, 2, 2, 2, 2, 9, 9, 9], vec![2, 2, 2, 6, 6, 6, 6, 6], vec![1, 1, 1, 1, 1, 1, 6, 1, 1, 6, 6, 11, 11, 6]] {
         let mut visits = vec![0];
@@ -453,7 +453,7 @@ fn the_runner_crossing_a_row_from_tests_at_one_size_each_names_nothing_to_scale(
 /// `f` calls `h` per item, and `h` calls `g` as its last act: once `g` starts, the tape never shows `h` again.
 fn through_h(enclosing: Option<u32>) -> Vec<Edge> {
     const H: u32 = 2;
-    let at = |function, owner: Option<u32>| Some(Place { function, entry: owner.is_none(), owner });
+    let at = |function, owner: Option<u32>| Some(Place { function, entry: owner.is_none(), owner, resume: false });
     let places = [at(F, None), at(F, Some(0)), at(F, Some(0)), at(G, None), at(G, Some(3)), at(H, None), at(H, Some(5))];
     let shapes = [plain(1)[0], Shape { callback: false, enclosing }, plain(1)[0]];
     let mut visits = vec![0];
@@ -476,4 +476,54 @@ fn a_call_into_a_function_written_inside_its_caller_stays_with_that_caller_and_c
     let edges = through_h(Some(2));
     let edge = edges.iter().find(|edge| edge.callee == G).expect("an edge into g");
     assert_eq!((edge.caller, edge.through), (Some(2), None));
+}
+
+/// `f` calls `g` `n` times without waiting, and each earlier `g` returns from its await after the next one began, as
+/// calls under `pLimit` do: the `i`th call's frame takes `i - 1` returns that are the others'. `resume` says whether
+/// the region they return to is where an await returns.
+fn overlapping(n: u32, resume: bool) -> Vec<Edge> {
+    let at = |function, owner: Option<u32>, resume| Some(Place { function, entry: owner.is_none(), owner, resume });
+    let places = vec![at(F, None, false), at(F, Some(0), false), at(F, Some(0), false), at(G, None, false), at(G, Some(3), resume)];
+    let mut visits = vec![0];
+    for call in 1..=n {
+        visits.push(3);
+        visits.extend(std::iter::repeat_n(4, call as usize - 1));
+        visits.push(1);
+    }
+    visits.push(2);
+    walk(&visits, &places, &plain(2)).0
+}
+
+#[test]
+fn calls_whose_awaits_return_into_one_another_prove_no_cost_and_mark_nothing_growing() {
+    // The Berry trial's setupWorkspaces -> Workspace.setup under pLimit(4): the work of concurrent calls lands in
+    // whichever call the walk holds open, so the later calls look dearer.
+    let read = |edges| Read { story: 0, family: 0, partial: false, edges };
+    let edge = |edges: &[Edge]| edges.iter().find(|edge| edge.caller == Some(F) && edge.callee == G).cloned().expect("f -> g");
+    let awaited = overlapping(8, true);
+    assert_eq!(edge(&awaited).calls, 8);
+    assert!(edge(&awaited).runs.is_empty(), "{:?}", edge(&awaited));
+    assert!(amplifiers(&[read(awaited)]).iter().all(|row| row.growing == 0));
+    // The same visits in a body that awaits nothing are one call's own work, and grow.
+    let plain_body = overlapping(8, false);
+    assert_eq!(edge(&plain_body).runs, vec![(1..=8).collect::<Vec<u64>>()]);
+    assert!(amplifiers(&[read(plain_body)]).iter().any(|row| row.growing == 1));
+}
+
+#[test]
+fn calls_awaited_one_after_another_keep_their_cost_and_can_grow() {
+    // `for (const item of items) await g(item)`: each await `f` returns from settled the call before it, so an await
+    // returning inside the next call of `g` is that call's own.
+    let at = |function, owner: Option<u32>, resume| Some(Place { function, entry: owner.is_none(), owner, resume });
+    let places = vec![at(F, None, false), at(F, Some(0), false), at(F, Some(0), true), at(G, None, false), at(G, Some(3), true)];
+    let mut visits = vec![0];
+    for call in 1..=8 {
+        visits.push(3);
+        visits.extend(std::iter::repeat_n(4, call));
+        visits.push(2);
+    }
+    let edges = walk(&visits, &places, &plain(2)).0;
+    let edge = edges.iter().find(|edge| edge.caller == Some(F) && edge.callee == G).expect("f -> g");
+    assert_eq!(edge.runs, vec![(2..=9).collect::<Vec<u64>>()]);
+    assert!(amplifiers(&[Read { story: 0, family: 0, partial: false, edges }]).iter().any(|row| row.growing == 1));
 }
