@@ -148,36 +148,3 @@ export function Distance() {
     </Drawing>
   );
 }
-
-const SIZES = [1000, 2000, 4000, 8000];
-const SLOW_MS = [38, 171, 748, 3266];
-const FAST_MS = [7, 14, 30, 59];
-
-const atX = (subjects: number) => 30 + (subjects / 8000) * 350;
-const atY = (ms: number) => 190 - (ms / 3300) * 160;
-const path = (ms: number[]) => ms.map((value, at) => `${atX(SIZES[at])},${atY(value)}`).join(" ");
-
-/** Time against size, before and after the fix, with the straight line the first point would continue. */
-export function Growth() {
-  const straight = SIZES.map((subjects) => (SLOW_MS[0] * subjects) / 1000);
-  return (
-    <Drawing height={232} label={`Time to find pieces against the number of subjects. Before: ${SLOW_MS.join(", ")} ms. After: ${FAST_MS.join(", ")} ms. A straight line from the first point: ${straight.join(", ")} ms.`}>
-      <Words x={2} y={16} fill={ORANGE} size={13}>before: four times per doubling</Words>
-      <Words x={2} y={34} fill={GREEN}>dashed: a straight line</Words>
-      <Words x={2} y={52} fill={IVORY}>after: twice per doubling</Words>
-      <line x1={30} y1={191} x2={392} y2={191} stroke={WARM} strokeWidth={1.5} />
-      <polyline points={path(straight)} fill="none" stroke={GREEN} strokeWidth={2} strokeDasharray="5 4" />
-      <polyline points={path(FAST_MS)} fill="none" stroke={IVORY} strokeWidth={2.5} />
-      <polyline points={path(SLOW_MS)} fill="none" stroke={ORANGE} strokeWidth={2.5} />
-      {SIZES.map((subjects, at) => (
-        <g key={subjects}>
-          <circle cx={atX(subjects)} cy={atY(SLOW_MS[at])} r={3.5} fill={ORANGE} />
-          <circle cx={atX(subjects)} cy={atY(FAST_MS[at])} r={3} fill={IVORY} />
-          <Words x={atX(subjects)} y={208} anchor="middle">{`${subjects / 1000}k`}</Words>
-        </g>
-      ))}
-      <Words x={372} y={26} anchor="end" fill={ORANGE}>3.3 s</Words>
-      <Words x={2} y={228}>subjects</Words>
-    </Drawing>
-  );
-}

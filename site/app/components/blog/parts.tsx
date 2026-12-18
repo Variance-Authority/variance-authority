@@ -18,7 +18,7 @@ export function Drawing({ label, height, children }: DrawingProps) {
   return (
     <svg
       viewBox={`0 0 400 ${height}`}
-      className="mx-auto block h-auto w-full max-w-2xl"
+      className="mx-auto block h-auto w-full max-w-md"
       role="img"
       aria-label={label}
     >
