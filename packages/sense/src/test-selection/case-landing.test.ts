@@ -104,27 +104,25 @@ afterEach(async () => {
 });
 
 describe('landCases', () => {
-  it('lays each shard\'s case index over the sections the record held, as the runs they were', async () => {
-    // Shard 1 re-recorded `b`, whose case now calls `gamma`; shard 2 recorded `c`, which the index never had.
-    const first = await shard('shard-1.bin', index({ 'b.test.ts > two': ['gamma'] }), undefined, undefined, ['b.test.ts > two']);
-    const second = await shard('shard-2.bin', index({ 'c.test.ts > three': ['alpha'] }), undefined, undefined, ['c.test.ts > three']);
+  it('lays the landed record\'s case index over the sections the record held, as the run it was', async () => {
+    // The run re-recorded `b`, whose case now calls `gamma`, and recorded `c`, which the index never had.
+    const ran = ['b.test.ts > two', 'c.test.ts > three'];
+    const landed = await shard('shard-1.bin', index({ 'b.test.ts > two': ['gamma'], 'c.test.ts > three': ['alpha'] }), undefined, undefined, ran);
 
-    // Both recorded `src/shared.ts` from the text the index was cut from: no edit, so every held case stays where it stood.
+    // It recorded `src/shared.ts` from the text the index was cut from: no edit, so every held case stays where it stood.
     const same = [{ file: 'src/shared.ts', sourceDigest: 'v1:base' }];
-    const { landing, sections } = await landCases(record, previous, root, [
-      { path: first, coverage: { commit: 'c0ffee', tests: [whole('b.test.ts')], modules: same } },
-      { path: second, coverage: { commit: 'c0ffee', tests: [whole('c.test.ts')], modules: same } },
-    ], new Map([['src/shared.ts', 'v1:base']]));
+    const { landing, sections } = await landCases(record, previous, root,
+      { path: landed, coverage: { commit: 'c0ffee', tests: [whole('b.test.ts'), whole('c.test.ts')], modules: same } },
+      new Map([['src/shared.ts', 'v1:base']]));
 
-    expect(landing).toEqual({ laid: record, shards: 2 });
+    expect(landing).toEqual({ laid: record, shards: 1 });
     expect(read(sections.index)).toEqual({
       'a.test.ts > one': ['alpha'],
       'b.test.ts > two': ['gamma'],
       'c.test.ts > three': ['alpha'],
     });
-    // Two shards of one run: the last run names both and every case either
-    // ran, and the before layer is what the index held for their files at the
-    // local run's commit.
+    // The last run names both files and every case the run ran, and the before
+    // layer is what the index held for them at the local run's commit.
     expect(lastCaseRunOf(sections)).toMatchObject({
       commit: 'c0ffee', before: 'l0ca1', files: ['b.test.ts', 'c.test.ts'], cases: ['b.test.ts > two', 'c.test.ts > three'],
     });
@@ -137,9 +135,9 @@ describe('landCases', () => {
     const seeded = await shard('shard-1.bin', index({ 'a.test.ts > one': ['alpha'], 'b.test.ts > two': ['gamma'] }));
     const same = [{ file: 'src/shared.ts', sourceDigest: 'v1:base' }];
 
-    const { sections } = await landCases(record, held, root, [
+    const { sections } = await landCases(record, held, root,
       { path: seeded, coverage: { commit: 'c0ffee', tests: [whole('b.test.ts')], modules: same } },
-    ], new Map([['src/shared.ts', 'v1:base']]));
+      new Map([['src/shared.ts', 'v1:base']]));
 
     expect(readingsOf(sections.readings, sections.index, 'a.test.ts > one')!.map(({ count, stopped }) => [count, stopped])).toEqual([[1, false], [1, true]]);
   });
@@ -150,9 +148,9 @@ describe('landCases', () => {
     const held = { ...previous, readings: sectionOf({ cases: history, inputs: { 'a.test.ts': 'one' } }) };
     const ran = (inputs: string) => shard(`shard-${inputs}.bin`, index({ 'a.test.ts > one': ['alpha'] }), undefined, { inputs: { 'a.test.ts': inputs } });
     const same = [{ file: 'src/shared.ts', sourceDigest: 'v1:base' }];
-    const land = async (inputs: string) => (await landCases(record, held, root, [
+    const land = async (inputs: string) => (await landCases(record, held, root,
       { path: await ran(inputs), coverage: { commit: 'c0ffee', tests: [whole('a.test.ts')], modules: same } },
-    ], new Map([['src/shared.ts', 'v1:base']]))).sections;
+      new Map([['src/shared.ts', 'v1:base']]))).sections;
 
     const kept = await land('one');
     expect(readingsOf(kept.readings, kept.index, 'a.test.ts > one')!.map(({ count, stopped }) => [count, stopped])).toEqual([[2, undefined], [1, true]]);
@@ -160,37 +158,21 @@ describe('landCases', () => {
     expect(readingsOf(moved.readings, moved.index, 'a.test.ts > one')).toBeUndefined();
   });
 
-  it('names no case of the last run that a later shard retired by finishing its file again', async () => {
-    // Both shards ran `c`; the second finished it without `c.test.ts > gone`, so the index no longer holds that case.
-    const first = await shard('shard-1.bin', index({ 'b.test.ts > two': ['gamma'], 'c.test.ts > gone': ['beta'] }), undefined, undefined, ['b.test.ts > two', 'c.test.ts > gone']);
-    const second = await shard('shard-2.bin', index({ 'c.test.ts > three': ['alpha'] }), undefined, undefined, ['c.test.ts > three']);
-
-    const { sections } = await landCases(record, previous, root, [
-      { path: first, coverage: { commit: 'c0ffee', tests: [whole('b.test.ts'), whole('c.test.ts')] } },
-      { path: second, coverage: { commit: 'c0ffee', tests: [whole('c.test.ts')] } },
-    ]);
-
-    expect(Object.keys(read(sections.index))).not.toContain('c.test.ts > gone');
-    expect(lastCaseRunOf(sections)?.cases).toEqual(['b.test.ts > two', 'c.test.ts > three']);
-  });
-
-  it('cuts every shard\'s before layer from the index the landing began with, at the text it was cut from', async () => {
-    // Both shards ran over a `src/shared.ts` that gained `delta` above the
-    // rest. The first shard re-cut the module to that text; the second's
-    // cases of it before the change are the base's, at the base's lines.
-    // The root is a repository whose one commit holds neither text, so neither is found.
+  it('cuts the before layer from the index the landing was laid over, at the text it was cut from', async () => {
+    // The run ran over a `src/shared.ts` that gained `delta` above the rest,
+    // and re-cut the module to that text; its cases of it before the change
+    // are the index's, at the index's lines. The root is a repository whose
+    // one commit holds neither text, so neither is found.
     execFileSync('git', ['init', '--quiet'], { cwd: root });
     execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '--quiet', '--allow-empty', '--message', 'empty'], { cwd: root });
     const commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
     const head = ['delta', ...regions];
     const changed = [{ file: 'src/shared.ts', sourceDigest: 'v1:head' }];
-    const first = await shard('shard-1.bin', index({ 'a.test.ts > one': ['alpha'] }, head));
-    const second = await shard('shard-2.bin', index({ 'b.test.ts > two': ['beta'] }, head));
+    const landed = await shard('shard-1.bin', index({ 'a.test.ts > one': ['alpha'], 'b.test.ts > two': ['beta'] }, head));
 
-    const { sections } = await landCases(record, previous, root, [
-      { path: first, coverage: { commit, tests: [whole('a.test.ts')], modules: changed } },
-      { path: second, coverage: { commit, tests: [whole('b.test.ts')], modules: changed } },
-    ], new Map([['src/shared.ts', 'v1:base']]));
+    const { sections } = await landCases(record, previous, root,
+      { path: landed, coverage: { commit, tests: [whole('a.test.ts'), whole('b.test.ts')], modules: changed } },
+      new Map([['src/shared.ts', 'v1:base']]));
 
     const before = decodeExecutionIndex(sections.before!);
     expect(before.modules.map((module) => [module.file, module.blocks.map((block) => `${block.name}@${block.startLine}`)])).toEqual([
@@ -223,36 +205,6 @@ describe('landCases', () => {
     expect(lastCaseRunOf(twice)?.beforeTexts).toEqual({ 'src/shared.ts': headDigest });
   });
 
-  it('keeps a before module an earlier shard re-cut at its lines when a later shard that did not record it retires cases of it', async () => {
-    // The snapshot names `v1:new`, the text two lines written above the
-    // module moved it to; the index still stands at the lines before them.
-    // Shard 1 recorded the module from `v1:new`; shard 2 retired `b`, whose
-    // case entered it in the base, without loading it.
-    const changed = [{ file: 'src/shared.ts', sourceDigest: 'v1:new' }];
-    const first = await shard('shard-1.bin', index({ 'a.test.ts > one': ['alpha'] }, regions, 3));
-    const second = await shard('shard-2.bin', encodeSetExecutionIndex({
-      tests: [{ id: 'b.test.ts > two', file: 'b.test.ts', name: 'two' }],
-      modules: [],
-      sets: (() => {
-        const sets = new CrossingSets(1);
-        sets.intern([]);
-        return sets.pool();
-      })(),
-    }));
-
-    const { sections } = await landCases(record, previous, root, [
-      { path: first, coverage: { commit: 'c0ffee', tests: [whole('a.test.ts')], modules: changed } },
-      { path: second, coverage: { commit: 'c0ffee', tests: [whole('b.test.ts')], modules: [] } },
-    ], new Map([['src/shared.ts', 'v1:new']]));
-
-    const before = decodeExecutionIndex(sections.before!);
-    expect(before.modules.map((module) => module.blocks.map((block) => `${block.name}@${block.startLine}`))).toEqual([
-      ['alpha@3', 'beta@4', 'gamma@5'],
-    ]);
-    expect(read(sections.before)).toEqual({ 'a.test.ts > one': ['alpha'], 'b.test.ts > two': ['beta'] });
-    expect(lastCaseRunOf(sections)?.beforeTexts).toEqual({ 'src/shared.ts': 'v1:new' });
-  });
-
   it('names no text for a before module cut at older lines than the text it is named at, which nothing could carry', async () => {
     // The snapshot names `v1:base` and the run recorded it; the index stands
     // every region a line higher, and a callback written in front renumbered them.
@@ -263,31 +215,6 @@ describe('landCases', () => {
     }, undefined, new Map([['src/shared.ts', 'v1:base']]));
 
     expect(read(sections.before)).toEqual({ 'a.test.ts > one': ['anon#0'] });
-    expect(lastCaseRunOf(sections)?.beforeTexts).toEqual({});
-  });
-
-  it('names no text for a before module a later shard found cut at another text, though an earlier shard retired its cases', async () => {
-    // Only `b` entered `src/shared.ts` in the base. Shard 1 retired `b`
-    // without loading it; shard 2 recorded it from `v1:base`, numbered apart
-    // from the index's cut, and retired no case of it.
-    const seated = { ...previous, index: index({ 'b.test.ts > two': ['anon#1'] }, ['anon#0', 'anon#1']) };
-    const first = await shard('shard-1.bin', encodeSetExecutionIndex({
-      tests: [{ id: 'b.test.ts > two', file: 'b.test.ts', name: 'two' }],
-      modules: [],
-      sets: (() => {
-        const sets = new CrossingSets(1);
-        sets.intern([]);
-        return sets.pool();
-      })(),
-    }));
-    const second = await shard('shard-2.bin', index({ 'a.test.ts > one': ['anon#1'] }, ['lead', 'anon#0', 'anon#1', 'anon#2']));
-
-    const { sections } = await landCases(record, seated, root, [
-      { path: first, coverage: { commit: 'c0ffee', tests: [whole('b.test.ts')], modules: [] } },
-      { path: second, coverage: { commit: 'c0ffee', tests: [whole('a.test.ts')], modules: [{ file: 'src/shared.ts', sourceDigest: 'v1:base' }] } },
-    ], new Map([['src/shared.ts', 'v1:base']]));
-
-    expect(read(sections.before)).toEqual({ 'b.test.ts > two': ['anon#1'] });
     expect(lastCaseRunOf(sections)?.beforeTexts).toEqual({});
   });
 
@@ -305,15 +232,12 @@ describe('landCases', () => {
     expect(lastCaseRunOf(sections)?.beforeTexts).toBeUndefined();
   });
 
-  it('drops the index and both of its layers when a shard that finished a file left no index it can lay', async () => {
+  it('drops the index and both of its layers when the landed record finished a file and left no index it can lay', async () => {
     const held = { ...previous, before: index({ 'a.test.ts > one': ['alpha'] }) };
     // Bytes no reader in this build can decode, so no run is laid from them.
     const first = await shard('shard-1.bin', Buffer.from('not a case index'));
 
-    const { landing, sections } = await landCases(record, held, root, [
-      { path: first, coverage: { commit: 'c0ffee', tests: [whole('b.test.ts')] } },
-      { path: join(root, 'shard-2.bin'), coverage: { commit: 'c0ffee', tests: [whole('c.test.ts')] } },
-    ]);
+    const { landing, sections } = await landCases(record, held, root, { path: first, coverage: { commit: 'c0ffee', tests: [whole('b.test.ts')] } });
 
     expect(landing).toEqual({ unanswered: record, shards: [first], removed: true });
     expect(sections).toEqual({});
@@ -330,9 +254,9 @@ describe('landCases', () => {
       ] }],
     }));
 
-    const { landing, sections } = await landCases(record, previous, root, [
+    const { landing, sections } = await landCases(record, previous, root,
       { path: rows, coverage: { commit: 'c0ffee', tests: [whole('b.test.ts')], modules: [{ file: 'src/shared.ts', sourceDigest: 'v1:base' }] } },
-    ], new Map([['src/shared.ts', 'v1:base']]));
+      new Map([['src/shared.ts', 'v1:base']]));
 
     expect(landing).toEqual({ laid: record, shards: 1 });
     expect(read(sections.index)).toEqual({ 'a.test.ts > one': ['alpha'], 'b.test.ts > two': ['gamma'] });
@@ -362,10 +286,19 @@ describe('landCases', () => {
   it('says there was nothing to drop when the record held no cases', async () => {
     const at = join(root, 'shard-1.bin');
 
-    const { landing, sections } = await landCases(record, {}, root, [{ path: at, coverage: { tests: [whole('b.test.ts')] } }]);
+    const { landing, sections } = await landCases(record, {}, root, { path: at, coverage: { tests: [whole('b.test.ts')] } });
 
     expect(landing).toEqual({ unanswered: record, shards: [at], removed: false });
     expect(sections).toEqual({});
+  });
+
+  it('leaves the record as it stood when the landed record names no run and holds no index', async () => {
+    const at = join(root, 'shard-1.bin');
+
+    const { landing, sections } = await landCases(record, previous, root, { path: at });
+
+    expect(landing).toEqual({ laid: record, shards: 0 });
+    expect(sections).toEqual(previous);
   });
 });
 
@@ -427,51 +360,15 @@ describe('the Eyes journals a run lays', () => {
     }
   });
 
-  it('carries each shard\'s journals into the record it lands, and one journal two shards both hold once', async () => {
-    const both = journal('c.test.ts > three', 1);
-    const first = await shard('shard-1.bin', index({ 'b.test.ts > two': ['gamma'], 'c.test.ts > three': ['alpha'] }), looked(journal('b.test.ts > two', 1), both));
-    const second = await shard('shard-2.bin', index({ 'c.test.ts > three': ['alpha'] }), looked(both));
-
-    const { sections } = await landCases(record, previous, root, [
-      { path: first, coverage: { commit: 'c0ffee', tests: [whole('b.test.ts'), whole('c.test.ts')] } },
-      { path: second, coverage: { commit: 'c0ffee', tests: [whole('c.test.ts')] } },
-    ]);
-
-    expect(decodeRecordedEyes(sections.eyes!)).toEqual(looked(journal('b.test.ts > two', 1), both));
-  });
-
-  it('keeps one of two different journals two shards hold for one attempt, and lands the rest', async () => {
-    // Both shards ran `c`, and each closed a different journal for its first attempt.
-    const acted = await shard('shard-1.bin', index({ 'c.test.ts > three': ['alpha'] }), looked(journal('c.test.ts > three', 1, 'act')));
-    const carried = await shard('shard-2.bin', index({ 'b.test.ts > two': ['gamma'], 'c.test.ts > three': ['alpha'] }), looked(
-      journal('b.test.ts > two', 1),
-      journal('c.test.ts > three', 1, 'assert'),
-    ));
-
-    const { landing, sections } = await landCases(record, previous, root, [
-      { path: acted, coverage: { commit: 'c0ffee', tests: [whole('c.test.ts')] } },
-      { path: carried, coverage: { commit: 'c0ffee', tests: [whole('b.test.ts'), whole('c.test.ts')] } },
-    ]);
-
-    expect(landing).toEqual({ laid: record, shards: 2 });
-    expect(decodeRecordedEyes(sections.eyes!).journals.map((row) => [row.case, row.attempt])).toEqual([
-      ['b.test.ts > two', 1],
-      ['c.test.ts > three', 1],
-    ]);
-  });
-
-  it('lands no journal a shard\'s seed carried for a case it did not run, so an older one cannot stand in for a newer', async () => {
-    // Shard 1 ran `c`; shard 2 ran only `b`, and its seed holds an older `c` journal that sorts first.
-    const ran = await shard('shard-1.bin', index({ 'c.test.ts > three': ['alpha'] }), looked(journal('c.test.ts > three', 1, 'assert')));
-    const seeded = await shard('shard-2.bin', index({ 'b.test.ts > two': ['gamma'], 'c.test.ts > three': ['alpha'] }), {
+  it('lands no journal the landed record\'s seed carried for a case it did not run, so an older one cannot stand in for the record\'s', async () => {
+    // The record held `c`'s newer journal; the run ran only `b`, and its seed holds an older `c` journal that sorts first.
+    const held = { ...previous, eyes: encodeRecordedEyes(looked(journal('c.test.ts > three', 1, 'assert'))) };
+    const seeded = await shard('shard-1.bin', index({ 'b.test.ts > two': ['gamma'], 'c.test.ts > three': ['alpha'] }), {
       watched: ['b.test.ts > two', 'c.test.ts > three', 'd.test.ts > four'],
       journals: [journal('b.test.ts > two', 1), journal('c.test.ts > three', 1, 'act')],
     });
 
-    const { sections } = await landCases(record, previous, root, [
-      { path: ran, coverage: { commit: 'c0ffee', tests: [whole('c.test.ts')] } },
-      { path: seeded, coverage: { commit: 'c0ffee', tests: [whole('b.test.ts')] } },
-    ]);
+    const { sections } = await landCases(record, held, root, { path: seeded, coverage: { commit: 'c0ffee', tests: [whole('b.test.ts')] } });
 
     expect(decodeRecordedEyes(sections.eyes!)).toEqual(looked(journal('b.test.ts > two', 1), journal('c.test.ts > three', 1, 'assert')));
   });
@@ -491,7 +388,7 @@ describe('the Eyes journals a run lays', () => {
       eyes: Buffer.from('{"version":2,"journals":"elsewhere"}\n'),
     });
 
-    const { landing, sections } = await landCases(record, previous, root, [{ path: at, coverage: { commit: 'c0ffee', tests: [whole('b.test.ts')] } }]);
+    const { landing, sections } = await landCases(record, previous, root, { path: at, coverage: { commit: 'c0ffee', tests: [whole('b.test.ts')] } });
 
     expect(landing).toEqual({ laid: record, shards: 1 });
     expect(sections.eyes).toBeUndefined();

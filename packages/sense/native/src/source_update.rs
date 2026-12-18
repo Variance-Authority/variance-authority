@@ -13,9 +13,6 @@
 //! `reuse.ts` derives from the resolver options. Every index is made here: one with no chain to stand on starts from
 //! another checkout's or CI's (`source_update_seed.rs`), or the tree where none fits; what it cannot do is an error.
 //!
-//! Nothing changed, no record is written; a listing the tree carries (spec
-//! 0107) is written with the segment it stands beside.
-
 // compass: variance-authority.reach.source-index
 
 use std::borrow::Cow;
@@ -168,7 +165,10 @@ pub(crate) fn update(o: UpdateOptions, tree: Tree, trusted: bool, opening: crate
             held_directories.insert(stored.text(directories.path.at(row)), stored.text(directories.digest.at(row)));
         }
     }
-    let directories = crate::tree::directories(tree.paths);
+    let mut directories = crate::tree::directories(tree.paths);
+    let resolve_root = crate::resolve::checkout_root(Path::new(&o.root));
+    let emitted = crate::emitted::Emitted::walked(&resolve_root, Arc::clone(&tree.listing), tree.store);
+    directories.extend(emitted.workspace_answers());
     let mut moved: HashSet<&str> = directories
         .iter()
         .filter(|(path, digest)| held_directories.get(path.as_str()) != Some(&digest.as_str()))

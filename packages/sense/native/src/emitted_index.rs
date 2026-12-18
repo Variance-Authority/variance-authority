@@ -73,8 +73,6 @@ pub(super) enum Indexed {
 pub(crate) struct Links {
     /// Each member's directory, spelled from the root, by its name.
     names: HashMap<String, String>,
-    /// The members' directories.
-    directories: HashSet<String>,
     /// The scopes the members' names are in.
     scopes: HashSet<String>,
     /// The digest of every name and its directory, which a view notes as
@@ -93,13 +91,11 @@ impl Links {
     }
 
     /// The members of the workspace in `directory`, spelled from `root`, the
-    /// listing's root; none where it declares no member list, the list is
-    /// refused, or it is a member of the root's workspace, since no package
-    /// manager nests one workspace in another.
+    /// listing's root; none where it declares no member list or the list is refused.
     pub(crate) fn beneath(root: &Path, directory: &str, listing: &Listing, manifest: impl FnOnce() -> Option<Vec<u8>>) -> Option<Self> {
         // Git lists an edited manifest without vouching it is a regular file, so a listed path is enough.
         let listed = |file: &str| matches!(listing.spelled(&format!("{directory}/{file}")), Some(Entry::File | Entry::Linked));
-        if !listed("package.json") || listing.links(root).directories.contains(directory) {
+        if !listed("package.json") {
             return None;
         }
         // Most manifests beneath the root declare no list: the index answers
@@ -125,7 +121,6 @@ impl Links {
                 links.scopes.insert(scope.to_owned());
             }
             links.names.insert(name.clone(), directory.clone());
-            links.directories.insert(directory.clone());
         }
         links.digested()
     }
@@ -237,9 +232,8 @@ impl Emitted {
     }
 
     /// Note, once a view first asks a directory's `node_modules`, what
-    /// answered which members it links: the root's member list, asked most and
-    /// noted the cheapest, which also answers for a directory it lists; that
-    /// git lists no manifest in the directory; or the directory's own list.
+    /// answered which members it links: the root's member list, the directory's
+    /// own list, or that git lists no manifest in the directory.
     fn saw_links(&self, root: &Path, listing: &Listing, directory: &str, links: Option<&Links>) {
         let Some(seen) = self.configs.seen.as_deref() else { return };
         let rooted = || { self.links_seen.get_or_init(|| seen.listed(root, 'm', || listing.links(root).answer())); };
@@ -247,7 +241,6 @@ impl Emitted {
         let manifest = format!("{directory}/package.json");
         match listing.spelled(&manifest) {
             Some(Entry::Unlisted) => seen.unlisted(&manifest),
-            Some(_) if listing.links(root).directories.contains(directory) => rooted(),
             _ => seen.listed(&root.join(directory), 'm', || links.map_or_else(|| NO_MEMBERS.to_owned(), Links::answer)),
         }
     }
@@ -358,6 +351,21 @@ impl Emitted {
     /// config` per directory.
     pub(super) fn manifest(&self, directory: &Path) -> Option<Vec<u8>> {
         self.bytes(&directory.join("package.json")).ok()
+    }
+
+    /// The workspace member lists this index can consult, with their answers.
+    pub(crate) fn workspace_answers(&self) -> Vec<(String, String)> {
+        let Some((root, listing)) = &self.listed else { return Vec::new() };
+        let mut answers: Vec<_> = listing.directories.par_iter().filter_map(|(directory, names)| {
+            if !names.iter().any(|name| name == "package.json") { return None }
+            let directory = directory.to_str()?;
+            let links = listing.links_at(root, directory, || self.manifest(&root.join(directory)))?;
+            Some((crate::witness::workspace_key(directory), links.answer()))
+        }).collect();
+        if !listing.directories.contains_key(Path::new("")) {
+            answers.push((crate::witness::workspace_key(""), listing.links(root).answer()));
+        }
+        answers
     }
 
     /// The real path a member's link, or a path through one, stands for.

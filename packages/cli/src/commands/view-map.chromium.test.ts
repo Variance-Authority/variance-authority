@@ -1,9 +1,10 @@
 // compass: variance-authority.reach.crossings
-import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, type Browser, type Page } from '@playwright/test';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { ParsedView } from '../view-args.js';
 import { viewOutput } from './view-command.js';
 import { atMainline, commitTo, mappedWorkspace, onePackage, recordWorkspace } from './view-map.fixture.js';
 
@@ -25,33 +26,52 @@ if (!BROWSER_AVAILABLE) {
 
 let browser: Browser;
 let page: Page;
-let bare: Page;
-let solo: Page;
+let barePath: string;
+let documents = 0;
+let scopedRoot: string;
+const START = 'packages/kit/src/tool/main.ts';
 const requests: string[] = [];
 
-// Each written file is its own document, read as a person opens it from disk: the document is the subject, so no page is shared.
-async function opened(root: string, concurrent = false): Promise<Page> {
-  const path = (await viewOutput({ command: 'view', ...(concurrent ? { concurrent } : {}) }, root)).out.trim();
-  const made = await browser.newPage({ viewport: { width: 1280, height: 800 } });
-  made.on('request', (request) => requests.push(request.url()));
-  await made.goto(`file://${path}`);
-  await made.locator('body[data-opened="yes"]').waitFor();
-  return made;
+// Keep each offline document at its own address and reuse one page to read them.
+async function documentOf(root: string, request: ParsedView = { command: 'view' }): Promise<string> {
+  const path = (await viewOutput(request, root)).out.trim();
+  const copy = `${path}.${documents++}.html`;
+  copyFileSync(path, copy);
+  return copy;
+}
+
+async function showing(path: string): Promise<Page> {
+  await page.goto(`file://${path}`);
+  await page.locator('body[data-opened="yes"]').waitFor();
+  return page;
+}
+
+async function opened(root: string, request?: ParsedView): Promise<Page> {
+  return showing(await documentOf(root, request));
 }
 
 beforeAll(async () => {
   if (!BROWSER_AVAILABLE) return;
   vi.stubEnv('VARIANCE_AUTHORITY_CACHE', mkdtempSync(join(tmpdir(), 'va-view-map-cache-')));
   browser = await chromium.launch();
+  page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  page.on('request', (request) => requests.push(request.url()));
   const root = await mappedWorkspace();
   for (const value of [2, 3]) commitTo(root, 'packages/lone/src/index.ts', `export const lone = () => ${value};\n`);
   commitTo(root, 'packages/app/src/index.ts', "import { core } from '@t/core';\nimport { kit } from '@t/kit';\nexport const app = () => kit() + core();\n");
   atMainline(root);
   writeFileSync(join(root, 'packages/kit/README.md'), 'kit\n');
-  bare = await opened(root);
+  barePath = await documentOf(root);
   recordWorkspace(root);
-  page = await opened(root, true);
-  solo = await opened(await onePackage());
+  await opened(root, { command: 'view', concurrent: true });
+  scopedRoot = await mappedWorkspace({
+    'packages/lone/package.json': JSON.stringify({ name: '@t/lone', exports: './missing.scss' }),
+    [START]: "import { configured } from '../../../app/src/config.js';\nexport const run = configured;\n",
+    'packages/kit/src/tool/check.ts': "import { core } from '@t/core';\nimport './check.scss';\nexport const checked = core();\n",
+    'packages/kit/src/tool/check.scss': '@use "~@t/lone?theme";\n',
+    'packages/app/src/config.ts': "import '@t/core/missing-subpath';\nexport const configured = true;\n",
+  });
+  recordWorkspace(scopedRoot);
 }, 60_000);
 
 afterAll(async () => {
@@ -155,6 +175,7 @@ describe.runIf(BROWSER_AVAILABLE)('the Map tab in a browser', () => {
   });
 
   it('opens on the map alone where nothing is recorded, and says what a recorded run adds', async () => {
+    const bare = await showing(barePath);
     expect(await bare.locator('nav.tabs a').allTextContents()).toEqual(['Map']);
     expect(await bare.locator('svg.map a.package').count()).toBe(5);
     expect(await bare.locator('main').textContent()).toContain('Nothing is recorded');
@@ -164,12 +185,101 @@ describe.runIf(BROWSER_AVAILABLE)('the Map tab in a browser', () => {
   });
 
   it('opens a repository of one package on its folders', async () => {
+    const solo = await opened(await onePackage());
     expect(await solo.locator('svg.map a.folder').evaluateAll((nodes) => nodes.map((held) => [held.querySelector('.name')!.textContent!, held.getBoundingClientRect().top] as const).sort((a, b) => a[1] - b[1]).map(([name]) => name))).toEqual(['lib/', 'src/']);
     await solo.locator('svg.map a.folder', { hasText: 'lib/' }).click();
     await solo.locator('h1.title', { hasText: 'lib' }).waitFor();
+  });
+
+  it('draws the cross-package import the starting file makes and omits imports of unreached files', async () => {
+    const scoped = await opened(scopedRoot, { command: 'view', from: START });
+    expect(await drawnPackages(scoped)).toEqual(['@t/app', '@t/kit']);
+    expect(await startingPackages(scoped).locator('.body .row .cell:first-child').allTextContents()).toEqual(['@t/kit']);
+    expect(await scoped.locator('main').textContent()).toContain(START);
+    expect(await scoped.locator('main').textContent()).toMatch(/1 file with incomplete import data/u);
+    const paths = await scoped.locator('svg.map path.takes').evaluateAll(nodes => nodes.map(node => node.getAttribute('d')).join(''));
+    expect(paths.match(/M/gu)).toHaveLength(1);
+    await scoped.locator('svg.map a.package[data-key="@t/app"]').click();
+    const consumers = scoped.locator('section.part', { has: scoped.getByRole('heading', { name: 'Taken by' }) });
+    await consumers.waitFor();
+    expect(await consumers.locator('.body .row .cell:first-child').allTextContents()).toEqual(['@t/kit']);
+  });
+
+  it('opens a path with a leading dot segment', async () => {
+    const scoped = await opened(scopedRoot, { command: 'view', from: `./${START}` });
+    expect(await drawnPackages(scoped)).toEqual(['@t/app', '@t/kit']);
+    await expect(viewOutput({ command: 'view', from: `missing/../${START}` }, scopedRoot)).rejects.toThrow(/not found/u);
+  });
+
+  it('returns to Map when Back restores the scoped report’s empty address', async () => {
+    const scoped = await opened(scopedRoot, { command: 'view', from: START });
+    await scoped.getByRole('link', { name: 'Overview', exact: true }).click();
+    await scoped.goBack();
+    await scoped.locator('svg.map').waitFor({ timeout: 1000 });
+    expect(await scoped.locator('nav.tabs a[aria-current="page"]').textContent()).toBe('Map');
+  });
+
+  it('layers the packages by the imports the starting file actually reaches', async () => {
+    const scoped = await opened(scopedRoot, { command: 'view', from: START });
+    await scoped.getByRole('group', { name: 'colour by' }).getByRole('button', { name: 'layer', exact: true }).click();
+    const packages = scoped.locator('svg.map a.package');
+    expect(await packages.evaluateAll((nodes) => Object.fromEntries(
+      nodes.map((node) => [node.getAttribute('data-key'), node.getAttribute('data-bucket')]),
+    ))).toEqual({ '@t/kit': 'layer 2', '@t/app': 'layer 1' });
+    expect(await startingPackages(scoped).locator('.body .row .cell:nth-child(2)').allTextContents()).toEqual(['2']);
+  });
+
+  it('marks a type-only crossing on the connector and on both package pages', async () => {
+    const root = await mappedWorkspace({
+      [START]: "import type { Config } from '../../../app/src/config.js';\nimport type { Core } from '../../../core/src/index.js';\nimport './check.js';\nexport type Tool = Config & Core;\n",
+      'packages/kit/src/tool/check.ts': "import { core } from '@t/core';\nexport const checked = core();\n",
+      'packages/app/src/config.ts': 'export type Config = { enabled: boolean };\n',
+      'packages/core/src/index.ts': 'export const core = () => 1;\nexport type Core = { id: string };\n',
+    });
+    const scoped = await opened(root, { command: 'view', from: START });
+    const paths = await scoped.locator('svg.map path.takes').evaluateAll((nodes) =>
+      nodes.map((node) => [getComputedStyle(node).strokeDasharray !== 'none', node.getAttribute('d')?.match(/M/gu)?.length]));
+    expect(paths).toEqual(expect.arrayContaining([[true, 1], [false, 1]]));
+    expect(await scoped.locator('.legend li', { hasText: 'Type only' }).count()).toBe(1);
+
+    const visit = async (name: string) => {
+      await scoped.evaluate((name) => { location.hash = `#package/${encodeURIComponent(name)}`; }, name);
+      await scoped.getByRole('heading', { name, exact: true }).waitFor();
+    };
+    const relationships = (heading: RegExp) => scoped.locator('section.part', { has: scoped.getByRole('heading', { name: heading }) }).locator('.body .row');
+    await visit('@t/kit');
+    expect(await relationships(/^Takes\b/u).filter({ hasText: '@t/app' }).textContent()).toContain('Type only');
+    expect(await relationships(/^Takes\b/u).filter({ hasText: '@t/core' }).textContent()).not.toContain('Type only');
+    await visit('@t/app');
+    expect(await relationships(/^Taken by\b/u).filter({ hasText: '@t/kit' }).textContent()).toContain('Type only');
+  });
+
+  it('starts at every file under a directory and refuses an unknown path', async () => {
+    const scoped = await opened(scopedRoot, { command: 'view', from: 'packages/kit/src/tool/' });
+    expect(await drawnPackages(scoped)).toEqual(['@t/app', '@t/core', '@t/kit']);
+    expect(await scoped.locator('main').textContent()).toMatch(/2 files with incomplete import data/u);
+    await expect(viewOutput({ command: 'view', from: 'missing/' }, scopedRoot)).rejects.toThrow(/missing.*not found/u);
+  });
+
+  it('lists starting package owners from the highest layer down and opens one', async () => {
+    const scoped = await opened(scopedRoot, { command: 'view', from: 'packages/' });
+    const starting = startingPackages(scoped);
+    expect(await starting.locator('.body .row .cell:first-child').allTextContents()).toEqual(['@t/app', '@t/kit', '@t/core', '@t/lone']);
+    const layers = (await starting.locator('.body .row .cell:nth-child(2)').allTextContents()).map(Number);
+    expect(layers).toEqual([...layers].sort((a, b) => b - a));
+    await starting.getByRole('link', { name: '@t/app', exact: true }).click();
+    await scoped.getByRole('heading', { name: '@t/app', exact: true }).waitFor();
   });
 
   it('asked the network for nothing but its own file', () => {
     expect(requests.filter((url) => !url.startsWith('file://'))).toEqual([]);
   });
 });
+
+function drawnPackages(page: Page): Promise<string[]> {
+  return page.locator('svg.map a.package').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-key') ?? '').sort());
+}
+
+function startingPackages(page: Page) {
+  return page.locator('section.part', { has: page.getByRole('heading', { name: 'Starting packages' }) });
+}

@@ -1,7 +1,8 @@
 // compass: variance-authority.reach.crossings
+import { sourceIndexPath } from '@variance-authority/sense';
 import { type DrawnMap, listedDirectories } from '@variance-authority/report/map';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
@@ -14,6 +15,8 @@ import { compress, TEXT } from '../../../sense/src/test-selection/column-codec.j
 import { encodeAsSetExecutionIndex } from '../../../sense/src/test-selection/execution-set-format.js';
 import { OperatorError } from '../exit.js';
 import { viewOutput } from './view-command.js';
+import { mapFrom } from './view-map-from.js';
+import { viewMap } from './view-map-read.js';
 import { mappedWorkspace, noPackage, recordWorkspace } from './view-map.fixture.js';
 
 /** What `variance view` writes and prints: one file at a fixed place, carrying the record whole. */
@@ -85,6 +88,59 @@ describe('variance view', () => {
     expect(html).not.toContain('<script id="recording"');
     expect(err).toMatch(/^view: nothing is recorded at .*; the page holds the Map alone\n$/u);
     await expect(viewOutput({ command: 'view', suite: 'unit' }, indexed)).rejects.toThrow(/^view: nothing is recorded at /u);
+  });
+
+  it('requires a published package map for a path', async () => {
+    await expect(viewOutput({ command: 'view', from: 'src/a.ts' }, root))
+      .rejects.toThrow(/^view: no code map is kept for this checkout/u);
+  });
+
+  it('refuses a package map when its source index disappeared', async () => {
+    const indexed = await mappedWorkspace();
+    const map = viewMap(indexed);
+    rmSync(sourceIndexPath(indexed));
+    await expect(mapFrom(indexed, map, 'packages/kit/src/index.ts'))
+      .rejects.toThrow(/run `variance index` to prepare the source tree/u);
+  });
+
+  it('refuses to combine the package map with another source-index publication', async () => {
+    const indexed = await mappedWorkspace();
+    const map = viewMap(indexed);
+    expect(map).toMatchObject({ current: true });
+    if ('unread' in map) throw new Error(map.unread);
+    await expect(mapFrom(indexed, { ...map, indexDigest: 'another publication' }, 'packages/kit/src/index.ts'))
+      .rejects.toThrow(/the source index moved after the code map was made/u);
+  });
+
+  it('carries reached package layers up every area that contains them', async () => {
+    const indexed = await mappedWorkspace({
+      'packages/core/src/index.ts': "export { lone as core } from '../../lone/src/index.js';\n",
+    });
+    const map = viewMap(indexed);
+    if ('unread' in map) throw new Error(map.unread);
+    const areas = ['1', '1.1', '1.2', '2'].map((id) => ({ id, name: id, packages: 8, low: 10, high: 12, median: 11 }));
+    const packages = map.packages.map((one) => ({
+      ...one,
+      area: one.package === '@t/kit' ? '1.1' : one.package === '@t/core' || one.package === '@t/lone' ? '1.2' : '2',
+    }));
+
+    const scoped = await mapFrom(indexed, { ...map, packages, areas }, 'packages/kit/src/index.ts');
+
+    expect(scoped.packages.map((one) => one.package)).toEqual(['@t/core', '@t/kit', '@t/lone']);
+    expect(scoped.areas).toEqual([
+      { id: '1', name: '1', packages: 3, low: 1, high: 3, median: 2 },
+      { id: '1.1', name: '1.1', packages: 1, low: 3, high: 3, median: 3 },
+      { id: '1.2', name: '1.2', packages: 2, low: 1, high: 2, median: 2 },
+    ]);
+  });
+
+  it('keeps records of excluded packages out of a scoped root package', async () => {
+    const indexed = await mappedWorkspace({ 'starter.ts': 'export const start = () => 1;\n' });
+    recordWorkspace(indexed);
+
+    const html = readFileSync((await viewOutput({ command: 'view', from: 'starter.ts' }, indexed)).out.trim(), 'utf8');
+    const under = /<script id="under" type="application\/json">([^<]*)<\/script>/u.exec(html)![1]!;
+    expect(JSON.parse(under)).toEqual([-1, -1, -1]);
   });
 
   it('carries the listed folder each recorded source file is under, as the addon says', async () => {
