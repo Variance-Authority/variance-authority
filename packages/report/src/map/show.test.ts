@@ -104,6 +104,44 @@ describe('a map drawn at an address', () => {
     ]);
   });
 
+  it('draws direct package relationships across areas and groups a crowded neighbourhood', () => {
+    const filler = Array.from({ length: MOST }, (_, at) => ({
+      package: `p${at}`, directory: `p${at}`, layer: 1, takes: [], area: '3',
+    }));
+    const tool = { package: 'tool', directory: 'tool', layer: 3, takes: ['api'], typeOnlyTakes: ['api'], area: '2' };
+    const packages = [
+      tool,
+      { package: 'api', directory: 'api', layer: 2, takes: ['base'], area: '1' },
+      { package: 'base', directory: 'base', layer: 1, takes: [], area: '1' },
+      { package: 'consumer', directory: 'consumer', layer: 4, takes: ['tool'], area: '3' },
+      ...filler,
+    ];
+    const areas = [
+      { id: '1', name: 'API', packages: 2, low: 1, high: 2, median: 1 },
+      { id: '2', name: 'Tools', packages: 1, low: 3, high: 3, median: 3 },
+      { id: '3', name: 'Consumers', packages: MOST + 1, low: 1, high: 4, median: 1 },
+    ];
+    const view = { ...map, packages, areas };
+    const graph = shown('#package/tool', undefined, view).querySelector('svg.map')!;
+    const links = [...graph.querySelectorAll('a.package')].map((node) => node.getAttribute('href')).sort();
+    expect(links).toEqual(['#area/2', '#package/api', '#package/consumer']);
+    expect([...graph.querySelectorAll('text.layer')].map((node) => node.textContent)).toEqual(['layer 4', 'layer 3', 'layer 2']);
+    expect(graph.querySelector('path.takes.lit.type-only')).not.toBeNull();
+    expect(graph.querySelector('path.takes.lit:not(.type-only)')).not.toBeNull();
+
+    const crowded = shown('#package/area%2F3', undefined, {
+      ...view,
+      packages: [
+        { ...tool, package: 'area/3', takes: [...tool.takes, ...filler.map((one) => one.package)] },
+        ...packages.slice(1).map((one) => one.package === 'consumer' ? { ...one, takes: ['area/3'] } : one),
+      ],
+    }).querySelector('svg.map')!;
+    expect(crowded.querySelector('a.package[aria-current="true"]')?.getAttribute('data-key')).toBe('area/3');
+    expect(crowded.querySelector('a.package[data-key="api"]')?.getAttribute('href')).toBe('#package/api');
+    expect([...crowded.querySelectorAll('text.layer')].map((node) => node.textContent)).toContain('layer 2');
+    expect(crowded.querySelector('a.area[href="#area/3"] text.note')?.textContent).toBe(`${MOST + 1} packages, layers 1–4`);
+  });
+
   it('says an area address has no results when its packages lie outside the scope', () => {
     const view: DrawnMap = {
       ...map,

@@ -6,6 +6,7 @@ import { chromium, type Browser, type Page } from '@playwright/test';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { ParsedView } from '../view-args.js';
 import { viewOutput } from './view-command.js';
+import { serveLiveView } from './view-live-server.js';
 import { atMainline, commitTo, mappedWorkspace, onePackage, recordWorkspace } from './view-map.fixture.js';
 
 /** The Map tab of the page `variance view` writes, read from the picture in a browser. */
@@ -40,14 +41,14 @@ async function documentOf(root: string, request: ParsedView = { command: 'view' 
   return copy;
 }
 
-async function showing(path: string): Promise<Page> {
-  await page.goto(`file://${path}`);
+async function showing(url: string): Promise<Page> {
+  await page.goto(url);
   await page.locator('body[data-opened="yes"]').waitFor();
   return page;
 }
 
 async function opened(root: string, request?: ParsedView): Promise<Page> {
-  return showing(await documentOf(root, request));
+  return showing(`file://${await documentOf(root, request)}`);
 }
 
 beforeAll(async () => {
@@ -175,7 +176,7 @@ describe.runIf(BROWSER_AVAILABLE)('the Map tab in a browser', () => {
   });
 
   it('opens on the map alone where nothing is recorded, and says what a recorded run adds', async () => {
-    const bare = await showing(barePath);
+    const bare = await showing(`file://${barePath}`);
     expect(await bare.locator('nav.tabs a').allTextContents()).toEqual(['Map']);
     expect(await bare.locator('svg.map a.package').count()).toBe(5);
     expect(await bare.locator('main').textContent()).toContain('Nothing is recorded');
@@ -273,6 +274,113 @@ describe.runIf(BROWSER_AVAILABLE)('the Map tab in a browser', () => {
 
   it('asked the network for nothing but its own file', () => {
     expect(requests.filter((url) => !url.startsWith('file://'))).toEqual([]);
+  });
+
+  it('starts the live Map at workspace members and follows their imports outside the workspace', async () => {
+    const packageFile = (name: string) => JSON.stringify({ name, exports: './src/index.ts' });
+    const root = await mappedWorkspace({
+      'package.json': JSON.stringify({ private: true }),
+      'pnpm-workspace.yaml': "packages: ['packages/*', '!packages/outer', 'packages/outer/member']",
+      'packages/outer/package.json': packageFile('@outside/outer'),
+      'packages/outer/member/package.yaml': 'name: yaml-member',
+      'packages/outer/member/__fixtures__/isolated/package.yaml': 'name: fixture-yaml',
+      'packages/outer/member/__fixtures__/isolated/src/index.ts': "export { api } from '../../../../../../outside/yaml-unused/src/index.js';",
+      'outside/yaml-unused/package.json': packageFile('@outside/yaml-unused'),
+      'outside/yaml-unused/src/index.ts': 'export const api = 1;',
+      'packages/outer/member/src/index.ts': "export { api } from '../../../../outside/yaml-api/src/index.js';",
+      'outside/yaml-api/package.json': packageFile('@outside/yaml-api'),
+      'outside/yaml-api/src/index.ts': 'export const api = 1;',
+      'bootstrap.ts': "export { boot } from './outside/root-api/src/index.js';",
+      'outside/root-api/package.json': packageFile('@outside/root-api'),
+      'outside/root-api/src/index.ts': 'export const boot = 1;',
+      'packages/kit/src/index.ts': "export { api as kit } from '../../../outside/api/src/index.js';",
+      'packages/kit/__fixtures__/isolated/package.json': packageFile('fixture-near'),
+      'packages/kit/__fixtures__/isolated/src/index.ts': 'export const fixture = 1;',
+      'outside/api/package.json': packageFile('@outside/api'),
+      'outside/api/src/index.ts': 'export const api = () => 1;',
+      'outside/api/src/unreached.ts': "export { unused } from '../../unused/src/index.js';",
+      'outside/unused/package.json': packageFile('@outside/unused'),
+      'outside/unused/src/index.ts': 'export const unused = 1;',
+    });
+    const held = await serveLiveView({ command: 'view live' }, root);
+    try {
+      const expected = ['@outside/api', '@outside/root-api', '@outside/yaml-api', '@t/app', '@t/core', '@t/kit', '@t/lone', 'yaml-member'];
+      const all = [...expected, '@outside/outer', '@outside/unused', '@outside/yaml-unused', 'fixture-near', 'fixture-yaml'].sort();
+      const live = await showing(held.url);
+      expect(await drawnPackages(live)).toEqual(all);
+      const chooseWorkspace = live.getByRole('button', { name: 'Workspace', exact: true });
+
+      commitTo(root, 'pnpm-workspace.yaml', "packages: ['packages/*', 'outside/*']");
+      await chooseWorkspace.click();
+      await expect.poll(() => drawnPackages(live)).toEqual(expected);
+      expect(await startingPackages(live).locator('.body .row .cell:first-child').allTextContents())
+        .toEqual(['@t/app', '@t/kit', 'yaml-member', '@t/core', '@t/lone']);
+
+      await live.getByRole('button', { name: 'Show Map' }).click();
+      await expect.poll(() => drawnPackages(live)).toEqual(all);
+
+      await chooseWorkspace.click();
+      await expect.poll(() => drawnPackages(live)).toEqual(expected);
+      expect(await chooseWorkspace.getAttribute('aria-pressed')).toBe('true');
+    } finally {
+      await held.close();
+    }
+  });
+
+  it('switches saved and typed starts in the live Map document', async () => {
+    const start = 'packages/kit/src/with\nline.ts';
+    const typed = 'packages/app/src/tool-entry.ts';
+    const initial = 'packages/kit/src/initial\nline.ts';
+    const root = await mappedWorkspace({
+      'variance.config.json': JSON.stringify({ view: { lenses: { Toolkit: start, 'Leading space': ' entry/index.ts' } } }),
+      ' entry/index.ts': "export { kit } from '../packages/kit/src/index.js';",
+      'entry/index.ts': 'export const alternate = 0;',
+      [typed]: "export { kit } from '@t/kit';",
+      [initial]: "export { kit } from './index.js';",
+      'packages/kit/src/initialline.ts': 'export const alternate = 0;',
+      [start]: "export { kit } from './index.js';",
+      'packages/kit/src/withline.ts': 'export const alternate = 0;',
+    });
+    const held = await serveLiveView({ command: 'view live', from: initial }, root);
+    try {
+      const live = await showing(held.url);
+      const submit = live.getByRole('button', { name: 'Show Map' });
+      const initialPackages = ['@t/core', '@t/kit'];
+      expect(await drawnPackages(live)).toEqual(initialPackages);
+      const response = live.waitForResponse((response) => new URL(response.url()).pathname === '/map');
+      await submit.click();
+      expect(new URL((await response).url()).searchParams.get('from')).toBe(initial);
+      const whole = ['@t/app', '@t/core', '@t/kit', '@t/lone', 'map-fixture'];
+      const starts = startingPackages(live).locator('.body .row .cell:first-child');
+      await live.evaluate(() => { document.body.dataset['sameDocument'] = 'yes'; });
+
+      await live.getByLabel('Map lens').selectOption({ label: 'Leading space' });
+      await expect.poll(() => drawnPackages(live)).toEqual(['@t/core', '@t/kit', 'map-fixture']);
+
+      await live.getByLabel('Map lens').selectOption({ label: 'Toolkit' });
+      await expect.poll(() => drawnPackages(live)).toEqual(['@t/core', '@t/kit']);
+
+      expect(await starts.allTextContents()).toEqual(['@t/kit']);
+
+      const path = live.getByRole('searchbox', { name: 'Start from' });
+      await path.fill(typed);
+      await submit.click();
+      await expect.poll(() => drawnPackages(live)).toEqual(['@t/app', '@t/core', '@t/kit']);
+
+      expect(await starts.allTextContents()).toEqual(['@t/app']);
+
+      await path.fill('packages/missing/');
+      await submit.click();
+      await live.getByRole('status').filter({ hasText: /not found/u }).waitFor();
+      expect(await drawnPackages(live)).toEqual(['@t/app', '@t/core', '@t/kit']);
+
+      await path.fill('');
+      await submit.click();
+      await expect.poll(() => drawnPackages(live)).toEqual(whole);
+      expect(await live.locator('body').getAttribute('data-same-document')).toBe('yes');
+    } finally {
+      await held.close();
+    }
   });
 });
 

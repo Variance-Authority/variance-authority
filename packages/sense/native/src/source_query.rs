@@ -35,7 +35,6 @@ mod scope;
 
 #[path = "source_query_packages.rs"]
 mod packages;
-use packages::{PackageToProject, ProjectedPackages};
 
 /// One direction of the arrows: each file's row of neighbours, and the kind of each arrow.
 #[derive(Default)]
@@ -430,13 +429,6 @@ impl SourceWalk {
     #[napi]
     pub fn depths(&self) -> Vec<u32> {
         self.reached().map(|id| self.walked.depth[id as usize]).collect()
-    }
-
-    /// The reached files grouped by their nearest package, with crossings between reached files.
-    /// bound: the supplied packages, their crossings, and their ancestor areas.
-    #[napi]
-    pub fn project_packages(&self, inputs: Vec<PackageToProject>) -> ProjectedPackages {
-        packages::project(self, &inputs)
     }
 
     /// One shortest chain from `path` back to a seed: `path` first, the seed

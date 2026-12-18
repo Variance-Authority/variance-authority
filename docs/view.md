@@ -9,9 +9,10 @@ and how slow your tests are, across every recorded suite. The [Map](#the-map)
 shows the repository's packages, what they import, which of them stand on your
 edit and, with [`--concurrent`](#see-where-unmerged-work-is), which of them other
 branches are editing. Start it [from a source path](#start-the-map-from-a-path) to see what that part of the
-repository reaches. It needs no recorded run. The page is a single
-self-contained file, with no server, network or account behind it, so you can open it from disk, attach it
-to a CI run as an artifact, or link it from a pull request.
+repository reaches. In the [live Map](#switch-starts-in-the-live-map), you can
+switch paths and choose saved lenses. The Map needs no recorded run. You can
+open the HTML export from disk, attach it to a CI run as an artifact, or link
+it from a pull request. The export is self-contained.
 
 ## Open it
 
@@ -45,6 +46,32 @@ counts describe the whole package. The **Starting packages** table lists the
 owners of the starting files, highest layer first. The scoped report is written
 to `variance-view-from.html`.
 
+### Switch starts in the live Map
+
+Run `variance view live` after indexing, then open the local address it
+prints. Enter a file or directory in **Start from** and choose **Show Map**.
+The drawing updates in place.
+
+Choose **Workspace** to start with indexed files owned by members declared by
+the root workspace. The drawing follows their imports throughout the checkout.
+To see the whole checkout, clear **Start from** and choose **Show Map**.
+
+For paths you come back to, name them in the root `variance.config.json`:
+
+```json
+{
+  "view": {
+    "lenses": {
+      "Storefront entry": "apps/storefront/src/entry/",
+      "Developer tools": "tools/"
+    }
+  }
+}
+```
+
+Choose one from **Saved lenses**. The session keeps the [source index](source-index.md)
+open until you stop the command.
+
 ## The Map
 
 The Map shows how a repository fits together, which packages stand on the change
@@ -55,8 +82,9 @@ Height is the dependency layer: layer 1 imports no other package, and every
 other package stands one above the highest it imports. Packages that import each
 other share a layer.
 
-Open a package to light what it imports and what imports it. Its page lists
-both, with its files by role and the files the record holds.
+Open a package to light its direct imports and consumers, including crossings
+to other areas. Its page lists both, with its files by role and the files the
+record holds.
 
 A large repository is too many boxes for one picture, so the Map has three
 levels, and each opens on the next:
@@ -138,8 +166,8 @@ importing package's tests may pass while what it stands on is barely tested. The
 list under the picture names every such import, the widest gap first, and a
 package's page lists the less-tested packages it imports and the better-tested
 ones that import it. A package with nothing recorded is in no comparison, nor is one that
-`package.json` does not name among its workspaces, whose page says so. Between
-areas no line is marked, and the list stands in for it.
+`package.json` does not name among its workspaces, whose page says so. When the
+Map groups packages into area boxes, the list supplies their gap comparisons.
 [`variance coverage --packages`](own-fewer-tests.md#ask-which-code-only-distant-tests-run)
 counts the same way in a terminal.
 

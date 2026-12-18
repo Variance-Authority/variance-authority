@@ -2,12 +2,12 @@
 //! listed.
 //!
 //! A file belongs to the nearest directory above it that declares a package,
-//! and to none when no directory does, the root included. A `package.json`
-//! with a string `name` declares one. So does one with no name, called by its
+//! and to none when no directory does, the root included. A `package.json` or
+//! `package.yaml` with a string `name` declares one. So does one with no name, called by its
 //! folder (`unnamed`): npm asks for a name only to publish, so an application
 //! may have none. The root of a workspace that gives no name lists its members
 //! and is no package itself, so a file outside them belongs to none. A Maven `pom.xml` does too, named by its own `artifactId`,
-//! where no `package.json` beside it names the directory first.
+//! where no npm manifest beside it names the directory first.
 //!
 //! The package graph holds every file in the repository, and git has already
 //! said where every manifest is, so the manifests are read once, in parallel,
@@ -66,6 +66,17 @@ impl Manifest {
     /// The manifest written in `bytes`; `None` when they are not a JSON object.
     pub(crate) fn read(bytes: &[u8]) -> Option<Self> {
         serde_json::from_slice(bytes).ok()
+    }
+
+    /// The fields of a JSON or pnpm YAML package manifest.
+    fn read_at(path: &str, bytes: &[u8]) -> Option<Self> {
+        if path.rsplit('/').next() != Some("package.yaml") {
+            return Self::read(bytes);
+        }
+        match crate::workspace_members::yaml(bytes).ok()? {
+            serde_json::Value::Object(fields) => Some(Self(fields)),
+            _ => None,
+        }
     }
 
     /// The name it declares. An empty one, or one that is no string, names nothing.
@@ -145,7 +156,7 @@ pub(crate) fn parent(path: &str) -> &str {
 
 /// The file names a package is declared in, in the order a directory's
 /// package is read from them: the first that names one names it.
-pub(crate) const MANIFESTS: [&str; 2] = ["package.json", "pom.xml"];
+pub(crate) const MANIFESTS: [&str; 3] = ["package.json", "package.yaml", "pom.xml"];
 
 /// Each path a manifest of `directory` would be at, in [`MANIFESTS`] order.
 pub(crate) fn manifests_in(directory: &str) -> impl Iterator<Item = String> + '_ {
@@ -194,7 +205,7 @@ pub(crate) fn package(root: &std::path::Path, manifest: &str, bytes: &[u8]) -> O
     if manifest.rsplit('/').next() == Some("pom.xml") {
         return module(manifest, bytes);
     }
-    let parsed = Manifest::read(bytes)?;
+    let parsed = Manifest::read_at(manifest, bytes)?;
     let name = parsed.name().map(str::to_owned).or_else(|| parsed.unnamed(root, parent(manifest)))?;
     let offers = offered(&parsed);
     let depends = ["dependencies", "peerDependencies", "optionalDependencies"]

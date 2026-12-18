@@ -70,16 +70,18 @@ describe.runIf(BROWSER_AVAILABLE)('a checkout of more packages than one picture 
     await page.locator('svg.map a.area').first().waitFor();
   });
 
-  it('finds a package inside an area, lights the area and opens the package in the area that draws it', async () => {
+  it('finds a package inside an area and opens it with its cross-area imports', async () => {
     await open('#map');
     await page.locator('input.find').fill('sea-9');
     expect(await page.locator('svg.map a.box:not(.off)').count()).toBe(1);
     await page.locator('.found a', { hasText: '@t/sea-9' }).click();
     await title('@t/sea-9');
     expect(await page.locator('svg.map a[aria-current="true"]').getAttribute('data-key')).toBe('@t/sea-9');
-    expect(await page.locator('svg.map a.package').count()).toBe(10);
-    // The search ends where it led: what the package takes is lit, not what was typed.
-    expect(await page.locator('svg.map a.package:not(.off)').count()).toBe(10);
+    expect(await page.locator('nav.trail a', { hasText: 'sea' }).count()).toBe(1);
+    // The search ends where it led: all the selected package's imports are lit.
+    const lit = page.locator('svg.map a.package:not(.off)');
+    expect(await lit.count()).toBe(11);
+    expect(await page.locator('svg.map a.package:not(.off)[data-key="@t/ink-9"]').count()).toBe(1);
     expect(await page.locator('input.find').first().inputValue()).toBe('');
   });
 

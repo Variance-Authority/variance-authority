@@ -186,7 +186,7 @@ fn kind(value: &Value) -> &'static str {
 }
 
 /// A YAML document as JSON: `null` where it holds nothing.
-fn yaml(bytes: &[u8]) -> Result<Value, String> {
+pub(crate) fn yaml(bytes: &[u8]) -> Result<Value, String> {
     let bytes = bytes.strip_prefix("\u{feff}".as_bytes()).unwrap_or(bytes);
     if bytes.iter().all(u8::is_ascii_whitespace) {
         return Ok(Value::Null);
