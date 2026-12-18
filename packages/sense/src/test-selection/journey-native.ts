@@ -116,12 +116,9 @@ export async function projectJourneyFile(
   const addon = native();
   const project = addon?.projectJourneys;
   if (project === undefined) return undefined;
-  if (section === undefined) {
-    if ((await casesVersion(file)) !== SET_EXECUTION_FORMAT) return undefined;
-    // An addon built before it read a record's other parts answers with the case index whatever `section` says,
-    // so only the build that compares them is asked for one, after `motionModulesOf` read that part.
-  } else if (addon?.motionModules === undefined) return undefined;
-  const projected = section === undefined ? project(file, nativeChange(changed)) : project(file, nativeChange(changed), section);
+  // A section is asked for only after `motionModulesOf` read that part in the set spelling.
+  if (section === undefined && (await casesVersion(file)) !== SET_EXECUTION_FORMAT) return undefined;
+  const projected = project(file, nativeChange(changed), section);
   const { sets, texts, regions } = projected;
   // An addon built before regions crossed as columns answers in a shape this reading has no rows in.
   if (sets === undefined || texts === undefined) return undefined;
@@ -168,7 +165,7 @@ export async function projectJourneyFile(
  * addon with the reader loaded, or a side is not in the set spelling it opens.
  */
 export function motionModulesOf(base: NativeMotionSide, now: NativeMotionSide): NativeMotionModules | undefined {
-  return native()?.motionModules?.(base, now) ?? undefined;
+  return native()?.motionModules(base, now) ?? undefined;
 }
 
 /**

@@ -55,7 +55,7 @@ export interface NativeMotionModules {
 
 export interface NativeCaseMotion {
   /** `null` when either side's cases are not in the set spelling the addon opens. */
-  motionModules?(base: NativeMotionSide, now: NativeMotionSide): NativeMotionModules | null;
+  motionModules(base: NativeMotionSide, now: NativeMotionSide): NativeMotionModules | null;
 }
 
 export interface NativeJourneyProjection {
