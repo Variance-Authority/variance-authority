@@ -14,7 +14,8 @@ use crate::compact::Layer;
 use crate::help_member_uses::IMPLEMENT;
 use crate::help_origin::star_passes;
 use crate::chain_lookup::importers;
-use crate::package_graph::{join_parses, republished, Crossing};
+use crate::package_graph::{join_parses, Crossing};
+use crate::package_reexports::republished;
 use crate::package_owners::{Ownership, NO_OWNER};
 use crate::resolve_jvm::enclosing_types;
 
