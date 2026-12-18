@@ -208,4 +208,12 @@ describe('formatCoveringChange', () => {
     expect(text).toContain('    test/cart.test.ts > guest — fixture:flag=ff-on (test/cart.test.ts:3)\n\n');
     expect(text).toContain('    test/cart.test.ts > member — fixture:flag=ff-on (test/cart.test.ts:3)\n');
   });
+
+  it('lists a changed region that more cases entered than a call takes as arguments', () => {
+    const many = Array.from({ length: 200_000 }, (_, case_) => witness(`renders ${case_}`));
+
+    const text = formatCoveringChange([file({ regions: [region({ tests: many })] })]);
+
+    expect(text).toContain('renders 199999');
+  });
 });
