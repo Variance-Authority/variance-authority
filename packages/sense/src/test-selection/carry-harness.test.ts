@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { readdir, readFile, rm } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { expect, it, vi } from 'vitest';
-import { selected } from './__fixtures__/carry-contract.js';
+import { regionLabels, regionsOf, selected } from './__fixtures__/carry-contract.js';
 import { CONTRACT_SEED, FailedHistory, failuresOf, generated, historyOf } from './__fixtures__/carry-histories.js';
 import { commentThenRunElsewhere } from './__fixtures__/carry-stories.js';
 import { testCoverageFile } from './index.js';
@@ -74,4 +74,33 @@ it('fails the contract\'s seed under a line-only landing, so the seed still carr
   const failed = await generated(CONTRACT_SEED, selected, { replays: 0 }).then(() => undefined, (error: unknown) => error);
   expect(failed).toBeInstanceOf(FailedHistory);
   await rm((failed as FailedHistory).kept, { recursive: true, force: true });
+});
+
+/** A subject of `functions` labelled functions, each holding a labelled `if`. */
+function subjectOf(functions: number): string {
+  return ["hit('top');", ...Array.from({ length: functions }, (_, at) =>
+    `export function f${at}(x) {\n  hit('f${at}');\n  if (x) {\n    hit('i${at}');\n  }\n}`)].join('\n');
+}
+
+/** Labels every region of the subject, counting each read of a region or of its block. */
+function readsToLabel(functions: number): { readonly reads: number; readonly regions: number; readonly labels: readonly (string | undefined)[] } {
+  let reads = 0;
+  const counted = <T extends object>(value: T): T => new Proxy(value, {
+    get(target, key, receiver) {
+      reads += 1;
+      return Reflect.get(target, key, receiver) as unknown;
+    },
+  });
+  const regions = regionsOf(subjectOf(functions)).map((region) => counted({ ...region, block: counted(region.block) }));
+  const labels = regionLabels(regions);
+  return { reads, regions: regions.length, labels };
+}
+
+it('labels every region of a walk in reads that grow with its regions, not their square', () => {
+  const small = readsToLabel(25);
+  const large = readsToLabel(400);
+  expect([small.regions, large.regions]).toEqual([76, 1201]);
+  const labels = ['top', ...Array.from({ length: 400 }, (_, at) => [`f${at}`, `i${at}`]).flat()];
+  expect(large.labels.filter((label) => label !== undefined).sort()).toEqual(labels.sort());
+  expect(large.reads / small.reads).toBeLessThanOrEqual(2 * (large.regions / small.regions));
 });

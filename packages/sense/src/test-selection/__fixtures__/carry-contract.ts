@@ -31,7 +31,7 @@ import { promisify } from 'node:util';
 import { INSTRUMENTATION_ID, instrument } from '../../instrument/index.js';
 import { caseSectionsAt } from '../case-record.js';
 import { landRun } from '../commit-runs.js';
-import { coverageBlocks, lineAt } from '../coverage-rows.js';
+import { coverageBlocks } from '../coverage-rows.js';
 import { CrossingSets } from '../crossing-sets.js';
 import { changedLines } from '../diff-lines.js';
 import { narrowByJourneys } from '../execution-select.js';
@@ -40,6 +40,7 @@ import { encodeSetExecutionIndex } from '../execution-set-format.js';
 import { NO_OWNER } from '../format-layout.js';
 import { readTestCoverage, testCoverageFile, type CoverageBlock, type TestCoverage } from '../index.js';
 import { readJourneyChange } from '../journey-reading.js';
+import { sourceLines } from '../source-lines.js';
 import { endpointsIn, type Answered } from './carry-endpoints.js';
 import { visitsIn } from './carry-visits.js';
 
@@ -166,34 +167,61 @@ interface Region {
 
 /** The regions of `text`, each with the labels whose `hit` call stands in its lines. */
 export function regionsOf(text: string): readonly Region[] {
-  const blocks = coverageBlocks(instrument(text, SUBJECT, SUBJECT)!.blocks, {
-    text,
-    extentOf: (start, last) => [lineAt(text, start), lineAt(text, last)],
-  });
-  const labelled = [...text.matchAll(/hit\('([^']+)'\)/gu)].map((match) => ({ label: match[1]!, line: lineAt(text, match.index) }));
+  const extentOf = sourceLines(text, undefined, SUBJECT);
+  const blocks = coverageBlocks(instrument(text, SUBJECT, SUBJECT)!.blocks, { text, extentOf });
+  // In text order, so the labels standing in a block's lines are one run of them.
+  const labelled = [...text.matchAll(/hit\('([^']+)'\)/gu)].map((match) => ({ label: match[1]!, line: extentOf(match.index, match.index)![0] }));
+  const from = (line: number): number => {
+    let low = 0;
+    for (let high = labelled.length; low < high;) {
+      const middle = (low + high) >>> 1;
+      if (labelled[middle]!.line < line) low = middle + 1;
+      else high = middle;
+    }
+    return low;
+  };
   return blocks.map(({ testFiles: _testFiles, ...block }) => ({
     block,
-    labels: labelled
-      .filter(({ line }) => block.startLine !== undefined && line >= block.startLine && line <= block.endLine!)
-      .map(({ label }) => label),
+    labels: block.startLine === undefined
+      ? []
+      : labelled.slice(from(block.startLine), from(block.endLine! + 1)).map(({ label }) => label),
   }));
 }
 
 /**
- * The region a label names: the innermost one its `hit` call stands in. The
- * module's own label is the one its top-level statement hits.
+ * The label of each region, at its index: the region a label names is the
+ * innermost one its `hit` call stands in. The module's own label is the one its
+ * top-level statement hits.
  */
-export function labelOf(regions: readonly Region[], at: number): string | undefined {
-  const ordinal = regions[at]!.block.ordinal;
-  const byOrdinal = new Map(regions.map((region) => [region.block.ordinal, region]));
-  const inside = (region: Region): boolean => {
-    for (let owner = region.block.owner; owner !== undefined; owner = byOrdinal.get(owner)?.block.owner) {
-      if (owner === ordinal) return true;
+export function regionLabels(regions: readonly Region[]): readonly (string | undefined)[] {
+  const inner = new Map<number, Region[]>();
+  for (const region of regions) {
+    const { owner } = region.block;
+    if (owner === undefined) continue;
+    const children = inner.get(owner);
+    if (children === undefined) inner.set(owner, [region]);
+    else children.push(region);
+  }
+  // The labels standing in the regions a region owns, at any depth.
+  const nested = new Map<number, ReadonlySet<string>>();
+  const nestedIn = (region: Region): ReadonlySet<string> => {
+    const { ordinal } = region.block;
+    let found = nested.get(ordinal);
+    if (found === undefined) {
+      const labels = new Set<string>();
+      for (const child of inner.get(ordinal) ?? []) {
+        for (const label of child.labels) labels.add(label);
+        for (const label of nestedIn(child)) labels.add(label);
+      }
+      nested.set(ordinal, labels);
+      found = labels;
     }
-    return false;
+    return found;
   };
-  const nested = regions.filter(inside).flatMap((region) => region.labels);
-  return regions[at]!.labels.find((label) => !nested.includes(label));
+  return regions.map((region) => {
+    const taken = nestedIn(region);
+    return region.labels.find((label) => !taken.has(label));
+  });
 }
 
 /** Whether `test` enters `region`: a label it hits stands in the region's lines. */
@@ -232,8 +260,9 @@ export async function runTests(walk: Walk, tests: readonly string[], options: Ru
   const complete = options.partial !== true;
   const text = options.over ?? walk.text;
   const all = regionsOf(text);
+  const labels = regionLabels(all);
   const lacked = new Set(all.flatMap((region, at) => {
-    const label = labelOf(all, at);
+    const label = labels[at];
     return label !== undefined && options.lacks?.includes(label) === true ? [region.block.ordinal] : [];
   }));
   const kept = all.filter((region) => !lacked.has(region.block.ordinal));
@@ -244,9 +273,17 @@ export async function runTests(walk: Walk, tests: readonly string[], options: Ru
     while (owner !== undefined && lacked.has(owner)) owner = byOrdinal.get(owner)!.block.owner;
     return owner;
   };
+  const standsFor = new Map<number, Region[]>();
+  for (const inner of all) {
+    const owner = lacked.has(inner.block.ordinal) ? keptOwner(inner) : undefined;
+    if (owner === undefined) continue;
+    const lackedIn = standsFor.get(owner);
+    if (lackedIn === undefined) standsFor.set(owner, [inner]);
+    else lackedIn.push(inner);
+  }
   const entering = (region: Region): string[] => tests.filter((test) =>
-    enters(walk, test, region)
-      || all.some((inner) => lacked.has(inner.block.ordinal) && keptOwner(inner) === region.block.ordinal && enters(walk, test, inner)));
+    enters(walk, test, region) || (standsFor.get(region.block.ordinal) ?? []).some((inner) => enters(walk, test, inner)));
+  const keptAt = new Map(kept.map((region, at) => [region.block.ordinal, at]));
   const instrumented = instrument(text, SUBJECT, SUBJECT)!;
   const coverage: TestCoverage = {
     version: 3,
@@ -284,7 +321,7 @@ export async function runTests(walk: Walk, tests: readonly string[], options: Ru
       loaded: Uint8Array.from(kept, ({ block }) => (block.kind === 'module' ? 1 : 0)),
       owner: Uint32Array.from(kept, (region) => {
         const owner = keptOwner(region);
-        return owner === undefined ? NO_OWNER : kept.findIndex((other) => other.block.ordinal === owner);
+        return owner === undefined ? NO_OWNER : keptAt.get(owner)!;
       }),
     }],
     sets: sets.pool(),
@@ -308,7 +345,7 @@ export async function runElsewhere(walk: Walk): Promise<void> {
   const { head } = walk;
   const text = 'export const elsewhere = 1;\n';
   const instrumented = instrument(text, ELSEWHERE, ELSEWHERE)!;
-  const blocks = coverageBlocks(instrumented.blocks, { text, extentOf: (start, last) => [lineAt(text, start), lineAt(text, last)] });
+  const blocks = coverageBlocks(instrumented.blocks, { text, extentOf: sourceLines(text, undefined, ELSEWHERE) });
   const sets = new CrossingSets(1);
   sets.intern([]);
   walk.actions.push({ action: 'run elsewhere', text: walk.texts.length - 1 });
@@ -370,10 +407,16 @@ export interface Lines {
  */
 export function namer(walk: Walk): (block: Lines) => string {
   const regions = regionsOf(walk.text);
+  const labels = regionLabels(regions);
+  const byLines = new Map<string, string | undefined>();
+  // The first region of a kind on those lines names them, as a search from the top would find it.
+  for (const [at, { block }] of regions.entries()) {
+    const key = `${block.kind}@${block.startLine}-${block.endLine}`;
+    if (!byLines.has(key)) byLines.set(key, labels[at]);
+  }
   return (block) => {
-    const at = regions.findIndex((region) =>
-      region.block.kind === block.kind && region.block.startLine === block.startLine && region.block.endLine === block.endLine);
-    return (at < 0 ? undefined : labelOf(regions, at)) ?? `${block.kind}@${block.startLine}-${block.endLine}`;
+    const name = `${block.kind}@${block.startLine}-${block.endLine}`;
+    return byLines.get(name) ?? name;
   };
 }
 
