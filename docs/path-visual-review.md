@@ -28,6 +28,8 @@ it.
 
 ### A shift is told from a change
 
+<!-- figure: a-shift-is-told-from-a-change -->
+
 Before any pixel is compared, the two images are aligned row by row, the way a
 text diff aligns lines. The 44 rows of the notice have no partner in the
 baseline, so they are inserted. The cards under them are compared with the rows
@@ -69,6 +71,8 @@ and they sit lower. Collateral is where to look last, not proof that a cause
 moved it, since a size declared on the component itself is geometry too.
 
 ### Different changes are reported differently
+
+<!-- figure: different-changes-are-reported-differently -->
 
 Each region is graded by how far its pixels moved. The notice and the button
 are **strong**: the headline names their components. The three darker rules
