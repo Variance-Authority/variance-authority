@@ -16,7 +16,7 @@ of one file that share their body, then ask each detector of that file:
 | Ask | Marks | What it misses |
 |---|---|---|
 | `--amplifiers`, a callee `growing` | a caller whose calls to one callee multiply within one run of it as the size grows | work inside one function, with no call to count |
-| `--amplifiers`, a callee `quadratic` | the same, read across the sizes of one test whose visits each call rise at every size | the same; and a test run at one size, which it names to scale instead |
+| `--amplifiers`, a callee `quadratic` | the same, read across the sizes of one test whose visits each call rise at every size | the same; a test run at one size, which it names to scale instead; and a callee the test calls itself, even through a getter (`jsdom-tags`), whose loop the test made |
 | `--repeats --name <largest size>`, its first row | the loop that ran the most work | nothing on its own: it always names a loop, so it ranks and does not judge |
 | `--growth` | a function that did more work than the list it was handed | anything whose size is not a list handed to it, such as a count of appends (`jsdom-tags`), and stories cut short (`partial`, `clipped`) |
 

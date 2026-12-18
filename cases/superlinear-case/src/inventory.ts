@@ -45,7 +45,7 @@ export const INVENTORY: readonly Case[] = [
       { id: 'update', callee: 'HTMLCollection-impl.js/HTMLCollectionImpl/_update', real: true },
       { id: 'walk', callee: 'dom-tree.js/descendantsToArray', real: true },
     ],
-    marks: { ...none, 'amplifiers:quadratic': ['update'], 'amplifiers:growing': ['update'], repeats: ['walk'] },
+    marks: { ...none, 'amplifiers:growing': ['update'], repeats: ['walk'] },
   },
   {
     id: 'jsdom-child-nodes',
@@ -61,7 +61,7 @@ export const INVENTORY: readonly Case[] = [
       { id: 'update', callee: 'NodeList-impl.js/NodeListImpl/_update', real: true },
       { id: 'walk', callee: 'dom-tree.js/childrenToArray', real: true },
     ],
-    marks: { ...none, 'amplifiers:quadratic': ['update'], 'amplifiers:growing': ['update'], repeats: ['walk'] },
+    marks: { ...none, 'amplifiers:growing': ['update'], repeats: ['walk'] },
   },
   {
     id: 'role-depth',
@@ -80,12 +80,14 @@ export const INVENTORY: readonly Case[] = [
     labels: [
       { id: 'ancestors', caller: 'getMissingError$1', callee: 'isInaccessible', real: true },
       { id: 'parse', caller: 'HTMLDocumentParser/pump', callee: 'NodeImpl/_preInsert', real: true },
+      { id: 'parse-adapter', caller: 'HTMLDocumentParser/pump', callee: 'JSDOMParse5Adapter/insertBefore', real: true },
+      { id: 'parse-insert', caller: 'HTMLDocumentParser/pump', callee: 'NodeImpl/_insert', real: true },
       { id: 'serialise', caller: 'Element/outerHTML', callee: 'dom-tree.js/childrenToArray', real: true },
       { id: 'selectors', caller: 'getImplicitAriaRoles', callee: 'selectors.js/parseSelectors', real: false, class: 'calls each run flat' },
       { id: 'style', caller: 'getResolvedValue', callee: 'resolve.js/getComputedValue', real: false, class: 'calls each run flat' },
       { id: 'flatten', callee: 'getRoles/reduce.arg0', real: false, class: 'top of the ranking by volume, linear in visits' },
     ],
-    marks: { ...none, 'amplifiers:quadratic': ['parse'], 'amplifiers:growing': ['ancestors', 'parse'], repeats: ['flatten'] },
+    marks: { ...none, 'amplifiers:quadratic': ['parse'], 'amplifiers:growing': ['ancestors', 'parse', 'parse-adapter', 'parse-insert'], repeats: ['flatten'] },
   },
   {
     id: 'role-rows',
@@ -207,7 +209,8 @@ export const INVENTORY: readonly Case[] = [
       { id: 'lines', caller: 'sessionsAgainst', callee: 'sourceLines', real: false, class: 'called once, linear' },
       { id: 'search', caller: 'sessionsAgainst', callee: 'lineOfStart', real: false, class: 'binary search' },
     ],
-    marks: { ...none, growth: ['filter'], repeats: ['each'] },
+    // `--growth` lost `filter` with #2725's walk; #2768 brings it back.
+    marks: { ...none, repeats: ['each'] },
   },
   {
     id: 'grow-candidates',
