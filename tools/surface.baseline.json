@@ -3995,7 +3995,6 @@
         "regionCaseFiles": "function",
         "regionEffects": "function",
         "regionRecord": "function",
-        "regionRun": "function",
         "regionTouched": "function",
         "regionsUnder": "function",
         "remaining": "function",

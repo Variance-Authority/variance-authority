@@ -2,42 +2,16 @@
 /**
  * The source `variance coverage` counts over, including the files no suite recorded.
  *
- * A record holds only the modules some suite loaded, so a file nothing loaded is
- * in no record, and a ratio over the records alone can be 100% over an
- * application half of whose files never ran. The source index holds every file,
- * with the size its parse stored, and the addon's source tree lists a scope's
- * files with their sizes in one walk ([`source_query_scope_listing.rs`](https://github.com/Variance-Authority/variance-authority/blob/main/packages/sense/native/src/source_query_scope_listing.rs)),
- * so the files in scope that no suite recorded are listed here with their lines
- * and the regions the instrument would cut from them, and the ratio is printed
- * a second time over those regions too.
+ * A record holds only the modules some suite loaded, so a ratio over the records
+ * alone can be 100% over an application half of whose files never ran. The
+ * addon's source tree lists every file in scope with the size its parse stored
+ * ([`source_query_scope_listing.rs`](https://github.com/Variance-Authority/variance-authority/blob/main/packages/sense/native/src/source_query_scope_listing.rs)),
+ * so the files no suite recorded are listed with their lines and the regions the
+ * instrument would cut, and the ratio is printed over those regions too.
  *
  * *Recorded*, not *loaded*: a seam can load a module it leaves uninstrumented —
  * this repository's own probe runtime is one ([`tools/page-side.mjs`](https://github.com/Variance-Authority/variance-authority/blob/main/tools/page-side.mjs)) —
  * and the record cannot tell that module from one nothing imported.
- *
- * Which files are in scope is `--from`'s: what the directory's declared entry
- * points reach, or every file under it, or every file the index holds.
- *
- * A file the harness loads is not one nothing loaded. Every recording names
- * what each test rests on besides the modules it instrumented — the runner's
- * config and the local modules that config imports — and what those reach along
- * the imports is before reach ([`before.ts`](https://github.com/Variance-Authority/variance-authority/blob/main/packages/core/src/relate/before.ts)):
- * it ran under every test, and no test's record holds a region of it. Before
- * reach is counted per scope: only the files of it that the scope's own entry
- * points reach, so the runner's config, which no application imports, is in
- * none. Its regions count as run in the ratio over the source, and the ratio
- * says what share of the run they are, because a region run only before reach
- * is run without a test aimed at it — which is how most of a harness is tested.
- *
- * Without `--from`, each directory the root config declares entry points for is
- * counted on its own, so a monorepo reads one line per application, and the
- * source is what those entry points reach together: a file none of them reaches
- * is not counted anywhere. `--packages` counts every package the same way, as
- * the package graph names them ([`orient.ts`](https://github.com/Variance-Authority/variance-authority/blob/main/packages/sense/src/orient.ts)),
- * less every one the root manifest's `workspaces` leaves out: a package
- * under a test's fixtures is a package to the graph and not one of this
- * repository's. Each is counted twice — its own files, and
- * everything it reaches along its imports.
  */
 
 import { readFileSync } from 'node:fs';
@@ -132,7 +106,13 @@ export type SourceReading =
     })
   | { readonly missed: string };
 
-/** Read the published source index and the scope `from` names in it. */
+/**
+ * Read the published source index and the scope `from` names in it: what its
+ * declared entry points reach, or every file under it. Without `from`, each
+ * declared directory is counted on its own, one line per application, over what
+ * they reach together; with none declared, over every file. `packages` counts
+ * every package so, each over its own files and over everything it reaches.
+ */
 export async function readSource(root: string, from: string | undefined, packages = false): Promise<SourceReading> {
   const sense = await import('@variance-authority/sense');
   let published;
@@ -240,9 +220,11 @@ export function harnessOf(recordings: readonly string[]): readonly string[] {
 }
 
 /**
- * What `harness` reaches along the imports, or nothing when no record names a
- * harness the index holds. The walk starts outside every scope — at the
- * runner's config — and each scope counts only the part of it it holds.
+ * What `harness` reaches along the imports — the runner's config and the local
+ * modules it imports, before reach ([`before.ts`](https://github.com/Variance-Authority/variance-authority/blob/main/packages/core/src/relate/before.ts)),
+ * which ran under every test and is in no test's record — or nothing when no
+ * record names a harness the index holds. Each scope counts only the part of it
+ * its own entry points reach, so the config, which no application imports, is in none.
  */
 export function harnessReach(records: readonly FileRecord[], harness: readonly string[]): ReadonlySet<string> | undefined {
   if (harness.length === 0) return undefined;
@@ -252,7 +234,8 @@ export function harnessReach(records: readonly FileRecord[], harness: readonly s
 
 /**
  * The source in scope, less every file some counted record loaded, with what
- * the harness reaches told apart from what nothing loaded. `count` is the count
+ * the harness reaches told apart from what nothing loaded: its regions count as
+ * run, and the ratio says what share of the run they are. `count` is the count
  * over the same records, narrowed to the same scope.
  */
 export function coverageSource(

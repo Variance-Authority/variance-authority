@@ -449,9 +449,6 @@
   "packages/cli/src/commands/configless.ts docblock": [
     14
   ],
-  "packages/cli/src/commands/coverage-source.ts overview": [
-    32
-  ],
   "packages/cli/src/commands/covering-reach.ts overview": [
     28
   ],
@@ -2409,9 +2406,6 @@
   ],
   "packages/sense/src/source-index-file.ts block": [
     8
-  ],
-  "packages/sense/src/source-scope.ts overview": [
-    18
   ],
   "packages/sense/src/specifier.ts docblock": [
     12

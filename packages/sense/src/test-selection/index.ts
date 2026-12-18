@@ -254,7 +254,6 @@ export {
   countCoverage,
   countCoverageByFile,
   coverageChange,
-  regionRun,
   textAsks,
   type CountedSuite,
   type CoverageCount,
