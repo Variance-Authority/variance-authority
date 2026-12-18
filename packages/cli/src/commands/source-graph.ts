@@ -102,7 +102,7 @@ export interface IndexNames {
 }
 
 /** The name `records`, the source index, gives the text each file it holds holds now; a file it holds no name for is in none. */
-export function indexNames(records: readonly FileRecord[]): IndexNames {
+function indexNames(records: readonly FileRecord[]): IndexNames {
   return new Map(records.flatMap((record) => record.digest === undefined ? [] : [[record.file, record.digest] as const]));
 }
 

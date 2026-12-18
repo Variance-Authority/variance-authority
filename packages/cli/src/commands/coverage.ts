@@ -163,7 +163,8 @@ export async function coverage(request: ParsedCoverage, over: typeof textOver | 
     throw new OperatorError(`\`--from ${request.from}\` is answered by the source index, and ${reading.missed}`);
   }
   const scope = 'missed' in reading ? undefined : reading.scope;
-  // The import graph, when a band or the in and out count asks how far each test is.
+  // The import graph, when a band or the in and out count asks how far each test is. It is still
+  // the graph JavaScript builds from every record (#1618), the one read of records `coverage` keeps.
   const relations = request.atDistance !== undefined || ('ownerOf' in reading && reading.ownerOf !== undefined)
     ? await relationsFor(request.root, ['.'], [], [])
     : undefined;

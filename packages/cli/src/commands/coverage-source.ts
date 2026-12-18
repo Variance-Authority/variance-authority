@@ -137,7 +137,7 @@ export async function readTree(root: string, packages: boolean, from?: string): 
     // The ratio over what the suites loaded is still true without the tree.
     return { missed: messageOf(error) };
   }
-  const dirs = packages ? packageDirectories(sense, root, tree, published.path) : from === undefined ? declaredDirectories(root) : [];
+  const dirs = packages ? packageDirectories(sense, root, tree) : from === undefined ? declaredDirectories(root) : [];
   return {
     tree,
     ...(dirs.length === 0 ? {} : { entries: { root, tree, directories: entriesOf(root, dirs) } }),
@@ -203,9 +203,11 @@ async function treeOf(sense: typeof import('@variance-authority/sense'), root: s
  * Every package directory the package graph puts a file the index holds in,
  * but the root's, and within the root manifest's `workspaces` when it has them.
  */
-function packageDirectories(sense: typeof import('@variance-authority/sense'), root: string, tree: SourceTree, index: string): readonly string[] {
+function packageDirectories(sense: typeof import('@variance-authority/sense'), root: string, tree: SourceTree): readonly string[] {
   const workspaces = workspacesOf(root);
-  return tree.packageDirectories(root, index).filter((dir) => workspaces === undefined || workspaces.some((pattern) => sense.matchesGlob(pattern, dir)));
+  const held = tree.packageDirectories(root);
+  if (held === null) throw new OperatorError('`--packages` reads the package graph, and the source tree was drawn from no source index');
+  return held.filter((dir) => workspaces === undefined || workspaces.some((pattern) => sense.matchesGlob(pattern, dir)));
 }
 
 // TODO: a pnpm repository names its workspaces in `pnpm-workspace.yaml`, which
