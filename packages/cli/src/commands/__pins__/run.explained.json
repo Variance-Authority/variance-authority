@@ -1,0 +1,96 @@
+exit 0
+{
+  "explained": {
+    "file": "packages/app/src/plain.test.js",
+    "name": "totals untold",
+    "duration": 0,
+    "timed": true,
+    "lined": true,
+    "hooks": [],
+    "unlined": [],
+    "unlinedDeclarations": [],
+    "moved": {
+      "unknown": "the record names no commit"
+    },
+    "statements": [
+      {
+        "line": 3,
+        "time": 0,
+        "share": 0,
+        "load": 0,
+        "rss": 0,
+        "free": 0,
+        "regions": [
+          {
+            "file": "packages/app/src/cart.js",
+            "name": "",
+            "path": "module",
+            "startLine": 1,
+            "endLine": 118
+          },
+          {
+            "file": "packages/app/src/cart.js",
+            "name": "total",
+            "path": "entry",
+            "startLine": 2,
+            "endLine": 9
+          },
+          {
+            "file": "packages/app/src/cart.js",
+            "name": "total",
+            "path": "for#0/body",
+            "startLine": 4,
+            "endLine": 7
+          },
+          {
+            "file": "packages/app/src/cart.js",
+            "name": "total",
+            "path": "for#0/body/if#0/else",
+            "startLine": 5,
+            "endLine": 5
+          },
+          {
+            "file": "packages/app/src/cart.js",
+            "name": "total",
+            "path": "for#0/body/if#0/after",
+            "startLine": 6,
+            "endLine": 6
+          },
+          {
+            "file": "packages/app/src/cart.js",
+            "name": "total",
+            "path": "for#0/after",
+            "startLine": 8,
+            "endLine": 8
+          }
+        ],
+        "declarations": [
+          {
+            "region": {
+              "file": "packages/app/src/cart.js",
+              "name": "",
+              "path": "module",
+              "startLine": 1,
+              "endLine": 118
+            },
+            "arms": 0
+          },
+          {
+            "region": {
+              "file": "packages/app/src/cart.js",
+              "name": "total",
+              "path": "entry",
+              "startLine": 2,
+              "endLine": 9
+            },
+            "arms": 4
+          }
+        ],
+        "text": "test('totals untold', () => expect(total([{ cents: 1 }])).toBe(1));"
+      }
+    ],
+    "packages": {
+      "packages/app/src/cart.js": "app"
+    }
+  }
+}

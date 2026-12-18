@@ -234,9 +234,34 @@ mod story_amplifier_rows;
 mod story_amplifiers;
 mod story_amplifiers_marks;
 mod story_amplifiers_napi;
+mod story_compare;
+mod story_compare_napi;
+mod story_compare_read;
+mod story_compare_said;
 mod story_file;
+mod story_fold;
 mod story_read_napi;
+mod story_places;
 mod story_regions;
+mod story_route;
+#[cfg(test)]
+mod story_route_fixtures;
+mod story_said;
+mod story_view;
+mod story_levels;
+mod story_tree;
+mod story_text;
+mod story_js;
+mod story_json;
+mod story_owners_napi;
+mod story_page;
+mod story_answer;
+#[cfg(test)]
+mod story_answer_fixtures;
+mod story_answer_json;
+mod story_repeats_text;
+mod story_told;
+mod story_handed;
 mod story_walks;
 mod text_cut;
 #[cfg(feature = "grammars")]

@@ -1,6 +1,5 @@
-import { drawToldRoute, gapText, routeText, toldModules, unnotedText, unresolvedText, untapedText, type Region, type Route, type Span } from '@variance-authority/sense/story';
+import { toldExecution, toldModules, type ToldHead, type ToldModule } from '@variance-authority/sense/story';
 import type { HeadRan } from '@variance-authority/vantage';
-import { cappedRows } from './capped.js';
 import type { CutModules } from './tool.js';
 
 // compass: variance-authority.report.agent-surface
@@ -15,46 +14,54 @@ import type { CutModules } from './tool.js';
  * handed there, `» handed name=value`, read as they do under `variance story`.
  */
 
+const storiesOf = (head: HeadRan): Uint8Array[] => (head.stories ?? []).map((story) => Buffer.from(story, 'base64'));
+
 /** Every module the stories a head told went through. */
 export function toldIds(head: HeadRan): readonly string[] {
-  return (head.stories ?? []).flatMap((story) => toldModules(Buffer.from(story, 'base64')));
+  return toldModules(storiesOf(head));
 }
 
 /** How many lines of one head's stories are printed before the rest are counted. */
 const TOLD = 80;
 
-/** The routes of the stories a head told of one execution, in the order it told them. */
-export function toldRoutes(head: HeadRan, cut: CutModules | undefined): readonly Route[] {
+/** The regions the host cut of each module a head's stories went through, where it cut every one of a module's regions. */
+function modulesOf(head: HeadRan, stories: readonly Uint8Array[], cut: CutModules | undefined): ToldModule[] {
   const modules = cut?.get(head.instrumentation);
-  const regionsOf = (id: string, count: number): readonly Region[] | undefined => {
+  const named: ToldModule[] = [];
+  for (const id of new Set(toldModules(stories))) {
     const read = modules?.get(id);
-    if (read === undefined || !read.instrumented) return undefined;
-    const regions: Region[] = [];
-    for (const block of read.blocks) {
-      // A region whose kind the host did not say is not one this reading can place.
-      if (block.kind === undefined) return undefined;
-      regions[block.ordinal] = {
-        kind: block.kind, name: block.name, path: block.path,
-        ...(block.startLine === undefined ? {} : { startLine: block.startLine, endLine: block.endLine ?? block.startLine }),
-      };
+    if (read === undefined || !read.instrumented) continue;
+    // A region whose kind the host did not say is not one this reading can place.
+    if (read.blocks.some((block) => block.kind === undefined)) continue;
+    const blocks: (typeof read.blocks)[number][] = [];
+    for (const block of read.blocks) blocks[block.ordinal] = block;
+    // A module with an ordinal the host did not cut is not one either.
+    if (Object.keys(blocks).length !== blocks.length) continue;
+    const columns = { id, kind: [] as string[], name: [] as string[], path: [] as string[], startLine: [] as number[], endLine: [] as number[] };
+    for (const block of blocks) {
+      columns.kind.push(block.kind!);
+      columns.name.push(block.name);
+      columns.path.push(block.path);
+      columns.startLine.push(block.startLine ?? -1);
+      columns.endLine.push(block.startLine === undefined ? -1 : block.endLine ?? block.startLine);
     }
-    return regions.length === count && regions.every((region) => region !== undefined) ? regions : undefined;
-  };
-  return (head.stories ?? []).map((story) => drawToldRoute(Buffer.from(story, 'base64'), regionsOf));
+    named.push(columns);
+  }
+  return named;
 }
 
-/** The `routes` a head told of one execution, a step a line, each with when in `span` it ran and what was handed under it. */
-export function toldRows(head: HeadRan, routes: readonly Route[], span: Span | undefined): string[] {
-  const rows = routes.flatMap((route, told) => [
-    ...(told === 0 ? [] : [`told again, once more of it had run${span === undefined ? '' : gapText(routes[told - 1]!, route, span, head.untold !== undefined)}:`]),
-    ...routeRows(route, span),
-  ]);
+/** When the heads of one execution ran it, and each head's rows, a step a line, with what was handed under it. */
+export function toldOf(heads: readonly HeadRan[], cut: CutModules | undefined, complete: boolean): { readonly span?: string; readonly heads: readonly (readonly string[])[] } {
+  const told: ToldHead[] = heads.map((head) => {
+    const stories = storiesOf(head);
+    return { stories, modules: modulesOf(head, stories, cut), untold: head.untold !== undefined };
+  });
+  return toldExecution(told, complete, TOLD);
+}
+
+/** One head's rows as `toldOf` drew them, with how many tellings the watcher did not keep. */
+export function toldRows(head: HeadRan, rows: readonly string[]): string[] {
   const more = head.stories === undefined ? '' : ' more';
   const untold = head.untold === undefined ? [] : [`    told ${head.untold}${more} ${head.untold === 1 ? 'time' : 'times'}, which the watcher did not keep`];
-  return [...cappedRows(rows, (row) => `    ${row}`, TOLD), ...untold];
-}
-
-/** A told route as `variance story` draws every step of one, after what the tape lost of it. */
-function routeRows(route: Route, span: Span | undefined): string[] {
-  return [...untapedText(route), ...unnotedText(route), ...unresolvedText(route), ...routeText(route, span).filter((row) => row !== '')];
+  return [...rows, ...untold];
 }

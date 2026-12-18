@@ -1,0 +1,182 @@
+exit 0
+{
+  "file": "packages/app/src/cart.test.js",
+  "name": "prints a receipt",
+  "files": [
+    "packages/app/src/cart.js",
+    "packages/ui/src/format.js"
+  ],
+  "unresolved": [],
+  "opening": {
+    "before": [
+      "holds total=ref4 function total, receipt=ref5 function receipt, grid=ref6 function grid, cell=ref7 function cell, parse=ref8 function parse, later=ref9 function later, step0=ref10 function step0, step1=ref11 function step1, step2=ref12 fun…",
+      "holds money=ref1 function money, label=ref2 function label, pad=ref3 function pad",
+      "hook line 6"
+    ],
+    "route": [
+      "test line 8"
+    ]
+  },
+  "untaped": 0,
+  "interleaved": 0,
+  "stopped": false,
+  "package": "app",
+  "readings": 1,
+  "label": "two",
+  "written": 0,
+  "steps": 5,
+  "reading": {
+    "level": "every step",
+    "lines": [
+      {
+        "gap": [
+          1,
+          1
+        ],
+        "depth": 0
+      },
+      {
+        "repeats": 3,
+        "steps": [
+          2,
+          5
+        ],
+        "depth": 0,
+        "before": false
+      },
+      {
+        "step": 2,
+        "depth": 1,
+        "before": false,
+        "place": {
+          "file": "packages/app/src/cart.js",
+          "name": "receipt/map.arg0",
+          "kind": "function",
+          "at": "packages/app/src/cart.js#receipt/map.arg0/entry",
+          "startLine": 11,
+          "endLine": 11
+        },
+        "entered": 3,
+        "arms": [],
+        "said": [
+          "handed item=ref329 Object",
+          "handed item=ref330 Object",
+          "handed item=ref331 Object"
+        ]
+      },
+      {
+        "step": 3,
+        "depth": 1,
+        "before": false,
+        "place": {
+          "file": "packages/ui/src/format.js",
+          "name": "label",
+          "kind": "function",
+          "at": "packages/ui/src/format.js#label/entry",
+          "startLine": 5,
+          "endLine": 11
+        },
+        "entered": 3,
+        "arms": [
+          {
+            "path": "switch#0/case#0",
+            "at": "packages/ui/src/format.js#label/switch#0/case#0",
+            "startLine": 7,
+            "endLine": 7,
+            "times": 1
+          },
+          {
+            "path": "switch#0/case#1",
+            "at": "packages/ui/src/format.js#label/switch#0/case#1",
+            "startLine": 8,
+            "endLine": 8,
+            "times": 1
+          },
+          {
+            "path": "switch#0/default",
+            "at": "packages/ui/src/format.js#label/switch#0/default",
+            "startLine": 9,
+            "endLine": 9,
+            "times": 1
+          }
+        ],
+        "said": [
+          "handed kind='sale'",
+          "gave label='Sale'",
+          "handed kind='new'",
+          "gave label='New'",
+          "handed kind='x'",
+          "gave label=''"
+        ]
+      },
+      {
+        "step": 4,
+        "depth": 1,
+        "before": false,
+        "place": {
+          "file": "packages/ui/src/format.js",
+          "name": "pad",
+          "kind": "function",
+          "at": "packages/ui/src/format.js#pad/entry",
+          "startLine": 12,
+          "endLine": 12
+        },
+        "entered": 3,
+        "arms": [],
+        "said": [
+          "handed text='Sale', width=4",
+          "handed text='New', width=4",
+          "handed text='', width=4"
+        ]
+      },
+      {
+        "step": 5,
+        "depth": 1,
+        "before": false,
+        "place": {
+          "file": "packages/ui/src/format.js",
+          "name": "money",
+          "kind": "function",
+          "at": "packages/ui/src/format.js#money/entry",
+          "startLine": 1,
+          "endLine": 4
+        },
+        "entered": 4,
+        "arms": [
+          {
+            "path": "if#0/else",
+            "at": "packages/ui/src/format.js#money/if#0/else",
+            "startLine": 2,
+            "endLine": 2,
+            "times": 3
+          },
+          {
+            "path": "if#0/after",
+            "at": "packages/ui/src/format.js#money/if#0/after",
+            "startLine": 3,
+            "endLine": 3,
+            "times": 3
+          },
+          {
+            "path": "if#0/then",
+            "at": "packages/ui/src/format.js#money/if#0/then",
+            "startLine": 2,
+            "endLine": 2,
+            "times": 1
+          }
+        ],
+        "said": [
+          "handed cents=100",
+          "gave money='$1.00'",
+          "handed cents=-5",
+          "handed cents=5",
+          "gave money='$0.05'",
+          "gave money='-$0.05'",
+          "handed cents=1",
+          "gave money='$0.01'",
+          "console.log receipt 3"
+        ]
+      }
+    ]
+  }
+}

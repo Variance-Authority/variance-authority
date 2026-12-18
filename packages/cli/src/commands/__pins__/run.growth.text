@@ -1,0 +1,6 @@
+exit 0
+growth  read from 12 stories
+  none of 1 function handed lists of different lengths visited any code more times than the longer list explains
+  a story records no returns, so a function counts as returned once another function runs and the story never comes back to it; a call made as the last thing a function does is charged to the caller below it, which a row names as through that function or directly, and a function nothing instrumented called, such as a test in a file the run did not instrument, is called by the runner; a call a function makes of itself counts in the outer call, and of the lists a call is handed, only the longest array is read
+  1 more function was handed lists of one length only, empty ones aside, so there was nothing to compare
+  2 stories lost some of what their test ran or said, so a call or a list can be missing from them

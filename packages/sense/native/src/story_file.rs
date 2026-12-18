@@ -38,8 +38,8 @@ pub(crate) struct Story {
     /// When each of `visits` was made, where a live head stamped them.
     pub stamps: Option<Vec<f64>>,
     /// Whether the tape is not the case's whole work: it lost visits (the recording filled up, or a page was lost), or
-    /// holds another case's work run inside it. Every reader of the tape asks this. It is not `lostSome` in
-    /// `story/text.ts`, which asks whether the story lost anything it records: values it did not note lose no visit.
+    /// holds another case's work run inside it. Every reader of the tape asks this. It is not a route's `partial`
+    /// (`story_handed.rs`), which asks whether the story lost anything it records: values it did not note lose no visit.
     pub partial: bool,
 }
 
@@ -132,6 +132,16 @@ mod tests {
     use super::*;
 
     #[test]
+    fn counts_a_story_lost_some_where_its_header_says_it_lost_steps_notes_or_a_page() {
+        let header = |text: &str| serde_json::from_str::<serde_json::Map<String, serde_json::Value>>(text).unwrap();
+        assert!(!super::header_lost_some(&header(r#"{"untaped":0,"unnoted":0}"#)));
+        assert!(!super::header_lost_some(&header(r#"{"lost":false}"#)));
+        assert!(super::header_lost_some(&header(r#"{"untaped":4}"#)));
+        assert!(super::header_lost_some(&header(r#"{"unnoted":1}"#)));
+        assert!(super::header_lost_some(&header(r#"{"lost":true}"#)));
+    }
+
+    #[test]
     fn a_story_reads_back_its_case_and_its_visits_after_those_before_it() {
         let header = br#"{"file":"a.test.ts","name":"adds","rows":[["src/a.ts@ab",3]],"before":1,"untaped":0}"#;
         let mut bytes = MAGIC.to_vec();
@@ -194,4 +204,16 @@ mod tests {
         std::fs::remove_file(&path).unwrap();
         assert_eq!(read.unwrap().0["notes"][0][1], "\u{FFFD}x\u{1F600}\\ud884\u{FFFD}");
     }
+}
+
+/// Whether a story lost some of what ran: steps it never taped, notes it never kept, or a page it lost. A reading
+/// that did is partial, so a comparison counts it as incomplete and a growth answer as unsure.
+pub(crate) fn lost_some(untaped: f64, unnoted: f64, lost: Option<bool>) -> bool {
+    untaped > 0.0 || unnoted > 0.0 || lost == Some(true)
+}
+
+/// [`lost_some`] of a story's header as [`header_of`] reads it.
+pub(crate) fn header_lost_some(header: &serde_json::Map<String, serde_json::Value>) -> bool {
+    let count = |key: &str| header.get(key).and_then(serde_json::Value::as_f64).unwrap_or(0.0);
+    lost_some(count("untaped"), count("unnoted"), header.get("lost").and_then(serde_json::Value::as_bool))
 }

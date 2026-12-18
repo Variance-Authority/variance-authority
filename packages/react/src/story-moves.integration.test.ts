@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { readRoute } from '@variance-authority/sense/story';
+import { answerStory, readHanded } from '@variance-authority/sense/story';
 import { areaOf, readGrowValues, type FunctionStates, type FunctionValues } from '@variance-authority/sense/test-selection';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -37,8 +37,13 @@ beforeAll(async () => {
     env: { ...process.env, VARIANCE_AUTHORITY_COVERAGE: resolve(directory, 'coverage.bin'), VARIANCE_AUTHORITY_CACHE: directory, VARIANCE_AUTHORITY_STORY: '1' },
   });
   const stories = resolve(directory, 'coverage.stories');
-  const routes = new Map((await readdir(stories)).filter((name) => name.endsWith('.story')).sort().map((name) => [name, readRoute(repository, resolve(stories, name))]));
-  const entries = [...routes].map(([path, { file, name }]) => ({ path, file, name, visits: 1 }));
+  const entries = (await readdir(stories)).filter((name) => name.endsWith('.story')).sort().map((name) => {
+    const path = resolve(stories, name);
+    const answer = answerStory({ path, root: repository, json: true });
+    if ('refused' in answer) throw new Error(answer.refused);
+    const { file, name: test } = JSON.parse(answer.text) as { file: string; name: string };
+    return { path, file, name: test, visits: 1 };
+  });
   const tests = entries.map(({ path, file, name }) => ({ id: path, file, name, distance: 0 }));
   const regions = (spans: [string, number, number][]) => spans.map(([name, startLine, endLine]) => ({
     kind: 'function' as const, name, startLine, endLine, stopped: [], address: `${name}\0entry\0${1}`, tests,
@@ -51,7 +56,7 @@ beforeAll(async () => {
   const now = areaOf([{ changes }], { packages: new Map(), ...request });
   const values = await readGrowValues(request, { now, cuts: new Map([[SOURCE, undefined], [LOCK, undefined]]) }, {
     entries: () => entries,
-    route: (path) => routes.get(path)!,
+    handed: (path, said) => readHanded(repository, path, said),
   }) ?? [];
   states = new Map(values.map((one) => [one.name, one.states]));
   lock = values.find((one) => one.name === 'Lock');

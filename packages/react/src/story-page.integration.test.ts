@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { pageChanges, readRoute } from '@variance-authority/sense/story';
+import { answerStory } from '@variance-authority/sense/story';
 import { afterEach, describe, expect, it } from 'vitest';
 
 const execute = promisify(execFile);
@@ -30,14 +30,20 @@ describe('a story of what a React test did to the page', () => {
 
     const stories = resolve(directory, 'coverage.stories');
     const [story] = (await readdir(stories)).filter((name) => name.endsWith('.story'));
-    const route = readRoute(repository, resolve(stories, story!));
+    const path = resolve(stories, story!);
+    // What `variance story --page <pattern> --format json` answers.
+    const pageChanges = (pattern: string) => {
+      const answer = answerStory({ path, root: repository, json: true, page: pattern });
+      if ('refused' in answer) throw new Error(answer.refused);
+      return (JSON.parse(answer.text) as { page: { pattern: string; searched: number; found: Record<string, unknown>[] } }).page;
+    };
 
-    expect(pageChanges(route, 'role="dialog"').found).toEqual([
+    expect(pageChanges('role="dialog"').found).toEqual([
       expect.objectContaining({ kind: 'appeared', line: 12, commit: 2, change: '+ div role="dialog" "Confirm order" in Dialog' }),
     ]);
-    const aside = pageChanges(route, '+ aside').found;
+    const aside = pageChanges('+ aside').found;
     expect(aside).toEqual([expect.objectContaining({ kind: 'appeared', line: 13, change: '+ aside' })]);
     expect(aside[0]).not.toHaveProperty('commit');
-    expect(pageChanges(route, 'toast')).toEqual({ searched: expect.any(Number), found: [] });
+    expect(pageChanges('toast')).toEqual({ pattern: 'toast', searched: expect.any(Number), found: [] });
   });
 });

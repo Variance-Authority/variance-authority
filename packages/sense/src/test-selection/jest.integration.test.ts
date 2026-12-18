@@ -16,7 +16,14 @@ const { decodeStory } = (await import('../../dist/story/decode.js')) as typeof i
 
 // The story format is a CommonJS sandbox module whose own requires resolve only
 // once built, so it is read from `dist/` as the jest seam itself loads it.
-const { readRoute } = (await import('../../dist/story/read.js')) as typeof import('../story/read.js');
+const { answerStory } = (await import('../../dist/story/answer.js')) as typeof import('../story/answer.js');
+/** A story read whole as `variance story --whole --format json` reads it. */
+interface ToldStop { readonly place?: { readonly name: string }; readonly arms?: readonly { readonly path: string }[] }
+const toldJson = (root: string, path: string) => {
+  const answer = answerStory({ path, root, json: true, whole: true });
+  if ('refused' in answer) throw new Error(answer.refused);
+  return JSON.parse(answer.text) as { name: string; unresolved: string[]; files: string[]; opening?: { before?: string[]; route?: string[] }; reading: { lines: ToldStop[] } };
+};
 const execute = promisify(execFile);
 const here = dirname(fileURLToPath(import.meta.url));
 const repository = resolve(here, '../../../..');
@@ -322,14 +329,13 @@ describe('the Jest integration', () => {
     expect(names.sort()).toEqual(['ran after the project\'s own setup file', 'takes the alpha path']);
     // Each region the case went through is named by its coordinate in the record beside the story.
     const alpha = (await written(taped)).map((path) => resolve(taped, path))
-      .find((path) => readRoute(repository, path).name === 'takes the alpha path');
-    const route = readRoute(repository, alpha!);
+      .find((path) => toldJson(repository, path).name === 'takes the alpha path');
+    const route = toldJson(repository, alpha!);
     expect(route.unresolved).toEqual([]);
     // The hook's statement opens the case as a hook's line, and the test's as a test's.
-    expect(route.opening.before).toContain('hook line 4');
-    expect(route.opening.route[0]).toBe('test line 8');
-    expect(route.route.map((step) => ('token' in step ? step.token : undefined))
-      .find((token) => token !== undefined && 'place' in token && token.place.name === 'decide')).toMatchObject({
+    expect(route.opening?.before).toContain('hook line 4');
+    expect(route.opening?.route?.[0]).toBe('test line 8');
+    expect(route.reading.lines.find((line) => line.place?.name === 'decide')).toMatchObject({
       place: { file: at('src/decide.ts'), at: `${at('src/decide.ts')}#decide/entry` },
       arms: [{ path: 'if#0/then', at: `${at('src/decide.ts')}#decide/if#0/then` }],
     });
