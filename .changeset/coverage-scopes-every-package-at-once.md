@@ -11,6 +11,6 @@ What changes in the answer:
 - Each package's row carries its unrecorded files added up, without listing them; the listing stays on the top-level source.
 - The harness is walked over the source tree's imports, as a package is, a mocked module's real import included; it still passes no type import, where a package's walk takes them.
 - A declared entry-point directory at the repository root gets its own row, with no directory named.
-- Without the addon, or without a source tree, the source count is reported as missed; `--packages` is refused.
+- Without the addon, without a source tree, or with no source index published, the source count is reported as missed; `--packages` is refused.
 
 `@variance-authority/sense` no longer exports `sourceScope`, `fileSizes` or `SourceScope`: `SourceTree.listScope` lists a scope with its sizes, and `SourceTree.packageScopes` counts every package, walking the harness from the entries it is given, and `SourceTree.harnessReaches` says which files the harness reaches. It exports `countCoverageByFile`, `countCoverage`'s regions and runs file by file.
