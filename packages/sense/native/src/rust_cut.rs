@@ -20,7 +20,7 @@ use crate::languages::{cut_with, text_of};
 
 /// The cut of one Rust file, or nothing when it does not parse.
 pub fn cut(source: &str) -> Option<Cut> {
-    bound(source).map(|(cut, _)| cut)
+    bound(source).map(|shaped| shaped.cut)
 }
 
 /// A `for`'s pattern, in bytes, and the block of its body. rustc binds the item once a round, in the block that
@@ -32,13 +32,22 @@ pub struct Binding {
     pub body: u32,
 }
 
-/// The cut of one Rust file and each `for`'s pattern in it, or nothing when it does not parse.
-pub fn bound(source: &str) -> Option<(Cut, Vec<Binding>)> {
-    let mut bindings = Vec::new();
+/// The cut of one Rust file, with what a story reads beside it.
+pub struct Shaped {
+    pub cut: Cut,
+    /// Each `for`'s and `while let`'s pattern.
+    pub bindings: Vec<Binding>,
+    /// The blocks that are closures, in order: rustc numbers a function's closures as they are written.
+    pub closures: Vec<u32>,
+}
+
+/// The cut of one Rust file and what a story reads beside it, or nothing when it does not parse.
+pub fn bound(source: &str) -> Option<Shaped> {
+    let (mut bindings, mut closures) = (Vec::new(), Vec::new());
     let cut = cut_with(Grammar::Rust, source, |root, source, blocks| {
-        Walk { source, blocks, bindings: &mut bindings }.items(root, 0, &mut Scope::new(String::new()), "")
+        Walk { source, blocks, bindings: &mut bindings, closures: &mut closures }.items(root, 0, &mut Scope::new(String::new()), "")
     })?;
-    Some((cut, bindings))
+    Some(Shaped { cut, bindings, closures })
 }
 
 /// A name scope: the declaration regions in it are named under, and how many of each loop and unnamed closure it has seen.
@@ -62,6 +71,7 @@ struct Walk<'a> {
     source: &'a str,
     blocks: &'a mut Vec<Block>,
     bindings: &'a mut Vec<Binding>,
+    closures: &'a mut Vec<u32>,
 }
 
 impl Walk<'_> {
@@ -91,6 +101,7 @@ impl Walk<'_> {
                         scope.anon += 1;
                         format!("anon#{}", scope.anon - 1)
                     });
+                    self.closures.push(self.blocks.len() as u32);
                     self.function(child, owner, scope.under(&own));
                 }
                 "for_expression" | "while_expression" | "loop_expression" => self.looped(child, owner, scope, path),
@@ -127,7 +138,8 @@ impl Walk<'_> {
         let Some(body) = body else { return };
         let inside = format!("{label}/body");
         let ordinal = self.push(Kind::Loop, owner, scope.name.clone(), inside.clone(), body);
-        if let Some(pattern) = node.child_by_field_name("pattern") {
+        let condition = node.child_by_field_name("condition").filter(|condition| condition.kind() == "let_condition");
+        if let Some(pattern) = node.child_by_field_name("pattern").or_else(|| condition.and_then(|it| it.child_by_field_name("pattern"))) {
             self.bindings.push(Binding { start: pattern.start_byte() as u32, end: pattern.end_byte() as u32, body: ordinal });
         }
         self.items(body, ordinal, scope, &inside);

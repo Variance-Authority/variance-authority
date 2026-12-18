@@ -238,13 +238,23 @@ impl Places {
         Some(Place::Inside { file, function: function as u32, body: body.map(|at| at as u32) })
     }
 
-    /// The function declared on `line` that an entry enters: the one its `next` block, in the same function, is in;
+    /// The function declared on `line` that an entry enters: a closure by its number and depth; else the one its `next` block, in the same function, is in;
     /// without one, the function of that name as the debug information gives it as `own`, or for a closure the one
     /// closure on the line that is not the function its `symbol` says it was written in.
     fn entered(&self, at: usize, line: usize, own: &str, symbol: &str, next: Option<Place>) -> Option<u32> {
         let file = &self.files[at];
         let cut = file.cut()?;
         let declared = |ordinal: u32| cut.blocks.get(ordinal as usize).is_some_and(|block| block.kind == Kind::Function && file.line_of(block.start) == line);
+        // A closure's debug name is its number among the closures of the function it is written in, and its symbol
+        // says how many closures deep it is: the closure on the line with both is the one.
+        let number = own.rsplit("::").next().and_then(|it| it.strip_prefix("{closure#")).and_then(|it| it.strip_suffix('}')).and_then(|it| it.parse().ok());
+        if let Some(number) = number {
+            let depth = symbol.split("::").filter(|segment| segment.starts_with('{') && segment.contains("closure")).count();
+            let mut found = (0..cut.blocks.len() as u32).filter(|ordinal| declared(*ordinal) && file.numbered(*ordinal) == Some((number, depth)));
+            if let (Some(ordinal), None) = (found.next(), found.next()) {
+                return Some(ordinal);
+            }
+        }
         if let Some(Place::Inside { file: inside, function, .. }) = next {
             if inside == at && declared(function) {
                 return Some(function);

@@ -22,7 +22,7 @@ use llvm_profparser::instrumentation_profile::parse;
 use napi::bindgen_prelude::Uint32Array;
 use napi_derive::napi;
 use rayon::prelude::*;
-use variance_sense_instrument::native::{Cut, Utf16};
+use variance_sense_instrument::native::{Cut, Kind, Utf16};
 
 /// One file a test entered: its module id and the ordinals of the regions entered.
 #[napi(object)]
@@ -300,6 +300,8 @@ pub(crate) struct File {
     cut: Option<Cut>,
     /// Each `for`'s pattern, in the units the cut's blocks are in, and its body's block.
     bindings: Vec<crate::rust_cut::Binding>,
+    /// The blocks that are closures, in order.
+    closures: Vec<u32>,
     /// Where each line starts, in bytes.
     lines: Vec<usize>,
     utf16: Option<Utf16>,
@@ -309,14 +311,15 @@ impl File {
     pub(crate) fn read(path: &Path, root: &Path) -> Option<File> {
         let relative = path.strip_prefix(root).ok()?;
         let source = std::fs::read_to_string(path).ok()?;
-        let (cut, mut bindings) = crate::rust_cut::bound(&source).map_or((None, Vec::new()), |(cut, bindings)| (Some(cut), bindings));
+        let (cut, mut bindings, closures) =
+            crate::rust_cut::bound(&source).map_or((None, Vec::new(), Vec::new()), |shaped| (Some(shaped.cut), shaped.bindings, shaped.closures));
         let id = variance_sense_instrument::module_id(&relative.to_string_lossy().replace('\\', "/"), &source);
         let lines = std::iter::once(0).chain(source.match_indices('\n').map(|(at, _)| at + 1)).collect();
         let utf16 = (!source.is_ascii()).then(|| Utf16::new(&source));
         if let Some(table) = &utf16 {
             bindings.iter_mut().for_each(|binding| (binding.start, binding.end) = (table.at(binding.start), table.at(binding.end)));
         }
-        Some(File { id, cut, bindings, lines, utf16 })
+        Some(File { id, cut, bindings, closures, lines, utf16 })
     }
 
     /// The module id a journal and a story name it by, `path@digest`.
@@ -332,6 +335,29 @@ impl File {
     /// The 1-based line a region's start, in UTF-16 code units, is on.
     pub(crate) fn line_of(&self, at: u32) -> usize {
         self.lines.partition_point(|start| self.utf16.as_ref().map_or(*start as u32, |table| table.at(*start as u32)) <= at)
+    }
+
+    /// A closure's number among the closures written in the function or closure around it, and how many closures
+    /// deep it is; none for a block that is no closure.
+    pub(crate) fn numbered(&self, ordinal: u32) -> Option<(usize, usize)> {
+        let blocks = &self.cut.as_ref()?.blocks;
+        // The function or closure a block is written in, through the loops between.
+        let around = |mut at: u32| loop {
+            at = blocks.get(at as usize)?.owner?;
+            if blocks[at as usize].kind == Kind::Function {
+                return Some(at);
+            }
+        };
+        self.closures.binary_search(&ordinal).ok()?;
+        let parent = around(ordinal);
+        let number = self.closures.iter().take_while(|it| **it < ordinal).filter(|it| around(**it) == parent).count();
+        let mut depth = 1;
+        let mut at = parent;
+        while let Some(outer) = at.filter(|it| self.closures.binary_search(it).is_ok()) {
+            depth += 1;
+            at = around(outer);
+        }
+        Some((number, depth))
     }
 
     /// How many blocks the cut declares, the root among them.

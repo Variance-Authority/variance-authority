@@ -148,8 +148,8 @@ fn an_entry_is_the_function_its_next_block_is_in() {
     let next = Place::Inside { file, function: filter, body: None };
     let symbol = "chain::twice::{{closure}}";
     assert_eq!(named(&places, file, places.entered(file, 1, "{closure#1}", symbol, Some(next))).as_deref(), Some("twice/filter.arg0"));
-    // A closure with no block after its entry, on a line with two, is no function it can name.
-    assert_eq!(places.entered(file, 1, "{closure#1}", symbol, None), None);
+    // A closure with no block after its entry, on a line with two, is the one its number names.
+    assert_eq!(named(&places, file, places.entered(file, 1, "{closure#1}", symbol, None)).as_deref(), Some("twice/filter.arg0"));
 }
 
 #[test]
@@ -232,4 +232,33 @@ fn a_block_anywhere_in_a_for_pattern_is_the_bodys() {
     let (f, round) = (ordinal(&places, file, "f", "entry"), ordinal(&places, file, "f", "for#0/body"));
     assert_eq!(places.inside(file, 1, 26), Some(Place::Inside { file, function: f, body: Some(round) }));
     assert_eq!(places.inside(file, 1, 34), Some(Place::Inside { file, function: f, body: None }));
+}
+
+// rustc numbers a function's closures in the order they are written, `{closure#N}`, under the function or
+// closure they are written in: the number names the closure on a line of several, though no block of its own follows.
+#[test]
+fn a_closure_is_the_one_its_number_names_under_the_function_it_is_written_in() {
+    let root = tempfile::tempdir().expect("a directory");
+    let source = "fn f(v: &[u32]) -> usize {\n    v.iter().map(|x| x + 1).filter(|x| *x > 1).count()\n}\nfn g(v: &[u32]) -> usize {\n    v.iter().filter(|x| v.iter().any(|y| y == *x)).count()\n}\n";
+    std::fs::write(root.path().join("c.rs"), source).expect("written");
+    let mut places = Places { root: root.path().to_owned(), files: Vec::new(), read: HashMap::new(), images: HashMap::new() };
+    let file = places.file(&root.path().join("c.rs")).expect("read");
+    // The debug information names the closure by its number; a legacy symbol says only how deep it is.
+    let entered = |line, own, symbol| named(&places, file, places.entered(file, line, own, symbol, None));
+    assert_eq!(entered(2, "{closure#0}", "c::f::{{closure}}").as_deref(), Some("f/map.arg0"));
+    assert_eq!(entered(2, "{closure#1}", "c::f::{{closure}}").as_deref(), Some("f/filter.arg0"));
+    assert_eq!(entered(5, "{closure#0}", "c::g::{{closure}}").as_deref(), Some("g/filter.arg0"));
+    assert_eq!(entered(5, "{closure#0}", "c::g::{{closure}}::{{closure}}").as_deref(), Some("g/filter.arg0/any.arg0"));
+}
+
+// A `while let` binds its pattern once a round, as a `for` does.
+#[test]
+fn a_block_in_a_while_let_pattern_is_the_bodys() {
+    let root = tempfile::tempdir().expect("a directory");
+    std::fs::write(root.path().join("w.rs"), "fn f(mut v: Vec<u32>) { while let Some(x) = v.pop() { drop(x); } }\n").expect("written");
+    let mut places = Places { root: root.path().to_owned(), files: Vec::new(), read: HashMap::new(), images: HashMap::new() };
+    let file = places.file(&root.path().join("w.rs")).expect("read");
+    let (f, round) = (ordinal(&places, file, "f", "entry"), ordinal(&places, file, "f", "while#0/body"));
+    assert_eq!(places.inside(file, 1, 40), Some(Place::Inside { file, function: f, body: Some(round) }));
+    assert_eq!(places.inside(file, 1, 47), Some(Place::Inside { file, function: f, body: None }));
 }
