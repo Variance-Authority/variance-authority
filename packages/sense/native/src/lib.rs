@@ -177,6 +177,7 @@ mod path;
 mod rarity;
 mod source_trees;
 mod promisor;
+mod block_owner;
 mod region_effects;
 mod left_out;
 mod region_guards;

@@ -22,7 +22,9 @@ use llvm_profparser::instrumentation_profile::parse;
 use napi::bindgen_prelude::Uint32Array;
 use napi_derive::napi;
 use rayon::prelude::*;
-use variance_sense_instrument::native::{Block, Cut, Kind, Utf16};
+use variance_sense_instrument::native::{Cut, Utf16};
+
+use crate::block_owner::written_in;
 
 /// One file a test entered: its module id and the ordinals of the regions entered.
 #[napi(object)]
@@ -374,20 +376,6 @@ impl File {
     }
 }
 
-
-/// The function or closure block `at` is code of, itself when it is one, and the innermost loop between them: the
-/// cut's owners chain a block to those it is written in, so this walks as deep as the block is, not across the file.
-pub(crate) fn written_in(blocks: &[Block], mut at: u32) -> Option<(u32, Option<u32>)> {
-    let mut body = None;
-    loop {
-        match blocks.get(at as usize)?.kind {
-            Kind::Function => return Some((at, body)),
-            Kind::Loop if body.is_none() => body = Some(at),
-            _ => {}
-        }
-        at = blocks[at as usize].owner?;
-    }
-}
 
 #[cfg(test)]
 mod tests {

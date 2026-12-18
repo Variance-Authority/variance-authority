@@ -9,7 +9,19 @@ use std::path::{Path, PathBuf};
 
 use variance_sense_instrument::native::Kind;
 
-use crate::rust_coverage::{written_in, File};
+use crate::block_owner::written_in;
+use crate::rust_coverage::File;
+
+/// The guards a tape holds, its threads marked, and how many hits its limit left off and how many its threads could
+/// not be told apart for, or `None` where nothing ended it: the process did not exit, and what it held last may be lost.
+pub(super) fn ended(bytes: &[u8]) -> (Vec<u32>, Option<(u64, u64)>) {
+    let mut words: Vec<u32> = bytes.chunks_exact(4).map(|bytes| u32::from_le_bytes(bytes.try_into().unwrap())).collect();
+    let wide = |words: &[u32], at: usize| u64::from(words[at]) | (u64::from(words[at + 1]) << 32);
+    let Some(end) = words.iter().position(|word| *word == 0) else { return (words, None) };
+    let left = (words.len() == end + 5).then(|| (wide(&words, end + 1), wide(&words, end + 3)));
+    words.truncate(end);
+    (words, left)
+}
 
 /// An image the table names: where it was loaded and its file.
 pub(super) struct Image {

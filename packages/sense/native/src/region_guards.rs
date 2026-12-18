@@ -57,7 +57,8 @@ use oxc_syntax::scope::ScopeFlags;
 use variance_sense_instrument::native::{bare, bounded, member_path, noted, parameters, spelled_literal, Block, Kind, Noted, Passes, Sites, Subject, Tests, Unprobed};
 
 use crate::read::Lines;
-use crate::region_effects::{addresses, innermost_function, parsed};
+use crate::block_owner::innermost_function;
+use crate::region_effects::{addresses, parsed};
 
 /// What one function tests its parameters by.
 #[napi(object)]

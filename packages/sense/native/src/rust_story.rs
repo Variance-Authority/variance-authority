@@ -47,8 +47,8 @@ mod places;
 #[path = "rust_story_told.rs"]
 mod told;
 
-use places::{parse, Places};
-use told::{closed, ended, own_entry, told};
+use places::{ended, parse, Places};
+use told::{closed, own_entry, told};
 
 /// One test's tape: its libtest name and where its process wrote `<pid>.tape` and `<pid>.pcs`.
 #[napi(object)]

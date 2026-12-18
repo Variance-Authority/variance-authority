@@ -1,0 +1,28 @@
+//! Which function a block of a cut is code of, by the owners the cut chains
+//! each block to: the one question every reader of a cut asks of a block or an
+//! offset, answered by one walk.
+
+// compass: variance-authority.reach
+
+use variance_sense_instrument::native::{Block, Kind};
+
+/// The function region holding offset `at` most closely: the function the innermost block around it is code of.
+pub(crate) fn innermost_function(blocks: &[Block], at: u32) -> Option<usize> {
+    // Blocks are in pre-order, so the last one around a point is the innermost.
+    let innermost = blocks.iter().rposition(|block| block.start <= at && at < block.end)?;
+    written_in(blocks, innermost as u32).map(|(function, _)| function as usize)
+}
+
+/// The function or closure block `at` is code of, itself when it is one, and the innermost loop between them: the
+/// cut's owners chain a block to those it is written in, so this walks as deep as the block is, not across the file.
+pub(crate) fn written_in(blocks: &[Block], mut at: u32) -> Option<(u32, Option<u32>)> {
+    let mut body = None;
+    loop {
+        match blocks.get(at as usize)?.kind {
+            Kind::Function => return Some((at, body)),
+            Kind::Loop if body.is_none() => body = Some(at),
+            _ => {}
+        }
+        at = blocks[at as usize].owner?;
+    }
+}

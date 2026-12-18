@@ -1,5 +1,5 @@
 //! What a Rust test's tape tells, once its guards are placed: the story's visits,
-//! its family and its header. Values in, values out: no file is read here.
+//! its family and its header. Values in, values out: no file or byte is read here.
 
 // compass: variance-authority.reach.story
 
@@ -11,18 +11,6 @@ use super::places::Place;
 
 /// The bit that marks a word of the tape as the number of the thread whose hits follow.
 pub(super) const THREAD: u32 = 1 << 31;
-
-/// The guards a tape holds, its threads marked, and how many hits its limit left off and how many its threads could
-/// not be told apart for, or `None` where nothing ended it: the process did not exit, and what it held last may be lost.
-pub(super) fn ended(bytes: &[u8]) -> (Vec<u32>, Option<(u64, u64)>) {
-    let words: Vec<u32> = bytes.chunks_exact(4).map(|bytes| u32::from_le_bytes(bytes.try_into().unwrap())).collect();
-    let wide = |at: usize| u64::from(words[at]) | (u64::from(words[at + 1]) << 32);
-    match words.iter().position(|word| *word == 0) {
-        Some(end) if words.len() == end + 5 => (words[..end].to_vec(), Some((wide(end + 1), wide(end + 3)))),
-        Some(end) => (words[..end].to_vec(), None),
-        None => (words, None),
-    }
-}
 
 /// Each thread's runs of the tape, in the order the threads first wrote: a word with [`THREAD`] set numbers the
 /// thread whose hits follow it.
