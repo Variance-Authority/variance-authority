@@ -239,6 +239,16 @@ describe('variance_ran', () => {
       ]);
     });
 
+    it('draws a module the host cut a region of with no kind, or skipped an ordinal of, as one it cut nothing of', () => {
+      const cutAs = (blocks: readonly { ordinal: number; kind?: string; name: string; path: string; startLine?: number }[]): string =>
+        ran.run(storied([told]), { story: true }, { modules: new Map([[PROBES, new Map([[ACTIONS, { instrumented: true, blocks }]])]]) as CutModules });
+      const uncut = ran.run(storied([told]), { story: true }, { modules: new Map([[PROBES, new Map()]]) as CutModules });
+      const [module, toggle, branch] = WHOLE.get(PROBES)!.get(ACTIONS)!.blocks;
+      expect(cutAs([module!, { ...toggle!, kind: undefined }, branch!])).toBe(uncut);
+      expect(cutAs([module!, branch!])).toBe(uncut);
+      expect(cutAs([module!, toggle!, branch!])).not.toBe(uncut);
+    });
+
     /** When the stamped tellings begin, on their heads' own clocks. */
     const T0 = Date.UTC(2026, 0, 1);
     const BOTH: CutModules = new Map([[PROBES, new Map([

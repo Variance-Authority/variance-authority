@@ -74,7 +74,7 @@ async function told(
   return decoded
     .map(
       ({ name, visits, notes, stopped }) =>
-        `${name}: visits ${[...visits].join(',')}, ${notes.map(([, text]) => acrossRuns(text)).join(' | ')}${stopped ? ', stopped' : ''}`,
+        `${name}: visits ${[...visits].join(',')}, ${acrossRuns(notes.map(([, text]) => text)).join(' | ')}${stopped ? ', stopped' : ''}`,
     )
     .sort();
 }

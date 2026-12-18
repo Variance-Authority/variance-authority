@@ -18,7 +18,7 @@
 
 import { native } from '../addon.js';
 import { whyAbsent } from '../test-selection/native-modules.js';
-import type { StoryEntry } from './read.js';
+import type { StoryEntry } from './entries.js';
 import { inCheckout } from './story-regions.js';
 
 /** A function as the addon names it: the record's path, the region's name and its lines. */

@@ -1,0 +1,29 @@
+exit 0
+{
+  "comparison": {
+    "file": "packages/app/src/cart.test.js",
+    "name": "totals",
+    "sides": [
+      {
+        "name": "one",
+        "readings": 1,
+        "stopped": 0
+      },
+      {
+        "name": "two",
+        "readings": 1,
+        "stopped": 0
+      }
+    ],
+    "only": [],
+    "orders": [],
+    "unsteady": {
+      "places": 0,
+      "said": 0,
+      "order": 0
+    },
+    "leftOut": [],
+    "incomplete": 0,
+    "single": true
+  }
+}
