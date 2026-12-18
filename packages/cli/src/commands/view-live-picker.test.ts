@@ -17,15 +17,22 @@ it('applies saved and workspace starts, and keeps the last Map when a start fail
     .mockResolvedValueOnce(Response.json({ error: 'path is missing' }, { status: 400 }));
   vi.stubGlobal('fetch', request);
   const apply = vi.fn();
-  const picker = liveMapPicker({ lenses: [{ name: 'Tools', path: 'tools/' }], workspace: true }, 'src/', apply);
+  const picker = liveMapPicker({ lenses: [{ name: 'Tools', path: 'tools/' }], workspace: true }, 'tools/', apply);
   document.body.append(picker);
   const lens = picker.querySelector('select')!;
   const path = picker.querySelector('input')!;
   const [show, workspace] = picker.querySelectorAll('button');
   const status = picker.querySelector('[role="status"]')!;
 
+  expect(lens.value).toBe('tools/');
+  lens.value = '';
+  lens.dispatchEvent(new Event('change'));
+  expect(request).not.toHaveBeenCalled();
+
   lens.value = 'tools/';
   lens.dispatchEvent(new Event('change'));
+  picker.dispatchEvent(new SubmitEvent('submit', { cancelable: true }));
+  expect(request).toHaveBeenCalledTimes(1);
   await vi.waitFor(() => expect(apply).toHaveBeenCalledWith(result));
   expect(request).toHaveBeenLastCalledWith('/map?from=tools%2F');
 

@@ -58,15 +58,18 @@ describe('the series a git share keeps', () => {
 
 
 it('prints the live Map address when view is asked to serve', async () => {
-  const serve = vi.spyOn(liveView, 'serveLiveView').mockResolvedValue({
-    url: 'http://127.0.0.1:12345/', err: '', close: async () => {},
+  const serve = vi.spyOn(liveView, 'serveLiveView').mockImplementation(async (_parsed, _root, here) => {
+    here?.progress?.('reading the local record');
+    return { url: 'http://127.0.0.1:12345/', err: '', close: async () => {} };
   });
   try {
     const parsed = parseArgs(['view', 'live']);
     if (!withoutConfig(parsed)) throw new Error('`view` answers without a config');
     const out = vi.fn();
-    await answerConfigless(parsed, { out, err: vi.fn() });
+    const err = vi.fn();
+    await answerConfigless(parsed, { out, err });
     expect(out).toHaveBeenCalledWith('http://127.0.0.1:12345/\n');
+    expect(err).toHaveBeenCalledWith('view: reading the local record\n');
     expect(serve).toHaveBeenCalledWith(parsed, process.cwd(), expect.any(Object));
   } finally {
     serve.mockRestore();
