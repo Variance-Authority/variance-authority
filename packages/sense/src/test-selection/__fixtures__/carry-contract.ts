@@ -209,12 +209,11 @@ export async function runTests(walk: Walk, tests: readonly string[], options: Ru
     return owner;
   };
   const standsFor = new Map<number, Region[]>();
-  for (const inner of all) {
-    const owner = lacked.has(inner.block.ordinal) ? keptOwner(inner) : undefined;
-    if (owner === undefined) continue;
-    const lackedIn = standsFor.get(owner);
-    if (lackedIn === undefined) standsFor.set(owner, [inner]);
-    else lackedIn.push(inner);
+  for (const inner of all.filter((region) => lacked.has(region.block.ordinal) && keptOwner(region) !== undefined)) {
+    const owner = keptOwner(inner)!;
+    const lackedIn = standsFor.get(owner) ?? [];
+    lackedIn.push(inner);
+    standsFor.set(owner, lackedIn);
   }
   const hitsOf = new Map(tests.map((test) => [test, new Set(walk.hits[test])]));
   const entering = (region: Region): string[] => tests.filter((test) => {
