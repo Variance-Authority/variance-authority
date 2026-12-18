@@ -606,7 +606,8 @@ that recording set up first:
 
 Then set
 `VARIANCE_AUTHORITY_STORY=1` and name the tests with your runner's own
-arguments, one test or one file:
+arguments, one test or one file. `variance cargo` takes Cargo's package and target
+arguments rather than one test, and records a story of each test they build:
 
 ```bash
 VARIANCE_AUTHORITY_STORY=1 yarn vitest run src/cart.test.ts -t "removes the last item"

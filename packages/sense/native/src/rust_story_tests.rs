@@ -262,3 +262,12 @@ fn a_block_in_a_while_let_pattern_is_the_bodys() {
     assert_eq!(places.inside(file, 1, 40), Some(Place::Inside { file, function: f, body: Some(round) }));
     assert_eq!(places.inside(file, 1, 47), Some(Place::Inside { file, function: f, body: None }));
 }
+
+// A hit on a guard the table does not hold, or in an image it could not read, is work the story cannot tell.
+#[test]
+fn a_hit_the_table_cannot_place_is_untaped() {
+    let (_root, places, file) = places();
+    let entry = Place::Entry(file, ordinal(&places, file, "dedupe", "entry"));
+    let (header, visits) = places.told("/w/src/lib.rs", "t", &[Place::Nowhere, entry, Place::Unread], &[1, 2, 3, 9], None);
+    assert_eq!((header["untaped"].clone(), visits.len()), (json!(2), 1));
+}

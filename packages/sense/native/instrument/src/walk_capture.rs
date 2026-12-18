@@ -161,7 +161,7 @@ impl super::Walker<'_> {
         // A sequence would be read as more arguments.
         let sequence = matches!(argument, Expression::SequenceExpression(_));
         let mut open = format!("(__vaL||__vaT)({region},");
-        json_string(&mut open, &format!("{mark}{}", scope.name));
+        json_string(&mut open, &format!("{mark}{}", scope.names.name));
         open.push_str(if sequence { ",(" } else { "," });
         let span = argument.span();
         self.push(span.start, format_args!("{open}"));

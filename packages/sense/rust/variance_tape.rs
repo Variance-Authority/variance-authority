@@ -108,16 +108,23 @@ unsafe fn flush() {
         }
     }
     // A write that cannot finish ends the tape: without its trailer, the story it was is told as lost.
-    let mut from = 0;
-    while TAPE >= 0 && from < LENGTH * 4 {
-        let wrote = write(TAPE, (addr_of!(HOLD) as *const u8).add(from), LENGTH * 4 - from);
-        if wrote <= 0 {
-            TAPE = -2;
-        } else {
-            from += wrote as usize;
-        }
+    if TAPE >= 0 && !whole(TAPE, addr_of!(HOLD) as *const u8, LENGTH * 4) {
+        TAPE = -2;
     }
     LENGTH = 0;
+}
+
+/// Write all `n` bytes at `from`, a short write continued, or say it could not.
+unsafe fn whole(fd: i32, from: *const u8, n: usize) -> bool {
+    let mut done = 0;
+    while done < n {
+        let wrote = write(fd, from.add(done), n - done);
+        if wrote <= 0 {
+            return false;
+        }
+        done += wrote as usize;
+    }
+    true
 }
 
 /// Append a word. Called under the lock.
@@ -188,11 +195,18 @@ pub unsafe extern "C" fn __sanitizer_cov_pcs_init(start: *const usize, stop: *co
     let path = if info.fname.is_null() { 0 } else { strlen(info.fname as *const core::ffi::c_char) };
     let bytes = stop as usize - start as usize;
     let head = [info.fbase as u64, (bytes / 16) as u64, path as u64];
-    write(TABLE, head.as_ptr() as *const u8, 24);
-    write(TABLE, info.fname, path);
     let pad = [0u8; 8];
-    write(TABLE, pad.as_ptr(), (8 - path % 8) % 8);
-    write(TABLE, start as *const u8, bytes);
+    let written = whole(TABLE, head.as_ptr() as *const u8, 24)
+        && whole(TABLE, info.fname, path)
+        && whole(TABLE, pad.as_ptr(), (8 - path % 8) % 8)
+        && whole(TABLE, start as *const u8, bytes);
+    // A table cut short places no guard rightly: the tape it was for ends too, and its story is told as lost.
+    if !written {
+        TABLE = -2;
+        lock();
+        TAPE = -2;
+        unlock();
+    }
 }
 
 #[no_mangle]

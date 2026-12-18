@@ -79,10 +79,12 @@ pub fn rust_stories(root: String, test_file: String, tests: Vec<RustTaped>) -> V
             let own = own_entry(&named, &test.crate_name, &test.name);
             let (tape, left) = ended(&bytes);
             let (mut header, visits) = places.told(&test_file, &test.name, &guards, &tape, own);
-            // What the limit left off and the hits whose thread it could not tell, or a tape whose process did not exit to end it.
+            // What the limit left off and the hits the table could not place, the hits whose thread it could not tell, or a
+            // tape whose process did not exit to end it.
             match left {
                 Some((left, mixed)) => {
-                    header.insert("untaped".into(), json!(left));
+                    let unplaced = header["untaped"].as_u64().unwrap_or(0);
+                    header.insert("untaped".into(), json!(left + unplaced));
                     header.insert("interleaved".into(), json!(mixed))
                 }
                 None => header.insert("lost".into(), json!(true)),
@@ -136,6 +138,8 @@ fn ended(bytes: &[u8]) -> (Vec<u32>, Option<(u64, u64)>) {
 enum Place {
     /// Nowhere a region is: outside the checkout, or code the cut does not hold.
     Nowhere,
+    /// A guard of an image whose file could not be read: where it is is not known.
+    Unread,
     /// A function's entry, by the ordinal of its region.
     Entry(usize, u32),
     /// A block of the function with the ordinal `function`, inside the loop body with the ordinal `body` where one holds it.
@@ -191,7 +195,10 @@ impl Places {
     /// in the function and the innermost loop body around it.
     fn image(&mut self, image: &Image) -> Placed {
         let mut placed = Placed { places: vec![Place::Nowhere; image.guards.len()], named: Vec::new() };
-        let Some((loader, start)) = loader(&image.path) else { return placed };
+        let Some((loader, start)) = loader(&image.path) else {
+            placed.places.fill(Place::Unread);
+            return placed;
+        };
         // Every other block first, since an entry is placed by the block after it.
         let mut entries = Vec::new();
         // The blocks rustc wrote no other function into, which are code of the function whose entry they follow.
@@ -281,6 +288,7 @@ impl Places {
         let mut visits: Vec<i32> = Vec::new();
         let mut total = 0u32;
         let mut family = None;
+        let mut unplaced = 0u64;
         // Each thread's runs of the tape, in the order the threads first wrote.
         let mut threads: Vec<(u32, Vec<std::ops::Range<usize>>)> = Vec::new();
         let mut at = 0;
@@ -308,9 +316,13 @@ impl Places {
                 if family.is_none() {
                     family = test.filter(|(entry, _)| entry == number).map(|(_, line)| (visits.len(), line));
                 }
-                let place = (*number as usize).checked_sub(1).and_then(|at| guards.get(at)).copied().unwrap_or(Place::Nowhere);
+                let place = (*number as usize).checked_sub(1).and_then(|at| guards.get(at)).copied().unwrap_or(Place::Unread);
                 let (file, ordinal) = match place {
                     Place::Nowhere => continue,
+                    Place::Unread => {
+                        unplaced += 1;
+                        continue;
+                    }
                     Place::Entry(file, function) => {
                         frames.push(((file, function), *number));
                         (file, function)
@@ -345,7 +357,7 @@ impl Places {
         header.insert("name".into(), json!(name));
         header.insert("rows".into(), json!(rows));
         header.insert("before".into(), json!(0));
-        header.insert("untaped".into(), json!(0));
+        header.insert("untaped".into(), json!(unplaced));
         header.insert("interleaved".into(), json!(0));
         if let Some((at, line)) = family {
             header.insert("lines".into(), Value::Array(vec![json!([at, line, 0])]));

@@ -123,3 +123,10 @@ fn a_loop_body_and_a_closure_are_regions_named_as_the_javascript_cut_names_them(
         ]
     );
 }
+
+#[test]
+fn a_loop_a_loop_evaluates_once_is_a_region_of_its_own() {
+    let source = "fn f() { while loop { break false } {} }\n";
+    let paths: Vec<_> = cut(source).expect("parses").blocks.iter().map(|b| (b.owner, b.path.clone())).collect();
+    assert_eq!(paths, [(None, "module"), (Some(0), "entry"), (Some(1), "loop#0/body"), (Some(1), "while#0/body")].map(|(owner, path)| (owner, path.to_owned())));
+}

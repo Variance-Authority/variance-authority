@@ -14,6 +14,7 @@
 
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, renameSync } from 'node:fs';
+import { endianness } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { native } from '../addon.js';
@@ -32,6 +33,7 @@ const TAPE_VARIABLE = 'VARIANCE_AUTHORITY_TAPE';
  */
 export function tapeFlags(target: string, cwd: string): string[] {
   if (process.platform === 'win32') throw new Error('variance cargo: a Rust test\'s story is taped through the C library, which Windows builds do not link');
+  if (endianness() !== 'LE') throw new Error('variance cargo: a Rust test\'s tape is read as little-endian words, which this machine does not write');
   const runtime = fileURLToPath(new URL('../../rust/variance_tape.rs', import.meta.url));
   // The compiler Cargo runs, `RUSTC` where it is set, so the object links with what it compiles.
   const compiler = process.env['RUSTC'] || 'rustc';

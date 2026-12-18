@@ -10,10 +10,8 @@
 //! its binding where a `let` holds it. A loop's body is `for#0/body`, numbered
 //! within the loops around it, so a story's walk sees a caller live inside it.
 
-use std::collections::HashMap;
-
 use tree_sitter::Node;
-use variance_sense_instrument::native::{Block, Cut, Kind};
+use variance_sense_instrument::native::{argument, body as body_of, Block, Cut, Kind, Names};
 
 use crate::grammar::Grammar;
 use crate::languages::{cut_with, text_of};
@@ -45,26 +43,9 @@ pub struct Shaped {
 pub fn bound(source: &str) -> Option<Shaped> {
     let (mut bindings, mut closures) = (Vec::new(), Vec::new());
     let cut = cut_with(Grammar::Rust, source, |root, source, blocks| {
-        Walk { source, blocks, bindings: &mut bindings, closures: &mut closures }.items(root, 0, &mut Scope::new(String::new()), "")
+        Walk { source, blocks, bindings: &mut bindings, closures: &mut closures }.items(root, 0, &mut Names::new(String::new()), "")
     })?;
     Some(Shaped { cut, bindings, closures })
-}
-
-/// A name scope: the declaration regions in it are named under, and how many of each loop and unnamed closure it has seen.
-struct Scope {
-    name: String,
-    counts: HashMap<String, u32>,
-    anon: u32,
-}
-
-impl Scope {
-    fn new(name: String) -> Self {
-        Self { name, counts: HashMap::new(), anon: 0 }
-    }
-
-    fn under(&self, own: &str) -> String {
-        if self.name.is_empty() { own.to_owned() } else { format!("{}/{own}", self.name) }
-    }
 }
 
 struct Walk<'a> {
@@ -80,33 +61,34 @@ impl Walk<'_> {
     /// is in. A `const fn` is no block of its own: a `const` runs it as the
     /// crate compiles, where no counter sees it, so it is code of its owner,
     /// whose consumers are every test the file was compiled for.
-    fn items(&mut self, node: Node, owner: u32, scope: &mut Scope, path: &str) {
+    fn items(&mut self, node: Node, owner: u32, scope: &mut Names, path: &str) {
         let mut cursor = node.walk();
         for child in node.named_children(&mut cursor) {
-            match child.kind() {
-                "function_item" if is_const(child, self.source) => {}
-                "mod_item" | "trait_item" | "impl_item" => {
-                    let own = if child.kind() == "impl_item" { impl_name(child, self.source) } else { self.name(child) };
-                    match own {
-                        Some(own) => self.items(child, owner, &mut Scope::new(scope.under(&own)), ""),
-                        None => self.items(child, owner, scope, path),
-                    }
-                }
-                "function_item" => match self.name(child) {
-                    Some(own) => self.function(child, owner, scope.under(&own)),
+            self.node(child, owner, scope, path);
+        }
+    }
+
+    /// The regions `child` is or holds.
+    fn node(&mut self, child: Node, owner: u32, scope: &mut Names, path: &str) {
+        match child.kind() {
+            "function_item" if is_const(child, self.source) => {}
+            "mod_item" | "trait_item" | "impl_item" => {
+                let own = if child.kind() == "impl_item" { impl_name(child, self.source) } else { self.name(child) };
+                match own {
+                    Some(own) => self.items(child, owner, &mut scope.opened(Some(own)), ""),
                     None => self.items(child, owner, scope, path),
-                },
-                "closure_expression" => {
-                    let own = closure_name(child, self.source).unwrap_or_else(|| {
-                        scope.anon += 1;
-                        format!("anon#{}", scope.anon - 1)
-                    });
-                    self.closures.push(self.blocks.len() as u32);
-                    self.function(child, owner, scope.under(&own));
                 }
-                "for_expression" | "while_expression" | "loop_expression" => self.looped(child, owner, scope, path),
-                _ => self.items(child, owner, scope, path),
             }
+            "function_item" => match self.name(child) {
+                Some(own) => self.function(child, owner, scope.opened(Some(own))),
+                None => self.items(child, owner, scope, path),
+            },
+            "closure_expression" => {
+                self.closures.push(self.blocks.len() as u32);
+                self.function(child, owner, scope.opened(closure_name(child, self.source)));
+            }
+            "for_expression" | "while_expression" | "loop_expression" => self.looped(child, owner, scope, path),
+            _ => self.items(child, owner, scope, path),
         }
     }
 
@@ -119,24 +101,21 @@ impl Walk<'_> {
         self.blocks.len() as u32 - 1
     }
 
-    fn function(&mut self, node: Node, owner: u32, name: String) {
-        let ordinal = self.push(Kind::Function, owner, name.clone(), "entry".into(), node);
-        self.items(node, ordinal, &mut Scope::new(name), "");
+    fn function(&mut self, node: Node, owner: u32, mut names: Names) {
+        let ordinal = self.push(Kind::Function, owner, names.name.clone(), "entry".into(), node);
+        self.items(node, ordinal, &mut names, "");
     }
 
     /// What a loop evaluates once is its owner's; its body is a region of its own.
-    fn looped(&mut self, node: Node, owner: u32, scope: &mut Scope, path: &str) {
-        let word = node.kind().trim_end_matches("_expression");
-        let counter = scope.counts.entry(format!("{path} {word}")).or_insert(0);
-        let label = if path.is_empty() { format!("{word}#{counter}") } else { format!("{path}/{word}#{counter}") };
-        *counter += 1;
+    fn looped(&mut self, node: Node, owner: u32, scope: &mut Names, path: &str) {
+        let label = scope.step(path, node.kind().trim_end_matches("_expression"));
         let body = node.child_by_field_name("body");
         let mut cursor = node.walk();
         for child in node.named_children(&mut cursor).filter(|child| Some(*child) != body) {
-            self.items(child, owner, scope, path);
+            self.node(child, owner, scope, path);
         }
         let Some(body) = body else { return };
-        let inside = format!("{label}/body");
+        let inside = body_of(&label);
         let ordinal = self.push(Kind::Loop, owner, scope.name.clone(), inside.clone(), body);
         let condition = node.child_by_field_name("condition").filter(|condition| condition.kind() == "let_condition");
         if let Some(pattern) = node.child_by_field_name("pattern").or_else(|| condition.and_then(|it| it.child_by_field_name("pattern"))) {
@@ -155,7 +134,7 @@ fn closure_name(closure: Node, source: &str) -> Option<String> {
             let mut cursor = parent.walk();
             let index = parent.named_children(&mut cursor).filter(|it| !it.kind().ends_with("comment")).position(|it| it == closure)?;
             let callee = call.child_by_field_name("function").and_then(|callee| callee_name(callee, source)).unwrap_or_else(|| "call".into());
-            Some(format!("{callee}.arg{index}"))
+            Some(argument(&callee, index))
         }
         "let_declaration" => parent
             .child_by_field_name("pattern")
