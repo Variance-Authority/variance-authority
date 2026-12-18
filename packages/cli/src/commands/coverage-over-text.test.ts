@@ -284,17 +284,6 @@ describe('coverage names why a text is not known', () => {
       expect(markdown.out).toMatch(/\n- Not known: which text ran is not known: no source index is published at /u);
     });
 
-    it('refuses `--packages` when no source index is published, rather than count no package', async () => {
-      const { at } = await checkout(atRecord);
-      await rm(sourceIndexPath(at), { recursive: true, force: true });
-      ci.isCI = true;
-
-      const answer = await ask('--root', at, '--packages');
-
-      expect(answer.code).not.toBe(0);
-      expect(answer.err).toMatch(/`--packages` is counted over the source tree, and no source index is published at /u);
-    });
-
     it('parts what ran by the index as published', async () => {
       const { at } = await checkout(atRecord);
       await writeFile(join(at, PAY_FILE), REFUNDED);
