@@ -4,14 +4,16 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import { invocation, leaks, places, reached, sealed, unquoted } from './codex-review.mjs';
+import { invocation, leaks, parts, places, reached, sealed, unquoted, unreviewed } from './codex-review.mjs';
 
 const checkout = dirname(dirname(fileURLToPath(import.meta.url)));
 const git = spawnSync('which', ['git'], { encoding: 'utf8' }).stdout.trim();
 const left: string[] = [];
+/** What the command says of the stub's file the repository marks generated. */
+const GENERATED = 'Not reviewed, marked generated: pins/ (1 file).\n';
 
 /** The command itself, against a `codex` that runs `body` and a `gh` that answers for a pull request of one file. */
-const review = (body: string, codexHome?: string, pull: { said?: string; head?: boolean } = {}) => {
+const review = (body: string, codexHome?: string, pull: { said?: string; head?: boolean; big?: boolean } = {}) => {
   const root = mkdtempSync(join(tmpdir(), 'codex-review-check-'));
   left.push(root);
   const bin = join(root, 'bin');
@@ -39,7 +41,11 @@ const review = (body: string, codexHome?: string, pull: { said?: string; head?: 
     ...(pull.head === false ? ['  -C) [ "$3" = fetch ] && echo "fatal: couldn\'t find remote ref 0a1b2c" >&2 && exit 128 ;;'] : []),
     '  -C) case "$3" in',
     '    checkout) mkdir -p "$2/src" && echo head > "$2/src/a.ts" ;;',
-    '    diff) [ "$4" = 9f8e7d...0a1b2c ] && echo \'diff --git a/src/a.ts b/src/a.ts\' ;;',
+    // Two files of code, the larger first, and a small one the repository marks generated.
+    '    diff) for last; do :; done; [ "$last" = 9f8e7d...0a1b2c ] || exit 1',
+    `      if [ "$5" = --numstat ]; then for row in "${pull.big ? 2000 : 40}\\t2\\tsrc/a.ts" "3\\t0\\tsrc/b.ts" "1\\t1\\tpins/p.json"; do printf "$row\\0"; done`,
+    '      else printf \'diff --git a/src/a.ts b/src/a.ts\\n+a\\ndiff --git a/src/b.ts b/src/b.ts\\n+b\\ndiff --git a/pins/p.json b/pins/p.json\\n+p\\n\'; fi ;;',
+    '    check-attr) cat > /dev/null; for word in src/a.ts linguist-generated unspecified src/b.ts linguist-generated unspecified pins/p.json linguist-generated set; do printf "%s\\0" "$word"; done ;;',
     '  esac ;;',
     `  *) exec ${git} "$@" ;;`,
     'esac',
@@ -78,18 +84,18 @@ afterEach(() => {
  */
 describe('the Codex run', () => {
   it('is asked for the review of the pull request it is handed, and nothing else', () => {
-    expect(invocation('https://github.com/o/r/pull/1', '/tmp/r/out.md').at(-1)).toBe(
-      'Review the pull request https://github.com/o/r/pull/1. Its title and description are in pr.md, its diff against its base in pr.diff, and its head is checked out in repo/.',
+    expect(invocation('https://github.com/o/r/pull/1', '/tmp/r/out.md', ['src/b.ts', 'src/a.ts']).at(-1)).toBe(
+      'Review the pull request https://github.com/o/r/pull/1. Its title and description are in pr.md, and its head is checked out in repo/. pr.files lists every file it changes, with the lines added and removed. The diff of each against the base is diff/<its path>.diff. This run reviews 2 of them: src/b.ts, src/a.ts. Read the diff of each and the code around the change in repo/, and report what you find. End with any of them you did not read, so the review says what it covers.',
     );
   });
 
   it('asks for terra', () => {
-    const args = invocation('u', 'o');
+    const args = invocation('u', 'o', ['f']);
     expect(args[args.indexOf('-m') + 1]).toBe('gpt-6.1-terra');
   });
 
   it('ignores the configuration, rules, plugins and apps of whoever started it', () => {
-    const args = invocation('u', 'o');
+    const args = invocation('u', 'o', ['f']);
     expect(args).toEqual(expect.arrayContaining(['--ignore-user-config', '--ignore-rules', '--ephemeral']));
     expect(args.filter((_, i) => args[i - 1] === '--disable')).toEqual(['plugins', 'apps']);
   });
@@ -114,31 +120,63 @@ describe('the command', () => {
 
   it('gives the run the login and nothing else of the home it came from', () => {
     const run = review(`echo 'read src/a.ts'; ls -A "$CODEX_HOME" > "$out"`);
-    expect(run.stdout.trim()).toBe('auth.json');
+    expect(run.stdout).toBe(`auth.json\n\n${GENERATED}`);
   });
 
   it('finds the login where the caller keeps it', () => {
     const run = review(`echo 'read src/a.ts'; cat "$CODEX_HOME/auth.json" > "$out"`, 'elsewhere');
-    expect(run.stdout.trim()).toBe('{}');
+    expect(run.stdout).toBe(`{}\n\n${GENERATED}`);
   });
 
   it('starts the run in a directory that holds the pull request and nothing else, with nothing of the caller\'s environment', () => {
     const run = review(`echo 'read src/a.ts'; { pwd; ls -A; env; } > "$out"`);
-    expect(run.stdout).toMatch(/\/tmp\/review-[^/]+\/work\npr\.diff\npr\.md\nrepo\n/);
+    expect(run.stdout).toMatch(/\/tmp\/review-[^/]+\/work\ndiff\npr\.files\npr\.md\nrepo\n/);
     expect(run.stdout).not.toContain('GH_TOKEN');
   });
 
   // Its sandbox holds no GitHub login, and git there finds no repository: handed a URL, it read nothing.
   it('hands the run the pull request: its title and body, its diff, and its head checked out from GitHub', () => {
-    const run = review(`echo 'read src/a.ts'; { cat pr.md pr.diff repo/src/a.ts; } > "$out"`);
+    const run = review(`echo 'read src/a.ts'; { cat pr.md diff/src/a.ts.diff repo/src/a.ts; } > "$out"`);
     expect(run.status).toBe(0);
-    expect(run.stdout).toBe('# fix: one\n\nCloses #2\ndiff --git a/src/a.ts b/src/a.ts\nhead\n');
+    expect(run.stdout).toBe(`# fix: one\n\nCloses #2\ndiff --git a/src/a.ts b/src/a.ts\n+a\nhead\n\n${GENERATED}`);
   });
 
   it('stages the diff from the fetched base and head where GitHub\'s diff API refuses it as too large', () => {
-    const run = review(`echo 'read src/a.ts'; cat pr.diff > "$out"`);
+    const run = review(`echo 'read src/a.ts'; cat diff/src/b.ts.diff > "$out"`);
     expect(run.stderr).toBe('');
-    expect(run.stdout).toBe('diff --git a/src/a.ts b/src/a.ts\n');
+    expect(run.stdout).toBe(`diff --git a/src/b.ts b/src/b.ts\n+b\n\n${GENERATED}`);
+  });
+
+  // A diff read whole is cut where the run's tools cut output: 66,000 lines of pins hid the code on #2787.
+  it('lists every changed file, the smallest first and the generated ones last, beside one diff per file', () => {
+    const run = review(`echo 'read src/a.ts'; { cat pr.files; cat diff/pins/p.json.diff; [ -e pr.diff ] || echo 'no pr.diff'; } > "$out"`);
+    expect(run.stderr).toBe('');
+    expect(run.stdout).toBe([
+      '+3 -0\tsrc/b.ts',
+      '+40 -2\tsrc/a.ts',
+      '+1 -1\tpins/p.json (generated)',
+      'diff --git a/pins/p.json b/pins/p.json',
+      '+p',
+      'no pr.diff',
+      '',
+      GENERATED,
+    ].join('\n'));
+  });
+
+  it('splits a pull request larger than one run reads among runs, each naming the files it reviews', () => {
+    const run = review(`echo "read $(echo "$*" | grep -o 'src/[ab]\\.ts' | head -1)"; echo "reviewed $(echo "$*" | grep -o 'reviews .*: [^.]*')" > "$out"`, undefined, { big: true });
+    expect(run.stderr).toBe('');
+    expect(run.stdout).toBe([
+      '### src/b.ts',
+      '',
+      'reviewed reviews one of them: src/b',
+      '',
+      '### src/a.ts',
+      '',
+      'reviewed reviews one of them: src/a',
+      '',
+      GENERATED,
+    ].join('\n'));
   });
 
   it('fetches the base and the head from GitHub, not from a checkout of this machine', () => {
@@ -197,6 +235,17 @@ describe('the command', () => {
     const read = (path: string) => readFileSync(join(checkout, path), 'utf8');
     expect(JSON.parse(read('package.json')).scripts['review:codex']).toBe('node tools/codex-review.mjs');
     for (const page of ['AGENTS.md', '.agents/references/outer-loop.md']) expect(read(page)).toContain('yarn review:codex <n>');
+  });
+});
+
+describe('splitting the review among runs', () => {
+  it('fills each run up to its budget, in the order listed, and gives a larger file a run of its own', () => {
+    const files = [{ path: 'a', lines: 2 }, { path: 'b', lines: 3 }, { path: 'c', lines: 9 }, { path: 'd', lines: 1 }];
+    expect(parts(files, 5)).toEqual([['a', 'b'], ['c'], ['d']]);
+  });
+
+  it('names the files no run reviews by their directory', () => {
+    expect(unreviewed(['p/__pins__/a.json', 'p/__pins__/b.json', 'q/c.json'])).toBe('p/__pins__/ (2 files), q/ (1 file)');
   });
 });
 
