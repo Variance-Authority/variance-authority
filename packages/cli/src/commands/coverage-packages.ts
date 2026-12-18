@@ -15,7 +15,7 @@ import {
   type SuiteKind,
   type TestHops,
 } from '@variance-authority/sense/test-selection';
-import type { EntrySource, ListedEntries, MissedEntry } from './coverage-source.js';
+import { sourceCounted, type EntrySource, type ListedEntries, type MissedEntry } from './coverage-source.js';
 
 /** One directory counted on its own: its own files, and everything they reach. */
 export interface CountedEntry {
@@ -76,16 +76,12 @@ export function countEntries(listed: ListedEntries, suites: readonly CountedSuit
   });
   const parted = suites.some((one) => one.textOf !== undefined);
   const source = (from: string, seeds: EntrySource['seeds'], unmatched: readonly string[] | null | undefined, count: ScopeCount): EntrySource => {
-    const before = counted.harnessRead ? count.before.regions : 0;
     return {
       from,
       seeds,
       ...(unmatched === undefined || unmatched === null || unmatched.length === 0 ? {} : { unmatched }),
       files: count.files,
-      ...(counted.harnessRead ? { before: count.before } : {}),
-      unloaded: count.unloaded,
-      ran: count.run + before,
-      regions: count.regions + before + count.unloaded.regions,
+      ...sourceCounted(count, counted.harnessRead ? count.before : undefined, count.unloaded),
       ...(parted ? { over: { this: count.run - count.older - count.notKnown, older: count.older, notKnown: count.notKnown } } : {}),
     };
   };

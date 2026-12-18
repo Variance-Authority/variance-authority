@@ -18,7 +18,8 @@ use rayon::prelude::*;
 
 use super::{Graph, SourceTree};
 use crate::breadth_first::breadth_first;
-use crate::package_owners::{by_directory, nearest};
+use crate::package_owners::by_directory;
+use crate::path::package_owner;
 use crate::product_source::product_source;
 use crate::segment::NONE;
 
@@ -241,8 +242,13 @@ pub(crate) fn count(tree: &SourceTree, sizes: &[Option<Size>], asked: &ScopesToC
     let harness_read = harness.is_some();
     let columns = Columns { sizes, tests: flags(&asked.tests), harness: harness.unwrap_or_else(|| vec![false; nodes]), recorded, asked };
 
+    // Owned by the rule `packageOwner` asks, so the count and the rows it narrows name one owner.
     let directories = by_directory(asked.packages.iter().map(|entry| entry.directory.as_str()));
-    let owners: Vec<u32> = (0..nodes as u32).into_par_iter().map(|id| nearest(&directories, graph.path(id)).unwrap_or(NONE)).collect();
+    let listed: std::collections::HashSet<String> = directories.keys().map(|directory| directory.to_string()).collect();
+    let owners: Vec<u32> = (0..nodes as u32).into_par_iter().map(|id| {
+        let owner = package_owner(&listed, graph.path(id));
+        directories.get(if owner == "." { "" } else { owner }).copied().unwrap_or(NONE)
+    }).collect();
 
     // A visited column per rayon job, stamped with the package walking it, so none is cleared between walks.
     let walked: Vec<(PackageScope, Vec<u32>)> = asked.packages.par_iter().enumerate().map_init(

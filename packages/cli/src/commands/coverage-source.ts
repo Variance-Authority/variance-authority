@@ -270,17 +270,32 @@ export function coverageSource(
   const reached = harness.length === 0 ? null : reading.tree.harnessReaches([...harness], unrecorded.map((size) => size.file));
   const before = reached == null ? undefined : summed(unrecorded.filter((_, at) => reached[at]));
   const unloaded = summed(unrecorded.filter((_, at) => reached?.[at] !== true));
-  const beforeRegions = before?.regions ?? 0;
   return {
     ...(reading.from === undefined ? {} : { from: reading.from }),
     seeds: reading.seeds,
     ...(reading.unmatched === undefined ? {} : { unmatched: reading.unmatched }),
     files: reading.sizes.length,
+    ...sourceCounted(count, before, unloaded),
+    ...(count.over === undefined ? {} : { over: { this: count.over.this, older: count.over.older, notKnown: count.over.notKnown } }),
+  };
+}
+
+/**
+ * What a scope ran and holds, from what its suites ran and what none recorded:
+ * the harness ran what it reaches, and what nothing loaded counts as not run.
+ * The one formula for the top-level source and every package's.
+ */
+export function sourceCounted<Sum extends SizeSum>(
+  count: { readonly run: number; readonly regions: number },
+  before: Sum | undefined,
+  unloaded: Sum,
+): { readonly before?: Sum; readonly unloaded: Sum; readonly ran: number; readonly regions: number } {
+  const beforeRegions = before?.regions ?? 0;
+  return {
     ...(before === undefined ? {} : { before }),
     unloaded,
     ran: count.run + beforeRegions,
     regions: count.regions + beforeRegions + unloaded.regions,
-    ...(count.over === undefined ? {} : { over: { this: count.over.this, older: count.over.older, notKnown: count.over.notKnown } }),
   };
 }
 
