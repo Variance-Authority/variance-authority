@@ -88,7 +88,7 @@ const stage = (work, { headRefOid, url, title, body }) => {
   const repo = join(work, STAGED.head);
   const origin = `${url.replace(/\/pull\/\d+$/u, '')}.git`;
   // No template, whose hooks the run could find, and no repository a variable of the caller's names.
-  const { GIT_DIR, GIT_WORK_TREE, GIT_INDEX_FILE, ...env } = process.env;
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE'].includes(name)));
   const git = (...args) => execFileSync('git', args, { env, stdio: ['ignore', 'ignore', 'pipe'] });
   git('init', '-q', '--template=', repo);
   git('-C', repo, 'fetch', '-q', '--depth', '1', origin, headRefOid);
