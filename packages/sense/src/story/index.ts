@@ -22,6 +22,5 @@ export { armStarts, drawingText, gapText, routeText, SAID, saidText, spanText, u
 export { readRepeats, type RepeatedRounds } from './repeats.js';
 export { readAmplifiers, type Amplified, type AmplifiedCase, type AmplifiedName, type AmplifiedTest, type Amplifier, type Amplifiers } from './amplifiers.js';
 export { readGrowth, type CallAtLength, type Growth, type Grown } from './growth.js';
-export type { Sized, SizedRegion, Unsized } from './sized.js';
 export { toldSpan, type Extent, type Span, type Timing } from './times.js';
 export { pageChanges, type PageChange, type PageSearch } from './changes.js';

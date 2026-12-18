@@ -5,7 +5,10 @@
  * from the shorter one in more than its length.
  */
 
-import { lines, type CallAtLength, type Growth, type Sized, type SizedRegion } from '@variance-authority/sense/story';
+import { lines, type CallAtLength, type Growth } from '@variance-authority/sense/story';
+
+type Sized = Growth['sized'];
+type SizedRegion = Sized['grown'][number];
 import { CALL_LIMIT, rowsJson, shownOf, some, widthOf } from './story-rows.js';
 
 /** What a row can hold that is not the call's own: the call is read as `--amplifiers` reads it, on the walk's stack. */
