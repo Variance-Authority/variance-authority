@@ -81,7 +81,8 @@ pub struct AmplifierRow {
 /// What the stories read hold between them.
 #[napi(object)]
 pub struct Amplifiers {
-    /// Stories that lost some of what their test ran: read, but no evidence for either mark.
+    /// Stories that lost some of what their test ran, or hold another test's work run in the middle: read, but no
+    /// evidence for either mark.
     pub partial: u32,
     /// Files a story ran at a text the record beside it holds no regions for, whose visits are not read.
     pub unresolved: u32,
@@ -111,7 +112,7 @@ pub fn story_amplifiers(stories: Vec<String>, limit: u32) -> napi::Result<Amplif
             let function = |at: u32| (directory as u32, functions[at as usize].0, functions[at as usize].1);
             let edges = story_amplifiers::walk(&story.visits, &places, &shapes)
                 .into_iter()
-                .map(|edge| Edge { caller: edge.caller.map(function), callee: function(edge.callee), caller_entries: edge.caller_entries, calls: edge.calls, visits: edge.visits, growing: edge.growing })
+                .map(|edge| Edge { caller: edge.caller.map(function), callee: function(edge.callee), caller_entries: edge.caller_entries, calls: edge.calls, visits: edge.visits, growing: edge.growing, uncertain: edge.uncertain })
                 .collect();
             Some((story.partial, unresolved, edges))
         })

@@ -142,7 +142,7 @@ fn a_caller_the_story_only_resumed_counts_its_first_call_as_no_work_beyond() {
 #[test]
 fn one_function_two_records_hold_is_one_function_in_a_row() {
     // The same caller and callee, by their path, text and entry, under another record's rows in each story.
-    let edge = |caller, callee| Edge { caller: Some(caller), callee, caller_entries: 1, calls: 3, visits: 9, growing: false };
+    let edge = |caller, callee| Edge { caller: Some(caller), callee, caller_entries: 1, calls: 3, visits: 9, growing: false, uncertain: 0 };
     let reads = vec![
         Read { story: 0, partial: false, edges: vec![edge((0, 5, 0), (0, 5, 2))] },
         Read { story: 1, partial: false, edges: vec![edge((1, 7, 0), (1, 7, 2))] },
@@ -202,4 +202,42 @@ fn a_function_entered_again_before_it_goes_on_in_its_own_body_is_a_recursion() {
     let calls = |caller| edges.iter().find(|edge| edge.caller == caller && edge.callee == 0).map(|edge| (edge.calls, edge.visits));
     assert_eq!(calls(Some(0)), Some((1, 2)), "{edges:?}");
     assert_eq!(calls(None), Some((1, 5)), "{edges:?}");
+}
+
+/// A region no record holds: a file the run did not instrument.
+const UNRESOLVED: i32 = 5;
+
+#[test]
+fn a_call_made_after_a_visit_no_record_holds_is_counted_and_marks_nothing() {
+    // `f` calls something not instrumented, which calls `g`: the tape cannot say `f` called `g`.
+    let mut places = places();
+    places.push(None);
+    let tape = |n: u32| {
+        let mut visits = vec![0];
+        for item in 1..=n {
+            visits.extend([1, UNRESOLVED, 3]);
+            visits.extend(std::iter::repeat_n(4, item as usize));
+        }
+        visits.push(2);
+        visits
+    };
+    let reads = [4, 8, 16].map(|n| Read { story: n as usize, partial: false, edges: walk(&tape(n), &places, &plain(2)) });
+    let rows = amplifiers(&reads);
+    let row = rows.iter().find(|row| (row.caller, row.callee) == (Some(F), G)).unwrap();
+    assert_eq!((row.stories, row.quadratic, row.growing), (3, false, 0), "{row:?}");
+    assert_eq!(reads[2].edges.iter().find(|edge| edge.callee == G).map(|edge| (edge.calls, edge.uncertain)), Some((16, 16)));
+}
+
+#[test]
+fn a_call_the_runner_makes_after_a_visit_no_record_holds_still_marks() {
+    // The runner is whatever no instrumented function called, a test file the run did not instrument among it.
+    let mut places = places();
+    places.push(None);
+    let mut visits = Vec::new();
+    for item in 1..=16 {
+        visits.extend([UNRESOLVED, 3]);
+        visits.extend(std::iter::repeat_n(4, item));
+    }
+    let rows = amplifiers(&[Read { story: 0, partial: false, edges: walk(&visits, &places, &plain(2)) }]);
+    assert_eq!((rows[0].caller, rows[0].callee, rows[0].growing), (None, G, 1), "{:?}", rows[0]);
 }

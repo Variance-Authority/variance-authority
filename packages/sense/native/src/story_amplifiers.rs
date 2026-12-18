@@ -51,6 +51,9 @@ pub(crate) struct Edge<F = u32> {
     pub visits: u64,
     /// Whether, within this story, each call along the edge costs more than the calls before it: call `i` walking `i` items.
     pub growing: bool,
+    /// Calls made after a visit no record holds, since their caller's last visit: what is not instrumented may have made
+    /// them. They are counted, and this story's edge carries no evidence for either mark.
+    pub uncertain: u64,
 }
 
 /// The bit a visit made while its module evaluated carries: `EVALUATING` in `story-bytes.cts`.
@@ -61,12 +64,25 @@ struct Frame {
     /// The edge the frame was called along, and the call's ordinal on it.
     edge: Option<(usize, usize)>,
     visits: u64,
+    /// Whether a visit no record holds came since the frame's own last visit: what it calls next may not be its call.
+    unsure: bool,
 }
 
 /// The enter graph of one story whose tape is `visits`, each naming a region of `places`, whose functions are `shapes`.
 pub(crate) fn walk(visits: &[i32], places: &[Option<Place>], shapes: &[Shape]) -> Vec<Edge> {
-    // Module evaluation is loading, not the case's work, and a region no record holds names no function.
-    let regions: Vec<u32> = visits.iter().filter(|visit| *visit & EVALUATING == 0).map(|visit| *visit as u32).filter(|visit| places.get(*visit as usize).is_some_and(Option::is_some)).collect();
+    // Module evaluation is loading, not the case's work, and a region no record holds names no function: it only says
+    // that something not instrumented ran before the next visit.
+    let mut regions: Vec<u32> = Vec::new();
+    let mut unheld = Vec::new();
+    let mut since = false;
+    for visit in visits.iter().filter(|visit| *visit & EVALUATING == 0).map(|visit| *visit as u32) {
+        if places.get(visit as usize).is_some_and(Option::is_some) {
+            regions.push(visit);
+            unheld.push(std::mem::take(&mut since));
+        } else {
+            since = true;
+        }
+    }
     let tape: Vec<Place> = regions.iter().map(|region| places[*region as usize].unwrap()).collect();
     let functions = shapes.len();
     let inside = |function: u32, frame: u32| {
@@ -126,7 +142,7 @@ pub(crate) fn walk(visits: &[i32], places: &[Option<Place>], shapes: &[Shape]) -
     // Each edge's calls in call order, each with its inclusive visits once the call is popped.
     let mut costs: Vec<Vec<u64>> = Vec::new();
     let mut edge_of: FxHashMap<(Option<u32>, u32), usize> = FxHashMap::default();
-    let mut stack: Vec<Frame> = vec![Frame { function: u32::MAX, edge: None, visits: 0 }];
+    let mut stack: Vec<Frame> = vec![Frame { function: u32::MAX, edge: None, visits: 0, unsure: false }];
     let pop = |stack: &mut Vec<Frame>, edges: &mut Vec<Edge>, costs: &mut [Vec<u64>], on_stack: &mut [u32]| {
         let frame = stack.pop().unwrap();
         on_stack[frame.function as usize] -= 1;
@@ -134,10 +150,13 @@ pub(crate) fn walk(visits: &[i32], places: &[Option<Place>], shapes: &[Shape]) -
             edges[edge].visits += frame.visits;
             costs[edge][ordinal] = frame.visits;
         }
-        stack.last_mut().unwrap().visits += frame.visits;
+        let below = stack.last_mut().unwrap();
+        below.visits += frame.visits;
+        below.unsure |= frame.unsure;
     };
     for (at, place) in tape.iter().enumerate() {
         let function = place.function;
+        stack.last_mut().unwrap().unsure |= unheld[at];
         let top = stack.last().unwrap().function;
         let recursion = place.entry && top == function && !shapes[function as usize].callback && {
             // A recursion only where the outer call goes on before the caller below it visits again.
@@ -168,21 +187,28 @@ pub(crate) fn walk(visits: &[i32], places: &[Option<Place>], shapes: &[Shape]) -
                 let caller = stack.last().unwrap().function;
                 let caller = (caller != u32::MAX).then_some(caller);
                 *edge_of.entry((caller, function)).or_insert_with(|| {
-                    edges.push(Edge { caller, callee: function, caller_entries: 0, calls: 0, visits: 0, growing: false });
+                    edges.push(Edge { caller, callee: function, caller_entries: 0, calls: 0, visits: 0, growing: false, uncertain: 0 });
                     costs.push(Vec::new());
                     edges.len() - 1
                 })
             });
             let edge = edge.map(|edge| {
+                // The runner is whatever nothing instrumented called, so only a function's frame can be unsure of a call.
+                let caller = stack.last().unwrap();
+                if caller.unsure && caller.function != u32::MAX {
+                    edges[edge].uncertain += 1;
+                }
                 edges[edge].calls += 1;
                 entries[function as usize] += 1;
                 costs[edge].push(0);
                 (edge, costs[edge].len() - 1)
             });
             on_stack[function as usize] += 1;
-            stack.push(Frame { function, edge, visits: 0 });
+            stack.push(Frame { function, edge, visits: 0, unsure: false });
         }
-        stack.last_mut().unwrap().visits += 1;
+        let frame = stack.last_mut().unwrap();
+        frame.visits += 1;
+        frame.unsure = false;
         last[function as usize] = at;
     }
     while stack.len() > 1 {
@@ -190,7 +216,7 @@ pub(crate) fn walk(visits: &[i32], places: &[Option<Place>], shapes: &[Shape]) -
     }
     for (edge, costs) in edges.iter_mut().zip(&costs) {
         edge.caller_entries = edge.caller.map_or(1, |caller| entries[caller as usize]);
-        edge.growing = growing(costs);
+        edge.growing = edge.uncertain == 0 && growing(costs);
     }
     edges
 }
@@ -268,7 +294,7 @@ pub(crate) fn amplifiers<F: Copy + Eq + std::hash::Hash + Ord>(reads: &[Read<Edg
             }
             let ratios: Vec<(f64, f64)> = crossed.iter().map(|(_, _, edge)| ratio(edge)).collect();
             let range = |of: fn(&(f64, f64)) -> f64| ratios.iter().map(of).fold((f64::INFINITY, 0f64), |(low, high), value| (low.min(value), high.max(value)));
-            let whole: Vec<(f64, f64)> = crossed.iter().filter(|(_, partial, _)| !partial).map(|(_, _, edge)| ratio(edge)).collect();
+            let whole: Vec<(f64, f64)> = crossed.iter().filter(|(_, partial, edge)| !partial && edge.uncertain == 0).map(|(_, _, edge)| ratio(edge)).collect();
             let mut worst: Vec<Worst> = crossed
                 .iter()
                 .map(|(story, _, edge)| {
@@ -318,7 +344,7 @@ pub(crate) fn merged<K: Copy, I: Eq + std::hash::Hash>(reads: Vec<Read<Edge<K>>>
             edges: read
                 .edges
                 .into_iter()
-                .map(|edge| Edge { caller: edge.caller.map(&mut name), callee: name(edge.callee), caller_entries: edge.caller_entries, calls: edge.calls, visits: edge.visits, growing: edge.growing })
+                .map(|edge| Edge { caller: edge.caller.map(&mut name), callee: name(edge.callee), caller_entries: edge.caller_entries, calls: edge.calls, visits: edge.visits, growing: edge.growing, uncertain: edge.uncertain })
                 .collect(),
         })
         .collect();

@@ -112,7 +112,7 @@ export interface Amplifiers {
   /** Every edge with work beyond one call per caller entry; `found` holds the first of them. */
   readonly edges: number;
   readonly stories: number;
-  /** Stories whose tape lost some of what the case ran: their counts are short, so they mark nothing. */
+  /** Stories whose tape lost some of what the case ran, or holds another case's work run in the middle of it: they mark nothing. */
   readonly partial: number;
   /** Files a story ran at a text the record beside it holds no regions for, whose visits are not read. */
   readonly unresolved: number;

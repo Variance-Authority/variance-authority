@@ -17,6 +17,8 @@ struct Header {
     #[serde(default)]
     untaped: u64,
     lost: Option<bool>,
+    #[serde(default)]
+    interleaved: u64,
     stamped: Option<bool>,
 }
 
@@ -25,7 +27,8 @@ pub(crate) struct Story {
     pub rows: Vec<(String, u32)>,
     /// What ran in the case, in order; what ran before it is left out.
     pub visits: Vec<i32>,
-    /// Whether the tape lost some of what the case ran, as `story/growth.ts` reads it: values it did not note lose no visit.
+    /// Whether the tape lost some of what the case ran, as `story/growth.ts` reads it, or holds another case's work run
+    /// inside it: values it did not note lose no visit.
     pub partial: bool,
 }
 
@@ -51,7 +54,7 @@ pub(crate) fn decode(bytes: &[u8]) -> Result<Story, String> {
     Ok(Story {
         rows: header.rows,
         visits,
-        partial: header.untaped > 0 || header.lost == Some(true),
+        partial: header.untaped > 0 || header.lost == Some(true) || header.interleaved > 0,
     })
 }
 
@@ -73,5 +76,16 @@ mod tests {
         assert_eq!((story.rows.len(), story.partial), (1, false));
         assert_eq!(story.visits, vec![0, 1 | i32::MIN]);
         assert!(decode(&bytes[..10]).is_err());
+    }
+
+    #[test]
+    fn a_story_another_case_ran_inside_is_partial() {
+        let header = br#"{"file":"a.test.ts","name":"adds","rows":[["src/a.ts@ab",3]],"before":0,"untaped":0,"interleaved":1}"#;
+        let mut bytes = MAGIC.to_vec();
+        bytes.extend((header.len() as u32).to_le_bytes());
+        bytes.extend(header);
+        bytes.resize(bytes.len().next_multiple_of(4), b' ');
+        bytes.extend(0i32.to_le_bytes());
+        assert!(decode(&bytes).unwrap().partial);
     }
 }

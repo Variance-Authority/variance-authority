@@ -347,7 +347,10 @@ The other cases under a row are where it did the most: read those first.
 - Two sizes are never `quadratic`, fewer than eight calls on the row never
   `growing` (a loop whose last call ends its caller counts that call below, so
   it needs nine items), and a
-  story that lost some of what its test ran marks nothing. Across unrelated
+  story that lost some of what its test ran, or in which another test ran in the
+  middle, marks nothing. A call that comes after code no record holds ran is
+  counted but marks nothing, since that code may have made it; the runner's
+  calls, a test file's among them, still mark. Across unrelated
   tests, small `quadratic` rows can rise together by chance; `growing` reads
   one test.
   It gives counts, not times: [measure](make-it-faster.md) before you change it.

@@ -1060,7 +1060,12 @@ it gives a place to read, not a defect:
   eight calls in a story is never `growing` there. Those are the calls the row
   counts: a loop whose last call is the last thing its caller does needs nine
   items, since that call is counted for the caller below. A story that lost some of
-  what its test ran marks nothing.
+  what its test ran, or in which another test ran in the middle, marks nothing.
+- **Code the run did not instrument hides a caller.** When a function's call
+  comes after code no record holds ran, that code may have made the call. The
+  call is counted on the row but gives neither mark, so such a row can carry
+  the most visits and still be unmarked. Code nothing instrumented called, such
+  as a test file, is the runner, and its calls still mark.
 - **`growing` is not always a square.** It also marks calls that are handed
   larger inputs the later they come, such as a caller run over larger tables
   one after another: each call grows, and the work is linear in what each was
