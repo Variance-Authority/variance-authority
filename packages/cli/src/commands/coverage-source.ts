@@ -54,6 +54,7 @@ import type { FileSize, SourceScope } from '@variance-authority/sense';
 import { beforeReach, relationsOfFiles, type FileRecord } from '@variance-authority/core/relate';
 import { messageOf } from '../config-values.js';
 import { OperatorError } from '../exit.js';
+import { readExecutionFor, readExecutionIndex } from './execution-input.js';
 import { fetchFromMainline } from './source-index-share.js';
 
 /** Files in scope that no suite recorded, added up, and each one. */
@@ -278,6 +279,29 @@ export function coverageSource(
     regions: count.regions + beforeRegions + unloaded.regions,
     ...(count.over === undefined ? {} : { over: { this: count.over.this, older: count.over.older, notKnown: count.over.notKnown } }),
   };
+}
+
+/**
+ * The case index at `file` with only the modules `scope` holds, and the name of
+ * every module the index records, in scope or not.
+ *
+ * A scope is read by the addon's projection of its modules, every region of
+ * each, so no crossing outside it becomes an object; a record of hundreds of
+ * millions of crossings otherwise fills the heap before anything is counted.
+ * Without a scope every module is counted, and the index is decoded whole; so
+ * is a spelling the addon does not read, as `readExecutionFor` says, and
+ * `within` keeps the scope's modules of it.
+ */
+export async function readWithin(
+  file: string,
+  scope: ReadonlySet<string> | undefined,
+): Promise<{ readonly index: ExecutionIndex; readonly files: readonly string[] }> {
+  if (scope === undefined) {
+    const index = await readExecutionIndex(file);
+    return { index, files: index.modules.map((module) => module.file) };
+  }
+  const read = await readExecutionFor(file, new Map([...scope].map((module) => [module, []])));
+  return { ...read, index: within(read.index, scope) };
 }
 
 /** The index with only the modules `scope` holds. Unchanged when there is no scope. */
