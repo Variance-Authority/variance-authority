@@ -54,6 +54,8 @@ pub struct MotionModules {
 /// The modules `caseMotion` could find moved between `base` and `now`; nothing
 /// when either side's cases are not in the set spelling this reader opens,
 /// which the caller reads its own way.
+///
+/// bound: the modules one run recorded
 #[napi(catch_unwind)]
 pub fn motion_modules(base: MotionSide, now: MotionSide) -> napi::Result<Option<MotionModules>> {
     compare(&base, &now).map_err(napi::Error::from_reason)
