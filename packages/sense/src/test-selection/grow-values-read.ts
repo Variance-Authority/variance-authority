@@ -382,7 +382,8 @@ function functionHops(
       const direct = casesOf(charged.flatMap(({ tests }) => tests), reading);
       // A load-only reading cannot say which cases entered the guard. If named cases called in as well, use those.
       if (direct.length === 0 && charged.some((region) => region.loaded === true)) return undefined;
-      reached.push(...direct);
+      // A loop, not a spread: V8 refuses a call past about 125k arguments.
+      for (const one of direct) reached.push(one);
     }
     return reached;
   };

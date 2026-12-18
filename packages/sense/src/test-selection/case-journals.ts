@@ -51,7 +51,10 @@ export function writeJournals(
 function counters(modules: ReadonlyMap<string, ReadonlySet<number>>): Map<string, Uint32Array> {
   const out = new Map<string, Uint32Array>();
   for (const [id, ordinals] of modules) {
-    const entered = new Uint32Array(Math.max(...ordinals) + 1);
+    // A loop, not a spread: V8 refuses a call past about 125k arguments.
+    let last = -Infinity;
+    for (const ordinal of ordinals) if (ordinal > last) last = ordinal;
+    const entered = new Uint32Array(last + 1);
     for (const ordinal of ordinals) entered[ordinal] = 1;
     out.set(id, entered);
   }
