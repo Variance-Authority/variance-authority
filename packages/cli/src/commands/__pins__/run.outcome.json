@@ -1,0 +1,103 @@
+exit 0
+{
+  "file": "packages/app/src/cart.test.js",
+  "name": "throws",
+  "files": [
+    "packages/app/src/cart.js"
+  ],
+  "unresolved": [],
+  "opening": {
+    "before": [
+      "holds total=ref4 function total, receipt=ref5 function receipt, grid=ref6 function grid, cell=ref7 function cell, parse=ref8 function parse, later=ref9 function later, step0=ref10 function step0, step1=ref11 function step1, step2=ref12 fun…",
+      "hook line 6"
+    ],
+    "route": [
+      "test line 12"
+    ]
+  },
+  "untaped": 0,
+  "interleaved": 0,
+  "stopped": true,
+  "package": "app",
+  "readings": 2,
+  "label": "two",
+  "written": 0,
+  "unmatched": "nothing to compare it with: every one of the 2 readings kept threw, and none passed",
+  "steps": 1,
+  "reading": {
+    "level": "every step",
+    "lines": [
+      {
+        "step": 1,
+        "depth": 0,
+        "before": false,
+        "place": {
+          "file": "packages/app/src/cart.js",
+          "name": "total",
+          "kind": "function",
+          "at": "packages/app/src/cart.js#total/entry",
+          "startLine": 2,
+          "endLine": 9
+        },
+        "entered": 1,
+        "arms": [
+          {
+            "path": "for#0/body",
+            "at": "packages/app/src/cart.js#total/for#0/body",
+            "startLine": 4,
+            "endLine": 7,
+            "times": 1
+          },
+          {
+            "path": "for#0/body/if#0/else",
+            "at": "packages/app/src/cart.js#total/for#0/body/if#0/else",
+            "startLine": 5,
+            "endLine": 5,
+            "times": 1
+          },
+          {
+            "path": "for#0/body/if#0/after",
+            "at": "packages/app/src/cart.js#total/for#0/body/if#0/after",
+            "startLine": 6,
+            "endLine": 6,
+            "times": 1
+          },
+          {
+            "path": "for#0/after",
+            "at": "packages/app/src/cart.js#total/for#0/after",
+            "startLine": 8,
+            "endLine": 8,
+            "times": 1
+          }
+        ],
+        "said": [
+          "handed items=ref333 Array(1)",
+          "returned item@5:9=ref334 Object",
+          "returned item@6:12=ref334 Object",
+          "gave total=1",
+          "test line 12"
+        ]
+      }
+    ]
+  },
+  "untaken": [
+    {
+      "place": {
+        "file": "packages/app/src/cart.js",
+        "name": "total",
+        "kind": "function",
+        "at": "packages/app/src/cart.js#total/entry",
+        "startLine": 2,
+        "endLine": 9
+      },
+      "arms": [
+        {
+          "path": "for#0/body/if#0/then",
+          "at": "packages/app/src/cart.js#total/for#0/body/if#0/then",
+          "startLine": 5,
+          "endLine": 5
+        }
+      ]
+    }
+  ]
+}

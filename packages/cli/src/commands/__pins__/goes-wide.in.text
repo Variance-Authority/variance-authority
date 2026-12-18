@@ -1,0 +1,15 @@
+exit 0
+story  packages/app/src/cart.test.js > goes wide
+  goes through 121 files in 121 steps
+  said as before the test began, before its first step:
+    » holds wide=ref202 function wide
+    » holds part0=ref82 function part0
+    » holds part1=ref83 function part1
+    » holds part2=ref84 function part2
+    » holds part3=ref85 function part3
+    » hook line 6
+    » and 116 more lines
+  said as the test began, before its first step:
+    » test line 16
+
+  the test does not go through the file `packages/app/src/cart.js`

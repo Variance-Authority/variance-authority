@@ -1,0 +1,32 @@
+exit 0
+{
+  "file": "packages/app/src/cart.test.js",
+  "name": "walks far",
+  "files": [
+    "packages/app/src/cart.js"
+  ],
+  "unresolved": [],
+  "opening": {
+    "before": [
+      "holds total=ref4 function total, receipt=ref5 function receipt, grid=ref6 function grid, cell=ref7 function cell, parse=ref8 function parse, later=ref9 function later, step0=ref10 function step0, step1=ref11 function step1, step2=ref12 fun…",
+      "hook line 6"
+    ],
+    "route": [
+      "test line 14"
+    ]
+  },
+  "unnoted": 940,
+  "untaped": 0,
+  "interleaved": 0,
+  "stopped": false,
+  "package": "app",
+  "readings": 1,
+  "label": "two",
+  "written": 0,
+  "steps": 3001,
+  "repeats": {
+    "loops": 0,
+    "found": [],
+    "limit": "a round runs until the next begins, so it can hold work of a generator's or a stored callback's caller, or of another call of the same function"
+  }
+}

@@ -1,0 +1,15 @@
+exit 0
+12 stories; name one with --file and --name
+
+  packages/app/src/cart.test.js > fills a grid  (30 visits, 2 readings labelled one, two)
+  packages/app/src/cart.test.js > goes wide  (121 visits, 2 readings labelled one, two)
+  packages/app/src/cart.test.js > goes wider  (121 visits, 2 readings labelled one, two)
+  packages/app/src/cart.test.js > goes widest  (242 visits, 2 readings labelled one, two)
+  packages/app/src/cart.test.js > parses  (5 visits, 2 readings labelled one, two)
+  packages/app/src/cart.test.js > prints a receipt  (24 visits, 2 readings labelled one, two)
+  packages/app/src/cart.test.js > throws  (5 visits, 2 readings labelled one, two)
+  packages/app/src/cart.test.js > totals  (10 visits, 2 readings labelled one, two)
+  packages/app/src/cart.test.js > waits  (2 visits, 2 readings labelled one, two)
+  packages/app/src/cart.test.js > walks  (802 visits, 2 readings labelled one, two)
+  packages/app/src/cart.test.js > walks far  (3002 visits, 2 readings labelled one, two)
+  packages/app/src/cart.test.js > walks farthest  (200002 visits, 2 readings labelled one, two)

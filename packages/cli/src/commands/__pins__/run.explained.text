@@ -1,0 +1,12 @@
+exit 0
+explain  packages/app/src/plain.test.js > totals untold, from the record
+  each statement once, at the line that first reached it, with the regions it was the first to run;
+  for the order and the repeats, run the test with VARIANCE_AUTHORITY_STORY=1 and read its story
+  could not tell whether the test file changed since its run: the record names no commit
+  ran <n>
+
+  line 3    <n>   <n>%  test('totals untold', () => expect(total([{ cents: 1 }])).toBe(1));
+    as it ended: load <n>, RSS <n>, <n> free
+    app
+      (top level)  packages/app/src/cart.js:1-118
+      total  packages/app/src/cart.js:2-9, and 4 branches or loops in it
