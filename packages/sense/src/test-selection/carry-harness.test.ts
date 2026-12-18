@@ -2,8 +2,9 @@ import { existsSync } from 'node:fs';
 import { readdir, readFile, rm } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { expect, it, vi } from 'vitest';
-import { regionLabels, regionsOf, selected } from './__fixtures__/carry-contract.js';
+import { selected } from './__fixtures__/carry-contract.js';
 import { CONTRACT_SEED, FailedHistory, failuresOf, generated, historyOf } from './__fixtures__/carry-histories.js';
+import { regionLabels, regionsOf } from './__fixtures__/carry-regions.js';
 import { commentThenRunElsewhere } from './__fixtures__/carry-stories.js';
 import { testCoverageFile } from './index.js';
 

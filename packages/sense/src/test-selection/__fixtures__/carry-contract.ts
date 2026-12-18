@@ -38,16 +38,17 @@ import { narrowByJourneys } from '../execution-select.js';
 import { decodeExecutionIndex } from '../execution-format.js';
 import { encodeSetExecutionIndex } from '../execution-set-format.js';
 import { NO_OWNER } from '../format-layout.js';
-import { readTestCoverage, testCoverageFile, type CoverageBlock, type TestCoverage } from '../index.js';
+import { readTestCoverage, testCoverageFile, type TestCoverage } from '../index.js';
 import { readJourneyChange } from '../journey-reading.js';
 import { sourceLines } from '../source-lines.js';
 import { endpointsIn, type Answered } from './carry-endpoints.js';
+import { labelsBy, regionLabels, regionsOf, SUBJECT, type Region } from './carry-regions.js';
 import { visitsIn } from './carry-visits.js';
+
+export { SUBJECT } from './carry-regions.js';
 
 const run = promisify(execFile);
 
-/** The file every walk edits. */
-export const SUBJECT = 'src/subject.ts';
 /** A file only {@link runElsewhere}'s test enters, so a run can land without recording the subject. */
 export const ELSEWHERE = 'src/elsewhere.ts';
 /** The test {@link runElsewhere} runs. */
@@ -157,71 +158,6 @@ export async function commit(walk: Walk, text: string, message: string): Promise
   walk.actions.push({ action: 'commit', message, text: walk.texts.length - 1 });
   walk.head = (await git(walk.root, 'rev-parse', 'HEAD')).trim();
   return walk.head;
-}
-
-/** A region of the subject's text as a run records it, with the labels that stand in it. */
-interface Region {
-  readonly block: Omit<CoverageBlock, 'testFiles'>;
-  readonly labels: readonly string[];
-}
-
-/** The regions of `text`, each with the labels whose `hit` call stands in its lines. */
-export function regionsOf(text: string): readonly Region[] {
-  const extentOf = sourceLines(text, undefined, SUBJECT);
-  const blocks = coverageBlocks(instrument(text, SUBJECT, SUBJECT)!.blocks, { text, extentOf });
-  // In text order, so the labels standing in a block's lines are one run of them.
-  const labelled = [...text.matchAll(/hit\('([^']+)'\)/gu)].map((match) => ({ label: match[1]!, line: extentOf(match.index, match.index)![0] }));
-  const from = (line: number): number => {
-    let low = 0;
-    for (let high = labelled.length; low < high;) {
-      const middle = (low + high) >>> 1;
-      if (labelled[middle]!.line < line) low = middle + 1;
-      else high = middle;
-    }
-    return low;
-  };
-  return blocks.map(({ testFiles: _testFiles, ...block }) => ({
-    block,
-    labels: block.startLine === undefined
-      ? []
-      : labelled.slice(from(block.startLine), from(block.endLine! + 1)).map(({ label }) => label),
-  }));
-}
-
-/**
- * The label of each region, at its index: the region a label names is the
- * innermost one its `hit` call stands in. The module's own label is the one its
- * top-level statement hits.
- */
-export function regionLabels(regions: readonly Region[]): readonly (string | undefined)[] {
-  const inner = new Map<number, Region[]>();
-  for (const region of regions) {
-    const { owner } = region.block;
-    if (owner === undefined) continue;
-    const children = inner.get(owner);
-    if (children === undefined) inner.set(owner, [region]);
-    else children.push(region);
-  }
-  // The labels standing in the regions a region owns, at any depth.
-  const nested = new Map<number, ReadonlySet<string>>();
-  const nestedIn = (region: Region): ReadonlySet<string> => {
-    const { ordinal } = region.block;
-    let found = nested.get(ordinal);
-    if (found === undefined) {
-      const labels = new Set<string>();
-      for (const child of inner.get(ordinal) ?? []) {
-        for (const label of child.labels) labels.add(label);
-        for (const label of nestedIn(child)) labels.add(label);
-      }
-      nested.set(ordinal, labels);
-      found = labels;
-    }
-    return found;
-  };
-  return regions.map((region) => {
-    const taken = nestedIn(region);
-    return region.labels.find((label) => !taken.has(label));
-  });
 }
 
 /** Whether `test` enters `region`: a label it hits stands in the region's lines. */
@@ -406,18 +342,9 @@ export interface Lines {
  * its kind and lines where no label stands in it.
  */
 export function namer(walk: Walk): (block: Lines) => string {
-  const regions = regionsOf(walk.text);
-  const labels = regionLabels(regions);
-  const byLines = new Map<string, string | undefined>();
-  // The first region of a kind on those lines names them, as a search from the top would find it.
-  for (const [at, { block }] of regions.entries()) {
-    const key = `${block.kind}@${block.startLine}-${block.endLine}`;
-    if (!byLines.has(key)) byLines.set(key, labels[at]);
-  }
-  return (block) => {
-    const name = `${block.kind}@${block.startLine}-${block.endLine}`;
-    return byLines.get(name) ?? name;
-  };
+  const nameOf = (block: { readonly kind: string; readonly startLine?: number; readonly endLine?: number }): string => `${block.kind}@${block.startLine}-${block.endLine}`;
+  const labels = labelsBy(regionsOf(walk.text), nameOf);
+  return (block) => labels.get(nameOf(block)) ?? nameOf(block);
 }
 
 /** The record as a reader opens it from disk, labelled by the subject's text at HEAD. */

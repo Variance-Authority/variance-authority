@@ -11,7 +11,8 @@ import { promisify } from 'node:util';
 import { visitedRegions } from '../case-readings.js';
 import { caseSectionsAt } from '../case-record.js';
 import { visitsOverIndex, type CaseVisits } from '../case-visits.js';
-import { BIN, caseOf, cliEnv, indexedByCli, regionLabels, regionsOf, SUBJECT, type Walk } from './carry-contract.js';
+import { BIN, caseOf, cliEnv, indexedByCli, SUBJECT, type Walk } from './carry-contract.js';
+import { labelsBy, regionsOf } from './carry-regions.js';
 
 /** The visits of `tests` over the subject's regions: `labels` stand in each, and `entered` are the tests that entered it. */
 export function visitsIn(
@@ -33,14 +34,7 @@ export type Paths = Readonly<Record<string, readonly string[]>>;
 
 /** The labels of the regions, each by its lines at HEAD, that `on` holds. */
 function labelled(walk: Walk, ran: readonly { readonly startLine: number; readonly endLine: number }[]): readonly string[] {
-  const regions = regionsOf(walk.text);
-  const labels = regionLabels(regions);
-  const byLines = new Map<string, string | undefined>();
-  // The first region on those lines names them, as a search from the top would find it.
-  for (const [at, { block }] of regions.entries()) {
-    const key = `${block.startLine}-${block.endLine}`;
-    if (!byLines.has(key)) byLines.set(key, labels[at]);
-  }
+  const byLines = labelsBy(regionsOf(walk.text), (block) => `${block.startLine}-${block.endLine}`);
   return ran.flatMap(({ startLine, endLine }) => {
     const label = byLines.get(`${startLine}-${endLine}`);
     return label === undefined ? [] : [label];

@@ -19,7 +19,8 @@
  */
 
 import { rm } from 'node:fs/promises';
-import { commit, held, keepArtifacts, noted, openWalk, owed, regionLabels, regionsOf, runElsewhere, runTests, selected, touching, type Walk } from './carry-contract.js';
+import { commit, held, keepArtifacts, noted, openWalk, owed, runElsewhere, runTests, selected, touching, type Walk } from './carry-contract.js';
+import { regionLabels, regionsOf } from './carry-regions.js';
 import { A, B, C, type Ask } from './carry-stories.js';
 
 const TESTS = [A, B, C] as const;
