@@ -141,10 +141,17 @@ impl Places {
     pub(super) fn inside(&self, file: usize, line: usize, column: usize) -> Option<Place> {
         let blocks = &self.files[file].cut()?.blocks;
         let innermost = self.files[file].charged(line, column)? as usize;
-        let around = |outer: usize| blocks[outer].start <= blocks[innermost].start && blocks[innermost].end <= blocks[outer].end;
-        let function = (0..=innermost).rev().find(|at| blocks[*at].kind == Kind::Function && around(*at))?;
-        let body = (function..=innermost).rev().find(|at| blocks[*at].kind == Kind::Loop && around(*at));
-        Some(Place::Inside { file, function: function as u32, body: body.map(|at| at as u32) })
+        // The block and those it is written in, innermost first, as the cut's owners chain them.
+        let mut body = None;
+        let mut at = innermost as u32;
+        loop {
+            match blocks[at as usize].kind {
+                Kind::Function => return Some(Place::Inside { file, function: at, body }),
+                Kind::Loop if body.is_none() => body = Some(at),
+                _ => {}
+            }
+            at = blocks[at as usize].owner?;
+        }
     }
 
     /// The function declared on `line` that an entry enters: a closure by its number and depth; else the one its `next` block, in the same function, is in;

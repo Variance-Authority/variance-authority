@@ -18,7 +18,7 @@ import type { ConditionDefinitions } from './condition-definitions.js';
 import type { NativeStoryAmplifiers } from './story/amplifiers.js';
 import type { NativeStoryReader } from './story/decode.js';
 import type { NativeRegionEffects } from './test-selection/region-effects.js';
-import type { NativeCargo } from './test-selection/cargo-recording.js';
+import type { NativeCargo } from './native-rust.js';
 import type { Digest } from '@variance-authority/core/format';
 import type { NativeInstrumented, NativePlaced } from './instrument/spliced.js';
 import { keyFor, parseWay } from './files.js';

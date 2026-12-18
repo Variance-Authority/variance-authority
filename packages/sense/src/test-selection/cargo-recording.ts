@@ -19,7 +19,6 @@ import { availableParallelism } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { native } from '../addon.js';
-import type { NativeRustCoverage } from '../native-journey.js';
 import { digestString } from '../digest.js';
 import { askedForStories } from '../story/directory.js';
 import { openRun, writeJournals } from './case-journals.js';
@@ -27,22 +26,6 @@ import { finishedCase } from './case-durations.js';
 import { whyAbsent } from './native-modules.js';
 import { pool } from './pool.js';
 import { repositoryRoot } from './repository-root.js';
-
-/** What the addon answers a Cargo recording. */
-export interface NativeCargo {
-  /**
-   * Read Rust regions under `root` from each test's profiles, its own first,
-   * against the executables in `binaries`. Return the measured case regions
-   * and the compile inputs that keep their test file in selection
-   * (`native/src/rust_coverage.rs`).
-   */
-  rustCoverage(binaries: string[], profiles: string[][], root: string, compiled: string[], launched: string[]): NativeRustCoverage;
-  /**
-   * Each test's story of `testFile`, read from the tape and the guard table its process wrote to `directory`, or
-   * `null` where it left none (`native/src/rust_story.rs`).
-   */
-  rustStories(root: string, testFile: string, tests: { name: string; directory: string; pid: number; crateName: string }[]): ({ header: string; visits: Int32Array } | null)[];
-}
 
 export interface CargoRun {
   /** Where the Cargo command runs. */
