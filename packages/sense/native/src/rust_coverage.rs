@@ -24,7 +24,7 @@ use napi_derive::napi;
 use rayon::prelude::*;
 use variance_sense_instrument::native::{Cut, Utf16};
 
-use crate::block_owner::written_in;
+use crate::block_owner::{innermost_block, written_in};
 
 /// One file a test entered: its module id and the ordinals of the regions entered.
 #[napi(object)]
@@ -372,7 +372,7 @@ impl File {
             return Some(binding.body);
         }
         // Blocks are in pre-order, so the last one around a point is the innermost.
-        self.cut.as_ref()?.blocks.iter().rposition(|block| block.start <= at && at < block.end).map(|ordinal| ordinal as u32)
+        innermost_block(&self.cut.as_ref()?.blocks, at)
     }
 }
 

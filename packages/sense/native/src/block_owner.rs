@@ -8,9 +8,12 @@ use variance_sense_instrument::native::{Block, Kind};
 
 /// The function region holding offset `at` most closely: the function the innermost block around it is code of.
 pub(crate) fn innermost_function(blocks: &[Block], at: u32) -> Option<usize> {
-    // Blocks are in pre-order, so the last one around a point is the innermost.
-    let innermost = blocks.iter().rposition(|block| block.start <= at && at < block.end)?;
-    written_in(blocks, innermost as u32).map(|(function, _)| function as usize)
+    written_in(blocks, innermost_block(blocks, at)?).map(|(function, _)| function as usize)
+}
+
+/// The innermost block around offset `at`: blocks are in pre-order, so the last one around a point is the innermost.
+pub(crate) fn innermost_block(blocks: &[Block], at: u32) -> Option<u32> {
+    blocks.iter().rposition(|block| block.start <= at && at < block.end).map(|ordinal| ordinal as u32)
 }
 
 /// The function or closure block `at` is code of, itself when it is one, and the innermost loop between them: the
