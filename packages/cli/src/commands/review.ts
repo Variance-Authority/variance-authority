@@ -33,7 +33,7 @@ import {
   type Misuse,
   type WhatLanded,
 } from '@variance-authority/sense/test-selection';
-import { affectedBy, beyondReach, type EdgeKind } from '@variance-authority/core/relate';
+import { affectedBy, type EdgeKind } from '@variance-authority/core/relate';
 import { ask } from '../clone-cut.js';
 import { OperatorError } from '../exit.js';
 import { ownRecord, recordedSuite } from './suite-record.js';
@@ -49,7 +49,7 @@ import { baseCases, casesMoved, namesByFile } from './review-base-cases.js';
 import { everySuiteRegions } from './review-suites.js';
 import { rowBlobs } from './record-rows-text.js';
 import { ranAsTree, recordedRegions, removedText } from './review-region.js';
-import { packagesReached, type PackageReach } from './review-install.js';
+import { packagesReachedIn, type PackageReach } from './review-install.js';
 import { changedPackagesOf } from './review-changed-packages.js';
 import { diffPoint, diffSince } from './since.js';
 import { probesGap, probesNote } from './probes-gap.js';
@@ -372,9 +372,7 @@ export async function review(request: ParsedReview, { motion: moves = true } = {
   });
   const suite = heldAsPrecondition(recorded.file, [...changed.keys()].map(named));
   const beyond = await installDiff(point, [...changed.keys()], root);
-  // One projection over every file a bumped package reaches answers each package's narrowing.
-  const reachable = beyond === undefined || 'whole' in beyond ? [] : beyondReach(relations, { packages: beyond.packages, moved: [] }).files;
-  const packages = beyond === undefined || 'whole' in beyond ? undefined : packagesReached(beyond.packages, relations, reachable.length === 0 ? changedCases : (await readExecutionFor(from, new Map(reachable.map((file) => [file, []] as const)))).index);
+  const packages = beyond === undefined || 'whole' in beyond ? undefined : await packagesReachedIn(from, relations, beyond.packages, changedCases);
   const motion = !moves ? undefined : against !== undefined
     ? await motionAgainst(from, against, { since: ref, mergeBase: point.base }, root)
     : wrote === undefined || unread !== undefined

@@ -4,7 +4,8 @@ import * as selection from '@variance-authority/sense/test-selection';
 import { readFlags } from '../args.js';
 import { parseReviewArgs } from '../review-args.js';
 import { flagsFor, synopsisFor } from '../usage.js';
-import { AFTER, LEAD_LINES, changed } from './review-fixture.js';
+import { testCoverageFile } from '@variance-authority/sense/test-selection';
+import { AFTER, DISCOUNTS, LEAD_LINES, ROUNDS, block, changed, recordTotal } from './review-fixture.js';
 import { formatReview } from './review-text.js';
 import { review } from './review.js';
 
@@ -20,11 +21,11 @@ const lock = (version: string): string =>
   `# yarn lockfile v1\n\n\nleft-pad@^1.0.0:\n  version "${version}"\n  resolved "https://example.test/left-pad.tgz#${version}"\n  integrity sha512-${version}\n`;
 
 /** The review fixture, with `src/total.ts` importing `left-pad`, which the lockfile bumps. */
-async function bumped() {
+async function bumped(others: Readonly<Record<string, readonly [string, string]>> = {}) {
   const fixture = await changed({
     tree: `import 'left-pad';\n${AFTER}`,
     lines: LEAD_LINES,
-    others: { 'yarn.lock': [lock('1.0.0'), lock('1.1.0')] },
+    others: { ...others, 'yarn.lock': [lock('1.0.0'), lock('1.1.0')] },
   });
   // The install is read from the repository git names, which is the temporary directory through its symlinks.
   return { ...fixture, root: realpathSync(fixture.root) };
@@ -59,6 +60,32 @@ describe('what a review reads of the case indexes it compares', () => {
     const text = formatReview(answer, 'text');
     expect(text).toContain('Cases: 1 added, 0 removed, in 1 test file.');
     expect(text).toContain('left-pad');
+  });
+
+  it('names the tests of a module that declares it runs a file the bump reaches', async () => {
+    // `src/runner.ts` imports nothing of `src/total.ts`: it spawns it, and says so. The record saw
+    // `test/runner.test.ts` enter `src/runner.ts` and nothing of `src/total.ts`.
+    const runner = '/// <depends path="./total.ts" />\nexport function run(): void {}\n';
+    const { root, first, against } = await bumped({ 'src/runner.ts': [runner, runner] });
+    const runs = { id: 'test/runner.test.ts > runs', file: 'test/runner.test.ts', name: 'runs', stopped: false };
+    await recordTotal(testCoverageFile(root), {
+      commit: first,
+      text: `import 'left-pad';\n${AFTER}`,
+      lines: LEAD_LINES,
+      tests: [{ file: 'test/total.test.ts', complete: true, preconditions: [] }, { file: 'test/runner.test.ts', complete: true, preconditions: [] }],
+      entered: { applyDiscount: ['test/total.test.ts'], round: [] },
+      index: {
+        tests: [DISCOUNTS, ROUNDS, runs],
+        modules: [
+          { file: 'src/runner.ts', blocks: [block('run', 2, 2, [2])] },
+          { file: 'src/total.ts', blocks: [block('applyDiscount', ...LEAD_LINES.applyDiscount, [0]), block('round', ...LEAD_LINES.round, [])] },
+        ],
+      },
+    });
+
+    const answer = await review(parse(['--since', first, '--against', against, '--root', root]), { motion: false });
+
+    expect(answer.packages?.[0]?.tests).toEqual(['test/runner.test.ts', 'test/total.test.ts']);
   });
 
   it('decodes no case index whole when it compares no motion', async () => {
