@@ -14,7 +14,7 @@ use rustc_hash::FxHashSet;
 use serde_json::{json, Map, Value};
 
 use crate::story_compare_read::{left_out_files, read_reading, Moment, Names, Ordered, PlaceDifference, Read, Reading};
-use crate::story_places::{code_unit_order, in_checkout, Place};
+use crate::story_places::{in_checkout, Place};
 
 /// One side of a comparison: what to call it, and its readings.
 pub(crate) struct Side {
@@ -65,7 +65,7 @@ pub(crate) fn compare(root: &str, sides: &[Side]) -> Value {
         })
         .collect();
     let mut left_out: Vec<String> = unmatched.into_iter().collect();
-    left_out.sort_by(|one, two| code_unit_order(one, two));
+    left_out.sort_by(|one, two| crate::order::code_unit(one, two));
     let case = all.first().map(|reading| &reading.told);
     json!({
         "file": case.map_or_else(String::new, |told| in_checkout(root, &told.file)),

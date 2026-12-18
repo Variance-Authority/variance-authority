@@ -195,3 +195,9 @@ mod tests {
         assert_eq!(read.unwrap().0["notes"][0][1], "\u{FFFD}x\u{1F600}\\ud884\u{FFFD}");
     }
 }
+
+/// Whether a story lost some of what ran: steps it never taped, notes it never kept, or a page it lost. A reading
+/// that did is partial, so a comparison counts it as incomplete and a growth answer as unsure.
+pub(crate) fn lost_some(untaped: f64, unnoted: f64, lost: Option<bool>) -> bool {
+    untaped > 0.0 || unnoted > 0.0 || lost == Some(true)
+}

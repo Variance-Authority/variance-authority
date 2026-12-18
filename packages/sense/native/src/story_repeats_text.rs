@@ -10,7 +10,7 @@ use rustc_hash::FxHashMap;
 use serde_json::{Map, Value};
 
 use crate::story_json::{js_number, number};
-use crate::story_places::{code_unit_order, coordinates_of, Region};
+use crate::story_places::{coordinates_of, Region};
 use crate::story_read_napi::RepeatedLoop;
 use crate::story_route::Route;
 use crate::story_js::{end_line, pad_end, pad_start, units};
@@ -56,7 +56,7 @@ pub(crate) fn told_of(loops: Vec<RepeatedLoop>, files: &[Rc<str>], regions: &[Op
             })
         })
         .collect();
-    found.sort_by(|one, other| other.again.total_cmp(&one.again).then_with(|| code_unit_order(&one.at, &other.at)));
+    found.sort_by(|one, other| other.again.total_cmp(&one.again).then_with(|| crate::order::code_unit(&one.at, &other.at)));
     found
 }
 

@@ -70,7 +70,7 @@ fn handed_of(route: &Route) -> StoryHanded {
         }
     }
     StoryHanded {
-        partial: route.untaped > 0 || route.unnoted > 0 || route.lost == Some(true),
+        partial: crate::story_file::lost_some(route.untaped as f64, route.unnoted as f64, route.lost),
         pages: route.documents.is_some(),
         unordered,
         handed,

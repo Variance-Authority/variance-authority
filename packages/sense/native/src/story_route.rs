@@ -14,7 +14,7 @@ use serde_json::Value;
 
 use crate::story_file::Story;
 use crate::story_fold::{fold_steps, Step};
-use crate::story_places::{code_unit_order, in_checkout, places_of, Place, Placed, Region};
+use crate::story_places::{in_checkout, places_of, Place, Placed, Region};
 
 /// A visit made while a module was evaluating: the sign bit, `EVALUATING` in `story-bytes.cts`.
 pub(crate) const EVALUATING: i32 = i32::MIN;
@@ -272,7 +272,7 @@ pub(crate) fn draw_route(root: &str, story: &Story, files: &[String], regions: &
     }
     let sorted = |set: FxHashSet<Rc<str>>| {
         let mut list: Vec<Rc<str>> = set.into_iter().collect();
-        list.sort_by(|one, two| code_unit_order(one, two));
+        list.sort_by(|one, two| crate::order::code_unit(one, two));
         list
     };
     let string = |key: &str| header.get(key).and_then(Value::as_str).unwrap_or_default().to_owned();

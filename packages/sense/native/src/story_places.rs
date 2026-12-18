@@ -140,38 +140,7 @@ pub(crate) fn places_of(file: &Rc<str>, regions: &[Region]) -> Placed {
 
 /// A module's path as it is shown: from the checkout's root where it is absolute, as Node's `path.relative` gives it.
 pub(crate) fn in_checkout(root: &str, file: &str) -> String {
-    if !file.starts_with('/') {
-        return file.to_owned();
-    }
-    let base = if root.starts_with('/') {
-        root.to_owned()
-    } else {
-        let cwd = std::env::current_dir().map(|dir| dir.to_string_lossy().into_owned()).unwrap_or_default();
-        if root.is_empty() { cwd } else { format!("{cwd}/{root}") }
-    };
-    let segments = |path: &str| -> Vec<String> {
-        let mut out: Vec<String> = Vec::new();
-        for part in path.split('/') {
-            match part {
-                "" | "." => {}
-                ".." => {
-                    out.pop();
-                }
-                part => out.push(part.to_owned()),
-            }
-        }
-        out
-    };
-    let (from, to) = (segments(&base), segments(file));
-    let common = from.iter().zip(&to).take_while(|(one, two)| one == two).count();
-    let mut parts: Vec<&str> = vec![".."; from.len() - common];
-    parts.extend(to[common..].iter().map(String::as_str));
-    parts.join("/")
-}
-
-/// Sorts strings by UTF-16 code unit, as `codeUnitOrder` and JavaScript's default sort do.
-pub(crate) fn code_unit_order(one: &str, two: &str) -> std::cmp::Ordering {
-    one.encode_utf16().cmp(two.encode_utf16())
+    if std::path::Path::new(file).is_absolute() { crate::case_owner::project_path(std::path::Path::new(if root.is_empty() { "." } else { root }), file) } else { file.to_owned() }
 }
 
 #[cfg(test)]

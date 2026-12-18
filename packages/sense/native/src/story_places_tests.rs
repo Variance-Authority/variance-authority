@@ -29,6 +29,6 @@ fn a_path_is_shown_from_the_root_where_it_is_absolute() {
 #[test]
 fn strings_sort_by_code_unit() {
     let mut words = vec!["\u{1F600}", "\u{FF61}", "b", "B"];
-    words.sort_by(|one, two| code_unit_order(one, two));
+    words.sort_by(|one, two| crate::order::code_unit(one, two));
     assert_eq!(words, ["B", "b", "\u{1F600}", "\u{FF61}"]);
 }

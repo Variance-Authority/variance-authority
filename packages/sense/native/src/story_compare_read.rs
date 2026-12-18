@@ -58,7 +58,7 @@ impl Told {
             lines: header.get("lines").map(|lines| cuts(lines, 3).into_iter().map(|cut| [cut[0], cut[1], cut[2]]).collect()).unwrap_or_default(),
             parts: header.get("parts").filter(|parts| !parts.is_null()).map(|parts| cuts(parts, 4).into_iter().map(|cut| [cut[0], cut[1], cut[2], cut[3]]).collect()),
             stopped: flag("stopped"),
-            lost_some: count("untaped") > 0.0 || count("unnoted") > 0.0 || flag("lost") == Some(true),
+            lost_some: crate::story_file::lost_some(count("untaped"), count("unnoted"), flag("lost")),
             rows: story.rows,
             before: story.before,
             visits: story.visits,
