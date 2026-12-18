@@ -2,7 +2,7 @@
 
 // compass: variance-authority.reach.relations
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use napi_derive::napi;
 
@@ -49,6 +49,7 @@ pub struct ProjectedPackages {
     pub packages: Vec<ProjectedPackage>,
     pub areas: Vec<ProjectedArea>,
     pub start_packages: Vec<u32>,
+    pub seeds: u32,
     pub files: u32,
     pub unresolved: u32,
     pub unowned: u32,
@@ -65,16 +66,50 @@ pub(super) fn index_digest(index: &OpenedChain) -> Option<String> {
     (chain.dropped == 0).then(|| crate::help_store::graph_digest(chain.published()))
 }
 
-pub(super) fn project(walk: &SourceWalk, inputs: &[PackageToProject]) -> ProjectedPackages {
-    let by_directory = by_directory(inputs.iter().map(|package| package.directory.as_str()));
+#[napi]
+impl SourceTree {
+    /// Project the forward walk from files owned by the declared workspace members.
+    /// bound: declared member directories, the supplied packages, their crossings and ancestor areas.
+    #[napi]
+    pub fn project_workspace(&self, inputs: Vec<PackageToProject>, members: Vec<String>) -> ProjectedPackages {
+        let directories = by_directory(inputs.iter().map(|package| package.directory.as_str()));
+        // An unnamed workspace root can still seed its own unowned files.
+        let root_is_member = members.iter().any(|directory| matches!(directory.as_str(), "" | "."));
+        let members: HashSet<u32> = members.iter().filter_map(|directory| {
+            let directory = if directory == "." { "" } else { directory.as_str() };
+            directories.get(directory).copied()
+        }).collect();
+        let graph = &self.graph;
+        let seeds: Vec<u32> = (graph.lo..graph.hi)
+            .filter(|&id| nearest(&directories, graph.path(id)).map_or(root_is_member, |owner| members.contains(&owner)))
+            .collect();
+        let walk = SourceWalk { walked: graph.walk(&seeds, false), graph: Arc::clone(graph) };
+        project(&walk, &inputs, &directories)
+    }
+}
+
+#[napi]
+impl SourceWalk {
+    /// The reached files grouped by their nearest package, with crossings between reached files.
+    /// bound: the supplied packages, their crossings, and their ancestor areas.
+    #[napi]
+    pub fn project_packages(&self, inputs: Vec<PackageToProject>) -> ProjectedPackages {
+        let directories = by_directory(inputs.iter().map(|package| package.directory.as_str()));
+        project(self, &inputs, &directories)
+    }
+}
+
+fn project(walk: &SourceWalk, inputs: &[PackageToProject], directories: &HashMap<&str, u32>) -> ProjectedPackages {
     let workspace_names: HashSet<&str> = inputs.iter().map(|package| package.name.as_str()).collect();
     let graph = &walk.graph;
     let mut owners = vec![NONE; graph.nodes()];
     let mut packages: BTreeMap<u32, BTreeMap<u32, bool>> = BTreeMap::new();
     let mut start_packages = BTreeSet::new();
-    let (mut files, mut unresolved, mut unowned) = (0, 0, 0);
+    let (mut files, mut seeds, mut unresolved, mut unowned) = (0, 0, 0, 0);
     for file in walk.reached() {
         files += 1;
+        let starting = walk.walked.depth[file as usize] == 0;
+        seeds += u32::from(starting);
         let path = graph.path(file);
         let missing = graph.unknown[file as usize] || graph.index.as_ref().is_some_and(|index| {
             let layers = index.layers();
@@ -84,10 +119,10 @@ pub(super) fn project(walk: &SourceWalk, inputs: &[PackageToProject]) -> Project
             })
         });
         unresolved += u32::from(missing);
-        if let Some(owner) = nearest(&by_directory, path) {
+        if let Some(owner) = nearest(directories, path) {
             owners[file as usize] = owner;
             packages.entry(owner).or_default();
-            if walk.walked.depth[file as usize] == 0 {
+            if starting {
                 start_packages.insert(owner);
             }
         } else {
@@ -116,7 +151,7 @@ pub(super) fn project(walk: &SourceWalk, inputs: &[PackageToProject]) -> Project
         ProjectedPackage { id, layer: layers[id as usize], takes: takes.into_keys().collect(), type_only_takes }
     }).collect();
     let areas = areas_of(&packages, inputs);
-    ProjectedPackages { files, unresolved, unowned, start_packages: start_packages.into_iter().collect(), packages, areas }
+    ProjectedPackages { files, seeds, unresolved, unowned, start_packages: start_packages.into_iter().collect(), packages, areas }
 }
 
 

@@ -17,11 +17,13 @@ import { viewMap } from './view-map-read.js';
 
 const HOST = '127.0.0.1';
 
-function workspaceMembers(cwd: string): ReadonlySet<string> | OperatorError | undefined {
+function workspaceMembers(cwd: string): readonly string[] | OperatorError | undefined {
   const checkout = openWorkspace(cwd);
   if (!checkout.declares()) return undefined;
   try {
-    return new Set(checkout.members().map(({ path }) => relative(cwd, dirname(path)).split(sep).join('/') || '.'));
+    // bound: one manifest per declared workspace member.
+    const manifests = checkout.members();
+    return manifests.map(({ path }) => relative(cwd, dirname(path)).split(sep).join('/') || '.');
   } catch (error) {
     return new OperatorError(`view: ${error instanceof Error ? error.message : String(error)}`);
   }

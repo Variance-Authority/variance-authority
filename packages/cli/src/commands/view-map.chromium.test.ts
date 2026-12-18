@@ -279,6 +279,10 @@ describe.runIf(BROWSER_AVAILABLE)('the Map tab in a browser', () => {
   it('starts the live Map at workspace members and follows their imports outside the workspace', async () => {
     const packageFile = (name: string) => JSON.stringify({ name, exports: './src/index.ts' });
     const root = await mappedWorkspace({
+      'package.json': JSON.stringify({ private: true, workspaces: ['packages/*'] }),
+      'bootstrap.ts': "export { boot } from './outside/root-api/src/index.js';",
+      'outside/root-api/package.json': packageFile('@outside/root-api'),
+      'outside/root-api/src/index.ts': 'export const boot = 1;',
       'packages/kit/src/index.ts': "export { api as kit } from '../../../outside/api/src/index.js';",
       'packages/kit/__fixtures__/isolated/package.json': packageFile('fixture-near'),
       'packages/kit/__fixtures__/isolated/src/index.ts': 'export const fixture = 1;',
@@ -290,14 +294,14 @@ describe.runIf(BROWSER_AVAILABLE)('the Map tab in a browser', () => {
     });
     const held = await serveLiveView({ command: 'view', live: true }, root);
     try {
-      const expected = ['@outside/api', '@t/app', '@t/core', '@t/kit', '@t/lone'];
-      const all = [...expected, '@outside/unused', 'fixture-near', 'map-fixture'].sort();
+      const expected = ['@outside/api', '@outside/root-api', '@t/app', '@t/core', '@t/kit', '@t/lone'];
+      const all = [...expected, '@outside/unused', 'fixture-near'].sort();
       const live = await showing(held.url);
       expect(await drawnPackages(live)).toEqual(all);
       const chooseWorkspace = live.getByRole('button', { name: 'Workspace', exact: true });
 
       commitTo(root, 'package.json', JSON.stringify({
-        name: 'map-fixture', private: true, workspaces: ['packages/*', 'outside/*'],
+        private: true, workspaces: ['packages/*', 'outside/*'],
       }));
       await chooseWorkspace.click();
       await expect.poll(() => drawnPackages(live)).toEqual(expected);

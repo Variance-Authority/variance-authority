@@ -3,7 +3,7 @@
 
 import { entryPoints, refusalFor } from '@variance-authority/mcp/tools';
 import type { DrawnMap, ViewMap } from '@variance-authority/report/map';
-import { packageOwner, sourceTreeOf } from '@variance-authority/sense';
+import { sourceTreeOf, type SourceWalk } from '@variance-authority/sense';
 import { OperatorError } from '../exit.js';
 
 /** Project the file walk onto the packages the current code map names. */
@@ -12,7 +12,7 @@ export async function mapFrom(root: string, map: ViewMap, from: string): Promise
 }
 
 /** Keep the matching index and package catalogue for repeated scoped queries. */
-export async function openMapWalk(root: string, map: ViewMap): Promise<(from: string | ReadonlySet<string>) => DrawnMap> {
+export async function openMapWalk(root: string, map: ViewMap): Promise<(from: string | readonly string[]) => DrawnMap> {
   if ('unread' in map) throw new OperatorError(`view: ${map.unread}`);
   const tree = await sourceTreeOf(root);
   if (tree === null) throw new OperatorError('view: run `variance index` to prepare the source tree.');
@@ -22,20 +22,17 @@ export async function openMapWalk(root: string, map: ViewMap): Promise<(from: st
   const catalogue = map.packages.map(({ directory, package: name, area }) => ({ directory, name, ...(area === undefined ? {} : { area }) }));
   return (from) => {
     let start: string;
-    let seeds: string[];
+    let walk: ReturnType<SourceWalk['projectPackages']>;
     if (typeof from === 'string') {
       start = from;
       const { files, unmatched } = entryPoints([start], { root, entries: (path, width) => tree.entries(path, width) });
       const refusal = refusalFor(unmatched, root);
       if (refusal !== undefined) throw new OperatorError(`view: ${refusal}`);
-      seeds = [...files];
+      walk = tree.walk([...files], false).projectPackages(catalogue);
     } else {
       start = 'Workspace members';
-      // A member directory can hold an independently declared fixture package.
-      const owner = packageOwner(catalogue.map(({ directory }) => directory));
-      seeds = tree.paths(0, tree.size).filter((file) => from.has(owner(file) || '.'));
+      walk = tree.projectWorkspace(catalogue, from);
     }
-    const walk = tree.walk(seeds, false).projectPackages(catalogue);
     const nameOf = (id: number) => map.packages[id]!.package;
     const packages = walk.packages.map(({ id, layer, takes, typeOnlyTakes }) => ({
       ...map.packages[id]!,
@@ -49,6 +46,6 @@ export async function openMapWalk(root: string, map: ViewMap): Promise<(from: st
       return area === undefined ? [] : [{ ...area, name }];
     });
     const startPackages = walk.startPackages.map(nameOf);
-    return { ...map, packages, areas, scope: { from: start, seeds: seeds.length, startPackages, files: walk.files, unresolved: walk.unresolved, unowned: walk.unowned } };
+    return { ...map, packages, areas, scope: { from: start, seeds: walk.seeds, startPackages, files: walk.files, unresolved: walk.unresolved, unowned: walk.unowned } };
   };
 }
