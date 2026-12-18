@@ -100,17 +100,14 @@ fn a_story_names_each_file_once_in_the_order_entered_and_its_family_by_the_line_
     let guards = vec![Place::Nowhere, Place::Entry(file, test), Place::Entry(file, grows), Place::Entry(file, dedupe), outside, body, Place::Entry(file, contains), body, body];
     // Two rounds through the `for`, a call to `contains` in each, the second taking the branch after it.
     // The test is guard 2, entered at line 21 after nothing the story keeps.
-    let bytes = places.story("/w/src/lib.rs", "tests::at_8", &guards, &[1, 2, 3, 4, 5, 6, 7, 8, 5, 6, 7, 8, 9, 5], Some((2, 21)));
-    let story = story_file::decode(&bytes).expect("a story");
-    assert_eq!(story.rows, vec![(places.files[file].id().to_owned(), places.files[file].blocks())]);
-    let visits = [test, grows, dedupe, round, contains, round, contains];
-    assert_eq!(story.visits, visits.map(|ordinal| ordinal as i32).to_vec());
-    assert_eq!(story.header["file"], "/w/src/lib.rs");
-    assert_eq!(story.header["name"], "tests::at_8");
-    assert_eq!(story.header["lines"], json!([[0, 21, 0]]));
+    let (header, visits) = places.told("/w/src/lib.rs", "tests::at_8", &guards, &[1, 2, 3, 4, 5, 6, 7, 8, 5, 6, 7, 8, 9, 5], Some((2, 21)));
+    assert_eq!(header["rows"], json!([[places.files[file].id(), places.files[file].blocks()]]));
+    assert_eq!(visits, [test, grows, dedupe, round, contains, round, contains].map(|ordinal| ordinal as i32).to_vec());
+    assert_eq!(header["file"], "/w/src/lib.rs");
+    assert_eq!(header["name"], "tests::at_8");
+    assert_eq!(header["lines"], json!([[0, 21, 0]]));
     // Without the test's entry the story names no family.
-    let bytes = places.story("/w/src/lib.rs", "tests::at_8", &guards, &[3, 4], None);
-    assert_eq!(story_file::decode(&bytes).expect("a story").header.get("lines"), None);
+    assert_eq!(places.told("/w/src/lib.rs", "tests::at_8", &guards, &[3, 4], None).0.get("lines"), None);
 }
 
 // A `loop` goes back to the top of its body with no block outside it between: a round is going back to the block it was first gone into by.
@@ -120,8 +117,8 @@ fn a_round_that_comes_back_without_leaving_the_body_is_the_block_it_was_first_go
     let (dedupe, round) = (ordinal(&places, file, "dedupe", "entry"), ordinal(&places, file, "dedupe", "for#0/body"));
     let body = Place::Inside { file, function: dedupe, body: Some(round) };
     let guards = vec![Place::Entry(file, dedupe), body, body];
-    let story = story_file::decode(&places.story("/w/src/lib.rs", "t", &guards, &[1, 2, 3, 2, 3, 2], None)).expect("a story");
-    assert_eq!(story.visits, [dedupe, round, round, round].map(|ordinal| ordinal as i32).to_vec());
+    let (_, visits) = places.told("/w/src/lib.rs", "t", &guards, &[1, 2, 3, 2, 3, 2], None);
+    assert_eq!(visits, [dedupe, round, round, round].map(|ordinal| ordinal as i32).to_vec());
 }
 
 // A recursive call inside a body returns to it in a block that is not the one the body is gone into by: no round.
@@ -130,10 +127,10 @@ fn a_call_that_returns_into_a_body_is_no_round_of_it() {
     let (_root, places, file) = places();
     let (dedupe, round) = (ordinal(&places, file, "dedupe", "entry"), ordinal(&places, file, "dedupe", "for#0/body"));
     let (outside, head, after) = (Place::Inside { file, function: dedupe, body: None }, Place::Inside { file, function: dedupe, body: Some(round) }, Place::Inside { file, function: dedupe, body: Some(round) });
-    let guards = vec![Place::Entry(file, dedupe), outside, head, after];
-    // One round, a call to itself that runs none, and the rest of the round after it returns.
-    let story = story_file::decode(&places.story("/w/src/lib.rs", "t", &guards, &[1, 2, 3, 1, 2, 4, 2], None)).expect("a story");
-    assert_eq!(story.visits, [dedupe, round, dedupe].map(|ordinal| ordinal as i32).to_vec());
+    let guards = vec![Place::Entry(file, dedupe), outside, head, after, outside];
+    // One round, a call to itself that runs none and leaves by the block after its `for`, and the rest of the round after it returns.
+    let (_, visits) = places.told("/w/src/lib.rs", "t", &guards, &[1, 2, 3, 1, 2, 5, 4, 2], None);
+    assert_eq!(visits, [dedupe, round, dedupe].map(|ordinal| ordinal as i32).to_vec());
 }
 
 const CHAIN: &str = "pub fn twice(items: &[u32]) -> usize { items.iter().map(|x| x + 1).filter(|x| *x > 2).count() }\n";
@@ -158,4 +155,26 @@ fn a_tape_ends_with_how_many_hits_its_limit_left_off_or_is_lost() {
     let words = |words: &[u32]| words.iter().flat_map(|word| word.to_le_bytes()).collect::<Vec<u8>>();
     assert_eq!(ended(&words(&[3, 4, 0, 5, 0])), (vec![3, 4], Some(5)));
     assert_eq!(ended(&words(&[3, 4])), (vec![3, 4], None));
+}
+
+// libtest names a test by its path inside its crate, and the crate's symbols prefix that path with the crate's name.
+#[test]
+fn a_test_is_entered_by_the_function_its_crate_and_path_name() {
+    let named = [(1, "grows::other::tests::at_8", 30), (2, "grows::tests::at_8", 21), (3, "grows::math::adds", 40)];
+    assert_eq!(own_entry(&named, "grows", "tests::at_8"), Some((2, 21)));
+    // A function of the same path's end is no test of that name.
+    assert_eq!(own_entry(&named, "grows", "adds"), None);
+}
+
+// A `for` binds its item in a block outside its body, and a branch at the body's top makes each round start where
+// that branch went: a round is a move into the body from the block it was first gone into from.
+#[test]
+fn a_round_that_takes_another_branch_into_the_body_is_one_more() {
+    let (_root, places, file) = places();
+    let (dedupe, round) = (ordinal(&places, file, "dedupe", "entry"), ordinal(&places, file, "dedupe", "for#0/body"));
+    let (outside, inside) = (Place::Inside { file, function: dedupe, body: None }, Place::Inside { file, function: dedupe, body: Some(round) });
+    // The entry, the iterator's `next`, the item's binding, then one branch of the body or the other.
+    let guards = vec![Place::Entry(file, dedupe), outside, outside, inside, inside];
+    let (_, visits) = places.told("/w/src/lib.rs", "t", &guards, &[1, 2, 3, 4, 2, 3, 5, 2, 3, 4, 2, 3, 5, 2], None);
+    assert_eq!(visits, [dedupe, round, round, round, round].map(|ordinal| ordinal as i32).to_vec());
 }

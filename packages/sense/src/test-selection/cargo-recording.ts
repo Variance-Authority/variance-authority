@@ -41,7 +41,7 @@ export interface NativeCargo {
    * Each test's story of `testFile`, read from the tape and the guard table its process wrote to `directory`, or
    * `null` where it left none (`native/src/rust_story.rs`).
    */
-  rustStories(root: string, testFile: string, tests: { name: string; directory: string; pid: number }[]): (Buffer | null)[];
+  rustStories(root: string, testFile: string, tests: { name: string; directory: string; pid: number; crateName: string }[]): ({ header: string; visits: Int32Array } | null)[];
 }
 
 export interface CargoRun {
@@ -58,6 +58,8 @@ export interface CargoRun {
 interface Binary {
   readonly executable: string;
   readonly testFile: string;
+  /** The crate it was compiled from, as its symbols name it: its target's name, `-` spelled `_`. */
+  readonly crate: string;
   /** Where Cargo runs it: its package's directory. */
   readonly cwd: string;
   /** The Rust files of its own crate, as rustc's dep-info names them. */
@@ -67,6 +69,8 @@ interface Binary {
 /** One libtest test as it ran. */
 interface Ran {
   readonly name: string;
+  /** The crate its executable was compiled from, as {@link Binary} names it. */
+  readonly crate: string;
   readonly passed: boolean;
   readonly duration: number;
   /** Where its process wrote, and its id. */
@@ -186,7 +190,7 @@ async function built(run: CargoRun, workspace: Workspace, root: string, profile:
       filenames?: string[];
       manifest_path?: string;
       profile?: { test?: boolean };
-      target?: { kind?: string[]; src_path?: string };
+      target?: { kind?: string[]; src_path?: string; name?: string };
       package_id?: string;
       out_dir?: string;
     };
@@ -214,7 +218,7 @@ async function built(run: CargoRun, workspace: Workspace, root: string, profile:
     // A build script's own Rust runs before every test is built, as the script does.
     if (kind.includes('custom-build')) read.push(...sources);
     else if (typeof message.executable !== 'string') libraries.set(crate, [...libraries.get(crate) ?? [], ...sources]);
-    else if (message.profile?.test === true) binaries.push({ executable: message.executable, testFile: message.target!.src_path!, cwd: crate, sources });
+    else if (message.profile?.test === true) binaries.push({ executable: message.executable, testFile: message.target!.src_path!, crate: message.target!.name!.replaceAll('-', '_'), cwd: crate, sources });
     else if (kind.includes('bin')) {
       launchable.push(message.executable);
       started.push({ cwd: crate, sources });
@@ -454,7 +458,7 @@ async function alone(binary: Binary, name: string, directory: string, taping?: (
   const own = join(directory, `${pid}.profraw`);
   // A taped process writes its tape and its guard table beside its counters.
   const started = readdirSync(directory).filter((file) => file.endsWith('.profraw')).map((file) => join(directory, file)).filter((file) => file !== own);
-  return { name, passed, duration: performance.now() - began, directory, pid, profiles: [own, ...started] };
+  return { name, crate: binary.crate, passed, duration: performance.now() - began, directory, pid, profiles: [own, ...started] };
 }
 
 /** What a test process starts with: what `cargo test` gives it, and where its counters go. */

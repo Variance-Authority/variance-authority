@@ -12,9 +12,14 @@
 //! the one the next block of its function is in, which names its column. Where
 //! the entry is its function's only block, it is the function declared on its
 //! line by the name the debug information gives it, and a closure the one closure
-//! on its line. A round of a loop is each time the body is gone into by the block
-//! it was first gone into by: a body is gone into by one edge, so that block
-//! starts every round, and a call that returns into the body does not.
+//! on its line. A round of a loop is each move into the body from the block the
+//! first round came from, as a `for` binds its item there, whichever side of a
+//! branch the round then takes; or a move from inside the body back to the block
+//! the first round started on, as a `loop` goes round. A call that returns into
+//! the body comes from neither, and is no round.
+//!
+//! A test's own function is the one its crate's name and its libtest path name
+//! together: `grows::tests::at_8` for the test `tests::at_8` of `grows`.
 //!
 //! A test's family is the line its own function is entered at, as the line
 //! tables name it: the tests one macro or one parameterised body writes share it,
@@ -25,13 +30,12 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use napi::bindgen_prelude::Buffer;
+use napi::bindgen_prelude::Int32Array;
 use napi_derive::napi;
 use serde_json::{json, Map, Value};
 use variance_sense_instrument::native::Kind;
 
 use crate::rust_coverage::File;
-use crate::story_file;
 
 /// One test's tape: its libtest name and where its process wrote `<pid>.tape` and `<pid>.pcs`.
 #[napi(object)]
@@ -39,6 +43,15 @@ pub struct RustTaped {
     pub name: String,
     pub directory: String,
     pub pid: u32,
+    /// The crate its test executable was compiled from, as its symbols name it.
+    pub crate_name: String,
+}
+
+/// A test's story as the JavaScript writers take it: its header's JSON and its visits.
+#[napi(object)]
+pub struct RustStory {
+    pub header: String,
+    pub visits: Int32Array,
 }
 
 /// Each test's story, or `None` where its process left no tape it can read.
@@ -48,7 +61,7 @@ pub struct RustTaped {
 /// What the tests' processes started told their own tapes, which are not read.
 // bound: the tests of one test file, which the caller names and runs.
 #[napi(js_name = "rustStories", catch_unwind)]
-pub fn rust_stories(root: String, test_file: String, tests: Vec<RustTaped>) -> Vec<Option<Buffer>> {
+pub fn rust_stories(root: String, test_file: String, tests: Vec<RustTaped>) -> Vec<Option<RustStory>> {
     let mut places = Places { root: PathBuf::from(root), files: Vec::new(), read: HashMap::new(), images: HashMap::new() };
     tests
         .iter()
@@ -57,7 +70,7 @@ pub fn rust_stories(root: String, test_file: String, tests: Vec<RustTaped>) -> V
             let table = std::fs::read(directory.join(format!("{}.pcs", test.pid))).ok()?;
             let bytes = std::fs::read(directory.join(format!("{}.tape", test.pid))).ok()?;
             let (guards, named) = places.guards(&parse(&table)?);
-            let own = named.into_iter().find(|(_, symbol, _)| *symbol == test.name || symbol.ends_with(&format!("::{}", test.name))).map(|(number, _, line)| (number, line));
+            let own = own_entry(&named, &test.crate_name, &test.name);
             let (tape, left) = ended(&bytes);
             let (mut header, visits) = places.told(&test_file, &test.name, &guards, &tape, own);
             // What the limit left off, or a tape whose process did not exit to end it.
@@ -65,7 +78,7 @@ pub fn rust_stories(root: String, test_file: String, tests: Vec<RustTaped>) -> V
                 Some(left) => header.insert("untaped".into(), json!(left)),
                 None => header.insert("lost".into(), json!(true)),
             };
-            Some(Buffer::from(story_file::encode(&header, &visits)))
+            Some(RustStory { header: Value::Object(header).to_string(), visits: Int32Array::new(visits) })
         })
         .collect()
 }
@@ -229,33 +242,36 @@ impl Places {
         (!closure || found.next().is_none()).then_some(ordinal as u32)
     }
 
-    /// The story of one test: an entry a visit, and a round of a loop a visit of its body; its family the line of
-    /// `test`, the guard that enters the test's own function, where the tape first holds it.
-    #[cfg(test)]
-    fn story(&self, test_file: &str, name: &str, guards: &[Place], tape: &[u32], test: Option<(u32, usize)>) -> Vec<u8> {
-        let (header, visits) = self.told(test_file, name, guards, tape, test);
-        story_file::encode(&header, &visits)
-    }
-
-    /// A story's header and its visits, a tape that ended with nothing left off.
+    /// The story of one test, its header and its visits: an entry a visit, and a round of a loop a visit of its body;
+    /// its family the line of `test`, the guard that enters the test's own function, where the tape first holds it.
+    /// The tape ended with nothing left off.
     fn told(&self, test_file: &str, name: &str, guards: &[Place], tape: &[u32], test: Option<(u32, usize)>) -> (Map<String, Value>, Vec<i32>) {
         let mut bases: HashMap<usize, u32> = HashMap::new();
         let mut rows: Vec<(String, u32)> = Vec::new();
         let mut visits: Vec<i32> = Vec::new();
         let mut total = 0u32;
         let mut family = None;
-        // The guard each body was first gone into by, which starts every round of it.
-        let mut heads: HashMap<(usize, u32), u32> = HashMap::new();
+        // The guard each body was first gone into by, and the guard it was gone into from: a round goes into the body
+        // from where the first went in from, as a `for` binds its item, or back to where the first went in, as a `loop` does.
+        let mut heads: HashMap<(usize, u32), (u32, u32)> = HashMap::new();
+        // The guard placed last, a call's included: a body gone into from its own callee is a call returning, no round.
+        let mut last = 0u32;
         for number in tape {
             if family.is_none() {
                 family = test.filter(|(entry, _)| entry == number).map(|(_, line)| (visits.len(), line));
             }
             let place = (*number as usize).checked_sub(1).and_then(|at| guards.get(at)).copied().unwrap_or(Place::Nowhere);
+            let from = last;
+            if place != Place::Nowhere {
+                last = *number;
+            }
             let (file, ordinal) = match place {
                 Place::Nowhere | Place::Inside { body: None, .. } => continue,
                 Place::Entry(file, ordinal) => (file, ordinal),
                 Place::Inside { file, body: Some(body), .. } => {
-                    if *heads.entry((file, body)).or_insert(*number) != *number {
+                    let (head, gate) = *heads.entry((file, body)).or_insert((*number, from));
+                    let back = *number == head && guards.get((from as usize).wrapping_sub(1)) == Some(&place);
+                    if from != gate && !back {
                         continue;
                     }
                     (file, body)
@@ -281,6 +297,12 @@ impl Places {
         }
         (header, visits)
     }
+}
+
+/// The guard that enters the test `name` of the crate `crate_name`, and its line, among the entries `named` holds.
+fn own_entry(named: &[(u32, &str, usize)], crate_name: &str, name: &str) -> Option<(u32, usize)> {
+    let own = format!("{crate_name}::{name}");
+    named.iter().find(|(_, symbol, _)| *symbol == own).map(|(number, _, line)| (*number, *line))
 }
 
 /// A demangled name without the hash a legacy symbol ends in.
