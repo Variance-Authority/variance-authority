@@ -92,9 +92,9 @@ export function formatCoveringChange(
   const regions = changed.flatMap((file) => file.regions);
   const unlisted = regions.filter((region) => region.tests.length === 0 && !covered(region.state));
   // A region a case ran in another text is neither covered here nor known not to be.
-  const unseen = unlisted.filter((region) => region.leftOut === true);
+  const unseen = new Set(unlisted.filter((region) => region.leftOut === true));
   const blind = unlisted.filter((region) => region.overwritten === undefined && region.leftOut !== true);
-  const elsewhere = unlisted.length - blind.length - unseen.length;
+  const elsewhere = unlisted.length - blind.length - unseen.size;
   const holes = blind.filter((region) => (region.stopped?.length ?? 0) > 0);
   const alone = regions.filter((region) =>
     region.state === undefined ? region.tests.length === 1 && region.overwritten === undefined && region.leftOut !== true : region.state === 'alone');
@@ -107,7 +107,7 @@ export function formatCoveringChange(
       heading.since === undefined ? '' : ` since ${heading.since}`
     }, ${count(regions.length, 'changed region')}: ${blind.length} nothing covered${
       holes.length === 0 ? '' : ` (${holes.length} of them ${holes.length === 1 ? 'a hole' : 'holes'})`
-    }, ${elsewhere === 0 ? '' : `${elsewhere} covered only in another text, `}${unseen.length === 0 ? '' : `${unseen.length} left out of the recording, `}${alone.length} covered by one case.`,
+    }, ${elsewhere === 0 ? '' : `${elsewhere} covered only in another text, `}${unseen.size === 0 ? '' : `${unseen.size} left out of the recording, `}${alone.length} covered by one case.`,
     ...source(heading),
   ];
 
@@ -119,7 +119,7 @@ export function formatCoveringChange(
         `  a test file — ${count(file.cases.length, 'named case')} declared here, which is ` +
           'what changed rather than what was covered:',
       );
-      lines.push(...file.cases.flatMap(witness));
+      for (const test of file.cases) for (const line of witness(test)) lines.push(line);
     }
     if (!file.recorded) {
       if (file.cases.length === 0) {
@@ -139,7 +139,7 @@ export function formatCoveringChange(
       lines.push(`  ${extent(region)} — ${region.stood === 'overwritten' ? 'overwritten, not entered: ' : ''}${claim(region)}${carried(region.passengers)}`);
       // One push per line: a region every case of a hub entered names more of them than a call takes as arguments.
       for (const test of region.tests) for (const line of witness(test)) lines.push(line);
-      if (unseen.includes(region)) for (const test of region.passengers ?? []) for (const line of witness(test)) lines.push(line);
+      if (unseen.has(region)) for (const test of region.passengers ?? []) for (const line of witness(test)) lines.push(line);
       for (const test of region.stopped ?? []) lines.push(`    stopped first: ${describe(test)}`);
     }
     if (file.unknown !== undefined) lines.push(unknownHere(file.unknown));

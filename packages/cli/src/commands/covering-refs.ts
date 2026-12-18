@@ -145,7 +145,7 @@ function unknownCase(tests: readonly CoveringTest[]): string {
 
 /** Every case the answer names, wherever it names it. */
 function everyCase(answer: Covering): readonly Case[] {
-  // Concatenated, not pushed: a region a hub's every case entered holds more than a call takes as arguments.
+  // Gathered as lists and flattened, never spread into a call: a region every case of a hub entered holds more cases than a call takes as arguments.
   const lists: (readonly Case[])[] = [answer.tests ?? [], answer.stopped ?? []];
   for (const range of answer.ranges ?? []) {
     lists.push(range.tests, range.stopped ?? [], ...(range.unentered ?? []).map((region) => region.stopped ?? []));
