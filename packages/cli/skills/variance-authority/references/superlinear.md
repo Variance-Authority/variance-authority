@@ -47,9 +47,9 @@ were linear. Only a timing against a control finds it.
 | Class | How it looks | How to recognise it | Case |
 |---|---|---|---|
 | The runner is the caller | `--amplifiers` names the test's own loop as the caller | The test chooses both how often to call and how big each input is. Count the calls of one run of the callee: flat | `page-changes` |
-| A callee of constant cost | a callee called many times, marked | Its visits per call stay flat, or shrink, as the size doubles | `role-rows` |
+| A callee of constant cost | a callee called many times, marked | Its visits per call stay flat, or shrink, as the size doubles | `arm-name` |
 | Calls each run flat | a callee whose calls per run do not grow, marked | Count the calls per run at each size: the same, so the square is across tests | `role-rows` |
-| Recursion | a function marked as its own callee | Each level does its own share; the visits of the whole are linear | `role-rows` |
+| Recursion | a function marked as its own callee | Each level does its own share; the visits of the whole are linear | none yet |
 | A fixed term read from two sizes | `--growth` marks a function beyond its list by a constant | The visits are an + b: 72 at 10 and 152 at 20 is 8n − 8. A third size shows it | `pieces-of-after` |
 | Bigger inputs per call | a function whose later calls take longer | Each call is linear in its own input; the input grew, not the work | `set-columns` |
 | A deferred flush | an O(1) add whose next call does the last one's work | The work moved, it did not multiply: total visits linear | `case-lines` |
