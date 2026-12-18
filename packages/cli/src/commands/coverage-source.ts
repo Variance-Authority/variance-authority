@@ -126,10 +126,9 @@ export async function readTree(root: string, packages: boolean, from?: string): 
       fetch: fetchFromMainline,
     });
   } catch (error) {
-    if (!(error instanceof sense.SourceIndexUnpublished)) throw error;
-    if (packages) throw new OperatorError(`\`--packages\` is counted over the source tree, and ${error.message}`, { cause: error });
     // The ratio over what the suites loaded is still true without the index.
-    return { missed: error.message };
+    if (error instanceof sense.SourceIndexUnpublished) return { missed: error.message };
+    throw error;
   }
   // One tree lists the scope and counts every directory, so the walk is the same in both.
   let tree: SourceTree;
