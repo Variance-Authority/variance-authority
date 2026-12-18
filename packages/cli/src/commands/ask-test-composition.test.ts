@@ -153,6 +153,6 @@ async function recorded(): Promise<void> {
     tests,
     modules: [{ file: 'src/price.ts', blocks: [block([0, 1])] }, { file: 'src/order.ts', blocks: [block([1])] }, { file: 'src/cart.ts', blocks: [block([4, 5, 6])] }, { file: 'src/clear.ts', blocks: [block([6])] }],
   }) }));
-  const { sections } = await landCases(at, {}, root, [{ path: shard, coverage: { tests: files.map((file) => ({ file, complete: true })) } }]);
+  const { sections } = await landCases(at, {}, root, { path: shard, coverage: { tests: files.map((file) => ({ file, complete: true })) } });
   writeFileSync(at, withCaseSections(readFileSync(at), sections));
 }
