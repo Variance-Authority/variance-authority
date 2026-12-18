@@ -2416,9 +2416,6 @@
   "packages/sense/src/specifier.ts docblock": [
     12
   ],
-  "packages/sense/src/story/compare.ts overview": [
-    28
-  ],
   "packages/sense/src/taint/audit.ts overview": [
     22
   ],
