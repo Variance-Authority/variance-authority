@@ -131,6 +131,23 @@ export interface NativeStoryReader {
   /** The comparison of readings: `native/src/story_compare_napi.rs`. */
   storyCompare?(root: string, sides: { name: string; paths: string[] }[]): string;
   storySaidAcrossRuns?(said: string[]): string[];
+  storyAnswer?(asked: StoryAsked): { readonly text?: string | null; readonly refused?: string | null };
+}
+
+/** One story to answer for, and how much of it to read: at most one of the zooms is set. */
+export interface StoryAsked {
+  readonly path: string;
+  readonly root: string;
+  readonly json: boolean;
+  /** Which reading of the case this is, and how many are kept. */
+  readonly reading?: { readonly of: number; readonly label?: string; readonly written?: number; readonly unmatched?: string };
+  readonly whole?: boolean;
+  /** `--in`, a file as the checkout names it. */
+  readonly inFile?: string;
+  readonly package?: string;
+  readonly around?: number;
+  readonly page?: string;
+  readonly repeats?: boolean;
 }
 
 /** The addon's `name`, or an error saying why there is none. */

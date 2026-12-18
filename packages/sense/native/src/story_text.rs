@@ -421,6 +421,16 @@ fn files_in(names: &[(Rc<str>, String)]) -> Vec<String> {
         .collect()
 }
 
+/// A string's `length` as JS counts it, in UTF-16 code units.
+pub(crate) fn units(text: &str) -> usize {
+    text.encode_utf16().count()
+}
+
+/// `padStart`, counted in UTF-16 code units as JS counts.
+pub(crate) fn pad_start(text: &str, width: usize) -> String {
+    format!("{}{text}", " ".repeat(width.saturating_sub(units(text))))
+}
+
 /// `padEnd`, counted in UTF-16 code units as JS counts.
 pub(crate) fn pad_end(text: &str, width: usize) -> String {
     let length = text.encode_utf16().count();

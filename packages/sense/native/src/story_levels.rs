@@ -34,6 +34,7 @@ pub(crate) enum Passing<'a> {
 }
 
 /// A package on the route and the steps the case was in it.
+#[derive(Clone)]
 pub(crate) struct PackageVisits {
     pub package: Rc<str>,
     pub own: bool,
@@ -42,6 +43,7 @@ pub(crate) struct PackageVisits {
 }
 
 /// A file on the route, the step that loaded it, and the steps the case was in it; files come grouped by package.
+#[derive(Clone)]
 pub(crate) struct FileSteps {
     pub file: Rc<str>,
     pub package: Option<Rc<str>>,

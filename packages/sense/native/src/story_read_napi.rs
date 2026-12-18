@@ -118,12 +118,12 @@ fn columns(regions: &Regions, module: &Module) -> ModuleRegions {
 }
 
 /// The story at `path` read with the record beside it: its visits, and each row's module where the record holds it.
-struct Placed {
-    story: story_file::Story,
-    modules: Vec<Option<std::sync::Arc<Module>>>,
+pub(crate) struct Placed {
+    pub story: story_file::Story,
+    pub modules: Vec<Option<std::sync::Arc<Module>>>,
 }
 
-fn placed<T>(path: &str, then: impl FnOnce(&Regions, Placed) -> T) -> napi::Result<T> {
+pub(crate) fn placed<T>(path: &str, then: impl FnOnce(&Regions, Placed) -> T) -> napi::Result<T> {
     let path = Path::new(path);
     let bytes = std::fs::read(path).map_err(|error| failed(format!("{}: {error}", path.display())))?;
     let story = story_file::decode(&bytes).map_err(napi::Error::from_reason)?;
@@ -187,10 +187,15 @@ pub struct RepeatedLoop {
 /// bound: the loops of one story that repeated, one row a loop the record holds
 #[napi(catch_unwind)]
 pub fn story_repeats(path: String) -> napi::Result<Vec<RepeatedLoop>> {
-    placed(&path, |regions, Placed { story, modules }| {
+    placed(&path, |regions, Placed { story, modules }| repeated_loops(regions, &story, &modules))
+}
+
+/// The loops of `story` whose rounds made some of the same visits, by story row and ordinal: see [`story_repeats`].
+pub(crate) fn repeated_loops(regions: &Regions, story: &story_file::Story, modules: &[Option<Arc<Module>>]) -> Vec<RepeatedLoop> {
+    {
         let mut home: Vec<u32> = Vec::new();
         let mut loops: Vec<(u32, u32, Vec<u32>, u32, u32)> = Vec::new();
-        for (row, ((_, count), module)) in story.rows.iter().zip(&modules).enumerate() {
+        for (row, ((_, count), module)) in story.rows.iter().zip(modules).enumerate() {
             let base = home.len() as u32;
             match module {
                 Some(module) => {
@@ -211,7 +216,7 @@ pub fn story_repeats(path: String) -> napi::Result<Vec<RepeatedLoop>> {
                 rounds.map(|rounds| RepeatedLoop { row: *row, ordinal: *ordinal, rounds: rounds.rounds, same: rounds.same, again: rounds.again, fewest: rounds.fewest, most: rounds.most })
             })
             .collect()
-    })
+    }
 }
 
 /// A module's regions as the walks read them.
