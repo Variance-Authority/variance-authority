@@ -48,7 +48,7 @@ to `variance-view-from.html`.
 
 ### Switch starts in the live Map
 
-Run `npx variance view --live` after indexing, then open the local address it
+Run `variance view --live` after indexing, then open the local address it
 prints. Enter a file or directory in **Start from** and choose **Show Map**.
 The drawing updates in place. Clear the path to see the whole checkout.
 
@@ -65,8 +65,8 @@ For paths you come back to, name them in the root `variance.config.json`:
 }
 ```
 
-Choose one from **Map lens**. The session keeps the source index open until
-you stop the command.
+Choose one from **Saved lenses**. The session keeps the [source index](source-index.md)
+open until you stop the command.
 
 ## The Map
 

@@ -64,13 +64,10 @@ async function open(): Promise<void> {
   );
   const show = () => draw(panes, main, viewAddress(location.hash, map, lenses !== undefined));
   if (lenses !== undefined) {
-    main.before(liveMapPicker(lenses, map !== undefined && 'scope' in map ? map.scope?.from ?? '' : '', (next, from) => {
+    main.before(liveMapPicker(lenses, map !== undefined && 'scope' in map ? map.scope?.from ?? '' : '', (next) => {
       map = next.map;
       panes = makePanes(map, next.under);
-      const url = new URL(location.href);
-      url.searchParams.set('from', from);
-      url.hash = 'map';
-      history.replaceState(null, '', url);
+      history.replaceState(null, '', '#map');
       show();
     }));
   }

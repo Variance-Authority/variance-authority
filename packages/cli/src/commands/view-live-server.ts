@@ -39,13 +39,15 @@ export async function serveLiveView(parsed: ParsedView, cwd: string, here: ViewH
         response.writeHead(404).end();
         return;
       }
-      const path = asked.searchParams.get('from');
-      const map = path === null ? initial : path.trim() === '' ? whole : scope(path);
       if (asked.pathname === '/') {
-        response.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }).end(view.page(map, lenses));
-      } else {
-        response.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(view.select(map)));
+        const body = view.page(initial, lenses);
+        response.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }).end(body);
+        return;
       }
+      const from = asked.searchParams.get('from')?.trim() ?? '';
+      const map = from === '' ? whole : scope(from);
+      const body = JSON.stringify(view.select(map));
+      response.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(body);
     } catch (error) {
       const refused = error instanceof OperatorError;
       response.writeHead(refused ? 400 : 500, { 'content-type': 'application/json', 'cache-control': 'no-store' })

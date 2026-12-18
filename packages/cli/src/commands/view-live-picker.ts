@@ -4,7 +4,7 @@ import { html } from '@variance-authority/report/map';
 import type { MapSelection } from './view-read.js';
 
 /** The start controls in a live Map and the result they ask the session for. */
-export function liveMapPicker(lenses: readonly ViewLens[], from: string, apply: (next: MapSelection, from: string) => void): HTMLElement {
+export function liveMapPicker(lenses: readonly ViewLens[], from: string, apply: (next: MapSelection) => void): HTMLElement {
   const form = document.createElement('form');
   form.className = 'map-start';
   const label = html('label', '', 'Start from');
@@ -25,6 +25,8 @@ export function liveMapPicker(lenses: readonly ViewLens[], from: string, apply: 
     form.requestSubmit();
   });
 
+  path.addEventListener('input', () => { lens.value = ''; });
+
   const submit = document.createElement('button');
   submit.type = 'submit';
   submit.textContent = 'Show Map';
@@ -34,7 +36,7 @@ export function liveMapPicker(lenses: readonly ViewLens[], from: string, apply: 
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     if (submit.disabled) return;
-    const from = path.value.trim();
+    const from = lens.value || path.value.trim();
     submit.disabled = true;
     path.disabled = true;
     lens.disabled = true;
@@ -44,7 +46,7 @@ export function liveMapPicker(lenses: readonly ViewLens[], from: string, apply: 
         const response = await fetch(`/map?${new URLSearchParams({ from })}`);
         const result = await response.json() as MapSelection | { readonly error: string };
         if ('error' in result) throw new Error(result.error);
-        apply(result, from);
+        apply(result);
         lens.value = lenses.some(({ path }) => path === from) ? from : '';
         status.textContent = '';
       } catch (error) {

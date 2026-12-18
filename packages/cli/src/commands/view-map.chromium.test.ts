@@ -6,6 +6,7 @@ import { chromium, type Browser, type Page } from '@playwright/test';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { ParsedView } from '../view-args.js';
 import { viewOutput } from './view-command.js';
+import { serveLiveView } from './view-live-server.js';
 import { atMainline, commitTo, mappedWorkspace, onePackage, recordWorkspace } from './view-map.fixture.js';
 
 /** The Map tab of the page `variance view` writes, read from the picture in a browser. */
@@ -40,14 +41,14 @@ async function documentOf(root: string, request: ParsedView = { command: 'view' 
   return copy;
 }
 
-async function showing(path: string): Promise<Page> {
-  await page.goto(`file://${path}`);
+async function showing(url: string): Promise<Page> {
+  await page.goto(url);
   await page.locator('body[data-opened="yes"]').waitFor();
   return page;
 }
 
 async function opened(root: string, request?: ParsedView): Promise<Page> {
-  return showing(await documentOf(root, request));
+  return showing(`file://${await documentOf(root, request)}`);
 }
 
 beforeAll(async () => {
@@ -175,7 +176,7 @@ describe.runIf(BROWSER_AVAILABLE)('the Map tab in a browser', () => {
   });
 
   it('opens on the map alone where nothing is recorded, and says what a recorded run adds', async () => {
-    const bare = await showing(barePath);
+    const bare = await showing(`file://${barePath}`);
     expect(await bare.locator('nav.tabs a').allTextContents()).toEqual(['Map']);
     expect(await bare.locator('svg.map a.package').count()).toBe(5);
     expect(await bare.locator('main').textContent()).toContain('Nothing is recorded');
@@ -273,6 +274,49 @@ describe.runIf(BROWSER_AVAILABLE)('the Map tab in a browser', () => {
 
   it('asked the network for nothing but its own file', () => {
     expect(requests.filter((url) => !url.startsWith('file://'))).toEqual([]);
+  });
+
+  it('switches saved and typed starts in the live Map document', async () => {
+    const start = 'packages/kit/src/with\nline.ts';
+    const typed = 'packages/app/src/tool-entry.ts';
+    const root = await mappedWorkspace({
+      'variance.config.json': JSON.stringify({ view: { lenses: { Toolkit: start } } }),
+      [typed]: "export { kit } from '@t/kit';",
+      [start]: "export { kit } from './index.js';",
+      'packages/kit/src/withline.ts': 'export const alternate = 0;',
+    });
+    const held = await serveLiveView({ command: 'view', live: true }, root);
+    try {
+      const live = await showing(held.url);
+      const whole = await drawnPackages(live);
+      const starts = startingPackages(live).locator('.body .row .cell:first-child');
+      await live.evaluate(() => { document.body.dataset['sameDocument'] = 'yes'; });
+
+      await live.getByLabel('Map lens').selectOption({ label: 'Toolkit' });
+      await expect.poll(() => drawnPackages(live)).toEqual(['@t/core', '@t/kit']);
+
+      expect(await starts.allTextContents()).toEqual(['@t/kit']);
+
+      const path = live.getByRole('searchbox', { name: 'Start from' });
+      const submit = live.getByRole('button', { name: 'Show Map' });
+      await path.fill(typed);
+      await submit.click();
+      await expect.poll(() => drawnPackages(live)).toEqual(['@t/app', '@t/core', '@t/kit']);
+
+      expect(await starts.allTextContents()).toEqual(['@t/app']);
+
+      await path.fill('packages/missing/');
+      await submit.click();
+      await live.getByRole('status').filter({ hasText: /not found/u }).waitFor();
+      expect(await drawnPackages(live)).toEqual(['@t/app', '@t/core', '@t/kit']);
+
+      await path.fill('');
+      await submit.click();
+      await expect.poll(() => drawnPackages(live)).toEqual(whole);
+      expect(await live.locator('body').getAttribute('data-same-document')).toBe('yes');
+    } finally {
+      await held.close();
+    }
   });
 });
 
