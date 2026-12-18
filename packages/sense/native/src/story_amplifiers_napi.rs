@@ -13,7 +13,8 @@ use rayon::prelude::*;
 use rustc_hash::FxHashMap;
 
 use crate::record_layout::LAYOUT;
-use crate::story_amplifiers::{self, Amplifier, Edge, Read};
+use crate::story_amplifier_rows::{self, Amplifier, Read};
+use crate::story_amplifiers::{self, Edge};
 use crate::story_file;
 use crate::story_regions::{family, record_beside, Family, Regions, Within};
 
@@ -136,8 +137,8 @@ pub fn story_amplifiers(stories: Vec<String>, limit: u32) -> napi::Result<Amplif
             })
         })
         .collect();
-    let (reads, functions) = story_amplifiers::merged(reads, |(directory, row, ordinal): Function| (regions[directory as usize].identity(row), ordinal));
-    let rows = story_amplifiers::amplifiers(&reads);
+    let (reads, functions) = story_amplifier_rows::merged(reads, |(directory, row, ordinal): Function| (regions[directory as usize].identity(row), ordinal));
+    let rows = story_amplifier_rows::amplifiers(&reads);
     let named = |function: u32| {
         let (directory, row, ordinal) = functions[function as usize];
         named(&regions[directory as usize], (row, ordinal))

@@ -2,8 +2,9 @@
 /**
  * The callers that multiply work, read across stories: each story's tape walked
  * as an enter graph, who entered whom how often and with how many visits below,
- * by the addon (`native/src/story_amplifiers.rs`). A caller that calls a callee
- * once per item, where the callee walks every item, does work that grows with
+ * by the addon (`native/src/story_amplifiers.rs`), and ranked there
+ * (`story_amplifier_rows.rs`). A caller that calls a callee once per item,
+ * where the callee walks every item, does work that grows with
  * the square of the list; across one test recorded at three sizes or more, a
  * call's cost ranks with the calls each run and the visits rise against them
  * with a log-log slope of 1.5 or more, and that is the quadratic mark; within

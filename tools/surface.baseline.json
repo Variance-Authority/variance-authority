@@ -4216,6 +4216,7 @@
         "Amplified": "interface",
         "AmplifiedCase": "interface",
         "AmplifiedName": "interface",
+        "AmplifiedTest": "interface",
         "Amplifier": "interface",
         "Amplifiers": "interface",
         "Arm": "interface",

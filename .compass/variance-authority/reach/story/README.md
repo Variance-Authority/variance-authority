@@ -126,7 +126,9 @@ by guess.
 - `packages/sense/src/story/growth.ts` — joins the length of the list a call was
   handed to the visits it made, across stories
 - `packages/sense/native/src/story_amplifiers.rs` — walks a story as calls on
-  an inferred stack, and ranks and marks the callers that multiply work
+  an inferred stack, the walk `--growth` charges its calls from too
+- `packages/sense/native/src/story_amplifier_rows.rs` — ranks and marks the
+  callers that multiply work, read across stories
 - `packages/sense/native/src/story_amplifiers_napi.rs` — reads the stories
   asked about in parallel, names their rows through the record beside each,
   and hands back only the top rows
