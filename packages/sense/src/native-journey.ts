@@ -33,6 +33,31 @@ export interface NativeJourneyChange {
   readonly read?: string;
 }
 
+/** One side of `motionModules`: a record, the part of it holding the cases, and the cases compared. */
+export interface NativeMotionSide {
+  readonly file: string;
+  /** `before`, the layer the last run retired; absent for the record's case index. */
+  readonly section?: 'before';
+  /** Only these case ids are compared; absent compares every case. */
+  readonly cases?: string[];
+  /** Only the cases of these test files are compared; absent compares every case. */
+  readonly files?: string[];
+}
+
+/** The base's modules `caseMotion` could find moved, each in the base's order. */
+export interface NativeMotionModules {
+  readonly moved: readonly string[];
+  /** Held by the base alone. */
+  readonly unread: readonly string[];
+  /** Crossed by a compared base case. */
+  readonly cased: readonly string[];
+}
+
+export interface NativeCaseMotion {
+  /** `null` when either side's cases are not in the set spelling the addon opens. */
+  motionModules(base: NativeMotionSide, now: NativeMotionSide): NativeMotionModules | null;
+}
+
 export interface NativeJourneyProjection {
   readonly tests: readonly {
     readonly id: string;

@@ -28,7 +28,7 @@ import type {
   NativeJourneyGraph, NativeJourneySelection, NativeJourneyChange,
   NativeJourneyProjection, NativeJourneyFold, NativeJourneyFoldResult,
   NativeJourneyModule, NativeJourneyStitch, NativeJourneyStitchResult, NativeCaseJournals,
-  NativeCaseCut, NativeCaseEdit, NativeCaseLayers, NativeCaseRegion, NativeCaseRunFiles, NativeRustCoverage,
+  NativeCaseCut, NativeCaseEdit, NativeCaseLayers, NativeCaseRegion, NativeCaseRunFiles, NativeRustCoverage, NativeCaseMotion,
 } from './native-journey.js';
 import type { AskedLine, FileDeclarations, LineHeld } from './orient.js';
 import type { NativeCasesEntered, NativeDependencyLexicon, NativeExternalOrientation, NativeOrientation, NativeOrientMapListing, NativeOrientMaps } from './native-orient.js';
@@ -169,7 +169,7 @@ export interface NativeAttemptsRun {
   ran?: string[] | undefined;
 }
 
-export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon, NativeJourneys, NativeRecords, NativeDistill, NativeSaid, NativeRunCrossingsFold, NativeCommitTexts, NativeMainlineKept, NativeMemoryCeiling, NativeSourceIndexes, NativePaths, NativeCheckouts, NativeRegionEffects, NativeStoryAmplifiers, NativeStoryReader {
+export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon, NativeJourneys, NativeRecords, NativeDistill, NativeSaid, NativeRunCrossingsFold, NativeCommitTexts, NativeMainlineKept, NativeMemoryCeiling, NativeSourceIndexes, NativePaths, NativeCheckouts, NativeRegionEffects, NativeStoryAmplifiers, NativeStoryReader, NativeCaseMotion {
   /** Same-file const source dependencies of conditions in the given line range. */
   conditionDefinitions?(file: string, source: string, first: number, last: number): ConditionDefinitions;
   /**
@@ -351,7 +351,7 @@ export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon
   /** The functions under folders in journey files, longest first, cut at `rows`, and the counts of what was not read: `native/src/journey_scope.rs`. */
   scopeFunctions?(ask: NativeScopeAsk): NativeScopeRead;
   /** A journey file cut down to the changed modules, with cases only on the regions the change can ask about. */
-  projectJourneys?(file: string, changed: NativeJourneyChange[]): NativeJourneyProjection;
+  projectJourneys?(file: string, changed: NativeJourneyChange[], section?: 'before'): NativeJourneyProjection;
   /** The test files a change needs, read off a journey file and the file graph; unsorted. */
   selectJourneys?(
     file: string,

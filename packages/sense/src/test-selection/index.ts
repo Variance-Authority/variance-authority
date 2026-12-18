@@ -73,7 +73,8 @@ export {
   type NativeDistillRegion,
   type NativeDistillScope,
 } from '../native-distill.js';
-export { projectJourneyFile, readScope, selectJourneyFile, type JourneyProjection } from './journey-native.js';
+export { motionModulesOf, projectJourneyFile, readScope, selectJourneyFile, type JourneyProjection } from './journey-native.js';
+export type { NativeMotionModules, NativeMotionSide } from '../native-journey.js';
 export { absentText, commitLines, formatCoveringChange, lostText, noneStood, stoodText, unknownHere, unreachedText, type ChangingCommit, type CoveringChangeHeading, type Unreached } from './covering-change-text.js';
 export { EXECUTION_FORMAT, decodeExecutionIndex, decodeExecutionTests, encodeExecutionIndex, isEncodedExecutionIndex } from './execution-format.js';
 export { combineRecords } from './record-combine.js';

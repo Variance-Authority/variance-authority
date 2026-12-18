@@ -228,9 +228,14 @@ pub(crate) fn recorded_cases_in(bytes: &[u8]) -> &[u8] {
 }
 
 fn cases_section(bytes: &[u8]) -> Option<std::ops::Range<usize>> {
-    let index = LAYOUT.coverage.part("index");
+    recorded_part(bytes, LAYOUT.coverage.part("index"))
+}
+
+/// Where in `bytes` the coverage record's part stored under `section` sits,
+/// as it was written: nothing when `bytes` are no record, or hold no such part.
+pub(crate) fn recorded_part(bytes: &[u8], section: &str) -> Option<std::ops::Range<usize>> {
     framed(bytes).ok().and_then(|(_, placed)| {
-        placed.into_iter().find(|column| column.name == index && column.rows.is_none()).map(|column| column.stored)
+        placed.into_iter().find(|column| column.name == section && column.rows.is_none()).map(|column| column.stored)
     })
 }
 
