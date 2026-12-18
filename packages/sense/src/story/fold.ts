@@ -1,33 +1,17 @@
 /**
  * A route with its loops drawn once.
  *
- * A case that walks a list of a thousand passes through the loop body a
- * thousand times, and the tape keeps every pass, because the tape's job is to
- * lose nothing. A route is for seeing where the code went, not for replaying
- * it: a loop is drawn once, marked as a loop with how many times it went round,
- * and each step in it stands for every pass — the caller's `merge` says what
- * two passes of one step add up to.
+ * The tape keeps every pass of a loop, because its job is to lose nothing. A
+ * route is for seeing where the code went: a loop is drawn once, with how many
+ * times it went round, and each step in it stands for every pass — the
+ * caller's `merge` says what two passes of one step add up to.
  *
- * ## What folds
- *
- * A tandem repeat: the same run of steps, back to back, two or more times,
- * with a body of at most {@link PERIOD} steps. The fold takes every repeat one
- * step long across the whole route, then two, and so on, and starts again from
- * one whenever anything folded. Shortest first is what folds a loop inside a
- * loop from the inside out: once the inner loop is one step, two passes of the
- * outer loop are the same steps however many times the inner one went round —
- * once included, because a loop of one step is drawn as that step.
- *
- * A fold changes the route only at the step it leaves, so after one, only the
- * windows that hold a step left since a period last swept can hold a repeat of
- * that period: the restart from one reads those windows, not the whole route
- * again, and the work stays a bounded number of comparisons for each token
- * however many loops fold in turn.
- *
- * The answer is one reading, not the shortest: a repeat that starts mid-pass
- * reads as a pass and a remainder. Counts are over the whole route: a loop
- * inside a loop says how many times it went round in all, not per pass of the
- * outer one.
+ * What folds is a tandem repeat: the same run of steps, back to back, with a
+ * body of at most {@link PERIOD} steps. Repeats fold shortest first, starting
+ * again from one step whenever anything folded, so a loop inside a loop folds
+ * from the inside out. The answer is one reading, not the shortest: a repeat
+ * that starts mid-pass reads as a pass and a remainder. Counts are over the
+ * whole route, not per pass of an outer loop.
  */
 
 /** The longest body a repeat can have, in steps. */
@@ -53,9 +37,10 @@ export function foldSteps<T>(
 }
 
 /**
- * {@link foldSteps}, with how many times it compared the shapes of two steps:
- * the work of the fold, which stays a bounded number of comparisons for each
- * token however many loops the route nests.
+ * {@link foldSteps}, with how many times it compared the shapes of two steps.
+ * A fold changes the route only at the step it leaves, so a restart reads
+ * again only the windows around the steps left since a period last swept, and
+ * the comparisons stay bounded for each token however many loops fold in turn.
  */
 export function foldCounted<T>(
   tokens: readonly T[],
