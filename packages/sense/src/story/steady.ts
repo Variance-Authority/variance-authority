@@ -1,8 +1,8 @@
 /**
  * The step every comparison of readings shares: what holds on every reading of
  * some sides and on none of the rest, apart from what moves within a side.
- * Stories compare by it (`compare.ts`), and so do the readings the record keeps
- * (`outcomes.ts`).
+ * The readings the record keeps compare by it (`outcomes.ts`); stories compare
+ * by its counterpart in the addon (`native/src/story_compare.rs`).
  */
 
 /**

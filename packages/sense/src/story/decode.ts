@@ -128,6 +128,9 @@ export interface NativeStoryReader {
   storyRegions?(directory: string, ids: string[], counts: Uint32Array): (NativeModuleRegions | null)[];
   storyGrowth?(path: string, opens: Uint32Array): NativeGrowthCalls;
   storyRepeats?(path: string): NativeRepeatedLoop[];
+  /** The comparison of readings: `native/src/story_compare_napi.rs`. */
+  storyCompare?(root: string, sides: { name: string; paths: string[] }[]): string;
+  storySaidAcrossRuns?(said: string[]): string[];
 }
 
 /** The addon's `name`, or an error saying why there is none. */

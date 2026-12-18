@@ -29,7 +29,7 @@ type Kept = (PathBuf, u64, Option<SystemTime>, Arc<Option<Coverage>>);
 static LAST: Mutex<Option<Kept>> = Mutex::new(None);
 
 /// The record beside the story directory `directory`, decoded once while it is unchanged.
-fn record_of(directory: &Path) -> napi::Result<Arc<Option<Coverage>>> {
+pub(crate) fn record_of(directory: &Path) -> napi::Result<Arc<Option<Coverage>>> {
     let Some(file) = record_file(directory) else { return Ok(Arc::new(None)) };
     let stat = std::fs::metadata(&file).ok().map(|meta| (meta.len(), meta.modified().ok()));
     let mut last = LAST.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
