@@ -207,6 +207,7 @@ describe('a served change compared over a whole run, on the stories Vitest write
         { file: 'src/match.test.js', name: 'matches six', callsPerEntry: 6, visitsPerCall: 7 },
         { file: 'src/match.test.js', name: 'matches three', callsPerEntry: 3, visitsPerCall: 4 },
       ],
+      scale: [],
     });
   });
 

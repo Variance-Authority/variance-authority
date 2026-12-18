@@ -229,6 +229,7 @@ mod stages;
 mod specifier;
 mod stored;
 mod story_amplifiers;
+mod story_amplifiers_marks;
 mod story_amplifiers_napi;
 mod story_file;
 mod story_read_napi;

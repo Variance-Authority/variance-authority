@@ -326,7 +326,7 @@ A row is a caller and a function it calls, marked rows first, then ordered by
 past one each time the caller ran, times the mean visits each call made. Two
 marks: `quadratic` where, across three sizes or more of one test (its first
 line that ran, so one `it.each` is one test), each size makes more calls each
-time and more visits each call than every smaller one, and `growing` where,
+time (half again or more) and more visits each call than every smaller one, and `growing` where,
 within one run of the caller with eight calls or more on the row, each call
 makes more visits the later it comes, with a log-log slope of at least ½ (cost rising at least as
 fast as the square root of the call's position); `growing in` names those
@@ -335,9 +335,23 @@ the square of the size. A `growing` row's may not: later calls handed larger
 inputs grow too, as a caller run over larger tables one after another does.
 The other cases under a row are where it did the most: read those first.
 
+A row marked `unproven` is a lead, not a mark: its calls and costs rise
+together only across different tests, and no one test runs it at three sizes.
+Its `scale` lines name one or two tests, with the first line of each that ran.
+To settle it, run one of them at three sizes or more, for example
+`it.each([n, 2 * n, 4 * n])` over the input that drives the calls, record only
+that test (under `VARIANCE_AUTHORITY_STORY=1`, with the runner's own filter as
+above), and read
+`--amplifiers` again: the row comes back `quadratic` or plain. The scaled test
+is an experiment: keep it only if it then guards the fix, and write it as the
+suite writes its tests. When ordinary runs already reach the row at three sizes
+of one test, there is no `scale` line and nothing to scale.
+
 - A test file the run did not instrument is not a caller: what it calls is
   called by `the runner`, and a loop in the test is that row's calls. The
-  runner runs once in every story, so its rows count each test on its own.
+  runner runs once in every story, so its rows count each test on its own, are
+  `quadratic` only where also `growing` (the test's own loop over its own n
+  items is no amplifier of the code), and are never `unproven`.
 - A story records no returns. A function counts as returned once another
   function runs and the story never comes back to it, so a call made as the
   last thing a function does is counted for the caller below it; a callback

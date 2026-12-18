@@ -83,6 +83,16 @@ pub struct AmplifierRow {
     /// The first of those stories, most calls first, by their place among the stories asked about.
     pub growing_in: Vec<u32>,
     pub worst: Vec<AmplifiedStory>,
+    /// Where the row is unproven, the tests to run at several sizes, most calls first; empty for every other row.
+    pub scale: Vec<ScaledTest>,
+}
+
+/// A test to run at several sizes: a story of it, by its place among the stories asked about, and the first line of its
+/// body that ran, where its header names one.
+#[napi(object)]
+pub struct ScaledTest {
+    pub story: u32,
+    pub line: Option<u32>,
 }
 
 /// What the stories read hold between them.
@@ -126,6 +136,7 @@ pub fn story_amplifiers(stories: Vec<String>, limit: u32) -> napi::Result<Amplif
         .collect();
     let unresolved = told.iter().flatten().flat_map(|(_, unresolved, _, _)| unresolved).collect::<rustc_hash::FxHashSet<_>>().len() as u32;
     let unreadable = told.iter().filter(|one| one.is_none()).count() as u32;
+    let lines: Vec<Option<u32>> = told.iter().map(|one| one.as_ref().and_then(|(_, _, _, key)| key.as_ref()).map(|key| key.2 as u32)).collect();
     // A story whose header names no line of its test body is a family alone.
     let mut families: FxHashMap<Family, usize> = FxHashMap::default();
     let reads: Vec<Read<Edge<Function>>> = told
@@ -164,6 +175,7 @@ pub fn story_amplifiers(stories: Vec<String>, limit: u32) -> napi::Result<Amplif
                 growing: row.growing as u32,
                 growing_in: row.growing_in.iter().map(|story| *story as u32).collect(),
                 worst: row.worst.iter().map(|worst| AmplifiedStory { story: worst.story as u32, calls_per_entry: worst.calls_per_entry, visits_per_call: worst.visits_per_call }).collect(),
+                scale: row.scale.iter().map(|story| ScaledTest { story: *story as u32, line: lines[*story] }).collect(),
             })
             .collect(),
     })

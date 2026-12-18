@@ -22,6 +22,8 @@
 
 use rustc_hash::FxHashMap;
 
+use crate::story_amplifiers_marks::{growing, pooled, quadratic, sizes, QUADRATIC_SIZES};
+
 /// A tape region's function, by its index in the story, and whether the region is its entry.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Place {
@@ -261,6 +263,7 @@ pub(crate) struct Amplifier<F> {
     pub visits_per_call: (f64, f64),
     /// Whether, across the whole stories of one test family that cross it, calls per entry and visits per call grow
     /// together. Stories of different tests bring different inputs, so their counts and costs may rise together by chance.
+    /// The runner's edge also needs a story of the family where the edge grew: its calls are the test's own loop.
     pub quadratic: bool,
     /// How many whole stories found each call along the edge costing more than the calls before it.
     pub growing: usize,
@@ -268,6 +271,10 @@ pub(crate) struct Amplifier<F> {
     pub growing_in: Vec<usize>,
     /// The stories with the most visits per caller entry, most first.
     pub worst: Vec<Worst>,
+    /// Where the row is unproven, the stories to scale, most calls first, one per family and at most `SCALE`: stories of
+    /// different tests rise together across the row, which only one test run at several sizes can show is no chance.
+    /// Empty where the row is marked, where a family already gives the sizes a quadratic mark reads, or past `HINTS` rows.
+    pub scale: Vec<usize>,
 }
 
 /// One story an amplifier shows at its worst.
@@ -278,18 +285,13 @@ pub(crate) struct Worst {
     pub visits_per_call: f64,
 }
 
-/// How many sizes a quadratic mark needs, each a count of calls per entry some story of the family made: two always line up.
-const QUADRATIC_SIZES: usize = 3;
-/// The least slope of log visits per call against log calls per entry: 1 is quadratic, 0 is linear, and this is half way in the exponent.
-const QUADRATIC_SLOPE: f64 = 0.5;
-/// How many calls along one edge in one story a growing mark needs: below eight, a rank correlation of 0.8 over the call order comes by chance about one time in a hundred or more.
-const GROWING_CALLS: usize = 8;
-/// The rank correlation a call's ordinal and its visits need, within one story, for a growing mark: the costs rise in nearly the order the calls were made.
-const GROWING_RANKS: f64 = 0.8;
-/// The least slope of log visits against log ordinal: 1 is call `i` walking `i` items, 0 is a constant cost, and this is half way in the exponent.
-const GROWING_SLOPE: f64 = 0.5;
 /// How many stories a row names as its worst.
 const WORST: usize = 3;
+/// How many stories, each of its own family, an unproven row names to scale.
+const SCALE: usize = 2;
+/// How many unproven rows name stories to scale, the most visits beyond one call per entry first: hints are leads, read
+/// after the marks.
+const HINTS: usize = 5;
 
 /// The edges of `reads` whose callers call again and again, marked ones first, then the most visits beyond one call per entry.
 pub(crate) fn amplifiers<F: Copy + Eq + std::hash::Hash + Ord>(reads: &[Read<Edge<F>>]) -> Vec<Amplifier<F>> {
@@ -312,10 +314,22 @@ pub(crate) fn amplifiers<F: Copy + Eq + std::hash::Hash + Ord>(reads: &[Read<Edg
             }
             let ratios: Vec<(f64, f64)> = crossed.iter().map(|(_, _, _, edge)| ratio(edge)).collect();
             let range = |of: fn(&(f64, f64)) -> f64| ratios.iter().map(of).fold((f64::INFINITY, 0f64), |(low, high), value| (low.min(value), high.max(value)));
-            let mut whole: Vec<(usize, (f64, f64))> =
-                crossed.iter().filter(|(_, _, partial, edge)| !partial && edge.uncertain == 0 && !edge.bounded).map(|(_, family, _, edge)| (*family, ratio(edge))).collect();
-            whole.sort_by_key(|(family, _)| *family);
-            let quadratic = whole.chunk_by(|one, other| one.0 == other.0).any(|family| quadratic(&family.iter().map(|(_, point)| *point).collect::<Vec<_>>()));
+            let mut whole: Vec<(usize, (f64, f64), bool)> = crossed
+                .iter()
+                .filter(|(_, _, partial, edge)| !partial && edge.uncertain == 0 && !edge.bounded)
+                .map(|(_, family, _, edge)| (*family, ratio(edge), edge.growing))
+                .collect();
+            whole.sort_by_key(|(family, _, _)| *family);
+            let points = |family: &[(usize, (f64, f64), bool)]| family.iter().map(|(_, point, _)| *point).collect::<Vec<_>>();
+            // The runner's calls are the test's own loop: a test that calls n times over n items made the square itself.
+            // Only a call that costs more for the calls before it says the code under test carried work between them.
+            let quadratic = whole
+                .chunk_by(|one, other| one.0 == other.0)
+                .any(|family| (caller.is_some() || family.iter().any(|(_, _, grew)| *grew)) && quadratic(&points(family)));
+            // A family at enough sizes has answered for itself; otherwise only tests pooled can say the row may be one,
+            // and never the runner's, whose calls across tests are each test's own loop.
+            let sized = whole.chunk_by(|one, other| one.0 == other.0).any(|family| sizes(&points(family)).len() >= QUADRATIC_SIZES);
+            let unproven = caller.is_some() && !quadratic && !sized && pooled(&points(&whole));
             let mut worst: Vec<Worst> = crossed
                 .iter()
                 .map(|(story, _, _, edge)| {
@@ -327,6 +341,17 @@ pub(crate) fn amplifiers<F: Copy + Eq + std::hash::Hash + Ord>(reads: &[Read<Edg
             worst.truncate(WORST);
             let mut grew: Vec<(usize, u64)> = crossed.iter().filter(|(_, _, partial, edge)| !partial && edge.growing).map(|(story, _, _, edge)| (*story, edge.calls)).collect();
             grew.sort_by(|one, other| other.1.cmp(&one.1).then(one.0.cmp(&other.0)));
+            let mut scale: Vec<(usize, usize, u64)> = Vec::new();
+            if unproven && grew.is_empty() {
+                let mut reaching: Vec<(usize, usize, u64)> =
+                    crossed.iter().filter(|(_, _, partial, edge)| !partial && edge.uncertain == 0 && !edge.bounded).map(|(story, family, _, edge)| (*story, *family, edge.calls)).collect();
+                reaching.sort_by(|one, other| other.2.cmp(&one.2).then(one.0.cmp(&other.0)));
+                for one in reaching {
+                    if scale.len() < SCALE && scale.iter().all(|taken| taken.1 != one.1) {
+                        scale.push(one);
+                    }
+                }
+            }
             Some(Amplifier {
                 caller,
                 callee,
@@ -338,11 +363,17 @@ pub(crate) fn amplifiers<F: Copy + Eq + std::hash::Hash + Ord>(reads: &[Read<Edg
                 growing: grew.len(),
                 growing_in: grew.iter().take(WORST).map(|(story, _)| *story).collect(),
                 worst,
+                scale: scale.iter().map(|(story, _, _)| *story).collect(),
             })
         })
         .collect();
-    let marked = |row: &Amplifier<F>| row.quadratic || row.growing > 0;
-    rows.sort_by(|one, other| marked(other).cmp(&marked(one)).then_with(|| other.beyond.total_cmp(&one.beyond)).then_with(|| (one.caller, one.callee).cmp(&(other.caller, other.callee))));
+    let order = |one: &Amplifier<F>, other: &Amplifier<F>| other.beyond.total_cmp(&one.beyond).then_with(|| (one.caller, one.callee).cmp(&(other.caller, other.callee)));
+    rows.sort_by(order);
+    for row in rows.iter_mut().filter(|row| !row.scale.is_empty()).skip(HINTS) {
+        row.scale.clear();
+    }
+    let rank = |row: &Amplifier<F>| if row.quadratic || row.growing > 0 { 0 } else if row.scale.is_empty() { 2 } else { 1 };
+    rows.sort_by(|one, other| rank(one).cmp(&rank(other)).then_with(|| order(one, other)));
     rows
 }
 
@@ -371,72 +402,6 @@ pub(crate) fn merged<K: Copy, I: Eq + std::hash::Hash>(reads: Vec<Read<Edge<K>>>
         })
         .collect();
     (reads, firsts)
-}
-
-/// Whether visits per call grow with calls per entry across `points`, one family's stories: each size of the family, a
-/// count of calls per entry, costs more per call than every smaller one, and the growth is steep. One input driving
-/// both rises at every step; ranks that agree on the whole leave room for stories whose costs came from elsewhere.
-fn quadratic(points: &[(f64, f64)]) -> bool {
-    let mut sizes: Vec<(f64, f64)> = points.to_vec();
-    sizes.sort_by(|one, other| one.0.total_cmp(&other.0));
-    let means: Vec<(f64, f64)> = sizes.chunk_by(|one, other| one.0 == other.0).map(|size| (size[0].0, size.iter().map(|point| point.1).sum::<f64>() / size.len() as f64)).collect();
-    if means.len() < QUADRATIC_SIZES || means.windows(2).any(|pair| pair[1].1 <= pair[0].1) {
-        return false;
-    }
-    let logs: Vec<(f64, f64)> = points.iter().map(|(calls, visits)| (calls.max(f64::MIN_POSITIVE).ln(), visits.max(f64::MIN_POSITIVE).ln())).collect();
-    slope(&logs).is_some_and(|slope| slope >= QUADRATIC_SLOPE)
-}
-
-/// Whether the calls whose inclusive visits are `costs`, in call order, cost more the later they come: their ranks follow the order and the growth is steep.
-fn growing(costs: &[u64]) -> bool {
-    if costs.len() < GROWING_CALLS {
-        return false;
-    }
-    let order: Vec<f64> = (1..=costs.len()).map(|ordinal| ordinal as f64).collect();
-    let visits: Vec<f64> = costs.iter().map(|cost| *cost as f64).collect();
-    let logs: Vec<(f64, f64)> = order.iter().zip(&visits).map(|(ordinal, visits)| (ordinal.ln(), visits.max(1.0).ln())).collect();
-    pearson(&order, &ranked(&visits)).is_some_and(|ranks| ranks >= GROWING_RANKS) && slope(&logs).is_some_and(|slope| slope >= GROWING_SLOPE)
-}
-
-/// Each value's rank, ties sharing the mean of theirs.
-fn ranked(values: &[f64]) -> Vec<f64> {
-    let mut order: Vec<usize> = (0..values.len()).collect();
-    order.sort_by(|one, other| values[*one].total_cmp(&values[*other]));
-    let mut ranks = vec![0.0; values.len()];
-    let mut from = 0;
-    while from < order.len() {
-        let mut to = from;
-        while to + 1 < order.len() && values[order[to + 1]] == values[order[from]] {
-            to += 1;
-        }
-        for at in &order[from..=to] {
-            ranks[*at] = (from + to) as f64 / 2.0;
-        }
-        from = to + 1;
-    }
-    ranks
-}
-
-/// The correlation of two series; `None` where either does not vary.
-fn pearson(one: &[f64], other: &[f64]) -> Option<f64> {
-    let count = one.len() as f64;
-    let (mean_one, mean_other) = (one.iter().sum::<f64>() / count, other.iter().sum::<f64>() / count);
-    let (mut both, mut alone, mut beside) = (0.0, 0.0, 0.0);
-    for (x, y) in one.iter().zip(other) {
-        both += (x - mean_one) * (y - mean_other);
-        alone += (x - mean_one).powi(2);
-        beside += (y - mean_other).powi(2);
-    }
-    (alone > 0.0 && beside > 0.0).then(|| both / (alone * beside).sqrt())
-}
-
-/// The least-squares slope of `y` on `x`; `None` where `x` does not vary.
-fn slope(points: &[(f64, f64)]) -> Option<f64> {
-    let count = points.len() as f64;
-    let mean_x = points.iter().map(|point| point.0).sum::<f64>() / count;
-    let mean_y = points.iter().map(|point| point.1).sum::<f64>() / count;
-    let spread: f64 = points.iter().map(|point| (point.0 - mean_x).powi(2)).sum();
-    (spread > 0.0).then(|| points.iter().map(|point| (point.0 - mean_x) * (point.1 - mean_y)).sum::<f64>() / spread)
 }
 
 #[cfg(test)]

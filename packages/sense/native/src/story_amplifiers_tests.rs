@@ -336,3 +336,99 @@ fn a_family_at_two_sizes_is_not_quadratic() {
     let rows = amplifiers(&[point(0, 5, 35), point(1, 5, 34), point(2, 4, 16)]);
     assert!(!rows[0].quadratic, "{:?}", rows[0]);
 }
+
+/// One story crossing `caller` → `callee` once, in its own family unless `family` says otherwise.
+fn crossing(story: usize, family: usize, (caller, callee): (Option<u32>, u32), calls: u64, visits_per_call: u64) -> Read {
+    let edge = Edge { caller, callee, caller_entries: 1, calls, visits: calls * visits_per_call, growing: false, uncertain: 0, bounded: false };
+    Read { story, family, partial: false, edges: vec![edge] }
+}
+
+#[test]
+fn tests_that_each_cross_a_row_at_one_size_name_the_tests_to_scale_and_mark_nothing() {
+    // `landCases` → `layCases`: twenty-one tests, each its own family, lay one shard or two, and two cost more a call
+    // than one. Only one test at several sizes could show it is one input; the two that made the most calls are named.
+    let reads = [(1, 31), (1, 37), (1, 33), (2, 55), (2, 60), (1, 30), (2, 50)];
+    let reads: Vec<Read> = reads.iter().enumerate().map(|(story, (calls, visits))| crossing(story, story, (Some(F), G), *calls, *visits)).collect();
+    let rows = amplifiers(&reads);
+    assert_eq!((rows[0].quadratic, rows[0].growing), (false, 0), "{:?}", rows[0]);
+    assert_eq!(rows[0].scale, vec![3, 4], "{:?}", rows[0]);
+}
+
+#[test]
+fn two_tests_whose_three_sizes_rise_together_name_one_story_of_each_to_scale() {
+    // `held` → `held/put`: the contract test puts 8 and 14 blocks, the harness test 20, and a put costs more the more
+    // blocks there are; no one test reaches three sizes.
+    let reads = [crossing(0, 0, (Some(F), G), 8, 29), crossing(1, 0, (Some(F), G), 14, 54), crossing(2, 1, (Some(F), G), 20, 75)];
+    let rows = amplifiers(&reads);
+    assert_eq!(rows[0].scale, vec![2, 1], "{:?}", rows[0]);
+}
+
+#[test]
+fn a_row_one_test_already_reaches_at_three_sizes_names_nothing_to_scale() {
+    // The family answered: at 2, 4 and 8 calls its cost per call stays flat, so the row is linear, not unproven.
+    let mut reads: Vec<Read> = [(2, 10), (4, 10), (8, 10)].iter().enumerate().map(|(story, (calls, visits))| crossing(story, 0, (Some(F), G), *calls, *visits)).collect();
+    reads.extend([crossing(3, 1, (Some(F), G), 16, 40), crossing(4, 2, (Some(F), G), 32, 90)]);
+    let rows = amplifiers(&reads);
+    assert!(!rows[0].quadratic && rows[0].scale.is_empty(), "{:?}", rows[0]);
+}
+
+#[test]
+fn unproven_rows_rank_after_the_marked_and_only_the_first_five_name_tests() {
+    // Seven rows rise together across tests, one unrelated row makes the most work, and one family marks a row quadratic.
+    let mut reads = Vec::new();
+    for callee in 2..9 {
+        for (calls, visits) in [(1, 30), (2, 60), (3, 95)] {
+            reads.push(crossing(reads.len(), reads.len(), (Some(F), callee), calls, visits + callee as u64));
+        }
+    }
+    reads.push(crossing(reads.len(), reads.len(), (Some(F), 20), 50, 50));
+    for (calls, visits) in [(4, 4), (8, 8), (16, 16)] {
+        reads.push(crossing(reads.len(), 999, (Some(F), G), calls, visits));
+    }
+    let rows = amplifiers(&reads);
+    assert_eq!((rows[0].callee, rows[0].quadratic), (G, true), "{:?}", rows[0]);
+    let hinted: Vec<u32> = rows.iter().filter(|row| !row.scale.is_empty()).map(|row| row.callee).collect();
+    assert_eq!(hinted.len(), 5, "{rows:?}");
+    assert!(rows[1..6].iter().all(|row| !row.scale.is_empty()), "{rows:?}");
+}
+
+#[test]
+fn a_family_whose_calls_each_run_barely_differ_is_not_quadratic() {
+    // `getImplicitAriaRoles` → `parseSelectors`: 57.7 calls each run in every test of the family, only the count of runs
+    // differing. Calls that did not rise are no sizes, whatever the visits each call did.
+    let point = |story, caller_entries, calls, visits_per_call| Read {
+        story,
+        family: 0,
+        partial: false,
+        edges: vec![Edge { caller: Some(F), callee: G, caller_entries, calls, visits: calls * visits_per_call, growing: false, uncertain: 0, bounded: false }],
+    };
+    let rows = amplifiers(&[point(0, 3, 173, 33), point(1, 10, 577, 90), point(2, 7, 404, 212)]);
+    assert!(!rows[0].quadratic, "{:?}", rows[0]);
+}
+
+#[test]
+fn the_runner_calling_once_per_item_of_a_list_the_test_built_at_that_size_is_not_quadratic() {
+    // `pageChanges` under a test that loops over its own n patterns, each over n rows: the test made both the count and
+    // the cost, and no call cost more for the calls before it, so the code under test carried nothing between them.
+    let tape = |n: u32| {
+        let mut visits = Vec::new();
+        for _ in 0..n {
+            visits.push(3);
+            visits.extend(std::iter::repeat_n(4, n as usize));
+        }
+        visits
+    };
+    let reads = [4, 8, 16].map(|n| Read { story: n as usize, family: 7, partial: false, edges: walk(&tape(n), &places(), &plain(2)) });
+    let rows = amplifiers(&reads);
+    let row = rows.iter().find(|row| (row.caller, row.callee) == (None, G)).unwrap();
+    assert!(!row.quadratic && row.scale.is_empty(), "{row:?}");
+}
+
+#[test]
+fn the_runner_crossing_a_row_from_tests_at_one_size_each_names_nothing_to_scale() {
+    // `landJob` from tests that each land their own few steps: the runner's calls are the tests' own loops.
+    let reads = [(1, 91), (2, 400), (3, 2277)];
+    let reads: Vec<Read> = reads.iter().enumerate().map(|(story, (calls, visits))| crossing(story, story, (None, G), *calls, *visits)).collect();
+    let rows = amplifiers(&reads);
+    assert!(rows[0].scale.is_empty(), "{:?}", rows[0]);
+}

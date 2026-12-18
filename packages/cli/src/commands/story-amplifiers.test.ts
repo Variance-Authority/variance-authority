@@ -7,7 +7,7 @@ import { CALLER_LIMIT } from './story-amplifiers.js';
 const worst = (n: number) => ({ file: 'src/list.test.ts', name: `appends ${n}`, callsPerEntry: n, visitsPerCall: (n + 1) / 2 + 1 });
 const AMPLIFIERS: Amplifiers = {
   stories: 4,
-  edges: 3,
+  edges: 4,
   partial: 1,
   unresolved: 1,
   unreadable: 0,
@@ -23,6 +23,23 @@ const AMPLIFIERS: Amplifiers = {
       growing: 1,
       growingIn: [{ file: 'src/list.test.ts', name: 'appends 16' }],
       worst: [worst(16), worst(8)],
+      scale: [],
+    },
+    {
+      caller: { file: 'src/shards.ts', name: 'landCases', startLine: 40, endLine: 52 },
+      callee: { file: 'src/shards.ts', name: 'layCases', startLine: 60, endLine: 71 },
+      stories: 21,
+      beyond: 62,
+      callsPerEntry: [1, 2],
+      visitsPerCall: [30, 62],
+      quadratic: false,
+      growing: 0,
+      growingIn: [],
+      worst: [{ file: 'src/land.test.ts', name: 'lands two shards', callsPerEntry: 2, visitsPerCall: 62 }],
+      scale: [
+        { file: 'src/land.test.ts', name: 'lands two shards', line: 18 },
+        { file: 'src/merge.test.ts', name: 'merges', project: 'node', line: 7 },
+      ],
     },
     {
       callee: { file: 'src/list.ts', name: 'List/size', startLine: 30, endLine: 30 },
@@ -34,6 +51,7 @@ const AMPLIFIERS: Amplifiers = {
       growing: 0,
       growingIn: [],
       worst: [{ file: 'src/list.test.ts', name: 'sizes', project: 'node', callsPerEntry: 3, visitsPerCall: 1 }],
+      scale: [],
     },
   ],
 };
@@ -43,9 +61,10 @@ describe('the callers that multiply work across the stories the flags name', () 
     expect(formatStory({ amplifiers: AMPLIFIERS }, 'text')).toBe(
       [
         'amplifiers  read from 4 stories',
-        '  3 callers called a function more than once each time they ran, marked rows first, then the most visits beyond one call;',
+        '  4 callers called a function more than once each time they ran, marked rows first, then the most visits beyond one call;',
         '  quadratic, 1 of those shown: across three sizes or more of one test, each size makes more calls each time the caller runs and more visits each call',
         '  growing, 1 of those shown: within one run of the caller, over eight calls or more, each call makes more visits the later it comes',
+        '  unproven, 1 of those shown: calls each run and visits each call rise together across different tests, and no one test runs it at three sizes; run a test named to scale at three sizes or more, record it alone and read again',
         `  ${CALLER_LIMIT}`,
         '  beyond 180.5  4-16 calls each run  3.5-9.5 visits each call  in 3 stories  quadratic  growing in 1 story',
         '      src/list.ts:10-14 List/appendAll',
@@ -53,6 +72,12 @@ describe('the callers that multiply work across the stories the flags name', () 
         '      growing in src/list.test.ts > appends 16',
         '      16 calls each run, 9.5 visits each call in src/list.test.ts > appends 16',
         '      8 calls each run, 5.5 visits each call in src/list.test.ts > appends 8',
+        '  beyond    62   1-2 calls each run    30-62 visits each call  in 21 stories  unproven',
+        '      src/shards.ts:40-52 landCases',
+        '        calls src/shards.ts:60-71 layCases',
+        '      scale src/land.test.ts:18 > lands two shards',
+        '      scale src/merge.test.ts:7 > merges (node)',
+        '      2 calls each run, 62 visits each call in src/land.test.ts > lands two shards',
         '  beyond     2     3 calls each run        1 visit  each call  in 1 story',
         '      the runner',
         '        calls src/list.ts:30 List/size',

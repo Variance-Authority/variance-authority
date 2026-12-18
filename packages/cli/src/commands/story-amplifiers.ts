@@ -5,7 +5,9 @@
  * rows first. It carries two marks: quadratic where, across three sizes or more
  * of one test, each size makes more calls each time the caller runs and more
  * visits each call; growing where, within one run of the caller, each call along
- * it makes more visits the later it comes.
+ * it makes more visits the later it comes. A row whose calls and visits rise
+ * together only across different tests is unproven, a state and not a mark: it
+ * names the tests to run at three sizes or more.
  */
 
 import { lines, type Amplified, type Amplifier, type Amplifiers } from '@variance-authority/sense/story';
@@ -31,10 +33,16 @@ export function amplifiersText({ found, edges, stories, partial, unresolved, unr
   else {
     const quadratic = found.filter((row) => row.quadratic).length;
     const growing = found.filter((row) => row.growing > 0).length;
+    const unproven = found.filter((row) => row.scale.length > 0).length;
     text.push(
       `  ${some(edges, 'caller called a function', 'callers called a function')} more than once each time ${edges === 1 ? 'it' : 'they'} ran, marked rows first, then the most visits beyond one call;`,
       `  quadratic, ${quadratic} of those shown: across three sizes or more of one test, each size makes more calls each time the caller runs and more visits each call`,
       `  growing, ${growing} of those shown: within one run of the caller, over eight calls or more, each call makes more visits the later it comes`,
+      ...(unproven === 0
+        ? []
+        : [
+            `  unproven, ${unproven} of those shown: calls each run and visits each call rise together across different tests, and no one test runs it at three sizes; run a test named to scale at three sizes or more, record it alone and read again`,
+          ]),
       `  ${CALLER_LIMIT}`,
       ...rowsText(found),
     );
@@ -54,10 +62,11 @@ function rowsText(rows: readonly Amplifier[]): string[] {
   const calls = widthOf(cells, (cell) => cell.calls);
   const visits = widthOf(cells, (cell) => cell.visits);
   return cells.flatMap(({ row, ...cell }) => [
-    `  beyond ${cell.beyond.padStart(beyond)}  ${counted(cell.calls.padStart(calls), 'call', true)} each run  ${counted(cell.visits.padStart(visits), 'visit', true)} each call  in ${some(row.stories, 'story', 'stories')}${row.quadratic ? '  quadratic' : ''}${row.growing > 0 ? `  growing in ${some(row.growing, 'story', 'stories')}` : ''}`,
+    `  beyond ${cell.beyond.padStart(beyond)}  ${counted(cell.calls.padStart(calls), 'call', true)} each run  ${counted(cell.visits.padStart(visits), 'visit', true)} each call  in ${some(row.stories, 'story', 'stories')}${row.quadratic ? '  quadratic' : ''}${row.growing > 0 ? `  growing in ${some(row.growing, 'story', 'stories')}` : ''}${row.scale.length > 0 ? '  unproven' : ''}`,
     `      ${row.caller === undefined ? 'the runner' : where(row.caller)}`,
     `        calls ${where(row.callee)}`,
     ...row.growingIn.map((one) => `      growing in ${one.file} > ${one.name}${one.project === undefined ? '' : ` (${one.project})`}`),
+    ...row.scale.map((one) => `      scale ${one.file}${one.line === undefined ? '' : `:${one.line}`} > ${one.name}${one.project === undefined ? '' : ` (${one.project})`}`),
     ...row.worst.map((worst) => `      ${counted(amount(worst.callsPerEntry), 'call')} each run, ${counted(amount(worst.visitsPerCall), 'visit')} each call in ${worst.file} > ${worst.name}${worst.project === undefined ? '' : ` (${worst.project})`}`),
   ]);
 }

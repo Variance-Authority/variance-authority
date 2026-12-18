@@ -1040,10 +1040,12 @@ times the mean visits each call made, summed over the stories:
 
 - `quadratic` compares the sizes of one test: a test is its first line that
   ran, so the cases of one `it.each` are one test, and two tests are two
-  however alike. Each larger size makes more calls each time and more visits
-  each call than every smaller one, with a log-log slope of at least ½ (the
-  visits each call rising at least as fast as the square root of the calls),
-  so the work grows with the square of the size.
+  however alike. A size is a count of calls each run at least half again the
+  size below it, so cases that differ only in how often the caller ran are one
+  size. Each larger size makes more visits each call than every smaller one,
+  with a log-log slope of at least ½ (the visits each call rising at least as
+  fast as the square root of the calls), so the work grows with the square of
+  the size.
 - `growing` reads one run of the caller: taken in the order they were made, the
   calls along the row cost more the later they come, ranked the same way and
   with a log-log slope of at least ½ (cost rising at least as fast as the square
@@ -1053,6 +1055,28 @@ times the mean visits each call made, summed over the stories:
 
 The last lines name the tests where the row did the most work: open those
 first.
+
+A row can also be `unproven`, which is a state, not a mark. Across different
+tests its calls each run and its visits each call rise together, and no one
+test runs it at three sizes, so nothing yet tells one input driving both from
+tests that each brought their own:
+
+```text
+  beyond 1121.5  1-2 calls each run  30-118.5 visits each call  in 21 stories  unproven
+      src/land.ts:311-374 landCases
+        calls src/land.ts:111-208 layCases
+      scale src/land.test.ts:91 > lands the shards that kept cases
+      scale src/merge.test.ts:125 > merges shards of an older checkout
+```
+
+The `scale` lines name the tests, one or two, whose stories made the most calls
+along the row, with the first line of each that ran. Run one of them at three
+sizes or more, such as `it.each([n, 2 * n, 4 * n])` over the input that drives
+the calls, record that test alone and ask again: the row is then `quadratic`,
+or it is not. Unproven rows come after the marked ones, and only the first
+five name tests. A row one test already runs at three sizes is never
+unproven: that test has answered. Nor is a row of the runner, whose calls
+across tests are each test's own loop.
 
 `--amplifiers` reads the newest story of every test the flags match, as
 `--growth` does, and prints the first 20 rows. Like `--growth`, it gives a
@@ -1085,7 +1109,10 @@ place to read, not a defect:
 - **A caller nothing instrumented is the runner.** A test file the run did not
   instrument calls the code it tests, so its calls are counted under the
   runner, and its loop shows as calls of the runner. A row of the runner counts
-  each test on its own: the runner runs once in every story.
+  each test on its own: the runner runs once in every story. A test that loops
+  n times over n items makes the square itself, so a row of the runner is
+  `quadratic` only where it is also `growing` in a story of that test: a call
+  costing more for the calls before it is work the code under test carried.
 - **A story records no returns.** A function counts as returned once another
   function runs and the story never comes back to it, so a call made as the last
   thing a function does is counted for the caller below it. A callback written

@@ -7,7 +7,9 @@
  * the square of the list; across one test recorded at growing lists both its
  * calls per entry and the callee's visits per call grow at every size, and that
  * is the quadratic mark; within one run of the caller each call costs more the
- * later it comes, and that is the growing mark.
+ * later it comes, and that is the growing mark. A row whose calls and costs rise
+ * together only across different tests is unproven: it names the tests to run
+ * at several sizes, the one way to tell an input that drives both from chance.
  *
  * Only the top rows come back from the addon, never a row per story.
  */
@@ -44,6 +46,8 @@ export interface NativeAmplifierRow {
   readonly growing: number;
   readonly growingIn: readonly number[];
   readonly worst: readonly NativeAmplifiedStory[];
+  /** Where the row is unproven, the stories of the tests to scale, with the first line of each test's body that ran. */
+  readonly scale: readonly { readonly story: number; readonly line?: number | null }[];
 }
 
 /** What the addon read across the stories asked about. */
@@ -75,6 +79,11 @@ export interface AmplifiedName {
   readonly project?: string;
 }
 
+/** A test to run at several sizes: a case of it, and the first line of its body that ran, where its story names one. */
+export interface AmplifiedTest extends AmplifiedName {
+  readonly line?: number;
+}
+
 /** A case a row is worst in, and what the edge did there. */
 export interface AmplifiedCase extends AmplifiedName {
   readonly callsPerEntry: number;
@@ -102,6 +111,12 @@ export interface Amplifier {
   readonly growingIn: readonly AmplifiedName[];
   /** The cases with the most visits per caller entry, most first: where to look. */
   readonly worst: readonly AmplifiedCase[];
+  /**
+   * Where calls each run and visits each call rise together across different tests, but no one test runs the edge at
+   * three sizes: the tests whose stories made the most calls along it, one or two, to run at three sizes or more and
+   * read again. Empty for a marked row, for one a test already runs at three sizes, and past the first five unproven rows.
+   */
+  readonly scale: readonly AmplifiedTest[];
 }
 
 /** The amplifiers the stories hold, and what of them could not be read. */
@@ -147,6 +162,7 @@ export function readAmplifiers(root: string, entries: readonly StoryEntry[], lim
       worst: row.worst.map(({ story, callsPerEntry, visitsPerCall }) => {
         return { ...namedCase(entries[story]!), callsPerEntry, visitsPerCall };
       }),
+      scale: row.scale.map(({ story, line }) => ({ ...namedCase(entries[story]!), ...(line == null ? {} : { line }) })),
     })),
     edges: answer.edges,
     stories: entries.length,
