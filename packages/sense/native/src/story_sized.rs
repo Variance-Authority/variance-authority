@@ -1,7 +1,7 @@
 //! The size of each story of one test family, read from its tape where its calls were handed no list to measure: the
 //! loops that walk the input move together from story to story, so the growth most regions share is the size, up to a
-//! constant. A region is grown when its visits rise against that size faster than [`SQUARE`], every story near the line.
-//! No test name and no value is read.
+//! constant. A region is grown when its visits against that size make the square, as [`quadratic`] judges a family's
+//! stories. No test name and no value is read.
 //!
 //! Each region that ran in every story has a shape: its log visits, less their mean. Work that is a power of the input
 //! has a shape along one direction, steeper for a higher power. The size is read from the moving regions no moving
@@ -14,14 +14,15 @@ use std::hash::Hash;
 
 use rustc_hash::{FxHashMap, FxHashSet};
 
-use crate::story_amplifiers_marks::{slope, SIZES, SPAN, SQUARE};
+use crate::story_amplifiers_marks::{quadratic, sized as spread, slope, SIZES};
 
 /// How far apart, in log visits, two shapes may be and still be one growth: about a tenth of the work, story to story.
 const SHARED: f64 = 0.1;
-/// How little a region must move across the family before its shape is evidence of a size: twice its fewest visits.
+/// How far a region's shape must be from flat before it is evidence of a size: the length of its log visits, less their
+/// mean, past that of a region that doubles between two stories.
 const MOVES: f64 = std::f64::consts::LN_2;
-/// How far from the fitted line a story may sit and the region still be grown: one and a half times the work the line
-/// says. A cost the input's content sets jumps off the line, while one its size sets stays on it.
+/// How far from the line a story may sit and a shape still rise along another: one and a half times the work the line
+/// says.
 const NEAR: f64 = 1.5;
 /// How many of the grid's fullest cells give a candidate axis.
 const CANDIDATES: usize = 16;
@@ -53,8 +54,10 @@ pub(crate) enum Unsized {
     Few,
     /// No growth is shared by more of the outer moving regions than another is.
     Unshared,
-    /// The sizes span less than [`SPAN`] times.
+    /// The sizes are fewer than [`SIZES`] apart, or span less than [`SPAN`](crate::story_amplifiers_marks::SPAN) times.
     Narrow,
+    /// Its stories could not place the same files: a file at another text in one story takes its regions from it alone.
+    Unplaced,
 }
 
 /// The sizes of a family's whole stories, each its visits by region, and the regions grown against them.
@@ -86,7 +89,8 @@ pub(crate) fn sized<K: Copy + Eq + Hash + Ord>(stories: &[FxHashMap<K, u64>], ar
     let near = |one: &[f64], other: &[f64]| norm(one.iter().zip(other).map(|(one, other)| one - other)) < SHARED;
     // The growth most of those regions share is the input's: what walks it once is most of a program's work.
     let mut held: Vec<(usize, &Vec<f64>)> = fullest.iter().take(CANDIDATES).map(|(_, at)| (outer.iter().filter(|shape| near(shape, outer[*at])).count(), outer[*at])).collect();
-    held.sort_by(|one, other| other.0.cmp(&one.0));
+    // Two growths shared alike, one a power of the other: the slower is the walk, whatever order the regions came in.
+    held.sort_by(|one, other| other.0.cmp(&one.0).then(norm(one.1.iter().copied()).total_cmp(&norm(other.1.iter().copied()))));
     let Some(&(count, candidate)) = held.first() else { return Err(Unsized::Unshared) };
     // A rival as shared that is no power of it: two inputs moved apart, and neither is the size.
     if count < 2 || held.iter().skip(1).any(|(other, shape)| *other == count && !along(shape, candidate)) {
@@ -96,16 +100,15 @@ pub(crate) fn sized<K: Copy + Eq + Hash + Ord>(stories: &[FxHashMap<K, u64>], ar
     let axis: Vec<f64> = (0..stories.len()).map(|story| members.iter().map(|shape| shape[story]).sum::<f64>() / members.len() as f64).collect();
     let low = axis.iter().copied().fold(f64::INFINITY, f64::min);
     let sizes: Vec<f64> = axis.iter().map(|at| (at - low).exp()).collect();
-    if sizes.iter().copied().fold(0.0, f64::max) < SPAN {
+    if !spread(&sizes.iter().map(|size| (*size, 0.0)).collect::<Vec<_>>()) {
         return Err(Unsized::Narrow);
     }
     let mut grown: Vec<Grown<K>> = regions
         .into_iter()
         .zip(&shapes)
         .filter_map(|((region, visits), shape)| {
-            let rise = slope(&axis.iter().copied().zip(shape.iter().copied()).collect::<Vec<_>>())?;
-            let off = axis.iter().zip(shape).map(|(at, value)| (value - rise * at).abs()).fold(0.0, f64::max);
-            (rise >= SQUARE && off <= NEAR.ln()).then_some(Grown { region, slope: rise, visits })
+            let points: Vec<(f64, f64)> = sizes.iter().zip(&visits).map(|(size, visits)| (*size, *visits as f64)).collect();
+            quadratic(&points).then(|| Some(Grown { region, slope: slope(&axis.iter().copied().zip(shape.iter().copied()).collect::<Vec<_>>())?, visits })).flatten()
         })
         .collect();
     grown.sort_by(|one, other| other.slope.total_cmp(&one.slope).then(one.region.cmp(&other.region)));

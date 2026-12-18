@@ -7,7 +7,7 @@
 
 import { lines, type CallAtLength, type Growth } from '@variance-authority/sense/story';
 
-type Sized = Growth['sized'];
+type Sized = NonNullable<Growth['sized']>;
 type SizedRegion = Sized['grown'][number];
 import { CALL_LIMIT, rowsJson, shownOf, some, widthOf } from './story-rows.js';
 
@@ -35,7 +35,7 @@ export function growthText({ stories, partial, unresolved, older, clipped, hande
     const were = `${single === 1 ? 'function was' : 'functions were'} handed lists of one length only, empty ones aside, so there was nothing to compare`;
     text.push(`  ${single} ${compared === 0 ? '' : 'more '}${were}`);
   }
-  text.push(...sizedText(sized));
+  if (sized !== undefined) text.push(...sizedText(sized));
   if (older > 0) text.push(`  ${some(older, 'file was', 'files were')} changed between stories: calls at the older text are left out, so record those tests again to compare them`);
   if (unresolved > 0) text.push(`  ${some(unresolved, 'file')} ran in one story or more at a text the recording holds no functions for, so the calls made there are not read`);
   if (clipped > 0) {
@@ -48,7 +48,7 @@ export function growthText({ stories, partial, unresolved, older, clipped, hande
   return text;
 }
 
-const UNSIZED = { few: 'ran fewer than three stories', unshared: 'shared no growth between more regions than another', narrow: 'grew less than four times' } as const;
+const UNSIZED = { few: 'ran fewer than three stories', unshared: 'shared no growth between more regions than another', narrow: 'grew less than four times', unplaced: 'could not place the same files in every story' } as const;
 
 /** The families sized by their tapes, the regions that outgrew them, and the families that had no size. */
 function sizedText({ sized, unsized, grown }: Sized): string[] {

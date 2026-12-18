@@ -8,7 +8,7 @@
 // compass: variance-authority.reach.story
 
 /// The cut between linear and square in the exponent of visits against calls.
-pub(crate) const SQUARE: f64 = 1.5;
+const SQUARE: f64 = 1.5;
 /// How many calls a growing activation needs: the fewest that hold four quarters, and a rank correlation of 0.8 over
 /// eight comes by chance about once in a hundred.
 const GROWING_CALLS: usize = 8;

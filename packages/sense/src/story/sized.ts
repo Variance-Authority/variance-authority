@@ -37,7 +37,7 @@ export interface NativeStorySized {
 }
 
 /** Why a family has no size: fewer than three stories, no growth more regions share than another, or sizes within four times of each other. */
-export type Unsized = 'few' | 'unshared' | 'narrow';
+export type Unsized = 'few' | 'unshared' | 'narrow' | 'unplaced';
 
 /** A region whose visits rose faster than its family's size, by its function and its path in it. */
 export interface SizedRegion {
@@ -65,7 +65,7 @@ export interface Sized {
 export function readSized(root: string, entries: readonly StoryEntry[]): Sized {
   const read = native()?.storySized;
   if (read === undefined) throw new Error(`reading a family's sizes requires the Sense native addon: ${whyAbsent('storySized')}`);
-  const unsized: Record<Unsized, number> = { few: 0, unshared: 0, narrow: 0 };
+  const unsized: Record<Unsized, number> = { few: 0, unshared: 0, narrow: 0, unplaced: 0 };
   const grown: SizedRegion[] = [];
   let sized = 0;
   for (const family of read(entries.map((entry) => entry.path))) {

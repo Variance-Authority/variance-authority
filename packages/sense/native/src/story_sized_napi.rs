@@ -13,6 +13,7 @@ use rayon::prelude::*;
 use rustc_hash::FxHashMap;
 
 use crate::record_layout::LAYOUT;
+use crate::story_amplifiers::EVALUATING;
 use crate::story_amplifiers_napi::{named, AmplifiedFunction};
 use crate::story_file;
 use crate::story_regions::{family, record_beside, Family, Module, Regions};
@@ -44,7 +45,7 @@ pub struct SizedFamily {
     pub sizes: Vec<f64>,
     /// How many regions moved with the size: the walks it was read from.
     pub along: u32,
-    /// Why the family has no size, where it has none: `few`, `unshared` or `narrow`.
+    /// Why the family has no size, where it has none: `few`, `unshared`, `narrow` or `unplaced`.
     pub without: Option<String>,
     pub grown: Vec<SizedRegion>,
 }
@@ -59,29 +60,32 @@ pub fn story_sized(stories: Vec<String>) -> napi::Result<Vec<SizedFamily>> {
     let records = directories.iter().map(|directory| record_beside(directory)).collect::<Result<Vec<_>, _>>().map_err(napi::Error::from_reason)?;
     let regions = records.iter().map(|record| Regions::new(record.as_ref())).collect::<Result<Vec<_>, _>>().map_err(napi::Error::from_reason)?;
     // Each whole story's visits by region, and its family.
-    let counted: Vec<Option<(FxHashMap<Held, u64>, Family, Vec<(u32, Arc<Module>)>)>> = stories
+    let counted: Vec<Option<(FxHashMap<Held, u64>, Family, Vec<(u32, Arc<Module>)>, Vec<String>)>> = stories
         .par_iter()
         .map(|path| {
             let path = Path::new(path);
             let directory = directories.binary_search(&path.parent()?).ok()?;
             let story = story_file::decode(&std::fs::read(path).ok()?).ok()?;
             let key = family(&story.header)?;
-            // A tape cut short is not its test's whole work. A file the record holds no functions for only loses its own
-            // regions, in every story alike, and the walks elsewhere still say the size.
+            // A tape cut short is not its test's whole work. A file the record holds no functions for, such as a
+            // dependency's, loses its own regions; where every story of the family lost the same ones, the walks
+            // elsewhere still say the size, which the family checks.
             if story.partial {
                 return None;
             }
             let mut tape: Vec<u64> = vec![0; story.rows.iter().map(|(_, count)| *count as usize).sum()];
             for visit in &story.visits {
-                if let Some(count) = usize::try_from(*visit).ok().and_then(|at| tape.get_mut(at)) {
+                if let Some(count) = (*visit & EVALUATING == 0).then(|| tape.get_mut(*visit as u32 as usize)).flatten() {
                     *count += 1;
                 }
             }
             let mut visits: FxHashMap<Held, u64> = FxHashMap::default();
             let mut modules = Vec::new();
+            let mut unplaced = Vec::new();
             let mut base = 0;
             for (id, count) in &story.rows {
                 let Some(module) = regions[directory].module(id, *count) else {
+                    unplaced.push(id.clone());
                     base += *count as usize;
                     continue;
                 };
@@ -94,15 +98,16 @@ pub fn story_sized(stories: Vec<String>) -> napi::Result<Vec<SizedFamily>> {
                 base += *count as usize;
                 modules.push((directory as u32, module));
             }
-            Some((visits, key, modules))
+            unplaced.sort_unstable();
+            Some((visits, key, modules, unplaced))
         })
         .collect();
     // One region two records hold is one region: keyed by its file, its text and its ordinal.
     let mut identities: FxHashMap<((&str, &str), u32), u32> = FxHashMap::default();
     let mut held: Vec<Held> = Vec::new();
-    let mut families: FxHashMap<Family, Vec<(u32, FxHashMap<u32, u64>)>> = FxHashMap::default();
+    let mut families: FxHashMap<Family, Vec<(u32, FxHashMap<u32, u64>, Vec<String>)>> = FxHashMap::default();
     let mut modules: FxHashMap<(u32, u32), Arc<Module>> = FxHashMap::default();
-    for (story, (visits, key, read)) in counted.into_iter().enumerate().filter_map(|(story, one)| Some((story, one?))) {
+    for (story, (visits, key, read, unplaced)) in counted.into_iter().enumerate().filter_map(|(story, one)| Some((story, one?))) {
         let visits = visits
             .into_iter()
             .map(|((directory, row, ordinal, entry), seen)| {
@@ -114,7 +119,7 @@ pub fn story_sized(stories: Vec<String>) -> napi::Result<Vec<SizedFamily>> {
                 (identity, seen)
             })
             .collect();
-        families.entry(key).or_default().push((story as u32, visits));
+        families.entry(key).or_default().push((story as u32, visits, unplaced));
         for (directory, module) in read {
             modules.entry((directory, module.row)).or_insert(module);
         }
@@ -136,25 +141,29 @@ pub fn story_sized(stories: Vec<String>) -> napi::Result<Vec<SizedFamily>> {
         }
         up
     };
-    let mut families: Vec<Vec<(u32, FxHashMap<u32, u64>)>> = families.into_values().filter(|family| family.len() > 1).collect();
+    let compares = |(directory, row, _, entry): Held| modules.get(&(directory, row)).is_some_and(|module| module.compares[entry as usize]);
+    let mut families: Vec<Vec<(u32, FxHashMap<u32, u64>, Vec<String>)>> = families.into_values().filter(|family| family.len() > 1).collect();
     families.sort_unstable_by_key(|family| family[0].0);
     Ok(families
         .into_iter()
         .map(|family| {
-            let (order, visits): (Vec<u32>, Vec<FxHashMap<u32, u64>>) = family.into_iter().unzip();
-            match sized(&visits, around) {
+            // A file placed in one story and not in another, or at another text, takes its regions from some stories only.
+            let alike = family.iter().all(|(_, _, unplaced)| *unplaced == family[0].2);
+            let (order, visits): (Vec<u32>, Vec<FxHashMap<u32, u64>>) = family.into_iter().map(|(story, visits, _)| (story, visits)).unzip();
+            match if alike { sized(&visits, &around) } else { Err(Unsized::Unplaced) } {
                 Ok(found) => SizedFamily {
                     stories: order,
                     sizes: found.sizes,
                     along: found.along as u32,
                     without: None,
-                    grown: found.grown.into_iter().map(|grown| region(&regions, held[grown.region as usize], grown.slope, grown.visits)).collect(),
+                    // A sort's comparator runs n log n times whatever the sort is handed, as the handed-list reading leaves it out.
+                    grown: found.grown.into_iter().filter(|grown| !compares(held[grown.region as usize])).map(|grown| region(&regions, held[grown.region as usize], grown.slope, grown.visits)).collect(),
                 },
                 Err(why) => SizedFamily {
                     stories: order,
                     sizes: Vec::new(),
                     along: 0,
-                    without: Some(match why { Unsized::Few => "few", Unsized::Unshared => "unshared", Unsized::Narrow => "narrow" }.to_owned()),
+                    without: Some(match why { Unsized::Few => "few", Unsized::Unshared => "unshared", Unsized::Narrow => "narrow", Unsized::Unplaced => "unplaced" }.to_owned()),
                     grown: Vec::new(),
                 },
             }

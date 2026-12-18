@@ -209,7 +209,6 @@ describe('a served change compared over a whole run, on the stories Vitest write
           at: 'src/match.js#match/filter.arg0/some.arg0/entry', file: 'src/match.js', name: 'match/filter.arg0/some.arg0', startLine: 2, endLine: 2,
           beyond: 18, less: call(3, 'matches three'), more: call(6, 'matches six'),
         }],
-        sized: { sized: 0, unsized: { few: 0, unshared: 0, narrow: 0 }, grown: [] },
         limit: GROWTH_LIMIT,
       },
     });
@@ -220,7 +219,7 @@ describe('a served change compared over a whole run, on the stories Vitest write
     const asked = ['story', '--file', 'src/pairs.test.js', '--growth', '--root', root, '--format', 'json'];
     expect(await main(asked, { out: (text) => (out += text), err: () => {} })).toBe(0);
     const { growth } = JSON.parse(out) as { growth: { handed: number; sized: { sized: number; grown: { path: string; slope: number; runs: { size: number }[] }[] } } };
-    expect(growth).toMatchObject({ handed: 0, sized: { sized: 1, unsized: { few: 0, unshared: 0, narrow: 0 } } });
+    expect(growth).toMatchObject({ handed: 0, sized: { sized: 1, unsized: { few: 0, unshared: 0, narrow: 0, unplaced: 0 } } });
     // The first loop walks the list once, so the runs are 1, 3 and 9 times its size; what the inner loop runs is its square.
     expect(growth.sized.grown.map(({ path }) => path).sort()).toEqual(['for#1/body/for#0/body', 'for#1/body/for#0/body/if#0/else', 'for#1/body/for#0/body/if#0/then'].sort());
     const inner = growth.sized.grown.find(({ path }) => path === 'for#1/body/for#0/body')!;

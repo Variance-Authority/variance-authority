@@ -1029,9 +1029,11 @@ region inside a loop that grows is multiplied by that loop's rounds, so the size
 is read from the regions no growing region is around.
 
 A family has no size, and the last line counts it, when it ran fewer than three
-stories, when its sizes span less than four times, or when two growths are shared
+stories, when its sizes are fewer than three apart or span less than four times,
+when its stories could not place the same files, or when two growths are shared
 by as many regions and neither is a power of the other: then two inputs moved
-apart, and either could be the size.
+apart, and either could be the size. Where two growths are shared alike and one
+is a power of the other, the slower is the size.
 
 ## Which callers multiply work
 

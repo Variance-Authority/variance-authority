@@ -240,7 +240,22 @@ pub(crate) fn written_in_a_call(name: &str) -> bool {
 
 /// Whether a function named `name` is a sort's comparator: see [`Shape::compares`].
 pub(crate) fn a_comparator(name: &str) -> bool {
-    matches!(name.rsplit('/').next(), Some("sort.arg0" | "toSorted.arg0"))
+    // JavaScript's sorts, and Rust's slice sorts with rayon's parallel ones, by comparator or by key.
+    matches!(
+        name.rsplit('/').next(),
+        Some(
+            "sort.arg0"
+                | "toSorted.arg0"
+                | "sort_by.arg0"
+                | "sort_unstable_by.arg0"
+                | "sort_by_key.arg0"
+                | "sort_unstable_by_key.arg0"
+                | "par_sort_by.arg0"
+                | "par_sort_unstable_by.arg0"
+                | "par_sort_by_key.arg0"
+                | "par_sort_unstable_by_key.arg0"
+        )
+    )
 }
 
 /// The path and the text digest a story row's id names, as `ID` in `test-selection/module-id.cts` reads it and

@@ -18,12 +18,11 @@ const GROWTH: Growth = {
     { at: 'src/pairs.ts#pairs/for#0/body/for#0/body', file: 'src/pairs.ts', name: 'pairs', startLine: 12, endLine: 16, beyond: 72, less: call(6, 36), more: call(12, 144) },
     { at: 'src/tree.ts#Tree/walk/entry', file: 'src/tree.ts', name: 'Tree/walk', startLine: 40, endLine: 40, beyond: 5, less: call(1, 1), more: call(3, 8) },
   ],
-  sized: { sized: 0, unsized: { few: 0, unshared: 0, narrow: 0 }, grown: [] },
 };
 const run = (test: string, size: number, visits: number) => ({ test, size, visits });
-const SIZED: Growth['sized'] = {
+const SIZED: NonNullable<Growth['sized']> = {
   sized: 2,
-  unsized: { few: 1, unshared: 0, narrow: 2 },
+  unsized: { few: 1, unshared: 0, narrow: 2, unplaced: 0 },
   grown: [
     {
       file: 'src/barrels.rs',

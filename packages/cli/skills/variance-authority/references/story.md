@@ -310,7 +310,8 @@ see them. `--growth` takes one `--name`, not several.
   powers of it or faster is a `slope` row: `slope 2.00  src/pairs.js:6  pairs
   for#1/body/for#0/body`. The size is the smallest run's multiple, not an item
   count. A family with fewer than three stories, sizes spanning less than four
-  times, or two unrelated growths shared alike has no size, and is counted.
+  times, stories that could not place the same files, or two unrelated growths
+  shared alike has no size, and is counted.
 
 To find a caller that calls one function once for each item, where that
 function goes over every item, ask over one test whose loop makes the call nine

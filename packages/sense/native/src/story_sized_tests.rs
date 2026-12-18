@@ -104,7 +104,9 @@ fn quadratic_regions_that_outnumber_the_walks_are_grown_against_the_walks() {
         _ => Vec::new(),
     };
     let found = sized(&family(&[14.0, 42.0, 126.0], &regions), inside).unwrap();
-    assert_eq!(found.grown.iter().map(|grown| grown.region).collect::<Vec<_>>().len(), 3, "{found:?}");
+    let mut grown: Vec<u32> = found.grown.iter().map(|grown| grown.region).collect();
+    grown.sort_unstable();
+    assert_eq!(grown, vec![2, 3, 4], "{found:?}");
     assert!((found.sizes[2] / found.sizes[0] - 9.0).abs() < 0.1, "{:?}", found.sizes);
 }
 
@@ -116,4 +118,17 @@ fn two_growths_no_region_lines_up_with_the_other_leave_the_size_undecided() {
         .map(|(one, other)| [(0, *one), (1, 2 * one), (2, *other), (3, 3 * other)].into_iter().collect())
         .collect();
     assert!(matches!(sized_alone(&stories), Err(Unsized::Unshared)));
+}
+
+#[test]
+fn two_growths_shared_alike_one_the_square_of_the_other_take_the_slower_in_either_order() {
+    // Two walks and two square regions, none inside another, written in both orders.
+    let walks_first: Vec<fn(f64) -> f64> = vec![|n| n, |n| 2.0 * n, |n| n * n, |n| 3.0 * n * n];
+    let squares_first: Vec<fn(f64) -> f64> = vec![|n| n * n, |n| 3.0 * n * n, |n| n, |n| 2.0 * n];
+    for (regions, squares) in [(walks_first, vec![2, 3]), (squares_first, vec![0, 1])] {
+        let found = sized_alone(&family(&[16.0, 64.0, 256.0], &regions)).unwrap();
+        let mut grown: Vec<u32> = found.grown.iter().map(|grown| grown.region).collect();
+        grown.sort_unstable();
+        assert_eq!(grown, squares, "{found:?}");
+    }
 }
