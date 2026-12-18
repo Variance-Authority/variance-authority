@@ -39,7 +39,7 @@ import { OperatorError } from '../exit.js';
 import { ownRecord, recordedSuite } from './suite-record.js';
 import type { ParsedReview } from '../review-args.js';
 import { motionAgainst, motionOfRuns, runsWrote, type CoveringMotion } from './covering-motion.js';
-import { readExecutionFor, readExecutionIndex, recordedExecutionFile } from './execution-input.js';
+import { readExecutionFor, recordedExecutionFile } from './execution-input.js';
 import { heldAsPrecondition, type HeldAsPrecondition } from './held-as-precondition.js';
 import { askedOnce, installDiff, type DiffPoint, type InstallDiff } from './installed.js';
 import { mainlineBase, mainlineMissed, type MainlineRecord } from './mainline-base.js';
@@ -377,7 +377,7 @@ export async function review(request: ParsedReview, { motion: moves = true } = {
     ? await motionAgainst(from, against, { since: ref, mergeBase: point.base }, root)
     : wrote === undefined || unread !== undefined
       ? undefined
-      : await motionOfRuns(await readExecutionIndex(from), from, wrote, root, ref);
+      : await motionOfRuns(changedCases, from, wrote, root, ref);
 
   // A change with no recorded module ran nothing yet.
   const record = measured.length > 0 && fresh.size === measured.length ? 'ran' : 'before';
