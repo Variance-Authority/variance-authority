@@ -418,4 +418,30 @@ mod tests {
         assert_eq!(entered[0].id, variance_sense_instrument::module_id("broken.rs", source));
         assert_eq!(entered[0].ordinals.to_vec(), vec![0]);
     }
+
+    // Spec 0077: a counter is charged to the innermost region around it, and a closure and a loop's body are regions,
+    // so an edit inside a closure the test never called keeps that test out.
+    #[test]
+    fn a_counter_is_charged_to_the_loop_body_or_closure_it_is_in() {
+        let root = std::env::temp_dir().join(format!("variance-rust-charge-{}", std::process::id()));
+        std::fs::create_dir_all(&root).expect("a scratch directory");
+        let source = "fn sum(items: &[u32]) -> u32 {\n    let mut total = 0;\n    for item in items {\n        total += item;\n    }\n    let twice = |x: u32| x * 2;\n    twice(total)\n}\n";
+        std::fs::write(root.join("sum.rs"), source).expect("the file is written");
+        let file = File::read(&root.join("sum.rs"), &root);
+        std::fs::remove_dir_all(&root).ok();
+        let map = Map {
+            files: vec![file.expect("a file under the root")],
+            functions: vec![Function {
+                key: (1, 2),
+                expressions: Vec::new(),
+                regions: vec![(Counter::instrumentation(0), 0, 1, 1), (Counter::instrumentation(1), 0, 4, 9), (Counter::instrumentation(2), 0, 6, 26)],
+            }],
+            compiled: Vec::new(),
+            launched: Vec::new(),
+        };
+        let ordinals = |counters: Vec<u64>| map.entered(&Counts { version: 0, functions: HashMap::from([((1, 2), counters)]) })[0].ordinals.to_vec();
+        // The module, `sum`, `sum/for#0/body`, then `sum/twice`.
+        assert_eq!(ordinals(vec![1, 2, 0]), vec![0, 1, 2]);
+        assert_eq!(ordinals(vec![1, 2, 1]), vec![0, 1, 2, 3]);
+    }
 }
