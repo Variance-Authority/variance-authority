@@ -64,7 +64,7 @@ function fnv(text: string): string {
   return hash.toString(16).padStart(16, '0');
 }
 
-/** Each visit's function as TypeScript reads a story: its row, the function's entry, whether it is that entry, written in a call, and inside which. */
+/** Each visit's function as TypeScript reads a story: its row, the function's entry, whether it is that entry, written in a call, inside which, and the region it is written in. */
 function placedInTypeScript(path: string): { visits: number; digest: string } {
   const story = decodeStory(readFileSync(path));
   const { regions } = regionsOfStory(path, story);
@@ -79,7 +79,7 @@ function placedInTypeScript(path: string): { visits: number; digest: string } {
       const around = functionAround(held, ordinal);
       const owner = held[around]!.owner;
       const outer = owner === undefined ? '-' : String(functionAround(held, owner));
-      lines.push(`${row}\t${around}\t${around === ordinal ? 1 : 0}\t${CALLBACK.test(held[around]!.name) ? 1 : 0}\t${outer}\n`);
+      lines.push(`${row}\t${around}\t${around === ordinal ? 1 : 0}\t${CALLBACK.test(held[around]!.name) ? 1 : 0}\t${outer}\t${held[ordinal]!.owner ?? '-'}\n`);
     }
   });
   return { visits: story.visits.length, digest: fnv(Array.from(story.visits, (visit) => lines[visit & ~EVALUATING] ?? '?\n').join('')) };

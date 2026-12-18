@@ -23,8 +23,8 @@ profiler answers for it.
 ## The steps
 
 1. **Find a place.** `variance story --growth` over tests that hand the code lists of
-   different lengths, `--amplifiers` over a test that loops eight times or
-   more, or one recorded at three sizes or more, or `--repeats` on one test. With a slow test, use the
+   different lengths, `--amplifiers` over a test whose loop makes the call
+   nine times or more, or one recorded at three sizes or more, or `--repeats` on one test. With a slow test, use the
    second row of the table; with a slow command and no place, profile first.
 2. **Time it at the size real use has**, before any edit. Write a small file that
    builds the input, does the work 12 times in one process and prints the first

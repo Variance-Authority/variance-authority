@@ -39,6 +39,8 @@ struct Module {
     around: Vec<u32>,
     callback: Vec<bool>,
     outer: Vec<u32>,
+    /// Each region's owner by ordinal, `u32::MAX` for none.
+    owner: Vec<u32>,
 }
 
 /// A function as a row names it.
@@ -156,7 +158,8 @@ pub struct StoryFunctions {
 }
 
 /// Each visit of the story at `story` placed as the walk places it: its story row, its function's entry, whether it is
-/// that entry, whether the function is written in a call, and the entry of the function it is written inside; hashed
+/// that entry, whether the function is written in a call, the entry of the function it is written inside, and the
+/// region it is written in; hashed
 /// with FNV-1a over 64 bits.
 #[napi(catch_unwind)]
 pub fn story_functions(story: String) -> napi::Result<StoryFunctions> {
@@ -175,7 +178,9 @@ pub fn story_functions(story: String) -> napi::Result<StoryFunctions> {
                     let around = module.around[ordinal as usize];
                     let outer = module.outer[around as usize];
                     let outer = if outer == u32::MAX { "-".to_owned() } else { outer.to_string() };
-                    format!("{row}\t{around}\t{}\t{}\t{outer}\n", u8::from(around == ordinal), u8::from(module.callback[around as usize]))
+                    let owner = module.owner[ordinal as usize];
+                    let owner = if owner == u32::MAX { "-".to_owned() } else { owner.to_string() };
+                    format!("{row}\t{around}\t{}\t{}\t{outer}\t{owner}\n", u8::from(around == ordinal), u8::from(module.callback[around as usize]))
                 }
             });
         }
@@ -227,6 +232,7 @@ impl<'a> Regions<'a> {
         let mut index: FxHashMap<Within, u32> = FxHashMap::default();
         let mut unresolved = Vec::new();
         for (id, count) in rows {
+            let base = places.len() as u32;
             let module = self.module(id, *count);
             if module.is_none() {
                 unresolved.push(id_parts(id).0.to_owned());
@@ -241,7 +247,8 @@ impl<'a> Regions<'a> {
                         outer.push((module.row, module.outer[entry as usize]));
                         functions.len() as u32 - 1
                     });
-                    Place { function, entry: entry == ordinal }
+                    let owner = module.owner[ordinal as usize];
+                    Place { function, entry: entry == ordinal, owner: (owner != u32::MAX).then_some(base + owner) }
                 }));
             }
         }
@@ -303,7 +310,8 @@ impl<'a> Regions<'a> {
             };
             let around: Vec<u32> = (0..count).map(around_of).collect();
             let outer = (0..count).map(|at| owner[at as usize]).map(|up| if (up as usize) < owner.len() { around[up as usize] } else { u32::MAX }).collect();
-            return Some(Module { row: *row, around, callback, outer });
+            let owner = owner.iter().map(|up| if (*up as usize) < owner.len() { *up } else { u32::MAX }).collect();
+            return Some(Module { row: *row, around, callback, outer, owner });
         }
         None
     }

@@ -5,10 +5,11 @@ use super::{amplifiers, merged, walk, Edge, Place, Read, Shape};
 const F: u32 = 0;
 const G: u32 = 1;
 
-/// Tape regions: `f`'s entry, its loop body and the code after its loop, then `g`'s entry and loop body.
+/// Tape regions: `f`'s entry, its loop body and the code after its loop, then `g`'s entry and loop body; each body
+/// region is owned by its function's entry.
 fn places() -> Vec<Option<Place>> {
-    let at = |function, entry| Some(Place { function, entry });
-    vec![at(F, true), at(F, false), at(F, false), at(G, true), at(G, false)]
+    let at = |function, owner: Option<u32>| Some(Place { function, entry: owner.is_none(), owner });
+    vec![at(F, None), at(F, Some(0)), at(F, Some(0)), at(G, None), at(G, Some(3))]
 }
 
 /// `f` calls `g` once per item, and `g` walks `walked(i)` items on the `i`th call.
@@ -83,7 +84,7 @@ fn visits_made_while_a_module_evaluated_and_regions_no_record_holds_are_passed_o
 #[test]
 fn a_callback_written_inside_its_caller_is_called_by_it_though_the_caller_visits_nothing_after() {
     // `match(left, right) { return left.filter((one) => right.some((other) => …)) }`: three functions of one region each.
-    let at = |function| Some(Place { function, entry: true });
+    let at = |function| Some(Place { function, entry: true, owner: None });
     let places = [at(0), at(1), at(2)];
     let shapes = [Shape { callback: false, enclosing: None }, Shape { callback: true, enclosing: Some(0) }, Shape { callback: true, enclosing: Some(1) }];
     let mut visits = vec![0];
@@ -152,4 +153,53 @@ fn one_function_two_records_hold_is_one_function_in_a_row() {
     assert_eq!(rows.len(), 1, "{rows:?}");
     assert_eq!(rows[0].stories, 2);
     assert_eq!(functions[rows[0].callee as usize], (0, 5, 2), "named from the first record that held it");
+}
+
+/// `f` calls a named `g` once per item, nothing visited between the calls, and `g` walks `walked(i)` items on the `i`th.
+fn back_to_back(n: u32, walked: impl Fn(u32) -> u32) -> Vec<i32> {
+    let mut visits = vec![0];
+    for item in 1..=n {
+        visits.push(3);
+        visits.extend(std::iter::repeat_n(4, walked(item) as usize));
+    }
+    visits.push(2);
+    visits
+}
+
+#[test]
+fn a_named_function_called_back_to_back_is_called_once_per_item_not_by_itself() {
+    let reads = [4, 8, 16].map(|n| Read { story: n as usize, partial: false, edges: walk(&back_to_back(n, |item| item), &places(), &plain(2)) });
+    for read in &reads {
+        let call = read.edges.iter().find(|edge| (edge.caller, edge.callee) == (Some(F), G)).unwrap();
+        assert_eq!(call.calls, read.story as u64, "{:?}", read.edges);
+        assert!(read.edges.iter().all(|edge| edge.caller != Some(G)), "g is not its own caller: {:?}", read.edges);
+    }
+    let rows = amplifiers(&reads);
+    assert_eq!((rows[0].caller, rows[0].callee), (Some(F), G));
+    assert!(rows[0].quadratic, "{:?}", rows[0]);
+    assert_eq!(rows[0].growing_in, vec![16, 8], "{:?}", rows[0]);
+}
+
+#[test]
+fn a_named_function_the_runner_calls_back_to_back_is_called_each_time() {
+    let mut visits = Vec::new();
+    for item in 1..=16 {
+        visits.push(3);
+        visits.extend(std::iter::repeat_n(4, item));
+    }
+    let edges = walk(&visits, &places(), &plain(2));
+    let root = edges.iter().find(|edge| edge.caller.is_none() && edge.callee == G).unwrap();
+    assert_eq!(root.calls, 16, "{edges:?}");
+}
+
+#[test]
+fn a_function_entered_again_before_it_goes_on_in_its_own_body_is_a_recursion() {
+    // `g`: its entry, then two regions it owns, `a` before `b`. The outer `g` visits `a`, calls `g`, whose call ends in
+    // `b`, then goes on in `a`: a region before `b` that does not hold it, so the outer call resumed.
+    let at = |owner: Option<u32>| Some(Place { function: 0, entry: owner.is_none(), owner });
+    let places = [at(None), at(Some(0)), at(Some(0))];
+    let edges = walk(&[0, 1, 0, 2, 1], &places, &plain(1));
+    let calls = |caller| edges.iter().find(|edge| edge.caller == caller && edge.callee == 0).map(|edge| (edge.calls, edge.visits));
+    assert_eq!(calls(Some(0)), Some((1, 2)), "{edges:?}");
+    assert_eq!(calls(None), Some((1, 5)), "{edges:?}");
 }

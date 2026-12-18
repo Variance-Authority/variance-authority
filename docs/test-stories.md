@@ -1006,7 +1006,7 @@ The last lines of the answer count what was not read:
 hands a list: a caller calls a function once for each item, and that function
 goes over every item it was given so far. Each call stays small, and the calls
 together are a loop inside a loop. Ask which callers call one function many
-times each time they run, over one test that runs such a loop eight times or
+times each time they run, over one test whose loop makes the call nine times or
 more, or the same test recorded at three sizes or more:
 
 ```bash
@@ -1032,18 +1032,21 @@ The tests add 4, 8 and 16 items. Each time `addAll` ran it called `add` once for
 each item, and each call of `add` went over the items added before it. The row
 counts one call fewer than the items, because the last call is the last thing
 `addAll` does and is counted for the caller below it. A row is one caller and
-one function it calls. `beyond` is the visits made by calls past the first each
-time the caller ran, summed over the stories: 2 × 4 + 6 × 8 + 14 × 16 = 280. It
-orders the rows after the marked ones. A row carries two marks, each read its own way:
+one function it calls. `beyond` estimates the visits made by calls past the
+first each time the caller ran: in each story, the calls past one per run
+times the mean visits each call made, summed over the stories:
+2 × 4 + 6 × 8 + 14 × 16 = 280. It orders the rows after the marked ones. A row carries two marks, each read its own way:
 
 - `quadratic` compares stories: the calls each time and the visits each call
-  rise together across them, ranked the same way and at least half as steeply,
-  so the work grows with the square of the size.
+  rise together across them, ranked the same way and with a log-log slope of at
+  least ½ (the visits each call rising at least as fast as the square root of
+  the calls), so the work grows with the square of the size.
 - `growing` reads one story: taken in the order they were made, the calls
-  along the row cost more the later they come, ranked the same way and at least
-  half as steeply as the count of calls so far. The tests named under
-  `growing in` are where it did, one test being enough: here only `adds sixteen`
-  made eight calls or more.
+  along the row cost more the later they come, ranked the same way and with a
+  log-log slope of at least ½ (cost rising at least as fast as the square root
+  of the call's position). The tests named under `growing in` are where it did,
+  one test being enough: here only `adds sixteen` put eight calls or more on
+  the row.
 
 The last lines name the tests where the row did the most work: open those
 first.
@@ -1053,8 +1056,10 @@ first.
 it gives a place to read, not a defect:
 
 - **A mark needs enough points.** Two stories always rise together, so a row
-  seen in fewer than three is never `quadratic`, and a row called fewer than
-  eight times in a story is never `growing` there. A story that lost some of
+  seen in fewer than three is never `quadratic`, and a row with fewer than
+  eight calls in a story is never `growing` there. Those are the calls the row
+  counts: a loop whose last call is the last thing its caller does needs nine
+  items, since that call is counted for the caller below. A story that lost some of
   what its test ran marks nothing.
 - **`growing` is not always a square.** It also marks calls that are handed
   larger inputs the later they come, such as a caller run over larger tables

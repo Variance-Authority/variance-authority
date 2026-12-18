@@ -9,9 +9,14 @@
 //! entered is written inside it, a closure its activation made. An entry pops
 //! every frame not shown live, and its caller is the first that is, or the
 //! root. A call made as a caller's last act, to a function written elsewhere,
-//! is so charged to the nearest frame shown live; a function entered from its
-//! own top frame is a recursion, except a callback, which is entered again by
-//! whatever holds it.
+//! is so charged to the nearest frame shown live. A function entered from its
+//! own top frame is the next call of whatever called it, as `forEach(g)` or a
+//! loop of `g()` makes, unless the tape shows the outer call going on after:
+//! before its caller visits again, the function falls back to a region of its
+//! body that comes earlier and does not hold the one it left, which no call
+//! that went straight through its body does. Only then is it a recursion, and
+//! that visit ends the inner call. A recursion that leaves no such visit reads
+//! as calls of the caller.
 
 // compass: variance-authority.reach.story
 
@@ -22,6 +27,8 @@ use rustc_hash::FxHashMap;
 pub(crate) struct Place {
     pub function: u32,
     pub entry: bool,
+    /// The region it is written in, by its index among the story's regions; `None` for a module's own.
+    pub owner: Option<u32>,
 }
 
 /// What a function is, besides its regions.
@@ -59,7 +66,8 @@ struct Frame {
 /// The enter graph of one story whose tape is `visits`, each naming a region of `places`, whose functions are `shapes`.
 pub(crate) fn walk(visits: &[i32], places: &[Option<Place>], shapes: &[Shape]) -> Vec<Edge> {
     // Module evaluation is loading, not the case's work, and a region no record holds names no function.
-    let tape: Vec<Place> = visits.iter().filter(|visit| *visit & EVALUATING == 0).filter_map(|visit| places.get(*visit as usize).copied().flatten()).collect();
+    let regions: Vec<u32> = visits.iter().filter(|visit| *visit & EVALUATING == 0).map(|visit| *visit as u32).filter(|visit| places.get(*visit as usize).is_some_and(Option::is_some)).collect();
+    let tape: Vec<Place> = regions.iter().map(|region| places[*region as usize].unwrap()).collect();
     let functions = shapes.len();
     let inside = |function: u32, frame: u32| {
         let mut at = shapes[function as usize].enclosing;
@@ -78,6 +86,37 @@ pub(crate) fn walk(visits: &[i32], places: &[Option<Place>], shapes: &[Shape]) -
     for (at, place) in tape.iter().enumerate().rev() {
         next[at] = ahead[place.function as usize];
         ahead[place.function as usize] = at;
+    }
+    // Where a function goes on in a call already under way: back to an earlier body region that does not hold the
+    // region it left. A loop going round comes back to a region that holds it, and a call that went straight through
+    // its body only ever moves forward.
+    let holds = |outer: u32, mut region: u32| {
+        for _ in 0..places.len() {
+            match places[region as usize].and_then(|place| place.owner) {
+                Some(owner) if owner == outer => return true,
+                Some(owner) => region = owner,
+                None => return false,
+            }
+        }
+        false
+    };
+    let mut left = vec![u32::MAX; functions];
+    // The first visit at or after each one, of the same function, where a call under way goes on; the tape's end for none.
+    let mut resumed = vec![tape.len(); tape.len()];
+    let resumes: Vec<bool> = tape
+        .iter()
+        .zip(&regions)
+        .map(|(place, region)| {
+            let from = std::mem::replace(&mut left[place.function as usize], *region);
+            !place.entry && from != u32::MAX && *region < from && !holds(*region, from)
+        })
+        .collect();
+    for at in (0..tape.len()).rev() {
+        if resumes[at] {
+            resumed[at] = at;
+        } else if next[at] != usize::MAX {
+            resumed[at] = resumed[next[at]];
+        }
     }
     let mut last = vec![usize::MAX; functions];
     let live = |function: u32, last: &[usize]| tape.get(next[last[function as usize]]).is_some_and(|place| !place.entry);
@@ -100,7 +139,16 @@ pub(crate) fn walk(visits: &[i32], places: &[Option<Place>], shapes: &[Shape]) -
     for (at, place) in tape.iter().enumerate() {
         let function = place.function;
         let top = stack.last().unwrap().function;
-        let recursion = place.entry && top == function && !shapes[function as usize].callback;
+        let recursion = place.entry && top == function && !shapes[function as usize].callback && {
+            // A recursion only where the outer call goes on before the caller below it visits again.
+            let below = stack[stack.len() - 2].function;
+            let until = if below == u32::MAX { tape.len() } else { next.get(last[below as usize]).map_or(tape.len(), |at| (*at).min(tape.len())) };
+            next[at] != usize::MAX && resumed[next[at]] < until
+        };
+        if resumes[at] && top == function && on_stack[function as usize] > 1 {
+            // The outer call goes on: the inner one has ended.
+            pop(&mut stack, &mut edges, &mut costs, &mut on_stack);
+        }
         let returned = !place.entry && on_stack[function as usize] > 0;
         if returned {
             while stack.last().unwrap().function != function {
