@@ -59,6 +59,8 @@ pub(crate) mod help_readme;
 pub(crate) mod help_names;
 #[path = "help_names_filter.rs"]
 pub(crate) mod help_names_filter;
+#[path = "help_declaration_by_name.rs"]
+pub(crate) mod help_declaration_by_name;
 #[path = "help_origin.rs"]
 pub(crate) mod help_origin;
 #[path = "help_js_export.rs"]
