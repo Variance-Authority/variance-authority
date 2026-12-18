@@ -26,7 +26,7 @@ const scopedMap = (map: ViewMap | undefined) => map !== undefined && 'scope' in 
 
 /** The Map is the home address of a report opened from a path. */
 export function viewAddress(hash: string, map: ViewMap | undefined): string {
-  return hash || (scopedMap(map) === undefined ? '' : '#map');
+  return hash || (scopedMap(map) !== undefined ? '#map' : '');
 }
 
 /** The panes of `record`, recorded for `suite`, with what else the page read. */

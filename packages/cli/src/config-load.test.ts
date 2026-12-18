@@ -215,3 +215,32 @@ describe('loadConfig and the suites', () => {
     await expect(loadConfig(file)).rejects.toThrow('`suites.smoke` must be { "kind": "unit" | "integration" | "e2e" | "visual" | "job", "carry"?');
   });
 });
+
+
+describe('loadConfig and Map lenses', () => {
+  it.each([{}, { lenses: { Toolkit: ' packages/tool/' } }])('accepts root Map settings %j', async (view) => {
+    const at = await repository();
+    const file = resolve(at, 'variance.config.json');
+    await writeFile(file, JSON.stringify({ ...VALID, view }));
+    await expect(loadConfig(file)).resolves.toMatchObject({ project: VALID.project });
+  });
+
+  it.each([
+    { lenses: ['tools/'] },
+    { lenses: { Toolkit: ' ' } },
+  ])('refuses invalid root Map settings %j', async (view) => {
+    const at = await repository();
+    const file = resolve(at, 'variance.config.json');
+    await writeFile(file, JSON.stringify({ ...VALID, view }));
+    await expect(loadConfig(file)).rejects.toThrow(/view\.lenses/u);
+  });
+
+  it('refuses a member configuration that tries to supply lenses', async () => {
+    const at = await repository();
+    const member = resolve(at, 'packages', 'app');
+    await mkdir(member, { recursive: true });
+    const file = resolve(member, 'variance.config.json');
+    await writeFile(file, JSON.stringify({ ...VALID, view: { lenses: { App: 'src/' } } }));
+    await expect(loadConfig(file)).rejects.toThrow(/view.*at the repository root/u);
+  });
+});

@@ -73,7 +73,7 @@ pub(super) fn held(root: &Path, catalogue: &Catalogue, moved: &[&str], reader: i
             Ok((bytes, observed)) => (Some(bytes), observed),
             Err(_) => (None, crate::publication_inputs::observed(&root.join(at))),
         };
-        let now = bytes.filter(|_| is_manifest(at)).and_then(|bytes| read(at, &bytes));
+        let now = bytes.filter(|_| at.rsplit('/').next() == Some("package.json") && is_manifest(at)).and_then(|bytes| read(at, &bytes));
         (now == catalogue.owner_of(at)).then(|| ((*at).to_owned(), observed))
     }).collect()
 }

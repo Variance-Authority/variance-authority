@@ -8,7 +8,7 @@ const DAY = 86_400_000;
 export const VIEW_SINCE_DEFAULT = 14 * DAY;
 
 export interface ParsedView {
-  readonly command: 'view';
+  readonly command: 'view' | 'view live';
   /** `--suite`: the declared suite whose recording is read. Absent: the first that holds one. */
   readonly suite?: string;
   /** `--from`: the source file or directory the Map follows imports from. */
@@ -21,11 +21,12 @@ export interface ParsedView {
 
 /** Parse `view`: the suite it reads, the window of its History tab and of the Map's commits, and whether unmerged work is read. */
 export function parseViewArgs(flags: Flags): ParsedView {
-  noPositionals(flags.positionals, 'view');
+  const command = flags.positionals[0] === 'live' ? 'view live' : 'view';
+  noPositionals(command === 'view live' ? flags.positionals.slice(1) : flags.positionals, command);
   const suite = flags.values.get('--suite');
   const since = flags.values.get('--since');
   const from = flags.values.get('--from');
-  return { command: 'view', ...(suite === undefined ? {} : { suite }), ...(from === undefined ? {} : { from }), ...(since === undefined ? {} : { since: windowOf(since) }), ...(flags.present.has('--concurrent') ? { concurrent: true } : {}) };
+  return { command, ...(suite === undefined ? {} : { suite }), ...(from === undefined ? {} : { from }), ...(since === undefined ? {} : { since: windowOf(since) }), ...(flags.present.has('--concurrent') ? { concurrent: true } : {}) };
 }
 
 /** `14d` or `2w`: a window in days or weeks, as ms. A month has no fixed length, so `m` is refused. */

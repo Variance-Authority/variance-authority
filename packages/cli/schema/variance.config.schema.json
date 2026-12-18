@@ -227,6 +227,19 @@
       "items": { "type": "integer", "minimum": 1 },
       "description": "Budgets in effective lines of code (comments and blank lines excluded) over the code a package pulls in at run time, tier 0 first, each strictly smaller than the one before. A package sits in the highest-numbered tier whose budget holds it; tier 0 holds everything, so its budget labels it and does not limit it. `variance layers` prints each package's tier, and a `maxTier` entry in a `.relations.json` holds packages to one. Read only from the variance.config.json at the repository root."
     },
+    "view": {
+      "type": "object",
+      "description": "Settings for the live Map.",
+      "additionalProperties": false,
+      "properties": {
+        "lenses": {
+          "type": "object",
+          "description": "Named starting paths in the live Map.",
+          "propertyNames": { "pattern": "\\S" },
+          "additionalProperties": { "type": "string", "pattern": "\\S" }
+        }
+      }
+    },
     "conventions": {
       "type": "object",
       "additionalProperties": false,
