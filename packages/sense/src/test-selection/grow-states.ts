@@ -18,7 +18,8 @@ import { movesOf, type StateCall, type StateCalls, type StateMoves } from './gro
 import { BINDING, handedOf } from './grow-values-notes.js';
 import { guardText, outcome } from './grow-values-outcome.js';
 import { REFERENCE, classOf, valueOf, type HandedCandidate } from './grow-values-classes.js';
-import { THROWS, offered, type HandedNotes, type ParameterGuard } from './grow-values.js';
+import { offered } from './grow-values-candidates.js';
+import { THROWS, type HandedNotes, type ParameterGuard } from './grow-values.js';
 
 /** One guard a state is read by. */
 export interface StateAxis {
