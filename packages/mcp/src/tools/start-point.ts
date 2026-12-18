@@ -1,4 +1,4 @@
-import { isAbsolute, resolve } from 'node:path';
+import { isAbsolute, posix, resolve } from 'node:path';
 import type { Tree } from './tree.js';
 
 /**
@@ -157,7 +157,7 @@ export function entryPoints(terms: readonly string[], tree: Pick<Tree, 'root' | 
       // Anchored at the root and compared whole segment for segment; a
       // file-width path that is no file is the folder of that name. The tree
       // answers natively, so no file list crosses into JavaScript.
-      for (const file of tree.entries(said, width)) {
+      for (const file of tree.entries(posix.normalize(said), width)) {
         files.add(file);
         here = true;
       }
@@ -171,7 +171,7 @@ export function entryPoints(terms: readonly string[], tree: Pick<Tree, 'root' | 
 /** Whether a path says the root itself, in any spelling of it. */
 function isRoot(term: string, root: string): boolean {
   const said = underRoot(term, root);
-  return said !== undefined && segmentsOf(said).every((segment) => segment === '.');
+  return said !== undefined && segmentsOf(posix.normalize(said)).every((segment) => segment === '.');
 }
 
 /**

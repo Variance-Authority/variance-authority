@@ -22,9 +22,18 @@ export interface PageRead extends Pick<Beside, 'own' | 'grades' | 'change' | 'la
   readonly tests?: ViewTests | undefined;
 }
 
+const scopedMap = (map: ViewMap | undefined) => map !== undefined && 'scope' in map && map.scope !== undefined ? map : undefined;
+
+/** The Map is the home address of a report opened from a path. */
+export function viewAddress(hash: string, map: ViewMap | undefined): string {
+  return hash || (scopedMap(map) === undefined ? '' : '#map');
+}
+
 /** The panes of `record`, recorded for `suite`, with what else the page read. */
 export function panesOf(record: ViewRecord | undefined, suite: string, { history, map, under, tests, own, grades, change, landed, concurrent }: PageRead = {}): Panes {
-  const shaped = tests === undefined ? undefined : testsPane(tests, suite, record?.cases);
+  const scope = scopedMap(map);
+  const shaped = tests === undefined ? undefined : testsPane(tests, suite, record?.cases,
+    scope === undefined ? undefined : new Set(scope.packages.map((one) => one.package)));
   const modules = record?.coverage?.modules;
   const mapped = map === undefined ? undefined : mapPane(map, { held: modules === undefined || under === undefined ? undefined : { modules, under }, testsOf: shaped?.ofPackage, own, grades, change, landed, concurrent });
   if (record === undefined) return { tabs: mapped === undefined ? [] : [mapped.tab], detail: (kind, key) => mapped?.detail(kind, key) };

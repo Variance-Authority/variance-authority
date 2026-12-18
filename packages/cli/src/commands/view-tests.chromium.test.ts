@@ -25,12 +25,14 @@ if (!BROWSER_AVAILABLE) {
 
 let browser: Browser;
 let page: Page;
+let root: string;
 
 // The written file is its own document, read as a person opens it from disk: the document is the subject, and every test shares the one page.
 beforeAll(async () => {
   if (!BROWSER_AVAILABLE) return;
   vi.stubEnv('VARIANCE_AUTHORITY_CACHE', mkdtempSync(join(tmpdir(), 'va-view-tests-page-')));
-  const path = (await viewOutput({ command: 'view', suite: 'unit' }, await suitesWorkspace())).out.trim();
+  root = await suitesWorkspace();
+  const path = (await viewOutput({ command: 'view', suite: 'unit' }, root)).out.trim();
   browser = await chromium.launch();
   page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   await page.goto(`file://${path}`);
@@ -126,4 +128,14 @@ describe.runIf(BROWSER_AVAILABLE)('the Tests tab in a browser', () => {
     await page.locator('main', { hasText: 'nothing' }).waitFor({ timeout: 5000 });
     expect(await page.locator('h1.title').allTextContents()).not.toContain('Cases that entered one file, in @nope/x');
   });
+  it('names the test package without linking to a package outside this Map', async () => {
+    const path = (await viewOutput({ command: 'view', suite: 'unit', from: 'packages/kit/src/index.ts' }, root)).out.trim();
+    await page.goto(`file://${path}#tier/${encodeURIComponent('size/4 or more packages')}`);
+    await page.getByRole('heading', { name: 'Cases that entered 4 or more packages' }).waitFor();
+    expect(await listed()).toEqual(['four packages']);
+    const row = page.locator('section.part .body .row').filter({ hasText: '@t/app' });
+    expect(await row.count()).toBe(1);
+    expect(await row.getByRole('link', { name: '@t/app', exact: true }).count()).toBe(0);
+  });
+
 });

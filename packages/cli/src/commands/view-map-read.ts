@@ -53,13 +53,12 @@ export function filesHeld(map: DrawnMap, files: readonly string[]): { readonly h
 }
 
 /** Where in `map` each recorded source file is, using its owner in the full map before applying a scope. */
-export function placedModules(map: ViewMap, record: Uint8Array, whole: ViewMap = map): PlacedModules['under'] | undefined {
+export function placedModules(map: ViewMap, record: Uint8Array, whole: ViewMap): PlacedModules['under'] | undefined {
   if ('unread' in map || 'unread' in whole) return undefined;
   try {
     const view = openTestCoverage(record);
     const directories = [...listedDirectories(whole).keys()];
     const owners = nearestDirectories(directories, view.dictionary(), view.modulePath.all());
-    if (map === whole) return [...owners];
     const visible = new Map([...listedDirectories(map).keys()].map((directory, at) => [directory, at]));
     return Array.from(owners, (at) => at < 0 ? -1 : visible.get(directories[at]!) ?? -1);
   } catch (error) {

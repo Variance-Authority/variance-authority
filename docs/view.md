@@ -87,8 +87,8 @@ the nine need no recorded run:
   change is every file that differs from the commit where your checkout left the
   mainline, committed or not, except files git ignores, and the page names that
   commit. Run `variance view` again after an edit to see it. This colouring uses
-  the repository-wide package graph, which omits imports made only by tests, so a package that reaches an
-  edited one only through its tests is among the rest. The colouring does not say
+  the scoped crossings when you start from a path. The whole-repository Map
+  omits imports made only by tests when it colours packages by this change. The colouring does not say
   whether the change is right. Folders are not coloured by it.
 - **how often it changes**: how many commits that landed on the mainline changed
   each package's source in the last two weeks, or in the window `--since` sets.

@@ -25,6 +25,7 @@ pub(crate) fn remember_workspaces(file: &str, witnesses: &mut Vec<String>) {
     }
     witnesses.push(workspace_key(""));
     witnesses.sort_unstable_by(|a, b| crate::order::code_unit(a, b));
+    witnesses.dedup();
 }
 
 /// What every request named, lexically, and where each settled edge landed —
@@ -56,6 +57,13 @@ pub fn witnesses_of<'a>(
     let mut candidate = |path: &str| {
         let Some(at) = within(path) else { return };
         let at = at.as_str();
+        // An explicit path into a workspace's installation consults that
+        // directory's member list even when the importer is elsewhere.
+        if stems {
+            if let Some((workspace, _)) = at.split_once("/node_modules/") {
+                found.insert(Ordered(workspace_key(workspace)));
+            }
+        }
         if at.is_empty() {
             found.insert(Ordered(String::new()));
             return;

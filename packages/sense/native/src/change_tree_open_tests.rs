@@ -102,6 +102,7 @@ fn a_changed_nested_member_list_reopens_the_importer() {
     let root = repository("nested-members-kept", &[
         ("package.json", br#"{ "private": true, "workspaces": ["app"] }"#),
         ("app/package.json", br##"{ "name": "app", "imports": { "#tool": "@example/tool/sub" } }"##),
+        ("root.ts", b"export { tool } from './app/node_modules/@example/tool/sub';"),
         ("app/src/main.ts", b"export { tool } from '@example/tool/sub';"),
         ("app/src/aliased.ts", b"export { tool } from '#tool';"),
         ("app/packages/tool/package.json", br#"{ "name": "@example/tool", "exports": { "./sub": "./sub.ts" } }"#),
@@ -114,19 +115,19 @@ fn a_changed_nested_member_list_reopens_the_importer() {
         let held = crate::index_chain::OpenedChain::read(index.to_str().unwrap()).unwrap().unwrap();
         let layers = held.layers();
         let records = crate::chain_lookup::fold(layers);
-        ["app/src/main.ts", "app/src/aliased.ts"].map(|file| {
+        ["app/src/main.ts", "app/src/aliased.ts", "root.ts"].map(|file| {
             let (layer, row) = records[file];
             let layer = &layers[layer];
             layer.records.edges_of(&layer.stored, row).into_iter().flatten().map(|(target, _)| target.to_owned()).collect::<Vec<_>>()
         })
     };
 
-    assert_eq!(update(), [vec![], vec![]] as [Vec<String>; 2]);
+    assert_eq!(update(), [vec![], vec![], vec![]] as [Vec<String>; 3]);
     write(&root, "app/package.json", br##"{ "name": "app", "imports": { "#tool": "@example/tool/sub" }, "workspaces": ["packages/*"] }"##);
     commit(&root);
-    assert_eq!(update(), ["app/src/main.ts", "app/src/aliased.ts"].map(|_| vec!["app/packages/tool/sub.ts"]));
+    assert_eq!(update(), ["app/src/main.ts", "app/src/aliased.ts", "root.ts"].map(|_| vec!["app/packages/tool/sub.ts"]));
     write(&root, "app/package.json", br##"{ "name": "app", "imports": { "#tool": "@example/tool/sub" } }"##);
     commit(&root);
-    assert_eq!(update(), [vec![], vec![]] as [Vec<String>; 2]);
+    assert_eq!(update(), [vec![], vec![], vec![]] as [Vec<String>; 3]);
     std::fs::remove_dir_all(&root).unwrap();
 }

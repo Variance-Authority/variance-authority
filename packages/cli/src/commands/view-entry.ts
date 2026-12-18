@@ -10,7 +10,7 @@ import { drawAddress, html, type Panes, type PlacedModules, type ViewChange, typ
 import type { History } from './view-history-tables.js';
 import type { MachinesBeside } from '@variance-authority/sense';
 import { openRecord } from './view-record.js';
-import { panesOf } from './view-panes.js';
+import { panesOf, viewAddress } from './view-panes.js';
 import type { ViewTests } from './view-tests.js';
 
 /** The bytes the page carries at `id`, base64 of gzip; undefined where there were none to carry. */
@@ -28,7 +28,7 @@ function carriedJson<T>(id: string): T | undefined {
   return held === undefined || held === null ? undefined : (JSON.parse(held) as T);
 }
 
-function draw(panes: Panes, main: HTMLElement, hash = location.hash): void {
+function draw(panes: Panes, main: HTMLElement, hash: string): void {
   const shown = drawAddress(panes, hash, main);
   document.querySelectorAll('.tabs a').forEach((link) => link.setAttribute('aria-current', link.getAttribute('href') === `#${shown?.id}` ? 'page' : 'false'));
   scrollTo(0, 0);
@@ -59,9 +59,9 @@ async function open(): Promise<void> {
       return link;
     }),
   );
-  addEventListener('hashchange', () => draw(panes, main));
-  const scoped = map !== undefined && 'scope' in map && map.scope !== undefined;
-  draw(panes, main, location.hash || (scoped ? '#map' : ''));
+  const show = () => draw(panes, main, viewAddress(location.hash, map));
+  addEventListener('hashchange', show);
+  show();
   document.body.dataset['opened'] = 'yes';
 }
 
