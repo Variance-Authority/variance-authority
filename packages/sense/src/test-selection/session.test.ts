@@ -58,6 +58,23 @@ describe('a session read into the record\'s regions', () => {
     expect(states(read.sources, '/repo/src/main.ts')).toEqual({ unused: 'unrun' });
   });
 
+  // V8 refuses a call with more than about 125k arguments.
+  it('reads a script with no map that holds 150k functions', () => {
+    // Grouped 375 to an outer function, so no region owns more than 400.
+    const count = 150_000;
+    const text = Array.from({ length: 400 }, (_, outer) => [
+      `function g${outer}() {`,
+      ...Array.from({ length: 374 }, (_, inner) => `  function f${outer}_${inner}() {}`),
+      '}',
+    ].join('\n')).join('\n');
+    const functions = [{ functionName: '', ranges: [{ startOffset: 0, endOffset: text.length, count: 1 }], isBlockCoverage: true }];
+    const read = sessionSources([{ file: '/repo/src/wide.ts', text, functions }], 'presence');
+
+    const wide = read.sources.find((each) => each.file === '/repo/src/wide.ts');
+    expect(wide?.functions).toHaveLength(count);
+    expect(wide?.functions.every((each) => each.state === 'ran')).toBe(true);
+  });
+
   it('reads each function of a script with no map by the innermost range around its start', () => {
     const functions = [
       { functionName: '', ranges: [{ startOffset: 0, endOffset: MATH.length, count: 1 }], isBlockCoverage: true },

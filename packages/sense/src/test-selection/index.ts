@@ -47,7 +47,8 @@ export {
   enteredBy, growCallers, growCloses,
   type CaseEnds, type CaseOver, type ClaimedCase, type GrowBase, type GrowCallers, type GrowClaim, type GrowRejection, type GrowUnbased, type GrowUnplaced, type GrowVerdict,
 } from './grow-closes.js';
-export { narrowByJourneys, type JourneyRead, type JourneySelectionOptions } from './execution-select.js';
+export { declaredBehindFiles } from './declared.js';
+export { dependsReaders, narrowByJourneys, type JourneyRead, type JourneySelectionOptions } from './execution-select.js';
 export { ignoredBy, unmeasuredOf, type Route, type Unmeasured } from './route.js';
 export { changeOfDiff, changeOfFiles, changeOfPaths, ignoredChange, withWholeFiles, type Change } from './change.js';
 export { narrowByChangeFromView, narrowByExecutionFromView } from './select.js';
@@ -74,7 +75,7 @@ export {
 } from '../native-distill.js';
 export { projectJourneyFile, readScope, selectJourneyFile, type JourneyProjection } from './journey-native.js';
 export { absentText, commitLines, formatCoveringChange, lostText, noneStood, stoodText, unknownHere, unreachedText, type ChangingCommit, type CoveringChangeHeading, type Unreached } from './covering-change-text.js';
-export { EXECUTION_FORMAT, decodeExecutionIndex, encodeExecutionIndex, isEncodedExecutionIndex } from './execution-format.js';
+export { EXECUTION_FORMAT, decodeExecutionIndex, decodeExecutionTests, encodeExecutionIndex, isEncodedExecutionIndex } from './execution-format.js';
 export { combineRecords } from './record-combine.js';
 export { type NativeCombinedRecord as CombinedRecord, type NativeCombinedShard as CombinedShard } from '../native-record.js';
 export { finalizeJestJourneys, pendingJourneyDirectory, stitchJourneyArtifacts, type JourneyArtifactResult } from './jest-journey-artifact.js';

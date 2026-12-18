@@ -284,7 +284,9 @@ export function sessionSources(
       const slot = held(observed, script.file, text);
       const cut = sourceCut(text, script.file, mode);
       const starts = (cut?.blocks ?? []).filter((block) => block.kind === 'function').map((block) => block.start).sort((a, b) => a - b);
-      slot.at.push(...countsAt(ranges, starts).map((count, index) => ({ at: starts[index]!, count })).filter(hasCount));
+      // A loop, not a spread: V8 refuses a call past about 125k arguments.
+      const counted = countsAt(ranges, starts).map((count, index) => ({ at: starts[index]!, count })).filter(hasCount);
+      for (const each of counted) slot.at.push(each);
       continue;
     }
     const map = script.map;
