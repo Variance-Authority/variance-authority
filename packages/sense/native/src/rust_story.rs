@@ -10,13 +10,19 @@
 //!
 //! An entry's line table names its line and no column, so the function entered is
 //! the one the next block of its function is in, which names its column. Where
-//! the entry is its function's only block, it is the function declared on its
-//! line by the name the debug information gives it, and a closure the one closure
-//! on its line. A round of a loop is each move into the body from the block the
-//! first round came from, as a `for` binds its item there, whichever side of a
-//! branch the round then takes; or a move from inside the body back to the block
-//! the first round started on, as a `loop` goes round. A call that returns into
-//! the body comes from neither, and is no round.
+//! that block is in no function declared on the entry's line, or the entry is its
+//! function's only block, it is the function declared on its line by the name the
+//! debug information gives it, and a closure the one closure on its line. A block
+//! of a function is charged to it wherever its column falls, as rustc puts a check
+//! just past a closure's last character. The block that binds a `for`'s item runs
+//! once a round, and holds the body's first statement: it is the body's.
+//!
+//! Each thread's hits are read apart, and its story follows the one before it.
+//! Within a thread, the block before another of the same function is the one
+//! that function ran last, whatever it called in between. A round of a loop is
+//! each move into the body from the block the first round came from, whichever
+//! side of a branch the round then takes; or a move from inside the body back to
+//! the block the first round started on, as a `loop` goes round.
 //!
 //! A test's own function is the one its crate's name and its libtest path name
 //! together: `grows::tests::at_8` for the test `tests::at_8` of `grows`.
@@ -73,9 +79,12 @@ pub fn rust_stories(root: String, test_file: String, tests: Vec<RustTaped>) -> V
             let own = own_entry(&named, &test.crate_name, &test.name);
             let (tape, left) = ended(&bytes);
             let (mut header, visits) = places.told(&test_file, &test.name, &guards, &tape, own);
-            // What the limit left off, or a tape whose process did not exit to end it.
+            // What the limit left off and the hits whose thread it could not tell, or a tape whose process did not exit to end it.
             match left {
-                Some(left) => header.insert("untaped".into(), json!(left)),
+                Some((left, mixed)) => {
+                    header.insert("untaped".into(), json!(left));
+                    header.insert("interleaved".into(), json!(mixed))
+                }
                 None => header.insert("lost".into(), json!(true)),
             };
             Some(RustStory { header: Value::Object(header).to_string(), visits: Int32Array::new(visits) })
@@ -107,12 +116,16 @@ fn parse(bytes: &[u8]) -> Option<Vec<Image>> {
     Some(images)
 }
 
-/// The guards a tape holds, and how many hits its limit left off, or `None` where nothing ended it: the process did
-/// not exit, and what it held last may be lost.
-fn ended(bytes: &[u8]) -> (Vec<u32>, Option<u64>) {
+/// The bit that marks a word of the tape as the number of the thread whose hits follow.
+const THREAD: u32 = 1 << 31;
+
+/// The guards a tape holds, its threads marked, and how many hits its limit left off and how many its threads could
+/// not be told apart for, or `None` where nothing ended it: the process did not exit, and what it held last may be lost.
+fn ended(bytes: &[u8]) -> (Vec<u32>, Option<(u64, u64)>) {
     let words: Vec<u32> = bytes.chunks_exact(4).map(|bytes| u32::from_le_bytes(bytes.try_into().unwrap())).collect();
+    let wide = |at: usize| u64::from(words[at]) | (u64::from(words[at + 1]) << 32);
     match words.iter().position(|word| *word == 0) {
-        Some(end) if words.len() == end + 3 => (words[..end].to_vec(), Some(u64::from(words[end + 1]) | (u64::from(words[end + 2]) << 32))),
+        Some(end) if words.len() == end + 5 => (words[..end].to_vec(), Some((wide(end + 1), wide(end + 3)))),
         Some(end) => (words[..end].to_vec(), None),
         None => (words, None),
     }
@@ -181,31 +194,36 @@ impl Places {
         let Some((loader, start)) = loader(&image.path) else { return placed };
         // Every other block first, since an entry is placed by the block after it.
         let mut entries = Vec::new();
+        // The blocks rustc wrote no other function into, which are code of the function whose entry they follow.
+        let mut own = vec![false; image.guards.len()];
         for (index, (pc, entry)) in image.guards.iter().enumerate() {
             let Some(probe) = pc.checked_sub(image.base).map(|at| at + start) else { continue };
             let Ok(mut frames) = loader.find_frames(probe) else { continue };
             let Ok(Some(frame)) = frames.next() else { continue };
+            own[index] = !matches!(frames.next(), Ok(Some(_)));
             let Some(location) = frame.location else { continue };
             let (Some(path), Some(line)) = (location.file, location.line) else { continue };
             let Some(file) = self.file(Path::new(path)) else { continue };
             let line = line as usize;
             if *entry {
-                let own = frame.function.as_ref().and_then(|name| name.demangle().ok()).map(|name| name.into_owned()).unwrap_or_default();
+                let function = frame.function.as_ref().and_then(|name| name.demangle().ok()).map(|name| name.into_owned()).unwrap_or_default();
                 let symbol = loader.find_symbol(probe).map(|name| addr2line::demangle_auto(name.into(), None).into_owned()).unwrap_or_default();
-                entries.push((index, file, line, own, symbol));
+                entries.push((index, file, line, function, symbol));
             } else {
                 let column = location.column.unwrap_or(0) as usize;
                 placed.places[index] = (column > 0).then(|| self.inside(file, line, column)).flatten().unwrap_or(Place::Nowhere);
             }
         }
-        for (index, file, line, own, symbol) in entries {
+        for (index, file, line, function, symbol) in entries {
             // A function's guards follow its entry's in the table, up to the next entry.
             let next = image.guards[index + 1..].iter().zip(&placed.places[index + 1..]).take_while(|((_, entry), _)| !entry).map(|(_, place)| *place).find(|place| *place != Place::Nowhere);
-            placed.places[index] = self.entered(file, line, &own, &symbol, next).map_or(Place::Nowhere, |ordinal| Place::Entry(file, ordinal));
-            if !own.starts_with('{') && !own.contains("::{") {
+            placed.places[index] = self.entered(file, line, &function, &symbol, next).map_or(Place::Nowhere, |ordinal| Place::Entry(file, ordinal));
+            if !function.starts_with('{') && !function.contains("::{") {
                 placed.named.push((index, trimmed(&symbol).to_owned(), line));
             }
         }
+        let entry: Vec<bool> = image.guards.iter().map(|(_, entry)| *entry).collect();
+        owned(&mut placed.places, &entry, &own);
         placed
     }
 
@@ -213,7 +231,7 @@ impl Places {
     /// function around it.
     fn inside(&self, file: usize, line: usize, column: usize) -> Option<Place> {
         let blocks = &self.files[file].cut()?.blocks;
-        let innermost = self.files[file].charged(line, column)? as usize;
+        let innermost = self.files[file].bound(line, column).or_else(|| self.files[file].charged(line, column))? as usize;
         let around = |outer: usize| blocks[outer].start <= blocks[innermost].start && blocks[innermost].end <= blocks[outer].end;
         let function = (0..=innermost).rev().find(|at| blocks[*at].kind == Kind::Function && around(*at))?;
         let body = (function..=innermost).rev().find(|at| blocks[*at].kind == Kind::Loop && around(*at));
@@ -228,7 +246,9 @@ impl Places {
         let cut = file.cut()?;
         let declared = |ordinal: u32| cut.blocks.get(ordinal as usize).is_some_and(|block| block.kind == Kind::Function && file.line_of(block.start) == line);
         if let Some(Place::Inside { file: inside, function, .. }) = next {
-            return (inside == at && declared(function)).then_some(function);
+            if inside == at && declared(function) {
+                return Some(function);
+            }
         }
         let own = trimmed(own).rsplit("::").next()?;
         let closure = own.starts_with('{');
@@ -251,39 +271,64 @@ impl Places {
         let mut visits: Vec<i32> = Vec::new();
         let mut total = 0u32;
         let mut family = None;
-        // The guard each body was first gone into by, and the guard it was gone into from: a round goes into the body
-        // from where the first went in from, as a `for` binds its item, or back to where the first went in, as a `loop` does.
-        let mut heads: HashMap<(usize, u32), (u32, u32)> = HashMap::new();
-        // The guard placed last, a call's included: a body gone into from its own callee is a call returning, no round.
-        let mut last = 0u32;
-        for number in tape {
-            if family.is_none() {
-                family = test.filter(|(entry, _)| entry == number).map(|(_, line)| (visits.len(), line));
+        // Each thread's runs of the tape, in the order the threads first wrote.
+        let mut threads: Vec<(u32, Vec<std::ops::Range<usize>>)> = Vec::new();
+        let mut at = 0;
+        for (index, word) in tape.iter().enumerate() {
+            if word & THREAD != 0 || index == 0 {
+                let number = if word & THREAD != 0 { word & !THREAD } else { 0 };
+                at = threads.iter().position(|(each, _)| *each == number).unwrap_or_else(|| {
+                    threads.push((number, Vec::new()));
+                    threads.len() - 1
+                });
+                let from = if word & THREAD != 0 { index + 1 } else { index };
+                threads[at].1.push(from..from);
             }
-            let place = (*number as usize).checked_sub(1).and_then(|at| guards.get(at)).copied().unwrap_or(Place::Nowhere);
-            let from = last;
-            if place != Place::Nowhere {
-                last = *number;
+            if word & THREAD == 0 {
+                threads[at].1.last_mut().unwrap().end = index + 1;
             }
-            let (file, ordinal) = match place {
-                Place::Nowhere | Place::Inside { body: None, .. } => continue,
-                Place::Entry(file, ordinal) => (file, ordinal),
-                Place::Inside { file, body: Some(body), .. } => {
-                    let (head, gate) = *heads.entry((file, body)).or_insert((*number, from));
-                    let back = *number == head && guards.get((from as usize).wrapping_sub(1)) == Some(&place);
-                    if from != gate && !back {
-                        continue;
-                    }
-                    (file, body)
+        }
+        for (_, runs) in &threads {
+            // The functions the thread is in, innermost last, each with the guard of it the thread ran last.
+            let mut frames: Vec<((usize, u32), u32)> = Vec::new();
+            // The guard each body was first gone into by, and the guard of its function before it: a round goes into
+            // the body from where the first went in from, or back to where the first went in, as a `loop` does.
+            let mut heads: HashMap<(usize, u32), (u32, u32)> = HashMap::new();
+            for number in runs.iter().flat_map(|run| &tape[run.clone()]) {
+                if family.is_none() {
+                    family = test.filter(|(entry, _)| entry == number).map(|(_, line)| (visits.len(), line));
                 }
-            };
-            let base = *bases.entry(file).or_insert_with(|| {
-                let count = self.files[file].blocks();
-                rows.push((self.files[file].id().to_owned(), count));
-                total += count;
-                total - count
-            });
-            visits.push((base + ordinal) as i32);
+                let place = (*number as usize).checked_sub(1).and_then(|at| guards.get(at)).copied().unwrap_or(Place::Nowhere);
+                let (file, ordinal) = match place {
+                    Place::Nowhere => continue,
+                    Place::Entry(file, function) => {
+                        frames.push(((file, function), *number));
+                        (file, function)
+                    }
+                    Place::Inside { file, function, body } => {
+                        // A block of a function the thread is in returns to it; of one it is not in, enters it unseen.
+                        match frames.iter().rposition(|(each, _)| *each == (file, function)) {
+                            Some(at) => frames.truncate(at + 1),
+                            None => frames.push(((file, function), 0)),
+                        }
+                        let from = std::mem::replace(&mut frames.last_mut().unwrap().1, *number);
+                        let Some(body) = body else { continue };
+                        let (head, gate) = *heads.entry((file, body)).or_insert((*number, from));
+                        let back = *number == head && guards.get((from as usize).wrapping_sub(1)) == Some(&place);
+                        if from != gate && !back {
+                            continue;
+                        }
+                        (file, body)
+                    }
+                };
+                let base = *bases.entry(file).or_insert_with(|| {
+                    let count = self.files[file].blocks();
+                    rows.push((self.files[file].id().to_owned(), count));
+                    total += count;
+                    total - count
+                });
+                visits.push((base + ordinal) as i32);
+            }
         }
         let mut header = Map::new();
         header.insert("file".into(), json!(test_file));
@@ -296,6 +341,23 @@ impl Places {
             header.insert("lines".into(), Value::Array(vec![json!([at, line, 0])]));
         }
         (header, visits)
+    }
+}
+
+/// Each block of `places` rustc wrote no other function into, as `own` says, charged to the function whose entry it
+/// follows in the table where its line and column put it in another: a function's guards follow its entry's.
+fn owned(places: &mut [Place], entry: &[bool], own: &[bool]) {
+    let mut entered = None;
+    for index in 0..places.len() {
+        match places[index] {
+            Place::Entry(file, function) => entered = Some((file, function)),
+            _ if entry[index] => entered = None,
+            Place::Inside { file, function, .. } if own[index] && entered.is_some_and(|its| its != (file, function)) => {
+                let (file, function) = entered.unwrap();
+                places[index] = Place::Inside { file, function, body: None };
+            }
+            _ => {}
+        }
     }
 }
 

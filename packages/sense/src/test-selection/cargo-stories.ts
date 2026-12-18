@@ -56,9 +56,9 @@ export function tapeFlags(target: string, cwd: string): string[] {
   ];
 }
 
-/** What a test process is told beside its counters: where its tape goes, and that its pool has one thread, so its tape is one order. */
+/** What a test process is told beside its counters: where its tape goes. */
 export function taping(directory: string): NodeJS.ProcessEnv {
-  return { [TAPE_VARIABLE]: directory, RAYON_NUM_THREADS: '1' };
+  return { [TAPE_VARIABLE]: directory };
 }
 
 /** One test as it ran: its name, its crate, where its process wrote, and that process's id. */

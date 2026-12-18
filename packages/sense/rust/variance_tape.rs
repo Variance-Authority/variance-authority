@@ -8,15 +8,17 @@
 //! hit, and writes the table that says where each guard is:
 //!
 //! - `$VARIANCE_AUTHORITY_TAPE/<pid>.tape`: each guard hit, a little-endian `u32`, numbered from 1, up to [`LIMIT`]
-//!   of them; as the process exits, a `0` and, as a `u64`, how many hits the limit left off. A tape without that
+//!   of them, and before the hits of each thread that writes after another, [`THREAD`] with the thread's number,
+//!   counted from 0 in the order threads first wrote; as the process exits, a `0`, then as `u64`s how many hits the
+//!   limit left off and how many were written by threads past the [`THREADS`] it tells apart. A tape without that
 //!   end is one whose process did not exit, and may have lost what it held.
 //! - `$VARIANCE_AUTHORITY_TAPE/<pid>.pcs`: per image, in the order its guards were numbered,
 //!   `[load base, guards, path length]` as `u64`s, its path padded to 8 bytes,
 //!   then each guard's `[pc, flags]` as `u64`s, flag 1 on a function's entry.
 //!
 //! The addon reads both (`native/src/rust_story.rs`). One tape serves every
-//! thread, under one lock, so a test that runs threads tells them as one;
-//! `variance cargo` runs each test alone with `RAYON_NUM_THREADS=1`.
+//! thread, under one lock, and says which thread wrote each hit, so each
+//! thread's order is read apart from the others'.
 //!
 //! It is compiled by itself, as an object with no `std` and no panic, so it
 //! links into any crate that links the platform's C library. Without the
@@ -36,6 +38,7 @@ extern "C" {
     fn dladdr(addr: *const u8, info: *mut DlInfo) -> i32;
     fn snprintf(buf: *mut u8, n: usize, format: *const u8, ...) -> i32;
     fn strlen(text: *const core::ffi::c_char) -> usize;
+    fn pthread_self() -> usize;
 }
 
 #[repr(C)]
@@ -61,6 +64,15 @@ static mut LAST: usize = 0;
 /// The most hits a tape keeps, a gigabyte of them: past it the story says how many it left off, not the disk full.
 const LIMIT: u64 = 1 << 28;
 static mut HITS: u64 = 0;
+/// The bit that marks a word as the number of the thread whose hits follow, not a guard.
+const THREAD: u32 = 1 << 31;
+/// The most threads a tape tells apart: the hits of any past them are written as the last one's, and counted.
+const THREADS: usize = 4096;
+/// Each thread that has written, by its number, and the number of the one that wrote last.
+static mut WRITERS: [usize; THREADS] = [0; THREADS];
+static mut WRITTEN: usize = 0;
+static mut WRITER: usize = usize::MAX;
+static mut MIXED: u64 = 0;
 static NEXT: AtomicU32 = AtomicU32::new(0);
 static LOCK: AtomicBool = AtomicBool::new(false);
 static REGISTERED: AtomicBool = AtomicBool::new(false);
@@ -101,16 +113,36 @@ unsafe fn flush() {
     LENGTH = 0;
 }
 
+/// Append a word. Called under the lock.
+unsafe fn held(word: u32) {
+    if LENGTH == HELD {
+        flush();
+    }
+    *(*addr_of_mut!(HOLD)).get_unchecked_mut(LENGTH) = word;
+    LENGTH += 1;
+}
+
+/// The number of the thread running, given it when it first writes.
+unsafe fn numbered() -> usize {
+    let thread = pthread_self();
+    let writers = &mut *addr_of_mut!(WRITERS);
+    match writers[..WRITTEN].iter().position(|writer| *writer == thread) {
+        Some(number) => number,
+        None if WRITTEN < THREADS => {
+            writers[WRITTEN] = thread;
+            WRITTEN += 1;
+            WRITTEN - 1
+        }
+        None => THREADS - 1,
+    }
+}
+
 extern "C" fn flushed() {
     lock();
     unsafe {
         let left = HITS.saturating_sub(LIMIT);
-        for word in [0, left as u32, (left >> 32) as u32] {
-            if LENGTH == HELD {
-                flush();
-            }
-            *(*addr_of_mut!(HOLD)).get_unchecked_mut(LENGTH) = word;
-            LENGTH += 1;
+        for word in [0, left as u32, (left >> 32) as u32, MIXED as u32, (MIXED >> 32) as u32] {
+            held(word);
         }
         flush();
     }
@@ -165,11 +197,17 @@ pub unsafe extern "C" fn __sanitizer_cov_trace_pc_guard(guard: *mut u32) {
     lock();
     HITS += 1;
     if HITS <= LIMIT {
-        if LENGTH == HELD {
-            flush();
+        let thread = pthread_self();
+        let writers = &*addr_of!(WRITERS);
+        let writer = if WRITER != usize::MAX && writers[WRITER] == thread { WRITER } else { numbered() };
+        if writers[writer] != thread {
+            MIXED += 1;
         }
-        *(*addr_of_mut!(HOLD)).get_unchecked_mut(LENGTH) = number;
-        LENGTH += 1;
+        if writer != WRITER {
+            WRITER = writer;
+            held(THREAD | writer as u32);
+        }
+        held(number);
     }
     unlock();
 }

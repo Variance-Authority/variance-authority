@@ -77,9 +77,11 @@ fn ordinal(places: &Places, file: usize, name: &str, path: &str) -> u32 {
 fn a_block_is_placed_in_its_function_and_the_innermost_loop_body_of_that_function() {
     let (_root, places, file) = places();
     let (dedupe, round) = (ordinal(&places, file, "dedupe", "entry"), ordinal(&places, file, "dedupe", "for#0/body"));
-    // `seen.push` in the body, the `for` itself outside it.
+    // `seen.push` in the body, and the block that binds `item`, which runs once a round; the `for` itself outside it.
     assert_eq!(places.inside(file, 5, 13), Some(Place::Inside { file, function: dedupe, body: Some(round) }));
-    assert_eq!(places.inside(file, 3, 9), Some(Place::Inside { file, function: dedupe, body: None }));
+    assert_eq!(places.inside(file, 3, 9), Some(Place::Inside { file, function: dedupe, body: Some(round) }));
+    assert_eq!(places.inside(file, 3, 5), Some(Place::Inside { file, function: dedupe, body: None }));
+    assert_eq!(places.inside(file, 3, 17), Some(Place::Inside { file, function: dedupe, body: None }));
     let closure = ordinal(&places, file, "contains/any.arg0", "entry");
     assert_eq!(places.inside(file, 15, 28), Some(Place::Inside { file, function: closure, body: None }));
 }
@@ -151,9 +153,9 @@ fn an_entry_is_the_function_its_next_block_is_in() {
 }
 
 #[test]
-fn a_tape_ends_with_how_many_hits_its_limit_left_off_or_is_lost() {
+fn a_tape_ends_with_how_many_hits_its_limit_left_off_and_its_threads_crossed_or_is_lost() {
     let words = |words: &[u32]| words.iter().flat_map(|word| word.to_le_bytes()).collect::<Vec<u8>>();
-    assert_eq!(ended(&words(&[3, 4, 0, 5, 0])), (vec![3, 4], Some(5)));
+    assert_eq!(ended(&words(&[3, 4, 0, 5, 0, 7, 0])), (vec![3, 4], Some((5, 7))));
     assert_eq!(ended(&words(&[3, 4])), (vec![3, 4], None));
 }
 
@@ -166,15 +168,68 @@ fn a_test_is_entered_by_the_function_its_crate_and_path_name() {
     assert_eq!(own_entry(&named, "grows", "adds"), None);
 }
 
-// A `for` binds its item in a block outside its body, and a branch at the body's top makes each round start where
-// that branch went: a round is a move into the body from the block it was first gone into from.
+// A branch at the body's top makes each round start where that branch went: a round is a move into the body from the
+// block it was first gone into from.
 #[test]
 fn a_round_that_takes_another_branch_into_the_body_is_one_more() {
     let (_root, places, file) = places();
     let (dedupe, round) = (ordinal(&places, file, "dedupe", "entry"), ordinal(&places, file, "dedupe", "for#0/body"));
     let (outside, inside) = (Place::Inside { file, function: dedupe, body: None }, Place::Inside { file, function: dedupe, body: Some(round) });
-    // The entry, the iterator's `next`, the item's binding, then one branch of the body or the other.
+    // The entry, the iterator's `next`, the block before the branch, then one branch of the body or the other.
     let guards = vec![Place::Entry(file, dedupe), outside, outside, inside, inside];
     let (_, visits) = places.told("/w/src/lib.rs", "t", &guards, &[1, 2, 3, 4, 2, 3, 5, 2, 3, 4, 2, 3, 5, 2], None);
     assert_eq!(visits, [dedupe, round, round, round, round].map(|ordinal| ordinal as i32).to_vec());
+}
+
+// A call the body makes before its first block runs blocks of another function: the block before a body's is the one
+// its own function ran last, whatever it called.
+#[test]
+fn a_round_is_gone_into_from_its_own_function_whatever_the_round_called_first() {
+    let (_root, places, file) = places();
+    let (dedupe, round, contains) = (ordinal(&places, file, "dedupe", "entry"), ordinal(&places, file, "dedupe", "for#0/body"), ordinal(&places, file, "contains", "entry"));
+    let (outside, inside, callee) = (Place::Inside { file, function: dedupe, body: None }, Place::Inside { file, function: dedupe, body: Some(round) }, Place::Inside { file, function: contains, body: None });
+    let guards = vec![Place::Entry(file, dedupe), outside, inside, Place::Entry(file, contains), callee];
+    // Three rounds: the first calls nothing, the second `contains` once, the third twice.
+    let (_, visits) = places.told("/w/src/lib.rs", "t", &guards, &[1, 2, 3, 2, 4, 5, 3, 2, 4, 5, 4, 5, 3, 2], None);
+    assert_eq!(visits, [dedupe, round, contains, round, contains, contains, round].map(|ordinal| ordinal as i32).to_vec());
+}
+
+// rustc puts a closure's overflow check just past its last character, outside it: the block is the closure's, as the
+// entry it follows in the table says, and the entry is the closure on its line by name.
+#[test]
+fn a_block_past_its_closure_is_the_closures_and_its_entry_is_the_closure_on_the_line() {
+    let (_root, places, file) = places();
+    let (contains, closure) = (ordinal(&places, file, "contains", "entry"), ordinal(&places, file, "contains/any.arg0", "entry"));
+    let past = Place::Inside { file, function: contains, body: None };
+    let symbol = "toy::contains::{{closure}}::h0123456789abcdef";
+    assert_eq!(named(&places, file, places.entered(file, 15, "{closure#0}", symbol, Some(past))).as_deref(), Some("contains/any.arg0"));
+    let mut placed = vec![Place::Entry(file, contains), past, Place::Entry(file, closure), past, past];
+    owned(&mut placed, &[true, false, true, false, false], &[true, true, true, true, false]);
+    // The closure's own block is its; one rustc wrote another function into keeps the place its line gives it.
+    assert_eq!(placed, vec![Place::Entry(file, contains), past, Place::Entry(file, closure), Place::Inside { file, function: closure, body: None }, past]);
+}
+
+// Each thread's hits follow a word with its number: its order is read apart from the others', and follows theirs.
+#[test]
+fn each_threads_hits_are_told_apart_one_thread_after_another() {
+    let (_root, places, file) = places();
+    let (dedupe, round) = (ordinal(&places, file, "dedupe", "entry"), ordinal(&places, file, "dedupe", "for#0/body"));
+    let (outside, inside) = (Place::Inside { file, function: dedupe, body: None }, Place::Inside { file, function: dedupe, body: Some(round) });
+    let guards = vec![Place::Entry(file, dedupe), outside, inside];
+    // Two threads each enter `dedupe` and go round once, the second starting before the first goes round.
+    let tape = [THREAD, 1, THREAD | 1, 1, THREAD, 2, 3, THREAD | 1, 2, 3, 2];
+    let (_, visits) = places.told("/w/src/lib.rs", "t", &guards, &tape, None);
+    assert_eq!(visits, [dedupe, round, dedupe, round].map(|ordinal| ordinal as i32).to_vec());
+}
+
+// The line tables name a binding inside the pattern, as `keep` in `&keep`: anywhere in the pattern is the body's.
+#[test]
+fn a_block_anywhere_in_a_for_pattern_is_the_bodys() {
+    let root = tempfile::tempdir().expect("a directory");
+    std::fs::write(root.path().join("flag.rs"), "fn f(v: &[bool]) { for &keep in v { if !keep { continue; } } }\n").expect("written");
+    let mut places = Places { root: root.path().to_owned(), files: Vec::new(), read: HashMap::new(), images: HashMap::new() };
+    let file = places.file(&root.path().join("flag.rs")).expect("read");
+    let (f, round) = (ordinal(&places, file, "f", "entry"), ordinal(&places, file, "f", "for#0/body"));
+    assert_eq!(places.inside(file, 1, 26), Some(Place::Inside { file, function: f, body: Some(round) }));
+    assert_eq!(places.inside(file, 1, 34), Some(Place::Inside { file, function: f, body: None }));
 }

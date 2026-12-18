@@ -108,8 +108,9 @@ A Rust story holds less than a JavaScript one:
   [a row names them](#what-a-row-holds), and each round of a loop's body, as
   `for#0/body`. No values, branches or lines are recorded;
 - only the test's own process. A process the test starts is not told;
-- one order for every thread, so the run gives each test
-  `RAYON_NUM_THREADS=1`. Threads a test starts itself are told as one;
+- each thread's order apart, one thread's after another's, so a call a thread
+  makes is read under whatever its thread ran before it, not the code that
+  handed it the work;
 - code built without optimisation. A function inlined into its caller has no
   entry of its own, so a crate your profile optimises loses its calls;
 - not on Windows: the runtime is written against the C library of macOS and
