@@ -74,6 +74,7 @@ fn the_harness_is_walked_from_its_entries_past_no_type_import_and_a_directory_is
     assert_eq!(reached(&["vitest.config.ts", ".nvmrc"]), Some(vec![true, true, true, false, false, false]));
     assert_eq!(reached(&["lib"]), Some(vec![false, false, true, false, true, false]), "a directory seeds every file under it");
     assert_eq!(reached(&[".nvmrc", "ci/workflows"]), None, "nothing the tree holds: nothing is before reach");
+    assert_eq!(reached(&[""]), None, "an empty entry names no file, not the whole repository");
 }
 
 #[test]

@@ -7,7 +7,7 @@
 //! reaches it — so the files stay here and only the sums cross. Ownership is one
 //! pass over the tree; each package's walk reuses one visited column, stamped
 //! with the package, so nothing is cleared between walks. The harness is walked
-//! here too, over the same tree, so a package and the harness agree on every edge.
+//! here too, over the same tree and the same edges, past no type import.
 
 // compass: variance-authority.reach.source-index
 
@@ -181,7 +181,7 @@ fn under(tree: &SourceTree, directory: &str) -> Vec<u32> {
 /// `.nvmrc` or a workflow: nothing below it to walk. A directory is every file under it.
 pub(crate) fn harness_reached(tree: &SourceTree, harness: &[String]) -> Option<Vec<bool>> {
     let graph = &tree.graph;
-    let seeds: Vec<u32> = harness.iter().flat_map(|entry| match graph.id(entry) {
+    let seeds: Vec<u32> = harness.iter().filter(|entry| !entry.is_empty()).flat_map(|entry| match graph.id(entry) {
         Some(id) => vec![id],
         None => under(tree, entry),
     }).collect();
