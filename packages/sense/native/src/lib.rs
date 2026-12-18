@@ -233,9 +233,15 @@ mod story_amplifiers;
 mod story_amplifiers_marks;
 mod story_amplifiers_napi;
 mod story_file;
+mod story_fold;
 mod story_read_napi;
 mod story_places;
 mod story_regions;
+mod story_route;
+mod story_said;
+mod story_view;
+mod story_levels;
+mod story_tree;
 mod story_walks;
 mod text_cut;
 #[cfg(feature = "grammars")]
