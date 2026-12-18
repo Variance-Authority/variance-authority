@@ -23,6 +23,7 @@ import { digestString } from '../digest.js';
 import { askedForStories } from '../story/directory.js';
 import { openRun, writeJournals } from './case-journals.js';
 import { finishedCase } from './case-durations.js';
+import type { Tape } from './cargo-stories.js';
 import { whyAbsent } from './native-modules.js';
 import { pool } from './pool.js';
 import { repositoryRoot } from './repository-root.js';
@@ -146,14 +147,14 @@ export async function recordCargo(run: CargoRun): Promise<number | undefined> {
  * instrumented too and run during the build, so their counters go to `profile`,
  * which nothing reads.
  */
-async function built(run: CargoRun, workspace: Workspace, root: string, profile: string, tapeFlags?: (target: string, cwd: string, args: readonly string[]) => string[]): Promise<Build | undefined> {
+async function built(run: CargoRun, workspace: Workspace, root: string, profile: string, tapeFlags?: (target: string, cwd: string) => Tape): Promise<Build | undefined> {
   // A taped build has its own directory, so a run that asks for stories and one that does not rebuild nothing of each other's.
   const target = join(workspace.target, tapeFlags === undefined ? 'variance' : 'variance-taped');
   const own = process.env['RUSTC_WORKSPACE_WRAPPER'];
   if (own !== undefined && own !== '') process.stderr.write(`variance cargo: the recording build replaces RUSTC_WORKSPACE_WRAPPER (${own}) with its own, which adds -C instrument-coverage.\n`);
   const { code, stdout } = await output('cargo', ['test', '--no-run', '--message-format=json', ...(run.args ?? [])], run.cwd, {
     ...process.env,
-    RUSTC_WORKSPACE_WRAPPER: instrumenting(target, tapeFlags?.(target, run.cwd, run.args ?? []) ?? []),
+    RUSTC_WORKSPACE_WRAPPER: instrumenting(target, tapeFlags?.(target, run.cwd)),
     LLVM_PROFILE_FILE: profile,
     CARGO_TARGET_DIR: target,
   });
@@ -331,15 +332,16 @@ function included(artifacts: readonly string[], workspace: Workspace): { sources
  * counters at run time. Its path names its flags, since Cargo rebuilds what a
  * different wrapper compiled and nothing a changed one did.
  */
-function instrumenting(target: string, taping: readonly string[]): string {
+function instrumenting(target: string, tape?: Tape): string {
   const windows = process.platform === 'win32';
-  const flags = ['-C instrument-coverage', ...(process.platform === 'darwin' ? ['cnts', 'data', 'bits'].map((section) => `-C link-arg=-Wl,-sectalign,__DATA,__llvm_prf_${section},0x4000`) : ['-C llvm-args=-runtime-counter-relocation']), ...taping];
+  const flags = ['-C instrument-coverage', ...(process.platform === 'darwin' ? ['cnts', 'data', 'bits'].map((section) => `-C link-arg=-Wl,-sectalign,__DATA,__llvm_prf_${section},0x4000`) : ['-C llvm-args=-runtime-counter-relocation']), ...tape?.flags ?? []];
   // Each flag is an option and its value, and a value may hold a path with a space in it: each word is quoted whole.
   const words = flags.flatMap((flag) => (flag.startsWith('-C ') ? ['-C', flag.slice(3)] : [flag]));
   const quoted = words.map((word) => (windows ? `"${word}"` : `'${word.replaceAll("'", "'\\''")}'`)).join(' ');
-  const name = `instrumenting-rustc-${digestString(quoted).split(':')[1]!.slice(0, 8)}`;
+  const prelude = tape?.prelude ?? '';
+  const name = `instrumenting-rustc-${digestString(prelude + quoted).split(':')[1]!.slice(0, 8)}`;
   const wrapper = join(target, windows ? `${name}.cmd` : name);
-  const script = windows ? `@%* ${quoted}\r\n` : `#!/bin/sh\nexec "$@" ${quoted}\n`;
+  const script = windows ? `@%* ${quoted}\r\n` : `#!/bin/sh\n${prelude}exec "$@" ${quoted}\n`;
   if (!existsSync(wrapper) || readFileSync(wrapper, 'utf8') !== script) {
     mkdirSync(target, { recursive: true });
     writeFileSync(wrapper, script, { mode: 0o755 });

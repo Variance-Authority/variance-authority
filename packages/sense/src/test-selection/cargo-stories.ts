@@ -27,30 +27,36 @@ import { whyAbsent } from './native-modules.js';
 /** Where a test's process writes its tape, as `rust/variance_tape.rs` reads it. */
 const TAPE_VARIABLE = 'VARIANCE_AUTHORITY_TAPE';
 
+/** The flags that tape a build, and the lines that run before the compiler to keep it on the host. */
+export interface Tape {
+  readonly flags: string[];
+  readonly prelude: string;
+}
+
 /**
  * The rustc flags that tape every basic block, the tape's runtime compiled into
- * `target` by the workspace's own rustc, run where Cargo runs, for the platform
- * Cargo's `args` build for.
+ * `target` by the workspace's own rustc, run where Cargo runs, for its host:
+ * a test is taped as it runs, and only the host runs it.
  */
-export function tapeFlags(target: string, cwd: string, args: readonly string[]): string[] {
+export function tapeFlags(target: string, cwd: string): Tape {
   if (process.platform === 'win32') throw new Error('variance cargo: a Rust test\'s story is taped through the C library, which Windows builds do not link');
   if (endianness() !== 'LE') throw new Error('variance cargo: a Rust test\'s tape is read as little-endian words, which this machine does not write');
   const runtime = fileURLToPath(new URL('../../rust/variance_tape.rs', import.meta.url));
   // The compiler Cargo runs, `RUSTC` where it is set, so the object links with what it compiles.
   const compiler = process.env['RUSTC'] || 'rustc';
-  // The platform the tests are built for, where Cargo is given one: the object links into them.
-  const platform = platformOf(args);
-  // The object is the runtime's, the compiler's and the platform's: another of any compiles it again.
+  // The object is the runtime's and the compiler's: another toolchain compiles it again.
   const rustc = execFileSync(compiler, ['-vV'], { cwd, encoding: 'utf8' });
-  const object = join(target, `variance-tape-${digestString(readFileSync(runtime, 'utf8') + rustc + (platform ?? '')).split(':')[1]!.slice(0, 8)}.o`);
+  const host = /^host: (\S+)$/m.exec(rustc)?.[1];
+  if (host === undefined) throw new Error(`variance cargo: ${compiler} -vV names no host to tape a build for`);
+  const object = join(target, `variance-tape-${digestString(readFileSync(runtime, 'utf8') + rustc).split(':')[1]!.slice(0, 8)}.o`);
   if (!existsSync(object)) {
     mkdirSync(target, { recursive: true });
     // Compiled beside it and moved in whole, so a compile cut short leaves no object to link.
     const compiling = `${object}.${process.pid}`;
-    execFileSync(compiler, ['--edition', '2021', '--crate-type', 'lib', '--emit', 'obj', '-O', '-C', 'panic=abort', ...(platform === undefined ? [] : ['--target', platform]), '-o', compiling, runtime], { cwd, stdio: ['ignore', 'ignore', 'inherit'] });
+    execFileSync(compiler, ['--edition', '2021', '--crate-type', 'lib', '--emit', 'obj', '-O', '-C', 'panic=abort', '-o', compiling, runtime], { cwd, stdio: ['ignore', 'ignore', 'inherit'] });
     renameSync(compiling, object);
   }
-  return [
+  const flags = [
     '-C passes=sancov-module',
     '-C llvm-args=-sanitizer-coverage-level=3',
     '-C llvm-args=-sanitizer-coverage-trace-pc-guard',
@@ -61,15 +67,27 @@ export function tapeFlags(target: string, cwd: string, args: readonly string[]):
     '-C debuginfo=line-tables-only',
     `-C link-arg=${object}`,
   ];
+  return { flags, prelude: hostOnly(host) };
 }
 
-/** The platform Cargo's `args` build for, as `--target` or `CARGO_BUILD_TARGET` names it; none for the host. */
-function platformOf(args: readonly string[]): string | undefined {
-  for (const [at, arg] of args.entries()) {
-    if (arg === '--target' && args[at + 1] !== undefined) return args[at + 1];
-    if (arg.startsWith('--target=')) return arg.slice('--target='.length);
-  }
-  return process.env['CARGO_BUILD_TARGET'] || undefined;
+/**
+ * Shell lines that refuse a rustc call for any platform but `host`, however Cargo
+ * was told of it, by `--target`, `CARGO_BUILD_TARGET` or its config: the object
+ * the build links is the host's, and a test built for another is not run here.
+ */
+export function hostOnly(host: string): string {
+  const refuse = `{ echo "variance cargo: a Rust test's story is taped on the machine that runs it, ${host}, and Cargo builds for $target" >&2; exit 1; }`;
+  return [
+    'at=',
+    'for arg in "$@"; do',
+    '  target=',
+    '  case "$at" in --target) target=$arg ;; esac',
+    '  case "$arg" in --target=*) target=${arg#--target=} ;; esac',
+    `  [ -z "$target" ] || [ "$target" = '${host}' ] || ${refuse}`,
+    '  at=$arg',
+    'done',
+    '',
+  ].join('\n');
 }
 
 /** What a test process is told beside its counters: where its tape goes. */

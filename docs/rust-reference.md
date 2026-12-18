@@ -115,6 +115,9 @@ A Rust story holds less than a JavaScript one:
   entry of its own, so a crate your profile optimises loses its calls;
 - not on Windows: the runtime is written against the C library of macOS and
   Linux.
+- only for the machine that runs the tests. A build for another target, given
+  by `--target`, `CARGO_BUILD_TARGET` or `build.target`, stops at its first
+  compile and names both targets.
 
 A story is written of a test that failed as of one that passed. A tape keeps
 2^28 blocks; past that the story is partial and says how many it left off. A
