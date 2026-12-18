@@ -251,6 +251,7 @@ mod story_tree;
 mod story_text;
 mod story_js;
 mod story_json;
+mod story_owners_napi;
 mod story_package;
 mod story_page;
 mod story_answer;

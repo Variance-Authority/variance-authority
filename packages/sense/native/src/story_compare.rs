@@ -77,7 +77,7 @@ pub(crate) fn compare(root: &str, sides: &[Side]) -> Value {
         })).collect::<Vec<_>>(),
         "only": only,
         "orders": orders,
-        "unsteady": { "places": places.1, "said": said.1, "order": unsteady_order },
+        "unsteady": { "places": places.1.len(), "said": said.1.len(), "order": unsteady_order },
         "leftOut": left_out,
         "incomplete": all.iter().filter(|reading| reading.told.lost_some).count(),
         "single": reads.iter().any(|side| side.len() < 2),
@@ -125,11 +125,11 @@ fn moment(moment: &Moment) -> Value {
 }
 
 /// What every reading of some sides has and no reading of the rest, by the positions of the sides that hold it, in the
-/// order each set of sides was first met; and how many things some side has on some of its readings only. What every
+/// order each set of sides was first met; and the things some side has on some of its readings only, as first met. What every
 /// side holds is no difference. A group's keys come in the order the readings first reached them.
-pub(crate) fn steady(sides: &[Vec<Read>], of: impl Fn(&Read) -> &Ordered) -> (Vec<(Vec<usize>, Vec<u32>)>, usize) {
+pub(crate) fn steady<R>(sides: &[Vec<R>], of: impl Fn(&R) -> &Ordered) -> (Vec<(Vec<usize>, Vec<u32>)>, Vec<u32>) {
     let mut held: Vec<(Vec<usize>, Vec<u32>)> = Vec::new();
-    let mut unsteady = 0;
+    let mut unsteady = Vec::new();
     let mut seen: FxHashSet<u32> = FxHashSet::default();
     for key in sides.iter().flatten().flat_map(|read| of(read).order.iter().copied()) {
         if !seen.insert(key) {
@@ -137,7 +137,7 @@ pub(crate) fn steady(sides: &[Vec<Read>], of: impl Fn(&Read) -> &Ordered) -> (Ve
         }
         let counts: Vec<usize> = sides.iter().map(|reads| reads.iter().filter(|read| of(read).set.contains(&key)).count()).collect();
         if counts.iter().zip(sides).any(|(count, reads)| *count > 0 && *count < reads.len()) {
-            unsteady += 1;
+            unsteady.push(key);
             continue;
         }
         let holders: Vec<usize> = (0..sides.len()).filter(|at| counts[*at] > 0).collect();

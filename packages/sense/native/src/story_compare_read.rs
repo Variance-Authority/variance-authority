@@ -148,7 +148,7 @@ pub(crate) struct Ordered {
 }
 
 impl Ordered {
-    fn add(&mut self, key: u32) {
+    pub(crate) fn add(&mut self, key: u32) {
         if self.set.insert(key) {
             self.order.push(key);
         }

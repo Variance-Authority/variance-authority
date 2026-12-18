@@ -132,6 +132,16 @@ mod tests {
     use super::*;
 
     #[test]
+    fn counts_a_story_lost_some_where_its_header_says_it_lost_steps_notes_or_a_page() {
+        let header = |text: &str| serde_json::from_str::<serde_json::Map<String, serde_json::Value>>(text).unwrap();
+        assert!(!super::header_lost_some(&header(r#"{"untaped":0,"unnoted":0}"#)));
+        assert!(!super::header_lost_some(&header(r#"{"lost":false}"#)));
+        assert!(super::header_lost_some(&header(r#"{"untaped":4}"#)));
+        assert!(super::header_lost_some(&header(r#"{"unnoted":1}"#)));
+        assert!(super::header_lost_some(&header(r#"{"lost":true}"#)));
+    }
+
+    #[test]
     fn a_story_reads_back_its_case_and_its_visits_after_those_before_it() {
         let header = br#"{"file":"a.test.ts","name":"adds","rows":[["src/a.ts@ab",3]],"before":1,"untaped":0}"#;
         let mut bytes = MAGIC.to_vec();
@@ -200,4 +210,10 @@ mod tests {
 /// that did is partial, so a comparison counts it as incomplete and a growth answer as unsure.
 pub(crate) fn lost_some(untaped: f64, unnoted: f64, lost: Option<bool>) -> bool {
     untaped > 0.0 || unnoted > 0.0 || lost == Some(true)
+}
+
+/// [`lost_some`] of a story's header as [`header_of`] reads it.
+pub(crate) fn header_lost_some(header: &serde_json::Map<String, serde_json::Value>) -> bool {
+    let count = |key: &str| header.get(key).and_then(serde_json::Value::as_f64).unwrap_or(0.0);
+    lost_some(count("untaped"), count("unnoted"), header.get("lost").and_then(serde_json::Value::as_bool))
 }

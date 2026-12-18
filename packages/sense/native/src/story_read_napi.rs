@@ -70,13 +70,15 @@ pub fn decode_story(bytes: Buffer) -> napi::Result<DecodedStory> {
 pub struct StoryHeader {
     pub header: String,
     pub visits: f64,
+    /// Whether the story lost some of what ran ([`story_file::lost_some`]).
+    pub lost_some: bool,
 }
 
 /// What the story at `path` says of itself: listing a directory of stories must not cost the sum of them.
 #[napi(catch_unwind)]
 pub fn story_header(path: String) -> napi::Result<StoryHeader> {
     let (header, visits) = story_file::header_of(Path::new(&path)).map_err(napi::Error::from_reason)?;
-    Ok(StoryHeader { header: serde_json::to_string(&header).map_err(failed)?, visits: visits as f64 })
+    Ok(StoryHeader { lost_some: story_file::header_lost_some(&header), header: serde_json::to_string(&header).map_err(failed)?, visits: visits as f64 })
 }
 
 /// One module's regions by ordinal, in columns: `-1` where a region has no owner or no line.

@@ -121,7 +121,12 @@ export interface NativeGrowthCalls {
 /** The story reader: `native/src/story_read_napi.rs`. */
 export interface NativeStoryReader {
   decodeStory?(bytes: Uint8Array): { readonly header: string; readonly before: Int32Array; readonly visits: Int32Array; readonly stamps?: Float64Array | null };
-  storyHeader?(path: string): { readonly header: string; readonly visits: number };
+  storyHeader?(path: string): { readonly header: string; readonly visits: number; readonly lostSome: boolean };
+  /** The answers of one owner each, asked one at a time: `native/src/story_owners_napi.rs`. */
+  storySteady?(sides: string[][][]): { readonly held: { readonly sides: number[]; readonly keys: string[] }[]; readonly unsteady: string[] };
+  storyRegionCoordinates?(file: string, names: string[], paths: string[]): string[];
+  storyRegionDrawers?(names: string[], paths: string[]): number[];
+  storyUnrendered?(notes: string[]): string[];
   storyRegions?(directory: string, ids: string[], counts: Uint32Array): (NativeModuleRegions | null)[];
   storyGrowth?(path: string, opens: Uint32Array): NativeGrowthCalls;
   /** The comparison of readings: `native/src/story_compare_napi.rs`. */
@@ -191,10 +196,12 @@ function toldIn(header: string): Omit<Story, 'before' | 'visits' | 'stamps'> {
 
 /**
  * The story at `path` as its header tells it, its visits left on disk: a reader
- * whose walk the addon runs needs the rows and notes, never the tape.
+ * whose walk the addon runs needs the rows and notes, never the tape. `lostSome`
+ * is whether it lost some of what ran, as the addon judges every story.
  */
-export function readStoryHeader(path: string): Omit<Story, 'before' | 'visits' | 'stamps'> {
-  return toldIn(reader('storyHeader')(path).header);
+export function readStoryHeader(path: string): Omit<Story, 'before' | 'visits' | 'stamps'> & { readonly lostSome: boolean } {
+  const { header, lostSome } = reader('storyHeader')(path);
+  return { ...toldIn(header), lostSome };
 }
 
 /**
