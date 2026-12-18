@@ -127,8 +127,9 @@ PR. It prints the review and posts nothing, since the run holds no GitHub or git
 credentials. The script owns what makes the run count: it hands the run the
 PR itself — its head fetched from GitHub, its title and body, and one diff
 per file from the fetched base and head — and splits the files among runs of
-about 1,500 changed lines each, since one run handed more reads a few files and
-stops; files the head or base marks `linguist-generated` are named, not
+about 1,500 changed lines and 15 files each, since one run handed more reads a
+few files and stops, and a run counts only when a command it ran read the diff of
+one of its files; files the head or base marks `linguist-generated` are named, not
 reviewed — in
 directories holding nothing else, with an environment of its own and the Codex
 login alone, and fails when the log names a checkout of this repository or no

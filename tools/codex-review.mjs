@@ -64,18 +64,18 @@ export const sealed = (home, codexHome, codex) => ({
   GIT_TERMINAL_PROMPT: '0',
 });
 
-/** The changed lines one run reviews: a run handed more stops early and says it read a few files. */
-const PART = 1500;
+/** The changed lines and the files one run reviews: a run handed more stops early and says it read a few. */
+const PART = { lines: 1500, files: 15 };
 
 /**
- * The files each run reviews, in the order listed: as many as fit in `PART`
- * changed lines, and a file larger than that alone.
+ * The files each run reviews, in the order listed: as many as fit in `PART`'s
+ * changed lines and files, and a file larger than that alone.
  */
 export const parts = (files, budget = PART) => {
   const split = [];
   let lines = Infinity;
   for (const file of files) {
-    if (lines + file.lines > budget) {
+    if (lines + file.lines > budget.lines || split.at(-1).length === budget.files) {
       split.push([]);
       lines = 0;
     }
@@ -98,8 +98,21 @@ export const unreviewed = (paths) => {
 /** The places a run's log names. */
 export const leaks = (log, places) => places.filter((place) => log.includes(place));
 
-/** Whether a run read the pull request it was handed: a review that did names a file of it, one that read nothing names none. */
-export const reached = (log, files) => files.some(({ path }) => log.includes(path));
+/**
+ * Whether a run read the files it was handed: a command it ran names the diff
+ * of one. A listing of the pull request's files names every path and reads none.
+ */
+export const reached = (log, files) => {
+  const commands = log.split('\n').flatMap((line) => {
+    try {
+      const { item } = JSON.parse(line);
+      return item?.type === 'command_execution' ? [item.command] : [];
+    } catch {
+      return [];
+    }
+  });
+  return files.some(({ path }) => commands.some((command) => command.includes(`${STAGED.diffs}/${path}.diff`)));
+};
 
 /** A checkout's path, and the same path as a directory name: an agent's session directory spells the checkout it runs in. */
 export const places = (checkouts) => checkouts.flatMap((path) => [path, path.replaceAll('/', '-')]);
@@ -198,7 +211,7 @@ const main = () => {
     const text = readFileSync(logged, 'utf8');
     const named = leaks(text, quoted);
     if (named.length > 0) fail(`the run does not count, its log names ${named.join(', ')}: ${logged}.`);
-    if (!reached(text, part.map((path) => ({ path })))) fail(`no review made: the log names no file of the pull request: ${logged}.`);
+    if (!reached(text, part.map((path) => ({ path })))) fail(`no review made: the run read the diff of none of ${part.join(', ')}: ${logged}.`);
     const review = existsSync(out) ? readFileSync(out, 'utf8').trim() : '';
     if (!review) fail(`codex wrote no review; its log is ${logged}.`);
     return split.length === 1 ? review : `### ${part.join(', ')}\n\n${review}`;
