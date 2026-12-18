@@ -141,11 +141,39 @@ It isn't a cure for every suite. When subjects are made almost only of shared re
 - **It can't see growth between calls.** Take a live list, such as the one `getElementsByTagName` returns, and read its `.length` after every `append`. jsdom walks the whole page again on every read, but no call is handed a list. The list is the page, and it grows between the calls. Work that grows with the depth of a page, as in the failed role search, is the same: depth isn't a list anybody passes in. To see either, you have to compare runs at different sizes yourself. That's an [open issue](https://github.com/Variance-Authority/variance-authority/issues/2712).
 - **It can't see what it doesn't record.** Code that a test loads with `require()` is missing from a story today, and the story doesn't say so. That's [another issue](https://github.com/Variance-Authority/variance-authority/issues/2711).
 
-## Try it
+## Take it home
 
-You don't need any tool to look for growth in your own suite. Take a test that builds a list, a table or a page, and run it at three sizes, say 100, 200 and 400 rows. Use three, not two, because every test has a fixed cost at the start. Three sizes let you look at what each doubling *adds*, and the fixed cost drops out. If the second doubling adds about twice what the first added, the work grows in a straight line. If it adds about four times as much, there is a loop inside a loop somewhere, and it's worth finding before the data in your tests grows.
+Three steps, from the cheapest. The first needs nothing but a stopwatch, the second needs Variance Authority, and the third keeps the problem from coming back.
 
-To keep it from coming back, do what the focus-lock tests did, and count the expensive call instead of timing it. The same three sizes work here. This test counts the `getComputedStyle` calls that one role query makes on a table:
+**1. Time it at three sizes.** Take the code a slow test calls, and hand it three sizes of input, each twice the last. Time every size a dozen times in one process and keep the fastest turn: the slow turns are the machine, not the code.
+
+```js
+const fastest = (size) => {
+  const input = makeRows(size);
+  let best = Infinity;
+  for (let turn = 0; turn < 12; turn++) {
+    const start = performance.now();
+    work(input);
+    best = Math.min(best, performance.now() - start);
+  }
+  return best;
+};
+const [a, b, c] = [1000, 2000, 4000].map(fastest);
+console.log((c - b) / (b - a));
+```
+
+Use three sizes, not two, because every piece of code has a fixed cost at the start. The script compares what each doubling *adds*, and the fixed cost drops out. About 2 is a straight line. About 4 is a loop inside a loop somewhere, and it's worth finding before the data in your tests grows. Anything between is worth a second run at bigger sizes.
+
+**2. Count the lines, to find which loop.** A stopwatch says how much, and not where. To have every line counted, set up the recording for your test runner as [recording a story](../test-stories.md#record-one) shows, and record tests that hand the code lists of different lengths: a test with 6 rows and one with 12 is enough. Then ask what grew:
+
+```bash
+VARIANCE_AUTHORITY_STORY=1 <your test command> src/table.test.tsx
+variance story --file src/table.test.tsx --growth
+```
+
+Each row of the answer is a function whose work grew faster than the list it was handed, with the two calls it compared and the lines that made the extra visits. That's how `piecesOf` came up: 10 subjects, 39 visits; 12 subjects, 111. For work that is done again rather than work that grows, ask a single test, by its name: `variance story --name "<the test>" --repeats`. That's how the Testing Library loop came up, with its 218 visits in every round. Both answers are counts, so they are the same on every machine, and both are places to read, not verdicts: open the lines and ask what they go over.
+
+**3. Keep it with a count.** Do what the focus-lock tests did, and count the expensive call instead of timing it. The same three sizes work here. This test counts the `getComputedStyle` calls that one role query makes on a table:
 
 ```js
 test('style lookups grow in a straight line with the rows', () => {
