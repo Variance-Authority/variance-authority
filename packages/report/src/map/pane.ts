@@ -30,6 +30,7 @@ function linked(id: string, label: string, hint: string, names: readonly string[
 
 const packageRows = (held: readonly MapPackage[]): Row[] => held.map((one) => [address('package', one.package), one.package, one.layer, one.area, one.directory]);
 const PACKAGE = ['package', 'layer', 'area', 'directory'] as const;
+const highestFirst = (a: MapPackage, b: MapPackage): number => b.layer - a.layer || codeUnitOrder(a.package, b.package);
 
 /** The boxes `key` takes and those that take it; areas joined by most pairs of packages first. */
 function around({ boxes }: Picture, key: string, what: string): readonly Table[] {
@@ -192,14 +193,17 @@ function drawnPane(map: DrawnMap, { held: placed, unrecorded, testsOf, own: ownR
     const above = trailOf(map, held);
     const own = recorded()?.get(held.directory);
     const takers = map.packages.filter((one) => one.takes.includes(name)).sort((a, b) => codeUnitOrder(a.package, b.package));
-    const dependencies = held.takes.flatMap((taken) => named.get(taken) ?? []);
+    const dependencies = held.takes.flatMap((taken) => named.get(taken) ?? []).sort(highestFirst);
     const typeOnly = new Set(held.typeOnlyTakes);
     return {
       title: name,
       element: () => {
         const folders = foldersOf(held, recordedFolders());
         const way = trail(steps(above));
-        const around = drawn(pictureOf(map, recorded(), above.at(-1)), name);
+        const packages = [...new Set([held, ...dependencies, ...takers])];
+        const highest = dependencies[0];
+        const pinned = new Set(highest === undefined ? [name] : [name, highest.package]);
+        const around = drawn(pictureOf(map, recorded(), above.at(-1), { packages, pinned }), name);
         // The picture around a package can be many screens tall, and these are under it.
         const under = (title: string, jump: string, picture: HTMLElement): readonly HTMLElement[] => {
           const heading = html('h2', '', title);
@@ -244,7 +248,7 @@ function drawnPane(map: DrawnMap, { held: placed, unrecorded, testsOf, own: ownR
 
   const starting = (owners: readonly string[]) => {
     const packages = owners.map((name) => named.get(name)!)
-      .sort((a, b) => b.layer - a.layer || codeUnitOrder(a.package, b.package));
+      .sort(highestFirst);
     return linked('starting-packages', 'Starting packages', 'packages that own starting files, highest layer first', PACKAGE, packageRows(packages));
   };
   return {
