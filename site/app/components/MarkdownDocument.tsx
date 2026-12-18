@@ -96,12 +96,10 @@ function CodeBlock({ children }: { children: ReactNode }) {
 export default function MarkdownDocument({
   source,
   sourcePath,
-  sectionFigures = {},
   figures = {},
 }: {
   source: string;
   sourcePath: string;
-  sectionFigures?: Readonly<Record<string, ReactNode>>;
   figures?: Readonly<Record<string, ReactNode>>;
 }) {
   const blocks = withoutDocumentTitle(source).split(/\n\s*\n/);
@@ -126,12 +124,7 @@ export default function MarkdownDocument({
               Heading,
               ({ children }: { children?: ReactNode }) => {
                 const id = headingId(textOf(children));
-                return (
-                  <>
-                    <Heading id={id}>{children}</Heading>
-                    {sectionFigures[id]}
-                  </>
-                );
+                return <Heading id={id}>{children}</Heading>;
               },
             ]),
           ),

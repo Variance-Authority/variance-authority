@@ -8,21 +8,39 @@ const PARENTS = [
 ];
 const BUTTONS = [51, 117, 183, 249];
 
-/** Four buttons under one form: each climbs alone, or each parent answers once. */
-export function Climb({ kept = false }: { readonly kept?: boolean }) {
-  const colour = kept ? GREEN : ORANGE;
+interface ClimbState {
+  readonly colour: string;
+  readonly asked: string;
+  readonly total: string;
+  readonly label: string;
+}
+
+/** The visibility walk before focus-lock's fix: every button climbs to the top on its own. */
+export const EACH_CLIMBS: ClimbState = {
+  colour: ORANGE,
+  asked: "asked 4 times",
+  total: "4 buttons × (itself + 3 parents) = 16 calls",
+  label: "Four buttons under form, dialog and body; each button climbs to the top, so every parent is asked four times, 16 calls in all",
+};
+
+/** After the fix: each answer is kept during one operation. */
+export const ANSWERS_KEPT: ClimbState = {
+  colour: GREEN,
+  asked: "asked once",
+  total: "4 buttons + 3 parents = 7 calls",
+  label: "Four buttons under form, dialog and body; each parent is asked once, 7 calls in all",
+};
+
+/** Four buttons under one form, and how often each parent is asked. */
+export function Climb({ state }: { readonly state: ClimbState }) {
+  const { colour, asked, total, label } = state;
   return (
-    <Drawing
-      height={232}
-      label={kept
-        ? "Four buttons under form, dialog and body; each parent is asked once, 7 calls in all"
-        : "Four buttons under form, dialog and body; each button climbs to the top, so every parent is asked four times, 16 calls in all"}
-    >
+    <Drawing height={232} label={label}>
       <line x1={150} y1={36} x2={150} y2={58} stroke={WARM} strokeWidth={1.5} />
       <line x1={150} y1={86} x2={150} y2={108} stroke={WARM} strokeWidth={1.5} />
       {BUTTONS.map((x) => (
         <g key={x}>
-          <line x1={150} y1={136} x2={x} y2={170} stroke={kept ? WARM : ORANGE} strokeWidth={kept ? 1.5 : 2} />
+          <line x1={150} y1={136} x2={x} y2={170} stroke={colour} strokeWidth={1.5} />
           <Box x={x - 28} y={170} width={56} height={28} />
           <Words x={x} y={189} anchor="middle" fill={IVORY}>button</Words>
         </g>
@@ -31,10 +49,10 @@ export function Climb({ kept = false }: { readonly kept?: boolean }) {
         <g key={name}>
           <Box x={110} y={y} width={80} height={28} stroke={colour} />
           <Words x={150} y={y + 19} anchor="middle" fill={IVORY}>{name}</Words>
-          <Words x={204} y={y + 19} fill={colour}>{kept ? "asked once" : "asked 4 times"}</Words>
+          <Words x={204} y={y + 19} fill={colour}>{asked}</Words>
         </g>
       ))}
-      <Words x={2} y={226} fill={colour}>{kept ? "4 buttons + 3 parents = 7 calls" : "4 buttons × (itself + 3 parents) = 16 calls"}</Words>
+      <Words x={2} y={226} fill={colour}>{total}</Words>
     </Drawing>
   );
 }
@@ -135,7 +153,7 @@ export const BLOG_FIGURES: Readonly<Record<string, Readonly<Record<string, React
   "slower-than-it-grows": {
     climb: (
       <Panel caption="Four buttons in one form. Each climbs to the top on its own, so every parent is asked four times. More buttons ask each parent more often, and a deeper page has more parents to ask.">
-        <Climb />
+        <Climb state={EACH_CLIMBS} />
       </Panel>
     ),
     profiles: (
@@ -155,7 +173,7 @@ export const BLOG_FIGURES: Readonly<Record<string, Readonly<Record<string, React
     ),
     kept: (
       <Panel caption="The same form after the fix. Each answer is kept during one operation, so every parent is asked once, however many buttons sit under it.">
-        <Climb kept />
+        <Climb state={ANSWERS_KEPT} />
       </Panel>
     ),
   },
