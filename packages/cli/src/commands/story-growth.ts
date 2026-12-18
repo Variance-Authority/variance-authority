@@ -6,13 +6,10 @@
  */
 
 import { lines, type CallAtLength, type Growth } from '@variance-authority/sense/story';
-import { rowsJson, shownOf, widthOf } from './story-rows.js';
+import { CALL_LIMIT, rowsJson, shownOf, some, widthOf } from './story-rows.js';
 
-/** What a row can hold that is not the call's own, said in the answer: the tape has no exits, so a call is read to the next one. */
-export const CALL_LIMIT =
-  'a call runs until its function is entered again, so a callback that fires after the call returned still counts in it, and where a function calls itself or its calls overlap, the call entered last takes the work left of the others; of the lists a call is handed, only the longest array is read';
-
-const some = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
+/** What a row can hold that is not the call's own: the call is read as `--amplifiers` reads it, on the walk's stack. */
+export const GROWTH_LIMIT = `${CALL_LIMIT}; a call a function makes of itself counts in the outer call, and of the lists a call is handed, only the longest array is read`;
 
 export function growthText({ stories, partial, unresolved, older, clipped, handed, compared, grown }: Growth): string[] {
   const text = [`growth  read from ${some(stories, 'story', 'stories')}`];
@@ -20,12 +17,12 @@ export function growthText({ stories, partial, unresolved, older, clipped, hande
   const functions = `${some(compared, 'function')} handed lists of different lengths`;
   if (handed === 0) text.push('  no function that could be read was handed a list with anything in it');
   else if (compared > 0 && grown.length === 0) {
-    text.push(`  none of ${functions} visited any code more times than the longer list explains`, `  ${CALL_LIMIT}`);
+    text.push(`  none of ${functions} visited any code more times than the longer list explains`, `  ${GROWTH_LIMIT}`);
   } else if (grown.length > 0) {
     text.push(
       `  ${grown.length} of ${functions} visited some code more times than the longer list explains, the furthest beyond it first;`,
       '  a longer list is not the only thing that differs between two calls, so read one before you change it',
-      `  ${CALL_LIMIT}`,
+      `  ${GROWTH_LIMIT}`,
       ...rowsText(shown),
     );
   }
@@ -70,5 +67,5 @@ const fromText = ({ list, length, file, test }: CallAtLength) => `\`${list}\` of
 
 /** The same rows for json, with how many functions there are and how many were left out. */
 export function growthJson({ grown, ...counts }: Growth): unknown {
-  return rowsJson({ ...counts, grown: grown.length }, grown, CALL_LIMIT);
+  return rowsJson({ ...counts, grown: grown.length }, grown, GROWTH_LIMIT);
 }

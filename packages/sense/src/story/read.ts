@@ -42,6 +42,7 @@ import { storyDirectories } from './directory.js';
 import { foldSteps, type Step } from './fold.js';
 import { saidStops } from './said.js';
 import stories from './format.cjs';
+import { decodeStory, storyHeader, type Story } from './decode.js';
 import { inCheckout, regionsOfStory, type Region } from './story-regions.js';
 import { addedTime, extentOf, timeStops, type Extent, type Timing } from './times.js';
 
@@ -153,7 +154,7 @@ export function listStories(root: string): StoryEntry[] {
       const retentionReached = readings.length >= stories.READINGS;
       for (const { name, reading } of readings) {
         const path = join(directory, name);
-        const story = stories.storyHeader(path);
+        const story = storyHeader(path);
         entries.push({
           path,
           file: inCheckout(root, story.file),
@@ -189,7 +190,7 @@ interface RouteDrawing {
 
 /** The route in the story at `path`, named through the record it was taped beside. */
 export function readRoute(root: string, path: string, drawing: RouteDrawing = {}): Route {
-  const story = stories.decodeStory(readFileSync(path));
+  const story = decodeStory(readFileSync(path));
   const { files, regions } = regionsOfStory(path, story);
   return drawRoute(root, story, files, regions, drawing);
 }
@@ -204,19 +205,19 @@ export function drawToldRoute(
   bytes: Uint8Array,
   regionsOf: (id: string, count: number) => readonly Region[] | undefined,
 ): Route {
-  const story = stories.decodeStory(bytes);
+  const story = decodeStory(bytes);
   return drawRoute('', story, story.rows.map(([id]) => moduleIds.pathOf(id)), story.rows.map(([id, count]) => regionsOf(id, count)));
 }
 
 /** The module ids a told story went through, so a reader knows which to name before it draws the route. */
 export function toldModules(bytes: Uint8Array): readonly string[] {
-  return stories.decodeStory(bytes).rows.map(([id]) => id);
+  return decodeStory(bytes).rows.map(([id]) => id);
 }
 
 /** The route of a decoded story whose rows are `files`, each module's regions by ordinal where known. */
 export function drawRoute(
   root: string,
-  story: ReturnType<typeof stories.decodeStory>,
+  story: Story,
   files: readonly string[],
   regions: readonly (readonly Region[] | undefined)[],
   drawing: RouteDrawing = {},

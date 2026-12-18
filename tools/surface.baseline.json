@@ -4213,6 +4213,12 @@
         "variancePrecondition": "function"
       },
       "./story": {
+        "Amplified": "interface",
+        "AmplifiedCase": "interface",
+        "AmplifiedName": "interface",
+        "AmplifiedTest": "interface",
+        "Amplifier": "interface",
+        "Amplifiers": "interface",
         "Arm": "interface",
         "BUDGET": "const",
         "CallAtLength": "interface",
@@ -4282,6 +4288,7 @@
         "pageChanges": "function",
         "pageStories": "function",
         "pick": "function",
+        "readAmplifiers": "function",
         "readGrowth": "function",
         "readRepeats": "function",
         "readRoute": "function",

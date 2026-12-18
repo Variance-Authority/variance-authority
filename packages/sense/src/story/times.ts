@@ -10,7 +10,7 @@
  * its route no times.
  */
 
-import type stories from './format.cjs';
+import type { Story } from './decode.js';
 import type { Route, Stop } from './read.js';
 
 /** When a step ran: its stamp, in milliseconds since the epoch, and the time to the next recorded step, where there is one. */
@@ -41,7 +41,7 @@ export interface Span {
 }
 
 /** `stops` with when each ran, `firsts` holding the visit each opened with. */
-export function timeStops(stops: readonly Stop[], firsts: readonly number[], story: ReturnType<typeof stories.decodeStory>): readonly Stop[] {
+export function timeStops(stops: readonly Stop[], firsts: readonly number[], story: Story): readonly Stop[] {
   const { stamps, crossed = [] } = story;
   if (stamps === undefined) return stops;
   const end = story.untaped === 0 ? story.end : undefined;
@@ -66,7 +66,7 @@ export function addedTime(kept: Timing | undefined, folded: Timing | undefined):
 }
 
 /** When the steps of one telling ran, or `undefined` where it carries no stamps. */
-export function extentOf({ stamps, end }: ReturnType<typeof stories.decodeStory>): Extent | undefined {
+export function extentOf({ stamps, end }: Story): Extent | undefined {
   if (stamps === undefined || stamps.length === 0) return undefined;
   return { first: stamps[0]!, last: stamps.at(-1)!, ...(end === undefined ? {} : { end }) };
 }

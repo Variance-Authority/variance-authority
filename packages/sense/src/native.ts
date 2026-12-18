@@ -15,6 +15,8 @@
 import type { EdgeKind, FileRecord } from '@variance-authority/core/relate';
 import type { Parsed } from './cache.js';
 import type { ConditionDefinitions } from './condition-definitions.js';
+import type { NativeStoryAmplifiers } from './story/amplifiers.js';
+import type { NativeStoryReader } from './story/decode.js';
 import type { NativeRegionEffects } from './test-selection/region-effects.js';
 import type { Digest } from '@variance-authority/core/format';
 import type { NativeInstrumented, NativePlaced } from './instrument/spliced.js';
@@ -167,7 +169,7 @@ export interface NativeAttemptsRun {
   ran?: string[] | undefined;
 }
 
-export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon, NativeJourneys, NativeRecords, NativeDistill, NativeSaid, NativeRunCrossingsFold, NativeCommitTexts, NativeMainlineKept, NativeMemoryCeiling, NativeSourceIndexes, NativePaths, NativeCheckouts, NativeRegionEffects {
+export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon, NativeJourneys, NativeRecords, NativeDistill, NativeSaid, NativeRunCrossingsFold, NativeCommitTexts, NativeMainlineKept, NativeMemoryCeiling, NativeSourceIndexes, NativePaths, NativeCheckouts, NativeRegionEffects, NativeStoryAmplifiers, NativeStoryReader {
   /** Same-file const source dependencies of conditions in the given line range. */
   conditionDefinitions?(file: string, source: string, first: number, last: number): ConditionDefinitions;
   /**

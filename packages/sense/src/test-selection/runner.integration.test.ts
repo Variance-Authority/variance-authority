@@ -15,12 +15,12 @@ import { RecordWithoutCoverage } from './format-validation.js';
 import { decodeTestCoverage } from './format.js';
 import { selectTestFiles } from './index.js';
 import storyRuns from './story-run.cjs';
+const { decodeStory } = (await import('../../dist/story/decode.js')) as typeof import('../story/decode.js');
 // The runner's modules `require` the collectors, so they are loaded built, and
 // through the export a runner's author imports.
 const { cutTestFile, instrumentModule, observeTestFile, registerRecording, RECORDING_VARIABLE } =
   (await import('@variance-authority/sense/runner')) as typeof import('./runner.js');
 
-const stories = (await import('../../dist/story/format.cjs')).default as typeof import('../story/format.cjs');
 
 const execute = promisify(execFile);
 const here = dirname(fileURLToPath(import.meta.url));
@@ -190,7 +190,7 @@ describe('a runner with no seam, through @variance-authority/sense/runner', () =
       const directory = await cacheDirectory();
       await recordInto(directory, [], asked);
       const paths = (await readdir(directory, { recursive: true })).filter((path) => path.endsWith('.story'));
-      return (await Promise.all(paths.map(async (path) => stories.decodeStory(await readFile(resolve(directory, path))).name))).sort();
+      return (await Promise.all(paths.map(async (path) => decodeStory(await readFile(resolve(directory, path))).name))).sort();
     };
 
     expect(await written({})).toEqual([]);

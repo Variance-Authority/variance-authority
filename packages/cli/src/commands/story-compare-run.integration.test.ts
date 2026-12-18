@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { main } from '../bin.js';
-import { CALL_LIMIT } from './story-growth.js';
+import { GROWTH_LIMIT } from './story-growth.js';
+import { CALL_LIMIT } from './story-rows.js';
 import type { ComparedRun } from './story-compare-run.js';
 import { ROUND_LIMIT } from './story-repeats.js';
 
@@ -186,8 +187,27 @@ describe('a served change compared over a whole run, on the stories Vitest write
           at: 'src/match.js#match/filter.arg0/some.arg0/entry', file: 'src/match.js', name: 'match/filter.arg0/some.arg0', startLine: 2, endLine: 2,
           beyond: 18, less: call(3, 'matches three'), more: call(6, 'matches six'),
         }],
-        limit: CALL_LIMIT,
+        limit: GROWTH_LIMIT,
       },
+    });
+  });
+
+  it('names the caller that calls once per item into a callback that walks every item, from the stories a run wrote', async () => {
+    let out = '';
+    const asked = ['story', '--file', 'src/match.test.js', '--amplifiers', '--root', root, '--format', 'json'];
+    expect(await main(asked, { out: (text) => (out += text), err: () => {} })).toBe(0);
+    const { amplifiers } = JSON.parse(out) as { amplifiers: { edges: number; found: unknown[] } };
+    expect(amplifiers).toMatchObject({ stories: 2, partial: 0, unresolved: 0, unreadable: 0, limit: CALL_LIMIT });
+    expect(amplifiers.found).toHaveLength(Math.min(amplifiers.edges, 20));
+    expect(amplifiers.found[0]).toEqual({
+      caller: { file: 'src/match.js', name: 'match', startLine: 1, endLine: 3 },
+      callee: { file: 'src/match.js', name: 'match/filter.arg0', startLine: 2, endLine: 2 },
+      stories: 2, beyond: 3 * 4 - 4 + 6 * 7 - 7, callsPerEntry: [3, 6], visitsPerCall: [4, 7], quadratic: false, growing: 0, growingIn: [],
+      worst: [
+        { file: 'src/match.test.js', name: 'matches six', callsPerEntry: 6, visitsPerCall: 7 },
+        { file: 'src/match.test.js', name: 'matches three', callsPerEntry: 3, visitsPerCall: 4 },
+      ],
+      scale: [],
     });
   });
 

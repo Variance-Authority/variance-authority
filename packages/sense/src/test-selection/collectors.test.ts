@@ -4,6 +4,7 @@ import { EVALUATING, probeRuntime } from '../instrument/index.js';
 import preconditions from './case-preconditions.cjs';
 import caseOwner from './case-owner.cjs';
 import journals from './journal-format.cjs';
+const { decodeStory } = (await import('../../dist/story/decode.js')) as typeof import('../story/decode.js');
 
 /**
  * The collectors as a worker loads them: built, because they `require` their
@@ -12,9 +13,6 @@ import journals from './journal-format.cjs';
 const collectors = createRequire(import.meta.url)(
   '../../dist/test-selection/collectors.cjs',
 ) as typeof import('./collectors.cjs');
-const stories = createRequire(import.meta.url)(
-  '../../dist/story/format.cjs',
-) as typeof import('../story/format.cjs');
 
 type Probe = (ordinal: number) => void;
 type Scope = { enter<Result>(key: string, body: () => Result): Result };
@@ -207,7 +205,7 @@ function drive(mode: 'flat' | 'sequential' | 'continuations', seed: number, stor
 
 /** A story's visits in the model's spelling. */
 function spoken(bytes: Uint8Array): readonly [string[], string[]] {
-  const story = stories.decodeStory(bytes);
+  const story = decodeStory(bytes);
   const bases: number[] = [];
   let total = 0;
   for (const [, count] of story.rows) {

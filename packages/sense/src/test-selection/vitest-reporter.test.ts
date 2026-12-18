@@ -6,9 +6,9 @@ import type { SelectionRun } from './selection-run.js';
 import { META_KEY } from './meta-key.js';
 import { reportedCases, taskCases } from './case-durations.js';
 import type { ReportedModule, RunnerTask } from './finished-files.js';
+const { decodeStory } = (await import('../../dist/story/decode.js')) as typeof import('../story/decode.js');
 
 /** Built, as `page.test.ts` reads the story: the format `require`s its neighbours by the names the build gives them. */
-const { decodeStory } = (await import('../../dist/story/format.cjs')).default as typeof import('../story/format.cjs');
 const { selectionReporter } = (await import('../../dist/test-selection/vitest-reporter.js')) as typeof import('./vitest-reporter.js');
 
 const directories: string[] = [];

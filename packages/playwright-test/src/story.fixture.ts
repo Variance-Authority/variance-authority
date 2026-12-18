@@ -1,7 +1,6 @@
 import { execFile } from 'node:child_process';
-import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { runDirectory } from './runs.fixture.js';
 
@@ -18,7 +17,7 @@ export const at = (path: string) => `packages/playwright-test/test/fixtures/stor
 
 // A reading is read back by `variance story`, which reads it with sense's
 // decoder; sense publishes none, so this requires the one it builds.
-export const stories = createRequire(import.meta.url)(resolve(repository, 'packages/sense/dist/story/format.cjs')) as {
+export const stories = (await import(pathToFileURL(resolve(repository, 'packages/sense/dist/story/decode.js')).href)) as {
   decodeStory(bytes: Uint8Array): {
     file: string; name: string; stopped?: boolean; lost?: boolean; rows: [string, number][]; visits: Int32Array; notes: [number, string][]; lines: [number, number, number, 1?][];
   };

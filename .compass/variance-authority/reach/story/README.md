@@ -35,7 +35,10 @@ files, declarations, steps or every step, whichever is the finest that fits;
 or, asked for, the loops and callbacks whose every round made some of the same
 visits, ranked by the visits made again and never judged; or, across every case
 the flags name, the functions whose visits outgrew the list they were handed,
-ranked by the visits beyond it and never judged.
+ranked by the visits beyond it and never judged; or, across the same cases,
+the callers that called one function more than once each time they ran, ranked
+by the visits beyond one call, the ones whose work grows across stories or
+within one marked first, and never judged.
 
 ## Depends on
 
@@ -69,7 +72,12 @@ on its step, the arms it never went into are carried once for the route, and
 the order of every visit inside it stays on the tape. A package
 is the one its manifest says, never one computed from how the code is called. Steps are numbered and the number is the only join between
 parts of a route: a visit is not a call, a function that returns leaves no
-mark, so no step is drawn as another's parent.
+mark, so no step is drawn as another's parent. `--amplifiers` alone reads
+calls, and says it infers them: only a function's entry is a call, and its
+caller is the function below it on a stack the tape does not hold, kept only
+while the story comes back to that function, so a call made last thing is
+charged to the caller below, and a function nothing instrumented called is the
+runner's.
 
 What a **story** could not keep is said, not dropped: visits past its limit,
 another case's work that ran inside this one, a case that threw. A module whose
@@ -117,6 +125,19 @@ by guess.
   from the tape, since the route keeps only their count
 - `packages/sense/src/story/growth.ts` — joins the length of the list a call was
   handed to the visits it made, across stories
+- `packages/sense/native/src/story_amplifiers.rs` — walks a story as calls on
+  an inferred stack, the walk `--growth` charges its calls from too
+- `packages/sense/native/src/story_amplifier_rows.rs` — ranks and marks the
+  callers that multiply work, read across stories
+- `packages/sense/native/src/story_amplifiers_napi.rs` — reads the stories
+  asked about in parallel, names their rows through the record beside each,
+  and hands back only the top rows
+- `packages/sense/native/src/story_file.rs` — a story file's bytes read back in
+  the addon, as `format.cts` writes them
+- `packages/sense/src/story/amplifiers.ts` — the addon's rows, named by the
+  cases and the checkout
+- `packages/cli/src/commands/story-amplifiers.ts` — `variance story
+  --amplifiers` as text or JSON
 - `packages/sense/src/story/format.cts` — one case's story on disk
 - `packages/sense/src/story/story-bytes.cts` — a story's bytes, written with
   nothing but the language, so a page writes them as Node does

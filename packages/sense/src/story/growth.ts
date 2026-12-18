@@ -10,15 +10,14 @@
  * one for each, and what it made beyond that is the rank.
  */
 
-import { readFileSync } from 'node:fs';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { arrayLengthOf } from '../test-selection/grow-values-classes.js';
 import { handedOf } from '../test-selection/grow-values-notes.js';
-import stories from './format.cjs';
+import { readStoryHeader, reader, type NativeGrowthCalls, type Story } from './decode.js';
 import type { StoryEntry } from './read.js';
 import { lostSome } from './text.js';
 import { coordinatesOf } from './region-coordinates.js';
-import { CALLBACK, functionAround, inCheckout, regionsOfStory, textOf, type KnownRegions, type Region } from './story-regions.js';
+import { inCheckout, regionsOfStory, textOf, type KnownRegions, type Region } from './story-regions.js';
 
 /** The most visits one call made to a region when the longest list it was handed had `length` items, and the test that made it. */
 export interface CallAtLength {
@@ -69,11 +68,16 @@ export interface Growth {
 export interface StoryRead {
   readonly file: string;
   readonly name: string;
-  readonly story: Pick<ReturnType<typeof stories.decodeStory>, 'rows' | 'visits' | 'notes' | 'untaped' | 'unnoted' | 'lost'>;
+  readonly story: Pick<Story, 'rows' | 'notes' | 'untaped' | 'unnoted' | 'lost'>;
   /** When the story was written, in milliseconds since the epoch. */
   readonly written?: number;
   readonly files: readonly string[];
   readonly regions: readonly (readonly Region[] | undefined)[];
+  /**
+   * The calls that began at `opens`, the tape positions of the entries a list was handed to: the addon's walk
+   * (`native/src/story_walks.rs`), which charges each region's work to the function whose call it belongs to.
+   */
+  readonly calls: (opens: Uint32Array) => NativeGrowthCalls;
 }
 
 /** The growth the stories in `entries` hold between them, each read and let go before the next. */
@@ -81,22 +85,19 @@ export function readGrowth(root: string, entries: readonly StoryEntry[]): Growth
   const known: KnownRegions = new Map();
   const reads = function* (): Generator<StoryRead> {
     for (const entry of entries) {
-      const story = stories.decodeStory(readFileSync(entry.path));
+      const story = readStoryHeader(entry.path);
       const { files, regions } = regionsOfStory(entry.path, story, known);
-      yield { file: entry.file, name: entry.name, story, ...(entry.written === undefined ? {} : { written: entry.written }), files: files.map((file) => inCheckout(root, file)), regions };
+      const calls = (opens: Uint32Array) => reader('storyGrowth')(entry.path, opens);
+      yield { file: entry.file, name: entry.name, story, ...(entry.written === undefined ? {} : { written: entry.written }), files: files.map((file) => inCheckout(root, file)), regions, calls };
     }
   };
   return growthOf(reads());
 }
 
-/** A sort compares more often than it has items, whatever it is handed. */
-const COMPARATOR = /(?:^|\/)(?:sort|toSorted)\.arg0(?:\/|$)/;
-
-/** A module's regions as calls are counted: the function each is charged to, where one is. */
+/** A module's regions as calls are counted, with the coordinate of each. */
 interface Module {
   readonly at: readonly string[];
   readonly regions: readonly Region[];
-  readonly home: readonly number[];
 }
 
 /** What one function was seen to do at one text of its file: a call at each length, and by region the visits of the call that made the most. */
@@ -116,30 +117,29 @@ export function growthOf(reads: Iterable<StoryRead>): Growth {
   let read = 0;
   let partial = 0;
   let clipped = 0;
-  for (const { file, name: test, written = 0, story, files, regions } of reads) {
+  const functionAt = (at: string, file: string, text: string): Function => {
+    const key = `${at}\0${text}`;
+    let known = functions.get(key);
+    if (known === undefined) functions.set(key, known = { file, text, lengths: new Map(), regions: new Map() });
+    return known;
+  };
+  for (const { file, name: test, written = 0, story, files, regions, calls } of reads) {
     read += 1;
     if (lostSome(story)) partial += 1;
-    const total = story.rows.reduce((sum, [, count]) => sum + count, 0);
-    const home = new Int32Array(total).fill(-1);
-    const from: (readonly [module: Module, ordinal: number, row: number] | undefined)[] = Array.from({ length: total });
-    let base = 0;
-    const ran = story.rows.map(([id, count], row) => {
+    const ran = story.rows.map(([id], row) => {
       const [path, text] = [files[row]!, textOf(id)];
       const own = regions[row];
       const known = texts.get(path) ?? texts.set(path, new Map()).get(path)!;
       const last = known.get(text);
       known.set(text, { written: Math.max(written, last?.written ?? 0), held: own !== undefined && last?.held !== false });
-      if (own !== undefined) {
-        let module = modules.get(own);
-        if (module === undefined) modules.set(own, module = moduleOf(path, own));
-        module.home.forEach((within, ordinal) => {
-          if (within !== -1) home[base + ordinal] = base + within;
-          from[base + ordinal] = [module, ordinal, row];
-        });
-      }
-      base += count;
       return text;
     });
+    const moduleOf = (row: number): Module => {
+      const own = regions[row]!;
+      let module = modules.get(own);
+      if (module === undefined) modules.set(own, module = { at: coordinatesOf(files[row]!, own), regions: own });
+      return module;
+    };
     const handed = new Map<number, Pick<CallAtLength, 'list' | 'length'>>();
     for (const [at, said] of story.notes) {
       if (!said.startsWith('handed ')) continue;
@@ -150,46 +150,24 @@ export function growthOf(reads: Iterable<StoryRead>): Growth {
       const longest = longestOf(said);
       if (longest !== undefined) handed.set(at - 1, longest);
     }
-    // A region is charged to one function, so one count for each region serves every call at once.
-    const counts = new Int32Array(total);
-    const open = new Map<number, { readonly call: CallAtLength; readonly touched: number[] }>();
-    const close = (entry: number) => {
-      const opened = open.get(entry);
-      if (opened === undefined) return;
-      open.delete(entry);
-      const { call, touched } = opened;
-      const [within, ordinal, row] = from[entry]!;
-      const key = `${within.at[ordinal]!}\0${ran[row]!}`;
-      let known = functions.get(key);
-      if (known === undefined) functions.set(key, known = { file: files[row]!, text: ran[row]!, lengths: new Map(), regions: new Map() });
-      if (!known.lengths.has(call.length)) known.lengths.set(call.length, call);
-      for (const visited of touched) {
-        const visits = counts[visited]!;
-        counts[visited] = 0;
-        const [module, own] = from[visited]!;
+    if (handed.size === 0) continue;
+    const opens = Uint32Array.from(handed.keys()).sort();
+    const walked = calls(opens);
+    let from = 0;
+    walked.open.forEach((open, call) => {
+      const end = walked.ends[call]!;
+      const [row, entry] = [walked.entryRow[call]!, walked.entry[call]!];
+      const known = functionAt(moduleOf(row).at[entry]!, files[row]!, ran[row]!);
+      const list = { ...handed.get(opens[open]!)!, visits: 0, file, test };
+      if (!known.lengths.has(list.length)) known.lengths.set(list.length, list);
+      for (let at = from; at < end; at += 1) {
+        const [module, own, visits] = [moduleOf(walked.row[at]!), walked.ordinal[at]!, walked.visits[at]!];
         let seen = known.regions.get(module.at[own]!);
         if (seen === undefined) known.regions.set(module.at[own]!, seen = { region: module.regions[own]!, calls: new Map() });
-        if ((seen.calls.get(call.length)?.visits ?? 0) < visits) seen.calls.set(call.length, { ...call, visits });
+        if ((seen.calls.get(list.length)?.visits ?? 0) < visits) seen.calls.set(list.length, { ...list, visits });
       }
-    };
-    // The tape has no exits: a call runs until its function is entered again, or to the end.
-    story.visits.forEach((visit, at) => {
-      if ((visit & stories.EVALUATING) !== 0) return;
-      const entry = home[visit]!;
-      if (entry === -1) return;
-      if (visit === entry) {
-        close(entry);
-        const list = handed.get(at);
-        if (list !== undefined) open.set(entry, { call: { ...list, visits: 0, file, test }, touched: [] });
-        return;
-      }
-      const opened = open.get(entry);
-      if (opened === undefined) return;
-      if (counts[visit] === 0) opened.touched.push(visit);
-      counts[visit]! += 1;
+      from = end;
     });
-    // Where the tape was cut, the calls still open made more visits than it holds.
-    if (story.untaped === 0 && story.lost !== true) for (const entry of open.keys()) close(entry);
   }
   const grown: Grown[] = [];
   const newest = new Map<string, string>();
@@ -242,26 +220,4 @@ function beyondOf(calls: readonly CallAtLength[]): Pick<Grown, 'beyond' | 'less'
     if (more.visits / more.length > less.visits / less.length) less = more;
   }
   return most;
-}
-
-/**
- * The entry of the function whose call a region's work belongs to: the one it is in, and where that is a callback, the
- * function the callback is written in, since the call handed the list pays for what its callback does. A callback the
- * module itself hands over is written in no function, and is its own.
- */
-function callerAround(regions: readonly Region[], region: number): number {
-  const within = functionAround(regions, region);
-  const { name, path, owner } = regions[within]!;
-  if (path !== 'entry' || owner === undefined || !CALLBACK.test(name)) return within;
-  const outer = callerAround(regions, owner);
-  return regions[outer]!.path === 'entry' ? outer : within;
-}
-
-/** A module's regions, each charged to the function whose call its work belongs to, and a comparator's to none. */
-function moduleOf(file: string, regions: readonly Region[]): Module {
-  const home = regions.map(({ name }, ordinal) => {
-    const within = COMPARATOR.test(name) ? -1 : callerAround(regions, ordinal);
-    return regions[within]?.path === 'entry' ? within : -1;
-  });
-  return { at: coordinatesOf(file, regions), regions, home };
 }

@@ -3,8 +3,6 @@ import type { Region } from './story-regions.js';
 
 /** The reader as it ships: built, as `read.test.ts` takes it. */
 const { growthOf } = (await import('../../dist/story/growth.js')) as typeof import('./growth.js');
-const { EVALUATING } = (await import('../../dist/story/format.cjs')).default as typeof import('./format.cjs');
-
 /** `pairs.ts`, by ordinal: one loop inside another, a call that sorts, a function written inside another, and a callback the module hands over. */
 const PAIRS: Region[] = [
   { kind: 'module', name: '', path: 'module', startLine: 1, endLine: 60 },
@@ -20,24 +18,39 @@ const PAIRS: Region[] = [
   { kind: 'function', name: 'on.arg1', path: 'entry', owner: 0, startLine: 52, endLine: 58 },
   { kind: 'loop', name: 'on.arg1', path: 'for#0/body', owner: 10, startLine: 53, endLine: 55 },
 ];
-const [, PAIR, OUTER, INNER, ORDERED, SORTED, MAPPED, MAKE, EACH, EACH_BODY, ON, ON_BODY] = PAIRS.keys() as unknown as number[];
+const [, PAIR, OUTER, INNER, ORDERED, , MAPPED, , EACH, EACH_BODY, ON, ON_BODY] = PAIRS.keys() as unknown as number[];
 
-/** One test's tape, from its calls: the function, the note it was handed, and the visits it made. */
-const test = (name: string, ...calls: (readonly [number, string, readonly number[]])[]) => {
-  const visits: number[] = [];
+/** A call as the addon's walk gives it: its function's entry, the note it was handed, and its visits to each region. */
+type Call = readonly [entry: number, handed: string, made: readonly (readonly [region: number, visits: number])[]];
+
+/** One test's story, from its calls: each takes one place on the tape, and the walk hands back those a list was handed to. */
+const test = (name: string, ...calls: Call[]) => {
   const notes: [number, string][] = [];
-  for (const [entry, handed, made] of calls) {
-    visits.push(entry);
-    if (handed !== '') notes.push([visits.length, handed]);
-    visits.push(...made);
-  }
+  calls.forEach(([, handed], at) => {
+    if (handed !== '') notes.push([at + 1, handed]);
+  });
+  const walk = (opens: Uint32Array) => {
+    const read = [...opens].filter((open) => open < calls.length).map((at) => [opens.indexOf(at), calls[at]!] as const);
+    const made = read.flatMap(([, [, , made]]) => made);
+    let end = 0;
+    return {
+      open: Uint32Array.from(read, ([open]) => open),
+      entryRow: new Uint32Array(read.length),
+      entry: Uint32Array.from(read, ([, [entry]]) => entry),
+      ends: Uint32Array.from(read, ([, [, , made]]) => (end += made.length)),
+      row: new Uint32Array(made.length),
+      ordinal: Uint32Array.from(made, ([region]) => region),
+      visits: Uint32Array.from(made, ([, visits]) => visits),
+    };
+  };
   return {
-    file: 'src/pairs.test.ts', name, files: ['src/pairs.ts'], regions: [PAIRS],
-    story: { rows: [['src/pairs.ts', PAIRS.length]] as [string, number][], visits: Int32Array.from(visits), notes, untaped: 0, unnoted: 0 },
+    file: 'src/pairs.test.ts', name, files: ['src/pairs.ts'], regions: [PAIRS], calls: walk,
+    story: { rows: [['src/pairs.ts', PAIRS.length]] as [string, number][], notes, untaped: 0, unnoted: 0 },
   };
 };
-const times = (region: number, count: number) => Array.from<number>({ length: count }).fill(region);
-const pairwise = (n: number) => test(`${n} items`, [PAIR!, `handed items=ref1 Array(${n})`, Array.from({ length: n }, () => [OUTER!, ...times(INNER!, n)]).flat()]);
+const pairwise = (n: number) => test(`${n} items`, [PAIR!, `handed items=ref1 Array(${n})`, [[OUTER!, n], [INNER!, n * n]]]);
+
+const once = (region: number, visits: number) => [[region, visits]] as const;
 
 describe('the work of a call against the length of the list it was handed', () => {
   it('names the region that outgrew the list, with the two lengths and the tests it was read from', () => {
@@ -52,44 +65,47 @@ describe('the work of a call against the length of the list it was handed', () =
     });
   });
 
-  it('lists no loop that goes once for each item, and no comparator a sort runs', () => {
-    const calls = (n: number) => test(`${n}`, [ORDERED!, `handed items=ref1 Array(${n})`, [...times(SORTED!, n * n), ...times(MAPPED!, n)]]);
+  it('lists no region that goes once for each item', () => {
+    const calls = (n: number) => test(`${n}`, [ORDERED!, `handed items=ref1 Array(${n})`, once(MAPPED!, n)]);
     expect(growthOf([calls(2), calls(20)])).toMatchObject({ handed: 1, compared: 1, grown: [] });
   });
 
   it('lists nothing a call did once for each item at most, though a shorter list did it for fewer', () => {
-    const each = (n: number, visits: number) => test(`${n}`, [PAIR!, `handed items=ref1 Array(${n})`, times(OUTER!, visits)]);
+    const each = (n: number, visits: number) => test(`${n}`, [PAIR!, `handed items=ref1 Array(${n})`, once(OUTER!, visits)]);
     expect(growthOf([each(2, 1), each(400, 399)])).toMatchObject({ compared: 1, grown: [] });
     expect(growthOf([each(2, 1), each(4, 9)]).grown).toMatchObject([{ beyond: 5 }]);
   });
 
   it('keeps the calls of one test apart, and the most visits a length made', () => {
-    const each = (n: number, visits: number): [number, string, number[]] => [PAIR!, `handed items=ref1 Array(${n})`, times(OUTER!, visits)];
+    const each = (n: number, visits: number): Call => [PAIR!, `handed items=ref1 Array(${n})`, once(OUTER!, visits)];
     expect(growthOf([test('one test', each(2, 1), each(2, 2), each(2, 1), each(4, 9))]).grown).toMatchObject([
       { beyond: 5, less: { length: 2, visits: 2 }, more: { length: 4, visits: 9 } },
     ]);
   });
 
-  it('charges a function written inside another to its own call, and a callback to the function it is written in', () => {
-    const each = (n: number, visits: number) => test(`${n}`, [MAKE!, 'handed all=ref1 Array(1)', []], [EACH!, `handed items=ref2 Array(${n})`, times(EACH_BODY!, visits)]);
-    expect(growthOf([each(2, 2), each(5, 25)]).grown).toMatchObject([{ name: 'make/each', beyond: 20 }]);
-    const mapped = (n: number) => test(`${n}`, [ORDERED!, `handed items=ref1 Array(${n})`, times(MAPPED!, n * n)]);
+  it('names a region by the function the walk charged its work to', () => {
+    const mapped = (n: number) => test(`${n}`, [ORDERED!, `handed items=ref1 Array(${n})`, once(MAPPED!, n * n)]);
     expect(growthOf([mapped(2), mapped(5)]).grown).toMatchObject([{ name: 'ordered/map.arg0', beyond: 15 }]);
+    const heard = (n: number) => test(`${n}`, [ON!, `handed rows=ref1 Array(${n})`, once(ON_BODY!, n * n)]);
+    expect(growthOf([heard(2), heard(5)]).grown).toMatchObject([{ name: 'on.arg1', beyond: 15 }]);
   });
 
   it('counts a function handed lists of one length, and compares nothing for it', () => {
-    expect(growthOf([pairwise(3), test('again', [PAIR!, 'handed items=ref4 Array(3)', times(OUTER!, 90)])])).toMatchObject({ handed: 1, compared: 0, grown: [] });
-    expect(growthOf([test('none', [PAIR!, 'handed items=ref4 Map', times(OUTER!, 90)], [PAIR!, "handed said='Array(9)'", []])])).toMatchObject({ handed: 0, compared: 0 });
+    expect(growthOf([pairwise(3), test('again', [PAIR!, 'handed items=ref4 Array(3)', once(OUTER!, 90)])])).toMatchObject({ handed: 1, compared: 0, grown: [] });
+    expect(growthOf([test('none', [PAIR!, 'handed items=ref4 Map', once(OUTER!, 90)], [PAIR!, "handed said='Array(9)'", []])])).toMatchObject({ handed: 0, compared: 0 });
   });
 
-  it('takes the longest list a call was handed, and leaves out what ran while a module was loading', () => {
-    const two = (n: number, more: number) => test(`${n}`, [PAIR!, `handed a=ref1 Array(1), a.rows=ref2 Array(${n})`, [...times(OUTER!, n), ...times(OUTER! | EVALUATING, more)]]);
-    expect(growthOf([two(2, 0), two(4, 50)])).toMatchObject({ compared: 1, grown: [] });
+  it('takes the longest list a call was handed', () => {
+    const two = (n: number) => test(`${n}`, [PAIR!, `handed a=ref1 Array(1), a.rows=ref2 Array(${n})`, once(OUTER!, n)]);
+    expect(growthOf([two(2), two(4)])).toMatchObject({ compared: 1, grown: [] });
   });
 
   it('counts the stories that hold part of their test', () => {
     const cut = pairwise(3);
     expect(growthOf([{ ...cut, story: { ...cut.story, untaped: 4 } }, pairwise(4)])).toMatchObject({ stories: 2, partial: 1 });
+    expect(growthOf([{ ...cut, story: { ...cut.story, lost: true } }])).toMatchObject({ partial: 1 });
+    // Which kind of line had no room is not written, so any that was lost makes the story one to doubt.
+    expect(growthOf([{ ...cut, story: { ...cut.story, unnoted: 1 } }])).toMatchObject({ partial: 1, handed: 1 });
   });
 
   it('holds a longer list against no visits where a shorter one never went into the code', () => {
@@ -98,15 +114,15 @@ describe('the work of a call against the length of the list it was handed', () =
   });
 
   it('reads no length out of a string, and names the parameter that was the longest list', () => {
-    const said = (n: number) => test(`${n}`, [PAIR!, `handed said='see x=ref1 Array(${n}) here'`, times(OUTER!, n * n)]);
+    const said = (n: number) => test(`${n}`, [PAIR!, `handed said='see x=ref1 Array(${n}) here'`, once(OUTER!, n * n)]);
     expect(growthOf([said(2), said(9)])).toMatchObject({ handed: 0, grown: [] });
-    const two = (n: number) => test(`${n}`, [PAIR!, `handed few=ref1 Array(1), many=ref2 Array(${n})`, times(OUTER!, n * n)]);
+    const two = (n: number) => test(`${n}`, [PAIR!, `handed few=ref1 Array(1), many=ref2 Array(${n})`, once(OUTER!, n * n)]);
     expect(growthOf([two(2), two(9)]).grown).toMatchObject([{ less: { list: 'many', length: 2 }, more: { list: 'many', length: 9 } }]);
   });
 
   it('compares calls at the newest text of a file alone, and counts the files an older one was left out of', () => {
     const at = (digest: string, written: number, n: number, visits: number) => {
-      const one = test(`${n}`, [PAIR!, `handed items=ref1 Array(${n})`, times(OUTER!, visits)]);
+      const one = test(`${n}`, [PAIR!, `handed items=ref1 Array(${n})`, once(OUTER!, visits)]);
       return { ...one, written, story: { ...one.story, rows: [[`src/pairs.ts@${digest}`, PAIRS.length]] as [string, number][] } };
     };
     expect(growthOf([at('aa', 1, 12, 144), at('bb', 2, 6, 6)])).toMatchObject({ older: 1, handed: 1, compared: 0, grown: [] });
@@ -115,46 +131,32 @@ describe('the work of a call against the length of the list it was handed', () =
   });
 
   it('counts the files the record holds no functions for', () => {
-    expect(growthOf([{ ...pairwise(3), regions: [undefined] }, { ...pairwise(12), regions: [undefined] }])).toMatchObject({ unresolved: 1, handed: 0, grown: [] });
-  });
-
-  it('leaves out a call the tape was cut in, and says which stories hold part of their test', () => {
-    const each = (n: number, visits: number, more: object = {}) => {
-      const one = test(`${n}`, [PAIR!, `handed items=ref1 Array(${n})`, times(OUTER!, visits)]);
-      return { ...one, story: { ...one.story, ...more } };
-    };
-    expect(growthOf([each(10, 10, { untaped: 90 }), each(20, 200)])).toMatchObject({ partial: 1, compared: 0, grown: [] });
-    expect(growthOf([each(10, 10, { lost: true })])).toMatchObject({ partial: 1, handed: 0 });
-    // Which kind of line had no room is not written, so any that was lost makes the story one to doubt.
-    expect(growthOf([each(10, 10, { unnoted: 1 })])).toMatchObject({ partial: 1, handed: 1 });
+    const unheld = (n: number) => ({ ...pairwise(n), regions: [undefined], calls: () => test('', []).calls(new Uint32Array()) });
+    expect(growthOf([unheld(3), unheld(12)])).toMatchObject({ unresolved: 1, handed: 0, grown: [] });
   });
 
   it('reads no call whose note was cut, since the longest list may be past the cut, and counts it', () => {
-    const cut = (n: number) => test(`${n}`, [PAIR!, `handed first=ref1 Array(${n}), title='a long na…`, times(OUTER!, n * n)]);
+    const cut = (n: number) => test(`${n}`, [PAIR!, `handed first=ref1 Array(${n}), title='a long na…`, once(OUTER!, n * n)]);
     expect(growthOf([cut(3), cut(12)])).toMatchObject({ clipped: 2, handed: 0, grown: [] });
   });
 
   it('calls a file changed where only its newest text is in the record, as a test recorded again leaves it', () => {
     const at = (digest: string, written: number, held: boolean) => {
-      const one = test(digest, [PAIR!, 'handed items=ref1 Array(3)', times(OUTER!, 3)]);
-      return { ...one, written, ...(held ? {} : { regions: [undefined] }), story: { ...one.story, rows: [[`src/pairs.ts@${digest}`, PAIRS.length]] as [string, number][] } };
+      const one = test(digest, [PAIR!, 'handed items=ref1 Array(3)', once(OUTER!, 3)]);
+      const unheld = held ? {} : { regions: [undefined], calls: () => test('', []).calls(new Uint32Array()) };
+      return { ...one, written, ...unheld, story: { ...one.story, rows: [[`src/pairs.ts@${digest}`, PAIRS.length]] as [string, number][] } };
     };
     expect(growthOf([at('bb', 2, true), at('aa', 1, false)])).toMatchObject({ older: 1, unresolved: 0, handed: 1 });
     expect(growthOf([at('aa', 1, true), at('bb', 2, false)])).toMatchObject({ older: 1, unresolved: 1, handed: 0 });
   });
 
-  it('reads a callback the module itself hands over as a function of its own', () => {
-    const heard = (n: number) => test(`${n}`, [ON!, `handed rows=ref1 Array(${n})`, times(ON_BODY!, n * n)]);
-    expect(growthOf([heard(2), heard(5)]).grown).toMatchObject([{ name: 'on.arg1', beyond: 15 }]);
-  });
-
   it('puts the function furthest beyond its list first', () => {
-    const both = (n: number, more: number) => test(`${n}`, [PAIR!, `handed items=ref1 Array(${n})`, times(OUTER!, n + more)], [EACH!, `handed items=ref2 Array(${n})`, times(EACH_BODY!, n * n)]);
+    const both = (n: number, more: number) => test(`${n}`, [PAIR!, `handed items=ref1 Array(${n})`, once(OUTER!, n + more)], [EACH!, `handed items=ref2 Array(${n})`, once(EACH_BODY!, n * n)]);
     expect(growthOf([both(1, 0), both(10, 7)]).grown.map(({ name, beyond }) => [name, beyond])).toEqual([['make/each', 90], ['pairs', 7]]);
   });
 
   it('counts no call as cut for a line the code printed that was', () => {
-    const one = test('3', [PAIR!, 'handed items=ref1 Array(3)', times(OUTER!, 3)]);
+    const one = test('3', [PAIR!, 'handed items=ref1 Array(3)', once(OUTER!, 3)]);
     expect(growthOf([{ ...one, story: { ...one.story, notes: [...one.story.notes, [1, 'console.log a long li…']] } }])).toMatchObject({ clipped: 0, handed: 1 });
   });
 });

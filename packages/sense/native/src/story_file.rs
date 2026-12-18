@@ -1,0 +1,197 @@
+//! A story file read back, as `story/format.cts` documents its bytes: the magic,
+//! a `u32` length and that much JSON padded to 4, then an `i32` a visit, those
+//! before the case first, then an `f64` a visit where the header says `stamped`.
+
+// compass: variance-authority.reach.story
+
+use std::io::Read;
+use std::path::Path;
+
+use serde::Deserialize;
+
+/// A story file's first eight bytes: `MAGIC` in `story-bytes.cts`.
+const MAGIC: [u8; 8] = [0x56, 0x41, 0x53, 0x54, 0x52, 0x59, 0x00, 0x01];
+
+/// The header fields a reader of visits needs; the rest are carried as written.
+#[derive(Deserialize)]
+struct Header {
+    rows: Vec<(String, u32)>,
+    before: usize,
+    #[serde(default)]
+    untaped: u64,
+    lost: Option<bool>,
+    #[serde(default)]
+    interleaved: u64,
+    stamped: Option<bool>,
+}
+
+/// A story as it was written: its header, what ran before the case, the visits the case made, and when each was made.
+pub(crate) struct Story {
+    /// `[module, region count]` for every module a visit names, in first-visit order.
+    pub rows: Vec<(String, u32)>,
+    /// The header as written, with `before` and `stamped` taken out: they say how the visits are laid out.
+    pub header: serde_json::Map<String, serde_json::Value>,
+    /// What ran outside any case just before this one began.
+    pub before: Vec<i32>,
+    /// What ran in the case, in order.
+    pub visits: Vec<i32>,
+    /// When each of `visits` was made, where a live head stamped them.
+    pub stamps: Option<Vec<f64>>,
+    /// Whether the tape is not the case's whole work: it lost visits (the recording filled up, or a page was lost), or
+    /// holds another case's work run inside it. Every reader of the tape asks this. It is not `lostSome` in
+    /// `story/text.ts`, which asks whether the story lost anything it records: values it did not note lose no visit.
+    pub partial: bool,
+}
+
+/// What every refusal says: the bytes are not a story this build writes.
+pub(crate) const DAMAGED: &str = "variance-authority: this is not a story this build writes";
+
+/// Where the visits start, and the header's text, of `bytes`, or `None` where they hold no story.
+fn framed(bytes: &[u8]) -> Option<(usize, &[u8])> {
+    if bytes.len() < MAGIC.len() + 4 || bytes[..MAGIC.len()] != MAGIC {
+        return None;
+    }
+    let length = u32::from_le_bytes(bytes[MAGIC.len()..MAGIC.len() + 4].try_into().unwrap()) as usize;
+    let text = MAGIC.len() + 4;
+    let body = text + ((length + 3) & !3);
+    (body <= bytes.len()).then(|| (body, &bytes[text..text + length]))
+}
+
+/// `bytes` read as a story, or why they are not one.
+pub(crate) fn decode(bytes: &[u8]) -> Result<Story, String> {
+    let damaged = || DAMAGED.to_owned();
+    let (body, text) = framed(bytes).ok_or_else(damaged)?;
+    let mut header = parsed(text).ok_or_else(damaged)?;
+    let fields: Header = serde_json::from_value(serde_json::Value::Object(header.clone())).map_err(|_| damaged())?;
+    let width = if fields.stamped == Some(true) { 12 } else { 4 };
+    let count = (bytes.len() - body) / width;
+    if !(bytes.len() - body).is_multiple_of(width) || fields.before > count {
+        return Err(damaged());
+    }
+    let mut visits: Vec<i32> = bytes[body..body + count * 4].as_chunks::<4>().0.iter().map(|word| i32::from_le_bytes(*word)).collect();
+    let stamps = (width == 12).then(|| bytes[body + count * 4..].as_chunks::<8>().0[fields.before..].iter().map(|word| f64::from_le_bytes(*word)).collect());
+    let before = visits.drain(..fields.before).collect();
+    header.remove("before");
+    header.remove("stamped");
+    Ok(Story { rows: fields.rows, header, before, visits, stamps, partial: fields.untaped > 0 || fields.lost == Some(true) || fields.interleaved > 0 })
+}
+
+/// A story's file, case and project, how many visits the case made, and how it ended, from its header and its size alone:
+/// listing a directory of stories must not cost the sum of them, and one hot loop writes tens of megabytes.
+pub(crate) fn header_of(path: &Path) -> Result<(serde_json::Map<String, serde_json::Value>, u64), String> {
+    let damaged = || format!("variance-authority: {} is not a story this build writes", path.display());
+    let mut file = std::fs::File::open(path).map_err(|error| format!("{}: {error}", path.display()))?;
+    let size = file.metadata().map_err(|error| format!("{}: {error}", path.display()))?.len();
+    let mut lead = [0u8; MAGIC.len() + 4];
+    if size < lead.len() as u64 || file.read_exact(&mut lead).is_err() || lead[..MAGIC.len()] != MAGIC {
+        return Err(damaged());
+    }
+    let length = u32::from_le_bytes(lead[MAGIC.len()..].try_into().unwrap()) as u64;
+    let body = lead.len() as u64 + ((length + 3) & !3);
+    if body > size || !(size - body).is_multiple_of(4) {
+        return Err(damaged());
+    }
+    let mut text = vec![0u8; length as usize];
+    file.read_exact(&mut text).map_err(|_| damaged())?;
+    let header = parsed(&text).ok_or_else(damaged)?;
+    let before = header.get("before").and_then(serde_json::Value::as_u64).ok_or_else(damaged)?;
+    Ok((header, ((size - body) / 4).saturating_sub(before)))
+}
+
+/// A header's JSON as `JSON.parse` reads it. `JSON.stringify` writes half a surrogate pair, as a string a test generated
+/// can hold, as its escape, which JSON allows and Rust's strings cannot hold: it reads as U+FFFD.
+fn parsed(text: &[u8]) -> Option<serde_json::Map<String, serde_json::Value>> {
+    let half = |at: usize| {
+        let code = text.get(at..at + 6).filter(|escape| escape.starts_with(b"\\u")).and_then(|escape| std::str::from_utf8(&escape[2..]).ok()).and_then(|hex| u16::from_str_radix(hex, 16).ok())?;
+        Some(code).filter(|code| (0xD800..0xE000).contains(code))
+    };
+    let mut repaired: Option<Vec<u8>> = None;
+    let mut at = 0;
+    while at < text.len() {
+        if text[at] != b'\\' {
+            at += 1;
+            continue;
+        }
+        let Some(code) = half(at) else {
+            // An escape other than half a pair, its second byte passed over with it, so `\\` never starts one.
+            at += 2;
+            continue;
+        };
+        if (0xD800..0xDC00).contains(&code) && half(at + 6).is_some_and(|low| low >= 0xDC00) {
+            at += 12;
+            continue;
+        }
+        repaired.get_or_insert_with(|| text.to_vec())[at..at + 6].copy_from_slice(b"\\uFFFD");
+        at += 6;
+    }
+    serde_json::from_slice(repaired.as_deref().unwrap_or(text)).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_story_reads_back_its_case_and_its_visits_after_those_before_it() {
+        let header = br#"{"file":"a.test.ts","name":"adds","rows":[["src/a.ts@ab",3]],"before":1,"untaped":0}"#;
+        let mut bytes = MAGIC.to_vec();
+        bytes.extend((header.len() as u32).to_le_bytes());
+        bytes.extend(header);
+        bytes.resize(bytes.len().next_multiple_of(4), b' ');
+        for visit in [2i32, 0, 1 | i32::MIN] {
+            bytes.extend(visit.to_le_bytes());
+        }
+        let story = decode(&bytes).unwrap();
+        assert_eq!((story.rows.len(), story.partial), (1, false));
+        assert_eq!(story.visits, vec![0, 1 | i32::MIN]);
+        assert!(decode(&bytes[..10]).is_err());
+    }
+
+    #[test]
+    fn a_story_another_case_ran_inside_is_partial() {
+        let header = br#"{"file":"a.test.ts","name":"adds","rows":[["src/a.ts@ab",3]],"before":0,"untaped":0,"interleaved":1}"#;
+        let mut bytes = MAGIC.to_vec();
+        bytes.extend((header.len() as u32).to_le_bytes());
+        bytes.extend(header);
+        bytes.resize(bytes.len().next_multiple_of(4), b' ');
+        bytes.extend(0i32.to_le_bytes());
+        assert!(decode(&bytes).unwrap().partial);
+    }
+
+    #[test]
+    fn a_stamped_story_keeps_the_stamps_of_its_case_and_is_refused_part_way_through_a_visit() {
+        let header = br#"{"file":"a.test.ts","name":"adds","rows":[["src/a.ts@ab",3]],"before":1,"untaped":0,"stamped":true}"#;
+        let mut bytes = MAGIC.to_vec();
+        bytes.extend((header.len() as u32).to_le_bytes());
+        bytes.extend(header);
+        bytes.resize(bytes.len().next_multiple_of(4), b' ');
+        for visit in [2i32, 0] {
+            bytes.extend(visit.to_le_bytes());
+        }
+        for stamp in [3f64, 5.5] {
+            bytes.extend(stamp.to_le_bytes());
+        }
+        let story = decode(&bytes).unwrap();
+        assert_eq!((story.before, story.visits, story.stamps), (vec![2], vec![0], Some(vec![5.5])));
+        assert!(!story.header.contains_key("before") && !story.header.contains_key("stamped"));
+        assert_eq!(decode(&bytes[..bytes.len() - 4]).err().as_deref(), Some(DAMAGED));
+    }
+
+    #[test]
+    fn a_note_holding_half_a_surrogate_pair_reads_as_a_replacement_character() {
+        // `JSON.stringify` writes a string fast-check generated, half a pair and all, as `\ud884`; JavaScript reads it
+        // back, and the story is still a story.
+        let header = br#"{"file":"a.test.ts","name":"adds","rows":[],"before":0,"untaped":0,"notes":[[0,"\ud884x\ud83d\ude00\\ud884\udc00"]]}"#;
+        let mut bytes = MAGIC.to_vec();
+        bytes.extend((header.len() as u32).to_le_bytes());
+        bytes.extend(header);
+        bytes.resize(bytes.len().next_multiple_of(4), b' ');
+        let story = decode(&bytes).unwrap();
+        assert_eq!(story.header["notes"][0][1], "\u{FFFD}x\u{1F600}\\ud884\u{FFFD}");
+        let path = std::env::temp_dir().join(format!("half-a-pair-{}.story", std::process::id()));
+        std::fs::write(&path, &bytes).unwrap();
+        let read = header_of(&path);
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(read.unwrap().0["notes"][0][1], "\u{FFFD}x\u{1F600}\\ud884\u{FFFD}");
+    }
+}

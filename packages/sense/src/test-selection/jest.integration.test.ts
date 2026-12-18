@@ -12,10 +12,10 @@ import { lineAt, linesOf } from './case-lines.js';
 import { caseSectionsOf, recordedCases } from './case-record.js';
 import { journeyGaps, openSetColumns } from './execution-set-format.js';
 import { finalizeJestJourneys, stitchJourneyArtifacts } from './jest-journey-artifact.js';
+const { decodeStory } = (await import('../../dist/story/decode.js')) as typeof import('../story/decode.js');
 
 // The story format is a CommonJS sandbox module whose own requires resolve only
 // once built, so it is read from `dist/` as the jest seam itself loads it.
-const stories = (await import('../../dist/story/format.cjs')).default as typeof import('../story/format.cjs');
 const { readRoute } = (await import('../../dist/story/read.js')) as typeof import('../story/read.js');
 const execute = promisify(execFile);
 const here = dirname(fileURLToPath(import.meta.url));
@@ -317,7 +317,7 @@ describe('the Jest integration', () => {
 
     expect(await written(plain)).toEqual([]);
     const names = await Promise.all((await written(taped)).map(async (path) =>
-      stories.decodeStory(await readFile(resolve(taped, path))).name));
+      decodeStory(await readFile(resolve(taped, path))).name));
     // The `it.skip` in alpha runs nothing, so it tapes nothing.
     expect(names.sort()).toEqual(['ran after the project\'s own setup file', 'takes the alpha path']);
     // Each region the case went through is named by its coordinate in the record beside the story.
@@ -378,7 +378,7 @@ describe('the Jest integration', () => {
         expect.stringMatching(/\(test\/prints\.console\.ts:5:\d+\)$/),
       ]);
       const [story] = (await readdir(into, { recursive: true })).filter((path) => path.endsWith('.story'));
-      expect(stories.decodeStory(await readFile(resolve(into, story!))).notes.map(([, text]) => text).filter((text) => text.startsWith('console.')), verbose)
+      expect(decodeStory(await readFile(resolve(into, story!))).notes.map(([, text]) => text).filter((text) => text.startsWith('console.')), verbose)
         .toEqual(['console.log decided A', 'console.warn warned']);
     }
   }, 120_000);

@@ -12,10 +12,10 @@ import { recordedCases } from './case-record.js';
 import { decodeExecutionIndex } from './execution-format.js';
 import { openSetColumns } from './execution-set-format.js';
 import { coveringTests } from './reverse.js';
+const { decodeStory } = (await import('../../dist/story/decode.js')) as typeof import('../story/decode.js');
 
 // The story format is a CommonJS sandbox module whose own requires resolve only
 // once built, so it is read from `dist/` as the seam itself loads it.
-const stories = (await import('../../dist/story/format.cjs')).default as typeof import('../story/format.cjs');
 const { readRoute } = (await import('../../dist/story/read.js')) as typeof import('../story/read.js');
 const execute = promisify(execFile);
 const here = dirname(fileURLToPath(import.meta.url));
@@ -228,7 +228,7 @@ describe('the Rstest integration', () => {
 
     expect(await written(plain)).toEqual([]);
     const names = await Promise.all((await written(taped)).map(async (path) =>
-      stories.decodeStory(await readFile(resolve(taped, path))).name));
+      decodeStory(await readFile(resolve(taped, path))).name));
     // The `it.skip` in alpha runs nothing, so it tapes nothing.
     expect(names.sort()).toEqual(["ran after the project's own setup file", 'takes the alpha path', 'takes the beta path']);
     // Each run records the duration its runner reported, which two runs never

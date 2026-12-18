@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Growth } from '@variance-authority/sense/story';
 import { parseArgs } from '../parse.js';
 import { formatStory } from './story.js';
-import { CALL_LIMIT } from './story-growth.js';
+import { GROWTH_LIMIT } from './story-growth.js';
 import { SHOWN } from './story-rows.js';
 
 const call = (length: number, visits: number) => ({ list: 'items', length, visits, file: 'src/pairs.test.ts', test: `pairs ${length}` });
@@ -27,7 +27,7 @@ describe('the growth of work between the stories the flags name', () => {
         'growth  read from 9 stories',
         '  2 of 3 functions handed lists of different lengths visited some code more times than the longer list explains, the furthest beyond it first;',
         '  a longer list is not the only thing that differs between two calls, so read one before you change it',
-        `  ${CALL_LIMIT}`,
+        `  ${GROWTH_LIMIT}`,
         '  beyond 72  12 items 144 visits,  6 items 36 visits  src/pairs.ts:12-16  pairs',
         '      `items` of 12 items in src/pairs.test.ts > pairs 12',
         '      `items` of 6 items in src/pairs.test.ts > pairs 6',
@@ -46,7 +46,7 @@ describe('the growth of work between the stories the flags name', () => {
 
   it('says in json what the text says, and how many rows were left out', () => {
     const { grown, ...counts } = GROWTH;
-    expect(JSON.parse(formatStory({ growth: GROWTH }, 'json'))).toEqual({ growth: { ...counts, grown: 2, found: grown, limit: CALL_LIMIT } });
+    expect(JSON.parse(formatStory({ growth: GROWTH }, 'json'))).toEqual({ growth: { ...counts, grown: 2, found: grown, limit: GROWTH_LIMIT } });
     const many = { ...GROWTH, grown: Array.from({ length: 70 }, (_, at) => ({ ...grown[0]!, at: `src/pairs.ts#f${at}/entry`, name: `f${at}` })) };
     expect(JSON.parse(formatStory({ growth: many }, 'json'))).toMatchObject({ growth: { grown: 70, more: 70 - SHOWN } });
     expect(formatStory({ growth: many }, 'text')).toContain(`\n  and ${70 - SHOWN} more, none further beyond its list\n`);
@@ -54,7 +54,7 @@ describe('the growth of work between the stories the flags name', () => {
 
   it('says nothing grew, and that one length is no comparison, rather than printing no rows', () => {
     expect(formatStory({ growth: { ...GROWTH, partial: 0, grown: [] } }, 'text')).toContain(
-      `\n  none of 3 functions handed lists of different lengths visited any code more times than the longer list explains\n  ${CALL_LIMIT}\n`,
+      `\n  none of 3 functions handed lists of different lengths visited any code more times than the longer list explains\n  ${GROWTH_LIMIT}\n`,
     );
     const none = { stories: 1, partial: 0, unresolved: 0, older: 0, clipped: 0, compared: 0, grown: [] };
     const alone = formatStory({ growth: { ...none, handed: 1 } }, 'text');
