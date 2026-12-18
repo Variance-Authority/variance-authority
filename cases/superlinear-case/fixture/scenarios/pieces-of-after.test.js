@@ -1,0 +1,5 @@
+import { expect, test } from 'vitest';
+import { piecesOf } from '../ours/pieces-of-after.js';
+// The suite of pieces-of, against the code after the fix.
+const suite = (n) => Array.from({ length: n }, (_, at) => ({ subject: `s${at}`, keys: ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', `own${at}`, `mine${at}`] }));
+for (const n of [10, 20, 40, 80]) test(`n ${n}`, () => expect(piecesOf(suite(n)).size).toBe(n));

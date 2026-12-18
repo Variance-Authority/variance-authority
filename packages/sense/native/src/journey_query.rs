@@ -31,6 +31,7 @@ use napi_derive::napi;
 
 use crate::record_layout::LAYOUT;
 
+use crate::case_motion_modules::side_bytes;
 use crate::case_said;
 use crate::journey_journal;
 use crate::journey_read::{overlaps, pairs, Journey};
@@ -127,8 +128,14 @@ impl<T> Placed<T> {
     }
 }
 
-fn project(file: &str, changed: &[JourneyChange]) -> Result<JourneyProjection, String> {
-    let journey = Journey::open(file)?;
+fn project(file: &str, changed: &[JourneyChange], section: Option<&str>) -> Result<JourneyProjection, String> {
+    let journey = match section {
+        None => Journey::open(file)?,
+        Some(part) => match side_bytes(file, Some(part))? {
+            Some(bytes) => Journey::of(file, bytes)?,
+            None => return Err(format!("the {part} part of {file} is not in the journey spelling")),
+        },
+    };
     let heard = journey.heard()?;
     let durations = journey.test_times(&LAYOUT.cases.duration)?;
     let limits = journey.test_times(&LAYOUT.cases.limit)?;
@@ -203,10 +210,12 @@ fn project(file: &str, changed: &[JourneyChange]) -> Result<JourneyProjection, S
     })
 }
 
-/// The journey file at `file`, holding only what a reader of `changed` could look at.
+/// The journey file at `file`, holding only what a reader of `changed` could
+/// look at: the record's part `section` when one is named, such as `before`,
+/// the layer the last run retired.
 #[napi(catch_unwind)]
-pub fn project_journeys(file: String, changed: Vec<JourneyChange>) -> napi::Result<JourneyProjection> {
-    project(&file, &changed).map_err(napi::Error::from_reason)
+pub fn project_journeys(file: String, changed: Vec<JourneyChange>, section: Option<String>) -> napi::Result<JourneyProjection> {
+    project(&file, &changed, section.as_deref()).map_err(napi::Error::from_reason)
 }
 
 /// One case, by the file that declares it and its name there.

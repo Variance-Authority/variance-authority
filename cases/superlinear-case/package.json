@@ -1,0 +1,15 @@
+{
+  "name": "@variance-authority/case-superlinear",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@testing-library/dom": "10.4.2",
+    "@variance-authority/cli": "workspace:^",
+    "@variance-authority/sense": "workspace:^",
+    "esbuild": "^0.28.2",
+    "immer": "11.2.15",
+    "jsdom": "31.3.0",
+    "vitest": "^5.1.0"
+  }
+}
