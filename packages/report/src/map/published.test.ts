@@ -29,6 +29,7 @@ describe('a published map, read back', () => {
     ['holds a map its source moved past', bytes({ ...published, map: { ...map, current: false } })],
     ['holds an area that is not one', bytes({ ...published, map: { ...map, areas: [{ id: '1' }] } })],
     ['holds a package whose name is not text', bytes({ ...published, map: { ...map, packages: [{ ...core, package: 1 }] } })],
+    ['holds type-only targets whose names are not text', bytes({ ...published, map: { ...map, packages: [{ ...kit, typeOnlyTakes: [1] }] } })],
     ['holds a layer below none', bytes({ ...published, map: { ...map, packages: [{ ...core, layer: -1 }] } })],
     ['counts a folder by more roles than it names', bytes({ ...published, map: { ...map, packages: [{ ...kit, folders: [{ ...folder, takes: [], counts: [1, 1, 1] }] }] } })],
     ['has a folder take one its package does not list', bytes({ ...published, map: { ...map, packages: [{ ...kit, folders: [folder] }] } })],

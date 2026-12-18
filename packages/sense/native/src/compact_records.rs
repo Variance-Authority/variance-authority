@@ -107,6 +107,23 @@ impl<'a> Records<'a> {
         Some(offsets.range(row).map(move |at| (stored.text(to.at(at)), stored.text(kind.at(at)))))
     }
 
+    pub(crate) fn missing_local_import(&self, stored: &Stored<'a>, row: usize, workspaces: &std::collections::HashSet<&str>) -> bool {
+        if self.packages.range(row).any(|at| workspaces.contains(stored.text(self.package_to.at(at)))) {
+            return true;
+        }
+        let style = crate::read_any::language_of(stored.text(self.file.at(row))) == Some(crate::read_any::Language::Style);
+        self.unresolved.range(row)
+            .filter_map(|at| crate::specifier::request_of(stored.text(self.unresolved_value.at(at))))
+            .any(|request| {
+                if request.starts_with('#') { return true }
+                if !style || !request.starts_with('~') { return false }
+                let builtins = std::collections::HashSet::new();
+                crate::style::style_requests(request).iter().any(|spelling| {
+                    crate::specifier::package_of(spelling, &builtins).is_some_and(|name| workspaces.contains(name))
+                })
+            })
+    }
+
     /// The rows of the records here whose imports resolve to `path`,
     /// ascending: `targets.path` read backwards, from the columns the encoder
     /// writes beside it.

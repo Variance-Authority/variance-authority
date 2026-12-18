@@ -112,9 +112,9 @@ and not a second resolver.
   member list names for `<name>`, whether or not an install made one, and
   `node_modules` and a scope holding a member are directories; any other path
   in a `node_modules` is not there. The workspace is the scan root's, and one
-  beneath it whose listed `package.json` declares `workspaces` and is not
-  itself a member: a walk rooted above the workspace, to reach a member beside
-  it, still links its members. Every importer's walk up its ancestors reaches
+  beneath it that declares a member list, including a workspace that is also
+  a member of another workspace. Yarn supports this layout. A walk rooted
+  above either workspace still links its members. Every importer's walk up its ancestors reaches
   its workspace's directory, so all of them share one answer per member rather
   than a link beneath each directory they sit in. The resolver asks the
   member lists for a bare name's directories, nearest first, in place of that

@@ -57,6 +57,6 @@ const foldersIn = (roles: number): Holds => (value) =>
 function isPublished(value: unknown): value is PublishedMap {
   if (!record({ committed: text, map: record({ roles: each(text) }) })(value)) return false;
   const folders = foldersIn((value as PublishedMap).map.roles.length);
-  const packages = each(record({ package: text, directory: text, layer: count, takes: each(text), area: maybe(text), folders: maybe(folders) } satisfies Record<keyof MapPackage, Holds>));
+  const packages = each(record({ package: text, directory: text, layer: count, takes: each(text), typeOnlyTakes: maybe(each(text)), area: maybe(text), folders: maybe(folders) } satisfies Record<keyof MapPackage, Holds>));
   return record({ map: record({ current: (held) => held === true, areas, packages }) })(value);
 }

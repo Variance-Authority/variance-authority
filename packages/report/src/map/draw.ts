@@ -5,7 +5,7 @@
  */
 
 import { colourings, placed, type Colouring, type Read } from './colour.js';
-import { sharedScope, type Box, type DrawnMap, type Picture } from './code-map.js';
+import { sharedScope, TYPE_ONLY, type Box, type DrawnMap, type Picture } from './code-map.js';
 import { address } from './rows.js';
 
 /** What the reader chose, kept while they move between addresses. */
@@ -87,25 +87,31 @@ export function mapOf(picture: Picture, map: DrawnMap, read: Read, chosen: Chose
   for (const { label, top, height: deep } of rows) {
     drawing.append(svg('rect', { class: 'band', x: 0, y: top - 8, width, height: deep + 16, rx: 5 }), svg('text', { class: 'layer', x: 10, y: top + 20 }, label));
   }
-  const line = (from: string, taken: string): string => {
+  const byKey = new Map(boxes.map((held) => [held.key, held]));
+  const line = (from: string, taken: string, typeOnly: boolean): string => {
     const [a, b] = [at.get(from)!, at.get(taken)!];
     const [x1, y1, x2] = [a.x + wide / 2, a.y + tall, b.x + wide / 2];
     if (b.y < y1) {
-      const under = Math.max(y1, b.y + tall) + 24;
+      const other = byKey.get(taken)!;
+      const overlapsValue = a.y === b.y && typeOnly && other.takes.has(from) && !other.typeOnlyTakes?.has(from);
+      const under = Math.max(y1, b.y + tall) + (overlapsValue ? 8 : 24);
       return `M${x1} ${y1}C${x1} ${under} ${x2} ${under} ${x2} ${b.y + tall}`;
     }
     const bend = (b.y - y1) / 2;
     return `M${x1} ${y1}C${x1} ${y1 + bend} ${x2} ${b.y - bend} ${x2} ${b.y}`;
   };
-  const edges = boxes.flatMap(({ key, takes }) => [...takes].map(([taken, count]) => ({ key, taken, count })));
+  const edges = boxes.flatMap(({ key, takes, typeOnlyTakes }) =>
+    [...takes].map(([taken, count]) => ({ key, taken, count, typeOnly: typeOnlyTakes?.has(taken) === true })));
   const most = edges.reduce((high, { count }) => Math.max(high, count), 1);
-  // One path for each of three widths, so a picture of thousands of lines is still a few elements.
-  const lines = (className: string, wanted: (edge: (typeof edges)[number]) => boolean): SVGElement[] =>
-    [1, 2, 3].flatMap((step) => {
-      const drawn = edges.filter((edge) => Math.max(Math.ceil((edge.count / most) * 3), 1) === (most === 1 ? 3 : step) && (most > 1 || step === 1) && wanted(edge));
-      return drawn.length === 0 ? [] : [svg('path', { class: `${className} w${step}`, d: drawn.map(({ key, taken }) => line(key, taken)).join('') })];
-    });
-  drawing.append(...lines(selected === undefined ? 'takes' : 'takes off', () => true));
+  const typeOnlyCount = edges.filter(({ typeOnly }) => typeOnly).length;
+  // Batch by width and stroke style so thousands of lines stay a few elements.
+  const lines = (className: string, wanted: (edge: (typeof edges)[number]) => boolean, distinguishTypes = false): SVGElement[] =>
+    [1, 2, 3].flatMap((step) => (distinguishTypes ? [false, true] : [undefined]).flatMap((typeOnly) => {
+      const drawn = edges.filter((edge) => (most === 1 ? 1 : Math.ceil((edge.count / most) * 3)) === step
+        && (typeOnly === undefined || typeOnly === edge.typeOnly) && wanted(edge));
+      return drawn.length === 0 ? [] : [svg('path', { class: `${className} w${step}${typeOnly ? ' type-only' : ''}`, d: drawn.map(({ key, taken, typeOnly }) => line(key, taken, typeOnly)).join('') })];
+    }));
+  drawing.append(...lines(selected === undefined ? 'takes' : 'takes off', () => true, typeOnlyCount > 0));
   const drawn = boxes.map((held) => {
     const { x, y } = at.get(held.key)!;
     const node = svg('a', { class: `box ${held.kind}`, href: `#${held.key === selected ? picture.address : held.address}`, transform: `translate(${x} ${y})`, 'data-key': held.key });
@@ -115,7 +121,7 @@ export function mapOf(picture: Picture, map: DrawnMap, read: Read, chosen: Chose
     node.append(title, svg('rect', { class: 'ground', width: wide, height: tall, rx: 3 }), fill, svg('rect', { class: 'edge', width: wide, height: tall, rx: 3 }), svg('text', { class: 'name', x: 8, y: 18 }, fitted(held, scope, wide)), ...(held.note === undefined ? [] : [svg('text', { class: 'note', x: 8, y: 32 }, held.note)]));
     return { held, node, fill, title };
   });
-  if (selected !== undefined) drawing.append(...lines('takes lit', ({ key, taken }) => key === selected || taken === selected));
+  if (selected !== undefined) drawing.append(...lines('takes lit', ({ key, taken }) => key === selected || taken === selected, typeOnlyCount > 0));
   const marked = svg('g', {});
   drawing.append(marked, ...drawn.map(({ node }) => node));
 
@@ -153,6 +159,7 @@ export function mapOf(picture: Picture, map: DrawnMap, read: Read, chosen: Chose
         if (tone !== undefined) swatch.style.background = tone;
         return [legendItem(swatch, name, counts[index]!)];
       }),
+      ...(typeOnlyCount === 0 ? [] : [legendItem(html('i', 'swatch type-only'), TYPE_ONLY, typeOnlyCount)]),
       ...(marks === undefined ? [] : [legendItem(html('i', 'swatch mark'), marks.name, edges.filter((edge) => strengthOf(edge) > 0).length)]),
     );
   };
@@ -213,6 +220,7 @@ export const MAP_STYLE = `
 .swatch{width:12px;height:12px;border-radius:2px}
 .swatch.hollow{border:1px dashed var(--quiet);box-sizing:border-box}
 .swatch.mark{height:0;border-top:2px dashed var(--mark);border-radius:0}
+.swatch.type-only{height:0;border-top:1px dashed var(--quiet);border-radius:0}
 .atlas{--mark:#e24d8b}
 .found{display:flex;flex-wrap:wrap;gap:.2rem 1rem;list-style:none;margin:0 0 .6rem;padding:0;font-size:12px}
 .found:empty{display:none}
@@ -225,6 +233,7 @@ svg.map{display:block;width:100%;min-width:64rem;height:auto;overflow:visible;pa
 .map text{font-family:var(--mono);pointer-events:none}
 .map .layer{fill:var(--quiet);font-size:10px}
 .map .takes{fill:none;stroke:var(--quiet);stroke-width:1;opacity:.28}
+.map .takes.type-only{stroke-dasharray:3 2}
 .map .takes.off{opacity:.07}
 .map .takes.lit{stroke:var(--orange);stroke-width:1.5;opacity:.85}
 .map .takes.w2{stroke-width:2.5}
