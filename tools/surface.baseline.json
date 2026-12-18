@@ -4215,6 +4215,7 @@
       "./story": {
         "Amplified": "interface",
         "AmplifiedCase": "interface",
+        "AmplifiedName": "interface",
         "Amplifier": "interface",
         "Amplifiers": "interface",
         "Arm": "interface",
