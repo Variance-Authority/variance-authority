@@ -35,66 +35,182 @@ export type Step<T> = { readonly token: T } | { readonly repeat: readonly Step<T
  *
  * @param keyOf What makes two tokens the same step. Two tokens with one key are
  * folded together.
- * @param merge The one token that stands for two folded together; the first,
- * when the caller keeps no count.
+ * @param merge The one token that stands for two folded together, under their
+ * key; the first, when the caller keeps no count.
  */
 export function foldSteps<T>(
   tokens: readonly T[],
   keyOf: (token: T) => string,
   merge: (kept: T, folded: T) => T = (kept) => kept,
 ): Step<T>[] {
-  const shapes = new Map<string, number>();
-  const shapeOf = new WeakMap<object, number>();
-  const shape = (step: Step<T>): number => {
-    const known = shapeOf.get(step);
-    if (known !== undefined) return known;
-    let id: number;
-    if ('repeat' in step && step.repeat.length === 1) id = shape(step.repeat[0]!);
-    else {
-      const key = 'token' in step ? `t${keyOf(step.token)}` : `r${step.repeat.map(shape).join(',')}`;
-      id = shapes.get(key) ?? shapes.size;
-      shapes.set(key, id);
-    }
-    shapeOf.set(step, id);
-    return id;
-  };
-
-  let steps: Step<T>[] = tokens.map((token) => ({ token }));
-  for (let period = 1; period <= PERIOD; period += 1) {
-    const folded = foldAt(steps, steps.map(shape), period, merge);
-    if (folded.length === steps.length) continue;
-    steps = folded;
-    period = 0;
-  }
-  return steps;
+  return foldCounted(tokens, keyOf, merge).steps;
 }
 
-/** Every repeat of exactly `period` steps, left to right, each drawn as its passes added together. */
-function foldAt<T>(
-  steps: readonly Step<T>[],
-  shapes: readonly number[],
-  period: number,
-  merge: (kept: T, folded: T) => T,
-): Step<T>[] {
-  const out: Step<T>[] = [];
-  let at = 0;
-  while (at < steps.length) {
-    let times = 1;
-    while (at + (times + 1) * period <= steps.length && same(shapes, at, at + times * period, period)) times += 1;
-    if (times < 2) {
-      out.push(steps[at]!);
-      at += 1;
-      continue;
+/**
+ * {@link foldSteps}, with how many times it compared the shapes of two steps.
+ * A fold changes the route only at the step it leaves, so a restart reads
+ * again only the windows around the steps left since a period last swept, and
+ * the comparisons stay bounded for each token however many loops fold in turn.
+ */
+export function foldCounted<T>(
+  tokens: readonly T[],
+  keyOf: (token: T) => string,
+  merge: (kept: T, folded: T) => T = (kept) => kept,
+): { steps: Step<T>[]; compared: number } {
+  const work = { compared: 0 };
+  // A step's shape: one number for each key, and for each body of shapes. A
+  // loop of one step has the shape of that step, and passes added together
+  // keep the shape they share, so every shape is known from the steps it folds.
+  let next = 0;
+  const keys = new Map<string, number>();
+  const bodies = new Map<string, number>();
+  const idOf = (key: string, ids: Map<string, number>): number => {
+    let id = ids.get(key);
+    if (id === undefined) ids.set(key, (id = next++));
+    return id;
+  };
+  const steps: Step<T>[] = tokens.map((token) => ({ token }));
+  const shapes = tokens.map((token) => idOf(keyOf(token), keys));
+  // The steps each period has still to read: every step, until the period has
+  // swept the route once; after that, only the steps folds have left since.
+  const unread: (number[] | undefined)[] = [];
+  for (let period = 1; period <= PERIOD; period += 1) {
+    const starts = repeatsAt(shapes, period, unread[period], work);
+    unread[period] = [];
+    if (starts.length === 0) continue;
+    const folded = foldAt(steps, shapes, period, starts, merge, (body) => idOf(body, bodies), work);
+    for (let other = 1; other <= PERIOD; other += 1) {
+      const left = unread[other];
+      if (left !== undefined) unread[other] = joined(left.map((at) => moved(folded.moves, at)), folded.left);
     }
-    let body = steps.slice(at, at + period);
-    for (let pass = 1; pass < times; pass += 1) {
-      const start = at + pass * period;
-      body = body.map((step, offset) => added(step, steps[start + offset]!, merge));
+    period = 0;
+  }
+  return { steps, compared: work.compared };
+}
+
+/**
+ * Where a repeat of `period` steps starts, left to right. A repeat that holds
+ * none of the `unread` steps was read before and held no repeat then, so only
+ * the windows around an unread step are read again — and only where the step
+ * matches the step a period away, since a repeat holds every step twice.
+ */
+function repeatsAt(shapes: readonly number[], period: number, unread: readonly number[] | undefined, work: { compared: number }): number[] {
+  const starts: number[] = [];
+  const last = shapes.length - 2 * period;
+  if (last < 0) return starts;
+  const sweep = (from: number, to: number): void => {
+    let run = 0;
+    for (let at = from; at < to + period; at += 1) {
+      work.compared += 1;
+      run = shapes[at] === shapes[at + period] ? run + 1 : 0;
+      if (run >= period) starts.push(at - period + 1);
     }
-    out.push(body.length === 1 && 'repeat' in body[0]! ? body[0]! : { repeat: body, times });
-    at += times * period;
+  };
+  if (unread === undefined) {
+    sweep(0, last);
+    return starts;
+  }
+  const windows: [number, number][] = [];
+  for (const at of unread) {
+    work.compared += 2;
+    if (shapes[at] === shapes[at + period]) windows.push([at - period + 1, at]);
+    if (shapes[at] === shapes[at - period]) windows.push([at - 2 * period + 1, at - period]);
+  }
+  windows.sort((a, b) => a[0] - b[0]);
+  let from = -1;
+  let to = -2;
+  for (const [low, high] of windows) {
+    const start = Math.max(low, 0);
+    const end = Math.min(high, last);
+    if (start <= to + 1) to = Math.max(to, end);
+    else {
+      if (from <= to) sweep(from, to);
+      from = start;
+      to = end;
+    }
+  }
+  if (from >= 0 && from <= to) sweep(from, to);
+  return starts;
+}
+
+/** A fold of the steps from `from` up to `to` into the one step at `at`. */
+interface Move {
+  readonly from: number;
+  readonly to: number;
+  readonly at: number;
+}
+
+/** Where step `at` stands after the folds `moves`, which run left to right. */
+function moved(moves: readonly Move[], at: number): number {
+  let low = 0;
+  let high = moves.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (moves[middle]!.from <= at) low = middle + 1;
+    else high = middle;
+  }
+  if (low === 0) return at;
+  const move = moves[low - 1]!;
+  return at < move.to ? move.at : move.at + 1 + at - move.to;
+}
+
+/** Two ascending lists as one, each step once. */
+function joined(left: readonly number[], right: readonly number[]): number[] {
+  const out: number[] = [];
+  let l = 0;
+  let r = 0;
+  while (l < left.length || r < right.length) {
+    const next = r >= right.length || (l < left.length && left[l]! <= right[r]!) ? left[l++]! : right[r++]!;
+    if (out.length === 0 || out[out.length - 1] !== next) out.push(next);
   }
   return out;
+}
+
+/**
+ * Every repeat of exactly `period` steps, left to right from the `starts` where
+ * one begins, each drawn as its passes added together, in place: the folds
+ * made, and the steps they left.
+ */
+function foldAt<T>(
+  steps: Step<T>[],
+  shapes: number[],
+  period: number,
+  starts: readonly number[],
+  merge: (kept: T, folded: T) => T,
+  bodyOf: (shapes: string) => number,
+  work: { compared: number },
+): { moves: Move[]; left: number[] } {
+  const moves: Move[] = [];
+  const left: number[] = [];
+  let at = starts[0]!;
+  let kept = at;
+  for (const start of starts) {
+    if (start < at) continue;
+    for (; at < start; at += 1, kept += 1) {
+      steps[kept] = steps[at]!;
+      shapes[kept] = shapes[at]!;
+    }
+    let times = 2;
+    while (at + (times + 1) * period <= steps.length && same(shapes, at, at + times * period, period, work)) times += 1;
+    let body = steps.slice(at, at + period);
+    for (let pass = 1; pass < times; pass += 1) {
+      const begin = at + pass * period;
+      body = body.map((step, offset) => added(step, steps[begin + offset]!, merge));
+    }
+    moves.push({ from: at, to: at + times * period, at: kept });
+    left.push(kept);
+    shapes[kept] = period === 1 ? shapes[at]! : bodyOf(shapes.slice(at, at + period).join(','));
+    steps[kept] = body.length === 1 && 'repeat' in body[0]! ? body[0]! : { repeat: body, times };
+    kept += 1;
+    at += times * period;
+  }
+  for (; at < steps.length; at += 1, kept += 1) {
+    steps[kept] = steps[at]!;
+    shapes[kept] = shapes[at]!;
+  }
+  steps.length = kept;
+  shapes.length = kept;
+  return { moves, left };
 }
 
 /**
@@ -114,7 +230,10 @@ function added<T>(kept: Step<T>, folded: Step<T>, merge: (kept: T, folded: T) =>
   return kept;
 }
 
-function same(shapes: readonly number[], left: number, right: number, length: number): boolean {
-  for (let offset = 0; offset < length; offset += 1) if (shapes[left + offset] !== shapes[right + offset]) return false;
+function same(shapes: readonly number[], left: number, right: number, length: number, work: { compared: number }): boolean {
+  for (let offset = 0; offset < length; offset += 1) {
+    work.compared += 1;
+    if (shapes[left + offset] !== shapes[right + offset]) return false;
+  }
   return true;
 }
