@@ -289,7 +289,8 @@ export function coverageSource(
  * each, so no crossing outside it becomes an object; a record of hundreds of
  * millions of crossings otherwise fills the heap before anything is counted.
  * Without a scope every module is counted, and the index is decoded whole; so
- * is a spelling the addon does not read, as `readExecutionFor` says.
+ * is a spelling the addon does not read, as `readExecutionFor` says, and
+ * `within` keeps the scope's modules of it.
  */
 export async function readWithin(
   file: string,
@@ -299,7 +300,8 @@ export async function readWithin(
     const index = await readExecutionIndex(file);
     return { index, files: index.modules.map((module) => module.file) };
   }
-  return readExecutionFor(file, new Map([...scope].map((module) => [module, []])));
+  const read = await readExecutionFor(file, new Map([...scope].map((module) => [module, []])));
+  return { ...read, index: within(read.index, scope) };
 }
 
 /** The index with only the modules `scope` holds. Unchanged when there is no scope. */
