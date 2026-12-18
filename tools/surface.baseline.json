@@ -2853,10 +2853,6 @@
           "types": "./dist/checkout-path.d.ts",
           "default": "./dist/checkout-path.js"
         },
-        "./package-home": {
-          "types": "./dist/package-home.d.ts",
-          "default": "./dist/package-home.js"
-        },
         "./read": {
           "types": "./dist/read.d.ts",
           "default": "./dist/read.js"
@@ -3429,10 +3425,6 @@
         "existedAt": "function",
         "existingAt": "function",
         "filesNamed": "function"
-      },
-      "./package-home": {
-        "packageName": "function",
-        "packageOf": "function"
       },
       "./read": {
         "Binding": "interface",

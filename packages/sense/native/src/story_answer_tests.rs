@@ -306,3 +306,23 @@ fn names_the_project_the_case_ran_under_a_page_gone_before_it_was_read_and_the_p
         ]
     );
 }
+
+#[test]
+fn names_a_route_files_package_by_its_manifest_by_its_folder_when_the_manifest_gives_no_name_and_none_outside_every_package() {
+    let checkout = tempfile::tempdir().unwrap();
+    let write = |path: &str, text: &str| {
+        let path = checkout.path().join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    };
+    write("packages/cart/package.json", r#"{"name": "@shop/cart"}"#);
+    write("apps/web/package.json", r#"{"scripts": {"dev": "vite"}}"#);
+    let mut route = route(Vec::new(), Vec::new(), &["packages/cart/src/cart.ts", "apps/web/src/page.ts", "tools/seed.ts"], 0);
+    route.file = "packages/cart/src/cart.test.ts".to_owned();
+    let homes = homes(checkout.path().to_str().unwrap(), &route);
+    let named = |file: &str| homes.get(file).map(|name| name.to_string());
+    assert_eq!(named("packages/cart/src/cart.test.ts").as_deref(), Some("@shop/cart"));
+    assert_eq!(named("packages/cart/src/cart.ts").as_deref(), Some("@shop/cart"));
+    assert_eq!(named("apps/web/src/page.ts").as_deref(), Some("./apps/web"));
+    assert_eq!(named("tools/seed.ts"), None);
+}

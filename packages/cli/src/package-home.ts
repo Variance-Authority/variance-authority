@@ -1,6 +1,5 @@
 /**
- * The package a file belongs to, as its manifest says: the one walk every
- * reader shares, the addon's story answer included, which asks it per file.
+ * The package a file belongs to, as its manifest says.
  *
  * The manifest is the package boundary — the same rule the scanner follows —
  * so the nearest `package.json` at or above a file is its package, and the

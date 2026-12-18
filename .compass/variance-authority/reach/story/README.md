@@ -165,8 +165,8 @@ by guess.
   read off the route for `variance grow --values`
 - `packages/cli/src/commands/story.ts` — `variance story`, the route as text or
   JSON
-- `packages/sense/src/package-home.ts` — the package a file is in, from the
-  nearest manifest: the one walk, which the addon's story answer asks per file
+- `packages/sense/native/src/package_owners.rs` — the package a file is in,
+  from the nearest manifest; the addon's story answer asks it
 
 ## Diagram
 

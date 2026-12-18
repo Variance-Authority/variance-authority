@@ -6,11 +6,11 @@
 
 use std::rc::Rc;
 
-use napi::bindgen_prelude::Function;
 use napi_derive::napi;
 use rustc_hash::{FxHashMap, FxHashSet};
 use serde_json::{Map, Value};
 
+use crate::package_owners::{packages_above, Ownership};
 use crate::story_answer_json::{drawing_json, drawn_untaken, head_json};
 use crate::story_json::stringify;
 use crate::story_levels::{drawings, pick, Drawing, BUDGET};
@@ -62,23 +62,15 @@ pub struct StoryAnswered {
 /// Steps shown either side of the one `--around` names.
 const AROUND: usize = 3;
 
-/// `variance story`'s answer for the one story at `asked.path`. `package_of` names the package a file on the route is
-/// in, or none: the one walk every reader shares (`sense/src/package-home.ts`), asked once per file.
+/// `variance story`'s answer for the one story at `asked.path`. A file on the route is in the package the addon's
+/// one package owner names (`package_owners.rs`), read from the manifests above the route's files.
 /// bound: one story's answer, kept under the story budget unless `--whole` asks for every step
 #[napi(catch_unwind)]
-pub fn story_answer(asked: StoryAsked, package_of: Function<String, Option<String>>) -> napi::Result<StoryAnswered> {
+pub fn story_answer(asked: StoryAsked) -> napi::Result<StoryAnswered> {
     let path = asked.path.clone();
     placed(&path, |regions, Placed { story, modules }| -> napi::Result<StoryAnswered> {
         let (route, files, own) = drawn(regions, &story, &modules, &asked.root, RouteDrawing::Whole);
-        let mut homes: FxHashMap<Rc<str>, Rc<str>> = FxHashMap::default();
-        for file in std::iter::once(Rc::from(route.file.as_str())).chain(route.files.iter().cloned()) {
-            if homes.contains_key(&file) {
-                continue;
-            }
-            if let Some(name) = package_of.call(file.to_string())? {
-                homes.insert(file, Rc::from(name));
-            }
-        }
+        let homes = homes(&asked.root, &route);
         if asked.repeats == Some(true) {
             let shown: Vec<Rc<str>> = files.iter().map(|file| Rc::from(in_checkout(&asked.root, file))).collect();
             let repeats = told_of(repeated_loops(regions, &story, &modules), &shown, &own);
@@ -86,6 +78,20 @@ pub fn story_answer(asked: StoryAsked, package_of: Function<String, Option<Strin
         }
         Ok(answer(&asked, &route, &homes, None))
     })?
+}
+
+/// The package each file on `route` is in, by the addon's one package owner, read from the manifests above them:
+/// its manifest's name, or its folder (`./apps/web`) when it gives none. A file no package holds has no entry.
+pub(crate) fn homes(root: &str, route: &Route) -> FxHashMap<Rc<str>, Rc<str>> {
+    let on_route: FxHashSet<Rc<str>> = std::iter::once(Rc::from(route.file.as_str())).chain(route.files.iter().cloned()).collect();
+    let owners = Ownership::of(packages_above(root, on_route.iter().map(|file| &**file)));
+    on_route
+        .into_iter()
+        .filter_map(|file| {
+            let name: Rc<str> = Rc::from(owners.package_of(&file));
+            (!name.is_empty()).then_some((file, name))
+        })
+        .collect()
 }
 
 /// The route of `story`, read with the record's regions of each row, and the rows' files and regions it was read with.

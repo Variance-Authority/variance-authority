@@ -1,7 +1,7 @@
 import { realpathSync } from 'node:fs';
 import { parse, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { packageName, packageOf } from '@variance-authority/sense/package-home';
+import { packageName, packageOf } from './package-home.js';
 
 /**
  * What to say when the program could not load one of its modules because the

@@ -19,7 +19,7 @@
 
 import { relative, resolve } from 'node:path';
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { packageName, packageOf } from '@variance-authority/sense/package-home';
+import { packageName, packageOf } from '../package-home.js';
 import { functionOf, located, overwritten, uncovered } from './review-scope.js';
 import { REACHES, type Reach, type ChangedPackage, type ReviewFile } from './review.js';
 import { notKnown } from './review-words.js';
