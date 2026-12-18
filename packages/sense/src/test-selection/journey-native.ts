@@ -27,7 +27,7 @@ import type { NativeScopeAsk, NativeScopeRead } from '../native-scope.js';
 import { declaredBehindFiles } from './declared.js';
 import type { LineRange } from './diff-lines.js';
 import { declaredReach, dependsReaders, type JourneySelectionOptions } from './execution-select.js';
-import { SET_EXECUTION_FORMAT } from './execution-set-format.js';
+import { SET_EXECUTION_FORMAT, sharedCrossings } from './execution-set-format.js';
 import type { ExecutionCrossing, ExecutionIndex } from './reverse.js';
 import { ignoredBy, withoutPaths } from './route.js';
 import type { ExecutionNarrowing } from './narrowing.js';
@@ -115,12 +115,16 @@ export async function projectJourneyFile(
   const project = native()?.projectJourneys;
   if (project === undefined || (await casesVersion(file)) !== SET_EXECUTION_FORMAT) return undefined;
   const projected = project(file, nativeChange(changed));
+  // Regions holding the same pair of sets share one read-only `crossings` array, as `decodeSetExecutionIndex` reads them.
+  const shared = sharedCrossings((set) => projected.sets[set]!, projected.sets.length);
   const index: ExecutionIndex = {
     tests: projected.tests.map((test) => ({
       id: test.id,
       file: test.file,
       name: test.name,
       ...(test.stopped == null ? {} : { stopped: test.stopped }),
+      ...(test.duration == null ? {} : { duration: test.duration }),
+      ...(test.limit == null ? {} : { limit: test.limit }),
       ...(test.said == null ? {} : { said: test.said }),
     })),
     modules: projected.modules.map((module) => ({
@@ -133,10 +137,7 @@ export async function projectJourneyFile(
         endLine: block.endLine,
         source: block.source,
         ...(block.loaded ? { loaded: true as const } : {}),
-        crossings: [
-          ...block.tests.map((test): ExecutionCrossing => ({ test, distance: 0 })),
-          ...(block.overwritten ?? []).map((test): ExecutionCrossing => ({ test, distance: 0, overwritten: true })),
-        ],
+        crossings: block.called == null ? NO_CROSSINGS : shared(block.called, block.overwritten ?? undefined),
       })),
     })),
   };
@@ -156,6 +157,9 @@ export async function readScope(ask: NativeScopeAsk): Promise<NativeScopeRead | 
   }
   return read(ask);
 }
+
+/** The crossings of every region a change did not ask about. */
+const NO_CROSSINGS: readonly ExecutionCrossing[] = Object.freeze([]);
 
 export interface JourneyProjection {
   readonly index: ExecutionIndex;

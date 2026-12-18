@@ -17,10 +17,18 @@
 //! found, and carries no cases. A region's overwritten cases — the ones whose
 //! crossing of it is not known — are expanded with its cases, and apart from
 //! them.
+//!
+//! The answer keeps the record's sharing: each set an asked region names is
+//! expanded once into `sets`, and a region names it by its place there, so a
+//! few thousand sets under tens of thousands of regions cross as a few
+//! thousand lists, as `decodeSetExecutionIndex` reads them.
 
 use std::collections::{HashMap, HashSet};
 
+use napi::bindgen_prelude::Uint32Array;
 use napi_derive::napi;
+
+use crate::record_layout::LAYOUT;
 
 use crate::case_said;
 use crate::journey_journal;
@@ -48,6 +56,10 @@ pub struct JourneyTest {
     /// Everything the case said it arranged and the code read, as a frame
     /// spells it (`case_said::spell`): absent for a case nobody listened to.
     pub said: Option<String>,
+    /// `ExecutionTest.duration`: absent where no runner timed the case.
+    pub duration: Option<u32>,
+    /// `ExecutionTest.limit`: absent where none was read.
+    pub limit: Option<u32>,
 }
 
 #[napi(object)]
@@ -59,11 +71,13 @@ pub struct JourneyRegion {
     pub end_line: u32,
     pub source: bool,
     pub loaded: bool,
-    /// Indices into `tests`, and nothing for a region the change did not ask about.
-    pub tests: Vec<u32>,
-    /// Indices into `tests` of the cases whose crossing of the region is not
-    /// known, none of them in `tests`; nothing where `tests` is nothing.
-    pub overwritten: Vec<u32>,
+    /// The place in `sets` of the cases that entered the region; absent for a
+    /// region the change did not ask about.
+    pub called: Option<u32>,
+    /// The place in `sets` of the cases whose crossing of the region is not
+    /// known, none of them in `called`'s; absent where `called` is, and in a
+    /// file that holds no such case.
+    pub overwritten: Option<u32>,
 }
 
 #[napi(object)]
@@ -75,6 +89,8 @@ pub struct JourneyModule {
 #[napi(object)]
 pub struct JourneyProjection {
     pub tests: Vec<JourneyTest>,
+    /// Each set an asked region names, once, as indices into `tests` in ascending order.
+    pub sets: Vec<Uint32Array>,
     /// The changed files the journey holds a row for, in the order they were asked.
     pub modules: Vec<JourneyModule>,
     /// Every file the journey holds a row for, so a miss can say what it holds instead.
@@ -84,6 +100,11 @@ pub struct JourneyProjection {
 fn project(file: &str, changed: &[JourneyChange]) -> Result<JourneyProjection, String> {
     let journey = Journey::open(file)?;
     let heard = journey.heard()?;
+    let timed = |column: &Option<Vec<u32>>, at: usize| {
+        column.as_ref().map(|column| column[at]).filter(|&word| word != LAYOUT.coverage.no_duration)
+    };
+    let durations = journey.test_words(&LAYOUT.cases.duration)?;
+    let limits = journey.test_words(&LAYOUT.cases.limit)?;
     let tests = (0..journey.tests())
         .map(|at| Ok(JourneyTest {
             id: journey.test_id(at)?.to_owned(),
@@ -95,9 +116,23 @@ fn project(file: &str, changed: &[JourneyChange]) -> Result<JourneyProjection, S
                 _ => None,
             },
             said: heard[at].as_ref().map(case_said::spell),
+            duration: timed(&durations, at),
+            limit: timed(&limits, at),
         }))
         .collect::<Result<Vec<_>, String>>()?;
 
+    // A set's place in `sets` by its id in the file, so each is expanded once.
+    let mut placed: HashMap<u32, u32> = HashMap::new();
+    let mut sets: Vec<Vec<u32>> = Vec::new();
+    let mut place = |set: u32| -> Result<u32, String> {
+        if let Some(&at) = placed.get(&set) {
+            return Ok(at);
+        }
+        sets.push(journey.members(set)?);
+        let at = (sets.len() - 1) as u32;
+        placed.insert(set, at);
+        Ok(at)
+    };
     let mut modules = Vec::new();
     for change in changed {
         let Some(module) = journey.module_of(&change.file)? else { continue };
@@ -107,27 +142,31 @@ fn project(file: &str, changed: &[JourneyChange]) -> Result<JourneyProjection, S
         // unwritten `else` on a changed line projects no cases here while
         // `select --execution` (`charge_line`) selects them.
         let every = ranges.is_empty() || regions.iter().any(|region| overlaps(region, &ranges) && region.loaded);
-        let blocks = regions
-            .iter()
-            .map(|region| {
-                let asked = every || overlaps(region, &ranges);
-                Ok(JourneyRegion {
-                    kind: journey.text(region.kind)?.to_owned(),
-                    name: journey.text(region.name)?.to_owned(),
-                    path: journey.text(region.path)?.to_owned(),
-                    start_line: region.start,
-                    end_line: region.end,
-                    source: region.source,
-                    loaded: region.loaded,
-                    tests: if asked { journey.members(region.called)? } else { Vec::new() },
-                    overwritten: if asked { journey.overwritten(region)? } else { Vec::new() },
-                })
-            })
-            .collect::<Result<_, String>>()?;
+        let mut blocks = Vec::with_capacity(regions.len());
+        for region in &regions {
+            let asked = every || overlaps(region, &ranges);
+            let called = if asked { Some(place(region.called)?) } else { None };
+            let overwritten = match region.overwritten {
+                Some(set) if asked => Some(place(set)?),
+                _ => None,
+            };
+            blocks.push(JourneyRegion {
+                kind: journey.text(region.kind)?.to_owned(),
+                name: journey.text(region.name)?.to_owned(),
+                path: journey.text(region.path)?.to_owned(),
+                start_line: region.start,
+                end_line: region.end,
+                source: region.source,
+                loaded: region.loaded,
+                called,
+                overwritten,
+            });
+        }
         modules.push(JourneyModule { file: change.file.clone(), blocks });
     }
     let files = journey.files()?.into_iter().map(str::to_owned).collect();
-    Ok(JourneyProjection { tests, modules, files })
+    let sets = sets.into_iter().map(Uint32Array::from).collect();
+    Ok(JourneyProjection { tests, sets, modules, files })
 }
 
 /// The journey file at `file`, holding only what a reader of `changed` could look at.

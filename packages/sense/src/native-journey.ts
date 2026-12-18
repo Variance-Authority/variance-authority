@@ -41,7 +41,13 @@ export interface NativeJourneyProjection {
     readonly stopped?: boolean | null;
     /** Every item the case said, unresolved, as `tests.said` holds them; absent where nobody listened. */
     readonly said?: string | null;
+    /** `ExecutionTest.duration`; absent where no runner timed the case. */
+    readonly duration?: number | null;
+    /** `ExecutionTest.limit`; absent where none was read. */
+    readonly limit?: number | null;
   }[];
+  /** Each set an asked region names, once: indices into `tests`, ascending. */
+  readonly sets: readonly Uint32Array[];
   readonly modules: readonly {
     readonly file: string;
     readonly blocks: readonly {
@@ -52,9 +58,10 @@ export interface NativeJourneyProjection {
       readonly endLine: number;
       readonly source: boolean;
       readonly loaded: boolean;
-      readonly tests: readonly number[];
-      /** The cases whose crossing of the region is not known, none of them in `tests`; absent from an addon built before it carried them. */
-      readonly overwritten?: readonly number[];
+      /** The place in `sets` of the cases that entered the region; absent for a region the change did not ask about. */
+      readonly called?: number | null;
+      /** The place in `sets` of the cases whose crossing of the region is not known, none of them in `called`'s; absent where `called` is. */
+      readonly overwritten?: number | null;
     }[];
   }[];
   /** Every file the journey holds a row for. */
