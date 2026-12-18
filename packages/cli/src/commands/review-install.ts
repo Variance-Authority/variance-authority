@@ -12,13 +12,12 @@
  *
  * Nothing is walked here that the graph does not already say. The chain is the
  * walk's own trail, the shortest one; the test files are the case index's answer to the files
- * the bump changed (`beyondReach`), each changed whole, asked the way a selection
- * over a journey file hears a bump.
+ * the bump changed (`beyondReach`), each changed whole, asked through
+ * `narrowByJourneys`, which is how a selection over a journey file hears a bump.
  */
 
 import { affectedBy, beyondReach, EDGE_KINDS, RUNTIME_EDGES, nodeAt, trailOf, type NodeId, type Relations } from '@variance-authority/core/relate';
-import { narrowByJourneys, selectJourneyFile, type LineRange } from '@variance-authority/sense/test-selection';
-import { readExecutionFor } from './execution-input.js';
+import { narrowByJourneys, type ExecutionIndex } from '@variance-authority/sense/test-selection';
 import type { Review } from './review.js';
 
 /** Changed packages that files here depend on, listed before the rest are counted. */
@@ -57,15 +56,14 @@ export interface ImportedPackage {
  * A file is named under the package on the walk it imports with the shortest
  * chain back to the changed one, so a file that imports two packages on the
  * way is named once. A file that imports none of them depends on the change
- * through another file here, and is counted but not named. `entered` names
- * the test files the case index says entered a set of files changed whole.
+ * through another file here, and is counted but not named.
  */
-export async function packagesReached(
+export function packagesReached(
   names: readonly string[],
   relations: Relations,
-  entered: (changed: ReadonlyMap<string, readonly LineRange[]>) => Promise<readonly string[]>,
-): Promise<readonly PackageReach[]> {
-  return await Promise.all(names.map(async (name) => {
+  index: ExecutionIndex,
+): readonly PackageReach[] {
+  return names.map((name) => {
     const { files, traversal } = affectedBy(relations, [{ kind: 'package', name }], { through: RUNTIME_EDGES });
     const chains = new Map<NodeId, readonly string[]>();
     const chainOf = (id: NodeId): readonly string[] => {
@@ -87,20 +85,10 @@ export async function packagesReached(
       .map(([id, by]) => ({ chain: chainOf(id), importers: by.sort(order) }))
       .sort((left, right) => left.chain.length - right.chain.length || order(left.chain.join('\0'), right.chain.join('\0')));
     const changed = new Map(beyondReach(relations, { packages: [name], moved: [] }).files.map((file) => [file, []] as const));
-    const tests = changed.size === 0 ? [] : await entered(changed);
+    const tests = changed.size === 0 ? [] : narrowByJourneys(index, changed, { relations }).entered;
     const running = new Set(tests);
     return { name, imported, files: files.filter((file) => !running.has(file)).length, tests };
-  }));
-}
-
-/**
- * The test files the record at `from` says entered a set of changed files, read
- * as a selection over it reads them: by the addon, or off the changed modules
- * alone, never off every crossing the record holds.
- */
-export function enteredIn(from: string, relations: Relations) {
-  return async (changed: ReadonlyMap<string, readonly LineRange[]>): Promise<readonly string[]> =>
-    ((await selectJourneyFile(from, changed, { relations })) ?? narrowByJourneys((await readExecutionFor(from, changed)).index, changed, { relations })).entered;
+  });
 }
 
 /**

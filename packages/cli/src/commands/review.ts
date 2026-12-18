@@ -33,13 +33,13 @@ import {
   type Misuse,
   type WhatLanded,
 } from '@variance-authority/sense/test-selection';
-import { affectedBy, type EdgeKind } from '@variance-authority/core/relate';
+import { affectedBy, beyondReach, type EdgeKind } from '@variance-authority/core/relate';
 import { ask } from '../clone-cut.js';
 import { OperatorError } from '../exit.js';
 import { ownRecord, recordedSuite } from './suite-record.js';
 import type { ParsedReview } from '../review-args.js';
 import { motionAgainst, motionOfRuns, runsWrote, type CoveringMotion } from './covering-motion.js';
-import { readExecutionFor, readExecutionIndex, readExecutionTests, recordedExecutionFile } from './execution-input.js';
+import { readExecutionFor, readExecutionIndex, recordedExecutionFile } from './execution-input.js';
 import { heldAsPrecondition, type HeldAsPrecondition } from './held-as-precondition.js';
 import { askedOnce, installDiff, type DiffPoint, type InstallDiff } from './installed.js';
 import { mainlineBase, mainlineMissed, type MainlineRecord } from './mainline-base.js';
@@ -49,7 +49,7 @@ import { baseCases, casesMoved, namesByFile } from './review-base-cases.js';
 import { everySuiteRegions } from './review-suites.js';
 import { rowBlobs } from './record-rows-text.js';
 import { ranAsTree, recordedRegions, removedText } from './review-region.js';
-import { enteredIn, packagesReached, type PackageReach } from './review-install.js';
+import { packagesReached, type PackageReach } from './review-install.js';
 import { changedPackagesOf } from './review-changed-packages.js';
 import { diffPoint, diffSince } from './since.js';
 import { probesGap, probesNote } from './probes-gap.js';
@@ -336,8 +336,7 @@ export async function review(request: ParsedReview, { motion: moves = true } = {
   const covered = request.coverage === true
     ? await everySuiteRegions(root, { ...(recorded.declared === undefined ? {} : { suite: recorded.declared.name }), record: from, index: changedCases }, suiteRegions, now, relations, removed, names)
     : suiteRegions;
-  // Only the cases, on both sides: a large index's regions hold every crossing, and only the motion below reads one.
-  const holds = namesByFile(await readExecutionTests(from));
+  const holds = namesByFile(changedCases.tests); // the projection keeps every case
   const held = await baseCases(against, from, request.against === undefined && against !== undefined ? mainline : undefined);
   // With no base named, the base is the layer the runs at this commit retired,
   // and it is theirs only for the test files a run at this commit wrote to the
@@ -373,7 +372,9 @@ export async function review(request: ParsedReview, { motion: moves = true } = {
   });
   const suite = heldAsPrecondition(recorded.file, [...changed.keys()].map(named));
   const beyond = await installDiff(point, [...changed.keys()], root);
-  const packages = beyond === undefined || 'whole' in beyond ? undefined : await packagesReached(beyond.packages, relations, enteredIn(from, relations));
+  // One projection over every file a bumped package reaches answers each package's narrowing.
+  const reachable = beyond === undefined || 'whole' in beyond ? [] : beyondReach(relations, { packages: beyond.packages, moved: [] }).files;
+  const packages = beyond === undefined || 'whole' in beyond ? undefined : packagesReached(beyond.packages, relations, reachable.length === 0 ? changedCases : (await readExecutionFor(from, new Map(reachable.map((file) => [file, []] as const)))).index);
   const motion = !moves ? undefined : against !== undefined
     ? await motionAgainst(from, against, { since: ref, mergeBase: point.base }, root)
     : wrote === undefined || unread !== undefined
