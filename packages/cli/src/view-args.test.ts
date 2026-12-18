@@ -18,6 +18,11 @@ describe('what view is asked for', () => {
     expect(parseArgs(['view'])).toEqual({ command: 'view' });
   });
 
+  it('asks the live subcommand to serve the Map from a path', () => {
+    expect(parseArgs(['view', 'live', '--from', 'packages/tools/'])).toEqual({ command: 'view live', from: 'packages/tools/' });
+    expect(() => parseArgs(['view', '--live'])).toThrow('`--live` is not a `variance view` flag');
+  });
+
   it('refuses a window that is not a count of days or weeks', () => {
     expect(() => parseArgs(['view', '--since', 'main'])).toThrow('view: --since takes days or weeks, such as 14d or 2w, not main');
     expect(() => parseArgs(['view', '--since', '0d'])).toThrow(/not 0d/u);

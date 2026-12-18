@@ -50,6 +50,7 @@ export interface SourceWalk {
     }[];
     /** Positions of packages owning at least one starting file. */
     readonly startPackages: readonly number[];
+    readonly seeds: number;
     readonly files: number;
     readonly unresolved: number;
     readonly unowned: number;
@@ -112,6 +113,11 @@ export interface SourceTree {
   walk(seeds: string[], against: boolean): SourceWalk;
   /** Every file a run of which loads one of `seeds`: the walk against the imports, past every type's. */
   loaders(seeds: string[]): SourceWalk;
+  /** Project the import walk from indexed files owned by the declared members. */
+  projectWorkspace(
+    packages: Parameters<SourceWalk['projectPackages']>[0],
+    members: readonly string[],
+  ): ReturnType<SourceWalk['projectPackages']>;
   /** How many files import each of `paths` directly, each importer once; zero for a path the tree does not hold. */
   importers(paths: string[]): number[];
 }

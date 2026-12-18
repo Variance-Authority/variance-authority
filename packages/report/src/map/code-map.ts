@@ -174,17 +174,30 @@ const childOf = (id: string, area: string | undefined): string | undefined => {
 /** The packages in area `id`, every package for `''`. */
 export const packagesIn = (map: DrawnMap, id: string): readonly MapPackage[] => map.packages.filter(({ area }) => within(area, id));
 
-/** The picture of area `id`, or of the checkout for `''`. */
-export function pictureOf(map: DrawnMap, recorded: ReadonlyMap<string, Recorded> | undefined, id = ''): Picture {
-  const held = packagesIn(map, id);
-  const areas = map.areas.filter((area) => childOf(id, area.id) === area.id);
-  const picture = { areas, address: id === '' ? 'map' : address('area', id) };
-  const asAreas = held.length > MOST && areas.length > 0;
-  const boxOf = (one: MapPackage): string => (asAreas ? (childOf(id, one.area) ?? one.package) : one.package);
-  const boxed = new Map(held.map((one) => [one.package, boxOf(one)]));
-  const boxes = [...gathered(held.length, (row) => boxOf(held[row]!))].map(([key, rows]): Box => {
+type BoxFace = Pick<Box, 'kind' | 'address' | 'name' | 'note' | 'layer' | 'area'>;
+
+function packageFace(held: MapPackage): BoxFace {
+  return {
+    kind: 'package', address: address('package', held.package), name: held.package, layer: held.layer,
+    ...(held.area === undefined ? {} : { area: held.area }),
+  };
+}
+
+function areaFace({ id, name, packages, low, high, median }: MapArea): BoxFace {
+  return {
+    kind: 'area', address: address('area', id), name: `${id} ${name}`, area: id,
+    layer: median, note: `${packages} packages, layers ${low}–${high}`,
+  };
+}
+
+function packageBoxes(
+  held: readonly MapPackage[], recorded: ReadonlyMap<string, Recorded> | undefined,
+  boxOf: (one: MapPackage) => string, face: (key: string, own: readonly MapPackage[]) => BoxFace,
+): readonly Box[] {
+  const keys = held.map(boxOf);
+  const boxed = new Map(held.map((one, row) => [one.package, keys[row]!]));
+  return [...gathered(held.length, (row) => keys[row]!)].map(([key, rows]): Box => {
     const own = rows.map((row) => held[row]!);
-    const area = areas.find((one) => one.id === key);
     const takes = new Map<string, number>();
     const typeOnlyTakes = new Set<string>();
     for (const one of own) {
@@ -200,15 +213,9 @@ export function pictureOf(map: DrawnMap, recorded: ReadonlyMap<string, Recorded>
     }
     const counts = summed(own.map(countsOf).filter((one) => one !== undefined));
     const known = own.flatMap((one) => recorded?.get(one.directory) ?? []);
-    const stands = own[0]!;
-    const areaNote = area === undefined ? undefined : `${area.packages} packages, layers ${area.low}–${area.high}`;
     return {
       key,
-      ...(area === undefined
-        ? { kind: 'package' as const, address: address('package', stands.package), name: stands.package, ...(asAreas ? { note: 'a package in no area' } : {}) }
-        : { kind: 'area' as const, address: address('area', area.id), name: `${area.id} ${area.name}`, note: areaNote! }),
-      layer: area?.median ?? stands.layer,
-      ...(area === undefined && stands.area === undefined ? {} : { area: area?.id ?? stands.area! }),
+      ...face(key, own),
       takes,
       ...(typeOnlyTakes.size === 0 ? {} : { typeOnlyTakes }),
       ...(counts === undefined ? {} : { counts }),
@@ -217,7 +224,57 @@ export function pictureOf(map: DrawnMap, recorded: ReadonlyMap<string, Recorded>
       directories: own.map((one) => directoryOf(one, '')),
     };
   });
-  return { ...picture, kind: asAreas ? 'areas' : 'packages', label: asAreas ? 'areas by the middle layer of their packages' : 'packages by dependency layer', boxes };
+}
+
+/** The picture of area `id`, or of the checkout for `''`. */
+export function pictureOf(map: DrawnMap, recorded: ReadonlyMap<string, Recorded> | undefined, id = ''): Picture {
+  const held = packagesIn(map, id);
+  const areas = map.areas.filter((area) => childOf(id, area.id) === area.id);
+  const asAreas = held.length > MOST && areas.length > 0;
+  const boxOf = (one: MapPackage): string => asAreas ? (childOf(id, one.area) ?? one.package) : one.package;
+  const boxes = packageBoxes(held, recorded, boxOf, (key, own) => {
+    const area = asAreas ? areas.find((one) => one.id === key) : undefined;
+    return area === undefined
+      ? { ...packageFace(own[0]!), ...(asAreas ? { note: 'a package in no area' } : {}) }
+      : areaFace(area);
+  });
+  return {
+    areas, address: id === '' ? 'map' : address('area', id), boxes,
+    kind: asAreas ? 'areas' : 'packages',
+    label: asAreas ? 'areas by the middle layer of their packages' : 'packages by dependency layer',
+  };
+}
+
+/** A package and its direct relationships, with the selected package and highest dependency pinned. */
+export function pictureAround(
+  map: DrawnMap, recorded: ReadonlyMap<string, Recorded> | undefined, parent: string,
+  held: readonly MapPackage[], pinned: ReadonlySet<string>,
+): Picture {
+  const packageNames = new Set(held.map((one) => one.package));
+  const relatedAreas = new Set(held.map((one) => childOf('', one.area)));
+  const areas = map.areas.filter((area) => relatedAreas.has(area.id));
+  const keys = new Map<string, string>();
+  const byKey = new Map<string, MapArea>();
+  if (held.length > MOST) {
+    for (const area of areas) {
+      let key = address('area', area.id);
+      while (packageNames.has(key)) key = `/${key}`;
+      keys.set(area.id, key);
+      byKey.set(key, area);
+    }
+  }
+  const boxOf = (one: MapPackage): string => pinned.has(one.package)
+    ? one.package : (keys.get(childOf('', one.area) ?? '') ?? one.package);
+  const boxes = packageBoxes(held, recorded, boxOf, (key, own) => {
+    const area = byKey.get(key);
+    if (area === undefined) return packageFace(own[0]!);
+    const layers = own.map(({ layer }) => layer).sort((a, b) => a - b);
+    return areaFace({ ...area, packages: layers.length, low: layers[0]!, high: layers.at(-1)!, median: layers[Math.floor((layers.length - 1) / 2)]! });
+  });
+  return {
+    areas, boxes, address: parent === '' ? 'map' : address('area', parent),
+    kind: 'packages', label: 'direct dependencies and consumers by layer',
+  };
 }
 
 /** What names a folder of a package in an address. */

@@ -6,7 +6,7 @@ import { changeSaid, standingOn, type ViewChange } from './change.js';
 import { concurrentCounts, concurrentIn, concurrentSaid, type ViewConcurrent } from './concurrent.js';
 import type { ViewGrades } from './colour.js';
 import { html, mapOf, trail, type Chosen } from './draw.js';
-import { countsOf, directoryOf, folderKey, foldersOf, packagesIn, pictureOf, recordedBy, trailOf, TYPE_ONLY, type DrawnMap, type MapPackage, type Picture, type PlacedModules, type Recorded, type ViewMap } from './code-map.js';
+import { countsOf, directoryOf, folderKey, foldersOf, packagesIn, pictureAround, pictureOf, recordedBy, trailOf, TYPE_ONLY, type DrawnMap, type MapPackage, type Picture, type PlacedModules, type Recorded, type ViewMap } from './code-map.js';
 import { landedSaid, type ViewLanded } from './landed.js';
 import { gapsOf, percentOf, type ViewOwn } from './own.js';
 import type { Tab } from './show.js';
@@ -30,6 +30,7 @@ function linked(id: string, label: string, hint: string, names: readonly string[
 
 const packageRows = (held: readonly MapPackage[]): Row[] => held.map((one) => [address('package', one.package), one.package, one.layer, one.area, one.directory]);
 const PACKAGE = ['package', 'layer', 'area', 'directory'] as const;
+const highestFirst = (a: MapPackage, b: MapPackage): number => b.layer - a.layer || codeUnitOrder(a.package, b.package);
 
 /** The boxes `key` takes and those that take it; areas joined by most pairs of packages first. */
 function around({ boxes }: Picture, key: string, what: string): readonly Table[] {
@@ -199,7 +200,10 @@ function drawnPane(map: DrawnMap, { held: placed, unrecorded, testsOf, own: ownR
       element: () => {
         const folders = foldersOf(held, recordedFolders());
         const way = trail(steps(above));
-        const around = drawn(pictureOf(map, recorded(), above.at(-1)), name);
+        const packages = [...new Set([held, ...dependencies, ...takers])];
+        const highest = dependencies.reduce<MapPackage | undefined>((best, one) => best === undefined || highestFirst(one, best) < 0 ? one : best, undefined);
+        const pinned = new Set(highest === undefined ? [name] : [name, highest.package]);
+        const around = drawn(pictureAround(map, recorded(), above.at(-1) ?? '', packages, pinned), name);
         // The picture around a package can be many screens tall, and these are under it.
         const under = (title: string, jump: string, picture: HTMLElement): readonly HTMLElement[] => {
           const heading = html('h2', '', title);
@@ -244,7 +248,7 @@ function drawnPane(map: DrawnMap, { held: placed, unrecorded, testsOf, own: ownR
 
   const starting = (owners: readonly string[]) => {
     const packages = owners.map((name) => named.get(name)!)
-      .sort((a, b) => b.layer - a.layer || codeUnitOrder(a.package, b.package));
+      .sort(highestFirst);
     return linked('starting-packages', 'Starting packages', 'packages that own starting files, highest layer first', PACKAGE, packageRows(packages));
   };
   return {

@@ -28,7 +28,7 @@ const TOP_LEVEL = [
   'workers',
   'cacheRoot',
   'suites',
-  'entrypoints', 'grow', 'tiers', 'typescript', 'conventions', 'before', 'timezoneId', 'locale',
+  'entrypoints', 'grow', 'view', 'tiers', 'typescript', 'conventions', 'before', 'timezoneId', 'locale',
 ] as const;
 
 /**

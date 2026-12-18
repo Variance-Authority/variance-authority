@@ -110,6 +110,13 @@ function rootAnswers(
         'looks for it; this file is not that one, so declare them there',
     );
   }
+  if (settings['view'] !== undefined && !atRoot) {
+    throw new ConfigError(
+      source,
+      'view',
+      'is read from the variance.config.json at the repository root, where the live Map looks for it',
+    );
+  }
   if (settings['tiers'] !== undefined && !atRoot) {
     throw new ConfigError(
       source,
