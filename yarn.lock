@@ -5119,6 +5119,20 @@ __metadata:
   languageName: unknown
   linkType: soft
 
+"@variance-authority/case-superlinear@workspace:cases/superlinear-case":
+  version: 0.0.0-use.local
+  resolution: "@variance-authority/case-superlinear@workspace:cases/superlinear-case"
+  dependencies:
+    "@testing-library/dom": "npm:10.4.2"
+    "@variance-authority/cli": "workspace:^"
+    "@variance-authority/sense": "workspace:^"
+    esbuild: "npm:^0.28.2"
+    immer: "npm:11.2.15"
+    jsdom: "npm:^31.3.0"
+    vitest: "npm:^5.1.0"
+  languageName: unknown
+  linkType: soft
+
 "@variance-authority/case-test-claims@workspace:cases/test-claims-case":
   version: 0.0.0-use.local
   resolution: "@variance-authority/case-test-claims@workspace:cases/test-claims-case"
@@ -8165,6 +8179,13 @@ __metadata:
   version: 8.0.1
   resolution: "human-signals@npm:8.0.1"
   checksum: 10c0/195ac607108c56253757717242e17cd2e21b29f06c5d2dad362e86c672bf2d096e8a3bbb2601841c376c2301c4ae7cff129e87f740aa4ebff1390c163114c7c4
+  languageName: node
+  linkType: hard
+
+"immer@npm:11.2.15":
+  version: 11.2.15
+  resolution: "immer@npm:11.2.15"
+  checksum: 10c0/782bd8edad19898c96171769fb651d95979b3fc06f8383ba933985136dbfd2f22fdd8779e31a3fb5dacf9f6c48e81bad44d2542f476f007ff384d5f88ea33061
   languageName: node
   linkType: hard
 
