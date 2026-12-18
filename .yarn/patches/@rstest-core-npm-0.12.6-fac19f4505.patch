@@ -1,0 +1,22 @@
+diff --git a/dist/jsdom~0.js b/dist/jsdom~0.js
+index 1c7722e4b9f2750823624e94352e78e8f617ddde..72b93f396c76b3c51cc64368487ed1e133488bf5 100644
+--- a/dist/jsdom~0.js
++++ b/dist/jsdom~0.js
+@@ -133,9 +133,16 @@ const createJSDOM = (dependency, options, context, enableVirtualConsole, virtual
+         virtualConsole
+     };
+ };
++function requireJSDOMInternals(require) {
++    try {
++        return require('jsdom/lib/generated/idl/webidl2js-internals');
++    } catch  {
++        return require('jsdom/lib/generated/idl/utils');
++    }
++}
+ function installJSDOMObjectURL(window, context, resolvedPath, bundledBlobConvert) {
+     const implSymbol = Object.getOwnPropertySymbols(new window.Blob())[0];
+-    const nativeImplForWrapper = implSymbol ? void 0 : createRequire(resolvedPath)('jsdom/lib/generated/idl/utils').implForWrapper;
++    const nativeImplForWrapper = implSymbol ? void 0 : requireJSDOMInternals(createRequire(resolvedPath)).implForWrapper;
+     const getImpl = implSymbol ? (blob)=>blob[implSymbol] : (blob)=>{
+         if (bundledBlobConvert) try {
+             return bundledBlobConvert(window, blob);

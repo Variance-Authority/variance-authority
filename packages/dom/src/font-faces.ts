@@ -32,9 +32,9 @@ export interface IndexedFace {
   /**
    * Whether the host kept the face's `src`.
    *
-   * jsdom's CSSOM keeps `font-family` on a face and nothing else, so a face read
-   * there declares a family and no file. Carrying it would paint the fallback
-   * under a declaration that says otherwise.
+   * A host drops a `src` whose `tech()` or format it does not support and keeps
+   * the face's `font-family`, so the face declares a family and no file.
+   * Carrying it would paint the fallback under a declaration that says otherwise.
    */
   readonly readable: boolean;
 }

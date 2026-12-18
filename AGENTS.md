@@ -52,7 +52,7 @@ published API is not judged by its internal callers.
 
 ## Setup
 
-Node 22.12 or newer, and Yarn 4 through Corepack — `packageManager` in the root
+Node 22.22.2 or newer (24.15 on the 24 line), and Yarn 4 through Corepack — `packageManager` in the root
 `package.json` pins the version. Every command runs from the repository root, in
 a git checkout that has its history.
 
