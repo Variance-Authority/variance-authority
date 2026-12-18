@@ -87,11 +87,14 @@ export function mapOf(picture: Picture, map: DrawnMap, read: Read, chosen: Chose
   for (const { label, top, height: deep } of rows) {
     drawing.append(svg('rect', { class: 'band', x: 0, y: top - 8, width, height: deep + 16, rx: 5 }), svg('text', { class: 'layer', x: 10, y: top + 20 }, label));
   }
-  const line = (from: string, taken: string): string => {
+  const byKey = new Map(boxes.map((held) => [held.key, held]));
+  const line = (from: string, taken: string, typeOnly: boolean): string => {
     const [a, b] = [at.get(from)!, at.get(taken)!];
     const [x1, y1, x2] = [a.x + wide / 2, a.y + tall, b.x + wide / 2];
     if (b.y < y1) {
-      const under = Math.max(y1, b.y + tall) + 24;
+      const other = byKey.get(taken)!;
+      const overlapsValue = a.y === b.y && typeOnly && other.takes.has(from) && !other.typeOnlyTakes?.has(from);
+      const under = Math.max(y1, b.y + tall) + (overlapsValue ? 8 : 24);
       return `M${x1} ${y1}C${x1} ${under} ${x2} ${under} ${x2} ${b.y + tall}`;
     }
     const bend = (b.y - y1) / 2;
@@ -106,7 +109,7 @@ export function mapOf(picture: Picture, map: DrawnMap, read: Read, chosen: Chose
     [1, 2, 3].flatMap((step) => (distinguishTypes ? [false, true] : [undefined]).flatMap((typeOnly) => {
       const drawn = edges.filter((edge) => (most === 1 ? 1 : Math.ceil((edge.count / most) * 3)) === step
         && (typeOnly === undefined || typeOnly === edge.typeOnly) && wanted(edge));
-      return drawn.length === 0 ? [] : [svg('path', { class: `${className} w${step}${typeOnly ? ' type-only' : ''}`, d: drawn.map(({ key, taken }) => line(key, taken)).join('') })];
+      return drawn.length === 0 ? [] : [svg('path', { class: `${className} w${step}${typeOnly ? ' type-only' : ''}`, d: drawn.map(({ key, taken, typeOnly }) => line(key, taken, typeOnly)).join('') })];
     }));
   drawing.append(...lines(selected === undefined ? 'takes' : 'takes off', () => true, typeOnlyCount > 0));
   const drawn = boxes.map((held) => {

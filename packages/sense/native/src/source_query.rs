@@ -35,7 +35,7 @@ mod scope;
 
 #[path = "source_query_packages.rs"]
 mod packages;
-use packages::ProjectedPackages;
+use packages::{PackageToProject, ProjectedPackages};
 
 /// One direction of the arrows: each file's row of neighbours, and the kind of each arrow.
 #[derive(Default)]
@@ -73,14 +73,9 @@ impl Rows {
         Rows { offset, target, kind }
     }
 
-    /// Whether this edge is an import that the compiler erases.
-    fn is_type(&self, edge: usize) -> bool {
-        EDGE_KINDS[self.kind[edge] as usize] == "type"
-    }
-
     /// Whether a walk came in by a type's import, which no run loads through.
     pub(crate) fn by_type(&self, from: Option<(u32, usize)>) -> bool {
-        from.is_some_and(|(_, edge)| self.is_type(edge))
+        from.is_some_and(|(_, edge)| EDGE_KINDS[self.kind[edge] as usize] == "type")
     }
 }
 
@@ -438,10 +433,10 @@ impl SourceWalk {
     }
 
     /// The reached files grouped by their nearest package, with crossings between reached files.
-    /// bound: only the supplied package directories and pairs of those packages are returned.
+    /// bound: the supplied packages, their crossings, and their ancestor areas.
     #[napi]
-    pub fn project_packages(&self, directories: Vec<String>, names: Vec<String>) -> ProjectedPackages {
-        packages::project(self, &directories, &names)
+    pub fn project_packages(&self, inputs: Vec<PackageToProject>) -> ProjectedPackages {
+        packages::project(self, &inputs)
     }
 
     /// One shortest chain from `path` back to a seed: `path` first, the seed

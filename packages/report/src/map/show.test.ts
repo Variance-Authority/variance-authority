@@ -79,14 +79,29 @@ describe('a map drawn at an address', () => {
     expect(dashed?.classList.contains('w2')).toBe(true);
     expect(mixed?.classList.contains('w3')).toBe(true);
     expect(main.querySelector('.legend .type-only')?.parentElement?.textContent).toBe('Type only1');
+    const { detail } = mapPane({ ...map, packages, areas, scope });
+    const importAt = (area: string, label: string) => detail('area', area)?.tables
+      .find((one) => one.label === label)?.columns.find((column) => column.name === 'import');
+    expect([importAt('1', 'Takes')?.at(0), importAt('1', 'Takes')?.at(1)]).toEqual([undefined, 'Type only']);
+    expect(importAt('3', 'Taken by')?.at(0)).toBe('Type only');
   });
 
-  it('positions an area by the middle layer of its reached packages', () => {
-    const packages = Array.from({ length: MOST + 1 }, (_, at) => ({ package: `p${at}`, directory: `p${at}`, layer: at === 0 ? 1 : 2, takes: at === 0 ? [] : ['p0'], area: '1' }));
-    const areas = [{ id: '1', name: 'area', packages: packages.length + 20, low: 9, high: 31, median: 30 }];
-    const scope = { from: 'src/', seeds: 1, startPackages: ['p0'], files: packages.length, unresolved: 0, unowned: 0 };
-    const main = shown('#map', undefined, { ...map, packages, areas, scope });
-    expect(main.querySelector('svg.map a.area title')?.textContent).toContain('layer 2, takes 0');
+  it('keeps a type-only crossing visible beside its reciprocal value crossing', () => {
+    const [consumer, dependency] = map.packages;
+    const view = { ...map, packages: [
+      { ...consumer!, layer: 2, takes: ['core'], typeOnlyTakes: ['core'] },
+      { ...dependency!, layer: 2, takes: [HOSTILE] },
+    ] };
+    const main = shown('#map', undefined, view);
+    const points = (selector: string) => main.querySelector(selector)?.getAttribute('d')?.match(/-?\d+(?:\.\d+)?/gu);
+    const dashed = points('svg.map path.takes.type-only');
+    const solid = points('svg.map path.takes:not(.type-only)');
+    expect(dashed).toHaveLength(8);
+    expect(solid).toHaveLength(8);
+    // Opposite directions on the same curve reverse the control points as well.
+    expect(dashed?.slice(2, 6)).not.toEqual([
+      ...solid!.slice(4, 6), ...solid!.slice(2, 4),
+    ]);
   });
 
   it('says an area address has no results when its packages lie outside the scope', () => {

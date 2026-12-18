@@ -6,7 +6,7 @@ import { changeSaid, standingOn, type ViewChange } from './change.js';
 import { concurrentCounts, concurrentIn, concurrentSaid, type ViewConcurrent } from './concurrent.js';
 import type { ViewGrades } from './colour.js';
 import { html, mapOf, trail, type Chosen } from './draw.js';
-import { countsOf, directoryOf, folderKey, foldersOf, packagesIn, pictureOf, recordedBy, trailOf, TYPE_ONLY, type Box, type DrawnMap, type MapPackage, type Picture, type PlacedModules, type Recorded, type ViewMap } from './code-map.js';
+import { countsOf, directoryOf, folderKey, foldersOf, packagesIn, pictureOf, recordedBy, trailOf, TYPE_ONLY, type DrawnMap, type MapPackage, type Picture, type PlacedModules, type Recorded, type ViewMap } from './code-map.js';
 import { landedSaid, type ViewLanded } from './landed.js';
 import { gapsOf, percentOf, type ViewOwn } from './own.js';
 import type { Tab } from './show.js';
@@ -21,24 +21,33 @@ export interface MapPane {
 type Row = readonly [address: string, ...cells: Cell[]];
 
 /** A table whose first cell opens the address each row starts with. */
-function linked(id: string, label: string, hint: string, names: readonly string[], rows: readonly Row[]): Table {
-  const table = listed({ id, label, hint }, names, rows.map(([, ...cells]) => cells));
+function linked(id: string, label: string, hint: string, names: readonly string[], rows: readonly Row[], typeOnly?: readonly boolean[]): Table {
+  const marked = typeOnly?.includes(true);
+  const table = listed({ id, label, hint }, marked ? [...names, 'import'] : names,
+    rows.map(([, ...cells], at) => (marked ? [...cells, typeOnly?.[at] ? TYPE_ONLY : undefined] : cells)));
   return { ...table, columns: table.columns.map((column, at) => (at === 0 ? { ...column, link: (row: number) => rows[row]![0] } : column)) };
 }
 
-const packageRows = (held: readonly MapPackage[], typeOnly?: (one: MapPackage) => boolean): Row[] =>
-  held.map((one) => [address('package', one.package), one.package, one.layer, one.area, one.directory, ...(typeOnly === undefined ? [] : [typeOnly(one) ? TYPE_ONLY : undefined])]);
+const packageRows = (held: readonly MapPackage[]): Row[] => held.map((one) => [address('package', one.package), one.package, one.layer, one.area, one.directory]);
 const PACKAGE = ['package', 'layer', 'area', 'directory'] as const;
 
 /** The boxes `key` takes and those that take it; areas joined by most pairs of packages first. */
 function around({ boxes }: Picture, key: string, what: string): readonly Table[] {
-  const rows = (joined: readonly (readonly [Box, number])[]): Row[] => [...joined].sort((a, b) => b[1] - a[1] || codeUnitOrder(a[0].key, b[0].key)).map(([box, count]) => (what === 'area' ? [box.address, box.name, count] : [box.address, box.name, box.layer, box.note]));
   const names = what === 'area' ? [what, 'package pairs'] : [what, 'layer', 'holds'];
   const pairs = what === 'area' ? ', by how many pairs of packages, one importing the other' : '';
   const own = boxes.find((box) => box.key === key)!;
+  const joined = (id: string, label: string, hint: string, incoming: boolean): Table => {
+    const crossings = boxes.flatMap((box) => {
+      const [from, to] = incoming ? [box, key] : [own, box.key];
+      const count = from.takes.get(to);
+      return count === undefined ? [] : [{ box, count, typeOnly: from.typeOnlyTakes?.has(to) === true }];
+    }).sort((a, b) => b.count - a.count || codeUnitOrder(a.box.key, b.box.key));
+    const rows = crossings.map(({ box, count }): Row => (what === 'area' ? [box.address, box.name, count] : [box.address, box.name, box.layer, box.note]));
+    return linked(id, label, hint, names, rows, crossings.map(({ typeOnly }) => typeOnly));
+  };
   return [
-    linked('takes', 'Takes', `every ${what} here it imports from${pairs}`, names, rows(boxes.flatMap((box) => (own.takes.has(box.key) ? [[box, own.takes.get(box.key)!] as const] : [])))),
-    linked('taken-by', 'Taken by', `every ${what} here that imports from it${pairs}`, names, rows(boxes.flatMap((box) => (box.takes.has(key) ? [[box, box.takes.get(key)!] as const] : [])))),
+    joined('takes', 'Takes', `every ${what} here it imports from${pairs}`, false),
+    joined('taken-by', 'Taken by', `every ${what} here that imports from it${pairs}`, true),
   ];
 }
 
@@ -185,8 +194,6 @@ function drawnPane(map: DrawnMap, { held: placed, unrecorded, testsOf, own: ownR
     const takers = map.packages.filter((one) => one.takes.includes(name)).sort((a, b) => codeUnitOrder(a.package, b.package));
     const dependencies = held.takes.flatMap((taken) => named.get(taken) ?? []);
     const typeOnly = new Set(held.typeOnlyTakes);
-    const incomingTypeOnly = (one: MapPackage) => one.typeOnlyTakes?.includes(name) === true;
-    const marksConsumers = takers.some(incomingTypeOnly);
     return {
       title: name,
       element: () => {
@@ -211,8 +218,8 @@ function drawnPane(map: DrawnMap, { held: placed, unrecorded, testsOf, own: ownR
       },
       facts: [['directory', held.directory === '' ? '.' : held.directory], ['layer', held.layer], ['area', held.area], ...roleFacts(countsOf(held)), ...often(held), ...beingEdited(held), ...entered(held), ...reach(own), ...ungraded],
       tables: [
-        linked('takes', 'Takes', 'every package it imports from', typeOnly.size === 0 ? PACKAGE : [...PACKAGE, 'import'], packageRows(dependencies, typeOnly.size === 0 ? undefined : (one) => typeOnly.has(one.package))),
-        linked('taken-by', 'Taken by', 'every package that imports from it', marksConsumers ? [...PACKAGE, 'import'] : PACKAGE, packageRows(takers, marksConsumers ? incomingTypeOnly : undefined)),
+        linked('takes', 'Takes', 'every package it imports from', PACKAGE, packageRows(dependencies), dependencies.map((one) => typeOnly.has(one.package))),
+        linked('taken-by', 'Taken by', 'every package that imports from it', PACKAGE, packageRows(takers), takers.map((one) => one.typeOnlyTakes?.includes(name) === true)),
         ...unmergedAt(held),
         ...gapsAt(held),
         ...files(own, 'package'),

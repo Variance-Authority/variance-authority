@@ -30,8 +30,8 @@ export interface SourceWalk {
   files(): string[];
   /** The distance of each of {@link SourceWalk.files}, in its order. */
   depths(): number[];
-  /** Cross-package imports between reached files, with package ids in the order of the supplied directories. */
-  projectPackages(directories: string[], names: string[]): {
+  /** Cross-package imports between reached files, with package ids in the order of the supplied packages. */
+  projectPackages(packages: readonly { directory: string; name: string; area?: string }[]): {
     readonly packages: readonly {
       readonly id: number;
       /** Dependency layer in the projected graph. */
@@ -39,6 +39,14 @@ export interface SourceWalk {
       readonly takes: readonly number[];
       /** Targets with only type imports among the reached edges. */
       readonly typeOnlyTakes: readonly number[];
+    }[];
+    /** Spans of the reached packages, grouped by the Map's existing areas. */
+    readonly areas: readonly {
+      readonly id: string;
+      readonly packages: number;
+      readonly low: number;
+      readonly high: number;
+      readonly median: number;
     }[];
     /** Positions of packages owning at least one starting file. */
     readonly startPackages: readonly number[];

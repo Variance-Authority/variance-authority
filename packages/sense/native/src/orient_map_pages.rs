@@ -81,6 +81,12 @@ pub(crate) fn layers_of(next: &[Vec<usize>]) -> Vec<u32> {
     components.of.iter().map(|&c| layer_of[c]).collect()
 }
 
+/// Lowest, highest and upper middle layer of a nonempty area's packages.
+pub(crate) fn layer_span(mut layers: Vec<u32>) -> (u32, u32, u32) {
+    layers.sort_unstable();
+    (layers[0], layers[layers.len() - 1], layers[layers.len() >> 1])
+}
+
 /// Each area's edges, by position in `edges`, in order: those with an end
 /// the area holds.
 ///
@@ -265,11 +271,7 @@ pub(crate) fn pages(read: &Read, signals: &Signals, areas: &[Area], layer: &[u32
     }
     let package = |p: usize| signals.packages[p] as usize;
     let files = |node: &Node| node.members.iter().map(|&p| read.source[package(p)]).sum::<u32>();
-    let span = |node: &Node| {
-        let mut ls: Vec<u32> = node.members.iter().map(|&p| layer[package(p)]).collect();
-        ls.sort_unstable();
-        (ls[0], ls[ls.len() - 1], ls[ls.len() >> 1])
-    };
+    let span = |node: &Node| layer_span(node.members.iter().map(|&p| layer[package(p)]).collect());
     areas
         .par_iter()
         .zip(held(&read.edges, &deepest, &parent))

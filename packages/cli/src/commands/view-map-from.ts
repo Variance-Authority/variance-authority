@@ -19,8 +19,7 @@ export async function mapFrom(root: string, map: ViewMap, from: string): Promise
   const refusal = refusalFor(unmatched, root);
   if (refusal !== undefined) throw new OperatorError(`view: ${refusal}`);
   const walk = tree.walk([...files], false).projectPackages(
-    map.packages.map(({ directory }) => directory),
-    map.packages.map(({ package: name }) => name),
+    map.packages.map(({ directory, package: name, area }) => ({ directory, name, ...(area === undefined ? {} : { area }) })),
   );
   const nameOf = (id: number) => map.packages[id]!.package;
   const packages = walk.packages.map(({ id, layer, takes, typeOnlyTakes }) => ({
@@ -29,6 +28,11 @@ export async function mapFrom(root: string, map: ViewMap, from: string): Promise
     takes: takes.map(nameOf),
     ...(typeOnlyTakes.length === 0 ? {} : { typeOnlyTakes: typeOnlyTakes.map(nameOf) }),
   }));
+  const scopedAreas = new Map(walk.areas.map((area) => [area.id, area]));
+  const areas = map.areas.flatMap(({ id, name }) => {
+    const area = scopedAreas.get(id);
+    return area === undefined ? [] : [{ ...area, name }];
+  });
   const startPackages = walk.startPackages.map(nameOf);
-  return { ...map, packages, scope: { from: start, seeds: files.size, startPackages, files: walk.files, unresolved: walk.unresolved, unowned: walk.unowned } };
+  return { ...map, packages, areas, scope: { from: start, seeds: files.size, startPackages, files: walk.files, unresolved: walk.unresolved, unowned: walk.unowned } };
 }

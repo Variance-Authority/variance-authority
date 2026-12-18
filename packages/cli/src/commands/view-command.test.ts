@@ -112,6 +112,25 @@ describe('variance view', () => {
       .rejects.toThrow(/the source index moved after the code map was made/u);
   });
 
+  it('carries reached package layers up every area that contains them', async () => {
+    const indexed = await mappedWorkspace();
+    const map = viewMap(indexed);
+    if ('unread' in map) throw new Error(map.unread);
+    const areas = ['1', '1.1', '1.2', '2'].map((id) => ({ id, name: id, packages: 8, low: 10, high: 12, median: 11 }));
+    const packages = map.packages.map((one) => ({
+      ...one,
+      area: one.package === '@t/kit' ? '1.1' : one.package === '@t/core' ? '1.2' : '2',
+    }));
+
+    const scoped = await mapFrom(indexed, { ...map, packages, areas }, 'packages/kit/src/index.ts');
+
+    expect(scoped.areas).toEqual([
+      { id: '1', name: '1', packages: 2, low: 1, high: 2, median: 2 },
+      { id: '1.1', name: '1.1', packages: 1, low: 2, high: 2, median: 2 },
+      { id: '1.2', name: '1.2', packages: 1, low: 1, high: 1, median: 1 },
+    ]);
+  });
+
   it('keeps records of excluded packages out of a scoped root package', async () => {
     const indexed = await mappedWorkspace({ 'starter.ts': 'export const start = () => 1;\n' });
     recordWorkspace(indexed);

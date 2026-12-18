@@ -201,16 +201,13 @@ export function pictureOf(map: DrawnMap, recorded: ReadonlyMap<string, Recorded>
     const counts = summed(own.map(countsOf).filter((one) => one !== undefined));
     const known = own.flatMap((one) => recorded?.get(one.directory) ?? []);
     const stands = own[0]!;
-    const layers = map.scope === undefined || area === undefined ? undefined : own.map(({ layer }) => layer).sort((a, b) => a - b);
-    const areaNote = area === undefined ? undefined : layers === undefined
-      ? `${area.packages} packages, layers ${area.low}–${area.high}`
-      : `${own.length} packages, layers ${layers[0]}–${layers.at(-1)}`;
+    const areaNote = area === undefined ? undefined : `${area.packages} packages, layers ${area.low}–${area.high}`;
     return {
       key,
       ...(area === undefined
         ? { kind: 'package' as const, address: address('package', stands.package), name: stands.package, ...(asAreas ? { note: 'a package in no area' } : {}) }
         : { kind: 'area' as const, address: address('area', area.id), name: `${area.id} ${area.name}`, note: areaNote! }),
-      layer: layers?.[Math.floor(layers.length / 2)] ?? area?.median ?? stands.layer,
+      layer: area?.median ?? stands.layer,
       ...(area === undefined && stands.area === undefined ? {} : { area: area?.id ?? stands.area! }),
       takes,
       ...(typeOnlyTakes.size === 0 ? {} : { typeOnlyTakes }),
