@@ -44,9 +44,8 @@ import { selectedRecordOf } from './mainline-selected.js';
 import { parseAtDistance } from './select-leg.js';
 import { carriedOver, diffFromBase } from './base-diff.js';
 import { baseCommit } from './covering-motion.js';
-import { coverageSource, harnessOf, harnessReach, readSource, within, type CoverageSource, type MissedEntry } from './coverage-source.js';
+import { coverageSource, harnessOf, harnessReach, readSource, readWithin, type CoverageSource, type MissedEntry } from './coverage-source.js';
 import { packageOwnership, partCounter } from './coverage-packages.js';
-import { readExecutionIndex } from './execution-input.js';
 import { mainlineBase, mainlineMissed } from './mainline-base.js';
 import type { textOver } from './coverage-over-text.js';
 import { runsOf } from './record-runs.js';
@@ -195,15 +194,15 @@ export async function coverage(request: ParsedCoverage, over: typeof textOver | 
       continue;
     }
     records.push(from);
-    const whole = await readExecutionIndex(from);
-    for (const module of whole.modules) loaded.add(module.file);
-    for (const test of whole.tests) loaded.add(test.file);
-    const index = within(whole, scope);
+    // Only the modules in scope are read: what the suite loads outside it is named, never counted.
+    const { index, files } = await readWithin(from, scope);
+    for (const file of files) loaded.add(file);
+    for (const test of index.tests) loaded.add(test.file);
     const recorded = await recordedCommit(from);
-    // Over which text each region ran: asked of the whole index, so `--from` and each package count the same answers.
+    // Over which text each region ran: a region's answer is its own file's, so the scope asks it of no other.
     now.push({
       ...(one === undefined ? {} : { name: one.name, kind: one.kind }), index,
-      ...(over === undefined ? {} : { textOf: await over(request.root, from, recorded, whole, names) }),
+      ...(over === undefined ? {} : { textOf: await over(request.root, from, recorded, index, names) }),
     });
     const found = request.atDistance === undefined
       ? await baseOf(request, one)
@@ -212,7 +211,7 @@ export async function coverage(request: ParsedCoverage, over: typeof textOver | 
       suites.push({ ...named, from, ...(recorded === undefined ? {} : { recorded }), baseMissed: found.missed });
       continue;
     }
-    const base = within(await readExecutionIndex(found.from), scope);
+    const { index: base } = await readWithin(found.from, scope);
     const { commit, diff, repository } = await diffFromBase(found.commit, request.root, found);
     bases.push({ ...(one === undefined ? {} : { name: one.name, kind: one.kind }), index: base });
     suites.push({

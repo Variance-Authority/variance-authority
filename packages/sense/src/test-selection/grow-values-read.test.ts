@@ -157,3 +157,56 @@ describe('locality when the case or guard line cannot be placed', () => {
     expect(zero).not.toHaveProperty('noNearer');
   });
 });
+
+describe('locality at a guard line many cases entered', () => {
+  // V8 refuses a call with more than about 125k arguments.
+  it('reads the cases of a guard line 150k cases entered', async () => {
+    const local = { ...charges, distance: 0 };
+    const remote = { id: 'f', file: 'checkout.test.ts', name: 'checks out', distance: 0 };
+    const others = Array.from({ length: 150_000 - 2 }, (_, at) => ({ id: `o${at}`, file: `other-${at}.test.ts`, name: 'runs', distance: 0 }));
+    const fn: CoveringRegion = { kind: 'function', name: 'one', startLine: 1, endLine: 4, address: 'one\0entry\x001', tests: [local, remote] };
+    const guard: CoveringRegion = { kind: 'continuation', name: 'one', startLine: 2, endLine: 3, address: 'one\0if#0/after\x001', tests: [local, remote, ...others] };
+    const readings: readonly GrowReading[] = [{ changes: [{ file: 'pay.ts', recorded: true, regions: [fn, guard], cases: [] }] }];
+    writeFileSync(join(root, 'pay.ts'), [
+      'export function one(fee: number) {',
+      '  if (fee === 0) return 1;',
+      '  return 2;',
+      '}',
+    ].join('\n'));
+    const request = { root, functions: ['one'], limit: 3 };
+    const now = areaOf(readings, { packages: new Map(), ...request });
+    const storyRun = 'recorded-cycle';
+    const snapshot = join(root, 'suite-0.bin');
+    writeFileSync(snapshot, 'recorded snapshot');
+    const storySnapshot = storySnapshotDigest(snapshot)!;
+    await writeCommitRuns(commitRunsFile(snapshot), {
+      latest: '2026-01-01T00:00:00Z', runs: 1, storySnapshot,
+      landings: [{ files: [local.file, remote.file], storyRun }],
+    });
+    const tapes = storyDirectory(snapshot);
+    const entries = [local, remote].map((test) => ({ file: test.file, name: test.name, path: join(tapes, test.id), visits: 1, storyRun }));
+    const values = await readGrowValues(request, { now, cuts: new Map([['pay.ts', undefined]]) }, {
+      entries: () => entries,
+      route: (path): Route => {
+        const test = entries.find((candidate) => candidate.path === path)!;
+        return {
+          file: test.file, name: test.name, before: [], files: ['pay.ts'], unresolved: [], untaken: [], untaped: 0, interleaved: 0,
+          route: [{ token: {
+            place: { file: 'pay.ts', name: 'one', kind: 'function', at: 'pay.ts#one/entry', startLine: 1, endLine: 4 },
+            entered: 1, arms: [], said: [`handed fee=${test.file === local.file ? 5 : 0}`],
+          } }],
+        };
+      },
+    }, {
+      readings,
+      records: [{ snapshot, storySnapshot }],
+      refused: [],
+      snapshotHops: async () => new Map([[local.file, 1], [remote.file, 2], ...others.map(({ file }) => [file, 3] as const)]),
+    });
+
+    // Only `remote` handed 0, and `local`, one hop nearer, reached the guard line without handing it.
+    const zero = values?.[0]?.params.find(({ name }) => name === 'fee')?.handed.find(({ class: kind }) => kind === '0');
+    expect(zero).toMatchObject({ cases: 1, nearest: { file: remote.file, hops: 2 }, farther: { file: local.file, hops: 1, line: 2 } });
+    expect(zero).not.toHaveProperty('reachUnknown');
+  });
+});

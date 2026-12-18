@@ -17,7 +17,8 @@
  */
 
 import { affectedBy, beyondReach, EDGE_KINDS, RUNTIME_EDGES, nodeAt, trailOf, type NodeId, type Relations } from '@variance-authority/core/relate';
-import { narrowByJourneys, type ExecutionIndex } from '@variance-authority/sense/test-selection';
+import { declaredBehindFiles, dependsReaders, narrowByJourneys, type ExecutionIndex } from '@variance-authority/sense/test-selection';
+import { readExecutionFor } from './execution-input.js';
 import type { Review } from './review.js';
 
 /** Changed packages that files here depend on, listed before the rest are counted. */
@@ -47,6 +48,24 @@ export interface ImportedPackage {
   readonly chain: readonly string[];
   /** The files that import the last package of the chain, in code-unit order. */
   readonly importers: readonly string[];
+}
+
+/**
+ * {@link packagesReached} over the record at `from`, projected once onto every
+ * module the packages' narrowings read: each file a bumped package changed, and
+ * each module that declares (`/// <depends>`) it runs a file whose run loads one.
+ * `held` answers when the bumps change no file.
+ */
+export async function packagesReachedIn(
+  from: string,
+  relations: Relations,
+  names: readonly string[],
+  held: ExecutionIndex,
+): Promise<readonly PackageReach[]> {
+  const { files } = beyondReach(relations, { packages: names, moved: [] });
+  const read = [...files, ...dependsReaders(relations, declaredBehindFiles(relations, files))];
+  const index = read.length === 0 ? held : (await readExecutionFor(from, new Map(read.map((file) => [file, []] as const)))).index;
+  return packagesReached(names, relations, index);
 }
 
 /**

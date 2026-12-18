@@ -5,8 +5,10 @@
 //! returned is seen to have returned only when its caller visits a region of
 //! its own again, and a caller nothing instrumented (a test file, a runner)
 //! visits nothing. So a frame is kept only while it is shown live: its
-//! function's next visit is in its body, not another entry, or the function
-//! entered is written inside it, a closure its activation made. An entry pops
+//! function's next visit is in its body, not another entry, or a callback
+//! written in it runs next, before the function is entered again and before
+//! its caller goes on, or the function entered is written inside it, a closure
+//! its activation made. An entry pops
 //! every frame not shown live, and its caller is the first that is, or the
 //! root. A call made as a caller's last act, to a function written elsewhere,
 //! is so charged to the nearest frame shown live. A function entered from its
@@ -181,17 +183,6 @@ pub(crate) fn walk_charging(visits: &[i32], places: &[Option<Place>], shapes: &[
             resumed[at] = resumed[next[at]];
         }
     }
-    let mut last = vec![usize::MAX; functions];
-    let live = |function: u32, last: &[usize]| tape.get(next[last[function as usize]]).is_some_and(|place| !place.entry);
-    let mut on_stack = vec![0u32; functions];
-    let mut edges: Vec<Edge> = Vec::new();
-    let mut calls: Vec<Call> = Vec::new();
-    // Each edge's calls in call order, each with its caller's activation, its inclusive visits once the call is popped,
-    // and whether those hold work of an activation begun before it.
-    let mut costs: Vec<Vec<(u32, u64, bool)>> = Vec::new();
-    let mut through: Vec<FxHashMap<u32, u64>> = Vec::new();
-    let mut activations = 0u32;
-    let mut edge_of: FxHashMap<(Option<u32>, u32), usize> = FxHashMap::default();
     // The function each function's visits are charged to: its own, the one a callback is written in, or none.
     let home: Vec<Option<u32>> = (0..functions as u32)
         .map(|mut function| {
@@ -206,6 +197,47 @@ pub(crate) fn walk_charging(visits: &[i32], places: &[Option<Place>], shapes: &[
             None
         })
         .collect();
+    // Where each visit's home is visited next, by itself or by a callback written in it.
+    let mut homed = vec![usize::MAX; tape.len()];
+    let mut coming = vec![usize::MAX; functions];
+    for (at, place) in tape.iter().enumerate().rev() {
+        if let Some(home) = home[place.function as usize] {
+            homed[at] = std::mem::replace(&mut coming[home as usize], at);
+        }
+    }
+    let mut last = vec![usize::MAX; functions];
+    // Where each function, or a callback written in it, was visited last.
+    let mut latest = vec![usize::MAX; functions];
+    // The caller of the call on top of `stack`, a call of `function`: the nearest frame of another function, `u32::MAX` for
+    // the root; and where it goes on in its own body, the tape's end for the root.
+    let caller = |stack: &[Frame], function: u32, last: &[usize]| {
+        let below = stack.iter().rev().find(|frame| frame.function != function).unwrap().function;
+        (below, if below == u32::MAX { tape.len() } else { next.get(last[below as usize]).map_or(tape.len(), |at| (*at).min(tape.len())) })
+    };
+    // A call on top of `stack` goes on where its function's body is visited next, or where a callback written in it runs
+    // before the function is called again and before its caller goes on, in its own body or in a callback written in it:
+    // a callback stored and run after the call returned runs after its caller went on, unless the call was its caller's
+    // last act. A callback of the caller's that the call itself runs, as a visitor is, ends the hold as well.
+    let live = |stack: &[Frame], function: u32, last: &[usize], latest: &[usize]| {
+        tape.get(next[last[function as usize]]).is_some_and(|place| !place.entry)
+            || home[function as usize] == Some(function) && {
+                let (below, own) = caller(stack, function, last);
+                let until = match home.get(below as usize).copied().flatten() {
+                    Some(home) => own.min(homed[latest[home as usize]]),
+                    None => own,
+                };
+                homed[latest[function as usize]] < until && tape[homed[latest[function as usize]]].function != function
+            }
+    };
+    let mut on_stack = vec![0u32; functions];
+    let mut edges: Vec<Edge> = Vec::new();
+    let mut calls: Vec<Call> = Vec::new();
+    // Each edge's calls in call order, each with its caller's activation, its inclusive visits once the call is popped,
+    // and whether those hold work of an activation begun before it.
+    let mut costs: Vec<Vec<(u32, u64, bool)>> = Vec::new();
+    let mut through: Vec<FxHashMap<u32, u64>> = Vec::new();
+    let mut activations = 0u32;
+    let mut edge_of: FxHashMap<(Option<u32>, u32), usize> = FxHashMap::default();
     // Each function's newest frame, by its place on the stack.
     let mut newest = vec![usize::MAX; functions];
     let mut stack: Vec<Frame> =
@@ -237,11 +269,8 @@ pub(crate) fn walk_charging(visits: &[i32], places: &[Option<Place>], shapes: &[
         let here = Some(origin[at]);
         let top = stack.last().unwrap().function;
         let recursion = place.entry && top == function && !shapes[function as usize].callback && {
-            // A recursion only where the outer call goes on before its caller, the nearest frame of another function, visits
-            // again.
-            let below = stack.iter().rev().find(|frame| frame.function != function).unwrap().function;
-            let until = if below == u32::MAX { tape.len() } else { next.get(last[below as usize]).map_or(tape.len(), |at| (*at).min(tape.len())) };
-            next[at] != usize::MAX && resumed[next[at]] < until
+            // A recursion only where the outer call goes on before its caller visits its own body again.
+            next[at] != usize::MAX && resumed[next[at]] < caller(&stack, function, &last).1
         };
         if resumes[at] && top == function && on_stack[function as usize] > 1 {
             // The outer call goes on: the inner one has ended.
@@ -265,7 +294,7 @@ pub(crate) fn walk_charging(visits: &[i32], places: &[Option<Place>], shapes: &[
         } else if !recursion {
             while stack.len() > 1 && {
                 let frame = stack.last().unwrap().function;
-                frame == function || !(live(frame, &last) || place.entry && inside(function, frame))
+                frame == function || !(live(&stack, frame, &last, &latest) || place.entry && inside(function, frame))
             } {
                 let frame = stack.last().unwrap().function;
                 popped = (frame != function).then_some(frame);
@@ -320,6 +349,9 @@ pub(crate) fn walk_charging(visits: &[i32], places: &[Option<Place>], shapes: &[
             charge(&calls, call.0, origin[at]);
         }
         last[function as usize] = at;
+        if let Some(home) = home[function as usize] {
+            latest[home as usize] = at;
+        }
     }
     while stack.len() > 1 {
         pop(&mut stack, &mut edges, &mut calls, &mut costs, &mut on_stack, &mut newest, None);

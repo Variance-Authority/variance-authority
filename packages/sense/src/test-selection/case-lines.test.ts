@@ -65,4 +65,13 @@ describe('a case carries the test line that first reached each region', () => {
     expect(linesOf({ blob, offsets }, 2)).toEqual(written[2]);
     expect(linesOf(undefined, 0)).toBeUndefined();
   });
+
+  // V8 refuses a call with more than about 125k arguments.
+  it('carries a stored segment of 150k runs whole', () => {
+    const starts = Array.from({ length: 150_000 }, (_, at) => at);
+    const segment = { values: starts.map((at) => lineValue(at % 2 === 0 ? 3 : 9, false)), starts };
+    const builder = new CaseLinesBuilder();
+    builder.segment(4, segment);
+    expect(builder.finish().segments.get(4)).toEqual(segment);
+  });
 });
