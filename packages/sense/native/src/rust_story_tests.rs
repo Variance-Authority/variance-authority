@@ -184,6 +184,19 @@ fn a_round_that_takes_another_branch_into_the_body_is_one_more() {
     assert_eq!(visits, [dedupe, round, round, round, round].map(|ordinal| ordinal as i32).to_vec());
 }
 
+// A generic function's copies are one function with guards of their own: each call's rounds are gone into from its
+// own copy's block.
+#[test]
+fn a_call_of_another_copy_of_a_function_counts_its_rounds_from_its_own_blocks() {
+    let (_root, places, file) = places();
+    let (dedupe, round) = (ordinal(&places, file, "dedupe", "entry"), ordinal(&places, file, "dedupe", "for#0/body"));
+    let (outside, inside) = (Place::Inside { file, function: dedupe, body: None }, Place::Inside { file, function: dedupe, body: Some(round) });
+    // Two copies: the entry, the iterator's `next` and the body of each.
+    let guards = vec![Place::Entry(file, dedupe), outside, inside, Place::Entry(file, dedupe), outside, inside];
+    let (_, visits) = told(&places.files.iter().map(|file| (file.id(), file.blocks())).collect::<Vec<_>>(), "/w/src/lib.rs", "t", &guards, &[1, 2, 3, 2, 3, 2, 4, 5, 6, 5, 6, 5], None);
+    assert_eq!(visits, [dedupe, round, round, dedupe, round, round].map(|ordinal| ordinal as i32).to_vec());
+}
+
 // A call the body makes before its first block runs blocks of another function: the block before a body's is the one
 // its own function ran last, whatever it called.
 #[test]

@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 use variance_sense_instrument::native::Kind;
 
-use crate::rust_coverage::File;
+use crate::rust_coverage::{written_in, File};
 
 /// An image the table names: where it was loaded and its file.
 pub(super) struct Image {
@@ -141,17 +141,8 @@ impl Places {
     pub(super) fn inside(&self, file: usize, line: usize, column: usize) -> Option<Place> {
         let blocks = &self.files[file].cut()?.blocks;
         let innermost = self.files[file].charged(line, column)? as usize;
-        // The block and those it is written in, innermost first, as the cut's owners chain them.
-        let mut body = None;
-        let mut at = innermost as u32;
-        loop {
-            match blocks[at as usize].kind {
-                Kind::Function => return Some(Place::Inside { file, function: at, body }),
-                Kind::Loop if body.is_none() => body = Some(at),
-                _ => {}
-            }
-            at = blocks[at as usize].owner?;
-        }
+        let (function, body) = written_in(blocks, innermost as u32)?;
+        Some(Place::Inside { file, function, body })
     }
 
     /// The function declared on `line` that an entry enters: a closure by its number and depth; else the one its `next` block, in the same function, is in;

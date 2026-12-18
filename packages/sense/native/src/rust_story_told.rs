@@ -57,11 +57,13 @@ pub(super) fn told(files: &[(&str, u32)], test_file: &str, name: &str, guards: &
     let mut family = None;
     let mut unplaced = 0u64;
     for runs in threads(tape) {
-        // The functions the thread is in, innermost last, each with the guard of it the thread ran last.
-        let mut frames: Vec<((usize, u32), u32)> = Vec::new();
+        // The calls the thread is in, innermost last.
+        let mut frames: Vec<Frame> = Vec::new();
         // The guard each body was first gone into by, and the guard of its function before it: a round goes into
-        // the body from where the first went in from, or back to where the first went in, as a `loop` does.
-        let mut heads: HashMap<(usize, u32), (u32, u32)> = HashMap::new();
+        // the body from where the first went in from, or back to where the first went in, as a `loop` does. Kept per
+        // copy of the function, by the guard that entered it: each copy of a generic function has guards of its own,
+        // and a recursive call, whose return the tape does not show, is the same copy.
+        let mut heads: HashMap<(u32, usize, u32), (u32, u32)> = HashMap::new();
         for number in runs.into_iter().flat_map(|run| &tape[run]) {
             if family.is_none() {
                 family = test.filter(|(entry, _)| entry == number).map(|(_, line)| (visits.len(), line));
@@ -74,18 +76,19 @@ pub(super) fn told(files: &[(&str, u32)], test_file: &str, name: &str, guards: &
                     continue;
                 }
                 Place::Entry(file, function) => {
-                    frames.push(((file, function), *number));
+                    frames.push(Frame { function: (file, function), entry: *number, last: *number });
                     (file, function)
                 }
                 Place::Inside { file, function, body } => {
                     // A block of a function the thread is in returns to it; of one it is not in, enters it unseen.
-                    match frames.iter().rposition(|(each, _)| *each == (file, function)) {
+                    match frames.iter().rposition(|frame| frame.function == (file, function)) {
                         Some(at) => frames.truncate(at + 1),
-                        None => frames.push(((file, function), 0)),
+                        None => frames.push(Frame { function: (file, function), entry: 0, last: 0 }),
                     }
-                    let from = std::mem::replace(&mut frames.last_mut().unwrap().1, *number);
+                    let frame = frames.last_mut().unwrap();
+                    let from = std::mem::replace(&mut frame.last, *number);
                     let Some(body) = body else { continue };
-                    let (head, gate) = *heads.entry((file, body)).or_insert((*number, from));
+                    let (head, gate) = *heads.entry((frame.entry, file, body)).or_insert((*number, from));
                     let back = *number == head && guards.get((from as usize).wrapping_sub(1)) == Some(&place);
                     if from != gate && !back {
                         continue;
@@ -127,6 +130,16 @@ pub(super) fn closed(mut header: Map<String, Value>, left: Option<(u64, u64)>) -
         None => header.insert("lost".into(), json!(true)),
     };
     Value::Object(header).to_string()
+}
+
+/// One call a thread is in.
+struct Frame {
+    /// The file and function it calls.
+    function: (usize, u32),
+    /// The guard that entered it, which names its copy; none when the thread came into it unseen.
+    entry: u32,
+    /// The guard of it the thread ran last.
+    last: u32,
 }
 
 /// The guard that enters the test `name` of the crate `crate_name`, and its line, among the entries `named` holds.

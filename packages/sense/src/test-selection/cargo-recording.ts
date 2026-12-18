@@ -146,14 +146,14 @@ export async function recordCargo(run: CargoRun): Promise<number | undefined> {
  * instrumented too and run during the build, so their counters go to `profile`,
  * which nothing reads.
  */
-async function built(run: CargoRun, workspace: Workspace, root: string, profile: string, tapeFlags?: (target: string, cwd: string) => string[]): Promise<Build | undefined> {
+async function built(run: CargoRun, workspace: Workspace, root: string, profile: string, tapeFlags?: (target: string, cwd: string, args: readonly string[]) => string[]): Promise<Build | undefined> {
   // A taped build has its own directory, so a run that asks for stories and one that does not rebuild nothing of each other's.
   const target = join(workspace.target, tapeFlags === undefined ? 'variance' : 'variance-taped');
   const own = process.env['RUSTC_WORKSPACE_WRAPPER'];
   if (own !== undefined && own !== '') process.stderr.write(`variance cargo: the recording build replaces RUSTC_WORKSPACE_WRAPPER (${own}) with its own, which adds -C instrument-coverage.\n`);
   const { code, stdout } = await output('cargo', ['test', '--no-run', '--message-format=json', ...(run.args ?? [])], run.cwd, {
     ...process.env,
-    RUSTC_WORKSPACE_WRAPPER: instrumenting(target, tapeFlags?.(target, run.cwd) ?? []),
+    RUSTC_WORKSPACE_WRAPPER: instrumenting(target, tapeFlags?.(target, run.cwd, run.args ?? []) ?? []),
     LLVM_PROFILE_FILE: profile,
     CARGO_TARGET_DIR: target,
   });

@@ -29,22 +29,25 @@ const TAPE_VARIABLE = 'VARIANCE_AUTHORITY_TAPE';
 
 /**
  * The rustc flags that tape every basic block, the tape's runtime compiled into
- * `target` by the workspace's own rustc, run where Cargo runs.
+ * `target` by the workspace's own rustc, run where Cargo runs, for the platform
+ * Cargo's `args` build for.
  */
-export function tapeFlags(target: string, cwd: string): string[] {
+export function tapeFlags(target: string, cwd: string, args: readonly string[]): string[] {
   if (process.platform === 'win32') throw new Error('variance cargo: a Rust test\'s story is taped through the C library, which Windows builds do not link');
   if (endianness() !== 'LE') throw new Error('variance cargo: a Rust test\'s tape is read as little-endian words, which this machine does not write');
   const runtime = fileURLToPath(new URL('../../rust/variance_tape.rs', import.meta.url));
   // The compiler Cargo runs, `RUSTC` where it is set, so the object links with what it compiles.
   const compiler = process.env['RUSTC'] || 'rustc';
-  // The object is the runtime's and the compiler's: another toolchain compiles it again.
+  // The platform the tests are built for, where Cargo is given one: the object links into them.
+  const platform = platformOf(args);
+  // The object is the runtime's, the compiler's and the platform's: another of any compiles it again.
   const rustc = execFileSync(compiler, ['-vV'], { cwd, encoding: 'utf8' });
-  const object = join(target, `variance-tape-${digestString(readFileSync(runtime, 'utf8') + rustc).split(':')[1]!.slice(0, 8)}.o`);
+  const object = join(target, `variance-tape-${digestString(readFileSync(runtime, 'utf8') + rustc + (platform ?? '')).split(':')[1]!.slice(0, 8)}.o`);
   if (!existsSync(object)) {
     mkdirSync(target, { recursive: true });
     // Compiled beside it and moved in whole, so a compile cut short leaves no object to link.
     const compiling = `${object}.${process.pid}`;
-    execFileSync(compiler, ['--edition', '2021', '--crate-type', 'lib', '--emit', 'obj', '-O', '-C', 'panic=abort', '-o', compiling, runtime], { cwd, stdio: ['ignore', 'ignore', 'inherit'] });
+    execFileSync(compiler, ['--edition', '2021', '--crate-type', 'lib', '--emit', 'obj', '-O', '-C', 'panic=abort', ...(platform === undefined ? [] : ['--target', platform]), '-o', compiling, runtime], { cwd, stdio: ['ignore', 'ignore', 'inherit'] });
     renameSync(compiling, object);
   }
   return [
@@ -58,6 +61,15 @@ export function tapeFlags(target: string, cwd: string): string[] {
     '-C debuginfo=line-tables-only',
     `-C link-arg=${object}`,
   ];
+}
+
+/** The platform Cargo's `args` build for, as `--target` or `CARGO_BUILD_TARGET` names it; none for the host. */
+function platformOf(args: readonly string[]): string | undefined {
+  for (const [at, arg] of args.entries()) {
+    if (arg === '--target' && args[at + 1] !== undefined) return args[at + 1];
+    if (arg.startsWith('--target=')) return arg.slice('--target='.length);
+  }
+  return process.env['CARGO_BUILD_TARGET'] || undefined;
 }
 
 /** What a test process is told beside its counters: where its tape goes. */
