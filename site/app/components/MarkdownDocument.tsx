@@ -2,6 +2,7 @@ import { isValidElement, type ReactNode } from "react";
 import rehypeRaw from "rehype-raw";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import type { Element, ElementContent, Root, RootContent } from "hast";
 import { siteHref, splitTarget } from "../content/markdown-links";
 import { headingId, withoutDocumentTitle } from "../content/markdown-text";
 import { GITHUB } from "../links";
@@ -57,6 +58,26 @@ function siteLinkLabel(href: string, children: ReactNode): ReactNode {
  */
 const HEADINGS = ["h1", "h2", "h3", "h4", "h5", "h6"] as const;
 
+const FIGURE = /^\s*figure:\s*([a-z0-9-]+)\s*$/;
+
+/**
+ * A comment `<!-- figure: <name> -->` in the markdown marks where a figure
+ * goes: GitHub shows nothing there, and the site draws the named figure.
+ */
+function placeFigures() {
+  const place = (node: Root | Element) => {
+    node.children = node.children.map((child: RootContent) => {
+      const name = child.type === "comment" ? FIGURE.exec(child.value)?.[1] : undefined;
+      if (name) {
+        return { type: "element", tagName: "figure-slot", properties: { name }, children: [] } as ElementContent;
+      }
+      if (child.type === "element") place(child);
+      return child;
+    }) as typeof node.children;
+  };
+  return (tree: Root) => place(tree);
+}
+
 function CodeBlock({ children }: { children: ReactNode }) {
   if (
     isValidElement<{ className?: string; children?: ReactNode }>(children) &&
@@ -76,10 +97,12 @@ export default function MarkdownDocument({
   source,
   sourcePath,
   sectionFigures = {},
+  figures = {},
 }: {
   source: string;
   sourcePath: string;
   sectionFigures?: Readonly<Record<string, ReactNode>>;
+  figures?: Readonly<Record<string, ReactNode>>;
 }) {
   const blocks = withoutDocumentTitle(source).split(/\n\s*\n/);
   const lead = blocks.findIndex(
@@ -95,7 +118,7 @@ export default function MarkdownDocument({
       data-variance-exclude="a markdown document: its change is reviewed as text, not as pixels"
     >
       <Markdown
-        rehypePlugins={[rehypeRaw]}
+        rehypePlugins={[rehypeRaw, placeFigures]}
         remarkPlugins={[remarkGfm]}
         components={{
           ...Object.fromEntries(
@@ -123,6 +146,7 @@ export default function MarkdownDocument({
             </div>
           ),
           pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,
+          ...({ "figure-slot": ({ name }: { name: string }) => figures[name] ?? null } as object),
         }}
       >
         {body}

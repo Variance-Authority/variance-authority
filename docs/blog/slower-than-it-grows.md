@@ -23,6 +23,8 @@ const filterFocusable = (nodes) =>
 
 We left out the lines for shadow roots; the rest is as it was. One `filter`, one call for each element. Where is the second loop? In `isVisible(node.parentNode)`. An element is visible only if its parent is visible too, so every call climbs up to the top of the page and asks `getComputedStyle` at every step. Twenty buttons in one form climb through the same form, the same dialog and the same page, twenty times.
 
+<!-- figure: climb -->
+
 Think of twenty people in one office who each want to know whether the building is open. Each of them walks down to the front door to look. Every walk is short, and nobody does anything wrong. But the door is checked twenty times, and in a bigger building with more floors, more people walk further.
 
 There is nothing wrong with `isVisible`. It is an ordinary recursive function, the kind everybody writes, because it says exactly what the rule says: visible means "my parent is visible, and so am I". Its neighbours do the same. Testing Library's `getAllByRole` checks every element it finds for whether it is hidden, by [climbing through all its parents](https://github.com/testing-library/dom-testing-library/blob/main/src/role-helpers.js). jsdom works out an inherited colour by [walking up the ancestors](https://github.com/jsdom/jsdom/blob/main/lib/jsdom/living/css/helpers/computed-style.js) until one has it. Each of these is right, and each is short on its own. The cost appears only when somebody calls it once for every element, from a loop that can't see what is inside.
@@ -36,6 +38,8 @@ And one call wasn't a fixed price either. A bigger page usually has more styles,
 The usual tool for a slow test is a profiler. It stops the program many times a second and writes down where it was. At the end it says: 70% of the time was spent in this function.
 
 That's very useful. But it answers *where the time went*, and not *why it grows*. Profile a test of that dialog with 20 buttons and with 200. Both times `getComputedStyle` is at the top, with about the same share. The picture is bigger, and that's all. The fact that matters, that ten times more buttons cost far more than ten times as much, is not in either picture. It is only in the difference between them.
+
+<!-- figure: profiles -->
 
 So, to see growth, you have to measure at two sizes and compare. A factor of a hundred is easy to see with a stopwatch. The hard cases are the small ones: a test that takes 2.6 times as long when the data doubles, where a straight line would take 2. Times change with the machine. The laptop gets warm, a browser tab wakes up, the garbage collector comes at a bad moment, and a difference of 30% gets lost between two runs. And a stopwatch says how much, but not which loop.
 
@@ -88,6 +92,8 @@ A faster search is only worth something if it gives the same answers. We compare
 
 Here the question "what grows?" said nothing, and that was mostly the right answer. With more rows, the query's work goes up in a straight line: twice the rows, twice the work. It was doing too much, but always the same too much. *Waste* and *growth* are two different illnesses. Waste makes everything slower by the same factor. Growth makes the big cases slower and slower, and it is the one that turns a 4-second suite into a 4-minute one.
 
+<!-- figure: shapes -->
+
 There was a little growth hidden in it after all, only not along the rows. A search that finds nothing also checked, for every element, whether one of its parents hides it, and it asked again for each element. So the cost grew with how deep the page is. With 200 rows nested 5 levels deep, a failed search took 18.9 ms, and 26.7 ms at 20 levels. With the fix, which keeps the answer for each parent during one search, it took 6.8 and 7.9 ms. Our question "what grows?" compares calls by the length of a list, and depth isn't a list that anybody passes in. Keep that in mind; it comes back below.
 
 This change is in [a fork](https://github.com/thearnica/dom-testing-library/pull/1). It hasn't been offered to Testing Library yet, which has had an open issue about slow role queries since 2020.
@@ -95,6 +101,8 @@ This change is in [a fork](https://github.com/thearnica/dom-testing-library/pull
 ## Back to focus-lock: a test that counts
 
 Now the loop from the beginning of this post, and how it was fixed. The [fix](https://github.com/theKashey/focus-lock/pull/24) kept each answer during one operation, so a parent shared by twenty buttons is asked once, not twenty times. In focus-lock's own tests, one operation went from 32 calls of `getComputedStyle` to 16, and with the focus already inside the dialog, from 24 to 8. Tests that count how many times the expensive call happens came with the fix, and a few days later [one more](https://github.com/theKashey/focus-lock/pull/26) that fails if one more element costs more than it should. Not a test of the answer, a test of the amount of work. And a few months after that, the same person who had found the problem [asked jsdom](https://github.com/jsdom/jsdom/issues/3234) to make `getComputedStyle` itself cheaper.
+
+<!-- figure: kept -->
 
 So the problem was attacked from both ends. In 2021 the libraries that call jsdom learned to call it less. In 2026 jsdom 31 learned to answer faster: it [sorts CSS rules in advance](https://github.com/jsdom/jsdom/pull/4417) by what they could match, and [skips stylesheets](https://github.com/jsdom/jsdom/pull/4456) that can't apply, where it used to check every element against every rule. Both help, and neither makes the other unnecessary: a cheap call made a million times is still a million calls.
 
@@ -118,6 +126,8 @@ Twelve subjects are nothing, so we generated bigger suites. Each subject had 12 
 | 8,000 | 3,266 ms | 59 ms |
 
 Before, every doubling cost four times as much as the step before it, and 8,000 subjects took more than three seconds. After, every doubling costs twice as much: a straight line.
+
+<!-- figure: growth -->
 
 The fix came from the nine-tenths rule itself. If a small subject has nine tenths of its renderings inside a big one, the two must share at least one of the small subject's rarest renderings. There isn't room to miss all of them. So a subject is now compared only with the subjects that have one of its rarest renderings, and the button that 40% of them show is followed only from a subject that has little else. This is called prefix filtering, and it comes from database research on joining sets that are nearly the same ([Chaudhuri, Ganti and Kaushik, 2006](https://doi.org/10.1109/ICDE.2006.9)). The answer didn't change: a test compares it with a count of every pair.
 

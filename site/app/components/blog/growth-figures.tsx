@@ -130,30 +130,30 @@ function Panel({ children, caption }: { readonly children: ReactNode; readonly c
   );
 }
 
-/** Each post's figures inside the text, keyed by its slug and then by the heading they follow. */
-export const BLOG_SECTION_FIGURES: Readonly<Record<string, Readonly<Record<string, ReactNode>>>> = {
+/** Each post's figures inside the text, keyed by its slug and then by the name its `<!-- figure: name -->` comment gives. */
+export const BLOG_FIGURES: Readonly<Record<string, Readonly<Record<string, ReactNode>>>> = {
   "slower-than-it-grows": {
-    "a-loop-you-cant-see": (
+    climb: (
       <Panel caption="Four buttons in one form. Each climbs to the top on its own, so every parent is asked four times. More buttons ask each parent more often, and a deeper page has more parents to ask.">
         <Climb />
       </Panel>
     ),
-    "what-a-profiler-shows-and-what-it-doesnt": (
+    profiles: (
       <Panel caption="A drawing, not a measurement. A profile shows each function's share of the time. With ten times the buttons the shares stay the same, so the growth is in neither picture.">
         <Profiles />
       </Panel>
     ),
-    "testing-library-waste-is-not-growth": (
+    shapes: (
       <Panel caption="A drawing, not a measurement. Waste is a steeper straight line, drawn dashed: everything costs the same factor more. Growth bends: small cases may even be cheaper, but past some size it costs more than any straight line.">
         <Shapes />
       </Panel>
     ),
-    "our-own-square-which-subjects-hold-each-other": (
-      <Panel caption="Our own function piecesOf, before and after the fix described below, on generated suites of 1,000 to 8,000 subjects. Before, each doubling of the subjects cost four times the time, and the line bends up to 3.3 s. The dashed line is what a straight line, twice per doubling, would be. After the fix the time grows that way, from 7 to 59 ms.">
+    growth: (
+      <Panel caption="Our own function piecesOf, before and after the fix, on generated suites of 1,000 to 8,000 subjects. Before, each doubling of the subjects cost four times the time, and the line bends up to 3.3 s. The dashed line is what a straight line, twice per doubling, would be. After the fix the time grows that way, from 7 to 59 ms.">
         <Growth />
       </Panel>
     ),
-    "back-to-focus-lock-a-test-that-counts": (
+    kept: (
       <Panel caption="The same form after the fix. Each answer is kept during one operation, so every parent is asked once, however many buttons sit under it.">
         <Climb kept />
       </Panel>
