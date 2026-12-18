@@ -25,8 +25,8 @@ import {
   type NavigationPath,
 } from "../../../navigation";
 
-/** Each page's figures, keyed by its slug and then by the heading they follow. */
-const SECTION_FIGURES: Readonly<
+/** Each page's figures, keyed by its slug and then by the name its `<!-- figure: name -->` comment gives. */
+const FIGURES: Readonly<
   Record<string, Readonly<Record<string, ReactNode>>>
 > = {
   "own-fewer-tests": {
@@ -141,7 +141,7 @@ export default async function Page({ params }: PageProps) {
   if (!document || !item) notFound();
 
   const title = documentTitle(document.source);
-  const sectionFigures = SECTION_FIGURES[slug];
+  const figures = FIGURES[slug];
   return (
     <DocsPage
       current={current}
@@ -159,7 +159,7 @@ export default async function Page({ params }: PageProps) {
       <MarkdownDocument
         source={document.source}
         sourcePath={document.sourcePath}
-        sectionFigures={sectionFigures}
+        figures={figures}
       />
     </DocsPage>
   );

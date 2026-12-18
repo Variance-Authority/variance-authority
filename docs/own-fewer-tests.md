@@ -690,6 +690,8 @@ applies it through narrow, overlapping sociable tests.
 
 ## Social and solitary tests pay different bills
 
+<!-- figure: social-and-solitary-tests-pay-different-bills -->
+
 A [**social** test](https://martinfowler.com/articles/2021-test-shapes.html) uses
 the real collaborators around the subject. It is good at
 proving that contracts meet: routing reaches authorization, serialization
