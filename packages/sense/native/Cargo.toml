@@ -47,6 +47,10 @@ yaml_serde = "0.10.7"
 # rustc's coverage map and a `.profraw`'s counters, read in-process for a Rust
 # suite's recording (`rust_coverage.rs`) instead of through `llvm-cov`.
 llvm_profparser = { version = "0.16", default-features = false }
+# A Rust test's story (`rust_story.rs`): each guard SanitizerCoverage taped placed
+# by the executable's line tables, a Mach-O's from the objects its debug map names.
+addr2line = { version = "0.27", default-features = false, features = ["loader", "rustc-demangle"] }
+object = { version = "0.40", default-features = false, features = ["read"] }
 # `dyn-symbols`, napi's own default, makes the bindings function pointers the
 # addon fills from Node when it registers. The command and the unit tests are
 # executables with no Node around them: without it they would reference `napi_*`

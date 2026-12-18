@@ -127,6 +127,21 @@ fn parsed(text: &[u8]) -> Option<serde_json::Map<String, serde_json::Value>> {
     serde_json::from_slice(repaired.as_deref().unwrap_or(text)).ok()
 }
 
+/// A story's bytes from its header and its visits, as `storyBytes` in `story-bytes.cts` lays them out for a case
+/// with nothing before it: the realm a tape is read in writes its story, and a JavaScript writer names and keeps it.
+pub(crate) fn encode(header: &serde_json::Map<String, serde_json::Value>, visits: &[i32]) -> Vec<u8> {
+    let text = serde_json::to_vec(header).expect("a JSON map serializes");
+    let mut bytes = MAGIC.to_vec();
+    bytes.extend((text.len() as u32).to_le_bytes());
+    bytes.extend(&text);
+    bytes.resize(bytes.len().next_multiple_of(4), b' ');
+    bytes.reserve(visits.len() * 4);
+    for visit in visits {
+        bytes.extend(visit.to_le_bytes());
+    }
+    bytes
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

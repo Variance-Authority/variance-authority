@@ -1,0 +1,157 @@
+//! The tape a Rust test's story is read from: SanitizerCoverage's callbacks,
+//! linked into every executable `variance cargo` builds for stories.
+//!
+//! rustc places a guard on every basic block of the workspace's crates
+//! (`-C passes=sancov-module` with `trace-pc-guard` and `pc-table`, on stable)
+//! and calls `__sanitizer_cov_trace_pc_guard` each time one runs. This file
+//! numbers the guards, appends each one hit to the process's tape in the order
+//! hit, and writes the table that says where each guard is:
+//!
+//! - `$VARIANCE_AUTHORITY_TAPE/<pid>.tape`: each guard hit, a little-endian `u32`, numbered from 1.
+//! - `$VARIANCE_AUTHORITY_TAPE/<pid>.pcs`: per image, in the order its guards were numbered,
+//!   `[load base, guards, path length]` as `u64`s, its path padded to 8 bytes,
+//!   then each guard's `[pc, flags]` as `u64`s, flag 1 on a function's entry.
+//!
+//! The addon reads both (`native/src/rust_story.rs`). One tape serves every
+//! thread, under one lock, so a test that runs threads tells them as one;
+//! `variance cargo` runs each test alone with `RAYON_NUM_THREADS=1`.
+//!
+//! It is compiled by itself, as an object with no `std` and no panic, so it
+//! links into any crate that links the platform's C library. Without the
+//! variable, as a build script or a test listing runs, it writes nothing.
+
+#![no_std]
+
+use core::ptr::{addr_of, addr_of_mut, null};
+use core::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+
+extern "C" {
+    fn getenv(name: *const u8) -> *const u8;
+    fn open(path: *const u8, flags: i32, ...) -> i32;
+    fn write(fd: i32, buf: *const u8, n: usize) -> isize;
+    fn getpid() -> i32;
+    fn atexit(f: extern "C" fn()) -> i32;
+    fn dladdr(addr: *const u8, info: *mut DlInfo) -> i32;
+    fn snprintf(buf: *mut u8, n: usize, format: *const u8, ...) -> i32;
+    fn strlen(text: *const core::ffi::c_char) -> usize;
+}
+
+#[repr(C)]
+struct DlInfo {
+    fname: *const u8,
+    fbase: *const u8,
+    sname: *const u8,
+    saddr: *const u8,
+}
+
+/// `O_WRONLY | O_CREAT | O_TRUNC`, as each platform spells it.
+#[cfg(target_vendor = "apple")]
+const CREATE: i32 = 0x0601;
+#[cfg(not(target_vendor = "apple"))]
+const CREATE: i32 = 0x0241;
+
+const HELD: usize = 1 << 16;
+static mut HOLD: [u32; HELD] = [0; HELD];
+static mut LENGTH: usize = 0;
+static mut TAPE: i32 = -1;
+static mut TABLE: i32 = -1;
+static mut LAST: usize = 0;
+static NEXT: AtomicU32 = AtomicU32::new(0);
+static LOCK: AtomicBool = AtomicBool::new(false);
+static REGISTERED: AtomicBool = AtomicBool::new(false);
+
+fn lock() {
+    while LOCK.swap(true, Ordering::Acquire) {
+        core::hint::spin_loop();
+    }
+}
+
+fn unlock() {
+    LOCK.store(false, Ordering::Release);
+}
+
+/// `$VARIANCE_AUTHORITY_TAPE/<pid>.<suffix>`, opened for writing, or -1 without the variable.
+unsafe fn create(suffix: &[u8]) -> i32 {
+    let directory = getenv(b"VARIANCE_AUTHORITY_TAPE\0".as_ptr());
+    if directory.is_null() {
+        return -1;
+    }
+    let mut path = [0u8; 4096];
+    snprintf(path.as_mut_ptr(), path.len(), b"%s/%d.%s\0".as_ptr(), directory, getpid(), suffix.as_ptr());
+    open(path.as_ptr(), CREATE, 0o644)
+}
+
+/// Write what the tape holds. Called under the lock.
+unsafe fn flush() {
+    if TAPE == -1 {
+        TAPE = create(b"tape\0");
+        // Opened once: a process without the variable tries no more.
+        if TAPE == -1 {
+            TAPE = -2;
+        }
+    }
+    if TAPE >= 0 && LENGTH > 0 {
+        write(TAPE, addr_of!(HOLD) as *const u8, LENGTH * 4);
+    }
+    LENGTH = 0;
+}
+
+extern "C" fn flushed() {
+    lock();
+    unsafe { flush() };
+    unlock();
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn __sanitizer_cov_trace_pc_guard_init(start: *mut u32, stop: *mut u32) {
+    if start == stop || *start != 0 {
+        return;
+    }
+    let mut at = start;
+    while at < stop {
+        *at = NEXT.fetch_add(1, Ordering::Relaxed) + 1;
+        at = at.add(1);
+    }
+    if !REGISTERED.swap(true, Ordering::Relaxed) {
+        atexit(flushed);
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn __sanitizer_cov_pcs_init(start: *const usize, stop: *const usize) {
+    if start as usize == LAST {
+        return;
+    }
+    LAST = start as usize;
+    if TABLE == -1 {
+        TABLE = create(b"pcs\0");
+    }
+    if TABLE < 0 {
+        return;
+    }
+    let mut info = DlInfo { fname: null(), fbase: null(), sname: null(), saddr: null() };
+    dladdr(start as *const u8, &mut info);
+    let path = if info.fname.is_null() { 0 } else { strlen(info.fname as *const core::ffi::c_char) };
+    let bytes = stop as usize - start as usize;
+    let head = [info.fbase as u64, (bytes / 16) as u64, path as u64];
+    write(TABLE, head.as_ptr() as *const u8, 24);
+    write(TABLE, info.fname, path);
+    let pad = [0u8; 8];
+    write(TABLE, pad.as_ptr(), (8 - path % 8) % 8);
+    write(TABLE, start as *const u8, bytes);
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn __sanitizer_cov_trace_pc_guard(guard: *mut u32) {
+    let number = *guard;
+    if number == 0 {
+        return;
+    }
+    lock();
+    if LENGTH == HELD {
+        flush();
+    }
+    *(*addr_of_mut!(HOLD)).get_unchecked_mut(LENGTH) = number;
+    LENGTH += 1;
+    unlock();
+}

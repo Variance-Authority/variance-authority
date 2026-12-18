@@ -294,7 +294,7 @@ fn value(counter: Counter, counters: &[u64], expressions: &[Expression], values:
 }
 
 /// A Rust file of the checkout, cut once for every profile that entered it.
-struct File {
+pub(crate) struct File {
     id: String,
     /// None for a file the cut cannot parse, whose root alone is charged.
     cut: Option<Cut>,
@@ -304,7 +304,7 @@ struct File {
 }
 
 impl File {
-    fn read(path: &Path, root: &Path) -> Option<File> {
+    pub(crate) fn read(path: &Path, root: &Path) -> Option<File> {
         let relative = path.strip_prefix(root).ok()?;
         let source = std::fs::read_to_string(path).ok()?;
         let cut = crate::rust_cut::cut(&source);
@@ -314,13 +314,28 @@ impl File {
         Some(File { id, cut, lines, utf16 })
     }
 
+    /// The module id a journal and a story name it by, `path@digest`.
+    pub(crate) fn id(&self) -> &str {
+        &self.id
+    }
+
+    /// Its regions, or none where the cut refused it.
+    pub(crate) fn cut(&self) -> Option<&Cut> {
+        self.cut.as_ref()
+    }
+
+    /// The 1-based line a region's start, in UTF-16 code units, is on.
+    pub(crate) fn line_of(&self, at: u32) -> usize {
+        self.lines.partition_point(|start| self.utf16.as_ref().map_or(*start as u32, |table| table.at(*start as u32)) <= at)
+    }
+
     /// How many blocks the cut declares, the root among them.
-    fn blocks(&self) -> u32 {
+    pub(crate) fn blocks(&self) -> u32 {
         self.cut.as_ref().map_or(1, |cut| cut.blocks.len().max(1) as u32)
     }
 
     /// The innermost block around a region that starts at a 1-based line and byte column.
-    fn charged(&self, line: usize, column: usize) -> Option<u32> {
+    pub(crate) fn charged(&self, line: usize, column: usize) -> Option<u32> {
         let byte = *self.lines.get(line.checked_sub(1)?)? + column.saturating_sub(1);
         let at = self.utf16.as_ref().map_or(byte as u32, |table| table.at(byte as u32));
         // Blocks are in pre-order, so the last one around a point is the innermost.

@@ -245,6 +245,8 @@ mod python_cut;
 mod rust_cut;
 #[cfg(feature = "grammars")]
 mod rust_coverage;
+#[cfg(feature = "grammars")]
+mod rust_story;
 mod text_digests;
 mod tree;
 #[cfg(unix)]
