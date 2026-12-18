@@ -240,7 +240,7 @@ export async function landRun(
     ? Promise.resolve(dropsCasesWithoutAny(current) ? {} : previous)
     : !takingCases
       ? Promise.resolve(previous)
-      : layCases(previous, cases.fresh, root, { ...cases.run, modules: current.modules, inputs: inputsOf(current) }, cases.eyes, texts, before?.commit, undefined, cacheRoot);
+      : layCases(previous, cases.fresh, root, { ...cases.run, modules: current.modules, inputs: inputsOf(current) }, cases.eyes, texts, before?.commit, cacheRoot);
   // Handled at once: it may fail while the awaits below are pending, or be left
   // unawaited by a throw; its own failure is read where it is awaited.
   laying.catch(() => undefined);
