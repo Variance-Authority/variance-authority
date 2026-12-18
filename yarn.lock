@@ -5128,7 +5128,7 @@ __metadata:
     "@variance-authority/sense": "workspace:^"
     esbuild: "npm:^0.28.2"
     immer: "npm:11.2.15"
-    jsdom: "npm:^31.3.0"
+    jsdom: "npm:31.3.0"
     vitest: "npm:^5.1.0"
   languageName: unknown
   linkType: soft
@@ -8946,7 +8946,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"jsdom@npm:^31.3.0":
+"jsdom@npm:31.3.0, jsdom@npm:^31.3.0":
   version: 31.3.0
   resolution: "jsdom@npm:31.3.0"
   dependencies:

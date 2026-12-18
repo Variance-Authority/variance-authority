@@ -387,42 +387,6 @@ The default here is jest-image-snapshot's `0.01`, and
 [ADR-0026](adr/0026-ignored-is-not-unchanged.md) holds the measurements that
 chose it.
 
-## Work that outgrows its input
-
-**trend-prof** (Goldsmith, Aiken & Wilkerson, FSE 2007) runs a program on inputs
-of several sizes, counts how often each basic block ran, and fits a power law to
-each count against the size. A block whose exponent is above the program's is
-where the cost grows. The visit slope that
-[`cases/superlinear-case`](../../cases/superlinear-case/README.md) reads from
-stories at doubling sizes is this method, with a function's visits in place of a
-block's count and differences in place of a fit, so the fixed cost of loading
-the code drops out.
-
-**Algorithmic profiling** (Zaparanuks & Hauswirth, PLDI 2012) and **aprof**
-(Coppa, Demetrescu & Finocchi, PLDI 2012) find the size within one run: a
-loop's input, or the memory cells a routine reads first, measured against the
-work it did. `--growth` takes the same view, with the length of the list a call
-is handed as the size. That is its blind spot on the inventory: where the size
-is a count of appends, no list is handed, and it marks nothing.
-
-**Toddler** (Nistor, Song, Marinov & Lu, ICSE 2013) marks nested loops whose
-inner iterations read memory in a similar pattern each time round: redundant
-traversal. `--repeats` and `--amplifiers` answer the same question from calls
-rather than loads.
-
-**Jin, Song, Shi, Scherpelz & Lu** (PLDI 2012) studied 109 performance bugs from
-five projects. Most were fixed by a small change to the calls made or to the
-condition that guards them, and those fixes, read as rules, found 332 more. The
-fix patterns in the skill's
-[superlinear reference](../../packages/cli/skills/variance-authority/references/superlinear.md)
-are kept for the same use.
-
-**Defects4J** (Just, Jalali & Ernst, ISSTA 2014) and **BugsJS** (Gyimesi et al.,
-ICST 2019) keep real bugs as the version before the fix and a test that tells
-them apart, so a tool is scored against what happened. The inventory keeps
-performance cases the same way: the code before each fix, recorded at doubling
-sizes, with each detector's verdict labelled.
-
 ## Coverage adequacy
 
 The field that asks whether a suite is good enough, as opposed to which of it to

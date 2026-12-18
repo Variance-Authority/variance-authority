@@ -1,9 +1,8 @@
-// compass: cases/superlinear-case — lays the inventory's scenarios out as a project, records them, and reads each detector's marks.
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, cpSync, mkdirSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
-import type { Mark } from './score.js';
+import { sizeOf, type Mark } from './score.js';
 
 const here = import.meta.dirname;
 const repository = resolve(here, '../../..');
@@ -83,11 +82,10 @@ export function read(root: string, scenario: string): Read {
     if (row.quadratic) marks.push({ signal: 'amplifiers:quadratic', caller, callee: spelled(row.callee) });
     if ((row.growing ?? 0) > 0) marks.push({ signal: 'amplifiers:growing', caller, callee: spelled(row.callee) });
   }
-  const listed = asked(root, ['--file', file, '--repeats']).stories as { name: string; readings: { visits: number; written: number }[] }[];
-  const latest = (readings: { visits: number; written: number }[]) => readings.reduce((last, one) => (one.written > last.written ? one : last)).visits;
-  const visits = Object.fromEntries(listed.map((one) => [one.name, latest(one.readings)]));
-  const largest = listed.reduce((last, one) => (Number(one.name.slice(2)) > Number(last.name.slice(2)) ? one : last)).name;
-  const top = (asked(root, ['--file', file, '--repeats', '--name', largest]).repeats as { found: Named[] }).found[0];
-  if (top !== undefined) marks.push({ signal: 'repeats', callee: spelled(top) });
+  const listed = asked(root, ['--file', file, '--repeats']).stories as { name: string; readings: { visits: number }[] }[];
+  const visits = Object.fromEntries(listed.map((one) => [one.name, one.readings[0]!.visits]));
+  const largest = listed.reduce((last, one) => (sizeOf(one.name) > sizeOf(last.name) ? one : last)).name;
+  const ranked = (asked(root, ['--file', file, '--repeats', '--name', largest]).repeats as { found: Named[] }).found;
+  for (const top of ranked.slice(0, 1)) marks.push({ signal: 'repeats', callee: spelled(top) });
   return { marks, visits };
 }

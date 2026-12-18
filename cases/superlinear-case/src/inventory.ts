@@ -1,10 +1,15 @@
-// compass: cases/superlinear-case — the inventory: every solved or refuted superlinear case, what it is, and what each signal marks in it today.
 import type { Labelled } from './score.js';
 
 /** One case: a problem as it was found and measured, its scenario, and the places a detector may mark. */
 export interface Case extends Labelled {
   /** The file under `fixture/scenarios/`, without `.test.js`. Its tests are named `n <size>`. */
   readonly scenario: string;
+  /**
+   * How the visits of the whole test grow over its last doublings: `flat` has no slope, `linear` reads 1, and
+   * `superlinear` above it. The whole test's, not the target's: a test that loops n times over n lines reads
+   * `superlinear` though each call is linear.
+   */
+  readonly slope: 'flat' | 'linear' | 'superlinear';
   /** What the user saw, in a sentence. */
   readonly problem: string;
   /** What grows with what, or why nothing does. */
@@ -30,6 +35,7 @@ export const INVENTORY: readonly Case[] = [
   {
     id: 'jsdom-tags',
     scenario: 'jsdom-tags',
+    slope: 'superlinear',
     problem: 'Appending n elements and reading a live `getElementsByTagName` list after each takes n² steps.',
     mechanism: 'A stale HTMLCollection rebuilds its whole list on every read: n reads × n descendants.',
     before: 'jsdom 31.3.0',
@@ -44,6 +50,7 @@ export const INVENTORY: readonly Case[] = [
   {
     id: 'jsdom-child-nodes',
     scenario: 'jsdom-child-nodes',
+    slope: 'superlinear',
     problem: 'Appending n children and reading `childNodes.length` after each takes n² steps.',
     mechanism: 'The `childNodes` getter refreshes a stale NodeList by rebuilding it from the child list on every access.',
     before: 'jsdom 31.3.0 (fork base 9ee247c0)',
@@ -59,6 +66,7 @@ export const INVENTORY: readonly Case[] = [
   {
     id: 'role-depth',
     scenario: 'role-depth',
+    slope: 'superlinear',
     problem: 'A `getByRole` that finds nothing, on a tree n levels deep, takes n² steps; so does parsing the tree.',
     mechanism:
       'The error lists every element\'s roles and checks each element\'s ancestors again for inaccessibility: n elements × n ancestors. ' +
@@ -77,11 +85,12 @@ export const INVENTORY: readonly Case[] = [
       { id: 'style', caller: 'getResolvedValue', callee: 'resolve.js/getComputedValue', real: false, class: 'calls each run flat' },
       { id: 'flatten', callee: 'getRoles/reduce.arg0', real: false, class: 'top of the ranking by volume, linear in visits' },
     ],
-    marks: { ...none, 'amplifiers:quadratic': ['parse', 'serialise', 'selectors', 'style'], 'amplifiers:growing': ['ancestors', 'parse'], repeats: ['flatten'] },
+    marks: { ...none, 'amplifiers:quadratic': ['parse'], 'amplifiers:growing': ['ancestors', 'parse'], repeats: ['flatten'] },
   },
   {
     id: 'role-rows',
     scenario: 'role-rows',
+    slope: 'linear',
     problem: '`getByRole` on n rows, found or not, was twice as slow as it needed to be: linear waste, not growth.',
     mechanism: 'Every element without a `role` was matched against all 113 role selectors, though at most 20 share its tag.',
     before: '@testing-library/dom 10.4.2 (fork base 6049cc0b) on jsdom 31.3.0',
@@ -94,11 +103,12 @@ export const INVENTORY: readonly Case[] = [
       { id: 'labels', caller: 'getLabelAssociations', callee: 'dom-tree.js/nextAfterSubtree', real: false, class: 'calls each run flat' },
       { id: 'style', caller: 'getResolvedValue', callee: 'resolve.js/getComputedValue', real: false, class: 'calls each run flat' },
     ],
-    marks: { ...none, 'amplifiers:quadratic': ['selectors', 'print', 'labels', 'style'] },
+    marks: none,
   },
   {
     id: 'immer-integer-keys',
     scenario: 'immer-integer-keys',
+    slope: 'linear',
     problem: 'Editing one entity of a record keyed by numeric ids, after a few other object shapes, cost 60–200× more than it should.',
     mechanism: 'A V8 slow path: copying integer-keyed objects after the shape cache had seen other shapes. Linear in n, a constant factor; visit counts cannot see it.',
     before: 'immer 11.2.15 (fork base f7ed8c8f)',
@@ -111,6 +121,7 @@ export const INVENTORY: readonly Case[] = [
   {
     id: 'pieces-of',
     scenario: 'pieces-of',
+    slope: 'superlinear',
     problem: 'Composing stories for a report compared every story with every other holder of each of its renderings.',
     mechanism: 'For each subject, for each of its keys, every holder of that key: n subjects sharing keys cost n².',
     before: '5c07d3e48^1',
@@ -123,6 +134,7 @@ export const INVENTORY: readonly Case[] = [
   {
     id: 'pieces-of-after',
     scenario: 'pieces-of-after',
+    slope: 'linear',
     problem: 'The same suite against the fixed code: nothing grows faster than the subjects.',
     mechanism: 'Each subject follows its few unique keys; the shared ones are skipped.',
     before: '5c07d3e48',
@@ -134,6 +146,7 @@ export const INVENTORY: readonly Case[] = [
   {
     id: 'near-tests',
     scenario: 'near-tests',
+    slope: 'superlinear',
     problem: 'A review of many changed files read the whole coverage record once per file.',
     mechanism: 'files × record: with n files and a record of n² rows, n³.',
     before: '394f461db^1',
@@ -150,6 +163,7 @@ export const INVENTORY: readonly Case[] = [
   {
     id: 'case-landing',
     scenario: 'case-landing',
+    slope: 'superlinear',
     problem: 'Landing S shards into one record took longer for each shard than the one before.',
     mechanism: 'Each landing re-parses, re-spells and re-merges every case landed before it: shards × cases so far.',
     before: '165d3102a',
@@ -165,6 +179,7 @@ export const INVENTORY: readonly Case[] = [
   {
     id: 'blocks-around',
     scenario: 'blocks-around',
+    slope: 'superlinear',
     problem: 'Charging a whole-file edit to the blocks around it scanned every block for every line.',
     mechanism: 'lines × blocks. The memoised view the caller reads through is linear.',
     before: '165d3102a',
@@ -180,6 +195,7 @@ export const INVENTORY: readonly Case[] = [
   {
     id: 'sessions-against',
     scenario: 'sessions-against',
+    slope: 'superlinear',
     problem: 'Reading a session against a file filtered every block of the module for every function.',
     mechanism: 'functions × blocks, and functions × functions for the ones gone. The line lookups beside them are linear and a binary search.',
     before: '165d3102a',
@@ -196,6 +212,7 @@ export const INVENTORY: readonly Case[] = [
   {
     id: 'grow-candidates',
     scenario: 'grow-candidates',
+    slope: 'superlinear',
     problem: 'Building the candidates for a guard that compares one parameter with k literals took k² steps.',
     mechanism: 'Each literal runs `find` and `findIndex` over the candidates so far.',
     before: '165d3102a',
@@ -211,6 +228,7 @@ export const INVENTORY: readonly Case[] = [
   {
     id: 'carry-namer',
     scenario: 'carry-namer',
+    slope: 'superlinear',
     problem: 'Naming every block of a walk over R regions took R² steps.',
     mechanism: 'For each block, `findIndex` over the regions, then `labelOf` rebuilds a map and filters every region.',
     before: '165d3102a',
@@ -226,13 +244,14 @@ export const INVENTORY: readonly Case[] = [
   {
     id: 'page-changes',
     scenario: 'page-changes',
+    slope: 'superlinear',
     problem: 'None: the test chooses both how often it calls and how long a page it hands.',
     mechanism: 'Each call scans its input once; the square is the test\'s own loop.',
     before: '165d3102a',
     measured: 'Visits 220/840/3,280/12,960 at n 10–80, all in the test\'s n calls of n lines.',
     source: 'the verification of PR 2725, row 12',
     labels: [{ id: 'scan', callee: 'pageChanges', real: false, class: 'runner as caller' }],
-    marks: { ...none, 'amplifiers:quadratic': ['scan'] },
+    marks: none,
   },
   ...(
     [
@@ -247,6 +266,7 @@ export const INVENTORY: readonly Case[] = [
     ([id, mechanism, kind]): Case => ({
       id,
       scenario: id,
+      slope: id === 'bounded' ? 'flat' : 'linear',
       problem: `None: the verification of PR 2725 marked it; the false class is "${kind}".`,
       mechanism,
       before: '165d3102a',

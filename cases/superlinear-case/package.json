@@ -9,7 +9,7 @@
     "@variance-authority/sense": "workspace:^",
     "esbuild": "^0.28.2",
     "immer": "11.2.15",
-    "jsdom": "^31.3.0",
+    "jsdom": "31.3.0",
     "vitest": "^5.1.0"
   }
 }

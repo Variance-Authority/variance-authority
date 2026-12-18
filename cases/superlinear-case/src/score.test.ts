@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { exponent, judge, score, type Labelled } from './score.js';
+import { exponent, judge, score, sizeOf, type Labelled } from './score.js';
 
 const twice: Labelled = {
   id: 'twice',
@@ -13,7 +13,7 @@ const twice: Labelled = {
 describe('judging one case', () => {
   it('names the label each mark matches, by the end of its name, and the caller where the label gives one', () => {
     const judged = judge(twice, [
-      { signal: 'amplifiers:quadratic', caller: 'run', callee: 'bundle.mjs/../lib/Items/_update' },
+      { signal: 'amplifiers:quadratic', callee: 'bundle.mjs/../lib/Items/_update' },
       { signal: 'repeats', caller: 'x/charge', callee: 'x/all' },
     ]);
     expect(judged).toEqual({
@@ -44,13 +44,17 @@ describe('judging one case', () => {
   it('does not take a label whose caller differs', () => {
     expect(judge(twice, [{ signal: 'repeats', caller: 'other', callee: 'all' }]).unlabelled).toHaveLength(1);
   });
+
+  it('takes a mark with a caller only on a label naming that caller, so a mark moved to another edge leaves the table', () => {
+    expect(judge(twice, [{ signal: 'amplifiers:quadratic', caller: 'run', callee: 'Items/_update' }]).unlabelled).toHaveLength(1);
+  });
 });
 
 describe('scoring the inventory', () => {
   it('counts marks for precision, and cases for recall: a case is found where any of its real labels is marked', () => {
     const scored = score([twice], { twice: judge(twice, [{ signal: 'amplifiers:quadratic', callee: 'Items/_update' }, { signal: 'repeats', caller: 'charge', callee: 'all' }]) });
     expect(scored['amplifiers:quadratic']).toEqual({ real: 1, falseMarks: 0, found: 1, missed: 0, precision: 1, recall: 1 });
-    expect(scored.repeats).toEqual({ real: 0, falseMarks: 1, found: 0, missed: 1, precision: 0, recall: 0 });
+    expect(scored.repeats).toEqual({ real: 0, falseMarks: 1, found: 0, missed: 1, precision: undefined, recall: 0 });
     expect(scored.growth).toEqual({ real: 0, falseMarks: 0, found: 0, missed: 1, precision: undefined, recall: 0 });
   });
 
@@ -66,6 +70,12 @@ describe('scoring the inventory', () => {
     const linear: Labelled = { id: 'linear', labels: [{ id: 'c', callee: 'c', real: false, class: 'linear' }], marks: wide.marks };
     const judged = { wide: judge(wide, [{ signal: 'growth', callee: 'a' }, { signal: 'growth', callee: 'b' }]), linear: judge(linear, [{ signal: 'growth', callee: 'c' }]) };
     expect(score([wide, linear], judged).growth).toEqual({ real: 2, falseMarks: 1, found: 1, missed: 0, precision: 2 / 3, recall: 1 });
+  });
+});
+
+describe('the size of a story', () => {
+  it('reads the size from the name `n <size>`', () => {
+    expect(sizeOf('n 800')).toBe(800);
   });
 });
 

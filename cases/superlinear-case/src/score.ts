@@ -20,7 +20,7 @@ export interface Label {
   readonly id: string;
   /** The end of the function's name, as a story names it: `Items/_update` matches `lib/Items/_update`. */
   readonly callee: string;
-  /** Given, a mark matches only where its caller's name ends so. */
+  /** Given, a mark matches only where its caller's name ends so; absent, only a mark with no caller, such as the runner's. */
   readonly caller?: string;
   readonly real: boolean;
   /** Why a mark here is false, for a label that is not real. */
@@ -46,7 +46,7 @@ export interface Judged {
 const endsAt = (name: string, end: string) => name === end || name.endsWith(`/${end}`) || name.endsWith(`#${end}`);
 
 const matches = (label: Label, mark: Mark) =>
-  endsAt(mark.callee, label.callee) && (label.caller === undefined || (mark.caller !== undefined && endsAt(mark.caller, label.caller)));
+  endsAt(mark.callee, label.callee) && (label.caller === undefined ? mark.caller === undefined : mark.caller !== undefined && endsAt(mark.caller, label.caller));
 
 /**
  * What the detectors' marks say about one case, against its table. `repeats` names a top loop in every story,
@@ -81,13 +81,13 @@ export interface Scored {
   readonly found: number;
   /** Cases with a real label where the signal marked none. */
   readonly missed: number;
-  /** Of the labels marked, the real share. Absent where the signal marked nothing. */
+  /** Of the places marked, the real share. Absent where the signal marked nothing, and for `repeats`, which ranks and does not judge. */
   readonly precision: number | undefined;
   /** Of the cases with superlinear work, the share found. Absent where no case has any. */
   readonly recall: number | undefined;
 }
 
-/** Per signal over every case: precision counts marks, recall counts cases, since one place found is the case found. */
+/** Per signal over every case: precision counts the labelled places marked, recall counts cases, since one place found is the case found. */
 export function score(cases: readonly Labelled[], judged: Readonly<Record<string, Judged>>): Record<Signal, Scored> {
   return Object.fromEntries(
     SIGNALS.map((signal) => {
@@ -104,12 +104,15 @@ export function score(cases: readonly Labelled[], judged: Readonly<Record<string
         if (reals.length > 0 && hit > 0) found += 1;
         else if (reals.length > 0) missed += 1;
       }
-      const precision = real + falseMarks === 0 ? undefined : real / (real + falseMarks);
+      const precision = signal === 'repeats' || real + falseMarks === 0 ? undefined : real / (real + falseMarks);
       const recall = found + missed === 0 ? undefined : found / (found + missed);
       return [signal, { real, falseMarks, found, missed, precision, recall }];
     }),
   ) as Record<Signal, Scored>;
 }
+
+/** The size a story ran at, from its test's name `n <size>`. */
+export const sizeOf = (name: string): number => Number(name.slice('n '.length));
 
 /**
  * How the work grows with the size, from the visits of a case's stories at doubling sizes:
