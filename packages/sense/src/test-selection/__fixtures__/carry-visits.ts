@@ -20,10 +20,19 @@ export function visitsIn(
   tests: readonly string[],
   regions: readonly { readonly labels: readonly string[]; readonly entered: readonly string[] }[],
 ): readonly (CaseVisits | undefined)[] {
+  // The regions each label stands in, in order, so a path's hits are one lookup.
+  const holding = new Map<string, number[]>();
+  for (const [at, { labels }] of regions.entries()) {
+    for (const label of labels) {
+      const held = holding.get(label);
+      if (held === undefined) holding.set(label, [at]);
+      else if (held.at(-1) !== at) held.push(at);
+    }
+  }
   return visitsOverIndex(
     tests.map((test) => walk.hits[test]!.map((label) => ({
       path: `/${label}`,
-      modules: [{ id: SUBJECT, hits: regions.flatMap(({ labels }, at) => (labels.includes(label) ? [at] : [])) }],
+      modules: [{ id: SUBJECT, hits: holding.get(label) ?? [] }],
     }))),
     [{ id: SUBJECT, ordinals: regions.map((_, at) => at), blocks: regions.map(({ entered }) => ({ crossings: entered.map((test) => ({ test: tests.indexOf(test) })) })) }],
   );

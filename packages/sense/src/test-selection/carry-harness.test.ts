@@ -97,6 +97,10 @@ function readsToLabel(functions: number): { readonly reads: number; readonly reg
   return { reads, regions: regions.length, labels };
 }
 
+it('labels each region by the innermost one its hit stands in, and an else no label stands in by none', () => {
+  expect(readsToLabel(2).labels).toEqual(['top', 'f0', 'i0', undefined, 'f1', 'i1', undefined]);
+});
+
 it('labels every region of a walk in reads that grow with its regions, not their square', () => {
   const small = readsToLabel(25);
   const large = readsToLabel(400);

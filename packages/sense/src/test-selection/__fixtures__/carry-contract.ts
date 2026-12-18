@@ -31,7 +31,7 @@ import { promisify } from 'node:util';
 import { INSTRUMENTATION_ID, instrument } from '../../instrument/index.js';
 import { caseSectionsAt } from '../case-record.js';
 import { landRun } from '../commit-runs.js';
-import { coverageBlocks } from '../coverage-rows.js';
+import { coverageBlocks, lineAt } from '../coverage-rows.js';
 import { CrossingSets } from '../crossing-sets.js';
 import { changedLines } from '../diff-lines.js';
 import { narrowByJourneys } from '../execution-select.js';
@@ -40,7 +40,6 @@ import { encodeSetExecutionIndex } from '../execution-set-format.js';
 import { NO_OWNER } from '../format-layout.js';
 import { readTestCoverage, testCoverageFile, type TestCoverage } from '../index.js';
 import { readJourneyChange } from '../journey-reading.js';
-import { sourceLines } from '../source-lines.js';
 import { endpointsIn, type Answered } from './carry-endpoints.js';
 import { labelsBy, regionLabels, regionsOf, SUBJECT, type Region } from './carry-regions.js';
 import { visitsIn } from './carry-visits.js';
@@ -160,9 +159,9 @@ export async function commit(walk: Walk, text: string, message: string): Promise
   return walk.head;
 }
 
-/** Whether `test` enters `region`: a label it hits stands in the region's lines. */
-function enters(walk: Walk, test: string, region: Region): boolean {
-  return region.block.kind === 'module' || region.labels.some((label) => walk.hits[test]!.includes(label));
+/** Whether a test that hits `hits` enters `region`: a label it hits stands in the region's lines. */
+function enters(hits: ReadonlySet<string>, region: Region): boolean {
+  return region.block.kind === 'module' || region.labels.some((label) => hits.has(label));
 }
 
 export interface RunOptions {
@@ -217,8 +216,11 @@ export async function runTests(walk: Walk, tests: readonly string[], options: Ru
     if (lackedIn === undefined) standsFor.set(owner, [inner]);
     else lackedIn.push(inner);
   }
-  const entering = (region: Region): string[] => tests.filter((test) =>
-    enters(walk, test, region) || (standsFor.get(region.block.ordinal) ?? []).some((inner) => enters(walk, test, inner)));
+  const hitsOf = new Map(tests.map((test) => [test, new Set(walk.hits[test])]));
+  const entering = (region: Region): string[] => tests.filter((test) => {
+    const hits = hitsOf.get(test)!;
+    return enters(hits, region) || (standsFor.get(region.block.ordinal) ?? []).some((inner) => enters(hits, inner));
+  });
   const keptAt = new Map(kept.map((region, at) => [region.block.ordinal, at]));
   const instrumented = instrument(text, SUBJECT, SUBJECT)!;
   const coverage: TestCoverage = {
@@ -257,7 +259,7 @@ export async function runTests(walk: Walk, tests: readonly string[], options: Ru
       loaded: Uint8Array.from(kept, ({ block }) => (block.kind === 'module' ? 1 : 0)),
       owner: Uint32Array.from(kept, (region) => {
         const owner = keptOwner(region);
-        return owner === undefined ? NO_OWNER : keptAt.get(owner)!;
+        return owner === undefined ? NO_OWNER : keptAt.get(owner) ?? NO_OWNER;
       }),
     }],
     sets: sets.pool(),
@@ -281,7 +283,7 @@ export async function runElsewhere(walk: Walk): Promise<void> {
   const { head } = walk;
   const text = 'export const elsewhere = 1;\n';
   const instrumented = instrument(text, ELSEWHERE, ELSEWHERE)!;
-  const blocks = coverageBlocks(instrumented.blocks, { text, extentOf: sourceLines(text, undefined, ELSEWHERE) });
+  const blocks = coverageBlocks(instrumented.blocks, { text, extentOf: (start, last) => [lineAt(text, start), lineAt(text, last)] });
   const sets = new CrossingSets(1);
   sets.intern([]);
   walk.actions.push({ action: 'run elsewhere', text: walk.texts.length - 1 });
