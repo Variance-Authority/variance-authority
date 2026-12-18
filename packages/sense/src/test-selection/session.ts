@@ -14,6 +14,7 @@ import { sourceCut } from './coverage-rows.js';
 import type { CoverageBlock, CoverageModule } from './index.js';
 import { decode } from './map-segments.js';
 import { lineStarts } from './line-starts.js';
+import { regionKey } from './region-key.js';
 import { sourcePath, type TransformSourceMap } from './source-lines.js';
 
 /** One range V8 counted, as its coverage report writes it: offsets in UTF-16 code units, `endOffset` excluded. */
@@ -168,11 +169,12 @@ export function sessionsAgainst(
       continue;
     }
     const keyed = perSession.map((ran) => ran.map((source) => byKey(source.functions, (each) => each.row)));
-    const modules = (recorded.get(file) ?? []).map((module) => ({ module, keyed: byKey(module.blocks, (block) => block) }));
+    const modules = (recorded.get(file) ?? []).map((module) => ({ keyed: byKey(module.blocks, (block) => block), texts: textsByRegion(module.blocks) }));
     // A file a record loaded unprobed holds no regions, which says nothing of what its cases ran.
     const unprobed = (recorded.get(file) ?? []).some((module) => !module.instrumented);
     const checkout = cut.rows.filter((row) => row.kind === 'function');
     const own = byKey(checkout, (row) => row);
+    const held = new Set(checkout.map(regionKey));
     const functions = checkout.map((row): SessionsFunction => {
       const key = keyOf(row);
       const place = own.get(key)!.indexOf(row);
@@ -190,16 +192,16 @@ export function sessionsAgainst(
       const same = modules.map(({ keyed: blocks }) => counterpart(blocks, key, place, of));
       const entered = [...new Set(same.flatMap((block) => block?.testFiles ?? []))].sort();
       // No case entered it, and a suite that holds it only in another text, holds another number of its twins, or loaded its file unprobed, may have.
-      const elsewhere = same.includes(null) || modules.some(({ module }) => {
-        const its = module.blocks.filter((block) => sameRegion(block, row));
-        return its.length > 0 && its.every((block) => block.digest !== row.digest);
+      const elsewhere = same.includes(null) || modules.some(({ texts }) => {
+        const its = texts.get(regionKey(row));
+        return its !== undefined && !its.has(row.digest);
       });
       const testFiles = entered.length > 0 ? entered : unprobed || elsewhere ? undefined : entered;
       return { row, name: row.name, sessions: sessionsSay, ...(testFiles === undefined ? {} : { testFiles }) };
     });
     const gone = new Map<string, { name: string; sessions: string[] }>();
     perSession.forEach((ran, index) => {
-      for (const { row } of ran.flatMap((source) => source.functions).filter((each) => each.state === 'ran' && !checkout.some((own) => sameRegion(own, each.row)))) {
+      for (const { row } of ran.flatMap((source) => source.functions).filter((each) => each.state === 'ran' && !held.has(regionKey(each.row)))) {
         const each = gone.get(`${row.name}\0${row.path}`) ?? { name: row.name, sessions: [] };
         if (!each.sessions.includes(sessions[index]!.name)) each.sessions.push(sessions[index]!.name);
         gone.set(`${row.name}\0${row.path}`, each);
@@ -216,7 +218,7 @@ const RANK: Readonly<Record<SessionState, number>> = { unknown: 0, unrun: 1, ran
 
 /** A function's identity in its file: what it is, where it sits, and its own text. */
 function keyOf(row: CoverageBlock): string {
-  return `${row.kind}\0${row.name}\0${row.path}\0${row.digest}`;
+  return `${regionKey(row)}\0${row.digest}`;
 }
 
 /** `items` grouped by their row's key, each group in the order the cut gives. */
@@ -240,8 +242,14 @@ function counterpart<T>(groups: ReadonlyMap<string, readonly T[]>, key: string, 
   return its.length === of ? its[place]! : null;
 }
 
-function sameRegion(a: CoverageBlock, b: CoverageBlock): boolean {
-  return a.kind === b.kind && a.name === b.name && a.path === b.path;
+/** The digests `blocks` hold, by region. */
+function textsByRegion(blocks: readonly CoverageBlock[]): ReadonlyMap<string, ReadonlySet<string>> {
+  const texts = new Map<string, Set<string>>();
+  for (const block of blocks) {
+    const region = regionKey(block);
+    texts.set(region, (texts.get(region) ?? new Set()).add(block.digest));
+  }
+  return texts;
 }
 
 /** One observation: a source offset and the count at the generated offset it was mapped from. */
