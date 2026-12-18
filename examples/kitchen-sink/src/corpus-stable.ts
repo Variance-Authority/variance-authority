@@ -206,11 +206,7 @@ export const STABLE_CASES: readonly CorpusCase[] = [
       'stylelint `--fix` or a Prettier-adjacent rewrite performs this edit across a whole ' +
       'repository in one commit, and it must not read as a repository-wide regression. ' +
       'Only shorthands with a clean longhand decomposition are used here; see the journal ' +
-      'for the ones deliberately left out. Measured caveat: JSDOM discards a shorthand ' +
-      'whose value contains `var()` while keeping the equivalent longhands, so a collector ' +
-      'that trusts `getComputedStyle` under that profile sees a difference a browser does ' +
-      'not. The ground truth is unaffected — the renders are identical in a real engine — ' +
-      'but the expansion has to happen from the declared rule text.',
+      'for the ones deliberately left out.',
   },
   {
     id: 'spelling/button',

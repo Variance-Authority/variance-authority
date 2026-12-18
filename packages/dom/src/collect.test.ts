@@ -196,10 +196,12 @@ describe('media conditions', () => {
     expect(narrow).not.toBe(wide);
   });
 
-  it('does not depend on window.matchMedia, which jsdom stubs to false', () => {
-    // If matchMedia were consulted, this rule would be dropped and the hash
-    // would equal the no-CSS case — a snapshot of the wrong breakpoint.
-    const withRule = hashOf(SUBJECT_HTML, `@media (min-width: 800px) { .btn { color: red; } }`);
+  it('takes the declared viewport, not the window that runs it', () => {
+    // jsdom's window is 1024px wide and the declared viewport 1280px. If
+    // matchMedia were consulted, this rule would be dropped and the hash would
+    // equal the no-CSS case — a snapshot of the wrong breakpoint.
+    expect(window.innerWidth).toBeLessThan(1100);
+    const withRule = hashOf(SUBJECT_HTML, `@media (min-width: 1100px) { .btn { color: red; } }`);
     const withoutRule = hashOf(SUBJECT_HTML, ``);
 
     expect(withRule).not.toBe(withoutRule);
