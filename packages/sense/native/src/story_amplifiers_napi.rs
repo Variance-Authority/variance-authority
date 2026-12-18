@@ -122,6 +122,7 @@ pub fn story_amplifiers(stories: Vec<String>, limit: u32) -> napi::Result<Amplif
         })
         .collect();
     let unresolved = told.iter().flatten().flat_map(|(_, unresolved, _, _)| unresolved).collect::<rustc_hash::FxHashSet<_>>().len() as u32;
+    let partial = told.iter().flatten().filter(|(partial, _, _, _)| *partial).count() as u32;
     let unreadable = told.iter().filter(|one| one.is_none()).count() as u32;
     let lines: Vec<Option<u32>> = told.iter().map(|one| one.as_ref().and_then(|(_, _, _, key)| key.as_ref()).map(|key| key.2 as u32)).collect();
     // A story whose header names no line of its test body is a family alone.
@@ -130,10 +131,10 @@ pub fn story_amplifiers(stories: Vec<String>, limit: u32) -> napi::Result<Amplif
         .into_iter()
         .enumerate()
         .filter_map(|(story, one)| {
-            one.map(|(partial, _, edges, key)| {
+            one.map(|(partial, unresolved, edges, key)| {
                 let count = families.len();
                 let family = key.map_or(stories.len() + story, |key| *families.entry(key).or_insert(count));
-                Read { story, family, partial, edges }
+                Read { story, family, partial: marks_nothing(partial, &unresolved), edges }
             })
         })
         .collect();
@@ -144,7 +145,7 @@ pub fn story_amplifiers(stories: Vec<String>, limit: u32) -> napi::Result<Amplif
         named(&regions[directory as usize], (row, ordinal))
     };
     Ok(Amplifiers {
-        partial: reads.iter().filter(|read| read.partial).count() as u32,
+        partial,
         unresolved,
         unreadable,
         edges: rows.len() as u32,
@@ -170,6 +171,12 @@ pub fn story_amplifiers(stories: Vec<String>, limit: u32) -> napi::Result<Amplif
 }
 
 /// The function `function` of `regions`' record as a row names it.
+/// Whether a story is no evidence for a mark: its tape is not its test's whole work, or it ran a file at a text the
+/// record holds no functions for, whose visits the walk cannot place and so leaves out of every call's cost.
+fn marks_nothing(partial: bool, unresolved: &[String]) -> bool {
+    partial || !unresolved.is_empty()
+}
+
 fn named(regions: &Regions, function: Within) -> AmplifiedFunction {
     let (coverage, text) = (regions.coverage.unwrap(), regions.text.unwrap());
     let block = regions.block(function).unwrap();
@@ -180,5 +187,17 @@ fn named(regions: &Regions, function: Within) -> AmplifiedFunction {
         name: text.at(coverage.block_name[block]).to_owned(),
         start_line,
         end_line: start_line.and(line(coverage.block_end[block])),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::marks_nothing;
+
+    #[test]
+    fn a_story_that_ran_a_file_at_a_text_the_record_holds_no_functions_for_marks_nothing() {
+        assert!(!marks_nothing(false, &[]));
+        assert!(marks_nothing(true, &[]));
+        assert!(marks_nothing(false, &["src/cart.ts".to_owned()]));
     }
 }

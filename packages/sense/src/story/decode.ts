@@ -8,7 +8,6 @@
  * its sign bit. `format.cts` writes it.
  */
 
-import { readFileSync } from 'node:fs';
 import { native } from '../addon.js';
 import type { ModuleId } from '../instrument/index.js';
 import { whyAbsent } from '../test-selection/native-modules.js';
@@ -167,11 +166,6 @@ export function readStoryHeader(path: string): Omit<Story, 'before' | 'visits' |
   return toldIn(reader('storyHeader')(path).header);
 }
 
-/** The story in the file at `path`. */
-export function readStory(path: string): Story {
-  return decodeStory(readFileSync(path));
-}
-
 /**
  * The file, the case and how many visits the case made, read from a story's
  * header and its size without reading the visits. Listing a directory of
@@ -186,7 +180,7 @@ export function storyHeader(file: string): {
   readonly lost?: boolean;
 } {
   const { header, visits } = reader('storyHeader')(file);
-  const told = JSON.parse(header) as { file: string; name: string; project?: string; stopped?: boolean; lost?: boolean };
+  const told = toldIn(header);
   return {
     file: told.file,
     name: told.name,

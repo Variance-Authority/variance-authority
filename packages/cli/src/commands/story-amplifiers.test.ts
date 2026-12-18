@@ -84,7 +84,7 @@ describe('the callers that multiply work across the stories the flags name', () 
         '        calls src/list.ts:30 List/size',
         '      3 calls each run, 1 visit each call in src/list.test.ts > sizes (node)',
         '  and 1 more, ranked lower',
-        '  1 file ran in one story or more at a text the recording holds no functions for, so the calls made there are not read',
+        '  1 file ran in one story or more at a text the recording holds no functions for, so the calls made there are not read, and a story that ran one marks nothing',
         '  1 story lost some of what its test ran, or another test ran in the middle of it, so it marks nothing',
         '',
       ].join('\n'),

@@ -1100,8 +1100,10 @@ place to read, not a defect:
   with fewer than eight calls in one run of its caller is never `growing`
   there. Those are the calls the row counts: a loop whose last call is the
   last thing its caller does needs nine items, since that call is counted for
-  the caller below. A story that lost some of what its test ran, or in which
-  another test ran in the middle, marks nothing.
+  the caller below. A story that lost some of what its test ran, in which
+  another test ran in the middle, or that ran a file at a text the record
+  holds no functions for, marks nothing: the walk cannot place that file's
+  visits, so every call's cost would leave them out.
 - **Calls that run at once prove nothing.** Code after an `await` runs when the
   promise settles, amid whatever else started meanwhile, and the story cannot
   say which call it belongs to. A run of the caller in which a call took work

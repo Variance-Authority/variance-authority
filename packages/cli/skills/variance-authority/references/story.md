@@ -368,7 +368,8 @@ runs already reach at three sizes of one test, has no `scale` line.
 - Two sizes are never `quadratic`, fewer than eight calls in one run of the
   caller never `growing` (a loop whose last call ends its caller counts that
   call below, so it needs nine items), and a story that lost some of what its
-  test ran, or in which another test ran in the middle, marks nothing, nor
+  test ran, in which another test ran in the middle, or that ran a file at a
+  text the record holds no functions for, marks nothing, nor
   does a run of the caller whose calls overlapped: where an await returned
   into one call while another was still waiting, as under `Promise.all` or
   `pLimit`. Calls awaited one after another keep their cost.
