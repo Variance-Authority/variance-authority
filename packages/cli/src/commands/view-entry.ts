@@ -1,7 +1,7 @@
 // compass: variance-authority.reach.crossings
 /**
  * The page's own code: it inflates the record it carries, if any, opens it, and draws
- * the tab or the thing its address names. It asks the network for nothing.
+ * the tab or the thing its address names. A live session supplies new Maps.
  */
 
 import './view-buffer.js';
@@ -11,6 +11,8 @@ import type { History } from './view-history-tables.js';
 import type { MachinesBeside } from '@variance-authority/sense';
 import { openRecord } from './view-record.js';
 import { panesOf, viewAddress } from './view-panes.js';
+import { liveMapPicker } from './view-live-picker.js';
+import type { ViewLens } from '../config-view.js';
 import type { ViewTests } from './view-tests.js';
 
 /** The bytes the page carries at `id`, base64 of gzip; undefined where there were none to carry. */
@@ -40,18 +42,19 @@ async function open(): Promise<void> {
   const [bytes, cases] = await Promise.all([carried('recording'), carried('tests')]);
   const tests = cases === undefined ? undefined : (JSON.parse(new TextDecoder().decode(cases)) as ViewTests);
   const record = bytes === undefined ? undefined : openRecord(bytes, carriedJson<MachinesBeside>('ran'), document.body.dataset['attempts'] === 'kept');
-  const map = carriedJson<ViewMap>('map');
-  const panes = panesOf(record, suite, {
+  let map = carriedJson<ViewMap>('map');
+  const shared = {
     history: carriedJson<History>('history'),
-    map,
-    under: carriedJson<PlacedModules['under']>('under'),
     tests,
     own: carriedJson<ViewOwn>('own'),
     grades: carriedJson<ViewGrades>('grades'),
     change: carriedJson<ViewChange>('change'),
     landed: carriedJson<ViewLanded>('landed'),
     concurrent: carriedJson<ViewConcurrent>('concurrent'),
-  });
+  };
+  const makePanes = (map: ViewMap | undefined, under: PlacedModules['under'] | undefined) => panesOf(record, suite, { ...shared, map, under });
+  let panes = makePanes(map, carriedJson<PlacedModules['under']>('under'));
+  const lenses = carriedJson<readonly ViewLens[]>('lenses');
   document.querySelector('.tabs')!.replaceChildren(
     ...panes.tabs.map(({ id, label }) => {
       const link = html('a', '', label) as HTMLAnchorElement;
@@ -59,7 +62,18 @@ async function open(): Promise<void> {
       return link;
     }),
   );
-  const show = () => draw(panes, main, viewAddress(location.hash, map));
+  const show = () => draw(panes, main, viewAddress(location.hash, map, lenses !== undefined));
+  if (lenses !== undefined) {
+    main.before(liveMapPicker(lenses, map !== undefined && 'scope' in map ? map.scope?.from ?? '' : '', (next, from) => {
+      map = next.map;
+      panes = makePanes(map, next.under);
+      const url = new URL(location.href);
+      url.searchParams.set('from', from);
+      url.hash = 'map';
+      history.replaceState(null, '', url);
+      show();
+    }));
+  }
   addEventListener('hashchange', show);
   show();
   document.body.dataset['opened'] = 'yes';

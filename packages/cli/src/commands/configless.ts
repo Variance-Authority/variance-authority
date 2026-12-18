@@ -379,6 +379,13 @@ export async function answerConfigless(
     // The record as one page to open; nothing runs. The command writes the
     // file and prints where it is.
     case 'view': {
+      if (parsed.live === true) {
+        const { serveLiveView } = await import('./view-live-server.js');
+        const live = await serveLiveView(parsed, process.cwd(), { progress: (line) => streams.err(`view: ${line}\n`) });
+        streams.err(live.err);
+        streams.out(`${live.url}\n`);
+        return EXIT_CLEAN;
+      }
       const { viewOutput } = await import('./view-command.js');
       const said = await viewOutput(parsed, process.cwd(), { progress: (line) => streams.err(`view: ${line}\n`) });
       streams.err(said.err);

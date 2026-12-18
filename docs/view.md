@@ -9,9 +9,10 @@ and how slow your tests are, across every recorded suite. The [Map](#the-map)
 shows the repository's packages, what they import, which of them stand on your
 edit and, with [`--concurrent`](#see-where-unmerged-work-is), which of them other
 branches are editing. Start it [from a source path](#start-the-map-from-a-path) to see what that part of the
-repository reaches. It needs no recorded run. The page is a single
-self-contained file, with no server, network or account behind it, so you can open it from disk, attach it
-to a CI run as an artifact, or link it from a pull request.
+repository reaches. In the [live Map](#switch-starts-in-the-live-map), you can
+switch paths and choose saved lenses. The Map needs no recorded run. You can
+open the HTML export from disk, attach it to a CI run as an artifact, or link
+it from a pull request. The export is self-contained.
 
 ## Open it
 
@@ -44,6 +45,28 @@ mark crossings where every reached import is type-only. File roles and test
 counts describe the whole package. The **Starting packages** table lists the
 owners of the starting files, highest layer first. The scoped report is written
 to `variance-view-from.html`.
+
+### Switch starts in the live Map
+
+Run `npx variance view --live` after indexing, then open the local address it
+prints. Enter a file or directory in **Start from** and choose **Show Map**.
+The drawing updates in place. Clear the path to see the whole checkout.
+
+For paths you come back to, name them in the root `variance.config.json`:
+
+```json
+{
+  "view": {
+    "lenses": {
+      "Storefront entry": "apps/storefront/src/entry/",
+      "Developer tools": "tools/"
+    }
+  }
+}
+```
+
+Choose one from **Map lens**. The session keeps the source index open until
+you stop the command.
 
 ## The Map
 

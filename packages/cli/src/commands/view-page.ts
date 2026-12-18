@@ -12,6 +12,8 @@ import { chip, text } from './report-html-elements.js';
 import { MARK, PAGE } from './report-html-style.js';
 import { TESTS_STYLE } from './view-tests-draw.js';
 import type { History } from './view-history-tables.js';
+import type { ViewLens } from '../config-view.js';
+import { LIVE_MAP_STYLE } from './view-live-picker.js';
 import type { MachinesBeside } from '@variance-authority/sense';
 
 /** What a page carries: the record, what is known of it outside its own bytes, and the map of the checkout. */
@@ -42,6 +44,8 @@ export interface Carried {
   readonly concurrent?: ViewConcurrent;
   /** The checkout's packages, or why there is no map of them. */
   readonly map: ViewMap;
+  /** Named starts in a live Map session, including an empty list when none were configured. */
+  readonly lenses?: readonly ViewLens[] | undefined;
   /** Where in the map each source file of the record is; absent where either holds none. */
   readonly under?: PlacedModules['under'];
   /** The mainline series the History tab draws; absent where none was read. */
@@ -64,7 +68,7 @@ export function viewPage(carried: Carried): string {
     '<html lang="en"><head><meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width,initial-scale=1">',
     '<title>variance view</title>',
-    `<style>${PAGE}${STYLE}${PANE_STYLE}${MAP_STYLE}${TESTS_STYLE}</style>`,
+    `<style>${PAGE}${STYLE}${PANE_STYLE}${MAP_STYLE}${TESTS_STYLE}${carried.lenses === undefined ? '' : LIVE_MAP_STYLE}</style>`,
     `</head><body data-suite="${text(carried.suite ?? '')}"${record?.attempts === true ? ' data-attempts="kept"' : ''}>`,
     `<header><div class="brand">${MARK}<span>variance</span></div>` +
       `<h1>view<span class="more">${record === undefined ? 'the checkout’s packages' : 'the recording, as it was written'}</span></h1><div class="chips">${chips.join('')}</div></header>`,
@@ -73,6 +77,7 @@ export function viewPage(carried: Carried): string {
     ...(record === undefined ? [] : [packed('recording', record.packed)]),
     ...(carried.tests === undefined ? [] : [packed('tests', carried.tests)]),
     `<script id="map" type="application/json">${json(carried.map)}</script>`,
+    ...(carried.lenses === undefined ? [] : [`<script id="lenses" type="application/json">${json(carried.lenses)}</script>`]),
     `<script id="change" type="application/json">${json(carried.change)}</script>`,
     `<script id="landed" type="application/json">${json(carried.landed)}</script>`,
     ...(carried.concurrent === undefined ? [] : [`<script id="concurrent" type="application/json">${json(carried.concurrent)}</script>`]),

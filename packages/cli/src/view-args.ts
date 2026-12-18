@@ -13,6 +13,8 @@ export interface ParsedView {
   readonly suite?: string;
   /** `--from`: the source file or directory the Map follows imports from. */
   readonly from?: string;
+  /** Keep a local Map session open for changing the start from the page. */
+  readonly live?: boolean;
   /** `--since`: how far back the History tab reads kept mainline records and the Map counts commits, in ms. Absent: two weeks. */
   readonly since?: number;
   /** `--concurrent`: whether the Map also reads the other worktrees and the open pull requests, which asks the forge. */
@@ -25,7 +27,7 @@ export function parseViewArgs(flags: Flags): ParsedView {
   const suite = flags.values.get('--suite');
   const since = flags.values.get('--since');
   const from = flags.values.get('--from');
-  return { command: 'view', ...(suite === undefined ? {} : { suite }), ...(from === undefined ? {} : { from }), ...(since === undefined ? {} : { since: windowOf(since) }), ...(flags.present.has('--concurrent') ? { concurrent: true } : {}) };
+  return { command: 'view', ...(suite === undefined ? {} : { suite }), ...(from === undefined ? {} : { from }), ...(since === undefined ? {} : { since: windowOf(since) }), ...(flags.present.has('--live') ? { live: true } : {}), ...(flags.present.has('--concurrent') ? { concurrent: true } : {}) };
 }
 
 /** `14d` or `2w`: a window in days or weeks, as ms. A month has no fixed length, so `m` is refused. */

@@ -25,8 +25,8 @@ export interface PageRead extends Pick<Beside, 'own' | 'grades' | 'change' | 'la
 const scopedMap = (map: ViewMap | undefined) => map !== undefined && 'scope' in map && map.scope !== undefined ? map : undefined;
 
 /** The Map is the home address of a report opened from a path. */
-export function viewAddress(hash: string, map: ViewMap | undefined): string {
-  return hash || (scopedMap(map) === undefined ? '' : '#map');
+export function viewAddress(hash: string, map: ViewMap | undefined, live = false): string {
+  return hash || (live || scopedMap(map) !== undefined ? '#map' : '');
 }
 
 /** The panes of `record`, recorded for `suite`, with what else the page read. */
