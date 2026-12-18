@@ -120,6 +120,30 @@ function routeOf(seed: number, length: number): string[] {
 }
 
 /**
+ * A loop of a few steps that went round again and again, then a step apart,
+ * the whole again: the inner loop folds at its length, and the outer one at a
+ * shorter length after it, over the step the inner fold left.
+ */
+function loopsApart(seed: number): string[] {
+  let state = seed;
+  const next = (bound: number): number => {
+    state = (state * 1103515245 + 12345) % 2147483648;
+    return state % bound;
+  };
+  const route: string[] = [];
+  for (let block = 0; block < 1 + next(4); block += 1) {
+    const inner = Array.from({ length: 3 + next(5) }, () => 'abcdef'[next(6)]!);
+    const outer = 2 + next(3);
+    for (let pass = 0; pass < outer; pass += 1) {
+      for (let round = 0; round < 2 + next(3); round += 1) route.push(...inner);
+      route.push('x');
+    }
+    route.push(...Array.from({ length: next(3) }, () => 'abcdefx'[next(7)]!));
+  }
+  return route;
+}
+
+/**
  * Thirty-two loops side by side, each of a body one step longer than the last,
  * and inside each pass a run that went round once, twice or three times: the
  * runs fold first, then each loop on a pass of its own, as a Testing Library
@@ -140,6 +164,11 @@ describe('the work of a fold', () => {
   it('draws every route as the rule does, pass by pass', () => {
     for (let seed = 1; seed <= 300; seed += 1) {
       const route = routeOf(seed, 40 + (seed % 120));
+      const tokens = counted(route);
+      expect(foldSteps(tokens, (token) => token.at, addedUp), route.join(' ')).toEqual(foldedPassByPass(tokens));
+    }
+    for (let seed = 1; seed <= 300; seed += 1) {
+      const route = loopsApart(seed);
       const tokens = counted(route);
       expect(foldSteps(tokens, (token) => token.at, addedUp), route.join(' ')).toEqual(foldedPassByPass(tokens));
     }
