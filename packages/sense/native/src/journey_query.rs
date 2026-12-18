@@ -19,13 +19,14 @@
 //! them.
 //!
 //! The answer keeps the record's sharing: each set an asked region names is
-//! expanded once into `sets`, and a region names it by its place there, so a
-//! few thousand sets under tens of thousands of regions cross as a few
-//! thousand lists, as `decodeSetExecutionIndex` reads them.
+//! expanded once into `sets`, and each text it names as its kind, name or path
+//! once into `texts`, and a region names them by their place there. Regions
+//! cross as columns, so a hundred thousand of them sharing a few thousand sets
+//! and texts cost a few thousand values, as `decodeSetExecutionIndex` reads them.
 
 use std::collections::{HashMap, HashSet};
 
-use napi::bindgen_prelude::Uint32Array;
+use napi::bindgen_prelude::{Uint32Array, Uint8Array};
 use napi_derive::napi;
 
 use crate::record_layout::LAYOUT;
@@ -62,28 +63,32 @@ pub struct JourneyTest {
     pub limit: Option<u32>,
 }
 
-#[napi(object)]
-pub struct JourneyRegion {
-    pub kind: String,
-    pub name: String,
-    pub path: String,
-    pub start_line: u32,
-    pub end_line: u32,
-    pub source: bool,
-    pub loaded: bool,
-    /// The place in `sets` of the cases that entered the region; absent for a
-    /// region the change did not ask about.
-    pub called: Option<u32>,
-    /// The place in `sets` of the cases whose crossing of the region is not
-    /// known, none of them in `called`'s; absent where `called` is, and in a
-    /// file that holds no such case.
-    pub overwritten: Option<u32>,
-}
+/// The place a region names in `sets` where it names none.
+pub const NO_SET: u32 = u32::MAX;
 
+/// The regions of the asked modules as columns, one entry per region, in
+/// module order and then the record's order within a module. A text is a place
+/// in `texts`, so a kind, name or path a thousand regions share crosses once.
 #[napi(object)]
-pub struct JourneyModule {
-    pub file: String,
-    pub blocks: Vec<JourneyRegion>,
+pub struct JourneyRegions {
+    /// Where each module's regions start; one more entry than `modules`.
+    pub blocks: Uint32Array,
+    pub kind: Uint32Array,
+    pub name: Uint32Array,
+    pub path: Uint32Array,
+    pub start_line: Uint32Array,
+    pub end_line: Uint32Array,
+    /// 1 for a region with source lines, else 0.
+    pub source: Uint8Array,
+    /// 1 for a region that ran while its module evaluated, else 0.
+    pub loaded: Uint8Array,
+    /// The place in `sets` of the cases that entered the region; `NO_SET` for a
+    /// region the change did not ask about.
+    pub called: Uint32Array,
+    /// The place in `sets` of the cases whose crossing of the region is not
+    /// known, none of them in `called`'s; `NO_SET` where `called` is, and in a
+    /// file that holds no such case.
+    pub overwritten: Uint32Array,
 }
 
 #[napi(object)]
@@ -91,10 +96,35 @@ pub struct JourneyProjection {
     pub tests: Vec<JourneyTest>,
     /// Each set an asked region names, once, as indices into `tests` in ascending order.
     pub sets: Vec<Uint32Array>,
+    /// Each text an asked region names as its kind, name or path, once.
+    pub texts: Vec<String>,
     /// The changed files the journey holds a row for, in the order they were asked.
-    pub modules: Vec<JourneyModule>,
+    pub modules: Vec<String>,
+    pub regions: JourneyRegions,
     /// Every file the journey holds a row for, so a miss can say what it holds instead.
     pub files: Vec<String>,
+}
+
+/// Each id of the record's own table placed once in an answer's table, in the order first named.
+struct Placed<T> {
+    at: HashMap<u32, u32>,
+    rows: Vec<T>,
+}
+
+impl<T> Placed<T> {
+    fn new() -> Self {
+        Placed { at: HashMap::new(), rows: Vec::new() }
+    }
+
+    fn place(&mut self, id: u32, read: impl FnOnce(u32) -> Result<T, String>) -> Result<u32, String> {
+        if let Some(&at) = self.at.get(&id) {
+            return Ok(at);
+        }
+        self.rows.push(read(id)?);
+        let at = (self.rows.len() - 1) as u32;
+        self.at.insert(id, at);
+        Ok(at)
+    }
 }
 
 fn project(file: &str, changed: &[JourneyChange]) -> Result<JourneyProjection, String> {
@@ -118,19 +148,13 @@ fn project(file: &str, changed: &[JourneyChange]) -> Result<JourneyProjection, S
         }))
         .collect::<Result<Vec<_>, String>>()?;
 
-    // A set's place in `sets` by its id in the file, so each is expanded once.
-    let mut placed: HashMap<u32, u32> = HashMap::new();
-    let mut sets: Vec<Vec<u32>> = Vec::new();
-    let mut place = |set: u32| -> Result<u32, String> {
-        if let Some(&at) = placed.get(&set) {
-            return Ok(at);
-        }
-        sets.push(journey.members(set)?);
-        let at = (sets.len() - 1) as u32;
-        placed.insert(set, at);
-        Ok(at)
-    };
+    let mut sets: Placed<Vec<u32>> = Placed::new();
+    let mut texts: Placed<String> = Placed::new();
+    let mut text = |id: u32| texts.place(id, |id| journey.text(id).map(str::to_owned));
     let mut modules = Vec::new();
+    let mut blocks = vec![0u32];
+    let (mut kind, mut name, mut path, mut start_line, mut end_line) = (vec![], vec![], vec![], vec![], vec![]);
+    let (mut source, mut loaded, mut called, mut overwritten) = (vec![], vec![], vec![], vec![]);
     for change in changed {
         let Some(module) = journey.module_of(&change.file)? else { continue };
         let ranges = pairs(&change.ranges);
@@ -139,31 +163,44 @@ fn project(file: &str, changed: &[JourneyChange]) -> Result<JourneyProjection, S
         // unwritten `else` on a changed line projects no cases here while
         // `select --execution` (`charge_line`) selects them.
         let every = ranges.is_empty() || regions.iter().any(|region| overlaps(region, &ranges) && region.loaded);
-        let mut blocks = Vec::with_capacity(regions.len());
         for region in &regions {
             let asked = every || overlaps(region, &ranges);
-            let called = if asked { Some(place(region.called)?) } else { None };
-            let overwritten = match region.overwritten {
-                Some(set) if asked => Some(place(set)?),
-                _ => None,
-            };
-            blocks.push(JourneyRegion {
-                kind: journey.text(region.kind)?.to_owned(),
-                name: journey.text(region.name)?.to_owned(),
-                path: journey.text(region.path)?.to_owned(),
-                start_line: region.start,
-                end_line: region.end,
-                source: region.source,
-                loaded: region.loaded,
-                called,
-                overwritten,
+            called.push(if asked { sets.place(region.called, |set| journey.members(set))? } else { NO_SET });
+            overwritten.push(match region.overwritten {
+                Some(set) if asked => sets.place(set, |set| journey.members(set))?,
+                _ => NO_SET,
             });
+            kind.push(text(region.kind)?);
+            name.push(text(region.name)?);
+            path.push(text(region.path)?);
+            start_line.push(region.start);
+            end_line.push(region.end);
+            source.push(u8::from(region.source));
+            loaded.push(u8::from(region.loaded));
         }
-        modules.push(JourneyModule { file: change.file.clone(), blocks });
+        blocks.push(kind.len() as u32);
+        modules.push(change.file.clone());
     }
     let files = journey.files()?.into_iter().map(str::to_owned).collect();
-    let sets = sets.into_iter().map(Uint32Array::from).collect();
-    Ok(JourneyProjection { tests, sets, modules, files })
+    Ok(JourneyProjection {
+        tests,
+        sets: sets.rows.into_iter().map(Uint32Array::from).collect(),
+        texts: texts.rows,
+        modules,
+        regions: JourneyRegions {
+            blocks: blocks.into(),
+            kind: kind.into(),
+            name: name.into(),
+            path: path.into(),
+            start_line: start_line.into(),
+            end_line: end_line.into(),
+            source: source.into(),
+            loaded: loaded.into(),
+            called: called.into(),
+            overwritten: overwritten.into(),
+        },
+        files,
+    })
 }
 
 /// The journey file at `file`, holding only what a reader of `changed` could look at.

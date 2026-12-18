@@ -1,7 +1,8 @@
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { native } from '../addon.js';
 import { CrossingSets } from './crossing-sets.js';
 import { decodeExecutionIndex } from './execution-format.js';
 import { encodeSetExecutionIndex } from './execution-set-format.js';
@@ -74,5 +75,30 @@ describe('projecting a journey file whose regions share their case sets', () => 
     expect(get!.crossings).toBe(http!.blocks[0]!.crossings);
     // `put` holds the same cases as `get` and an overwritten one besides, so its crossings are its own.
     expect(put!.crossings).not.toBe(get!.crossings);
+  });
+});
+
+describe('the regions a projection sends across', () => {
+  afterEach(() => {
+    vi.doUnmock('../addon.js');
+    vi.resetModules();
+  });
+
+  it('sends each text a region names as its kind, name or path once', () => {
+    const answer = native()!.projectJourneys!(FILE, [...WHOLE.keys()].map((file) => ({ file, ranges: [] })));
+    expect(answer.texts).toHaveLength(7);
+    expect(new Set(answer.texts)).toEqual(new Set(['module', '', 'function', 'get', 'put', 'drop', 'send']));
+  });
+
+  it('is no projection from an addon that answers in the older shape, so the caller reads the file itself', async () => {
+    vi.resetModules();
+    const older = {
+      tests: [],
+      modules: [{ file: 'src/api.ts', blocks: [{ kind: 'function', name: 'get', path: 'get', startLine: 2, endLine: 5, source: true, loaded: false }] }],
+      files: ['src/api.ts'],
+    };
+    vi.doMock('../addon.js', () => ({ native: () => ({ projectJourneys: () => older }), nativeRefusal: () => undefined }));
+    const { projectJourneyFile: project } = await import('./journey-native.js');
+    await expect(project(FILE, WHOLE)).resolves.toBeUndefined();
   });
 });

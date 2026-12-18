@@ -28,7 +28,7 @@ import { declaredBehindFiles } from './declared.js';
 import type { LineRange } from './diff-lines.js';
 import { declaredReach, dependsReaders, type JourneySelectionOptions } from './execution-select.js';
 import { SET_EXECUTION_FORMAT, sharedCrossings } from './execution-set-format.js';
-import type { ExecutionCrossing, ExecutionIndex } from './reverse.js';
+import type { ExecutionBlock, ExecutionCrossing, ExecutionIndex } from './reverse.js';
 import { ignoredBy, withoutPaths } from './route.js';
 import type { ExecutionNarrowing } from './narrowing.js';
 
@@ -105,7 +105,7 @@ function nativeChange(
  * The journey file at `file`, cut down to what `changed` can ask about.
  *
  * `undefined` when the file is not the journey spelling the addon reads, or no
- * addon with the entry loaded: the caller decodes the whole file instead, which
+ * addon with the entry loaded, or one that answers in an older shape: the caller decodes the whole file instead, which
  * is the same answer at the cost the addon exists to avoid.
  */
 export async function projectJourneyFile(
@@ -115,8 +115,25 @@ export async function projectJourneyFile(
   const project = native()?.projectJourneys;
   if (project === undefined || (await casesVersion(file)) !== SET_EXECUTION_FORMAT) return undefined;
   const projected = project(file, nativeChange(changed));
+  const { sets, texts, regions } = projected;
+  // An addon built before regions crossed as columns answers in a shape this reading has no rows in.
+  if (sets === undefined || texts === undefined) return undefined;
   // Regions holding the same pair of sets share one read-only `crossings` array, as `decodeSetExecutionIndex` reads them.
-  const shared = sharedCrossings((set) => projected.sets[set]!, projected.sets.length);
+  const shared = sharedCrossings((set) => sets[set]!, sets.length);
+  const blockAt = (at: number): ExecutionBlock => {
+    const called = regions.called[at]!;
+    const overwritten = regions.overwritten[at]!;
+    return {
+      kind: texts[regions.kind[at]!]!,
+      name: texts[regions.name[at]!]!,
+      path: texts[regions.path[at]!]!,
+      startLine: regions.startLine[at]!,
+      endLine: regions.endLine[at]!,
+      source: regions.source[at] === 1,
+      ...(regions.loaded[at] === 1 ? { loaded: true as const } : {}),
+      crossings: called === NO_SET ? NO_CROSSINGS : shared(called, overwritten === NO_SET ? undefined : overwritten),
+    };
+  };
   const index: ExecutionIndex = {
     tests: projected.tests.map((test) => ({
       id: test.id,
@@ -127,19 +144,11 @@ export async function projectJourneyFile(
       ...(test.limit == null ? {} : { limit: test.limit }),
       ...(test.said == null ? {} : { said: test.said }),
     })),
-    modules: projected.modules.map((module) => ({
-      file: module.file,
-      blocks: module.blocks.map((block) => ({
-        kind: block.kind,
-        name: block.name,
-        path: block.path,
-        startLine: block.startLine,
-        endLine: block.endLine,
-        source: block.source,
-        ...(block.loaded ? { loaded: true as const } : {}),
-        crossings: block.called == null ? NO_CROSSINGS : shared(block.called, block.overwritten ?? undefined),
-      })),
-    })),
+    modules: projected.modules.map((module, at) => {
+      const blocks: ExecutionBlock[] = [];
+      for (let region = regions.blocks[at]!; region < regions.blocks[at + 1]!; region++) blocks.push(blockAt(region));
+      return { file: module, blocks };
+    }),
   };
   return { index, files: [...projected.files].sort(codeUnitOrder) };
 }
@@ -160,6 +169,9 @@ export async function readScope(ask: NativeScopeAsk): Promise<NativeScopeRead | 
 
 /** The crossings of every region a change did not ask about. */
 const NO_CROSSINGS: readonly ExecutionCrossing[] = Object.freeze([]);
+
+/** The place a region names in the answer's `sets` where it names none (`NO_SET` in `native/src/journey_query.rs`). */
+const NO_SET = 0xffffffff;
 
 export interface JourneyProjection {
   readonly index: ExecutionIndex;
