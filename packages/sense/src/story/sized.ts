@@ -4,8 +4,8 @@
  * handed no list: the loops that walk a test's input move together from story
  * to story, so the growth most of the regions no growing region is around share
  * is the size, up to a constant.
- * A region is grown when its visits rise at one and a half powers of the size
- * or faster, every story near the fitted line. No test name and no value is
+ * A region is grown when its visits make the square against the size, as
+ * `--amplifiers` judges a family's stories. No test name and no value is
  * read: `native/src/story_sized.rs`.
  */
 

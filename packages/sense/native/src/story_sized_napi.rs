@@ -156,8 +156,9 @@ pub fn story_sized(stories: Vec<String>) -> napi::Result<Vec<SizedFamily>> {
                     sizes: found.sizes,
                     along: found.along as u32,
                     without: None,
-                    // A sort's comparator runs n log n times whatever the sort is handed, as the handed-list reading leaves it out.
-                    grown: found.grown.into_iter().filter(|grown| !compares(held[grown.region as usize])).map(|grown| region(&regions, held[grown.region as usize], grown.slope, grown.visits)).collect(),
+                    // A sort's comparator runs n log n times whatever the sort is handed, and so does what is written inside it:
+                    // the handed-list reading leaves both out.
+                    grown: found.grown.into_iter().filter(|grown| !compares(held[grown.region as usize]) && !around(grown.region).into_iter().any(|up| compares(held[up as usize]))).map(|grown| region(&regions, held[grown.region as usize], grown.slope, grown.visits)).collect(),
                 },
                 Err(why) => SizedFamily {
                     stories: order,
