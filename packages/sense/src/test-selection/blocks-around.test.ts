@@ -44,7 +44,10 @@ function chargedLineByLine(regions: readonly Region[], start: number, end: numbe
   const found = new Set<number>();
   for (let line = start; line <= end; line += 1) {
     if (!chargeLine(rowsOf(coverage), 0, regions.length, line, found)) {
-      return regions.flatMap((region, row) => (region.start === NO_LINE ? [] : [row]));
+      regions.forEach((region, row) => {
+        if (region.start !== NO_LINE) found.add(row);
+      });
+      break;
     }
   }
   return [...found];
@@ -78,9 +81,11 @@ describe('blocksAround', () => {
       { kind: 'function', start: 14, end: 14, source: true },
       { kind: 'resume', start: 16, end: 18, source: true },
       { kind: 'function', start: 15, end: 19, source: true },
+      { kind: 'branch', start: 13, end: 11, source: true },
+      { kind: 'module', start: 21, end: 22, source: true },
     ];
-    for (let start = 1; start <= 20; start += 1) {
-      for (let end = start; end <= 20; end += 1) {
+    for (let start = 1; start <= 24; start += 1) {
+      for (let end = start; end <= 24; end += 1) {
         const { coverage } = viewOf(regions);
         expect(blocksAround(coverage, 0, regions.length, { start, end }), `${start}-${end}`).toEqual(
           chargedLineByLine(regions, start, end),
