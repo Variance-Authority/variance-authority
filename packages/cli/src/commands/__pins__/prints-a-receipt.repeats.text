@@ -1,0 +1,13 @@
+exit 0
+story  packages/app/src/cart.test.js > prints a receipt
+  goes through 2 files in 5 steps
+  said as before the test began, before its first step:
+    » holds total=ref4 function total, receipt=ref5 function receipt, grid=ref6 function grid, cell=ref7 function cell, parse=ref8 function parse, later=ref9 function later, step0=ref10 function step0, step1=ref11 function step1, step2=ref12 fun…
+    » holds money=ref1 function money, label=ref2 function label, pad=ref3 function pad
+    » hook line 6
+  said as the test began, before its first step:
+    » test line 8
+  1 loop or callback made some of the same visits in every round, the most made again first;
+  the same visits are not the same input, so read one before you change it
+  a round runs until the next begins, so it can hold work of a generator's or a stored callback's caller, or of another call of the same function
+  again 12  3 rounds, 6 visits the same in each, of 7-9  packages/app/src/cart.js:11  receipt/map.arg0

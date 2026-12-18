@@ -309,7 +309,7 @@ async function untested(request: SuiteRequest): Promise<SuiteReading> {
   const what = (group: Group) =>
     group.stand !== undefined ? `the diff from ${group.stand.commit.slice(0, 12)}` : stands.length === 0 ? 'this diff' : `the diff from the journal's commit ${commit!.slice(0, 12)}`;
   const rests = await Promise.all(groups.map(async (group) =>
-    hits.has(group) ? {} : await restingOf(here, suite, relations, [...group.changed, ...beyondFiles(group)], declared?.ignore, what(group)),
+    hits.has(group) ? {} : await restingOf(here, suite, [...group.changed, ...beyondFiles(group)], declared?.ignore, what(group)),
   ));
   groups.forEach((group, index) => {
     const whole = rests[index]!.whole;

@@ -45,7 +45,7 @@ const test = (name: string, ...calls: Call[]) => {
   };
   return {
     file: 'src/pairs.test.ts', name, files: ['src/pairs.ts'], regions: [PAIRS], calls: walk,
-    story: { rows: [['src/pairs.ts', PAIRS.length]] as [string, number][], notes, untaped: 0, unnoted: 0 },
+    story: { rows: [['src/pairs.ts', PAIRS.length]] as [string, number][], notes, lostSome: false },
   };
 };
 const pairwise = (n: number) => test(`${n} items`, [PAIR!, `handed items=ref1 Array(${n})`, [[OUTER!, n], [INNER!, n * n]]]);
@@ -102,10 +102,8 @@ describe('the work of a call against the length of the list it was handed', () =
 
   it('counts the stories that hold part of their test', () => {
     const cut = pairwise(3);
-    expect(growthOf([{ ...cut, story: { ...cut.story, untaped: 4 } }, pairwise(4)])).toMatchObject({ stories: 2, partial: 1 });
-    expect(growthOf([{ ...cut, story: { ...cut.story, lost: true } }])).toMatchObject({ partial: 1 });
-    // Which kind of line had no room is not written, so any that was lost makes the story one to doubt.
-    expect(growthOf([{ ...cut, story: { ...cut.story, unnoted: 1 } }])).toMatchObject({ partial: 1, handed: 1 });
+    // What counts as lost is the addon's `story_file::lost_some`, which every story reading shares.
+    expect(growthOf([{ ...cut, story: { ...cut.story, lostSome: true } }, pairwise(4)])).toMatchObject({ stories: 2, partial: 1 });
   });
 
   it('holds a longer list against no visits where a shorter one never went into the code', () => {

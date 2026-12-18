@@ -84,7 +84,7 @@ export async function markdownOnly(here: string, recorded: string, snapshot: Ext
 export async function readByNoTest(here: string, root: string, at: string, relations: Relations, own: readonly string[]): Promise<boolean> {
   const answer = await recordAgainst(here, changeOfFiles(own), { relations, at, checkout: root, undone: false });
   const unread = new Set(answer?.narrowing.unread);
-  return own.every((file) => unread.has(file)) && (await restsOf(here, undefined, relations, own)).rests.length === 0;
+  return own.every((file) => unread.has(file)) && (await restsOf(here, undefined, own)).rests.length === 0;
 }
 
 /**

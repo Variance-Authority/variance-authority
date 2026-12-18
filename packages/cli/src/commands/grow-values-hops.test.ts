@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { digestString } from '@variance-authority/core/format';
 import { updateSourceIndex } from '@variance-authority/sense';
 import { recordChecks } from '@variance-authority/sense/journal';
-import { readRoute, storyDirectory, type Route, type StoryEntry } from '@variance-authority/sense/story';
+import { readHanded, storyDirectory, type Handed, type StoryEntry } from '@variance-authority/sense/story';
 import { commitRunsFile, distanceToSource, encodeAsSetExecutionIndex, landRun, testCoverageFile } from '@variance-authority/sense/test-selection';
 import { describe, expect, it, vi } from 'vitest';
 import { readFlags } from '../args.js';
@@ -45,11 +45,11 @@ const totalWithEarlyReturn = [
 ].join('\n');
 const checkoutText = 'import { total } from "./total";\nexport function checkout(fee: number) {\n  return total({ fee });\n}\n';
 
-const told = vi.hoisted(() => ({ entries: [] as StoryEntry[], routes: new Map<string, Route>() }));
+const told = vi.hoisted(() => ({ entries: [] as StoryEntry[], routes: new Map<string, Handed>() }));
 vi.mock('@variance-authority/sense/story', async (importActual) => ({
   ...(await importActual<typeof import('@variance-authority/sense/story')>()),
   listStories: () => told.entries,
-  readRoute: vi.fn((_root: string, path: string) => told.routes.get(path)!),
+  readHanded: vi.fn((_root: string, path: string) => told.routes.get(path)!),
 }));
 
 vi.mock('@variance-authority/sense/test-selection', async (importActual) => {
@@ -157,13 +157,10 @@ function recordStories(
       ? join(folder, '..', 'elsewhere.stories', `${test.id}.story`)
       : join(folder, `${test.id}.story`);
     told.entries.push({ file: test.file, name: test.name, path, visits: 1, ...(test.id === 'near' && near === 'unstamped' ? {} : { storyRun: CYCLE }), ...(test.id === 'near' && near === 'stopped' ? { stopped: true } : {}) });
-    const route = (said: readonly string[]): Route => ({
-      file: test.file, name: test.name, before: [], files: [TOTAL], unresolved: [], untaken: [], untaped: 0, interleaved: 0,
-      ...(test.id === 'near' && near === 'partial' ? { unnoted: 1 } : {}),
-      route: [{ token: {
-        place: { file: TOTAL, name: 'total', kind: 'function', at: `${TOTAL}#total/entry`, startLine: 1, endLine: 6 },
-        entered: 1, arms: [], said,
-      } }],
+    const route = (said: readonly string[]): Handed => ({
+      partial: test.id === 'near' && near === 'partial',
+      unordered: new Set(),
+      handed: new Map([[`${TOTAL}\0total\0${1}`, said]]),
     });
     const fee = fees[test.id === 'near' ? 0 : test.id === 'outer' ? 2 : 1];
     const withFee = typeof fee === 'string' ? `handed fee='${fee}'` : `handed cart=ref1 Object, cart.fee=${fee}`;
@@ -274,11 +271,11 @@ describe('variance grow --function, where each class was handed', () => {
     const fixture = await recorded();
     recordStories(fixture);
     const actualHops = vi.mocked(distanceToSource).getMockImplementation()!;
-    vi.mocked(readRoute).mockClear();
+    vi.mocked(readHanded).mockClear();
     let routesBeforeChange: readonly string[] = [];
     vi.mocked(distanceToSource).mockImplementationOnce(async (...args) => {
       const answer = await actualHops(...args);
-      routesBeforeChange = vi.mocked(readRoute).mock.calls.map(([, path]) => path);
+      routesBeforeChange = vi.mocked(readHanded).mock.calls.map(([, path]) => path);
       const [snapshot] = args;
       if (state === 'missing') await rm(snapshot);
       else {

@@ -14,35 +14,20 @@
  * and two recordings of one file name the same region the same way.
  */
 
+import { reader } from './decode.js';
+
 /**
  * Each region's coordinate, in the order `regions` holds them. A region belongs
  * to the last `entry` of its name at or before it. Each segment of a name is
  * numbered among its namesakes under the same numbered parent, so a function
- * nested in the second `handle` is `handle~2/inner`.
+ * nested in the second `handle` is `handle~2/inner`. The addon's `coordinates_of`
+ * (`native/src/story_places.rs`) answers it, as for every story reading.
  */
 export function coordinatesOf(
   file: string,
   regions: readonly { readonly name: string; readonly path: string }[],
 ): string[] {
-  const declared = new Map<string, number>();
-  const current = new Map<string, string>();
-  const numbered = (name: string): string => {
-    const known = current.get(name);
-    if (known !== undefined) return known;
-    const slash = name.lastIndexOf('/');
-    return slash === -1 ? name : `${numbered(name.slice(0, slash))}${name.slice(slash)}`;
-  };
-  return regions.map(({ name, path }) => {
-    if (name === '') return `${file}#${path}`;
-    if (path === 'entry') {
-      const slash = name.lastIndexOf('/');
-      const unnumbered = slash === -1 ? name : `${numbered(name.slice(0, slash))}${name.slice(slash)}`;
-      const nth = (declared.get(unnumbered) ?? 0) + 1;
-      declared.set(unnumbered, nth);
-      current.set(name, nth === 1 ? unnumbered : `${unnumbered}~${nth}`);
-    }
-    return `${file}#${numbered(name)}/${path}`;
-  });
+  return reader('storyRegionCoordinates')(file, regions.map(({ name }) => name), regions.map(({ path }) => path));
 }
 
 /**
@@ -50,18 +35,8 @@ export function coordinatesOf(
  * function's `entry`, or the `module` region for the top level — the last of
  * its name at or before it, so two declarations of one name stay two. A region
  * of a name whose own region comes after it, or that the module does not hold,
- * is drawn by the first region it has. A drawer never comes after what it draws.
+ * is drawn by the first region it has. A drawer never comes after what it draws: the addon's `drawers_of`.
  */
 export function drawersOf(regions: readonly { readonly name: string; readonly path: string }[]): number[] {
-  const owned = new Map<string, number>();
-  const first = new Map<string, number>();
-  return regions.map((region, ordinal) => {
-    if (region.path === 'entry' || region.path === 'module') {
-      owned.set(region.name, ordinal);
-      return ordinal;
-    }
-    const drawer = owned.get(region.name) ?? first.get(region.name) ?? ordinal;
-    if (!first.has(region.name)) first.set(region.name, drawer);
-    return drawer;
-  });
+  return reader('storyRegionDrawers')(regions.map(({ name }) => name), regions.map(({ path }) => path));
 }
