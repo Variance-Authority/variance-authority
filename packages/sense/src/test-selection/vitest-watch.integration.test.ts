@@ -13,6 +13,7 @@ import { storyRunsOver } from './commit-runs-text.js';
 import { testPlaces } from './test-places.js';
 
 const { readingOf } = (await import('../../dist/story/format.cjs')).default as typeof import('../story/format.cjs');
+const { storyHeader } = (await import('../../dist/story/decode.js')) as typeof import('../story/decode.js');
 
 const execute = promisify(execFile);
 const here = dirname(fileURLToPath(import.meta.url));
@@ -32,7 +33,6 @@ afterEach(async () => {
 const driver = (vitest: string, report: string): string => `
 import { readdirSync, writeFileSync } from 'node:fs';
 import { startVitest } from ${JSON.stringify(vitest)};
-const { storyHeader } = (await import('../../dist/story/decode.js')) as typeof import('../story/decode.js');
 const shims = () => {
   try { return readdirSync(${JSON.stringify(resolve(fixture, '.variance-authority'))}).filter((name) => name.includes('-' + process.pid + '-')); }
   catch { return []; }
