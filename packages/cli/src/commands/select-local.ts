@@ -112,7 +112,7 @@ export async function localAnswer(
     relations = await relationsFor(root, ['.'], [], [], request.noGit);
   }
   // A reading that declined before it looked at what the suite rests on has not said, so the ladder asks, as the gate does.
-  const { whole } = await restingOf(root, request.suite, relations, changed, await suiteIgnore(root, request.suite));
+  const { whole } = await restingOf(root, request.suite, changed, await suiteIgnore(root, request.suite));
   if (whole !== undefined) return { whole, changed };
   return localLadder({
     relations,
