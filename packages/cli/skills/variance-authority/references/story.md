@@ -313,12 +313,11 @@ variance story --file src/cart.test.ts --amplifiers --limit 10   # 20 rows unles
 ```
 
 ```text
-  beyond 180.5  4-16 calls each run  3.5-9.5 visits each call  in 3 stories  quadratic  growing in 2 stories
-      src/cart.ts:10-14 Cart/addAll
-        calls src/cart.ts:20-26 Cart/add
+  beyond 280  3-15 calls each run  4-16 visits each call  in 3 stories  quadratic  growing in 1 story
+      src/cart.ts:4-8 Cart/addAll
+        calls src/cart.ts:10-15 Cart/add
       growing in src/cart.test.ts > adds sixteen
-      growing in src/cart.test.ts > adds eight
-      16 calls each run, 9.5 visits each call in src/cart.test.ts > adds sixteen
+      15 calls each run, 16 visits each call in src/cart.test.ts > adds sixteen
 ```
 
 A row is a caller and a function it calls, marked rows first, then ordered by
@@ -326,12 +325,14 @@ the visits of every call past the first each time the caller ran. Two marks:
 `quadratic` where the calls each time and the visits each call rise together
 across three whole stories or more, and `growing` where, within one story of
 eight calls or more, each call along the row makes more visits the later it
-comes; `growing in` names those stories. Either way the work grows with the
-square of the size. The other cases under a row are where it did the most: read
-those first.
+comes; `growing in` names those stories. A `quadratic` row's work grows with
+the square of the size. A `growing` row's may not: later calls handed larger
+inputs grow too, as a caller run over larger tables one after another does.
+The other cases under a row are where it did the most: read those first.
 
 - A test file the run did not instrument is not a caller: what it calls is
-  called by `the runner`, and a loop in the test is that row's calls.
+  called by `the runner`, and a loop in the test is that row's calls. The
+  runner runs once in every story, so its rows count each test on its own.
 - A story records no returns. A function counts as returned once another
   function runs and the story never comes back to it, so a call made as the
   last thing a function does is counted for the caller below it; a callback
