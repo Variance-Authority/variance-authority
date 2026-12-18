@@ -19,8 +19,8 @@ const map: DrawnMap = {
 beforeAll(() => void vi.stubGlobal('ResizeObserver', class { observe() {} }));
 afterAll(() => void vi.unstubAllGlobals());
 
-function shown(hash: string, unrecorded?: string): HTMLElement {
-  const { tab, detail } = mapPane(map, unrecorded === undefined ? {} : { unrecorded });
+function shown(hash: string, unrecorded?: string, view = map): HTMLElement {
+  const { tab, detail } = mapPane(view, unrecorded === undefined ? {} : { unrecorded });
   const main = document.createElement('main');
   document.body.replaceChildren(main);
   drawAddress({ tabs: [tab], detail }, hash, main);
@@ -35,6 +35,16 @@ describe('a map drawn at an address', () => {
     expect(main.textContent).toContain(HOSTILE);
     expect(main.querySelector('script, img')).toBeNull();
     expect(globalThis).not.toHaveProperty('ran');
+  });
+
+  it('says an area address has no results when its packages lie outside the scope', () => {
+    const view: DrawnMap = {
+      ...map,
+      areas: [...map.areas, { id: '2', name: 'Outside', packages: 1, low: 1, high: 1, median: 1 }],
+      scope: { from: 'core/', seeds: 1, files: 1, unresolved: 0, unowned: 0 },
+      packages: map.packages.filter((one) => one.package === 'core'),
+    };
+    expect(shown('#area/2', undefined, view).textContent).toBe('The page holds nothing at area/2.');
   });
 
   it('says it holds nothing at an address that is not percent-encoding', () => {

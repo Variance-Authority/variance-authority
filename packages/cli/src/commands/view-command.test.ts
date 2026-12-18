@@ -1,7 +1,8 @@
 // compass: variance-authority.reach.crossings
+import { sourceIndexPath } from '@variance-authority/sense';
 import { type DrawnMap, listedDirectories } from '@variance-authority/report/map';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
@@ -87,6 +88,19 @@ describe('variance view', () => {
     expect(html).not.toContain('<script id="recording"');
     expect(err).toMatch(/^view: nothing is recorded at .*; the page holds the Map alone\n$/u);
     await expect(viewOutput({ command: 'view', suite: 'unit' }, indexed)).rejects.toThrow(/^view: nothing is recorded at /u);
+  });
+
+  it('requires a published package map for a path', async () => {
+    await expect(viewOutput({ command: 'view', from: 'src/a.ts' }, root))
+      .rejects.toThrow(/^view: no code map is kept for this checkout/u);
+  });
+
+  it('refuses a package map when its source index disappeared', async () => {
+    const indexed = await mappedWorkspace();
+    const map = viewMap(indexed);
+    rmSync(sourceIndexPath(indexed));
+    await expect(mapFrom(indexed, map, 'packages/kit/src/index.ts'))
+      .rejects.toThrow(/run `variance index` to prepare the source tree/u);
   });
 
   it('refuses to combine the package map with another source-index publication', async () => {
