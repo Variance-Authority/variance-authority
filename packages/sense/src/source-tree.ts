@@ -128,8 +128,10 @@ export interface SourceTree {
   harnessReaches(harness: string[], files: string[]): boolean[] | null;
   /** The name the index's newest record gives the text of `file`, its git blob name where git named it; null where it holds none. */
   name(file: string): string | null;
-  /** Each package directory but the root's that holds a file the index holds, by the nearest manifest above each, in code-unit order; null where the tree was drawn from no index. */
-  packageDirectories(root: string): string[] | null;
+  /** Whether the index the tree was drawn from was read whole, or only up to a bad segment; null where it was drawn from none. */
+  indexState(): 'published' | 'damaged' | null;
+  /** Each package directory but the root's that holds a file the index at `index` holds, by the code map beside it or else the nearest manifest above each, in code-unit order; null where the tree was drawn from no index. */
+  packageDirectories(root: string, index: string): string[] | null;
 }
 
 /** What {@link SourceTree.listScope} lists. */

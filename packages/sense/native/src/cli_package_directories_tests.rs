@@ -4,8 +4,8 @@
 use super::*;
 
 /// `pkg` holds `pkg/inner`, `pkg-two` shares its prefix without being inside
-/// it, `empty` holds no file the index reads, and `tool.ts` sits at a root no
-/// manifest declares.
+/// it, `empty` holds no file the index reads, `tool.ts` sits at a root no
+/// manifest declares, and `pkg-two/loose` has a manifest git does not track yet, a package all the same.
 fn checkout() -> (tempfile::TempDir, String, String) {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().join("project");
@@ -19,6 +19,7 @@ fn checkout() -> (tempfile::TempDir, String, String) {
         ("pkg-two/index.ts", "export const two = 1;\n"),
         ("empty/package.json", r#"{"name":"empty"}"#),
         ("empty/README.md", "Nothing to read.\n"),
+        ("pkg-two/loose/index.ts", "export const loose = 1;\n"),
     ] {
         let at = root.join(path);
         fs::create_dir_all(at.parent().unwrap()).unwrap();
@@ -27,6 +28,7 @@ fn checkout() -> (tempfile::TempDir, String, String) {
     for args in [vec!["init", "-q"], vec!["add", "-A"]] {
         assert!(Command::new("git").args(args).current_dir(&root).output().unwrap().status.success());
     }
+    fs::write(root.join("pkg-two/loose/package.json"), r#"{"name":"loose"}"#).unwrap();
     let root = fs::canonicalize(root).unwrap().to_string_lossy().into_owned();
     let index = temp.path().join("source.bin").to_string_lossy().into_owned();
     super::source::refresh(&disk_tree(root.clone(), vec![".".to_owned()]), &root, &index, &Tsconfig::Off, false, None).unwrap().unwrap();
@@ -45,17 +47,18 @@ fn oriented(root: &str, index: &str) -> Vec<String> {
 }
 
 fn listed(root: &str, index: &str) -> Vec<String> {
-    crate::source_query::tree_at(root, index, Tsconfig::Off, vec![]).unwrap().unwrap().package_directories(root.to_owned()).unwrap()
+    crate::source_query::tree_at(root, index, Tsconfig::Off, vec![]).unwrap().unwrap().package_directories(root.to_owned(), index.to_owned()).unwrap()
 }
 
 #[test]
 fn the_packages_holding_an_indexed_file_are_the_nested_and_prefixed_ones_never_the_root_or_an_empty_one() {
     let (_temp, root, index) = checkout();
-    let expected = ["pkg", "pkg-two", "pkg/inner"];
+    let expected = ["pkg", "pkg-two", "pkg-two/loose", "pkg/inner"];
     assert_eq!(oriented(&root, &index), expected, "the orientation the tree replaces");
     assert_eq!(listed(&root, &index), expected, "read from the manifests above the indexed files");
-    // A code map beside the index holds only the declared workspace members, none here, and is not asked.
-    orient_map::carried(&disk_tree(root.clone(), vec![".".to_owned()]), &root, &index).unwrap().unwrap();
+    // The code map beside the index, folded over git's listing as `variance index` folds it, answers the same.
+    orient_map::uncarried(&root, &index, None, false, Tsconfig::Off, &[]).unwrap().unwrap();
+    assert!(crate::orient_map_state::packages(&index).is_some_and(|packages| !packages.is_empty()), "the code map answers");
     assert_eq!(listed(&root, &index), expected, "with a code map beside the index");
 }
 

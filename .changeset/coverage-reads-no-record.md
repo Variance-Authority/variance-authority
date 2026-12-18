@@ -9,8 +9,8 @@
 - `packageDirectories` gives the packages that hold an indexed file;
 - `name` gives a file's name.
 
-The index is brought up to date by reading its state alone. On a checkout the size of Kibana:
-- the read falls from about 2.3 s to about 0.7 s;
+The index is brought up to date by `publishedTree`, which reads its state and draws the tree in one open. On a checkout the size of Kibana, for `view` and for `coverage` without `--packages` or `--at-distance`:
+- the read falls from about 2.3 s to about 0.35 s;
 - the 427 MB of records it held is gone.
 
 Exceptions: `coverage --packages` and `--at-distance` still build their import graph from the records. The package rows and the names are unchanged.

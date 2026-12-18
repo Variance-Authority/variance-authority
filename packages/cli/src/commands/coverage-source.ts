@@ -116,8 +116,8 @@ export async function readTree(root: string, packages: boolean, from?: string): 
   const sense = await import('@variance-authority/sense');
   let published;
   try {
-    // The state alone: the tree reads the index, and no record crosses to JavaScript.
-    published = await sense.publishedNames(root, [], {
+    // One open of the index answers its state and draws the tree; no record crosses to JavaScript.
+    published = await sense.publishedTree(root, {
       ci: isCI,
       step: 'variance index',
       announce: (line) => process.stderr.write(`variance: ${line}\n`),
@@ -129,15 +129,14 @@ export async function readTree(root: string, packages: boolean, from?: string): 
     throw error;
   }
   // One tree lists the scope and counts every directory, so the walk is the same in both.
-  let tree: SourceTree;
-  try {
-    tree = await treeOf(sense, root, published.path);
-  } catch (error) {
-    if (packages) throw new OperatorError(`\`--packages\` is counted over the source tree, and ${messageOf(error)}`, { cause: error });
+  const tree = published.tree;
+  if (tree === undefined) {
+    const missed = `the source index at ${published.path} is ${published.state} after updating it`;
+    if (packages) throw new OperatorError(`\`--packages\` is counted over the source tree, and ${missed}`);
     // The ratio over what the suites loaded is still true without the tree.
-    return { missed: messageOf(error) };
+    return { missed };
   }
-  const dirs = packages ? packageDirectories(sense, root, tree) : from === undefined ? declaredDirectories(root) : [];
+  const dirs = packages ? packageDirectories(sense, root, tree, published.path) : from === undefined ? declaredDirectories(root) : [];
   return {
     tree,
     ...(dirs.length === 0 ? {} : { entries: { root, tree, directories: entriesOf(root, dirs) } }),
@@ -192,20 +191,13 @@ function entriesOf(root: string, directories: readonly string[]): { directory: s
   });
 }
 
-/** The tree the source index at `index` draws: the addon's, so nothing lists or counts a scope without it. */
-async function treeOf(sense: typeof import('@variance-authority/sense'), root: string, index: string): Promise<SourceTree> {
-  const tree = await sense.sourceTreeOf(root, index);
-  if (tree === null) throw new Error(`no source index is published at ${index}`);
-  return tree;
-}
-
 /**
  * Every package directory the package graph puts a file the index holds in,
  * but the root's, and within the root manifest's `workspaces` when it has them.
  */
-function packageDirectories(sense: typeof import('@variance-authority/sense'), root: string, tree: SourceTree): readonly string[] {
+function packageDirectories(sense: typeof import('@variance-authority/sense'), root: string, tree: SourceTree, index: string): readonly string[] {
   const workspaces = workspacesOf(root);
-  const held = tree.packageDirectories(root);
+  const held = tree.packageDirectories(root, index);
   if (held === null) throw new OperatorError('`--packages` reads the package graph, and the source tree was drawn from no source index');
   return held.filter((dir) => workspaces === undefined || workspaces.some((pattern) => sense.matchesGlob(pattern, dir)));
 }
