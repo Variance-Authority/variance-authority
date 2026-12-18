@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 // The story writer is CommonJS beside ES modules, which the source tree does not resolve: the run is the build's.
 const { readAmplifiers } = (await import('../../dist/story/amplifiers.js')) as typeof import('../story/amplifiers.js');
+const { readRepeats } = (await import('../../dist/story/repeats.js')) as typeof import('../story/repeats.js');
 const { storyDirectory } = (await import('../../dist/story/directory.js')) as typeof import('../story/directory.js');
 const { recordCargo } = (await import('../../dist/test-selection/index.js')) as typeof import('./index.js');
 
@@ -50,5 +51,15 @@ describe.skipIf(process.platform === 'win32')('a Cargo suite recorded with stori
     expect({ partial, unresolved }).toEqual({ partial: 0, unresolved: 0 });
     const quadratic = found.filter((row) => row.quadratic).map((row) => `${row.caller?.name} -> ${row.callee.name}`);
     expect(quadratic).toContain('dedupe -> contains');
+  });
+
+  it('lists the loop of `dedupe` as repeating, once at each size, with a round an item', async () => {
+    const stories = storyDirectory(coverageFile);
+    const rounds = (await readdir(stories))
+      .flatMap((name) => readRepeats(repository, resolve(stories, name)))
+      .map((repeated) => `${repeated.at} ${repeated.rounds}`)
+      .sort();
+    const body = 'packages/sense/test/fixtures/cargo-grows/src/lib.rs#dedupe/for#0/body';
+    expect(rounds).toEqual([`${body} 16`, `${body} 32`, `${body} 8`]);
   });
 });
