@@ -358,8 +358,9 @@ runs already reach at three sizes of one test, has no `scale` line.
   is never `quadratic` or `unproven`; it can be `growing`, where a call costs
   more for the calls before it.
 - A story records no returns. A function counts as returned once another
-  function runs and the story never comes back to it, so a call made as the
-  last thing a function does is counted for the caller below it, and the row
+  function runs and the story comes back neither to it nor, before its caller
+  goes on, to a callback written in it, so a call made as the last thing a
+  function does is counted for the caller below it, and the row
   names that function: `through` it `or directly`, so read both. A callback
   written inside its caller counts for that caller. A function called again
   straight after its own call is a second call by the same caller, and a

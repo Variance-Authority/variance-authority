@@ -22,7 +22,8 @@ use napi_derive::napi;
 
 use crate::compact::Layer;
 use crate::chain_lookup::{parse, record};
-use crate::package_graph::{join_parses, passed_exports, passed_on, Crossing};
+use crate::package_graph::{join_parses, Crossing};
+use crate::package_reexports::{republished, Republished};
 use crate::package_owners::NO_OWNER;
 use crate::resolve_export::{resolve_export, Bound, Exports, Modules, Passes, Reached};
 
@@ -141,6 +142,8 @@ pub(crate) struct Parsed<'a> {
     row: usize,
     /// The file each request resolved to, in the parse's request order.
     resolved: Vec<Option<&'a str>>,
+    /// What its re-exports pass on, grouped on first use, and only for a file that republishes.
+    grouped: std::cell::OnceCell<Option<Republished<'a>>>,
 }
 
 /// One export of a parse, as the scan's `Export` holds it, with the text the
@@ -181,7 +184,7 @@ impl<'a> Parsed<'a> {
         if resolved.len() != layer.parses.requests.range(row).len() {
             return None;
         }
-        Some(Parsed { layer, row, resolved })
+        Some(Parsed { layer, row, resolved, grouped: std::cell::OnceCell::new() })
     }
 
     /// The file's top-level declaration of `name`: the one written on `line`
@@ -218,7 +221,7 @@ impl<'a> Parsed<'a> {
         for (request, &target) in parses.requests.range(self.row).zip(&self.resolved) {
             let Some(target) = target else { continue };
             if parses.request_republishes[request] == 1 || text.text(parses.request_kind.at(request)) == "reexports" {
-                for export in passed_exports(self.layer, self.row, request).into_iter().flatten() {
+                for export in self.grouped.get_or_init(|| republished(self.layer, self.row)).iter().flat_map(|republished| republished.exports(request)) {
                     targets.insert(export, target);
                 }
             }
@@ -332,7 +335,7 @@ impl<'a> Parsed<'a> {
             }
             let to = self.resolved[request - first];
             // A walk to a declaration follows `export type { … } from` as it follows any other.
-            for one in passed_on(self.layer, self.row, request).unwrap_or_default() {
+            for one in self.grouped.get_or_init(|| republished(self.layer, self.row)).iter().flat_map(|republished| republished.passed_on(request)) {
                 match (one.imported, one.exported) {
                     ("*", None) => passes.stars.push(to),
                     // A module exports a name once; a second is a syntax error, and the
