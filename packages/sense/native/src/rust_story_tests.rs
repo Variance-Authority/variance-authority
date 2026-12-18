@@ -59,7 +59,7 @@ fn the_table_reads_each_image_its_path_and_each_guard_with_its_entry_flag() {
 #[test]
 fn an_entry_is_the_function_on_its_line_by_name_and_a_closure_the_one_it_was_not_written_in() {
     let (_root, places, file) = places();
-    let entered = |line, own, symbol| named(&places, file, places.entered(file, line, own, symbol));
+    let entered = |line, own, symbol| named(&places, file, places.entered(file, line, own, symbol, None));
     assert_eq!(entered(11, "contains", "toy::contains::h0123456789abcdef").as_deref(), Some("contains"));
     assert_eq!(entered(15, "{closure#0}", "toy::contains::{{closure}}::h0123456789abcdef").as_deref(), Some("contains/any.arg0"));
     // libtest's own closure around a test is written on the test's line, inside the test: no function of the file.
@@ -85,7 +85,7 @@ fn a_block_is_placed_in_its_function_and_the_innermost_loop_body_of_that_functio
 }
 
 #[test]
-fn a_story_names_each_file_once_in_the_order_entered_and_its_family_by_the_first_function_below_the_test() {
+fn a_story_names_each_file_once_in_the_order_entered_and_its_family_by_the_line_its_test_is_entered_at() {
     let (_root, places, file) = places();
     let (test, grows, dedupe, round) = (
         ordinal(&places, file, "tests/at_8", "entry"),
@@ -99,14 +99,18 @@ fn a_story_names_each_file_once_in_the_order_entered_and_its_family_by_the_first
     // so the body goes on after the call in a block of its own, and its branch is one more.
     let guards = vec![Place::Nowhere, Place::Entry(file, test), Place::Entry(file, grows), Place::Entry(file, dedupe), outside, body, Place::Entry(file, contains), body, body];
     // Two rounds through the `for`, a call to `contains` in each, the second taking the branch after it.
-    let bytes = places.story("/w/src/lib.rs", "tests::at_8", &guards, &[1, 2, 3, 4, 5, 6, 7, 8, 5, 6, 7, 8, 9, 5]);
+    // The test is guard 2, entered at line 21 after nothing the story keeps.
+    let bytes = places.story("/w/src/lib.rs", "tests::at_8", &guards, &[1, 2, 3, 4, 5, 6, 7, 8, 5, 6, 7, 8, 9, 5], Some((2, 21)));
     let story = story_file::decode(&bytes).expect("a story");
     assert_eq!(story.rows, vec![(places.files[file].id().to_owned(), places.files[file].blocks())]);
     let visits = [test, grows, dedupe, round, contains, round, contains];
     assert_eq!(story.visits, visits.map(|ordinal| ordinal as i32).to_vec());
     assert_eq!(story.header["file"], "/w/src/lib.rs");
     assert_eq!(story.header["name"], "tests::at_8");
-    assert_eq!(story.header["lines"], json!([[1, 20, 0]]));
+    assert_eq!(story.header["lines"], json!([[0, 21, 0]]));
+    // Without the test's entry the story names no family.
+    let bytes = places.story("/w/src/lib.rs", "tests::at_8", &guards, &[3, 4], None);
+    assert_eq!(story_file::decode(&bytes).expect("a story").header.get("lines"), None);
 }
 
 // A `loop` goes back to the top of its body with no block outside it between: a round is going back to the block it was first gone into by.
@@ -116,6 +120,42 @@ fn a_round_that_comes_back_without_leaving_the_body_is_the_block_it_was_first_go
     let (dedupe, round) = (ordinal(&places, file, "dedupe", "entry"), ordinal(&places, file, "dedupe", "for#0/body"));
     let body = Place::Inside { file, function: dedupe, body: Some(round) };
     let guards = vec![Place::Entry(file, dedupe), body, body];
-    let story = story_file::decode(&places.story("/w/src/lib.rs", "t", &guards, &[1, 2, 3, 2, 3, 2])).expect("a story");
+    let story = story_file::decode(&places.story("/w/src/lib.rs", "t", &guards, &[1, 2, 3, 2, 3, 2], None)).expect("a story");
     assert_eq!(story.visits, [dedupe, round, round, round].map(|ordinal| ordinal as i32).to_vec());
+}
+
+// A recursive call inside a body returns to it in a block that is not the one the body is gone into by: no round.
+#[test]
+fn a_call_that_returns_into_a_body_is_no_round_of_it() {
+    let (_root, places, file) = places();
+    let (dedupe, round) = (ordinal(&places, file, "dedupe", "entry"), ordinal(&places, file, "dedupe", "for#0/body"));
+    let (outside, head, after) = (Place::Inside { file, function: dedupe, body: None }, Place::Inside { file, function: dedupe, body: Some(round) }, Place::Inside { file, function: dedupe, body: Some(round) });
+    let guards = vec![Place::Entry(file, dedupe), outside, head, after];
+    // One round, a call to itself that runs none, and the rest of the round after it returns.
+    let story = story_file::decode(&places.story("/w/src/lib.rs", "t", &guards, &[1, 2, 3, 1, 2, 4, 2], None)).expect("a story");
+    assert_eq!(story.visits, [dedupe, round, dedupe].map(|ordinal| ordinal as i32).to_vec());
+}
+
+const CHAIN: &str = "pub fn twice(items: &[u32]) -> usize { items.iter().map(|x| x + 1).filter(|x| *x > 2).count() }\n";
+
+// An entry names its line and no column: two closures on one line are told apart by the block that follows the entry.
+#[test]
+fn an_entry_is_the_function_its_next_block_is_in() {
+    let root = tempfile::tempdir().expect("a directory");
+    std::fs::write(root.path().join("chain.rs"), CHAIN).expect("written");
+    let mut places = Places { root: root.path().to_owned(), files: Vec::new(), read: HashMap::new(), images: HashMap::new() };
+    let file = places.file(&root.path().join("chain.rs")).expect("read");
+    let filter = ordinal(&places, file, "twice/filter.arg0", "entry");
+    let next = Place::Inside { file, function: filter, body: None };
+    let symbol = "chain::twice::{{closure}}";
+    assert_eq!(named(&places, file, places.entered(file, 1, "{closure#1}", symbol, Some(next))).as_deref(), Some("twice/filter.arg0"));
+    // A closure with no block after its entry, on a line with two, is no function it can name.
+    assert_eq!(places.entered(file, 1, "{closure#1}", symbol, None), None);
+}
+
+#[test]
+fn a_tape_ends_with_how_many_hits_its_limit_left_off_or_is_lost() {
+    let words = |words: &[u32]| words.iter().flat_map(|word| word.to_le_bytes()).collect::<Vec<u8>>();
+    assert_eq!(ended(&words(&[3, 4, 0, 5, 0])), (vec![3, 4], Some(5)));
+    assert_eq!(ended(&words(&[3, 4])), (vec![3, 4], None));
 }

@@ -13,7 +13,7 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { native } from '../addon.js';
@@ -32,10 +32,15 @@ const TAPE_VARIABLE = 'VARIANCE_AUTHORITY_TAPE';
 export function tapeFlags(target: string, cwd: string): string[] {
   if (process.platform === 'win32') throw new Error('variance cargo: a Rust test\'s story is taped through the C library, which Windows builds do not link');
   const runtime = fileURLToPath(new URL('../../rust/variance_tape.rs', import.meta.url));
-  const object = join(target, `variance-tape-${digestString(readFileSync(runtime, 'utf8')).split(':')[1]!.slice(0, 8)}.o`);
+  // The object is the runtime's and the compiler's: another toolchain compiles it again.
+  const rustc = execFileSync('rustc', ['-vV'], { cwd, encoding: 'utf8' });
+  const object = join(target, `variance-tape-${digestString(readFileSync(runtime, 'utf8') + rustc).split(':')[1]!.slice(0, 8)}.o`);
   if (!existsSync(object)) {
     mkdirSync(target, { recursive: true });
-    execFileSync('rustc', ['--edition', '2021', '--crate-type', 'lib', '--emit', 'obj', '-O', '-C', 'panic=abort', '-o', object, runtime], { cwd, stdio: ['ignore', 'ignore', 'inherit'] });
+    // Compiled beside it and moved in whole, so a compile cut short leaves no object to link.
+    const compiling = `${object}.${process.pid}`;
+    execFileSync('rustc', ['--edition', '2021', '--crate-type', 'lib', '--emit', 'obj', '-O', '-C', 'panic=abort', '-o', compiling, runtime], { cwd, stdio: ['ignore', 'ignore', 'inherit'] });
+    renameSync(compiling, object);
   }
   return [
     '-C passes=sancov-module',
@@ -68,7 +73,10 @@ export function writeStories(directory: string, root: string, testFile: string, 
   if (rustStories === undefined) throw new Error(`writing a Rust test's story requires the Sense native addon: ${whyAbsent('rustStories')}`);
   const stories = rustStories(root, testFile, ran.map((test) => ({ name: test.name, directory: test.directory, pid: test.pid ?? 0 })));
   const write = format.storyWriter(directory);
+  const untold: string[] = [];
   stories.forEach((story, at) => {
-    if (story !== null) write(caseOwner.packCase(testFile, ran[at]!.name, String(at)), story);
+    if (story === null) untold.push(ran[at]!.name);
+    else write(caseOwner.packCase(testFile, ran[at]!.name, String(at)), story);
   });
+  if (untold.length > 0) process.stderr.write(`variance cargo: ${untold.length} of ${ran.length} tests of ${testFile} left no tape to tell their story: ${untold.slice(0, 3).join(', ')}${untold.length > 3 ? ', …' : ''}\n`);
 }

@@ -9,13 +9,16 @@
 //! round. Every other block is no visit, as no probe stands there in a module.
 //!
 //! An entry's line table names its line and no column, so the function entered is
-//! the one declared on that line by the name the debug information gives it: a
-//! closure, which it names `{closure#0}`, is the function on its line that is not
-//! the one its symbol says it was written in. A round of a loop is read off the
-//! tape, since no one block of a body runs every round: it begins where its
-//! function goes into the body from outside it, or back to the block it first
-//! went in by. A function's blocks are told apart from those of a call it makes
-//! by where they are, so a recursive call inside a body reads as a round of it.
+//! the one the next block of its function is in, which names its column. Where
+//! the entry is its function's only block, it is the function declared on its
+//! line by the name the debug information gives it, and a closure the one closure
+//! on its line. A round of a loop is each time the body is gone into by the block
+//! it was first gone into by: a body is gone into by one edge, so that block
+//! starts every round, and a call that returns into the body does not.
+//!
+//! A test's family is the line its own function is entered at, as the line
+//! tables name it: the tests one macro or one parameterised body writes share it,
+//! as the cases of one `it.each` body do.
 
 // compass: variance-authority.reach.story
 
@@ -52,10 +55,17 @@ pub fn rust_stories(root: String, test_file: String, tests: Vec<RustTaped>) -> V
         .map(|test| {
             let directory = Path::new(&test.directory);
             let table = std::fs::read(directory.join(format!("{}.pcs", test.pid))).ok()?;
-            let tape = std::fs::read(directory.join(format!("{}.tape", test.pid))).ok()?;
-            let guards = places.guards(&parse(&table)?);
-            let tape: Vec<u32> = tape.chunks_exact(4).map(|bytes| u32::from_le_bytes(bytes.try_into().unwrap())).collect();
-            Some(Buffer::from(places.story(&test_file, &test.name, &guards, &tape)))
+            let bytes = std::fs::read(directory.join(format!("{}.tape", test.pid))).ok()?;
+            let (guards, named) = places.guards(&parse(&table)?);
+            let own = named.into_iter().find(|(_, symbol, _)| *symbol == test.name || symbol.ends_with(&format!("::{}", test.name))).map(|(number, _, line)| (number, line));
+            let (tape, left) = ended(&bytes);
+            let (mut header, visits) = places.told(&test_file, &test.name, &guards, &tape, own);
+            // What the limit left off, or a tape whose process did not exit to end it.
+            match left {
+                Some(left) => header.insert("untaped".into(), json!(left)),
+                None => header.insert("lost".into(), json!(true)),
+            };
+            Some(Buffer::from(story_file::encode(&header, &visits)))
         })
         .collect()
 }
@@ -84,6 +94,17 @@ fn parse(bytes: &[u8]) -> Option<Vec<Image>> {
     Some(images)
 }
 
+/// The guards a tape holds, and how many hits its limit left off, or `None` where nothing ended it: the process did
+/// not exit, and what it held last may be lost.
+fn ended(bytes: &[u8]) -> (Vec<u32>, Option<u64>) {
+    let words: Vec<u32> = bytes.chunks_exact(4).map(|bytes| u32::from_le_bytes(bytes.try_into().unwrap())).collect();
+    match words.iter().position(|word| *word == 0) {
+        Some(end) if words.len() == end + 3 => (words[..end].to_vec(), Some(u64::from(words[end + 1]) | (u64::from(words[end + 2]) << 32))),
+        Some(end) => (words[..end].to_vec(), None),
+        None => (words, None),
+    }
+}
+
 /// Where a guard is, in a file among [`Places::files`].
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Place {
@@ -99,22 +120,35 @@ struct Places {
     root: PathBuf,
     files: Vec<File>,
     read: HashMap<PathBuf, Option<usize>>,
-    /// Each image's guards placed, by its path and the address it was loaded at.
-    images: HashMap<(PathBuf, u64), Vec<Place>>,
+    /// Each image's guards placed, and its functions' entries by symbol and line, by its path: where it was loaded
+    /// moves from one process to the next, and a guard's address less that does not.
+    images: HashMap<PathBuf, Placed>,
+}
+
+/// An image's guards placed, and each entry in the checkout by the guard's index, its symbol and its line.
+#[derive(Default)]
+struct Placed {
+    places: Vec<Place>,
+    named: Vec<(usize, String, usize)>,
 }
 
 impl Places {
-    /// Every guard of the table placed, numbered as the tape numbers them less one.
-    fn guards(&mut self, images: &[Image]) -> Vec<Place> {
-        let mut placed = Vec::new();
+    /// Every guard of the table placed, numbered as the tape numbers them less one, and each entry in the checkout
+    /// by its number on the tape, its symbol and its line.
+    fn guards(&mut self, images: &[Image]) -> (Vec<Place>, Vec<(u32, &str, usize)>) {
         for image in images {
-            if !self.images.contains_key(&(image.path.clone(), image.base)) {
-                let places = self.image(image);
-                self.images.insert((image.path.clone(), image.base), places);
+            if !self.images.contains_key(&image.path) {
+                let placed = self.image(image);
+                self.images.insert(image.path.clone(), placed);
             }
-            placed.extend_from_slice(&self.images[&(image.path.clone(), image.base)]);
         }
-        placed
+        let (mut places, mut named) = (Vec::new(), Vec::new());
+        for image in images {
+            let placed = &self.images[&image.path];
+            named.extend(placed.named.iter().map(|(index, symbol, line)| ((places.len() + index + 1) as u32, symbol.as_str(), *line)));
+            places.extend_from_slice(&placed.places);
+        }
+        (places, named)
     }
 
     fn file(&mut self, path: &Path) -> Option<usize> {
@@ -129,9 +163,11 @@ impl Places {
 
     /// Where each of an image's guards is, by its line tables: an entry at the function it enters, any other block
     /// in the function and the innermost loop body around it.
-    fn image(&mut self, image: &Image) -> Vec<Place> {
-        let mut places = vec![Place::Nowhere; image.guards.len()];
-        let Some((loader, start)) = loader(&image.path) else { return places };
+    fn image(&mut self, image: &Image) -> Placed {
+        let mut placed = Placed { places: vec![Place::Nowhere; image.guards.len()], named: Vec::new() };
+        let Some((loader, start)) = loader(&image.path) else { return placed };
+        // Every other block first, since an entry is placed by the block after it.
+        let mut entries = Vec::new();
         for (index, (pc, entry)) in image.guards.iter().enumerate() {
             let Some(probe) = pc.checked_sub(image.base).map(|at| at + start) else { continue };
             let Ok(mut frames) = loader.find_frames(probe) else { continue };
@@ -140,16 +176,24 @@ impl Places {
             let (Some(path), Some(line)) = (location.file, location.line) else { continue };
             let Some(file) = self.file(Path::new(path)) else { continue };
             let line = line as usize;
-            places[index] = if *entry {
+            if *entry {
                 let own = frame.function.as_ref().and_then(|name| name.demangle().ok()).map(|name| name.into_owned()).unwrap_or_default();
                 let symbol = loader.find_symbol(probe).map(|name| addr2line::demangle_auto(name.into(), None).into_owned()).unwrap_or_default();
-                self.entered(file, line, &own, &symbol).map_or(Place::Nowhere, |ordinal| Place::Entry(file, ordinal))
+                entries.push((index, file, line, own, symbol));
             } else {
                 let column = location.column.unwrap_or(0) as usize;
-                (column > 0).then(|| self.inside(file, line, column)).flatten().unwrap_or(Place::Nowhere)
-            };
+                placed.places[index] = (column > 0).then(|| self.inside(file, line, column)).flatten().unwrap_or(Place::Nowhere);
+            }
         }
-        places
+        for (index, file, line, own, symbol) in entries {
+            // A function's guards follow its entry's in the table, up to the next entry.
+            let next = image.guards[index + 1..].iter().zip(&placed.places[index + 1..]).take_while(|((_, entry), _)| !entry).map(|(_, place)| *place).find(|place| *place != Place::Nowhere);
+            placed.places[index] = self.entered(file, line, &own, &symbol, next).map_or(Place::Nowhere, |ordinal| Place::Entry(file, ordinal));
+            if !own.starts_with('{') && !own.contains("::{") {
+                placed.named.push((index, trimmed(&symbol).to_owned(), line));
+            }
+        }
+        placed
     }
 
     /// The function a block at a 1-based line and byte column is code of, and the innermost loop body of that
@@ -163,54 +207,56 @@ impl Places {
         Some(Place::Inside { file, function: function as u32, body: body.map(|at| at as u32) })
     }
 
-    /// The function declared on `line` that `own`, as the debug information names it, is: by that name, or for a
-    /// closure the function on the line that is not the one its `symbol` says it was written in.
-    fn entered(&self, file: usize, line: usize, own: &str, symbol: &str) -> Option<u32> {
-        let file = &self.files[file];
+    /// The function declared on `line` that an entry enters: the one its `next` block, in the same function, is in;
+    /// without one, the function of that name as the debug information gives it as `own`, or for a closure the one
+    /// closure on the line that is not the function its `symbol` says it was written in.
+    fn entered(&self, at: usize, line: usize, own: &str, symbol: &str, next: Option<Place>) -> Option<u32> {
+        let file = &self.files[at];
         let cut = file.cut()?;
+        let declared = |ordinal: u32| cut.blocks.get(ordinal as usize).is_some_and(|block| block.kind == Kind::Function && file.line_of(block.start) == line);
+        if let Some(Place::Inside { file: inside, function, .. }) = next {
+            return (inside == at && declared(function)).then_some(function);
+        }
         let own = trimmed(own).rsplit("::").next()?;
         let closure = own.starts_with('{');
         let around = trimmed(symbol).split("::").filter(|segment| !segment.starts_with('{')).last().unwrap_or("");
-        cut.blocks
-            .iter()
-            .enumerate()
-            .filter(|(_, block)| block.kind == Kind::Function && file.line_of(block.start) == line)
-            .find(|(_, block)| {
-                let last = block.name.rsplit('/').next().unwrap_or(&block.name);
-                if closure { last != around } else { last == own }
-            })
-            .map(|(ordinal, _)| ordinal as u32)
+        let mut found = cut.blocks.iter().enumerate().filter(|(_, block)| block.kind == Kind::Function && file.line_of(block.start) == line).filter(|(_, block)| {
+            let last = block.name.rsplit('/').next().unwrap_or(&block.name);
+            if closure { last != around } else { last == own }
+        });
+        let (ordinal, _) = found.next()?;
+        // Two closures on the line are two it could be.
+        (!closure || found.next().is_none()).then_some(ordinal as u32)
     }
 
-    /// The story of one test: an entry a visit, and a round of a loop a visit of its body; its family the first
-    /// function of the test's own file it entered below its own function.
-    fn story(&self, test_file: &str, name: &str, guards: &[Place], tape: &[u32]) -> Vec<u8> {
+    /// The story of one test: an entry a visit, and a round of a loop a visit of its body; its family the line of
+    /// `test`, the guard that enters the test's own function, where the tape first holds it.
+    #[cfg(test)]
+    fn story(&self, test_file: &str, name: &str, guards: &[Place], tape: &[u32], test: Option<(u32, usize)>) -> Vec<u8> {
+        let (header, visits) = self.told(test_file, name, guards, tape, test);
+        story_file::encode(&header, &visits)
+    }
+
+    /// A story's header and its visits, a tape that ended with nothing left off.
+    fn told(&self, test_file: &str, name: &str, guards: &[Place], tape: &[u32], test: Option<(u32, usize)>) -> (Map<String, Value>, Vec<i32>) {
         let mut bases: HashMap<usize, u32> = HashMap::new();
         let mut rows: Vec<(String, u32)> = Vec::new();
         let mut visits: Vec<i32> = Vec::new();
-        let mut placed: Vec<(usize, u32)> = Vec::new();
         let mut total = 0u32;
-        // The body each function's last block was in, and the guard each body was first gone into by.
-        let mut last: HashMap<(usize, u32), Option<u32>> = HashMap::new();
+        let mut family = None;
+        // The guard each body was first gone into by, which starts every round of it.
         let mut heads: HashMap<(usize, u32), u32> = HashMap::new();
         for number in tape {
+            if family.is_none() {
+                family = test.filter(|(entry, _)| entry == number).map(|(_, line)| (visits.len(), line));
+            }
             let place = (*number as usize).checked_sub(1).and_then(|at| guards.get(at)).copied().unwrap_or(Place::Nowhere);
             let (file, ordinal) = match place {
-                Place::Nowhere => continue,
-                Place::Entry(file, ordinal) => {
-                    last.insert((file, ordinal), None);
-                    (file, ordinal)
-                }
-                Place::Inside { file, function, body } => {
-                    let before = last.insert((file, function), body).flatten();
-                    let Some(body) = body else { continue };
-                    // Going in from outside the body is a round, and so is going back to the block it was first gone into by.
-                    if before.is_some_and(|before| self.holds(file, body, before)) {
-                        if heads.get(&(file, body)) != Some(number) {
-                            continue;
-                        }
-                    } else {
-                        heads.entry((file, body)).or_insert(*number);
+                Place::Nowhere | Place::Inside { body: None, .. } => continue,
+                Place::Entry(file, ordinal) => (file, ordinal),
+                Place::Inside { file, body: Some(body), .. } => {
+                    if *heads.entry((file, body)).or_insert(*number) != *number {
+                        continue;
                     }
                     (file, body)
                 }
@@ -222,7 +268,6 @@ impl Places {
                 total - count
             });
             visits.push((base + ordinal) as i32);
-            placed.push((file, ordinal));
         }
         let mut header = Map::new();
         header.insert("file".into(), json!(test_file));
@@ -231,35 +276,10 @@ impl Places {
         header.insert("before".into(), json!(0));
         header.insert("untaped".into(), json!(0));
         header.insert("interleaved".into(), json!(0));
-        if let Some((at, line)) = self.family(name, &placed) {
+        if let Some((at, line)) = family {
             header.insert("lines".into(), Value::Array(vec![json!([at, line, 0])]));
         }
-        story_file::encode(&header, &visits)
-    }
-
-    /// Whether the region `outer` of a file holds the region `inner`, or is it.
-    fn holds(&self, file: usize, outer: u32, inner: u32) -> bool {
-        let Some(cut) = self.files[file].cut() else { return false };
-        let (outer, inner) = (&cut.blocks[outer as usize], &cut.blocks[inner as usize]);
-        outer.start <= inner.start && inner.end <= outer.end
-    }
-
-    /// The position and line of the first function the test entered, below its own, in the file its own is in. Tests
-    /// that run one function of their file at several sizes are one family, as one `it.each` body is.
-    fn family(&self, name: &str, placed: &[(usize, u32)]) -> Option<(usize, usize)> {
-        let test = name.replace("::", "/");
-        let entry = |file: usize, ordinal: u32| {
-            let block = &self.files[file].cut()?.blocks[ordinal as usize];
-            (block.kind == Kind::Function).then_some(block)
-        };
-        let at = placed.iter().position(|(file, ordinal)| {
-            entry(*file, *ordinal).is_some_and(|block| test == block.name || test.ends_with(&format!("/{}", block.name)))
-        })?;
-        let (own, function) = placed[at];
-        placed.iter().enumerate().skip(at + 1).find_map(|(position, (file, ordinal))| {
-            let block = entry(*file, *ordinal).filter(|_| *file == own && *ordinal != function)?;
-            Some((position, self.files[*file].line_of(block.start)))
-        })
+        (header, visits)
     }
 }
 

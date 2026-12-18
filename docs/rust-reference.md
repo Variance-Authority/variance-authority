@@ -110,13 +110,32 @@ A Rust story holds less than a JavaScript one:
 - only the test's own process. A process the test starts is not told;
 - one order for every thread, so the run gives each test
   `RAYON_NUM_THREADS=1`. Threads a test starts itself are told as one;
+- code built without optimisation. A function inlined into its caller has no
+  entry of its own, so a crate your profile optimises loses its calls;
 - not on Windows: the runtime is written against the C library of macOS and
   Linux.
 
+A story is written of a test that failed as of one that passed. A tape keeps
+2^28 blocks; past that the story is partial and says how many it left off. A
+test whose process did not exit, killed or aborted, leaves a story marked lost,
+and one that left no tape at all is named on stderr.
+
 [`variance story --amplifiers`](test-stories.md#which-callers-multiply-work)
 reads these stories as it reads any other. Its `quadratic` mark needs one test
-run at three sizes or more: in Rust, tests that each call one function of
-their file with a different size are one test, as one `it.each` body is.
+run at three sizes or more: in Rust, the tests one macro or one parameterised
+body writes are one test, as one `it.each` body is, since the line tables give
+them the same line. Tests written out one by one are each their own:
+
+```rust
+macro_rules! sizes {
+    ($($name:ident: $n:expr),*) => {$(
+        #[test]
+        fn $name() { dedupe(&(0..$n).collect::<Vec<u32>>()); }
+    )*};
+}
+
+sizes!(at_8: 8, at_16: 16, at_32: 32);
+```
 
 ## Run only the tests a change reached
 

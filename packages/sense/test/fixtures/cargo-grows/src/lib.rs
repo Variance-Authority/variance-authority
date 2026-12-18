@@ -20,23 +20,15 @@ fn contains(seen: &[u32], item: u32) -> bool {
 
 #[cfg(test)]
 mod tests {
-    // One function of the test file run at three sizes: one family, as one `it.each` body is.
-    fn grows(n: u32) {
-        assert_eq!(super::dedupe(&(0..n).collect::<Vec<_>>()).len(), n as usize);
+    // One body run at three sizes, written once: one family, as one `it.each` body is.
+    macro_rules! sizes {
+        ($($name:ident: $n:expr),*) => {$(
+            #[test]
+            fn $name() {
+                assert_eq!(super::dedupe(&(0..$n).collect::<Vec<u32>>()).len(), $n as usize);
+            }
+        )*};
     }
 
-    #[test]
-    fn at_8() {
-        grows(8)
-    }
-
-    #[test]
-    fn at_16() {
-        grows(16)
-    }
-
-    #[test]
-    fn at_32() {
-        grows(32)
-    }
+    sizes!(at_8: 8, at_16: 16, at_32: 32);
 }

@@ -7,7 +7,9 @@
 //! numbers the guards, appends each one hit to the process's tape in the order
 //! hit, and writes the table that says where each guard is:
 //!
-//! - `$VARIANCE_AUTHORITY_TAPE/<pid>.tape`: each guard hit, a little-endian `u32`, numbered from 1.
+//! - `$VARIANCE_AUTHORITY_TAPE/<pid>.tape`: each guard hit, a little-endian `u32`, numbered from 1, up to [`LIMIT`]
+//!   of them; as the process exits, a `0` and, as a `u64`, how many hits the limit left off. A tape without that
+//!   end is one whose process did not exit, and may have lost what it held.
 //! - `$VARIANCE_AUTHORITY_TAPE/<pid>.pcs`: per image, in the order its guards were numbered,
 //!   `[load base, guards, path length]` as `u64`s, its path padded to 8 bytes,
 //!   then each guard's `[pc, flags]` as `u64`s, flag 1 on a function's entry.
@@ -56,6 +58,9 @@ static mut LENGTH: usize = 0;
 static mut TAPE: i32 = -1;
 static mut TABLE: i32 = -1;
 static mut LAST: usize = 0;
+/// The most hits a tape keeps, a gigabyte of them: past it the story says how many it left off, not the disk full.
+const LIMIT: u64 = 1 << 28;
+static mut HITS: u64 = 0;
 static NEXT: AtomicU32 = AtomicU32::new(0);
 static LOCK: AtomicBool = AtomicBool::new(false);
 static REGISTERED: AtomicBool = AtomicBool::new(false);
@@ -98,7 +103,17 @@ unsafe fn flush() {
 
 extern "C" fn flushed() {
     lock();
-    unsafe { flush() };
+    unsafe {
+        let left = HITS.saturating_sub(LIMIT);
+        for word in [0, left as u32, (left >> 32) as u32] {
+            if LENGTH == HELD {
+                flush();
+            }
+            *(*addr_of_mut!(HOLD)).get_unchecked_mut(LENGTH) = word;
+            LENGTH += 1;
+        }
+        flush();
+    }
     unlock();
 }
 
@@ -148,10 +163,13 @@ pub unsafe extern "C" fn __sanitizer_cov_trace_pc_guard(guard: *mut u32) {
         return;
     }
     lock();
-    if LENGTH == HELD {
-        flush();
+    HITS += 1;
+    if HITS <= LIMIT {
+        if LENGTH == HELD {
+            flush();
+        }
+        *(*addr_of_mut!(HOLD)).get_unchecked_mut(LENGTH) = number;
+        LENGTH += 1;
     }
-    *(*addr_of_mut!(HOLD)).get_unchecked_mut(LENGTH) = number;
-    LENGTH += 1;
     unlock();
 }

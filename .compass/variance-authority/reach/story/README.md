@@ -24,7 +24,9 @@ from a page `@variance-authority/playwright`'s harness opened in Node, what it
 printed, threw and loaded, told to the same note channel;
 from a page, each drain's tape, which the runner names with the case and the
 line it was drained under, or, from a page under Vantage, each execution's
-part as `reportPage` names it; and, to name what was visited, the region inventory
+part as `reportPage` names it; from a Rust test's process, every basic block it
+ran as SanitizerCoverage numbers them, and the table that places each guard;
+and, to name what was visited, the region inventory
 the record beside it holds. Out: one **story** per case,
 written beside the record the run writes; read back, a route of numbered steps —
 declarations with, when steps are drawn, the branches and loops each went
@@ -119,6 +121,12 @@ by guess.
   under the spec line each statement is on
 - `packages/playwright-test/src/requests.ts` — what a Playwright case's
   contexts sent and got back, told at the end of each spec line
+- `packages/sense/rust/variance_tape.rs` — the runtime linked into a Rust test
+  executable that writes each guard hit to its process's tape
+- `packages/sense/native/src/rust_story.rs` — places each guard on a region of
+  the Rust cut by the executable's line tables, and writes each test's story
+- `packages/sense/src/test-selection/cargo-stories.ts` — the taped build's flags
+  and environment, and the writer `variance cargo` calls with each test's tape
 - `packages/sense/src/story/story-regions.ts` — the regions a story's rows stand
   for, from the record beside it
 - `packages/sense/src/story/repeats.ts` — compares the rounds of one loop, read
