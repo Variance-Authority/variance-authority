@@ -85,6 +85,39 @@ tests, `tests/negates.rs` for an integration test target. A case in the row is a
 test by its libtest path, such as `tests::adds`. Only files under the repository
 root are recorded, so a dependency in the Cargo registry is never a region.
 
+## Record a story of each test
+
+A [test story](test-stories.md) is the order in which one test entered your
+functions. Set `VARIANCE_AUTHORITY_STORY=1` on the same command, and each test
+the run records leaves its story too:
+
+```bash
+VARIANCE_AUTHORITY_STORY=1 npm exec -- variance cargo --suite unit
+```
+
+The build adds SanitizerCoverage on stable rustc, which numbers every basic
+block of your workspace's crates, and links a small runtime that writes the
+blocks each test ran, in order. Your crates are built once more for this, in a
+`variance-taped` directory beside `variance`, so a run without stories rebuilds
+nothing. Each block is placed by the line tables of the binary, so the build
+keeps them (`-C debuginfo=line-tables-only`) whatever your profile says.
+
+A Rust story holds less than a JavaScript one:
+
+- each function's entry, closures among them, named as
+  [a row names them](#what-a-row-holds), and each round of a loop's body, as
+  `for#0/body`. No values, branches or lines are recorded;
+- only the test's own process. A process the test starts is not told;
+- one order for every thread, so the run gives each test
+  `RAYON_NUM_THREADS=1`. Threads a test starts itself are told as one;
+- not on Windows: the runtime is written against the C library of macOS and
+  Linux.
+
+[`variance story --amplifiers`](test-stories.md#which-callers-multiply-work)
+reads these stories as it reads any other. Its `quadratic` mark needs one test
+run at three sizes or more: in Rust, tests that each call one function of
+their file with a different size are one test, as one `it.each` body is.
+
 ## Run only the tests a change reached
 
 `variance select --suite unit --since origin/main` prints the test files the

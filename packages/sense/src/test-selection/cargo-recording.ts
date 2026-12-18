@@ -20,6 +20,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:pat
 import { fileURLToPath } from 'node:url';
 import { native } from '../addon.js';
 import { digestString } from '../digest.js';
+import { askedForStories } from '../story/directory.js';
 import { openRun, writeJournals } from './case-journals.js';
 import { finishedCase } from './case-durations.js';
 import { whyAbsent } from './native-modules.js';
@@ -51,6 +52,9 @@ interface Ran {
   readonly name: string;
   readonly passed: boolean;
   readonly duration: number;
+  /** Where its process wrote, and its id. */
+  readonly directory: string;
+  readonly pid: number | undefined;
   /** Its own process's profile first, then those of the processes it started. */
   readonly profiles: readonly string[];
 }
@@ -79,13 +83,16 @@ export async function recordCargo(run: CargoRun): Promise<number | undefined> {
   const workspace = await metadata(run);
   // The checkout is the workspace's, which `--manifest-path` may place outside the directory Cargo runs in.
   const root = repositoryRoot(workspace.root);
-  const { selection, fold } = openRun(root, run, 'No Rust file of the checkout was entered: check that the tests run code under the repository root.');
+  const { selection, fold, coverageFile } = openRun(root, run, 'No Rust file of the checkout was entered: check that the tests run code under the repository root.');
+  const stories = askedForStories(coverageFile);
+  // Loaded only for a run that asked for stories: it brings the story writer.
+  const taped = stories === undefined ? undefined : await import('./cargo-stories.js');
   const profiles = `${selection.runDirectory}-profiles`;
   mkdirSync(profiles, { recursive: true });
   try {
     // Every test is built from these and reads none of them, so a change to one selects every row.
     for (const input of [...workspace.inputs, ...configuration([run.cwd, workspace.root], root)]) selection.preconditions.add(input);
-    const build = await built(run, workspace, root, join(profiles, 'build-%p.profraw'));
+    const build = await built(run, workspace, root, join(profiles, 'build-%p.profraw'), taped?.tapeFlags);
     if (build === undefined) return undefined;
     for (const input of build.read) if (!relative(root, input).startsWith('..')) selection.preconditions.add(input);
     const finished = [];
@@ -103,7 +110,7 @@ export async function recordCargo(run: CargoRun): Promise<number | undefined> {
         }
         const tests: Ran[] = [];
         await pool(availableParallelism(), names, async (name, at) => {
-          tests[at] = await alone(binary, name, join(profiles, randomUUID()));
+          tests[at] = await alone(binary, name, join(profiles, randomUUID()), taped?.taping);
         });
         ran.push(...tests);
       }
@@ -111,6 +118,7 @@ export async function recordCargo(run: CargoRun): Promise<number | undefined> {
       const compiled = [...new Set(sharing.flatMap((binary) => build.compiled(binary)))];
       const { entered, inputs } = rustCoverage(executables, ran.map((test) => [...test.profiles]), root, compiled, [...build.launched]);
       writeJournals(selection, testFile, ran, entered, inputs);
+      if (stories !== undefined) taped?.writeStories(stories, root, testFile, ran);
       failed += ran.filter((test) => !test.passed).length;
       finished.push({
         filepath: testFile,
@@ -134,13 +142,14 @@ export async function recordCargo(run: CargoRun): Promise<number | undefined> {
  * instrumented too and run during the build, so their counters go to `profile`,
  * which nothing reads.
  */
-async function built(run: CargoRun, workspace: Workspace, root: string, profile: string): Promise<Build | undefined> {
-  const target = join(workspace.target, 'variance');
+async function built(run: CargoRun, workspace: Workspace, root: string, profile: string, tapeFlags?: (target: string, cwd: string) => string[]): Promise<Build | undefined> {
+  // A taped build has its own directory, so a run that asks for stories and one that does not rebuild nothing of each other's.
+  const target = join(workspace.target, tapeFlags === undefined ? 'variance' : 'variance-taped');
   const own = process.env['RUSTC_WORKSPACE_WRAPPER'];
   if (own !== undefined && own !== '') process.stderr.write(`variance cargo: the recording build replaces RUSTC_WORKSPACE_WRAPPER (${own}) with its own, which adds -C instrument-coverage.\n`);
   const { code, stdout } = await output('cargo', ['test', '--no-run', '--message-format=json', ...(run.args ?? [])], run.cwd, {
     ...process.env,
-    RUSTC_WORKSPACE_WRAPPER: instrumenting(target),
+    RUSTC_WORKSPACE_WRAPPER: instrumenting(target, tapeFlags?.(target, run.cwd) ?? []),
     LLVM_PROFILE_FILE: profile,
     CARGO_TARGET_DIR: target,
   });
@@ -318,9 +327,9 @@ function included(artifacts: readonly string[], workspace: Workspace): { sources
  * counters at run time. Its path names its flags, since Cargo rebuilds what a
  * different wrapper compiled and nothing a changed one did.
  */
-function instrumenting(target: string): string {
+function instrumenting(target: string, taping: readonly string[]): string {
   const windows = process.platform === 'win32';
-  const flags = ['-C instrument-coverage', ...(process.platform === 'darwin' ? ['cnts', 'data', 'bits'].map((section) => `-C link-arg=-Wl,-sectalign,__DATA,__llvm_prf_${section},0x4000`) : ['-C llvm-args=-runtime-counter-relocation'])].join(' ');
+  const flags = ['-C instrument-coverage', ...(process.platform === 'darwin' ? ['cnts', 'data', 'bits'].map((section) => `-C link-arg=-Wl,-sectalign,__DATA,__llvm_prf_${section},0x4000`) : ['-C llvm-args=-runtime-counter-relocation']), ...taping].join(' ');
   const name = `instrumenting-rustc-${digestString(flags).split(':')[1]!.slice(0, 8)}`;
   const wrapper = join(target, windows ? `${name}.cmd` : name);
   const script = windows ? `@%* ${flags}\r\n` : `#!/bin/sh\nexec "$@" ${flags}\n`;
@@ -418,15 +427,17 @@ async function whole(binary: Binary, profile: string): Promise<boolean> {
  * writes its own beside them. `%c` maps the file as the counters count, so a
  * process that aborts or calls `_exit` leaves what it ran.
  */
-async function alone(binary: Binary, name: string, directory: string): Promise<Ran> {
+async function alone(binary: Binary, name: string, directory: string, taping?: (directory: string) => NodeJS.ProcessEnv): Promise<Ran> {
   mkdirSync(directory);
   const began = performance.now();
-  const { code, stdout, pid } = await output(binary.executable, ['--exact', name, '--test-threads', '1'], binary.cwd, running(binary, join(directory, '%c%p.profraw')));
+  const env = { ...running(binary, join(directory, '%c%p.profraw')), ...taping?.(directory) };
+  const { code, stdout, pid } = await output(binary.executable, ['--exact', name, '--test-threads', '1'], binary.cwd, env);
   const passed = code === 0;
   if (!passed) process.stderr.write(stdout);
   const own = join(directory, `${pid}.profraw`);
-  const started = readdirSync(directory).map((file) => join(directory, file)).filter((file) => file !== own);
-  return { name, passed, duration: performance.now() - began, profiles: [own, ...started] };
+  // A taped process writes its tape and its guard table beside its counters.
+  const started = readdirSync(directory).filter((file) => file.endsWith('.profraw')).map((file) => join(directory, file)).filter((file) => file !== own);
+  return { name, passed, duration: performance.now() - began, directory, pid, profiles: [own, ...started] };
 }
 
 /** What a test process starts with: what `cargo test` gives it, and where its counters go. */

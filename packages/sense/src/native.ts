@@ -199,6 +199,11 @@ export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon
    */
   rustCoverage(binaries: string[], profiles: string[][], root: string, compiled: string[], launched: string[]): NativeRustCoverage;
   /**
+   * Each test's story of `testFile`, read from the tape and the guard table its process wrote to `directory`, or
+   * `null` where it left none (`native/src/rust_story.rs`).
+   */
+  rustStories(root: string, testFile: string, tests: { name: string; directory: string; pid: number }[]): (Buffer | null)[];
+  /**
    * For each test, the lines of each Python file under `root` it ran, charged to
    * the functions around them: a module id and the ordinals of the Python
    * reader's blocks. A test that ran any function of a file is charged the

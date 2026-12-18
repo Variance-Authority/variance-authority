@@ -55,33 +55,67 @@ fn the_table_reads_each_image_its_path_and_each_guard_with_its_entry_flag() {
     assert!(parse(&bytes[..30]).is_none());
 }
 
-// An entry's line table names no column: the function is the one on its line by the name the executable gives it.
+// An entry's line table names no column: the function is the one on its line by the name the debug information gives it.
 #[test]
 fn an_entry_is_the_function_on_its_line_by_name_and_a_closure_the_one_it_was_not_written_in() {
     let (_root, places, file) = places();
-    assert_eq!(named(&places, file, places.entered(file, 11, "toy::contains::h0123456789abcdef")).as_deref(), Some("contains"));
-    assert_eq!(named(&places, file, places.entered(file, 15, "toy::contains::{closure#0}")).as_deref(), Some("contains/any.arg0"));
+    let entered = |line, own, symbol| named(&places, file, places.entered(file, line, own, symbol));
+    assert_eq!(entered(11, "contains", "toy::contains::h0123456789abcdef").as_deref(), Some("contains"));
+    assert_eq!(entered(15, "{closure#0}", "toy::contains::{{closure}}::h0123456789abcdef").as_deref(), Some("contains/any.arg0"));
     // libtest's own closure around a test is written on the test's line, inside the test: no function of the file.
-    assert_eq!(places.entered(file, 21, "toy::tests::at_8::{closure#0}"), None);
-    assert_eq!(named(&places, file, places.entered(file, 21, "toy::tests::at_8")).as_deref(), Some("tests/at_8"));
+    assert_eq!(entered(21, "{closure#0}", "toy::tests::at_8::{{closure}}"), None);
+    assert_eq!(entered(21, "at_8", "toy::tests::at_8").as_deref(), Some("tests/at_8"));
     // `main`, which libtest generates on the crate's first line, is no function there.
-    assert_eq!(places.entered(file, 1, "toy::main"), None);
+    assert_eq!(entered(1, "main", "toy::main"), None);
+}
+
+fn ordinal(places: &Places, file: usize, name: &str, path: &str) -> u32 {
+    places.files[file].cut().unwrap().blocks.iter().position(|block| block.name == name && block.path == path).unwrap() as u32
+}
+
+#[test]
+fn a_block_is_placed_in_its_function_and_the_innermost_loop_body_of_that_function() {
+    let (_root, places, file) = places();
+    let (dedupe, round) = (ordinal(&places, file, "dedupe", "entry"), ordinal(&places, file, "dedupe", "for#0/body"));
+    // `seen.push` in the body, the `for` itself outside it.
+    assert_eq!(places.inside(file, 5, 13), Some(Place::Inside { file, function: dedupe, body: Some(round) }));
+    assert_eq!(places.inside(file, 3, 9), Some(Place::Inside { file, function: dedupe, body: None }));
+    let closure = ordinal(&places, file, "contains/any.arg0", "entry");
+    assert_eq!(places.inside(file, 15, 28), Some(Place::Inside { file, function: closure, body: None }));
 }
 
 #[test]
 fn a_story_names_each_file_once_in_the_order_entered_and_its_family_by_the_first_function_below_the_test() {
     let (_root, places, file) = places();
-    let ordinal = |name: &str, path: &str| {
-        places.files[file].cut().unwrap().blocks.iter().position(|block| block.name == name && block.path == path).unwrap() as u32
-    };
-    let (test, grows, dedupe, round) = (ordinal("tests/at_8", "entry"), ordinal("tests/grows", "entry"), ordinal("dedupe", "entry"), ordinal("dedupe", "for#0/body"));
-    // Guard 1 places nothing; the others place, as the tape numbers them from 1.
-    let guards = vec![None, Some((file, test)), Some((file, grows)), Some((file, dedupe)), Some((file, round))];
-    let bytes = places.story("/w/src/lib.rs", "tests::at_8", &guards, &[1, 2, 3, 4, 5, 1, 5]);
+    let (test, grows, dedupe, round) = (
+        ordinal(&places, file, "tests/at_8", "entry"),
+        ordinal(&places, file, "tests/grows", "entry"),
+        ordinal(&places, file, "dedupe", "entry"),
+        ordinal(&places, file, "dedupe", "for#0/body"),
+    );
+    let contains = ordinal(&places, file, "contains", "entry");
+    let (outside, body) = (Place::Inside { file, function: dedupe, body: None }, Place::Inside { file, function: dedupe, body: Some(round) });
+    // Guard 1 places nothing; the others place, as the tape numbers them from 1. The `if` around `contains` branches,
+    // so the body goes on after the call in a block of its own, and its branch is one more.
+    let guards = vec![Place::Nowhere, Place::Entry(file, test), Place::Entry(file, grows), Place::Entry(file, dedupe), outside, body, Place::Entry(file, contains), body, body];
+    // Two rounds through the `for`, a call to `contains` in each, the second taking the branch after it.
+    let bytes = places.story("/w/src/lib.rs", "tests::at_8", &guards, &[1, 2, 3, 4, 5, 6, 7, 8, 5, 6, 7, 8, 9, 5]);
     let story = story_file::decode(&bytes).expect("a story");
     assert_eq!(story.rows, vec![(places.files[file].id().to_owned(), places.files[file].blocks())]);
-    assert_eq!(story.visits, vec![test as i32, grows as i32, dedupe as i32, round as i32, round as i32]);
+    let visits = [test, grows, dedupe, round, contains, round, contains];
+    assert_eq!(story.visits, visits.map(|ordinal| ordinal as i32).to_vec());
     assert_eq!(story.header["file"], "/w/src/lib.rs");
     assert_eq!(story.header["name"], "tests::at_8");
     assert_eq!(story.header["lines"], json!([[1, 20, 0]]));
+}
+
+// A `loop` goes back to the top of its body with no block outside it between: a round is going back to the block it was first gone into by.
+#[test]
+fn a_round_that_comes_back_without_leaving_the_body_is_the_block_it_was_first_gone_into_by() {
+    let (_root, places, file) = places();
+    let (dedupe, round) = (ordinal(&places, file, "dedupe", "entry"), ordinal(&places, file, "dedupe", "for#0/body"));
+    let body = Place::Inside { file, function: dedupe, body: Some(round) };
+    let guards = vec![Place::Entry(file, dedupe), body, body];
+    let story = story_file::decode(&places.story("/w/src/lib.rs", "t", &guards, &[1, 2, 3, 2, 3, 2])).expect("a story");
+    assert_eq!(story.visits, [dedupe, round, round, round].map(|ordinal| ordinal as i32).to_vec());
 }

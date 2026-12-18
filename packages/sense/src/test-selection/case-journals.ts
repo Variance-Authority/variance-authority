@@ -67,5 +67,5 @@ export function openRun(root: string, run: { cwd: string; suite?: string | undef
   const coverageFile = recordFileFor(root, run.cwd, { suite: run.suite, coverageFile: run.coverageFile });
   const selection = newRun(coverageFile, root, 'presence');
   const fold = foldRun(selection, { coverageFile, shims: [], derive: true, unreached });
-  return { selection, fold };
+  return { selection, fold, coverageFile };
 }

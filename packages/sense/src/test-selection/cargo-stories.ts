@@ -1,0 +1,74 @@
+// compass: variance-authority.reach.story
+/**
+ * A Cargo suite's stories, asked for by `VARIANCE_AUTHORITY_STORY` as every
+ * runner's are.
+ *
+ * rustc places a guard on every basic block of the workspace's crates
+ * (SanitizerCoverage, on stable rustc), and `rust/variance_tape.rs`, linked
+ * into each executable, appends each guard hit to its process's tape. The addon's
+ * `rustStories` places each guard by the executable's line tables onto the
+ * regions the Rust cut names, and answers each test's story in the format
+ * every reader of stories reads. Only the test's own process is told: a process
+ * it starts writes a tape of its own, which is not read.
+ */
+
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { native } from '../addon.js';
+import { digestString } from '../digest.js';
+import format from '../story/format.cjs';
+import caseOwner from './case-owner.cjs';
+import { whyAbsent } from './native-modules.js';
+
+/** Where a test's process writes its tape, as `rust/variance_tape.rs` reads it. */
+const TAPE_VARIABLE = 'VARIANCE_AUTHORITY_TAPE';
+
+/**
+ * The rustc flags that tape every basic block, the tape's runtime compiled into
+ * `target` by the workspace's own rustc, run where Cargo runs.
+ */
+export function tapeFlags(target: string, cwd: string): string[] {
+  if (process.platform === 'win32') throw new Error('variance cargo: a Rust test\'s story is taped through the C library, which Windows builds do not link');
+  const runtime = fileURLToPath(new URL('../../rust/variance_tape.rs', import.meta.url));
+  const object = join(target, `variance-tape-${digestString(readFileSync(runtime, 'utf8')).split(':')[1]!.slice(0, 8)}.o`);
+  if (!existsSync(object)) {
+    mkdirSync(target, { recursive: true });
+    execFileSync('rustc', ['--edition', '2021', '--crate-type', 'lib', '--emit', 'obj', '-O', '-C', 'panic=abort', '-o', object, runtime], { cwd, stdio: ['ignore', 'ignore', 'inherit'] });
+  }
+  return [
+    '-C passes=sancov-module',
+    '-C llvm-args=-sanitizer-coverage-level=3',
+    '-C llvm-args=-sanitizer-coverage-trace-pc-guard',
+    '-C llvm-args=-sanitizer-coverage-pc-table',
+    // Every block, not those the blocks around it leave no doubt of: a loop's body is often one of those.
+    '-C llvm-args=-sanitizer-coverage-prune-blocks=0',
+    // A guard is placed by its line, which a profile without debug information does not keep.
+    '-C debuginfo=line-tables-only',
+    `-C link-arg=${object}`,
+  ];
+}
+
+/** What a test process is told beside its counters: where its tape goes, and that its pool has one thread, so its tape is one order. */
+export function taping(directory: string): NodeJS.ProcessEnv {
+  return { [TAPE_VARIABLE]: directory, RAYON_NUM_THREADS: '1' };
+}
+
+/** One test as it ran: its name, where its process wrote, and that process's id. */
+export interface Taped {
+  readonly name: string;
+  readonly directory: string;
+  readonly pid: number | undefined;
+}
+
+/** Each test's story of `testFile`, written to `directory` under the key its journal is written under. */
+export function writeStories(directory: string, root: string, testFile: string, ran: readonly Taped[]): void {
+  const rustStories = native()?.rustStories;
+  if (rustStories === undefined) throw new Error(`writing a Rust test's story requires the Sense native addon: ${whyAbsent('rustStories')}`);
+  const stories = rustStories(root, testFile, ran.map((test) => ({ name: test.name, directory: test.directory, pid: test.pid ?? 0 })));
+  const write = format.storyWriter(directory);
+  stories.forEach((story, at) => {
+    if (story !== null) write(caseOwner.packCase(testFile, ran[at]!.name, String(at)), story);
+  });
+}
