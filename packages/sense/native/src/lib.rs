@@ -253,6 +253,8 @@ mod story_page;
 mod story_answer;
 mod story_answer_json;
 mod story_repeats_text;
+mod story_told;
+mod story_handed;
 mod story_walks;
 mod text_cut;
 #[cfg(feature = "grammars")]

@@ -39,7 +39,7 @@
  */
 
 import { reader } from './decode.js';
-import type { Place, StoryEntry } from './read.js';
+import type { Place, StoryEntry } from './entries.js';
 
 /** The readings one side of a comparison is made of, and what to call it. */
 export interface Side {

@@ -1,5 +1,5 @@
 // compass: variance-authority.reach
-import type { Route, StoryEntry } from '@variance-authority/sense/story';
+import type { Handed, StoryEntry } from '@variance-authority/sense/story';
 
 /**
  * The stories `variance grow --function` reads in its Values tests, through
@@ -17,25 +17,9 @@ export const listStories = (): StoryEntry[] => [...told.stories.keys()].map((key
   return { path: key, file, name, visits: 1 };
 });
 
-export const readRoute = (_root: string, path: string): Route => ({
-  file: path.split('\0')[0]!,
-  name: path.split('\0')[1]!,
-  before: [],
-  route: [{
-    repeat: [{
-      token: {
-        place: { file: CHARGE, name: 'charge', kind: 'function', at: `${CHARGE}#charge/entry`, startLine: 1, endLine: 6 },
-        entered: 1,
-        arms: [],
-        said: told.stories.get(path) ?? [],
-      },
-    }],
-    times: 1,
-  }],
-  files: [CHARGE],
-  unresolved: [],
-  untaken: [],
-  untaped: told.untaped,
-  ...(told.unnoted.has(path) ? { unnoted: told.unnoted.get(path)! } : {}),
-  interleaved: 0,
+/** What each story says `charge`, at line 1, was handed: every note said at its stop. */
+export const readHanded = (_root: string, path: string): Handed => ({
+  partial: told.untaped > 0 || (told.unnoted.get(path) ?? 0) > 0,
+  unordered: new Set(),
+  handed: new Map([[`${CHARGE}\0charge\01`, (told.stories.get(path) ?? []).filter((said) => said.startsWith('handed ') || said.startsWith('returned '))]]),
 });

@@ -61,7 +61,7 @@ pub struct StoryAnswered {
 const AROUND: usize = 3;
 
 /// The repository-relative path a module id names, or the whole id when it names no digest: `pathOf` in `module-id.cts`.
-fn path_of(id: &str) -> &str {
+pub(crate) fn path_of(id: &str) -> &str {
     if let Some((path, digest)) = id.rsplit_once('@') {
         let digest = digest.strip_prefix('~').unwrap_or(digest);
         if !path.is_empty() && !digest.is_empty() && digest.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f')) {
@@ -77,9 +77,7 @@ fn path_of(id: &str) -> &str {
 pub fn story_answer(asked: StoryAsked) -> napi::Result<StoryAnswered> {
     let path = asked.path.clone();
     placed(&path, |regions, Placed { story, modules }| {
-        let files: Vec<String> = story.rows.iter().map(|(id, _)| path_of(id).to_owned()).collect();
-        let own: Vec<Option<Vec<Region>>> = modules.iter().map(|module| module.as_ref().map(|module| regions_of(regions, module))).collect();
-        let route = draw_route(&asked.root, &story, &files, &own, RouteDrawing::Whole);
+        let (route, files, own) = drawn(regions, &story, &modules, &asked.root, RouteDrawing::Whole);
         let mut packages = Packages::new(&asked.root);
         let mut homes: FxHashMap<Rc<str>, Rc<str>> = FxHashMap::default();
         for file in std::iter::once(Rc::from(route.file.as_str())).chain(route.files.iter().cloned()) {
@@ -94,6 +92,20 @@ pub fn story_answer(asked: StoryAsked) -> napi::Result<StoryAnswered> {
         }
         answer(&asked, &route, &homes, None)
     })
+}
+
+/// The route of `story`, read with the record's regions of each row, and the rows' files and regions it was read with.
+pub(crate) fn drawn(
+    regions: &crate::story_regions::Regions,
+    story: &crate::story_file::Story,
+    modules: &[Option<std::sync::Arc<crate::story_regions::Module>>],
+    root: &str,
+    drawing: RouteDrawing,
+) -> (Route, Vec<String>, Vec<Option<Vec<Region>>>) {
+    let files: Vec<String> = story.rows.iter().map(|(id, _)| path_of(id).to_owned()).collect();
+    let own: Vec<Option<Vec<Region>>> = modules.iter().map(|module| module.as_ref().map(|module| regions_of(regions, module))).collect();
+    let route = draw_route(root, story, &files, &own, drawing);
+    (route, files, own)
 }
 
 fn answer(asked: &StoryAsked, route: &Route, homes: &FxHashMap<Rc<str>, Rc<str>>, repeats: Option<&[crate::story_repeats_text::RepeatedRounds]>) -> StoryAnswered {

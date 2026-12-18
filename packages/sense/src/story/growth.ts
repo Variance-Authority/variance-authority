@@ -14,8 +14,7 @@ import { codeUnitOrder } from '@variance-authority/core/segment';
 import { arrayLengthOf } from '../test-selection/grow-values-classes.js';
 import { handedOf } from '../test-selection/grow-values-notes.js';
 import { readStoryHeader, reader, type NativeGrowthCalls, type Story } from './decode.js';
-import type { StoryEntry } from './read.js';
-import { lostSome } from './text.js';
+import type { StoryEntry } from './entries.js';
 import { coordinatesOf } from './region-coordinates.js';
 import { inCheckout, regionsOfStory, textOf, type KnownRegions, type Region } from './story-regions.js';
 
@@ -125,7 +124,7 @@ export function growthOf(reads: Iterable<StoryRead>): Growth {
   };
   for (const { file, name: test, written = 0, story, files, regions, calls } of reads) {
     read += 1;
-    if (lostSome(story)) partial += 1;
+    if (story.untaped > 0 || (story.unnoted ?? 0) > 0 || story.lost === true) partial += 1;
     const ran = story.rows.map(([id], row) => {
       const [path, text] = [files[row]!, textOf(id)];
       const own = regions[row];
