@@ -43,6 +43,20 @@ export function foldSteps<T>(
   keyOf: (token: T) => string,
   merge: (kept: T, folded: T) => T = (kept) => kept,
 ): Step<T>[] {
+  return foldCounted(tokens, keyOf, merge).steps;
+}
+
+/**
+ * {@link foldSteps}, with how many times it compared the shapes of two steps:
+ * the work of the fold, which stays a bounded number of comparisons for each
+ * token however many loops the route nests.
+ */
+export function foldCounted<T>(
+  tokens: readonly T[],
+  keyOf: (token: T) => string,
+  merge: (kept: T, folded: T) => T = (kept) => kept,
+): { steps: Step<T>[]; compared: number } {
+  const work = { compared: 0 };
   const shapes = new Map<string, number>();
   const shapeOf = new WeakMap<object, number>();
   const shape = (step: Step<T>): number => {
@@ -61,12 +75,12 @@ export function foldSteps<T>(
 
   let steps: Step<T>[] = tokens.map((token) => ({ token }));
   for (let period = 1; period <= PERIOD; period += 1) {
-    const folded = foldAt(steps, steps.map(shape), period, merge);
+    const folded = foldAt(steps, steps.map(shape), period, merge, work);
     if (folded.length === steps.length) continue;
     steps = folded;
     period = 0;
   }
-  return steps;
+  return { steps, compared: work.compared };
 }
 
 /** Every repeat of exactly `period` steps, left to right, each drawn as its passes added together. */
@@ -75,12 +89,13 @@ function foldAt<T>(
   shapes: readonly number[],
   period: number,
   merge: (kept: T, folded: T) => T,
+  work: { compared: number },
 ): Step<T>[] {
   const out: Step<T>[] = [];
   let at = 0;
   while (at < steps.length) {
     let times = 1;
-    while (at + (times + 1) * period <= steps.length && same(shapes, at, at + times * period, period)) times += 1;
+    while (at + (times + 1) * period <= steps.length && same(shapes, at, at + times * period, period, work)) times += 1;
     if (times < 2) {
       out.push(steps[at]!);
       at += 1;
@@ -114,7 +129,10 @@ function added<T>(kept: Step<T>, folded: Step<T>, merge: (kept: T, folded: T) =>
   return kept;
 }
 
-function same(shapes: readonly number[], left: number, right: number, length: number): boolean {
-  for (let offset = 0; offset < length; offset += 1) if (shapes[left + offset] !== shapes[right + offset]) return false;
+function same(shapes: readonly number[], left: number, right: number, length: number, work: { compared: number }): boolean {
+  for (let offset = 0; offset < length; offset += 1) {
+    work.compared += 1;
+    if (shapes[left + offset] !== shapes[right + offset]) return false;
+  }
   return true;
 }
