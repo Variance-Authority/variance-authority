@@ -53,13 +53,13 @@ describe('a folded route', () => {
  * across the whole route, then two, and so on, starting again from one
  * whenever anything folded.
  */
-function foldedPassByPass(route: readonly string[]): Step<string>[] {
-  let steps: Step<string>[] = route.map((token) => ({ token }));
-  const shapeOf = (step: Step<string>): string =>
-    'token' in step ? step.token : step.repeat.length === 1 ? shapeOf(step.repeat[0]!) : `(${step.repeat.map(shapeOf).join(' ')})`;
+function foldedPassByPass(route: readonly Counted[]): Step<Counted>[] {
+  let steps: Step<Counted>[] = route.map((token) => ({ token }));
+  const shapeOf = (step: Step<Counted>): string =>
+    'token' in step ? step.token.at : step.repeat.length === 1 ? shapeOf(step.repeat[0]!) : `(${step.repeat.map(shapeOf).join(' ')})`;
   for (let period = 1; period <= PERIOD; period += 1) {
     const shapes = steps.map(shapeOf);
-    const out: Step<string>[] = [];
+    const out: Step<Counted>[] = [];
     let at = 0;
     while (at < steps.length) {
       const pass = (times: number): string => shapes.slice(at + times * period, at + (times + 1) * period).join('|');
@@ -82,8 +82,18 @@ function foldedPassByPass(route: readonly string[]): Step<string>[] {
   return steps;
 }
 
+/** A token that counts the passes it stands for. */
+interface Counted {
+  readonly at: string;
+  readonly times: number;
+}
+
+const counted = (route: readonly string[]): Counted[] => route.map((at) => ({ at, times: 1 }));
+const addedUp = (kept: Counted, folded: Counted): Counted => ({ at: kept.at, times: kept.times + folded.times });
+
 /** A step that ran again: a loop of one step meeting that step is one more time round. */
-function passedAgain(kept: Step<string>, folded: Step<string>): Step<string> {
+function passedAgain(kept: Step<Counted>, folded: Step<Counted>): Step<Counted> {
+  if ('token' in kept && 'token' in folded) return { token: addedUp(kept.token, folded.token) };
   if ('repeat' in kept && 'repeat' in folded && kept.repeat.length === folded.repeat.length) {
     return { repeat: kept.repeat.map((step, at) => passedAgain(step, folded.repeat[at]!)), times: kept.times + folded.times };
   }
@@ -130,10 +140,11 @@ describe('the work of a fold', () => {
   it('draws every route as the rule does, pass by pass', () => {
     for (let seed = 1; seed <= 300; seed += 1) {
       const route = routeOf(seed, 40 + (seed % 120));
-      expect(foldSteps(route, (token) => token), route.join(' ')).toEqual(foldedPassByPass(route));
+      const tokens = counted(route);
+      expect(foldSteps(tokens, (token) => token.at, addedUp), route.join(' ')).toEqual(foldedPassByPass(tokens));
     }
-    const nested = nestedLoops(12);
-    expect(foldSteps(nested, (token) => token)).toEqual(foldedPassByPass(nested));
+    const nested = counted(nestedLoops(12));
+    expect(foldSteps(nested, (token) => token.at, addedUp)).toEqual(foldedPassByPass(nested));
   });
 
   it('compares the shape of each step a bounded number of times however many loops fold in turn', () => {
