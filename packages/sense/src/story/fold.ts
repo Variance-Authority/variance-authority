@@ -122,7 +122,6 @@ function repeatsAt(shapes: readonly number[], period: number, unread: readonly n
   for (const [low, high] of windows) {
     const start = Math.max(low, 0);
     const end = Math.min(high, last);
-    if (start > end) continue;
     if (start <= to + 1) to = Math.max(to, end);
     else {
       if (from <= to) sweep(from, to);

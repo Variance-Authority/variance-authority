@@ -167,6 +167,10 @@ describe('the work of a fold', () => {
       const tokens = counted(route);
       expect(foldSteps(tokens, (token) => token.at, addedUp), route.join(' ')).toEqual(foldedPassByPass(tokens));
     }
+    // Loops of three fold at both ends and in the middle, and then a loop of two
+    // folds only in the middle: the steps left at either end move past it.
+    const apart = [...'abcabcqdefdefydefdefyghighi'];
+    expect(foldSteps(counted(apart), (token) => token.at, addedUp)).toEqual(foldedPassByPass(counted(apart)));
     for (let seed = 1; seed <= 300; seed += 1) {
       const route = loopsApart(seed);
       const tokens = counted(route);
