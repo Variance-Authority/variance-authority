@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { relationsOfFiles } from '@variance-authority/core/relate';
-import type { ExecutionIndex } from '@variance-authority/sense/test-selection';
+import { relationsOfFiles, type Relations } from '@variance-authority/core/relate';
+import { narrowByJourneys, type ExecutionIndex, type LineRange } from '@variance-authority/sense/test-selection';
 import { installLines, packagesReached } from './review-install.js';
 import type { Review } from './review.js';
 
@@ -33,16 +33,20 @@ const INDEX: ExecutionIndex = {
 
 const code = (value: string) => `\`${value}\``;
 
-function review(packages: readonly string[]): Review {
+/** The test files {@link INDEX} says entered the files a bump changed, over `relations`. */
+const enteredBy = (relations: Relations) => async (changed: ReadonlyMap<string, readonly LineRange[]>) =>
+  narrowByJourneys(INDEX, changed, { relations }).entered;
+
+async function review(packages: readonly string[]): Promise<Review> {
   return {
     beyond: { packages, manifests: ['yarn.lock'], moved: [] },
-    packages: packagesReached(packages, RELATIONS, INDEX),
+    packages: await packagesReached(packages, RELATIONS, enteredBy(RELATIONS)),
   } as unknown as Review;
 }
 
 describe('an installed package the lockfile changed, followed into the code', () => {
-  it('names the package a file imports on the way to a transitive bump', () => {
-    const [reach] = packagesReached(['picomatch'], RELATIONS, INDEX);
+  it('names the package a file imports on the way to a transitive bump', async () => {
+    const [reach] = await packagesReached(['picomatch'], RELATIONS, enteredBy(RELATIONS));
 
     // `walk.ts` imports `picomatch` directly, so it is named there and not
     // again under `micromatch`: the chain is the shortest walk's own trail.
@@ -53,7 +57,7 @@ describe('an installed package the lockfile changed, followed into the code', ()
     expect(reach!.tests).toEqual(['test/glob.test.ts', 'test/walk.test.ts']);
   });
 
-  it('names a file under the package it imports even when the walk entered it from another file', () => {
+  it('names a file under the package it imports even when the walk entered it from another file', async () => {
     // `leaf.ts` imports `picomatch`, `top.ts` imports `leaf.ts` and
     // `micromatch`: both are one step from the walk, and whichever the walk
     // enters `top.ts` from, `top.ts` itself imports `micromatch`.
@@ -65,7 +69,7 @@ describe('an installed package the lockfile changed, followed into the code', ()
       ],
       { depends: [['micromatch', 'picomatch']] },
     );
-    const [reach] = packagesReached(['picomatch'], relations, INDEX);
+    const [reach] = await packagesReached(['picomatch'], relations, enteredBy(relations));
 
     // `types.ts` names `micromatch` for its types only, which nothing runs: it
     // depends on the change through `leaf.ts`, and is counted, not named.
@@ -76,8 +80,8 @@ describe('an installed package the lockfile changed, followed into the code', ()
     expect(reach!.files).toBe(3);
   });
 
-  it('counts the files a package reaches whether or not a test runs them', () => {
-    const [reach] = packagesReached(['dayjs'], RELATIONS, INDEX);
+  it('counts the files a package reaches whether or not a test runs them', async () => {
+    const [reach] = await packagesReached(['dayjs'], RELATIONS, enteredBy(RELATIONS));
 
     expect(reach).toEqual({
       name: 'dayjs',
@@ -87,8 +91,8 @@ describe('an installed package the lockfile changed, followed into the code', ()
     });
   });
 
-  it('counts a package only test files import as theirs alone', () => {
-    const [reach] = packagesReached(['wait-for'], RELATIONS, INDEX);
+  it('counts a package only test files import as theirs alone', async () => {
+    const [reach] = await packagesReached(['wait-for'], RELATIONS, enteredBy(RELATIONS));
 
     expect(reach).toEqual({
       name: 'wait-for',
@@ -96,7 +100,7 @@ describe('an installed package the lockfile changed, followed into the code', ()
       files: 0,
       tests: ['test/wait.test.ts'],
     });
-    expect(installLines(review(['wait-for']), code, false)).toEqual([
+    expect(installLines(await review(['wait-for']), code, false)).toEqual([
       '',
       '📦 1 installed package changed. Files here depend on it. '
         + 'Each chain starts at the changed package and ends at the files that import it:',
@@ -106,14 +110,14 @@ describe('an installed package the lockfile changed, followed into the code', ()
     ]);
   });
 
-  it('reaches nothing from a package no file here depends on', () => {
-    expect(packagesReached(['left-pad'], RELATIONS, INDEX)).toEqual([
+  it('reaches nothing from a package no file here depends on', async () => {
+    expect(await packagesReached(['left-pad'], RELATIONS, enteredBy(RELATIONS))).toEqual([
       { name: 'left-pad', imported: [], files: 0, tests: [] },
     ]);
   });
 
-  it('writes each chain from the changed package to the files that import its end', () => {
-    expect(installLines(review(['picomatch', 'dayjs', 'left-pad']), code, true)).toEqual([
+  it('writes each chain from the changed package to the files that import its end', async () => {
+    expect(installLines(await review(['picomatch', 'dayjs', 'left-pad']), code, true)).toEqual([
       '',
       '📦 **3 installed packages changed.** Files here depend on 2 of them. '
         + 'Each chain starts at the changed package and ends at the files that import it:',
@@ -128,12 +132,12 @@ describe('an installed package the lockfile changed, followed into the code', ()
     ]);
   });
 
-  it('lists twenty packages, counts the rest, and names the manifests whose entry points moved', () => {
+  it('lists twenty packages, counts the rest, and names the manifests whose entry points moved', async () => {
     const names = Array.from({ length: 22 }, (_, at) => `pkg-${String(at).padStart(2, '0')}`);
     const relations = relationsOfFiles(names.map((name) => ({ file: `src/${name}.ts`, packages: [{ to: name, kind: 'imports' as const }] })));
     const wide = {
       beyond: { packages: names, manifests: ['yarn.lock'], moved: ['packages/ui/package.json'] },
-      packages: packagesReached(names, relations, INDEX),
+      packages: await packagesReached(names, relations, enteredBy(relations)),
     } as unknown as Review;
     const lines = installLines(wide, (value) => value, false);
 
