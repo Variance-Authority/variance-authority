@@ -5,8 +5,10 @@
 //! returned is seen to have returned only when its caller visits a region of
 //! its own again, and a caller nothing instrumented (a test file, a runner)
 //! visits nothing. So a frame is kept only while it is shown live: its
-//! function's next visit is in its body, not another entry, or the function
-//! entered is written inside it, a closure its activation made. An entry pops
+//! function's next visit is in its body, not another entry, or a callback
+//! written in it runs next, before the function is entered again and before
+//! its caller goes on, or the function entered is written inside it, a closure
+//! its activation made. An entry pops
 //! every frame not shown live, and its caller is the first that is, or the
 //! root. A call made as a caller's last act, to a function written elsewhere,
 //! is so charged to the nearest frame shown live. A function entered from its
@@ -206,15 +208,26 @@ pub(crate) fn walk_charging(visits: &[i32], places: &[Option<Place>], shapes: &[
     let mut last = vec![usize::MAX; functions];
     // Where each function, or a callback written in it, was visited last.
     let mut latest = vec![usize::MAX; functions];
-    // A call goes on where its function's body is visited next, or where a callback written in it runs before the function
-    // is called again and before its caller, `below`, goes on: a callback stored and run after the call returned runs
-    // after its caller went on, unless the call was its caller's last act.
-    let live = |function: u32, below: u32, last: &[usize], latest: &[usize]| {
+    // Where the caller of the call on top of `stack`, a call of `function`, goes on: the next visit of the nearest frame of
+    // another function, or of a callback written in that one's function, whichever comes first; the tape's end where the
+    // caller is the root.
+    let goes_on = |stack: &[Frame], function: u32, last: &[usize], latest: &[usize]| {
+        let below = stack.iter().rev().find(|frame| frame.function != function).unwrap().function;
+        if below == u32::MAX {
+            return tape.len();
+        }
+        let own = next.get(last[below as usize]).copied().unwrap_or(usize::MAX);
+        let homed = home[below as usize].and_then(|home| homed.get(latest[home as usize]).copied()).unwrap_or(usize::MAX);
+        own.min(homed).min(tape.len())
+    };
+    // A call on top of `stack` goes on where its function's body is visited next, or where a callback written in it runs
+    // before the function is called again and before its caller goes on: a callback stored and run after the call
+    // returned runs after its caller went on, unless the call was its caller's last act.
+    let live = |stack: &[Frame], function: u32, last: &[usize], latest: &[usize]| {
         tape.get(next[last[function as usize]]).is_some_and(|place| !place.entry)
-            || home[function as usize] == Some(function) && {
-                let until = if below == u32::MAX { tape.len() } else { next[last[below as usize]].min(tape.len()) };
-                homed[latest[function as usize]] < until && tape[homed[latest[function as usize]]].function != function
-            }
+            || home[function as usize] == Some(function)
+                && homed[latest[function as usize]] < goes_on(stack, function, last, latest)
+                && tape[homed[latest[function as usize]]].function != function
     };
     let mut on_stack = vec![0u32; functions];
     let mut edges: Vec<Edge> = Vec::new();
@@ -256,11 +269,8 @@ pub(crate) fn walk_charging(visits: &[i32], places: &[Option<Place>], shapes: &[
         let here = Some(origin[at]);
         let top = stack.last().unwrap().function;
         let recursion = place.entry && top == function && !shapes[function as usize].callback && {
-            // A recursion only where the outer call goes on before its caller, the nearest frame of another function, visits
-            // again.
-            let below = stack.iter().rev().find(|frame| frame.function != function).unwrap().function;
-            let until = if below == u32::MAX { tape.len() } else { next.get(last[below as usize]).map_or(tape.len(), |at| (*at).min(tape.len())) };
-            next[at] != usize::MAX && resumed[next[at]] < until
+            // A recursion only where the outer call goes on before its caller does.
+            next[at] != usize::MAX && resumed[next[at]] < goes_on(&stack, function, &last, &latest)
         };
         if resumes[at] && top == function && on_stack[function as usize] > 1 {
             // The outer call goes on: the inner one has ended.
@@ -284,7 +294,7 @@ pub(crate) fn walk_charging(visits: &[i32], places: &[Option<Place>], shapes: &[
         } else if !recursion {
             while stack.len() > 1 && {
                 let frame = stack.last().unwrap().function;
-                frame == function || !(live(frame, stack[stack.len() - 2].function, &last, &latest) || place.entry && inside(function, frame))
+                frame == function || !(live(&stack, frame, &last, &latest) || place.entry && inside(function, frame))
             } {
                 let frame = stack.last().unwrap().function;
                 popped = (frame != function).then_some(frame);

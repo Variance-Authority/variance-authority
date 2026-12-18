@@ -247,6 +247,9 @@ fn story_growth_charges_no_callback_to_a_call_its_caller_went_on_past_or_that_it
     // `defer` hands its callback to `then` and returns; `checkout` calls `pairs` and goes on before the callback runs.
     let visits = [CHECKOUT, DEFER, PAIR, CHECKOUT_THEN, DEFERRED];
     assert_eq!(calls(&visits, &[1], true), [(0, 14, vec![])]);
+    // `ordered` calls `defer` and goes on only through its own `map` callback before `defer`'s callback runs.
+    let visits = [ORDERED, DEFER, MAPPED, MAPPED, DEFERRED];
+    assert_eq!(calls(&visits, &[1], true), [(0, 14, vec![])]);
     // `defer` is called again before the callback runs: the callback is the newer call's.
     let visits = [DEFER, PAIR, DEFER, DEFERRED];
     assert_eq!(calls(&visits, &[0, 2], true), [(0, 14, vec![]), (1, 14, vec![(15, 1)])]);
