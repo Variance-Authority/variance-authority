@@ -84,6 +84,7 @@ pub struct Amplifiers {
 }
 
 /// The amplifiers `stories` hold, a reading's path each, `limit` rows, the most visits beyond one call per caller entry first.
+/// bound: the `limit` the caller names, each row with at most three stories; `stories` is the set the caller named
 #[napi(catch_unwind)]
 pub fn story_amplifiers(stories: Vec<String>, limit: u32) -> napi::Result<Amplifiers> {
     let mut directories: Vec<&Path> = stories.iter().filter_map(|story| Path::new(story).parent()).collect();
