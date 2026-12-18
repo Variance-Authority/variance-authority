@@ -47,7 +47,8 @@ export {
   enteredBy, growCallers, growCloses,
   type CaseEnds, type CaseOver, type ClaimedCase, type GrowBase, type GrowCallers, type GrowClaim, type GrowRejection, type GrowUnbased, type GrowUnplaced, type GrowVerdict,
 } from './grow-closes.js';
-export { narrowByJourneys, type JourneyRead, type JourneySelectionOptions } from './execution-select.js';
+export { declaredBehindFiles } from './declared.js';
+export { dependsReaders, narrowByJourneys, type JourneyRead, type JourneySelectionOptions } from './execution-select.js';
 export { ignoredBy, unmeasuredOf, type Route, type Unmeasured } from './route.js';
 export { changeOfDiff, changeOfFiles, changeOfPaths, ignoredChange, withWholeFiles, type Change } from './change.js';
 export { narrowByChangeFromView, narrowByExecutionFromView } from './select.js';

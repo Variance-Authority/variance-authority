@@ -7,11 +7,13 @@ import { suiteRecord } from './suite-record.js';
 import {
   caseSectionsAt,
   decodeExecutionIndex,
+  decodeExecutionTests,
   isEncodedExecutionIndex,
   keepsCases,
   projectJourneyFile,
   type DeclaredSuite,
   type ExecutionIndex,
+  type ExecutionTest,
   type LineRange,
 } from '@variance-authority/sense/test-selection';
 
@@ -40,15 +42,24 @@ export function executionIndexOf(bytes: Uint8Array): ExecutionIndex {
 }
 
 /**
+ * The cases of an execution index, in either spelling, without its regions:
+ * the columns of a recorded one, the `tests` of JSON a foreign tool wrote.
+ */
+export async function readExecutionTests(file: string): Promise<readonly ExecutionTest[]> {
+  const bytes = await readFile(file);
+  return isEncodedExecutionIndex(bytes) ? decodeExecutionTests(bytes) : executionIndexOf(bytes).tests;
+}
+
+/**
  * The cases the latest run at `record` replaced, each in the state it last
  * settled in: whether it stopped, and its duration. An edit to a test is
  * compared with them. Absent when that run replaced none, or the record does
  * not read: there is then nothing to compare with, which is not an error.
  */
-export function replacedCases(record: string): ExecutionIndex | undefined {
+export function replacedCases(record: string): readonly ExecutionTest[] | undefined {
   try {
     const { before } = caseSectionsAt(record);
-    return before === undefined ? undefined : decodeExecutionIndex(before);
+    return before === undefined ? undefined : decodeExecutionTests(before);
   } catch {
     return undefined;
   }

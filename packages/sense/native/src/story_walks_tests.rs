@@ -140,7 +140,8 @@ fn story_repeats_counts_visits_in_a_file_the_record_does_not_hold() {
     assert_eq!(repeats(&cart(), 1, &[1, 2, 9, 2, 9, 4]).iter().map(|found| (found.0, found.1, found.2)).collect::<Vec<_>>(), [(2, 2, 2)]);
 }
 
-/// `pairs.ts`: one loop inside another, a call that sorts, a function written inside another, and a callback the module hands over.
+/// `pairs.ts`: one loop inside another, a call that sorts, a function written inside another, a callback the module hands
+/// over, and a function that goes on after calling one that hands a callback to `then`.
 fn pairs() -> Tree<'static> {
     tree(&[
         ("", "module", false, NONE),
@@ -155,6 +156,10 @@ fn pairs() -> Tree<'static> {
         ("make/each", "for#0/body", true, 8),
         ("on.arg1", "entry", false, 0),
         ("on.arg1", "for#0/body", true, 10),
+        ("checkout", "entry", false, 0),
+        ("checkout", "if#0/then", false, 12),
+        ("defer", "entry", false, 0),
+        ("defer/then.arg0", "entry", false, 14),
     ])
 }
 const PAIR: i32 = 1;
@@ -168,6 +173,10 @@ const EACH: i32 = 8;
 const EACH_BODY: i32 = 9;
 const ON: i32 = 10;
 const ON_BODY: i32 = 11;
+const CHECKOUT: i32 = 12;
+const CHECKOUT_THEN: i32 = 13;
+const DEFER: i32 = 14;
+const DEFERRED: i32 = 15;
 
 /// `tree`'s regions placed as the reader places a story's: each in its function, by the entry's ordinal.
 fn placed(tree: &Tree) -> (Vec<Option<Place>>, Vec<Shape>) {
@@ -224,6 +233,26 @@ fn story_growth_counts_each_region_a_call_handed_a_list_went_into() {
 fn story_growth_charges_a_comparator_to_none_and_a_callback_to_the_function_it_is_written_in() {
     let visits = [ORDERED, SORTED, SORTED, SORTED, SORTED, MAPPED, MAPPED];
     assert_eq!(calls(&visits, &[0], true), [(0, 4, vec![(6, 2)])]);
+}
+
+#[test]
+fn story_growth_charges_a_callback_to_the_call_it_is_written_in_after_that_call_called_another_function() {
+    // `ordered` calls `pairs`, which returns, then hands its callback to `map`: the callback's visits say `ordered` still runs.
+    let visits = [ORDERED, PAIR, MAPPED, MAPPED];
+    assert_eq!(calls(&visits, &[0], true), [(0, 4, vec![(6, 2)])]);
+}
+
+#[test]
+fn story_growth_charges_no_callback_to_a_call_its_caller_went_on_past_or_that_its_function_began_again() {
+    // `defer` hands its callback to `then` and returns; `checkout` calls `pairs` and goes on before the callback runs.
+    let visits = [CHECKOUT, DEFER, PAIR, CHECKOUT_THEN, DEFERRED];
+    assert_eq!(calls(&visits, &[1], true), [(0, 14, vec![])]);
+    // `ordered` calls `defer` and goes on only through its own `map` callback before `defer`'s callback runs.
+    let visits = [ORDERED, DEFER, MAPPED, MAPPED, DEFERRED];
+    assert_eq!(calls(&visits, &[1], true), [(0, 14, vec![])]);
+    // `defer` is called again before the callback runs: the callback is the newer call's.
+    let visits = [DEFER, PAIR, DEFER, DEFERRED];
+    assert_eq!(calls(&visits, &[0, 2], true), [(0, 14, vec![]), (1, 14, vec![(15, 1)])]);
 }
 
 #[test]
