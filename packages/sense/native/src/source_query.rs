@@ -36,6 +36,9 @@ mod scope;
 #[path = "source_query_packages.rs"]
 mod packages;
 
+#[path = "source_query_scopes.rs"]
+mod scopes;
+
 /// One direction of the arrows: each file's row of neighbours, and the kind of each arrow.
 #[derive(Default)]
 struct Rows {

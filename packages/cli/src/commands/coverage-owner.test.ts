@@ -36,6 +36,24 @@ function region(name: string, tests: readonly number[]) {
   };
 }
 
+
+/** A count over a part of the source, as a number per figure: the files it lists are not the count. */
+function figures(source: Record<string, unknown>): Record<string, unknown> {
+  const summed = (part: unknown) => {
+    if (part === undefined) return undefined;
+    const { files, lines, bytes, regions, uncut } = part as Record<string, number>;
+    return { files, lines, bytes, regions, uncut };
+  };
+  const { files, ran, regions, seeds, before, unloaded } = source;
+  return { files, ran, regions, seeds, before: summed(before), unloaded: summed(unloaded) };
+}
+
+/** Each entry of a JSON answer, its own and its uses counted. */
+function entryFigures(out: string): unknown {
+  const { entries } = JSON.parse(out) as { entries: readonly Record<string, Record<string, unknown>>[] };
+  return entries.map((entry) => ('missed' in entry ? entry : { from: entry['from'], own: figures(entry['own']!), uses: figures(entry['uses']!) }));
+}
+
 let cache: string;
 let previous: string | undefined;
 let repo: string;
@@ -181,6 +199,17 @@ describe("coverage by the package whose tests ran it", () => {
     expect(answer.out).toContain('| `unit` | 5 | 40.0% | 80.0% | 3 (60.0%) |');
   });
 
+  it('counts each package over its own files and over everything they reach', async () => {
+    const answer = await ask(['coverage', '--root', repo, '--packages', '--format', 'json']);
+
+    const none = { files: 0, lines: 0, bytes: 0, regions: 0, uncut: 0 };
+    // `libs/specs` holds nothing but tests, so it has no own source to count.
+    expect(entryFigures(answer.out)).toEqual([
+      { from: 'apps/main', own: { files: 1, ran: 1, regions: 1, seeds: 'directory', unloaded: none }, uses: { files: 3, ran: 4, regions: 4, seeds: 'directory', unloaded: none } },
+      { from: 'libs/ui', own: { files: 3, ran: 4, regions: 4, seeds: 'directory', unloaded: none }, uses: { files: 3, ran: 4, regions: 4, seeds: 'directory', unloaded: none } },
+    ]);
+  });
+
   it('leaves the ownership out without `--packages`', async () => {
     const answer = await ask(['coverage', '--root', repo, '--format', 'json']);
 
@@ -265,6 +294,18 @@ describe('coverage of a package whose entry points reach only part of it', () =>
     expect(answer.out).toMatch(/^ {2}libs\/kit\s+1\s+100\.0%\s+0\.0%\s+0\.0%\s+100\.0%\s+0\.0%\s+0\.0%\s+apps\/main 1$/mu);
     expect(answer.out).not.toContain('stray.ts');
   });
+
+  it('counts the package over what its entry points reach', async () => {
+    const answer = await ask(['coverage', '--root', scoped, '--packages', '--format', 'json']);
+
+    const none = { files: 0, lines: 0, bytes: 0, regions: 0, uncut: 0 };
+    // `apps/main`'s own `main.ts` is recorded by no suite; `stray.ts` is in its uses, and out of `libs/kit`'s.
+    const main = { files: 1, lines: 1, bytes: 34, regions: 1, uncut: 0 };
+    expect(entryFigures(answer.out)).toEqual([
+      { from: 'apps/main', own: { files: 1, ran: 0, regions: 1, seeds: 'entrypoints', unloaded: main }, uses: { files: 2, ran: 1, regions: 2, seeds: 'entrypoints', unloaded: main } },
+      { from: 'libs/kit', own: { files: 1, ran: 1, regions: 1, seeds: 'entrypoints', unloaded: none }, uses: { files: 1, ran: 1, regions: 1, seeds: 'entrypoints', unloaded: none } },
+    ]);
+  });
 });
 
 describe('coverage of a package whose test files are not named as tests', () => {
@@ -295,5 +336,95 @@ describe('coverage of a package whose test files are not named as tests', () => 
 
     expect(answer.code).toBe(0);
     expect(answer.out).toMatch(/^ {2}libs\/kit\s+1\s+100\.0%/mu);
+  });
+});
+
+// A package's reach is the source tree's: it follows the module a test loads
+// for real beside its mock, as every other walk over the tree does, so
+// `apps/main`'s test reaches `libs/kit/real.ts`, which no import names.
+describe('coverage of a package whose test loads a module for real beside its mock', () => {
+  let mocked: string;
+
+  beforeAll(async () => {
+    mocked = await recorded({
+      'package.json': files['package.json']!,
+      'variance.config.json': JSON.stringify({ suites: { unit: { kind: 'unit' } } }),
+      'apps/main/package.json': files['apps/main/package.json']!,
+      'apps/main/src/main.ts': 'export const main = 1;\n',
+      'apps/main/src/main.test.ts': "import { vi } from 'vitest';\nimport './main';\nawait vi.importActual('../../../libs/kit/real');\n",
+      'libs/kit/package.json': JSON.stringify({ name: 'kit' }),
+      'libs/kit/real.ts': 'export function real() {\n  return 1;\n}\n',
+    }, { tests: [MAIN], modules: [{ file: 'apps/main/src/main.ts', blocks: [region('module', [0])] }] });
+  });
+
+  afterAll(async () => {
+    await rm(mocked, { recursive: true, force: true });
+  });
+
+  it('counts the module the test loads for real in what the package reaches', async () => {
+    const answer = await ask(['coverage', '--root', mocked, '--packages', '--format', 'json']);
+
+    expect(answer.code).toBe(0);
+    const main = entryFigures(answer.out).find((entry) => entry.from === 'apps/main');
+    expect(main?.uses.files).toBe(2);
+    expect(main?.uses.unloaded).toEqual({ files: 1, lines: 3, bytes: 39, regions: 2, uncut: 0 });
+  });
+
+  it('counts it in the directory `--from` names too: one walk over one set of imports', async () => {
+    const answer = await ask(['coverage', '--root', mocked, '--from', 'apps/main', '--format', 'json']);
+
+    expect(answer.code).toBe(0);
+    const { source } = JSON.parse(answer.out) as { source: { files: number; unloaded: { list: { file: string }[] } } };
+    expect(source.unloaded.list.map((size) => size.file)).toEqual(['libs/kit/real.ts']);
+  });
+});
+
+describe('coverage of each workspace and a package outside them', () => {
+  let at: string;
+  const BOOTS = { id: 'm', file: 'apps/main/src/main.test.ts', name: 'boots', stopped: false };
+  const tree: Record<string, string> = {
+    'package.json': JSON.stringify({ name: 'root', private: true, workspaces: ['apps/*', 'libs/*'] }),
+    'variance.config.json': JSON.stringify({ suites: { unit: { kind: 'unit' } } }),
+    'apps/main/package.json': JSON.stringify({ name: 'main' }),
+    'apps/main/src/main.ts': "import { app } from './app';\napp();\n",
+    'apps/main/src/app.ts': "import { button } from '../../../libs/ui/button';\nexport function app() {\n  return button();\n}\n",
+    'apps/main/src/orphan.ts': 'export function orphan(a: boolean) {\n  return a ? 1 : 2;\n}\n',
+    'apps/main/src/main.test.ts': "import './main';\n",
+    'libs/ui/package.json': JSON.stringify({ name: 'ui' }),
+    'libs/ui/button.ts': 'export function button() {\n  return 1;\n}\n',
+    'libs/ui/unused.ts': 'export const unused = 1;\n',
+    'fixtures/other/package.json': JSON.stringify({ name: 'other' }),
+    'fixtures/other/x.ts': 'export const x = 1;\n',
+  };
+
+  beforeAll(async () => {
+    at = await recorded(tree, {
+      tests: [BOOTS],
+      modules: [
+        { file: 'apps/main/src/main.ts', blocks: [region('module', [0])] },
+        { file: 'apps/main/src/app.ts', blocks: [region('app', [0])] },
+      ],
+    });
+  });
+
+  afterAll(async () => {
+    await rm(at, { recursive: true, force: true });
+  });
+
+  it('counts each workspace over its own files and over everything it imports', async () => {
+    const answer = await ask(['coverage', '--root', at, '--packages']);
+
+    expect(answer.code).toBe(0);
+    expect(answer.out).toMatch(/own\s+before reach\s+with imports\s+before reach/u);
+    expect(answer.out).toMatch(/ {2}apps\/main\s+50\.0%\s+0\.0%\s+33\.3%\s+0\.0%/u);
+    expect(answer.out).toMatch(/ {2}libs\/ui\s+0\.0%\s+—\s+0\.0%\s+—/u);
+    expect(answer.out).not.toMatch(/^ {2}fixtures\/other/mu);
+  });
+
+  it('refuses a directory and every package at once', async () => {
+    const answer = await ask(['coverage', '--root', at, '--packages', '--from', 'apps/main']);
+
+    expect(answer.code).not.toBe(0);
+    expect(answer.err).toContain('pass one of them');
   });
 });

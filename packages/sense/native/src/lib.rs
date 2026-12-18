@@ -172,6 +172,7 @@ mod package_flows;
 mod package_graph;
 mod package_owners;
 mod package_reexports;
+mod product_source;
 mod parse_columns;
 mod parse_origin;
 mod parse_store;
