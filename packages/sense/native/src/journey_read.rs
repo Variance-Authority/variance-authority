@@ -223,6 +223,15 @@ impl Journey {
         (0..self.tests).map(|row| self.lazy.word(column, row)).collect::<Result<_, _>>().map(Some)
     }
 
+    /// A timed case column (`duration`, `limit`) row by row: `None` where the
+    /// record has no such column, or no runner timed the case.
+    pub(crate) fn test_times(&self, name: &str) -> Result<Vec<Option<u32>>, String> {
+        let words = self.test_words(name)?;
+        Ok((0..self.tests)
+            .map(|row| words.as_ref().map(|words| words[row]).filter(|&word| word != crate::record_layout::LAYOUT.coverage.no_duration))
+            .collect())
+    }
+
     /// What each case said it arranged and the code read, `None` for a case
     /// nobody listened to.
     pub fn heard(&self) -> Result<Vec<Option<Heard>>, String> {

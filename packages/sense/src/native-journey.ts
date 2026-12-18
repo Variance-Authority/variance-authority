@@ -41,22 +41,36 @@ export interface NativeJourneyProjection {
     readonly stopped?: boolean | null;
     /** Every item the case said, unresolved, as `tests.said` holds them; absent where nobody listened. */
     readonly said?: string | null;
+    /** `ExecutionTest.duration`; absent where no runner timed the case. */
+    readonly duration?: number | null;
+    /** `ExecutionTest.limit`; absent where none was read. */
+    readonly limit?: number | null;
   }[];
-  readonly modules: readonly {
-    readonly file: string;
-    readonly blocks: readonly {
-      readonly kind: string;
-      readonly name: string;
-      readonly path: string;
-      readonly startLine: number;
-      readonly endLine: number;
-      readonly source: boolean;
-      readonly loaded: boolean;
-      readonly tests: readonly number[];
-      /** The cases whose crossing of the region is not known, none of them in `tests`; absent from an addon built before it carried them. */
-      readonly overwritten?: readonly number[];
-    }[];
-  }[];
+  /** Each set an asked region names, once: indices into `tests`, ascending. Absent from an addon built before sets were shared. */
+  readonly sets?: readonly Uint32Array[];
+  /** Each text an asked region names as its kind, name or path, once. Absent from an addon built before regions crossed as columns. */
+  readonly texts?: readonly string[];
+  /** The changed files the journey holds a row for, in the order asked. */
+  readonly modules: readonly string[];
+  /**
+   * The regions of `modules` as columns, one entry per region: `blocks` says where each module's start, one
+   * more entry than modules; a kind, name or path is a place in `texts`; `called` and `overwritten` are places
+   * in `sets`, `NO_SET` where the region has none.
+   */
+  readonly regions: {
+    readonly blocks: Uint32Array;
+    readonly kind: Uint32Array;
+    readonly name: Uint32Array;
+    readonly path: Uint32Array;
+    readonly startLine: Uint32Array;
+    readonly endLine: Uint32Array;
+    readonly source: Uint8Array;
+    readonly loaded: Uint8Array;
+    /** The cases that entered the region; `NO_SET` for a region the change did not ask about. */
+    readonly called: Uint32Array;
+    /** The cases whose crossing of the region is not known, none of them in `called`'s; `NO_SET` where `called` is. */
+    readonly overwritten: Uint32Array;
+  };
   /** Every file the journey holds a row for. */
   readonly files: readonly string[];
 }
