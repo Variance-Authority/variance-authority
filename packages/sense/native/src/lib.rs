@@ -237,6 +237,8 @@ mod story_amplifiers_napi;
 mod story_file;
 mod story_read_napi;
 mod story_regions;
+mod story_sized;
+mod story_sized_napi;
 mod story_walks;
 mod text_cut;
 #[cfg(feature = "grammars")]

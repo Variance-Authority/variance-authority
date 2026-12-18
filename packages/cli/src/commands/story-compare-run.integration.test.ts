@@ -104,6 +104,27 @@ const FILES: Record<string, string> = {
     "test('matches six', () => expect(match([1, 2, 3, 4, 5, 6], [1, 2, 3, 4, 5, 6])).toEqual([]));",
     '',
   ].join('\n'),
+  // Handed a count, not a list: the size is read from the loop that builds the items.
+  'src/pairs.js': [
+    'export function pairs(count) {',
+    '  const items = [];',
+    '  for (let at = 0; at < count; at += 1) items.push(at % 7);',
+    '  let same = 0;',
+    '  for (const one of items) {',
+    '    for (const other of items) {',
+    '      if (one === other) same += 1;',
+    '    }',
+    '  }',
+    '  return same;',
+    '}',
+    '',
+  ].join('\n'),
+  'src/pairs.test.js': [
+    "import { expect, test } from 'vitest';",
+    "import { pairs } from './pairs.js';",
+    'for (const count of [14, 42, 126]) test(`pairs ${count}`, () => expect(pairs(count)).toBeGreaterThan(0));',
+    '',
+  ].join('\n'),
   // A story keeps 4,096 handed lines: `tag` is the last one kept where `prepare` opens one object, and past the end where it opens two.
   'src/long.test.js': [
     "import { expect, test } from 'vitest';",
@@ -153,6 +174,7 @@ describe('a served change compared over a whole run, on the stories Vitest write
     record('bill', ...command, 'src/bill.test.js');
     record('match', ...command, 'src/match.test.js');
     record('match', ...command, 'src/match.test.js');
+    record('pairs', ...command, 'src/pairs.test.js');
     const served = [process.execPath, join(repository, 'packages/cli/dist/bin.js'), 'janus', '--since', 'base', '--file', 'src/give.js', '--', ...command];
     for (const label of ['give-head', 'give-base', 'give-head', 'give-base']) record(label, ...(label === 'give-head' ? command : served), 'src/give.test.js');
   }, 120_000);
@@ -187,9 +209,24 @@ describe('a served change compared over a whole run, on the stories Vitest write
           at: 'src/match.js#match/filter.arg0/some.arg0/entry', file: 'src/match.js', name: 'match/filter.arg0/some.arg0', startLine: 2, endLine: 2,
           beyond: 18, less: call(3, 'matches three'), more: call(6, 'matches six'),
         }],
+        sized: { sized: 0, unsized: { few: 0, unshared: 0, narrow: 0 }, grown: [] },
         limit: GROWTH_LIMIT,
       },
     });
+  });
+
+  it('reads the size of a family handed no list from the loop that walks its input, and names the region that outgrew it', async () => {
+    let out = '';
+    const asked = ['story', '--file', 'src/pairs.test.js', '--growth', '--root', root, '--format', 'json'];
+    expect(await main(asked, { out: (text) => (out += text), err: () => {} })).toBe(0);
+    const { growth } = JSON.parse(out) as { growth: { handed: number; sized: { sized: number; grown: { path: string; slope: number; runs: { size: number }[] }[] } } };
+    expect(growth).toMatchObject({ handed: 0, sized: { sized: 1, unsized: { few: 0, unshared: 0, narrow: 0 } } });
+    // The first loop walks the list once, so the runs are 1, 3 and 9 times its size; what the inner loop runs is its square.
+    expect(growth.sized.grown.map(({ path }) => path).sort()).toEqual(['for#1/body/for#0/body', 'for#1/body/for#0/body/if#0/else', 'for#1/body/for#0/body/if#0/then'].sort());
+    const inner = growth.sized.grown.find(({ path }) => path === 'for#1/body/for#0/body')!;
+    expect(inner).toMatchObject({ file: 'src/pairs.js', name: 'pairs', runs: [{ test: 'pairs 14', visits: 196 }, { test: 'pairs 42', visits: 1764 }, { test: 'pairs 126', visits: 15876 }] });
+    expect(inner.runs.map(({ size }) => size)).toEqual([1, expect.closeTo(3, 6), expect.closeTo(9, 6)]);
+    expect(inner.slope).toBeCloseTo(2, 6);
   });
 
   it('names the caller that calls once per item into a callback that walks every item, from the stories a run wrote', async () => {

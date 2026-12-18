@@ -303,6 +303,14 @@ see them. `--growth` takes one `--name`, not several.
   files changed between stories (record the older tests again), files the
   recording holds no functions for, calls handed more than the 240 characters a
   note holds, and stories that lost some of what their test ran or said.
+- A test that builds its input from a number hands no list. Then the tests
+  that start on one line, such as those a loop or `it.each` writes, are one
+  family; across three of their stories or more, the growth that the regions no
+  growing region is around share most is the size, and a region rising at 1.5
+  powers of it or faster is a `slope` row: `slope 2.00  src/pairs.js:6  pairs
+  for#1/body/for#0/body`. The size is the smallest run's multiple, not an item
+  count. A family with fewer than three stories, sizes spanning less than four
+  times, or two unrelated growths shared alike has no size, and is counted.
 
 To find a caller that calls one function once for each item, where that
 function goes over every item, ask over one test whose loop makes the call nine

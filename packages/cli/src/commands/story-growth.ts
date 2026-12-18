@@ -5,13 +5,13 @@
  * from the shorter one in more than its length.
  */
 
-import { lines, type CallAtLength, type Growth } from '@variance-authority/sense/story';
+import { lines, type CallAtLength, type Growth, type Sized, type SizedRegion } from '@variance-authority/sense/story';
 import { CALL_LIMIT, rowsJson, shownOf, some, widthOf } from './story-rows.js';
 
 /** What a row can hold that is not the call's own: the call is read as `--amplifiers` reads it, on the walk's stack. */
 export const GROWTH_LIMIT = `${CALL_LIMIT}; a call a function makes of itself counts in the outer call, and of the lists a call is handed, only the longest array is read`;
 
-export function growthText({ stories, partial, unresolved, older, clipped, handed, compared, grown }: Growth): string[] {
+export function growthText({ stories, partial, unresolved, older, clipped, handed, compared, grown, sized }: Growth): string[] {
   const text = [`growth  read from ${some(stories, 'story', 'stories')}`];
   const { shown, rest } = shownOf(grown);
   const functions = `${some(compared, 'function')} handed lists of different lengths`;
@@ -32,6 +32,7 @@ export function growthText({ stories, partial, unresolved, older, clipped, hande
     const were = `${single === 1 ? 'function was' : 'functions were'} handed lists of one length only, empty ones aside, so there was nothing to compare`;
     text.push(`  ${single} ${compared === 0 ? '' : 'more '}${were}`);
   }
+  text.push(...sizedText(sized));
   if (older > 0) text.push(`  ${some(older, 'file was', 'files were')} changed between stories: calls at the older text are left out, so record those tests again to compare them`);
   if (unresolved > 0) text.push(`  ${some(unresolved, 'file')} ran in one story or more at a text the recording holds no functions for, so the calls made there are not read`);
   if (clipped > 0) {
@@ -41,6 +42,34 @@ export function growthText({ stories, partial, unresolved, older, clipped, hande
   if (partial > 0) {
     text.push(`  ${some(partial, 'story', 'stories')} lost some of what ${partial === 1 ? 'its' : 'their'} test ran or said, so a call or a list can be missing from ${partial === 1 ? 'it' : 'them'}`);
   }
+  return text;
+}
+
+const UNSIZED = { few: 'ran fewer than three stories', unshared: 'shared no growth between more regions than another', narrow: 'grew less than four times' } as const;
+
+/** The families sized by their tapes, the regions that outgrew them, and the families that had no size. */
+function sizedText({ sized, unsized, grown }: Sized): string[] {
+  const text: string[] = [];
+  const families = `of ${some(sized, 'test family', 'test families')} sized by the loops that walk their input`;
+  if (sized > 0 && grown.length === 0) text.push(`  ${families}, no region rose at 1.5 powers of the size or faster`);
+  else if (grown.length > 0) {
+    const { shown, rest } = shownOf(grown);
+    const where = (row: SizedRegion) => `${row.file}${row.startLine === undefined ? '' : `:${row.startLine}`}`;
+    const width = widthOf(shown, where);
+    const count = (visits: number) => visits.toLocaleString('en-US');
+    text.push(
+      `  ${families}, ${some(grown.length, 'region')} rose at 1.5 powers of the size or faster, the steepest first;`,
+      '  a size read from the tape is the input up to a constant, so read the region before you change it',
+      ...shown.flatMap((row) => [
+        `  slope ${row.slope.toFixed(2)}  ${where(row).padEnd(width)}  ${row.name}  ${row.path}`,
+        `      ${row.runs.map((run, at) => `${count(run.visits)}${at === 0 ? ' visits at size' : ' at'} ${Number(run.size.toFixed(2))} in ${run.test}`).join(', ')}`,
+      ]),
+    );
+    if (rest > 0) text.push(`  and ${rest} more, none steeper`);
+  }
+  const reasons = (Object.keys(UNSIZED) as (keyof typeof UNSIZED)[]).filter((why) => unsized[why] > 0);
+  const none = reasons.reduce((sum, why) => sum + unsized[why], 0);
+  if (none > 0) text.push(`  ${some(none, 'family', 'families')} of tests had no size: ${reasons.map((why) => `${unsized[why]} ${UNSIZED[why]}`).join(', ')}`);
   return text;
 }
 

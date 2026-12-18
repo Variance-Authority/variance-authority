@@ -17,6 +17,7 @@ import { readStoryHeader, reader, type NativeGrowthCalls, type Story } from './d
 import type { StoryEntry } from './read.js';
 import { lostSome } from './text.js';
 import { coordinatesOf } from './region-coordinates.js';
+import { readSized, type Sized } from './sized.js';
 import { inCheckout, regionsOfStory, textOf, type KnownRegions, type Region } from './story-regions.js';
 
 /** The most visits one call made to a region when the longest list it was handed had `length` items, and the test that made it. */
@@ -46,7 +47,7 @@ export interface Grown {
 }
 
 /** What the stories read hold between them about work and the length of the lists it was handed. */
-export interface Growth {
+export interface Handed {
   readonly stories: number;
   /** The stories that lost some of what their test ran or said, so a call or a list can be missing from them. */
   readonly partial: number;
@@ -62,6 +63,11 @@ export interface Growth {
   readonly compared: number;
   /** One row a function, the most visits beyond its list first. */
   readonly grown: readonly Grown[];
+}
+
+/** The growth the stories hold: against the lists their calls were handed, and against the sizes their tapes say. */
+export interface Growth extends Handed {
+  readonly sized: Sized;
 }
 
 /** One case's story, with the recorded regions of each module it went through. */
@@ -91,7 +97,7 @@ export function readGrowth(root: string, entries: readonly StoryEntry[]): Growth
       yield { file: entry.file, name: entry.name, story, ...(entry.written === undefined ? {} : { written: entry.written }), files: files.map((file) => inCheckout(root, file)), regions, calls };
     }
   };
-  return growthOf(reads());
+  return { ...growthOf(reads()), sized: readSized(root, entries) };
 }
 
 /** A module's regions as calls are counted, with the coordinate of each. */
@@ -109,7 +115,7 @@ interface Function {
 }
 
 /** The growth between the calls `reads` hold. */
-export function growthOf(reads: Iterable<StoryRead>): Growth {
+export function growthOf(reads: Iterable<StoryRead>): Handed {
   const modules = new Map<readonly Region[], Module>();
   const functions = new Map<string, Function>();
   // The texts stories ran each file at: when last, and whether the record holds their functions.

@@ -18,7 +18,24 @@ const GROWTH: Growth = {
     { at: 'src/pairs.ts#pairs/for#0/body/for#0/body', file: 'src/pairs.ts', name: 'pairs', startLine: 12, endLine: 16, beyond: 72, less: call(6, 36), more: call(12, 144) },
     { at: 'src/tree.ts#Tree/walk/entry', file: 'src/tree.ts', name: 'Tree/walk', startLine: 40, endLine: 40, beyond: 5, less: call(1, 1), more: call(3, 8) },
   ],
+  sized: { sized: 0, unsized: { few: 0, unshared: 0, narrow: 0 }, grown: [] },
 };
+const run = (test: string, size: number, visits: number) => ({ test, size, visits });
+const SIZED: Growth['sized'] = {
+  sized: 2,
+  unsized: { few: 1, unshared: 0, narrow: 2 },
+  grown: [
+    {
+      file: 'src/barrels.rs',
+      name: 'passed_exports',
+      path: 'for#0/body/any',
+      startLine: 88,
+      slope: 2.02,
+      runs: [run('at_60', 1, 3600), run('at_125', 2.08, 15625), run('at_250', 4.17, 62500)],
+    },
+  ],
+};
+const NONE = { stories: 3, partial: 0, unresolved: 0, older: 0, clipped: 0, handed: 0, compared: 0, grown: [] };
 
 describe('the growth of work between the stories the flags name', () => {
   it('gives each function its two lengths, their visits and the tests they came from, and counts what could not be compared', () => {
@@ -56,12 +73,31 @@ describe('the growth of work between the stories the flags name', () => {
     expect(formatStory({ growth: { ...GROWTH, partial: 0, grown: [] } }, 'text')).toContain(
       `\n  none of 3 functions handed lists of different lengths visited any code more times than the longer list explains\n  ${GROWTH_LIMIT}\n`,
     );
-    const none = { stories: 1, partial: 0, unresolved: 0, older: 0, clipped: 0, compared: 0, grown: [] };
+    const none = { stories: 1, partial: 0, unresolved: 0, older: 0, clipped: 0, compared: 0, grown: [], sized: GROWTH.sized };
     const alone = formatStory({ growth: { ...none, handed: 1 } }, 'text');
     expect(alone).toBe('growth  read from 1 story\n  1 function was handed lists of one length only, empty ones aside, so there was nothing to compare\n');
     expect(formatStory({ growth: { ...none, handed: 0 } }, 'text')).toBe(
       'growth  read from 1 story\n  no function that could be read was handed a list with anything in it\n',
     );
+  });
+
+  it('reads a size from the tape where no list was handed, and names each region that outgrew it with its runs', () => {
+    expect(formatStory({ growth: { ...NONE, sized: SIZED } }, 'text')).toBe(
+      [
+        'growth  read from 3 stories',
+        '  no function that could be read was handed a list with anything in it',
+        '  of 2 test families sized by the loops that walk their input, 1 region rose at 1.5 powers of the size or faster, the steepest first;',
+        '  a size read from the tape is the input up to a constant, so read the region before you change it',
+        '  slope 2.02  src/barrels.rs:88  passed_exports  for#0/body/any',
+        '      3,600 visits at size 1 in at_60, 15,625 at 2.08 in at_125, 62,500 at 4.17 in at_250',
+        '  3 families of tests had no size: 1 ran fewer than three stories, 2 grew less than four times',
+        '',
+      ].join('\n'),
+    );
+    expect(formatStory({ growth: { ...NONE, sized: { ...SIZED, grown: [] } } }, 'text')).toContain(
+      '\n  of 2 test families sized by the loops that walk their input, no region rose at 1.5 powers of the size or faster\n',
+    );
+    expect(JSON.parse(formatStory({ growth: { ...NONE, sized: SIZED } }, 'json'))).toMatchObject({ growth: { sized: SIZED } });
   });
 
   it('is asked for alone, not beside another reading or a comparison', () => {

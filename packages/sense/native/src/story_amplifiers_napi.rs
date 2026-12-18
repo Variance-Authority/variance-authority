@@ -177,7 +177,7 @@ fn marks_nothing(partial: bool, unresolved: &[String]) -> bool {
     partial || !unresolved.is_empty()
 }
 
-fn named(regions: &Regions, function: Within) -> AmplifiedFunction {
+pub(crate) fn named(regions: &Regions, function: Within) -> AmplifiedFunction {
     let (coverage, text) = (regions.coverage.unwrap(), regions.text.unwrap());
     let block = regions.block(function).unwrap();
     let line = |line: u32| (line != LAYOUT.coverage.no_line).then_some(line);
