@@ -166,7 +166,7 @@ async function landCombined(
       at,
       alone ? {} : selection.caseSectionsAt(at),
       root,
-      [{ path: combinedAt, ...(run === undefined ? {} : { coverage: run }) }],
+      { path: combinedAt, ...(run === undefined ? {} : { coverage: run }) },
       texts,
       before?.commit,
       undefined,
