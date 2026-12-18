@@ -305,25 +305,30 @@ see them. `--growth` takes one `--name`, not several.
   note holds, and stories that lost some of what their test ran or said.
 
 To find a caller that calls one function once for each item, where that
-function goes over every item, record one test at three sizes or more and ask
-across them, with the same flags as `--growth`:
+function goes over every item, ask over one test that loops eight times or more,
+or one test recorded at three sizes or more, with the same flags as `--growth`:
 
 ```bash
 variance story --file src/cart.test.ts --amplifiers --limit 10   # 20 rows unless --limit says
 ```
 
 ```text
-  beyond 180.5  4-16 calls each run  3.5-9.5 visits each call  in 3 stories  quadratic
+  beyond 180.5  4-16 calls each run  3.5-9.5 visits each call  in 3 stories  quadratic  growing in 2 stories
       src/cart.ts:10-14 Cart/addAll
         calls src/cart.ts:20-26 Cart/add
+      growing in src/cart.test.ts > adds sixteen
+      growing in src/cart.test.ts > adds eight
       16 calls each run, 9.5 visits each call in src/cart.test.ts > adds sixteen
 ```
 
-A row is a caller and a function it calls, ordered by the visits of every call
-past the first each time the caller ran. `quadratic` marks a row whose calls
-each time and visits each call rise together across three whole stories or
-more; the work grows with the square of the size. The cases under a row are
-where it did the most: read those first.
+A row is a caller and a function it calls, marked rows first, then ordered by
+the visits of every call past the first each time the caller ran. Two marks:
+`quadratic` where the calls each time and the visits each call rise together
+across three whole stories or more, and `growing` where, within one story of
+eight calls or more, each call along the row makes more visits the later it
+comes; `growing in` names those stories. Either way the work grows with the
+square of the size. The other cases under a row are where it did the most: read
+those first.
 
 - A test file the run did not instrument is not a caller: what it calls is
   called by `the runner`, and a loop in the test is that row's calls.
@@ -331,7 +336,10 @@ where it did the most: read those first.
   function runs and the story never comes back to it, so a call made as the
   last thing a function does is counted for the caller below it; a callback
   written inside its caller counts for that caller.
-- Two sizes are never marked, nor a story that lost some of what its test ran.
+- Two sizes are never `quadratic`, fewer than eight calls never `growing`, and a
+  story that lost some of what its test ran marks nothing. Across unrelated
+  tests, small `quadratic` rows can rise together by chance; `growing` reads
+  one test.
   It gives counts, not times: [measure](make-it-faster.md) before you change it.
 
 The answer prints a key for its marks. What the key leaves out:

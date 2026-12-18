@@ -1005,8 +1005,9 @@ The last lines of the answer count what was not read:
 `--growth` reads the lists a function was handed. Work also grows where nothing
 hands a list: a caller calls a function once for each item, and that function
 goes over every item it was given so far. Each call stays small, and the calls
-together are a loop inside a loop. Record the same test at several sizes, three
-or more, and ask which callers call one function many times each time they run:
+together are a loop inside a loop. Ask which callers call one function many
+times each time they run, over one test that runs such a loop eight times or
+more, or the same test recorded at three sizes or more:
 
 ```bash
 variance story --file src/cart.test.ts --amplifiers
@@ -1014,12 +1015,15 @@ variance story --file src/cart.test.ts --amplifiers
 
 ```text
 amplifiers  read from 3 stories
-  4 callers called a function more than once each time they ran, the most visits beyond one call first;
-  1 of those shown is quadratic: across three whole stories or more, the calls each time the caller runs and the visits each call makes grow together
+  4 callers called a function more than once each time they ran, marked rows first, then the most visits beyond one call;
+  quadratic, 1 of those shown: across three whole stories or more, the calls each time the caller runs and the visits each call makes grow together
+  growing, 1 of those shown: within one story, over eight calls or more, each call makes more visits the later it comes
   a story records no returns, so a function counts as returned once another function runs and the story never comes back to it; a call made as the last thing its caller does is charged to the caller below it, and a function nothing instrumented called, such as a test in a file the run did not instrument, is called by the runner
-  beyond 180.5  4-16 calls each run  3.5-9.5 visits each call  in 3 stories  quadratic
+  beyond 180.5  4-16 calls each run  3.5-9.5 visits each call  in 3 stories  quadratic  growing in 2 stories
       src/cart.ts:10-14 Cart/addAll
         calls src/cart.ts:20-26 Cart/add
+      growing in src/cart.test.ts > adds sixteen
+      growing in src/cart.test.ts > adds eight
       16 calls each run, 9.5 visits each call in src/cart.test.ts > adds sixteen
       8 calls each run, 5.5 visits each call in src/cart.test.ts > adds eight
 ```
@@ -1027,19 +1031,31 @@ amplifiers  read from 3 stories
 Each time `addAll` ran it called `add` once for each item, 4 to 16 times, and
 each call of `add` made more visits the more items there were. A row is one
 caller and one function it calls. `beyond` is the visits made by calls past the
-first each time the caller ran, summed over the stories, and it orders the rows.
-`quadratic` marks a row whose calls each time and visits each call rise together
-across the stories, ranked the same way and at least half as steeply, so the
-work grows with the square of the size. The last lines name the tests where the
-row did the most work: open those first.
+first each time the caller ran, summed over the stories, and it orders the rows
+after the marked ones. A row carries two marks, each read its own way:
+
+- `quadratic` compares stories: the calls each time and the visits each call
+  rise together across them, ranked the same way and at least half as steeply,
+  so the work grows with the square of the size.
+- `growing` reads one story: taken in the order they were made, the calls
+  along the row cost more the later they come, ranked the same way and at least
+  half as steeply as the count of calls so far. The tests named under
+  `growing in` are where it did, one test being enough.
+
+The last lines name the tests where the row did the most work: open those
+first.
 
 `--amplifiers` reads the newest story of every test the flags match, as
 `--growth` does, and prints 20 rows; `--limit` sets how many. Like `--growth`,
 it gives a place to read, not a defect:
 
-- **A row needs three sizes to be marked.** Two stories always rise together, so
-  a row seen in fewer than three is never marked, and neither is a row from a
-  story that lost some of what its test ran.
+- **A mark needs enough points.** Two stories always rise together, so a row
+  seen in fewer than three is never `quadratic`, and a row called fewer than
+  eight times in a story is never `growing` there. A story that lost some of
+  what its test ran marks nothing.
+- **Unrelated tests make weak `quadratic` marks.** Across a whole suite, small
+  rows of tests that share nothing can rise together by chance; `growing` reads
+  one test, so it holds where `quadratic` has no sizes to compare.
 - **A caller nothing instrumented is the runner.** A test file the run did not
   instrument calls the code it tests, so its calls are counted under the
   runner, and its loop shows as calls of the runner.

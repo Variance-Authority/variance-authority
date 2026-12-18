@@ -12,7 +12,8 @@ import { rowsJson, shownOf, widthOf } from './story-rows.js';
 export const CALL_LIMIT =
   'a call runs until its function is entered again, so a callback that fires after the call returned still counts in it, and where a function calls itself or its calls overlap, the call entered last takes the work left of the others; of the lists a call is handed, only the longest array is read';
 
-const some = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
+/** A count and its noun, singular where the count is one. */
+export const some = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 
 export function growthText({ stories, partial, unresolved, older, clipped, handed, compared, grown }: Growth): string[] {
   const text = [`growth  read from ${some(stories, 'story', 'stories')}`];

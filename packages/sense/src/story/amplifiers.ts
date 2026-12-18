@@ -5,7 +5,9 @@
  * by the addon (`native/src/story_amplifiers.rs`). A caller that calls a callee
  * once per item, where the callee walks every item, does work that grows with
  * the square of the list; across stories of growing lists both its calls per
- * entry and the callee's visits per call grow, and that is the quadratic mark.
+ * entry and the callee's visits per call grow, and that is the quadratic mark;
+ * within one story each call costs more the later it comes, and that is the
+ * growing mark.
  *
  * Only the top rows come back from the addon, never a row per story.
  */
@@ -39,6 +41,8 @@ export interface NativeAmplifierRow {
   readonly callsPerEntry: readonly number[];
   readonly visitsPerCall: readonly number[];
   readonly quadratic: boolean;
+  readonly growing: number;
+  readonly growingIn: readonly number[];
   readonly worst: readonly NativeAmplifiedStory[];
 }
 
@@ -64,11 +68,15 @@ export interface Amplified {
   readonly endLine?: number;
 }
 
-/** A case a row is worst in, and what the edge did there. */
-export interface AmplifiedCase {
+/** A case a row names. */
+export interface AmplifiedName {
   readonly file: string;
   readonly name: string;
   readonly project?: string;
+}
+
+/** A case a row is worst in, and what the edge did there. */
+export interface AmplifiedCase extends AmplifiedName {
   readonly callsPerEntry: number;
   readonly visitsPerCall: number;
 }
@@ -88,6 +96,10 @@ export interface Amplifier {
   readonly visitsPerCall: readonly [number, number];
   /** Whether, across at least three whole stories, the two grow together: the work grows with the square of what the calls are made for. */
   readonly quadratic: boolean;
+  /** How many whole stories found each call along the edge, in call order, costing more than the calls before it: call `i` walking `i` items, read within one story. */
+  readonly growing: number;
+  /** The first three of those cases, most calls first. */
+  readonly growingIn: readonly AmplifiedName[];
   /** The cases with the most visits per caller entry, most first: where to look. */
   readonly worst: readonly AmplifiedCase[];
 }
@@ -98,11 +110,16 @@ export interface Amplifiers {
   /** Every edge with work beyond one call per caller entry; `found` holds the first of them. */
   readonly edges: number;
   readonly stories: number;
-  /** Stories whose tape lost some of what the case ran: their counts are short, so they mark nothing quadratic. */
+  /** Stories whose tape lost some of what the case ran: their counts are short, so they mark nothing. */
   readonly partial: number;
   /** Files a story ran at a text the record beside it holds no regions for, whose visits are not read. */
   readonly unresolved: number;
   readonly unreadable: number;
+}
+
+/** The case a reading is of. */
+function namedCase(entry: StoryEntry): AmplifiedName {
+  return { file: entry.file, name: entry.name, ...(entry.project === undefined ? {} : { project: entry.project }) };
 }
 
 /** The `limit` amplifiers of `entries`, one reading of a case each, their files named from the checkout at `root`. */
@@ -125,9 +142,10 @@ export function readAmplifiers(root: string, entries: readonly StoryEntry[], lim
       callsPerEntry: [row.callsPerEntry[0]!, row.callsPerEntry[1]!],
       visitsPerCall: [row.visitsPerCall[0]!, row.visitsPerCall[1]!],
       quadratic: row.quadratic,
+      growing: row.growing,
+      growingIn: row.growingIn.map((story) => namedCase(entries[story]!)),
       worst: row.worst.map(({ story, callsPerEntry, visitsPerCall }) => {
-        const entry = entries[story]!;
-        return { file: entry.file, name: entry.name, ...(entry.project === undefined ? {} : { project: entry.project }), callsPerEntry, visitsPerCall };
+        return { ...namedCase(entries[story]!), callsPerEntry, visitsPerCall };
       }),
     })),
     edges: answer.edges,

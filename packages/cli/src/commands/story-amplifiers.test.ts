@@ -21,6 +21,8 @@ const AMPLIFIERS: Amplifiers = {
       callsPerEntry: [4, 16],
       visitsPerCall: [3.5, 9.5],
       quadratic: true,
+      growing: 1,
+      growingIn: [{ file: 'src/list.test.ts', name: 'appends 16' }],
       worst: [worst(16), worst(8)],
     },
     {
@@ -30,22 +32,26 @@ const AMPLIFIERS: Amplifiers = {
       callsPerEntry: [3, 3],
       visitsPerCall: [1, 1],
       quadratic: false,
+      growing: 0,
+      growingIn: [],
       worst: [{ file: 'src/list.test.ts', name: 'sizes', project: 'node', callsPerEntry: 3, visitsPerCall: 1 }],
     },
   ],
 };
 
 describe('the callers that multiply work across the stories the flags name', () => {
-  it('gives each caller and callee, its calls each run and visits each call, the quadratic mark and the cases to look at', () => {
+  it('gives each caller and callee, its calls each run and visits each call, both marks and the cases to look at', () => {
     expect(formatStory({ amplifiers: AMPLIFIERS }, 'text')).toBe(
       [
         'amplifiers  read from 4 stories',
-        '  3 callers called a function more than once each time they ran, the most visits beyond one call first;',
-        '  1 of those shown is quadratic: across three whole stories or more, the calls each time the caller runs and the visits each call makes grow together',
+        '  3 callers called a function more than once each time they ran, marked rows first, then the most visits beyond one call;',
+        '  quadratic, 1 of those shown: across three whole stories or more, the calls each time the caller runs and the visits each call makes grow together',
+        '  growing, 1 of those shown: within one story, over eight calls or more, each call makes more visits the later it comes',
         `  ${CALLER_LIMIT}`,
-        '  beyond 180.5  4-16 calls each run  3.5-9.5 visits each call  in 3 stories  quadratic',
+        '  beyond 180.5  4-16 calls each run  3.5-9.5 visits each call  in 3 stories  quadratic  growing in 1 story',
         '      src/list.ts:10-14 List/appendAll',
         '        calls src/list.ts:20-26 List/append',
+        '      growing in src/list.test.ts > appends 16',
         '      16 calls each run, 9.5 visits each call in src/list.test.ts > appends 16',
         '      8 calls each run, 5.5 visits each call in src/list.test.ts > appends 8',
         '  beyond     2     3 calls each run        1 visit  each call  in 1 story',
@@ -54,7 +60,7 @@ describe('the callers that multiply work across the stories the flags name', () 
         '      3 calls each run, 1 visit each call in src/list.test.ts > sizes (node)',
         '  and 1 more, none further beyond one call; --limit widens it',
         '  1 file ran in one story or more at a text the recording holds no functions for, so the calls made there are not read',
-        '  1 story lost some of what its test ran, so its counts are short and mark nothing quadratic',
+        '  1 story lost some of what its test ran, so its counts are short and mark nothing',
         '',
       ].join('\n'),
     );

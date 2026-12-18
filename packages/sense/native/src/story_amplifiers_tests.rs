@@ -96,3 +96,30 @@ fn a_callback_written_inside_its_caller_is_called_by_it_though_the_caller_visits
     assert_eq!(calls(None, 0), Some((1, 1, 13)));
     assert_eq!(edges.len(), 3, "{edges:?}");
 }
+
+#[test]
+fn one_story_whose_ith_call_walks_i_items_marks_its_edge_growing() {
+    let rows = amplifiers(&[read(32, |item| item)], 10);
+    let row = rows.iter().find(|row| (row.caller, row.callee) == (Some(F), G)).unwrap();
+    assert_eq!((row.growing, row.growing_in.clone()), (1, vec![32]), "{row:?}");
+    assert!(!row.quadratic, "one story is no evidence across stories: {row:?}");
+    assert_eq!((rows[0].caller, rows[0].callee), (Some(F), G), "a marked row ranks first: {rows:?}");
+}
+
+#[test]
+fn one_story_whose_every_call_costs_the_same_marks_nothing_growing() {
+    let rows = amplifiers(&[read(32, |_| 5)], 10);
+    assert!(rows.iter().all(|row| row.growing == 0), "{rows:?}");
+}
+
+#[test]
+fn one_story_whose_calls_cost_a_noisy_constant_marks_nothing_growing() {
+    let rows = amplifiers(&[read(32, |item| 4 + item * 7 % 5)], 10);
+    assert!(rows.iter().all(|row| row.growing == 0), "{rows:?}");
+}
+
+#[test]
+fn a_story_with_too_few_calls_to_tell_marks_nothing_growing() {
+    let rows = amplifiers(&[read(4, |item| item)], 10);
+    assert!(rows.iter().all(|row| row.growing == 0), "{rows:?}");
+}

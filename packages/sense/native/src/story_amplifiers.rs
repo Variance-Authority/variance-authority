@@ -40,6 +40,8 @@ pub(crate) struct Edge<F = u32> {
     pub caller_entries: u64,
     pub calls: u64,
     pub visits: u64,
+    /// Whether, within this story, each call along the edge costs more than the calls before it: call `i` walking `i` items.
+    pub growing: bool,
 }
 
 /// The bit a visit made while its module evaluated carries: `EVALUATING` in `story-bytes.cts`.
@@ -47,7 +49,8 @@ const EVALUATING: i32 = i32::MIN;
 
 struct Frame {
     function: u32,
-    edge: Option<usize>,
+    /// The edge the frame was called along, and the call's ordinal on it.
+    edge: Option<(usize, usize)>,
     visits: u64,
 }
 
@@ -79,13 +82,16 @@ pub(crate) fn walk(visits: &[i32], places: &[Option<Place>], shapes: &[Shape]) -
     let mut entries = vec![0u64; functions];
     let mut on_stack = vec![0u32; functions];
     let mut edges: Vec<Edge> = Vec::new();
+    // Each edge's calls in call order, each with its inclusive visits once the call is popped.
+    let mut costs: Vec<Vec<u64>> = Vec::new();
     let mut edge_of: FxHashMap<(Option<u32>, u32), usize> = FxHashMap::default();
     let mut stack: Vec<Frame> = vec![Frame { function: u32::MAX, edge: None, visits: 0 }];
-    let pop = |stack: &mut Vec<Frame>, edges: &mut Vec<Edge>, on_stack: &mut [u32]| {
+    let pop = |stack: &mut Vec<Frame>, edges: &mut Vec<Edge>, costs: &mut [Vec<u64>], on_stack: &mut [u32]| {
         let frame = stack.pop().unwrap();
         on_stack[frame.function as usize] -= 1;
-        if let Some(edge) = frame.edge {
+        if let Some((edge, ordinal)) = frame.edge {
             edges[edge].visits += frame.visits;
+            costs[edge][ordinal] = frame.visits;
         }
         stack.last_mut().unwrap().visits += frame.visits;
     };
@@ -96,14 +102,14 @@ pub(crate) fn walk(visits: &[i32], places: &[Option<Place>], shapes: &[Shape]) -
         let returned = !place.entry && on_stack[function as usize] > 0;
         if returned {
             while stack.last().unwrap().function != function {
-                pop(&mut stack, &mut edges, &mut on_stack);
+                pop(&mut stack, &mut edges, &mut costs, &mut on_stack);
             }
         } else if !recursion {
             while stack.len() > 1 && {
                 let frame = stack.last().unwrap().function;
                 frame == function || !(live(frame, &last) || place.entry && inside(function, frame))
             } {
-                pop(&mut stack, &mut edges, &mut on_stack);
+                pop(&mut stack, &mut edges, &mut costs, &mut on_stack);
             }
         }
         if place.entry || !returned {
@@ -112,14 +118,17 @@ pub(crate) fn walk(visits: &[i32], places: &[Option<Place>], shapes: &[Shape]) -
                 let caller = stack.last().unwrap().function;
                 let caller = (caller != u32::MAX).then_some(caller);
                 *edge_of.entry((caller, function)).or_insert_with(|| {
-                    edges.push(Edge { caller, callee: function, caller_entries: 0, calls: 0, visits: 0 });
+                    edges.push(Edge { caller, callee: function, caller_entries: 0, calls: 0, visits: 0, growing: false });
+                    costs.push(Vec::new());
                     edges.len() - 1
                 })
             });
-            if let Some(edge) = edge {
+            let edge = edge.map(|edge| {
                 edges[edge].calls += 1;
                 entries[function as usize] += 1;
-            }
+                costs[edge].push(0);
+                (edge, costs[edge].len() - 1)
+            });
             on_stack[function as usize] += 1;
             stack.push(Frame { function, edge, visits: 0 });
         }
@@ -127,10 +136,11 @@ pub(crate) fn walk(visits: &[i32], places: &[Option<Place>], shapes: &[Shape]) -
         last[function as usize] = at;
     }
     while stack.len() > 1 {
-        pop(&mut stack, &mut edges, &mut on_stack);
+        pop(&mut stack, &mut edges, &mut costs, &mut on_stack);
     }
-    for edge in &mut edges {
+    for (edge, costs) in edges.iter_mut().zip(&costs) {
         edge.caller_entries = edge.caller.map_or(1, |caller| entries[caller as usize]);
+        edge.growing = growing(costs);
     }
     edges
 }
@@ -156,6 +166,10 @@ pub(crate) struct Amplifier<F> {
     pub visits_per_call: (f64, f64),
     /// Whether, across the whole stories that cross it, calls per entry and visits per call grow together.
     pub quadratic: bool,
+    /// How many whole stories found each call along the edge costing more than the calls before it.
+    pub growing: usize,
+    /// The first of those stories, most calls first, at most `WORST`.
+    pub growing_in: Vec<usize>,
     /// The stories with the most visits per caller entry, most first.
     pub worst: Vec<Worst>,
 }
@@ -174,6 +188,12 @@ const QUADRATIC_STORIES: usize = 3;
 const QUADRATIC_RANKS: f64 = 0.8;
 /// The least slope of log visits per call against log calls per entry: 1 is quadratic, 0 is linear, and this is half way in the exponent.
 const QUADRATIC_SLOPE: f64 = 0.5;
+/// How many calls along one edge in one story a growing mark needs: below eight, a rank correlation of 0.8 over the call order comes by chance about one time in a hundred or more.
+const GROWING_CALLS: usize = 8;
+/// The rank correlation a call's ordinal and its visits need, within one story, for a growing mark: the costs rise in nearly the order the calls were made.
+const GROWING_RANKS: f64 = 0.8;
+/// The least slope of log visits against log ordinal: 1 is call `i` walking `i` items, 0 is a constant cost, and this is half way in the exponent.
+const GROWING_SLOPE: f64 = 0.5;
 /// How many stories a row names as its worst.
 const WORST: usize = 3;
 
@@ -206,6 +226,8 @@ pub(crate) fn amplifiers<F: Copy + Eq + std::hash::Hash + Ord>(reads: &[Read<Edg
                 .collect();
             worst.sort_by(|one, other| (other.calls_per_entry * other.visits_per_call).total_cmp(&(one.calls_per_entry * one.visits_per_call)).then(one.story.cmp(&other.story)));
             worst.truncate(WORST);
+            let mut grew: Vec<(usize, u64)> = crossed.iter().filter(|(_, partial, edge)| !partial && edge.growing).map(|(story, _, edge)| (*story, edge.calls)).collect();
+            grew.sort_by(|one, other| other.1.cmp(&one.1).then(one.0.cmp(&other.0)));
             Some(Amplifier {
                 caller,
                 callee,
@@ -214,11 +236,14 @@ pub(crate) fn amplifiers<F: Copy + Eq + std::hash::Hash + Ord>(reads: &[Read<Edg
                 calls_per_entry: range(|pair| pair.0),
                 visits_per_call: range(|pair| pair.1),
                 quadratic: quadratic(&whole),
+                growing: grew.len(),
+                growing_in: grew.iter().take(WORST).map(|(story, _)| *story).collect(),
                 worst,
             })
         })
         .collect();
-    rows.sort_by(|one, other| other.beyond.total_cmp(&one.beyond).then_with(|| (one.caller, one.callee).cmp(&(other.caller, other.callee))));
+    let marked = |row: &Amplifier<F>| row.quadratic || row.growing > 0;
+    rows.sort_by(|one, other| marked(other).cmp(&marked(one)).then_with(|| other.beyond.total_cmp(&one.beyond)).then_with(|| (one.caller, one.callee).cmp(&(other.caller, other.callee))));
     rows.truncate(limit);
     rows
 }
@@ -232,6 +257,17 @@ fn quadratic(points: &[(f64, f64)]) -> bool {
     let ranks = pearson(&ranked(&calls), &ranked(&visits));
     let logs: Vec<(f64, f64)> = points.iter().map(|(calls, visits)| (calls.max(f64::MIN_POSITIVE).ln(), visits.max(f64::MIN_POSITIVE).ln())).collect();
     ranks.is_some_and(|ranks| ranks >= QUADRATIC_RANKS) && slope(&logs).is_some_and(|slope| slope >= QUADRATIC_SLOPE)
+}
+
+/// Whether the calls whose inclusive visits are `costs`, in call order, cost more the later they come: their ranks follow the order and the growth is steep.
+fn growing(costs: &[u64]) -> bool {
+    if costs.len() < GROWING_CALLS {
+        return false;
+    }
+    let order: Vec<f64> = (1..=costs.len()).map(|ordinal| ordinal as f64).collect();
+    let visits: Vec<f64> = costs.iter().map(|cost| *cost as f64).collect();
+    let logs: Vec<(f64, f64)> = order.iter().zip(&visits).map(|(ordinal, visits)| (ordinal.ln(), visits.max(1.0).ln())).collect();
+    pearson(&order, &ranked(&visits)).is_some_and(|ranks| ranks >= GROWING_RANKS) && slope(&logs).is_some_and(|slope| slope >= GROWING_SLOPE)
 }
 
 /// Each value's rank, ties sharing the mean of theirs.

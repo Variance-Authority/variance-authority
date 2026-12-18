@@ -66,13 +66,17 @@ pub struct AmplifierRow {
     pub calls_per_entry: Vec<f64>,
     pub visits_per_call: Vec<f64>,
     pub quadratic: bool,
+    /// How many whole stories found each call along the edge costing more than the calls before it.
+    pub growing: u32,
+    /// The first of those stories, most calls first, by their place among the stories asked about.
+    pub growing_in: Vec<u32>,
     pub worst: Vec<AmplifiedStory>,
 }
 
 /// What the stories read hold between them.
 #[napi(object)]
 pub struct Amplifiers {
-    /// Stories that lost some of what their test ran: read, but no evidence for a quadratic mark.
+    /// Stories that lost some of what their test ran: read, but no evidence for either mark.
     pub partial: u32,
     /// Files a story ran at a text the record beside it holds no regions for, whose visits are not read.
     pub unresolved: u32,
@@ -102,7 +106,7 @@ pub fn story_amplifiers(stories: Vec<String>, limit: u32) -> napi::Result<Amplif
             let function = |at: u32| (directory as u32, functions[at as usize].0, functions[at as usize].1);
             let edges = story_amplifiers::walk(&story.visits, &places, &shapes)
                 .into_iter()
-                .map(|edge| Edge { caller: edge.caller.map(function), callee: function(edge.callee), caller_entries: edge.caller_entries, calls: edge.calls, visits: edge.visits })
+                .map(|edge| Edge { caller: edge.caller.map(function), callee: function(edge.callee), caller_entries: edge.caller_entries, calls: edge.calls, visits: edge.visits, growing: edge.growing })
                 .collect();
             Some((story.partial, unresolved, edges))
         })
@@ -128,6 +132,8 @@ pub fn story_amplifiers(stories: Vec<String>, limit: u32) -> napi::Result<Amplif
                 calls_per_entry: vec![row.calls_per_entry.0, row.calls_per_entry.1],
                 visits_per_call: vec![row.visits_per_call.0, row.visits_per_call.1],
                 quadratic: row.quadratic,
+                growing: row.growing as u32,
+                growing_in: row.growing_in.iter().map(|story| *story as u32).collect(),
                 worst: row.worst.iter().map(|worst| AmplifiedStory { story: worst.story as u32, calls_per_entry: worst.calls_per_entry, visits_per_call: worst.visits_per_call }).collect(),
             })
             .collect(),
