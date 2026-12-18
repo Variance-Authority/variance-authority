@@ -29,6 +29,7 @@ mod case_fold;
 mod case_id;
 mod case_last_napi;
 mod case_lines;
+mod case_motion_modules;
 mod case_reach;
 mod case_readings;
 mod case_regions;
