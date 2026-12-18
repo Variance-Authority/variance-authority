@@ -23,7 +23,7 @@ import { codeUnitOrder } from '@variance-authority/core/segment';
 import { durationText } from '@variance-authority/core/shard';
 import type { SelectionReason, SuiteTimes, TestDistance } from '@variance-authority/sense/test-selection';
 import { OperatorError } from '../exit.js';
-import { packageOf } from '../package-home.js';
+import { packageOf } from '@variance-authority/sense/package-home';
 import { many } from './prose-counts.js';
 import type { SuiteReading, SuiteRequest } from './select-suite.js';
 import { topLevel } from './since.js';

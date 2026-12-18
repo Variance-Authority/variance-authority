@@ -27,7 +27,7 @@ import {
 } from '@variance-authority/sense/test-selection';
 import type { ParsedGrow } from '../grow-args.js';
 import { OperatorError } from '../exit.js';
-import { packageName, packageOf } from '../package-home.js';
+import { packageName, packageOf } from '@variance-authority/sense/package-home';
 import { readIndex, recordedChange } from './covering-ask.js';
 import { askEach, missedSaid, recordAt, suitesToRead } from './covering-read.js';
 import { changeSince, listedChange, nothingChanged, type ListedChange } from './covering-since.js';

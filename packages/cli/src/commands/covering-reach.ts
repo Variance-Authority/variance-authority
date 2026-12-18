@@ -41,7 +41,7 @@ import {
   type SourceTestRange,
 } from '@variance-authority/sense/test-selection';
 import { OperatorError } from '../exit.js';
-import { packageOf } from '../package-home.js';
+import { packageOf } from '@variance-authority/sense/package-home';
 import { snapshotHops } from '../snapshot-hops.js';
 import { snapshotFor } from './covering-frame.js';
 import { parseAtDistance } from './select-leg.js';

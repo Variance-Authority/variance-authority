@@ -135,7 +135,7 @@ export interface NativeStoryReader {
   storyHanded?(path: string, root: string, said: boolean): StoryHanded;
   storyToldModules?(stories: Uint8Array[]): string[];
   storyTold?(heads: { stories: Uint8Array[]; modules: ToldModule[] }[], untold: boolean[], complete: boolean, limit: number): { readonly span?: string | null; readonly heads: string[][] };
-  storyAnswer?(asked: StoryAsked): { readonly text?: string | null; readonly refused?: string | null };
+  storyAnswer?(asked: StoryAsked, packageOf: (file: string) => string | undefined): { readonly text?: string | null; readonly refused?: string | null };
 }
 
 /** What one story says the functions it stopped at were handed, every note keyed `file\0name\0startLine`. */

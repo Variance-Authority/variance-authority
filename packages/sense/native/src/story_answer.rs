@@ -6,6 +6,7 @@
 
 use std::rc::Rc;
 
+use napi::bindgen_prelude::Function;
 use napi_derive::napi;
 use rustc_hash::{FxHashMap, FxHashSet};
 use serde_json::{Map, Value};
@@ -13,7 +14,6 @@ use serde_json::{Map, Value};
 use crate::story_answer_json::{drawing_json, drawn_untaken, head_json};
 use crate::story_json::stringify;
 use crate::story_levels::{drawings, pick, Drawing, BUDGET};
-use crate::story_package::Packages;
 use crate::story_page::{page_json, page_text};
 use crate::story_places::{in_checkout, regions_of, Region};
 use crate::story_regions::path_of;
@@ -62,27 +62,30 @@ pub struct StoryAnswered {
 /// Steps shown either side of the one `--around` names.
 const AROUND: usize = 3;
 
-/// `variance story`'s answer for the one story at `asked.path`.
+/// `variance story`'s answer for the one story at `asked.path`. `package_of` names the package a file on the route is
+/// in, or none: the one walk every reader shares (`sense/src/package-home.ts`), asked once per file.
 /// bound: one story's answer, kept under the story budget unless `--whole` asks for every step
 #[napi(catch_unwind)]
-pub fn story_answer(asked: StoryAsked) -> napi::Result<StoryAnswered> {
+pub fn story_answer(asked: StoryAsked, package_of: Function<String, Option<String>>) -> napi::Result<StoryAnswered> {
     let path = asked.path.clone();
-    placed(&path, |regions, Placed { story, modules }| {
+    placed(&path, |regions, Placed { story, modules }| -> napi::Result<StoryAnswered> {
         let (route, files, own) = drawn(regions, &story, &modules, &asked.root, RouteDrawing::Whole);
-        let mut packages = Packages::new(&asked.root);
         let mut homes: FxHashMap<Rc<str>, Rc<str>> = FxHashMap::default();
         for file in std::iter::once(Rc::from(route.file.as_str())).chain(route.files.iter().cloned()) {
-            if let Some(name) = packages.name_of(&file) {
+            if homes.contains_key(&file) {
+                continue;
+            }
+            if let Some(name) = package_of.call(file.to_string())? {
                 homes.insert(file, Rc::from(name));
             }
         }
         if asked.repeats == Some(true) {
             let shown: Vec<Rc<str>> = files.iter().map(|file| Rc::from(in_checkout(&asked.root, file))).collect();
             let repeats = told_of(repeated_loops(regions, &story, &modules), &shown, &own);
-            return answer(&asked, &route, &homes, Some(&repeats));
+            return Ok(answer(&asked, &route, &homes, Some(&repeats)));
         }
-        answer(&asked, &route, &homes, None)
-    })
+        Ok(answer(&asked, &route, &homes, None))
+    })?
 }
 
 /// The route of `story`, read with the record's regions of each row, and the rows' files and regions it was read with.
