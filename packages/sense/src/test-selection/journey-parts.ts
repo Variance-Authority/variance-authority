@@ -125,15 +125,7 @@ export function writeParts(
       }
     }
     if (common.size === 0) return undefined;
-    const counters = new Map<ModuleId, Uint32Array>();
-    for (const [id, ordinals] of common) {
-      // A loop, not a spread: V8 refuses a call past about 125k arguments.
-      let last = -Infinity;
-      for (const ordinal of ordinals) if (ordinal > last) last = ordinal;
-      const entered = new Uint32Array(last + 1);
-      for (const ordinal of ordinals) entered[ordinal] = 1;
-      counters.set(id, entered);
-    }
+    const counters = enteredCounters(common);
     common.clear();
     return journalFormat.encodeJournal(owner(''), counters);
   };
@@ -296,4 +288,18 @@ export function isThenable(value: unknown): value is Promise<unknown> {
     typeof (value as { then?: unknown }).then === 'function' &&
     typeof (value as { finally?: unknown }).finally === 'function'
   );
+}
+
+/** Ordinals as the counters a journal reads: one at each entered region. */
+export function enteredCounters<K>(modules: ReadonlyMap<K, ReadonlySet<number>>): Map<K, Uint32Array> {
+  const out = new Map<K, Uint32Array>();
+  for (const [id, ordinals] of modules) {
+    // A loop, not a spread: V8 refuses a call past about 125k arguments.
+    let last = -1;
+    for (const ordinal of ordinals) if (ordinal > last) last = ordinal;
+    const entered = new Uint32Array(last + 1);
+    for (const ordinal of ordinals) entered[ordinal] = 1;
+    out.set(id, entered);
+  }
+  return out;
 }
