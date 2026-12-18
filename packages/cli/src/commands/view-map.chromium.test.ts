@@ -279,7 +279,17 @@ describe.runIf(BROWSER_AVAILABLE)('the Map tab in a browser', () => {
   it('starts the live Map at workspace members and follows their imports outside the workspace', async () => {
     const packageFile = (name: string) => JSON.stringify({ name, exports: './src/index.ts' });
     const root = await mappedWorkspace({
-      'package.json': JSON.stringify({ private: true, workspaces: ['packages/*'] }),
+      'package.json': JSON.stringify({ private: true }),
+      'pnpm-workspace.yaml': "packages: ['packages/*', '!packages/outer', 'packages/outer/member']",
+      'packages/outer/package.json': packageFile('@outside/outer'),
+      'packages/outer/member/package.yaml': 'name: yaml-member',
+      'packages/outer/member/__fixtures__/isolated/package.yaml': 'name: fixture-yaml',
+      'packages/outer/member/__fixtures__/isolated/src/index.ts': "export { api } from '../../../../../../outside/yaml-unused/src/index.js';",
+      'outside/yaml-unused/package.json': packageFile('@outside/yaml-unused'),
+      'outside/yaml-unused/src/index.ts': 'export const api = 1;',
+      'packages/outer/member/src/index.ts': "export { api } from '../../../../outside/yaml-api/src/index.js';",
+      'outside/yaml-api/package.json': packageFile('@outside/yaml-api'),
+      'outside/yaml-api/src/index.ts': 'export const api = 1;',
       'bootstrap.ts': "export { boot } from './outside/root-api/src/index.js';",
       'outside/root-api/package.json': packageFile('@outside/root-api'),
       'outside/root-api/src/index.ts': 'export const boot = 1;',
@@ -294,19 +304,17 @@ describe.runIf(BROWSER_AVAILABLE)('the Map tab in a browser', () => {
     });
     const held = await serveLiveView({ command: 'view', live: true }, root);
     try {
-      const expected = ['@outside/api', '@outside/root-api', '@t/app', '@t/core', '@t/kit', '@t/lone'];
-      const all = [...expected, '@outside/unused', 'fixture-near'].sort();
+      const expected = ['@outside/api', '@outside/root-api', '@outside/yaml-api', '@t/app', '@t/core', '@t/kit', '@t/lone', 'yaml-member'];
+      const all = [...expected, '@outside/outer', '@outside/unused', '@outside/yaml-unused', 'fixture-near', 'fixture-yaml'].sort();
       const live = await showing(held.url);
       expect(await drawnPackages(live)).toEqual(all);
       const chooseWorkspace = live.getByRole('button', { name: 'Workspace', exact: true });
 
-      commitTo(root, 'package.json', JSON.stringify({
-        private: true, workspaces: ['packages/*', 'outside/*'],
-      }));
+      commitTo(root, 'pnpm-workspace.yaml', "packages: ['packages/*', 'outside/*']");
       await chooseWorkspace.click();
       await expect.poll(() => drawnPackages(live)).toEqual(expected);
       expect(await startingPackages(live).locator('.body .row .cell:first-child').allTextContents())
-        .toEqual(['@t/app', '@t/kit', '@t/core', '@t/lone']);
+        .toEqual(['@t/app', '@t/kit', 'yaml-member', '@t/core', '@t/lone']);
 
       await live.getByRole('button', { name: 'Show Map' }).click();
       await expect.poll(() => drawnPackages(live)).toEqual(all);
@@ -322,18 +330,27 @@ describe.runIf(BROWSER_AVAILABLE)('the Map tab in a browser', () => {
   it('switches saved and typed starts in the live Map document', async () => {
     const start = 'packages/kit/src/with\nline.ts';
     const typed = 'packages/app/src/tool-entry.ts';
+    const initial = 'packages/kit/src/initial\nline.ts';
     const root = await mappedWorkspace({
       'variance.config.json': JSON.stringify({ view: { lenses: { Toolkit: start, 'Leading space': ' entry/index.ts' } } }),
       ' entry/index.ts': "export { kit } from '../packages/kit/src/index.js';",
       'entry/index.ts': 'export const alternate = 0;',
       [typed]: "export { kit } from '@t/kit';",
+      [initial]: "export { kit } from './index.js';",
+      'packages/kit/src/initialline.ts': 'export const alternate = 0;',
       [start]: "export { kit } from './index.js';",
       'packages/kit/src/withline.ts': 'export const alternate = 0;',
     });
-    const held = await serveLiveView({ command: 'view', live: true }, root);
+    const held = await serveLiveView({ command: 'view', live: true, from: initial }, root);
     try {
       const live = await showing(held.url);
-      const whole = await drawnPackages(live);
+      const submit = live.getByRole('button', { name: 'Show Map' });
+      const initialPackages = ['@t/core', '@t/kit'];
+      expect(await drawnPackages(live)).toEqual(initialPackages);
+      const response = live.waitForResponse((response) => new URL(response.url()).pathname === '/map');
+      await submit.click();
+      expect(new URL((await response).url()).searchParams.get('from')).toBe(initial);
+      const whole = ['@t/app', '@t/core', '@t/kit', '@t/lone', 'map-fixture'];
       const starts = startingPackages(live).locator('.body .row .cell:first-child');
       await live.evaluate(() => { document.body.dataset['sameDocument'] = 'yes'; });
 
@@ -346,7 +363,6 @@ describe.runIf(BROWSER_AVAILABLE)('the Map tab in a browser', () => {
       expect(await starts.allTextContents()).toEqual(['@t/kit']);
 
       const path = live.getByRole('searchbox', { name: 'Start from' });
-      const submit = live.getByRole('button', { name: 'Show Map' });
       await path.fill(typed);
       await submit.click();
       await expect.poll(() => drawnPackages(live)).toEqual(['@t/app', '@t/core', '@t/kit']);

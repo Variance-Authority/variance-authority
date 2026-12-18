@@ -72,16 +72,15 @@ impl SourceTree {
     /// bound: declared member directories, the supplied packages, their crossings and ancestor areas.
     #[napi]
     pub fn project_workspace(&self, inputs: Vec<PackageToProject>, members: Vec<String>) -> ProjectedPackages {
-        let directories = by_directory(inputs.iter().map(|package| package.directory.as_str()));
-        // An unnamed workspace root can still seed its own unowned files.
-        let root_is_member = members.iter().any(|directory| matches!(directory.as_str(), "" | "."));
-        let members: HashSet<u32> = members.iter().filter_map(|directory| {
+        let mut directories = by_directory(inputs.iter().map(|package| package.directory.as_str()));
+        // A declared member can own the starting files even without a Map box.
+        let member_ids: HashSet<u32> = members.iter().map(|directory| {
             let directory = if directory == "." { "" } else { directory.as_str() };
-            directories.get(directory).copied()
+            *directories.entry(directory).or_insert(NONE)
         }).collect();
         let graph = &self.graph;
         let seeds: Vec<u32> = (graph.lo..graph.hi)
-            .filter(|&id| nearest(&directories, graph.path(id)).map_or(root_is_member, |owner| members.contains(&owner)))
+            .filter(|&id| nearest(&directories, graph.path(id)).is_some_and(|owner| member_ids.contains(&owner)))
             .collect();
         let walk = SourceWalk { walked: graph.walk(&seeds, false), graph: Arc::clone(graph) };
         project(&walk, &inputs, &directories)
@@ -119,7 +118,7 @@ fn project(walk: &SourceWalk, inputs: &[PackageToProject], directories: &HashMap
             })
         });
         unresolved += u32::from(missing);
-        if let Some(owner) = nearest(directories, path) {
+        if let Some(owner) = nearest(directories, path).filter(|&owner| owner != NONE) {
             owners[file as usize] = owner;
             packages.entry(owner).or_default();
             if starting {

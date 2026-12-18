@@ -15,9 +15,10 @@ import { compress, TEXT } from '../../../sense/src/test-selection/column-codec.j
 import { encodeAsSetExecutionIndex } from '../../../sense/src/test-selection/execution-set-format.js';
 import { OperatorError } from '../exit.js';
 import { viewOutput } from './view-command.js';
+import { serveLiveView } from './view-live-server.js';
 import { mapFrom } from './view-map-from.js';
 import { viewMap } from './view-map-read.js';
-import { mappedWorkspace, noPackage, recordWorkspace } from './view-map.fixture.js';
+import { commitTo, mappedWorkspace, noPackage, onePackage, recordWorkspace } from './view-map.fixture.js';
 
 /** What `variance view` writes and prints: one file at a fixed place, carrying the record whole. */
 
@@ -88,6 +89,39 @@ describe('variance view', () => {
     expect(html).not.toContain('<script id="recording"');
     expect(err).toMatch(/^view: nothing is recorded at .*; the page holds the Map alone\n$/u);
     await expect(viewOutput({ command: 'view', suite: 'unit' }, indexed)).rejects.toThrow(/^view: nothing is recorded at /u);
+  });
+
+  it('refuses a suite absent from the root configuration', async () => {
+    const indexed = await mappedWorkspace({ 'variance.config.json': JSON.stringify({ suites: { unit: { kind: 'unit' } } }) });
+    await expect(viewOutput({ command: 'view', suite: 'other' }, indexed)).rejects.toThrow('no suite is declared as other');
+  });
+
+  it('serves the live Map routes and reports that a single package declares no workspace', async () => {
+    const server = await serveLiveView({ command: 'view', live: true }, await onePackage());
+    try {
+      expect((await fetch(server.url)).status).toBe(200);
+      expect((await fetch(new URL('another', server.url))).status).toBe(404);
+      expect((await fetch(new URL('map', server.url), { method: 'POST' })).status).toBe(404);
+      const workspace = await fetch(new URL('map?workspace=1', server.url));
+      expect(workspace.status).toBe(400);
+      expect(await workspace.json()).toMatchObject({ error: 'view: the checkout declares no workspace.' });
+    } finally {
+      await server.close();
+    }
+  });
+
+  it('starts the live Map when the workspace declaration is unreadable and reports it on selection', async () => {
+    const indexed = await mappedWorkspace();
+    commitTo(indexed, 'package.json', JSON.stringify({ workspaces: false }));
+    const server = await serveLiveView({ command: 'view', live: true }, indexed);
+    try {
+      expect((await fetch(server.url)).status).toBe(200);
+      const workspace = await fetch(new URL('map?workspace=1', server.url));
+      expect(workspace.status).toBe(400);
+      expect(await workspace.json()).toMatchObject({ error: expect.stringMatching(/workspaces/u) });
+    } finally {
+      await server.close();
+    }
   });
 
   it('requires a published package map for a path', async () => {

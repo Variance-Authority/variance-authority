@@ -6,7 +6,7 @@ import { changeSaid, standingOn, type ViewChange } from './change.js';
 import { concurrentCounts, concurrentIn, concurrentSaid, type ViewConcurrent } from './concurrent.js';
 import type { ViewGrades } from './colour.js';
 import { html, mapOf, trail, type Chosen } from './draw.js';
-import { countsOf, directoryOf, folderKey, foldersOf, packagesIn, pictureOf, recordedBy, trailOf, TYPE_ONLY, type DrawnMap, type MapPackage, type Picture, type PlacedModules, type Recorded, type ViewMap } from './code-map.js';
+import { countsOf, directoryOf, folderKey, foldersOf, packagesIn, pictureAround, pictureOf, recordedBy, trailOf, TYPE_ONLY, type DrawnMap, type MapPackage, type Picture, type PlacedModules, type Recorded, type ViewMap } from './code-map.js';
 import { landedSaid, type ViewLanded } from './landed.js';
 import { gapsOf, percentOf, type ViewOwn } from './own.js';
 import type { Tab } from './show.js';
@@ -203,7 +203,7 @@ function drawnPane(map: DrawnMap, { held: placed, unrecorded, testsOf, own: ownR
         const packages = [...new Set([held, ...dependencies, ...takers])];
         const highest = dependencies.reduce<MapPackage | undefined>((best, one) => best === undefined || highestFirst(one, best) < 0 ? one : best, undefined);
         const pinned = new Set(highest === undefined ? [name] : [name, highest.package]);
-        const around = drawn(pictureOf(map, recorded(), above.at(-1), { packages, pinned }), name);
+        const around = drawn(pictureAround(map, recorded(), above.at(-1) ?? '', packages, pinned), name);
         // The picture around a package can be many screens tall, and these are under it.
         const under = (title: string, jump: string, picture: HTMLElement): readonly HTMLElement[] => {
           const heading = html('h2', '', title);

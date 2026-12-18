@@ -61,7 +61,7 @@ async function open(): Promise<void> {
       return link;
     }),
   );
-  const show = () => draw(panes, main, viewAddress(location.hash, map, live !== undefined));
+  const show = () => draw(panes, main, viewAddress(location.hash || (live === undefined ? '' : '#map'), map));
   if (live !== undefined) {
     main.before(liveMapPicker(live, map !== undefined && 'scope' in map ? map.scope?.from ?? '' : '', (next) => {
       map = next.map;

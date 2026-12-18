@@ -129,11 +129,14 @@ describe('a map drawn at an address', () => {
     expect(graph.querySelector('path.takes.lit.type-only')).not.toBeNull();
     expect(graph.querySelector('path.takes.lit:not(.type-only)')).not.toBeNull();
 
-    const crowded = shown('#package/tool', undefined, {
+    const crowded = shown('#package/area%2F3', undefined, {
       ...view,
-      packages: [{ ...tool, takes: [...tool.takes, ...filler.map((one) => one.package)] }, ...packages.slice(1)],
+      packages: [
+        { ...tool, package: 'area/3', takes: [...tool.takes, ...filler.map((one) => one.package)] },
+        ...packages.slice(1).map((one) => one.package === 'consumer' ? { ...one, takes: ['area/3'] } : one),
+      ],
     }).querySelector('svg.map')!;
-    expect(crowded.querySelector('a.package[aria-current="true"]')?.getAttribute('data-key')).toBe('tool');
+    expect(crowded.querySelector('a.package[aria-current="true"]')?.getAttribute('data-key')).toBe('area/3');
     expect(crowded.querySelector('a.package[data-key="api"]')?.getAttribute('href')).toBe('#package/api');
     expect([...crowded.querySelectorAll('text.layer')].map((node) => node.textContent)).toContain('layer 2');
     expect(crowded.querySelector('a.area[href="#area/3"] text.note')?.textContent).toBe(`${MOST + 1} packages, layers 1–4`);

@@ -18,6 +18,7 @@ export function liveMapPicker({ lenses, workspace }: LiveMapControls, from: stri
   path.className = 'vfilter';
   path.placeholder = 'Whole checkout';
   path.value = from;
+  let requested = from;
   label.append(path);
 
   const lens = document.createElement('select');
@@ -26,11 +27,15 @@ export function liveMapPicker({ lenses, workspace }: LiveMapControls, from: stri
   if (lenses.some(({ path }) => path === from)) lens.value = from;
   lens.addEventListener('change', () => {
     if (lens.value === '') return;
-    path.value = lens.value;
+    requested = lens.value;
+    path.value = requested;
     form.requestSubmit();
   });
 
-  path.addEventListener('input', () => { lens.value = ''; });
+  path.addEventListener('input', () => {
+    requested = path.value;
+    lens.value = '';
+  });
 
   const submit = document.createElement('button');
   submit.type = 'submit';
@@ -45,7 +50,7 @@ export function liveMapPicker({ lenses, workspace }: LiveMapControls, from: stri
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     if (submit.disabled) return;
-    const from = lens.value || path.value;
+    const from = requested;
     const workspaceStart = event.submitter === workspaceButton;
     const query = new URLSearchParams(workspaceStart ? { workspace: '1' } : { from });
     submit.disabled = true;
@@ -59,7 +64,10 @@ export function liveMapPicker({ lenses, workspace }: LiveMapControls, from: stri
         const result = await response.json() as MapSelection | { readonly error: string };
         if ('error' in result) throw new Error(result.error);
         apply(result);
-        if (workspaceStart) path.value = '';
+        if (workspaceStart) {
+          requested = '';
+          path.value = '';
+        }
         lens.value = !workspaceStart && lenses.some(({ path }) => path === from) ? from : '';
         workspaceButton.setAttribute('aria-pressed', String(workspaceStart));
         status.textContent = '';
