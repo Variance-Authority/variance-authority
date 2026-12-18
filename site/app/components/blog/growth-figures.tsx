@@ -1,0 +1,122 @@
+import type { ReactNode } from "react";
+import { Box, Drawing, GREEN, IVORY, ORANGE, QUIET, WARM, Words } from "./parts";
+
+const PARENTS = [
+  { name: "body", y: 8 },
+  { name: "dialog", y: 58 },
+  { name: "form", y: 108 },
+];
+const BUTTONS = [51, 117, 183, 249];
+
+/** Four buttons under one form: each climbs alone, or each parent answers once. */
+export function Climb({ kept = false }: { readonly kept?: boolean }) {
+  const colour = kept ? GREEN : ORANGE;
+  return (
+    <Drawing
+      height={232}
+      label={kept
+        ? "Four buttons under form, dialog and body; each parent is asked once, 7 calls in all"
+        : "Four buttons under form, dialog and body; each button climbs to the top, so every parent is asked four times, 16 calls in all"}
+    >
+      <line x1={150} y1={36} x2={150} y2={58} stroke={WARM} strokeWidth={1.5} />
+      <line x1={150} y1={86} x2={150} y2={108} stroke={WARM} strokeWidth={1.5} />
+      {BUTTONS.map((x) => (
+        <g key={x}>
+          <line x1={150} y1={136} x2={x} y2={170} stroke={kept ? WARM : ORANGE} strokeWidth={kept ? 1.5 : 2} />
+          <Box x={x - 28} y={170} width={56} height={28} />
+          <Words x={x} y={189} anchor="middle" fill={IVORY}>button</Words>
+        </g>
+      ))}
+      {PARENTS.map(({ name, y }) => (
+        <g key={name}>
+          <Box x={110} y={y} width={80} height={28} stroke={colour} />
+          <Words x={150} y={y + 19} anchor="middle" fill={IVORY}>{name}</Words>
+          <Words x={204} y={y + 19} fill={colour}>{kept ? "asked once" : "asked 4 times"}</Words>
+        </g>
+      ))}
+      <Words x={2} y={226} fill={colour}>{kept ? "4 buttons + 3 parents = 7 calls" : "4 buttons × (itself + 3 parents) = 16 calls"}</Words>
+    </Drawing>
+  );
+}
+
+const PROFILES = ["20 buttons", "200 buttons"];
+
+/** A profile is shares of the time, and the shares do not move with size. */
+export function Profiles() {
+  return (
+    <Drawing height={150} label="Two profiles, at 20 and at 200 buttons: getComputedStyle takes the same large share in both">
+      <Words x={2} y={16} fill={IVORY} size={13}>a profile: each function's share</Words>
+      {PROFILES.map((name, row) => {
+        const y = 34 + row * 48;
+        return (
+          <g key={name}>
+            <Words x={2} y={y + 20}>{name}</Words>
+            <rect x={104} y={y} width={196} height={30} rx={3} fill={ORANGE} />
+            <rect x={300} y={y} width={96} height={30} rx={3} fill="none" stroke={WARM} strokeWidth={1.5} />
+            <Words x={112} y={y + 20} fill="#181b1d">getComputedStyle</Words>
+            <Words x={348} y={y + 20} anchor="middle">the rest</Words>
+          </g>
+        );
+      })}
+      <Words x={398} y={144} anchor="end" fill={QUIET}>the same picture, only bigger</Words>
+    </Drawing>
+  );
+}
+
+const STEPS = Array.from({ length: 21 }, (_, at) => at / 20);
+const atX = (size: number) => 30 + size * 270;
+const atY = (work: number) => 190 - work * 160;
+const line = (work: (size: number) => number) => STEPS.map((size) => `${atX(size)},${atY(work(size))}`).join(" ");
+
+/** Waste is a steeper straight line; growth bends, and passes it. */
+export function Shapes() {
+  return (
+    <Drawing height={220} label="Work against size: a straight line, a steeper straight line for waste, and a curve for growth that starts below the waste and ends far above it">
+      <line x1={30} y1={191} x2={308} y2={191} stroke={WARM} strokeWidth={1.5} />
+      <line x1={30} y1={191} x2={30} y2={24} stroke={WARM} strokeWidth={1.5} />
+      <polyline points={line((size) => 0.35 * size)} fill="none" stroke={IVORY} strokeWidth={2} />
+      <polyline points={line((size) => 0.7 * size)} fill="none" stroke={IVORY} strokeWidth={2} strokeDasharray="5 4" />
+      <polyline points={line((size) => size * size)} fill="none" stroke={ORANGE} strokeWidth={2.5} />
+      <Words x={310} y={34} fill={ORANGE}>growth</Words>
+      <Words x={310} y={82} fill={IVORY}>waste</Words>
+      <Words x={310} y={138} fill={IVORY}>straight</Words>
+      <Words x={36} y={20}>work</Words>
+      <Words x={308} y={210} anchor="end">size</Words>
+    </Drawing>
+  );
+}
+
+function Panel({ children, caption }: { readonly children: ReactNode; readonly caption: string }) {
+  return (
+    <figure className="doc-figure doc-figure-panel">
+      {children}
+      <figcaption>{caption}</figcaption>
+    </figure>
+  );
+}
+
+/** Each post's figures inside the text, keyed by its slug and then by the heading they follow. */
+export const BLOG_SECTION_FIGURES: Readonly<Record<string, Readonly<Record<string, ReactNode>>>> = {
+  "slower-than-it-grows": {
+    "a-loop-you-cant-see": (
+      <Panel caption="Four buttons in one form. Each climbs to the top on its own, so every parent is asked four times. More buttons ask each parent more often, and a deeper page has more parents to ask.">
+        <Climb />
+      </Panel>
+    ),
+    "what-a-profiler-shows-and-what-it-doesnt": (
+      <Panel caption="A drawing, not a measurement. A profile shows each function's share of the time. With ten times the buttons the shares stay the same, so the growth is in neither picture.">
+        <Profiles />
+      </Panel>
+    ),
+    "testing-library-waste-is-not-growth": (
+      <Panel caption="A drawing, not a measurement. Waste is a steeper straight line, drawn dashed: everything costs the same factor more. Growth bends: small cases may even be cheaper, but past some size it costs more than any straight line.">
+        <Shapes />
+      </Panel>
+    ),
+    "back-to-focus-lock-a-test-that-counts": (
+      <Panel caption="The same form after the fix. Each answer is kept during one operation, so every parent is asked once, however many buttons sit under it.">
+        <Climb kept />
+      </Panel>
+    ),
+  },
+};
