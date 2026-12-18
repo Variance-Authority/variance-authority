@@ -323,52 +323,54 @@ variance story --file src/cart.test.ts --amplifiers   # the first 20 rows
 
 A row is a caller and a function it calls, marked rows first, then ordered by
 `beyond`, an estimate of the visits of every call past the first: the calls
-past one each time the caller ran, times the mean visits each call made. Two
-marks: `quadratic` where, across three sizes or more of one test (its first
-line that ran, so one `it.each` is one test), each size makes more calls each
-time (half again or more) and more visits each call than every smaller one, and `growing` where,
-within one run of the caller with eight calls or more on the row, each call
-makes more visits the later it comes, with a log-log slope of at least ½ (cost rising at least as
-fast as the square root of the call's position); `growing in` names those
-stories. A `quadratic` row's work grows with
-the square of the size. A `growing` row's may not: later calls handed larger
-inputs grow too, as a caller run over larger tables one after another does.
-The other cases under a row are where it did the most: read those first.
+past one each time the caller ran, times the mean visits each call made. A
+mark claims visits grow faster than calls, a log-log slope of 1.5 or more where
+linear work reads near 1. Two marks: `quadratic` where one test (its first
+line that ran, so one `it.each` is one test) runs the row at three call counts
+or more, the most at least four times the fewest, and its visits each run rise
+against its calls each run with that slope; and `growing` where, within one run
+of the caller with eight calls or more on the row, the calls cost more the later
+they come, ranked with their order, the last quarter at least twice the first,
+and climbing as a ramp rather than one step (a branch or a flush that starts
+partway is a step); `growing in` names those stories. A `quadratic` row's work
+grows with the square of the size. A `growing` row's may not: later calls
+handed larger inputs grow too, as a caller run over larger tables one after
+another does. The other cases under a row are where it did the most: read those
+first.
 
-A row marked `unproven` is a lead, not a mark: its calls and costs rise
-together only across different tests, and no one test runs it at three sizes.
-Its `scale` lines name one or two tests, with the first line of each that ran.
-To settle it, run one of them at three sizes or more, for example
+A row marked `unproven` is a lead, not a mark: across three stories or more of
+different tests, its calls each run span at least twice, a call's median cost
+ranks with them, and the visits rise with a slope of 1.5 or more, but no one
+test runs it at three sizes. Its `scale` lines name one or two tests, each of a
+different test, most calls first, with the first line of each that ran. To
+settle it, run one of them at three sizes or more, for example
 `it.each([n, 2 * n, 4 * n])` over the input that drives the calls, record only
 that test (under `VARIANCE_AUTHORITY_STORY=1`, with the runner's own filter as
-above), and read
-`--amplifiers` again: the row comes back `quadratic` or plain. The scaled test
-is an experiment: keep it only if it then guards the fix, and write it as the
-suite writes its tests. When ordinary runs already reach the row at three sizes
-of one test, there is no `scale` line and nothing to scale.
+above), and read `--amplifiers` again: the row comes back `quadratic` or plain.
+The scaled test is an experiment: keep it only if it then guards the fix, and
+write it as the suite writes its tests. A row that is marked, or that ordinary
+runs already reach at three sizes of one test, has no `scale` line.
 
 - A test file the run did not instrument is not a caller: what it calls is
-  called by `the runner`, and a loop in the test is that row's calls. The
-  runner runs once in every story, so its rows count each test on its own, are
-  `quadratic` only where also `growing` (the test's own loop over its own n
-  items is no amplifier of the code), and are never `unproven`.
+  called by `the runner`, and a loop in the test is that row's calls. A test's
+  own loop over its own n items makes the square itself, so a row of the runner
+  is never `quadratic` or `unproven`; it can be `growing`, where a call costs
+  more for the calls before it.
 - A story records no returns. A function counts as returned once another
   function runs and the story never comes back to it, so a call made as the
-  last thing a function does is counted for the caller below it; a callback
+  last thing a function does is counted for the caller below it, and the row
+  names that function: `through` it `or directly`, so read both. A callback
   written inside its caller counts for that caller. A function called again
   straight after its own call is a second call by the same caller, and a
   recursion only where the story shows the outer call going on in its body
   afterwards.
 - Two sizes are never `quadratic`, fewer than eight calls in one run of the
-  caller never `growing` (a loop whose last call ends its caller counts that call below, so
-  it needs nine items), and a
-  story that lost some of what its test ran, or in which another test ran in the
-  middle, marks nothing. A call that comes after code no record holds ran is
-  counted but marks nothing, since that code may have made it; the runner's
-  calls, a test file's among them, still mark. Calls that never make more
-  visits than the function called has regions mark nothing. Different tests
-  are not sizes: `quadratic` compares one test's sizes alone, and `growing`
-  reads one run.
+  caller never `growing` (a loop whose last call ends its caller counts that
+  call below, so it needs nine items), and a story that lost some of what its
+  test ran, or in which another test ran in the middle, marks nothing.
+  Different tests are not sizes: `quadratic` compares one test's sizes alone,
+  and `growing` reads one run. `--growth` reads a call's visits from the same
+  walk.
   It gives counts, not times: [measure](make-it-faster.md) before you change it.
 
 The answer prints a key for its marks. What the key leaves out:

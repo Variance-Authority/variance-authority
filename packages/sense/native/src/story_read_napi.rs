@@ -15,9 +15,10 @@ use napi_derive::napi;
 
 use crate::record_layout::LAYOUT;
 use crate::record_coverage::Coverage;
-use crate::story_amplifiers_napi::{record_beside, record_file, Module, Regions};
+use crate::story_regions::{record_beside, record_file, Module, Regions, Tree};
+use crate::story_amplifiers;
 use crate::story_file;
-use crate::story_walks::{self, Loop, Tree};
+use crate::story_walks::{self, Loop};
 
 fn failed(error: impl ToString) -> napi::Error {
     napi::Error::from_reason(error.to_string())
@@ -150,24 +151,28 @@ pub struct GrowthCalls {
 /// The calls of the story at `path` that `opens`, tape positions of the visits that were handed a list, began. A region's
 /// work is charged to the function it is in, a callback's to the function it is written in, since the call handed the
 /// list pays for what its callback does, and a comparator's to none: a sort compares more often than it has items.
-/// A call runs until its function is entered again, and where the tape kept everything, to its end.
+/// A call runs from its entry to its return as the stack walk of `story_amplifiers` reads it, and where the tape kept
+/// everything, a call still open runs to its end.
 /// bound: the calls of one story the caller named by its handed notes
 #[napi(catch_unwind)]
 pub fn story_growth(path: String, opens: Uint32Array) -> napi::Result<GrowthCalls> {
     placed(&path, |regions, Placed { story, modules }| {
-        let mut home = Vec::new();
+        let (places, shapes, _, _) = regions.places(&story.rows);
+        let mut charged = Vec::new();
         let mut at = Vec::new();
         for (row, ((_, count), module)) in story.rows.iter().zip(&modules).enumerate() {
-            let base = home.len() as i32;
-            let charged = module.as_ref().map(|module| tree(regions, module).charged());
+            let base = charged.len();
+            let entries = module.as_ref().map(|module| tree(regions, module).charged());
             for ordinal in 0..*count {
                 at.push((row as u32, ordinal));
-                home.push(charged.as_ref().map_or(-1, |charged| if charged[ordinal as usize] < 0 { -1 } else { base + charged[ordinal as usize] }));
+                let entry = entries.as_ref().and_then(|entries| u32::try_from(entries[ordinal as usize]).ok());
+                charged.push(entry.and_then(|entry| places[base + entry as usize]).map(|place| place.function));
             }
         }
         let header = &story.header;
         let whole = header.get("untaped").and_then(serde_json::Value::as_u64).unwrap_or(0) == 0 && header.get("lost").and_then(serde_json::Value::as_bool) != Some(true);
-        let calls = story_walks::growth_calls(&story.visits, &home, &opens, whole);
+        let (_, walked) = story_amplifiers::walk(&story.visits, &places, &shapes);
+        let calls = story_walks::growth_calls(&story.visits, &charged, &walked, &opens, whole);
         GrowthCalls {
             open: calls.open.into(),
             entry_row: calls.entry.iter().map(|region| at[*region as usize].0).collect::<Vec<u32>>().into(),

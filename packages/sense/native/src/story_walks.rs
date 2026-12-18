@@ -1,104 +1,20 @@
 //! The walks `--growth` and `--repeats` make over one story's visits, over the
-//! regions of each module the story went through as a [`Tree`].
+//! regions of each module the story went through as a
+//! [`crate::story_regions::Tree`].
 //!
-//! The tape has no exits. `--growth` reads a call as running until its function
-//! is entered again; `--repeats` reads a round as running until the next opens,
-//! and a loop as left where a region around it or after it in its function is
-//! visited.
+//! The tape has no exits. `--growth` reads a call as the stack walk of
+//! `--amplifiers` does, from its entry to its inferred return; `--repeats` reads
+//! a round as running until the next opens, and a loop as left where a region
+//! around it or after it in its function is visited.
 
 // compass: variance-authority.reach.story
 
 use rustc_hash::FxHashMap;
 
-use crate::story_amplifiers_napi::written_in_a_call;
+use crate::story_amplifiers::Call;
 
 /// The bit a visit made while its module evaluated carries: `EVALUATING` in `story-bytes.cts`.
 const EVALUATING: i32 = i32::MIN;
-
-/// One module's regions by ordinal, as the record holds them.
-pub(crate) struct Tree<'a> {
-    pub name: Vec<&'a str>,
-    /// The structure inside the declaration: `entry` on a function's own region.
-    pub path: Vec<&'a str>,
-    pub looped: Vec<bool>,
-    /// The region around each, `u32::MAX` on the module's own.
-    pub owner: Vec<u32>,
-}
-
-impl Tree<'_> {
-    fn entry(&self, region: u32) -> bool {
-        self.path[region as usize] == "entry"
-    }
-
-    /// The entry of the function `region` is in, or the module's own region where it is in none.
-    pub fn around(&self, region: u32) -> u32 {
-        let mut at = region;
-        // A record's owners form a tree; one that loops stops after as many steps as there are regions.
-        for _ in 0..self.owner.len() {
-            if self.entry(at) || self.owner[at as usize] == u32::MAX {
-                break;
-            }
-            at = self.owner[at as usize];
-        }
-        at
-    }
-
-    /// The entry of the function `region`'s work belongs to: the one it is in, and where that is written in a call, the
-    /// function the call is written in, since the call handed the list pays for what its callback does. A callback the
-    /// module itself hands over is written in no function, and is its own.
-    fn caller_around(&self, region: u32) -> u32 {
-        let within = self.around(region);
-        let owner = self.owner[within as usize];
-        if !self.entry(within) || owner == u32::MAX || !written_in_a_call(self.name[within as usize]) {
-            return within;
-        }
-        let outer = self.caller_around(owner);
-        if self.entry(outer) { outer } else { within }
-    }
-
-    /// The entry each region's work is charged to as `--growth` reads it, `-1` for none: a comparator's to none, since a
-    /// sort compares more often than it has items, whatever it is handed.
-    pub fn charged(&self) -> Vec<i32> {
-        (0..self.name.len() as u32)
-            .map(|region| {
-                let comparator = self.name[region as usize].split('/').any(|segment| segment == "sort.arg0" || segment == "toSorted.arg0");
-                let within = self.caller_around(region);
-                if comparator || !self.entry(within) { -1 } else { within as i32 }
-            })
-            .collect()
-    }
-
-    /// The loops and the callbacks the module holds: each body, the function it is in, and the regions whose visit says
-    /// it was left. Regions are numbered as they are written, so one written before the loop and not around it is either
-    /// in its condition, seen in every round, or reached again only through a region around it.
-    pub fn loops(&self) -> Vec<(u32, u32, Vec<u32>)> {
-        let count = self.name.len() as u32;
-        let mut held: Vec<Vec<u32>> = vec![Vec::new(); count as usize];
-        for region in 0..count {
-            held[self.around(region) as usize].push(region);
-        }
-        let mut loops = Vec::new();
-        for region in 0..count {
-            let owner = self.owner[region as usize];
-            if owner == u32::MAX || !(self.looped[region as usize] || (self.entry(region) && written_in_a_call(self.name[region as usize]))) {
-                continue;
-            }
-            let within = self.around(owner);
-            let mut leaves = vec![within];
-            let mut each = owner;
-            while each != within {
-                leaves.push(each);
-                each = self.owner[each as usize];
-            }
-            // Inside the loop is under its coordinate: the same declaration, and a path beneath its own.
-            let inside = format!("{}/", self.path[region as usize]);
-            let name = self.name[region as usize];
-            leaves.extend(held[within as usize].iter().filter(|each| **each > region && !(self.name[**each as usize] == name && self.path[**each as usize].starts_with(&inside))));
-            loops.push((region, within, leaves));
-        }
-        loops
-    }
-}
 
 /// The calls a story's tape holds that were handed a list: the one at `opens[open]`, the entry it is in, and each region
 /// its work went into with the visits it made there, in the order first visited.
@@ -112,58 +28,51 @@ pub(crate) struct Calls {
     pub visits: Vec<u32>,
 }
 
-/// Each call that `opens`, ascending tape positions of entry visits, starts, closed when its function is entered again,
-/// and where `whole` says the tape kept everything, at its end.
-pub(crate) fn growth_calls(visits: &[i32], home: &[i32], opens: &[u32], whole: bool) -> Calls {
-    let mut calls = Calls::default();
-    let mut counts = vec![0u32; home.len()];
-    // Each open call by its entry: the open it came from, its regions so far, and when it opened.
-    let mut open: FxHashMap<u32, (u32, Vec<u32>, usize)> = FxHashMap::default();
-    let mut close = |entry: u32, open: &mut FxHashMap<u32, (u32, Vec<u32>, usize)>, counts: &mut [u32]| {
-        let Some((from, touched, _)) = open.remove(&entry) else { return };
-        calls.open.push(from);
-        calls.entry.push(entry);
+/// Each call of `calls`, as the stack walk ([`crate::story_amplifiers::walk`]) read them, that `opens`, ascending tape
+/// positions of entry visits, starts: the visits from its entry to its return of the regions `charged` to its function,
+/// those of a call of the same function inside it left to that call. A call the tape ended before it returned is read
+/// only where `whole` says the tape kept everything.
+pub(crate) fn growth_calls(visits: &[i32], charged: &[Option<u32>], calls: &[Call], opens: &[u32], whole: bool) -> Calls {
+    let mut read = Calls::default();
+    let mut counts = vec![0u32; charged.len()];
+    let region = |at: usize| (visits[at] & EVALUATING == 0).then_some(visits[at] as u32).filter(|region| (*region as usize) < charged.len());
+    for (index, call) in calls.iter().enumerate() {
+        let Ok(open) = opens.binary_search(&(call.start as u32)) else { continue };
+        if !call.closed && !whole {
+            continue;
+        }
+        // The calls are in the order they began, so those inside this one follow it.
+        let inner: Vec<(usize, usize)> =
+            calls[index + 1..].iter().take_while(|other| other.start < call.end).filter(|other| other.function == call.function).map(|other| (other.start, other.end)).collect();
+        let mut touched = Vec::new();
+        // The entry visit is the call itself, not work it did.
+        let mut at = call.start + 1;
+        let mut skip = inner.iter().peekable();
+        while at < call.end {
+            if let Some((start, end)) = skip.peek().copied().copied() {
+                if at >= start {
+                    at = at.max(end);
+                    skip.next();
+                    continue;
+                }
+            }
+            if let Some(region) = region(at).filter(|region| charged[*region as usize] == Some(call.function)) {
+                if counts[region as usize] == 0 {
+                    touched.push(region);
+                }
+                counts[region as usize] += 1;
+            }
+            at += 1;
+        }
+        read.open.push(open as u32);
+        read.entry.push(visits[call.start] as u32);
         for region in touched {
-            calls.regions.push(region);
-            calls.visits.push(std::mem::take(&mut counts[region as usize]));
+            read.regions.push(region);
+            read.visits.push(std::mem::take(&mut counts[region as usize]));
         }
-        calls.ends.push(calls.regions.len() as u32);
-    };
-    let mut next = 0;
-    for (at, visit) in visits.iter().enumerate() {
-        while next < opens.len() && (opens[next] as usize) < at {
-            next += 1;
-        }
-        if visit & EVALUATING != 0 {
-            continue;
-        }
-        let Some(&entry) = home.get(*visit as usize) else { continue };
-        if entry < 0 {
-            continue;
-        }
-        let (visit, entry) = (*visit as u32, entry as u32);
-        if visit == entry {
-            close(entry, &mut open, &mut counts);
-            if opens.get(next).is_some_and(|open| *open as usize == at) {
-                open.insert(entry, (next as u32, Vec::new(), at));
-            }
-            continue;
-        }
-        if let Some((_, touched, _)) = open.get_mut(&entry) {
-            if counts[visit as usize] == 0 {
-                touched.push(visit);
-            }
-            counts[visit as usize] += 1;
-        }
+        read.ends.push(read.regions.len() as u32);
     }
-    if whole {
-        let mut left: Vec<(usize, u32)> = open.iter().map(|(entry, (_, _, at))| (*at, *entry)).collect();
-        left.sort_unstable();
-        for (_, entry) in left {
-            close(entry, &mut open, &mut counts);
-        }
-    }
-    calls
+    read
 }
 
 /// A loop to read: the region each round opens with, the function it is in, and the regions whose visit says it was left.

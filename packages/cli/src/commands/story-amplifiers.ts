@@ -11,11 +11,7 @@
  */
 
 import { lines, type Amplified, type Amplifier, type Amplifiers } from '@variance-authority/sense/story';
-import { rowsJson, some, widthOf } from './story-rows.js';
-
-/** How the caller of a call is read, said in the answer: the tape records no returns. */
-export const CALLER_LIMIT =
-  'a story records no returns, so a function counts as returned once another function runs and the story never comes back to it; a call made as the last thing its caller does is charged to the caller below it, and a function nothing instrumented called, such as a test in a file the run did not instrument, is called by the runner';
+import { CALL_LIMIT, rowsJson, some, widthOf } from './story-rows.js';
 
 /** A ratio as a row prints it: whole where it is whole, else to one decimal. */
 const amount = (value: number) => (Number.isInteger(value) ? String(value) : value.toFixed(1));
@@ -43,7 +39,7 @@ export function amplifiersText({ found, edges, stories, partial, unresolved, unr
         : [
             `  unproven, ${unproven} of those shown: calls each run and visits each call rise together across different tests, and no one test runs it at three sizes; run a test named to scale at three sizes or more, record it alone and read again`,
           ]),
-      `  ${CALLER_LIMIT}`,
+      `  ${CALL_LIMIT}`,
       ...rowsText(found),
     );
   }
@@ -63,7 +59,7 @@ function rowsText(rows: readonly Amplifier[]): string[] {
   const visits = widthOf(cells, (cell) => cell.visits);
   return cells.flatMap(({ row, ...cell }) => [
     `  beyond ${cell.beyond.padStart(beyond)}  ${counted(cell.calls.padStart(calls), 'call', true)} each run  ${counted(cell.visits.padStart(visits), 'visit', true)} each call  in ${some(row.stories, 'story', 'stories')}${row.quadratic ? '  quadratic' : ''}${row.growing > 0 ? `  growing in ${some(row.growing, 'story', 'stories')}` : ''}${row.scale.length > 0 ? '  unproven' : ''}`,
-    `      ${row.caller === undefined ? 'the runner' : where(row.caller)}`,
+    `      ${row.caller === undefined ? 'the runner' : where(row.caller)}${row.through === undefined ? '' : `, through ${where(row.through)} or directly`}`,
     `        calls ${where(row.callee)}`,
     ...row.growingIn.map((one) => `      growing in ${one.file} > ${one.name}${one.project === undefined ? '' : ` (${one.project})`}`),
     ...row.scale.map((one) => `      scale ${one.file}${one.line === undefined ? '' : `:${one.line}`} > ${one.name}${one.project === undefined ? '' : ` (${one.project})`}`),
@@ -73,5 +69,5 @@ function rowsText(rows: readonly Amplifier[]): string[] {
 
 /** The same rows for json, with how many edges there are, how many were left out, and how a caller is read. */
 export function amplifiersJson({ found, ...counts }: Amplifiers): unknown {
-  return rowsJson(counts, found, CALLER_LIMIT, counts.edges);
+  return rowsJson(counts, found, CALL_LIMIT, counts.edges);
 }

@@ -38,6 +38,7 @@ export interface NativeAmplifiedStory {
 export interface NativeAmplifierRow {
   readonly caller?: NativeAmplifiedFunction | null;
   readonly callee: NativeAmplifiedFunction;
+  readonly through?: NativeAmplifiedFunction | null;
   readonly stories: number;
   readonly beyond: number;
   readonly callsPerEntry: readonly number[];
@@ -95,6 +96,12 @@ export interface Amplifier {
   /** Absent where nothing the stories hold was seen to call the callee: a runner, or a file the run did not instrument. */
   readonly caller?: Amplified;
   readonly callee: Amplified;
+  /**
+   * A function the walk took off the stack to reach the caller, the one it took most often: the story records no
+   * returns, so a call made as that function's last act reads the same as one the caller made after it returned, and
+   * the call may have come through it. Absent where no call along the edge passed one.
+   */
+  readonly through?: Amplified;
   /** How many stories crossed the edge. */
   readonly stories: number;
   /** The callee's visits beyond one call per caller entry, summed over those stories: the rank. */
@@ -114,7 +121,7 @@ export interface Amplifier {
   /**
    * Where calls each run and visits each call rise together across different tests, but no one test runs the edge at
    * three sizes: the tests whose stories made the most calls along it, one or two, to run at three sizes or more and
-   * read again. Empty for a marked row, for one a test already runs at three sizes, and past the first five unproven rows.
+   * read again, one story of each test family. Empty for a marked row and for one a test already runs at three sizes.
    */
   readonly scale: readonly AmplifiedTest[];
 }
@@ -152,6 +159,7 @@ export function readAmplifiers(root: string, entries: readonly StoryEntry[], lim
     found: answer.found.map((row) => ({
       ...(row.caller == null ? {} : { caller: named(row.caller) }),
       callee: named(row.callee),
+      ...(row.through == null ? {} : { through: named(row.through) }),
       stories: row.stories,
       beyond: row.beyond,
       callsPerEntry: [row.callsPerEntry[0]!, row.callsPerEntry[1]!],
