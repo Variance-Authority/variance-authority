@@ -143,11 +143,11 @@ export async function layCases(
   const { merged, cases, last, announced, before: retired, beforeModules, unlined, readings } = await laying;
   const again = run.commit !== undefined && prior?.commit === run.commit;
   // FIXME: a run at the same commit — a second local invocation, or a second
-  // landing — has only the index the
-  // earlier run laid, whose modules that run recorded are cut to this commit's
-  // text, so its before of them is not the base's. `beforeTexts` names that
-  // text, and a reader leaves those modules unmeasured rather than compare
-  // them; keeping the base's cut of every module would keep a second index.
+  // landing — has only the index the earlier run laid, whose modules that run
+  // recorded are cut to this commit's text, so its before of them is not the
+  // base's. `beforeTexts` names that text, and a reader leaves those modules
+  // unmeasured rather than compare them; keeping the base's cut of every
+  // module would keep a second index.
   const before = again ? layerBefore(previous.before, retired, ran) : retired;
   const beforeTexts = textsOfBefore(
     again && before !== undefined ? openSetExecutionIndex(before)?.modules.map((module) => module.file) : beforeModules,
