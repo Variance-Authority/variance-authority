@@ -43,28 +43,9 @@ pub(crate) fn to_fixed(value: f64, digits: usize) -> String {
     if value < 0.0 { format!("-{text}") } else { text }
 }
 
-/// `new Date(milliseconds).toISOString()`.
+/// `new Date(milliseconds).toISOString()`, the time the record holds being whole milliseconds inside jiff's range.
 pub(crate) fn iso_time(milliseconds: f64) -> String {
-    let total = milliseconds.floor() as i64;
-    let (days, of_day) = (total.div_euclid(86_400_000), total.rem_euclid(86_400_000));
-    // Howard Hinnant's civil-from-days.
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z - era * 146_097;
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let day = doy - (153 * mp + 2) / 5 + 1;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 };
-    let year = yoe + era * 400 + i64::from(month <= 2);
-    let year = if (0..=9999).contains(&year) { format!("{year:04}") } else { format!("{}{:06}", if year < 0 { '-' } else { '+' }, year.abs()) };
-    format!(
-        "{year}-{month:02}-{day:02}T{:02}:{:02}:{:02}.{:03}Z",
-        of_day / 3_600_000,
-        of_day / 60_000 % 60,
-        of_day / 1000 % 60,
-        of_day % 1000
-    )
+    jiff::Timestamp::from_millisecond(milliseconds.trunc() as i64).map_or_else(|_| String::new(), |time| format!("{time:.3}"))
 }
 
 /// A string's `length` as JS counts it, in UTF-16 code units.
@@ -81,4 +62,10 @@ pub(crate) fn pad_start(text: &str, width: usize) -> String {
 pub(crate) fn pad_end(text: &str, width: usize) -> String {
     let length = text.encode_utf16().count();
     format!("{text}{}", " ".repeat(width.saturating_sub(length)))
+}
+
+/// A block's end line as the record column JS read gives it: the record's `no_line` is -1, so a block with a start
+/// and no end reads `endLine: -1` and draws `12--1`.
+pub(crate) fn end_line(end: u32) -> i64 {
+    if end == crate::record_layout::LAYOUT.coverage.no_line { -1 } else { i64::from(end) }
 }

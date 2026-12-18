@@ -11,7 +11,7 @@ use napi::bindgen_prelude::Buffer;
 use napi_derive::napi;
 use rustc_hash::FxHashMap;
 
-use crate::story_answer::path_of;
+use crate::story_regions::path_of;
 use crate::story_file;
 use crate::story_places::Region;
 use crate::story_route::{draw_route, Drawing, Route};
@@ -87,7 +87,7 @@ fn regions(module: &ToldModule) -> Vec<Region> {
             kind: Rc::from(module.kind[ordinal].as_str()),
             name: Rc::from(module.name[ordinal].as_str()),
             path: Rc::from(module.path[ordinal].as_str()),
-            lines: (module.start_line[ordinal] >= 0).then(|| (module.start_line[ordinal] as u32, module.end_line[ordinal] as u32)),
+            lines: (module.start_line[ordinal] >= 0).then(|| (module.start_line[ordinal] as u32, if module.end_line[ordinal] < 0 { crate::record_layout::LAYOUT.coverage.no_line } else { module.end_line[ordinal] as u32 })),
         })
         .collect()
 }

@@ -191,6 +191,7 @@ fn pass_through<'a>(lines: &[Item<'a>], package_of: &PackageOf, open: &FxHashSet
         }
         let mut steps: Vec<u64> = Vec::new();
         let mut names: Vec<String> = Vec::new();
+        let mut named: FxHashSet<String> = FxHashSet::default();
         let mut end = at;
         while end < lines.len() {
             let Item::Line(next) = &lines[end] else { break };
@@ -208,7 +209,7 @@ fn pass_through<'a>(lines: &[Item<'a>], package_of: &PackageOf, open: &FxHashSet
                 steps.extend(line.step);
                 if let Some(Stop::Place { place, .. }) = line.stop {
                     let name = name_of(place);
-                    if !names.contains(&name) {
+                    if named.insert(name.clone()) {
                         names.push(name);
                     }
                 }

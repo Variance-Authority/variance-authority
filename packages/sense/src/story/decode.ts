@@ -134,12 +134,6 @@ export interface NativeStoryReader {
 }
 
 /** What one story says the functions it stopped at were handed, every note keyed `file\0name\0startLine`. */
-export interface StoryHanded {
-  readonly partial: boolean;
-  readonly pages: boolean;
-  readonly unordered: string[];
-  readonly handed: { readonly key: string; readonly notes: string[] }[];
-}
 
 /** One module's regions by ordinal, as a host cut them: `-1` where a region has no line. */
 export interface ToldModule {

@@ -12,7 +12,8 @@ use rustc_hash::FxHashMap;
 
 use crate::record_coverage::Coverage;
 use crate::story_compare::{compare, Side};
-use crate::story_compare_read::{path_of, Reading, Told};
+use crate::story_compare_read::{Reading, Told};
+use crate::story_regions::path_of;
 use crate::story_places::{regions_of, Region};
 use crate::story_read_napi::record_of;
 use crate::story_regions::Regions;

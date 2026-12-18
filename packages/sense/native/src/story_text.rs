@@ -13,7 +13,7 @@ use crate::story_levels::{Drawing, FileSteps, PackageVisits, Passing, Through};
 use crate::story_places::Place;
 use crate::story_route::{Arm, Route, Stop, Timing, Untaken};
 use crate::story_tree::{arm_tree, Starts};
-use crate::story_js::{iso_time, js_round, pad_end, to_fixed};
+use crate::story_js::{end_line, iso_time, js_round, pad_end, to_fixed};
 use crate::story_view::{numbered, FileVisits, Item, Line};
 
 /// Lines said before a part's first step, or at one step, listed before the rest are counted.
@@ -377,7 +377,7 @@ fn line_range(lines: Option<(u32, u32)>) -> String {
     match lines {
         None => String::new(),
         Some((start, end)) if start == end => start.to_string(),
-        Some((start, end)) => format!("{start}-{end}"),
+        Some((start, end)) => format!("{start}-{}", end_line(end)),
     }
 }
 

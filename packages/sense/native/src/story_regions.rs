@@ -246,12 +246,23 @@ pub(crate) fn a_comparator(name: &str) -> bool {
 /// The path and the text digest a story row's id names, as `ID` in `test-selection/module-id.cts` reads it and
 /// `digestOfSha256` spells the digest; the whole id and no digest where it names none.
 fn id_parts(id: &str) -> (&str, Option<String>) {
-    let Some((path, hex)) = id.rsplit_once('@') else { return (id, None) };
-    let hex = hex.strip_prefix('~').unwrap_or(hex);
-    if path.is_empty() || hex.is_empty() || !hex.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f')) {
-        return (id, None);
+    match id_digest(id) {
+        Some((path, hex)) => (path, Some(format!("v1:{}", &hex[..hex.len().min(32)]))),
+        None => (id, None),
     }
-    (path, Some(format!("v1:{}", &hex[..hex.len().min(32)])))
+}
+
+/// The path a story row's id names, or the whole id where it names no digest: `pathOf` in `module-id.cts`.
+pub(crate) fn path_of(id: &str) -> &str {
+    id_digest(id).map_or(id, |(path, _)| path)
+}
+
+/// `ID` in `module-id.cts`, `^(.+)@(~?)([0-9a-f]+)$`: the path and the hex digest a row's id names.
+pub(crate) fn id_digest(id: &str) -> Option<(&str, &str)> {
+    let (path, digest) = id.rsplit_once('@')?;
+    let digest = digest.strip_prefix('~').unwrap_or(digest);
+    let line = |text: &str| text.contains(['\n', '\r', '\u{2028}', '\u{2029}']);
+    (!path.is_empty() && !line(path) && !digest.is_empty() && digest.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))).then_some((path, digest))
 }
 
 /// The family of the story whose header is `header`: its file, its project and the line of its test body that ran

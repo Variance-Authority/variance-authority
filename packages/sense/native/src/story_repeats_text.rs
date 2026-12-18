@@ -13,7 +13,7 @@ use crate::story_json::{js_number, number};
 use crate::story_places::{code_unit_order, coordinates_of, Region};
 use crate::story_read_napi::RepeatedLoop;
 use crate::story_route::Route;
-use crate::story_js::{pad_end, pad_start, units};
+use crate::story_js::{end_line, pad_end, pad_start, units};
 
 /// Rows an answer shows at most, the most made again first; the rest are counted.
 const SHOWN: usize = 20;
@@ -76,7 +76,7 @@ fn name_of(row: &RepeatedRounds) -> String {
 }
 
 fn lines_text((start, end): (u32, u32)) -> String {
-    if start == end { format!("{start}") } else { format!("{start}-{end}") }
+    if start == end { format!("{start}") } else { format!("{start}-{}", end_line(end)) }
 }
 
 pub(crate) fn repeats_text(route: &Route, repeats: &[RepeatedRounds]) -> Vec<String> {
@@ -133,7 +133,7 @@ pub(crate) fn repeats_json(repeats: &[RepeatedRounds]) -> Value {
             one.insert("name".into(), (*row.name).into());
             if let Some((start, end)) = row.lines {
                 one.insert("startLine".into(), start.into());
-                one.insert("endLine".into(), end.into());
+                one.insert("endLine".into(), end_line(end).into());
             }
             one.insert("rounds".into(), row.rounds.into());
             one.insert("same".into(), row.same.into());

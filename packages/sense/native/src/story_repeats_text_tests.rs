@@ -98,3 +98,10 @@ fn answers_repeats_with_one_row_per_loop_the_visits_made_again_first_and_says_th
     assert!(text.encode_utf16().count() < 5000, "{text}");
     assert!(text.contains("\n  and 50 more, each made again no more often\n"), "{text}");
 }
+
+#[test]
+fn draws_a_loop_the_record_holds_no_end_line_for_as_ending_at_minus_one_in_text_as_in_json() {
+    let open = RepeatedRounds { lines: Some((18, 0)), ..rounds("src/cart.ts#next/while#0/body", "next", 2, 2, 2.0, 2, 2) };
+    assert!(repeats(asked(), std::slice::from_ref(&open)).contains("src/cart.ts:18--1"), "{}", repeats(asked(), std::slice::from_ref(&open)));
+    assert_eq!(repeats_json(&[open])["found"][0]["endLine"], json!(-1));
+}

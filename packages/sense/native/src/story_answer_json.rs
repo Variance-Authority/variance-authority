@@ -18,7 +18,7 @@ fn object(fields: Vec<(&str, Value)>) -> Value {
 fn lines_of(fields: &mut Map<String, Value>, lines: Option<(u32, u32)>) {
     if let Some((start, end)) = lines {
         fields.insert("startLine".into(), start.into());
-        fields.insert("endLine".into(), end.into());
+        fields.insert("endLine".into(), crate::story_js::end_line(end).into());
     }
 }
 

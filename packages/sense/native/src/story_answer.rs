@@ -16,6 +16,7 @@ use crate::story_levels::{drawings, pick, Drawing, BUDGET};
 use crate::story_package::Packages;
 use crate::story_page::{page_json, page_text};
 use crate::story_places::{in_checkout, regions_of, Region};
+use crate::story_regions::path_of;
 use crate::story_read_napi::{placed, repeated_loops, Placed};
 use crate::story_repeats_text::{repeats_json, repeats_text, told_of};
 use crate::story_route::{draw_route, Drawing as RouteDrawing, Route, Stop};
@@ -60,17 +61,6 @@ pub struct StoryAnswered {
 
 /// Steps shown either side of the one `--around` names.
 const AROUND: usize = 3;
-
-/// The repository-relative path a module id names, or the whole id when it names no digest: `pathOf` in `module-id.cts`.
-pub(crate) fn path_of(id: &str) -> &str {
-    if let Some((path, digest)) = id.rsplit_once('@') {
-        let digest = digest.strip_prefix('~').unwrap_or(digest);
-        if !path.is_empty() && !digest.is_empty() && digest.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f')) {
-            return path;
-        }
-    }
-    id
-}
 
 /// `variance story`'s answer for the one story at `asked.path`.
 /// bound: one story's answer, kept under the story budget unless `--whole` asks for every step

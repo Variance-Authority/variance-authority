@@ -93,7 +93,7 @@ fn place(place: &Place) -> Value {
     out.insert("at".into(), Value::from(&*place.at));
     if let Some((start, end)) = place.lines {
         out.insert("startLine".into(), Value::from(start));
-        out.insert("endLine".into(), Value::from(end));
+        out.insert("endLine".into(), Value::from(crate::story_js::end_line(end)));
     }
     Value::Object(out)
 }
@@ -108,7 +108,7 @@ fn difference(difference: &PlaceDifference) -> Value {
     }
     if let Some((start, end)) = difference.lines {
         out.insert("startLine".into(), Value::from(start));
-        out.insert("endLine".into(), Value::from(end));
+        out.insert("endLine".into(), Value::from(crate::story_js::end_line(end)));
     }
     if let Some(line) = difference.construct_line {
         out.insert("constructLine".into(), Value::from(line));

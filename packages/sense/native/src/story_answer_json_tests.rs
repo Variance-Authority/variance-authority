@@ -124,3 +124,14 @@ fn gives_the_reading_its_level_and_the_numbered_steps() {
     assert_eq!(answer["reading"]["visits"][0]["file"], "src/a.ts");
     assert_eq!(answer["finer"], json!({ "level": "every step", "characters": 7597 }));
 }
+
+#[test]
+fn names_a_block_the_record_holds_no_end_line_for_as_ending_at_minus_one_as_the_record_column_reads() {
+    // The record's `no_line` is 0, and the column the TypeScript read gave such an end as -1.
+    let route = cart_with(vec![at("src/a.ts", "open", 5, 0)]);
+    let whole = || StoryAsked { whole: Some(true), ..asked() };
+    let read = json(&route, whole(), &FxHashMap::default());
+    let step = read["reading"]["lines"].as_array().unwrap().iter().find(|line| line["place"]["name"] == "open").expect("the step").clone();
+    assert_eq!(step["place"]["endLine"], json!(-1));
+    assert!(told(&route, whole()).contains("a.ts:5--1"), "{}", told(&route, whole()));
+}
