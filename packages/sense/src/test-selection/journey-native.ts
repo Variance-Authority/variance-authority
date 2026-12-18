@@ -21,7 +21,7 @@
 import { open, type FileHandle } from 'node:fs/promises';
 import { EDGE_KINDS, RUNTIME_EDGES, type Relations } from '@variance-authority/core/relate';
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { native } from '../addon.js';
+import { native, nativeRefusal } from '../addon.js';
 import type { NativeJourneyChange, NativeJourneyGraph, NativeMotionModules, NativeMotionSide } from '../native-journey.js';
 import type { NativeScopeAsk, NativeScopeRead } from '../native-scope.js';
 import { declaredBehindFiles } from './declared.js';
@@ -161,11 +161,19 @@ export async function projectJourneyFile(
  * The modules `caseMotion` could find moved between two records' cases, named
  * by the addon set against set: the ones whose regions or kept callers differ,
  * the ones only the base holds, and the ones a kept base case crossed. A side
- * reads the record's case index, or its `before` part. `undefined` when no
- * addon with the reader loaded, or a side is not in the set spelling it opens.
+ * reads the record's case index, or its `before` part. `undefined` when a side
+ * is not in the set spelling the addon opens; a set-spelled side with no addon
+ * is refused, never compared in JavaScript instead.
  */
-export function motionModulesOf(base: NativeMotionSide, now: NativeMotionSide): NativeMotionModules | undefined {
-  return native()?.motionModules(base, now) ?? undefined;
+export async function motionModulesOf(base: NativeMotionSide, now: NativeMotionSide): Promise<NativeMotionModules | undefined> {
+  const addon = native();
+  if (addon !== undefined) return addon.motionModules(base, now) ?? undefined;
+  for (const { file } of [base, now]) {
+    if ((await casesVersion(file)) === SET_EXECUTION_FORMAT) {
+      throw new Error(`case motion of ${file} is compared by the native addon, which did not load: ${nativeRefusal() ?? ''}`);
+    }
+  }
+  return undefined;
 }
 
 /**

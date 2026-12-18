@@ -41,14 +41,13 @@ export interface WholeSides {
  * The comparison of `base` with `now`. The base is read here, so a base that
  * does not read throws here, before any diff is asked for.
  *
- * A side in a spelling the addon does not open — a record written in rows, or
- * an addon that did not load — is decoded whole by `whole`, as
- * `readExecutionIndex` already reads that spelling. That is the error path for
- * unread spellings, not a second reader: a record in the set spelling is only
- * ever read by the addon here.
+ * A side in a spelling the addon does not open — a record written in rows or
+ * JSON — is decoded whole by `whole`, as `readExecutionIndex` already reads that
+ * spelling. A record in the set spelling is only ever read by the addon here:
+ * with no addon it is refused.
  */
 export async function motionSides(base: NativeMotionSide, now: NativeMotionSide, whole: WholeSides): Promise<MotionSides> {
-  const named = motionModulesOf(base, now);
+  const named = await motionModulesOf(base, now);
   if (named === undefined) return wholeSides(base, whole);
   return {
     cased: named.cased,
