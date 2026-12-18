@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { runInNewContext } from 'node:vm';
 import { expect, it, vi } from 'vitest';
+const { decodeStory } = (await import('../../dist/story/decode.js')) as typeof import('../story/decode.js');
 
 /** Built, as the tap loads it: the parts `require` the story format by its built name. */
 const storyParts = createRequire(import.meta.url)('../../dist/instrument/story-parts.cjs') as typeof import('./story-parts.cjs');
@@ -119,6 +120,6 @@ it('keeps a telling another execution crossed at every visit within what a watch
   const story = format.encodeStory(tape as never, 'a', undefined, { end: taken.end });
   expect(story.toString('base64').length).toBeLessThanOrEqual(1 << 20);
   expect(taken.visits).toBe(visits);
-  expect(format.decodeStory(story).untaped).toBe(visits - taken.tape.length);
+  expect(decodeStory(story).untaped).toBe(visits - taken.tape.length);
   expect(taken.tape.length).toBeLessThan(visits);
 });

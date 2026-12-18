@@ -231,6 +231,8 @@ mod stored;
 mod story_amplifiers;
 mod story_amplifiers_napi;
 mod story_file;
+mod story_read_napi;
+mod story_walks;
 mod text_cut;
 #[cfg(feature = "grammars")]
 mod python_coverage;

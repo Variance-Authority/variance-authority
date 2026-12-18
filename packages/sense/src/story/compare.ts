@@ -41,6 +41,7 @@ import storyFrames from '../instrument/story-frames.cjs';
 import { placesOf, type Place, type StoryEntry } from './read.js';
 import { inCheckout, regionsOfStory, type Region, textOf } from './story-regions.js';
 import stories from './format.cjs';
+import { decodeStory, type Story } from './decode.js';
 import { unrendered } from './rendered.js';
 import { steady } from './steady.js';
 
@@ -145,7 +146,7 @@ interface Read {
 
 /** A reading decoded, with each of its modules' regions where the record beside it holds them. */
 export interface Loaded {
-  readonly story: ReturnType<typeof stories.decodeStory>;
+  readonly story: Story;
   readonly files: readonly string[];
   readonly regions: readonly (readonly Region[] | undefined)[];
 }
@@ -153,7 +154,7 @@ export interface Loaded {
 /** Compare two sides or more, in the order given; the first side's case names the comparison. */
 export function compareReadings(root: string, sides: readonly Side[]): Comparison {
   const load = (entry: StoryEntry): Loaded => {
-    const story = stories.decodeStory(readFileSync(entry.path));
+    const story = decodeStory(readFileSync(entry.path));
     return { story, ...regionsOfStory(entry.path, story) };
   };
   return compareLoaded(root, sides.map((side) => ({ name: side.name, readings: side.readings.map(load) })));

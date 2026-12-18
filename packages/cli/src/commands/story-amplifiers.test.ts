@@ -3,7 +3,6 @@ import type { Amplifiers } from '@variance-authority/sense/story';
 import { parseArgs } from '../parse.js';
 import { formatStory } from './story.js';
 import { CALLER_LIMIT } from './story-amplifiers.js';
-import { SHOWN } from './story-rows.js';
 
 const worst = (n: number) => ({ file: 'src/list.test.ts', name: `appends ${n}`, callsPerEntry: n, visitsPerCall: (n + 1) / 2 + 1 });
 const AMPLIFIERS: Amplifiers = {
@@ -58,7 +57,7 @@ describe('the callers that multiply work across the stories the flags name', () 
         '      the runner',
         '        calls src/list.ts:30 List/size',
         '      3 calls each run, 1 visit each call in src/list.test.ts > sizes (node)',
-        '  and 1 more, ranked lower; --limit widens it',
+        '  and 1 more, ranked lower',
         '  1 file ran in one story or more at a text the recording holds no functions for, so the calls made there are not read',
         '  1 story lost some of what its test ran, or another test ran in the middle of it, so it marks nothing',
         '',
@@ -66,7 +65,7 @@ describe('the callers that multiply work across the stories the flags name', () 
     );
   });
 
-  it('says in json what the text says, and how many rows --limit left out', () => {
+  it('says in json what the text says, and how many rows were left out', () => {
     const { found, ...counts } = AMPLIFIERS;
     expect(JSON.parse(formatStory({ amplifiers: AMPLIFIERS }, 'json'))).toEqual({ amplifiers: { ...counts, found, more: 1, limit: CALLER_LIMIT } });
   });
@@ -76,11 +75,9 @@ describe('the callers that multiply work across the stories the flags name', () 
     expect(formatStory({ amplifiers: none }, 'text')).toBe('amplifiers  read from 4 stories\n  no caller called a function more than once each time it ran\n');
   });
 
-  it('is asked for alone, with as many rows as --limit names', () => {
-    expect(parseArgs(['story', '--amplifiers'])).toMatchObject({ command: 'story', amplifiers: SHOWN });
-    expect(parseArgs(['story', '--amplifiers', '--limit', '5', '--file', 'src/list.test.ts'])).toMatchObject({ amplifiers: 5, file: 'src/list.test.ts' });
-    expect(() => parseArgs(['story', '--amplifiers', '--limit', '0'])).toThrow('--limit is how many rows');
-    expect(() => parseArgs(['story', '--limit', '5'])).toThrow('--limit counts the rows --amplifiers prints');
+  it('is asked for alone, and takes no count: its rows are the first twenty', () => {
+    expect(parseArgs(['story', '--amplifiers', '--file', 'src/list.test.ts'])).toMatchObject({ command: 'story', amplifiers: true, file: 'src/list.test.ts' });
+    expect(() => parseArgs(['story', '--amplifiers', '--limit', '5'])).toThrow('--limit');
     expect(() => parseArgs(['story', '--amplifiers', '--growth'])).toThrow('--amplifiers and --growth are two readings; name one');
     expect(() => parseArgs(['story', '--amplifiers', '--repeats'])).toThrow('--amplifiers reads every case the flags match and draws no route');
     expect(() => parseArgs(['story', '--amplifiers', '--compare', 'last'])).toThrow('--amplifiers and --compare are two readings; name one');

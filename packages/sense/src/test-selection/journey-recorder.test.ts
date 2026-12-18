@@ -3,6 +3,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runInThisContext } from 'node:vm';
 import { expect, it } from 'vitest';
+const { decodeStory } = (await import('../../dist/story/decode.js')) as typeof import('../story/decode.js');
 
 type Recorder = typeof import('./journey-recorder.cjs');
 type ProbeLog = typeof import('../instrument/probe-log.cjs');
@@ -35,5 +36,5 @@ it('tells a story in an ES module bundle, which can require no builtin', () => {
   const { storyTap, storyFormat } = (load('test-selection/journey-recorder.cjs') as Recorder).loadRecorder();
   const tap = storyTap.createTap((load('instrument/probe-log.cjs') as ProbeLog).createEngine(true, (load('instrument/probe-set.cjs') as ProbeSet).probeSet), storyTap.PART_LIMIT, true);
 
-  expect(storyFormat.decodeStory(storyFormat.encodeStory(tap.take('j-1'), 'j-1')).notes).toEqual([]);
+  expect(decodeStory(storyFormat.encodeStory(tap.take('j-1'), 'j-1')).notes).toEqual([]);
 });

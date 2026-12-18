@@ -1052,8 +1052,8 @@ The last lines name the tests where the row did the most work: open those
 first.
 
 `--amplifiers` reads the newest story of every test the flags match, as
-`--growth` does, and prints 20 rows; `--limit` sets how many. Like `--growth`,
-it gives a place to read, not a defect:
+`--growth` does, and prints the first 20 rows. Like `--growth`, it gives a
+place to read, not a defect:
 
 - **A mark needs enough points.** Two stories always rise together, so a row
   seen in fewer than three is never `quadratic`, and a row with fewer than

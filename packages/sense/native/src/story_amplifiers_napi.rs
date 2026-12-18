@@ -18,6 +18,7 @@ use crate::record_coverage::{self, Coverage};
 use crate::record_layout::LAYOUT;
 use crate::story_amplifiers::{self, Amplifier, Edge, Place, Read, Shape};
 use crate::story_file;
+use crate::story_walks::Tree;
 
 /// A function as one record holds it: by its record among those beside the stories, the record's module row and its
 /// entry's ordinal. Rows are keyed by [`Regions::identity`] instead, so two records' sightings of one function merge.
@@ -34,13 +35,15 @@ type Known = Mutex<FxHashMap<(String, u32), Option<Arc<Module>>>>;
 
 /// A module's regions as the walk reads them, by ordinal: each region's function by its entry's ordinal, and of a
 /// function's entry whether it is written in a call and the entry of the function it is written inside (`u32::MAX` for none).
-struct Module {
-    row: u32,
-    around: Vec<u32>,
-    callback: Vec<bool>,
+pub(crate) struct Module {
+    pub row: u32,
+    pub around: Vec<u32>,
+    pub callback: Vec<bool>,
     outer: Vec<u32>,
     /// Each region's owner by ordinal, `u32::MAX` for none.
-    owner: Vec<u32>,
+    pub owner: Vec<u32>,
+    /// Each region's block row in the record.
+    pub block: Vec<u32>,
 }
 
 /// A function as a row names it.
@@ -150,70 +153,31 @@ pub fn story_amplifiers(stories: Vec<String>, limit: u32) -> napi::Result<Amplif
     })
 }
 
-/// One story as `--amplifiers` reads it: its visits since the case began, and a digest of the function each visit is
-/// placed in, so a test can hold this reader to `regionsOfStory` and `functionAround` in TypeScript.
-#[napi(object)]
-pub struct StoryFunctions {
-    pub visits: u32,
-    pub digest: String,
-}
-
-/// Each visit of the story at `story` placed as the walk places it: its story row, its function's entry, whether it is
-/// that entry, whether the function is written in a call, the entry of the function it is written inside, and the
-/// region it is written in; hashed
-/// with FNV-1a over 64 bits.
-#[napi(catch_unwind)]
-pub fn story_functions(story: String) -> napi::Result<StoryFunctions> {
-    let path = Path::new(&story);
-    let record = path.parent().map(record_beside).transpose().map_err(napi::Error::from_reason)?.flatten();
-    let regions = Regions::new(record.as_ref()).map_err(napi::Error::from_reason)?;
-    let bytes = std::fs::read(path).map_err(|error| napi::Error::from_reason(error.to_string()))?;
-    let decoded = story_file::decode(&bytes).map_err(napi::Error::from_reason)?;
-    let mut lines: Vec<String> = Vec::new();
-    for (row, (id, count)) in decoded.rows.iter().enumerate() {
-        let module = regions.module(id, *count);
-        for ordinal in 0..*count {
-            lines.push(match &module {
-                None => format!("{row}\t-\n"),
-                Some(module) => {
-                    let around = module.around[ordinal as usize];
-                    let outer = module.outer[around as usize];
-                    let outer = if outer == u32::MAX { "-".to_owned() } else { outer.to_string() };
-                    let owner = module.owner[ordinal as usize];
-                    let owner = if owner == u32::MAX { "-".to_owned() } else { owner.to_string() };
-                    format!("{row}\t{around}\t{}\t{}\t{outer}\t{owner}\n", u8::from(around == ordinal), u8::from(module.callback[around as usize]))
-                }
-            });
-        }
-    }
-    let mut hash: u64 = 0xcbf29ce484222325;
-    for visit in &decoded.visits {
-        for byte in lines.get((visit & i32::MAX) as usize).map_or("?\n", String::as_str).bytes() {
-            hash = (hash ^ u64::from(byte)).wrapping_mul(0x100000001b3);
-        }
-    }
-    Ok(StoryFunctions { visits: decoded.visits.len() as u32, digest: format!("{hash:016x}") })
+/// The record file a story directory `X.stories` sits beside, `X.bin`, or none when the directory is not named so.
+pub(crate) fn record_file(directory: &Path) -> Option<std::path::PathBuf> {
+    let name = directory.file_name().and_then(|name| name.to_str()).and_then(|name| name.strip_suffix(".stories"))?;
+    Some(directory.with_file_name(format!("{name}.bin")))
 }
 
 /// The record a story directory sits beside, `recordOfStories` in `story/directory.ts`, read; `None` where there is none.
-fn record_beside(directory: &Path) -> Result<Option<Coverage>, String> {
-    let Some(name) = directory.file_name().and_then(|name| name.to_str()).and_then(|name| name.strip_suffix(".stories")) else { return Ok(None) };
-    match FileFrame::open(&directory.with_file_name(format!("{name}.bin")))? {
+pub(crate) fn record_beside(directory: &Path) -> Result<Option<Coverage>, String> {
+    let Some(file) = record_file(directory) else { return Ok(None) };
+    match FileFrame::open(&file)? {
         Some(mut frame) => record_coverage::from_file(&mut frame),
         None => Ok(None),
     }
 }
 
 /// A record's regions, read once and shared by every story beside it.
-struct Regions<'a> {
-    coverage: Option<&'a Coverage>,
-    text: Option<record_coverage::Text<'a>>,
+pub(crate) struct Regions<'a> {
+    pub coverage: Option<&'a Coverage>,
+    pub text: Option<record_coverage::Text<'a>>,
     rows: FxHashMap<&'a str, Vec<u32>>,
     known: Known,
 }
 
 impl<'a> Regions<'a> {
-    fn new(coverage: Option<&'a Coverage>) -> Result<Self, String> {
+    pub(crate) fn new(coverage: Option<&'a Coverage>) -> Result<Self, String> {
         let text = coverage.map(Coverage::text).transpose()?;
         let mut rows: FxHashMap<&str, Vec<u32>> = FxHashMap::default();
         if let (Some(coverage), Some(text)) = (coverage, text) {
@@ -257,7 +221,7 @@ impl<'a> Regions<'a> {
         (places, shapes, functions, unresolved)
     }
 
-    fn module(&self, id: &str, count: u32) -> Option<Arc<Module>> {
+    pub(crate) fn module(&self, id: &str, count: u32) -> Option<Arc<Module>> {
         let key = (id.to_owned(), count);
         if let Some(known) = self.known.lock().unwrap().get(&key) {
             return known.clone();
@@ -280,39 +244,27 @@ impl<'a> Regions<'a> {
             if blocks.len() != count as usize {
                 continue;
             }
-            let mut owner = vec![u32::MAX; blocks.len()];
-            let mut entry = vec![false; blocks.len()];
-            let mut callback = vec![false; blocks.len()];
             let mut placed = vec![false; blocks.len()];
+            let mut at = vec![0u32; blocks.len()];
             for block in blocks {
                 let ordinal = coverage.block_ordinal[block] as usize;
                 if ordinal >= placed.len() {
                     break;
                 }
                 placed[ordinal] = true;
-                owner[ordinal] = coverage.block_owner[block];
-                entry[ordinal] = text.at(coverage.block_path[block]) == "entry";
-                callback[ordinal] = written_in_a_call(text.at(coverage.block_name[block]));
+                at[ordinal] = block as u32;
             }
             if !placed.iter().all(|placed| *placed) {
                 continue;
             }
-            // `functionAround`: the nearest region around, itself first, whose path is `entry`; the module's own where none is.
-            let around_of = |from: u32| {
-                let mut at = from;
-                for _ in 0..count {
-                    let up = owner[at as usize];
-                    if entry[at as usize] || up as usize >= owner.len() {
-                        break;
-                    }
-                    at = up;
-                }
-                at
-            };
-            let around: Vec<u32> = (0..count).map(around_of).collect();
-            let outer = (0..count).map(|at| owner[at as usize]).map(|up| if (up as usize) < owner.len() { around[up as usize] } else { u32::MAX }).collect();
-            let owner = owner.iter().map(|up| if (*up as usize) < owner.len() { *up } else { u32::MAX }).collect();
-            return Some(Module { row: *row, around, callback, outer, owner });
+            let blocks = || at.iter().map(|block| *block as usize);
+            let owner: Vec<u32> = blocks().map(|block| coverage.block_owner[block]).map(|up| if up < count { up } else { u32::MAX }).collect();
+            let tree = Tree { name: blocks().map(|block| text.at(coverage.block_name[block])).collect(), path: blocks().map(|block| text.at(coverage.block_path[block])).collect(), looped: Vec::new(), owner };
+            let around: Vec<u32> = (0..count).map(|region| tree.around(region)).collect();
+            let callback = tree.name.iter().map(|name| written_in_a_call(name)).collect();
+            let outer = tree.owner.iter().map(|up| if *up == u32::MAX { u32::MAX } else { around[*up as usize] }).collect();
+            let owner = tree.owner;
+            return Some(Module { row: *row, around, callback, outer, owner, block: at });
         }
         None
     }
@@ -342,8 +294,9 @@ impl<'a> Regions<'a> {
     }
 }
 
-/// Whether a function by `name` is written in a call: `CALLBACK` in `story/story-regions.ts`.
-fn written_in_a_call(name: &str) -> bool {
+/// Whether a function by `name` is written in a call, `.arg<n>`. One handed over by its name is a declaration like any
+/// other, and nothing on the tape says what ran it.
+pub(crate) fn written_in_a_call(name: &str) -> bool {
     name.rsplit_once(".arg").is_some_and(|(_, digits)| !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit()))
 }
 

@@ -1,6 +1,5 @@
 import { resolve } from 'node:path';
-import { countOf, noPositionals, type Flags } from './args.js';
-import { SHOWN } from './commands/story-rows.js';
+import { noPositionals, type Flags } from './args.js';
 import { OperatorError } from './exit.js';
 
 export interface ParsedStory {
@@ -22,8 +21,8 @@ export interface ParsedStory {
   readonly compare?: StoryCompare;
   /** Read every case the flags name for the functions whose work outgrew their list, instead of one route. */
   readonly growth?: true;
-  /** Read every case the flags name for the callers that multiply work, this many of them, instead of one route. */
-  readonly amplifiers?: number;
+  /** Read every case the flags name for the callers that multiply work, instead of one route. */
+  readonly amplifiers?: true;
 }
 
 /**
@@ -73,7 +72,7 @@ export function parseStory(flags: Flags): ParsedStory {
     if (zooms.length > 0) throw new OperatorError(`--amplifiers reads every case the flags match and draws no route, so ${zooms[0]!} has nothing to narrow; name one or the other`);
     if (flags.present.has('--compare')) throw new OperatorError('--amplifiers and --compare are two readings; name one');
     if (names.length > 1) throw new OperatorError('several --name compare those cases, and --amplifiers reads every case the flags match; name the cases by their --file or --label');
-  } else if (flags.present.has('--limit')) throw new OperatorError('--limit counts the rows --amplifiers prints; name --amplifiers with it');
+  }
   if (flags.present.has('--growth')) {
     if (zooms.length > 0) throw new OperatorError(`--growth reads every case the flags match and draws no route, so ${zooms[0]!} has nothing to narrow; name one or the other`);
     if (flags.present.has('--compare')) throw new OperatorError('--growth and --compare are two readings; name one');
@@ -99,7 +98,7 @@ export function parseStory(flags: Flags): ParsedStory {
     format,
     ...(zoom === undefined ? {} : { zoom }),
     ...(flags.present.has('--growth') ? { growth: true } : {}),
-    ...(flags.present.has('--amplifiers') ? { amplifiers: countOf(flags.values.get('--limit'), 'rows') ?? SHOWN } : {}),
+    ...(flags.present.has('--amplifiers') ? { amplifiers: true } : {}),
     ...(label === undefined ? {} : { label }),
     ...(compare === undefined ? {} : { compare }),
   };

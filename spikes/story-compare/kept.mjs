@@ -1,7 +1,7 @@
 // today.s comparison over stories already kept for one planted file, starting no test: <checkout> <planted folder>
 import {readFileSync} from 'node:fs';
 const D=new URL('../../packages/sense/dist/story/',import.meta.url).href;
-const {compareLoaded}=await import(D+'compare.js'),{listStories,regionsOfStory}=await import(D+'read.js'),stories=(await import(D+'format.cjs')).default;
+const {compareLoaded}=await import(D+'compare.js'),{listStories,regionsOfStory}=await import(D+'read.js'),stories=await import(D+'decode.js');
 const {load}=await import('./compare.mjs');
 const [root,d]=process.argv.slice(2);
 const by=new Map();for(const e of listStories(root)){const k=`${e.file} > ${e.name}`;(by.get(k)??by.set(k,[]).get(k)).push(e)}

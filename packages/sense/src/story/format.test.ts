@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
+const { decodeStory } = (await import('../../dist/story/decode.js')) as typeof import('./decode.js');
 
 /** The format as it ships: built, because it `require`s its neighbours by the names the build gives them. */
-const { caseStem, decodeStory, encodeStory } = (await import('../../dist/story/format.cjs')).default as typeof import('./format.cjs');
+const { caseStem, encodeStory } = (await import('../../dist/story/format.cjs')).default as typeof import('./format.cjs');
 
 const KEY = 'src/theme.test.ts\u0000shows the theme\u00001';
 

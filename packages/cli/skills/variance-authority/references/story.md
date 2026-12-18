@@ -310,7 +310,7 @@ times or more, or one test recorded at three sizes or more, with the same flags
 as `--growth`:
 
 ```bash
-variance story --file src/cart.test.ts --amplifiers --limit 10   # 20 rows unless --limit says
+variance story --file src/cart.test.ts --amplifiers   # the first 20 rows
 ```
 
 ```text

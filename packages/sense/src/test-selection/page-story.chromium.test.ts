@@ -5,9 +5,9 @@ import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { afterEach, describe, expect, it } from 'vitest';
+const { decodeStory } = (await import('../../dist/story/decode.js')) as typeof import('../story/decode.js');
 
 // Built, as the seam loads them: the format's own requires resolve only in `dist/`.
-const stories = (await import('../../dist/story/format.cjs')).default as typeof import('../story/format.cjs');
 const { readRoute } = (await import('../../dist/story/read.js')) as typeof import('../story/read.js');
 const execute = promisify(execFile);
 const here = dirname(fileURLToPath(import.meta.url));
@@ -44,7 +44,7 @@ describe.each([
     const written = (await readdir(directory, { recursive: true }))
       .filter((path) => path.endsWith('.story'))
       .map((path) => resolve(directory, path));
-    const decoded = await Promise.all(written.map(async (path) => ({ path, story: stories.decodeStory(await readFile(path)) })));
+    const decoded = await Promise.all(written.map(async (path) => ({ path, story: decodeStory(await readFile(path)) })));
     const named = (name: string) => decoded.find(({ story }) => story.name === name);
     expect(decoded.map(({ story }) => story.name).sort()).toEqual([
       'adds a node and reads it',

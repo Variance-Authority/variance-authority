@@ -11,9 +11,9 @@ import { withTestSelection } from './vitest.js';
 import { META_KEY } from './meta-key.js';
 import { STORY_VARIABLE } from '../story/asked.js';
 import { storyDirectory } from '../story/directory.js';
+const { decodeStory } = (await import('../../dist/story/decode.js')) as typeof import('../story/decode.js');
 
 /** Built, as `format.test.ts` reads it: the format `require`s its neighbours by the names the build gives them. */
-const { decodeStory } = (await import('../../dist/story/format.cjs')).default as typeof import('../story/format.cjs');
 
 type Hook = (...args: unknown[]) => void;
 
