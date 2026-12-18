@@ -44,7 +44,7 @@ import { selectedRecordOf } from './mainline-selected.js';
 import { parseAtDistance } from './select-leg.js';
 import { carriedOver, diffFromBase } from './base-diff.js';
 import { baseCommit } from './covering-motion.js';
-import { coverageSource, harnessOf, harnessReach, readSource, readWithin, type CoverageSource, type MissedEntry } from './coverage-source.js';
+import { coverageSource, harnessOf, readSource, readWithin, type CoverageSource, type MissedEntry } from './coverage-source.js';
 import { countEntries, packageOwnership, type CountedEntry } from './coverage-packages.js';
 import { mainlineBase, mainlineMissed } from './mainline-base.js';
 import type { textOver } from './coverage-over-text.js';
@@ -246,8 +246,7 @@ export async function coverage(request: ParsedCoverage, over: typeof textOver | 
   const count = countCoverage(now);
   const indexes = now.map((one) => one.index);
   const harness = harnessOf(records);
-  const reach = 'missed' in reading ? undefined : harnessReach(reading.records, harness);
-  const listed = 'missed' in reading || reading.entries === undefined ? undefined : countEntries(reading.entries, now, reach);
+  const listed = 'missed' in reading || reading.entries === undefined ? undefined : countEntries(reading.entries, now, harness);
   for (const entry of harness) loaded.add(entry);
   const unloadedChange = await changeNoSuiteLoads(request.root, suites, loaded);
   return {
@@ -269,7 +268,7 @@ export async function coverage(request: ParsedCoverage, over: typeof textOver | 
     ...('missed' in reading
       ? { sourceMissed: reading.missed }
       : {
-          source: coverageSource(reading, indexes, count, reach),
+          source: coverageSource(reading, indexes, count, harness),
           ...(listed === undefined ? {} : {
             entries: listed.entries,
             ...(reading.ownerOf === undefined ? {} : {

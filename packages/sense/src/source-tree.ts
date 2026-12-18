@@ -124,6 +124,8 @@ export interface SourceTree {
   packageScopes(asked: ScopesToCount): CountedScopes;
   /** One scope file by file, walked as {@link packageScopes} walks each directory: every file, or what the directories reach together. */
   listScope(asked: ScopeToList): ListedScope;
+  /** Which of `files` the harness reaches, walked from `harness` as {@link packageScopes} walks it; null when the tree holds no harness entry. */
+  harnessReaches(harness: string[], files: string[]): boolean[] | null;
 }
 
 /** What {@link SourceTree.listScope} lists. */
@@ -166,7 +168,7 @@ export interface ScopesToCount {
   readonly root: string;
   /** Each directory, with its declared entry-point patterns, or none to seed it from every file under it. */
   readonly packages: readonly { readonly directory: string; readonly patterns?: readonly string[] }[];
-  /** The files the harness reaches, as `beforeReach` walks them from what every test rests on. */
+  /** What every test rests on besides what it instrumented — the runner's config, its setup, directories of them — walked here as before reach. */
   readonly harness: readonly string[];
   /** The files a suite runs as tests, which no directory's source holds. */
   readonly tests: readonly string[];
@@ -219,6 +221,8 @@ export interface CountedScopes {
   }[];
   /** One per recorded file: whether the directory that owns it reaches it from its own seeds. */
   readonly ownedInScope: readonly boolean[];
+  /** Whether the tree holds any harness entry; when none, nothing is before reach. */
+  readonly harnessRead: boolean;
 }
 
 /** The tree in `bytes`, as a workspace `workspace` below its root sees it; `''` for the root. */

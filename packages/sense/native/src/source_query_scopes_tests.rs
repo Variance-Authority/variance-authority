@@ -45,9 +45,9 @@ fn sum(files: u32, regions: f64, uncut: u32) -> SizeSum {
 fn each_package_counts_its_own_files_and_what_they_reach_in_one_pass() {
     let (bytes, paths) = sample();
     let tree = open(&bytes, "");
-    let reach = &["lib/util.ts", "setup.ts", "vitest.config.ts"];
-    let asked = asked(&[("app", None), ("lib", None)], reach, &["app/main.stories.ts"], &[("app/main.ts", 2, 1), ("lib/index.ts", 4, 0)]);
-    let counted = count(&tree.graph, &sizes(&paths, &tree.graph), &asked);
+    // The harness is named by what the tests rest on; the addon walks it to `setup.ts` and `lib/util.ts`.
+    let asked = asked(&[("app", None), ("lib", None)], &["vitest.config.ts"], &["app/main.stories.ts"], &[("app/main.ts", 2, 1), ("lib/index.ts", 4, 0)]);
+    let counted = count(&tree, &sizes(&paths, &tree.graph), &asked);
 
     let [app, lib] = &counted.packages[..] else { panic!("two packages") };
     // `app` holds main, its story the suite runs as a test, and the orphan the parse could not cut; the declaration is no product source.
@@ -59,6 +59,21 @@ fn each_package_counts_its_own_files_and_what_they_reach_in_one_pass() {
     assert_eq!(lib.own, Some(ScopeCount { held: 2, files: 2, before: sum(1, 3.0, 0), regions: 4.0, ..ScopeCount::default() }));
     assert_eq!(lib.seeds, "directory");
     assert_eq!(counted.owned_in_scope, [true, true]);
+    assert!(counted.harness_read);
+}
+
+#[test]
+fn the_harness_is_walked_from_its_entries_past_no_type_import_and_a_directory_is_every_file_under_it() {
+    let (bytes, _) = sample();
+    let tree = open(&bytes, "");
+    let reached = |harness: &[&str]| {
+        let harness: Vec<String> = harness.iter().map(|entry| entry.to_string()).collect();
+        tree.harness_reaches(harness, ["vitest.config.ts", "setup.ts", "lib/util.ts", "kit/types.ts", "lib/index.ts", "app/main.ts"].map(String::from).to_vec())
+    };
+    // `vitest.config.ts` imports a type of `kit`, which no run loads.
+    assert_eq!(reached(&["vitest.config.ts", ".nvmrc"]), Some(vec![true, true, true, false, false, false]));
+    assert_eq!(reached(&["lib"]), Some(vec![false, false, true, false, true, false]), "a directory seeds every file under it");
+    assert_eq!(reached(&[".nvmrc", "ci/workflows"]), None, "nothing the tree holds: nothing is before reach");
 }
 
 #[test]
@@ -66,7 +81,7 @@ fn declared_entry_points_seed_the_walk_and_a_recorded_file_they_miss_is_out_of_i
     let (bytes, paths) = sample();
     let tree = open(&bytes, "");
     let asked = asked(&[("app", Some(&["main.ts", "gone.ts"])), ("lib", Some(&["util.ts"])), ("nowhere", None)], &["absent.ts"], &[], &[("lib/index.ts", 4, 0)]);
-    let counted = count(&tree.graph, &sizes(&paths, &tree.graph), &asked);
+    let counted = count(&tree, &sizes(&paths, &tree.graph), &asked);
 
     let [app, lib, nowhere] = &counted.packages[..] else { panic!("three packages") };
     assert_eq!((app.seeds.as_str(), app.unmatched.clone()), ("entrypoints", Some(vec!["gone.ts".to_owned()])));
@@ -74,6 +89,7 @@ fn declared_entry_points_seed_the_walk_and_a_recorded_file_they_miss_is_out_of_i
     assert_eq!(lib.own.as_ref().map(|own| (own.files, own.regions)), Some((1, 0.0)), "only util is reached from util");
     assert_eq!(nowhere.missed.as_deref(), Some("the source index holds no file under \"nowhere\"; spell the directory from the repository root"));
     assert_eq!(counted.owned_in_scope, [false], "lib/index.ts is reached by app, not from lib's own entry point");
+    assert!(!counted.harness_read, "the tree holds no file of `absent.ts`");
 }
 
 #[test]
@@ -81,7 +97,7 @@ fn a_type_import_is_walked_and_a_cycle_ends() {
     let paths = ["a/x.ts", "core/one.ts", "core/two.ts", "kit/t.ts"];
     let edges = [("a/x.ts", "core/one.ts", "imports"), ("core/one.ts", "core/two.ts", "imports"), ("core/two.ts", "core/one.ts", "imports"), ("a/x.ts", "kit/t.ts", "type")];
     let tree = open(&tree_of(&paths, &edges, &[]), "");
-    let counted = count(&tree.graph, &sizes(&paths, &tree.graph), &asked(&[("a", None)], &[], &[], &[]));
+    let counted = count(&tree, &sizes(&paths, &tree.graph), &asked(&[("a", None)], &[], &[], &[]));
 
     let uses = counted.packages[0].uses.as_ref().map(|uses| uses.files);
     assert_eq!(uses, Some(4), "x, both files of the cycle once each, and the type it imports");
@@ -91,7 +107,7 @@ fn a_type_import_is_walked_and_a_cycle_ends() {
 fn an_inner_package_owns_its_files_and_the_outer_reaches_them_without_owning_them() {
     let paths = ["lib/a.ts", "lib/inner/b.ts"];
     let tree = open(&tree_of(&paths, &[("lib/a.ts", "lib/inner/b.ts", "imports")], &[]), "");
-    let counted = count(&tree.graph, &sizes(&paths, &tree.graph), &asked(&[("lib", None), ("lib/inner", None)], &[], &[], &[("lib/inner/b.ts", 3, 1)]));
+    let counted = count(&tree, &sizes(&paths, &tree.graph), &asked(&[("lib", None), ("lib/inner", None)], &[], &[], &[("lib/inner/b.ts", 3, 1)]));
 
     let [outer, inner] = &counted.packages[..] else { panic!("two packages") };
     let files = |count: &Option<ScopeCount>| count.as_ref().map(|count| count.files);
@@ -110,7 +126,7 @@ fn many_packages_reaching_one_core_each_count_it_whole() {
     let tree = open(&tree_of(&paths, &edges, &[]), "");
     let directories: Vec<String> = (0..200).map(|at| format!("p{at:03}")).collect();
     let packages: Vec<(&str, Option<&[&str]>)> = directories.iter().map(|directory| (directory.as_str(), None)).collect();
-    let counted = count(&tree.graph, &sizes(&paths, &tree.graph), &asked(&packages, &[], &[], &[]));
+    let counted = count(&tree, &sizes(&paths, &tree.graph), &asked(&packages, &[], &[], &[]));
 
     assert!(counted.packages.iter().all(|package| package.uses.as_ref().map(|uses| uses.files) == Some(21)), "its own file and the 20 of the core");
 }

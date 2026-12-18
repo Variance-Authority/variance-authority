@@ -25,7 +25,7 @@ import {
   type RunOver,
 } from '@variance-authority/sense/test-selection';
 import type { FileSize, ListedScope, SizeSum, SourceTree } from '@variance-authority/sense';
-import { beforeReach, relationsOfFiles, type FileRecord } from '@variance-authority/core/relate';
+import type { FileRecord } from '@variance-authority/core/relate';
 import { messageOf } from '../config-values.js';
 import { OperatorError } from '../exit.js';
 import { readExecutionFor, readExecutionIndex } from './execution-input.js';
@@ -94,26 +94,28 @@ export interface Scoped {
   readonly sizes: readonly FileSize[];
 }
 
-/** The files in scope and their sizes, or why the index could not say. */
-export type SourceReading =
-  | (Scoped & {
-      /** What the index holds, for the walk from what the harness loads. */
+/** The tree the source index draws, and the directories it counts, or why the index could not say. */
+export type TreeReading =
+  | {
+      readonly tree: SourceTree;
+      /** What the index holds, for the names of what it records and the package graph. */
       readonly records: readonly FileRecord[];
       /** Each package, or each directory with declared entry points, when `--from` named none. */
       readonly entries?: ListedEntries;
       /** With `--packages`: the package that holds a file, among every listed package, one of nothing but tests too. */
       readonly ownerOf?: (file: string) => string;
-    })
+    }
   | { readonly missed: string };
 
+/** The files in scope and their sizes, or why the index could not say. */
+export type SourceReading = (Scoped & Exclude<TreeReading, { readonly missed: string }>) | { readonly missed: string };
+
 /**
- * Read the published source index and the scope `from` names in it: what its
- * declared entry points reach, or every file under it. Without `from`, each
- * declared directory is counted on its own, one line per application, over what
- * they reach together; with none declared, over every file. `packages` counts
- * every package so, each over its own files and over everything it reaches.
+ * Read the published source index and the directories it counts: each the root
+ * config declares entry points for, or with `packages` every package, each over
+ * its own files and over everything it reaches. Nothing is listed file by file.
  */
-export async function readSource(root: string, from: string | undefined, packages = false): Promise<SourceReading> {
+export async function readTree(root: string, packages: boolean, from?: string): Promise<TreeReading> {
   const sense = await import('@variance-authority/sense');
   let published;
   try {
@@ -137,23 +139,37 @@ export async function readSource(root: string, from: string | undefined, package
     // The ratio over what the suites loaded is still true without the tree.
     return { missed: messageOf(error) };
   }
-  const entrypoints = declaredEntrypoints(root);
-  const entry = (directory: string): { directory: string; patterns?: readonly string[] } => {
-    const patterns = entrypoints?.get(directory);
-    return patterns === undefined ? { directory } : { directory, patterns };
+  const dirs = packages ? packageDirectories(sense, root, published.records) : from === undefined ? declaredDirectories(root) : [];
+  return {
+    tree,
+    records: published.records,
+    ...(dirs.length === 0 ? {} : { entries: { root, tree, directories: entriesOf(root, dirs) } }),
+    ...(packages ? { ownerOf: sense.packageOwner(dirs) } : {}),
   };
+}
+
+/**
+ * Read the source index and the scope `from` names in it: what its declared
+ * entry points reach, or every file under it. Without `from`, what the declared
+ * directories reach together, one line per application; with none declared,
+ * every file. Each product source file in scope is listed with its size.
+ */
+export async function readSource(root: string, from: string | undefined, packages = false): Promise<SourceReading> {
+  const sense = await import('@variance-authority/sense');
   let dir: string | undefined;
   try {
     dir = from === undefined ? undefined : sense.scopeDirectory(from);
   } catch (error) {
     throw new OperatorError(messageOf(error), { cause: error });
   }
-  const declared = from === undefined && entrypoints !== undefined ? [...entrypoints.keys()].sort() : [];
+  const reading = await readTree(root, packages, dir);
+  if ('missed' in reading) return reading;
+  const declared = dir === undefined ? declaredDirectories(root) : [];
   // A declared directory the index holds nothing under is left out of the union, as its own row says.
-  const listed = tree.listScope({ root, directories: dir === undefined ? declared.map(entry) : [entry(dir)] });
+  const listed = reading.tree.listScope({ root, directories: entriesOf(root, dir === undefined ? declared : [dir]) });
   if (dir !== undefined && listed.missed.length > 0) throw new OperatorError(listed.missed[0]!);
-  const dirs = packages ? packageDirectories(sense, root, published.records) : declared;
   return {
+    ...reading,
     ...(listed.files == null ? {} : { scope: new Set(listed.files) }),
     ...(dir === undefined || dir === '' ? {} : { from: dir }),
     seeds: listed.seeds,
@@ -161,10 +177,22 @@ export async function readSource(root: string, from: string | undefined, package
     sizes: listed.sizes.map(({ file, bytes, lines, blocks, exports }) => ({
       file, bytes, lines, ...(blocks == null ? {} : { blocks }), ...(exports == null ? {} : { exports }),
     })),
-    records: published.records,
-    ...(dirs.length === 0 ? {} : { entries: { root, tree, directories: dirs.map(entry) } }),
-    ...(packages ? { ownerOf: sense.packageOwner(dirs) } : {}),
   };
+}
+
+/** Each directory the root config declares entry points for, sorted. */
+function declaredDirectories(root: string): readonly string[] {
+  const entrypoints = declaredEntrypoints(root);
+  return entrypoints === undefined ? [] : [...entrypoints.keys()].sort();
+}
+
+/** Each directory to scope, with the entry-point patterns the root config declares for it. */
+function entriesOf(root: string, directories: readonly string[]): { directory: string; patterns?: readonly string[] }[] {
+  const entrypoints = declaredEntrypoints(root);
+  return directories.map((directory) => {
+    const patterns = entrypoints?.get(directory);
+    return patterns === undefined ? { directory } : { directory, patterns };
+  });
 }
 
 /** The tree the source index at `index` draws: the addon's, so nothing lists or counts a scope without it. */
@@ -220,34 +248,28 @@ export function harnessOf(recordings: readonly string[]): readonly string[] {
 }
 
 /**
- * What `harness` reaches along the imports — the runner's config and the local
- * modules it imports, before reach ([`before.ts`](https://github.com/Variance-Authority/variance-authority/blob/main/packages/core/src/relate/before.ts)),
- * which ran under every test and is in no test's record — or nothing when no
- * record names a harness the index holds. Each scope counts only the part of it
- * its own entry points reach, so the config, which no application imports, is in none.
- */
-export function harnessReach(records: readonly FileRecord[], harness: readonly string[]): ReadonlySet<string> | undefined {
-  if (harness.length === 0) return undefined;
-  const reached = beforeReach(relationsOfFiles(records), harness);
-  return harness.every((entry) => reached.unread.includes(entry)) ? undefined : reached.files;
-}
-
-/**
  * The source in scope, less every file some counted record loaded, with what
  * the harness reaches told apart from what nothing loaded: its regions count as
  * run, and the ratio says what share of the run they are. `count` is the count
  * over the same records, narrowed to the same scope.
+ *
+ * `harness` is what every test rests on — the runner's config and the local
+ * modules it imports — and what those reach is before reach
+ * ([`before.ts`](https://github.com/Variance-Authority/variance-authority/blob/main/packages/core/src/relate/before.ts)):
+ * it ran under every test, and no test's record holds a region of it. The tree
+ * walks it as it walks every package, so both agree on every import.
  */
 export function coverageSource(
-  reading: Scoped,
+  reading: Scoped & { readonly tree: SourceTree },
   indexes: readonly ExecutionIndex[],
   count: { readonly run: number; readonly regions: number; readonly over?: RunOver },
-  reach: ReadonlySet<string> | undefined,
+  harness: readonly string[],
 ): CoverageSource {
   const loaded = new Set(indexes.flatMap((index) => index.modules.map((module) => module.file)));
   const unrecorded = reading.sizes.filter((size) => !loaded.has(size.file));
-  const before = reach === undefined ? undefined : summed(unrecorded.filter((size) => reach.has(size.file)));
-  const unloaded = summed(unrecorded.filter((size) => !reach?.has(size.file)));
+  const reached = harness.length === 0 ? null : reading.tree.harnessReaches([...harness], unrecorded.map((size) => size.file));
+  const before = reached == null ? undefined : summed(unrecorded.filter((_, at) => reached[at]));
+  const unloaded = summed(unrecorded.filter((_, at) => reached?.[at] !== true));
   const beforeRegions = before?.regions ?? 0;
   return {
     ...(reading.from === undefined ? {} : { from: reading.from }),

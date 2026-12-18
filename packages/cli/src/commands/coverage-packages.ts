@@ -55,18 +55,18 @@ export interface PackageRow {
 
 /**
  * Every listed directory counted over `suites`, twice: its own files, and
- * everything it reaches along the imports, with what `reach` names told apart.
+ * everything it reaches along the imports, with what the harness reaches told apart.
  * The addon walks every directory in one pass and returns sums: a test file is
  * the test, not the package's code, so neither count holds it.
  */
-export function countEntries(listed: ListedEntries, suites: readonly CountedSuite[], reach: ReadonlySet<string> | undefined): CountedEntries {
+export function countEntries(listed: ListedEntries, suites: readonly CountedSuite[], harness: readonly string[]): CountedEntries {
   const byFile = countCoverageByFile(withoutTests(suites));
   const recorded = [...byFile.keys()];
   const counts = [...byFile.values()];
   const counted = listed.tree.packageScopes({
     root: listed.root,
     packages: listed.directories,
-    harness: reach === undefined ? [] : [...reach],
+    harness: [...harness],
     tests: [...new Set(suites.flatMap((one) => one.index.tests.map((test) => test.file)))],
     recorded,
     regions: counts.map((count) => count.regions),
@@ -76,13 +76,13 @@ export function countEntries(listed: ListedEntries, suites: readonly CountedSuit
   });
   const parted = suites.some((one) => one.textOf !== undefined);
   const source = (from: string, seeds: EntrySource['seeds'], unmatched: readonly string[] | null | undefined, count: ScopeCount): EntrySource => {
-    const before = reach === undefined ? 0 : count.before.regions;
+    const before = counted.harnessRead ? count.before.regions : 0;
     return {
       from,
       seeds,
       ...(unmatched === undefined || unmatched === null || unmatched.length === 0 ? {} : { unmatched }),
       files: count.files,
-      ...(reach === undefined ? {} : { before: count.before }),
+      ...(counted.harnessRead ? { before: count.before } : {}),
       unloaded: count.unloaded,
       ran: count.run + before,
       regions: count.regions + before + count.unloaded.regions,

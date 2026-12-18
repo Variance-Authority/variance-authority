@@ -6,7 +6,8 @@
 //! the file is product source, whether a suite recorded it, whether the harness
 //! reaches it — so the files stay here and only the sums cross. Ownership is one
 //! pass over the tree; each package's walk reuses one visited column, stamped
-//! with the package, so nothing is cleared between walks.
+//! with the package, so nothing is cleared between walks. The harness is walked
+//! here too, over the same tree, so a package and the harness agree on every edge.
 
 // compass: variance-authority.reach.source-index
 
@@ -16,11 +17,10 @@ use napi_derive::napi;
 use rayon::prelude::*;
 
 use super::{Graph, SourceTree};
-use crate::order::code_unit;
+use crate::breadth_first::breadth_first;
 use crate::package_owners::{by_directory, nearest};
 use crate::product_source::product_source;
 use crate::segment::NONE;
-use crate::stored::partition;
 
 /// One directory to count: a package, or a directory the root config declares entry points for.
 #[napi(object)]
@@ -36,7 +36,8 @@ pub struct ScopesToCount {
     /// The checkout, absolute: a file under a `dist` or `node_modules` it sits in is no product source.
     pub root: String,
     pub packages: Vec<EntryToScope>,
-    /// The files the harness reaches, as `beforeReach` walks them from what every test rests on.
+    /// What every test rests on besides what it instrumented: the runner's
+    /// config, its setup, and directories of them; walked here as `before reach`.
     pub harness: Vec<String>,
     /// The files a suite runs as tests, which no package's source holds.
     pub tests: Vec<String>,
@@ -99,6 +100,8 @@ pub struct CountedScopes {
     pub packages: Vec<PackageScope>,
     /// One per recorded file: whether the directory that owns it reaches it from its own seeds.
     pub owned_in_scope: Vec<bool>,
+    /// Whether the tree holds any harness entry; when none, nothing is before reach and `before` is empty.
+    pub harness_read: bool,
 }
 
 #[napi]
@@ -117,8 +120,17 @@ impl SourceTree {
         };
         let product = products(graph, &asked.root);
         let sizes = sizes_of(graph, index.layers(), &product);
-        let counted = count(graph, &sizes, &asked);
-        Ok(CountedScopes { packages: counted.packages, owned_in_scope: counted.owned_in_scope })
+        let counted = count(self, &sizes, &asked);
+        Ok(CountedScopes { packages: counted.packages, owned_in_scope: counted.owned_in_scope, harness_read: counted.harness_read })
+    }
+
+    /// Which of `files` the harness reaches, walked from `harness` as `packageScopes`
+    /// walks it; absent when the tree holds no harness entry.
+    /// bound: one flag per file the caller names
+    #[napi(catch_unwind)]
+    pub fn harness_reaches(&self, harness: Vec<String>, files: Vec<String>) -> Option<Vec<bool>> {
+        let reached = harness_reached(self, &harness)?;
+        Some(files.iter().map(|file| self.graph.id(file).is_some_and(|id| reached[id as usize])).collect())
     }
 }
 
@@ -128,6 +140,7 @@ pub(crate) type Size = (u32, u32, u32);
 pub(crate) struct Counted {
     pub packages: Vec<PackageScope>,
     pub owned_in_scope: Vec<bool>,
+    pub harness_read: bool,
 }
 
 /// Each file of the tree, read under the checkout at `root`.
@@ -156,16 +169,28 @@ fn size_at(layers: &[crate::compact::Layer], keys: &crate::chain_lookup::ParseKe
     (bytes != NONE && lines != NONE).then_some(((bytes, lines, blocks), exports))
 }
 
-/// The files under `directory`, a run of ids because the paths are sorted; every file for the root.
-fn under(graph: &Graph, directory: &str) -> std::ops::Range<u32> {
-    if directory.is_empty() || directory == "." { return 0..graph.nodes() as u32 }
-    let prefix = format!("{}/", directory.trim_end_matches('/'));
-    let lo = partition(graph.nodes(), |row| code_unit(graph.path(row as u32), &prefix).is_lt());
-    let hi = partition(graph.nodes(), |row| {
-        let path = graph.path(row as u32);
-        code_unit(path, &prefix).is_lt() || path.starts_with(&prefix)
+/// The files under `directory` in code-unit order, as a start point names them; every file for the root.
+fn under(tree: &SourceTree, directory: &str) -> Vec<u32> {
+    if directory.is_empty() || directory == "." { return (0..tree.graph.nodes() as u32).collect() }
+    tree.entry_ids(directory, "under")
+}
+
+/// Every file the harness rests on, walked from its entries along the imports a
+/// run loads — a config's `import type` is erased before the suite runs — or
+/// `None` when the tree holds no entry. An entry the tree holds no file of is a
+/// `.nvmrc` or a workflow: nothing below it to walk. A directory is every file under it.
+pub(crate) fn harness_reached(tree: &SourceTree, harness: &[String]) -> Option<Vec<bool>> {
+    let graph = &tree.graph;
+    let seeds: Vec<u32> = harness.iter().flat_map(|entry| match graph.id(entry) {
+        Some(id) => vec![id],
+        None => under(tree, entry),
+    }).collect();
+    if seeds.is_empty() { return None }
+    let mut reached = vec![false; graph.nodes()];
+    breadth_first(&graph.forward.offset, &graph.forward.target, &seeds, |from, next| {
+        !graph.forward.by_type(from) && !std::mem::replace(&mut reached[next as usize], true)
     });
-    lo as u32..hi as u32
+    Some(reached)
 }
 
 /// What one node adds to a count.
@@ -202,7 +227,8 @@ impl Columns<'_> {
 }
 
 /// Every directory of `asked` counted over `sizes`.
-pub(crate) fn count(graph: &Graph, sizes: &[Option<Size>], asked: &ScopesToCount) -> Counted {
+pub(crate) fn count(tree: &SourceTree, sizes: &[Option<Size>], asked: &ScopesToCount) -> Counted {
+    let graph = &tree.graph;
     let nodes = graph.nodes();
     let flags = |paths: &[String]| {
         let mut flags = vec![false; nodes];
@@ -211,7 +237,9 @@ pub(crate) fn count(graph: &Graph, sizes: &[Option<Size>], asked: &ScopesToCount
     };
     let mut recorded = vec![NONE; nodes];
     for (at, id) in asked.recorded.iter().enumerate().filter_map(|(at, path)| Some((at, graph.id(path)?))) { recorded[id as usize] = at as u32 }
-    let columns = Columns { sizes, tests: flags(&asked.tests), harness: flags(&asked.harness), recorded, asked };
+    let harness = harness_reached(tree, &asked.harness);
+    let harness_read = harness.is_some();
+    let columns = Columns { sizes, tests: flags(&asked.tests), harness: harness.unwrap_or_else(|| vec![false; nodes]), recorded, asked };
 
     let directories = by_directory(asked.packages.iter().map(|entry| entry.directory.as_str()));
     let owners: Vec<u32> = (0..nodes as u32).into_par_iter().map(|id| nearest(&directories, graph.path(id)).unwrap_or(NONE)).collect();
@@ -219,7 +247,7 @@ pub(crate) fn count(graph: &Graph, sizes: &[Option<Size>], asked: &ScopesToCount
     // A visited column per rayon job, stamped with the package walking it, so none is cleared between walks.
     let walked: Vec<(PackageScope, Vec<u32>)> = asked.packages.par_iter().enumerate().map_init(
         || (vec![NONE; nodes], Vec::new()),
-        |(seen, queue), (package, entry)| scope_of(graph, &columns, &owners, package as u32, entry, seen, queue),
+        |(seen, seeds), (package, entry)| scope_of(tree, &columns, &owners, package as u32, entry, seen, seeds),
     ).collect();
 
     let mut owned_in_scope = vec![false; asked.recorded.len()];
@@ -227,14 +255,14 @@ pub(crate) fn count(graph: &Graph, sizes: &[Option<Size>], asked: &ScopesToCount
         for at in owned { owned_in_scope[at as usize] = true }
         scope
     }).collect();
-    Counted { packages, owned_in_scope }
+    Counted { packages, owned_in_scope, harness_read }
 }
 
 /// One directory's walk: its own count, the count of everything it reaches, and the recorded files it owns among them.
-fn scope_of(graph: &Graph, columns: &Columns, owners: &[u32], package: u32, entry: &EntryToScope, seen: &mut [u32], queue: &mut Vec<u32>) -> (PackageScope, Vec<u32>) {
+fn scope_of(tree: &SourceTree, columns: &Columns, owners: &[u32], package: u32, entry: &EntryToScope, seen: &mut [u32], seeds: &mut Vec<u32>) -> (PackageScope, Vec<u32>) {
     let mut scope = PackageScope { directory: entry.directory.clone(), seeds: "directory".to_owned(), unmatched: None, missed: None, own: None, uses: None };
-    queue.clear();
-    match seeds_of(graph, entry, queue) {
+    seeds.clear();
+    match seeds_of(tree, entry, seeds) {
         Err(missed) => {
             scope.missed = Some(missed);
             return (scope, Vec::new());
@@ -245,7 +273,7 @@ fn scope_of(graph: &Graph, columns: &Columns, owners: &[u32], package: u32, entr
         }
     }
     let (mut own, mut uses, mut owned) = (ScopeCount::default(), ScopeCount::default(), Vec::new());
-    reach(graph, queue, seen, package, |id| {
+    reach(&tree.graph, seeds, seen, package, |id| {
         columns.add(&mut uses, id);
         if owners[id as usize] == package {
             columns.add(&mut own, id);
@@ -261,9 +289,9 @@ fn scope_of(graph: &Graph, columns: &Columns, owners: &[u32], package: u32, entr
 /// Where a directory's walk starts, pushed onto `queue`: its declared entry
 /// points, or every file under it. `Ok` carries the patterns that matched no
 /// file, `None` when none were declared; `Err` says the index holds nothing under it.
-fn seeds_of(graph: &Graph, entry: &EntryToScope, queue: &mut Vec<u32>) -> Result<Option<Vec<String>>, String> {
+fn seeds_of(tree: &SourceTree, entry: &EntryToScope, queue: &mut Vec<u32>) -> Result<Option<Vec<String>>, String> {
     let directory = if entry.directory == "." { "" } else { entry.directory.as_str() };
-    let files = under(graph, directory);
+    let files = under(tree, directory);
     if files.is_empty() {
         return Err(format!("the source index holds no file under \"{}\"; spell the directory from the repository root", entry.directory));
     }
@@ -271,28 +299,21 @@ fn seeds_of(graph: &Graph, entry: &EntryToScope, queue: &mut Vec<u32>) -> Result
         queue.extend(files);
         return Ok(None);
     };
-    let paths: Vec<&str> = files.clone().map(|id| graph.path(id)).collect();
+    let paths: Vec<&str> = files.iter().map(|&id| tree.graph.path(id)).collect();
     let starts = crate::entrypoints::starts(directory, patterns, &paths);
     let unmatched = patterns.iter().zip(&starts).filter(|(_, at)| at.is_empty()).map(|(pattern, _)| pattern.clone()).collect();
-    queue.extend(starts.into_iter().flatten().map(|at| files.start + at as u32));
+    queue.extend(starts.into_iter().flatten().map(|at| files[at as usize]));
     Ok(Some(unmatched))
 }
 
-/// Visit every file `queue`'s seeds reach along the imports, each once: `seen`
-/// holds `stamp` for a file already queued, so one column serves many walks.
-fn reach(graph: &Graph, queue: &mut Vec<u32>, seen: &mut [u32], stamp: u32, mut visit: impl FnMut(u32)) {
-    // Marked as it is queued, so a file is queued once however many import it.
-    queue.retain(|&id| std::mem::replace(&mut seen[id as usize], stamp) != stamp);
-    let mut head = 0;
-    while head < queue.len() {
-        let id = queue[head];
-        head += 1;
-        visit(id);
-        for edge in graph.forward.of(id) {
-            let to = graph.forward.target[edge];
-            if std::mem::replace(&mut seen[to as usize], stamp) != stamp { queue.push(to) }
-        }
-    }
+/// Visit every file `seeds` reach along the imports, each once: `seen` holds
+/// `stamp` for a file already entered, so one column serves many walks.
+fn reach(graph: &Graph, seeds: &[u32], seen: &mut [u32], stamp: u32, mut visit: impl FnMut(u32)) {
+    breadth_first(&graph.forward.offset, &graph.forward.target, seeds, |_, next| {
+        let entered = std::mem::replace(&mut seen[next as usize], stamp) != stamp;
+        if entered { visit(next) }
+        entered
+    });
 }
 
 #[path = "source_query_scope_listing.rs"]

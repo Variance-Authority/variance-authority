@@ -9,7 +9,7 @@ use std::path::Path;
 
 use napi_derive::napi;
 
-use super::super::{Graph, SourceTree};
+use super::super::SourceTree;
 use super::{reach, seeds_of, size_at, EntryToScope};
 use crate::product_source::product_source;
 use crate::segment::NONE;
@@ -63,7 +63,7 @@ impl SourceTree {
         let Some(index) = graph.index.as_ref() else {
             return Err(napi::Error::from_reason("the source tree was not drawn from a source index, so it holds no file's size"));
         };
-        let (mut listed, ids) = walked(graph, &asked.directories);
+        let (mut listed, ids) = walked(self, &asked.directories);
         let (layers, root) = (index.layers(), Path::new(&asked.root));
         let keys = crate::chain_lookup::ParseKeys::new(layers);
         listed.sizes = ids.iter().filter_map(|&id| {
@@ -77,13 +77,14 @@ impl SourceTree {
 }
 
 /// The scope's files by id, in code-unit order, with what it started from; no sizes yet.
-fn walked(graph: &Graph, directories: &[EntryToScope]) -> (ListedScope, Vec<u32>) {
+fn walked(tree: &SourceTree, directories: &[EntryToScope]) -> (ListedScope, Vec<u32>) {
+    let graph = &tree.graph;
     let mut listed = ListedScope { seeds: "everything".to_owned(), unmatched: Vec::new(), missed: Vec::new(), files: None, sizes: Vec::new() };
     if directories.is_empty() { return (listed, (0..graph.nodes() as u32).collect()) }
     listed.seeds = "directory".to_owned();
     let mut queue = Vec::new();
     for entry in directories {
-        match seeds_of(graph, entry, &mut queue) {
+        match seeds_of(tree, entry, &mut queue) {
             Err(missed) => listed.missed.push(missed),
             Ok(None) => {}
             Ok(Some(unmatched)) => {
@@ -92,11 +93,11 @@ fn walked(graph: &Graph, directories: &[EntryToScope]) -> (ListedScope, Vec<u32>
             }
         }
     }
-    let mut seen = vec![NONE; graph.nodes()];
-    reach(graph, &mut queue, &mut seen, 0, |_| {});
-    queue.sort_unstable();
-    listed.files = Some(queue.iter().map(|&id| graph.path(id).to_owned()).collect());
-    (listed, queue)
+    let (mut seen, mut ids) = (vec![NONE; graph.nodes()], Vec::new());
+    reach(graph, &queue, &mut seen, 0, |id| ids.push(id));
+    ids.sort_unstable();
+    listed.files = Some(ids.iter().map(|&id| graph.path(id).to_owned()).collect());
+    (listed, ids)
 }
 
 #[cfg(test)]
