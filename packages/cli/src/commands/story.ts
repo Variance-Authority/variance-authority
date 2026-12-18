@@ -19,6 +19,7 @@ import {
   listStories,
   numbered,
   pick,
+  readAmplifiers,
   readGrowth,
   readRepeats,
   readRoute,
@@ -33,6 +34,7 @@ import {
   type Comparison,
   type Drawing,
   type Gap,
+  type Amplifiers,
   type Growth,
   type Line,
   type RepeatedRounds,
@@ -47,6 +49,7 @@ import { packageName, packageOf } from '../package-home.js';
 import type { ParsedStory, StoryZoom } from '../story-args.js';
 import { compareCases, compareStory, formatComparison, labelled, listed, type ComparedCase } from './story-compare.js';
 import { compareRun, formatRun, type ComparedRun } from './story-compare-run.js';
+import { amplifiersJson, amplifiersText } from './story-amplifiers.js';
 import { growthJson, growthText } from './story-growth.js';
 import { pageJson, pageText } from './story-page.js';
 import { repeatsJson, repeatsText } from './story-repeats.js';
@@ -77,6 +80,7 @@ export type StoryAnswer =
   | RecordedOutcomes
   | { readonly explained: Explained }
   | { readonly growth: Growth }
+  | { readonly amplifiers: Amplifiers }
   | { readonly stories: readonly StoryEntry[] };
 
 /** The story the flags name, read as a route; every candidate when they name several. */
@@ -88,7 +92,7 @@ export async function story(parsed: ParsedStory): Promise<StoryAnswer> {
   const recorded = compare === 'outcome' ? recordedOutcomes(parsed.root, all, parsed.name, file) : undefined;
   if (recorded !== undefined) return recorded;
   // The record keeps one run of a case, under no project, so a project asked for is a story's to tell.
-  const plain = compare === undefined && parsed.zoom === undefined && parsed.growth === undefined && parsed.label === undefined && parsed.project === undefined;
+  const plain = compare === undefined && parsed.zoom === undefined && parsed.growth === undefined && parsed.amplifiers === undefined && parsed.label === undefined && parsed.project === undefined;
   const explained = plain ? await explainedCase(parsed.root, all, parsed.name, file) : undefined;
   if (explained !== undefined) return explained;
   if (all.length === 0) {
@@ -117,6 +121,7 @@ export async function story(parsed: ParsedStory): Promise<StoryAnswer> {
   if (parsed.name === undefined && typeof compare === 'object') return { run: compareRun(parsed.root, matching, compare.labels) };
   const cases = newestOfEach(matching);
   if (parsed.growth === true) return { growth: readGrowth(parsed.root, cases) };
+  if (parsed.amplifiers !== undefined) return { amplifiers: readAmplifiers(parsed.root, cases, parsed.amplifiers) };
   if (cases.length > 1) return { stories: matching };
   const compared = compare === undefined ? undefined : compareStory(parsed.root, matching, compare);
   if (compared !== undefined && !('alone' in compared)) return { comparison: compared };
@@ -178,6 +183,7 @@ export function formatStory(answer: StoryAnswer, format: 'text' | 'json'): strin
   if ('outcomes' in answer) return formatOutcomes(answer.outcomes, format);
   if ('explained' in answer) return formatExplained(answer.explained, format);
   if ('growth' in answer) return format === 'json' ? `${JSON.stringify({ growth: growthJson(answer.growth) }, null, 2)}\n` : `${growthText(answer.growth).join('\n')}\n`;
+  if ('amplifiers' in answer) return format === 'json' ? `${JSON.stringify({ amplifiers: amplifiersJson(answer.amplifiers) }, null, 2)}\n` : `${amplifiersText(answer.amplifiers).join('\n')}\n`;
   if ('stories' in answer) return storiesText(answer.stories, format);
   const { route } = answer;
   const packages = answer.packages ?? {};

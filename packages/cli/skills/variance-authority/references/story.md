@@ -97,7 +97,7 @@ Never record:
   prints that the recording filled up, choose another test, or
   [leave the loop out](selection-wiring.md#leave-a-hot-loop-out-of-the-recording). Which work a loop
   does again, and which work outgrows its list, are questions of counts, and
-  `--repeats` and `--growth` answer them from small tests.
+  `--repeats`, `--growth` and `--amplifiers` answer them from small tests.
 - **To find which tests run a line.** That is `covering`, from the record every
   run already keeps.
 - **For what an object holds, or a value no function was handed.** A story
@@ -303,6 +303,36 @@ see them. `--growth` takes one `--name`, not several.
   files changed between stories (record the older tests again), files the
   recording holds no functions for, calls handed more than the 240 characters a
   note holds, and stories that lost some of what their test ran or said.
+
+To find a caller that calls one function once for each item, where that
+function goes over every item, record one test at three sizes or more and ask
+across them, with the same flags as `--growth`:
+
+```bash
+variance story --file src/cart.test.ts --amplifiers --limit 10   # 20 rows unless --limit says
+```
+
+```text
+  beyond 180.5  4-16 calls each run  3.5-9.5 visits each call  in 3 stories  quadratic
+      src/cart.ts:10-14 Cart/addAll
+        calls src/cart.ts:20-26 Cart/add
+      16 calls each run, 9.5 visits each call in src/cart.test.ts > adds sixteen
+```
+
+A row is a caller and a function it calls, ordered by the visits of every call
+past the first each time the caller ran. `quadratic` marks a row whose calls
+each time and visits each call rise together across three whole stories or
+more; the work grows with the square of the size. The cases under a row are
+where it did the most: read those first.
+
+- A test file the run did not instrument is not a caller: what it calls is
+  called by `the runner`, and a loop in the test is that row's calls.
+- A story records no returns. A function counts as returned once another
+  function runs and the story never comes back to it, so a call made as the
+  last thing a function does is counted for the caller below it; a callback
+  written inside its caller counts for that caller.
+- Two sizes are never marked, nor a story that lost some of what its test ran.
+  It gives counts, not times: [measure](make-it-faster.md) before you change it.
 
 The answer prints a key for its marks. What the key leaves out:
 

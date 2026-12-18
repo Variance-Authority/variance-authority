@@ -228,6 +228,9 @@ mod source_update;
 mod stages;
 mod specifier;
 mod stored;
+mod story_amplifiers;
+mod story_amplifiers_napi;
+mod story_file;
 mod text_cut;
 #[cfg(feature = "grammars")]
 mod python_coverage;

@@ -6,7 +6,7 @@ so it says where to look. Whether a change made anything faster is a measurement
 
 | You need to know | Use | It cannot tell you |
 |---|---|---|
-| Which work is done again, or outgrows its input | `variance story --repeats`, `--growth` | what any of it costs |
+| Which work is done again, or outgrows its input | `variance story --repeats`, `--growth`, `--amplifiers` | what any of it costs |
 | Which test, or which line of it, is slow | `variance ask slowest-tests` ([orient](orient.md#slowest-tests)); then `variance story` on that test, which prints a time for each line while no story of it is recorded | which function under that line holds the time |
 | Which function holds the CPU time | `node --cpu-prof` | why that function is slow, or how the time grows |
 | Whether a change is faster | two builds, timed in turn, beside a control | which part of the change did it |
@@ -23,7 +23,8 @@ profiler answers for it.
 ## The steps
 
 1. **Find a place.** `variance story --growth` over tests that hand the code lists of
-   different lengths, or `--repeats` on one test. With a slow test, use the
+   different lengths, `--amplifiers` over one test recorded at three sizes or
+   more, or `--repeats` on one test. With a slow test, use the
    second row of the table; with a slow command and no place, profile first.
 2. **Time it at the size real use has**, before any edit. Write a small file that
    builds the input, does the work 12 times in one process and prints the first

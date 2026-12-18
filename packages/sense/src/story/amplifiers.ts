@@ -1,0 +1,139 @@
+// compass: variance-authority.reach.story
+/**
+ * The callers that multiply work, read across stories: each story's tape walked
+ * as an enter graph, who entered whom how often and with how many visits below,
+ * by the addon (`native/src/story_amplifiers.rs`). A caller that calls a callee
+ * once per item, where the callee walks every item, does work that grows with
+ * the square of the list; across stories of growing lists both its calls per
+ * entry and the callee's visits per call grow, and that is the quadratic mark.
+ *
+ * Only the top rows come back from the addon, never a row per story.
+ */
+
+import { native } from '../addon.js';
+import { whyAbsent } from '../test-selection/native-modules.js';
+import type { StoryEntry } from './read.js';
+import { inCheckout } from './story-regions.js';
+
+/** A function as the addon names it: the record's path, the region's name and its lines. */
+export interface NativeAmplifiedFunction {
+  readonly file: string;
+  readonly name: string;
+  readonly startLine?: number | null;
+  readonly endLine?: number | null;
+}
+
+/** One of the stories a row is worst in, by its place among those asked about. */
+export interface NativeAmplifiedStory {
+  readonly story: number;
+  readonly callsPerEntry: number;
+  readonly visitsPerCall: number;
+}
+
+/** One caller to callee edge as the addon ranks it. */
+export interface NativeAmplifierRow {
+  readonly caller?: NativeAmplifiedFunction | null;
+  readonly callee: NativeAmplifiedFunction;
+  readonly stories: number;
+  readonly beyond: number;
+  readonly callsPerEntry: readonly number[];
+  readonly visitsPerCall: readonly number[];
+  readonly quadratic: boolean;
+  readonly worst: readonly NativeAmplifiedStory[];
+}
+
+/** What the addon read across the stories asked about. */
+export interface NativeAmplifiers {
+  readonly partial: number;
+  readonly unresolved: number;
+  readonly unreadable: number;
+  readonly edges: number;
+  readonly found: readonly NativeAmplifierRow[];
+}
+
+export interface NativeStoryAmplifiers {
+  /** The `limit` edges of `stories`, a reading's path each, with the most visits beyond one call per caller entry: `native/src/story_amplifiers_napi.rs`. */
+  storyAmplifiers?(stories: string[], limit: number): NativeAmplifiers;
+}
+
+/** A function a row names, by its path in the checkout. */
+export interface Amplified {
+  readonly file: string;
+  readonly name: string;
+  readonly startLine?: number;
+  readonly endLine?: number;
+}
+
+/** A case a row is worst in, and what the edge did there. */
+export interface AmplifiedCase {
+  readonly file: string;
+  readonly name: string;
+  readonly project?: string;
+  readonly callsPerEntry: number;
+  readonly visitsPerCall: number;
+}
+
+/** A caller whose calls into one callee multiply the work its entries do. */
+export interface Amplifier {
+  /** Absent where nothing the stories hold was seen to call the callee: a runner, or a file the run did not instrument. */
+  readonly caller?: Amplified;
+  readonly callee: Amplified;
+  /** How many stories crossed the edge. */
+  readonly stories: number;
+  /** The callee's visits beyond one call per caller entry, summed over those stories: the rank. */
+  readonly beyond: number;
+  /** The fewest and the most calls per caller entry a story made. */
+  readonly callsPerEntry: readonly [number, number];
+  /** The fewest and the most visits per call a story made. */
+  readonly visitsPerCall: readonly [number, number];
+  /** Whether, across at least three whole stories, the two grow together: the work grows with the square of what the calls are made for. */
+  readonly quadratic: boolean;
+  /** The cases with the most visits per caller entry, most first: where to look. */
+  readonly worst: readonly AmplifiedCase[];
+}
+
+/** The amplifiers the stories hold, and what of them could not be read. */
+export interface Amplifiers {
+  readonly found: readonly Amplifier[];
+  /** Every edge with work beyond one call per caller entry; `found` holds the first of them. */
+  readonly edges: number;
+  readonly stories: number;
+  /** Stories whose tape lost some of what the case ran: their counts are short, so they mark nothing quadratic. */
+  readonly partial: number;
+  /** Files a story ran at a text the record beside it holds no regions for, whose visits are not read. */
+  readonly unresolved: number;
+  readonly unreadable: number;
+}
+
+/** The `limit` amplifiers of `entries`, one reading of a case each, their files named from the checkout at `root`. */
+export function readAmplifiers(root: string, entries: readonly StoryEntry[], limit: number): Amplifiers {
+  const read = native()?.storyAmplifiers;
+  if (read === undefined) throw new Error(`reading the callers that multiply work requires the Sense native addon: ${whyAbsent('storyAmplifiers')}`);
+  const answer = read(entries.map((entry) => entry.path), limit);
+  const named = (one: NativeAmplifiedFunction): Amplified => ({
+    file: inCheckout(root, one.file),
+    name: one.name,
+    ...(one.startLine == null ? {} : { startLine: one.startLine }),
+    ...(one.endLine == null ? {} : { endLine: one.endLine }),
+  });
+  return {
+    found: answer.found.map((row) => ({
+      ...(row.caller == null ? {} : { caller: named(row.caller) }),
+      callee: named(row.callee),
+      stories: row.stories,
+      beyond: row.beyond,
+      callsPerEntry: [row.callsPerEntry[0]!, row.callsPerEntry[1]!],
+      visitsPerCall: [row.visitsPerCall[0]!, row.visitsPerCall[1]!],
+      quadratic: row.quadratic,
+      worst: row.worst.map(({ story, callsPerEntry, visitsPerCall }) => {
+        const entry = entries[story]!;
+        return { file: entry.file, name: entry.name, ...(entry.project === undefined ? {} : { project: entry.project }), callsPerEntry, visitsPerCall };
+      }),
+    })),
+    edges: answer.edges,
+    stories: entries.length,
+    partial: answer.partial,
+    unresolved: answer.unresolved,
+    unreadable: answer.unreadable,
+  };
+}
