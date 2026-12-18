@@ -100,11 +100,8 @@ pub struct JourneyProjection {
 fn project(file: &str, changed: &[JourneyChange]) -> Result<JourneyProjection, String> {
     let journey = Journey::open(file)?;
     let heard = journey.heard()?;
-    let timed = |column: &Option<Vec<u32>>, at: usize| {
-        column.as_ref().map(|column| column[at]).filter(|&word| word != LAYOUT.coverage.no_duration)
-    };
-    let durations = journey.test_words(&LAYOUT.cases.duration)?;
-    let limits = journey.test_words(&LAYOUT.cases.limit)?;
+    let durations = journey.test_times(&LAYOUT.cases.duration)?;
+    let limits = journey.test_times(&LAYOUT.cases.limit)?;
     let tests = (0..journey.tests())
         .map(|at| Ok(JourneyTest {
             id: journey.test_id(at)?.to_owned(),
@@ -116,8 +113,8 @@ fn project(file: &str, changed: &[JourneyChange]) -> Result<JourneyProjection, S
                 _ => None,
             },
             said: heard[at].as_ref().map(case_said::spell),
-            duration: timed(&durations, at),
-            limit: timed(&limits, at),
+            duration: durations[at],
+            limit: limits[at],
         }))
         .collect::<Result<Vec<_>, String>>()?;
 
