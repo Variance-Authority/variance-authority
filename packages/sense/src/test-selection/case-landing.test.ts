@@ -291,6 +291,15 @@ describe('landCases', () => {
     expect(landing).toEqual({ unanswered: record, shards: [at], removed: false });
     expect(sections).toEqual({});
   });
+
+  it('leaves the record as it stood when the landed record names no run and holds no index', async () => {
+    const at = join(root, 'shard-1.bin');
+
+    const { landing, sections } = await landCases(record, previous, root, { path: at });
+
+    expect(landing).toEqual({ laid: record, shards: 0 });
+    expect(sections).toEqual(previous);
+  });
 });
 
 /** A journal as Eyes closes one: what the case addressed, here a single phase. */
