@@ -80,11 +80,11 @@ export async function restsOf(
   };
 }
 
-/** The tree the source index at `root` draws: the one walk of what a suite rests on, which the coverage count walks too. */
-export async function treeAt(root: string): Promise<SourceTree> {
+/** The tree the source index at `index` (the checkout's own by default) draws: the one walk of what a suite rests on, which the coverage count walks too. */
+export async function treeAt(root: string, index?: string): Promise<SourceTree> {
   const { sourceTreeOf } = await import('@variance-authority/sense');
-  const tree = await sourceTreeOf(root);
-  if (tree === null) throw new Error(`no source index is published at ${root}, so what its suites rest on cannot be walked`);
+  const tree = await sourceTreeOf(root, index);
+  if (tree === null) throw new Error(`no source index is published at ${index ?? root}, so what its suites rest on cannot be walked`);
   return tree;
 }
 

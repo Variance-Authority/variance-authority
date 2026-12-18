@@ -29,6 +29,7 @@ import type { FileRecord } from '@variance-authority/core/relate';
 import { messageOf } from '../config-values.js';
 import { OperatorError } from '../exit.js';
 import { readExecutionFor, readExecutionIndex } from './execution-input.js';
+import { treeAt } from './select-before.js';
 import { fetchFromMainline } from './source-index-share.js';
 
 /** Files in scope that no suite recorded, added up, and each one. */
@@ -133,7 +134,7 @@ export async function readTree(root: string, packages: boolean, from?: string): 
   // One tree lists the scope and counts every directory, so the walk is the same in both.
   let tree: SourceTree;
   try {
-    tree = await treeOf(sense, root, published.path);
+    tree = await treeAt(root, published.path);
   } catch (error) {
     if (packages) throw new OperatorError(`\`--packages\` is counted over the source tree, and ${messageOf(error)}`, { cause: error });
     // The ratio over what the suites loaded is still true without the tree.
@@ -193,13 +194,6 @@ function entriesOf(root: string, directories: readonly string[]): { directory: s
     const patterns = entrypoints?.get(directory);
     return patterns === undefined ? { directory } : { directory, patterns };
   });
-}
-
-/** The tree the source index at `index` draws: the addon's, so nothing lists or counts a scope without it. */
-async function treeOf(sense: typeof import('@variance-authority/sense'), root: string, index: string): Promise<SourceTree> {
-  const tree = await sense.sourceTreeOf(root, index);
-  if (tree === null) throw new Error(`no source index is published at ${index}`);
-  return tree;
 }
 
 /**
