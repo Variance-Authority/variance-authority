@@ -26,8 +26,9 @@ const review = (body: string, codexHome?: string, pull: { said?: string; head?: 
   };
   stub('gh', [
     'case "$2" in',
-    `  view) echo '{"number":1,"headRefOid":"0a1b2c","url":"https://github.com/o/r/pull/1","title":"fix: one","body":"${pull.said ?? 'Closes #2'}","files":[{"path":"src/a.ts"}]}' ;;`,
-    '  diff) [ "$3" = https://github.com/o/r/pull/1 ] && echo \'diff --git a/src/a.ts b/src/a.ts\' ;;',
+    `  view) echo '{"number":1,"baseRefOid":"9f8e7d","headRefOid":"0a1b2c","url":"https://github.com/o/r/pull/1","title":"fix: one","body":"${pull.said ?? 'Closes #2'}","files":[{"path":"src/a.ts"}]}' ;;`,
+    // GitHub's diff API refuses a diff past 20,000 lines; the stage never asks it.
+    '  diff) echo "could not find pull request diff: HTTP 406: Sorry, the diff exceeded the maximum number of lines (20000)" >&2; exit 1 ;;',
     'esac',
   ].join('\n'));
   // GitHub's side of the fetch: the head of the pull request, one file of it.
@@ -36,7 +37,10 @@ const review = (body: string, codexHome?: string, pull: { said?: string; head?: 
     'case "$1" in',
     '  init) for last; do :; done; mkdir -p "$last" ;;',
     ...(pull.head === false ? ['  -C) [ "$3" = fetch ] && echo "fatal: couldn\'t find remote ref 0a1b2c" >&2 && exit 128 ;;'] : []),
-    '  -C) if [ "$3" = checkout ]; then mkdir -p "$2/src" && echo head > "$2/src/a.ts"; fi ;;',
+    '  -C) case "$3" in',
+    '    checkout) mkdir -p "$2/src" && echo head > "$2/src/a.ts" ;;',
+    '    diff) [ "$4" = 9f8e7d...0a1b2c ] && echo \'diff --git a/src/a.ts b/src/a.ts\' ;;',
+    '  esac ;;',
     `  *) exec ${git} "$@" ;;`,
     'esac',
   ].join('\n'));
@@ -131,11 +135,17 @@ describe('the command', () => {
     expect(run.stdout).toBe('# fix: one\n\nCloses #2\ndiff --git a/src/a.ts b/src/a.ts\nhead\n');
   });
 
-  it('checks the head out from GitHub, not from a checkout of this machine', () => {
+  it('stages the diff from the fetched base and head where GitHub\'s diff API refuses it as too large', () => {
+    const run = review(`echo 'read src/a.ts'; cat pr.diff > "$out"`);
+    expect(run.stderr).toBe('');
+    expect(run.stdout).toBe('diff --git a/src/a.ts b/src/a.ts\n');
+  });
+
+  it('fetches the base and the head from GitHub, not from a checkout of this machine', () => {
     const run = review(`echo 'read src/a.ts'; echo 'one finding' > "$out"`);
     expect(run.status).toBe(0);
     const fetched = readFileSync(join(left[0]!, 'git.log'), 'utf8');
-    expect(fetched).toMatch(/fetch .*https:\/\/github\.com\/o\/r\.git 0a1b2c/);
+    expect(fetched).toMatch(/fetch .*https:\/\/github\.com\/o\/r\.git 9f8e7d 0a1b2c/);
     expect(fetched).not.toContain(checkout);
   });
 

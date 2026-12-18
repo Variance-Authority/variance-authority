@@ -125,7 +125,8 @@ yarn review:codex <n>
 It runs once per PR, in the first cycle on it that has `codex`, whoever opened the
 PR. It prints the review and posts nothing, since the run holds no GitHub or git
 credentials. The script owns what makes the run count: it hands the run the
-PR itself — its head fetched from GitHub, its title, body and diff — in
+PR itself — its head fetched from GitHub, its title and body, and its diff
+from the fetched base and head, which GitHub's API refuses past 20,000 lines — in
 directories holding nothing else, with an environment of its own and the Codex
 login alone, and fails when the log names a checkout of this repository or no
 file of the PR. A leaked

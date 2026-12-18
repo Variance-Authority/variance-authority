@@ -84,17 +84,19 @@ const binary = () => {
  * resolved, fetched from GitHub, never a local checkout, whose path the leak
  * check refuses; and the title, body and diff of the same pull request.
  */
-const stage = (work, { headRefOid, url, title, body }) => {
+const stage = (work, { baseRefOid, headRefOid, url, title, body }) => {
   const repo = join(work, STAGED.head);
   const origin = `${url.replace(/\/pull\/\d+$/u, '')}.git`;
   // No template, whose hooks the run could find, and no repository a variable of the caller's names.
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE'].includes(name)));
-  const git = (...args) => execFileSync('git', args, { env, stdio: ['ignore', 'ignore', 'pipe'] });
+  const git = (...args) => execFileSync('git', args, { env, encoding: 'utf8', maxBuffer: 1 << 30, stdio: ['ignore', 'pipe', 'pipe'] });
   git('init', '-q', '--template=', repo);
-  git('-C', repo, 'fetch', '-q', '--depth', '1', origin, headRefOid);
-  git('-C', repo, 'checkout', '-q', 'FETCH_HEAD');
+  // Both tips with their history, to reach where they part, and no blob until a checkout or the diff reads it.
+  git('-C', repo, 'fetch', '-q', '--filter=blob:none', origin, baseRefOid, headRefOid);
+  git('-C', repo, 'checkout', '-q', headRefOid);
   const said = `# ${title}\n\n${body}\n`;
-  const diff = execFileSync('gh', ['pr', 'diff', url], { encoding: 'utf8', maxBuffer: 1 << 30 });
+  // The diff GitHub shows, from git: its API refuses one past 20,000 lines.
+  const diff = git('-C', repo, 'diff', `${baseRefOid}...${headRefOid}`);
   writeFileSync(join(work, STAGED.said), said);
   writeFileSync(join(work, STAGED.diff), diff);
   return said + diff;
@@ -111,7 +113,7 @@ const fail = (reason) => {
 const main = () => {
   const codex = binary();
   if (!codex) fail(`no review made: no codex on PATH or at ${APP}.`);
-  const pull = JSON.parse(execFileSync('gh', ['pr', 'view', ...process.argv.slice(2), '--json', 'headRefOid,url,title,body,files'], { encoding: 'utf8' }));
+  const pull = JSON.parse(execFileSync('gh', ['pr', 'view', ...process.argv.slice(2), '--json', 'baseRefOid,headRefOid,url,title,body,files'], { encoding: 'utf8' }));
 
   const root = mkdtempSync(NEUTRAL);
   const [work, home, codexHome, out, logged] = ['work', 'home', 'codex', 'review.md', 'run.jsonl'].map((name) => join(root, name));
