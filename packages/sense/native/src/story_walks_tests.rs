@@ -279,3 +279,14 @@ fn story_growth_counts_a_call_a_function_makes_of_itself_in_the_outer_call_too()
     assert_eq!((&calls.regions[..3], &calls.visits[..3]), (&[2, 1, 3][..], &[3, 1, 2][..]));
     assert_eq!((&calls.regions[3..], &calls.visits[3..]), (&[2, 3][..], &[1, 1][..]));
 }
+
+#[test]
+fn story_growth_counts_a_call_a_function_makes_of_itself_two_deep_in_the_outer_call() {
+    // walk -> then -> walk -> then -> walk -> after, then the middle and the outer walk each go back to `then`.
+    let (walk, then, after) = (1, 2, 3);
+    let visits = [walk, then, walk, then, walk, after, then, after, then, after];
+    let calls = grown(&walker(), &visits, &[0], true, 0);
+    assert_eq!(calls.open, [0]);
+    // Every visit after the outer call's entry is its work: two inner entries, four `then` and three `after`.
+    assert_eq!(calls.visits.iter().sum::<u32>(), 9, "{:?} {:?}", calls.regions, calls.visits);
+}

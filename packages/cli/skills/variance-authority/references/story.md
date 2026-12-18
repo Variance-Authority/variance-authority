@@ -322,23 +322,22 @@ variance story --file src/cart.test.ts --amplifiers   # the first 20 rows
 ```
 
 A row is a caller and a function it calls, marked rows first, then ordered by
-`beyond`, an estimate of the visits of every call past the first: the calls
-past one in each run of the caller that called it, times the mean visits each
-call made. A
-mark claims visits grow faster than calls, a log-log slope of 1.5 or more where
-linear work reads near 1. Two marks: `quadratic` where one test (its first
-line that ran, so one `it.each` is one test) runs the row at three call counts
-or more, the most at least four times the fewest, a call's median cost ranks
-with the count of calls (cases handing in different inputs jump, not climb), and
-its visits each run rise against its calls each run with that slope; and `growing` where, within one run
-of the caller with eight calls or more on the row, the calls cost more the later
-they come, ranked with their order, the last quarter at least twice the first,
-and climbing as a ramp rather than one step (a branch or a flush that starts
-partway is a step); `growing in` names those stories. A `quadratic` row's work
-grows with the square of the size. A `growing` row's may not: later calls
-handed larger inputs grow too, as a caller run over larger tables one after
-another does. The other cases under a row are where it did the most: read those
-first.
+`beyond`, an estimate of the visits of every call past the first: the calls past
+one in each run of the caller that called it, times the mean visits each call
+made. A mark claims visits grow faster than calls. Two marks: `quadratic` where
+one test (its first line that ran, so one `it.each` is one test) runs the row at
+three call counts or more, the most at least four times the fewest, a call's
+median cost ranks with the count of calls (cases handing in different inputs
+jump, not climb), and its visits each run rise against its calls each run with a
+log-log slope of 1.5 or more, where linear work reads near 1; and `growing`
+where, within one run of the caller with eight calls or more on the row, the
+calls cost more the later they come, ranked with their order, the last quarter
+at least twice the first, and climbing as a ramp rather than one step (a branch
+or a flush that starts partway is a step); `growing in` names those stories. A
+`quadratic` row's work grows with the square of the size. A `growing` row's may
+not: later calls handed larger inputs grow too, as a caller run over larger
+tables one after another does. The other cases under a row are where it did the
+most: read those first.
 
 A row marked `unproven` is a lead, not a mark: across three stories or more of
 different tests, its calls each run span at least twice, a call's median cost

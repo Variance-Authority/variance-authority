@@ -1,8 +1,9 @@
-//! The evidence behind `--amplifiers`' marks. A mark claims that within one activation of a caller, the visits spent
-//! in a callee grow faster than linearly in the calls it makes: timed at doubling calls, its log-log slope is near 2,
-//! not near 1, and 1.5 is the cut between them. The record holds counts, not sizes, so the size is what the record
-//! controls: a call's ordinal within one activation (growing), or one test family's call counts (quadratic). Calls of
-//! different tests rising together only name a test to scale (unproven).
+//! The evidence behind `--amplifiers`' marks, each read on the size the record lets it control, since the record holds
+//! counts, not sizes. `growing` reads a call's ordinal within one activation of a caller: later calls cost more, ranked,
+//! with the last quarter at least twice the first, climbing as a ramp rather than one step. `quadratic` reads one test
+//! family's call counts: a call's cost ranks with them, and visits grow faster than calls, a log-log slope near 2 for
+//! the square and near 1 for linear work, with 1.5 the cut between them. Calls of different tests rising the same way
+//! only name a test to scale (unproven).
 
 // compass: variance-authority.reach.story
 

@@ -420,3 +420,32 @@ fn calls_awaited_one_after_another_keep_their_cost_and_can_grow() {
     assert_eq!(edge.runs, vec![(2..=9).collect::<Vec<u64>>()]);
     assert!(amplifiers(&[Read { story: 0, family: 0, partial: false, edges }]).iter().any(|row| row.growing == 1));
 }
+
+#[test]
+fn a_function_that_calls_itself_three_deep_is_one_call_of_the_runner_holding_both_inner_ones() {
+    // `g`: its entry, `a` and `b`. The outer call visits `a` and calls `g`, which visits `a` and calls `g`, which ends
+    // in `b`; the middle call goes on in `a` and ends in `b`, then the outer call does the same.
+    let at = |owner: Option<u32>| Some(Place { function: 0, entry: owner.is_none(), owner, resume: false });
+    let places = [at(None), at(Some(0)), at(Some(0))];
+    let edges = walk(&[0, 1, 0, 1, 0, 2, 1, 2, 1, 2], &places, &plain(1)).0;
+    let calls = |caller| edges.iter().find(|edge| edge.caller == caller && edge.callee == 0).map(|edge| (edge.calls, edge.visits));
+    assert_eq!(calls(None), Some((1, 10)), "{edges:?}");
+    assert_eq!(calls(Some(0)), Some((2, 8)), "{edges:?}");
+}
+
+#[test]
+fn calls_the_runner_awaits_one_after_another_keep_their_cost_and_can_grow() {
+    // `for (let i = 1; i <= 16; i++) await g(i)` in a test no record holds: `g` awaits once, then walks `i` items. The
+    // runner settles no call on the tape, but each call went on past its await before the next began.
+    let at = |owner: Option<u32>, resume| Some(Place { function: 0, entry: owner.is_none(), owner, resume });
+    let places = [at(None, false), at(Some(0), false), at(Some(0), true), at(Some(0), false)];
+    let mut visits = Vec::new();
+    for call in 1..=16 {
+        visits.extend([0, 1, 2]);
+        visits.extend(std::iter::repeat_n(3, call));
+    }
+    let edges = walk(&visits, &places, &plain(1)).0;
+    let edge = edges.iter().find(|edge| edge.caller.is_none() && edge.callee == 0).expect("runner -> g");
+    assert_eq!(edge.runs, vec![(4..=19).collect::<Vec<u64>>()]);
+    assert!(amplifiers(&[Read { story: 0, family: 0, partial: false, edges }]).iter().any(|row| row.growing == 1));
+}

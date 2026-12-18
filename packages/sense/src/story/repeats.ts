@@ -8,7 +8,7 @@
  */
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { readStory, reader, type NativeRepeatedLoop } from './decode.js';
+import { readStoryHeader, reader, type NativeRepeatedLoop } from './decode.js';
 import { coordinatesOf } from './region-coordinates.js';
 import { inCheckout, regionsOfStory, type Region } from './story-regions.js';
 
@@ -40,7 +40,7 @@ export interface RepeatedRounds {
 export function readRepeats(root: string, path: string): RepeatedRounds[] {
   const loops = reader('storyRepeats')(path);
   if (loops.length === 0) return [];
-  const { files, regions } = regionsOfStory(path, readStory(path));
+  const { files, regions } = regionsOfStory(path, readStoryHeader(path));
   return toldOf(loops, files.map((file) => inCheckout(root, file)), regions);
 }
 

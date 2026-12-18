@@ -1032,17 +1032,17 @@ amplifiers  read from 3 stories
 ```
 
 The test `adds %i items` runs at 4, 8 and 16 items. Each time `addAll` ran it called `add` once for
-each item, and each call of `add` went over the items added before it. The row
-counts one call fewer than the items, because the last call is the last thing
+each item, and each call of `add` went over the items added before it, about two
+visits an item, so the mean call made about as many visits as the test has
+items. The row counts one call fewer than the items, because the last call is the last thing
 `addAll` does and is counted for the caller below it. A row is one caller and
 one function it calls. `beyond` estimates the visits made by calls past the
 first each time the caller ran: in each story, the calls past one in each run
 that called the function, times the mean visits each call made, summed over the
 stories:
 2 × 4 + 6 × 8 + 14 × 16 = 280. It orders the rows after the marked ones. A
-mark claims that the visits grow faster than the calls: timed at doubling
-calls, the work's log-log slope is near 2, not near 1, and 1.5 is the cut. A
-row carries two marks, each read its own way:
+mark claims that the visits grow faster than the calls, and each mark reads
+that on the size it can control:
 
 - `quadratic` compares the sizes of one test: a test is its first line that
   ran, so the cases of one `it.each` are one test, and two tests are two

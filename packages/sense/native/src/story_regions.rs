@@ -101,13 +101,14 @@ impl Tree<'_> {
     }
 }
 
-/// The record file a story directory `X.stories` sits beside, `X.bin`, or none when the directory is not named so.
+/// The record file a story directory `X.stories` sits beside, `X.bin`, the inverse of `storyDirectory` in
+/// `story/directory.ts`, or none when the directory is not named so.
 pub(crate) fn record_file(directory: &Path) -> Option<std::path::PathBuf> {
     let name = directory.file_name().and_then(|name| name.to_str()).and_then(|name| name.strip_suffix(".stories"))?;
     Some(directory.with_file_name(format!("{name}.bin")))
 }
 
-/// The record a story directory sits beside, `recordOfStories` in `story/directory.ts`, read; `None` where there is none.
+/// The record a story directory sits beside, read; `None` where there is none.
 pub(crate) fn record_beside(directory: &Path) -> Result<Option<Coverage>, String> {
     let Some(file) = record_file(directory) else { return Ok(None) };
     match FileFrame::open(&file)? {

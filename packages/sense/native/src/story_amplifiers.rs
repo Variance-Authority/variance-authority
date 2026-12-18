@@ -97,6 +97,8 @@ struct Frame {
     /// Whether an await returned into the frame while another activation of its function might still be waiting on one:
     /// that return may be the other's, so the frame's work is not its own.
     awaited: bool,
+    /// Whether an await has returned into this activation: popped after that, it went on past its wait rather than to it.
+    resumed: bool,
     /// The functions of activations above it popped by anything but an await returning: each may only have gone to
     /// wait, until an await returns into this frame.
     pending: Vec<u32>,
@@ -207,7 +209,7 @@ pub(crate) fn walk_charging(visits: &[i32], places: &[Option<Place>], shapes: &[
     // Each function's newest frame, by its place on the stack.
     let mut newest = vec![usize::MAX; functions];
     let mut stack: Vec<Frame> =
-        vec![Frame { activation: 0, function: u32::MAX, call: None, visits: 0, begun: 0, oldest: usize::MAX, awaited: false, pending: Vec::new(), charge: None, shadowed: usize::MAX }];
+        vec![Frame { activation: 0, function: u32::MAX, call: None, visits: 0, begun: 0, oldest: usize::MAX, awaited: false, resumed: false, pending: Vec::new(), charge: None, shadowed: usize::MAX }];
     let pop = |stack: &mut Vec<Frame>, edges: &mut Vec<Edge>, calls: &mut [Call], costs: &mut [Vec<(u32, u64, bool)>], on_stack: &mut [u32], newest: &mut [usize], end: Option<usize>| {
         let frame = stack.pop().unwrap();
         on_stack[frame.function as usize] -= 1;
@@ -222,27 +224,31 @@ pub(crate) fn walk_charging(visits: &[i32], places: &[Option<Place>], shapes: &[
         let below = stack.last_mut().unwrap();
         below.visits += frame.visits;
         below.oldest = below.oldest.min(frame.oldest);
-        frame.function
+        below.pending.extend(frame.pending);
+        (frame.function, frame.resumed)
     };
-    // How many activations of each function may be waiting: popped by anything but an await returning, and not yet
-    // settled by an await returning into the frame they were popped onto.
+    // How many activations of each function may be waiting: popped before an await returned into them, by anything but
+    // an await returning, and not yet settled by an await returning into the frame they were popped onto, or into one
+    // below it. An activation an await already returned into went on to where the next one began: under sequential
+    // awaits it has ended, and where it awaits again, the calls still waiting say so.
     let mut waiting = vec![0u32; functions];
     for (at, place) in tape.iter().enumerate() {
         let function = place.function;
         let here = Some(origin[at]);
         let top = stack.last().unwrap().function;
         let recursion = place.entry && top == function && !shapes[function as usize].callback && {
-            // A recursion only where the outer call goes on before the caller below it visits again.
-            let below = stack[stack.len() - 2].function;
+            // A recursion only where the outer call goes on before its caller, the nearest frame of another function, visits
+            // again.
+            let below = stack.iter().rev().find(|frame| frame.function != function).unwrap().function;
             let until = if below == u32::MAX { tape.len() } else { next.get(last[below as usize]).map_or(tape.len(), |at| (*at).min(tape.len())) };
             next[at] != usize::MAX && resumed[next[at]] < until
         };
         if resumes[at] && top == function && on_stack[function as usize] > 1 {
             // The outer call goes on: the inner one has ended.
             let gone = pop(&mut stack, &mut edges, &mut calls, &mut costs, &mut on_stack, &mut newest, here);
-            if !place.resume {
-                waiting[gone as usize] += 1;
-                stack.last_mut().unwrap().pending.push(gone);
+            if !place.resume && !gone.1 {
+                waiting[gone.0 as usize] += 1;
+                stack.last_mut().unwrap().pending.push(gone.0);
             }
         }
         let returned = !place.entry && on_stack[function as usize] > 0;
@@ -251,9 +257,9 @@ pub(crate) fn walk_charging(visits: &[i32], places: &[Option<Place>], shapes: &[
         if returned {
             while stack.last().unwrap().function != function {
                 let gone = pop(&mut stack, &mut edges, &mut calls, &mut costs, &mut on_stack, &mut newest, here);
-                if !place.resume {
-                    waiting[gone as usize] += 1;
-                    stack.last_mut().unwrap().pending.push(gone);
+                if !place.resume && !gone.1 {
+                    waiting[gone.0 as usize] += 1;
+                    stack.last_mut().unwrap().pending.push(gone.0);
                 }
             }
         } else if !recursion {
@@ -264,9 +270,9 @@ pub(crate) fn walk_charging(visits: &[i32], places: &[Option<Place>], shapes: &[
                 let frame = stack.last().unwrap().function;
                 popped = (frame != function).then_some(frame);
                 let gone = pop(&mut stack, &mut edges, &mut calls, &mut costs, &mut on_stack, &mut newest, here);
-                if !place.resume {
-                    waiting[gone as usize] += 1;
-                    stack.last_mut().unwrap().pending.push(gone);
+                if !place.resume && !gone.1 {
+                    waiting[gone.0 as usize] += 1;
+                    stack.last_mut().unwrap().pending.push(gone.0);
                 }
             }
         }
@@ -300,13 +306,14 @@ pub(crate) fn walk_charging(visits: &[i32], places: &[Option<Place>], shapes: &[
                 Some(_) => Some(stack.len()),
             };
             let shadowed = std::mem::replace(&mut newest[function as usize], stack.len());
-            stack.push(Frame { activation: activations, function, call, visits: 0, begun: at, oldest, awaited: false, pending: Vec::new(), charge, shadowed });
+            stack.push(Frame { activation: activations, function, call, visits: 0, begun: at, oldest, awaited: false, resumed: !place.entry, pending: Vec::new(), charge, shadowed });
         } else if place.resume {
             let frame = stack.last_mut().unwrap();
             for settled in frame.pending.drain(..) {
                 waiting[settled as usize] -= 1;
             }
             frame.awaited |= waiting[function as usize] > 0;
+            frame.resumed = true;
         }
         stack.last_mut().unwrap().visits += 1;
         if let Some(call) = stack.last().unwrap().charge.and_then(|frame| stack[frame].call) {
