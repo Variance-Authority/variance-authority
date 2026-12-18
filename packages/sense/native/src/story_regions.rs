@@ -58,15 +58,14 @@ impl Tree<'_> {
 
     /// The entry of the function `region` is in, or the module's own region where it is in none.
     pub fn around(&self, region: u32) -> u32 {
-        let mut at = region;
-        // A record's owners form a tree; one that loops stops after as many steps as there are regions.
-        for _ in 0..self.owner.len() {
-            if self.entry(at) || self.owner[at as usize] == u32::MAX {
+        let mut last = region;
+        for at in upward(&self.owner, region) {
+            last = at;
+            if self.entry(at) {
                 break;
             }
-            at = self.owner[at as usize];
         }
-        at
+        last
     }
 
     /// The loops and the callbacks the module holds: each body, the function it is in, and the regions whose visit says
@@ -117,6 +116,21 @@ pub(crate) fn record_beside(directory: &Path) -> Result<Option<Coverage>, String
     }
 }
 
+/// The directories `stories` sit in, sorted and each once, and the record beside each, read.
+pub(crate) fn records_of(stories: &[String]) -> Result<(Vec<&Path>, Vec<Option<Coverage>>), String> {
+    let mut directories: Vec<&Path> = stories.iter().filter_map(|story| Path::new(story).parent()).collect();
+    directories.sort_unstable();
+    directories.dedup();
+    let records = directories.iter().map(|directory| record_beside(directory)).collect::<Result<_, _>>()?;
+    Ok((directories, records))
+}
+
+/// `from` and the regions around it, nearest first, up `owner` (`u32::MAX` for none). A record's owners form a tree;
+/// one that loops stops after as many steps as there are regions.
+pub(crate) fn upward(owner: &[u32], from: u32) -> impl Iterator<Item = u32> + '_ {
+    std::iter::successors(Some(from), |&at| owner.get(at as usize).copied().filter(|&up| up != u32::MAX)).take(owner.len() + 1)
+}
+
 /// A record's regions, read once and shared by every story beside it.
 pub(crate) struct Regions<'a> {
     pub coverage: Option<&'a Coverage>,
@@ -126,6 +140,11 @@ pub(crate) struct Regions<'a> {
 }
 
 impl<'a> Regions<'a> {
+    /// The regions of each of `records`, in their order.
+    pub(crate) fn each(records: &'a [Option<Coverage>]) -> Result<Vec<Self>, String> {
+        records.iter().map(|record| Self::new(record.as_ref())).collect()
+    }
+
     pub(crate) fn new(coverage: Option<&'a Coverage>) -> Result<Self, String> {
         let text = coverage.map(Coverage::text).transpose()?;
         let mut rows: FxHashMap<&str, Vec<u32>> = FxHashMap::default();

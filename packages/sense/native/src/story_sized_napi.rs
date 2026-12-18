@@ -16,7 +16,7 @@ use crate::record_layout::LAYOUT;
 use crate::story_amplifiers::EVALUATING;
 use crate::story_amplifiers_napi::{named, AmplifiedFunction};
 use crate::story_file;
-use crate::story_regions::{family, record_beside, Family, Module, Regions};
+use crate::story_regions::{family, records_of, upward, Family, Module, Regions};
 use crate::story_sized::{sized, Unsized};
 
 /// A region as one record holds it: by its record among those beside the stories, the record's module row, its ordinal
@@ -54,11 +54,8 @@ pub struct SizedFamily {
 /// bound: out, one row a family of two stories or more and the regions grown in it; in, one path per case the flags match, the list `listStories` already holds in JS
 #[napi(catch_unwind)]
 pub fn story_sized(stories: Vec<String>) -> napi::Result<Vec<SizedFamily>> {
-    let mut directories: Vec<&Path> = stories.iter().filter_map(|story| Path::new(story).parent()).collect();
-    directories.sort_unstable();
-    directories.dedup();
-    let records = directories.iter().map(|directory| record_beside(directory)).collect::<Result<Vec<_>, _>>().map_err(napi::Error::from_reason)?;
-    let regions = records.iter().map(|record| Regions::new(record.as_ref())).collect::<Result<Vec<_>, _>>().map_err(napi::Error::from_reason)?;
+    let (directories, records) = records_of(&stories).map_err(napi::Error::from_reason)?;
+    let regions = Regions::each(&records).map_err(napi::Error::from_reason)?;
     // Each whole story's visits by region, and its family.
     let counted: Vec<Option<(FxHashMap<Held, u64>, Family, Vec<(u32, Arc<Module>)>, Vec<String>)>> = stories
         .par_iter()
@@ -129,17 +126,7 @@ pub fn story_sized(stories: Vec<String>) -> napi::Result<Vec<SizedFamily>> {
         let (directory, row, ordinal, _) = held[region as usize];
         let Some(module) = modules.get(&(directory, row)) else { return Vec::new() };
         let file = regions[directory as usize].identity(row);
-        let mut up = Vec::new();
-        let mut at = module.owner[ordinal as usize];
-        // A record's owners form a tree; one that loops stops after as many steps as there are regions.
-        for _ in 0..module.owner.len() {
-            if at == u32::MAX {
-                break;
-            }
-            up.extend(identities.get(&(file, at)).copied());
-            at = module.owner[at as usize];
-        }
-        up
+        upward(&module.owner, ordinal).skip(1).filter_map(|at| identities.get(&(file, at)).copied()).collect()
     };
     let compares = |(directory, row, _, entry): Held| modules.get(&(directory, row)).is_some_and(|module| module.compares[entry as usize]);
     let mut families: Vec<Vec<(u32, FxHashMap<u32, u64>, Vec<String>)>> = families.into_values().filter(|family| family.len() > 1).collect();
