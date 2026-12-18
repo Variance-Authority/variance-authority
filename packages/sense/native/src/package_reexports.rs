@@ -34,9 +34,12 @@ pub(crate) fn republished<'a>(layer: &'a Layer<'a>, row: usize) -> Option<Republ
     for export in parses.exports.range(row) {
         from.entry(parses.export_from.at(export)).or_default().push(export);
     }
-    let mut kinds: HashMap<u32, Vec<u32>> = HashMap::new();
+    // Each module's first republishing kind, and whether another kind names it too.
+    let mut kinds: HashMap<u32, (u32, bool)> = HashMap::new();
     for request in parses.requests.range(row).filter(|&request| parses.request_republishes[request] == 1) {
-        kinds.entry(parses.request_value.at(request)).or_default().push(parses.request_kind.at(request));
+        let kind = parses.request_kind.at(request);
+        let (first, mixed) = kinds.entry(parses.request_value.at(request)).or_insert((kind, false));
+        *mixed |= *first != kind;
     }
     Some(Republished { layer, from, kinds })
 }
@@ -46,7 +49,7 @@ pub(crate) fn republished<'a>(layer: &'a Layer<'a>, row: usize) -> Option<Republ
 pub(crate) struct Republished<'a> {
     layer: &'a Layer<'a>,
     from: HashMap<u32, Vec<usize>>,
-    kinds: HashMap<u32, Vec<u32>>,
+    kinds: HashMap<u32, (u32, bool)>,
 }
 
 impl<'a> Republished<'a> {
@@ -70,7 +73,7 @@ impl<'a> Republished<'a> {
         let kind = parses.request_kind.at(request);
         let erased = text.text(kind) == "type";
         // A type and a value request of one module split its exports between them.
-        let split = self.kinds.get(&value).is_some_and(|kinds| kinds.iter().any(|other| *other != kind));
+        let split = self.kinds.get(&value).is_some_and(|&(first, mixed)| mixed || first != kind);
         // A named export belongs to the group whose binding gives it that name.
         // Bare stars bind no name, and their type flag is the statement keyword.
         let names = split.then(|| parses.request_bindings.range(request).map(|binding| parses.binding_local.at(binding)).collect::<HashSet<_>>());
