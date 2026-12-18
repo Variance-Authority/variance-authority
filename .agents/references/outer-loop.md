@@ -127,11 +127,11 @@ PR. It prints the review and posts nothing, since the run holds no GitHub or git
 credentials. The script owns what makes the run count: it hands the run the
 PR itself — its head fetched from GitHub, its title, body and diff — in
 directories holding nothing else, with an environment of its own and the Codex
-login alone, and fails
-when the log names a checkout of this repository or no file of the PR. A leaked
+login alone, and fails when the log names a checkout of this repository or no
+file of the PR. A leaked
 run is made once more. Reading `AGENTS.md` or `REVIEW.md` from the PR's own tree
-is the repository, not a leak, and neither is a path the PR's own text quotes,
-which fails the script all the same. The model and effort stay as
+is the repository, not a leak, and neither is a path the PR's own title, body
+or diff quotes, which the script passes. The model and effort stay as
 `tools/codex-review.mjs` sets them until a miss justifies more. A run that could
 not happen, for a missing `codex`, an expired login, a spent quota or a second
 refusal, is named in the report as not made, never waited for.

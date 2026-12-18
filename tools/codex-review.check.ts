@@ -4,14 +4,14 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import { invocation, leaks, places, reached, sealed } from './codex-review.mjs';
+import { invocation, leaks, places, reached, sealed, unquoted } from './codex-review.mjs';
 
 const checkout = dirname(dirname(fileURLToPath(import.meta.url)));
 const git = spawnSync('which', ['git'], { encoding: 'utf8' }).stdout.trim();
 const left: string[] = [];
 
 /** The command itself, against a `codex` that runs `body` and a `gh` that answers for a pull request of one file. */
-const review = (body: string, codexHome?: string) => {
+const review = (body: string, codexHome?: string, pull: { said?: string; head?: boolean } = {}) => {
   const root = mkdtempSync(join(tmpdir(), 'codex-review-check-'));
   left.push(root);
   const bin = join(root, 'bin');
@@ -26,15 +26,16 @@ const review = (body: string, codexHome?: string) => {
   };
   stub('gh', [
     'case "$2" in',
-    `  view) echo '{"number":1,"url":"https://github.com/o/r/pull/1","title":"fix: one","body":"Closes #2","files":[{"path":"src/a.ts"}]}' ;;`,
-    "  diff) echo 'diff --git a/src/a.ts b/src/a.ts' ;;",
+    `  view) echo '{"number":1,"headRefOid":"0a1b2c","url":"https://github.com/o/r/pull/1","title":"fix: one","body":"${pull.said ?? 'Closes #2'}","files":[{"path":"src/a.ts"}]}' ;;`,
+    '  diff) [ "$3" = https://github.com/o/r/pull/1 ] && echo \'diff --git a/src/a.ts b/src/a.ts\' ;;',
     'esac',
   ].join('\n'));
   // GitHub's side of the fetch: the head of the pull request, one file of it.
   stub('git', [
     'echo "$*" >> "$(dirname "$0")/../git.log"',
     'case "$1" in',
-    '  init) mkdir -p "$3" ;;',
+    '  init) for last; do :; done; mkdir -p "$last" ;;',
+    ...(pull.head === false ? ['  -C) [ "$3" = fetch ] && echo "fatal: couldn\'t find remote ref 0a1b2c" >&2 && exit 128 ;;'] : []),
     '  -C) if [ "$3" = checkout ]; then mkdir -p "$2/src" && echo head > "$2/src/a.ts"; fi ;;',
     `  *) exec ${git} "$@" ;;`,
     'esac',
@@ -134,7 +135,7 @@ describe('the command', () => {
     const run = review(`echo 'read src/a.ts'; echo 'one finding' > "$out"`);
     expect(run.status).toBe(0);
     const fetched = readFileSync(join(left[0]!, 'git.log'), 'utf8');
-    expect(fetched).toMatch(/fetch .*https:\/\/github\.com\/o\/r\.git pull\/1\/head/);
+    expect(fetched).toMatch(/fetch .*https:\/\/github\.com\/o\/r\.git 0a1b2c/);
     expect(fetched).not.toContain(checkout);
   });
 
@@ -142,6 +143,19 @@ describe('the command', () => {
     const run = review(`echo 'read src/a.ts in ${checkout}'; echo 'one finding' > "$out"`);
     expect(run.status).toBe(1);
     expect(run.stderr).toContain(checkout);
+    expect(run.stdout).toBe('');
+  });
+
+  it('passes a run that names a place of ours the pull request itself quotes', () => {
+    const run = review(`echo 'read src/a.ts in ${checkout}'; echo 'one finding' > "$out"`, undefined, { said: `Measured in ${checkout}` });
+    expect(run.status).toBe(0);
+    expect(run.stdout).toContain('one finding');
+  });
+
+  it('makes no review, and says why, when the pull request cannot be staged', () => {
+    const run = review(`echo 'read src/a.ts'; echo 'one finding' > "$out"`, undefined, { head: false });
+    expect(run.status).toBe(1);
+    expect(run.stderr).toContain("review:codex: no review made: the pull request could not be staged for the run: fatal: couldn't find remote ref 0a1b2c");
     expect(run.stdout).toBe('');
   });
 
@@ -200,6 +214,10 @@ describe('the leak check', () => {
   it('passes the system temporary directory, which tools a run starts name on their own', () => {
     const log = "git: error: couldn't create cache file '/var/folders/p_/T/xcrun_db-x'";
     expect(leaks(log, places(['/Users/me/dev/repo']))).toEqual([]);
+  });
+
+  it('leaves out a place the pull request quotes', () => {
+    expect(unquoted(['/Users/me/dev/repo', '/tmp/scratch'], 'measured in /Users/me/dev/repo')).toEqual(['/tmp/scratch']);
   });
 
   it('passes a log that read the repository from the pull request', () => {

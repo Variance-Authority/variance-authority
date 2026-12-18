@@ -17,6 +17,8 @@ const EFFORT = 'medium';
 /** Where the ChatGPT desktop app keeps the CLI, which it does not put on `PATH`. */
 const APP = '/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex';
 const PATH = '/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin';
+/** What the run is handed, beside each other in the directory it starts in. */
+const STAGED = { said: 'pr.md', diff: 'pr.diff', head: 'repo' };
 /** Not the caller's temporary directory, whose path can spell this checkout's. */
 const NEUTRAL = '/tmp/review-';
 
@@ -45,7 +47,7 @@ export const invocation = (url, out) => [
   '--json',
   '-o',
   out,
-  `Review the pull request ${url}. Its title and description are in pr.md, its diff against its base in pr.diff, and its head is checked out in repo/.`,
+  `Review the pull request ${url}. Its title and description are in ${STAGED.said}, its diff against its base in ${STAGED.diff}, and its head is checked out in ${STAGED.head}/.`,
 ];
 
 /** The run's whole environment: built, not filtered, so nothing of the caller's reaches it. */
@@ -61,7 +63,7 @@ export const sealed = (home, codexHome, codex) => ({
 /** The places a run's log names. */
 export const leaks = (log, places) => places.filter((place) => log.includes(place));
 
-/** Whether a run got to the pull request: a review that did names a file of it, one that could not fetch it names none. */
+/** Whether a run read the pull request it was handed: a review that did names a file of it, one that read nothing names none. */
 export const reached = (log, files) => files.some(({ path }) => log.includes(path));
 
 /** A checkout's path, and the same path as a directory name: an agent's session directory spells the checkout it runs in. */
@@ -78,18 +80,28 @@ const binary = () => {
 };
 
 /**
- * What the run reads, put in `work` before it starts: the head fetched from
- * GitHub, never a local checkout, whose path the leak check refuses.
+ * What the run reads, put in `work` before it starts: the head `gh pr view`
+ * resolved, fetched from GitHub, never a local checkout, whose path the leak
+ * check refuses; and the title, body and diff of the same pull request.
  */
-const stage = (work, { number, url, title, body }) => {
-  const repo = join(work, 'repo');
+const stage = (work, { headRefOid, url, title, body }) => {
+  const repo = join(work, STAGED.head);
   const origin = `${url.replace(/\/pull\/\d+$/u, '')}.git`;
-  execFileSync('git', ['init', '-q', repo]);
-  execFileSync('git', ['-C', repo, 'fetch', '-q', '--depth', '1', origin, `pull/${number}/head`]);
-  execFileSync('git', ['-C', repo, 'checkout', '-q', 'FETCH_HEAD']);
-  writeFileSync(join(work, 'pr.md'), `# ${title}\n\n${body}\n`);
-  writeFileSync(join(work, 'pr.diff'), execFileSync('gh', ['pr', 'diff', String(number)], { encoding: 'utf8', maxBuffer: 1 << 30 }));
+  // No template, whose hooks the run could find, and no repository a variable of the caller's names.
+  const { GIT_DIR, GIT_WORK_TREE, GIT_INDEX_FILE, ...env } = process.env;
+  const git = (...args) => execFileSync('git', args, { env, stdio: ['ignore', 'ignore', 'pipe'] });
+  git('init', '-q', '--template=', repo);
+  git('-C', repo, 'fetch', '-q', '--depth', '1', origin, headRefOid);
+  git('-C', repo, 'checkout', '-q', 'FETCH_HEAD');
+  const said = `# ${title}\n\n${body}\n`;
+  const diff = execFileSync('gh', ['pr', 'diff', url], { encoding: 'utf8', maxBuffer: 1 << 30 });
+  writeFileSync(join(work, STAGED.said), said);
+  writeFileSync(join(work, STAGED.diff), diff);
+  return said + diff;
 };
+
+/** The places of ours the pull request's own text does not quote: a run that reads it names them without a leak. */
+export const unquoted = (places, staged) => places.filter((place) => !staged.includes(place));
 
 const fail = (reason) => {
   console.error(`review:codex: ${reason}`);
@@ -99,12 +111,17 @@ const fail = (reason) => {
 const main = () => {
   const codex = binary();
   if (!codex) fail(`no review made: no codex on PATH or at ${APP}.`);
-  const pull = JSON.parse(execFileSync('gh', ['pr', 'view', ...process.argv.slice(2), '--json', 'number,url,title,body,files'], { encoding: 'utf8' }));
+  const pull = JSON.parse(execFileSync('gh', ['pr', 'view', ...process.argv.slice(2), '--json', 'headRefOid,url,title,body,files'], { encoding: 'utf8' }));
 
   const root = mkdtempSync(NEUTRAL);
   const [work, home, codexHome, out, logged] = ['work', 'home', 'codex', 'review.md', 'run.jsonl'].map((name) => join(root, name));
   for (const directory of [work, home, codexHome]) mkdirSync(directory);
-  stage(work, pull);
+  let staged;
+  try {
+    staged = stage(work, pull);
+  } catch (error) {
+    fail(`no review made: the pull request could not be staged for the run: ${String(error.stderr || error.message).trim()}`);
+  }
   // A link, not a copy: a refreshed login has to reach the file the owner's next run reads.
   symlinkSync(join(process.env.CODEX_HOME || join(homedir(), '.codex'), 'auth.json'), join(codexHome, 'auth.json'));
   const log = openSync(logged, 'w');
@@ -117,7 +134,7 @@ const main = () => {
 
   if (run.status !== 0) fail(`codex exited with ${run.error?.message ?? run.status ?? run.signal}; its log is ${logged}.`);
   const text = readFileSync(logged, 'utf8');
-  const named = leaks(text, places(checkouts()));
+  const named = leaks(text, unquoted(places(checkouts()), staged));
   if (named.length > 0) fail(`the run does not count, its log names ${named.join(', ')}: ${logged}.`);
   if (!reached(text, pull.files)) fail(`no review made: the log names no file of the pull request: ${logged}.`);
   const review = existsSync(out) ? readFileSync(out, 'utf8').trim() : '';
