@@ -276,6 +276,41 @@ describe.runIf(BROWSER_AVAILABLE)('the Map tab in a browser', () => {
     expect(requests.filter((url) => !url.startsWith('file://'))).toEqual([]);
   });
 
+  it('starts the live Map at workspace members and follows their imports outside the workspace', async () => {
+    const packageFile = (name: string) => JSON.stringify({ name, exports: './src/index.ts' });
+    const root = await mappedWorkspace({
+      'packages/kit/src/index.ts': "export { api as kit } from '../../../outside/api/src/index.js';",
+      'packages/kit/__fixtures__/isolated/package.json': packageFile('fixture-near'),
+      'packages/kit/__fixtures__/isolated/src/index.ts': 'export const fixture = 1;',
+      'outside/api/package.json': packageFile('@outside/api'),
+      'outside/api/src/index.ts': 'export const api = () => 1;',
+      'outside/api/src/unreached.ts': "export { unused } from '../../unused/src/index.js';",
+      'outside/unused/package.json': packageFile('@outside/unused'),
+      'outside/unused/src/index.ts': 'export const unused = 1;',
+    });
+    const held = await serveLiveView({ command: 'view', live: true }, root);
+    try {
+      const expected = ['@outside/api', '@t/app', '@t/core', '@t/kit', '@t/lone'];
+      const workspace = new URL(held.url);
+      workspace.searchParams.set('workspace', '1');
+      const live = await showing(workspace.href);
+      expect(await drawnPackages(live)).toEqual(expected);
+      expect(await startingPackages(live).locator('.body .row .cell:first-child').allTextContents())
+        .toEqual(['@t/app', '@t/kit', '@t/core', '@t/lone']);
+
+      await live.getByRole('button', { name: 'Show Map' }).click();
+      await expect.poll(() => drawnPackages(live)).toEqual([...expected, '@outside/unused', 'fixture-near', 'map-fixture'].sort());
+      expect(new URL(live.url()).searchParams.has('workspace')).toBe(false);
+
+      const chooseWorkspace = live.getByRole('button', { name: 'Workspace', exact: true });
+      await chooseWorkspace.click();
+      await expect.poll(() => drawnPackages(live)).toEqual(expected);
+      expect(await chooseWorkspace.getAttribute('aria-pressed')).toBe('true');
+    } finally {
+      await held.close();
+    }
+  });
+
   it('switches saved and typed starts in the live Map document', async () => {
     const start = 'packages/kit/src/with\nline.ts';
     const typed = 'packages/app/src/tool-entry.ts';

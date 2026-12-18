@@ -106,10 +106,12 @@ graph determines the package layers. A dashed crossing is **Type only** when
 every indexed import it represents is type-only.
 
 Run `variance view --live` to print a local address and keep the indexed
-checkout open. In its Map, submit a file or directory with **Start from**,
-or pick a named path from **Map lens**. Put those names and path strings in
-`view.lenses` in the root `variance.config.json`. An empty start shows the
-whole Map. The live session uses one published index throughout.
+checkout open. Choose **Workspace** to start from files owned by the root's
+declared members and follow their imports anywhere in the checkout. Submit a
+file or directory with **Start from**, or pick a path from **Saved lenses**.
+Put names and path strings in `view.lenses` in the root `variance.config.json`.
+Submit an empty path to see the whole Map. The live session uses one published
+index throughout.
 
 The config is `variance.config.json` in the working directory, or the file
 `--config <path>` names. There is no search of parent directories and no

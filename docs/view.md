@@ -50,7 +50,11 @@ to `variance-view-from.html`.
 
 Run `variance view --live` after indexing, then open the local address it
 prints. Enter a file or directory in **Start from** and choose **Show Map**.
-The drawing updates in place. Clear the path to see the whole checkout.
+The drawing updates in place.
+
+Choose **Workspace** to start with indexed files owned by members declared by
+the root workspace. The drawing follows their imports throughout the checkout.
+To see the whole checkout, clear **Start from** and choose **Show Map**.
 
 For paths you come back to, name them in the root `variance.config.json`:
 

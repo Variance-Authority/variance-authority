@@ -23,7 +23,6 @@ import { readGrades } from './view-grades-read.js';
 import { readOwn, type Located } from './view-own-read.js';
 import { readTests } from './view-tests-read.js';
 import { viewPage, type Carried } from './view-page.js';
-import type { ViewLens } from '../config-view.js';
 
 /** What the command is told while it works, and when it is. */
 export interface ViewHere {
@@ -48,7 +47,7 @@ export async function readView(parsed: ParsedView, cwd: string, whole: ViewMap, 
   const now = here.now ?? Date.now();
   const landed = readLanded(cwd, line, now - since, whole);
   const concurrent = parsed.concurrent === true ? { concurrent: await readConcurrent(cwd, line, now, whole) } : {};
-  const prepared = (carried: Omit<Carried, 'map' | 'change' | 'landed' | 'concurrent' | 'code' | 'under' | 'lenses'>, err: string, record?: Buffer) => {
+  const prepared = (carried: Omit<Carried, 'map' | 'change' | 'landed' | 'concurrent' | 'code' | 'under' | 'live'>, err: string, record?: Buffer) => {
     const script = code();
     const select = (map: ViewMap): MapSelection => {
       const under = record === undefined ? undefined : placedModules(map, record, whole);
@@ -57,8 +56,8 @@ export async function readView(parsed: ParsedView, cwd: string, whole: ViewMap, 
     return {
       err,
       select,
-      page: (map: ViewMap, lenses?: readonly ViewLens[]) => viewPage({
-        ...carried, ...select(map), change, landed, ...concurrent, code: script, lenses,
+      page: (map: ViewMap, live?: Carried['live']) => viewPage({
+        ...carried, ...select(map), change, landed, ...concurrent, code: script, live,
       }),
     };
   };

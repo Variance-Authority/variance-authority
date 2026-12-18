@@ -3,7 +3,9 @@
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { dirname } from 'node:path';
+import { dirname, relative, sep } from 'node:path';
+import { openWorkspace } from '@variance-authority/sense';
+import type { DrawnMap } from '@variance-authority/report/map';
 import { rootConfig } from '@variance-authority/sense/test-selection';
 import { parseViewLenses } from '../config-view.js';
 import { OperatorError } from '../exit.js';
@@ -25,6 +27,22 @@ export async function serveLiveView(parsed: ParsedView, cwd: string, here: ViewH
   const scope = await openMapWalk(cwd, whole);
   const initial = parsed.from === undefined ? whole : scope(parsed.from);
   const view = await readView(parsed, cwd, whole, here);
+  const checkout = openWorkspace(cwd);
+  const hasWorkspace = checkout.declares();
+  let workspaceMap: DrawnMap | undefined;
+  const fromWorkspace = (): DrawnMap => {
+    if (!hasWorkspace) throw new OperatorError('view: the checkout declares no workspace.');
+    if (workspaceMap !== undefined) return workspaceMap;
+    let manifests: ReturnType<typeof checkout.members>;
+    try {
+      manifests = checkout.members();
+    } catch (error) {
+      throw new OperatorError(`view: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    const members = new Set(manifests.map(({ path }) => relative(cwd, dirname(path)).split(sep).join('/') || '.'));
+    workspaceMap = scope(members);
+    return workspaceMap;
+  };
 
   const server = createServer((request, response) => {
     const { port } = server.address() as AddressInfo;
@@ -39,13 +57,17 @@ export async function serveLiveView(parsed: ParsedView, cwd: string, here: ViewH
         response.writeHead(404).end();
         return;
       }
+      const workspace = asked.searchParams.get('workspace') === '1';
       if (asked.pathname === '/') {
-        const body = view.page(initial, lenses);
+        const body = view.page(workspace ? fromWorkspace() : initial, {
+          lenses,
+          ...(hasWorkspace ? { workspace: workspace ? 'selected' : 'available' } : {}),
+        });
         response.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }).end(body);
         return;
       }
       const from = asked.searchParams.get('from')?.trim() ?? '';
-      const map = from === '' ? whole : scope(from);
+      const map = workspace ? fromWorkspace() : from === '' ? whole : scope(from);
       const body = JSON.stringify(view.select(map));
       response.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(body);
     } catch (error) {

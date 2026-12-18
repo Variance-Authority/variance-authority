@@ -11,8 +11,7 @@ import type { History } from './view-history-tables.js';
 import type { MachinesBeside } from '@variance-authority/sense';
 import { openRecord } from './view-record.js';
 import { panesOf, viewAddress } from './view-panes.js';
-import { liveMapPicker } from './view-live-picker.js';
-import type { ViewLens } from '../config-view.js';
+import { liveMapPicker, type LiveMapControls } from './view-live-picker.js';
 import type { ViewTests } from './view-tests.js';
 
 /** The bytes the page carries at `id`, base64 of gzip; undefined where there were none to carry. */
@@ -54,7 +53,7 @@ async function open(): Promise<void> {
   };
   const makePanes = (map: ViewMap | undefined, under: PlacedModules['under'] | undefined) => panesOf(record, suite, { ...shared, map, under });
   let panes = makePanes(map, carriedJson<PlacedModules['under']>('under'));
-  const lenses = carriedJson<readonly ViewLens[]>('lenses');
+  const live = carriedJson<LiveMapControls>('live-map');
   document.querySelector('.tabs')!.replaceChildren(
     ...panes.tabs.map(({ id, label }) => {
       const link = html('a', '', label) as HTMLAnchorElement;
@@ -62,12 +61,12 @@ async function open(): Promise<void> {
       return link;
     }),
   );
-  const show = () => draw(panes, main, viewAddress(location.hash, map, lenses !== undefined));
-  if (lenses !== undefined) {
-    main.before(liveMapPicker(lenses, map !== undefined && 'scope' in map ? map.scope?.from ?? '' : '', (next) => {
+  const show = () => draw(panes, main, viewAddress(location.hash, map, live !== undefined));
+  if (live !== undefined) {
+    main.before(liveMapPicker(live, map !== undefined && 'scope' in map ? map.scope?.from ?? '' : '', (next) => {
       map = next.map;
       panes = makePanes(map, next.under);
-      history.replaceState(null, '', '#map');
+      history.replaceState(null, '', `${location.pathname}#map`);
       show();
     }));
   }
