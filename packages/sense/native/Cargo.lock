@@ -11,7 +11,6 @@ dependencies = [
  "gimli",
  "memmap2",
  "object 0.40.0",
- "rustc-demangle",
  "typed-arena",
 ]
 
@@ -2290,6 +2289,7 @@ dependencies = [
  "regex",
  "regress",
  "roxmltree",
+ "rustc-demangle",
  "rustc-hash",
  "self_cell",
  "serde",

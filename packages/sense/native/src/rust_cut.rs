@@ -20,7 +20,25 @@ use crate::languages::{cut_with, text_of};
 
 /// The cut of one Rust file, or nothing when it does not parse.
 pub fn cut(source: &str) -> Option<Cut> {
-    cut_with(Grammar::Rust, source, |root, source, blocks| Walk { source, blocks }.items(root, 0, &mut Scope::new(String::new()), ""))
+    bound(source).map(|(cut, _)| cut)
+}
+
+/// A `for`'s pattern, in bytes, and the block of its body. rustc binds the item once a round, in the block that
+/// holds the body's first statement, so code placed in the pattern runs as the body does.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Binding {
+    pub start: u32,
+    pub end: u32,
+    pub body: u32,
+}
+
+/// The cut of one Rust file and each `for`'s pattern in it, or nothing when it does not parse.
+pub fn bound(source: &str) -> Option<(Cut, Vec<Binding>)> {
+    let mut bindings = Vec::new();
+    let cut = cut_with(Grammar::Rust, source, |root, source, blocks| {
+        Walk { source, blocks, bindings: &mut bindings }.items(root, 0, &mut Scope::new(String::new()), "")
+    })?;
+    Some((cut, bindings))
 }
 
 /// A name scope: the declaration regions in it are named under, and how many of each loop and unnamed closure it has seen.
@@ -43,6 +61,7 @@ impl Scope {
 struct Walk<'a> {
     source: &'a str,
     blocks: &'a mut Vec<Block>,
+    bindings: &'a mut Vec<Binding>,
 }
 
 impl Walk<'_> {
@@ -108,6 +127,9 @@ impl Walk<'_> {
         let Some(body) = body else { return };
         let inside = format!("{label}/body");
         let ordinal = self.push(Kind::Loop, owner, scope.name.clone(), inside.clone(), body);
+        if let Some(pattern) = node.child_by_field_name("pattern") {
+            self.bindings.push(Binding { start: pattern.start_byte() as u32, end: pattern.end_byte() as u32, body: ordinal });
+        }
         self.items(body, ordinal, scope, &inside);
     }
 }

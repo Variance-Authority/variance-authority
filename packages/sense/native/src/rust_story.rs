@@ -206,8 +206,8 @@ impl Places {
             let Some(file) = self.file(Path::new(path)) else { continue };
             let line = line as usize;
             if *entry {
-                let function = frame.function.as_ref().and_then(|name| name.demangle().ok()).map(|name| name.into_owned()).unwrap_or_default();
-                let symbol = loader.find_symbol(probe).map(|name| addr2line::demangle_auto(name.into(), None).into_owned()).unwrap_or_default();
+                let function = frame.function.as_ref().and_then(|name| name.raw_name().ok()).map(|name| demangled(&name)).unwrap_or_default();
+                let symbol = loader.find_symbol(probe).map(demangled).unwrap_or_default();
                 entries.push((index, file, line, function, symbol));
             } else {
                 let column = location.column.unwrap_or(0) as usize;
@@ -219,7 +219,7 @@ impl Places {
             let next = image.guards[index + 1..].iter().zip(&placed.places[index + 1..]).take_while(|((_, entry), _)| !entry).map(|(_, place)| *place).find(|place| *place != Place::Nowhere);
             placed.places[index] = self.entered(file, line, &function, &symbol, next).map_or(Place::Nowhere, |ordinal| Place::Entry(file, ordinal));
             if !function.starts_with('{') && !function.contains("::{") {
-                placed.named.push((index, trimmed(&symbol).to_owned(), line));
+                placed.named.push((index, symbol.clone(), line));
             }
         }
         let entry: Vec<bool> = image.guards.iter().map(|(_, entry)| *entry).collect();
@@ -231,7 +231,7 @@ impl Places {
     /// function around it.
     fn inside(&self, file: usize, line: usize, column: usize) -> Option<Place> {
         let blocks = &self.files[file].cut()?.blocks;
-        let innermost = self.files[file].bound(line, column).or_else(|| self.files[file].charged(line, column))? as usize;
+        let innermost = self.files[file].charged(line, column)? as usize;
         let around = |outer: usize| blocks[outer].start <= blocks[innermost].start && blocks[innermost].end <= blocks[outer].end;
         let function = (0..=innermost).rev().find(|at| blocks[*at].kind == Kind::Function && around(*at))?;
         let body = (function..=innermost).rev().find(|at| blocks[*at].kind == Kind::Loop && around(*at));
@@ -250,9 +250,9 @@ impl Places {
                 return Some(function);
             }
         }
-        let own = trimmed(own).rsplit("::").next()?;
+        let own = own.rsplit("::").next()?;
         let closure = own.starts_with('{');
-        let around = trimmed(symbol).split("::").filter(|segment| !segment.starts_with('{')).last().unwrap_or("");
+        let around = symbol.split("::").filter(|segment| !segment.starts_with('{')).last().unwrap_or("");
         let mut found = cut.blocks.iter().enumerate().filter(|(_, block)| block.kind == Kind::Function && file.line_of(block.start) == line).filter(|(_, block)| {
             let last = block.name.rsplit('/').next().unwrap_or(&block.name);
             if closure { last != around } else { last == own }
@@ -367,12 +367,9 @@ fn own_entry(named: &[(u32, &str, usize)], crate_name: &str, name: &str) -> Opti
     named.iter().find(|(_, symbol, _)| *symbol == own).map(|(number, _, line)| (*number, *line))
 }
 
-/// A demangled name without the hash a legacy symbol ends in.
-fn trimmed(function: &str) -> &str {
-    match function.rsplit_once("::h") {
-        Some((name, hash)) if hash.len() == 16 && hash.bytes().all(|byte| byte.is_ascii_hexdigit()) => name,
-        _ => function,
-    }
+/// A symbol as Rust spells it, without the hash a legacy symbol ends in; any other name as it is.
+fn demangled(name: &str) -> String {
+    format!("{:#}", rustc_demangle::demangle(name))
 }
 
 /// The line tables of an executable, and the address its first loaded segment asks to be loaded at: what an

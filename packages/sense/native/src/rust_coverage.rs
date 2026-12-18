@@ -22,7 +22,7 @@ use llvm_profparser::instrumentation_profile::parse;
 use napi::bindgen_prelude::Uint32Array;
 use napi_derive::napi;
 use rayon::prelude::*;
-use variance_sense_instrument::native::{Cut, Kind, Utf16};
+use variance_sense_instrument::native::{Cut, Utf16};
 
 /// One file a test entered: its module id and the ordinals of the regions entered.
 #[napi(object)]
@@ -298,6 +298,8 @@ pub(crate) struct File {
     id: String,
     /// None for a file the cut cannot parse, whose root alone is charged.
     cut: Option<Cut>,
+    /// Each `for`'s pattern, in the units the cut's blocks are in, and its body's block.
+    bindings: Vec<crate::rust_cut::Binding>,
     /// Where each line starts, in bytes.
     lines: Vec<usize>,
     utf16: Option<Utf16>,
@@ -307,11 +309,14 @@ impl File {
     pub(crate) fn read(path: &Path, root: &Path) -> Option<File> {
         let relative = path.strip_prefix(root).ok()?;
         let source = std::fs::read_to_string(path).ok()?;
-        let cut = crate::rust_cut::cut(&source);
+        let (cut, mut bindings) = crate::rust_cut::bound(&source).map_or((None, Vec::new()), |(cut, bindings)| (Some(cut), bindings));
         let id = variance_sense_instrument::module_id(&relative.to_string_lossy().replace('\\', "/"), &source);
         let lines = std::iter::once(0).chain(source.match_indices('\n').map(|(at, _)| at + 1)).collect();
         let utf16 = (!source.is_ascii()).then(|| Utf16::new(&source));
-        Some(File { id, cut, lines, utf16 })
+        if let Some(table) = &utf16 {
+            bindings.iter_mut().for_each(|binding| (binding.start, binding.end) = (table.at(binding.start), table.at(binding.end)));
+        }
+        Some(File { id, cut, bindings, lines, utf16 })
     }
 
     /// The module id a journal and a story name it by, `path@digest`.
@@ -334,27 +339,15 @@ impl File {
         self.cut.as_ref().map_or(1, |cut| cut.blocks.len().max(1) as u32)
     }
 
-    /// The body of the `for` whose pattern a 1-based line and byte column is in: the block that binds the item runs
-    /// once a round, ahead of the body, and rustc puts the body's first statement in it.
-    pub(crate) fn bound(&self, line: usize, column: usize) -> Option<u32> {
-        let byte = *self.lines.get(line.checked_sub(1)?)? + column.saturating_sub(1);
-        let cut = self.cut.as_ref()?;
-        let before = cut.code.get(..byte)?;
-        let word = |at: usize| before[..at].chars().next_back().is_none_or(|it| !(it.is_alphanumeric() || it == '_'));
-        let keyword = before.rmatch_indices("for").map(|(at, _)| at).find(|at| word(*at) && before[at + 3..].starts_with(char::is_whitespace))?;
-        // Between the keyword and the pattern's end: no `in`, nor where a statement or a block begins.
-        let pattern = &before[keyword + 3..];
-        if pattern.split(|it: char| !(it.is_alphanumeric() || it == '_')).any(|token| token == "in") || pattern.contains([';', '{', '}']) {
-            return None;
-        }
-        let at = self.utf16.as_ref().map_or(byte as u32, |table| table.at(byte as u32));
-        cut.blocks.iter().position(|block| block.kind == Kind::Loop && block.start > at).map(|ordinal| ordinal as u32)
-    }
-
-    /// The innermost block around a region that starts at a 1-based line and byte column.
+    /// The innermost block around a region that starts at a 1-based line and byte column, where a `for`'s pattern
+    /// is its body's: the item is bound once a round.
     pub(crate) fn charged(&self, line: usize, column: usize) -> Option<u32> {
         let byte = *self.lines.get(line.checked_sub(1)?)? + column.saturating_sub(1);
         let at = self.utf16.as_ref().map_or(byte as u32, |table| table.at(byte as u32));
+        // A pattern holds no loop, so the one around a point is the only one.
+        if let Some(binding) = self.bindings.iter().find(|binding| binding.start <= at && at < binding.end) {
+            return Some(binding.body);
+        }
         // Blocks are in pre-order, so the last one around a point is the innermost.
         self.cut.as_ref()?.blocks.iter().rposition(|block| block.start <= at && at < block.end).map(|ordinal| ordinal as u32)
     }
