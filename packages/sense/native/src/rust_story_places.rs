@@ -117,6 +117,8 @@ impl Places {
         let mut entries = Vec::new();
         // The blocks rustc wrote no other function into, which are code of the function whose entry they follow.
         let mut own = vec![false; image.guards.len()];
+        // Whether the debug information named a line for any guard: a build without it places none.
+        let mut lined = false;
         for (index, (pc, entry)) in image.guards.iter().enumerate() {
             let Some(probe) = pc.checked_sub(image.base).map(|at| at + start) else { continue };
             let Ok(mut frames) = loader.find_frames(probe) else { continue };
@@ -124,6 +126,7 @@ impl Places {
             own[index] = !matches!(frames.next(), Ok(Some(_)));
             let Some(location) = frame.location else { continue };
             let (Some(path), Some(line)) = (location.file, location.line) else { continue };
+            lined = true;
             let Some(file) = self.file(Path::new(path)) else { continue };
             let line = line as usize;
             if *entry {
@@ -134,6 +137,10 @@ impl Places {
                 let column = location.column.unwrap_or(0) as usize;
                 placed.places[index] = (column > 0).then(|| self.inside(file, line, column)).flatten().unwrap_or(Place::Nowhere);
             }
+        }
+        if !lined {
+            placed.places.fill(Place::Unread);
+            return placed;
         }
         for (index, file, line, function, symbol) in entries {
             // A function's guards follow its entry's in the table, up to the next entry.

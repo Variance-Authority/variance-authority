@@ -3,7 +3,7 @@
 
 // compass: variance-authority.reach.story
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use serde_json::{json, Map, Value};
 
@@ -52,6 +52,10 @@ pub(super) fn told(files: &[(&str, u32)], test_file: &str, name: &str, guards: &
         // copy of the function, by the guard that entered it: each copy of a generic function has guards of its own,
         // and a recursive call, whose return the tape does not show, is the same copy.
         let mut heads: HashMap<(u32, usize, u32), (u32, u32)> = HashMap::new();
+        // The bodies each call has gone into, by the call's number: a call's first round goes into its body's first
+        // block from wherever the call came, as a `loop`, which has no block before each round, is first gone into.
+        let mut entered: HashSet<(usize, usize, u32)> = HashSet::new();
+        let mut calls = 0usize;
         for number in runs.into_iter().flat_map(|run| &tape[run]) {
             if family.is_none() {
                 family = test.filter(|(entry, _)| entry == number).map(|(_, line)| (visits.len(), line));
@@ -64,21 +68,26 @@ pub(super) fn told(files: &[(&str, u32)], test_file: &str, name: &str, guards: &
                     continue;
                 }
                 Place::Entry(file, function) => {
-                    frames.push(Frame { function: (file, function), entry: *number, last: *number });
+                    calls += 1;
+                    frames.push(Frame { function: (file, function), entry: *number, call: calls, last: *number });
                     (file, function)
                 }
                 Place::Inside { file, function, body } => {
                     // A block of a function the thread is in returns to it; of one it is not in, enters it unseen.
                     match frames.iter().rposition(|frame| frame.function == (file, function)) {
                         Some(at) => frames.truncate(at + 1),
-                        None => frames.push(Frame { function: (file, function), entry: 0, last: 0 }),
+                        None => {
+                            calls += 1;
+                            frames.push(Frame { function: (file, function), entry: 0, call: calls, last: 0 });
+                        }
                     }
                     let frame = frames.last_mut().unwrap();
                     let from = std::mem::replace(&mut frame.last, *number);
                     let Some(body) = body else { continue };
                     let (head, gate) = *heads.entry((frame.entry, file, body)).or_insert((*number, from));
                     let back = *number == head && guards.get((from as usize).wrapping_sub(1)) == Some(&place);
-                    if from != gate && !back {
+                    let first = *number == head && entered.insert((frame.call, file, body));
+                    if from != gate && !back && !first {
                         continue;
                     }
                     (file, body)
@@ -126,6 +135,8 @@ struct Frame {
     function: (usize, u32),
     /// The guard that entered it, which names its copy; none when the thread came into it unseen.
     entry: u32,
+    /// Its number among the calls the thread went into, seen or unseen.
+    call: usize,
     /// The guard of it the thread ran last.
     last: u32,
 }

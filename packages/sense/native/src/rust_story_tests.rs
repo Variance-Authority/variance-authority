@@ -287,3 +287,35 @@ fn a_hit_the_table_cannot_place_is_untaped() {
     let (header, visits) = told(&places.files.iter().map(|file| (file.id(), file.blocks())).collect::<Vec<_>>(), "/w/src/lib.rs", "t", &[Place::Nowhere, entry, Place::Unread], &[1, 2, 3, 9], None);
     assert_eq!((header["untaped"].clone(), visits.len()), (json!(2), 1));
 }
+
+// A `loop` has no block of its own before each round: its first round is gone into from wherever the call came from,
+// and the rest come back from its body. Each call learns its own first round.
+#[test]
+fn a_call_that_goes_into_a_loop_from_another_block_counts_its_first_round() {
+    let (_root, places, file) = places();
+    let (dedupe, round) = (ordinal(&places, file, "dedupe", "entry"), ordinal(&places, file, "dedupe", "for#0/body"));
+    let (outside, inside) = (Place::Inside { file, function: dedupe, body: None }, Place::Inside { file, function: dedupe, body: Some(round) });
+    // The entry, one branch before the loop or the other, then the body's two blocks.
+    let guards = vec![Place::Entry(file, dedupe), outside, outside, inside, inside];
+    let (_, visits) = told(&places.files.iter().map(|file| (file.id(), file.blocks())).collect::<Vec<_>>(), "/w/src/lib.rs", "t", &guards, &[1, 2, 4, 5, 4, 5, 1, 3, 4, 5, 4, 5], None);
+    assert_eq!(visits, [dedupe, round, round, dedupe, round, round].map(|ordinal| ordinal as i32).to_vec());
+}
+
+// A build without debug information names no line for any guard: its guards are unread, not outside the checkout,
+// so the story is not taken for whole.
+#[test]
+fn an_image_without_debug_information_leaves_its_guards_unread() {
+    let root = tempfile::tempdir().expect("a directory");
+    std::fs::write(root.path().join("main.rs"), "fn main() { println!(\"{}\", std::env::args().count()); }\n").expect("written");
+    let binary = root.path().join("main");
+    let built = std::process::Command::new(std::env::var("RUSTC").unwrap_or_else(|_| "rustc".into()))
+        .args(["-C", "debuginfo=0", "-C", "strip=debuginfo", "-o"])
+        .arg(&binary)
+        .arg(root.path().join("main.rs"))
+        .status()
+        .expect("rustc ran");
+    assert!(built.success());
+    let mut places = Places { root: root.path().to_owned(), files: Vec::new(), read: HashMap::new(), images: HashMap::new() };
+    let image = Image { base: 0, path: binary, guards: vec![(0x1000, true), (0x1008, false)] };
+    assert_eq!(places.image(&image).places, vec![Place::Unread, Place::Unread]);
+}
