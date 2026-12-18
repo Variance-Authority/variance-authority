@@ -128,3 +128,15 @@ export function exponent(readings: readonly { readonly size: number; readonly vi
   if (before <= 0 || after <= 0) return undefined;
   return Math.log(after / before) / Math.log(third.size / second.size);
 }
+
+/**
+ * Every marked row a detector found. A detector ranks its marked rows first, so an answer cut at the rows shown
+ * still holds them all when its last row is unmarked; one cut on a marked row is refused, since a mark past the cut
+ * would go unlabelled and unscored.
+ */
+export function foundAll<Row>(answer: { found: Row[]; more?: number }, asked: string, marked: (row: Row) => boolean): Row[] {
+  const last = answer.found.at(-1);
+  if (answer.more !== undefined && last !== undefined && marked(last))
+    throw new Error(`${asked} left ${answer.more} rows out after a marked one; the gate scores every mark`);
+  return answer.found;
+}

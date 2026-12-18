@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { exponent, judge, score, sizeOf, type Labelled } from './score.js';
+import { exponent, foundAll, judge, score, sizeOf, type Labelled } from './score.js';
 
 const twice: Labelled = {
   id: 'twice',
@@ -89,5 +89,21 @@ describe('the exponent of the work', () => {
 
   it('has none under three sizes', () => {
     expect(exponent([{ size: 1, visits: 2 }, { size: 2, visits: 4 }])).toBeUndefined();
+  });
+});
+
+describe('foundAll', () => {
+  const marked = (row: number) => row > 0;
+
+  it('gives every row of an answer that left none out', () => {
+    expect(foundAll({ found: [1, 2] }, '--growth', marked)).toEqual([1, 2]);
+  });
+
+  it('takes an answer cut after an unmarked row, since marked rows come first', () => {
+    expect(foundAll({ found: [1, 0], more: 3 }, '--amplifiers', marked)).toEqual([1, 0]);
+  });
+
+  it('refuses an answer cut on a marked row, so a mark past the cut is never left unscored', () => {
+    expect(() => foundAll({ found: [1, 2], more: 3 }, '--growth', marked)).toThrow('--growth left 3 rows out after a marked one');
   });
 });
