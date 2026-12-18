@@ -227,9 +227,8 @@ async function publishedWithin(
 const SOURCE_EXTENSIONS = ['.tsx', '.jsx', '.ts', '.js'];
 const SOURCE_EXCLUDE = ['node_modules', '.test.', '.spec.', '.stories.', 'dist/'];
 
-/** The source files under `dir`, added to `found`: a subtree returned and spread into a call overflows once it holds more files than a call takes as arguments. */
+/** The source files under `dir`, appended to `found`, which the walk passes down and returns. */
 function walkSource(dir: string, found: string[] = []): readonly string[] {
-
   let entries: readonly Dirent[];
   try {
     entries = readdirSync(dir, { withFileTypes: true });

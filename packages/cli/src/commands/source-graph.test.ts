@@ -14,7 +14,10 @@ import { relationsFor, sourceFiles } from './source-graph.js';
 vi.mock('ci-info', () => ({ isCI: true }));
 
 // A directory of more files than a call takes as arguments costs seconds to write, so the walk reads a listing instead.
-vi.mock('node:fs', async (actual) => ({ ...await actual<typeof import('node:fs')>(), readdirSync: vi.fn() }));
+vi.mock('node:fs', async (actual) => {
+  const fs = await actual<typeof import('node:fs')>();
+  return { ...fs, readdirSync: vi.fn(fs.readdirSync) };
+});
 
 describe('relationsFor: the file graph a selection reads', () => {
   it("refuses in CI when no source index is published, naming the `variance index` step, as the operator's to fix", async () => {
