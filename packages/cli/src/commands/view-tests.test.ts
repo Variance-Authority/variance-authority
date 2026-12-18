@@ -3,10 +3,11 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { testFileEntered } from '@variance-authority/sense';
-import { testCoverageFile } from '@variance-authority/sense/test-selection';
+import { rawRecord, testCoverageFile } from '@variance-authority/sense/test-selection';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { viewMap } from './view-map-read.js';
-import { testsPane } from './view-tests-pane.js';
+import { panesOf } from './view-panes.js';
+import { openRecord } from './view-record.js';
 import { readTests } from './view-tests-read.js';
 import { leftOut, shapeOf, type ViewTests } from './view-tests.js';
 import { suitesWorkspace, unpackagedWorkspace, write } from './view-tests.fixture.js';
@@ -67,8 +68,15 @@ describe('the cases of every recorded suite', () => {
   });
 
   it('keeps test names and only links packages present in the scoped Map', () => {
-    const pane = testsPane(tests, 'unit', undefined, new Set(['@t/core']));
-    const packageColumn = (bucket: string) => pane.detail(`size/${bucket}`)!.tables[0]!.columns.find((column) => column.name === 'package')!;
+    const map = viewMap(root);
+    if ('unread' in map) throw new Error(map.unread);
+    const record = openRecord(rawRecord(readFileSync(testCoverageFile(root, { suite: 'unit' }))));
+    const pane = panesOf(record, 'unit', { tests, map: {
+      ...map,
+      packages: map.packages.filter((one) => one.package === '@t/core'),
+      scope: { from: 'packages/core/', seeds: 1, startPackages: ['@t/core'], files: 1, unresolved: 0, unowned: 0 },
+    } });
+    const packageColumn = (bucket: string) => pane.detail('tier', `size/${bucket}`)!.tables[0]!.columns.find((column) => column.name === 'package')!;
     const out = packageColumn('4 or more packages');
     const inside = packageColumn('2–3 packages');
     expect([out.at(0), out.link?.(0)]).toEqual(['@t/app', undefined]);
