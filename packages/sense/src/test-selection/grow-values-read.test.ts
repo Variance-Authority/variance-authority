@@ -187,14 +187,11 @@ describe('locality at a guard line many cases entered', () => {
     const entries = [local, remote].map((test) => ({ file: test.file, name: test.name, path: join(tapes, test.id), visits: 1, storyRun }));
     const values = await readGrowValues(request, { now, cuts: new Map([['pay.ts', undefined]]) }, {
       entries: () => entries,
-      route: (path): Route => {
+      handed: (path) => {
         const test = entries.find((candidate) => candidate.path === path)!;
         return {
-          file: test.file, name: test.name, before: [], files: ['pay.ts'], unresolved: [], untaken: [], untaped: 0, interleaved: 0,
-          route: [{ token: {
-            place: { file: 'pay.ts', name: 'one', kind: 'function', at: 'pay.ts#one/entry', startLine: 1, endLine: 4 },
-            entered: 1, arms: [], said: [`handed fee=${test.file === local.file ? 5 : 0}`],
-          } }],
+          partial: false, unordered: new Set<string>(),
+          handed: new Map([[`pay.ts\0one\0${1}`, [`handed fee=${test.file === local.file ? 5 : 0}`]]]),
         };
       },
     }, {

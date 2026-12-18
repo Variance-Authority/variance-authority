@@ -97,13 +97,15 @@ describe('what the program loads before it answers', () => {
   // flag table refuses a mistyped flag and a path outside the checkout with one module each, and
   // reads a span such as `--since 2w` with the one grammar `landed --after` shares.
   // Every process, this one too, watches its own memory before it answers, through the
-  // memory ceiling's entry and the addon it calls, and nothing else of `sense`.
+  // memory ceiling's entry and the addon it calls. A build stopped part way is explained by the
+  // package its missing file is in, through the one manifest walk's own entry.
   it('loads no package root outside the CLI to print its version', async () => {
     const outside = (await modulesLoaded(['--version'])).filter((url) => url.startsWith('file:') && !url.includes('/packages/cli/'));
     expect(outside.filter((url) => !url.includes('/node_modules/ci-info/')).map((url) => /\/packages\/(.+)$/.exec(url)?.[1] ?? url)).toEqual([
       'core/dist/nearest.js',
       'sense/dist/checkout-path.js',
       'core/dist/span.js',
+      'sense/dist/package-home.js',
       'sense/dist/memory-ceiling.js',
       'sense/dist/addon.js',
     ]);
