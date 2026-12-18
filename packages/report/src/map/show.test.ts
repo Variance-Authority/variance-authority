@@ -37,6 +37,19 @@ describe('a map drawn at an address', () => {
     expect(globalThis).not.toHaveProperty('ran');
   });
 
+  it('links the starting packages in dependency layer order', () => {
+    const view: DrawnMap = {
+      ...map,
+      scope: { from: 'src/', seeds: 2, startPackages: ['core', HOSTILE], files: 2, unresolved: 0, unowned: 0 },
+    };
+    const { tab } = mapPane(view);
+    const table = tab.tables().find((held) => held.id === 'starting-packages')!;
+    const [names, layers] = table.columns;
+    expect(table.count).toBe(2);
+    expect([names!.at(0), layers!.at(0), names!.link!(0)]).toEqual([HOSTILE, 2, `package/${encodeURIComponent(HOSTILE)}`]);
+    expect([names!.at(1), layers!.at(1)]).toEqual(['core', 1]);
+  });
+
   it('says an area address has no results when its packages lie outside the scope', () => {
     const view: DrawnMap = {
       ...map,
