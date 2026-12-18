@@ -102,6 +102,20 @@ fn a_callback_written_inside_its_caller_is_called_by_it_though_the_caller_visits
 }
 
 #[test]
+fn a_function_that_calls_another_then_hands_a_callback_over_is_the_caller_of_both() {
+    // `sessionsAgainst() { const lines = sourceLines(); return lines.map((line) => …) }`: the callback's visits say
+    // `sessionsAgainst` still ran when `sourceLines` was called, though it visits nothing of its own after.
+    let at = |function| Some(Place { function, entry: true, owner: None, resume: false });
+    let places = [at(0), at(1), at(2)];
+    let shapes = [Shape { callback: false, enclosing: None, compares: false }, Shape { callback: false, enclosing: None, compares: false }, Shape { callback: true, enclosing: Some(0), compares: false }];
+    let edges = walk(&[0, 1, 2, 2, 2], &places, &shapes).0;
+    let calls = |caller, callee| edges.iter().find(|edge| edge.caller == caller && edge.callee == callee).map(|edge| edge.calls);
+    assert_eq!(calls(Some(0), 1), Some(1));
+    assert_eq!(calls(Some(0), 2), Some(3));
+    assert_eq!(edges.len(), 3, "{edges:?}");
+}
+
+#[test]
 fn one_story_whose_ith_call_walks_i_items_marks_its_edge_growing() {
     let rows = amplifiers(&[read(32, |item| item)]);
     let row = rows.iter().find(|row| (row.caller, row.callee) == (Some(F), G)).unwrap();
