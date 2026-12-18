@@ -25,7 +25,7 @@ import {
 } from '@variance-authority/sense/story';
 import { checkoutFile } from '../checkout-file.js';
 import { OperatorError } from '../exit.js';
-import type { ParsedStory, StoryZoom } from '../story-args.js';
+import type { ParsedStory } from '../story-args.js';
 import { compareCases, compareStory, formatComparison, labelled, type ComparedCase } from './story-compare.js';
 import { compareRun, formatRun, type ComparedRun } from './story-compare-run.js';
 import { amplifiersJson, amplifiersText } from './story-amplifiers.js';
