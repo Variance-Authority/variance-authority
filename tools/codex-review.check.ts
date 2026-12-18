@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { invocation, leaks, places, reached, sealed } from './codex-review.mjs';
 
 const checkout = dirname(dirname(fileURLToPath(import.meta.url)));
+const git = spawnSync('which', ['git'], { encoding: 'utf8' }).stdout.trim();
 const left: string[] = [];
 
 /** The command itself, against a `codex` that runs `body` and a `gh` that answers for a pull request of one file. */
@@ -23,7 +24,21 @@ const review = (body: string, codexHome?: string) => {
     writeFileSync(join(bin, name), `#!/bin/sh\n${script}\n`);
     chmodSync(join(bin, name), 0o755);
   };
-  stub('gh', `echo '{"url":"https://github.com/o/r/pull/1","files":[{"path":"src/a.ts"}]}'`);
+  stub('gh', [
+    'case "$2" in',
+    `  view) echo '{"number":1,"url":"https://github.com/o/r/pull/1","title":"fix: one","body":"Closes #2","files":[{"path":"src/a.ts"}]}' ;;`,
+    "  diff) echo 'diff --git a/src/a.ts b/src/a.ts' ;;",
+    'esac',
+  ].join('\n'));
+  // GitHub's side of the fetch: the head of the pull request, one file of it.
+  stub('git', [
+    'echo "$*" >> "$(dirname "$0")/../git.log"',
+    'case "$1" in',
+    '  init) mkdir -p "$3" ;;',
+    '  -C) if [ "$3" = checkout ]; then mkdir -p "$2/src" && echo head > "$2/src/a.ts"; fi ;;',
+    `  *) exec ${git} "$@" ;;`,
+    'esac',
+  ].join('\n'));
   stub('codex', `while [ $# -gt 1 ]; do [ "$1" = -o ] && out=$2; shift; done\n${body}`);
   const run = spawnSync(process.execPath, [join(checkout, 'tools/codex-review.mjs'), '1'], {
     cwd: checkout,
@@ -57,8 +72,10 @@ afterEach(() => {
  * are the two sides of that.
  */
 describe('the Codex run', () => {
-  it('is asked for the review and nothing else', () => {
-    expect(invocation('https://github.com/o/r/pull/1', '/tmp/r/out.md').at(-1)).toBe('review https://github.com/o/r/pull/1');
+  it('is asked for the review of the pull request it is handed, and nothing else', () => {
+    expect(invocation('https://github.com/o/r/pull/1', '/tmp/r/out.md').at(-1)).toBe(
+      'Review the pull request https://github.com/o/r/pull/1. Its title and description are in pr.md, its diff against its base in pr.diff, and its head is checked out in repo/.',
+    );
   });
 
   it('asks for terra', () => {
@@ -100,10 +117,25 @@ describe('the command', () => {
     expect(run.stdout.trim()).toBe('{}');
   });
 
-  it('starts the run in an empty directory, with nothing of the caller\'s environment', () => {
+  it('starts the run in a directory that holds the pull request and nothing else, with nothing of the caller\'s environment', () => {
     const run = review(`echo 'read src/a.ts'; { pwd; ls -A; env; } > "$out"`);
-    expect(run.stdout).toMatch(/\/tmp\/review-[^/]+\/work\n(?!review)/);
+    expect(run.stdout).toMatch(/\/tmp\/review-[^/]+\/work\npr\.diff\npr\.md\nrepo\n/);
     expect(run.stdout).not.toContain('GH_TOKEN');
+  });
+
+  // Its sandbox holds no GitHub login, and git there finds no repository: handed a URL, it read nothing.
+  it('hands the run the pull request: its title and body, its diff, and its head checked out from GitHub', () => {
+    const run = review(`echo 'read src/a.ts'; { cat pr.md pr.diff repo/src/a.ts; } > "$out"`);
+    expect(run.status).toBe(0);
+    expect(run.stdout).toBe('# fix: one\n\nCloses #2\ndiff --git a/src/a.ts b/src/a.ts\nhead\n');
+  });
+
+  it('checks the head out from GitHub, not from a checkout of this machine', () => {
+    const run = review(`echo 'read src/a.ts'; echo 'one finding' > "$out"`);
+    expect(run.status).toBe(0);
+    const fetched = readFileSync(join(left[0]!, 'git.log'), 'utf8');
+    expect(fetched).toMatch(/fetch .*https:\/\/github\.com\/o\/r\.git pull\/1\/head/);
+    expect(fetched).not.toContain(checkout);
   });
 
   it('refuses a run whose log names a checkout, and prints no review', () => {

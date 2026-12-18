@@ -7,7 +7,7 @@
  */
 
 import { execFileSync, spawnSync } from 'node:child_process';
-import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
+import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,7 +20,10 @@ const PATH = '/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin';
 /** Not the caller's temporary directory, whose path can spell this checkout's. */
 const NEUTRAL = '/tmp/review-';
 
-/** The arguments of one run; the prompt is the pull request's URL and no more. */
+/**
+ * The arguments of one run. The prompt names the pull request and the files
+ * staged for it: the sandbox holds no GitHub login, so a run handed a URL alone reads nothing.
+ */
 export const invocation = (url, out) => [
   'exec',
   '--ignore-user-config',
@@ -42,7 +45,7 @@ export const invocation = (url, out) => [
   '--json',
   '-o',
   out,
-  `review ${url}`,
+  `Review the pull request ${url}. Its title and description are in pr.md, its diff against its base in pr.diff, and its head is checked out in repo/.`,
 ];
 
 /** The run's whole environment: built, not filtered, so nothing of the caller's reaches it. */
@@ -74,6 +77,20 @@ const binary = () => {
   return found || (existsSync(APP) ? APP : undefined);
 };
 
+/**
+ * What the run reads, put in `work` before it starts: the head fetched from
+ * GitHub, never a local checkout, whose path the leak check refuses.
+ */
+const stage = (work, { number, url, title, body }) => {
+  const repo = join(work, 'repo');
+  const origin = `${url.replace(/\/pull\/\d+$/u, '')}.git`;
+  execFileSync('git', ['init', '-q', repo]);
+  execFileSync('git', ['-C', repo, 'fetch', '-q', '--depth', '1', origin, `pull/${number}/head`]);
+  execFileSync('git', ['-C', repo, 'checkout', '-q', 'FETCH_HEAD']);
+  writeFileSync(join(work, 'pr.md'), `# ${title}\n\n${body}\n`);
+  writeFileSync(join(work, 'pr.diff'), execFileSync('gh', ['pr', 'diff', String(number)], { encoding: 'utf8', maxBuffer: 1 << 30 }));
+};
+
 const fail = (reason) => {
   console.error(`review:codex: ${reason}`);
   process.exit(1);
@@ -82,15 +99,16 @@ const fail = (reason) => {
 const main = () => {
   const codex = binary();
   if (!codex) fail(`no review made: no codex on PATH or at ${APP}.`);
-  const { url, files } = JSON.parse(execFileSync('gh', ['pr', 'view', ...process.argv.slice(2), '--json', 'url,files'], { encoding: 'utf8' }));
+  const pull = JSON.parse(execFileSync('gh', ['pr', 'view', ...process.argv.slice(2), '--json', 'number,url,title,body,files'], { encoding: 'utf8' }));
 
   const root = mkdtempSync(NEUTRAL);
   const [work, home, codexHome, out, logged] = ['work', 'home', 'codex', 'review.md', 'run.jsonl'].map((name) => join(root, name));
   for (const directory of [work, home, codexHome]) mkdirSync(directory);
+  stage(work, pull);
   // A link, not a copy: a refreshed login has to reach the file the owner's next run reads.
   symlinkSync(join(process.env.CODEX_HOME || join(homedir(), '.codex'), 'auth.json'), join(codexHome, 'auth.json'));
   const log = openSync(logged, 'w');
-  const run = spawnSync(codex, invocation(url, out), {
+  const run = spawnSync(codex, invocation(pull.url, out), {
     cwd: work,
     env: sealed(home, codexHome, codex),
     stdio: ['ignore', log, log],
@@ -101,7 +119,7 @@ const main = () => {
   const text = readFileSync(logged, 'utf8');
   const named = leaks(text, places(checkouts()));
   if (named.length > 0) fail(`the run does not count, its log names ${named.join(', ')}: ${logged}.`);
-  if (!reached(text, files)) fail(`no review made: the log names no file of the pull request: ${logged}.`);
+  if (!reached(text, pull.files)) fail(`no review made: the log names no file of the pull request: ${logged}.`);
   const review = existsSync(out) ? readFileSync(out, 'utf8').trim() : '';
   if (!review) fail(`codex wrote no review; its log is ${logged}.`);
   console.log(review);

@@ -124,8 +124,10 @@ yarn review:codex <n>
 
 It runs once per PR, in the first cycle on it that has `codex`, whoever opened the
 PR. It prints the review and posts nothing, since the run holds no GitHub or git
-credentials. The script owns what makes the run count: it starts from empty
-directories with an environment of its own and the Codex login alone, and fails
+credentials. The script owns what makes the run count: it hands the run the
+PR itself — its head fetched from GitHub, its title, body and diff — in
+directories holding nothing else, with an environment of its own and the Codex
+login alone, and fails
 when the log names a checkout of this repository or no file of the PR. A leaked
 run is made once more. Reading `AGENTS.md` or `REVIEW.md` from the PR's own tree
 is the repository, not a leak, and neither is a path the PR's own text quotes,
