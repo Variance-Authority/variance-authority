@@ -291,18 +291,22 @@ describe.runIf(BROWSER_AVAILABLE)('the Map tab in a browser', () => {
     const held = await serveLiveView({ command: 'view', live: true }, root);
     try {
       const expected = ['@outside/api', '@t/app', '@t/core', '@t/kit', '@t/lone'];
-      const workspace = new URL(held.url);
-      workspace.searchParams.set('workspace', '1');
-      const live = await showing(workspace.href);
-      expect(await drawnPackages(live)).toEqual(expected);
+      const all = [...expected, '@outside/unused', 'fixture-near', 'map-fixture'].sort();
+      const live = await showing(held.url);
+      expect(await drawnPackages(live)).toEqual(all);
+      const chooseWorkspace = live.getByRole('button', { name: 'Workspace', exact: true });
+
+      commitTo(root, 'package.json', JSON.stringify({
+        name: 'map-fixture', private: true, workspaces: ['packages/*', 'outside/*'],
+      }));
+      await chooseWorkspace.click();
+      await expect.poll(() => drawnPackages(live)).toEqual(expected);
       expect(await startingPackages(live).locator('.body .row .cell:first-child').allTextContents())
         .toEqual(['@t/app', '@t/kit', '@t/core', '@t/lone']);
 
       await live.getByRole('button', { name: 'Show Map' }).click();
-      await expect.poll(() => drawnPackages(live)).toEqual([...expected, '@outside/unused', 'fixture-near', 'map-fixture'].sort());
-      expect(new URL(live.url()).searchParams.has('workspace')).toBe(false);
+      await expect.poll(() => drawnPackages(live)).toEqual(all);
 
-      const chooseWorkspace = live.getByRole('button', { name: 'Workspace', exact: true });
       await chooseWorkspace.click();
       await expect.poll(() => drawnPackages(live)).toEqual(expected);
       expect(await chooseWorkspace.getAttribute('aria-pressed')).toBe('true');
@@ -315,7 +319,9 @@ describe.runIf(BROWSER_AVAILABLE)('the Map tab in a browser', () => {
     const start = 'packages/kit/src/with\nline.ts';
     const typed = 'packages/app/src/tool-entry.ts';
     const root = await mappedWorkspace({
-      'variance.config.json': JSON.stringify({ view: { lenses: { Toolkit: start } } }),
+      'variance.config.json': JSON.stringify({ view: { lenses: { Toolkit: start, 'Leading space': ' entry/index.ts' } } }),
+      ' entry/index.ts': "export { kit } from '../packages/kit/src/index.js';",
+      'entry/index.ts': 'export const alternate = 0;',
       [typed]: "export { kit } from '@t/kit';",
       [start]: "export { kit } from './index.js';",
       'packages/kit/src/withline.ts': 'export const alternate = 0;',
@@ -326,6 +332,9 @@ describe.runIf(BROWSER_AVAILABLE)('the Map tab in a browser', () => {
       const whole = await drawnPackages(live);
       const starts = startingPackages(live).locator('.body .row .cell:first-child');
       await live.evaluate(() => { document.body.dataset['sameDocument'] = 'yes'; });
+
+      await live.getByLabel('Map lens').selectOption({ label: 'Leading space' });
+      await expect.poll(() => drawnPackages(live)).toEqual(['@t/core', '@t/kit', 'map-fixture']);
 
       await live.getByLabel('Map lens').selectOption({ label: 'Toolkit' });
       await expect.poll(() => drawnPackages(live)).toEqual(['@t/core', '@t/kit']);

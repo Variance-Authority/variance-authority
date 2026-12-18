@@ -66,7 +66,7 @@ async function open(): Promise<void> {
     main.before(liveMapPicker(live, map !== undefined && 'scope' in map ? map.scope?.from ?? '' : '', (next) => {
       map = next.map;
       panes = makePanes(map, next.under);
-      history.replaceState(null, '', `${location.pathname}#map`);
+      history.replaceState(null, '', '#map');
       show();
     }));
   }

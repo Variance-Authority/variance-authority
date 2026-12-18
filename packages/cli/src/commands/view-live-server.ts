@@ -17,6 +17,16 @@ import { viewMap } from './view-map-read.js';
 
 const HOST = '127.0.0.1';
 
+function workspaceMembers(cwd: string): ReadonlySet<string> | OperatorError | undefined {
+  const checkout = openWorkspace(cwd);
+  if (!checkout.declares()) return undefined;
+  try {
+    return new Set(checkout.members().map(({ path }) => relative(cwd, dirname(path)).split(sep).join('/') || '.'));
+  } catch (error) {
+    return new OperatorError(`view: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
 /** Keep the published Map and its source graph open while a browser changes the starting path. */
 export async function serveLiveView(parsed: ParsedView, cwd: string, here: ViewHere = {}) {
   const config = rootConfig(cwd);
@@ -26,22 +36,13 @@ export async function serveLiveView(parsed: ParsedView, cwd: string, here: ViewH
   const whole = viewMap(cwd);
   const scope = await openMapWalk(cwd, whole);
   const initial = parsed.from === undefined ? whole : scope(parsed.from);
+  const members = workspaceMembers(cwd);
   const view = await readView(parsed, cwd, whole, here);
-  const checkout = openWorkspace(cwd);
-  const hasWorkspace = checkout.declares();
   let workspaceMap: DrawnMap | undefined;
   const fromWorkspace = (): DrawnMap => {
-    if (!hasWorkspace) throw new OperatorError('view: the checkout declares no workspace.');
-    if (workspaceMap !== undefined) return workspaceMap;
-    let manifests: ReturnType<typeof checkout.members>;
-    try {
-      manifests = checkout.members();
-    } catch (error) {
-      throw new OperatorError(`view: ${error instanceof Error ? error.message : String(error)}`);
-    }
-    const members = new Set(manifests.map(({ path }) => relative(cwd, dirname(path)).split(sep).join('/') || '.'));
-    workspaceMap = scope(members);
-    return workspaceMap;
+    if (members === undefined) throw new OperatorError('view: the checkout declares no workspace.');
+    if (members instanceof OperatorError) throw members;
+    return workspaceMap ??= scope(members);
   };
 
   const server = createServer((request, response) => {
@@ -57,16 +58,13 @@ export async function serveLiveView(parsed: ParsedView, cwd: string, here: ViewH
         response.writeHead(404).end();
         return;
       }
-      const workspace = asked.searchParams.get('workspace') === '1';
       if (asked.pathname === '/') {
-        const body = view.page(workspace ? fromWorkspace() : initial, {
-          lenses,
-          ...(hasWorkspace ? { workspace: workspace ? 'selected' : 'available' } : {}),
-        });
+        const body = view.page(initial, { lenses, workspace: members !== undefined });
         response.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }).end(body);
         return;
       }
-      const from = asked.searchParams.get('from')?.trim() ?? '';
+      const workspace = asked.searchParams.get('workspace') === '1';
+      const from = asked.searchParams.get('from') ?? '';
       const map = workspace ? fromWorkspace() : from === '' ? whole : scope(from);
       const body = JSON.stringify(view.select(map));
       response.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(body);

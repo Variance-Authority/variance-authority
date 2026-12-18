@@ -1,7 +1,7 @@
 // compass: variance-authority.reach.relations
 /** The part of the Map a start point reaches through the indexed file graph. */
 
-import { entryPoints, pathsOf, refusalFor } from '@variance-authority/mcp/tools';
+import { entryPoints, refusalFor } from '@variance-authority/mcp/tools';
 import type { DrawnMap, ViewMap } from '@variance-authority/report/map';
 import { packageOwner, sourceTreeOf } from '@variance-authority/sense';
 import { OperatorError } from '../exit.js';
@@ -24,7 +24,7 @@ export async function openMapWalk(root: string, map: ViewMap): Promise<(from: st
     let start: string;
     let seeds: string[];
     if (typeof from === 'string') {
-      start = pathsOf(from)[0] ?? from;
+      start = from;
       const { files, unmatched } = entryPoints([start], { root, entries: (path, width) => tree.entries(path, width) });
       const refusal = refusalFor(unmatched, root);
       if (refusal !== undefined) throw new OperatorError(`view: ${refusal}`);

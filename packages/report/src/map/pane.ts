@@ -193,7 +193,7 @@ function drawnPane(map: DrawnMap, { held: placed, unrecorded, testsOf, own: ownR
     const above = trailOf(map, held);
     const own = recorded()?.get(held.directory);
     const takers = map.packages.filter((one) => one.takes.includes(name)).sort((a, b) => codeUnitOrder(a.package, b.package));
-    const dependencies = held.takes.flatMap((taken) => named.get(taken) ?? []).sort(highestFirst);
+    const dependencies = held.takes.flatMap((taken) => named.get(taken) ?? []);
     const typeOnly = new Set(held.typeOnlyTakes);
     return {
       title: name,
@@ -201,7 +201,7 @@ function drawnPane(map: DrawnMap, { held: placed, unrecorded, testsOf, own: ownR
         const folders = foldersOf(held, recordedFolders());
         const way = trail(steps(above));
         const packages = [...new Set([held, ...dependencies, ...takers])];
-        const highest = dependencies[0];
+        const highest = dependencies.reduce<MapPackage | undefined>((best, one) => best === undefined || highestFirst(one, best) < 0 ? one : best, undefined);
         const pinned = new Set(highest === undefined ? [name] : [name, highest.package]);
         const around = drawn(pictureOf(map, recorded(), above.at(-1), { packages, pinned }), name);
         // The picture around a package can be many screens tall, and these are under it.

@@ -5,7 +5,7 @@ import type { MapSelection } from './view-read.js';
 
 export interface LiveMapControls {
   readonly lenses: readonly ViewLens[];
-  readonly workspace?: 'available' | 'selected';
+  readonly workspace: boolean;
 }
 
 /** The start controls in a live Map and the result they ask the session for. */
@@ -17,13 +17,13 @@ export function liveMapPicker({ lenses, workspace }: LiveMapControls, from: stri
   path.type = 'search';
   path.className = 'vfilter';
   path.placeholder = 'Whole checkout';
-  path.value = workspace === 'selected' ? '' : from;
+  path.value = from;
   label.append(path);
 
   const lens = document.createElement('select');
   lens.setAttribute('aria-label', 'Map lens');
   lens.append(new Option('Saved lenses', ''), ...lenses.map(({ name, path }) => new Option(name, path)));
-  if (workspace !== 'selected' && lenses.some(({ path }) => path === from)) lens.value = from;
+  if (lenses.some(({ path }) => path === from)) lens.value = from;
   lens.addEventListener('change', () => {
     if (lens.value === '') return;
     path.value = lens.value;
@@ -38,14 +38,14 @@ export function liveMapPicker({ lenses, workspace }: LiveMapControls, from: stri
   const workspaceButton = document.createElement('button');
   workspaceButton.type = 'submit';
   workspaceButton.textContent = 'Workspace';
-  workspaceButton.setAttribute('aria-pressed', String(workspace === 'selected'));
+  workspaceButton.setAttribute('aria-pressed', 'false');
   const status = html('p', '', '');
   status.setAttribute('role', 'status');
-  form.append(label, submit, ...(workspace === undefined ? [] : [workspaceButton]), ...(lenses.length === 0 ? [] : [lens]), status);
+  form.append(label, submit, ...(workspace ? [workspaceButton] : []), ...(lenses.length === 0 ? [] : [lens]), status);
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     if (submit.disabled) return;
-    const from = lens.value || path.value.trim();
+    const from = lens.value || path.value;
     const workspaceStart = event.submitter === workspaceButton;
     const query = new URLSearchParams(workspaceStart ? { workspace: '1' } : { from });
     submit.disabled = true;
