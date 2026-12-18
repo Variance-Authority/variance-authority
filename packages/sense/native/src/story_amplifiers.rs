@@ -208,26 +208,26 @@ pub(crate) fn walk_charging(visits: &[i32], places: &[Option<Place>], shapes: &[
     let mut last = vec![usize::MAX; functions];
     // Where each function, or a callback written in it, was visited last.
     let mut latest = vec![usize::MAX; functions];
-    // Where the caller of the call on top of `stack`, a call of `function`, goes on: the next visit of the nearest frame of
-    // another function, or of a callback written in that one's function, whichever comes first; the tape's end where the
-    // caller is the root.
-    let goes_on = |stack: &[Frame], function: u32, last: &[usize], latest: &[usize]| {
+    // The caller of the call on top of `stack`, a call of `function`: the nearest frame of another function, `u32::MAX` for
+    // the root; and where it goes on in its own body, the tape's end for the root.
+    let caller = |stack: &[Frame], function: u32, last: &[usize]| {
         let below = stack.iter().rev().find(|frame| frame.function != function).unwrap().function;
-        if below == u32::MAX {
-            return tape.len();
-        }
-        let own = next.get(last[below as usize]).copied().unwrap_or(usize::MAX);
-        let homed = home[below as usize].and_then(|home| homed.get(latest[home as usize]).copied()).unwrap_or(usize::MAX);
-        own.min(homed).min(tape.len())
+        (below, if below == u32::MAX { tape.len() } else { next.get(last[below as usize]).map_or(tape.len(), |at| (*at).min(tape.len())) })
     };
     // A call on top of `stack` goes on where its function's body is visited next, or where a callback written in it runs
-    // before the function is called again and before its caller goes on: a callback stored and run after the call
-    // returned runs after its caller went on, unless the call was its caller's last act.
+    // before the function is called again and before its caller goes on, in its own body or in a callback written in it:
+    // a callback stored and run after the call returned runs after its caller went on, unless the call was its caller's
+    // last act. A callback of the caller's that the call itself runs, as a visitor is, ends the hold as well.
     let live = |stack: &[Frame], function: u32, last: &[usize], latest: &[usize]| {
         tape.get(next[last[function as usize]]).is_some_and(|place| !place.entry)
-            || home[function as usize] == Some(function)
-                && homed[latest[function as usize]] < goes_on(stack, function, last, latest)
-                && tape[homed[latest[function as usize]]].function != function
+            || home[function as usize] == Some(function) && {
+                let (below, own) = caller(stack, function, last);
+                let until = match home.get(below as usize).copied().flatten() {
+                    Some(home) => own.min(homed[latest[home as usize]]),
+                    None => own,
+                };
+                homed[latest[function as usize]] < until && tape[homed[latest[function as usize]]].function != function
+            }
     };
     let mut on_stack = vec![0u32; functions];
     let mut edges: Vec<Edge> = Vec::new();
@@ -269,8 +269,8 @@ pub(crate) fn walk_charging(visits: &[i32], places: &[Option<Place>], shapes: &[
         let here = Some(origin[at]);
         let top = stack.last().unwrap().function;
         let recursion = place.entry && top == function && !shapes[function as usize].callback && {
-            // A recursion only where the outer call goes on before its caller does.
-            next[at] != usize::MAX && resumed[next[at]] < goes_on(&stack, function, &last, &latest)
+            // A recursion only where the outer call goes on before its caller visits its own body again.
+            next[at] != usize::MAX && resumed[next[at]] < caller(&stack, function, &last).1
         };
         if resumes[at] && top == function && on_stack[function as usize] > 1 {
             // The outer call goes on: the inner one has ended.

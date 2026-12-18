@@ -102,6 +102,17 @@ fn a_callback_written_inside_its_caller_is_called_by_it_though_the_caller_visits
 }
 
 #[test]
+fn a_recursion_that_runs_a_callback_its_caller_handed_it_is_still_a_recursion() {
+    // `p() { walk(tree, (node) => …) }`, where `walk` calls the visitor, recurses, and goes on in its body after.
+    let at = |function, owner: Option<u32>| Some(Place { function, entry: owner.is_none(), owner, resume: false });
+    let places = [at(0, None), at(1, None), at(1, Some(1)), at(1, Some(1)), at(2, None), at(1, Some(1))];
+    let shapes = [Shape { callback: false, enclosing: None, compares: false }, Shape { callback: false, enclosing: None, compares: false }, Shape { callback: true, enclosing: Some(0), compares: false }];
+    let edges = walk(&[0, 1, 2, 4, 5, 1, 4, 3, 2], &places, &shapes).0;
+    let calls = |caller, callee| edges.iter().find(|edge| edge.caller == caller && edge.callee == callee).map(|edge| edge.calls);
+    assert_eq!(calls(Some(1), 1), Some(1), "{edges:?}");
+}
+
+#[test]
 fn a_function_that_calls_another_then_hands_a_callback_over_is_the_caller_of_both() {
     // `sessionsAgainst() { const lines = sourceLines(); return lines.map((line) => …) }`: the callback's visits say
     // `sessionsAgainst` still ran when `sourceLines` was called, though it visits nothing of its own after.
