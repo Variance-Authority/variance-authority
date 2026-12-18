@@ -12,14 +12,44 @@
 import { native } from '../addon.js';
 import { whyAbsent } from './native-modules.js';
 import type { RecordedAttempt } from './attempts-record.js';
-import type { NativeAttemptsRun, NativeCaseAttempt, NativeScanner } from '../native.js';
 
 type Attempt = Omit<RecordedAttempt, 'case'>;
 
-function attemptsAddon<K extends 'attemptsKept' | 'retriedAttempts' | 'attemptsOf' | 'layAttempts'>(name: K): NonNullable<NativeScanner[K]> {
+/** How one attempt of one case ended, as the attempts section keeps it: `native/src/record_attempts_napi.rs`. */
+export interface NativeCaseAttempt {
+  attempt: number;
+  ended: string;
+  duration?: number | null;
+  message?: string | null;
+  frame?: string | null;
+  error?: string | null;
+  assertions?: number | null;
+}
+
+/** One run of an attempts lay: its section over its own index, and the cases it ran. */
+export interface NativeAttemptsRun {
+  attempts?: { case: string; attempts: NativeCaseAttempt[] }[] | undefined;
+  section?: Uint8Array | undefined;
+  index?: Uint8Array | undefined;
+  ran?: string[] | undefined;
+}
+
+/** The addon's reader and layer of the attempts section. */
+export interface NativeCaseAttempts {
+  /** Whether an attempts section reads against the case index `index`: `native/src/record_attempts_napi.rs`. */
+  attemptsKept?(section: Uint8Array, index: Uint8Array | undefined): boolean;
+  /** The cases of `index` with an attempt past their first, by row; `null` when the section does not read against it. */
+  retriedAttempts?(section: Uint8Array, index: Uint8Array | undefined): { row: number; attempts: NativeCaseAttempt[] }[] | null;
+  /** The attempts of each of `cases` the section holds rows of, in the order asked; `null` when it does not read against `index`. */
+  attemptsOf?(section: Uint8Array, index: Uint8Array | undefined, cases: string[]): { case: string; attempts: NativeCaseAttempt[] }[] | null;
+  /** The attempts section once `runs` are laid over `prior`, laid over `priorIndex`, beside `index`; none when attempts were not kept, and `past` says why when they took more than the record keeps. */
+  layAttempts?(prior: Uint8Array | undefined, priorIndex: Uint8Array | undefined, runs: NativeAttemptsRun[], index: Uint8Array): { section?: Buffer | null; past?: string | null };
+}
+
+function attemptsAddon<K extends keyof NativeCaseAttempts>(name: K): NonNullable<NativeCaseAttempts[K]> {
   const found = native()?.[name];
   if (found === undefined) throw new Error(`reading a record's attempts requires the Sense native addon: ${whyAbsent(name)}`);
-  return found as NonNullable<NativeScanner[K]>;
+  return found as NonNullable<NativeCaseAttempts[K]>;
 }
 
 /** One attempt as the record keeps it: what the section leaves out stays absent. */

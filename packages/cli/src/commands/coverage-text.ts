@@ -20,7 +20,7 @@ import { functionsIn, notListed } from './covering-motion.js';
 import { text as escape } from './report-html-elements.js';
 import { OperatorError } from '../exit.js';
 import type { CoverageFormat } from '../coverage-args.js';
-import type { CoverageSource } from './coverage-source.js';
+import type { CoverageSource, EntrySource } from './coverage-source.js';
 import type { Coverage, CoverageSuite, UnloadedChange } from './coverage.js';
 
 /** How many test files are named under a suite whose count changed. */
@@ -290,7 +290,7 @@ function sourceMarkdown(answer: Coverage): readonly string[] {
   }
   const entries = answer.entries ?? [];
   if (entries.length > 0) {
-    const share = (scope: CoverageSource) => ratio(scope.before?.regions ?? 0, scope.ran);
+    const share = (scope: EntrySource) => ratio(scope.before?.regions ?? 0, scope.ran);
     lines.push('', `<details><summary>📁 How much of each of ${grouped(entries.length)} directories ran</summary>`, '');
     lines.push(
       'Each directory is counted twice: over its own files, and over its own files with everything they import. ' +
@@ -347,7 +347,7 @@ function sourceSubject(source: CoverageSource): string {
 /** One row per directory: its own files, then everything it reaches, each with its share before reach. */
 function entryLines(entries: NonNullable<Coverage['entries']>): readonly string[] {
   if (entries.length === 0) return [];
-  const before = (source: CoverageSource) => ratio(source.before?.regions ?? 0, source.ran);
+  const before = (source: EntrySource) => ratio(source.before?.regions ?? 0, source.ran);
   return table([
     ['', 'own', 'before reach', 'with imports', 'before reach', ...(entries.some((entry) => !('missed' in entry) && entry.own.over !== undefined) ? ['own', 'with imports'] : [])],
     ...entries.map((entry) => 'missed' in entry

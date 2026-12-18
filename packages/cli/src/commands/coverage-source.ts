@@ -5,7 +5,8 @@
  * A record holds only the modules some suite loaded, so a file nothing loaded is
  * in no record, and a ratio over the records alone can be 100% over an
  * application half of whose files never ran. The source index holds every file,
- * with the size its parse stored ([`source-scope.ts`](https://github.com/Variance-Authority/variance-authority/blob/main/packages/sense/src/source-scope.ts)),
+ * with the size its parse stored, and the addon's source tree lists a scope's
+ * files with their sizes in one walk ([`source_query_scope_listing.rs`](https://github.com/Variance-Authority/variance-authority/blob/main/packages/sense/native/src/source_query_scope_listing.rs)),
  * so the files in scope that no suite recorded are listed here with their lines
  * and the regions the instrument would cut from them, and the ratio is printed
  * a second time over those regions too.
@@ -45,12 +46,11 @@ import { isCI } from 'ci-info';
 import {
   askCoverageFile,
   declaredEntrypoints,
-  defaultInclude,
   sharedPreconditions,
   type ExecutionIndex,
   type RunOver,
 } from '@variance-authority/sense/test-selection';
-import type { FileSize, SourceScope } from '@variance-authority/sense';
+import type { FileSize, ListedScope, SizeSum, SourceTree } from '@variance-authority/sense';
 import { beforeReach, relationsOfFiles, type FileRecord } from '@variance-authority/core/relate';
 import { messageOf } from '../config-values.js';
 import { OperatorError } from '../exit.js';
@@ -72,18 +72,18 @@ export interface Unloaded {
   readonly list: readonly FileSize[];
 }
 
-/** The source in scope, as the index holds it. */
-export interface CoverageSource {
+/** The source in scope, as the index holds it: each file listed, or, for a directory's count, the files only added up. */
+export interface CoverageSource<Sum extends SizeSum = Unloaded> {
   /** The directory `--from` named. Absent for every file the index holds. */
   readonly from?: string;
-  readonly seeds: SourceScope['seeds'];
+  readonly seeds: ListedScope['seeds'];
   /** Declared entry-point patterns that matched no file. */
   readonly unmatched?: readonly string[];
   /** Product source files in scope: not tests, not configs, not declarations. */
   readonly files: number;
   /** Files in scope no suite recorded and the harness loads. Absent when no record names a harness. */
-  readonly before?: Unloaded;
-  readonly unloaded: Unloaded;
+  readonly before?: Sum;
+  readonly unloaded: Sum;
   /** Regions run in scope: the ones a suite ran, and every region before reach. */
   readonly ran: number;
   /** Regions in scope: the ones the suites loaded, before reach, and in files nothing recorded. */
@@ -92,11 +92,15 @@ export interface CoverageSource {
   readonly over?: RunOver;
 }
 
-/** One directory counted on its own: its own files, and everything they reach. */
-export interface EntryReading {
-  readonly from: string;
-  readonly own: Scoped;
-  readonly uses: Scoped;
+/** A directory's count: its files added up and not listed, so a count of every package carries no file across from the addon. */
+export type EntrySource = CoverageSource<SizeSum>;
+
+/** The directories to count each on its own, and the tree that counts them in one pass. */
+export interface ListedEntries {
+  readonly root: string;
+  readonly tree: SourceTree;
+  /** Each package, or each directory with declared entry points, with its declared patterns. */
+  readonly directories: readonly { readonly directory: string; readonly patterns?: readonly string[] }[];
 }
 
 /** A directory with declared entry points that the index holds nothing under. */
@@ -110,7 +114,7 @@ export interface Scoped {
   /** The files `--from` reaches. Absent without `--from`: every record is in scope. */
   readonly scope?: ReadonlySet<string>;
   readonly from?: string;
-  readonly seeds: SourceScope['seeds'];
+  readonly seeds: ListedScope['seeds'];
   readonly unmatched?: readonly string[];
   /** Every product source file in scope, with its size. */
   readonly sizes: readonly FileSize[];
@@ -122,7 +126,7 @@ export type SourceReading =
       /** What the index holds, for the walk from what the harness loads. */
       readonly records: readonly FileRecord[];
       /** Each package, or each directory with declared entry points, when `--from` named none. */
-      readonly entries?: readonly (EntryReading | MissedEntry)[];
+      readonly entries?: ListedEntries;
       /** With `--packages`: the package that holds a file, among every listed package, one of nothing but tests too. */
       readonly ownerOf?: (file: string) => string;
     })
@@ -144,56 +148,50 @@ export async function readSource(root: string, from: string | undefined, package
     if (error instanceof sense.SourceIndexUnpublished) return { missed: error.message };
     throw error;
   }
-  const entrypoints = declaredEntrypoints(root);
-  const scoped = (dir: string | undefined): Scoped => {
-    const scope = sense.sourceScope(published.records, dir, entrypoints);
-    const product = scope.files.filter((file) => productSource(root, file));
-    return {
-      ...(dir === undefined ? {} : { scope: new Set(scope.files) }),
-      ...(scope.from === undefined ? {} : { from: scope.from }),
-      seeds: scope.seeds,
-      ...(scope.unmatched === undefined || scope.unmatched.length === 0 ? {} : { unmatched: scope.unmatched }),
-      sizes: sense.fileSizes(published.records, published.cache, product),
-    };
-  };
-  const declared = from === undefined && entrypoints !== undefined ? [...entrypoints.keys()].sort() : [];
-  const dirs = packages ? packageDirectories(sense, root, published.records) : declared;
-  const ownerOf = sense.packageOwner(dirs);
-  const entries = dirs.map((dir): EntryReading | MissedEntry => {
-    try {
-      const uses = scoped(dir);
-      return {
-        from: dir,
-        own: { ...uses, scope: new Set([...uses.scope!].filter((file) => ownerOf(file) === dir)), sizes: uses.sizes.filter((size) => ownerOf(size.file) === dir) },
-        uses,
-      };
-    } catch (error) {
-      return { from: dir, missed: messageOf(error) };
-    }
-  }).filter((entry) => 'missed' in entry || entry.own.sizes.length > 0);
-  const listed = dirs.length === 0 ? {} : { entries, ...(packages ? { ownerOf } : {}) };
-  if (declared.length === 0) {
-    try {
-      return { ...scoped(from), records: published.records, ...listed };
-    } catch (error) {
-      throw new OperatorError(messageOf(error), { cause: error });
-    }
+  // One tree lists the scope and counts every directory, so the walk is the same in both.
+  let tree: SourceTree;
+  try {
+    tree = await treeOf(sense, root, published.path);
+  } catch (error) {
+    if (packages) throw new OperatorError(`\`--packages\` is counted over the source tree, and ${messageOf(error)}`, { cause: error });
+    // The ratio over what the suites loaded is still true without the tree.
+    return { missed: messageOf(error) };
   }
-  const scope = new Set(declared.flatMap((dir) => {
-    try {
-      return [...scoped(dir).scope!];
-    } catch {
-      return [];
-    }
-  }));
-  const product = [...scope].sort().filter((file) => productSource(root, file));
-  return {
-    scope,
-    seeds: 'entrypoints',
-    sizes: sense.fileSizes(published.records, published.cache, product),
-    records: published.records,
-    ...listed,
+  const entrypoints = declaredEntrypoints(root);
+  const entry = (directory: string): { directory: string; patterns?: readonly string[] } => {
+    const patterns = entrypoints?.get(directory);
+    return patterns === undefined ? { directory } : { directory, patterns };
   };
+  let dir: string | undefined;
+  try {
+    dir = from === undefined ? undefined : sense.scopeDirectory(from);
+  } catch (error) {
+    throw new OperatorError(messageOf(error), { cause: error });
+  }
+  const declared = from === undefined && entrypoints !== undefined ? [...entrypoints.keys()].sort() : [];
+  // A declared directory the index holds nothing under is left out of the union, as its own row says.
+  const listed = tree.listScope({ root, directories: dir === undefined ? declared.map(entry) : [entry(dir)] });
+  if (dir !== undefined && listed.missed.length > 0) throw new OperatorError(listed.missed[0]!);
+  const dirs = packages ? packageDirectories(sense, root, published.records) : declared;
+  return {
+    ...(listed.files == null ? {} : { scope: new Set(listed.files) }),
+    ...(dir === undefined || dir === '' ? {} : { from: dir }),
+    seeds: listed.seeds,
+    ...(listed.unmatched.length === 0 ? {} : { unmatched: listed.unmatched }),
+    sizes: listed.sizes.map(({ file, bytes, lines, blocks, exports }) => ({
+      file, bytes, lines, ...(blocks == null ? {} : { blocks }), ...(exports == null ? {} : { exports }),
+    })),
+    records: published.records,
+    ...(dirs.length === 0 ? {} : { entries: { root, tree, directories: dirs.map(entry) } }),
+    ...(packages ? { ownerOf: sense.packageOwner(dirs) } : {}),
+  };
+}
+
+/** The tree the source index at `index` draws: the addon's, so nothing lists or counts a scope without it. */
+async function treeOf(sense: typeof import('@variance-authority/sense'), root: string, index: string): Promise<SourceTree> {
+  const tree = await sense.sourceTreeOf(root, index);
+  if (tree === null) throw new Error(`no source index is published at ${index}`);
+  return tree;
 }
 
 /**
@@ -307,18 +305,6 @@ export async function readWithin(
 /** The index with only the modules `scope` holds. Unchanged when there is no scope. */
 export function within(index: ExecutionIndex, scope: ReadonlySet<string> | undefined): ExecutionIndex {
   return scope === undefined ? index : { ...index, modules: index.modules.filter((module) => scope.has(module.file)) };
-}
-
-/**
- * What a runner seam instruments by default, and what no runner loads: a
- * declaration file has no code to run.
- */
-// TODO: this is `defaultInclude`, a guess at every seam's include and exclude
-// patterns; a seam that published which files it instruments would make the
-// guess an answer, and would tell a file it chose not to instrument from one
-// nothing loaded.
-function productSource(root: string, file: string): boolean {
-  return defaultInclude(join(root, file)) && !/\.d\.[cm]?ts$/u.test(file);
 }
 
 function summed(list: readonly FileSize[]): Unloaded {

@@ -45,7 +45,7 @@ import { parseAtDistance } from './select-leg.js';
 import { carriedOver, diffFromBase } from './base-diff.js';
 import { baseCommit } from './covering-motion.js';
 import { coverageSource, harnessOf, harnessReach, readSource, readWithin, type CoverageSource, type MissedEntry } from './coverage-source.js';
-import { packageOwnership, partCounter } from './coverage-packages.js';
+import { countEntries, packageOwnership, type CountedEntry } from './coverage-packages.js';
 import { mainlineBase, mainlineMissed } from './mainline-base.js';
 import type { textOver } from './coverage-over-text.js';
 import { runsOf } from './record-runs.js';
@@ -131,11 +131,7 @@ export interface UnloadedChange {
 }
 
 /** One directory counted on its own. */
-export interface CoverageEntry {
-  readonly from: string;
-  readonly own: CoverageSource;
-  readonly uses: CoverageSource;
-}
+export type CoverageEntry = CountedEntry;
 
 /**
  * Count the records the request names, and compare them with their bases,
@@ -251,7 +247,7 @@ export async function coverage(request: ParsedCoverage, over: typeof textOver | 
   const indexes = now.map((one) => one.index);
   const harness = harnessOf(records);
   const reach = 'missed' in reading ? undefined : harnessReach(reading.records, harness);
-  const ofPart = partCounter(now, reach);
+  const listed = 'missed' in reading || reading.entries === undefined ? undefined : countEntries(reading.entries, now, reach);
   for (const entry of harness) loaded.add(entry);
   const unloadedChange = await changeNoSuiteLoads(request.root, suites, loaded);
   return {
@@ -274,11 +270,11 @@ export async function coverage(request: ParsedCoverage, over: typeof textOver | 
       ? { sourceMissed: reading.missed }
       : {
           source: coverageSource(reading, indexes, count, reach),
-          ...(reading.entries === undefined ? {} : {
-            entries: reading.entries.map((entry) => ('missed' in entry ? entry : { from: entry.from, own: ofPart(entry.own), uses: ofPart(entry.uses) })),
+          ...(listed === undefined ? {} : {
+            entries: listed.entries,
             ...(reading.ownerOf === undefined ? {} : {
               // Under a band the band is the distance: the hop columns would only repeat it.
-              ownership: packageOwnership(now, reading.ownerOf, reading.entries, band === undefined ? walked : undefined),
+              ownership: packageOwnership(now, reading.ownerOf, listed.inOwnScope, band === undefined ? walked : undefined),
               ...(walked === undefined ? {} : { earned: earnedCoverage(unbanded, reading.ownerOf, walked) }),
             }),
           }),

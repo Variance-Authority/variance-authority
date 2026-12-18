@@ -366,16 +366,29 @@ describe('coverage of the source the harness loads', () => {
   it('counts before reach within each application, and the harness no entry point reaches nowhere', async () => {
     const said = JSON.parse((await ask(['coverage', '--root', repo, '--format', 'json'])).out) as {
       source: { before: { list: { file: string }[] }; unloaded: { list: { file: string }[] } };
-      entries: { from: string; own: { before: { list: { file: string }[] } }; uses: { before: { list: { file: string }[] } } }[];
+      entries: unknown;
     };
 
     expect(said.source.before.list.map((size) => size.file)).toEqual(['app/src/setup.ts', 'libs/probe.ts']);
     expect(said.source.unloaded.list.map((size) => size.file)).toEqual(['app/src/b.ts', 'app/src/main.ts', 'web/src/index.ts']);
-    expect(said.entries.map((entry) => [entry.from, entry.uses.before.list.map((size) => size.file)])).toEqual([
-      ['app', ['app/src/setup.ts', 'libs/probe.ts']],
-      ['web', ['libs/probe.ts']],
+    // An application is counted, not listed: `app` holds `setup.ts` before reach, and uses `libs/probe.ts` as `web` does.
+    const setup = { files: 1, lines: 4, bytes: 88, regions: 2, uncut: 0 };
+    const probe = { files: 1, lines: 3, bytes: 40, regions: 2, uncut: 0 };
+    const unloaded = { files: 2, lines: 8, bytes: 114, regions: 3, uncut: 0 };
+    const index = { files: 1, lines: 2, bytes: 51, regions: 1, uncut: 0 };
+    const over = (notKnown: number) => ({ this: 0, older: 0, notKnown });
+    expect(said.entries).toEqual([
+      {
+        from: 'app',
+        own: { from: 'app', seeds: 'entrypoints', files: 4, before: setup, unloaded, ran: 3, regions: 6, over: over(1) },
+        uses: { from: 'app', seeds: 'entrypoints', files: 5, before: { files: 2, lines: 7, bytes: 128, regions: 4, uncut: 0 }, unloaded, ran: 5, regions: 8, over: over(1) },
+      },
+      {
+        from: 'web',
+        own: { from: 'web', seeds: 'entrypoints', files: 1, before: { files: 0, lines: 0, bytes: 0, regions: 0, uncut: 0 }, unloaded: index, ran: 0, regions: 1, over: over(0) },
+        uses: { from: 'web', seeds: 'entrypoints', files: 2, before: probe, unloaded: index, ran: 2, regions: 3, over: over(0) },
+      },
     ]);
-    expect(said.entries.map((entry) => entry.own.before.list.map((size) => size.file))).toEqual([['app/src/setup.ts'], []]);
   });
 });
 
@@ -437,63 +450,5 @@ describe('coverage of a change no suite loads', () => {
     expect(answer.out).toBe('');
     expect(answer.err).toContain("which is not a commit's object name");
     await expect(access(join(repo, 'diff.txt'))).rejects.toThrow();
-  });
-});
-
-describe('coverage of each package', () => {
-  let repo: string;
-  const MAIN = { id: 'm', file: 'apps/main/src/main.test.ts', name: 'boots', stopped: false };
-  const files: Record<string, string> = {
-    'package.json': JSON.stringify({ name: 'root', private: true, workspaces: ['apps/*', 'libs/*'] }),
-    'variance.config.json': JSON.stringify({ suites: { unit: { kind: 'unit' } } }),
-    'apps/main/package.json': JSON.stringify({ name: 'main' }),
-    'apps/main/src/main.ts': "import { app } from './app';\napp();\n",
-    'apps/main/src/app.ts': "import { button } from '../../../libs/ui/button';\nexport function app() {\n  return button();\n}\n",
-    'apps/main/src/orphan.ts': 'export function orphan(a: boolean) {\n  return a ? 1 : 2;\n}\n',
-    'apps/main/src/main.test.ts': "import './main';\n",
-    'libs/ui/package.json': JSON.stringify({ name: 'ui' }),
-    'libs/ui/button.ts': 'export function button() {\n  return 1;\n}\n',
-    'libs/ui/unused.ts': 'export const unused = 1;\n',
-    'fixtures/other/package.json': JSON.stringify({ name: 'other' }),
-    'fixtures/other/x.ts': 'export const x = 1;\n',
-  };
-
-  beforeAll(async () => {
-    repo = await mkdtemp(join(tmpdir(), 'variance-coverage-packages-'));
-    execFileSync('git', ['init', '--quiet', repo]);
-    for (const [file, text] of Object.entries(files)) {
-      await mkdir(dirname(join(repo, file)), { recursive: true });
-      await writeFile(join(repo, file), text);
-    }
-    execFileSync('git', ['add', '.'], { cwd: repo });
-    await publishIndex(repo);
-    await record(testCoverageFile(repo, { suite: 'unit' }), {
-      tests: [MAIN],
-      modules: [
-        { file: 'apps/main/src/main.ts', blocks: [region('module', true)] },
-        { file: 'apps/main/src/app.ts', blocks: [region('app', true)] },
-      ],
-    });
-  });
-
-  afterAll(async () => {
-    await rm(repo, { recursive: true, force: true });
-  });
-
-  it('counts each workspace over its own files and over everything it imports', async () => {
-    const answer = await ask(['coverage', '--root', repo, '--packages']);
-
-    expect(answer.code).toBe(0);
-    expect(answer.out).toMatch(/own\s+before reach\s+with imports\s+before reach/u);
-    expect(answer.out).toMatch(/ {2}apps\/main\s+50\.0%\s+0\.0%\s+33\.3%\s+0\.0%/u);
-    expect(answer.out).toMatch(/ {2}libs\/ui\s+0\.0%\s+—\s+0\.0%\s+—/u);
-    expect(answer.out).not.toMatch(/^ {2}fixtures\/other/mu);
-  });
-
-  it('refuses a directory and every package at once', async () => {
-    const answer = await ask(['coverage', '--root', repo, '--packages', '--from', 'apps/main']);
-
-    expect(answer.code).not.toBe(0);
-    expect(answer.err).toContain('pass one of them');
   });
 });

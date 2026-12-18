@@ -79,7 +79,7 @@ function unreadable(root: string, coverage: string, error: unknown): string {
  * loaded.
  */
 function knownOf(root: string, file: string, recording: string, listing: CheckoutListing): NativeJourneyMapFile {
-  const module = defaultInclude(resolve(root, file)) && !/\.d\.[cm]?ts$/.test(file);
+  const module = defaultInclude(resolve(root, file));
   const now = 'unread' in listing ? {} : { listed: listing.file, directory: listing.directory, ignored: listing.ignored };
   // FIXME: the case index folds runs made at several commits, and the snapshot
   // names only the latest run's, so a row laid by an older run is judged against
