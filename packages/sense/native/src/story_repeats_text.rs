@@ -13,7 +13,7 @@ use crate::story_json::{js_number, number};
 use crate::story_places::{code_unit_order, coordinates_of, Region};
 use crate::story_read_napi::RepeatedLoop;
 use crate::story_route::Route;
-use crate::story_text::{pad_end, pad_start, units};
+use crate::story_js::{pad_end, pad_start, units};
 
 /// Rows an answer shows at most, the most made again first; the rest are counted.
 const SHOWN: usize = 20;
@@ -153,3 +153,7 @@ pub(crate) fn repeats_json(repeats: &[RepeatedRounds]) -> Value {
     out.insert("limit".into(), ROUND_LIMIT.into());
     Value::Object(out)
 }
+
+#[cfg(test)]
+#[path = "story_repeats_text_tests.rs"]
+mod tests;

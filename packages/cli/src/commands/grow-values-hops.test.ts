@@ -160,7 +160,7 @@ function recordStories(
     const route = (said: readonly string[]): Handed => ({
       partial: test.id === 'near' && near === 'partial',
       unordered: new Set(),
-      handed: new Map([[`${TOTAL}\0total\01`, said]]),
+      handed: new Map([[`${TOTAL}\0total\0${1}`, said]]),
     });
     const fee = fees[test.id === 'near' ? 0 : test.id === 'outer' ? 2 : 1];
     const withFee = typeof fee === 'string' ? `handed fee='${fee}'` : `handed cart=ref1 Object, cart.fee=${fee}`;

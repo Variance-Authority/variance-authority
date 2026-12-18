@@ -19,7 +19,8 @@ use crate::story_places::{in_checkout, regions_of, Region};
 use crate::story_read_napi::{placed, repeated_loops, Placed};
 use crate::story_repeats_text::{repeats_json, repeats_text, told_of};
 use crate::story_route::{draw_route, Drawing as RouteDrawing, Route, Stop};
-use crate::story_text::{arm_starts, drawing_text, iso_time, said_text, unnoted_text, unresolved_text, untaped_text, units, SAID};
+use crate::story_js::{iso_time, units};
+use crate::story_text::{arm_starts, drawing_text, said_text, unnoted_text, unresolved_text, untaped_text, SAID};
 use crate::story_view::{numbered, through, window, Item, Line};
 
 /// Which reading of the case this is, and how many are kept.
@@ -108,7 +109,8 @@ pub(crate) fn drawn(
     (route, files, own)
 }
 
-fn answer(asked: &StoryAsked, route: &Route, homes: &FxHashMap<Rc<str>, Rc<str>>, repeats: Option<&[crate::story_repeats_text::RepeatedRounds]>) -> StoryAnswered {
+/// The answer to `asked` for a route already drawn, each file's package in `homes`, and the loops `--repeats` names.
+pub(crate) fn answer(asked: &StoryAsked, route: &Route, homes: &FxHashMap<Rc<str>, Rc<str>>, repeats: Option<&[crate::story_repeats_text::RepeatedRounds]>) -> StoryAnswered {
     let package_of = |file: &str| homes.get(file).cloned();
     let own = package_of(&route.file);
     let lines = numbered(route);
@@ -172,7 +174,7 @@ fn answer(asked: &StoryAsked, route: &Route, homes: &FxHashMap<Rc<str>, Rc<str>>
     if let Some(head) = head {
         return done(format!("{head}{text}"));
     }
-    let room = BUDGET - units(least);
+    let room = BUDGET.saturating_sub(units(least));
     done(format!("{least}{}", fitted(reading, room, &|drawing, left| telling.told(chosen, draw(drawing).into_iter().chain(left).collect(), &sizes))))
 }
 
@@ -383,3 +385,15 @@ fn header(route: &Route, steps: usize, reading: Option<&Reading>, opening: usize
     lines.extend(unresolved_text(route).into_iter().map(|line| format!("  {line}")));
     lines
 }
+
+#[cfg(test)]
+#[path = "story_answer_tests.rs"]
+mod tests;
+
+#[cfg(test)]
+#[path = "story_answer_json_tests.rs"]
+mod json_tests;
+
+#[cfg(test)]
+#[path = "story_answer_limit_tests.rs"]
+mod limit_tests;

@@ -118,24 +118,12 @@ export interface NativeGrowthCalls {
   readonly visits: Uint32Array;
 }
 
-/** A loop whose rounds made some of the same visits, by its body's story row and ordinal. */
-export interface NativeRepeatedLoop {
-  readonly row: number;
-  readonly ordinal: number;
-  readonly rounds: number;
-  readonly same: number;
-  readonly again: number;
-  readonly fewest: number;
-  readonly most: number;
-}
-
 /** The story reader: `native/src/story_read_napi.rs`. */
 export interface NativeStoryReader {
   decodeStory?(bytes: Uint8Array): { readonly header: string; readonly before: Int32Array; readonly visits: Int32Array; readonly stamps?: Float64Array | null };
   storyHeader?(path: string): { readonly header: string; readonly visits: number };
   storyRegions?(directory: string, ids: string[], counts: Uint32Array): (NativeModuleRegions | null)[];
   storyGrowth?(path: string, opens: Uint32Array): NativeGrowthCalls;
-  storyRepeats?(path: string): NativeRepeatedLoop[];
   /** The comparison of readings: `native/src/story_compare_napi.rs`. */
   storyCompare?(root: string, sides: { name: string; paths: string[] }[]): string;
   storySaidAcrossRuns?(said: string[]): string[];

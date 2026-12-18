@@ -40,6 +40,12 @@ fn a_fold_counts_how_many_times_each_loop_went_round_in_all_and_adds_the_passes(
     assert_eq!(folded(&route).0, vec![Step::Repeat(vec![Step::Repeat(vec![token("a", 5)], 5), token("b", 2)], 2)]);
 }
 
+#[test]
+fn a_fold_folds_tokens_by_the_shape_the_caller_gives_and_the_first_stands_for_the_rest() {
+    let steps = fold_steps(vec![("a", 1), ("a", 2)], vec![0, 0], &|kept, _| kept);
+    assert_eq!(steps, vec![Step::Repeat(vec![Step::Token(("a", 1))], 2)]);
+}
+
 /// The rule as the module states it, pass by pass: every repeat one step long across the whole route, then two, and so
 /// on, starting again from one whenever anything folded.
 fn folded_pass_by_pass(route: &[String]) -> Vec<Step<(String, u64)>> {

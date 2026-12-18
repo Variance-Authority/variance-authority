@@ -21,5 +21,5 @@ export const listStories = (): StoryEntry[] => [...told.stories.keys()].map((key
 export const readHanded = (_root: string, path: string): Handed => ({
   partial: told.untaped > 0 || (told.unnoted.get(path) ?? 0) > 0,
   unordered: new Set(),
-  handed: new Map([[`${CHARGE}\0charge\01`, (told.stories.get(path) ?? []).filter((said) => said.startsWith('handed ') || said.startsWith('returned '))]]),
+  handed: new Map([[`${CHARGE}\0charge\0${1}`, (told.stories.get(path) ?? []).filter((said) => said.startsWith('handed ') || said.startsWith('returned '))]]),
 });

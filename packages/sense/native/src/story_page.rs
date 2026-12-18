@@ -8,7 +8,7 @@ use serde_json::{Map, Value};
 
 use crate::story_json::number;
 use crate::story_route::Route;
-use crate::story_text::pad_end;
+use crate::story_js::pad_end;
 use crate::story_view::numbered;
 
 /// Rows `--page` prints at most; the rest are counted, so a pattern that matches a whole list is narrowed rather than read.
@@ -181,3 +181,7 @@ pub(crate) fn page_json(route: &Route, pattern: &str) -> Value {
     }
     Value::Object(out)
 }
+
+#[cfg(test)]
+#[path = "story_page_tests.rs"]
+mod tests;

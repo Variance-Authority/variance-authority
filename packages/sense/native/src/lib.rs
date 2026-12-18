@@ -242,15 +242,20 @@ mod story_read_napi;
 mod story_places;
 mod story_regions;
 mod story_route;
+#[cfg(test)]
+mod story_route_fixtures;
 mod story_said;
 mod story_view;
 mod story_levels;
 mod story_tree;
 mod story_text;
+mod story_js;
 mod story_json;
 mod story_package;
 mod story_page;
 mod story_answer;
+#[cfg(test)]
+mod story_answer_fixtures;
 mod story_answer_json;
 mod story_repeats_text;
 mod story_told;

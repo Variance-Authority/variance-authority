@@ -420,3 +420,7 @@ fn time_stops(mut stops: Vec<Stop>, firsts: &[usize], story: &Story, end: Option
     }
     stops
 }
+
+#[cfg(test)]
+#[path = "story_route_tests.rs"]
+mod tests;

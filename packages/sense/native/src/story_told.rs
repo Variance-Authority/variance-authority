@@ -131,3 +131,7 @@ fn capped(rows: Vec<String>, limit: usize) -> Vec<String> {
     }
     shown
 }
+
+#[cfg(test)]
+#[path = "story_told_tests.rs"]
+mod tests;

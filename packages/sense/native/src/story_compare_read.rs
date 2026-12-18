@@ -30,7 +30,7 @@ pub(crate) struct Told {
     /// Each part of a case that ran in pages: `[at, said, frame, document]`; `None` where it ran in one realm.
     pub parts: Option<Vec<[f64; 4]>>,
     pub stopped: Option<bool>,
-    /// Whether it is missing part of its run: `lostSome` in `story/text.ts`.
+    /// Whether it is missing part of its run: untaped, unnoted or lost, as a route's `partial` in `story_handed.rs`.
     pub lost_some: bool,
 }
 

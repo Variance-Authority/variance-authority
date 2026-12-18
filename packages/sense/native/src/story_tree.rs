@@ -240,3 +240,7 @@ fn rank(label: &str) -> i32 {
 fn line_at(line: Option<u32>) -> String {
     line.map_or_else(String::new, |line| format!(" {line}"))
 }
+
+#[cfg(test)]
+#[path = "story_tree_tests.rs"]
+mod tests;

@@ -84,7 +84,7 @@ pub(crate) fn compare(root: &str, sides: &[Side]) -> Value {
     })
 }
 
-/// A place as `Place` in `story/read.ts` spells it.
+/// A place as `Place` in `story/entries.ts` spells it.
 fn place(place: &Place) -> Value {
     let mut out = Map::new();
     out.insert("file".into(), Value::from(&*place.file));

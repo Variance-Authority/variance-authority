@@ -12,7 +12,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::story_places::Place;
 use crate::story_route::Stop;
-use crate::story_view::{overview, FileVisits, Item, Line};
+use crate::story_view::{overview, FileVisits, Item};
 
 /// Characters an answer stays under, or its part is drawn one level coarser.
 pub(crate) const BUDGET: usize = 5000;

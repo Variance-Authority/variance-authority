@@ -170,7 +170,6 @@ pub fn story_growth(path: String, opens: Uint32Array) -> napi::Result<GrowthCall
 }
 
 /// A loop whose every round made some of the same visits: its body by story row and ordinal, and the time it repeated most.
-#[napi(object)]
 pub struct RepeatedLoop {
     pub row: u32,
     pub ordinal: u32,
@@ -181,16 +180,10 @@ pub struct RepeatedLoop {
     pub most: u32,
 }
 
-/// The loops, and the callbacks, of the story at `path` whose rounds made some of the same visits. A loop is read from
-/// one time it is reached to the time it is left: where a region around it, or after it in its function and outside
-/// it, is visited.
+/// The loops, and the callbacks, of `story` whose rounds made some of the same visits, by story row and ordinal. A loop
+/// is read from one time it is reached to the time it is left: where a region around it, or after it in its function
+/// and outside it, is visited.
 /// bound: the loops of one story that repeated, one row a loop the record holds
-#[napi(catch_unwind)]
-pub fn story_repeats(path: String) -> napi::Result<Vec<RepeatedLoop>> {
-    placed(&path, |regions, Placed { story, modules }| repeated_loops(regions, &story, &modules))
-}
-
-/// The loops of `story` whose rounds made some of the same visits, by story row and ordinal: see [`story_repeats`].
 pub(crate) fn repeated_loops(regions: &Regions, story: &story_file::Story, modules: &[Option<Arc<Module>>]) -> Vec<RepeatedLoop> {
     {
         let mut home: Vec<u32> = Vec::new();
