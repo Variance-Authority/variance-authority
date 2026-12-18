@@ -7,7 +7,6 @@
 
 import { reader, type StoryAsked } from './decode.js';
 
-export type { StoryAsked } from './decode.js';
 
 /** The answer for the story `asked` names, or why its flags ask for something the route does not hold. */
 export function answerStory(asked: StoryAsked): { readonly text: string } | { readonly refused: string } {

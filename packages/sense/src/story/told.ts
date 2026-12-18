@@ -7,7 +7,6 @@
 
 import { reader, type ToldModule } from './decode.js';
 
-export type { ToldModule } from './decode.js';
 
 /** Every module the stories `stories` went through, so a host can name them before they are drawn. */
 export function toldModules(stories: readonly Uint8Array[]): readonly string[] {

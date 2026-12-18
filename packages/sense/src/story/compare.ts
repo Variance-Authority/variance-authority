@@ -2,40 +2,15 @@
 /**
  * Sets of readings compared: what some sides do every time and the rest never do.
  *
- * A journey is a set because the order async work finishes in changes from one
- * run to the next, and a set that moved every run would say nothing. A story
- * keeps the order, so it inherits the same noise: two readings of a case that
- * passed both times already differ in where their promises resolved. A
- * difference between two readings is therefore no answer by itself. It becomes
- * one when it holds on every reading of some sides and on none of the rest —
- * every failing run took the `else`, every passing one the `then`; every
- * failing run heard the response before the click, every passing one after.
+ * Async work finishes in another order on every run, so a difference between
+ * two readings is no answer by itself. It becomes one when it holds on every
+ * reading of some sides and on none of the rest: where they went, what was
+ * said, and in what order. What differs within a side is counted as unsteady
+ * and left out, and with one reading on a side nothing is told apart from noise.
  *
- * So a side is a set of readings — one case's runs that passed, the runs under
- * one label, or one case of several — and there are two sides or more. Three
- * things are compared:
- *
- * - **Where.** A region every reading of some sides went into and no reading of
- *   the rest did: an arm, a loop body, a function.
- * - **What was said.** A note — a console line, an announcement, what Eyes
- *   saw — that every reading of some sides has and none of the rest.
- * - **In what order.** Two places, or two notes, every side reaches every time,
- *   that each side reaches in one order every time, and not every side in the
- *   same one, compared at first arrival, at the grain a person reads a route
- *   at: a declaration or a note.
- *
- * Each difference is told under the sides that hold it, so with three sides an
- * arm both failing cases took and the passing one did not is one finding, not
- * two comparisons a reader has to lay over each other.
- *
- * Everything that differs and does not hold within a side is counted as
- * **unsteady** and left out: it is the interleaving that makes order useless
- * for a journey, and it is what a flake looks like before it is separated from
- * the thing that decides it. With one reading on a side nothing can be told
- * apart from noise, and the comparison says so rather than guess.
- *
- * The addon walks every visit of every reading (`native/src/story_compare.rs`):
- * a reading holds up to millions of them, and only the comparison crosses.
+ * The addon walks every visit of every reading (`native/src/story_compare.rs`,
+ * which says how): a reading holds up to millions of them, and only the
+ * comparison crosses.
  */
 
 import { reader } from './decode.js';
