@@ -23,6 +23,7 @@ use napi_derive::napi;
 use crate::compact::Layer;
 use crate::chain_lookup::{parse, record};
 use crate::package_graph::{join_parses, Crossing};
+use crate::help::help_declaration_by_name::{declared, Declared};
 use crate::package_reexports::{republished, Republished};
 use crate::package_owners::NO_OWNER;
 use crate::resolve_export::{resolve_export, Bound, Exports, Modules, Passes, Reached};
@@ -144,6 +145,8 @@ pub(crate) struct Parsed<'a> {
     resolved: Vec<Option<&'a str>>,
     /// What its re-exports pass on, grouped on first use, and only for a file that republishes.
     grouped: std::cell::OnceCell<Option<Republished<'a>>>,
+    /// Its declarations by name, read once when a name is first asked.
+    declared: std::cell::OnceCell<Declared<'a>>,
 }
 
 /// One export of a parse, as the scan's `Export` holds it, with the text the
@@ -184,7 +187,7 @@ impl<'a> Parsed<'a> {
         if resolved.len() != layer.parses.requests.range(row).len() {
             return None;
         }
-        Some(Parsed { layer, row, resolved, grouped: std::cell::OnceCell::new() })
+        Some(Parsed { layer, row, resolved, grouped: std::cell::OnceCell::new(), declared: std::cell::OnceCell::new() })
     }
 
     /// The file's top-level declaration of `name`: the one written on `line`
@@ -193,10 +196,7 @@ impl<'a> Parsed<'a> {
     // FIXME: `export { Rate }` binds both `interface Rate` and `const Rate`,
     // and answers the first alone; spec 0104 answers each declaration apart.
     pub(crate) fn declares(&self, name: &str, line: Option<u32>) -> Option<usize> {
-        let (text, parses) = (&self.layer.stored, &self.layer.parses);
-        let mut named = parses.symbols.range(self.row).filter(|&symbol| text.text(parses.symbol_name.at(symbol)) == name);
-        let first = named.next()?;
-        Some(std::iter::once(first).chain(named).find(|&symbol| Some(parses.symbol_line.at(symbol)) == line).unwrap_or(first))
+        self.declared.get_or_init(|| declared(self.layer, self.row)).of(name, line)
     }
 
     /// The declaration `symbol` of `file`, as [`ExportedDeclaration`] holds it.
