@@ -49,17 +49,23 @@ pub(crate) struct Edge<F = u32> {
     pub caller_entries: u64,
     pub calls: u64,
     pub visits: u64,
-    /// Whether, within this story, each call along the edge costs more than the calls before it: call `i` walking `i` items.
+    /// Whether, within one activation of the caller in this story, each call along the edge costs more than the calls
+    /// before it: call `i` walking `i` items. Calls from different activations are different inputs.
     pub growing: bool,
     /// Calls made after a visit no record holds, since their caller's last visit: what is not instrumented may have made
     /// them. They are counted, and this story's edge carries no evidence for either mark.
     pub uncertain: u64,
+    /// Whether no call along the edge visited more regions than the callee has: every call did constant work, whatever
+    /// arms it took, so this story's edge carries no evidence for either mark.
+    pub bounded: bool,
 }
 
 /// The bit a visit made while its module evaluated carries: `EVALUATING` in `story-bytes.cts`.
 const EVALUATING: i32 = i32::MIN;
 
 struct Frame {
+    /// Which entry of its function the frame is, counted across the story: the root is 0.
+    activation: u32,
     function: u32,
     /// The edge the frame was called along, and the call's ordinal on it.
     edge: Option<(usize, usize)>,
@@ -139,16 +145,17 @@ pub(crate) fn walk(visits: &[i32], places: &[Option<Place>], shapes: &[Shape]) -
     let mut entries = vec![0u64; functions];
     let mut on_stack = vec![0u32; functions];
     let mut edges: Vec<Edge> = Vec::new();
-    // Each edge's calls in call order, each with its inclusive visits once the call is popped.
-    let mut costs: Vec<Vec<u64>> = Vec::new();
+    // Each edge's calls in call order, each with its caller's activation and its inclusive visits once the call is popped.
+    let mut costs: Vec<Vec<(u32, u64)>> = Vec::new();
+    let mut activations = 0u32;
     let mut edge_of: FxHashMap<(Option<u32>, u32), usize> = FxHashMap::default();
-    let mut stack: Vec<Frame> = vec![Frame { function: u32::MAX, edge: None, visits: 0, unsure: false }];
-    let pop = |stack: &mut Vec<Frame>, edges: &mut Vec<Edge>, costs: &mut [Vec<u64>], on_stack: &mut [u32]| {
+    let mut stack: Vec<Frame> = vec![Frame { activation: 0, function: u32::MAX, edge: None, visits: 0, unsure: false }];
+    let pop = |stack: &mut Vec<Frame>, edges: &mut Vec<Edge>, costs: &mut [Vec<(u32, u64)>], on_stack: &mut [u32]| {
         let frame = stack.pop().unwrap();
         on_stack[frame.function as usize] -= 1;
         if let Some((edge, ordinal)) = frame.edge {
             edges[edge].visits += frame.visits;
-            costs[edge][ordinal] = frame.visits;
+            costs[edge][ordinal].1 = frame.visits;
         }
         let below = stack.last_mut().unwrap();
         below.visits += frame.visits;
@@ -187,7 +194,7 @@ pub(crate) fn walk(visits: &[i32], places: &[Option<Place>], shapes: &[Shape]) -
                 let caller = stack.last().unwrap().function;
                 let caller = (caller != u32::MAX).then_some(caller);
                 *edge_of.entry((caller, function)).or_insert_with(|| {
-                    edges.push(Edge { caller, callee: function, caller_entries: 0, calls: 0, visits: 0, growing: false, uncertain: 0 });
+                    edges.push(Edge { caller, callee: function, caller_entries: 0, calls: 0, visits: 0, growing: false, uncertain: 0, bounded: false });
                     costs.push(Vec::new());
                     edges.len() - 1
                 })
@@ -200,11 +207,12 @@ pub(crate) fn walk(visits: &[i32], places: &[Option<Place>], shapes: &[Shape]) -
                 }
                 edges[edge].calls += 1;
                 entries[function as usize] += 1;
-                costs[edge].push(0);
+                costs[edge].push((caller.activation, 0));
                 (edge, costs[edge].len() - 1)
             });
             on_stack[function as usize] += 1;
-            stack.push(Frame { function, edge, visits: 0, unsure: false });
+            activations += 1;
+            stack.push(Frame { activation: activations, function, edge, visits: 0, unsure: false });
         }
         let frame = stack.last_mut().unwrap();
         frame.visits += 1;
@@ -214,9 +222,18 @@ pub(crate) fn walk(visits: &[i32], places: &[Option<Place>], shapes: &[Shape]) -
     while stack.len() > 1 {
         pop(&mut stack, &mut edges, &mut costs, &mut on_stack);
     }
-    for (edge, costs) in edges.iter_mut().zip(&costs) {
+    let mut sizes = vec![0u64; functions];
+    for place in places.iter().flatten() {
+        sizes[place.function as usize] += 1;
+    }
+    for (edge, costs) in edges.iter_mut().zip(&mut costs) {
         edge.caller_entries = edge.caller.map_or(1, |caller| entries[caller as usize]);
-        edge.growing = edge.uncertain == 0 && growing(costs);
+        edge.bounded = costs.iter().all(|(_, cost)| *cost <= sizes[edge.callee as usize]);
+        // Each activation's calls in call order: a stable sort keeps the order within one.
+        costs.sort_by_key(|(activation, _)| *activation);
+        edge.growing = edge.uncertain == 0
+            && !edge.bounded
+            && costs.chunk_by(|one, other| one.0 == other.0).any(|calls| growing(&calls.iter().map(|(_, cost)| *cost).collect::<Vec<_>>()));
     }
     edges
 }
@@ -224,6 +241,8 @@ pub(crate) fn walk(visits: &[i32], places: &[Option<Place>], shapes: &[Shape]) -
 /// One story's edges, by the story's index among those read.
 pub(crate) struct Read<E = Edge> {
     pub story: usize,
+    /// The story's test family: one test at each of its parameters, by an index the reader gives it.
+    pub family: usize,
     /// Whether the story lost some of what its test ran, so its counts are short.
     pub partial: bool,
     pub edges: Vec<E>,
@@ -240,7 +259,8 @@ pub(crate) struct Amplifier<F> {
     /// The fewest and most calls per caller entry, and visits per call, a story made.
     pub calls_per_entry: (f64, f64),
     pub visits_per_call: (f64, f64),
-    /// Whether, across the whole stories that cross it, calls per entry and visits per call grow together.
+    /// Whether, across the whole stories of one test family that cross it, calls per entry and visits per call grow
+    /// together. Stories of different tests bring different inputs, so their counts and costs may rise together by chance.
     pub quadratic: bool,
     /// How many whole stories found each call along the edge costing more than the calls before it.
     pub growing: usize,
@@ -258,10 +278,8 @@ pub(crate) struct Worst {
     pub visits_per_call: f64,
 }
 
-/// How many stories a quadratic mark needs: two points always line up.
-const QUADRATIC_STORIES: usize = 3;
-/// The rank correlation calls per entry and visits per call need, across stories, for a quadratic mark.
-const QUADRATIC_RANKS: f64 = 0.8;
+/// How many sizes a quadratic mark needs, each a count of calls per entry some story of the family made: two always line up.
+const QUADRATIC_SIZES: usize = 3;
 /// The least slope of log visits per call against log calls per entry: 1 is quadratic, 0 is linear, and this is half way in the exponent.
 const QUADRATIC_SLOPE: f64 = 0.5;
 /// How many calls along one edge in one story a growing mark needs: below eight, a rank correlation of 0.8 over the call order comes by chance about one time in a hundred or more.
@@ -275,11 +293,11 @@ const WORST: usize = 3;
 
 /// The edges of `reads` whose callers call again and again, marked ones first, then the most visits beyond one call per entry.
 pub(crate) fn amplifiers<F: Copy + Eq + std::hash::Hash + Ord>(reads: &[Read<Edge<F>>]) -> Vec<Amplifier<F>> {
-    type Crossed<'a, F> = Vec<(usize, bool, &'a Edge<F>)>;
+    type Crossed<'a, F> = Vec<(usize, usize, bool, &'a Edge<F>)>;
     let mut by_edge: FxHashMap<(Option<F>, F), Crossed<F>> = FxHashMap::default();
     for read in reads {
         for edge in &read.edges {
-            by_edge.entry((edge.caller, edge.callee)).or_default().push((read.story, read.partial, edge));
+            by_edge.entry((edge.caller, edge.callee)).or_default().push((read.story, read.family, read.partial, edge));
         }
     }
     let mut rows: Vec<Amplifier<F>> = by_edge
@@ -288,23 +306,26 @@ pub(crate) fn amplifiers<F: Copy + Eq + std::hash::Hash + Ord>(reads: &[Read<Edg
             // A caller the story only resumed has no entry on the tape, and still ran once.
             let runs = |edge: &Edge<F>| edge.caller_entries.max(1) as f64;
             let ratio = |edge: &Edge<F>| (edge.calls as f64 / runs(edge), edge.visits as f64 / edge.calls.max(1) as f64);
-            let beyond: f64 = crossed.iter().map(|(_, _, edge)| (edge.calls as f64 - runs(edge)).max(0.0) * ratio(edge).1).sum();
+            let beyond: f64 = crossed.iter().map(|(_, _, _, edge)| (edge.calls as f64 - runs(edge)).max(0.0) * ratio(edge).1).sum();
             if beyond <= 0.0 {
                 return None;
             }
-            let ratios: Vec<(f64, f64)> = crossed.iter().map(|(_, _, edge)| ratio(edge)).collect();
+            let ratios: Vec<(f64, f64)> = crossed.iter().map(|(_, _, _, edge)| ratio(edge)).collect();
             let range = |of: fn(&(f64, f64)) -> f64| ratios.iter().map(of).fold((f64::INFINITY, 0f64), |(low, high), value| (low.min(value), high.max(value)));
-            let whole: Vec<(f64, f64)> = crossed.iter().filter(|(_, partial, edge)| !partial && edge.uncertain == 0).map(|(_, _, edge)| ratio(edge)).collect();
+            let mut whole: Vec<(usize, (f64, f64))> =
+                crossed.iter().filter(|(_, _, partial, edge)| !partial && edge.uncertain == 0 && !edge.bounded).map(|(_, family, _, edge)| (*family, ratio(edge))).collect();
+            whole.sort_by_key(|(family, _)| *family);
+            let quadratic = whole.chunk_by(|one, other| one.0 == other.0).any(|family| quadratic(&family.iter().map(|(_, point)| *point).collect::<Vec<_>>()));
             let mut worst: Vec<Worst> = crossed
                 .iter()
-                .map(|(story, _, edge)| {
+                .map(|(story, _, _, edge)| {
                     let (calls_per_entry, visits_per_call) = ratio(edge);
                     Worst { story: *story, calls_per_entry, visits_per_call }
                 })
                 .collect();
             worst.sort_by(|one, other| (other.calls_per_entry * other.visits_per_call).total_cmp(&(one.calls_per_entry * one.visits_per_call)).then(one.story.cmp(&other.story)));
             worst.truncate(WORST);
-            let mut grew: Vec<(usize, u64)> = crossed.iter().filter(|(_, partial, edge)| !partial && edge.growing).map(|(story, _, edge)| (*story, edge.calls)).collect();
+            let mut grew: Vec<(usize, u64)> = crossed.iter().filter(|(_, _, partial, edge)| !partial && edge.growing).map(|(story, _, _, edge)| (*story, edge.calls)).collect();
             grew.sort_by(|one, other| other.1.cmp(&one.1).then(one.0.cmp(&other.0)));
             Some(Amplifier {
                 caller,
@@ -313,7 +334,7 @@ pub(crate) fn amplifiers<F: Copy + Eq + std::hash::Hash + Ord>(reads: &[Read<Edg
                 beyond,
                 calls_per_entry: range(|pair| pair.0),
                 visits_per_call: range(|pair| pair.1),
-                quadratic: quadratic(&whole),
+                quadratic,
                 growing: grew.len(),
                 growing_in: grew.iter().take(WORST).map(|(story, _)| *story).collect(),
                 worst,
@@ -340,26 +361,30 @@ pub(crate) fn merged<K: Copy, I: Eq + std::hash::Hash>(reads: Vec<Read<Edge<K>>>
         .into_iter()
         .map(|read| Read {
             story: read.story,
+            family: read.family,
             partial: read.partial,
             edges: read
                 .edges
                 .into_iter()
-                .map(|edge| Edge { caller: edge.caller.map(&mut name), callee: name(edge.callee), caller_entries: edge.caller_entries, calls: edge.calls, visits: edge.visits, growing: edge.growing, uncertain: edge.uncertain })
+                .map(|edge| Edge { caller: edge.caller.map(&mut name), callee: name(edge.callee), caller_entries: edge.caller_entries, calls: edge.calls, visits: edge.visits, growing: edge.growing, uncertain: edge.uncertain, bounded: edge.bounded })
                 .collect(),
         })
         .collect();
     (reads, firsts)
 }
 
-/// Whether visits per call grow with calls per entry across `points`: their ranks agree and the growth is steep.
+/// Whether visits per call grow with calls per entry across `points`, one family's stories: each size of the family, a
+/// count of calls per entry, costs more per call than every smaller one, and the growth is steep. One input driving
+/// both rises at every step; ranks that agree on the whole leave room for stories whose costs came from elsewhere.
 fn quadratic(points: &[(f64, f64)]) -> bool {
-    if points.len() < QUADRATIC_STORIES {
+    let mut sizes: Vec<(f64, f64)> = points.to_vec();
+    sizes.sort_by(|one, other| one.0.total_cmp(&other.0));
+    let means: Vec<(f64, f64)> = sizes.chunk_by(|one, other| one.0 == other.0).map(|size| (size[0].0, size.iter().map(|point| point.1).sum::<f64>() / size.len() as f64)).collect();
+    if means.len() < QUADRATIC_SIZES || means.windows(2).any(|pair| pair[1].1 <= pair[0].1) {
         return false;
     }
-    let (calls, visits): (Vec<f64>, Vec<f64>) = points.iter().copied().unzip();
-    let ranks = pearson(&ranked(&calls), &ranked(&visits));
     let logs: Vec<(f64, f64)> = points.iter().map(|(calls, visits)| (calls.max(f64::MIN_POSITIVE).ln(), visits.max(f64::MIN_POSITIVE).ln())).collect();
-    ranks.is_some_and(|ranks| ranks >= QUADRATIC_RANKS) && slope(&logs).is_some_and(|slope| slope >= QUADRATIC_SLOPE)
+    slope(&logs).is_some_and(|slope| slope >= QUADRATIC_SLOPE)
 }
 
 /// Whether the calls whose inclusive visits are `costs`, in call order, cost more the later they come: their ranks follow the order and the growth is steep.

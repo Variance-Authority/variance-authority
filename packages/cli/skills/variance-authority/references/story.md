@@ -317,17 +317,18 @@ variance story --file src/cart.test.ts --amplifiers   # the first 20 rows
   beyond 280  3-15 calls each run  4-16 visits each call  in 3 stories  quadratic  growing in 1 story
       src/cart.ts:4-8 Cart/addAll
         calls src/cart.ts:10-15 Cart/add
-      growing in src/cart.test.ts > adds sixteen
-      15 calls each run, 16 visits each call in src/cart.test.ts > adds sixteen
+      growing in src/cart.test.ts > adds 16 items
+      15 calls each run, 16 visits each call in src/cart.test.ts > adds 16 items
 ```
 
 A row is a caller and a function it calls, marked rows first, then ordered by
 `beyond`, an estimate of the visits of every call past the first: the calls
 past one each time the caller ran, times the mean visits each call made. Two
-marks: `quadratic` where the calls each time and the visits each call rise
-together across three whole stories or more, and `growing` where, within one
-story with eight calls or more on the row, each call makes more visits the
-later it comes, with a log-log slope of at least ½ (cost rising at least as
+marks: `quadratic` where, across three sizes or more of one test (its first
+line that ran, so one `it.each` is one test), each size makes more calls each
+time and more visits each call than every smaller one, and `growing` where,
+within one run of the caller with eight calls or more on the row, each call
+makes more visits the later it comes, with a log-log slope of at least ½ (cost rising at least as
 fast as the square root of the call's position); `growing in` names those
 stories. A `quadratic` row's work grows with
 the square of the size. A `growing` row's may not: later calls handed larger
@@ -344,15 +345,16 @@ The other cases under a row are where it did the most: read those first.
   straight after its own call is a second call by the same caller, and a
   recursion only where the story shows the outer call going on in its body
   afterwards.
-- Two sizes are never `quadratic`, fewer than eight calls on the row never
-  `growing` (a loop whose last call ends its caller counts that call below, so
+- Two sizes are never `quadratic`, fewer than eight calls in one run of the
+  caller never `growing` (a loop whose last call ends its caller counts that call below, so
   it needs nine items), and a
   story that lost some of what its test ran, or in which another test ran in the
   middle, marks nothing. A call that comes after code no record holds ran is
   counted but marks nothing, since that code may have made it; the runner's
-  calls, a test file's among them, still mark. Across unrelated
-  tests, small `quadratic` rows can rise together by chance; `growing` reads
-  one test.
+  calls, a test file's among them, still mark. Calls that never make more
+  visits than the function called has regions mark nothing. Different tests
+  are not sizes: `quadratic` compares one test's sizes alone, and `growing`
+  reads one run.
   It gives counts, not times: [measure](make-it-faster.md) before you change it.
 
 The answer prints a key for its marks. What the key leaves out:

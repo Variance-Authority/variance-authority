@@ -29,7 +29,7 @@ fn plain(count: usize) -> Vec<Shape> {
 }
 
 fn read(n: u32, walked: impl Fn(u32) -> u32) -> Read {
-    Read { story: n as usize, partial: false, edges: walk(&story(n, walked), &places(), &plain(2)) }
+    Read { story: n as usize, family: 0, partial: false, edges: walk(&story(n, walked), &places(), &plain(2)) }
 }
 
 #[test]
@@ -134,7 +134,7 @@ fn a_caller_the_story_only_resumed_counts_its_first_call_as_no_work_beyond() {
     let edges = walk(&visits, &places(), &plain(2));
     let call = edges.iter().find(|edge| edge.caller == Some(F)).unwrap();
     assert_eq!((call.caller_entries, call.calls, call.visits), (0, 3, 6));
-    let rows = amplifiers(&[Read { story: 0, partial: false, edges }]);
+    let rows = amplifiers(&[Read { story: 0, family: 0, partial: false, edges }]);
     let row = rows.iter().find(|row| row.caller == Some(F)).unwrap();
     assert_eq!(row.beyond, 4.0, "two calls beyond the one each run, of two visits each: {row:?}");
 }
@@ -142,10 +142,10 @@ fn a_caller_the_story_only_resumed_counts_its_first_call_as_no_work_beyond() {
 #[test]
 fn one_function_two_records_hold_is_one_function_in_a_row() {
     // The same caller and callee, by their path, text and entry, under another record's rows in each story.
-    let edge = |caller, callee| Edge { caller: Some(caller), callee, caller_entries: 1, calls: 3, visits: 9, growing: false, uncertain: 0 };
+    let edge = |caller, callee| Edge { caller: Some(caller), callee, caller_entries: 1, calls: 3, visits: 9, growing: false, uncertain: 0, bounded: false };
     let reads = vec![
-        Read { story: 0, partial: false, edges: vec![edge((0, 5, 0), (0, 5, 2))] },
-        Read { story: 1, partial: false, edges: vec![edge((1, 7, 0), (1, 7, 2))] },
+        Read { story: 0, family: 0, partial: false, edges: vec![edge((0, 5, 0), (0, 5, 2))] },
+        Read { story: 1, family: 1, partial: false, edges: vec![edge((1, 7, 0), (1, 7, 2))] },
     ];
     let same = |(record, row, entry): (u32, u32, u32)| ("src/list.js", "v1:ab", entry, (record, row) == (0, 5) || (record, row) == (1, 7));
     let (reads, functions) = merged(reads, same);
@@ -168,7 +168,7 @@ fn back_to_back(n: u32, walked: impl Fn(u32) -> u32) -> Vec<i32> {
 
 #[test]
 fn a_named_function_called_back_to_back_is_called_once_per_item_not_by_itself() {
-    let reads = [4, 8, 16].map(|n| Read { story: n as usize, partial: false, edges: walk(&back_to_back(n, |item| item), &places(), &plain(2)) });
+    let reads = [4, 8, 16].map(|n| Read { story: n as usize, family: 0, partial: false, edges: walk(&back_to_back(n, |item| item), &places(), &plain(2)) });
     for read in &reads {
         let call = read.edges.iter().find(|edge| (edge.caller, edge.callee) == (Some(F), G)).unwrap();
         assert_eq!(call.calls, read.story as u64, "{:?}", read.edges);
@@ -221,7 +221,7 @@ fn a_call_made_after_a_visit_no_record_holds_is_counted_and_marks_nothing() {
         visits.push(2);
         visits
     };
-    let reads = [4, 8, 16].map(|n| Read { story: n as usize, partial: false, edges: walk(&tape(n), &places, &plain(2)) });
+    let reads = [4, 8, 16].map(|n| Read { story: n as usize, family: 0, partial: false, edges: walk(&tape(n), &places, &plain(2)) });
     let rows = amplifiers(&reads);
     let row = rows.iter().find(|row| (row.caller, row.callee) == (Some(F), G)).unwrap();
     assert_eq!((row.stories, row.quadratic, row.growing), (3, false, 0), "{row:?}");
@@ -238,6 +238,101 @@ fn a_call_the_runner_makes_after_a_visit_no_record_holds_still_marks() {
         visits.extend([UNRESOLVED, 3]);
         visits.extend(std::iter::repeat_n(4, item));
     }
-    let rows = amplifiers(&[Read { story: 0, partial: false, edges: walk(&visits, &places, &plain(2)) }]);
+    let rows = amplifiers(&[Read { story: 0, family: 0, partial: false, edges: walk(&visits, &places, &plain(2)) }]);
     assert_eq!((rows[0].caller, rows[0].callee, rows[0].growing), (None, G, 1), "{:?}", rows[0]);
+}
+
+#[test]
+fn calls_that_grow_only_across_the_callers_activations_mark_nothing_growing() {
+    // `setColumns` names four columns a call, each later activation's larger: no one activation's calls grow.
+    let mut visits = Vec::new();
+    let mut walked = 0;
+    for _ in 0..4 {
+        visits.push(0);
+        for _ in 0..4 {
+            walked += 1;
+            visits.extend([1, 3]);
+            visits.extend(std::iter::repeat_n(4, walked));
+        }
+        visits.push(2);
+    }
+    let rows = amplifiers(&[Read { story: 0, family: 0, partial: false, edges: walk(&visits, &places(), &plain(2)) }]);
+    let row = rows.iter().find(|row| (row.caller, row.callee) == (Some(F), G)).unwrap();
+    assert_eq!((row.growing, row.quadratic), (0, false), "{row:?}");
+}
+
+#[test]
+fn a_callee_that_never_visits_more_regions_than_it_has_marks_nothing() {
+    // `guardText`: an entry and eight arms one after another, no loop and no call. Later calls happen to take more
+    // arms, so their visits rise with the call order, and every call is still constant work.
+    let at = |function, owner: Option<u32>| Some(Place { function, entry: owner.is_none(), owner });
+    let mut places = vec![at(F, None), at(F, Some(0)), at(F, Some(0)), at(G, None)];
+    places.extend(std::iter::repeat_n(at(G, Some(3)), 8));
+    let tape = |calls: u32| {
+        let mut visits = vec![0];
+        for call in 0..calls {
+            visits.extend([1, 3]);
+            visits.extend((4..12).take((call * 8 / calls) as usize + 1));
+        }
+        visits.push(2);
+        visits
+    };
+    let reads = [8, 16, 32].map(|n| Read { story: n as usize, family: 0, partial: false, edges: walk(&tape(n), &places, &plain(2)) });
+    let rows = amplifiers(&reads);
+    let row = rows.iter().find(|row| (row.caller, row.callee) == (Some(F), G)).unwrap();
+    assert_eq!((row.growing, row.quadratic), (0, false), "{row:?}");
+}
+
+#[test]
+fn stories_of_different_tests_whose_calls_and_costs_rise_together_are_not_quadratic() {
+    // `extents` → `openWords/at`: each test brings its own input, so more calls beside dearer calls is two inputs, not one.
+    let reads = [4, 8, 16].map(|n| Read { family: n as usize, ..read(n, |item| item) });
+    let rows = amplifiers(&reads);
+    let row = rows.iter().find(|row| (row.caller, row.callee) == (Some(F), G)).unwrap();
+    assert!(!row.quadratic, "{row:?}");
+}
+
+#[test]
+fn the_runner_calling_a_test_family_more_each_size_is_quadratic() {
+    // jsdom's `appends n and reads getElementsByTagName.length`: one test at n = 4, 8, 16, the runner calling `g` n
+    // times and each call walking every item so far. The test chose the count, and one input drove both.
+    let tape = |n: u32| {
+        let mut visits = Vec::new();
+        for item in 1..=n {
+            visits.push(3);
+            visits.extend(std::iter::repeat_n(4, item as usize));
+        }
+        visits
+    };
+    let reads = [4, 8, 16].map(|n| Read { story: n as usize, family: 7, partial: false, edges: walk(&tape(n), &places(), &plain(2)) });
+    let rows = amplifiers(&reads);
+    let row = rows.iter().find(|row| (row.caller, row.callee) == (None, G)).unwrap();
+    assert!(row.quadratic, "{row:?}");
+}
+
+#[test]
+fn a_family_whose_calls_and_costs_rise_together_only_by_rank_is_not_quadratic() {
+    // `findModules` → `pathAt` across the tests one helper writes at one line: 7.5, then 16.5, then 7.5 visits a call
+    // as the calls each run rise, then 30 at the most. The ranks agree; a dearer call did not come with each step in calls.
+    let point = |story, caller_entries, calls, visits| Read {
+        story,
+        family: 0,
+        partial: false,
+        edges: vec![Edge { caller: Some(F), callee: G, caller_entries, calls, visits, growing: false, uncertain: 0, bounded: false }],
+    };
+    let rows = amplifiers(&[point(0, 25, 12, 90), point(1, 4, 2, 33), point(2, 7, 4, 30), point(3, 1, 2, 60), point(4, 1, 2, 60)]);
+    assert!(!rows[0].quadratic, "{:?}", rows[0]);
+}
+
+#[test]
+fn a_family_at_two_sizes_is_not_quadratic() {
+    // `selectingFilter` → `flag` across one `it.each`: two spellings at five calls, one at four. Two sizes always line up.
+    let point = |story, calls, visits| Read {
+        story,
+        family: 0,
+        partial: false,
+        edges: vec![Edge { caller: Some(F), callee: G, caller_entries: 1, calls, visits, growing: false, uncertain: 0, bounded: false }],
+    };
+    let rows = amplifiers(&[point(0, 5, 35), point(1, 5, 34), point(2, 4, 16)]);
+    assert!(!rows[0].quadratic, "{:?}", rows[0]);
 }

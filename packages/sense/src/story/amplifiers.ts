@@ -4,10 +4,10 @@
  * as an enter graph, who entered whom how often and with how many visits below,
  * by the addon (`native/src/story_amplifiers.rs`). A caller that calls a callee
  * once per item, where the callee walks every item, does work that grows with
- * the square of the list; across stories of growing lists both its calls per
- * entry and the callee's visits per call grow, and that is the quadratic mark;
- * within one story each call costs more the later it comes, and that is the
- * growing mark.
+ * the square of the list; across one test recorded at growing lists both its
+ * calls per entry and the callee's visits per call grow at every size, and that
+ * is the quadratic mark; within one run of the caller each call costs more the
+ * later it comes, and that is the growing mark.
  *
  * Only the top rows come back from the addon, never a row per story.
  */
@@ -94,9 +94,9 @@ export interface Amplifier {
   readonly callsPerEntry: readonly [number, number];
   /** The fewest and the most visits per call a story made. */
   readonly visitsPerCall: readonly [number, number];
-  /** Whether, across at least three whole stories, the two grow together: the work grows with the square of what the calls are made for. */
+  /** Whether, across at least three sizes of one test, each size makes more of both: the work grows with the square of what the calls are made for. */
   readonly quadratic: boolean;
-  /** How many whole stories found each call along the edge, in call order, costing more than the calls before it: call `i` walking `i` items, read within one story. */
+  /** How many whole stories found each call along the edge, in call order, costing more than the calls before it: call `i` walking `i` items, read within one run of the caller. */
   readonly growing: number;
   /** The first three of those cases, most calls first. */
   readonly growingIn: readonly AmplifiedName[];

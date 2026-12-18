@@ -2,10 +2,10 @@
  * `variance story --amplifiers`: the callers that multiply work, read across
  * every case the flags name. A row is one caller and one function it calls,
  * ranked by the visits made beyond one call each time the caller runs, marked
- * rows first. It carries two marks: quadratic where, across three whole stories
- * or more, the calls each time the caller runs and the visits each call makes
- * grow together; growing where, within one story, each call along it makes more
- * visits the later it comes.
+ * rows first. It carries two marks: quadratic where, across three sizes or more
+ * of one test, each size makes more calls each time the caller runs and more
+ * visits each call; growing where, within one run of the caller, each call along
+ * it makes more visits the later it comes.
  */
 
 import { lines, type Amplified, type Amplifier, type Amplifiers } from '@variance-authority/sense/story';
@@ -33,8 +33,8 @@ export function amplifiersText({ found, edges, stories, partial, unresolved, unr
     const growing = found.filter((row) => row.growing > 0).length;
     text.push(
       `  ${some(edges, 'caller called a function', 'callers called a function')} more than once each time ${edges === 1 ? 'it' : 'they'} ran, marked rows first, then the most visits beyond one call;`,
-      `  quadratic, ${quadratic} of those shown: across three whole stories or more, the calls each time the caller runs and the visits each call makes grow together`,
-      `  growing, ${growing} of those shown: within one story, over eight calls or more, each call makes more visits the later it comes`,
+      `  quadratic, ${quadratic} of those shown: across three sizes or more of one test, each size makes more calls each time the caller runs and more visits each call`,
+      `  growing, ${growing} of those shown: within one run of the caller, over eight calls or more, each call makes more visits the later it comes`,
       `  ${CALLER_LIMIT}`,
       ...rowsText(found),
     );

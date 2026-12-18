@@ -27,8 +27,12 @@ type Function = (u32, u32, u32);
 /// A function within one record: its module row and its entry's ordinal.
 type Within = (u32, u32);
 
-/// One story's edges, whether it lost some of what its test ran, and the files of it the record holds no regions for.
-type Told = (bool, Vec<String>, Vec<Edge<Function>>);
+/// One story's edges, whether it lost some of what its test ran, the files of it the record holds no regions for, and its family.
+type Told = (bool, Vec<String>, Vec<Edge<Function>>, Option<Family>);
+
+/// A test family: one test at each of its parameters, by its file, its project and the first line of the test body that
+/// ran, as the story's header names them. `it.each` runs one body at one line, where two tests of a file never share one.
+type Family = (String, Option<String>, u64);
 
 /// Each story row's module, by its id and region count, as the first story to name it found it.
 type Known = Mutex<FxHashMap<(String, u32), Option<Arc<Module>>>>;
@@ -115,14 +119,26 @@ pub fn story_amplifiers(stories: Vec<String>, limit: u32) -> napi::Result<Amplif
             let function = |at: u32| (directory as u32, functions[at as usize].0, functions[at as usize].1);
             let edges = story_amplifiers::walk(&story.visits, &places, &shapes)
                 .into_iter()
-                .map(|edge| Edge { caller: edge.caller.map(function), callee: function(edge.callee), caller_entries: edge.caller_entries, calls: edge.calls, visits: edge.visits, growing: edge.growing, uncertain: edge.uncertain })
+                .map(|edge| Edge { caller: edge.caller.map(function), callee: function(edge.callee), caller_entries: edge.caller_entries, calls: edge.calls, visits: edge.visits, growing: edge.growing, uncertain: edge.uncertain, bounded: edge.bounded })
                 .collect();
-            Some((story.partial, unresolved, edges))
+            Some((story.partial, unresolved, edges, family(&story.header)))
         })
         .collect();
-    let unresolved = told.iter().flatten().flat_map(|(_, unresolved, _)| unresolved).collect::<rustc_hash::FxHashSet<_>>().len() as u32;
+    let unresolved = told.iter().flatten().flat_map(|(_, unresolved, _, _)| unresolved).collect::<rustc_hash::FxHashSet<_>>().len() as u32;
     let unreadable = told.iter().filter(|one| one.is_none()).count() as u32;
-    let reads: Vec<Read<Edge<Function>>> = told.into_iter().enumerate().filter_map(|(story, one)| one.map(|(partial, _, edges)| Read { story, partial, edges })).collect();
+    // A story whose header names no line of its test body is a family alone.
+    let mut families: FxHashMap<Family, usize> = FxHashMap::default();
+    let reads: Vec<Read<Edge<Function>>> = told
+        .into_iter()
+        .enumerate()
+        .filter_map(|(story, one)| {
+            one.map(|(partial, _, edges, key)| {
+                let count = families.len();
+                let family = key.map_or(stories.len() + story, |key| *families.entry(key).or_insert(count));
+                Read { story, family, partial, edges }
+            })
+        })
+        .collect();
     let (reads, functions) = story_amplifiers::merged(reads, |(directory, row, ordinal): Function| (regions[directory as usize].identity(row), ordinal));
     let rows = story_amplifiers::amplifiers(&reads);
     let named = |function: u32| {
@@ -309,4 +325,18 @@ fn id_parts(id: &str) -> (&str, Option<String>) {
         return (id, None);
     }
     (path, Some(format!("v1:{}", &hex[..hex.len().min(32)])))
+}
+
+/// The family of the story whose header is `header`: its file, its project and the line of its test body that ran
+/// first, a hook's lines passed over. `None` where the header names no such line.
+fn family(header: &serde_json::Map<String, serde_json::Value>) -> Option<Family> {
+    let lines = header.get("lines")?.as_array()?;
+    let first = lines
+        .iter()
+        .filter_map(|line| line.as_array())
+        .filter(|line| line.get(3).and_then(serde_json::Value::as_u64) != Some(1))
+        .filter_map(|line| Some((line.first()?.as_u64()?, line.get(1)?.as_u64()?)))
+        .min()?;
+    let text = |key: &str| header.get(key).and_then(serde_json::Value::as_str).map(str::to_owned);
+    Some((text("file")?, text("project"), first.1))
 }

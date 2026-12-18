@@ -44,8 +44,8 @@ describe('the callers that multiply work across the stories the flags name', () 
       [
         'amplifiers  read from 4 stories',
         '  3 callers called a function more than once each time they ran, marked rows first, then the most visits beyond one call;',
-        '  quadratic, 1 of those shown: across three whole stories or more, the calls each time the caller runs and the visits each call makes grow together',
-        '  growing, 1 of those shown: within one story, over eight calls or more, each call makes more visits the later it comes',
+        '  quadratic, 1 of those shown: across three sizes or more of one test, each size makes more calls each time the caller runs and more visits each call',
+        '  growing, 1 of those shown: within one run of the caller, over eight calls or more, each call makes more visits the later it comes',
         `  ${CALLER_LIMIT}`,
         '  beyond 180.5  4-16 calls each run  3.5-9.5 visits each call  in 3 stories  quadratic  growing in 1 story',
         '      src/list.ts:10-14 List/appendAll',
