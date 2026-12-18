@@ -29,7 +29,7 @@ export async function readEyesRecord(record: string): Promise<EyesArchive> {
   const [
     { createEyesArchive },
     { parseJournalRow },
-    { decodeExecutionIndex, recordedEyesOf },
+    { decodeExecutionTests, recordedEyesOf },
     bytes,
   ] = await Promise.all([
     import('@variance-authority/eyes'),
@@ -37,9 +37,11 @@ export async function readEyesRecord(record: string): Promise<EyesArchive> {
     import('@variance-authority/sense/test-selection'),
     readFile(record),
   ]);
-  // The index first: bytes that are no record at all are refused here, not
-  // taken for a record that kept no Eyes.
-  const cases = new Map(decodeExecutionIndex(bytes).tests.map((test) => [test.id, test]));
+  // The cases first: bytes that are no record at all are refused here, not
+  // taken for a record that kept no Eyes. Only the case columns are read: a
+  // title and a file are all a journal is named by, and the regions of a large
+  // record would hold every crossing in memory.
+  const cases = new Map(decodeExecutionTests(bytes).map((test) => [test.id, test]));
   const section = recordedEyesOf(bytes);
   if (section === undefined) throw new RecordKeepsNoEyes(record);
   return createEyesArchive(section.journals.map((row) => {
