@@ -1,5 +1,7 @@
 // compass: variance-authority.reach.story
 use super::*;
+use crate::story_amplifiers::{Place, Shape};
+use crate::story_regions::{a_comparator, written_in_a_call, Tree};
 
 const NONE: u32 = u32::MAX;
 
@@ -167,9 +169,40 @@ const EACH_BODY: i32 = 9;
 const ON: i32 = 10;
 const ON_BODY: i32 = 11;
 
+/// `tree`'s regions placed as the reader places a story's: each in its function, by the entry's ordinal.
+fn placed(tree: &Tree) -> (Vec<Option<Place>>, Vec<Shape>) {
+    let count = tree.name.len() as u32;
+    let around: Vec<u32> = (0..count).map(|region| tree.around(region)).collect();
+    let mut entries: Vec<u32> = around.clone();
+    entries.sort_unstable();
+    entries.dedup();
+    let function = |entry: u32| entries.binary_search(&entry).unwrap() as u32;
+    let places = (0..count)
+        .map(|region| {
+            let owner = tree.owner[region as usize];
+            Some(Place { function: function(around[region as usize]), entry: around[region as usize] == region, owner: (owner != NONE).then_some(owner), resume: false })
+        })
+        .collect();
+    let shapes = entries
+        .iter()
+        .map(|entry| {
+            let (owner, name) = (tree.owner[*entry as usize], tree.name[*entry as usize]);
+            Shape { callback: written_in_a_call(name), enclosing: (owner != NONE).then(|| function(around[owner as usize])), compares: a_comparator(name) }
+        })
+        .collect();
+    (places, shapes)
+}
+
+/// The calls `opens` starts in `visits` over `tree`, read as `--growth` reads them.
+fn grown(tree: &Tree, visits: &[i32], opens: &[u32], whole: bool, more: u32) -> Calls {
+    let (mut places, shapes) = placed(tree);
+    places.extend(std::iter::repeat_n(None, more as usize));
+    growth_calls(visits, &places, &shapes, opens, whole)
+}
+
 /// Each call as its open, its entry, and the regions it went into with their visits.
 fn calls(visits: &[i32], opens: &[u32], whole: bool) -> Vec<(u32, u32, Vec<(u32, u32)>)> {
-    let calls = growth_calls(visits, &pairs().charged(), opens, whole);
+    let calls = grown(&pairs(), visits, opens, whole, 0);
     let mut from = 0;
     (0..calls.open.len())
         .map(|call| {
@@ -205,7 +238,7 @@ fn story_growth_reads_a_callback_the_module_hands_over_as_a_function_of_its_own(
 }
 
 #[test]
-fn story_growth_ends_a_call_where_its_function_is_entered_again_whether_or_not_that_one_was_handed_a_list() {
+fn story_growth_ends_a_call_where_its_function_is_called_again_back_to_back_whether_or_not_that_one_was_handed_a_list() {
     let visits = [PAIR, OUTER, PAIR, OUTER, OUTER, PAIR, OUTER];
     assert_eq!(calls(&visits, &[0, 5], true), [(0, 1, vec![(2, 1)]), (1, 1, vec![(2, 1)])]);
 }
@@ -216,16 +249,44 @@ fn story_growth_leaves_out_what_ran_while_a_module_was_loading() {
 }
 
 #[test]
-fn story_growth_leaves_a_call_the_tape_was_cut_in_open() {
+fn story_growth_leaves_a_call_the_tape_was_cut_in_open_and_reads_one_the_tape_shows_returned() {
+    // `pairs` is never visited again once `ordered` runs, so it returned; `ordered` is still open where the tape ends.
     let visits = [PAIR, OUTER, ORDERED, MAPPED];
-    assert_eq!(calls(&visits, &[0, 2], false), []);
+    assert_eq!(calls(&visits, &[0, 2], false), [(0, 1, vec![(2, 1)])]);
     assert_eq!(calls(&visits, &[0, 2], true), [(0, 1, vec![(2, 1)]), (1, 4, vec![(6, 1)])]);
 }
 
 #[test]
 fn story_growth_charges_nothing_to_a_row_the_record_does_not_hold() {
-    let mut home = pairs().charged();
-    home.push(-1);
-    let calls = growth_calls(&[PAIR, 12, OUTER], &home, &[0], true);
+    let calls = grown(&pairs(), &[PAIR, 12, OUTER], &[0], true, 1);
     assert_eq!((calls.regions, calls.visits), (vec![2], vec![1]));
+}
+
+/// `walk.ts`: a function that recurses from its first branch and goes on after.
+fn walker() -> Tree<'static> {
+    tree(&[("", "module", false, NONE), ("walk", "entry", false, 0), ("walk", "if#0/then", false, 1), ("walk", "if#0/after", false, 1)])
+}
+
+#[test]
+fn story_growth_counts_a_call_a_function_makes_of_itself_in_the_outer_call_too() {
+    // walk -> then -> walk -> then -> after, and the outer walk goes back to `then`: the inner call has returned.
+    let (walk, then, after) = (1, 2, 3);
+    let visits = [walk, then, walk, then, after, then, after];
+    let calls = grown(&walker(), &visits, &[0, 2], true, 0);
+    assert_eq!(calls.open, [0, 1]);
+    assert_eq!(calls.ends, [3, 5]);
+    // The outer call: its own three `then` and two `after` with the inner call's, and the inner call's entry.
+    assert_eq!((&calls.regions[..3], &calls.visits[..3]), (&[2, 1, 3][..], &[3, 1, 2][..]));
+    assert_eq!((&calls.regions[3..], &calls.visits[3..]), (&[2, 3][..], &[1, 1][..]));
+}
+
+#[test]
+fn story_growth_counts_a_call_a_function_makes_of_itself_two_deep_in_the_outer_call() {
+    // walk -> then -> walk -> then -> walk -> after, then the middle and the outer walk each go back to `then`.
+    let (walk, then, after) = (1, 2, 3);
+    let visits = [walk, then, walk, then, walk, after, then, after, then, after];
+    let calls = grown(&walker(), &visits, &[0], true, 0);
+    assert_eq!(calls.open, [0]);
+    // Every visit after the outer call's entry is its work: two inner entries, four `then` and three `after`.
+    assert_eq!(calls.visits.iter().sum::<u32>(), 9, "{:?} {:?}", calls.regions, calls.visits);
 }

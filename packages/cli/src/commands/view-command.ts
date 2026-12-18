@@ -23,6 +23,7 @@ import { readConcurrent } from './view-concurrent-read.js';
 import { readLanded } from './view-landed-read.js';
 import { historyOf } from './view-history.js';
 import type { History } from './view-history-tables.js';
+import { mapFrom } from './view-map-from.js';
 import { placedModules, viewMap } from './view-map-read.js';
 import { readGrades } from './view-grades-read.js';
 import { readOwn, type Located } from './view-own-read.js';
@@ -39,15 +40,18 @@ export interface ViewHere {
 /** The page's path on stdout. */
 export async function viewOutput(parsed: ParsedView, cwd: string, here: ViewHere = {}): Promise<{ readonly out: string; readonly err: string }> {
   const { suite, recording, looked, declared } = chosen(cwd, parsed.suite);
-  const map = viewMap(cwd);
+  const whole = viewMap(cwd);
+  const [map, name] = parsed.from === undefined
+    ? [whole, 'variance-view.html'] as const
+    : [await mapFrom(cwd, whole, parsed.from), 'variance-view-from.html'] as const;
   const selected = await selectMainline(cwd);
   const line = mainlineRead(selected);
-  const change = await readChange(cwd, line, map);
+  const change = await readChange(cwd, line, whole);
   const since = parsed.since ?? VIEW_SINCE_DEFAULT;
   const now = here.now ?? Date.now();
-  const landed = readLanded(cwd, line, now - since, map);
-  const concurrent = parsed.concurrent === true ? { concurrent: await readConcurrent(cwd, line, now, map) } : {};
-  const path = resolve(cwd, `${cacheRootFor(cwd)}/variance-view.html`);
+  const landed = readLanded(cwd, line, now - since, whole);
+  const concurrent = parsed.concurrent === true ? { concurrent: await readConcurrent(cwd, line, now, whole) } : {};
+  const path = resolve(cwd, cacheRootFor(cwd), name);
   const write = (carried: Omit<Carried, 'map' | 'change' | 'landed' | 'concurrent' | 'code'>): { readonly out: string; readonly err: string } => {
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, viewPage({ ...carried, map, change, landed, ...concurrent, code: code() }));
@@ -64,9 +68,9 @@ export async function viewOutput(parsed: ParsedView, cwd: string, here: ViewHere
   const history = await historyFor(cwd, selected, since, here);
   const ran = machinesBeside(recording, await recordedCommit(recording));
   const { attempts, index } = caseSectionsOf(record);
-  const under = placedModules(map, record);
-  const [own, grades] = await Promise.all([readOwn(cwd, declared, map), readGrades(cwd, declared, map)]);
-  return write({ ...(suite === undefined ? {} : { suite }), record: { recording, size: record.length, packed: gzipSync(rawRecord(record)), attempts: attemptsKept(attempts, index) }, tests: gzipSync(JSON.stringify(readTests(declared, map))), own, grades, history, ...(under === undefined ? {} : { under }), ...(ran === undefined ? {} : { ran }) });
+  const under = placedModules(map, record, whole);
+  const [own, grades] = await Promise.all([readOwn(cwd, declared, whole), readGrades(cwd, declared, whole)]);
+  return write({ ...(suite === undefined ? {} : { suite }), record: { recording, size: record.length, packed: gzipSync(rawRecord(record)), attempts: attemptsKept(attempts, index) }, tests: gzipSync(JSON.stringify(readTests(declared, whole))), own, grades, history, ...(under === undefined ? {} : { under }), ...(ran === undefined ? {} : { ran }) });
 }
 
 const NO_SHARE: History = { unread: 'no share is configured, so no mainline record is kept' };

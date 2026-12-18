@@ -132,7 +132,7 @@ writeFileSync(shard, withCaseSections(readFileSync(at), { index: encodeAsSetExec
     blocks: rows.map(({ row: { kind, name, path, startLine, endLine, source }, entered }) => ({ kind, name, path, startLine, endLine, source, crossings: entered.map((test) => ({ test, distance: 0 })) })),
   })),
 }, modules.map(({ rows }) => Uint32Array.from(rows, ({ row }) => row.owner ?? none))) }));
-const { sections } = await landCases(at, {}, root, [{ path: shard, coverage: { tests: [{ file: testFile, complete }], attempts: cases.map(({ attempt }) => attempt) } }]);
+const { sections } = await landCases(at, {}, root, { path: shard, coverage: { tests: [{ file: testFile, complete }], attempts: cases.map(({ attempt }) => attempt) } });
 writeFileSync(at, withCaseSections(readFileSync(at), sections));
 if (caseOnlySuite !== undefined) {
   const sibling = testCoverageFile(root, { suite: caseOnlySuite });

@@ -8,7 +8,8 @@ record it draws two pictures. The [Tests tab](#the-tests-tab) shows how large
 and how slow your tests are, across every recorded suite. The [Map](#the-map)
 shows the repository's packages, what they import, which of them stand on your
 edit and, with [`--concurrent`](#see-where-unmerged-work-is), which of them other
-branches are editing. It needs no recorded run. The page is a single
+branches are editing. Start it [from a source path](#start-the-map-from-a-path) to see what that part of the
+repository reaches. It needs no recorded run. The page is a single
 self-contained file, with no server, network or account behind it, so you can open it from disk, attach it
 to a CI run as an artifact, or link it from a pull request.
 
@@ -28,6 +29,21 @@ With no recorded run yet, the page holds [the Map](#the-map) alone.
 [Make a record](#if-you-have-no-record-yet) and run `variance view` again for
 everything about your tests. Where the repository declares several suites,
 `--suite <name>` picks the one whose record the page holds.
+
+### Start the Map from a path
+
+```bash
+npx variance view --from apps/storefront/src/entry/
+```
+
+The Map starts with every indexed file under that directory, including tests and
+support files. It follows their imports into packages anywhere in the checkout. You can also
+start from one file. Package layers follow the imports shown. Open a package to
+find its dependencies and consumers in the scope. A dashed line and **Type only**
+mark crossings where every reached import is type-only. File roles and test
+counts describe the whole package. The **Starting packages** table lists the
+owners of the starting files, highest layer first. The scoped report is written
+to `variance-view-from.html`.
 
 ## The Map
 
@@ -70,9 +86,9 @@ the nine need no recorded run:
   package because they import it directly or through others, and the rest. The
   change is every file that differs from the commit where your checkout left the
   mainline, committed or not, except files git ignores, and the page names that
-  commit. Run `variance view` again after an edit to see it. An import only a test
-  makes is not followed, because the Map draws none, so a package that reaches an
-  edited one only through its tests is among the rest. The colouring does not say
+  commit. Run `variance view` again after an edit to see it. This colouring uses
+  the scoped crossings when you start from a path. The whole-repository Map
+  omits imports made only by tests when it colours packages by this change. The colouring does not say
   whether the change is right. Folders are not coloured by it.
 - **how often it changes**: how many commits that landed on the mainline changed
   each package's source in the last two weeks, or in the window `--since` sets.

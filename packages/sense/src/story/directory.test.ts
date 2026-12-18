@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { testCoverageFile } from '../test-selection/index.js';
-import { askedForStories, recordOfStories, storyDirectories, storyDirectory } from './directory.js';
+import { askedForStories, storyDirectories, storyDirectory } from './directory.js';
 
 /**
  * The reader as it ships: built, because the story format it reads `require`s
@@ -34,9 +34,8 @@ function story(root: string, name = 'removes the last item'): { key: string; byt
 }
 
 describe('where stories go', () => {
-  it('beside the record the run writes, and back to it', () => {
+  it('beside the record the run writes', () => {
     expect(storyDirectory('/cache/suites/unit/coverage.bin')).toBe('/cache/suites/unit/coverage.stories');
-    expect(recordOfStories('/cache/suites/unit/coverage.stories')).toBe('/cache/suites/unit/coverage.bin');
   });
 
   it('only when the run asks for them', () => {
@@ -72,7 +71,7 @@ describe('where stories go', () => {
     const [listed, ...rest] = listStories(root);
     expect(rest).toEqual([]);
     expect(listed).toMatchObject({ file: 'src/cart.test.ts', name: 'removes the last item', visits: 2 });
-    expect(recordOfStories(dirname(listed!.path))).toBe(unit);
+    expect(dirname(listed!.path)).toBe(storyDirectory(unit));
     // No record beside it yet, so the module is on the route as its file.
     expect(readRoute(root, listed!.path)).toMatchObject({ files: ['src/cart.ts'], unresolved: ['src/cart.ts'] });
   });

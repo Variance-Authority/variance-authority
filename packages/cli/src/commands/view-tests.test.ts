@@ -3,9 +3,11 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { testFileEntered } from '@variance-authority/sense';
-import { testCoverageFile } from '@variance-authority/sense/test-selection';
+import { rawRecord, testCoverageFile } from '@variance-authority/sense/test-selection';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { viewMap } from './view-map-read.js';
+import { panesOf } from './view-panes.js';
+import { openRecord } from './view-record.js';
 import { readTests } from './view-tests-read.js';
 import { leftOut, shapeOf, type ViewTests } from './view-tests.js';
 import { suitesWorkspace, unpackagedWorkspace, write } from './view-tests.fixture.js';
@@ -63,6 +65,22 @@ describe('the cases of every recorded suite', () => {
   it('keeps the cases whose test file is in a package, the nearest one above it', () => {
     expect(rows('size', '@t/app').flatMap(([, cases]) => cases)).toEqual(['four packages']);
     expect(rows('size', '@t/kit').flatMap(([, cases]) => cases)).toEqual([]);
+  });
+
+  it('keeps test names and only links packages present in the scoped Map', () => {
+    const map = viewMap(root);
+    if ('unread' in map) throw new Error(map.unread);
+    const record = openRecord(rawRecord(readFileSync(testCoverageFile(root, { suite: 'unit' }))));
+    const pane = panesOf(record, 'unit', { tests, map: {
+      ...map,
+      packages: map.packages.filter((one) => one.package === '@t/core'),
+      scope: { from: 'packages/core/', seeds: 1, startPackages: ['@t/core'], files: 1, unresolved: 0, unowned: 0 },
+    } });
+    const packageColumn = (bucket: string) => pane.detail('tier', `size/${bucket}`)!.tables[0]!.columns.find((column) => column.name === 'package')!;
+    const out = packageColumn('4 or more packages');
+    const inside = packageColumn('2–3 packages');
+    expect([out.at(0), out.link?.(0)]).toEqual(['@t/app', undefined]);
+    expect([inside.at(0), inside.link?.(0)]).toEqual(['@t/core', 'package/%40t%2Fcore']);
   });
 
   it('counts what a row cannot hold: no code entered, no time carried', () => {

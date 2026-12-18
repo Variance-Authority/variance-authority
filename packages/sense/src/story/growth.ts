@@ -13,7 +13,7 @@
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { arrayLengthOf } from '../test-selection/grow-values-classes.js';
 import { handedOf } from '../test-selection/grow-values-notes.js';
-import { readStory, reader, type NativeGrowthCalls, type Story } from './decode.js';
+import { readStoryHeader, reader, type NativeGrowthCalls, type Story } from './decode.js';
 import type { StoryEntry } from './read.js';
 import { lostSome } from './text.js';
 import { coordinatesOf } from './region-coordinates.js';
@@ -85,7 +85,7 @@ export function readGrowth(root: string, entries: readonly StoryEntry[]): Growth
   const known: KnownRegions = new Map();
   const reads = function* (): Generator<StoryRead> {
     for (const entry of entries) {
-      const story = readStory(entry.path);
+      const story = readStoryHeader(entry.path);
       const { files, regions } = regionsOfStory(entry.path, story, known);
       const calls = (opens: Uint32Array) => reader('storyGrowth')(entry.path, opens);
       yield { file: entry.file, name: entry.name, story, ...(entry.written === undefined ? {} : { written: entry.written }), files: files.map((file) => inCheckout(root, file)), regions, calls };

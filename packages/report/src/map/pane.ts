@@ -6,7 +6,7 @@ import { changeSaid, standingOn, type ViewChange } from './change.js';
 import { concurrentCounts, concurrentIn, concurrentSaid, type ViewConcurrent } from './concurrent.js';
 import type { ViewGrades } from './colour.js';
 import { html, mapOf, trail, type Chosen } from './draw.js';
-import { countsOf, directoryOf, folderKey, foldersOf, packagesIn, pictureOf, recordedBy, trailOf, type Box, type DrawnMap, type MapPackage, type Picture, type PlacedModules, type Recorded, type ViewMap } from './code-map.js';
+import { countsOf, directoryOf, folderKey, foldersOf, packagesIn, pictureOf, recordedBy, trailOf, TYPE_ONLY, type DrawnMap, type MapPackage, type Picture, type PlacedModules, type Recorded, type ViewMap } from './code-map.js';
 import { landedSaid, type ViewLanded } from './landed.js';
 import { gapsOf, percentOf, type ViewOwn } from './own.js';
 import type { Tab } from './show.js';
@@ -21,8 +21,10 @@ export interface MapPane {
 type Row = readonly [address: string, ...cells: Cell[]];
 
 /** A table whose first cell opens the address each row starts with. */
-function linked(id: string, label: string, hint: string, names: readonly string[], rows: readonly Row[]): Table {
-  const table = listed({ id, label, hint }, names, rows.map(([, ...cells]) => cells));
+function linked(id: string, label: string, hint: string, names: readonly string[], rows: readonly Row[], typeOnly?: readonly boolean[]): Table {
+  const marked = typeOnly?.includes(true);
+  const table = listed({ id, label, hint }, marked ? [...names, 'import'] : names,
+    rows.map(([, ...cells], at) => (marked ? [...cells, typeOnly?.[at] ? TYPE_ONLY : undefined] : cells)));
   return { ...table, columns: table.columns.map((column, at) => (at === 0 ? { ...column, link: (row: number) => rows[row]![0] } : column)) };
 }
 
@@ -31,13 +33,21 @@ const PACKAGE = ['package', 'layer', 'area', 'directory'] as const;
 
 /** The boxes `key` takes and those that take it; areas joined by most pairs of packages first. */
 function around({ boxes }: Picture, key: string, what: string): readonly Table[] {
-  const rows = (joined: readonly (readonly [Box, number])[]): Row[] => [...joined].sort((a, b) => b[1] - a[1] || codeUnitOrder(a[0].key, b[0].key)).map(([box, count]) => (what === 'area' ? [box.address, box.name, count] : [box.address, box.name, box.layer, box.note]));
   const names = what === 'area' ? [what, 'package pairs'] : [what, 'layer', 'holds'];
   const pairs = what === 'area' ? ', by how many pairs of packages, one importing the other' : '';
   const own = boxes.find((box) => box.key === key)!;
+  const joined = (id: string, label: string, hint: string, incoming: boolean): Table => {
+    const crossings = boxes.flatMap((box) => {
+      const [from, to] = incoming ? [box, key] : [own, box.key];
+      const count = from.takes.get(to);
+      return count === undefined ? [] : [{ box, count, typeOnly: from.typeOnlyTakes?.has(to) === true }];
+    }).sort((a, b) => b.count - a.count || codeUnitOrder(a.box.key, b.box.key));
+    const rows = crossings.map(({ box, count }): Row => (what === 'area' ? [box.address, box.name, count] : [box.address, box.name, box.layer, box.note]));
+    return linked(id, label, hint, names, rows, crossings.map(({ typeOnly }) => typeOnly));
+  };
   return [
-    linked('takes', 'Takes', `every ${what} here it imports from${pairs}`, names, rows(boxes.flatMap((box) => (own.takes.has(box.key) ? [[box, own.takes.get(box.key)!] as const] : [])))),
-    linked('taken-by', 'Taken by', `every ${what} here that imports from it${pairs}`, names, rows(boxes.flatMap((box) => (box.takes.has(key) ? [[box, box.takes.get(key)!] as const] : [])))),
+    joined('takes', 'Takes', `every ${what} here it imports from${pairs}`, false),
+    joined('taken-by', 'Taken by', `every ${what} here that imports from it${pairs}`, true),
   ];
 }
 
@@ -81,7 +91,11 @@ function drawnPane(map: DrawnMap, { held: placed, unrecorded, testsOf, own: ownR
   const chosen: Chosen = { colour: 'area' };
   // On every page that draws the grades: the counts are there, and say nothing of a suite they leave out.
   const ungraded: ReturnType<Tab['facts']> = grades === undefined || 'unread' in grades || grades.left.length === 0 ? [] : [['not in the grades', grades.left.join('; ')]];
+  const scope = map.scope;
   const notes: ReturnType<Tab['facts']> = [
+    ...(scope === undefined ? [] : [['from', scope.from], ['starting files', scope.seeds], ['files reached', scope.files], ['package details', 'Package layers follow the imports shown. File roles and test counts cover the whole package.']] as const),
+    ...(scope === undefined || scope.unresolved === 0 ? [] : [['incomplete imports', `${scope.unresolved} ${scope.unresolved === 1 ? 'file' : 'files'} with incomplete import data`] as const]),
+    ...(scope === undefined || scope.unowned === 0 ? [] : [['files outside the package map', scope.unowned] as const]),
     ...(map.current ? [] : [['out of date', 'the source index moved after this map was made; `variance index` makes it again'] as const]),
     ...(change === undefined ? [] : [['this change', changeSaid(change)] as const]),
     ...(landed === undefined ? [] : [['commits', landedSaid(landed)] as const]),
@@ -162,6 +176,7 @@ function drawnPane(map: DrawnMap, { held: placed, unrecorded, testsOf, own: ownR
     if (!map.areas.some((one) => one.id === id)) return undefined;
     const parents = id.split('.').slice(0, -1).map((_, at, all) => all.slice(0, at + 1).join('.'));
     const held = packagesIn(map, id);
+    if (held.length === 0) return undefined;
     const outer = pictureOf(map, recorded(), parents.at(-1) ?? '');
     return {
       title: areaName(id),
@@ -177,6 +192,8 @@ function drawnPane(map: DrawnMap, { held: placed, unrecorded, testsOf, own: ownR
     const above = trailOf(map, held);
     const own = recorded()?.get(held.directory);
     const takers = map.packages.filter((one) => one.takes.includes(name)).sort((a, b) => codeUnitOrder(a.package, b.package));
+    const dependencies = held.takes.flatMap((taken) => named.get(taken) ?? []);
+    const typeOnly = new Set(held.typeOnlyTakes);
     return {
       title: name,
       element: () => {
@@ -201,8 +218,8 @@ function drawnPane(map: DrawnMap, { held: placed, unrecorded, testsOf, own: ownR
       },
       facts: [['directory', held.directory === '' ? '.' : held.directory], ['layer', held.layer], ['area', held.area], ...roleFacts(countsOf(held)), ...often(held), ...beingEdited(held), ...entered(held), ...reach(own), ...ungraded],
       tables: [
-        linked('takes', 'Takes', 'every package it imports from', PACKAGE, packageRows(held.takes.flatMap((taken) => named.get(taken) ?? []))),
-        linked('taken-by', 'Taken by', 'every package that imports from it', PACKAGE, packageRows(takers)),
+        linked('takes', 'Takes', 'every package it imports from', PACKAGE, packageRows(dependencies), dependencies.map((one) => typeOnly.has(one.package))),
+        linked('taken-by', 'Taken by', 'every package that imports from it', PACKAGE, packageRows(takers), takers.map((one) => one.typeOnlyTakes?.includes(name) === true)),
         ...unmergedAt(held),
         ...gapsAt(held),
         ...files(own, 'package'),
@@ -225,9 +242,22 @@ function drawnPane(map: DrawnMap, { held: placed, unrecorded, testsOf, own: ownR
     };
   };
 
+  const starting = (owners: readonly string[]) => {
+    const packages = owners.map((name) => named.get(name)!)
+      .sort((a, b) => b.layer - a.layer || codeUnitOrder(a.package, b.package));
+    return linked('starting-packages', 'Starting packages', 'packages that own starting files, highest layer first', PACKAGE, packageRows(packages));
+  };
   return {
     // One package is one box, so a repository of one opens on what it is made of.
-    tab: tab(() => notes, () => drawn((map.packages.length === 1 ? foldersOf(map.packages[0]!, recordedFolders()) : undefined) ?? pictureOf(map, recorded())), () => [...(landed === undefined || 'unread' in landed ? [] : [byCommits(landed.after)]), ...(counts === undefined ? [] : [everyGap()])]),
+    tab: tab(
+      () => notes,
+      () => drawn((map.scope === undefined && map.packages.length === 1 ? foldersOf(map.packages[0]!, recordedFolders()) : undefined) ?? pictureOf(map, recorded())),
+      () => [
+        ...(scope?.startPackages.length ? [starting(scope.startPackages)] : []),
+        ...(landed === undefined || 'unread' in landed ? [] : [byCommits(landed.after)]),
+        ...(counts === undefined ? [] : [everyGap()]),
+      ],
+    ),
     detail: (kind, key) => (kind === 'area' ? area(key) : kind === 'package' ? ofPackage(key) : ofFolder(key)),
   };
 }

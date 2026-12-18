@@ -30,6 +30,30 @@ export interface SourceWalk {
   files(): string[];
   /** The distance of each of {@link SourceWalk.files}, in its order. */
   depths(): number[];
+  /** Cross-package imports between reached files, with package ids in the order of the supplied packages. */
+  projectPackages(packages: readonly { directory: string; name: string; area?: string }[]): {
+    readonly packages: readonly {
+      readonly id: number;
+      /** Dependency layer in the projected graph. */
+      readonly layer: number;
+      readonly takes: readonly number[];
+      /** Targets with only type imports among the reached edges. */
+      readonly typeOnlyTakes: readonly number[];
+    }[];
+    /** Spans of the reached packages, grouped by the Map's existing areas. */
+    readonly areas: readonly {
+      readonly id: string;
+      readonly packages: number;
+      readonly low: number;
+      readonly high: number;
+      readonly median: number;
+    }[];
+    /** Positions of packages owning at least one starting file. */
+    readonly startPackages: readonly number[];
+    readonly files: number;
+    readonly unresolved: number;
+    readonly unowned: number;
+  };
   /** One shortest chain from `file` back to a seed: `file` first, the seed last. */
   chain(file: string): SourceLink[];
 }
@@ -71,6 +95,8 @@ export interface SourceTree {
   scopedGrep(request: ScopedGrep & { readonly root: string; readonly graphRoot: string }): string;
   /** The lines {@link SourceTree.scopedGrep} prints from the area asked about, read as it reads them; none where it answers from a folder around the start. */
   scopedGrepLines(request: Pick<ScopedGrep, 'query' | 'from' | 'to'> & { readonly root: string; readonly graphRoot: string }): AreaLines;
+  /** The complete source-index publication it was drawn from, where available. */
+  readonly indexDigest?: string | null;
   /** How many files the workspace holds. */
   readonly size: number;
   has(file: string): boolean;

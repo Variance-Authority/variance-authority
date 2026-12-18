@@ -59,9 +59,10 @@ pub(super) fn refresh(
             Some(napi::Either::A(path.to_str()?.to_owned())),
         ),
     };
-    // The cache shape's spelling is shared with reuse.ts.
+    // Match VERSION and the default shape in sense/src/reuse.ts. The native
+    // index integration tests open the same cache from both entry points.
     let shape =
-        format!("version 25\ntsconfig {named}\nconditions source,import,require,default + tsconfig customConditions");
+        format!("version 26\ntsconfig {named}\nconditions source,import,require,default + tsconfig customConditions");
     let mut digest = crate::digest::of_string(&shape);
     if tree.disk.is_some() {
         digest = crate::digest::of_string(&format!("not listed by git\n{digest}"));

@@ -228,11 +228,13 @@ mod source_update;
 mod stages;
 mod specifier;
 mod stored;
+mod story_amplifier_rows;
 mod story_amplifiers;
 mod story_amplifiers_marks;
 mod story_amplifiers_napi;
 mod story_file;
 mod story_read_napi;
+mod story_regions;
 mod story_walks;
 mod text_cut;
 #[cfg(feature = "grammars")]

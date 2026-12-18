@@ -9,6 +9,10 @@ export function shownOf<Row>(rows: readonly Row[]): { readonly shown: readonly R
   return { shown, rest: rows.length - shown.length };
 }
 
+/** How a call is read, said in the `--growth` and `--amplifiers` answers: both walk the same stack of frames over a tape that records no returns. */
+export const CALL_LIMIT =
+  'a story records no returns, so a function counts as returned once another function runs and the story never comes back to it; a call made as the last thing a function does is charged to the caller below it, which a row names as through that function or directly, and a function nothing instrumented called, such as a test in a file the run did not instrument, is called by the runner';
+
 /** A count and its noun, singular where the count is one. */
 export const some = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 

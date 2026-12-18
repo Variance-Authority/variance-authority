@@ -2,11 +2,13 @@
 /**
  * The callers that multiply work, read across stories: each story's tape walked
  * as an enter graph, who entered whom how often and with how many visits below,
- * by the addon (`native/src/story_amplifiers.rs`). A caller that calls a callee
- * once per item, where the callee walks every item, does work that grows with
- * the square of the list; across one test recorded at growing lists both its
- * calls per entry and the callee's visits per call grow at every size, and that
- * is the quadratic mark; within one run of the caller each call costs more the
+ * by the addon (`native/src/story_amplifiers.rs`), and ranked there
+ * (`story_amplifier_rows.rs`). A caller that calls a callee once per item,
+ * where the callee walks every item, does work that grows with
+ * the square of the list; across one test recorded at three sizes or more, a
+ * call's cost ranks with the calls each run and the visits rise against them
+ * with a log-log slope of 1.5 or more, and that is the quadratic mark; within
+ * one run of the caller each call costs more the
  * later it comes, and that is the growing mark. A row whose calls and costs rise
  * together only across different tests is unproven: it names the tests to run
  * at several sizes, the one way to tell an input that drives both from chance.
@@ -38,6 +40,7 @@ export interface NativeAmplifiedStory {
 export interface NativeAmplifierRow {
   readonly caller?: NativeAmplifiedFunction | null;
   readonly callee: NativeAmplifiedFunction;
+  readonly through?: NativeAmplifiedFunction | null;
   readonly stories: number;
   readonly beyond: number;
   readonly callsPerEntry: readonly number[];
@@ -60,7 +63,7 @@ export interface NativeAmplifiers {
 }
 
 export interface NativeStoryAmplifiers {
-  /** The `limit` edges of `stories`, a reading's path each, with the most visits beyond one call per caller entry: `native/src/story_amplifiers_napi.rs`. */
+  /** The `limit` edges of `stories`, a reading's path each, with the most visits beyond one call in a run of the caller: `native/src/story_amplifiers_napi.rs`. */
   storyAmplifiers?(stories: string[], limit: number): NativeAmplifiers;
 }
 
@@ -95,11 +98,17 @@ export interface Amplifier {
   /** Absent where nothing the stories hold was seen to call the callee: a runner, or a file the run did not instrument. */
   readonly caller?: Amplified;
   readonly callee: Amplified;
+  /**
+   * A function the walk took off the stack to reach the caller, the one it took most often: the story records no
+   * returns, so a call made as that function's last act reads the same as one the caller made after it returned, and
+   * the call may have come through it. Absent where no call along the edge passed one.
+   */
+  readonly through?: Amplified;
   /** How many stories crossed the edge. */
   readonly stories: number;
-  /** The callee's visits beyond one call per caller entry, summed over those stories: the rank. */
+  /** The callee's visits beyond one call in each run of the caller that called it, summed over those stories: the rank. */
   readonly beyond: number;
-  /** The fewest and the most calls per caller entry a story made. */
+  /** The fewest and the most calls a story made in each run of the caller that called the callee. */
   readonly callsPerEntry: readonly [number, number];
   /** The fewest and the most visits per call a story made. */
   readonly visitsPerCall: readonly [number, number];
@@ -109,12 +118,12 @@ export interface Amplifier {
   readonly growing: number;
   /** The first three of those cases, most calls first. */
   readonly growingIn: readonly AmplifiedName[];
-  /** The cases with the most visits per caller entry, most first: where to look. */
+  /** The cases with the most visits per run of the caller, most first: where to look. */
   readonly worst: readonly AmplifiedCase[];
   /**
    * Where calls each run and visits each call rise together across different tests, but no one test runs the edge at
    * three sizes: the tests whose stories made the most calls along it, one or two, to run at three sizes or more and
-   * read again. Empty for a marked row, for one a test already runs at three sizes, and past the first five unproven rows.
+   * read again, one story of each test family. Empty for a marked row and for one a test already runs at three sizes.
    */
   readonly scale: readonly AmplifiedTest[];
 }
@@ -122,7 +131,7 @@ export interface Amplifier {
 /** The amplifiers the stories hold, and what of them could not be read. */
 export interface Amplifiers {
   readonly found: readonly Amplifier[];
-  /** Every edge with work beyond one call per caller entry; `found` holds the first of them. */
+  /** Every edge with work beyond one call in a run of the caller; `found` holds the first of them. */
   readonly edges: number;
   readonly stories: number;
   /** Stories whose tape lost some of what the case ran, or holds another case's work run in the middle of it: they mark nothing. */
@@ -152,6 +161,7 @@ export function readAmplifiers(root: string, entries: readonly StoryEntry[], lim
     found: answer.found.map((row) => ({
       ...(row.caller == null ? {} : { caller: named(row.caller) }),
       callee: named(row.callee),
+      ...(row.through == null ? {} : { through: named(row.through) }),
       stories: row.stories,
       beyond: row.beyond,
       callsPerEntry: [row.callsPerEntry[0]!, row.callsPerEntry[1]!],

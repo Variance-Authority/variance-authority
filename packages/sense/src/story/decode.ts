@@ -8,7 +8,6 @@
  * its sign bit. `format.cts` writes it.
  */
 
-import { readFileSync } from 'node:fs';
 import { native } from '../addon.js';
 import type { ModuleId } from '../instrument/index.js';
 import { whyAbsent } from '../test-selection/native-modules.js';
@@ -141,24 +140,30 @@ export function reader<Name extends keyof NativeStoryReader>(name: Name): NonNul
 /** A story's bytes read back, or an error naming what they are not. */
 export function decodeStory(bytes: Uint8Array): Story {
   const { header, before, visits, stamps } = reader('decodeStory')(bytes);
+  return { ...toldIn(header), before, visits, ...(stamps == null ? {} : { stamps }) };
+}
+
+/** What a story's header says, its lists defaulted where the writer left them out. */
+function toldIn(header: string): Omit<Story, 'before' | 'visits' | 'stamps'> {
   const told = JSON.parse(header) as Omit<Story, 'before' | 'visits' | 'stamps' | 'notes' | 'beforeNotes' | 'unnoted' | 'lines' | 'beforeLines'> &
-    Partial<Pick<Story, 'notes' | 'beforeNotes' | 'unnoted' | 'lines' | 'beforeLines'>>;
+    Partial<Pick<Story, 'notes' | 'beforeNotes' | 'unnoted' | 'lines' | 'beforeLines'>> & { before?: unknown; stamped?: unknown };
+  const { before: _before, stamped: _stamped, ...rest } = told;
   return {
-    ...told,
+    ...rest,
     notes: told.notes ?? [],
     beforeNotes: told.beforeNotes ?? [],
     unnoted: told.unnoted ?? 0,
     lines: told.lines ?? [],
     beforeLines: told.beforeLines ?? [],
-    before,
-    visits,
-    ...(stamps == null ? {} : { stamps }),
   };
 }
 
-/** The story in the file at `path`. */
-export function readStory(path: string): Story {
-  return decodeStory(readFileSync(path));
+/**
+ * The story at `path` as its header tells it, its visits left on disk: a reader
+ * whose walk the addon runs needs the rows and notes, never the tape.
+ */
+export function readStoryHeader(path: string): Omit<Story, 'before' | 'visits' | 'stamps'> {
+  return toldIn(reader('storyHeader')(path).header);
 }
 
 /**
@@ -175,7 +180,7 @@ export function storyHeader(file: string): {
   readonly lost?: boolean;
 } {
   const { header, visits } = reader('storyHeader')(file);
-  const told = JSON.parse(header) as { file: string; name: string; project?: string; stopped?: boolean; lost?: boolean };
+  const told = toldIn(header);
   return {
     file: told.file,
     name: told.name,

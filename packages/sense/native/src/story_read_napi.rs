@@ -15,9 +15,9 @@ use napi_derive::napi;
 
 use crate::record_layout::LAYOUT;
 use crate::record_coverage::Coverage;
-use crate::story_amplifiers_napi::{record_beside, record_file, Module, Regions};
+use crate::story_regions::{record_beside, record_file, Module, Regions, Tree};
 use crate::story_file;
-use crate::story_walks::{self, Loop, Tree};
+use crate::story_walks::{self, Loop};
 
 fn failed(error: impl ToString) -> napi::Error {
     napi::Error::from_reason(error.to_string())
@@ -147,27 +147,16 @@ pub struct GrowthCalls {
     pub visits: Uint32Array,
 }
 
-/// The calls of the story at `path` that `opens`, tape positions of the visits that were handed a list, began. A region's
-/// work is charged to the function it is in, a callback's to the function it is written in, since the call handed the
-/// list pays for what its callback does, and a comparator's to none: a sort compares more often than it has items.
-/// A call runs until its function is entered again, and where the tape kept everything, to its end.
+/// The calls of the story at `path` that `opens`, tape positions of the visits that were handed a list, began, with the
+/// visits the stack walk of `story_amplifiers` charges to each: see [`story_walks::growth_calls`]. A call still open where
+/// the tape ends is read only where the story is whole.
 /// bound: the calls of one story the caller named by its handed notes
 #[napi(catch_unwind)]
 pub fn story_growth(path: String, opens: Uint32Array) -> napi::Result<GrowthCalls> {
-    placed(&path, |regions, Placed { story, modules }| {
-        let mut home = Vec::new();
-        let mut at = Vec::new();
-        for (row, ((_, count), module)) in story.rows.iter().zip(&modules).enumerate() {
-            let base = home.len() as i32;
-            let charged = module.as_ref().map(|module| tree(regions, module).charged());
-            for ordinal in 0..*count {
-                at.push((row as u32, ordinal));
-                home.push(charged.as_ref().map_or(-1, |charged| if charged[ordinal as usize] < 0 { -1 } else { base + charged[ordinal as usize] }));
-            }
-        }
-        let header = &story.header;
-        let whole = header.get("untaped").and_then(serde_json::Value::as_u64).unwrap_or(0) == 0 && header.get("lost").and_then(serde_json::Value::as_bool) != Some(true);
-        let calls = story_walks::growth_calls(&story.visits, &home, &opens, whole);
+    placed(&path, |regions, Placed { story, .. }| {
+        let (places, shapes, _, _) = regions.places(&story.rows);
+        let at: Vec<(u32, u32)> = story.rows.iter().enumerate().flat_map(|(row, (_, count))| (0..*count).map(move |ordinal| (row as u32, ordinal))).collect();
+        let calls = story_walks::growth_calls(&story.visits, &places, &shapes, &opens, !story.partial);
         GrowthCalls {
             open: calls.open.into(),
             entry_row: calls.entry.iter().map(|region| at[*region as usize].0).collect::<Vec<u32>>().into(),

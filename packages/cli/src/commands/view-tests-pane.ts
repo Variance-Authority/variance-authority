@@ -16,7 +16,7 @@ export interface TestsPane {
 }
 
 /** The pane of `tests`; a case of `suite`, whose record the page holds, opens in `opened`. */
-export function testsPane(tests: ViewTests, suite: string, opened: Cases | undefined): TestsPane {
+export function testsPane(tests: ViewTests, suite: string, opened: Cases | undefined, visiblePackages?: ReadonlySet<string>): TestsPane {
   const chosen: ChosenShape = { rows: tests.unsized === undefined ? 'size' : 'time', width: 'count' };
   const held = tests.suites.findIndex(({ name }) => (name ?? '') === suite);
   const before = tests.suites.slice(0, held).reduce((sum, { cases }) => sum + cases, 0);
@@ -34,7 +34,7 @@ export function testsPane(tests: ViewTests, suite: string, opened: Cases | undef
       { name: 'suite', at: (row) => suiteName(tests.suites[tests.suite[rows[row]!]!]!.name) },
       { name: 'package', at: (row) => packageAt(rows[row]!), link: (row) => {
         const name = packageAt(rows[row]!);
-        return name === undefined ? undefined : address('package', name);
+        return name === undefined || visiblePackages?.has(name) === false ? undefined : address('package', name);
       } },
       { name: 'took', as: 'ms', at: (row) => tests.took[rows[row]!] ?? undefined },
       { name: 'source files entered', at: (row) => tests.modules[rows[row]!] },
