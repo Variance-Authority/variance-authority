@@ -187,8 +187,29 @@ export function blocksAround(
   const rows = rowsOf(coverage);
   const found = new Set<number>();
 
+  // One sweep: the regions that hold any line of the range, by first line, enter
+  // the open set as the walk reaches them and leave it past their last line, so
+  // each line is charged against the regions that hold it, not against all of
+  // them. The open set stays in row order, the order a scan would meet them in.
+  const entering: number[] = [];
+  for (let block = first; block < end; block += 1) {
+    const from = rows.start(block);
+    if (from <= range.end && Math.max(from, rows.end(block)) >= range.start) entering.push(block);
+  }
+  const starts = entering.map((block) => rows.start(block));
+  const order = entering.map((_, index) => index).sort((left, right) => starts[left]! - starts[right]!);
+  let open: number[] = [];
+  let next = 0;
+
   for (let line = range.start; line <= range.end; line += 1) {
-    if (!chargeLine(rows, first, end, line, found)) {
+    open = open.filter((block) => Math.max(rows.start(block), rows.end(block)) >= line);
+    for (; next < order.length && starts[order[next]!]! <= line; next += 1) {
+      const block = entering[order[next]!]!;
+      let at = open.length;
+      while (at > 0 && open[at - 1]! > block) at -= 1;
+      open.splice(at, 0, block);
+    }
+    if (!chargeHolding(rows, open, line, found)) {
       // Nothing recorded covers this line, so nothing about the module can be
       // ruled out from it. The module root, which every loader crossed, stands
       // for the regions with no line.
@@ -271,17 +292,24 @@ const rowsPerView = new WeakMap<TestCoverageView, RegionRows>();
  * added, when no region with source holds the line. `line` counts from one.
  */
 export function chargeLine(rows: RegionRows, first: number, end: number, line: number, found: Set<number>): boolean {
+  const holding: number[] = [];
+  for (let block = first; block < end; block += 1) {
+    // A region the transform wrote without an origin holds `NO_LINE` at both
+    // ends, so no line of a file is in it and it never stands for one.
+    const from = rows.start(block);
+    if (from <= line && Math.max(from, rows.end(block)) >= line) holding.push(block);
+  }
+  return chargeHolding(rows, holding, line, found);
+}
+
+/** {@link chargeLine} over `holding`, the rows that hold `line`, in row order. */
+function chargeHolding(rows: RegionRows, holding: readonly number[], line: number, found: Set<number>): boolean {
   // Every region with source the line is in, narrowest first. Regions that
   // hold one line mostly nest, so this is the chain from the line outwards —
   // except where two of them meet on it, and then the wider one begins where
   // the narrower ends and neither is inside the other.
   const around: number[] = [];
-  for (let block = first; block < end; block += 1) {
-    // A region the transform wrote without an origin holds `NO_LINE` at both
-    // ends, so no line of a file is in it and it never stands for one.
-    const from = rows.start(block);
-    const to = Math.max(from, rows.end(block));
-    if (from > line || to < line) continue;
+  for (const block of holding) {
     if (rows.source(block)) around.push(block);
     else found.add(block);
   }
