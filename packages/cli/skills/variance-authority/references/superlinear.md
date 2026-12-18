@@ -2,7 +2,7 @@
 
 Read this when a story marks a function as growing faster than its input, or when
 something gets slower faster than the thing it works on gets bigger. Each case
-named below is a scenario of [`cases/superlinear-case`](../../../../../cases/superlinear-case/README.md):
+named below is a scenario of [`cases/superlinear-case`](https://github.com/Variance-Authority/variance-authority/tree/main/cases/superlinear-case):
 ten solved problems recorded against the code before their fix, and ten negatives.
 Its gate prints how often each detector is right today. For the steps that follow
 a confirmed case, from timing to a held gain, read
