@@ -25,7 +25,7 @@ fn story(n: u32, walked: impl Fn(u32) -> u32) -> Vec<i32> {
 
 /// `count` functions, none written in a call or inside another.
 fn plain(count: usize) -> Vec<Shape> {
-    vec![Shape { callback: false, enclosing: None }; count]
+    vec![Shape { callback: false, enclosing: None, compares: false }; count]
 }
 
 /// `entries` activations sharing `calls` calls and `visits` visits as evenly as whole numbers allow; those left with no
@@ -75,9 +75,9 @@ fn a_call_per_item_that_walks_one_item_is_never_quadratic() {
 fn a_callback_entered_with_no_caller_on_the_stack_lands_on_a_root_edge() {
     // A runner calls `g` three times and nothing instrumented called it: no frame is below it.
     let visits = [3, 4, 4, 3, 4, 3, 4, 4, 4];
-    let edges = walk(&visits, &places(), &[Shape { callback: false, enclosing: None }, Shape { callback: true, enclosing: None }]).0;
+    let edges = walk(&visits, &places(), &[Shape { callback: false, enclosing: None, compares: false }, Shape { callback: true, enclosing: None, compares: false }]).0;
     let root = edges.iter().find(|edge| edge.caller.is_none() && edge.callee == G).expect("a root edge into g");
-    assert_eq!((root.caller_entries, root.calls, root.visits), (1, 3, 9));
+    assert_eq!((root.calling, root.calls, root.visits), (1, 3, 9));
     assert!(edges.iter().all(|edge| edge.caller != Some(G)), "a callback is not its own caller: {edges:?}");
 }
 
@@ -105,14 +105,14 @@ fn a_callback_written_inside_its_caller_is_called_by_it_though_the_caller_visits
     // `match(left, right) { return left.filter((one) => right.some((other) => …)) }`: three functions of one region each.
     let at = |function| Some(Place { function, entry: true, owner: None, resume: false });
     let places = [at(0), at(1), at(2)];
-    let shapes = [Shape { callback: false, enclosing: None }, Shape { callback: true, enclosing: Some(0) }, Shape { callback: true, enclosing: Some(1) }];
+    let shapes = [Shape { callback: false, enclosing: None, compares: false }, Shape { callback: true, enclosing: Some(0), compares: false }, Shape { callback: true, enclosing: Some(1), compares: false }];
     let mut visits = vec![0];
     for _ in 0..3 {
         visits.push(1);
         visits.extend([2, 2, 2]);
     }
     let edges = walk(&visits, &places, &shapes).0;
-    let calls = |caller, callee| edges.iter().find(|edge| edge.caller == caller && edge.callee == callee).map(|edge| (edge.caller_entries, edge.calls, edge.visits));
+    let calls = |caller, callee| edges.iter().find(|edge| edge.caller == caller && edge.callee == callee).map(|edge| (edge.calling, edge.calls, edge.visits));
     assert_eq!(calls(Some(0), 1), Some((1, 3, 12)));
     assert_eq!(calls(Some(1), 2), Some((3, 9, 9)));
     assert_eq!(calls(None, 0), Some((1, 1, 13)));
@@ -152,16 +152,31 @@ fn a_caller_the_story_only_resumed_counts_its_first_call_as_no_work_beyond() {
     let visits = [1, 3, 4, 1, 3, 4, 1, 3, 4, 2];
     let edges = walk(&visits, &places(), &plain(2)).0;
     let call = edges.iter().find(|edge| edge.caller == Some(F)).unwrap();
-    assert_eq!((call.caller_entries, call.calls, call.visits), (0, 3, 6));
+    assert_eq!((call.calling, call.calls, call.visits), (1, 3, 6));
     let rows = amplifiers(&[Read { story: 0, family: 0, partial: false, edges }]);
     let row = rows.iter().find(|row| row.caller == Some(F)).unwrap();
     assert_eq!(row.beyond, 4.0, "two calls beyond the one each run, of two visits each: {row:?}");
 }
 
 #[test]
+fn a_caller_that_loops_in_one_of_its_runs_is_a_row_though_its_other_runs_call_nothing() {
+    // The runner enters `f` six times; five return at once, the last calls `g` four times, each of two visits.
+    let mut visits = [0, 2].repeat(5);
+    visits.push(0);
+    visits.extend([1, 3, 4].repeat(4));
+    visits.push(2);
+    let edges = walk(&visits, &places(), &plain(2)).0;
+    let call = edges.iter().find(|edge| edge.caller == Some(F)).unwrap();
+    assert_eq!((call.calling, call.calls, call.visits), (1, 4, 8));
+    let rows = amplifiers(&[Read { story: 0, family: 0, partial: false, edges }]);
+    let row = rows.iter().find(|row| row.caller == Some(F)).expect("f → g is a row");
+    assert_eq!((row.beyond, row.calls_per_entry), (6.0, (4.0, 4.0)), "three calls past the one, of two visits each: {row:?}");
+}
+
+#[test]
 fn one_function_two_records_hold_is_one_function_in_a_row() {
     // The same caller and callee, by their path, text and entry, under another record's rows in each story.
-    let edge = |caller, callee| Edge { caller: Some(caller), callee, caller_entries: 1, calls: 3, visits: 9, runs: even(1, 3, 9), through: None };
+    let edge = |caller, callee| Edge { caller: Some(caller), callee, calling: 1, calls: 3, visits: 9, runs: even(1, 3, 9), through: None };
     let reads = vec![
         Read { story: 0, family: 0, partial: false, edges: vec![edge((0, 5, 0), (0, 5, 2))] },
         Read { story: 1, family: 1, partial: false, edges: vec![edge((1, 7, 0), (1, 7, 2))] },
@@ -331,11 +346,11 @@ fn the_runner_calling_a_test_family_more_each_size_is_growing_and_never_quadrati
 fn a_family_whose_calls_and_costs_rise_together_only_by_rank_is_not_quadratic() {
     // `findModules` → `pathAt` across the tests one helper writes at one line: 7.5, then 16.5, then 7.5 visits a call
     // as the calls each run rise, then 30 at the most. The ranks agree; a dearer call did not come with each step in calls.
-    let point = |story, caller_entries, calls, visits| Read {
+    let point = |story, calling, calls, visits| Read {
         story,
         family: 0,
         partial: false,
-        edges: vec![Edge { caller: Some(F), callee: G, caller_entries, calls, visits, runs: even(caller_entries, calls, visits), through: None }],
+        edges: vec![Edge { caller: Some(F), callee: G, calling, calls, visits, runs: even(calling, calls, visits), through: None }],
     };
     let rows = amplifiers(&[point(0, 25, 12, 90), point(1, 4, 2, 33), point(2, 7, 4, 30), point(3, 1, 2, 60), point(4, 1, 2, 60)]);
     assert!(!rows[0].quadratic, "{:?}", rows[0]);
@@ -348,7 +363,7 @@ fn a_family_at_two_sizes_is_not_quadratic() {
         story,
         family: 0,
         partial: false,
-        edges: vec![Edge { caller: Some(F), callee: G, caller_entries: 1, calls, visits, runs: even(1, calls, visits), through: None }],
+        edges: vec![Edge { caller: Some(F), callee: G, calling: 1, calls, visits, runs: even(1, calls, visits), through: None }],
     };
     let rows = amplifiers(&[point(0, 5, 35), point(1, 5, 34), point(2, 4, 16)]);
     assert!(!rows[0].quadratic, "{:?}", rows[0]);
@@ -356,7 +371,7 @@ fn a_family_at_two_sizes_is_not_quadratic() {
 
 /// One story crossing `caller` → `callee` once, in its own family unless `family` says otherwise.
 fn crossing(story: usize, family: usize, (caller, callee): (Option<u32>, u32), calls: u64, visits_per_call: u64) -> Read {
-    let edge = Edge { caller, callee, caller_entries: 1, calls, visits: calls * visits_per_call, runs: even(1, calls, calls * visits_per_call), through: None };
+    let edge = Edge { caller, callee, calling: 1, calls, visits: calls * visits_per_call, runs: even(1, calls, calls * visits_per_call), through: None };
     Read { story, family, partial: false, edges: vec![edge] }
 }
 
@@ -413,11 +428,11 @@ fn unproven_rows_rank_after_the_marked_and_each_names_its_tests() {
 fn a_family_whose_calls_each_run_barely_differ_is_not_quadratic() {
     // `getImplicitAriaRoles` → `parseSelectors`: 57.7 calls each run in every test of the family, only the count of runs
     // differing. Calls that did not rise are no sizes, whatever the visits each call did.
-    let point = |story, caller_entries, calls, visits_per_call| Read {
+    let point = |story, calling, calls, visits_per_call| Read {
         story,
         family: 0,
         partial: false,
-        edges: vec![Edge { caller: Some(F), callee: G, caller_entries, calls, visits: calls * visits_per_call, runs: even(caller_entries, calls, calls * visits_per_call), through: None }],
+        edges: vec![Edge { caller: Some(F), callee: G, calling, calls, visits: calls * visits_per_call, runs: even(calling, calls, calls * visits_per_call), through: None }],
     };
     let rows = amplifiers(&[point(0, 3, 173, 33), point(1, 10, 577, 90), point(2, 7, 404, 212)]);
     assert!(!rows[0].quadratic, "{:?}", rows[0]);
@@ -455,7 +470,7 @@ fn through_h(enclosing: Option<u32>) -> Vec<Edge> {
     const H: u32 = 2;
     let at = |function, owner: Option<u32>| Some(Place { function, entry: owner.is_none(), owner, resume: false });
     let places = [at(F, None), at(F, Some(0)), at(F, Some(0)), at(G, None), at(G, Some(3)), at(H, None), at(H, Some(5))];
-    let shapes = [plain(1)[0], Shape { callback: false, enclosing }, plain(1)[0]];
+    let shapes = [plain(1)[0], Shape { callback: false, enclosing, compares: false }, plain(1)[0]];
     let mut visits = vec![0];
     for _ in 0..3 {
         visits.extend([1, 5, 6, 3, 4]);
@@ -469,6 +484,23 @@ fn a_call_made_as_a_function_s_last_act_is_charged_below_it_and_names_the_functi
     let edges = through_h(None);
     let edge = edges.iter().find(|edge| edge.callee == G).expect("an edge into g");
     assert_eq!((edge.caller, edge.calls, edge.through), (Some(F), 3, Some((2, 3))));
+}
+
+#[test]
+fn a_call_made_down_a_chain_of_last_acts_names_the_function_that_ran_last() {
+    // `f` calls `h`, `h` calls `k` as its last act, and `k` calls `g` as its own: `h` is gone once `k` starts.
+    const H: u32 = 2;
+    const K: u32 = 3;
+    let at = |function, owner: Option<u32>| Some(Place { function, entry: owner.is_none(), owner, resume: false });
+    let places = [at(F, None), at(F, Some(0)), at(F, Some(0)), at(G, None), at(G, Some(3)), at(H, None), at(H, Some(5)), at(K, None), at(K, Some(7))];
+    let mut visits = vec![0];
+    for _ in 0..3 {
+        visits.extend([1, 5, 6, 7, 8, 3, 4]);
+    }
+    visits.push(2);
+    let edges = walk(&visits, &places, &plain(4)).0;
+    let edge = edges.iter().find(|edge| edge.callee == G).expect("an edge into g");
+    assert_eq!((edge.caller, edge.through), (Some(F), Some((K, 3))), "{edges:?}");
 }
 
 #[test]

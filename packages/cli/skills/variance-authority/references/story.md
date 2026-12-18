@@ -289,11 +289,11 @@ see them. `--growth` takes one `--name`, not several.
   list, write a run that does, several times longer, and ask again.
 - Counts are not time. Before you change a row, time the function at the sizes
   real use has, as [from a repeat to a faster program](make-it-faster.md) says.
-- A story does not record where a call ends. What a function does after it calls
-  itself counts for the inner call, under its shorter list, so a recursive
-  function can be listed for visiting each item once. A callback written in the
-  call with no name of its own, such as `on('change', () => …)`, counts for that
-  call even when it fires after the call returned.
+- A call a function makes of itself counts in the outer call too, where the story
+  shows the outer call going on after it; otherwise the two read as calls one
+  after the other. A callback written in the call with no name of its own, such
+  as `on('change', () => …)`, counts for that call while it runs, and for none
+  once it has returned.
 - It sees the longest array handed to the function, not a `Map`, a `Set` or a
   string, and a list inside an object only where a guard of the function checks
   it, so an empty answer does not say nothing grows. A called function's work is
@@ -323,12 +323,14 @@ variance story --file src/cart.test.ts --amplifiers   # the first 20 rows
 
 A row is a caller and a function it calls, marked rows first, then ordered by
 `beyond`, an estimate of the visits of every call past the first: the calls
-past one each time the caller ran, times the mean visits each call made. A
+past one in each run of the caller that called it, times the mean visits each
+call made. A
 mark claims visits grow faster than calls, a log-log slope of 1.5 or more where
 linear work reads near 1. Two marks: `quadratic` where one test (its first
 line that ran, so one `it.each` is one test) runs the row at three call counts
-or more, the most at least four times the fewest, and its visits each run rise
-against its calls each run with that slope; and `growing` where, within one run
+or more, the most at least four times the fewest, a call's median cost ranks
+with the count of calls (cases handing in different inputs jump, not climb), and
+its visits each run rise against its calls each run with that slope; and `growing` where, within one run
 of the caller with eight calls or more on the row, the calls cost more the later
 they come, ranked with their order, the last quarter at least twice the first,
 and climbing as a ramp rather than one step (a branch or a flush that starts
@@ -367,7 +369,10 @@ runs already reach at three sizes of one test, has no `scale` line.
 - Two sizes are never `quadratic`, fewer than eight calls in one run of the
   caller never `growing` (a loop whose last call ends its caller counts that
   call below, so it needs nine items), and a story that lost some of what its
-  test ran, or in which another test ran in the middle, marks nothing.
+  test ran, or in which another test ran in the middle, marks nothing, nor
+  does a run of the caller whose calls overlapped: where an await returned
+  into one call while another was still waiting, as under `Promise.all` or
+  `pLimit`. Calls awaited one after another keep their cost.
   Different tests are not sizes: `quadratic` compares one test's sizes alone,
   and `growing` reads one run. `--growth` reads a call's visits from the same
   walk.

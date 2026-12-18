@@ -25,13 +25,13 @@ const where = (one: Amplified) => `${one.file}${one.startLine === undefined ? ''
 
 export function amplifiersText({ found, edges, stories, partial, unresolved, unreadable }: Amplifiers): string[] {
   const text = [`amplifiers  read from ${some(stories, 'story', 'stories')}`];
-  if (edges === 0) text.push('  no caller called a function more than once each time it ran');
+  if (edges === 0) text.push('  no caller called a function more than once in one run');
   else {
     const quadratic = found.filter((row) => row.quadratic).length;
     const growing = found.filter((row) => row.growing > 0).length;
     const unproven = found.filter((row) => row.scale.length > 0).length;
     text.push(
-      `  ${some(edges, 'caller called a function', 'callers called a function')} more than once each time ${edges === 1 ? 'it' : 'they'} ran, marked rows first, then the most visits beyond one call;`,
+      `  ${some(edges, 'caller called a function', 'callers called a function')} more than once in one run, marked rows first, then the most visits beyond one call;`,
       `  quadratic, ${quadratic} of those shown: across three sizes or more of one test, each size makes more calls each time the caller runs and more visits each call`,
       `  growing, ${growing} of those shown: within one run of the caller, over eight calls or more, each call makes more visits the later it comes`,
       ...(unproven === 0

@@ -30,6 +30,8 @@ pub(crate) struct Module {
     pub row: u32,
     pub around: Vec<u32>,
     pub callback: Vec<bool>,
+    /// Whether each region's function is a sort's comparator: see [`Shape::compares`].
+    pub compares: Vec<bool>,
     outer: Vec<u32>,
     /// Each region's owner by ordinal, `u32::MAX` for none.
     pub owner: Vec<u32>,
@@ -65,31 +67,6 @@ impl Tree<'_> {
             at = self.owner[at as usize];
         }
         at
-    }
-
-    /// The entry of the function `region`'s work belongs to: the one it is in, and where that is written in a call, the
-    /// function the call is written in, since the call handed the list pays for what its callback does. A callback the
-    /// module itself hands over is written in no function, and is its own.
-    fn caller_around(&self, region: u32) -> u32 {
-        let within = self.around(region);
-        let owner = self.owner[within as usize];
-        if !self.entry(within) || owner == u32::MAX || !written_in_a_call(self.name[within as usize]) {
-            return within;
-        }
-        let outer = self.caller_around(owner);
-        if self.entry(outer) { outer } else { within }
-    }
-
-    /// The entry each region's work is charged to as `--growth` reads it, `-1` for none: a comparator's to none, since a
-    /// sort compares more often than it has items, whatever it is handed.
-    pub fn charged(&self) -> Vec<i32> {
-        (0..self.name.len() as u32)
-            .map(|region| {
-                let comparator = self.name[region as usize].split('/').any(|segment| segment == "sort.arg0" || segment == "toSorted.arg0");
-                let within = self.caller_around(region);
-                if comparator || !self.entry(within) { -1 } else { within as i32 }
-            })
-            .collect()
     }
 
     /// The loops and the callbacks the module holds: each body, the function it is in, and the regions whose visit says
@@ -179,7 +156,7 @@ impl<'a> Regions<'a> {
                     let key = (module.row, entry);
                     let function = *index.entry(key).or_insert_with(|| {
                         functions.push(key);
-                        callbacks.push(module.callback[entry as usize]);
+                        callbacks.push((module.callback[entry as usize], module.compares[entry as usize]));
                         outer.push((module.row, module.outer[entry as usize]));
                         functions.len() as u32 - 1
                     });
@@ -188,7 +165,7 @@ impl<'a> Regions<'a> {
                 }));
             }
         }
-        let shapes = callbacks.into_iter().zip(&outer).map(|(callback, outer)| Shape { callback, enclosing: index.get(outer).copied() }).collect();
+        let shapes = callbacks.into_iter().zip(&outer).map(|((callback, compares), outer)| Shape { callback, enclosing: index.get(outer).copied(), compares }).collect();
         (places, shapes, functions, unresolved)
     }
 
@@ -233,10 +210,11 @@ impl<'a> Regions<'a> {
             let tree = Tree { name: blocks().map(|block| text.at(coverage.block_name[block])).collect(), path: blocks().map(|block| text.at(coverage.block_path[block])).collect(), looped: Vec::new(), owner };
             let around: Vec<u32> = (0..count).map(|region| tree.around(region)).collect();
             let callback = tree.name.iter().map(|name| written_in_a_call(name)).collect();
+            let compares = tree.name.iter().map(|name| a_comparator(name)).collect();
             let outer = tree.owner.iter().map(|up| if *up == u32::MAX { u32::MAX } else { around[*up as usize] }).collect();
             let owner = tree.owner;
             let resume = blocks().map(|block| LAYOUT.coverage.block_kinds[coverage.block_kind[block] as usize] == "resume").collect();
-            return Some(Module { row: *row, around, callback, outer, owner, block: at, resume });
+            return Some(Module { row: *row, around, callback, compares, outer, owner, block: at, resume });
         }
         None
     }
@@ -257,6 +235,11 @@ impl<'a> Regions<'a> {
 /// other, and nothing on the tape says what ran it.
 pub(crate) fn written_in_a_call(name: &str) -> bool {
     name.rsplit_once(".arg").is_some_and(|(_, digits)| !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit()))
+}
+
+/// Whether a function named `name` is a sort's comparator: see [`Shape::compares`].
+pub(crate) fn a_comparator(name: &str) -> bool {
+    matches!(name.rsplit('/').next(), Some("sort.arg0" | "toSorted.arg0"))
 }
 
 /// The path and the text digest a story row's id names, as `ID` in `test-selection/module-id.cts` reads it and

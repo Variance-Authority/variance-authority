@@ -945,7 +945,7 @@ variance story --file src/cart.test.ts --growth
 growth  read from 2 stories
   1 of 1 function handed lists of different lengths visited some code more times than the longer list explains, the furthest beyond it first;
   a longer list is not the only thing that differs between two calls, so read one before you change it
-  a call runs until its function is entered again, so a callback that fires after the call returned still counts in it, and where a function calls itself or its calls overlap, the call entered last takes the work left of the others; of the lists a call is handed, only the longest array is read
+  a story records no returns, so a function counts as returned once another function runs and the story never comes back to it; a call made as the last thing a function does is charged to the caller below it, which a row names as through that function or directly, and a function nothing instrumented called, such as a test in a file the run did not instrument, is called by the runner; a call a function makes of itself counts in the outer call, and of the lists a call is handed, only the longest array is read
   beyond 72  12 items 144 visits,  6 items 36 visits  src/cart.ts:12-16  clashes
       `offers` of 12 items in src/cart.test.ts > checks twelve offers
       `offers` of 6 items in src/cart.test.ts > checks six offers
@@ -973,13 +973,15 @@ A row is a place to read, not a defect:
 - **A small `beyond` can be chance.** Work for one or two items often leaves
   early. Hand the function a list several times longer and see whether the row
   grows.
-- **A call that calls itself can be listed for the work of another.** A story
-  does not record where a call ends, so the work a function does after it calls
-  itself counts for the inner call, under the inner call's shorter list.
-- **A listener written in the call counts for the function around it.** Events
-  that fire after `listen(items, () => refresh())` has returned add to the call
-  that registered the arrow, so a subscription can be listed for how often it was
-  notified. A listener with a name of its own is its own function.
+- **A call that calls itself holds the inner calls' work.** The outer call is
+  handed the longest list and counts every visit of the function inside it, so a
+  recursion is listed by its whole work. A story does not record where a call
+  ends: where nothing shows the outer call going on after the inner one, the two
+  read as calls one after the other, each under its own list.
+- **A listener written in the call counts for it only while the call runs.** An
+  arrow that `listen(items, () => refresh())` registered and that fires after the
+  call returned is no part of that call. A listener with a name of its own is its
+  own function.
 - **It has counts, not times.** [Measure the time](#is-the-change-faster) at a size
   you expect in real use, before and after a change.
 
@@ -987,7 +989,7 @@ An empty answer does not say that nothing grows. Only the lengths of arrays are
 read, not those of a `Map`, a `Set` or a string, and a list inside an object is
 read only where a guard of the function checks it. Work in a function that was
 called is that function's own row, under the list it was handed itself; work in a
-callback with no name is the row of the function it is written in.
+callback with no name, while the call it is written in runs, is that call's.
 
 The last lines of the answer count what was not read:
 
@@ -1016,7 +1018,7 @@ variance story --file src/cart.test.ts --amplifiers
 
 ```text
 amplifiers  read from 3 stories
-  1 caller called a function more than once each time it ran, marked rows first, then the most visits beyond one call;
+  1 caller called a function more than once in one run, marked rows first, then the most visits beyond one call;
   quadratic, 1 of those shown: across three sizes or more of one test, each size makes more calls each time the caller runs and more visits each call
   growing, 1 of those shown: within one run of the caller, over eight calls or more, each call makes more visits the later it comes
   a story records no returns, so a function counts as returned once another function runs and the story never comes back to it; a call made as the last thing a function does is charged to the caller below it, which a row names as through that function or directly, and a function nothing instrumented called, such as a test in a file the run did not instrument, is called by the runner
@@ -1034,8 +1036,9 @@ each item, and each call of `add` went over the items added before it. The row
 counts one call fewer than the items, because the last call is the last thing
 `addAll` does and is counted for the caller below it. A row is one caller and
 one function it calls. `beyond` estimates the visits made by calls past the
-first each time the caller ran: in each story, the calls past one per run
-times the mean visits each call made, summed over the stories:
+first each time the caller ran: in each story, the calls past one in each run
+that called the function, times the mean visits each call made, summed over the
+stories:
 2 × 4 + 6 × 8 + 14 × 16 = 280. It orders the rows after the marked ones. A
 mark claims that the visits grow faster than the calls: timed at doubling
 calls, the work's log-log slope is near 2, not near 1, and 1.5 is the cut. A
@@ -1045,8 +1048,11 @@ row carries two marks, each read its own way:
   ran, so the cases of one `it.each` are one test, and two tests are two
   however alike. Each story of the test is one point, its calls each run and
   its visits each run. The test needs three call counts or more, the most at
-  least four times the fewest, and visits that rise against calls with a
-  log-log slope of 1.5 or more. Here 3, 7 and 15 calls make 12, 56 and 240
+  least four times the fewest, a call's median cost that ranks with the count
+  of calls, and visits that rise against calls with a log-log slope of 1.5 or
+  more. Cases of one `it.each` that hand in different inputs, rather than one
+  input at several sizes, jump between costs instead of climbing, and fail the
+  rank. Here 3, 7 and 15 calls make 12, 56 and 240
   visits a run: a slope of 1.9.
 - `growing` reads one run of the caller: eight calls or more along the row,
   taken in the order they were made, cost more the later they come. Their costs
@@ -1096,6 +1102,13 @@ place to read, not a defect:
   last thing its caller does needs nine items, since that call is counted for
   the caller below. A story that lost some of what its test ran, or in which
   another test ran in the middle, marks nothing.
+- **Calls that run at once prove nothing.** Code after an `await` runs when the
+  promise settles, amid whatever else started meanwhile, and the story cannot
+  say which call it belongs to. A run of the caller in which a call took work
+  that an await returned into, while another call was still waiting, is left
+  out of the marks, as calls under `Promise.all` or a pool such as `pLimit(4)`
+  are. Calls awaited one after another, `for (…) await f(item)`, keep their
+  cost.
 - **`growing` is not always a square.** It also marks calls that are handed
   larger inputs the later they come, such as a caller run over larger tables
   one after another: each call grows, and the work is linear in what each was

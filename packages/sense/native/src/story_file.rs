@@ -37,8 +37,9 @@ pub(crate) struct Story {
     pub visits: Vec<i32>,
     /// When each of `visits` was made, where a live head stamped them.
     pub stamps: Option<Vec<f64>>,
-    /// Whether the tape lost some of what the case ran, as `story/growth.ts` reads it, or holds another case's work run
-    /// inside it: values it did not note lose no visit.
+    /// Whether the tape is not the case's whole work: it lost visits (the recording filled up, or a page was lost), or
+    /// holds another case's work run inside it. Every reader of the tape asks this. It is not `lostSome` in
+    /// `story/text.ts`, which asks whether the story lost anything it records: values it did not note lose no visit.
     pub partial: bool,
 }
 

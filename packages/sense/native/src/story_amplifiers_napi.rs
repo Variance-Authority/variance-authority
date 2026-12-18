@@ -82,12 +82,12 @@ pub struct Amplifiers {
     pub unresolved: u32,
     /// Story files that could not be read as stories.
     pub unreadable: u32,
-    /// Every edge with work beyond one call per caller entry, before `limit` cut them.
+    /// Every edge with work beyond one call in a run of the caller, before `limit` cut them.
     pub edges: u32,
     pub found: Vec<AmplifierRow>,
 }
 
-/// The amplifiers `stories` hold, a reading's path each, `limit` rows, the most visits beyond one call per caller entry first.
+/// The amplifiers `stories` hold, a reading's path each, `limit` rows, the most visits beyond one call in a run of the caller first.
 /// bound: out, the `limit` rows the caller names, each with at most three stories; in, one path per case the flags match, and with no filter every newest story path, the list `listStories` already holds in JS
 #[napi(catch_unwind)]
 pub fn story_amplifiers(stories: Vec<String>, limit: u32) -> napi::Result<Amplifiers> {
@@ -110,7 +110,7 @@ pub fn story_amplifiers(stories: Vec<String>, limit: u32) -> napi::Result<Amplif
                 .map(|edge| Edge {
                     caller: edge.caller.map(function),
                     callee: function(edge.callee),
-                    caller_entries: edge.caller_entries,
+                    calling: edge.calling,
                     calls: edge.calls,
                     visits: edge.visits,
                     runs: edge.runs,

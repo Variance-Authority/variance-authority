@@ -4,9 +4,10 @@
  * as an enter graph, who entered whom how often and with how many visits below,
  * by the addon (`native/src/story_amplifiers.rs`). A caller that calls a callee
  * once per item, where the callee walks every item, does work that grows with
- * the square of the list; across one test recorded at growing lists both its
- * calls per entry and the callee's visits per call grow at every size, and that
- * is the quadratic mark; within one run of the caller each call costs more the
+ * the square of the list; across one test recorded at three sizes or more, a
+ * call's cost ranks with the calls each run and the visits rise against them
+ * with a log-log slope of 1.5 or more, and that is the quadratic mark; within
+ * one run of the caller each call costs more the
  * later it comes, and that is the growing mark. A row whose calls and costs rise
  * together only across different tests is unproven: it names the tests to run
  * at several sizes, the one way to tell an input that drives both from chance.
@@ -61,7 +62,7 @@ export interface NativeAmplifiers {
 }
 
 export interface NativeStoryAmplifiers {
-  /** The `limit` edges of `stories`, a reading's path each, with the most visits beyond one call per caller entry: `native/src/story_amplifiers_napi.rs`. */
+  /** The `limit` edges of `stories`, a reading's path each, with the most visits beyond one call in a run of the caller: `native/src/story_amplifiers_napi.rs`. */
   storyAmplifiers?(stories: string[], limit: number): NativeAmplifiers;
 }
 
@@ -104,9 +105,9 @@ export interface Amplifier {
   readonly through?: Amplified;
   /** How many stories crossed the edge. */
   readonly stories: number;
-  /** The callee's visits beyond one call per caller entry, summed over those stories: the rank. */
+  /** The callee's visits beyond one call in each run of the caller that called it, summed over those stories: the rank. */
   readonly beyond: number;
-  /** The fewest and the most calls per caller entry a story made. */
+  /** The fewest and the most calls a story made in each run of the caller that called the callee. */
   readonly callsPerEntry: readonly [number, number];
   /** The fewest and the most visits per call a story made. */
   readonly visitsPerCall: readonly [number, number];
@@ -116,7 +117,7 @@ export interface Amplifier {
   readonly growing: number;
   /** The first three of those cases, most calls first. */
   readonly growingIn: readonly AmplifiedName[];
-  /** The cases with the most visits per caller entry, most first: where to look. */
+  /** The cases with the most visits per run of the caller, most first: where to look. */
   readonly worst: readonly AmplifiedCase[];
   /**
    * Where calls each run and visits each call rise together across different tests, but no one test runs the edge at
@@ -129,7 +130,7 @@ export interface Amplifier {
 /** The amplifiers the stories hold, and what of them could not be read. */
 export interface Amplifiers {
   readonly found: readonly Amplifier[];
-  /** Every edge with work beyond one call per caller entry; `found` holds the first of them. */
+  /** Every edge with work beyond one call in a run of the caller; `found` holds the first of them. */
   readonly edges: number;
   readonly stories: number;
   /** Stories whose tape lost some of what the case ran, or holds another case's work run in the middle of it: they mark nothing. */

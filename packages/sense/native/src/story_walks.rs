@@ -11,7 +11,7 @@
 
 use rustc_hash::FxHashMap;
 
-use crate::story_amplifiers::Call;
+use crate::story_amplifiers::{walk_charging, Place, Shape};
 
 /// The bit a visit made while its module evaluated carries: `EVALUATING` in `story-bytes.cts`.
 const EVALUATING: i32 = i32::MIN;
@@ -28,47 +28,75 @@ pub(crate) struct Calls {
     pub visits: Vec<u32>,
 }
 
-/// Each call of `calls`, as the stack walk ([`crate::story_amplifiers::walk`]) read them, that `opens`, ascending tape
-/// positions of entry visits, starts: the visits from its entry to its return of the regions `charged` to its function,
-/// those of a call of the same function inside it left to that call. A call the tape ended before it returned is read
-/// only where `whole` says the tape kept everything.
-pub(crate) fn growth_calls(visits: &[i32], charged: &[Option<u32>], calls: &[Call], opens: &[u32], whole: bool) -> Calls {
+/// Each call that `opens`, ascending tape positions of entry visits, starts, as the stack walk
+/// ([`crate::story_amplifiers::walk_charging`]) reads `visits` over `places` and `shapes`: the visits charged to it, by
+/// region in the order first visited. The entry visit is the call itself, not work it did. A call of the same function
+/// made inside it, at any depth, is part of its work: its visits, its entry included, count in the outer call too. A
+/// call the tape ended before it returned is read only where `whole` says the tape kept everything.
+pub(crate) fn growth_calls(visits: &[i32], places: &[Option<Place>], shapes: &[Shape], opens: &[u32], whole: bool) -> Calls {
+    let function_at = |at: u32| visits.get(at as usize).filter(|visit| *visit & EVALUATING == 0).and_then(|visit| places.get(*visit as u32 as usize).copied().flatten());
+    let mut wanted = vec![false; shapes.len()];
+    for place in opens.iter().filter_map(|at| function_at(*at)).filter(|place| place.entry) {
+        wanted[place.function as usize] = true;
+    }
+    // Each wanted call's regions: the region, its visits, and where it was first visited.
+    let mut own: FxHashMap<usize, Vec<(u32, u32, usize)>> = FxHashMap::default();
+    let (_, calls) = walk_charging(visits, places, shapes, |calls, call, at| {
+        let made = &calls[call];
+        if !wanted[made.function as usize] || at == made.start {
+            return;
+        }
+        let region = visits[at] as u32;
+        let regions = own.entry(call).or_default();
+        match regions.iter_mut().find(|(each, _, _)| *each == region) {
+            Some((_, count, _)) => *count += 1,
+            None => regions.push((region, 1, at)),
+        }
+    });
+    // Each call's newest enclosing call of its function: the calls are in the order they began, and one ends before the
+    // next of its function begins unless that one is inside it.
+    let mut outer = vec![None; calls.len()];
+    let mut open: FxHashMap<u32, Vec<usize>> = FxHashMap::default();
+    for (index, call) in calls.iter().enumerate().filter(|(_, call)| wanted[call.function as usize]) {
+        let enclosing = open.entry(call.function).or_default();
+        while enclosing.last().is_some_and(|last| calls[*last].end <= call.start) {
+            enclosing.pop();
+        }
+        outer[index] = enclosing.last().copied();
+        enclosing.push(index);
+    }
+    let mut whole_of: FxHashMap<usize, Vec<(u32, u32, usize)>> = FxHashMap::default();
+    let mut kept = Vec::new();
+    for index in (0..calls.len()).rev() {
+        let mut regions = own.remove(&index).unwrap_or_default();
+        if let Some(inner) = whole_of.remove(&index) {
+            for (region, count, first) in inner {
+                match regions.iter_mut().find(|(each, _, _)| *each == region) {
+                    Some(mine) => (mine.1, mine.2) = (mine.1 + count, mine.2.min(first)),
+                    None => regions.push((region, count, first)),
+                }
+            }
+        }
+        regions.sort_by_key(|(_, _, first)| *first);
+        if let Some(enclosing) = outer[index] {
+            let call = &calls[index];
+            let into = whole_of.entry(enclosing).or_default();
+            into.push((visits[call.start] as u32, 1, call.start));
+            into.extend(regions.iter().copied());
+        }
+        if let Ok(open) = opens.binary_search(&(calls[index].start as u32)) {
+            if calls[index].closed || whole {
+                kept.push((open, calls[index].start, regions));
+            }
+        }
+    }
     let mut read = Calls::default();
-    let mut counts = vec![0u32; charged.len()];
-    let region = |at: usize| (visits[at] & EVALUATING == 0).then_some(visits[at] as u32).filter(|region| (*region as usize) < charged.len());
-    for (index, call) in calls.iter().enumerate() {
-        let Ok(open) = opens.binary_search(&(call.start as u32)) else { continue };
-        if !call.closed && !whole {
-            continue;
-        }
-        // The calls are in the order they began, so those inside this one follow it.
-        let inner: Vec<(usize, usize)> =
-            calls[index + 1..].iter().take_while(|other| other.start < call.end).filter(|other| other.function == call.function).map(|other| (other.start, other.end)).collect();
-        let mut touched = Vec::new();
-        // The entry visit is the call itself, not work it did.
-        let mut at = call.start + 1;
-        let mut skip = inner.iter().peekable();
-        while at < call.end {
-            if let Some((start, end)) = skip.peek().copied().copied() {
-                if at >= start {
-                    at = at.max(end);
-                    skip.next();
-                    continue;
-                }
-            }
-            if let Some(region) = region(at).filter(|region| charged[*region as usize] == Some(call.function)) {
-                if counts[region as usize] == 0 {
-                    touched.push(region);
-                }
-                counts[region as usize] += 1;
-            }
-            at += 1;
-        }
+    for (open, start, regions) in kept.into_iter().rev() {
         read.open.push(open as u32);
-        read.entry.push(visits[call.start] as u32);
-        for region in touched {
+        read.entry.push(visits[start] as u32);
+        for (region, count, _) in regions {
             read.regions.push(region);
-            read.visits.push(std::mem::take(&mut counts[region as usize]));
+            read.visits.push(count);
         }
         read.ends.push(read.regions.len() as u32);
     }

@@ -62,7 +62,7 @@ describe('the callers that multiply work across the stories the flags name', () 
     expect(formatStory({ amplifiers: AMPLIFIERS }, 'text')).toBe(
       [
         'amplifiers  read from 4 stories',
-        '  4 callers called a function more than once each time they ran, marked rows first, then the most visits beyond one call;',
+        '  4 callers called a function more than once in one run, marked rows first, then the most visits beyond one call;',
         '  quadratic, 1 of those shown: across three sizes or more of one test, each size makes more calls each time the caller runs and more visits each call',
         '  growing, 1 of those shown: within one run of the caller, over eight calls or more, each call makes more visits the later it comes',
         '  unproven, 1 of those shown: calls each run and visits each call rise together across different tests, and no one test runs it at three sizes; run a test named to scale at three sizes or more, record it alone and read again',
@@ -98,7 +98,7 @@ describe('the callers that multiply work across the stories the flags name', () 
 
   it('says no caller called anything twice rather than printing no rows', () => {
     const none = { ...AMPLIFIERS, edges: 0, partial: 0, unresolved: 0, found: [] };
-    expect(formatStory({ amplifiers: none }, 'text')).toBe('amplifiers  read from 4 stories\n  no caller called a function more than once each time it ran\n');
+    expect(formatStory({ amplifiers: none }, 'text')).toBe('amplifiers  read from 4 stories\n  no caller called a function more than once in one run\n');
   });
 
   it('is asked for alone, and takes no count: its rows are the first twenty', () => {
