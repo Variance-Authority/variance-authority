@@ -9,8 +9,8 @@ import { invocation, leaks, parts, places, reached, sealed, unquoted, unreviewed
 const checkout = dirname(dirname(fileURLToPath(import.meta.url)));
 const git = spawnSync('which', ['git'], { encoding: 'utf8' }).stdout.trim();
 const left: string[] = [];
-/** A run's log line for a command that read the diff of src/a.ts, as Codex writes one. */
-const READ = `echo '{"item":{"type":"command_execution","command":"cat diff/src/a.ts.diff"}}'`;
+/** A run's log line for a command that printed the diff of src/a.ts, as Codex writes one. */
+const READ = `echo '{"item":{"type":"command_execution","command":"cat diff/src/a.ts.diff","aggregated_output":"diff --git a/src/a.ts b/src/a.ts"}}'`;
 /** What the command says of the stub's file the repository marks generated. */
 const GENERATED = 'Not reviewed, marked generated: pins/ (1 file).\n';
 
@@ -166,7 +166,7 @@ describe('the command', () => {
   });
 
   it('splits a pull request larger than one run reads among runs, each naming the files it reviews', () => {
-    const run = review(`echo "{\\"item\\":{\\"type\\":\\"command_execution\\",\\"command\\":\\"cat diff/$(echo "$*" | grep -o 'src/[ab]\\.ts' | head -1).diff\\"}}"; echo "reviewed $(echo "$*" | grep -o 'reviews .*: [^.]*')" > "$out"`, undefined, { big: true });
+    const run = review(`echo "{\\"item\\":{\\"type\\":\\"command_execution\\",\\"aggregated_output\\":\\"diff --git a/$(echo "$*" | grep -o 'src/[ab]\\.ts' | head -1) b\\"}}"; echo "reviewed $(echo "$*" | grep -o 'reviews .*: [^.]*')" > "$out"`, undefined, { big: true });
     expect(run.stderr).toBe('');
     expect(run.stdout).toBe([
       '### src/b.ts',
@@ -190,14 +190,14 @@ describe('the command', () => {
   });
 
   it('refuses a run whose log names a checkout, and prints no review', () => {
-    const run = review(`echo '{"item":{"type":"command_execution","command":"cat diff/src/a.ts.diff # ${checkout}"}}'; echo 'one finding' > "$out"`);
+    const run = review(`echo '{"item":{"type":"command_execution","command":"cat diff/src/a.ts.diff # ${checkout}","aggregated_output":"diff --git a/src/a.ts b/src/a.ts"}}'; echo 'one finding' > "$out"`);
     expect(run.status).toBe(1);
     expect(run.stderr).toContain(checkout);
     expect(run.stdout).toBe('');
   });
 
   it('passes a run that names a place of ours the pull request itself quotes', () => {
-    const run = review(`echo '{"item":{"type":"command_execution","command":"cat diff/src/a.ts.diff # ${checkout}"}}'; echo 'one finding' > "$out"`, undefined, { said: `Measured in ${checkout}` });
+    const run = review(`echo '{"item":{"type":"command_execution","command":"cat diff/src/a.ts.diff # ${checkout}","aggregated_output":"diff --git a/src/a.ts b/src/a.ts"}}'; echo 'one finding' > "$out"`, undefined, { said: `Measured in ${checkout}` });
     expect(run.status).toBe(0);
     expect(run.stdout).toContain('one finding');
   });
@@ -257,8 +257,9 @@ describe('splitting the review among runs', () => {
 });
 
 describe('reaching the pull request', () => {
-  it('is a log in which a command read the diff of one of its files', () => {
-    expect(reached('{"item":{"type":"command_execution","command":"cat diff/src/a.ts.diff"}}', [{ path: 'src/b.ts' }, { path: 'src/a.ts' }])).toBe(true);
+  it('is a log in which a command printed the diff of one of its files, however it was spelled', () => {
+    const loop = '{"item":{"type":"command_execution","command":"for f in src/a.ts; do cat diff/$f.diff; done","aggregated_output":"diff --git a/src/a.ts b/src/a.ts\\n+a"}}';
+    expect(reached(loop, [{ path: 'src/b.ts' }, { path: 'src/a.ts' }])).toBe(true);
   });
 
   it('is not a log that listed the files and read none of them', () => {

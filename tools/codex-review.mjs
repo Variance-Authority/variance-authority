@@ -99,19 +99,20 @@ export const unreviewed = (paths) => {
 export const leaks = (log, places) => places.filter((place) => log.includes(place));
 
 /**
- * Whether a run read the files it was handed: a command it ran names the diff
- * of one. A listing of the pull request's files names every path and reads none.
+ * Whether a run read the files it was handed: what a command it ran printed
+ * holds the diff of one, however the command was spelled. A listing of the pull
+ * request's files names every path and prints no diff.
  */
 export const reached = (log, files) => {
-  const commands = log.split('\n').flatMap((line) => {
+  const printed = log.split('\n').flatMap((line) => {
     try {
       const { item } = JSON.parse(line);
-      return item?.type === 'command_execution' ? [item.command] : [];
+      return item?.type === 'command_execution' && typeof item.aggregated_output === 'string' ? [item.aggregated_output] : [];
     } catch {
       return [];
     }
   });
-  return files.some(({ path }) => commands.some((command) => command.includes(`${STAGED.diffs}/${path}.diff`)));
+  return files.some(({ path }) => printed.some((output) => output.includes(`diff --git a/${path} `)));
 };
 
 /** A checkout's path, and the same path as a directory name: an agent's session directory spells the checkout it runs in. */
