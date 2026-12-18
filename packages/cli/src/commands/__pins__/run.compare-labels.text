@@ -1,0 +1,7 @@
+exit 0
+compare  12 cases with a reading under one and two
+  0 parted, nothing separates 10, cannot tell 2
+  one reading on a side in 12 cases: what differs there may be a run that went another way, not the side
+
+  cannot tell, because nothing separates the sides in what was compared:
+    2 cases have an incomplete story

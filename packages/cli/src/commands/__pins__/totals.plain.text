@@ -1,0 +1,24 @@
+exit 0
+story  packages/app/src/cart.test.js > totals
+  goes through 1 file in 1 step
+  said as before the test began, before its first step:
+    » holds total=ref4 function total, receipt=ref5 function receipt, grid=ref6 function grid, cell=ref7 function cell, parse=ref8 function parse, later=ref9 function later, step0=ref10 function step0, step1=ref11 function step1, step2=ref12 fun…
+    » hook line 6
+  said as the test began, before its first step:
+    » test line 7
+  key  step   one function, method or callback, from the test going in or coming back until it goes to another
+       ×N     beside a function, how many times the test called it at this step; beside a branch or a loop, how
+              many times it ran there; under `steps a-b ran N times`, every pass of them is added
+       ✗      a branch the test never took, or a loop whose body never ran
+       ↑      a branch or a loop body the test went into at an earlier step; this step runs inside it
+       in 255 then:  inside the `then` branch of the `if` on line 255
+
+  in packages/app/src: cart.js
+
+  1  total  cart.js:2-9
+       for 4 ×3
+         if 5  then ×1  else ×2
+       » handed items=ref324 Array(3)
+       » returned item@5:9=ref325 Object
+       » returned item@6:12=ref325 Object
+       » gave total=125

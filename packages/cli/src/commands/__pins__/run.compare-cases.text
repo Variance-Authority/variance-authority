@@ -1,0 +1,24 @@
+exit 0
+compare  packages/app/src/cart.test.js
+  `walks` (1 reading) against `walks far` (1 reading)
+  one reading on a side: what differs below may be a run that went another way, not the side
+  1 reading is incomplete: what one side lacks may be in the part not recorded
+
+  only in `walks`, on every reading:
+    said       » handed count=400
+    said       » gave walk=13300
+
+  only in `walks far`, on every reading:
+    said       » handed count=1500
+    said       » handed n=13300
+    said       » gave step50=13350
+    said       » handed n=13350
+    said       » gave step51=13401
+    said       » handed n=13401
+    said       » gave step52=13453
+    said       » handed n=13453
+    said       » gave step53=13506
+    said       » handed n=13506
+    said       » gave step54=13560
+    said       » handed n=13560
+    and 1234 more lines
