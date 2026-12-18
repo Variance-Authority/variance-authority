@@ -53,7 +53,7 @@ describe('variance ask grep from a start point', () => {
     vi.mocked(sense.updateSourceIndex).mockClear();
     vi.mocked(sense.runGraphOf).mockClear();
 
-    const { code, out } = await run(['ask', 'grep', '--query', 'fetchThing', '--from', 'packages/lib/src/api.test.ts']);
+    const { code, out } = await run(['ask', 'grep', '--query', 'fetchThing', '--from', './packages/lib/src/api.test.ts']);
 
     expect(code).toBe(EXIT_CLEAN);
     expect(out).toMatch(/^packages\/lib\/src\/real\.ts:1/m);

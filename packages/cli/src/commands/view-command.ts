@@ -14,7 +14,7 @@ import { machinesBeside } from '@variance-authority/sense';
 import { attemptsKept, cacheRootFor, caseSectionsOf, declaredSuites, nearestRecord, rawRecord, recordedCommit } from '@variance-authority/sense/test-selection';
 import { OperatorError } from '../exit.js';
 import { keptInOrder, lineCellOf, READ_REUSE_MS } from '../share-lines.js';
-import { viewFilename, VIEW_SINCE_DEFAULT, type ParsedView } from '../view-args.js';
+import { VIEW_SINCE_DEFAULT, type ParsedView } from '../view-args.js';
 import { nearestFirst } from './covering-read.js';
 import { mainlineRead, selectMainline, SHARE_UNPARSED, type MainlineSelection } from './mainline-selected.js';
 import { describeMiss } from './share.js';
@@ -41,7 +41,9 @@ export interface ViewHere {
 export async function viewOutput(parsed: ParsedView, cwd: string, here: ViewHere = {}): Promise<{ readonly out: string; readonly err: string }> {
   const { suite, recording, looked, declared } = chosen(cwd, parsed.suite);
   const whole = viewMap(cwd);
-  const map = parsed.from === undefined ? whole : await mapFrom(cwd, whole, parsed.from);
+  const [map, name] = parsed.from === undefined
+    ? [whole, 'variance-view.html'] as const
+    : [await mapFrom(cwd, whole, parsed.from), 'variance-view-from.html'] as const;
   const selected = await selectMainline(cwd);
   const line = mainlineRead(selected);
   const change = await readChange(cwd, line, whole);
@@ -49,7 +51,7 @@ export async function viewOutput(parsed: ParsedView, cwd: string, here: ViewHere
   const now = here.now ?? Date.now();
   const landed = readLanded(cwd, line, now - since, whole);
   const concurrent = parsed.concurrent === true ? { concurrent: await readConcurrent(cwd, line, now, whole) } : {};
-  const path = resolve(cwd, cacheRootFor(cwd), viewFilename(parsed.from));
+  const path = resolve(cwd, cacheRootFor(cwd), name);
   const write = (carried: Omit<Carried, 'map' | 'change' | 'landed' | 'concurrent' | 'code'>): { readonly out: string; readonly err: string } => {
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, viewPage({ ...carried, map, change, landed, ...concurrent, code: code() }));

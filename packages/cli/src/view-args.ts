@@ -19,11 +19,6 @@ export interface ParsedView {
   readonly concurrent?: boolean;
 }
 
-/** The HTML report basename for a view of the checkout or a path. */
-export function viewFilename(from: string | undefined): string {
-  return from === undefined ? 'variance-view.html' : 'variance-view-from.html';
-}
-
 /** Parse `view`: the suite it reads, the window of its History tab and of the Map's commits, and whether unmerged work is read. */
 export function parseViewArgs(flags: Flags): ParsedView {
   noPositionals(flags.positionals, 'view');

@@ -40,10 +40,14 @@ async function documentOf(root: string, request: ParsedView = { command: 'view' 
   return copy;
 }
 
-async function opened(root: string, request?: ParsedView): Promise<Page> {
-  await page.goto(`file://${await documentOf(root, request)}`);
+async function showing(path: string): Promise<Page> {
+  await page.goto(`file://${path}`);
   await page.locator('body[data-opened="yes"]').waitFor();
   return page;
+}
+
+async function opened(root: string, request?: ParsedView): Promise<Page> {
+  return showing(await documentOf(root, request));
 }
 
 beforeAll(async () => {
@@ -171,9 +175,7 @@ describe.runIf(BROWSER_AVAILABLE)('the Map tab in a browser', () => {
   });
 
   it('opens on the map alone where nothing is recorded, and says what a recorded run adds', async () => {
-    await page.goto(`file://${barePath}`);
-    await page.locator('body[data-opened="yes"]').waitFor();
-    const bare = page;
+    const bare = await showing(barePath);
     expect(await bare.locator('nav.tabs a').allTextContents()).toEqual(['Map']);
     expect(await bare.locator('svg.map a.package').count()).toBe(5);
     expect(await bare.locator('main').textContent()).toContain('Nothing is recorded');
@@ -206,6 +208,7 @@ describe.runIf(BROWSER_AVAILABLE)('the Map tab in a browser', () => {
   it('opens a path with a leading dot segment', async () => {
     const scoped = await opened(scopedRoot, { command: 'view', from: `./${START}` });
     expect(await drawnPackages(scoped)).toEqual(['@t/app', '@t/kit']);
+    await expect(viewOutput({ command: 'view', from: `missing/../${START}` }, scopedRoot)).rejects.toThrow(/not found/u);
   });
 
   it('returns to Map when Back restores the scoped report’s empty address', async () => {

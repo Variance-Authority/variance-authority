@@ -113,21 +113,24 @@ describe('variance view', () => {
   });
 
   it('carries reached package layers up every area that contains them', async () => {
-    const indexed = await mappedWorkspace();
+    const indexed = await mappedWorkspace({
+      'packages/core/src/index.ts': "export { lone as core } from '../../lone/src/index.js';\n",
+    });
     const map = viewMap(indexed);
     if ('unread' in map) throw new Error(map.unread);
     const areas = ['1', '1.1', '1.2', '2'].map((id) => ({ id, name: id, packages: 8, low: 10, high: 12, median: 11 }));
     const packages = map.packages.map((one) => ({
       ...one,
-      area: one.package === '@t/kit' ? '1.1' : one.package === '@t/core' ? '1.2' : '2',
+      area: one.package === '@t/kit' ? '1.1' : one.package === '@t/core' || one.package === '@t/lone' ? '1.2' : '2',
     }));
 
     const scoped = await mapFrom(indexed, { ...map, packages, areas }, 'packages/kit/src/index.ts');
 
+    expect(scoped.packages.map((one) => one.package)).toEqual(['@t/core', '@t/kit', '@t/lone']);
     expect(scoped.areas).toEqual([
-      { id: '1', name: '1', packages: 2, low: 1, high: 2, median: 2 },
-      { id: '1.1', name: '1.1', packages: 1, low: 2, high: 2, median: 2 },
-      { id: '1.2', name: '1.2', packages: 1, low: 1, high: 1, median: 1 },
+      { id: '1', name: '1', packages: 3, low: 1, high: 3, median: 2 },
+      { id: '1.1', name: '1.1', packages: 1, low: 3, high: 3, median: 3 },
+      { id: '1.2', name: '1.2', packages: 2, low: 1, high: 2, median: 2 },
     ]);
   });
 

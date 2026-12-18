@@ -1,11 +1,11 @@
 // compass: variance-authority.reach.crossings
-import type { Table } from '@variance-authority/report/map';
+import type { DrawnMap, Table } from '@variance-authority/report/map';
 import { attemptsKept, encodeTestCoverage, rawRecord, withCaseSections } from '@variance-authority/sense/test-selection';
 import { describe, expect, it } from 'vitest';
 // Sense publishes the readers of attempts and of the case index and not their writers.
 import { attemptsSection } from '../../../sense/src/test-selection/__fixtures__/attempts.js';
 import { encodeAsSetExecutionIndex } from '../../../sense/src/test-selection/execution-set-format.js';
-import { panesOf } from './view-panes.js';
+import { panesOf, viewAddress } from './view-panes.js';
 import { openRecord } from './view-record.js';
 
 /** The record as the page reads it: the tabs it offers, the rows they hold, and what an address opens. */
@@ -47,6 +47,17 @@ const column = (table: Table, name: string): unknown[] => {
 const tab = (id: string) => panes.tabs.find((held) => held.id === id)!;
 
 describe('the panes of a record', () => {
+  it('uses the scoped Map as its home and honours explicit addresses', () => {
+    const whole: DrawnMap = { current: true, areas: [], roles: [], packages: [] };
+    const scoped: DrawnMap = {
+      ...whole,
+      scope: { from: 'src/', seeds: 1, startPackages: [], files: 1, unresolved: 0, unowned: 1 },
+    };
+    expect(viewAddress('', scoped)).toBe('#map');
+    expect(viewAddress('#overview', scoped)).toBe('#overview');
+    expect(viewAddress('', whole)).toBe('');
+  });
+
   it('offers a tab for each thing the record holds, the overview first and the record last', () => {
     const ids = panes.tabs.map(({ id }) => id);
     expect(ids[0]).toBe('overview');

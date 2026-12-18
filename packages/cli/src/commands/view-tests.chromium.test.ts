@@ -27,6 +27,11 @@ let browser: Browser;
 let page: Page;
 let root: string;
 
+async function showDocument(path: string, hash = ''): Promise<void> {
+  await page.goto(`file://${path}${hash}`);
+  await page.locator('body[data-opened="yes"]').waitFor();
+}
+
 // The written file is its own document, read as a person opens it from disk: the document is the subject, and every test shares the one page.
 beforeAll(async () => {
   if (!BROWSER_AVAILABLE) return;
@@ -35,8 +40,7 @@ beforeAll(async () => {
   const path = (await viewOutput({ command: 'view', suite: 'unit' }, root)).out.trim();
   browser = await chromium.launch();
   page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
-  await page.goto(`file://${path}`);
-  await page.locator('body[data-opened="yes"]').waitFor();
+  await showDocument(path);
 }, 60_000);
 
 afterAll(async () => {
@@ -130,7 +134,7 @@ describe.runIf(BROWSER_AVAILABLE)('the Tests tab in a browser', () => {
   });
   it('names the test package without linking to a package outside this Map', async () => {
     const path = (await viewOutput({ command: 'view', suite: 'unit', from: 'packages/kit/src/index.ts' }, root)).out.trim();
-    await page.goto(`file://${path}#tier/${encodeURIComponent('size/4 or more packages')}`);
+    await showDocument(path, `#tier/${encodeURIComponent('size/4 or more packages')}`);
     await page.getByRole('heading', { name: 'Cases that entered 4 or more packages' }).waitFor();
     expect(await listed()).toEqual(['four packages']);
     const row = page.locator('section.part .body .row').filter({ hasText: '@t/app' });

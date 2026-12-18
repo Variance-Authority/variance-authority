@@ -5,7 +5,8 @@ use crate::help_grep_answer::{refusal, under_root, width_of, Scope};
 
 impl SourceTree {
     pub(super) fn entry_ids(&self, said: &str, width: &str) -> Vec<u32> {
-        let mut named: Vec<&str> = segments(said).collect();
+        // A leading current-directory segment changes no checkout coordinate.
+        let mut named: Vec<&str> = segments(said).skip_while(|part| *part == ".").collect();
         if width == "own" { named.pop(); }
         if named.is_empty() { return Vec::new(); }
         let (least, most) = match width {
