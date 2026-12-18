@@ -145,16 +145,17 @@ function unknownCase(tests: readonly CoveringTest[]): string {
 
 /** Every case the answer names, wherever it names it. */
 function everyCase(answer: Covering): readonly Case[] {
-  const cases: Case[] = [...answer.tests ?? [], ...answer.stopped ?? []];
+  // Gathered as lists and flattened, never spread into a call: a region every case of a hub entered holds more cases than a call takes as arguments.
+  const lists: (readonly Case[])[] = [answer.tests ?? [], answer.stopped ?? []];
   for (const range of answer.ranges ?? []) {
-    cases.push(...range.tests, ...range.stopped ?? [], ...(range.unentered ?? []).flatMap((region) => region.stopped ?? []));
+    lists.push(range.tests, range.stopped ?? [], ...(range.unentered ?? []).map((region) => region.stopped ?? []));
   }
   for (const file of answer.changed ?? []) {
-    cases.push(...file.cases);
-    for (const region of file.regions) cases.push(...region.tests, ...region.stopped ?? [], ...region.passengers ?? []);
+    lists.push(file.cases);
+    for (const region of file.regions) lists.push(region.tests, region.stopped ?? [], region.passengers ?? []);
   }
-  for (const region of answer.motion?.moved?.regions ?? []) cases.push(...region.before, ...region.now, ...region.stopped ?? []);
-  return cases;
+  for (const region of answer.motion?.moved?.regions ?? []) lists.push(region.before, region.now, region.stopped ?? []);
+  return lists.flat();
 }
 
 /** The cases numbered by file and then name, so one file's cases are one run of numbers. */
