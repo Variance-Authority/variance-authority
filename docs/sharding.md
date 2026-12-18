@@ -139,6 +139,13 @@ jobs:
           path: ${{ runner.temp }}/base
           retention-days: 30
           if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        if: github.event_name == 'pull_request'
+        with:
+          name: variance-reading
+          path: ${{ runner.temp }}/reading
+          retention-days: 30
+          if-no-files-found: error
 
   test:
     needs: plan
@@ -248,6 +255,14 @@ the share, as above, and places only the files the change selects.
   is counted from the list, priced at the median, as the shards price it. List
   the suite alone: with several Vitest projects, pass `--project <name>` to
   `vitest list`, or every other suite's files are counted too.
+- **`--hand <file>`** writes the reading `--since` made to that file. Hand the
+  file to every shard in `VARIANCE_AUTHORITY_READING`, and each shard cuts its
+  selection and its placement from it instead of reading the change from git
+  again. Shards that each read the change can read it differently: in a clone
+  without trees, one whose fetch fails declines and runs every file while its
+  siblings run the selection, so a file lands in two shards. A shard handed a
+  file it cannot read stops, naming the file. Count with `--at-distance 0-`
+  when the shards run in more than one pass, so the reading carries every hop.
 
 With the list, a change that affects no test answers `0 shards`, and the build
 starts none. Without it, only recorded files are counted, the answer says so,
@@ -311,7 +326,8 @@ jobs:
           npx vitest list --filesOnly > "$RUNNER_TEMP/collected.txt"
           since=()
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
-            since=(--since origin/main --collected "$RUNNER_TEMP/collected.txt")
+            since=(--since origin/main --at-distance 0- --collected "$RUNNER_TEMP/collected.txt" --hand "$RUNNER_TEMP/reading/unit.json")
+            mkdir -p "$RUNNER_TEMP/reading"
           fi
           shards=$(npx --no-install variance shards --suite unit --setup 90 --workers 8 "${since[@]}" --format json | jq -c .matrix)
           echo "shards=$shards" >> "$GITHUB_OUTPUT"
@@ -340,10 +356,16 @@ jobs:
           name: variance-base
           path: ${{ runner.temp }}/base
       - run: npx --no-install variance carry receive "$RUNNER_TEMP/base"
+      - uses: actions/download-artifact@v8
+        if: github.event_name == 'pull_request'
+        with:
+          name: variance-reading
+          path: ${{ runner.temp }}/reading
       - run: |
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
             npx --no-install variance index --fast-index
             export VARIANCE_AUTHORITY_SINCE=
+            export VARIANCE_AUTHORITY_READING="$RUNNER_TEMP/reading/unit.json"
           fi
           npx vitest run --shard ${{ matrix.shard }}
 ```
@@ -368,7 +390,8 @@ the exception: Playwright runs it in every shard that keeps a test depending on
 it.
 
 - **The files**: what the runner collected, after the change's selection. Shards
-  that check out the same commit collect the same files.
+  that check out the same commit collect the same files, and shards handed the
+  plan's reading (`--hand`) cut the same selection from it.
 - **The times**: the record `carry hand` read. Shards of one build read the same
   one. Each shard's record names the record it read, and combining the shards'
   records fails the build when two of them name different ones, since a file

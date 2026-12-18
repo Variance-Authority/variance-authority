@@ -358,6 +358,51 @@ describe('a leg read from a real record and a real graph', () => {
   );
 });
 
+describe('shards of one run handed the reading `plan` made', () => {
+  const cwd = process.cwd();
+
+  beforeEach(() => {
+    vi.stubEnv('VARIANCE_AUTHORITY_CACHE', mkdtempSync(join(tmpdir(), 'va-select-hand-cache-')));
+  });
+
+  afterEach(() => {
+    process.chdir(cwd);
+    vi.unstubAllEnvs();
+  });
+
+  // #2828: one shard's git failed to read the change, so it declined and placed
+  // every file while its sibling placed the selection, and both ran one file.
+  it('place one selection when one shard cannot read the change from git', async () => {
+    const { root, head } = checkout();
+    await writeTestCoverage(testCoverageFile(root), snapshot(head));
+    writeFileSync(join(root, 'src/widget.ts'), WIDGET.replace("return 'a';", "return 'z';"));
+    process.chdir(root);
+    await indexOutput({ cwd: root });
+    const hand = join(mkdtempSync(join(tmpdir(), 'va-select-hand-')), 'unit.json');
+    await shardsOutput({ cwd: root, since: head, atDistance: { from: 0, to: 2 }, hand, format: 'json' });
+
+    const wave = { atDistance: { from: 0, to: 2, by: 'environment' as const }, placeAtDistance: { from: 0, to: Number.MAX_SAFE_INTEGER }, beneath: true };
+    const read = async () => {
+      const { skip, declined, placing } = await selectSuite({ root, ...wave, reading: hand });
+      return { skip: [...skip].sort(), declined, placing: [...(placing?.skip ?? [])].sort() };
+    };
+    const first = await read();
+    vi.stubEnv('GIT_OBJECT_DIRECTORY', mkdtempSync(join(tmpdir(), 'va-select-hand-objects-')));
+    const second = await read();
+
+    expect(first).toEqual({ skip: [FAR, GHOST, IDLE], declined: undefined, placing: [IDLE] });
+    expect(second).toEqual(first);
+  });
+
+  it('refuses a reading it was handed and cannot read, naming the file', async () => {
+    const { root, head } = checkout();
+    await writeTestCoverage(testCoverageFile(root), snapshot(head));
+    const reading = join(root, 'absent.json');
+
+    await expect(selectSuite({ root, atDistance: { from: 0, to: 2 }, reading })).rejects.toThrow(reading);
+  });
+});
+
 const WIDGET = ['export function widget(): string {', "  return 'a';", '}', ''].join('\n');
 const CALLER = ["import { widget } from './widget';", 'export const caller = (): string => widget();', ''].join('\n');
 /** Two functions: a test that did not run whole entered the first, and nothing entered the second. */

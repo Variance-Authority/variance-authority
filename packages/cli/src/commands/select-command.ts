@@ -40,6 +40,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { CommitRuns, ExecutionNarrowing, Stand, StandQuestion, StandReading } from '@variance-authority/sense/test-selection';
 import { OperatorError } from '../exit.js';
+import { handReading, handedReading } from './select-hand.js';
 import { installDiffs, installDiffOfPatch, ranOn, withoutManifests, type InstallDiff } from './installed.js';
 import { beyondOf, compared, installReached } from './select-beyond.js';
 import { budgetedSuite } from './select-budget.js';
@@ -153,6 +154,11 @@ async function untested(request: SuiteRequest): Promise<SuiteReading> {
   const leg = request.atDistance !== undefined && request.beneath === true
     ? { ...request.atDistance, partition: true as const, ...(request.placeAtDistance === undefined ? {} : { placing: request.placeAtDistance }) }
     : request.atDistance;
+  if (request.reading !== undefined) {
+    const { input, read } = await handedReading(request.reading);
+    const reading = suiteOf(input, leg);
+    return read === undefined ? reading : { ...reading, read };
+  }
   const fall = async (input: SelectInput, held?: Held, record?: string): Promise<SuiteReading> => {
     const narrowed = suiteOf(input, leg);
     if (request.local !== true || narrowed.declined === undefined) return narrowed;
@@ -176,7 +182,9 @@ async function untested(request: SuiteRequest): Promise<SuiteReading> {
   // The record the selection reads, which a shard's record names; a skip list alone does not say which.
   const read = found.held ? selection.recordDigestAt(at) : undefined;
   const said = async (input: SelectInput, held?: Held): Promise<SuiteReading> => {
-    const reading = await fall(source === undefined ? input : { ...input, source }, held, at);
+    const sourced = source === undefined ? input : { ...input, source };
+    if (request.hand !== undefined) await handReading(request.hand, { input: sourced, ...(read === undefined ? {} : { read }) });
+    const reading = await fall(sourced, held, at);
     return read === undefined ? reading : { ...reading, read };
   };
 

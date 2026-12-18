@@ -18,6 +18,8 @@ export interface ParsedShards {
   readonly max?: number;
   /** `--workers <n>`: how many test files one shard's runner runs at once. */
   readonly workers?: number;
+  /** `--hand <file>`: write the reading `--since` makes there, which every shard of the run is handed. */
+  readonly hand?: string;
   /** `--collected <file>`: the runner's list of test files, which counts what `--since` adds. */
   readonly collected?: string;
   /** `--unrecorded <n>`: the count to answer while nothing is recorded. */
@@ -58,6 +60,10 @@ export function parseShardsArgs(flags: Flags): ParsedShards {
   }
   const collected = flags.values.get('--collected');
   const atDistance = flags.values.get('--at-distance');
+  const hand = flags.values.get('--hand');
+  if (hand !== undefined && since === undefined) {
+    throw new OperatorError('`--hand` writes the reading `--since` makes, and no `--since` was passed');
+  }
   return {
     command: 'shards',
     ...(suite === undefined ? {} : { suite }),
@@ -65,6 +71,7 @@ export function parseShardsArgs(flags: Flags): ParsedShards {
     ...(ranAt === undefined ? {} : { ranAt }),
     ...(collected === undefined ? {} : { collected }),
     ...(atDistance === undefined ? {} : { atDistance }),
+    ...(hand === undefined ? {} : { hand }),
     ...(setup === undefined ? {} : { setup }),
     ...(budget === undefined ? {} : { budget }),
     ...(max === undefined ? {} : { max }),
