@@ -1063,10 +1063,10 @@ tests that each brought their own:
 
 ```text
   beyond 1121.5  1-2 calls each run  30-118.5 visits each call  in 21 stories  unproven
-      src/land.ts:311-374 landCases
-        calls src/land.ts:111-208 layCases
-      scale src/land.test.ts:91 > lands the shards that kept cases
-      scale src/merge.test.ts:125 > merges shards of an older checkout
+      src/checkout/total.ts:12-30 totalOf
+        calls src/checkout/total.ts:32-41 linesOf
+      scale src/checkout/total.test.ts:44 > totals a cart split in two
+      scale src/checkout/total.test.ts:18 > totals a cart
 ```
 
 The `scale` lines name the tests, one or two, whose stories made the most calls
