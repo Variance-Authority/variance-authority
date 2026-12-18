@@ -227,8 +227,8 @@ async function publishedWithin(
 const SOURCE_EXTENSIONS = ['.tsx', '.jsx', '.ts', '.js'];
 const SOURCE_EXCLUDE = ['node_modules', '.test.', '.spec.', '.stories.', 'dist/'];
 
-function walkSource(dir: string): readonly string[] {
-  const found: string[] = [];
+/** The source files under `dir`, added to `found`: a subtree returned and spread into a call overflows once it holds more files than a call takes as arguments. */
+function walkSource(dir: string, found: string[] = []): readonly string[] {
 
   let entries: readonly Dirent[];
   try {
@@ -243,7 +243,7 @@ function walkSource(dir: string): readonly string[] {
   for (const entry of entries) {
     const path = join(dir, entry.name);
     if (SOURCE_EXCLUDE.some((skip) => path.includes(skip))) continue;
-    if (entry.isDirectory()) found.push(...walkSource(path));
+    if (entry.isDirectory()) walkSource(path, found);
     else if (SOURCE_EXTENSIONS.some((extension) => entry.name.endsWith(extension))) found.push(path);
   }
 
