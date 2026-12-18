@@ -107,8 +107,15 @@ unsafe fn flush() {
             TAPE = -2;
         }
     }
-    if TAPE >= 0 && LENGTH > 0 {
-        write(TAPE, addr_of!(HOLD) as *const u8, LENGTH * 4);
+    // A write that cannot finish ends the tape: without its trailer, the story it was is told as lost.
+    let mut from = 0;
+    while TAPE >= 0 && from < LENGTH * 4 {
+        let wrote = write(TAPE, (addr_of!(HOLD) as *const u8).add(from), LENGTH * 4 - from);
+        if wrote <= 0 {
+            TAPE = -2;
+        } else {
+            from += wrote as usize;
+        }
     }
     LENGTH = 0;
 }

@@ -350,10 +350,13 @@ function included(artifacts: readonly string[], workspace: Workspace): { sources
  */
 function instrumenting(target: string, taping: readonly string[]): string {
   const windows = process.platform === 'win32';
-  const flags = ['-C instrument-coverage', ...(process.platform === 'darwin' ? ['cnts', 'data', 'bits'].map((section) => `-C link-arg=-Wl,-sectalign,__DATA,__llvm_prf_${section},0x4000`) : ['-C llvm-args=-runtime-counter-relocation']), ...taping].join(' ');
-  const name = `instrumenting-rustc-${digestString(flags).split(':')[1]!.slice(0, 8)}`;
+  const flags = ['-C instrument-coverage', ...(process.platform === 'darwin' ? ['cnts', 'data', 'bits'].map((section) => `-C link-arg=-Wl,-sectalign,__DATA,__llvm_prf_${section},0x4000`) : ['-C llvm-args=-runtime-counter-relocation']), ...taping];
+  // Each flag is an option and its value, and a value may hold a path with a space in it: each word is quoted whole.
+  const words = flags.flatMap((flag) => (flag.startsWith('-C ') ? ['-C', flag.slice(3)] : [flag]));
+  const quoted = words.map((word) => (windows ? `"${word}"` : `'${word.replaceAll("'", "'\\''")}'`)).join(' ');
+  const name = `instrumenting-rustc-${digestString(quoted).split(':')[1]!.slice(0, 8)}`;
   const wrapper = join(target, windows ? `${name}.cmd` : name);
-  const script = windows ? `@%* ${flags}\r\n` : `#!/bin/sh\nexec "$@" ${flags}\n`;
+  const script = windows ? `@%* ${quoted}\r\n` : `#!/bin/sh\nexec "$@" ${quoted}\n`;
   if (!existsSync(wrapper) || readFileSync(wrapper, 'utf8') !== script) {
     mkdirSync(target, { recursive: true });
     writeFileSync(wrapper, script, { mode: 0o755 });

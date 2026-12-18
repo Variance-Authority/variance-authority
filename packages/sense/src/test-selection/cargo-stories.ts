@@ -33,14 +33,16 @@ const TAPE_VARIABLE = 'VARIANCE_AUTHORITY_TAPE';
 export function tapeFlags(target: string, cwd: string): string[] {
   if (process.platform === 'win32') throw new Error('variance cargo: a Rust test\'s story is taped through the C library, which Windows builds do not link');
   const runtime = fileURLToPath(new URL('../../rust/variance_tape.rs', import.meta.url));
+  // The compiler Cargo runs, `RUSTC` where it is set, so the object links with what it compiles.
+  const compiler = process.env['RUSTC'] || 'rustc';
   // The object is the runtime's and the compiler's: another toolchain compiles it again.
-  const rustc = execFileSync('rustc', ['-vV'], { cwd, encoding: 'utf8' });
+  const rustc = execFileSync(compiler, ['-vV'], { cwd, encoding: 'utf8' });
   const object = join(target, `variance-tape-${digestString(readFileSync(runtime, 'utf8') + rustc).split(':')[1]!.slice(0, 8)}.o`);
   if (!existsSync(object)) {
     mkdirSync(target, { recursive: true });
     // Compiled beside it and moved in whole, so a compile cut short leaves no object to link.
     const compiling = `${object}.${process.pid}`;
-    execFileSync('rustc', ['--edition', '2021', '--crate-type', 'lib', '--emit', 'obj', '-O', '-C', 'panic=abort', '-o', compiling, runtime], { cwd, stdio: ['ignore', 'ignore', 'inherit'] });
+    execFileSync(compiler, ['--edition', '2021', '--crate-type', 'lib', '--emit', 'obj', '-O', '-C', 'panic=abort', '-o', compiling, runtime], { cwd, stdio: ['ignore', 'ignore', 'inherit'] });
     renameSync(compiling, object);
   }
   return [

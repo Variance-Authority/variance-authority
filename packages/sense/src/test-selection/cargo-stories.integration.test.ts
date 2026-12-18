@@ -24,7 +24,8 @@ describe.skipIf(process.platform === 'win32')('a Cargo suite recorded with stori
   beforeAll(async () => {
     directory = await mkdtemp(resolve(tmpdir(), 'variance-authority-cargo-stories-'));
     process.env['VARIANCE_AUTHORITY_CACHE'] = directory;
-    process.env['CARGO_TARGET_DIR'] = resolve(directory, 'target');
+    // A space in the path the tape's runtime is linked from, as a workspace's may hold.
+    process.env['CARGO_TARGET_DIR'] = resolve(directory, 'a target');
     process.env['VARIANCE_AUTHORITY_STORY'] = '1';
     coverageFile = resolve(directory, 'coverage.bin');
     failed = await recordCargo({ cwd: fixture, coverageFile });
