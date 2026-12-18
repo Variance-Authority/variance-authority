@@ -97,6 +97,8 @@ describe('the growth of work between the stories the flags name', () => {
       '\n  of 2 test families sized by the loops that walk their input, no region rose at 1.5 powers of the size or faster\n',
     );
     expect(JSON.parse(formatStory({ growth: { ...NONE, sized: SIZED } }, 'json'))).toMatchObject({ growth: { sized: SIZED } });
+    const many = Array.from({ length: SHOWN + 2 }, (_, at) => ({ ...SIZED.grown[0]!, slope: 3 - at / 100 }));
+    expect(formatStory({ growth: { ...NONE, sized: { ...SIZED, grown: many } } }, 'text')).toContain('\n  and 2 more, none steeper\n');
   });
 
   it('is asked for alone, not beside another reading or a comparison', () => {

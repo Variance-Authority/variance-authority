@@ -125,6 +125,12 @@ const FILES: Record<string, string> = {
     'for (const count of [14, 42, 126]) test(`pairs ${count}`, () => expect(pairs(count)).toBeGreaterThan(0));',
     '',
   ].join('\n'),
+  'src/twice.test.js': [
+    "import { expect, test } from 'vitest';",
+    "import { pairs } from './pairs.js';",
+    'for (const count of [14, 42]) test(`twice ${count}`, () => expect(pairs(count)).toBeGreaterThan(0));',
+    '',
+  ].join('\n'),
   // A story keeps 4,096 handed lines: `tag` is the last one kept where `prepare` opens one object, and past the end where it opens two.
   'src/long.test.js': [
     "import { expect, test } from 'vitest';",
@@ -175,6 +181,7 @@ describe('a served change compared over a whole run, on the stories Vitest write
     record('match', ...command, 'src/match.test.js');
     record('match', ...command, 'src/match.test.js');
     record('pairs', ...command, 'src/pairs.test.js');
+    record('twice', ...command, 'src/twice.test.js');
     const served = [process.execPath, join(repository, 'packages/cli/dist/bin.js'), 'janus', '--since', 'base', '--file', 'src/give.js', '--', ...command];
     for (const label of ['give-head', 'give-base', 'give-head', 'give-base']) record(label, ...(label === 'give-head' ? command : served), 'src/give.test.js');
   }, 120_000);
@@ -226,6 +233,13 @@ describe('a served change compared over a whole run, on the stories Vitest write
     expect(inner).toMatchObject({ file: 'src/pairs.js', name: 'pairs', runs: [{ test: 'pairs 14', visits: 196 }, { test: 'pairs 42', visits: 1764 }, { test: 'pairs 126', visits: 15876 }] });
     expect(inner.runs.map(({ size }) => size)).toEqual([1, expect.closeTo(3, 6), expect.closeTo(9, 6)]);
     expect(inner.slope).toBeCloseTo(2, 6);
+  });
+
+  it('gives a family run at two sizes no size, and counts it as too few', async () => {
+    let out = '';
+    const asked = ['story', '--file', 'src/twice.test.js', '--growth', '--root', root, '--format', 'json'];
+    expect(await main(asked, { out: (text) => (out += text), err: () => {} })).toBe(0);
+    expect(JSON.parse(out)).toMatchObject({ growth: { handed: 0, sized: { sized: 0, unsized: { few: 1, unshared: 0, narrow: 0, unplaced: 0 }, grown: [] } } });
   });
 
   it('names the caller that calls once per item into a callback that walks every item, from the stories a run wrote', async () => {
