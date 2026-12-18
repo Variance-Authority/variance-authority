@@ -41,7 +41,7 @@ describe('a map drawn at an address', () => {
     const view: DrawnMap = {
       ...map,
       areas: [...map.areas, { id: '2', name: 'Outside', packages: 1, low: 1, high: 1, median: 1 }],
-      scope: { from: 'core/', seeds: 1, files: 1, unresolved: 0, unowned: 0 },
+      scope: { from: 'core/', seeds: 1, startPackages: ['core'], files: 1, unresolved: 0, unowned: 0 },
       packages: map.packages.filter((one) => one.package === 'core'),
     };
     expect(shown('#area/2', undefined, view).textContent).toBe('The page holds nothing at area/2.');

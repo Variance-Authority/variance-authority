@@ -26,5 +26,6 @@ export async function mapFrom(root: string, map: ViewMap, from: string): Promise
     ...map.packages[id]!,
     takes: takes.map((target) => map.packages[target]!.package),
   }));
-  return { ...map, packages, scope: { from: start, seeds: files.size, files: walk.files, unresolved: walk.unresolved, unowned: walk.unowned } };
+  const startPackages = walk.startPackages.map((id) => map.packages[id]!.package);
+  return { ...map, packages, scope: { from: start, seeds: files.size, startPackages, files: walk.files, unresolved: walk.unresolved, unowned: walk.unowned } };
 }

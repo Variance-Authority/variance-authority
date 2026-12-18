@@ -24,6 +24,7 @@ pub struct ProjectedPackage {
 #[napi(object)]
 pub struct ProjectedPackages {
     pub packages: Vec<ProjectedPackage>,
+    pub start_packages: Vec<u32>,
     pub files: u32,
     pub unresolved: u32,
     pub unowned: u32,
@@ -46,6 +47,7 @@ pub(super) fn project(walk: &SourceWalk, directories: &[String], names: &[String
     let graph = &walk.graph;
     let mut owners = vec![NONE; graph.nodes()];
     let mut packages: BTreeMap<u32, BTreeSet<u32>> = BTreeMap::new();
+    let mut start_packages = BTreeSet::new();
     let (mut files, mut unresolved, mut unowned) = (0, 0, 0);
     for file in walk.reached() {
         files += 1;
@@ -61,6 +63,9 @@ pub(super) fn project(walk: &SourceWalk, directories: &[String], names: &[String
         if let Some(owner) = nearest(&by_directory, path) {
             owners[file as usize] = owner;
             packages.entry(owner).or_default();
+            if walk.walked.depth[file as usize] == 0 {
+                start_packages.insert(owner);
+            }
         } else {
             unowned += 1;
         }
@@ -75,7 +80,7 @@ pub(super) fn project(walk: &SourceWalk, directories: &[String], names: &[String
             }
         }
     }
-    ProjectedPackages { files, unresolved, unowned, packages: packages.into_iter().map(|(id, takes)| {
+    ProjectedPackages { files, unresolved, unowned, start_packages: start_packages.into_iter().collect(), packages: packages.into_iter().map(|(id, takes)| {
         ProjectedPackage { id, takes: takes.into_iter().collect() }
     }).collect() }
 }

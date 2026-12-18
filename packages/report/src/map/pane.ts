@@ -230,9 +230,22 @@ function drawnPane(map: DrawnMap, { held: placed, unrecorded, testsOf, own: ownR
     };
   };
 
+  const starting = (owners: readonly string[]) => {
+    const packages = owners.map((name) => named.get(name)!)
+      .sort((a, b) => b.layer - a.layer || codeUnitOrder(a.package, b.package));
+    return linked('starting-packages', 'Starting packages', 'packages that own starting files, highest layer first', PACKAGE, packageRows(packages));
+  };
   return {
     // One package is one box, so a repository of one opens on what it is made of.
-    tab: tab(() => notes, () => drawn((map.scope === undefined && map.packages.length === 1 ? foldersOf(map.packages[0]!, recordedFolders()) : undefined) ?? pictureOf(map, recorded())), () => [...(landed === undefined || 'unread' in landed ? [] : [byCommits(landed.after)]), ...(counts === undefined ? [] : [everyGap()])]),
+    tab: tab(
+      () => notes,
+      () => drawn((map.scope === undefined && map.packages.length === 1 ? foldersOf(map.packages[0]!, recordedFolders()) : undefined) ?? pictureOf(map, recorded())),
+      () => [
+        ...(scope?.startPackages.length ? [starting(scope.startPackages)] : []),
+        ...(landed === undefined || 'unread' in landed ? [] : [byCommits(landed.after)]),
+        ...(counts === undefined ? [] : [everyGap()]),
+      ],
+    ),
     detail: (kind, key) => (kind === 'area' ? area(key) : kind === 'package' ? ofPackage(key) : ofFolder(key)),
   };
 }

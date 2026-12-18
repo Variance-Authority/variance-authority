@@ -33,6 +33,8 @@ export interface SourceWalk {
   /** Cross-package imports between reached files, with package ids in the order of the supplied directories. */
   projectPackages(directories: string[], names: string[]): {
     readonly packages: readonly { readonly id: number; readonly takes: readonly number[] }[];
+    /** Positions of packages owning at least one starting file. */
+    readonly startPackages: readonly number[];
     readonly files: number;
     readonly unresolved: number;
     readonly unowned: number;

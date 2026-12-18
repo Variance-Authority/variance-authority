@@ -62,6 +62,7 @@ export type ViewMap =
       readonly scope?: {
         readonly from: string;
         readonly seeds: number;
+        readonly startPackages: readonly string[];
         readonly files: number;
         readonly unresolved: number;
         readonly unowned: number;

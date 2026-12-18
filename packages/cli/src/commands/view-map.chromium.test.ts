@@ -182,6 +182,7 @@ describe.runIf(BROWSER_AVAILABLE)('the Map tab in a browser', () => {
   it('draws the cross-package import the starting file makes and omits imports of unreached files', async () => {
     const scoped = await opened(scopedRoot, { command: 'view', from: START });
     expect(await drawnPackages(scoped)).toEqual(['@t/app', '@t/kit']);
+    expect(await startingPackages(scoped).locator('.body .row .cell:first-child').allTextContents()).toEqual(['@t/kit']);
     expect(await scoped.locator('main').textContent()).toContain(START);
     expect(await scoped.locator('main').textContent()).toMatch(/1 file with incomplete import data/u);
     const paths = await scoped.locator('svg.map path.takes').evaluateAll(nodes => nodes.map(node => node.getAttribute('d')).join(''));
@@ -199,6 +200,16 @@ describe.runIf(BROWSER_AVAILABLE)('the Map tab in a browser', () => {
     await expect(viewOutput({ command: 'view', from: 'missing/' }, scopedRoot)).rejects.toThrow(/missing.*not found/u);
   });
 
+  it('lists starting package owners from the highest layer down and opens one', async () => {
+    const scoped = await opened(scopedRoot, { command: 'view', from: 'packages/' });
+    const starting = startingPackages(scoped);
+    expect(await starting.locator('.body .row .cell:first-child').allTextContents()).toEqual(['@t/app', '@t/kit', '@t/core', '@t/lone']);
+    const layers = (await starting.locator('.body .row .cell:nth-child(2)').allTextContents()).map(Number);
+    expect(layers).toEqual([...layers].sort((a, b) => b - a));
+    await starting.getByRole('link', { name: '@t/app', exact: true }).click();
+    await scoped.getByRole('heading', { name: '@t/app', exact: true }).waitFor();
+  });
+
   it('asked the network for nothing but its own file', () => {
     expect(requests.filter((url) => !url.startsWith('file://'))).toEqual([]);
   });
@@ -206,4 +217,8 @@ describe.runIf(BROWSER_AVAILABLE)('the Map tab in a browser', () => {
 
 function drawnPackages(page: Page): Promise<string[]> {
   return page.locator('svg.map a.package').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-key') ?? '').sort());
+}
+
+function startingPackages(page: Page) {
+  return page.locator('section.part', { has: page.getByRole('heading', { name: 'Starting packages' }) });
 }

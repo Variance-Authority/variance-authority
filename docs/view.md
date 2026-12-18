@@ -40,7 +40,9 @@ The Map starts with every indexed file under that directory, including tests and
 support files. It follows their imports into packages anywhere in the checkout. You can also
 start from one file. Open a package to find the dependencies and consumers
 within this scope. Package layers, file roles and test counts describe the
-whole package. The scoped report is written to `variance-view-from.html`.
+whole package. The **Starting packages** table lists the owners of the starting
+files, highest layer first. The scoped report is written to
+`variance-view-from.html`.
 
 ## The Map
 
