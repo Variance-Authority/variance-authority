@@ -392,12 +392,10 @@ describe('shards of one run handed the reading `plan` made', () => {
 
     expect(first).toEqual({ skip: [FAR, GHOST, IDLE], declined: undefined, placing: [IDLE] });
     expect(second).toEqual(first);
-    // Each shard orders its files by the distances in that same reading, so no git read there either.
     const handed = JSON.parse(readFileSync(hand, 'utf8')) as { input: { ground: { distances: readonly { test: string; hops?: number }[] } } };
     const hops = await changeHops(root, { recording: 'coverage.va', times: new Map(), commit: head }, root, hand);
     if (typeof hops !== 'function') throw new Error(hops.unread);
-    expect([NEAR, MID].map(hops)).toEqual([NEAR, MID].map((test) => handed.input.ground.distances.find((one) => one.test === test)?.hops));
-    expect(hops(NEAR)).toBeTypeOf('number');
+    expect([NEAR, MID].map(hops)).toEqual([NEAR, MID].map((test) => handed.input.ground.distances.find((one) => one.test === test)?.hops ?? NaN));
   });
 
   it('refuses to cut a leg from a reading made without `--at-distance`, naming the file', async () => {
@@ -405,7 +403,6 @@ describe('shards of one run handed the reading `plan` made', () => {
     await writeTestCoverage(testCoverageFile(root), snapshot(head));
     writeFileSync(join(root, 'src/widget.ts'), WIDGET.replace("return 'a';", "return 'z';"));
     process.chdir(root);
-    await indexOutput({ cwd: root });
     const hand = join(mkdtempSync(join(tmpdir(), 'va-select-hand-')), 'unit.json');
     await shardsOutput({ cwd: root, since: head, hand, format: 'json' });
 

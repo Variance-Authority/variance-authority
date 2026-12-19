@@ -56,11 +56,8 @@ type Change = Omit<HandedHops, 'hops'>;
  * Distances another job handed on beside the record stand when they were worked
  * out for this same change, and no index is read. Otherwise the index answers.
  * They cover the test files the record holds: one it lacks, which the change
- * did not touch either, starts as a file no import connects does.
- *
- * A shard handed the reading its run's plan made (`reading`) orders by the
- * distances that reading measured, and reads neither git nor an index: its
- * siblings order by the same ones (#2828).
+ * did not touch either, starts as a file no import connects does. A `reading`
+ * handed by the run's plan answers alone, with no git read and no index.
  */
 export async function changeHops(root: string, times: SuiteTimes, from: string = root, reading?: string): Promise<ChangeHops> {
   return unreadWhere(async () => {
@@ -109,7 +106,10 @@ async function unreadWhere<T>(read: () => Promise<T>): Promise<T | { readonly un
   }
 }
 
-/** The distances the reading at `file` measured, each test file's hops from the change. */
+/**
+ * The distances the reading at `file` measured, each test file's hops from the
+ * change: every shard of the run orders by the same ones (#2828).
+ */
 async function readingHops(file: string): Promise<ChangeHops> {
   const held = JSON.parse(await readFile(file, 'utf8')) as { input?: { ground?: { distances?: readonly TestDistance[] } } } | null;
   const distances = held?.input?.ground?.distances;
