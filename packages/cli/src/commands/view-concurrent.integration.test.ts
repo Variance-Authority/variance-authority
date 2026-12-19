@@ -1,6 +1,6 @@
 // compass: variance-authority.reach.relations
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { mapPane, type ViewConcurrent, type ViewMap } from '@variance-authority/report/map';
 import { describe, expect, it, vi } from 'vitest';
@@ -231,4 +231,34 @@ describe('the unmerged work that touches this checkout, as `variance view --conc
     expect(read.concurrent).toEqual({ unread: 'this checkout changes nothing from origin/main, so no other change can touch it' });
     expect(existsSync(asked)).toBe(false);
   });
+
+  it('says this checkout\'s change could not be read where git cannot read its index', async () => {
+    const root = await cloned();
+    writeFileSync(join(root, '.git', 'index'), 'not an index');
+    expect((await carried(root)).concurrent).toEqual({ unread: expect.stringContaining('git could not read this checkout\'s change') });
+  });
+
+  it('counts this checkout\'s pushed branch as its own change, and names a worktree and a branch it could not read', async () => {
+    const root = await cloned();
+    git(['checkout', '--quiet', '-b', 'mine'], root);
+    write(root, core, 'export const core = () => 4;\n');
+    commit(root, 'mine');
+    git(['update-ref', 'refs/remotes/origin/mine', 'HEAD'], root);
+    rmSync(worktree(root, 'gone'), { recursive: true });
+    orphan(root, 'orphan', 'packages/core/src/orphan.ts', '2026-06-10T12:00:00Z');
+
+    const read = await carried(root);
+    expect(rowsOf(read, '@t/core', 'unmerged')!.map(([change]) => String(change))).toEqual([expect.stringMatching(/ \(mine\), this checkout$/u)]);
+    expect(read.concurrent).toMatchObject({ missed: expect.arrayContaining([expect.stringMatching(/^worktree .*gone \(gone\) could not be read$/u), 'branch origin/orphan could not be read']) });
+  });
 });
+
+/** A branch of `origin` that shares no history with the mainline: one commit writing `file`, committed `when`. */
+function orphan(root: string, name: string, file: string, when: string): void {
+  const env = { ...process.env, GIT_AUTHOR_DATE: when, GIT_COMMITTER_DATE: when, GIT_INDEX_FILE: join(root, '.git', `index-${name}`) };
+  const run = (args: readonly string[], input?: string): string => execFileSync('git', ['-c', 'user.name=Dev', '-c', 'user.email=dev@acme.test', ...args], { cwd: root, encoding: 'utf8', stdio: 'pipe', env, ...(input === undefined ? {} : { input }) }).trim();
+  const blob = run(['hash-object', '-w', '--stdin'], `export const ${name} = 1;\n`);
+  run(['update-index', '--add', '--cacheinfo', `100644,${blob},${file}`]);
+  git(['update-ref', `refs/remotes/origin/${name}`, run(['commit-tree', run(['write-tree']), '-m', name])], root);
+  rmSync(env.GIT_INDEX_FILE);
+}
