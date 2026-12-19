@@ -270,6 +270,7 @@ async function untested(request: SuiteRequest): Promise<SuiteReading> {
   })();
   if (changes === undefined) return said({ ...recorded, ground: { kind: 'no-diff', from: base } });
   const { diff, groups } = changes;
+  const change = selection.changeOfDiff(diff);
 
   // Each group's install is read from the commit it last ran at, through the
   // install its runs kept, keyed by that commit (`undefined` for the journal's).
@@ -360,7 +361,7 @@ async function untested(request: SuiteRequest): Promise<SuiteReading> {
       ? await recordAgainst(here, standChange(group, files), options)
       : await recordAgainst(
           here,
-          selection.withWholeFiles(selection.changeOfDiff(diff), [...question.whole, ...files]),
+          selection.withWholeFiles(change, [...question.whole, ...files]),
           handed ? { ...options, undone: false } : options,
         );
     return hit === undefined || answer === undefined ? answer : everyTest([], hit, answer);
@@ -394,11 +395,15 @@ async function untested(request: SuiteRequest): Promise<SuiteReading> {
           }),
         };
 
-  const answer = await said({ ...rested, ground }, { changed: moved, relations });
+  const selected = await said({ ...rested, ground }, { changed: moved, relations });
+  const added = request.atDistance === undefined ? [] : [...change.hunks]
+    .filter(([, hunks]) => hunks[0]?.added === true)
+    .map(([file]) => file);
+  const answer = added.length === 0 ? selected : { ...selected, added };
   // FIXME: a stand's tests were read against their own diff, and the case cut
   // reads the journal's alone, so a selection with stands runs its files whole.
   if (request.grain !== 'case' || ground.kind !== 'read' || stands.length > 0) return answer;
-  return await withCases(answer, at, ground.narrowing, selection.changedLines(diff));
+  return await withCases(answer, at, ground.narrowing, change.lines);
 }
 
 /**

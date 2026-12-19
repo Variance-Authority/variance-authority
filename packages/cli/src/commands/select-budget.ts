@@ -83,7 +83,7 @@ export function withinBudget(
   if ('unread' in times) return unchanged(times.unread);
   if (times.times.size === 0) return unchanged(`${times.recording} holds no test durations to price by`);
 
-  const candidates = ranked(selection, times.times, home);
+  const candidates = ranked(selection, times.times, home, budget.from ?? 0);
   const guide = budget.asked ? undefined : guided(selection, candidates, budget.seconds * 1000);
   const order = guide === undefined ? candidates : guide.order;
   const taken: Candidate[] = [];
@@ -210,10 +210,12 @@ function editedOnly(
  * every file across machines: this picks which fit one, and prices an untimed
  * file at the slowest of its package, so a ceiling stays a ceiling.
  */
-function ranked(selection: SuiteReading, times: ReadonlyMap<string, number>, home: (file: string) => string | undefined): readonly Candidate[] {
+function ranked(selection: SuiteReading, times: ReadonlyMap<string, number>, home: (file: string) => string | undefined, from: number): readonly Candidate[] {
   const distances = new Map<string, TestDistance>((selection.reading.distances ?? []).map((distance) => [distance.test, distance]));
   const named = new Set([...selection.whole, ...(selection.reading.incomplete ?? []), ...distances.keys()]);
-  const runs = [...named].filter((test) => !selection.skip.has(test) && (selection.only === undefined || selection.only.has(test)));
+  // A new test is its own edit at zero hops, even before the record has seen it.
+  const added = new Set(from === 0 ? (selection.added ?? []).filter((file) => !named.has(file) && isTestPath(file)) : []);
+  const runs = [...named, ...added].filter((test) => !selection.skip.has(test) && (selection.only === undefined || selection.only.has(test)));
 
   const slowest = new Map<string | undefined, number>();
   let anywhere = 0;
@@ -226,6 +228,7 @@ function ranked(selection: SuiteReading, times: ReadonlyMap<string, number>, hom
 
   return runs
     .map((test): Candidate => {
+      if (added.has(test)) return { test, tier: 0, hops: 0, price: price(test) };
       const distance = distances.get(test);
       const hops = distance?.hops;
       return { test, tier: tierOf(test, distance, home), hops: hops ?? Number.MAX_SAFE_INTEGER, price: price(test) };

@@ -3,9 +3,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { digestString } from '@variance-authority/core/format';
-import { testCoverageFile, writeTestCoverage } from '@variance-authority/sense/test-selection';
+import { kept, testCoverageFile, writeTestCoverage } from '@variance-authority/sense/test-selection';
 import { indexOutput } from './index-command.js';
-import { selectOutput } from './select-command.js';
+import { selectOutput, selectSuite } from './select-command.js';
 import { BEFORE, git, published, totalModule } from './mainline-fixture.js';
 
 /**
@@ -30,15 +30,9 @@ afterEach(async () => {
   await rm(home, { recursive: true, force: true });
 });
 
-/**
- * A checkout that edits `test/total.test.ts`, under a record that holds it as
- * `complete`. With `ranEdit`, the record holds the test's own row at the
- * edited text, as the recorder writes it for a run over the dirty tree;
- * without, it holds no precondition of its own, as a record laid before the
- * ledger does.
- */
-async function editedUnder(complete: boolean, ranEdit = false): Promise<string> {
-  const ci = await published(home, {
+/** The suite's record holds the edited test's own precondition only when `ranEdit` is set. */
+async function recordedCheckout(complete: boolean, ranEdit = false) {
+  return published(home, {
     publish: false,
     record: async (dir) => {
       await writeTestCoverage(testCoverageFile(dir, { suite: 'unit' }), {
@@ -46,13 +40,17 @@ async function editedUnder(complete: boolean, ranEdit = false): Promise<string> 
         instrumentation: 'fixture',
         commit: await git(dir, 'rev-parse', 'HEAD'),
         tests: [
-          { file: 'test/other.test.ts', complete: true, preconditions: [] },
-          { file: 'test/total.test.ts', complete, preconditions: ranEdit ? [{ name: 'test/total.test.ts', digest: digestString(`${await readFile(join(dir, 'test/total.test.ts'), 'utf8')}${EDIT}`) }] : [] },
+          { file: 'test/other.test.ts', complete: true, preconditions: [], duration: 1_000 },
+          { file: 'test/total.test.ts', complete, duration: 1_000, preconditions: ranEdit ? [{ name: 'test/total.test.ts', digest: digestString(`${await readFile(join(dir, 'test/total.test.ts'), 'utf8')}${EDIT}`) }] : [] },
         ],
         modules: [{ file: 'src/total.ts', sourceDigest: digestString(BEFORE), instrumented: true, blocks: [totalModule(['test/total.test.ts'])] }],
       });
     },
   });
+}
+
+async function editedUnder(complete: boolean, ranEdit = false): Promise<string> {
+  const ci = await recordedCheckout(complete, ranEdit);
   const test = join(ci.dir, 'test/total.test.ts');
   await writeFile(test, `${await readFile(test, 'utf8')}${EDIT}`);
   process.chdir(ci.dir);
@@ -82,6 +80,24 @@ describe('`variance select` over a change that edits a test file', () => {
     expect(json.skip).toEqual(['test/other.test.ts']);
     expect(json.unread).toEqual([]);
     expect(got.err).not.toContain('records nothing about');
+  });
+
+  it('prices a newly added test in the first budgeted leg', async () => {
+    const { dir: root, first: since } = await recordedCheckout(true);
+    const added = 'test/new.test.ts';
+    await writeFile(join(root, added), "it('runs an added test', () => {});\n");
+    await git(root, 'add', added);
+    await indexOutput({ cwd: root });
+
+    const discovered = ['test/total.test.ts', 'test/other.test.ts', added, 'test/discovered.test.ts'];
+    const admitted = await selectSuite({ root, since, budget: 1 });
+    expect(kept(admitted, discovered)).toEqual([added]);
+    expect(admitted.notes[0]).toContain('ran 1 of 1 selected, 1.0 s of 1.0 s recorded');
+    const deferred = await selectSuite({ root, since, budget: 0.5 });
+    expect(kept(deferred, discovered)).toEqual([]);
+    expect(deferred.left?.has(added)).toBe(true);
+    const later = await selectSuite({ root, since, budget: 1, atDistance: { from: 1, to: Number.MAX_SAFE_INTEGER } });
+    expect(kept(later, discovered)).toEqual([]);
   });
 
   it('names the edited test among the readings', async () => {

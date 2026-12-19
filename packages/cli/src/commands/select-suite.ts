@@ -97,6 +97,8 @@ function placingOf(span: TestSelection): NonNullable<SuiteSelection['placing']> 
 /** The selection, with the whole reading it was cut from, for a caller that prints it. */
 export interface SuiteReading extends SuiteSelection {
   readonly reading: TestSelection;
+  /** Files the diff adds since the record. A budget can take new tests among them. */
+  readonly added?: readonly string[];
   /**
    * The changed files a local seam read a `before` reading from, which runs
    * the suite whole: a budget takes the edited test files among them
