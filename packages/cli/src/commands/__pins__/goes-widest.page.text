@@ -1,0 +1,14 @@
+exit 0
+story  packages/app/src/cart.test.js > goes widest
+  goes through 242 files in 242 steps
+  said as before the test began, before its first step:
+    » holds wider=ref323 function wider
+    » holds part0=ref203 function part0
+    » holds part1=ref204 function part1
+    » holds part2=ref205 function part2
+    » holds part3=ref206 function part3
+    » hook line 6
+    » and 237 more lines
+  said as the test began, before its first step:
+    » test line 18
+  no node holding `not json` was added, removed or changed: the story says 0 changes to the page

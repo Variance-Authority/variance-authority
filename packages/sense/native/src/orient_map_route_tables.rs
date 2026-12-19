@@ -108,7 +108,7 @@ fn module(ask: Ask, path: &str, owner: u32, manifests: &[Package], routers: &[&R
 
 /// The text of `file`, when it is the one the index read.
 fn text(root: &str, layers: &[Layer], file: &str) -> Result<String, String> {
-    let digest = crate::chain_lookup::record(layers, file).and_then(|(_, (layer, row))| layers[layer].stored.optional(layers[layer].records.digest.at(row)));
+    let digest = crate::chain_lookup::digest(layers, file);
     crate::parse_origin::checked_source(root, file, digest).map_err(|_| format!("{file} is not the text the index read: run `variance index`"))
 }
 

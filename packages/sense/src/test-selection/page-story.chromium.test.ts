@@ -8,7 +8,14 @@ import { afterEach, describe, expect, it } from 'vitest';
 const { decodeStory } = (await import('../../dist/story/decode.js')) as typeof import('../story/decode.js');
 
 // Built, as the seam loads them: the format's own requires resolve only in `dist/`.
-const { readRoute } = (await import('../../dist/story/read.js')) as typeof import('../story/read.js');
+const { answerStory } = (await import('../../dist/story/answer.js')) as typeof import('../story/answer.js');
+/** A story read whole as `variance story --whole --format json` reads it. */
+interface ToldStop { readonly place?: { readonly name: string }; readonly arms?: readonly { readonly path: string }[] }
+const toldJson = (root: string, path: string) => {
+  const answer = answerStory({ path, root, json: true, whole: true });
+  if ('refused' in answer) throw new Error(answer.refused);
+  return JSON.parse(answer.text) as { name: string; unresolved: string[]; files: string[]; opening?: { before?: string[]; route?: string[] }; reading: { lines: ToldStop[] } };
+};
 const execute = promisify(execFile);
 const here = dirname(fileURLToPath(import.meta.url));
 const repository = resolve(here, '../../../..');
@@ -63,17 +70,16 @@ describe.each([
 
     // Read as `variance story` reads it: every region named by its coordinate in the record beside it.
     const turn = (path: string) => {
-      const route = readRoute(repository, path);
+      const route = toldJson(repository, path);
       expect(route.unresolved).toEqual([]);
-      return route.route.map((step) => ('token' in step ? step.token : undefined))
-        .find((token) => token !== undefined && 'place' in token && token.place.name === 'decide');
+      return route.reading.lines.find((line) => line.place?.name === 'decide');
     };
     expect(turn(alpha.path)).toMatchObject({
       place: { file: at('src/decide.ts'), at: `${at('src/decide.ts')}#decide/entry` },
       arms: [{ path: 'if#0/then', at: `${at('src/decide.ts')}#decide/if#0/then` }],
     });
     // Past the first `if` by its `else`, and into the second.
-    expect(turn(named('in a page > takes the gamma path')!.path)?.arms.map(({ path }) => path))
+    expect(turn(named('in a page > takes the gamma path')!.path)?.arms?.map(({ path }) => path))
       .toEqual(['if#0/else', 'if#0/after', 'if#1/then']);
 
     // What each line did to the page: the line that added a node, or waited

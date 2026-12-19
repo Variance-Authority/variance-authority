@@ -423,3 +423,4 @@ pub fn nearest_directories(directories: Vec<String>, blob: Buffer, offsets: Uint
     };
     paths.iter().map(under).collect::<Result<Vec<i32>, String>>().map(Int32Array::new).map_err(napi::Error::from_reason)
 }
+

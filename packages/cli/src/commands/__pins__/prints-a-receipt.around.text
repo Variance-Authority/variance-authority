@@ -1,0 +1,51 @@
+exit 0
+story  packages/app/src/cart.test.js > prints a receipt
+  goes through 2 files in 5 steps
+  said as before the test began, before its first step:
+    » holds total=ref4 function total, receipt=ref5 function receipt, grid=ref6 function grid, cell=ref7 function cell, parse=ref8 function parse, later=ref9 function later, step0=ref10 function step0, step1=ref11 function step1, step2=ref12 fun…
+    » holds money=ref1 function money, label=ref2 function label, pad=ref3 function pad
+    » hook line 6
+  said as the test began, before its first step:
+    » test line 8
+  the 3 steps either side of step 3, and the loops they sit in
+  key  step   one function, method or callback, from the test going in or coming back until it goes to another
+       ×N     beside a function, how many times the test called it at this step; beside a branch or a loop, how
+              many times it ran there; under `steps a-b ran N times`, every pass of them is added
+       ✗      a branch the test never took, or a loop whose body never ran
+       ↑      a branch or a loop body the test went into at an earlier step; this step runs inside it
+       in 255 then:  inside the `then` branch of the `if` on line 255
+
+  in packages/app/src: cart.js
+     packages/ui/src:  format.js
+
+  1  receipt  cart.js:10-14
+       » handed items=ref328 Array(3)
+       » returned rows@12:26=ref332 Array(3)
+     steps 2-5 ran 3 times in all:
+  2    receipt/map.arg0  cart.js:11 ×3
+         » handed item=ref329 Object
+         » handed item=ref330 Object
+         » handed item=ref331 Object
+  3    label  format.js:5-11 ×3
+         switch  case 7 ×1  case 8 ×1  default 9 ×1
+         » handed kind='sale'
+         » gave label='Sale'
+         » handed kind='new'
+         » gave label='New'
+         » handed kind='x'
+         » gave label=''
+  4    pad  format.js:12 ×3
+         » handed text='Sale', width=4
+         » handed text='New', width=4
+         » handed text='', width=4
+  5    money  format.js:1-4 ×4
+         if 2  then ×1  else ×3
+         » handed cents=100
+         » gave money='$1.00'
+         » handed cents=-5
+         » handed cents=5
+         » gave money='$0.05'
+         » gave money='-$0.05'
+         » handed cents=1
+         » gave money='$0.01'
+         » console.log receipt 3

@@ -19,7 +19,8 @@
 
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { beforeReach, changedBefore, type Relations } from '@variance-authority/core/relate';
+import { within } from '@variance-authority/core/relate';
+import type { SourceTree } from '@variance-authority/sense';
 import { listed, many } from './prose-counts.js';
 
 /** Whether the diff moved what the suite rests on, and what to say either way. */
@@ -33,7 +34,7 @@ export interface Rests {
 }
 
 /**
- * Walk `suite`'s declared entries down `relations`, and name what of `changed`
+ * Walk `suite`'s declared entries down the source index's tree, and name what of `changed`
  * lies in that closure. A bump arrives here as the files that import it. `suite` is the suite whose record is
  * read; `undefined` reads what every suite rests on, which is the repository's
  * own list when it declares no suites.
@@ -41,7 +42,6 @@ export interface Rests {
 export async function restsOf(
   root: string,
   suite: string | undefined,
-  relations: Relations,
   changed: readonly string[],
 ): Promise<Rests> {
   const selection = await import('@variance-authority/sense/test-selection');
@@ -60,16 +60,16 @@ export async function restsOf(
     };
   }
 
-  const before = beforeReach(relations, entries);
-  const rests = restsIn(before, changed);
-  // An entry the scan does not hold is ordinary when it is a `.nvmrc` or a
+  const tree = await treeAt(root);
+  const rests = restsUnder(tree, entries, changed);
+  // An entry the tree holds no file of is ordinary when it is a `.nvmrc` or a
   // workflow directory, which load nothing. One that is not on disk at all is
   // a declaration that covers nothing, and is named.
-  const missing = before.unread.filter((entry) => !existsSync(join(root, entry)));
+  const missing = entries.filter((entry) => !existsSync(join(root, entry)) && tree.harnessReaches([entry], []) === null);
   return {
     rests,
     // Walked once per entry, and only when the diff moved something before reach.
-    entries: rests.length === 0 ? [] : entries.filter((entry) => restsUnder(relations, [entry], rests).length > 0),
+    entries: rests.length === 0 ? [] : entries.filter((entry) => restsUnder(tree, [entry], rests).length > 0),
     notes:
       missing.length === 0
         ? []
@@ -80,14 +80,23 @@ export async function restsOf(
   };
 }
 
-/** What of `changed` lies under `before`, once each and in code-unit order. */
-function restsIn(before: ReturnType<typeof beforeReach>, changed: readonly string[]): readonly string[] {
-  return [...new Set(changedBefore(before, changed))].sort();
+/** The tree the source index at `index` (the checkout's own by default) draws: the one walk of what a suite rests on, which the coverage count walks too. */
+export async function treeAt(root: string, index?: string): Promise<SourceTree> {
+  const { sourceTreeOf } = await import('@variance-authority/sense');
+  const tree = await sourceTreeOf(root, index);
+  if (tree === null) throw new Error(`no source index is published at ${index ?? root}, so what its suites rest on cannot be walked`);
+  return tree;
 }
 
-/** The files of `changed` that `entries` reach down `relations`, as {@link restsOf} walks them. */
-export function restsUnder(relations: Relations, entries: readonly string[], changed: readonly string[]): readonly string[] {
-  return entries.length === 0 ? [] : restsIn(beforeReach(relations, entries), changed);
+/**
+ * The files of `changed` that `entries` reach down `tree`, once each and in
+ * code-unit order. A declared entry claims every path under it, so a directory
+ * of workflows is one line of config; a file the walk found claims only itself.
+ */
+export function restsUnder(tree: SourceTree, entries: readonly string[], changed: readonly string[]): readonly string[] {
+  if (entries.length === 0) return [];
+  const reached = tree.harnessReaches([...entries], [...changed]);
+  return [...new Set(changed.filter((file, at) => reached?.[at] === true || within(file, entries)))].sort();
 }
 
 /** The sentence a whole run gives for what it rests on, the declared `before` entries that hold it, and `what` moved it. */
@@ -115,14 +124,13 @@ export interface Resting {
 export async function restingOf(
   root: string,
   suite: string | undefined,
-  relations: Relations,
   changed: readonly string[],
   ignore: readonly string[] | undefined,
   what?: string,
 ): Promise<Resting> {
   const selection = await import('@variance-authority/sense/test-selection');
   const ignored = new Set(selection.ignoredBy(ignore, changed));
-  const rest = await restsOf(root, suite, relations, ignored.size === 0 ? changed : changed.filter((file) => !ignored.has(file)));
+  const rest = await restsOf(root, suite, ignored.size === 0 ? changed : changed.filter((file) => !ignored.has(file)));
   return {
     ...(rest.notes.length === 0 ? {} : { resting: rest.notes }),
     ...(rest.rests.length === 0 ? {} : { whole: { says: restsSaid(suite, rest.rests, rest.entries, what), rests: rest.rests } }),

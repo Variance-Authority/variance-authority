@@ -44,12 +44,12 @@ import { selectedRecordOf } from './mainline-selected.js';
 import { parseAtDistance } from './select-leg.js';
 import { carriedOver, diffFromBase } from './base-diff.js';
 import { baseCommit } from './covering-motion.js';
-import { coverageSource, harnessOf, harnessReach, readSource, readWithin, type CoverageSource, type MissedEntry } from './coverage-source.js';
-import { packageOwnership, partCounter } from './coverage-packages.js';
+import { coverageSource, harnessOf, readSource, readWithin, type CoverageSource, type MissedEntry } from './coverage-source.js';
+import { countEntries, packageOwnership, type CountedEntry } from './coverage-packages.js';
 import { mainlineBase, mainlineMissed } from './mainline-base.js';
 import type { textOver } from './coverage-over-text.js';
 import { runsOf } from './record-runs.js';
-import { indexNames, indexUpToCheckout, relationsFor } from './source-graph.js';
+import { indexUpToCheckout, relationsFor } from './source-graph.js';
 import { coverageSessions, type CoverageSessions } from './coverage-sessions.js';
 import { asOperator, nothingRecorded } from './suite-record.js';
 
@@ -131,11 +131,7 @@ export interface UnloadedChange {
 }
 
 /** One directory counted on its own. */
-export interface CoverageEntry {
-  readonly from: string;
-  readonly own: CoverageSource;
-  readonly uses: CoverageSource;
-}
+export type CoverageEntry = CountedEntry;
 
 /**
  * Count the records the request names, and compare them with their bases,
@@ -162,12 +158,13 @@ export async function coverage(request: ParsedCoverage, over: typeof textOver | 
   const reading = await readSource(request.root, request.from, request.packages === true);
   const names = 'missed' in reading
     ? { missed: reading.missed }
-    : notUpdated === undefined ? indexNames(reading.records) : { missed: notUpdated };
+    : notUpdated === undefined ? { get: (file: string) => reading.tree.name(file) ?? undefined } : { missed: notUpdated };
   if ('missed' in reading && request.from !== undefined) {
     throw new OperatorError(`\`--from ${request.from}\` is answered by the source index, and ${reading.missed}`);
   }
   const scope = 'missed' in reading ? undefined : reading.scope;
-  // The import graph, when a band or the in and out count asks how far each test is.
+  // The import graph, when a band or the in and out count asks how far each test is. It is still
+  // the graph JavaScript builds from every record (#1618), the one read of records `coverage` keeps.
   const relations = request.atDistance !== undefined || ('ownerOf' in reading && reading.ownerOf !== undefined)
     ? await relationsFor(request.root, ['.'], [], [])
     : undefined;
@@ -250,8 +247,7 @@ export async function coverage(request: ParsedCoverage, over: typeof textOver | 
   const count = countCoverage(now);
   const indexes = now.map((one) => one.index);
   const harness = harnessOf(records);
-  const reach = 'missed' in reading ? undefined : harnessReach(reading.records, harness);
-  const ofPart = partCounter(now, reach);
+  const listed = 'missed' in reading || reading.entries === undefined ? undefined : countEntries(reading.entries, now, harness);
   for (const entry of harness) loaded.add(entry);
   const unloadedChange = await changeNoSuiteLoads(request.root, suites, loaded);
   return {
@@ -273,12 +269,12 @@ export async function coverage(request: ParsedCoverage, over: typeof textOver | 
     ...('missed' in reading
       ? { sourceMissed: reading.missed }
       : {
-          source: coverageSource(reading, indexes, count, reach),
-          ...(reading.entries === undefined ? {} : {
-            entries: reading.entries.map((entry) => ('missed' in entry ? entry : { from: entry.from, own: ofPart(entry.own), uses: ofPart(entry.uses) })),
+          source: coverageSource(reading, indexes, count, harness),
+          ...(listed === undefined ? {} : {
+            entries: listed.entries,
             ...(reading.ownerOf === undefined ? {} : {
               // Under a band the band is the distance: the hop columns would only repeat it.
-              ownership: packageOwnership(now, reading.ownerOf, reading.entries, band === undefined ? walked : undefined),
+              ownership: packageOwnership(now, reading.ownerOf, listed.inOwnScope, band === undefined ? walked : undefined),
               ...(walked === undefined ? {} : { earned: earnedCoverage(unbanded, reading.ownerOf, walked) }),
             }),
           }),

@@ -72,7 +72,7 @@ export async function journeyReading(
   // What the suite rests on, moved by the patch or the install, runs the whole suite.
   const suite = await journeySuite(here, request.suite);
   const declared = selection.declaredSuites(here)?.find((one) => one.name === suite);
-  const { whole, ...rest } = await restingOf(here, suite, relations, [...changed.keys()], declared?.ignore);
+  const { whole, ...rest } = await restingOf(here, suite, [...changed.keys()], declared?.ignore);
   const base = { at: request.execution, given: true, ...rest };
   if (whole !== undefined) return fall({ ...base, ground: { kind: 'before', whole: whole.says, rests: whole.rests } }, { changed: [...changed.keys()], relations });
   const preimages = await patchPreimages(text, request.root);

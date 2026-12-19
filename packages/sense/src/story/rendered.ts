@@ -1,4 +1,6 @@
 // compass: variance-authority.reach.story
+import { reader } from './decode.js';
+
 /** Which component instance a `handed` note is of, as the tap opens a component's own note: `handed #3.2 loading=false`. */
 
 const RENDERED = /^handed #(\d+)\.(\d+) /u;
@@ -15,7 +17,7 @@ export function renderedOf(note: string): Rendered | undefined {
   return instance === undefined ? undefined : { instance, render: Number(render) };
 }
 
-/** The note as a call of no known instance says it. */
+/** The note as a call of no known instance says it: the addon's `unrendered`, which compares stories by it. */
 export function unrendered(note: string): string {
-  return note.replace(RENDERED, 'handed ');
+  return reader('storyUnrendered')([note])[0]!;
 }

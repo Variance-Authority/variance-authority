@@ -39,11 +39,11 @@ import {
 } from '@variance-authority/sense/test-selection';
 import { decidesResolution, workingTreeChanges } from '@variance-authority/sense';
 import { LOCKFILES } from '@variance-authority/sense/lock';
-import { idOf, type Relations } from '@variance-authority/core/relate';
+import { beforeReach, changedBefore, idOf, type Relations } from '@variance-authority/core/relate';
 import { filesBetween } from './base-diff.js';
 import { installDiffBetween, type DiffPoint, type InstallDiff } from './installed.js';
 import { mainlineMissed, type MainlineBase } from './mainline-base.js';
-import { restsUnder } from './select-before.js';
+import { restsUnder, treeAt } from './select-before.js';
 import { commitPoint } from './since.js';
 
 /** The drift a review reports: the shape change against the baseline, or why the first inclusion was not checked. */
@@ -148,10 +148,10 @@ export function reviewDrift(input: DriftInput): ReviewDrift {
  * what it did, or `undefined` when nothing did: the `before` each declares,
  * one of `files` under either, or the install `install` reads.
  */
-async function movedUnder(relations: Relations, lists: readonly (readonly string[])[], files: readonly string[], install: () => Promise<InstallDiff | undefined>): Promise<string | undefined> {
+async function movedUnder(under: (entries: readonly string[], files: readonly string[]) => readonly string[], lists: readonly (readonly string[])[], files: readonly string[], install: () => Promise<InstallDiff | undefined>): Promise<string | undefined> {
   if (lists.some((list) => list.join('\0') !== lists[0]!.join('\0'))) return 'declared `before` differently';
   if (files.length === 0) return undefined;
-  const rests = [...new Set(lists.flatMap((list) => restsUnder(relations, list, files)))].sort();
+  const rests = [...new Set(lists.flatMap((list) => under(list, files)))].sort();
   if (rests[0] !== undefined) return `moved \`${rests[0]}\`, which the suite rests on before reach`;
   return installed(await install());
 }
@@ -220,7 +220,8 @@ export async function readReviewDrift(from: DriftSources): Promise<ReviewDrift> 
   const before = beforeOf(root, suite);
   const since = from.runs?.commit === undefined ? [] : await movedSince(root, point.repository, from.runs.commit, from.commit);
   const baseBefore = await beforeAt(root, point, suite, 'the merge base');
-  const moved = await movedUnder(from.relations, 'missing' in baseBefore ? [before] : [before, baseBefore], from.changed, async () => from.installed);
+  const tree = await treeAt(root);
+  const moved = await movedUnder((entries, files) => restsUnder(tree, entries, files), 'missing' in baseBefore ? [before] : [before, baseBefore], from.changed, async () => from.installed);
   // Measured from the baseline's commit to the merge base on their own, whatever the change itself moved.
   const movedBetween = between === undefined || typeof between === 'string' || 'missing' in baseline || 'missing' in baseBefore
     ? undefined
@@ -282,7 +283,10 @@ async function movedSince(root: string, repository: string, commit: string, chec
 export async function movedBetweenOf(root: string, suite: string | undefined, relations: Relations, edges: BaseEdges, commit: string, base: string, baseBefore: readonly string[], between: readonly string[]): Promise<string | undefined> {
   const then = await beforeAt(root, await commitPoint(commit, [], root), suite, "the mainline record's commit");
   if ('missing' in then) return `may have declared \`before\` differently: ${then.missing}`;
-  return await movedUnder({ ...relations, depends: undone(relations, edges) }, [then, baseBefore], between, async () => installDiffBetween(commit, base, between, root));
+  // The merge base's graph is the checkout's with the change's edges undone, which no source index holds, so it is walked here (#1618).
+  const based = { ...relations, depends: undone(relations, edges) };
+  const under = (entries: readonly string[], files: readonly string[]) => entries.length === 0 ? [] : changedBefore(beforeReach(based, entries), files);
+  return await movedUnder(under, [then, baseBefore], between, async () => installDiffBetween(commit, base, between, root));
 }
 
 /** The record at `file`, with the test files the runs beside it observed whole at `commit`. */
