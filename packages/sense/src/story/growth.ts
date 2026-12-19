@@ -95,7 +95,8 @@ export function readGrowth(root: string, entries: readonly StoryEntry[]): Growth
   const reads = function* (): Generator<StoryRead> {
     for (const entry of entries) {
       const story = readStoryHeader(entry.path);
-      if (!story.notes.some(([, said]) => said.startsWith('handed ') && (said.endsWith('…') || longestOf(said) !== undefined))) unhanded.push(entry);
+      const { handed, clipped } = listsHanded(story.notes);
+      if (handed.size === 0 && clipped === 0) unhanded.push(entry);
       const { files, regions } = regionsOfStory(entry.path, story, known);
       const calls = (opens: Uint32Array) => reader('storyGrowth')(entry.path, opens);
       yield { file: entry.file, name: entry.name, story, ...(entry.written === undefined ? {} : { written: entry.written }), files: files.map((file) => inCheckout(root, file)), regions, calls };
@@ -119,6 +120,22 @@ interface Function {
   readonly text: string;
   readonly lengths: Map<number, CallAtLength>;
   readonly regions: Map<string, { readonly region: Region; readonly calls: Map<number, CallAtLength> }>;
+}
+
+/** The lists a story's calls were handed, by the call each opened, and how many notes were cut short and say no list whole. */
+function listsHanded(notes: Story['notes']): { readonly handed: Map<number, Pick<CallAtLength, 'list' | 'length'>>; readonly clipped: number } {
+  const handed = new Map<number, Pick<CallAtLength, 'list' | 'length'>>();
+  let clipped = 0;
+  for (const [at, said] of notes) {
+    if (!said.startsWith('handed ')) continue;
+    if (said.endsWith('…')) {
+      clipped += 1;
+      continue;
+    }
+    const longest = longestOf(said);
+    if (longest !== undefined) handed.set(at - 1, longest);
+  }
+  return { handed, clipped };
 }
 
 /** The growth between the calls `reads` hold. */
@@ -153,16 +170,8 @@ export function growthOf(reads: Iterable<StoryRead>): Handed {
       if (module === undefined) modules.set(own, module = { at: coordinatesOf(files[row]!, own), regions: own });
       return module;
     };
-    const handed = new Map<number, Pick<CallAtLength, 'list' | 'length'>>();
-    for (const [at, said] of story.notes) {
-      if (!said.startsWith('handed ')) continue;
-      if (said.endsWith('…')) {
-        clipped += 1;
-        continue;
-      }
-      const longest = longestOf(said);
-      if (longest !== undefined) handed.set(at - 1, longest);
-    }
+    const { handed, clipped: cut } = listsHanded(story.notes);
+    clipped += cut;
     if (handed.size === 0) continue;
     const opens = Uint32Array.from(handed.keys()).sort();
     const walked = calls(opens);
