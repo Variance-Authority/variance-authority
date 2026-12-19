@@ -2,13 +2,30 @@ import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
-import { orderingTimes, selectionFrom, timesFrom } from './selection-environment.js';
+import { describe, expect, it, vi } from 'vitest';
+import { takeReadFor } from './record-base.js';
+import { askedSelection, orderingTimes, selectionFrom, timesFrom } from './selection-environment.js';
 
 /** The cli this checkout builds, linked into a scratch checkout as an install would. */
 const CLI = fileURLToPath(new URL('../../../cli', import.meta.url));
 
 describe('the selection the environment asks for', () => {
+  it('passes no collected files to a selection the caller supplied', async () => {
+    const selection = { skip: new Set<string>(), notes: [], read: 'sha256:handed' };
+    const handed = vi.fn(async () => selection);
+    const landing = '/handed-selection/coverage.bin';
+    const ask = askedSelection(handed, () => landing, { root: '/checkout' }, {
+      VARIANCE_AUTHORITY_SINCE: '',
+      VARIANCE_AUTHORITY_BUDGET: '15',
+    })!;
+
+    const received = await ask(['test/collected.test.ts']);
+    const read = takeReadFor(landing);
+    expect(received).toBe(selection);
+    expect(handed.mock.calls).toEqual([[]]);
+    expect(read).toBe(selection.read);
+  });
+
   it('is absent without VARIANCE_AUTHORITY_SINCE, so every file runs', () => {
     expect(selectionFrom({}, { root: '/checkout' }, () => {})).toBeUndefined();
   });
