@@ -428,6 +428,71 @@ describe('the milestone under a checkout', () => {
     expect(recordedEyesAt(own)?.journals).toContainEqual({ case: ROUNDS.id, attempt: 1, journal: journal('here') });
   });
 
+  it('drops cases a run landed without measuring under an older milestone, and counts no row of theirs dropped', async () => {
+    const OTHER = { id: 'test/other.test.ts > other', file: 'test/other.test.ts', name: 'other' };
+    const journal = (by: string) => ({ complete: true, attention: [], by });
+    const { ci, first, worktree, own } = await laidWorktree(home);
+    await landRun(own, ranAlone(first, 'test/other.test.ts'), worktree, undefined, {
+      fresh: encodeAsSetExecutionIndex({ tests: [OTHER], modules: [] }),
+      run: { tests: [{ file: 'test/other.test.ts', complete: true }], commit: first },
+      eyes: { watched: [OTHER.id], journals: [{ case: OTHER.id, attempt: 1, journal: journal('measured') }] },
+    });
+    const run = { tests: [{ file: 'test/total.test.ts', complete: true }], commit: first };
+    await landRun(own, { version: 3, instrumentation: 'fixture', commit: first, tests: [{ ...run.tests[0]!, preconditions: [] }], modules: [] }, worktree, undefined, {
+      fresh: encodeAsSetExecutionIndex({ tests: [ROUNDS], modules: [] }),
+      run,
+      eyes: { watched: [ROUNDS.id], journals: [{ case: ROUNDS.id, attempt: 1, journal: journal('cased') }] },
+    });
+    expect(await readOwnLayer(own)).toMatchObject({ cased: [{ commit: first, files: ['test/total.test.ts'] }] });
+    const next = await publishedNext(home, ci);
+    await git(worktree, 'fetch', '--quiet', 'origin');
+    await git(worktree, 'checkout', '--quiet', '--detach', next);
+    await refetch(home, worktree, next);
+
+    const base = await suiteBase(worktree, { env: LOCAL });
+    expect(base).toMatchObject({ repin: { repinned: true, kept: [], cased: [], dropped: ['test/other.test.ts'], droppedBecause: { 'newer-record': 1 } } });
+    expect((await readOwnLayer(own))?.cased).toBeUndefined();
+    expect(JSON.stringify(recordedEyesAt(own) ?? {})).not.toContain('"cased"');
+  });
+
+  it('drops cases a run landed without measuring under an older milestone, though a later partial run keeps the row of their file', async () => {
+    const PARTIAL = { id: 'test/total.test.ts > partial', file: 'test/total.test.ts', name: 'partial' };
+    const journal = (by: string) => ({ complete: true, attention: [], by });
+    const { ci, first, worktree, own } = await laidWorktree(home);
+    await landRun(own, ranAlone(first, 'test/total.test.ts'), worktree, undefined, {
+      fresh: encodeAsSetExecutionIndex({ tests: [ROUNDS], modules: [] }),
+      run: { tests: [{ file: 'test/total.test.ts', complete: true }], commit: first },
+      eyes: { watched: [ROUNDS.id], journals: [{ case: ROUNDS.id, attempt: 1, journal: journal('measured') }] },
+    });
+    const run = { tests: [{ file: 'test/total.test.ts', complete: true }], commit: first };
+    await landRun(own, { version: 3, instrumentation: 'fixture', commit: first, tests: [{ ...run.tests[0]!, preconditions: [] }], modules: [] }, worktree, undefined, {
+      fresh: encodeAsSetExecutionIndex({ tests: [ROUNDS], modules: [] }),
+      run,
+      eyes: { watched: [ROUNDS.id], journals: [{ case: ROUNDS.id, attempt: 1, journal: journal('cased') }] },
+    });
+    const next = await publishedNext(home, ci);
+    await git(worktree, 'fetch', '--quiet', 'origin');
+    await git(worktree, 'checkout', '--quiet', '--detach', next);
+    await git(worktree, 'commit', '--quiet', '--allow-empty', '-m', 'after');
+    const after = await git(worktree, 'rev-parse', 'HEAD');
+    const partial = { tests: [{ file: 'test/total.test.ts', complete: false }], commit: after };
+    await landRun(own, { ...ranAlone(after, 'test/total.test.ts'), tests: [{ ...partial.tests[0]!, preconditions: [] }] }, worktree, undefined, {
+      fresh: encodeAsSetExecutionIndex({ tests: [PARTIAL], modules: [] }),
+      run: partial,
+      eyes: { watched: [PARTIAL.id], journals: [{ case: PARTIAL.id, attempt: 1, journal: journal('partial') }] },
+    });
+    expect(await readOwnLayer(own)).toMatchObject({
+      ran: [{ commit: after, files: ['test/total.test.ts'] }],
+      cased: [{ commit: first, files: ['test/total.test.ts'] }],
+    });
+    await refetch(home, worktree, next);
+
+    // The row stands where the partial run measured it; the cases the older run landed alone do not.
+    expect(await suiteBase(worktree, { env: LOCAL })).toMatchObject({ repin: { repinned: true, kept: ['test/total.test.ts'], cased: [] } });
+    expect((await readOwnLayer(own))?.cased).toBeUndefined();
+    expect(JSON.stringify(recordedEyesAt(own) ?? {})).not.toContain('"cased"');
+  });
+
   it('lays a newer snapshot whole when this checkout recorded under other probes', async () => {
     const { ci, worktree, own } = await laidWorktree(home);
     const next = await publishedNext(home, ci);
