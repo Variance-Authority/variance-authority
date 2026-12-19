@@ -5,7 +5,9 @@ something gets slower faster than the thing it works on gets bigger, in
 JavaScript or Rust. Each case
 named below is a scenario of [`cases/superlinear-case`](https://github.com/Variance-Authority/variance-authority/tree/main/cases/superlinear-case):
 ten solved problems recorded against the code before their fix, and ten negatives.
-Its gate prints how often each detector is right today. For the steps that follow
+Its gate prints how often each detector is right today. A case the gate cannot
+record, such as a process for each item, is a row of the tables below that
+names its command instead. For the steps that follow
 a confirmed case, from timing to a held gain, read
 [from a repeat to a faster program](make-it-faster.md).
 
@@ -28,9 +30,11 @@ Ask all three. A place two of them name is where to start.
 Scale a test only where the answer says the runs gave too few sizes: an
 `--amplifiers` row `unproven`, whose `scale` lines name the test to run at more
 sizes, or `--growth`'s count of functions handed lists of one length only, or of
-a family with no size. Then record that one test at sizes that double, such as
-10, 20, 40 and 80, from one body (`it.each`, or a macro in Rust), and ask again.
-A row with no such line needs no scaled test: the runs already sized it.
+a family with no size, where `variance covering --file <f> --function <name>`
+names the tests that ran the place. Then record that one test at sizes that
+double, such as 10, 20, 40 and 80, from one body (`it.each`, or a macro in Rust),
+and ask again. A place the answers name with no such line was sized by the runs
+it has.
 
 ### In Rust
 
@@ -42,10 +46,12 @@ VARIANCE_AUTHORITY_STORY=1 npx variance cargo --suite unit
 
 Its story holds each function's and closure's entry and each round of a loop's
 body, and no values. So `--amplifiers` and `--repeats` read it as they read a
-JavaScript one, and `--growth` has no list lengths to compare. One test at
-several sizes is one macro or one parameterised body, since the line tables
-give its tests one line. Only the test's own process is told, and code your
-profile optimises loses the calls it inlined. [Record a story of each
+JavaScript one, and `--growth` has no list lengths to compare: it reads a Rust
+test only through a family's size, from three tests or more of one macro or one
+parameterised body, which the line tables give one line. Only the test's own
+process is told; each thread's work is read after the last thing that thread
+ran, not under the code that handed it over; a story past 2^28 blocks is partial
+and skipped; and code your profile optimises loses the calls it inlined. [Record a story of each
 test](https://variance-authority.dev/docs/rust-reference#record-a-story-of-each-test) holds
 the rest.
 
@@ -74,12 +80,12 @@ costs never show:
 - **A process, a git call or a fetch for each item.** The story counts the call
   that starts it, a few visits, and nothing of what it waits for. The calls grow
   with the items one for one, so no detector marks them, and each can cost a
-  second. `variance view --concurrent` read the mainline's history once for each
-  of its 241 kept commits, a fetch and a read each: 904 s on the first run in a
+  second. `variance view --concurrent` read each of its 241 kept mainline
+  commits' records from the share, a fetch and a read each: 904 s on the first run in a
   new worktree, 275 s of it CPU, and no mark. Look for it where a command's time
   passed is far beyond its CPU time, or where a profile shows `spawnSync` or a
-  child process: count the processes per item with `GIT_TRACE2_EVENT` or
-  `strace -f`, at two sizes.
+  child process: count the processes per item at two sizes, with
+  `GIT_TRACE2_EVENT` for git or the system's process tracer for the rest.
 
 ## A mark that is false
 
@@ -113,6 +119,8 @@ costs never show:
 | One walk for every item, scoped to what is asked | `view --concurrent` reading which branches touch this checkout's packages with two `git rev-list` walks over every branch at once, limited to those packages and to branches committed in the window, instead of a fetch and a read for each mainline commit |
 
 After the fix, record the same sizes again: the slope is 1, and the mark is gone.
+For a process for each item, count the processes again: they no longer rise with
+the items.
 
 ## Never add at scale
 
@@ -127,11 +135,16 @@ different question instead:
 - **Every pull request or every branch**: a listing walked whole. Ask git or the
   forge for the ones that touch what is asked, and leave out branches older than
   the window.
-- **A list as long as the repository in JavaScript**: every file, every commit.
-  Keep it in the Rust addon and hand JavaScript the page, the first rows or the
-  count.
+- **A list as long as the repository, held item by item in a script language**:
+  every file, every commit. Keep it where it is produced, in git or a native
+  module, and hand the script the page, the first rows or the count.
 
-## Cases from the hunt
+## Add a confirmed case
 
-None recorded yet. A confirmed case is added here, and as a scenario of
-`cases/superlinear-case` when it can be recorded.
+A case confirmed by timing at sizes that double becomes a scenario of
+`cases/superlinear-case`, recorded against the code before its fix, so the gate
+counts whether each detector names it. A case no detector can mark, such as a
+process for each item, is no scenario: it is a row of the tables here that names
+its command. Its pattern goes in
+[what fixed it](#what-fixed-it), and a mark it showed to be false goes in
+[a mark that is false](#a-mark-that-is-false).
