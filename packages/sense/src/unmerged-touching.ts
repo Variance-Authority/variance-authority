@@ -14,7 +14,7 @@
 import { gitRead as git } from './git-plain.js';
 import { packageOwner, packagesHolding } from './package-owner.js';
 import { readWorktrees, real, worktreesOf } from './unmerged-changes.js';
-import { branchesTouching, readChangeNames } from './unmerged-reads.js';
+import { branchesTouching, readChangeNames, readChangesWithin } from './unmerged-reads.js';
 
 /** Where an unmerged change was seen: a worktree of this clone, or a branch of one of its remotes. */
 export type TouchingPlace =
@@ -62,9 +62,9 @@ export function unmergedTouching(root: string, mainline: string, remote: string,
   const scope = scopeOf(here, edited);
   const within = new Set(scope);
   // The worktrees are read while the remote branches are walked, and the branches that touch the scope then read as any change is.
-  const reading = readWorktrees(trees.filter((tree) => real(tree.path) !== here), mainline, within, true);
+  const reading = readWorktrees(trees.filter((tree) => real(tree.path) !== here), (asked) => readChangesWithin(asked, mainline, within));
   const { branches, stale } = branchesTouching(here, remote, mainline, since, scope);
-  const branchReading = readChangeNames(branches.map(({ head }) => ({ at: here, head, worktree: false })), mainline, within, true);
+  const branchReading = readChangesWithin(branches.map(({ head }) => ({ at: here, head, worktree: false })), mainline, within);
   const seen: { readonly places: TouchingPlace[]; readonly files: Set<string> }[] = [];
   const byBranch = new Map<string, { readonly places: TouchingPlace[]; readonly files: Set<string> } | 'own'>();
   if (own.branch !== undefined) byBranch.set(own.branch, 'own');

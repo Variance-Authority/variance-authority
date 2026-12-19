@@ -181,7 +181,9 @@ folder's page lists the ones the record holds.
 npx variance view --concurrent
 ```
 
-This writes a page of the unmerged work that touches yours: a Map coloured by
+This writes, in place of the whole page, a page of the unmerged work that
+touches yours alone: it has no Tests or History tab, because it reads no record
+and no history, so `--from` and `--suite` do nothing with it. It is a Map coloured by
 how many other unmerged changes edit each package your checkout edits, whatever
 files of it they edit. It starts from your change, its files changed since it
 left the mainline, committed or not. It then reads only the work in the packages

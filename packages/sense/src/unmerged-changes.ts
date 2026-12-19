@@ -23,7 +23,7 @@ import { WORKTREE_LIST, worktreeList } from './worktree-list.js';
 import { gapAfter, type LineRange } from './test-selection/diff-lines.js';
 import { newFileDiff, newFileShown } from './new-file-diff.js';
 import { changeInRecord, changeReadOf, placeThrough, type ChangeRead, type Hunk } from './test-selection/placed.js';
-import { readChangeNames, type ChangeNamed } from './unmerged-reads.js';
+import { readChangeNames, type ChangeAsked, type ChangeNamed } from './unmerged-reads.js';
 import { sharingOf, together, type FilesOnly, type ProposalPlace, type ProposalWords, type Sharing, type UnmergedPlace } from './unmerged-sharing.js';
 
 /** An open pull request as its host lists it: the commit at its head and the paths it changes. */
@@ -140,15 +140,14 @@ export interface WorktreeRead {
 }
 
 /**
- * The changes of `trees`, each read from where it left `mainline`, started now
- * and taken when asked, so other work runs meanwhile: each worktree git could
- * read, and the path of each it could not, a gone one first. `within` and
- * `scoped` limit the files read, as `readChangeNames` says.
+ * The changes of `trees`, each read by `read` from where it left the mainline,
+ * started now and taken when asked, so other work runs meanwhile: each
+ * worktree git could read, and the path of each it could not, a gone one first.
  */
-export function readWorktrees(trees: readonly Worktree[], mainline: string, within?: ReadonlySet<string>, scoped = false): { take(): { readonly read: readonly WorktreeRead[]; readonly unread: readonly string[] } } {
+export function readWorktrees(trees: readonly Worktree[], read: (asked: readonly ChangeAsked[]) => { take(): readonly ChangeNamed[] }): { take(): { readonly read: readonly WorktreeRead[]; readonly unread: readonly string[] } } {
   const unread = trees.filter(({ gone }) => gone).map(({ path }) => path);
   const asked = trees.filter(({ gone }) => !gone);
-  const reading = readChangeNames(asked.map((tree) => ({ at: tree.path, head: tree.head, worktree: true })), mainline, within, scoped);
+  const reading = read(asked.map((tree) => ({ at: tree.path, head: tree.head, worktree: true })));
   return {
     take() {
       const read: WorktreeRead[] = [];
@@ -389,7 +388,7 @@ function candidatesOf(here: string, head: string, mainline: string, pullRequests
   const byHead = new Map<string, Candidate>();
   const byBranch = new Map<string, Candidate>();
   // The worktrees are read while the host lists the pull requests.
-  const reading = readWorktrees(trees.filter((tree) => which === 'every' || real(tree.path) !== here), mainline, within);
+  const reading = readWorktrees(trees.filter((tree) => which === 'every' || real(tree.path) !== here), (asked) => readChangeNames(asked, mainline, within));
   const pulls = pullRequests();
   const { read, unread } = reading.take();
   for (const { tree, base, names } of read) {

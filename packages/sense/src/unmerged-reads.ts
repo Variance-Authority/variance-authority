@@ -45,7 +45,8 @@ export interface BranchesTouching {
 
 /** The addon's reading of changes by name. */
 export interface NativeChangeNames {
-  readChangeNames(asked: readonly ChangeAsked[], mainline: string, within?: readonly string[], scoped?: boolean): { take(): readonly ChangeNamed[] };
+  readChangeNames(asked: readonly ChangeAsked[], mainline: string, within?: readonly string[]): { take(): readonly ChangeNamed[] };
+  readChangesWithin(asked: readonly ChangeAsked[], mainline: string, scope: readonly string[]): { take(): readonly ChangeNamed[] };
   branchesTouching(root: string, remote: string, mainline: string, since: number, scope: readonly string[]): BranchesTouching;
 }
 
@@ -54,11 +55,19 @@ export interface NativeChangeNames {
  * Starts reading `asked` against `mainline`; `take` waits for the reads and
  * answers in the order asked. A worktree's untracked files are looked for
  * among `within` alone when it is given: only the folders on their paths are
- * walked. Its tracked files are read whole, unless `scoped`: then they are
- * read among `within` too, each a file or a folder, as a commit's are.
+ * walked. Its tracked files are read whole.
  */
-export function readChangeNames(asked: readonly ChangeAsked[], mainline: string, within?: ReadonlySet<string>, scoped = false): { take(): readonly ChangeNamed[] } {
-  return addonOf().readChangeNames(asked, mainline, within === undefined ? undefined : [...within], scoped);
+export function readChangeNames(asked: readonly ChangeAsked[], mainline: string, within?: ReadonlySet<string>): { take(): readonly ChangeNamed[] } {
+  return addonOf().readChangeNames(asked, mainline, within === undefined ? undefined : [...within]);
+}
+
+/**
+ * Starts reading `asked` against `mainline`, as `readChangeNames` does, within
+ * `scope` alone, each a file or a folder: a worktree's files, tracked and
+ * untracked, and a commit's, are those of the scope.
+ */
+export function readChangesWithin(asked: readonly ChangeAsked[], mainline: string, scope: ReadonlySet<string>): { take(): readonly ChangeNamed[] } {
+  return addonOf().readChangesWithin(asked, mainline, [...scope]);
 }
 
 /**

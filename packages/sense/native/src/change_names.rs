@@ -61,14 +61,29 @@ impl ChangeReads {
 /// Starts reading each of `asked` against `mainline`, a ref git reads, and returns at once.
 /// A worktree's untracked files are looked for among `within` alone when it is
 /// given: the walk then reads only the folders on their paths, not the worktree.
-/// With `scoped`, its tracked files are read among `within` too, each a file or
-/// a folder, so a worktree is read by the scope asked and never whole, and a
-/// commit's files are those of the scope it changes.
 /// bound: the worktrees and pull request heads of the repository, and the files of the asking change
 #[napi]
-pub fn read_change_names(asked: Vec<ChangeAsked>, mainline: String, within: Option<Vec<String>>, scoped: Option<bool>) -> ChangeReads {
-    let scoped = scoped.unwrap_or(false);
-    ChangeReads { running: Some(thread::spawn(move || each(&asked, |one| named(one, &mainline, within.as_deref(), scoped)))) }
+pub fn read_change_names(asked: Vec<ChangeAsked>, mainline: String, within: Option<Vec<String>>) -> ChangeReads {
+    ChangeReads { running: Some(thread::spawn(move || each(&asked, |one| named(one, &mainline, within.as_deref().map_or(Among::All, Among::Untracked))))) }
+}
+
+/// Starts reading each of `asked` against `mainline`, as `read_change_names`
+/// does, within `scope` alone, each a file or a folder: a worktree's files,
+/// tracked and untracked, and a commit's, are those of the scope, and a
+/// worktree is never read whole.
+/// bound: the worktrees and recent branches that touch one change's packages, and the files of those packages
+#[napi]
+pub fn read_changes_within(asked: Vec<ChangeAsked>, mainline: String, scope: Vec<String>) -> ChangeReads {
+    ChangeReads { running: Some(thread::spawn(move || each(&asked, |one| named(one, &mainline, Among::Every(&scope))))) }
+}
+
+/// Which files of a change are read: all of them, its untracked ones among
+/// the paths given and its tracked ones whole, or every one among them.
+#[derive(Clone, Copy)]
+enum Among<'a> {
+    All,
+    Untracked(&'a [String]),
+    Every(&'a [String]),
 }
 
 /// `read` of every one of `asked`, on as many threads as the machine runs, in the order asked.
@@ -103,7 +118,7 @@ fn names(listed: &[u8]) -> Vec<String> {
     listed.split(|byte| *byte == 0).filter(|name| !name.is_empty()).map(|name| String::from_utf8_lossy(name).into_owned()).collect()
 }
 
-fn named(one: &ChangeAsked, mainline: &str, within: Option<&[String]>, scoped: bool) -> ChangeNamed {
+fn named(one: &ChangeAsked, mainline: &str, among: Among) -> ChangeNamed {
     let held = one.worktree || run(&one.at, &["cat-file", "-e", &format!("{}^{{commit}}", one.head)], None).is_some();
     if !held {
         return ChangeNamed::default();
@@ -113,9 +128,12 @@ fn named(one: &ChangeAsked, mainline: &str, within: Option<&[String]>, scoped: b
         return ChangeNamed { held, ..ChangeNamed::default() };
     };
     let read = if one.worktree {
-        on_disk(&one.at, &base, within, scoped)
+        on_disk(&one.at, &base, among)
     } else {
-        committed(&one.at, &base, &one.head, within.filter(|_| scoped))
+        committed(&one.at, &base, &one.head, match among {
+            Among::Every(scope) => Some(scope),
+            Among::All | Among::Untracked(_) => None,
+        })
     };
     match read {
         Some((files, untracked)) => ChangeNamed { held, base: Some(base), files, untracked, unread: false },
@@ -171,9 +189,14 @@ fn among(file: &str, within: &HashSet<&str>) -> bool {
     within.contains(file) || file.match_indices('/').any(|(at, _)| within.contains(&file[..at]))
 }
 
-/// The worktree's untracked files among `within` when given, and its tracked
-/// files that differ from `base`, among `within` too when `scoped`.
-fn on_disk(at: &str, base: &str, within: Option<&[String]>, scoped: bool) -> Option<(Vec<String>, Vec<String>)> {
+/// The worktree's tracked files that differ from `base`, and its untracked
+/// ones, each kept to the paths `among` names for it.
+fn on_disk(at: &str, base: &str, among: Among) -> Option<(Vec<String>, Vec<String>)> {
+    let (within, scoped) = match among {
+        Among::All => (None, false),
+        Among::Untracked(within) => (Some(within), false),
+        Among::Every(scope) => (Some(scope), true),
+    };
     let mut listing = vec!["--literal-pathspecs", "ls-files", "--others", "--exclude-standard", "--full-name", "-z"];
     let named = within.map(|within| (within, fitted(within)));
     if let Some((_, paths)) = &named {
