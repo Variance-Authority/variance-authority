@@ -100,8 +100,9 @@ export const leaks = (log, places) => places.filter((place) => log.includes(plac
 
 /**
  * Whether a run read the files it was handed: what a command it ran printed
- * holds the diff of one, however the command was spelled. A listing of the pull
- * request's files names every path and prints no diff.
+ * holds the diff of one, by the `header` git wrote for it, however the command
+ * was spelled. A listing of the pull request's files names every path and
+ * prints no diff.
  */
 export const reached = (log, files) => {
   const printed = log.split('\n').flatMap((line) => {
@@ -112,13 +113,8 @@ export const reached = (log, files) => {
       return [];
     }
   });
-  return files.some(({ path }) => printed.some((output) => [`diff --git a/${path} `, `diff --git "a/${cQuoted(path)}" `].some((header) => output.includes(header))));
+  return files.some(({ path, header = `diff --git a/${path} ` }) => printed.some((output) => output.includes(header)));
 };
-
-const ESCAPES = { 7: 'a', 8: 'b', 9: 't', 10: 'n', 11: 'v', 12: 'f', 13: 'r', 34: '"', 92: '\\' };
-
-/** A path as git writes it in a header when `core.quotePath` is on, its default: a byte outside printable ASCII as octal. */
-const cQuoted = (path) => [...Buffer.from(path)].map((byte) => (ESCAPES[byte] ? `\\${ESCAPES[byte]}` : byte < 32 || byte > 126 ? `\\${byte.toString(8).padStart(3, '0')}` : String.fromCharCode(byte))).join('');
 
 /** A checkout's path, and the same path as a directory name: an agent's session directory spells the checkout it runs in. */
 export const places = (checkouts) => checkouts.flatMap((path) => [path, path.replaceAll('/', '-')]);
@@ -203,6 +199,8 @@ const main = () => {
   symlinkSync(join(process.env.CODEX_HOME || join(homedir(), '.codex'), 'auth.json'), join(codexHome, 'auth.json'));
   const quoted = unquoted(places(checkouts()), staged);
   const split = parts(listed.filter((file) => !file.generated));
+  // The header git wrote for each file, quoting and all: a run that printed a diff printed it the same way.
+  const headers = new Map(listed.map(({ path, text }) => [path, text.split('\n', 1)[0]]));
   if (split.length === 0) fail('no review made: every file the pull request changes is marked generated.');
   const reviews = split.map((part, at) => {
     const [out, logged] = [`review-${at + 1}.md`, `run-${at + 1}.jsonl`].map((name) => join(root, name));
@@ -220,7 +218,7 @@ const main = () => {
     const text = readFileSync(logged, 'utf8');
     const named = leaks(text, quoted);
     if (named.length > 0) fail(`the run does not count, its log names ${named.join(', ')}: ${logged}.`);
-    if (!reached(text, part.map((path) => ({ path })))) fail(`no review made: the run read the diff of none of ${part.join(', ')}: ${logged}.`);
+    if (!reached(text, part.map((path) => ({ path, header: headers.get(path) })))) fail(`no review made: the run read the diff of none of ${part.join(', ')}: ${logged}.`);
     const review = existsSync(out) ? readFileSync(out, 'utf8').trim() : '';
     if (!review) fail(`codex wrote no review; its log is ${logged}.`);
     return split.length === 1 ? review : `### ${part.join(', ')}\n\n${review}`;

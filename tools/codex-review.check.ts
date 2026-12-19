@@ -166,7 +166,7 @@ describe('the command', () => {
   });
 
   it('splits a pull request larger than one run reads among runs, each naming the files it reviews', () => {
-    const run = review(`echo "{\\"item\\":{\\"type\\":\\"command_execution\\",\\"aggregated_output\\":\\"diff --git a/$(echo "$*" | grep -o 'src/[ab]\\.ts' | head -1) b\\"}}"; echo "reviewed $(echo "$*" | grep -o 'reviews .*: [^.]*')" > "$out"`, undefined, { big: true });
+    const run = review(`echo "{\\"item\\":{\\"type\\":\\"command_execution\\",\\"aggregated_output\\":\\"diff --git a/$(echo "$*" | grep -o 'src/[ab]\\.ts' | head -1) b/$(echo "$*" | grep -o 'src/[ab]\\.ts' | head -1)\\"}}"; echo "reviewed $(echo "$*" | grep -o 'reviews .*: [^.]*')" > "$out"`, undefined, { big: true });
     expect(run.stderr).toBe('');
     expect(run.stdout).toBe([
       '### src/b.ts',
@@ -182,7 +182,7 @@ describe('the command', () => {
   });
 
   it('hands each run the pull request as it was fetched, whatever an earlier run wrote', () => {
-    const run = review(`echo "{\\"item\\":{\\"type\\":\\"command_execution\\",\\"aggregated_output\\":\\"diff --git a/$(echo "$*" | grep -o 'src/[ab]\\.ts' | head -1) b\\"}}"; grep -c written pr.md > "$out"; echo written >> pr.md`, undefined, { big: true });
+    const run = review(`echo "{\\"item\\":{\\"type\\":\\"command_execution\\",\\"aggregated_output\\":\\"diff --git a/$(echo "$*" | grep -o 'src/[ab]\\.ts' | head -1) b/$(echo "$*" | grep -o 'src/[ab]\\.ts' | head -1)\\"}}"; grep -c written pr.md > "$out"; echo written >> pr.md`, undefined, { big: true });
     expect(run.stdout).toBe(['### src/b.ts', '', '0', '', '### src/a.ts', '', '0', '', GENERATED].join('\n'));
   });
 
@@ -276,7 +276,7 @@ describe('reaching the pull request', () => {
     const printed = git('diff');
     rmSync(repo, { recursive: true, force: true });
     const log = JSON.stringify({ item: { type: 'command_execution', command: 'git diff', aggregated_output: printed } });
-    expect(reached(log, [{ path: 'café.ts' }])).toBe(true);
+    expect(reached(log, [{ path: 'café.ts', header: printed.split('\n', 1)[0] }])).toBe(true);
   });
 
   it('is not a log that listed the files and read none of them', () => {
