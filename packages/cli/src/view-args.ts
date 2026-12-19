@@ -29,9 +29,9 @@ export function parseViewArgs(flags: Flags): ParsedView {
   return { command, ...(suite === undefined ? {} : { suite }), ...(from === undefined ? {} : { from }), ...(since === undefined ? {} : { since: windowOf(since) }), ...(flags.present.has('--concurrent') ? { concurrent: true } : {}) };
 }
 
-/** `14d` or `2w`: a window in days or weeks, as ms. A month has no fixed length, so `m` is refused. */
+/** `14d` or `2w`: a window in days or weeks, as ms. A month has no fixed length, so `m` is refused, and history is kept by the day, so `h` is too. */
 function windowOf(value: string): number {
   const span = spanOf(value);
-  if (span === undefined || span.unit === 'm') throw new OperatorError(`view: --since takes days or weeks, such as 14d or 2w, not ${value}`);
+  if (span === undefined || span.unit === 'm' || span.unit === 'h') throw new OperatorError(`view: --since takes days or weeks, such as 14d or 2w, not ${value}`);
   return span.count * (span.unit === 'w' ? 7 : 1) * DAY;
 }

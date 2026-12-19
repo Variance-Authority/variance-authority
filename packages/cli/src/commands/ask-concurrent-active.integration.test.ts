@@ -1,3 +1,4 @@
+import { utimesSync, writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { asked, commit, edit, fetched, git, leftAlone, lines, oldCommit, primary, publish, worktree, write } from './ask-concurrent.fixture.js';
 import { run } from './ask-packages.fixture.js';
@@ -53,7 +54,9 @@ describe('variance ask concurrent, within the window', () => {
     process.chdir(mine);
 
     const answered = await run(['ask', 'concurrent', '--since', 'two hours']);
-    expect(answered.err).toContain('`--since two hours` is no window: say minutes, hours or days, such as `30m`, `2h` or `3d`.');
+    expect(answered.err).toContain('`--since two hours` is no window: say hours, days or weeks, such as `1h`, `2h` or `3d`.');
+    // `m` is a month wherever a span is typed, and a month has no fixed length.
+    expect((await run(['ask', 'concurrent', '--since', '30m'])).err).toContain('`--since 30m` is no window');
     expect(answered.code).not.toBe(0);
   });
 
@@ -109,5 +112,30 @@ describe('variance ask concurrent, within the window', () => {
     edit(mine, 'src/a.ts', 7, 'export const line5 = 50;');
 
     expect(await asked(mine)).toContain('branch origin/elsewhere\n  same lines: src/a.ts 7');
+  });
+
+  it('does not date a remote branch no fetch has logged by its commit, and names it as undated', async () => {
+    const root = primary();
+    const head = oldCommit(root, 'src/a.ts', 5, 0);
+    git(['-c', 'core.logAllRefUpdates=false', 'update-ref', 'refs/remotes/origin/cloned', head], root);
+    const mine = worktree(root, 'mine');
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+
+    const out = await asked(mine);
+    expect(out).not.toContain('branch origin/cloned');
+    expect(out).toContain('1 remote branch has no fetch in its log, so when it moved is not known, and it is not read.');
+  });
+
+  it('says how long ago the clone last fetched, from whichever worktree fetched', async () => {
+    const root = primary();
+    const fetcher = worktree(root, 'fetcher');
+    const fetchHead = git(['rev-parse', '--path-format=absolute', '--git-path', 'FETCH_HEAD'], fetcher).trim();
+    writeFileSync(fetchHead, '');
+    const at = Date.now() / 1000 - 30 * 60;
+    utimesSync(fetchHead, at, at);
+    const mine = worktree(root, 'mine');
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+
+    expect(await asked(mine)).toContain('Remote branches are as fresh as the last fetch, and the last fetch was 30 minutes ago.');
   });
 });

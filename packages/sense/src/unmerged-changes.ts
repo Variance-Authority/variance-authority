@@ -37,8 +37,8 @@ export interface ActiveWindow {
   readonly fetched?: number;
   /** Why no remote branch was read, when none could be. */
   readonly branchesUnread?: string;
-  /** Remote branches dated by their tip's committer date, having no log: a clone wrote them, and no fetch moved them since. */
-  readonly committerDated: number;
+  /** Remote branches whose ref has no log, as a clone writes them before any fetch: not dated, so not read. */
+  readonly undated: number;
 }
 
 /**
@@ -297,7 +297,7 @@ export function unmergedChanges(root: string, mainline: string, since: number, p
   if (changed === undefined) throw new Error(`\`${mainline}\` and this checkout's HEAD share no history`);
   const asked = planned.length > 0 ? 'named' : 'diff';
   const mine = asked === 'named' ? { ...changed, lines: plannedAt(planned, changed) } : changed;
-  if (mine.lines.size === 0) return { mainline, base: mine.base, files: 0, asked, sharing: [], apart: 0, unread: [], window: { since, idle: 0, committerDated: 0 } };
+  if (mine.lines.size === 0) return { mainline, base: mine.base, files: 0, asked, sharing: [], apart: 0, unread: [], window: { since, idle: 0, undated: 0 } };
 
   const { candidates, unread, window } = candidatesOf(here, head, mainline, since, 'others', new Set(mine.lines.keys()));
   const sharing: Sharing[] = [];
@@ -374,7 +374,7 @@ function candidatesOf(here: string, head: string, mainline: string, since: numbe
     idle: present.length - read.length + branches.idle,
     ...(branches.fetched === undefined ? {} : { fetched: branches.fetched }),
     ...(branches.unread === undefined ? {} : { branchesUnread: branches.unread }),
-    committerDated: moved.filter(({ dated }) => dated === 'commit').length,
+    undated: branches.undated,
   };
   return { candidates: byHead.values(), unread, window };
 }

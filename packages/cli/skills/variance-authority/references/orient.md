@@ -343,7 +343,8 @@ there are no figures.
 
 Which other active work touches the files you plan to change, or what the
 checkout's change touches. Active means moved within a window, two hours unless
-`--since` says otherwise (`30m`, `4h`, `3d`):
+`--since` says otherwise in hours, days or weeks (`1h`, `4h`, `3d`), the units
+every window takes; `m` is a month there, so it is refused:
 
 - **A worktree** of the repository moves when git writes its index, its `HEAD`
   or `HEAD`'s log: a commit, a checkout, a stage, or any git command that
@@ -351,13 +352,14 @@ checkout's change touches. Active means moved within a window, two hours unless
   at yet does not move it.
 - **A remote branch** moves when a fetch moves it: the time is the fetch's entry
   in the ref's log, not the commit's date, so a branch rebased onto an old
-  commit and pushed ten minutes ago is active. A ref a clone wrote has no log,
-  and its tip's committer date stands in; the answer counts those.
+  commit and pushed ten minutes ago is active. A ref a clone wrote has no log
+  until a fetch moves it: when it moved is not known, so it is not read, and
+  the answer counts those.
 
 An unmerged branch nobody moved within the window is not somebody's work, and is
 not read. The answer says how many worktrees and remote branches moved before
-the window and when this clone last fetched: a remote branch is as fresh as that
-fetch. A pull request from a fork has no branch in this clone, and is not seen.
+the window and when this clone last fetched, from whichever worktree did: a
+remote branch is as fresh as that fetch. A pull request from a fork has no branch in this clone, and is not seen.
 A clone that keeps its refs in reftable has its remote branches named as not
 read. No forge is asked.
 

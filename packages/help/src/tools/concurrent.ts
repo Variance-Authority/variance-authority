@@ -13,6 +13,7 @@
 // compass: variance-authority.report.agent-surface
 
 import { isAbsolute } from 'node:path';
+import { spanOf } from '@variance-authority/core/span';
 import { spellingOf, type Spelling, type Tool } from '@variance-authority/mcp/tools';
 import { unmergedChanges, unmergedWork, type ActiveWindow, type PlannedPlace, type Sharing, type UnmergedChanges, type UnmergedPlace } from '@variance-authority/sense';
 import { operatorError } from '../operator.js';
@@ -47,20 +48,21 @@ export type Concurrent = UnmergedChanges;
 /** The window when none is named: work moved in the last two hours is active. */
 export const ACTIVE_WINDOW = '2h';
 
-const UNITS: Readonly<Record<string, number>> = { m: 60_000, h: 3_600_000, d: 86_400_000 };
+const HOUR = 3_600_000;
+const HOURS: Readonly<Record<string, number>> = { h: 1, d: 24, w: 168 };
 
-/** The window said, `<count><m|h|d>` such as `30m` or `2h`, in milliseconds. */
-export function windowOf(said: string = ACTIVE_WINDOW): number {
-  const parsed = /^(\d+)([mhd])$/u.exec(said.trim());
-  if (parsed === null || Number(parsed[1]) === 0) throw operatorError(`\`--since ${said}\` is no window: say minutes, hours or days, such as \`30m\`, \`2h\` or \`3d\`.`);
-  return Number(parsed[1]) * UNITS[parsed[2]!]!;
+/** The window said, a span of hours, days or weeks such as `2h`, in milliseconds; a month has no fixed length, so `m` is refused. */
+function activeWindowOf(said: string = ACTIVE_WINDOW): number {
+  const span = spanOf(said);
+  if (span === undefined || span.unit === 'm') throw operatorError(`\`--since ${said}\` is no window: say hours, days or weeks, such as \`1h\`, \`2h\` or \`3d\`.`);
+  return span.count * HOURS[span.unit]! * HOUR;
 }
 
 /** The window `input` names, or {@link ACTIVE_WINDOW}, as a time in milliseconds from `now`. */
 export function sinceIn(input: Readonly<Record<string, unknown>> | undefined, now: number): number {
   const said = input?.['since'];
   if (said !== undefined && typeof said !== 'string') throw operatorError('`since` is a window such as `2h`.');
-  return now - windowOf(said);
+  return now - activeWindowOf(said);
 }
 
 /**
@@ -154,7 +156,7 @@ function shared(one: Sharing): readonly string[] {
 /** A sentence for each place not read. */
 function missedOf(read: Pick<UnmergedChanges, 'unread' | 'window'>): readonly string[] {
   return [
-    ...(read.window.committerDated === 0 ? [] : [`${plural(read.window.committerDated, 'remote branch has', 'remote branches have')} no fetch in its log, so its commit's date stood in for when it moved.`]),
+    ...(read.window.undated === 0 ? [] : [`${plural(read.window.undated, 'remote branch has', 'remote branches have')} no fetch in its log, so when it moved is not known, and it is not read.`]),
     ...(read.window.branchesUnread === undefined ? [] : [`Remote branches were not read: ${read.window.branchesUnread}.`]),
     ...read.unread.map((place) => `${isAbsolute(place) ? 'Worktree' : 'Branch'} ${place} could not be read.`),
   ];
@@ -201,7 +203,7 @@ export const concurrent: Tool<unknown> = {
       },
       since: {
         type: 'string',
-        description: 'Window such as 30m, 2h or 3d; default 2h.',
+        description: 'Window such as 1h, 2h or 3d; default 2h.',
       },
     },
     additionalProperties: false,
