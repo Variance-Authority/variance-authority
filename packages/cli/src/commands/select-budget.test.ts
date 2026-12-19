@@ -320,6 +320,19 @@ describe('the edit loop under a budget', () => {
       expect(cut.notes).toContain('own tests entered 2 of 2 changed regions the selected tests entered');
     });
 
+    it('counts what an edited own test enters, so a source edited with its test runs that test alone', () => {
+      const covered: readonly SelectionCause[] = [
+        { test: OWN, via: [region(CHANGED, 'f', 1), region(CHANGED, 'g', 10)] },
+        { test: USES, via: [region(CHANGED, 'f', 1)] },
+        { test: DEEP, via: [region(CHANGED, 'g', 10)] },
+      ];
+      const selection = { ...suiteOf(reading(covered), leg(0, Number.MAX_SAFE_INTEGER)), changed: [OWN, CHANGED] };
+      const cut = withinBudget(selection, timed, { seconds: 15, asked: false }, home);
+
+      expect(ran(cut)).toEqual([OWN]);
+      expect(cut.notes).toContain('own tests entered 2 of 2 changed regions the selected tests entered');
+    });
+
     it('runs the nearest test of a changed file the import graph alone reaches, with no region recorded', () => {
       const imported: readonly SelectionCause[] = [
         { test: OWN, via: [region(CHANGED, 'f', 1)] },

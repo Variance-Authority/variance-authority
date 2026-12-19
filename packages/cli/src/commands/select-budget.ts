@@ -84,7 +84,7 @@ export function withinBudget(
   const ceiling = Math.max(0, budget.seconds * 1000 - forced);
   const editing = new Set(edits);
   const candidates = ranked(selection, times.times, home, budget).filter((candidate) => !editing.has(candidate.test));
-  const guide = budget.asked ? undefined : guided(selection, candidates, ceiling);
+  const guide = budget.asked ? undefined : guided(selection, candidates, ceiling, edits);
   const order = guide === undefined ? candidates : guide.order;
   const taken: Candidate[] = [];
   const cut: Candidate[] = [];
@@ -157,7 +157,7 @@ function editedOnly(
   budget: Budget,
 ): SuiteReading {
   const variable = `\`VARIANCE_AUTHORITY_BUDGET=${budget.seconds}\``;
-  const changed = [...new Set(selection.changed)].filter((file) => budget.collected?.has(file) !== false).sort(codeUnitOrder);
+  const changed = [...new Set(selection.changed)].filter(admissible(selection, budget)).sort(codeUnitOrder);
   if ((budget.from ?? 0) > 0) {
     const edited = changed.length;
     const none = `${variable} runs none of the ${edited} file${edited === 1 ? '' : 's'} the change edited, which are the wave from 0 hops'; every other test file of the suite is left for CI, which runs it whole: ${selection.declined}`;
@@ -198,9 +198,12 @@ function editedOnly(
  */
 function editsOf(selection: SuiteReading, budget: Budget): readonly string[] {
   if ((budget.from ?? 0) > 0) return [];
-  return [...new Set(selection.changed ?? [])]
-    .filter((file) => budget.collected?.has(file) !== false && !selection.skip.has(file) && (selection.only === undefined || selection.only.has(file)))
-    .sort(codeUnitOrder);
+  return [...new Set(selection.changed ?? [])].filter(admissible(selection, budget)).sort(codeUnitOrder);
+}
+
+/** Whether this suite and shard may run a file: collected, when the runner collected first, not skipped, and placed here. */
+function admissible(selection: SuiteReading, budget: Budget): (file: string) => boolean {
+  return (file) => budget.collected?.has(file) !== false && !selection.skip.has(file) && (selection.only === undefined || selection.only.has(file));
 }
 
 /** What the edits outside the budget cost it: the timed ones first, then those the runner decides are tests. */
@@ -220,12 +223,9 @@ function editNote(untimed: number, timed: number, spent: number, budget: Budget)
  * file at the slowest of its package, so a ceiling stays a ceiling.
  */
 function ranked(selection: SuiteReading, times: ReadonlyMap<string, number>, home: (file: string) => string | undefined, budget: Budget): readonly Candidate[] {
-  const { collected } = budget;
   const distances = new Map<string, TestDistance>((selection.reading.distances ?? []).map((distance) => [distance.test, distance]));
   const named = new Set([...selection.whole, ...(selection.reading.incomplete ?? []), ...distances.keys()]);
-  const runs = [...named].filter((test) =>
-    collected?.has(test) !== false && !selection.skip.has(test) && (selection.only === undefined || selection.only.has(test)),
-  );
+  const runs = [...named].filter(admissible(selection, budget));
 
   const slowest = new Map<string | undefined, number>();
   let anywhere = 0;
@@ -275,7 +275,7 @@ interface Guide {
  * entered a region of that file; a read that recorded its region is that region.
  * Coverage says a test ran the code, never that it checks it.
  */
-function guided(selection: SuiteReading, candidates: readonly Candidate[], ceiling: number): Guide {
+function guided(selection: SuiteReading, candidates: readonly Candidate[], ceiling: number, edits: readonly string[]): Guide {
   const causes = selection.reading.causes;
   const via = new Map((causes ?? []).map((cause) => [cause.test, cause.via]));
   const key = (region: Extract<SelectionReason, { kind: 'region' }>) =>
@@ -308,8 +308,9 @@ function guided(selection: SuiteReading, candidates: readonly Candidate[], ceili
     spent += candidate.price;
   }
   const wider = candidates.filter((candidate) => candidate.tier !== 0).map((candidate) => ({ candidate, regions: entered(candidate.test) }));
-  const covered = new Set(order.flatMap((candidate) => [...entered(candidate.test)]));
-  const all = new Set(candidates.flatMap((candidate) => [...entered(candidate.test)]));
+  // The edits run outside the ceiling: what they enter is entered, and counts as the own tests'.
+  const covered = new Set([...edits, ...order.map((candidate) => candidate.test)].flatMap((test) => [...entered(test)]));
+  const all = new Set([...edits, ...candidates.map((candidate) => candidate.test)].flatMap((test) => [...entered(test)]));
   const gap = new Set([...all].filter((region) => !covered.has(region)));
   const own = covered.size;
   let added = 0;
