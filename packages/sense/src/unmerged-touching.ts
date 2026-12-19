@@ -13,7 +13,7 @@
 
 import { gitRead as git } from './git-plain.js';
 import { packagesHolding } from './package-owner.js';
-import { real, worktreesOf } from './unmerged-changes.js';
+import { readWorktrees, real, worktreesOf } from './unmerged-changes.js';
 import { branchesTouching, readChangeNames } from './unmerged-reads.js';
 
 /** Where an unmerged change was seen: a worktree of this clone, or a branch of one of its remotes. */
@@ -58,26 +58,18 @@ export function unmergedTouching(root: string, mainline: string, since: number):
   if (edited.length === 0) return { scope: [], changes: [ownChange], stale: 0, unread: [] };
 
   const scope = scopeOf(here, edited);
-  const others = trees.filter((tree) => real(tree.path) !== here);
-  const read = others.filter(({ gone }) => !gone);
-  const unread = others.filter(({ gone }) => gone).map(({ path }) => path);
   // The worktrees are read while the remote branches are walked.
-  const reading = readChangeNames(read.map((tree) => ({ at: tree.path, head: tree.head, worktree: true })), mainline, new Set(scope), true);
+  const reading = readWorktrees(trees.filter((tree) => real(tree.path) !== here), mainline, new Set(scope), true);
   const { branches, stale } = branchesTouching(here, mainline, since, scope);
   const seen: { readonly places: TouchingPlace[]; readonly files: Set<string> }[] = [];
   const byBranch = new Map<string, { readonly places: TouchingPlace[]; readonly files: Set<string> } | 'own'>();
   if (own.branch !== undefined) byBranch.set(own.branch, 'own');
-  reading.take().forEach((names, at) => {
-    const tree = read[at]!;
-    // Its index or objects git cannot read, or no history in common with the mainline: the others still answer.
-    if (names.base === undefined || names.base === null || names.unread) {
-      unread.push(tree.path);
-      return;
-    }
+  const { read, unread } = reading.take();
+  for (const { tree, names } of read) {
     const change = { places: [{ kind: 'worktree', path: tree.path, ...(tree.branch === undefined ? {} : { branch: tree.branch }) } as TouchingPlace], files: new Set([...names.files, ...names.untracked]) };
     seen.push(change);
     if (tree.branch !== undefined) byBranch.set(tree.branch, change);
-  });
+  }
   for (const { branch: ref, files } of branches) {
     const known = byBranch.get(branchName(ref));
     // This checkout's branch, pushed, is its own change, read whole from its files.

@@ -53,6 +53,8 @@ interface Said {
  */
 async function placed(root: string, line: MainlineRead, now: number, map: ViewMap, read: (line: Exclude<MainlineRead, { readonly unread: string }>) => Said, touching = false): Promise<{ readonly concurrent: ViewConcurrent; readonly map: ViewMap }> {
   if ('unread' in line) return { concurrent: { unread: line.unread }, map };
+  // Only the page of its own draws a map from the manifests: the live Map keeps the one it was given, unread included.
+  if (!touching && 'unread' in map) return { concurrent: { unread: map.unread }, map };
   try {
     const said = read(line);
     if (touching && said.touching === undefined) return { concurrent: { unread: `this checkout changes nothing from ${line.spoken}, so no other change can touch it` }, map };

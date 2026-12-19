@@ -119,9 +119,48 @@ export function real(path: string): string {
 }
 
 /** The worktrees git lists, bare ones apart, each with whether its directory is gone. */
-export function worktreesOf(root: string): readonly { readonly path: string; readonly head: string; readonly branch?: string; readonly gone: boolean }[] {
+export function worktreesOf(root: string): readonly Worktree[] {
   return worktreeList(git(root, WORKTREE_LIST)).flatMap(({ path, head, branch, bare, prunable }) =>
     bare || head === undefined ? [] : [{ path, head, ...(branch === undefined ? {} : { branch }), gone: prunable }]);
+}
+
+/** One worktree git lists: its directory, its commit, its branch when it is on one, and whether its directory is gone. */
+export interface Worktree {
+  readonly path: string;
+  readonly head: string;
+  readonly branch?: string;
+  readonly gone: boolean;
+}
+
+/** A worktree git could read, with the names of its change from where it left the mainline. */
+export interface WorktreeRead {
+  readonly tree: Worktree;
+  readonly base: string;
+  readonly names: ChangeNamed;
+}
+
+/**
+ * The changes of `trees`, each read from where it left `mainline`, started now
+ * and taken when asked, so other work runs meanwhile: each worktree git could
+ * read, and the path of each it could not, a gone one first. `within` and
+ * `scoped` limit the files read, as `readChangeNames` says.
+ */
+export function readWorktrees(trees: readonly Worktree[], mainline: string, within?: ReadonlySet<string>, scoped = false): { take(): { readonly read: readonly WorktreeRead[]; readonly unread: readonly string[] } } {
+  const unread = trees.filter(({ gone }) => gone).map(({ path }) => path);
+  const asked = trees.filter(({ gone }) => !gone);
+  const reading = readChangeNames(asked.map((tree) => ({ at: tree.path, head: tree.head, worktree: true })), mainline, within, scoped);
+  return {
+    take() {
+      const read: WorktreeRead[] = [];
+      reading.take().forEach((names, at) => {
+        const tree = asked[at]!;
+        // Its index or objects git cannot read, or no history in common with the mainline: the others still answer.
+        if (names.base === undefined || names.base === null || names.unread) unread.push(tree.path);
+        else read.push({ tree, base: names.base, names });
+      });
+      return { read, unread };
+    },
+  };
 }
 
 /**
@@ -345,26 +384,17 @@ function candidatesOf(here: string, head: string, mainline: string, pullRequests
   const ownBranch = trees.find((tree) => real(tree.path) === here)?.branch;
   const byHead = new Map<string, Candidate>();
   const byBranch = new Map<string, Candidate>();
-  const unread: string[] = [];
-  const asked = trees.filter((tree) => which === 'every' || real(tree.path) !== here);
-  unread.push(...asked.filter(({ gone }) => gone).map(({ path }) => path));
-  const read = asked.filter(({ gone }) => !gone);
   // The worktrees are read while the host lists the pull requests.
-  const reading = readChangeNames(read.map((tree) => ({ at: tree.path, head: tree.head, worktree: true })), mainline, within);
+  const reading = readWorktrees(trees.filter((tree) => which === 'every' || real(tree.path) !== here), mainline, within);
   const pulls = pullRequests();
-  reading.take().forEach((names, at) => {
-    const tree = read[at]!;
-    // Its index or objects git cannot read, or no history in common with the mainline: the others still answer.
-    if (names.base === undefined || names.base === null || names.unread) {
-      unread.push(tree.path);
-      return;
-    }
-    const change: ReadChange = { base: names.base, at: tree.path, head: tree.head, untracked: names.untracked, named: new Set([...names.files, ...names.untracked]) };
+  const { read, unread } = reading.take();
+  for (const { tree, base, names } of read) {
+    const change: ReadChange = { base, at: tree.path, head: tree.head, untracked: names.untracked, named: new Set([...names.files, ...names.untracked]) };
     const candidate: Candidate = { place: { kind: 'worktree', path: tree.path, ...(tree.branch === undefined ? {} : { branch: tree.branch }) }, read: { change }, pulled: [] };
     // Each worktree holds its own change, edits included: a second one on the same commit is keyed by its path.
     byHead.set(byHead.has(tree.head) ? `${tree.head} ${tree.path}` : tree.head, candidate);
     if (tree.branch !== undefined) byBranch.set(tree.branch, candidate);
-  });
+  }
   const heads = [...new Set(pulls.flatMap(({ head: commit }) => (commit === undefined ? [] : [commit])))];
   const named = readChangeNames(heads.map((commit) => ({ at: here, head: commit, worktree: false })), mainline).take();
   const commits = new Map(heads.map((commit, at) => [commit, commitRead(commit, named[at]!)]));
