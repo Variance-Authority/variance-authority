@@ -309,16 +309,20 @@ interface Candidate extends Reading {
 
 /** Whether a branch name is the mainline's: the local branch `mainline` resolves to, or a remote's copy of it. */
 function mainlineBranch(root: string, mainline: string): (branch: string) => boolean {
-  const named = git(root, ['rev-parse', '--symbolic-full-name', mainline]).trim();
-  // `refs/remotes/origin/HEAD` names a branch through a symbolic ref; anything else is that ref.
-  let full = named;
-  try {
-    full = git(root, ['symbolic-ref', '--quiet', named]).trim();
-  } catch {
-    // Not a symbolic ref: `named` is the branch.
-  }
+  const full = mainlineRef(root, mainline);
   const remotes = git(root, ['remote']).split('\n').filter((remote) => remote !== '');
   return (branch) => full === `refs/heads/${branch}` || remotes.some((remote) => full === `refs/remotes/${remote}/${branch}`);
+}
+
+/** The branch `mainline` names, as a full ref: `refs/remotes/origin/HEAD` names one through a symbolic ref, anything else is that ref. */
+export function mainlineRef(root: string, mainline: string): string {
+  const named = git(root, ['rev-parse', '--symbolic-full-name', mainline]).trim() || mainline;
+  try {
+    return git(root, ['symbolic-ref', '--quiet', named]).trim() || named;
+  } catch {
+    // Not a symbolic ref: `named` is the branch.
+    return named;
+  }
 }
 
 /** Whether the clone at `root` holds `commit`. */

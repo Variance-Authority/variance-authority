@@ -189,8 +189,10 @@ that hold them:
 
 - each other worktree of the repository, uncommitted edits included, read within
   those packages alone;
-- each remote branch whose commits the mainline does not hold, found by one walk
-  of those commits limited to those packages, as your last fetch left them.
+- each branch of the mainline's remote that holds a commit the mainline does not
+  and that edits those packages, read like any change, from where it left the
+  mainline, as your last fetch left it. One walk of the unmerged commits finds
+  them; another remote's branches are not the mainline's work.
 
 A remote branch last committed more than 14 days ago is not concurrent work: it
 is counted on the page and never read. `--since` sets that window. The page asks
@@ -202,7 +204,8 @@ so.
 Where the checkout keeps a source index, the page draws its Map. A worktree just
 cut keeps none, so the page draws only the packages that the changes edit. Each
 one is read from the manifest above the files, and stands one layer above the
-highest of them that it depends on. Nothing is indexed or fetched to write it.
+highest of them that it depends on, as on the Map; packages that depend on each
+other share a layer. Nothing is indexed or fetched to write it.
 
 A worktree and its pushed branch are one change, and the checkout you are in is
 marked. A package's page names the worktrees and branches that edit it, and the

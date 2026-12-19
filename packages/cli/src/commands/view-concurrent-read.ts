@@ -10,7 +10,7 @@
  */
 
 import type { DrawnMap, MapPackage, ViewConcurrent, ViewMap } from '@variance-authority/report/map';
-import { packagesHolding, unmergedTouching, type HoldingPackage, type TouchingPlace } from '@variance-authority/sense';
+import { packagesHolding, unmergedTouching, type TouchingPlace } from '@variance-authority/sense';
 import { unmergedOf } from '@variance-authority/help/tools';
 import { messageOf } from '../config-values.js';
 import type { MainlineRead } from './mainline-selected.js';
@@ -19,6 +19,8 @@ import { filesHeld } from './view-map-read.js';
 
 /** The unmerged work read beside `line` at the moment `now`, and the map it is placed on: `map` where one is kept, else the packages holding its files. */
 export async function readConcurrent(root: string, line: MainlineRead, now: number, map: ViewMap): Promise<{ readonly concurrent: ViewConcurrent; readonly map: ViewMap }> {
+  // Only the page of its own draws a map from the manifests: the live Map keeps the one it was given, unread included.
+  if ('unread' in map) return { concurrent: { unread: map.unread }, map };
   return placed(root, line, now, map, (read) => unmergedOf(root, read));
 }
 
@@ -29,35 +31,33 @@ export async function readConcurrent(root: string, line: MainlineRead, now: numb
  */
 export async function readTouching(root: string, line: MainlineRead, now: number, since: number, map: ViewMap): Promise<{ readonly concurrent: ViewConcurrent; readonly map: ViewMap }> {
   return placed(root, line, now, map, (read) => {
-    const { scope, changes, stale, unread } = unmergedTouching(root, read.ref, Math.floor((now - since) / 1000));
+    const { scope, changes, stale, unread } = unmergedTouching(root, read.ref, read.remote, Math.floor((now - since) / 1000));
+    if (scope.length === 0) return { unread: `this checkout changes nothing from ${read.spoken}, so no other change can touch it` };
     return {
       changes: changes.map(({ places, here, files }) => ({ places: places.map(touchingPlace), here, files })),
-      missed: [...unread.map((path) => `worktree ${path} could not be read`), 'a pull request from a fork has no branch in this clone, and is not read'],
-      ...(scope.length === 0 ? {} : { touching: { scope: scope.length, days: Math.round(since / 86_400_000), stale } }),
+      missed: [...unread.map((place) => `${place.startsWith('refs/') ? `branch ${place.replace(/^refs\/remotes\//u, '')}` : `worktree ${place}`} could not be read`), 'a pull request from a fork has no branch in this clone, and is not read'],
+      touching: { scope: scope.length, days: Math.round(since / 86_400_000), stale },
     };
-  }, true);
+  });
 }
 
 /** What one reading of unmerged work said: each change with its places named, and the sentences for what it missed. */
 interface Said {
   readonly changes: readonly { readonly places: readonly string[]; readonly here: boolean; readonly files: readonly string[] }[];
   readonly missed: readonly string[];
-  /** Absent where every change was read; for a checkout that changes nothing, absent too, and the page says so. */
+  /** Present where only the changes touching this checkout's packages were read. */
   readonly touching?: { readonly scope: number; readonly days: number; readonly stale: number };
 }
 
 /**
  * The changes `read` says, beside the mainline `line`, placed on `map` or, where none is kept, on
- * the packages holding their files; when `touching`, a reading of no scope is a checkout that
- * changes nothing, and the page says so.
+ * the packages holding their files; or why `read` read none.
  */
-async function placed(root: string, line: MainlineRead, now: number, map: ViewMap, read: (line: Exclude<MainlineRead, { readonly unread: string }>) => Said, touching = false): Promise<{ readonly concurrent: ViewConcurrent; readonly map: ViewMap }> {
+async function placed(root: string, line: MainlineRead, now: number, map: ViewMap, read: (line: Exclude<MainlineRead, { readonly unread: string }>) => Said | { readonly unread: string }): Promise<{ readonly concurrent: ViewConcurrent; readonly map: ViewMap }> {
   if ('unread' in line) return { concurrent: { unread: line.unread }, map };
-  // Only the page of its own draws a map from the manifests: the live Map keeps the one it was given, unread included.
-  if (!touching && 'unread' in map) return { concurrent: { unread: map.unread }, map };
   try {
     const said = read(line);
-    if (touching && said.touching === undefined) return { concurrent: { unread: `this checkout changes nothing from ${line.spoken}, so no other change can touch it` }, map };
+    if ('unread' in said) return { concurrent: said, map };
     const spelled = spelledFrom(root, (await topLevel(root)) ?? root);
     const edited = said.changes.map(({ places, here, files }) => ({ places: here ? [...places, 'this checkout'] : places, files: files.map(spelled) }));
     const files = [...new Set(edited.flatMap((change) => change.files))];
@@ -85,29 +85,17 @@ function touchingPlace(place: TouchingPlace): string {
 }
 
 /**
- * The packages holding `files`, as their manifests declare them, each a layer above the highest
- * of them it takes. It is no picture of the source index, so nothing in it can be out of date.
+ * The packages holding `files`, as their manifests declare them, each at its layer among them by
+ * the code map's rule. It is no picture of the source index, so nothing in it can be out of date.
  */
 function manifestMap(root: string, files: readonly string[]): DrawnMap {
   const held = packagesHolding(root, files.filter((file) => !file.startsWith('../')));
-  const byName = new Map(held.map((one) => [one.name, one]));
-  const layers = new Map<string, number>();
-  const layerOf = (one: HoldingPackage, through: ReadonlySet<string>): number => {
-    const known = layers.get(one.name);
-    if (known !== undefined) return known;
-    const taken = one.takes.flatMap((name) => {
-      const other = byName.get(name);
-      return other === undefined || through.has(name) ? [] : [layerOf(other, new Set([...through, one.name]))];
-    });
-    const layer = 1 + Math.max(0, ...taken);
-    layers.set(one.name, layer);
-    return layer;
-  };
+  const names = new Set(held.map((one) => one.name));
   const packages = held.map((one): MapPackage => ({
     package: one.name,
     directory: one.directory,
-    layer: layerOf(one, new Set([one.name])),
-    takes: one.takes.filter((name) => byName.has(name)),
+    layer: one.layer,
+    takes: one.takes.filter((name) => names.has(name)),
   }));
   return { current: true, areas: [], roles: [], packages };
 }

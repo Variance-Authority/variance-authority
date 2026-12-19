@@ -15,7 +15,7 @@ export interface ParsedView {
   readonly from?: string;
   /** `--since`: how far back the History tab reads kept mainline records and the Map counts commits, in ms. Absent: two weeks. */
   readonly since?: number;
-  /** `--concurrent`: the page written is of the unmerged changes touching this checkout's packages alone, read from the worktrees and the remote branches committed inside the window; the live Map adds every worktree and open pull request, which asks the forge, to the whole page. */
+  /** `--concurrent`: the page written is of the unmerged changes touching this checkout's packages alone, read from the worktrees and the mainline remote's branches committed inside the window; the live Map adds every worktree and open pull request, which asks the forge, to the whole page. */
   readonly concurrent?: boolean;
 }
 

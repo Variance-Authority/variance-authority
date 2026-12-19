@@ -62,7 +62,8 @@ impl ChangeReads {
 /// A worktree's untracked files are looked for among `within` alone when it is
 /// given: the walk then reads only the folders on their paths, not the worktree.
 /// With `scoped`, its tracked files are read among `within` too, each a file or
-/// a folder, so a worktree is read by the scope asked and never whole.
+/// a folder, so a worktree is read by the scope asked and never whole, and a
+/// commit's files are those of the scope it changes.
 /// bound: the worktrees and pull request heads of the repository, and the files of the asking change
 #[napi]
 pub fn read_change_names(asked: Vec<ChangeAsked>, mainline: String, within: Option<Vec<String>>, scoped: Option<bool>) -> ChangeReads {
@@ -114,7 +115,7 @@ fn named(one: &ChangeAsked, mainline: &str, within: Option<&[String]>, scoped: b
     let read = if one.worktree {
         on_disk(&one.at, &base, within, scoped)
     } else {
-        run(&one.at, &["diff-tree", "-r", "--name-only", "-z", "--no-renames", &base, &one.head], None).map(|listed| (names(&listed), Vec::new()))
+        committed(&one.at, &base, &one.head, within.filter(|_| scoped))
     };
     match read {
         Some((files, untracked)) => ChangeNamed { held, base: Some(base), files, untracked, unread: false },
@@ -124,6 +125,23 @@ fn named(one: &ChangeAsked, mainline: &str, within: Option<&[String]>, scoped: b
 
 /// As many bytes of names as go on git's command line; Windows refuses one past 32,767 characters.
 const WITHIN_NAMED: usize = 16_000;
+
+/// The files commit `head` changes from `base`, among `within` alone when given.
+fn committed(at: &str, base: &str, head: &str, within: Option<&[String]>) -> Option<(Vec<String>, Vec<String>)> {
+    let named = within.filter(|within| within.iter().map(|file| file.len() + 1).sum::<usize>() <= WITHIN_NAMED);
+    let mut args = vec!["--literal-pathspecs", "diff-tree", "-r", "--name-only", "-z", "--no-renames", base, head];
+    if let Some(within) = named {
+        args.push("--");
+        args.extend(within.iter().map(String::as_str));
+    }
+    let mut files = names(&run(at, &args, None)?);
+    if let (None, Some(within)) = (named, within) {
+        // Too many to name on one command line: read whole, then kept to the scope.
+        let within: HashSet<&str> = within.iter().map(String::as_str).collect();
+        files.retain(|file| among(file, &within));
+    }
+    Some((files, Vec::new()))
+}
 
 /// Whether `file` is one of `within` or under a folder of it.
 fn among(file: &str, within: &HashSet<&str>) -> bool {

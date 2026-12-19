@@ -47,11 +47,16 @@ export interface NativePaths {
   packagesHolding(root: string, files: string[]): HoldingPackage[];
 }
 
-/** A package a manifest declares: its directory, `''` at the root, its name, and the names it says it takes. */
+/**
+ * A package a manifest declares: its directory, `''` at the root, its name, the names it says it
+ * takes, and its layer among the packages of the answer by the code map's rule, 1 for one that
+ * takes none of them; packages that take each other share one.
+ */
 export interface HoldingPackage {
   readonly directory: string;
   readonly name: string;
   readonly takes: readonly string[];
+  readonly layer: number;
 }
 
 /**

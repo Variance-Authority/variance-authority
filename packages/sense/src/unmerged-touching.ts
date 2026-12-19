@@ -13,7 +13,7 @@
 
 import { gitRead as git } from './git-plain.js';
 import { packagesHolding } from './package-owner.js';
-import { readWorktrees, real, worktreesOf } from './unmerged-changes.js';
+import { mainlineRef, readWorktrees, real, worktreesOf } from './unmerged-changes.js';
 import { branchesTouching, readChangeNames } from './unmerged-reads.js';
 
 /** Where an unmerged change was seen: a worktree of this clone, or a branch of one of its remotes. */
@@ -36,18 +36,18 @@ export interface TouchingWork {
   readonly changes: readonly TouchingChange[];
   /** How many remote branches were left unread because their tip is older than the window. */
   readonly stale: number;
-  /** The worktrees git could not read. */
+  /** The worktrees, and the branches, git could not read. */
   readonly unread: readonly string[];
 }
 
 /**
  * The unmerged changes of the clone at `root` that edit a package this
  * checkout's change edits, each read from where it left `mainline`, this
- * checkout's first; a remote branch only when its tip was committed at or after
- * `since`, in seconds since the epoch. A remote branch that is a worktree's is
- * that worktree's change.
+ * checkout's first: the other worktrees, and the branches of `remote`, the
+ * mainline's, whose tip was committed at or after `since`, in seconds since the
+ * epoch. A remote branch that is a worktree's is that worktree's change.
  */
-export function unmergedTouching(root: string, mainline: string, since: number): TouchingWork {
+export function unmergedTouching(root: string, mainline: string, remote: string, since: number): TouchingWork {
   const here = real(git(root, ['rev-parse', '--show-toplevel']).trim());
   const trees = worktreesOf(here);
   const own = trees.find((tree) => real(tree.path) === here) ?? { path: here, head: git(here, ['rev-parse', 'HEAD']).trim(), gone: false };
@@ -58,34 +58,43 @@ export function unmergedTouching(root: string, mainline: string, since: number):
   if (edited.length === 0) return { scope: [], changes: [ownChange], stale: 0, unread: [] };
 
   const scope = scopeOf(here, edited);
-  // The worktrees are read while the remote branches are walked.
-  const reading = readWorktrees(trees.filter((tree) => real(tree.path) !== here), mainline, new Set(scope), true);
-  const { branches, stale } = branchesTouching(here, mainline, since, scope);
+  const within = new Set(scope);
+  // The worktrees are read while the remote branches are walked, and the branches that touch the scope then read as any change is.
+  const reading = readWorktrees(trees.filter((tree) => real(tree.path) !== here), mainline, within, true);
+  const { branches, stale } = branchesTouching(here, remote, mainlineRef(here, mainline), since, scope);
+  const branchReading = readChangeNames(branches.map(({ head }) => ({ at: here, head, worktree: false })), mainline, within, true);
   const seen: { readonly places: TouchingPlace[]; readonly files: Set<string> }[] = [];
   const byBranch = new Map<string, { readonly places: TouchingPlace[]; readonly files: Set<string> } | 'own'>();
   if (own.branch !== undefined) byBranch.set(own.branch, 'own');
-  const { read, unread } = reading.take();
+  const { read, unread: worktreesUnread } = reading.take();
+  const unread = [...worktreesUnread];
   for (const { tree, names } of read) {
     const change = { places: [{ kind: 'worktree', path: tree.path, ...(tree.branch === undefined ? {} : { branch: tree.branch }) } as TouchingPlace], files: new Set([...names.files, ...names.untracked]) };
     seen.push(change);
     if (tree.branch !== undefined) byBranch.set(tree.branch, change);
   }
-  for (const { branch: ref, files } of branches) {
-    const known = byBranch.get(branchName(ref));
+  const branchNames = branchReading.take();
+  branches.forEach(({ branch: ref }, at) => {
+    const names = branchNames[at]!;
+    if (names.base === undefined || names.base === null || names.unread) {
+      unread.push(ref);
+      return;
+    }
+    const known = byBranch.get(branchName(ref, remote));
     // This checkout's branch, pushed, is its own change, read whole from its files.
-    if (known === 'own') continue;
+    if (known === 'own') return;
     const change = known ?? { places: [], files: new Set<string>() };
     if (known === undefined) seen.push(change);
     change.places.push({ kind: 'branch', ref });
-    for (const file of files) change.files.add(file);
-  }
+    for (const file of names.files) change.files.add(file);
+  });
   const changes = seen.filter(({ files }) => files.size > 0).map(({ places, files }): TouchingChange => ({ places, here: false, files: [...files].sort() }));
   return { scope, changes: [ownChange, ...changes], stale, unread };
 }
 
-/** The branch of a remote-tracking ref, `refs/remotes/<remote>/<branch>`, as a worktree names its own. */
-function branchName(ref: string): string {
-  return ref.replace(/^refs\/remotes\/[^/]+\//u, '');
+/** The branch of `remote`'s tracking ref, `refs/remotes/<remote>/<branch>`, as a worktree names its own. */
+function branchName(ref: string, remote: string): string {
+  return ref.slice(`refs/remotes/${remote}/`.length);
 }
 
 /**

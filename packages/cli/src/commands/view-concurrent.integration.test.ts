@@ -174,10 +174,11 @@ describe('where unmerged work is, as the live Map reads every change', () => {
  * committed `when`; when `unreadable`, on top of another whose object is then deleted, so that
  * any walk of its commits fails.
  */
-function branch(root: string, name: string, file: string, when: string, unreadable = false): void {
+function branch(root: string, name: string, file: string, when: string, { unreadable = false, from, remote = 'origin' }: { readonly unreadable?: boolean; readonly from?: string; readonly remote?: string } = {}): void {
   const env = { ...process.env, GIT_AUTHOR_DATE: when, GIT_COMMITTER_DATE: when };
   const run = (args: readonly string[]): string => execFileSync('git', ['-c', 'user.name=Dev', '-c', 'user.email=dev@acme.test', ...args], { cwd: root, encoding: 'utf8', stdio: 'pipe', env }).trim();
   const tree = worktree(root, `cut-${name}`);
+  if (from !== undefined) git(['reset', '--quiet', '--hard', from], tree);
   write(tree, file, `export const ${name.replace(/\W/gu, '')} = 1;\n`);
   git(['add', '-A'], tree);
   run(['-C', tree, 'commit', '--quiet', '-m', name]);
@@ -187,13 +188,13 @@ function branch(root: string, name: string, file: string, when: string, unreadab
     git(['add', '-A'], tree);
     run(['-C', tree, 'commit', '--quiet', '-m', `${name}, later`]);
   }
-  git(['update-ref', `refs/remotes/origin/${name}`, run(['-C', tree, 'rev-parse', 'HEAD'])], root);
+  git(['update-ref', `refs/remotes/${remote}/${name}`, run(['-C', tree, 'rev-parse', 'HEAD'])], root);
   git(['worktree', 'remove', '--force', tree], root);
   if (unreadable) rmSync(join(root, '.git', 'objects', lost.slice(0, 2), lost.slice(2)));
 }
 
 describe('the unmerged work that touches this checkout, as `variance view --concurrent` reads it', () => {
-  it('names the worktrees and remote branches that edit a package this checkout edits, asks no forge, and never walks a branch older than the window', async () => {
+  it('names the worktrees and the mainline remote\'s branches that edit a package this checkout edits, each with its files from where it left the mainline, asks no forge, and never walks a branch older than the window', async () => {
     const root = await cloned();
     const asked = join(home, 'gh-asked');
     gh(`echo "$*" >> '${asked}'; exit 1`);
@@ -203,14 +204,19 @@ describe('the unmerged work that touches this checkout, as `variance view --conc
     write(worktree(root, 'apart'), kit, 'export const kit = () => 2;\n');
     branch(root, 'near', 'packages/core/src/near.ts', '2026-06-10T12:00:00Z');
     branch(root, 'kit-only', 'packages/kit/src/far.ts', '2026-06-10T12:00:00Z');
-    branch(root, 'stale', 'packages/core/src/stale.ts', '2024-01-10T12:00:00Z', true);
+    branch(root, 'stale', 'packages/core/src/stale.ts', '2024-01-10T12:00:00Z', { unreadable: true });
+    // Cut from another open branch: its change from the mainline holds that branch's files too.
+    branch(root, 'stacked', 'packages/kit/src/stacked.ts', '2026-06-11T12:00:00Z', { from: 'refs/remotes/origin/near' });
+    // Another remote's branches are not the mainline's concurrent work.
+    branch(root, 'elsewhere', 'packages/core/src/elsewhere.ts', '2026-06-10T12:00:00Z', { remote: 'upstream' });
 
     const read = await carried(root);
     const own = rowsOf(read, '@t/core', 'unmerged')!.map(([change]) => String(change));
-    expect(own).toHaveLength(3);
-    expect(own).toEqual(expect.arrayContaining([expect.stringMatching(/, this checkout$/u), `worktree ${two} (two)`, 'branch origin/near']));
+    expect(own).toHaveLength(4);
+    expect(own).toEqual(expect.arrayContaining([expect.stringMatching(/, this checkout$/u), `worktree ${two} (two)`, 'branch origin/near', 'branch origin/stacked']));
+    expect(rowsOf(read, '@t/core', 'unmerged-files')).toEqual(expect.arrayContaining([['branch origin/stacked', 'packages/core/src/near.ts']]));
     expect(rowsOf(read, '@t/kit', 'unmerged')).toBeUndefined();
-    expect(noted(read, 'unmerged work')).toBe('2 other unmerged changes edit a package this checkout edits, each read from where it left origin/main, at 2026-06-15 12:00 UTC, and the remote branches as last fetched; 1 branch last committed over 14 days ago was not read');
+    expect(noted(read, 'unmerged work')).toBe('3 other unmerged changes edit a package this checkout edits, each read from where it left origin/main, at 2026-06-15 12:00 UTC, and the remote branches as last fetched; 1 branch last committed over 14 days ago was not read');
     expect(existsSync(asked)).toBe(false);
   });
 
@@ -219,7 +225,7 @@ describe('the unmerged work that touches this checkout, as `variance view --conc
     const asked = join(home, 'gh-asked');
     gh(`echo "$*" >> '${asked}'; exit 1`);
     write(worktree(root, 'one'), core, 'export const core = () => 2;\n');
-    branch(root, 'unreadable', 'packages/core/src/near.ts', '2026-06-10T12:00:00Z', true);
+    branch(root, 'unreadable', 'packages/core/src/near.ts', '2026-06-10T12:00:00Z', { unreadable: true });
     const read = await carried(root);
     expect(read.concurrent).toEqual({ unread: 'this checkout changes nothing from origin/main, so no other change can touch it' });
     expect(existsSync(asked)).toBe(false);
