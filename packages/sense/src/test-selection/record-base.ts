@@ -56,9 +56,9 @@ const READS = Symbol.for('variance-authority.test-selection.reads');
  * record each rerun read. Two readings of two records before one landing are
  * two starts inside one shard, and the second one throws, naming both.
  */
-export function notingRead<T extends object>(landing: string, ask: () => Promise<T>): () => Promise<T> {
-  return async () => {
-    const got = await ask();
+export function notingRead<T extends object, Args extends unknown[]>(landing: string, ask: (...args: Args) => Promise<T>): (...args: Args) => Promise<T> {
+  return async (...args) => {
+    const got = await ask(...args);
     const read = (got as { readonly read?: unknown }).read;
     if (typeof read === 'string') {
       const reads = ((globalThis as { [READS]?: Map<string, string> })[READS] ??= new Map<string, string>());

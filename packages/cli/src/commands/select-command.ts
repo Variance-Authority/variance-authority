@@ -67,6 +67,7 @@ import { namedSuite, ownRecord } from './suite-record.js';
 import { headOf } from '../share-lines.js';
 import {
   formatSelection,
+  withEdits,
   selectionNotes,
   type SelectFormat,
   type SelectGround,
@@ -160,23 +161,23 @@ async function untested(request: SuiteRequest): Promise<SuiteReading> {
     if (leg !== undefined && input.ground.kind === 'read' && input.ground.distances === undefined) {
       throw new OperatorError(`the reading this shard was handed, ${request.reading}, was made without \`--at-distance\`, so it cannot cut a leg by distance: hand one \`variance shards --since … --at-distance 0- --hand\` wrote`);
     }
-    const reading = suiteOf(input, leg);
+    const reading = suiteOf(input, leg, request.local);
     return read === undefined ? reading : { ...reading, read };
   }
-  const fall = async (input: SelectInput, held?: Held, record?: string): Promise<SuiteReading> => {
-    const narrowed = suiteOf(input, leg);
-    if (request.local !== true || narrowed.declined === undefined) return narrowed;
-    if (input.ground.kind === 'before') return held === undefined ? narrowed : { ...narrowed, changed: held.changed };
-    const answer = await localAnswer(request, input.ground, narrowed.declined, held, record);
-    return 'whole' in answer
-      ? { ...suiteOf({ ...input, ground: { kind: 'before', whole: answer.whole.says, rests: answer.whole.rests } }, leg), changed: answer.changed }
-      : suiteOf(input, leg, answer);
+  const fall = async (input: SelectInput, held?: Held, record?: string) => {
+    const reading = suiteOf(input, leg, request.local);
+    if (request.local !== true || reading.declined === undefined || input.ground.kind === 'before') return { input, reading };
+    const answer = await localAnswer(request, input.ground, reading.declined, held, record);
+    const resolved: SelectInput = 'whole' in answer
+      ? withEdits({ ...input, ground: { kind: 'before', whole: answer.whole.says, rests: answer.whole.rests } }, answer.changed)
+      : { ...input, fell: answer };
+    return { input: resolved, reading: suiteOf(resolved, leg, request.local) };
   };
   if (
     request.execution !== undefined &&
     !((await recordHeld(request.execution)) && selection.isTestCoverageFile(request.execution))
   ) {
-    return await journeyReading({ ...request, execution: request.execution }, fall);
+    return await journeyReading({ ...request, execution: request.execution }, async (input, held) => (await fall(input, held)).reading);
   }
   // A snapshot named by path is the record, and so is the one `--suite` names.
   oneRecord(request.suite, request.execution, '--execution');
@@ -185,10 +186,12 @@ async function untested(request: SuiteRequest): Promise<SuiteReading> {
   const { at, source } = found;
   // The record the selection reads, which a shard's record names; a skip list alone does not say which.
   const read = found.held ? selection.recordDigestAt(at) : undefined;
-  const said = async (input: SelectInput, held?: Held): Promise<SuiteReading> => {
+  const said = async (input: SelectInput, relations?: Held['relations']): Promise<SuiteReading> => {
     const sourced = source === undefined ? input : { ...input, source };
-    if (request.hand !== undefined) await handReading(request.hand, { input: sourced, ...(read === undefined ? {} : { read }) });
-    const reading = await fall(sourced, held, at);
+    const held = input.edited === undefined ? undefined : { changed: input.edited, ...(relations === undefined ? {} : { relations }) };
+    const resolved = await fall(sourced, held, at);
+    if (request.hand !== undefined) await handReading(request.hand, { input: resolved.input, ...(read === undefined ? {} : { read }) });
+    const { reading } = resolved;
     return read === undefined ? reading : { ...reading, read };
   };
 
@@ -304,7 +307,7 @@ async function untested(request: SuiteRequest): Promise<SuiteReading> {
   const hits = unreadHits(groups, installs);
   // Only every group running whole runs the suite, before the graph is scanned for an answer nobody will read.
   const unread = suiteHit(groups, hits);
-  const uncompared = (whole: string) => said({ ...recorded, ground: { kind: 'no-install', whole } }, { changed: [...new Set(groups.flatMap((group) => group.changed))] });
+  const uncompared = (whole: string) => said(withEdits({ ...recorded, ground: { kind: 'no-install', whole } }, [...new Set(groups.flatMap((group) => group.changed))]));
   if (unread?.kind === 'install' && changes.markdown === undefined) return uncompared(unread.whole);
 
   const stale = request.relations === undefined ? await indexUpToCheckout(here, undefined, !request.noGit) : undefined;
@@ -341,7 +344,7 @@ async function untested(request: SuiteRequest): Promise<SuiteReading> {
   const notes = [...(recorded.standing ?? []), ...unkept, ...hitNotes];
   const rested = { ...recorded, ...(notes.length === 0 ? {} : { standing: notes }), ...(resting.length === 0 ? {} : { resting }), ...(install === undefined ? {} : { install }) };
   if (whole?.kind === 'before' && markdown === undefined) {
-    return said({ ...rested, ground: { kind: 'before', whole: whole.says, rests: whole.rests } }, { changed: moved, relations });
+    return said(withEdits({ ...rested, ground: { kind: 'before', whole: whole.says, rests: whole.rests } }, moved));
   }
   // Each group is charged the install that moved since it ran. A placed test is
   // charged one change, from its stand to the tree, in the journal's lines
@@ -394,7 +397,7 @@ async function untested(request: SuiteRequest): Promise<SuiteReading> {
           }),
         };
 
-  const answer = await said({ ...rested, ground }, { changed: moved, relations });
+  const answer = await said(withEdits({ ...rested, ground }, moved, groups[0]!.changed), relations);
   // FIXME: a stand's tests were read against their own diff, and the case cut
   // reads the journal's alone, so a selection with stands runs its files whole.
   if (request.grain !== 'case' || ground.kind !== 'read' || stands.length > 0) return answer;

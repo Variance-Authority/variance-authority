@@ -36,14 +36,15 @@ export async function runNodeTest(options: RunNodeTestOptions): Promise<{ readon
   const request = { root, ...(options.suite === undefined ? {} : { suite: options.suite }) };
   const asked = askedSelection(handed, () => recordFileFor(root, process.cwd(), options), request, process.env, say);
   const all = files.map((file) => resolve(file));
+  const name = (file: string): string => projectPath(root, file);
+  const collected = asked === undefined ? [] : all.map(name);
   // A kept file runs whole: a selection that names cases would read as having been honoured.
-  const selection = await asked?.();
+  const selection = await asked?.(collected);
   if (selection?.cases !== undefined && selection.cases.size > 0) {
     throw new Error('variance-authority: node:test runs a kept file whole; unset VARIANCE_AUTHORITY_GRAIN');
   }
-  const name = (file: string): string => projectPath(root, file);
   const running = selection === undefined ? all : kept(selection, all, name);
-  if (selection !== undefined) for (const line of selectedLines(selection, all.map(name))) say(line);
+  if (selection !== undefined) for (const line of selectedLines(selection, collected)) say(line);
   const recording = startRecording(recordingOptions);
 
   // One `run()` per file: a case is declared from the wrapper, so Node names the wrapper as the file of a failing case, and only the stream that holds one file can say whose it was.

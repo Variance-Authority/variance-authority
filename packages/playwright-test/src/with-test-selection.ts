@@ -171,6 +171,7 @@ export function selectingFiles(
   const root = repositoryRoot(start);
   const suite = recording.suite === undefined ? {} : { suite: recording.suite };
   // Noted against the record the reporter folds into, which names it as the record this run started from.
+  // Playwright reads the selection in global setup before spec discovery, so it supplies no collection.
   const asked = askedSelection(handed, () => recordFileFor(root, start, recording), { root, from: start, ...suite }, env, say);
   if (asked === undefined) return undefined;
   const mode = runMode(argv, env);

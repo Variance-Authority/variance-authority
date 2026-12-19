@@ -161,6 +161,25 @@ describe('a selection that cannot narrow, asked `--local`', () => {
     expect(local.reading.notes.join('\n')).toMatch(/source index does not hold.*package-lock\.json/);
   });
 
+  it('hands a local budget the same importers when it cannot compare the install', async () => {
+    const { root, head } = checkout();
+    await writeTestCoverage(testCoverageFile(root), snapshot(head, true));
+    write(root, 'package-lock.json', JSON.stringify({ name: 'fixture', lockfileVersion: 3, packages: { '': { name: 'fixture' } } }));
+    editA(root)();
+    process.chdir(root);
+    await indexOutput({ cwd: root });
+    const reading = join(root, 'local.json');
+    const request = { root, local: true, budget: 1 };
+    const fresh = await selectSuite({ ...request, hand: reading });
+    expect(fresh.reading.ground).toBe('no-install');
+    expect([...fresh.skip]).toEqual([B]);
+    const replay = await selectSuite({ ...request, reading });
+    expect(replay.skip).toEqual(fresh.skip);
+    expect(replay.only).toEqual(fresh.only);
+    expect(replay.reading.fell).toEqual(fresh.reading.fell);
+    expect((await selectSuite({ root, reading })).skip.size).toBe(0);
+  });
+
   it('selects nothing for a lockfile no manifest moved with, and names it', async () => {
     const { root, head } = checkout();
     await writeTestCoverage(testCoverageFile(root), snapshot(head, true));
@@ -238,6 +257,9 @@ describe('a selection that cannot narrow, asked `--local`', () => {
     expect(local.reading.widened).toContain('packages/a/setup.ts');
     expect([...local.skip]).toEqual([]);
     expect(local.reading.fell).toBeUndefined();
+    const reading = join(root, 'local.json');
+    await selectSuite({ root, suite: 'unit', local: true, hand: reading });
+    expect((await selectSuite({ root, reading, local: true })).changed).toEqual(local.changed);
     expect(local.changed).toEqual(['packages/a/setup.ts']);
   });
 

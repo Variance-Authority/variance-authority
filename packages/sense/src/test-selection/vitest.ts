@@ -188,7 +188,7 @@ export function withTestSelection(
   const request = { root, from: configRoot, ...(options.suite === undefined ? {} : { suite: options.suite }) };
   const own = askedSelection(options.selection, () => coverageFile, request);
   const handed = askedSelection(options.selection, () => coverageFile, { ...request, beneath: true });
-  const selection = own && handed && (() => (run.alone ? handed : own)());
+  const selection = own && handed && ((collected?: readonly string[]) => (run.alone ? handed : own)(collected));
   // Ahead of the project's reporters, so the banner the first of them prints
   // names the seed of a shuffled run, as Vitest's own does.
   const reporters = [{ onInit: seedInBanner }, ...(config.test?.reporters === undefined ? ['default'] : array(config.test.reporters))];

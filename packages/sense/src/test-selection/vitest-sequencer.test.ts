@@ -48,6 +48,16 @@ describe('the sequencer that drops what a selection may skip', () => {
     expect(lines).toEqual(['variance-authority: selected 2 of 4']);
   });
 
+  it('prices every discovered file once when the sequencer sorts groups separately', async () => {
+    const paths = ['a.test.ts', 'b.test.ts'];
+    const read = vi.fn(async (collected?: readonly string[]) => selection([], { only: new Set(collected) }));
+    const Sequencer = selectingSequencer(Reversing, { root, configRoot: root, selection: read, say: () => {} });
+    const sequencer = new Sequencer(context({}, paths));
+    await sequencer.sort([spec('a.test.ts')]);
+    expect(names(await sequencer.sort([spec('b.test.ts')]))).toEqual(['b.test.ts']);
+    expect(read.mock.calls).toEqual([[paths]]);
+  });
+
   it('drops before the shard is cut, so the shards split what runs', async () => {
     const Sequencer = selectingSequencer(Reversing, {
       root,
