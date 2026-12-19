@@ -3,7 +3,7 @@
 \* bounds the verification run beside the change, never the change's own
 \* tests: an edited test runs whatever its price, its recorded time is spent
 \* first, and a file the change did not touch runs only if the budget took it.
-EXTENDS Integers, FiniteSets, TLC, Json
+EXTENDS Integers, FiniteSets, Sequences, TLC, Json
 
 CONSTANT Policy
 VARIABLE state
