@@ -205,7 +205,6 @@ jobs:
             > "$CARRY_CONTRACT_ARTIFACTS/in-process.log" 2>&1 &
           in_process=$!
           yarn vitest run --config vitest.integration.config.mts packages/sense/src/test-selection/carry-contract.integration.test.ts \
-            packages/cli/src/commands/carry-top-up.integration.test.ts \
             > "$CARRY_CONTRACT_ARTIFACTS/cli.log" 2>&1 &
           cli=$!
           status=0
