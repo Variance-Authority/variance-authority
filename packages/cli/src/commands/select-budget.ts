@@ -78,7 +78,8 @@ export function withinBudget(
   if ('unread' in times) return unchanged(times.unread);
   if (times.times.size === 0) return unchanged(`${times.recording} holds no test durations to price by`);
 
-  const edits = editsOf(selection, budget);
+  // Past 0 hops the first wave ran the edits.
+  const edits = (budget.from ?? 0) > 0 ? [] : editsOf(selection, budget);
   const known = edits.filter((test) => times.times.has(test));
   const forced = known.reduce((sum, test) => sum + times.times.get(test)!, 0);
   const ceiling = Math.max(0, budget.seconds * 1000 - forced);
@@ -157,7 +158,7 @@ function editedOnly(
   budget: Budget,
 ): SuiteReading {
   const variable = `\`VARIANCE_AUTHORITY_BUDGET=${budget.seconds}\``;
-  const changed = [...new Set(selection.changed)].filter(admissible(selection, budget)).sort(codeUnitOrder);
+  const changed = editsOf(selection, budget);
   if ((budget.from ?? 0) > 0) {
     const edited = changed.length;
     const none = `${variable} runs none of the ${edited} file${edited === 1 ? '' : 's'} the change edited, which are the wave from 0 hops'; every other test file of the suite is left for CI, which runs it whole: ${selection.declined}`;
@@ -191,13 +192,12 @@ function editedOnly(
 }
 
 /**
- * The paths the change edited that this wave admits outside the budget: none
- * past 0 hops, whose first wave ran them; only those collected, when the
- * runner collected first. A sharded first wave admits them on every shard. A
+ * The paths the change edited that this suite admits outside the budget, in a
+ * wave from 0 hops: only those collected, when the runner collected first, and
+ * none skipped. A sharded first wave admits them on every shard. A
  * path that is not a test reaches the runner, which keeps only what it collects.
  */
 function editsOf(selection: SuiteReading, budget: Budget): readonly string[] {
-  if ((budget.from ?? 0) > 0) return [];
   return [...new Set(selection.changed ?? [])].filter(admissible(selection, budget)).sort(codeUnitOrder);
 }
 
