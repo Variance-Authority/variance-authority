@@ -173,7 +173,7 @@ ids are the safe default after initial setup.
 variance run     [--config <path>] [--profile jsdom|chromium] [--subjects <glob>] [--shard <k>/<n>] [--intent <text>] [--run <id> --commit <sha>] [--since <ref>] [--against <ref>] [--suite <name>] [--flakes] [--exit-zero-on-changes]
 variance index   [--no-git] [--wait | --follow-ups | --fast-index]
 variance select  [--since <ref> [--ran-at <commit>]] [--execution <journey-file> [--diff <patch>|-] | --suite <name>] [--at-distance <hops>] [--local] [--format plain|json|vitest|jest|explain] [--no-git]
-variance shards  [--setup <seconds>] [--budget <seconds>] [--max <n>] [--workers <n>] [--since <ref> [--ran-at <commit>] [--collected <file>]] [--at-distance <hops>] [--suite <name>] [--unrecorded <n>] [--format text|json]
+variance shards  [--setup <seconds>] [--budget <seconds>] [--max <n>] [--workers <n>] [--since <ref> [--ran-at <commit>] [--collected <file>] [--hand <file>]] [--at-distance <hops>] [--suite <name>] [--unrecorded <n>] [--format text|json]
 variance reach   --since <ref> [--format plain|json] [--whole-files] [--no-git]
 variance trace   [--format otlp] [--suite <name>]
 variance view    [live] [--suite <name>] [--since <days>d|<weeks>w] [--from <path>] [--concurrent]
@@ -3051,7 +3051,11 @@ ones. Without the list, only recorded files are counted, the answer says so in
 set to `unlisted`, for whatever it adds. `--at-distance <hops>` counts one leg of that selection, as `select
 --at-distance` cuts it: a near wave under `VARIANCE_AUTHORITY_AT_DISTANCE=0-2`
 is counted with `--at-distance 0-2`; without `--since` it cuts nothing, and the
-answer counts the whole suite and says so. Without `--since`, only the recorded files
+answer counts the whole suite and says so. `--hand <file>` writes the reading
+`--since` made to that file; a runner's seam handed it in
+`VARIANCE_AUTHORITY_READING` cuts every shard's selection and placement from it
+instead of reading the change from git, so the shards of one run place one
+selection, and a file it cannot read stops the shard. Without `--since`, only the recorded files
 are counted. With nothing recorded the answer is `1 shard` and says so, unless
 `--unrecorded <n>` names the count to start until it is, and starts one when it names none. `--format json` prints the count, a `matrix` of
 `k/n` strings, each shard's load, and why, with `notes` naming anything the

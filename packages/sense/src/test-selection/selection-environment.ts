@@ -7,6 +7,8 @@
  * a base that is not empty, and `_GRAIN=case` also skips the cases of a kept
  * file that ran none of the change. `_BUDGET` is a ceiling, in seconds of
  * recorded test time, that the selection is cut to: the edit loop's, never a gate's.
+ * `_READING` names the reading the run's plan made (`variance shards --hand`):
+ * every shard cuts that one, and none reads the change from git again.
  *
  * The reading is `selectSuite` from `@variance-authority/cli`, the function
  * `variance select` prints. It parses the execution journal through
@@ -61,6 +63,8 @@ interface Selector {
     readonly ranAt?: string;
     /** Ignored by a cli older than the budget, which runs the whole selection. */
     readonly budget?: number;
+    /** The reading the run's plan made, by path, cut here instead of read from git again (#2828). */
+    readonly reading?: string;
   }): Promise<SuiteSelection>;
   /** Absent from a cli older than placement by time. */
   suiteTimes?(request: { readonly root: string; readonly suite?: string; readonly beneath?: boolean; readonly fetch?: 'never' }): Promise<SuiteTimes>;
@@ -117,6 +121,8 @@ export function selectionFrom(
     throw new Error(`VARIANCE_AUTHORITY_BUDGET=${budgeted} is not a number of seconds above 0: write \`15\` to run what fits in 15 s of recorded test time`);
   }
   // The hops of every wave the shard runs, which each wave places as one; read only beside a distance.
+  // Every shard of a run cuts the one reading its plan made, so none reads the change apart from its siblings.
+  const reading = handedReadingFile(env);
   const placing = env['VARIANCE_AUTHORITY_PLACE_AT_DISTANCE'];
   const span = placing === undefined ? undefined : distanceRange(placing);
   if (placing !== undefined && span === undefined) {
@@ -138,6 +144,7 @@ export function selectionFrom(
       ...(request.beneath === true ? { beneath: true } : {}),
       ...(ranAt === undefined || ranAt === '' ? {} : { ranAt }),
       ...(budget === undefined ? {} : { budget }),
+      ...(reading === undefined ? {} : { reading }),
     });
   };
 }
@@ -194,6 +201,15 @@ export function timesFrom(request: SelectionRequest & { readonly recording?: str
       );
     }
   };
+}
+
+/**
+ * The reading the run's plan made, by path, where one was handed
+ * (`VARIANCE_AUTHORITY_READING`); empty is none. A shard cuts its selection
+ * from it, and orders its files by the distances it holds.
+ */
+export function handedReadingFile(env: NodeJS.ProcessEnv = process.env): string | undefined {
+  return env['VARIANCE_AUTHORITY_READING'] || undefined;
 }
 
 /** The cli `from` resolves, or nothing when it resolves none. */
