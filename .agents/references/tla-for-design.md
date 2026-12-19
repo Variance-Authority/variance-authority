@@ -1,0 +1,77 @@
+# TLA+ for design
+
+Consider TLA+ during [refine](refine.md) for a disputed transition involving
+action order or evidence crossing a boundary. A second restore can erase proof
+that the first one preserved. A fold can accept two individually valid records
+that never belonged to one run. Model the decisions that could produce those
+outcomes.
+
+## Model the contract
+
+Start with a scenario from the task or a named recorded case. Read the story
+to establish the inputs and transitions that occurred. For a test with a
+recording, use `yarn variance story --file ... --name ...` and keep the case
+name and revision with the evidence. Use the requirement to decide what
+should happen on a different path, including when evidence is unavailable.
+
+Draw the actions by what each step can read and write. Keep identities that
+change the answer, such as the checked tree, observed commit, suite inventory
+or shard input record. Abstract away runner and library internals. Compose a
+larger process through the facts each step hands to the next. Preserve an
+unknown value separately from an observed empty set.
+
+Write expected outcomes independently of the transition's decision rule. If
+both use the same eligibility predicate, the invariant can repeat the mistake
+in the model. Bound the domain around the decision, then make TLC reject a
+plausible wrong policy for the invariant you intended. Check that the normal
+policy reaches the disputed transition and that the export contains its witness.
+Keep interactive exploration small and measure it separately from Java startup
+and the real runner.
+
+## Replay the disputed transition
+
+The model describes what should happen. A recorded test shows what happened
+when the implementation ran. Translate a witness into the smallest real
+scenario that crosses the boundary. Assert the exact output plus any evidence
+identity that must survive it. When a production fix is needed, reproduce the
+failure at that assertion before editing production code. When adding a pin for
+existing behavior, briefly substitute the wrong decision and check that the
+replay catches it.
+
+After a partial rerun, go straight to ordinary repin when checking persisted
+carry provenance. Another `carry take` revalidates the new commit and can hide
+the loss of the older sibling's evidence. [PR #2849](https://github.com/Variance-Authority/variance-authority/pull/2849)
+
+## Run the plan
+
+Use the shared declarations in [tools/tla-test-plans](../../tools/tla-test-plans).
+The executable module sits beside the replay fixtures. A file-level or
+`describe`-level test comment can identify the contract. The declaration is
+what the current verifier discovers and passes to TLC. The test runner reads
+concrete fixtures and checks the implementation during the replay step.
+
+From the repository root, use Java 21 and the TLC artifact pinned in
+[tools/tla-toolchain.json](../../tools/tla-toolchain.json). The
+[CI action](../../.github/actions/tla-test-plans/action.yml) provisions both.
+
+```bash
+node tools/tla-plan-regenerate.mjs --java java --jar "$TLC_JAR" tools/tla-test-plans/select-budget.json
+node tools/tla-plan.mjs --java java --jar "$TLC_JAR" tools/tla-test-plans/select-budget.json
+node tools/tla-plan-replays.mjs tools/tla-test-plans/select-budget.json
+```
+
+Regenerate after a deliberate contract change. Verification compares the
+committed witnesses byte for byte and fails if the tool, proof, or fixtures
+are unavailable. The replay step runs by path so selection cannot skip a test
+of selection itself. Report model states, counterexamples and actual
+implementation replays separately. Only real execution counts as runtime
+evidence.
+
+## Repository examples
+
+| Decision | Executable plan | Contract |
+| --- | --- | --- |
+| Merge queue selection and placement | [Queue reuse](../../tools/tla-test-plans/queue-reuse.json) | Reuse requires applicable evidence. Collected files still go to shards unless independently skipped. |
+| PR selection across pushes and rebases | [Top-up](../../tools/tla-test-plans/pr-top-up.json), [lifecycle](../../tools/tla-test-plans/pr-top-up-lifecycle.json) | Retained observations keep their original commit. A partial run never earns credit for an unrun sibling. |
+| Local test admission | [Finite budget](../../tools/tla-test-plans/select-budget.json) | A finite ranked budget admits an explicit set, including the empty set. Early collection can change which candidates use it. |
+| Shard record landing | [Shard fold](../../tools/tla-test-plans/shard-fold.json) | Different known starting records refuse the fold. A refused fold leaves the destination intact. |

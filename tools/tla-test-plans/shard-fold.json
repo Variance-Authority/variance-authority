@@ -1,0 +1,69 @@
+{
+  "model": "packages/cli/src/commands/__fixtures__/ShardFold.tla",
+  "replays": [
+    {
+      "file": "packages/cli/src/commands/land-shards.test.ts",
+      "suite": "unit"
+    }
+  ],
+  "config": [
+    "INIT Init",
+    "NEXT Fold",
+    "CHECK_DEADLOCK FALSE",
+    "INVARIANTS RefusedWhenDifferent LeavesHeldOnRefusal LandsCompatible UnknownIsUnchecked Export"
+  ],
+  "checks": [
+    {
+      "name": "shard-fold",
+      "config": [
+        "CONSTANT Policy = \"contract\""
+      ],
+      "cases": {
+        "file": "packages/cli/src/commands/__fixtures__/shard-fold.cases.json",
+        "count": 6
+      }
+    },
+    {
+      "name": "ignore-read",
+      "config": [
+        "CONSTANT Policy = \"ignore-read\""
+      ],
+      "violates": "RefusedWhenDifferent"
+    },
+    {
+      "name": "ignore-laid-over",
+      "config": [
+        "CONSTANT Policy = \"ignore-laid-over\""
+      ],
+      "violates": "RefusedWhenDifferent"
+    },
+    {
+      "name": "reject-unknown",
+      "config": [
+        "CONSTANT Policy = \"reject-unknown\""
+      ],
+      "violates": "LandsCompatible"
+    },
+    {
+      "name": "accept-duplicate",
+      "config": [
+        "CONSTANT Policy = \"accept-duplicate\""
+      ],
+      "violates": "RefusedWhenDifferent"
+    },
+    {
+      "name": "assume-known",
+      "config": [
+        "CONSTANT Policy = \"assume-known\""
+      ],
+      "violates": "UnknownIsUnchecked"
+    },
+    {
+      "name": "clear-on-refusal",
+      "config": [
+        "CONSTANT Policy = \"clear-on-refusal\""
+      ],
+      "violates": "LeavesHeldOnRefusal"
+    }
+  ]
+}

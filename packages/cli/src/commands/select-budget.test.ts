@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { kept, type ExecutionNarrowing, type SelectionCause, type SelectionReason, type SuiteTimes, type TestDistance } from '@variance-authority/sense/test-selection';
+import budgetPlans from './__fixtures__/select-budget.cases.json' with { type: 'json' };
 import { withinBudget } from './select-budget.js';
 import type { Leg } from './select-leg.js';
 import { suiteOf } from './select-suite.js';
@@ -427,5 +428,35 @@ describe('the edit loop under a budget', () => {
 
     expect(runs(cut)).toEqual(runs(whole));
     expect(cut.notes[0]).toMatch(/^`VARIANCE_AUTHORITY_BUDGET=15` cuts nothing: /u);
+  });
+});
+
+/** @spec TLA+ ./__fixtures__/SelectBudget.tla */
+describe('finite admission and runner collection', () => {
+  const file = (id: string) => `packages/a/src/contract-${id}.test.ts`;
+  const known = ['a', 'b'].map(file);
+  const selection = {
+    ...suiteOf({
+      at: '/cache/coverage.bin',
+      ground: {
+        kind: 'read',
+        narrowing: { whole: known, entered: known, unread: [], stale: [], because: [] },
+        distances: known.map((test) => ({ test, bearing: 'precondition', hops: 0, from: test })),
+      },
+    }, leg(0, 1)),
+    changed: [file('c')],
+  };
+  const times = { recording: '/cache/coverage.bin', times: new Map([[file('a'), 1000], [file('b'), 2000]]) };
+
+  it.each(budgetPlans)('runs the admitted files with $mode collection and $limit s', (plan) => {
+    const discovered = plan.discovered.map(file).sort();
+    const cut = withinBudget(selection, times, {
+      seconds: plan.limit,
+      asked: true,
+      ...(plan.mode === 'late' ? {} : { collected: new Set(discovered) }),
+    }, home);
+
+    expect(kept(cut, discovered)).toEqual(plan.run.map(file).sort());
+    expect(cut.only).toEqual(new Set(plan.admitted.map(file)));
   });
 });
