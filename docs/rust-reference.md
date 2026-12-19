@@ -108,7 +108,9 @@ A Rust story holds less than a JavaScript one:
   [a row names them](#what-a-row-holds), and each round of a loop's body, as
   `for#0/body`. No values, branches or lines are recorded;
 - only the test's own process. A process the test starts is not told;
-- each thread's order apart, one thread's after another's, so a call a thread
+- each thread's order apart, one thread's after another's, in the order the
+  threads first ran. Each thread holds its own blocks and writes them a batch at
+  a time, so threads running at once do not wait on each other. A call a thread
   makes is read under whatever its thread ran before it, not the code that
   handed it the work;
 - code built without optimisation. A function inlined into its caller has no
