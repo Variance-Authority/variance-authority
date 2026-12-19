@@ -105,7 +105,7 @@ export function unmergedOf(
   mainline: Mainline,
   since: number,
   now: number,
-  around?: (files: readonly string[]) => readonly string[],
+  around: (files: readonly string[]) => readonly string[],
 ): { readonly changes: readonly UnmergedSaid[]; readonly missed: readonly string[] } {
   const read = againstMainline(mainline, () => unmergedWork(root, mainline.ref, since, around));
   if ('unchanged' in read) return { changes: [], missed: [`This checkout changes nothing from the mainline, so there is nothing to set other work beside, and none is read.`] };

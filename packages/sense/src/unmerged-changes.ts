@@ -406,7 +406,7 @@ export type UnmergedWork =
  * checkout that changes nothing has nothing to set work beside, and nothing is
  * read.
  */
-export function unmergedWork(root: string, mainline: string, since: number, around: (files: readonly string[]) => readonly string[] = (files) => files): UnmergedWork {
+export function unmergedWork(root: string, mainline: string, since: number, around: (files: readonly string[]) => readonly string[]): UnmergedWork {
   const here = real(git(root, ['rev-parse', '--show-toplevel']).trim());
   const head = git(here, ['rev-parse', 'HEAD']).trim();
   const mine = askedChange(here, head, mainline);

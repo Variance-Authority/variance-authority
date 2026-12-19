@@ -163,6 +163,26 @@ describe('variance ask concurrent, within the window', () => {
     expect(await asked(mine)).toContain('branch upstream/mine\n  same lines: src/a.ts 5');
   });
 
+  it('names a branch a fetch moved in the window that shares no history with the mainline as not read', async () => {
+    const root = primary();
+    const empty = git(['hash-object', '-w', '-t', 'tree', '/dev/null'], root).trim();
+    fetched(root, 'pages', git(['commit-tree', empty, '-m', 'pages'], root).trim(), 10);
+    const mine = worktree(root, 'mine');
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+
+    const out = await asked(mine);
+    expect(out).toMatch(/origin\/pages[^\n]*could not be read/u);
+  });
+
+  it('names the remote branches of a clone that keeps its refs in reftable as not read', async () => {
+    const root = primary();
+    git(['refs', 'migrate', '--ref-format=reftable'], root);
+    const mine = worktree(root, 'mine');
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+
+    expect(await asked(mine)).toContain('this clone keeps its refs in reftable, whose logs are not read here');
+  });
+
   it('asks a worktree idle by its git files about the asked files alone, never its whole tree', async () => {
     const root = primary();
     const quiet = worktree(root, 'quiet');

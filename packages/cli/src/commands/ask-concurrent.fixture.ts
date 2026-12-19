@@ -114,13 +114,7 @@ export function oldCommit(root: string, file: string, line: number, daysAgo: num
 export function leftAlone(path: string, hoursAgo: number): void {
   const at = Date.now() / 1000 - hoursAgo * 3600;
   const dir = git(['rev-parse', '--path-format=absolute', '--git-dir'], path).trim();
-  for (const file of ['index', 'HEAD', join('logs', 'HEAD')]) {
-    try {
-      utimesSync(join(dir, file), at, at);
-    } catch {
-      // A git directory without that file has nothing to date.
-    }
-  }
+  for (const file of ['index', 'HEAD', join('logs', 'HEAD')]) utimesSync(join(dir, file), at, at);
   // Nobody wrote its files either.
   for (const file of git(['ls-files', '-z'], path).split('\0').filter((name) => name !== '')) utimesSync(join(path, file), at, at);
 }

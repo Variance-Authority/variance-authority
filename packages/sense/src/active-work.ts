@@ -122,7 +122,7 @@ function lastEntry(log: string): number | undefined {
  * one listing of the refs, and one stat of each ref's log, read only when the
  * log was written within the window.
  */
-export function remoteBranches(root: string, since: number, gitDirectories: readonly string[], skipped: (branch: string) => boolean = () => false): RemoteBranches {
+export function remoteBranches(root: string, since: number, gitDirectories: readonly string[], skipped: (branch: string) => boolean): RemoteBranches {
   const common = git(root, ['rev-parse', '--path-format=absolute', '--git-common-dir']).trim();
   // Each worktree keeps its own FETCH_HEAD: the last fetch is the newest of them.
   const fetchedAt = newest(gitDirectories.map((dir) => join(dir, 'FETCH_HEAD')));
