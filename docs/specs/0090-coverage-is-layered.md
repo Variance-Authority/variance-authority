@@ -8,7 +8,14 @@ is now kept beside it: the ledger `coverage.layer.json`
 (`packages/sense/src/test-selection/own-layer.ts`) names the pinned milestone
 and the tests each run observed, with the state they ran over, and
 `repinOwnLayer` (`milestone-repin.ts`) moves the record onto a newer snapshot
-HEAD contains. The share keeps one snapshot per line (`docs/sharing.md`, "A
+HEAD contains. Runner landings and CI shard folds both update the ledger.
+A validated prior-push restore marks the states it verified, so subsequent
+reads can keep their divergent observations without revalidating the artifact.
+A later whole observation replaces the mark. A partial run keeps it for the
+cases it did not run, and the runs record places both observations. Repin still
+checks both histories and uses the newer milestone for observations on its
+earlier history, unless a partial run still holds verified evidence for its
+unrun cases on a divergent commit. The share keeps one snapshot per line (`docs/sharing.md`, "A
 share keeps no history"), so a branch cut before main's latest publish can read
 its own base only if this machine fetched it then.
 **Built on:** [ADR-0084](../context/adr/0084-every-base-is-mains-record.md)
@@ -65,6 +72,12 @@ the checkout can reach replaces it.**
   whose stand descends from M; the others are answered by M. When git cannot
   say whether M is an ancestor (a shallow clone, a commit this clone lacks), the
   pin does not change and the reader says why.
+- A validated `carry take` in a full-history clone also keeps last-push rows
+  on divergent commits that git can compare. The newer milestone supersedes
+  a row standing on its earlier history unless a partial run still holds
+  verified evidence for its unrun cases on a divergent commit. The folded
+  record can still owe a run when the two records cover different texts of
+  the same module.
 - Long-running work keeps the milestone it pinned until a newer one is an
   ancestor of HEAD: a fetch of a snapshot the branch does not contain changes
   nothing.

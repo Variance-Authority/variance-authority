@@ -215,6 +215,7 @@ async function landCombined(
       if (runs !== undefined) await rename(stagedRuns, runsAt);
       // Over nothing, a runs record this landing did not write answers for an earlier run.
       else if (alone) await rm(runsAt, { force: true });
+      if (!alone && folded !== undefined) await selection.recordOwnRun(at, folded.commit, folded.tests);
       return {
         landed: landed === undefined
           ? undefined

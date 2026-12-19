@@ -61,7 +61,7 @@ import { keepRecordedInstall, type KeptInstall } from './kept-install.js';
 import { keepRecordedTexts, landedTree, ranOverTexts, type KeptTexts, type LandedTree } from './kept-texts.js';
 import { landingsAfter, observedBy, whatLanded, type Landing, type RanTests } from './landings.js';
 import type { Machine } from './machine.js';
-import { ownLayerAfter, readOwnLayer, workingTree, writeOwnLayer } from './own-layer.js';
+import { recordOwnRun } from './own-layer.js';
 import { recordBase, recordDigest, takeReadFor } from './record-base.js';
 import { standingAfter } from './standing-after.js';
 import { writeCoverageBytes } from './record-location.js';
@@ -280,14 +280,8 @@ export async function landRun(
   // landing that died before it leaves them read as the milestone's, which a
   // re-run here corrects. A record with no ledger was laid before there was
   // one, and gains none here: its rows are nobody's in particular.
-  const layer = await readOwnLayer(coverageFile);
-  if (layer !== undefined && current.commit !== undefined) {
-    // Only a run that kept an edited text ran over uncommitted edits it
-    // recorded, and only then is the working state worth a tree.
-    const tree = kept.length > 0 ? workingTree(root) : undefined;
-    const state = { commit: current.commit, ...(tree === undefined ? {} : { tree }) };
-    await writeOwnLayer(coverageFile, ownLayerAfter(layer, state, current.tests.map((test) => test.file)));
-  }
+  // The working state names uncommitted texts the run recorded and kept.
+  await recordOwnRun(coverageFile, current.commit, current.tests, kept.length === 0 ? undefined : root);
 }
 
 /**

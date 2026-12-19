@@ -33,6 +33,7 @@ import { readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, join, resolve } from 'node:path';
 import { codeUnitOrder } from '@variance-authority/core/segment';
+import type { CoverageTest } from './index.js';
 import { writeCoverageBytes } from './record-location.js';
 
 /** The ledger beside a checkout's record. */
@@ -65,6 +66,8 @@ export interface OwnState {
    * the id is compared, never opened.
    */
   readonly tree?: string;
+  /** Verified prior-push commits for observations this state still holds. */
+  readonly carriedFrom?: readonly string[];
   /** In code-unit order. */
   readonly files: readonly string[];
 }
@@ -91,7 +94,13 @@ export async function readOwnLayer(coverageFile: string): Promise<OwnLayer | und
   if (states.length !== ran.length) return undefined;
   return {
     ...(typeof pinned?.mainline === 'string' && typeof pinned.commit === 'string' ? { pinned: pinOf(pinned) } : {}),
-    ran: states.map((state) => ({ commit: state.commit, ...(typeof state.tree === 'string' ? { tree: state.tree } : {}), files: state.files })),
+    ran: states.map((state) => ({
+      commit: state.commit,
+      ...(typeof state.tree === 'string' ? { tree: state.tree } : {}),
+      ...(Array.isArray(state.carriedFrom) && state.carriedFrom.length > 0 && state.carriedFrom.every((at) => typeof at === 'string')
+        ? { carriedFrom: state.carriedFrom } : {}),
+      files: state.files,
+    })),
   };
 }
 
@@ -100,22 +109,59 @@ export async function writeOwnLayer(coverageFile: string, layer: OwnLayer): Prom
 }
 
 /**
- * `layer` once a run over `state` observed `files`: they leave the state they
- * stood in, and join `state`, which moves to the end. An entry left with no
- * file is dropped.
+ * Record the verified commits in the private artifact `carry take` will
+ * install. A shallow restore hands in none and clears any earlier marks.
  */
-export function ownLayerAfter(layer: OwnLayer, state: Omit<OwnState, 'files'>, files: readonly string[]): OwnLayer {
-  const observed = new Set(files);
-  const same = (entry: OwnState): boolean => entry.commit === state.commit && entry.tree === state.tree;
-  const joined = [...new Set([...(layer.ran.find(same)?.files ?? []), ...files])].sort(codeUnitOrder);
-  const others = layer.ran
-    .filter((entry) => !same(entry))
-    .map((entry) => ({ ...entry, files: entry.files.filter((file) => !observed.has(file)) }))
-    .filter((entry) => entry.files.length > 0);
-  return {
-    ...(layer.pinned === undefined ? {} : { pinned: layer.pinned }),
-    ran: joined.length === 0 ? others : [...others, { ...state, files: joined }],
+export async function markCarriedOwnStates(coverageFile: string, commits: ReadonlySet<string>): Promise<void> {
+  const layer = await readOwnLayer(coverageFile);
+  if (layer === undefined) return;
+  const ran = layer.ran.map((entry) => {
+    const { carriedFrom, ...state } = entry;
+    const verified = [...new Set([...(carriedFrom ?? []), state.commit].filter((at) => commits.has(at)))].sort(codeUnitOrder);
+    if (verified.length === 0) return carriedFrom === undefined ? entry : state;
+    if (verified.length === carriedFrom?.length && verified.every((at, index) => at === carriedFrom[index])) return entry;
+    return { ...state, carriedFrom: verified };
+  });
+  if (ran.some((state, index) => state !== layer.ran[index])) await writeOwnLayer(coverageFile, { ...layer, ran });
+}
+
+/** Update the ledger after a runner or shard fold has landed coverage and runs. */
+export async function recordOwnRun(
+  coverageFile: string, commit: string | undefined, tests: readonly Pick<CoverageTest, 'file' | 'complete'>[], editedRoot?: string,
+): Promise<void> {
+  if (commit === undefined) return;
+  const layer = await readOwnLayer(coverageFile);
+  if (layer === undefined) return;
+  const tree = editedRoot === undefined ? undefined : workingTree(editedRoot);
+  const observed = new Set(tests.map(({ file }) => file));
+  const carried = new Map<string, readonly string[]>();
+  const atState = new Map<string, { readonly origins?: readonly string[]; readonly files: string[] }>();
+  const add = (origins: readonly string[] | undefined, files: readonly string[]): void => {
+    const key = JSON.stringify(origins ?? []);
+    const group = atState.get(key);
+    if (group === undefined) atState.set(key, { ...(origins === undefined ? {} : { origins }), files: [...files] });
+    else for (const file of files) group.files.push(file);
   };
+  const earlier: OwnState[] = [];
+  for (const state of layer.ran) {
+    const remaining = state.files.filter((file) => !observed.has(file));
+    if (state.carriedFrom !== undefined) for (const file of state.files) carried.set(file, state.carriedFrom);
+    if (remaining.length === 0) continue;
+    if (state.commit === commit && state.tree === tree) add(state.carriedFrom, remaining);
+    else earlier.push({ ...state, files: remaining });
+  }
+  // An incomplete run leaves the other cases where they stood. The runs
+  // record identifies which cases the partial run added at this commit.
+  for (const test of tests) add(test.complete ? undefined : carried.get(test.file), [test.file]);
+  await writeOwnLayer(coverageFile, {
+    ...layer,
+    ran: [...earlier, ...Array.from(atState.values(), ({ origins, files }) => ({
+      commit,
+      ...(tree === undefined ? {} : { tree }),
+      ...(origins === undefined ? {} : { carriedFrom: origins }),
+      files: [...new Set(files)].sort(codeUnitOrder),
+    }))],
+  });
 }
 
 /** Every test `layer` says this checkout ran. */

@@ -1,0 +1,34 @@
+[
+  {
+    "observedAtThirdPush": {
+      "A": "P1",
+      "B1": "P2",
+      "B2": "M2",
+      "main": "M3"
+    },
+    "ranOnSecondPush": [
+      "B1"
+    ],
+    "scenario": "after ordinary repin",
+    "selectedFiles": [
+      "B",
+      "A"
+    ]
+  },
+  {
+    "observedAtThirdPush": {
+      "A": "P1",
+      "B1": "P2",
+      "B2": "M2",
+      "main": "M3"
+    },
+    "ranOnSecondPush": [
+      "B1"
+    ],
+    "scenario": "after rebase",
+    "selectedFiles": [
+      "B",
+      "A"
+    ]
+  }
+]
