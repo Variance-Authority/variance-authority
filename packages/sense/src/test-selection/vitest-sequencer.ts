@@ -247,13 +247,14 @@ export function selectingSequencer(own: SequencerClass | undefined, options: Sel
         return files;
       }
       const name = (file: string) => projectPath(options.root, file);
-      asked ??= options.selection(files.map((file) => name(moduleOf(file))));
-      const selection = await asked;
-      if (!said) {
-        const discovered = this.#ctx.state?.getPaths?.() ?? files.map(moduleOf);
-        for (const line of selectedLines(selection, discovered.map(name))) say(line);
+      if (asked === undefined) {
+        const discovered = (this.#ctx.state?.getPaths?.() ?? files.map(moduleOf)).map(name);
+        asked = options.selection(discovered).then((selection) => {
+          for (const line of selectedLines(selection, discovered)) say(line);
+          return selection;
+        });
       }
-      said = true;
+      const selection = await asked;
       const runs = [...kept(selection, files, (file) => name(moduleOf(file)))];
       if (runs.length < files.length) this.#dropped = true;
       const cut = cutOf(selection, runs.map(moduleOf), options.root);

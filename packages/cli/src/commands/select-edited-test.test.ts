@@ -105,6 +105,26 @@ describe('`variance select` over a change that edits a test file', () => {
     expect(known.only).toEqual(new Set());
   });
 
+  it('replays a local before edit without widening to unedited tests or narrowing a non-local run', async () => {
+    const { dir: root, first: since } = await recordedCheckout(home, true);
+    const config = join(root, 'variance.config.json');
+    const settings = JSON.parse(await readFile(config, 'utf8'));
+    settings.suites.unit.before = ['setup.ts'];
+    await writeFile(config, JSON.stringify(settings));
+    const added = 'test/new.test.ts';
+    await writeFile(join(root, 'setup.ts'), EDIT);
+    await writeFile(join(root, added), EDIT);
+    await git(root, 'add', 'setup.ts', added);
+    const collected = ['test/total.test.ts', 'test/other.test.ts', added];
+    const reading = join(home, 'before.json');
+    const request = { root, collected, budget: 1, local: true };
+    const fresh = await selectSuite({ ...request, since, hand: reading });
+    expect(fresh.reading.ground).toBe('before');
+    expect(kept(fresh, collected)).toEqual([added]);
+    expect(kept(await selectSuite({ ...request, reading }), collected)).toEqual([added]);
+    expect(kept(await selectSuite({ ...request, reading, local: false }), collected)).toEqual(collected);
+  });
+
   it('names the edited test among the readings', async () => {
     const dir = await editedUnder(true);
     const got = await selectOutput({ cwd: dir, format: 'plain' });

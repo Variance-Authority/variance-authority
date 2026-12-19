@@ -361,6 +361,7 @@ export function withTestSelection(
   // made with before anything asks for the selection.
   let alone = false;
   const request = { root, from: rootDir, ...(options.suite === undefined ? {} : { suite: options.suite }) };
+  // Jest filters one project at a time. The shared budget prices known tests without a partial collection.
   const own = askedSelection(options.selection, () => coverageFile, request);
   const handed = askedSelection(options.selection, () => coverageFile, { ...request, beneath: true });
   const selection = own && handed && (() => (alone ? handed : own)());

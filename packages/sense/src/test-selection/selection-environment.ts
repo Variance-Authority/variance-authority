@@ -63,7 +63,7 @@ interface Selector {
     readonly ranAt?: string;
     /** Ignored by a cli older than the budget, which runs the whole selection. */
     readonly budget?: number;
-    /** Repository-relative test files collected for a budgeted run. */
+    /** Repository-relative files collected by Vitest or node:test before budget admission. */
     readonly collected?: readonly string[];
     /** The reading the run's plan made, by path, cut here instead of read from git again (#2828). */
     readonly reading?: string;
@@ -78,7 +78,7 @@ const CLI = '@variance-authority/cli';
 
 let toldDistance = false;
 
-/** Read the selector with the runner's file inventory when it is available. */
+/** Vitest and node:test supply the full collection. Without it the budget prices known tests. */
 export type ReadSelection = (collected?: readonly string[]) => Promise<SuiteSelection>;
 
 /**

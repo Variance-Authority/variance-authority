@@ -157,7 +157,7 @@ export interface SelectInput {
   readonly resting?: readonly string[];
   /** What the install changed whole, when it changed a file. Said after `resting`. */
   readonly install?: SelectInstall;
-  /** Paths edited since the journal, including empty additions, for a budget on this reading or a shard's. */
+  /** Journal edits including empty additions, or all moved paths for a before change, preserved for shards. */
   readonly edited?: readonly string[];
   readonly ground: SelectGround;
 }
