@@ -58,7 +58,7 @@ export interface SuiteBaseOptions {
  * not that one. A `none` names this checkout's own path, the one a run would
  * write.
  */
-export async function suiteBase(root: string, options: SuiteBaseOptions = {}): Promise<SuiteBase> {
+export async function suiteBase(root: string, options: SuiteBaseOptions = {}, carriedCommits?: ReadonlySet<string>): Promise<SuiteBase> {
   const selection = await import('@variance-authority/sense/test-selection');
   const suites = selection.declaredSuites(root);
   const suite = options.suite ?? selection.onlySuite(suites);
@@ -80,7 +80,7 @@ export async function suiteBase(root: string, options: SuiteBaseOptions = {}): P
     // newest record is one HEAD contains: see `repinOwnLayer`. A read that
     // fetches nothing can be killed mid-way, so it rewrites nothing either.
     const read = declared?.carry === 'share' && options.fetch !== 'never' ? await mainlineBase(root, declared, ask) : undefined;
-    const repin = read === undefined || 'miss' in read ? undefined : await selection.repinOwnLayer(own, fetchedOf(read), root);
+    const repin = read === undefined || 'miss' in read ? undefined : await selection.repinOwnLayer(own, fetchedOf(read), root, carriedCommits);
     const layer = await selection.readOwnLayer(own);
     return { from: 'own', ...at, file: own, ...(layer === undefined ? {} : { layer }), ...(repin === undefined ? {} : { repin }) };
   }

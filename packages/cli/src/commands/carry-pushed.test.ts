@@ -251,6 +251,15 @@ describe('what a review compares with once the last push is taken', () => {
 });
 
 describe('`carry take|keep` as a workflow step reads it', () => {
+  it('does not report a rebase for a taken suite whose name is an object property', () => {
+    const lines = takenLines({
+      taken: ['unit', 'toString'], left: [],
+      rebased: new Map([['unit', { repinned: true, from: 'first', to: 'newest', kept: ['test/kept.test.ts'], dropped: [] }]]),
+    });
+    expect(lines).toHaveLength(3);
+    expect(lines[2]).toMatch(/^toString reads from what the last push ran\./u);
+  });
+
   it('writes the taken suites and the mainline\'s record set aside as outputs, and the lines to the log', async () => {
     const { clone, kept } = await pullRequest();
     const own = testCoverageFile(clone, { suite: 'unit' });
