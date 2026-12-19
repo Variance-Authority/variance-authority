@@ -25,12 +25,34 @@ export const DIFF_LINES: readonly string[] = ['-p', ...DIFF_UNDECORATED, '--no-r
  * lock: a read beside the operator's own git never makes theirs wait.
  */
 export function gitRead(at: string, args: readonly string[]): string {
-  return execFileSync('git', [...GIT_PLAIN, ...args], { ...reading(at), stdio: ['ignore', 'pipe', 'pipe'] });
+  const run = (): string => execFileSync('git', [...GIT_PLAIN, ...args], { ...reading(at), stdio: ['ignore', 'pipe', 'pipe'] });
+  try {
+    return run();
+  } catch (error) {
+    if (!fetchedLazily(error)) throw error;
+    return run();
+  }
 }
 
 /** {@link gitRead} beside other work: two reads that do not wait for each other. */
 export async function gitReading(at: string, args: readonly string[]): Promise<string> {
-  return (await promisify(execFile)('git', [...GIT_PLAIN, ...args], reading(at))).stdout;
+  const run = async (): Promise<string> => (await promisify(execFile)('git', [...GIT_PLAIN, ...args], reading(at))).stdout;
+  try {
+    return await run();
+  } catch (error) {
+    if (!fetchedLazily(error)) throw error;
+    return await run();
+  }
+}
+
+/**
+ * Whether git failed fetching an object the clone lacks. A treeless or
+ * blobless clone fetches mid-read, and a slow remote fails one such fetch
+ * that the next answers: the read gets one more try, and any other failure
+ * is its answer.
+ */
+function fetchedLazily(error: unknown): boolean {
+  return /from promisor remote/.test(String((error as { stderr?: unknown } | null)?.stderr ?? ''));
 }
 
 /** How a moved file is named: under its new path alone, or with `movesApart` under the one it left too. */

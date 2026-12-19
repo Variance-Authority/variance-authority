@@ -136,7 +136,8 @@ With plain git, that is `git clone --filter=tree:0 <url>`. The clone has the
 full commit graph, so the merge base and the count are exact, and it has the
 trees and files of the commit it checked out. Git fetches the other trees and
 files on the first command that reads them: a diff requests everything it reads
-in one request. A checkout of a material-ui pull request, measured from one
+in one request. When the remote is slow and one such fetch fails,
+`variance` reads once more, and a second failure is the read's answer. A checkout of a material-ui pull request, measured from one
 laptop:
 
 | What the checkout fetches | Time | `.git` |
