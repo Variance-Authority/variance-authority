@@ -114,12 +114,14 @@ describe.runIf(BROWSER_AVAILABLE)('the Map tab in a browser', () => {
     await colour('layer');
   });
 
-  it('colours by the unmerged changes that edit each package on a page of them alone, and a package names them and the files', async () => {
+  it('colours by the unmerged changes that edit each package on a page of them alone, draws only the packages they edit, and a package names them and the files', async () => {
     await showing(`file://${concurrentPath}`);
     expect(await page.locator('.colour button').allTextContents()).not.toContain('this change');
     await open('#map');
+    // Placed by the manifests, kept index or not: a package no change edits is not drawn.
+    expect((await page.locator('svg.map a.package').evaluateAll((nodes) => nodes.map((held) => (held as HTMLElement).dataset['key']!))).sort()).toEqual(['@t/kit', 'map-fixture']);
     await colour('unmerged work');
-    expect(await Promise.all(['@t/kit', '@t/core'].map(bucket))).toEqual(['1 unmerged change', 'no unmerged change']);
+    expect(await bucket('@t/kit')).toBe('1 unmerged change');
     await colour('layer');
     await open('#package/%40t%2Fkit');
     const rows = page.locator('section.part', { has: page.locator('h2', { hasText: 'Files they edit' }) }).locator('.body .row');
