@@ -23,7 +23,7 @@ import { WORKTREE_LIST, worktreeList } from './worktree-list.js';
 import { gapAfter, type LineRange } from './test-selection/diff-lines.js';
 import { newFileDiff, newFileShown } from './new-file-diff.js';
 import { changeInRecord, changeReadOf, placeThrough, type ChangeRead, type Hunk } from './test-selection/placed.js';
-import { gitDirectoryOf, remoteBranches, worktreeMoved } from './active-work.js';
+import { gitDirectoryOf, pushedCopies, remoteBranches, worktreeMoved } from './active-work.js';
 import { readChangeNames, type ChangeNamed } from './unmerged-reads.js';
 import { sharingOf, together, type BranchPlace, type Sharing, type UnmergedPlace } from './unmerged-sharing.js';
 
@@ -336,29 +336,37 @@ function candidatesOf(here: string, head: string, mainline: string, since: numbe
   const others = trees.filter((tree) => which === 'every' || real(tree.path) !== here);
   unread.push(...others.filter(({ gone }) => gone).map(({ path }) => path));
   const present = others.filter(({ gone }) => !gone);
-  // This checkout's own change is asked whatever its age; every other worktree only when it moved within the window, or when its git files cannot be dated, so that its reading names it.
-  const read = present.filter((tree) => real(tree.path) === here || (worktreeMoved(tree.path) ?? since) >= since);
+  // Every worktree is read, since its changed files date it too; this checkout's own change counts whatever its age.
+  let idleTrees = 0;
   const branches = remoteBranches(here, since, trees.map((tree) => gitDirectoryOf(tree.path)), isMainline);
   const moved = branches.moved;
-  const reading = readChangeNames(read.map((tree) => ({ at: tree.path, head: tree.head, worktree: true })), mainline, within);
+  const reading = readChangeNames(present.map((tree) => ({ at: tree.path, head: tree.head, worktree: true })), mainline, within);
   const named = readChangeNames(moved.map((branch) => ({ at: here, head: branch.head, worktree: false })), mainline).take();
   reading.take().forEach((names, at) => {
-    const tree = read[at]!;
+    const tree = present[at]!;
     // Its index or objects git cannot read, or no history in common with the mainline: the others still answer.
     if (names.base === undefined || names.base === null || names.unread) {
       unread.push(tree.path);
       return;
     }
-    const change: ReadChange = { base: names.base, at: tree.path, head: tree.head, untracked: names.untracked, named: new Set([...names.files, ...names.untracked]) };
+    const changed = [...names.files, ...names.untracked];
+    // One whose git files and changed files cannot be dated is kept, so that its reading names it.
+    if (real(tree.path) !== here && (worktreeMoved(tree.path, changed) ?? since) < since) {
+      idleTrees += 1;
+      return;
+    }
+    const change: ReadChange = { base: names.base, at: tree.path, head: tree.head, untracked: names.untracked, named: new Set(changed) };
     const candidate: Candidate = { place: { kind: 'worktree', path: tree.path, ...(tree.branch === undefined ? {} : { branch: tree.branch }) }, change, pushed: [] };
     // Each worktree holds its own change, edits included: a second one on the same commit is keyed by its path.
     byHead.set(byHead.has(tree.head) ? `${tree.head} ${tree.path}` : tree.head, candidate);
     if (tree.branch !== undefined) byBranch.set(tree.branch, candidate);
   });
+  const copies = pushedCopies(here);
   moved.forEach((branch, at) => {
-    // A remote branch is a worktree's change when it is that worktree's branch, pushed then or earlier, and otherwise when it points at that worktree's commit.
-    const onBranch = byBranch.get(branch.branch);
-    if (which === 'others' && onBranch === undefined && (branch.head === head || branch.branch === ownBranch)) return;
+    // A remote branch is a worktree's change when git pushes that worktree's branch to it, then or earlier, and otherwise when it points at that worktree's commit.
+    const local = copies.get(`refs/remotes/${branch.ref}`);
+    const onBranch = local === undefined ? undefined : byBranch.get(local);
+    if (which === 'others' && onBranch === undefined && (branch.head === head || (local !== undefined && local === ownBranch))) return;
     const change = commitRead(branch.head, named[at]!);
     if (change === undefined) {
       unread.push(branch.ref);
@@ -371,7 +379,7 @@ function candidatesOf(here: string, head: string, mainline: string, since: numbe
   });
   const window: ActiveWindow = {
     since,
-    idle: present.length - read.length + branches.idle,
+    idle: idleTrees + branches.idle,
     ...(branches.fetched === undefined ? {} : { fetched: branches.fetched }),
     ...(branches.unread === undefined ? {} : { branchesUnread: branches.unread }),
     undated: branches.undated,

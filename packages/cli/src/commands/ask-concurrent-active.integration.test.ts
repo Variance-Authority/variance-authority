@@ -35,7 +35,7 @@ describe('variance ask concurrent, within the window', () => {
     expect(out).not.toContain('origin/stale');
     expect(out).not.toContain(idle);
     expect(out).toContain('No other change active since');
-    expect(out).toMatch(/2 hours ago, is not read: 2 worktrees and remote branches\. Remote branches are as fresh as the last fetch, and this clone has not fetched\. An edit no git command has looked at yet, and a pull request from a fork, are not seen\./u);
+    expect(out).toMatch(/2 hours ago, is not read: 2 worktrees and remote branches\. Remote branches are as fresh as the last fetch, and this clone has not fetched\. A pull request from a fork is not seen\./u);
   });
 
   it('widens the window to what `--since` says', async () => {
@@ -137,5 +137,26 @@ describe('variance ask concurrent, within the window', () => {
     edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
 
     expect(await asked(mine)).toContain('Remote branches are as fresh as the last fetch, and the last fetch was 30 minutes ago.');
+  });
+
+  it('names a worktree whose file was edited within the window, though no git command has looked at it since', async () => {
+    const root = primary();
+    const quiet = worktree(root, 'quiet');
+    leftAlone(quiet, 3);
+    edit(quiet, 'src/a.ts', 5, 'export const line5 = 55;');
+    const mine = worktree(root, 'mine');
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+
+    expect(await asked(mine)).toContain(`worktree ${quiet} (quiet)\n  same lines: src/a.ts 5`);
+  });
+
+  it('names a branch of another remote that shares this checkout\'s branch name', async () => {
+    const root = primary();
+    git(['remote', 'add', 'upstream', 'https://example.invalid/upstream.git'], root);
+    fetched(root, 'mine', oldCommit(root, 'src/a.ts', 5, 0), 5, 'upstream');
+    const mine = worktree(root, 'mine');
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+
+    expect(await asked(mine)).toContain('branch upstream/mine\n  same lines: src/a.ts 5');
   });
 });

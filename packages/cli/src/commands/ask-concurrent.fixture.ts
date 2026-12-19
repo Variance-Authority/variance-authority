@@ -90,11 +90,11 @@ export async function asked(at: string, ...args: readonly string[]): Promise<str
  * `branch` of `origin` at `commit`, as a fetch `minutesAgo` minutes ago left it:
  * the tracking ref moved, and its log dated by that fetch.
  */
-export function fetched(root: string, branch: string, commit: string, minutesAgo: number): void {
+export function fetched(root: string, branch: string, commit: string, minutesAgo: number, remote = 'origin'): void {
   const at = Math.floor(Date.now() / 1000) - minutesAgo * 60;
-  execFileSync('git', ['update-ref', '-m', 'fetch: storing head', `refs/remotes/origin/${branch}`, commit], { cwd: root, stdio: 'pipe', env: { ...process.env, GIT_COMMITTER_NAME: 'Dev', GIT_COMMITTER_EMAIL: 'dev@acme.test', GIT_COMMITTER_DATE: `@${String(at)} +0000` } });
+  execFileSync('git', ['update-ref', '-m', 'fetch: storing head', `refs/remotes/${remote}/${branch}`, commit], { cwd: root, stdio: 'pipe', env: { ...process.env, GIT_COMMITTER_NAME: 'Dev', GIT_COMMITTER_EMAIL: 'dev@acme.test', GIT_COMMITTER_DATE: `@${String(at)} +0000` } });
   const common = git(['rev-parse', '--path-format=absolute', '--git-common-dir'], root).trim();
-  utimesSync(join(common, 'logs', 'refs', 'remotes', 'origin', branch), at, at);
+  utimesSync(join(common, 'logs', 'refs', 'remotes', remote, branch), at, at);
 }
 
 /** A commit on top of the mainline that changes line `line` of `file`, dated `daysAgo` days ago, held by no branch or worktree. */
@@ -110,7 +110,7 @@ export function oldCommit(root: string, file: string, line: number, daysAgo: num
   return commit;
 }
 
-/** The worktree at `path`, as if nobody had touched its git directory for `hoursAgo` hours. */
+/** The worktree at `path`, as if nobody had touched its git directory or its files for `hoursAgo` hours. */
 export function leftAlone(path: string, hoursAgo: number): void {
   const at = Date.now() / 1000 - hoursAgo * 3600;
   const dir = git(['rev-parse', '--path-format=absolute', '--git-dir'], path).trim();
@@ -121,4 +121,6 @@ export function leftAlone(path: string, hoursAgo: number): void {
       // A git directory without that file has nothing to date.
     }
   }
+  // Nobody wrote its files either.
+  for (const file of git(['ls-files', '-z'], path).split('\0').filter((name) => name !== '')) utimesSync(join(path, file), at, at);
 }

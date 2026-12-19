@@ -347,9 +347,9 @@ checkout's change touches. Active means moved within a window, two hours unless
 every window takes; `m` is a month there, so it is refused:
 
 - **A worktree** of the repository moves when git writes its index, its `HEAD`
-  or `HEAD`'s log: a commit, a checkout, a stage, or any git command that
-  refreshes the index, `git status` included. An edit no git command has looked
-  at yet does not move it.
+  or `HEAD`'s log, as a commit, a checkout or a stage does, or when one of the
+  files its change holds is written, an edit no git command has looked at
+  included.
 - **A remote branch** moves when a fetch moves it: the time is the fetch's entry
   in the ref's log, not the commit's date, so a branch rebased onto an old
   commit and pushed ten minutes ago is active. A ref a clone wrote has no log
@@ -367,8 +367,8 @@ Each change is its diff from its merge base with the mainline
 `covering --since` measures from — the share's, else the remote's head branch,
 the same for the `docs_concurrent` tool `variance serve` mounts — with untracked
 files read as additions. Where none is selected it refuses and says how to name
-one. A remote branch that is a worktree's branch, or points at its commit, is
-that worktree's change pushed, and each place is read on its own: the worktree
+one. A remote branch git pushes a worktree's branch to, or one that points at
+its commit, is that worktree's change pushed, and each place is read on its own: the worktree
 with its uncommitted edits, the branch on its own commit. Places that share the
 same are listed once together; where they differ, each is listed with what it
 shares, so work the worktree has undone still counts for the branch. The

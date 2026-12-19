@@ -34,12 +34,35 @@ export function gitDirectoryOf(path: string): string {
 /**
  * When the worktree at `path` last moved, in milliseconds: the newest of its
  * index, HEAD and HEAD's log, which a commit, a checkout, a stage or any git
- * command that refreshes the index writes. An edit no git command has looked
- * at yet does not move them.
+ * command that refreshes the index writes, and of `changed`, the files its
+ * reading found differ from its base, from its top level.
  */
-export function worktreeMoved(path: string): number | undefined {
+export function worktreeMoved(path: string, changed: readonly string[] = []): number | undefined {
   const dir = gitDirectoryOf(path);
-  return newest([join(dir, 'index'), join(dir, 'HEAD'), join(dir, 'logs', 'HEAD')]);
+  return newest([join(dir, 'index'), join(dir, 'HEAD'), join(dir, 'logs', 'HEAD'), ...changed.map((file) => join(path, file))]);
+}
+
+/**
+ * The local branch each remote-tracking ref is the pushed copy of, keyed by
+ * the ref's full name: where git pushes the branch, else the branch it
+ * follows, else the same name on the remote git pushes to when nothing is
+ * configured, `remote.pushDefault` or `origin`.
+ */
+export function pushedCopies(root: string): ReadonlyMap<string, string> {
+  let unconfigured = 'origin';
+  try {
+    unconfigured = git(root, ['config', '--get', 'remote.pushDefault']).trim() || unconfigured;
+  } catch {
+    // Not set: git pushes an unconfigured branch to `origin`.
+  }
+  const copies = new Map<string, string>();
+  // bound: the local branches, one line each
+  for (const line of git(root, ['for-each-ref', '--format=%(refname:short)%00%(push)%00%(upstream)', 'refs/heads']).split('\n')) {
+    const [branch, push, upstream] = line.split('\0');
+    if (branch === undefined || branch === '') continue;
+    copies.set(push || upstream || `refs/remotes/${unconfigured}/${branch}`, branch);
+  }
+  return copies;
 }
 
 /** A remote branch that moved within the window, and what dated it. */
