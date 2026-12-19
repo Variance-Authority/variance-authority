@@ -47,6 +47,7 @@ pub struct ChangeReads {
 #[napi]
 impl ChangeReads {
     /// Every change asked, in the order asked.
+    /// bound: one entry per change asked, each with the files that change touches, not the checkout's
     #[napi]
     pub fn take(&mut self) -> Vec<ChangeNamed> {
         self.running.take().and_then(|running| running.join().ok()).unwrap_or_default()
@@ -56,6 +57,7 @@ impl ChangeReads {
 /// Starts reading each of `asked` against `mainline`, a ref git reads, and returns at once.
 /// A worktree's untracked files are looked for among `within` alone when it is
 /// given: the walk then reads only the folders on their paths, not the worktree.
+/// bound: the worktrees and pull request heads of the repository, and the files of the asking change
 #[napi]
 pub fn read_change_names(asked: Vec<ChangeAsked>, mainline: String, within: Option<Vec<String>>) -> ChangeReads {
     ChangeReads { running: Some(thread::spawn(move || each(&asked, |one| named(one, &mainline, within.as_deref())))) }

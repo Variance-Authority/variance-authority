@@ -172,6 +172,7 @@ function diffOf(root: string, change: ReadChange, files: ReadonlySet<string>, fr
   const tracked = [...files].filter((file) => change.named.has(file) && !untracked.has(file));
   if (change.at === undefined) return tracked.length === 0 ? '' : git(root, [...LITERAL, ...toCommit(from, change.head), ...only(tracked)]);
   const at = change.at;
+  // bound: the files both changes touch, named as pathspecs
   // An untracked file `from` already holds is no addition from there, and has no lines to carry: it is shared by name.
   const held = from === change.base || untracked.size === 0 ? new Set<string>() : new Set(named(git(at, [...LITERAL, 'ls-tree', '--name-only', '-z', from, ...only([...untracked])])));
   return [...(tracked.length === 0 ? [] : [git(at, [...LITERAL, ...toFiles(from), ...only(tracked)])]), ...[...untracked].filter((file) => !held.has(file)).map((file) => added(at, file))].join('\n');
