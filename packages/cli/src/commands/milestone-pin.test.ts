@@ -346,6 +346,51 @@ describe('the milestone under a checkout', () => {
     });
   });
 
+  it('keeps the cases a run that measured nothing landed over a newer snapshot, under the snapshot\'s row of their file', async () => {
+    const OTHER = { id: 'test/other.test.ts > other', file: 'test/other.test.ts', name: 'other' };
+    const journal = (by: string) => ({ complete: true, attention: [], by });
+    const { ci, worktree, own } = await laidWorktree(home);
+    const next = await publishedNext(home, ci, async (record) => {
+      await writeFile(record, withCaseSections(await readFile(record), {
+        index: encodeAsSetExecutionIndex({ tests: [DISCOUNTS, OTHER], modules: [] }),
+        eyes: Buffer.from(`${JSON.stringify({
+          version: 1,
+          watched: [DISCOUNTS.id, OTHER.id],
+          journals: [
+            { case: DISCOUNTS.id, attempt: 1, journal: journal('milestone') },
+            { case: OTHER.id, attempt: 1, journal: journal('milestone') },
+          ],
+        })}\n`),
+      }));
+    });
+    await git(worktree, 'fetch', '--quiet', 'origin');
+    await git(worktree, 'checkout', '--quiet', '--detach', next);
+    const run = { tests: [{ file: 'test/total.test.ts', complete: true }], commit: next };
+    await landRun(own, { version: 3, instrumentation: 'fixture', commit: next, tests: [{ ...run.tests[0]!, preconditions: [] }], modules: [] }, worktree, undefined, {
+      fresh: encodeAsSetExecutionIndex({ tests: [ROUNDS], modules: [] }),
+      run,
+      eyes: { watched: [ROUNDS.id], journals: [{ case: ROUNDS.id, attempt: 1, journal: journal('here') }] },
+    });
+    // Its cases are this checkout's, at the commit they ran at; the row of their file was never measured here.
+    expect(await readOwnLayer(own)).toMatchObject({ ran: [], cased: [{ commit: next, files: ['test/total.test.ts'] }] });
+    await refetch(home, worktree, next);
+
+    expect(await suiteBase(worktree, { env: LOCAL })).toMatchObject({
+      repin: { repinned: true, kept: ['test/total.test.ts'], dropped: [] },
+      layer: { ran: [], cased: [{ commit: next, files: ['test/total.test.ts'] }] },
+    });
+
+    // The snapshot's row of `total.test.ts` answers for its coverage, and the case this checkout ran for its cases.
+    expect(crossers(await readTestCoverage(own))).toEqual(['test/other.test.ts', 'test/total.test.ts']);
+    expect(recordedEyesAt(own)).toEqual({
+      watched: [OTHER.id, ROUNDS.id],
+      journals: [
+        { case: OTHER.id, attempt: 1, journal: journal('milestone') },
+        { case: ROUNDS.id, attempt: 1, journal: journal('here') },
+      ],
+    });
+  });
+
   it('lays a newer snapshot whole when this checkout recorded under other probes', async () => {
     const { ci, worktree, own } = await laidWorktree(home);
     const next = await publishedNext(home, ci);

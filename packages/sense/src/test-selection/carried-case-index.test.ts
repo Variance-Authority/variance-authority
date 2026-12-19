@@ -270,6 +270,30 @@ describe('a case index carried over a module whose text moved on disk', () => {
     }
   });
 
+  it('keeps cases a run landed alone beside the row an earlier run measured, until a whole measured run lays both', async () => {
+    const root = await mkdtemp(resolve(tmpdir(), 'variance-carried-ledger-'));
+    const coverageFile = resolve(root, 'coverage.bin');
+    try {
+      await writeOwnLayer(coverageFile, { ran: [{ commit: 'measured', files: [ONE, TWO] }] });
+      await recordOwnRun(coverageFile, 'cased', [whole(ONE), whole(TWO)], undefined, 'cases');
+      expect(await readOwnLayer(coverageFile)).toEqual({
+        ran: [{ commit: 'measured', files: [ONE, TWO] }],
+        cased: [{ commit: 'cased', files: [ONE, TWO] }],
+      });
+      // A take verifies the commits of cases as it does a row's.
+      await markCarriedOwnStates(coverageFile, new Set(['cased']));
+      expect((await readOwnLayer(coverageFile))?.cased).toEqual([{ commit: 'cased', carriedFrom: ['cased'], files: [ONE, TWO] }]);
+      // A partial measured run leaves its file's other cases where they stood; a whole one replaces them all.
+      await recordOwnRun(coverageFile, 'later', [{ file: ONE, complete: false }, whole(TWO)]);
+      expect(await readOwnLayer(coverageFile)).toEqual({
+        ran: [{ commit: 'later', files: [ONE, TWO] }],
+        cased: [{ commit: 'cased', carriedFrom: ['cased'], files: [ONE] }],
+      });
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   it('uses the newer milestone for a test whose previous commit is unavailable', async () => {
     const landed = await inRepository(TEXT, TEXT, async ({ root, cacheRoot, git }) => {
       const first = await git('rev-parse', 'HEAD');

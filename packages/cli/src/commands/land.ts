@@ -216,6 +216,11 @@ async function landCombined(
       // Over nothing, a runs record this landing did not write answers for an earlier run.
       else if (alone) await rm(runsAt, { force: true });
       if (!alone && folded !== undefined) await selection.recordOwnRun(at, folded.commit, folded.tests);
+      // A shard that measured nothing landed cases alone: they are this
+      // checkout's, and the rows of their files stay whoever's they were.
+      if (!alone && 'laid' in landing && landing.shards > 0) {
+        await selection.recordOwnRun(at, combined.commit ?? undefined, unmeasured.map((file) => ({ file, complete: true })), undefined, 'cases');
+      }
       return {
         landed: landed === undefined
           ? undefined
