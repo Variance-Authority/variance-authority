@@ -328,13 +328,15 @@ export function takenLines(result: PushedTaken): readonly string[] {
 /** What the new mainline milestone replaced in a carried suite. */
 function rebasedLine(suite: string, rebase: CarriedRebase): string {
   const reasons = rebase.droppedBecause;
+  // A file whose cases alone stand reads the mainline's row of it, so it is counted apart.
+  const cased = rebase.cased.length === 0 ? '' : `, and the cases alone of ${String(rebase.cased.length)}, over the mainline's rows`;
   const why = [
     [reasons['newer-record'], 'ran before the new mainline record'],
     [reasons['no-row'], 'had no row in the carried record'],
     [reasons.unplaceable, 'had no established relation to the new mainline commit'],
     [reasons.probes, 'were recorded under other probes'],
   ].flatMap(([count, reason]) => count === undefined ? [] : [`${String(count)} ${reason}`]);
-  return `${suite} moved to mainline ${rebase.to.slice(0, 12)}, keeping ${String(rebase.kept.length)} and dropping ${String(rebase.dropped.length)} of the last push's test files${why.length === 0 ? '' : ` (${why.join(', ')})`}.`;
+  return `${suite} moved to mainline ${rebase.to.slice(0, 12)}, keeping ${String(rebase.kept.length)} and dropping ${String(rebase.dropped.length)} of the last push's test files${why.length === 0 ? '' : ` (${why.join(', ')})`}${cased}.`;
 }
 
 /** What `keep` did, one line each. */

@@ -278,6 +278,11 @@ function ownSubset(own: TestCoverage, tests: ReadonlySet<string>): TestCoverage 
   return { ...own, tests: own.tests.filter((test) => tests.has(test.file)), modules };
 }
 
+/** Whether the record keeps its own `test`: its file is one of `tests`, or `partly` names it. */
+function keptCase(test: { readonly id: string; readonly file: string }, tests: ReadonlySet<string>, partly: ReadonlyMap<string, ReadonlySet<string>>): boolean {
+  return tests.has(test.file) || partly.get(test.file)?.has(test.id) === true;
+}
+
 /**
  * The milestone's case index with the cases of `tests` laid over it from the
  * record's own, and of each file in `partly` only the cases it names, beside
@@ -299,7 +304,7 @@ export function repinnedCases(
   // Crossings name a case by its position, so the kept cases are renumbered.
   const at = new Map<number, number>();
   const cases = index.tests.filter((test, position) => {
-    if (!tests.has(test.file) && partly.get(test.file)?.has(test.id) !== true) return false;
+    if (!keptCase(test, tests, partly)) return false;
     at.set(position, at.size);
     return true;
   });
@@ -351,7 +356,7 @@ function repinnedEyes(
   if (index === undefined) return undefined;
   const ran = own.index === undefined || openSetExecutionIndex(own.index) === undefined
     ? []
-    : decodeSetExecutionIndex(own.index).tests.filter((test) => tests.has(test.file) || partly.get(test.file)?.has(test.id) === true).map((test) => test.id);
+    : decodeSetExecutionIndex(own.index).tests.filter((test) => keptCase(test, tests, partly)).map((test) => test.id);
   const ours = new Set(ran);
   const held = readableEyes(own.eyes);
   const fresh = held === undefined ? undefined : {
