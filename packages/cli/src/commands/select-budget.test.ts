@@ -115,6 +115,23 @@ describe('the edit loop under a budget', () => {
     expect([...whole.skip].every((file) => cut.skip.has(file))).toBe(true);
   });
 
+  it('uses the one slot for the second test only when discovery excludes the first before admission', () => {
+    const first = EDITED;
+    const second = OWN;
+    const changed = [first, second, 'packages/a/src/helper.ts'];
+    const selection = { ...suiteOf(input(), leg(0, 1)), changed };
+    const files = [second];
+    const budget = { seconds: 4, asked: true };
+
+    const late = withinBudget(selection, TIMES, budget, home);
+    expect(late.only).toEqual(new Set([first]));
+    expect(kept(late, files)).toEqual([]);
+
+    const early = withinBudget(selection, TIMES, { ...budget, collected: new Set(files) }, home);
+    expect(early.only).toEqual(new Set([second]));
+    expect(kept(early, files)).toEqual(files);
+  });
+
   it.each([2, 1000])('runs only budget-admitted files when the runner discovers an extra file (budget %s s)', (seconds) => {
     const base = suiteOf(input(), leg(0, 2));
     const whole = { ...base, notes: ['runner note'], reading: { ...base.reading, notes: ['reading note'] } };
