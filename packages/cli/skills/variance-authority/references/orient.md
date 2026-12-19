@@ -4,8 +4,8 @@ Run `variance ask` from the checkout you are asking about. With no question
 it lists the arguments for each one. Source questions use the index
 published by `variance index`. To ask what a test ran, you also need a
 recording with the relevant case data. `containment` reads Git history and
-`concurrent` checks worktrees and, when a CLI here owns the mainline's host, open
-pull or merge requests.
+`concurrent` checks the worktrees and remote branches that moved within a
+window.
 The questions read existing evidence without starting a test run.
 
 | You have | Ask |
@@ -18,7 +18,7 @@ The questions read existing evidence without starting a test run.
 | one test, and the question of whether it does what its name says | `test-claims --file <test> --name <words>` |
 | one test, and a text it may have run, such as an error message | `grep --query <pattern> --test <file> --name <words>` |
 | a history, and the question of how far its commits reached | `containment`, with `--after` and a date or a span such as `1w` for another window than the last two weeks |
-| files you plan to change, or a change in progress, and the question of which other unmerged work touches them | `concurrent` |
+| files you plan to change, or a change in progress, and the question of which other active work touches them | `concurrent` |
 | an area you are about to change, and the question of what landed on it lately | `landed --files <path>[:<a>-<b>]`, with `--after` and a date or a span such as `1w` for another window than the last two weeks |
 | a place, and the question of what it may import | `stack --from <path>` |
 | a suite that is slow, or cases near their limit | `slowest-tests`, scoped with `--from` or `--to`, `--over 3s` for cases that ran at least 3s |
@@ -341,22 +341,45 @@ there are no figures.
 
 ## `concurrent`
 
-Which other unmerged work touches the files you plan to change, or what the
-checkout's change touches: every other git worktree of the repository, committed and uncommitted, and every open
-pull request or merge request on the forge of the mainline's remote. Each change is its diff from its merge base with the
-mainline `covering --since` measures from — the share's, else the remote's head
-branch, the same for the `docs_concurrent` tool `variance serve` mounts — with
-untracked files read as additions. Where none is selected it refuses and says how
-to name one. A
-change that is both a worktree and a pull request is matched by branch for a
-pull request from this repository, else by head commit, and each place is read
-on its own: the worktree with its uncommitted edits, the pull request on its own
-commit. Places that share the same are listed once together; where they differ,
-each is listed with what it shares, so work the worktree has undone still counts
-for the pull request. For each it names the lines both changed or changed next to each
-other, as git's merge conflicts on, in the numbers of this change's merge base;
-and apart from them the files both changed. The changes that share nothing are
-counted, not listed.
+Which other active work touches the files you plan to change, or what the
+checkout's change touches. Active means moved within a window, two hours unless
+`--since` says otherwise in hours, days or weeks (`1h`, `4h`, `3d`), the units
+every window takes; `m` is a month there, so it is refused:
+
+- **A worktree** of the repository moves when git writes its index, its `HEAD`
+  or `HEAD`'s log, as a commit, a checkout or a stage does. It also moves when
+  it holds an edit, written within the window, to one of the files asked about,
+  one no git command has looked at included: git is asked about those files
+  alone, never the worktree's whole tree. `ask concurrent` asks about the files
+  named or this checkout's diff; `view --concurrent` about this checkout's diff
+  and the packages that hold it, and reads nothing when this checkout changes
+  nothing.
+- **A remote branch** moves when a fetch moves it: the time is the fetch's entry
+  in the ref's log, not the commit's date, so a branch rebased onto an old
+  commit and pushed ten minutes ago is active. A ref a clone wrote has no log
+  until a fetch moves it: when it moved is not known, so it is not read, and
+  the answer counts those.
+
+An unmerged branch nobody moved within the window is not somebody's work, and is
+not read. When the window leaves any out, the answer says how many worktrees
+and remote branches moved before it and when this clone last fetched, from whichever worktree did: a
+remote branch is as fresh as that fetch. A pull request from a fork has no branch in this clone, and is not seen.
+A clone that keeps its refs in reftable has its remote branches named as not
+read. No forge is asked.
+
+Each change is its diff from its merge base with the mainline
+`covering --since` measures from — the share's, else the remote's head branch,
+the same for the `docs_concurrent` tool `variance serve` mounts — with untracked
+files read as additions. Where none is selected it refuses and says how to name
+one. A remote branch git pushes a worktree's branch to, or one that points at
+its commit, is that worktree's change pushed, and each place is read on its own: the worktree
+with its uncommitted edits, the branch on its own commit. Places that share the
+same are listed once together; where they differ, each is listed with what it
+shares, so work the worktree has undone still counts for the branch. The
+checkout's own branch is not another change. For each it names the lines both
+changed or changed next to each other, as git's merge conflicts on, in the
+numbers of this change's merge base; and apart from them the files both
+changed. The changes that share nothing are counted, not listed.
 
 Ask before you edit with `--files <path>[:<first>-<last>],...` — git paths
 from the top level, lines as the checkout holds them, `:<line>` for one line.
@@ -367,54 +390,13 @@ nothing changed there is nothing to compare: the answer says so and how to name
 files, and reads no other change.
 
 ```bash
-variance ask concurrent --files <path>:<first>-<last>,<path>
+variance ask concurrent --files <path>:<first>-<last>,<path> --since 4h
 ```
 
 Sharing a line is where two changes meet, not a conflict, and sharing nothing
-is a finding within what was read. A pull request whose head this clone does not
-hold, or a merge request GitLab gives no head for, is compared by its files
-only, and says so; such a comparison also says when the files may be cut —
-`gh` lists at most 100 for one pull request, and GitLab may list fewer paths
-than a merge request changes — or were listed against another branch than the
-mainline. Without a merge base, or with an index git cannot read, a worktree is
-named as not read.
-
-The forge is read through its own CLI, which holds the login; variance stores
-no token and adds no setting. Only the proposals of the remote the mainline
-tracks are read: the remote the share names, else `origin`, which
-`docs_concurrent` always uses. Its host is that of its fetch URL, or of its push
-URL when it fetches from this machine, without case and with an HTTPS port kept.
-`gh` is asked first. It owns the host when it stores a token for it, or when
-the host is its own (`GH_HOST` when set, else github.com) and it holds a token
-there, as `GH_TOKEN` gives one; it lists up to 200 open pull requests, and
-`GH_REPO` does not change the repository read. Otherwise `glab` owns the host
-when it names it as its own (`GITLAB_HOST` when set, as a host or a URL, else
-its configured host, else gitlab.com) or stores a token for that host itself —
-its config's root token never counts. It lists up to 100 open merge requests,
-named `!<n>`, in one GraphQL query that asks only for each one's number,
-branches, head and paths. `glab` reads the host it names as its own without a
-login, so a public project there is read anonymously.
-
-The credential sent follows which host it is. On the CLI's own host it lists
-with its environment, so a token there — `GH_TOKEN`, or `GITLAB_TOKEN` for the
-host `GITLAB_HOST` names — is sent even when it also stores a login, as the CLI
-itself prefers. On any other host, owned by a token it stores for that host, it
-lists with its token variables left out, so it sends that token and never one
-the environment holds for another host — `GH_ENTERPRISE_TOKEN` or
-`GITLAB_TOKEN` included.
-
-When the CLI that owns the host fails, the worktrees still answer and its
-proposals are named as not read, with its exit and the first line it wrote to
-stderr, or that it timed out after 30 s. When no CLI here reads the host — each
-is not installed or stores no login for it — the answer names the host and says
-its open proposals are not read, with each CLI's reason; nothing failed. When
-the mainline's remote fetches from and pushes to a repository on this machine —
-a path, a Windows drive path or a `file://` URL — no CLI is asked: there are no
-open proposals to read. When this clone has no remote by that name, or no host
-can be read from its URL, as with a remote helper's `<transport>::<address>`,
-no CLI is asked either, and the open proposals are named as not read.
-Nothing is written: no index is refreshed, and no pull request's title or body
-is read.
+is a finding within what was read. Without a merge base, or with an index or
+commit git cannot read, a worktree or a remote branch is named as not read.
+Nothing is written: no index is refreshed, and no fetch is made.
 
 ## `landed`
 
@@ -452,7 +434,7 @@ replaced which is not known; a file git reads as binary, as a commit wrote it
 or as the checkout holds it, whose lines git does not place; lines a commit
 deleted where a later commit changed the lines around them, so whether they stood inside the asked lines is not known,
 and the commit is listed; or a shallow clone. It is evidence and no verdict: nothing is scored, and no test is asked
-for. Open proposals on the area are `concurrent`'s.
+for. Work in flight on the area is `concurrent`'s.
 
 ## `variance layers`: dependencies of entry packages
 

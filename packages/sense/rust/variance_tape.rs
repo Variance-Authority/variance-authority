@@ -9,16 +9,20 @@
 //!
 //! - `$VARIANCE_AUTHORITY_TAPE/<pid>.tape`: each guard hit, a little-endian `u32`, numbered from 1, up to [`LIMIT`]
 //!   of them, and before the hits of each thread that writes after another, [`THREAD`] with the thread's number,
-//!   counted from 0 in the order threads first wrote; as the process exits, a `0`, then as `u64`s how many hits the
-//!   limit left off and how many were written by threads past the [`THREADS`] it tells apart. A tape without that
+//!   counted from 0 in the order threads first ran; as the process exits, a `0`, then as `u64`s how many hits the
+//!   limit left off, and how many hits came from
+//!   threads past the [`THREADS`] it tells apart. A tape without that
 //!   end is one whose process did not exit, and may have lost what it held.
 //! - `$VARIANCE_AUTHORITY_TAPE/<pid>.pcs`: per image, in the order its guards were numbered,
 //!   `[load base, guards, path length]` as `u64`s, its path padded to 8 bytes,
 //!   then each guard's `[pc, flags]` as `u64`s, flag 1 on a function's entry.
 //!
 //! The addon reads both (`native/src/rust_story.rs`). One tape serves every
-//! thread, under one lock, and says which thread wrote each hit, so each
-//! thread's order is read apart from the others'.
+//! thread and says which thread wrote each hit, so each thread's order is read
+//! apart from the others'. A hit takes no lock: each thread holds its own hits
+//! and takes the tape's lock only to write them, a buffer at a time, so threads
+//! running at once do not queue on every block. A thread writes its number as it
+//! first runs a block, so the threads are told in the order they began.
 //!
 //! It is compiled by itself, as an object with no `std` and no panic, so it
 //! links into any crate that links the platform's C library. Without the
@@ -26,8 +30,14 @@
 
 #![no_std]
 
-use core::ptr::{addr_of, addr_of_mut, null};
-use core::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use core::ptr::{addr_of, addr_of_mut, null, null_mut};
+use core::sync::atomic::{AtomicBool, AtomicPtr, AtomicU32, AtomicU64, AtomicUsize, Ordering};
+
+/// A key of the C library's thread-specific values, as each platform spells it.
+#[cfg(target_vendor = "apple")]
+type Key = usize;
+#[cfg(not(target_vendor = "apple"))]
+type Key = u32;
 
 extern "C" {
     fn getenv(name: *const u8) -> *const u8;
@@ -38,7 +48,11 @@ extern "C" {
     fn dladdr(addr: *const u8, info: *mut DlInfo) -> i32;
     fn snprintf(buf: *mut u8, n: usize, format: *const u8, ...) -> i32;
     fn strlen(text: *const core::ffi::c_char) -> usize;
-    fn pthread_self() -> usize;
+    fn malloc(size: usize) -> *mut u8;
+    fn free(held: *mut u8);
+    fn pthread_key_create(key: *mut Key, destructor: Option<extern "C" fn(*mut u8)>) -> i32;
+    fn pthread_getspecific(key: Key) -> *mut u8;
+    fn pthread_setspecific(key: Key, value: *const u8) -> i32;
 }
 
 #[repr(C)]
@@ -55,27 +69,46 @@ const CREATE: i32 = 0x0601;
 #[cfg(not(target_vendor = "apple"))]
 const CREATE: i32 = 0x0241;
 
-const HELD: usize = 1 << 16;
-static mut HOLD: [u32; HELD] = [0; HELD];
-static mut LENGTH: usize = 0;
+/// The hits a thread holds before it writes them: 64 KiB.
+const HELD: usize = 1 << 14;
+/// One thread's hits not yet written, and its number. Only its thread appends; the length is atomic because the
+/// exit handler flushes the threads still running.
+struct Held {
+    words: [u32; HELD],
+    length: AtomicUsize,
+    /// Its hits after the limit, counted, not held.
+    left: AtomicU64,
+    number: u32,
+}
+/// What a thread past [`THREADS`] holds: its hits are counted as mixed, and it takes no number.
+const OVER: *mut Held = 1 as *mut Held;
 static mut TAPE: i32 = -1;
 static mut TABLE: i32 = -1;
 static mut LAST: usize = 0;
 /// The most hits a tape keeps, a gigabyte of them: past it the story says how many it left off, not the disk full.
 const LIMIT: u64 = 1 << 28;
-static mut HITS: u64 = 0;
+/// Hits written, and hits the limit left off. Changed under the lock.
+static mut WRITTEN_HITS: u64 = 0;
+static mut LEFT: u64 = 0;
+/// The limit is reached or the tape ended: a thread counts its hits and holds none.
+/// The trailer is written. Changed under the lock.
+static mut ENDED: bool = false;
+static FULL: AtomicBool = AtomicBool::new(false);
 /// The bit that marks a word as the number of the thread whose hits follow, not a guard.
 const THREAD: u32 = 1 << 31;
-/// The most threads a tape tells apart: the hits of any past them are written as the last one's, and counted.
+/// The most threads a tape tells apart: the hits of any past them are counted, not written.
 const THREADS: usize = 4096;
-/// Each thread that has written, by its number, and the number of the one that wrote last.
-static mut WRITERS: [usize; THREADS] = [0; THREADS];
-static mut WRITTEN: usize = 0;
-static mut WRITER: usize = usize::MAX;
-static mut MIXED: u64 = 0;
+/// Each thread's held hits, by its number, and how many threads have run a block.
+static HOLDERS: [AtomicPtr<Held>; THREADS] = [const { AtomicPtr::new(null_mut()) }; THREADS];
+static STARTED: AtomicUsize = AtomicUsize::new(0);
+/// The thread whose hits the tape wrote last. Changed under the lock.
+static mut WRITER: u32 = u32::MAX;
+static MIXED: AtomicU64 = AtomicU64::new(0);
 static NEXT: AtomicU32 = AtomicU32::new(0);
 static LOCK: AtomicBool = AtomicBool::new(false);
 static REGISTERED: AtomicBool = AtomicBool::new(false);
+static mut KEY: Key = 0;
+static KEYED: AtomicBool = AtomicBool::new(false);
 
 fn lock() {
     while LOCK.swap(true, Ordering::Acquire) {
@@ -98,8 +131,8 @@ unsafe fn create(suffix: &[u8]) -> i32 {
     open(path.as_ptr(), CREATE, 0o644)
 }
 
-/// Write what the tape holds. Called under the lock.
-unsafe fn flush() {
+/// Write `n` words at `from` to the tape, opening it first. Called under the lock.
+unsafe fn put(from: *const u32, n: usize) {
     if TAPE == -1 {
         TAPE = create(b"tape\0");
         // Opened once: a process without the variable tries no more.
@@ -108,10 +141,9 @@ unsafe fn flush() {
         }
     }
     // A write that cannot finish ends the tape: without its trailer, the story it was is told as lost.
-    if TAPE >= 0 && !whole(TAPE, addr_of!(HOLD) as *const u8, LENGTH * 4) {
+    if TAPE >= 0 && !whole(TAPE, from as *const u8, n * 4) {
         TAPE = -2;
     }
-    LENGTH = 0;
 }
 
 /// Write all `n` bytes at `from`, a short write continued, or say it could not.
@@ -127,44 +159,94 @@ unsafe fn whole(fd: i32, from: *const u8, n: usize) -> bool {
     true
 }
 
-/// Append a word. Called under the lock.
-unsafe fn held(word: u32) {
-    if LENGTH == HELD {
-        flush();
+/// Say that thread `number`'s hits follow, unless its were the last written. Called under the lock.
+unsafe fn marked(number: u32) {
+    if WRITER != number {
+        WRITER = number;
+        put(&(THREAD | number), 1);
     }
-    *(*addr_of_mut!(HOLD)).get_unchecked_mut(LENGTH) = word;
-    LENGTH += 1;
 }
 
-/// The number of the thread running, given it when it first writes.
-unsafe fn numbered() -> usize {
-    let thread = pthread_self();
-    let writers = &mut *addr_of_mut!(WRITERS);
-    match writers[..WRITTEN].iter().position(|writer| *writer == thread) {
-        Some(number) => number,
-        None if WRITTEN < THREADS => {
-            writers[WRITTEN] = thread;
-            WRITTEN += 1;
-            WRITTEN - 1
-        }
-        None => THREADS - 1,
+/// Write what a thread holds, as far as the limit lets, and count the rest. Called under the lock.
+unsafe fn flush(held: *mut Held) {
+    LEFT += (*held).left.swap(0, Ordering::Relaxed);
+    let length = (*held).length.swap(0, Ordering::Acquire);
+    if length == 0 || ENDED {
+        return;
     }
+    let room = LIMIT.saturating_sub(WRITTEN_HITS).min(length as u64) as usize;
+    LEFT += (length - room) as u64;
+    if room < length {
+        FULL.store(true, Ordering::Relaxed);
+    }
+    if room > 0 {
+        WRITTEN_HITS += room as u64;
+        marked((*held).number);
+        put(addr_of!((*held).words) as *const u32, room);
+    }
+}
+
+/// The running thread's held hits, made as it first runs a block, or [`OVER`] past [`THREADS`].
+#[cold]
+unsafe fn begun() -> *mut Held {
+    let number = STARTED.fetch_add(1, Ordering::Relaxed);
+    let held = if number < THREADS { malloc(core::mem::size_of::<Held>()) as *mut Held } else { null_mut() };
+    if held.is_null() {
+        pthread_setspecific(KEY, OVER as *const u8);
+        return OVER;
+    }
+    (*held).length = AtomicUsize::new(0);
+    (*held).left = AtomicU64::new(0);
+    (*held).number = number as u32;
+    HOLDERS[number].store(held, Ordering::Release);
+    pthread_setspecific(KEY, held as *const u8);
+    // Its number now, so the threads are told in the order they first ran.
+    lock();
+    marked(number as u32);
+    unlock();
+    held
+}
+
+/// A thread that ends writes what it holds, and holds no more.
+extern "C" fn ended(held: *mut u8) {
+    let held = held as *mut Held;
+    if held == OVER {
+        return;
+    }
+    lock();
+    unsafe {
+        flush(held);
+        HOLDERS[(*held).number as usize].store(null_mut(), Ordering::Relaxed);
+    }
+    unlock();
+    unsafe { free(held as *mut u8) };
 }
 
 extern "C" fn flushed() {
     lock();
     unsafe {
-        let left = HITS.saturating_sub(LIMIT);
-        for word in [0, left as u32, (left >> 32) as u32, MIXED as u32, (MIXED >> 32) as u32] {
-            held(word);
+        // The threads still running write no more: what each holds goes to the tape now.
+        for holder in &HOLDERS[..STARTED.load(Ordering::Relaxed).min(THREADS)] {
+            let held = holder.load(Ordering::Acquire);
+            if !held.is_null() {
+                flush(held);
+            }
         }
-        flush();
+        let mixed = MIXED.load(Ordering::Relaxed);
+        let trailer = [0, LEFT as u32, (LEFT >> 32) as u32, mixed as u32, (mixed >> 32) as u32];
+        put(trailer.as_ptr(), trailer.len());
+        // The tape is ended: a thread still running past this writes nothing after the trailer.
+        ENDED = true;
+        FULL.store(true, Ordering::Relaxed);
     }
     unlock();
 }
 
 #[no_mangle]
 pub unsafe extern "C" fn __sanitizer_cov_trace_pc_guard_init(start: *mut u32, stop: *mut u32) {
+    if !KEYED.swap(true, Ordering::AcqRel) {
+        pthread_key_create(addr_of_mut!(KEY), Some(ended));
+    }
     if start == stop || *start != 0 {
         return;
     }
@@ -215,20 +297,28 @@ pub unsafe extern "C" fn __sanitizer_cov_trace_pc_guard(guard: *mut u32) {
     if number == 0 {
         return;
     }
-    lock();
-    HITS += 1;
-    if HITS <= LIMIT {
-        let thread = pthread_self();
-        let writers = &*addr_of!(WRITERS);
-        let writer = if WRITER != usize::MAX && writers[WRITER] == thread { WRITER } else { numbered() };
-        if writers[writer] != thread {
-            MIXED += 1;
-        }
-        if writer != WRITER {
-            WRITER = writer;
-            held(THREAD | writer as u32);
-        }
-        held(number);
+    let mut held = pthread_getspecific(KEY) as *mut Held;
+    if held.is_null() {
+        held = begun();
     }
-    unlock();
+    if held == OVER {
+        MIXED.fetch_add(1, Ordering::Relaxed);
+        return;
+    }
+    if FULL.load(Ordering::Relaxed) {
+        // Only this thread adds to its own count: a load and a store, no read-modify-write.
+        let left = &(*held).left;
+        left.store(left.load(Ordering::Relaxed) + 1, Ordering::Relaxed);
+        return;
+    }
+    let mut length = (*held).length.load(Ordering::Relaxed);
+    if length == HELD {
+        lock();
+        flush(held);
+        unlock();
+        length = 0;
+    }
+    *(*addr_of_mut!((*held).words)).get_unchecked_mut(length) = number;
+    // Release: the exit handler that takes the length reads the word it counts.
+    (*held).length.store(length + 1, Ordering::Release);
 }

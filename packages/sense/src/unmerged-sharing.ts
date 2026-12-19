@@ -8,33 +8,18 @@
 
 import type { LineRange } from './test-selection/diff-lines.js';
 
-/**
- * How the forge that listed a proposal names it: its CLI, its noun, the sigil
- * before its number, and how a cut file list is said. Set by whoever lists the
- * proposal and carried onto its place unread.
- */
-export interface ProposalWords {
-  readonly cli: string;
-  readonly noun: string;
-  readonly sigil: string;
-  readonly cut: string;
-}
-
-/** An open pull or merge request, with the words of the forge that listed it. */
-export interface ProposalPlace {
-  readonly kind: 'pull-request';
-  readonly number: number;
+/** A remote branch a fetch moved within the window, as git names it short: `origin/topic`. */
+export interface BranchPlace {
+  readonly kind: 'branch';
+  readonly ref: string;
+  /** The branch on its remote, `topic`, which a worktree here may hold too. */
   readonly branch: string;
-  readonly words: ProposalWords;
 }
 
-/** Where a change was seen: a worktree of this repository, or an open pull request. */
+/** Where a change was seen: a worktree of this repository, or a remote branch. */
 export type UnmergedPlace =
   | { readonly kind: 'worktree'; readonly path: string; readonly branch?: string }
-  | ProposalPlace;
-
-/** Why a pull request was compared by the files its host lists: its head is not in this clone, git could not read its lines, or the host gave no head. */
-export type FilesOnly = 'head-not-held' | 'lines-unread' | 'head-not-given';
+  | BranchPlace;
 
 /** What one other change shares with the asked one, each kind apart. */
 export interface Sharing {
@@ -43,8 +28,6 @@ export interface Sharing {
   readonly files: readonly string[];
   /** Files both changed on a common line, with those lines in the asked change's base numbers. */
   readonly lines: ReadonlyMap<string, readonly LineRange[]>;
-  /** Present when only the files of this change could be compared: its head is not in this clone, or git could not read its lines. */
-  readonly filesOnly?: FilesOnly;
 }
 
 /**
@@ -73,7 +56,7 @@ export function merged(ranges: readonly LineRange[]): readonly LineRange[] {
   return out;
 }
 
-/** The readings of one change, those that share the same files, lines and reason named together, in the order first read. */
+/** The readings of one change, those that share the same files and lines named together, in the order first read. */
 export function together(readings: readonly Sharing[]): readonly Sharing[] {
   const out: Sharing[] = [];
   for (const one of readings) {
@@ -85,7 +68,7 @@ export function together(readings: readonly Sharing[]): readonly Sharing[] {
 }
 
 function sameShare(one: Sharing, other: Sharing): boolean {
-  const spans = (sharing: Sharing): string => JSON.stringify([sharing.files, [...sharing.lines], sharing.filesOnly ?? null]);
+  const spans = (sharing: Sharing): string => JSON.stringify([sharing.files, [...sharing.lines]]);
   return spans(one) === spans(other);
 }
 
@@ -94,7 +77,7 @@ function sameShare(one: Sharing, other: Sharing): boolean {
  * were read, its lines in `mine`'s base numbers. A file with no line in common
  * is shared by name.
  */
-export function sharingOf(mine: ReadonlyMap<string, readonly LineRange[]>, places: readonly UnmergedPlace[], theirs: ReadonlySet<string>, carried: ReadonlyMap<string, readonly LineRange[]> | undefined, filesOnly: FilesOnly | undefined): Sharing | undefined {
+export function sharingOf(mine: ReadonlyMap<string, readonly LineRange[]>, places: readonly UnmergedPlace[], theirs: ReadonlySet<string>, carried: ReadonlyMap<string, readonly LineRange[]> | undefined): Sharing | undefined {
   const both = [...mine.keys()].filter((file) => theirs.has(file)).sort();
   if (both.length === 0) return undefined;
   const lines = new Map<string, readonly LineRange[]>();
@@ -106,5 +89,5 @@ export function sharingOf(mine: ReadonlyMap<string, readonly LineRange[]>, place
     if (met.length > 0) lines.set(file, met);
     else files.push(file);
   }
-  return { places, files, lines, ...(filesOnly === undefined ? {} : { filesOnly }) };
+  return { places, files, lines };
 }
