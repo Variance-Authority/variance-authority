@@ -107,15 +107,16 @@ export interface SuiteReading extends SuiteSelection {
 }
 
 /** The reading, fallen to `fell` when it widened and one is given, cut to the leg asked for, as sets. */
-export function suiteOf(input: SelectInput, atDistance: Leg | undefined, fell?: LocalAnswer): SuiteReading {
+export function suiteOf(input: SelectInput, atDistance: Leg | undefined, local = false, fell?: LocalAnswer): SuiteReading {
   const read = skippableTests(input);
   const base = fell === undefined || read.widened === undefined ? read : fellTo(read, fell);
   const reading = inLeg(base, input, atDistance);
   const left = reading.fell?.left ?? reading.left ?? [];
+  const edited = reading.distances !== undefined || (local && input.ground.kind === 'before') ? input.edited : undefined;
   const whole = input.ground.kind === 'read' ? input.ground.narrowing.whole : [];
   return {
     whole: new Set(whole),
-    ...(reading.distances === undefined || input.edited === undefined ? {} : { changed: input.edited }),
+    ...(edited === undefined ? {} : { changed: edited }),
     skip: new Set(reading.skip),
     ...(reading.widened === undefined ? {} : { declined: reading.widened }),
     ...(left.length === 0 ? {} : { left: new Set(left) }),

@@ -154,26 +154,22 @@ async function untested(request: SuiteRequest): Promise<SuiteReading> {
   const leg = request.atDistance !== undefined && request.beneath === true
     ? { ...request.atDistance, partition: true as const, ...(request.placeAtDistance === undefined ? {} : { placing: request.placeAtDistance }) }
     : request.atDistance;
-  const cut = (input: SelectInput, changed = input.edited): SuiteReading => {
-    const reading = suiteOf(input, leg);
-    return request.local === true && input.ground.kind === 'before' && changed !== undefined ? { ...reading, changed } : reading;
-  };
   if (request.reading !== undefined) {
     const { input, read } = await handedReading(request.reading);
     // A leg is cut by distance, and a reading made without `--at-distance` measured none: every file would land unplaced.
     if (leg !== undefined && input.ground.kind === 'read' && input.ground.distances === undefined) {
       throw new OperatorError(`the reading this shard was handed, ${request.reading}, was made without \`--at-distance\`, so it cannot cut a leg by distance: hand one \`variance shards --since … --at-distance 0- --hand\` wrote`);
     }
-    const reading = cut(input);
+    const reading = suiteOf(input, leg, request.local);
     return read === undefined ? reading : { ...reading, read };
   }
   const fall = async (input: SelectInput, held?: Held, record?: string): Promise<SuiteReading> => {
-    const narrowed = cut(input, held?.changed);
+    const narrowed = suiteOf(input, leg, request.local);
     if (request.local !== true || narrowed.declined === undefined || input.ground.kind === 'before') return narrowed;
     const answer = await localAnswer(request, input.ground, narrowed.declined, held, record);
     return 'whole' in answer
-      ? { ...suiteOf({ ...input, ground: { kind: 'before', whole: answer.whole.says, rests: answer.whole.rests } }, leg), changed: answer.changed }
-      : suiteOf(input, leg, answer);
+      ? suiteOf({ ...input, edited: answer.changed, ground: { kind: 'before', whole: answer.whole.says, rests: answer.whole.rests } }, leg, request.local)
+      : suiteOf(input, leg, request.local, answer);
   };
   if (
     request.execution !== undefined &&

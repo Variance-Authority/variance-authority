@@ -74,7 +74,7 @@ export async function journeyReading(
   const declared = selection.declaredSuites(here)?.find((one) => one.name === suite);
   const { whole, ...rest } = await restingOf(here, suite, [...changed.keys()], declared?.ignore);
   const base = { at: request.execution, given: true, ...rest };
-  if (whole !== undefined) return fall({ ...base, ground: { kind: 'before', whole: whole.says, rests: whole.rests } }, { changed: [...changed.keys()], relations });
+  if (whole !== undefined) return fall({ ...base, edited: [...changed.keys()], ground: { kind: 'before', whole: whole.says, rests: whole.rests } });
   const preimages = await patchPreimages(text, request.root);
   const { read, readings } = selection.readJourneyChange(text, (file) => preimages.get(file), {
     root: request.root,
