@@ -6,6 +6,7 @@ fn family(rounds: &[f64], visits: impl Fn(f64) -> f64, time: impl Fn(f64) -> f64
     rounds
         .iter()
         .map(|&count| Rounds {
+            first: 0,
             rounds: count,
             visits: visits(count),
             time: time(count),
@@ -39,8 +40,7 @@ fn a_round_whose_visits_rise_with_its_time_is_growth_the_visits_show() {
 #[test]
 fn a_rise_within_the_spread_of_repeated_runs_is_noise() {
     let mut readings = family(&DOUBLING, |_| 3.0, |count| count * 0.0001);
-    // Run again at the fewest rounds, once as fast and once slower than every run at the most: the median still ranks
-    // and the slope still rises, but the rise does not clear the repeats.
+    // Run again at the fewest rounds, once as fast and once slower than every run at the most: the slope still rises, but the rise does not clear the repeats.
     readings.push(readings[0]);
     assert!(hidden(&readings).is_some());
     readings.push(Rounds {
@@ -85,4 +85,15 @@ fn a_test_story_tells_time_between_its_ticks_and_a_live_one_by_its_stamps() {
     assert!(clock(&story(&[0; 3], &[])).is_none());
     let stamped = crate::story_route_fixtures::stamped(story(&[0; 3], &[]), &[1.0, 2.0, 4.0]);
     assert_eq!(clock(&stamped).expect("stamped")(2), 4.0);
+}
+
+#[test]
+fn of_a_loop_read_from_each_region_it_visits_once_a_round_only_its_head_is_named() {
+    // A loop's body calls a cheap helper, then spreads in the body itself: the helper's rounds run from one call to the
+    // next, so they hold the spread too, and both regions read as hidden cost. The body is entered first each round.
+    let at = |first: usize| -> Vec<Rounds> { family(&DOUBLING, |_| 3.0, |count| count * 0.0001).into_iter().map(|one| Rounds { first, ..one }).collect() };
+    let (body, helper) = (at(10), at(11));
+    let stories: Vec<rustc_hash::FxHashMap<u32, Rounds>> = (0..DOUBLING.len()).map(|story| [(7, helper[story]), (3, body[story])].into_iter().collect()).collect();
+    let marked = hidden_in(&stories);
+    assert_eq!(marked.iter().map(|(region, _, _)| *region).collect::<Vec<_>>(), vec![3]);
 }

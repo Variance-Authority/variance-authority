@@ -5,22 +5,20 @@
 
 // compass: variance-authority.reach.story
 
-use crate::story_amplifiers_marks::{pearson, ranked, sized, slope, RANKS};
+use crate::story_amplifiers_marks::{quadratic, slope};
 use crate::story_file::Story;
 
-/// The least log-log slope of a round's time against the rounds that marks it: the loop's whole time then grows at
-/// 1.5 powers of the rounds or faster, the cut `--amplifiers` makes between linear and square.
-const RISE: f64 = 0.5;
 /// The most a round's visits may rise against the rounds, in the same terms: below it, what grew is not a visit.
 const FLAT: f64 = 0.25;
 /// The fewest milliseconds the most rounds must take, every story at that count: a loop of microseconds is read in the
 /// clock's noise and a test tap's ticks, a few hundred visits apart.
 const SPAN_MS: f64 = 2.0;
 
-/// One story's reading of one round region: how many rounds it ran, the visits and the milliseconds from its first round
-/// to its last, each a round, and those milliseconds in all.
+/// One story's reading of one round region: where its first round began, how many rounds it ran, the visits and the
+/// milliseconds from the start of one round to the start of the next, and those milliseconds in all.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Rounds {
+    pub first: usize,
     pub rounds: f64,
     pub visits: f64,
     pub time: f64,
@@ -54,73 +52,62 @@ pub(crate) fn clock(story: &Story) -> Option<impl Fn(usize) -> f64 + '_> {
 }
 
 /// The reading of a region visited `rounds` times, first at visit `first` and last at `last`, on `time`.
-pub(crate) fn rounds(
-    rounds: u64,
-    first: usize,
-    last: usize,
-    time: &impl Fn(usize) -> f64,
-) -> Option<Rounds> {
+pub(crate) fn rounds(rounds: u64, first: usize, last: usize, time: &impl Fn(usize) -> f64) -> Option<Rounds> {
     let gaps = rounds.checked_sub(1).filter(|gaps| *gaps > 0)? as f64;
     let span = time(last) - time(first);
-    Some(Rounds {
-        rounds: rounds as f64,
-        visits: (last - first) as f64 / gaps,
-        time: span / gaps,
-        span,
-    })
+    Some(Rounds { first, rounds: rounds as f64, visits: (last - first) as f64 / gaps, time: span / gaps, span })
 }
 
 /// Whether one family's readings of a round, one a story, show hidden cost, and the log-log slope of its time against
-/// the rounds where they do. The rounds reach three counts or more, the most at least four times the fewest, as
-/// `--amplifiers` asks of calls; the most take [`SPAN_MS`] in every story; a round's time at the most rounds clears every
-/// reading at the fewest, so repeats' spread is below the rise; the median time at each count ranks with the count; and
-/// the time rises at [`RISE`] or steeper while the visits stay under [`FLAT`].
+/// the rounds where they do. The most rounds take [`SPAN_MS`] in every story; a round's time at the most rounds clears
+/// every reading at the fewest, so repeats' spread is below the rise; the round's time in all against the rounds is
+/// `--amplifiers`' square, as its visits in all against calls are; and its visits a round stay under [`FLAT`].
 pub(crate) fn hidden(readings: &[Rounds]) -> Option<f64> {
-    if !sized(
-        &readings
-            .iter()
-            .map(|one| (one.rounds, one.time))
-            .collect::<Vec<_>>(),
-    ) || readings.iter().any(|one| one.time <= 0.0)
-    {
+    if readings.is_empty() || readings.iter().any(|one| one.time <= 0.0) {
         return None;
     }
-    let (fewest, most) = readings
-        .iter()
-        .fold((f64::INFINITY, 0.0f64), |(low, high), one| {
-            (low.min(one.rounds), high.max(one.rounds))
-        });
+    let (fewest, most) = readings.iter().fold((f64::INFINITY, 0.0f64), |(low, high), one| (low.min(one.rounds), high.max(one.rounds)));
     let at = |count: f64| readings.iter().filter(move |one| one.rounds == count);
-    if at(most).any(|one| one.span < SPAN_MS)
-        || at(most).map(|one| one.time).fold(f64::INFINITY, f64::min)
-            <= at(fewest).map(|one| one.time).fold(0.0, f64::max)
-    {
+    if at(most).any(|one| one.span < SPAN_MS) || at(most).map(|one| one.time).fold(f64::INFINITY, f64::min) <= at(fewest).map(|one| one.time).fold(0.0, f64::max) {
         return None;
     }
-    let mut each: Vec<(f64, f64)> = readings.iter().map(|one| (one.rounds, one.time)).collect();
-    each.sort_by(|one, other| one.0.total_cmp(&other.0).then(one.1.total_cmp(&other.1)));
-    let (counts, medians): (Vec<f64>, Vec<f64>) = each
-        .chunk_by(|one, other| one.0 == other.0)
-        .map(|count| {
-            (
-                count[0].0,
-                (count[(count.len() - 1) / 2].1 + count[count.len() / 2].1) / 2.0,
-            )
+    // In microseconds: the square's slope reads a total under one as one.
+    if !quadratic(&readings.iter().map(|one| (one.rounds, one.time * 1000.0 * one.rounds)).collect::<Vec<_>>()) {
+        return None;
+    }
+    let against = |value: fn(&Rounds) -> f64| slope(&readings.iter().map(|one| (one.rounds.ln(), value(one).ln())).collect::<Vec<_>>());
+    if against(|one| one.visits.max(1.0))? >= FLAT {
+        return None;
+    }
+    against(|one| one.time)
+}
+
+/// The rounds of one family, a map a story, whose time grew while their visits did not, with the slope and each
+/// story's reading, the steepest first. A round run in some stories only is not read. Where marked rounds ran as many
+/// times as each other in every story, they are one loop seen from each region it visits once a round: a round's time
+/// runs from its start to the next's, so each holds the same time, and the region the loop enters first, its head, is
+/// kept.
+pub(crate) fn hidden_in(stories: &[rustc_hash::FxHashMap<u32, Rounds>]) -> Vec<(u32, f64, Vec<Rounds>)> {
+    let Some(first) = stories.first() else { return Vec::new() };
+    let marked: Vec<(u32, f64, Vec<Rounds>)> = first
+        .keys()
+        .filter_map(|region| {
+            let readings: Vec<Rounds> = stories.iter().map(|story| story.get(region).copied()).collect::<Option<_>>()?;
+            Some((*region, hidden(&readings)?, readings))
         })
-        .unzip();
-    if pearson(&ranked(&counts), &ranked(&medians)).is_none_or(|ranks| ranks < RANKS) {
-        return None;
+        .collect();
+    let counts = |readings: &[Rounds]| readings.iter().map(|one| one.rounds as u64).collect::<Vec<_>>();
+    let mut heads: rustc_hash::FxHashMap<Vec<u64>, usize> = rustc_hash::FxHashMap::default();
+    for (at, (_, _, readings)) in marked.iter().enumerate() {
+        let head = heads.entry(counts(readings)).or_insert(at);
+        if readings[0].first < marked[*head].2[0].first {
+            *head = at;
+        }
     }
-    let against = |value: fn(&Rounds) -> f64| {
-        slope(
-            &readings
-                .iter()
-                .map(|one| (one.rounds.ln(), value(one).ln()))
-                .collect::<Vec<_>>(),
-        )
-    };
-    let rise = against(|one| one.time)?;
-    (rise >= RISE && against(|one| one.visits.max(1.0))? < FLAT).then_some(rise)
+    let kept: rustc_hash::FxHashSet<usize> = heads.into_values().collect();
+    let mut marked: Vec<(u32, f64, Vec<Rounds>)> = marked.into_iter().enumerate().filter(|(at, _)| kept.contains(at)).map(|(_, one)| one).collect();
+    marked.sort_by(|one, other| other.1.total_cmp(&one.1).then(one.0.cmp(&other.0)));
+    marked
 }
 
 #[cfg(test)]

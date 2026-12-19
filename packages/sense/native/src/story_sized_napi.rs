@@ -17,7 +17,7 @@ use crate::record_layout::LAYOUT;
 use crate::story_amplifiers::EVALUATING;
 use crate::story_amplifiers_napi::{named, AmplifiedFunction};
 use crate::story_file;
-use crate::story_hidden::{clock, hidden, rounds, Rounds};
+use crate::story_hidden::{clock, hidden_in, rounds, Rounds};
 use crate::story_regions::{family, records_of, upward, Family, Module, Regions};
 use crate::story_sized::{sized, Unsized};
 
@@ -82,12 +82,11 @@ pub struct SizedFamily {
     pub hidden: Vec<HiddenRegion>,
 }
 
-/// The families of `stories`, each with its sizes and grown regions read from the stories `sizing` says, every story
-/// where it is absent, and the rounds of all of them whose time grew; a family of one story left out.
+/// The families of `stories`, each with its sizes and grown regions read from the stories `sizing` says, and the rounds
+/// of all of them whose time grew; a family of one story left out.
 /// bound: out, one row a family of two stories or more and the regions grown in it; in, one path per case the flags match, the list `listStories` already holds in JS
 #[napi(catch_unwind)]
-pub fn story_sized(stories: Vec<String>, sizing: Option<Vec<bool>>) -> napi::Result<Vec<SizedFamily>> {
-    let sizing = sizing.unwrap_or_default();
+pub fn story_sized(stories: Vec<String>, sizing: Vec<bool>) -> napi::Result<Vec<SizedFamily>> {
     let (directories, records) = records_of(&stories).map_err(napi::Error::from_reason)?;
     let regions = Regions::each(&records).map_err(napi::Error::from_reason)?;
     // Each whole story's visits by region, and its family.
@@ -187,11 +186,11 @@ pub fn story_sized(stories: Vec<String>, sizing: Option<Vec<bool>>) -> napi::Res
             let hidden = if alike(&every) {
                 let timed: Vec<FxHashMap<u32, Rounds>> = every.iter().map(|(_, _, timed, _)| timed.clone()).collect();
                 let order: Vec<u32> = every.iter().map(|(story, _, _, _)| *story).collect();
-                hidden_in(&timed, around).into_iter().map(|(region, slope, readings)| hidden_region(&regions, held[region as usize], slope, &readings, &order)).collect()
+                hidden_in(&timed).into_iter().map(|(region, slope, readings)| hidden_region(&regions, held[region as usize], slope, &readings, &order)).collect()
             } else {
                 Vec::new()
             };
-            let members: Vec<&Member> = family.iter().filter(|(story, _, _, _)| sizing.get(*story as usize).copied().unwrap_or(true)).collect();
+            let members: Vec<&Member> = family.iter().filter(|(story, _, _, _)| sizing.get(*story as usize).copied().unwrap_or(false)).collect();
             let order: Vec<u32> = members.iter().map(|(story, _, _, _)| *story).collect();
             if members.len() < 2 {
                 return SizedFamily { stories: order, sizes: Vec::new(), along: 0, without: None, asked: false, grown: Vec::new(), hidden };
@@ -221,24 +220,6 @@ pub fn story_sized(stories: Vec<String>, sizing: Option<Vec<bool>>) -> napi::Res
             }
         })
         .collect())
-}
-
-/// The rounds of one family, a map a story, whose time grew while their visits did not, with the slope and each
-/// story's reading, the steepest first. A round run in some stories only is not read. Of a marked round inside another,
-/// only the inner is kept: the outer's time is the inner's, and the inner is nearer the work.
-fn hidden_in(stories: &[FxHashMap<u32, Rounds>], around: impl Fn(u32) -> Vec<u32>) -> Vec<(u32, f64, Vec<Rounds>)> {
-    let Some(first) = stories.first() else { return Vec::new() };
-    let mut marked: Vec<(u32, f64, Vec<Rounds>)> = first
-        .keys()
-        .filter_map(|region| {
-            let readings: Vec<Rounds> = stories.iter().map(|story| story.get(region).copied()).collect::<Option<_>>()?;
-            Some((*region, hidden(&readings)?, readings))
-        })
-        .collect();
-    let outer: rustc_hash::FxHashSet<u32> = marked.iter().flat_map(|(region, _, _)| around(*region)).collect();
-    marked.retain(|(region, _, _)| !outer.contains(region));
-    marked.sort_by(|one, other| other.1.total_cmp(&one.1).then(one.0.cmp(&other.0)));
-    marked
 }
 
 /// The round `held` as a row names it.

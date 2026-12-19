@@ -101,8 +101,10 @@ pub(crate) fn header_of(path: &Path) -> Result<(serde_json::Map<String, serde_js
     }
     let mut text = vec![0u8; length as usize];
     file.read_exact(&mut text).map_err(|_| damaged())?;
-    let header = parsed(&text).ok_or_else(damaged)?;
+    let mut header = parsed(&text).ok_or_else(damaged)?;
     let before = header.get("before").and_then(serde_json::Value::as_u64).ok_or_else(damaged)?;
+    // A listing never reads the clock, and a long tape's ticks are many.
+    header.remove("ticks");
     Ok((header, ((size - body) / 4).saturating_sub(before)))
 }
 

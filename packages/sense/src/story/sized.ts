@@ -42,12 +42,12 @@ interface NativeSizedFamily {
   readonly without?: string | null;
   readonly asked: boolean;
   readonly grown: readonly NativeSizedRegion[];
-  readonly hidden?: readonly NativeHiddenRegion[];
+  readonly hidden: readonly NativeHiddenRegion[];
 }
 
 export interface NativeStorySized {
   /** Each family of two stories or more among `stories`, its sizes and its grown regions: `native/src/story_sized_napi.rs`. */
-  storySized?(stories: string[], sizing?: boolean[]): NativeSizedFamily[];
+  storySized?(stories: string[], sizing: boolean[]): NativeSizedFamily[];
 }
 
 /** Why a family has no size: fewer than three stories, no growth more regions share than another, or sizes within four times of each other. */
@@ -93,18 +93,18 @@ export interface Sized {
 }
 
 /**
- * The families of `entries`, their sizes read from the tapes of those `sizing` says, every entry where it is absent,
+ * The families of `entries`, their sizes read from the tapes of those `sizing` says,
  * the regions that outgrew them, and the rounds of every entry whose time grew.
  */
-export function readSized(root: string, entries: readonly StoryEntry[], sizing?: readonly boolean[]): Sized {
+export function readSized(root: string, entries: readonly StoryEntry[], sizing: readonly boolean[]): Sized {
   const read = native()?.storySized;
   if (read === undefined) throw new Error(`reading a family's sizes requires the Sense native addon: ${whyAbsent('storySized')}`);
   const unsized: Record<Unsized, number> = { few: 0, unshared: 0, narrow: 0, unplaced: 0 };
   const grown: SizedRegion[] = [];
   const hidden: HiddenRegion[] = [];
   let sized = 0;
-  for (const family of read(entries.map((entry) => entry.path), sizing === undefined ? undefined : [...sizing])) {
-    for (const round of family.hidden ?? []) {
+  for (const family of read(entries.map((entry) => entry.path), [...sizing])) {
+    for (const round of family.hidden) {
       hidden.push({
         file: inCheckout(root, round.function.file),
         name: round.function.name,

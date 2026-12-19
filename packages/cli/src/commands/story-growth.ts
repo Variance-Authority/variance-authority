@@ -86,7 +86,7 @@ function hiddenText(hidden: readonly HiddenRegion[]): string[] {
   const ms = (time: number) => (time >= 1 ? time.toFixed(1) : time.toPrecision(2));
   return [
     `  ${some(hidden.length, 'round')} took longer the more rounds ran while ${hidden.length === 1 ? 'its' : 'their'} visits stayed flat, the steepest first;`,
-    '  the cost is where no probe is, a builtin or code the recording left out, called under the round',
+    "  the cost is where no probe is, a builtin or code the recording left out, between one round's start and the next",
     ...shown.flatMap((row) => [
       `  slope ${row.slope.toFixed(2)}  ${where(row).padEnd(width)}  ${row.name}  ${row.path}`,
       `      ${row.runs.map((run) => `${ms(run.ms)} ms a round at ${run.rounds.toLocaleString('en-US')} rounds in ${run.test}`).join(', ')}`,

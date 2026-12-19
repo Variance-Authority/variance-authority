@@ -109,7 +109,7 @@ describe('the growth of work between the stories the flags name', () => {
     expect(formatStory({ growth: { ...NONE, sized: { ...SIZED, grown: [], hidden } } }, 'text')).toContain(
       [
         '  1 round took longer the more rounds ran while its visits stayed flat, the steepest first;',
-        '  the cost is where no probe is, a builtin or code the recording left out, called under the round',
+        "  the cost is where no probe is, a builtin or code the recording left out, between one round's start and the next",
         '  slope 1.60  src/index.js:3  byKey/<anonymous>  entry',
         '      0.0049 ms a round at 400 rounds in n 400, 0.017 ms a round at 800 rounds in n 800, 0.072 ms a round at 1,600 rounds in n 1600',
       ].join('\n'),
