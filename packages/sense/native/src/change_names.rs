@@ -6,7 +6,7 @@
 
 // compass: variance-authority.reach
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 use std::thread::{self, JoinHandle};
@@ -124,26 +124,49 @@ fn named(one: &ChangeAsked, mainline: &str, within: Option<&[String]>, scoped: b
 }
 
 /// As many bytes of names as go on git's command line; Windows refuses one past 32,767 characters.
-const WITHIN_NAMED: usize = 16_000;
+/// How many bytes of paths one command line names: past it, paths are named by their folders.
+const NAMED: usize = 16_000;
+
+/// `within` as pathspecs one command line can carry: each path, or, where they
+/// are too long together, their folders, folded upward until they fit, and the
+/// whole tree as `.` at the last. A folded answer is kept to `within` by [`among`].
+pub(crate) fn fitted(within: &[String]) -> Vec<String> {
+    let mut paths: BTreeSet<String> = within.iter().cloned().collect();
+    while paths.iter().map(|path| path.len() + 1).sum::<usize>() > NAMED {
+        let folders: BTreeSet<String> = paths.iter().map(|path| path.rsplit_once('/').map_or(String::new(), |(folder, _)| folder.to_owned())).collect();
+        if folders.contains("") {
+            return vec![".".to_owned()];
+        }
+        paths = folders;
+    }
+    paths.into_iter().collect()
+}
+
+/// `files` kept to `within`, where `named` folded it: as if each had been named.
+fn kept<T>(files: &mut Vec<T>, file: impl Fn(&T) -> &str, within: &[String], named: &[String]) {
+    if named.len() == within.len() && named.iter().zip(within).all(|(one, other)| one == other) {
+        return;
+    }
+    let within: HashSet<&str> = within.iter().map(String::as_str).collect();
+    files.retain(|one| among(file(one), &within));
+}
 
 /// The files commit `head` changes from `base`, among `within` alone when given.
 fn committed(at: &str, base: &str, head: &str, within: Option<&[String]>) -> Option<(Vec<String>, Vec<String>)> {
-    let named = within.filter(|within| within.iter().map(|file| file.len() + 1).sum::<usize>() <= WITHIN_NAMED);
+    let named = within.map(|within| (within, fitted(within)));
     let mut args = vec!["--literal-pathspecs", "diff-tree", "-r", "--name-only", "-z", "--no-renames", base, head];
-    if let Some(within) = named {
+    if let Some((_, paths)) = &named {
         args.push("--");
-        args.extend(within.iter().map(String::as_str));
+        args.extend(paths.iter().map(String::as_str));
     }
     let mut files = names(&run(at, &args, None)?);
-    if let (None, Some(within)) = (named, within) {
-        // Too many to name on one command line: read whole, then kept to the scope.
-        let within: HashSet<&str> = within.iter().map(String::as_str).collect();
-        files.retain(|file| among(file, &within));
+    if let Some((within, paths)) = &named {
+        kept(&mut files, |file| file, within, paths);
     }
     Some((files, Vec::new()))
 }
 
-/// Whether `file` is one of `within` or under a folder of it.
+/// Whether `file` is one of `within`, or lies under one of them.
 fn among(file: &str, within: &HashSet<&str>) -> bool {
     within.contains(file) || file.match_indices('/').any(|(at, _)| within.contains(&file[..at]))
 }
@@ -152,15 +175,15 @@ fn among(file: &str, within: &HashSet<&str>) -> bool {
 /// files that differ from `base`, among `within` too when `scoped`.
 fn on_disk(at: &str, base: &str, within: Option<&[String]>, scoped: bool) -> Option<(Vec<String>, Vec<String>)> {
     let mut listing = vec!["--literal-pathspecs", "ls-files", "--others", "--exclude-standard", "--full-name", "-z"];
-    let named = within.filter(|within| within.iter().map(|file| file.len() + 1).sum::<usize>() <= WITHIN_NAMED);
-    if let Some(within) = named {
+    let named = within.map(|within| (within, fitted(within)));
+    if let Some((_, paths)) = &named {
         listing.push("--");
-        listing.extend(within.iter().map(String::as_str));
+        listing.extend(paths.iter().map(String::as_str));
     }
     let mut diffing = vec!["--literal-pathspecs", "diff-index", "--raw", "-z", "--no-renames", base];
-    if let (true, Some(within)) = (scoped, named) {
+    if let (true, Some((_, paths))) = (scoped, &named) {
         diffing.push("--");
-        diffing.extend(within.iter().map(String::as_str));
+        diffing.extend(paths.iter().map(String::as_str));
     }
     // Both walk the worktree, and neither waits for the other: on a large one the walk is the whole cost.
     let (listed, diffed) = thread::scope(|scope| {
@@ -170,17 +193,13 @@ fn on_disk(at: &str, base: &str, within: Option<&[String]>, scoped: bool) -> Opt
     });
     // bound: the change's own new files — ignored files are excluded, so what is left is what the change adds
     let mut untracked = names(&listed?);
-    if let (None, Some(within)) = (named, within) {
-        // Too many names for a command line: the walk is whole, and the answer the same as if they were named.
-        let within: HashSet<&str> = within.iter().map(String::as_str).collect();
-        untracked.retain(|file| among(file, &within));
-    }
     let (mut files, mut unhashed) = raw_changes(&diffed?);
-    if let (true, None, Some(within)) = (scoped, named, within) {
-        // Too many names for a command line: the diff is whole, and the answer the same as if they were named.
-        let within: HashSet<&str> = within.iter().map(String::as_str).collect();
-        files.retain(|file| among(file, &within));
-        unhashed.retain(|(file, _)| among(file, &within));
+    if let Some((within, paths)) = &named {
+        kept(&mut untracked, |file| file, within, paths);
+        if scoped {
+            kept(&mut files, |file| file, within, paths);
+            kept(&mut unhashed, |(file, _)| file, within, paths);
+        }
     }
     let paths: Vec<&[u8]> = unhashed.iter().map(|(file, _)| file.as_bytes()).collect();
     // An empty answer is a batch git could not hash whole: every file in it stays a change.

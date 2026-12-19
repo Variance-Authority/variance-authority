@@ -11,10 +11,11 @@
 
 // compass: variance-authority.reach
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::HashSet;
 
 use napi_derive::napi;
 
+use crate::change_names::fitted;
 use crate::git::answer;
 
 /// One remote branch that touches the scope: its ref, such as `refs/remotes/origin/fix`, and the commit at its tip.
@@ -30,9 +31,6 @@ pub struct BranchesTouching {
     pub branches: Vec<BranchTouching>,
     pub stale: u32,
 }
-
-/// As many bytes of paths as go on git's command line; Windows refuses one past 32,767 characters.
-const SCOPE_NAMED: usize = 16_000;
 
 /// The branches of `remote` in the clone at `root`, `mainline` apart, whose tip
 /// was committed at or after `since` (seconds since the epoch) and reaches a
@@ -54,11 +52,16 @@ fn touching(root: &str, remote: &str, mainline: &str, since: i64, scope: &[Strin
     let mut asked: Vec<u8> = recent.iter().flat_map(|(_, tip)| format!("{tip}\n").into_bytes()).collect();
     // `^<ref>` rather than `--not`, which `--stdin` reads only from git 2.42.
     asked.extend(format!("^{mainline}\n").into_bytes());
-    let graph = answer(root, &["rev-list", "--topo-order", "--parents", "--stdin"], Some(asked.clone()))?;
     let paths = fitted(scope);
     let mut args = vec!["--literal-pathspecs", "rev-list", "--stdin", "--no-merges", "--full-history", "--"];
     args.extend(paths.iter().map(String::as_str));
-    let changing = answer(root, &args, Some(asked))?;
+    // The two walks read the same commits, so they run side by side.
+    let (graph, changing) = std::thread::scope(|scope| {
+        let graph = scope.spawn(|| answer(root, &["rev-list", "--topo-order", "--parents", "--stdin"], Some(asked.clone())));
+        let changing = answer(root, &args, Some(asked.clone()));
+        (graph.join().unwrap_or_else(|_| Err("the walk of the unmerged commits panicked".to_owned())), changing)
+    });
+    let (graph, changing) = (graph?, changing?);
     let changing: HashSet<&str> = std::str::from_utf8(&changing).map_err(|error| error.to_string())?.lines().collect();
     let reaching = reaching(std::str::from_utf8(&graph).map_err(|error| error.to_string())?, &changing);
     let branches = recent.into_iter().filter(|(_, tip)| reaching.contains(tip.as_str())).map(|(branch, head)| BranchTouching { branch, head }).collect();
@@ -98,19 +101,6 @@ fn recent_tips(listed: &str, mainline: &str, since: i64) -> (Vec<(String, String
         }
     }
     (recent, stale)
-}
-
-/// `scope` on one command line: past the limit, each path is replaced by its folder until they fit, which reads more and never less.
-fn fitted(scope: &[String]) -> Vec<String> {
-    let mut paths: BTreeSet<String> = scope.iter().cloned().collect();
-    while paths.iter().map(|path| path.len() + 1).sum::<usize>() > SCOPE_NAMED {
-        let folders: BTreeSet<String> = paths.iter().map(|path| path.rsplit_once('/').map_or(String::new(), |(folder, _)| folder.to_owned())).collect();
-        if folders.contains("") {
-            return vec![".".to_owned()];
-        }
-        paths = folders;
-    }
-    paths.into_iter().collect()
 }
 
 #[cfg(test)]

@@ -4,9 +4,9 @@
  * live Map's pane, and for the page of `variance view --concurrent` only the changes that edit a
  * package this checkout's change edits.
  *
- * Neither reads a record, the history or a share. A checkout that keeps a code map draws them on
- * it; one that keeps none, as a worktree just cut, places them by the manifests above the files
- * they edit, so nothing repository-sized is built or fetched to answer.
+ * Neither reads a record, the history or a share. The live Map places them on its code map; the
+ * page of its own places them by the manifests above the files they edit, warm or cold, so
+ * nothing repository-sized is built, read or fetched to answer.
  */
 
 import type { DrawnMap, MapPackage, ViewConcurrent, ViewMap } from '@variance-authority/report/map';
@@ -26,16 +26,16 @@ export async function readConcurrent(root: string, line: MainlineRead, now: numb
 
 /**
  * The unmerged changes that edit a package this checkout's change edits, read beside `line` at
- * the moment `now`, and the map they are placed on. A remote branch is one only when its tip
+ * the moment `now`, and the packages holding their files, by their manifests, to place them on. A remote branch is one only when its tip
  * is no older than `since` milliseconds before `now`: an older one is no concurrent work.
  */
-export async function readTouching(root: string, line: MainlineRead, now: number, since: number, map: ViewMap): Promise<{ readonly concurrent: ViewConcurrent; readonly map: ViewMap }> {
-  return placed(root, line, now, map, (read) => {
+export async function readTouching(root: string, line: MainlineRead, now: number, since: number): Promise<{ readonly concurrent: ViewConcurrent; readonly map: ViewMap }> {
+  return placed(root, line, now, undefined, (read) => {
     const { scope, changes, stale, unread } = unmergedTouching(root, read.ref, read.remote, Math.floor((now - since) / 1000));
     if (scope.length === 0) return { unread: `this checkout changes nothing from ${read.spoken}, so no other change can touch it` };
     return {
       changes: changes.map(({ places, here, files }) => ({ places: places.map(touchingPlace), here, files })),
-      missed: [...unread.map((place) => `${place.startsWith('refs/') ? `branch ${place.replace(/^refs\/remotes\//u, '')}` : `worktree ${place}`} could not be read`), 'a pull request from a fork has no branch in this clone, and is not read'],
+      missed: [...unread.map((place) => `${touchingPlace(place)} could not be read`), 'a pull request from a fork has no branch in this clone, and is not read'],
       touching: { scope: scope.length, days: Math.round(since / 86_400_000), stale },
     };
   });
@@ -50,18 +50,19 @@ interface Said {
 }
 
 /**
- * The changes `read` says, beside the mainline `line`, placed on `map` or, where none is kept, on
+ * The changes `read` says, beside the mainline `line`, placed on `map` or, where none is given, on
  * the packages holding their files; or why `read` read none.
  */
-async function placed(root: string, line: MainlineRead, now: number, map: ViewMap, read: (line: Exclude<MainlineRead, { readonly unread: string }>) => Said | { readonly unread: string }): Promise<{ readonly concurrent: ViewConcurrent; readonly map: ViewMap }> {
-  if ('unread' in line) return { concurrent: { unread: line.unread }, map };
+async function placed(root: string, line: MainlineRead, now: number, map: DrawnMap | undefined, read: (line: Exclude<MainlineRead, { readonly unread: string }>) => Said | { readonly unread: string }): Promise<{ readonly concurrent: ViewConcurrent; readonly map: ViewMap }> {
+  const empty: ViewMap = map ?? { current: true, areas: [], roles: [], packages: [] };
+  if ('unread' in line) return { concurrent: { unread: line.unread }, map: empty };
   try {
     const said = read(line);
-    if ('unread' in said) return { concurrent: said, map };
+    if ('unread' in said) return { concurrent: said, map: empty };
     const spelled = spelledFrom(root, (await topLevel(root)) ?? root);
     const edited = said.changes.map(({ places, here, files }) => ({ places: here ? [...places, 'this checkout'] : places, files: files.map(spelled) }));
     const files = [...new Set(edited.flatMap((change) => change.files))];
-    const drawn = 'unread' in map ? manifestMap(root, files) : map;
+    const drawn = map ?? manifestMap(root, files);
     return {
       map: drawn,
       concurrent: {
@@ -74,7 +75,7 @@ async function placed(root: string, line: MainlineRead, now: number, map: ViewMa
       },
     };
   } catch (error) {
-    return { concurrent: { unread: messageOf(error) }, map };
+    return { concurrent: { unread: messageOf(error) }, map: empty };
   }
 }
 

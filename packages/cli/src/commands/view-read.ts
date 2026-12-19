@@ -43,11 +43,10 @@ export interface MapSelection {
  * read whole, so a worktree just cut answers as fast as a warm one, however many branches the
  * repository keeps.
  */
-export async function readConcurrentView(cwd: string, whole: ViewMap, since: number = VIEW_SINCE_DEFAULT, here: ViewHere = {}): Promise<{ readonly err: string; readonly page: (map: ViewMap) => string }> {
+export async function readConcurrentView(cwd: string, since: number = VIEW_SINCE_DEFAULT, here: ViewHere = {}): Promise<{ readonly err: string; readonly page: string }> {
   const line = mainlineRead(await selectMainline(cwd));
-  const { concurrent, map } = await readTouching(cwd, line, here.now ?? Date.now(), since, whole);
-  const script = code();
-  return { err: '', page: (asked) => viewPage({ map: asked === whole ? map : asked, concurrent, code: script }) };
+  const { concurrent, map } = await readTouching(cwd, line, here.now ?? Date.now(), since);
+  return { err: '', page: viewPage({ map, concurrent, code: code() }) };
 }
 
 /** Read the page's common data once, keeping the recorded files available for each Map. */

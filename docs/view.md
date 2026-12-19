@@ -201,8 +201,8 @@ near yours rather than the size of the repository or how many branches it
 keeps. A checkout that changes nothing has nothing to compare, and the page says
 so.
 
-Where the checkout keeps a source index, the page draws its Map. A worktree just
-cut keeps none, so the page draws only the packages that the changes edit. Each
+The page draws only the packages that the changes edit, whether or not the
+checkout keeps a source index, so a worktree just cut sees the same page. Each
 one is read from the manifest above the files, and stands one layer above the
 highest of them that it depends on, as on the Map; packages that depend on each
 other share a layer. Nothing is indexed or fetched to write it.

@@ -41,7 +41,7 @@ async function everyone(root: string): Promise<{ readonly concurrent: ViewConcur
 }
 
 const rowsOf = ({ map, concurrent }: Awaited<ReturnType<typeof carried>>, name: string, id: string) => {
-  const table = mapPane(map, { concurrent }).detail('package', name)!.tables.find((one) => one.id === id);
+  const table = mapPane(map, { concurrent }).detail('package', name)?.tables.find((one) => one.id === id);
   return table === undefined ? undefined : Array.from({ length: table.count }, (_, row) => table.columns.map((column) => column.at(row)));
 };
 const counted = (read: Awaited<ReturnType<typeof carried>>) =>
@@ -146,7 +146,8 @@ describe('where unmerged work is, as the live Map reads every change', () => {
     const root = await mappedWorkspace();
     const read = await carried(root);
     expect(read.concurrent).toEqual({ unread: 'no mainline could be chosen for this checkout' });
-    expect(counted(read)[0]).toBe('not read: no mainline could be chosen for this checkout');
+    // The page of its own draws no package it has no change for: the pane says why.
+    expect(noted(read, 'unmerged work')).toBe('not read: no mainline could be chosen for this checkout');
   });
 
   it('says why nothing was read where git does not hold the mainline', async () => {
@@ -154,7 +155,7 @@ describe('where unmerged work is, as the live Map reads every change', () => {
     const { map } = await carried(root, false);
     const gone = { ref: 'refs/remotes/origin/gone', spoken: 'origin/gone', remote: 'origin' };
     expect((await readConcurrent(root, gone, NOW, map)).concurrent).toEqual({ unread: expect.stringContaining('`refs/remotes/origin/gone` could not be read') });
-    expect((await readTouching(root, gone, NOW, DAYS_14, map)).concurrent).toEqual({ unread: expect.stringContaining('origin/gone') });
+    expect((await readTouching(root, gone, NOW, DAYS_14)).concurrent).toEqual({ unread: expect.stringContaining('origin/gone') });
   });
 
   it('reads no worktree and asks no forge unless it is asked to', async () => {

@@ -315,7 +315,7 @@ function mainlineBranch(root: string, mainline: string): (branch: string) => boo
 }
 
 /** The branch `mainline` names, as a full ref: `refs/remotes/origin/HEAD` names one through a symbolic ref, anything else is that ref. */
-export function mainlineRef(root: string, mainline: string): string {
+function mainlineRef(root: string, mainline: string): string {
   const named = git(root, ['rev-parse', '--symbolic-full-name', mainline]).trim() || mainline;
   try {
     return git(root, ['symbolic-ref', '--quiet', named]).trim() || named;
