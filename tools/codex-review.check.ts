@@ -132,7 +132,7 @@ describe('the command', () => {
 
   it('starts the run in a directory that holds the pull request and nothing else, with nothing of the caller\'s environment', () => {
     const run = review(`${READ}; { pwd; ls -A; env; } > "$out"`);
-    expect(run.stdout).toMatch(/\/tmp\/review-[^/]+\/work\ndiff\npr\.files\npr\.md\nrepo\n/);
+    expect(run.stdout).toMatch(/\/tmp\/review-[^/]+\/work-1\ndiff\npr\.files\npr\.md\nrepo\n/);
     expect(run.stdout).not.toContain('GH_TOKEN');
   });
 
@@ -179,6 +179,11 @@ describe('the command', () => {
       '',
       GENERATED,
     ].join('\n'));
+  });
+
+  it('hands each run the pull request as it was fetched, whatever an earlier run wrote', () => {
+    const run = review(`echo "{\\"item\\":{\\"type\\":\\"command_execution\\",\\"aggregated_output\\":\\"diff --git a/$(echo "$*" | grep -o 'src/[ab]\\.ts' | head -1) b\\"}}"; grep -c written pr.md > "$out"; echo written >> pr.md`, undefined, { big: true });
+    expect(run.stdout).toBe(['### src/b.ts', '', '0', '', '### src/a.ts', '', '0', '', GENERATED].join('\n'));
   });
 
   it('fetches the base and the head from GitHub, not from a checkout of this machine', () => {
@@ -260,6 +265,18 @@ describe('reaching the pull request', () => {
   it('is a log in which a command printed the diff of one of its files, however it was spelled', () => {
     const loop = '{"item":{"type":"command_execution","command":"for f in src/a.ts; do cat diff/$f.diff; done","aggregated_output":"diff --git a/src/a.ts b/src/a.ts\\n+a"}}';
     expect(reached(loop, [{ path: 'src/b.ts' }, { path: 'src/a.ts' }])).toBe(true);
+  });
+
+  it('is a log in which git printed the diff of a path it quotes', () => {
+    const repo = mkdtempSync(join(tmpdir(), 'codex-review-quoted-'));
+    const git = (...args: string[]) => spawnSync('git', ['-C', repo, '-c', 'core.quotePath=true', ...args], { encoding: 'utf8' }).stdout;
+    git('init', '-q');
+    writeFileSync(join(repo, 'café.ts'), 'a\n');
+    git('add', '-N', 'café.ts');
+    const printed = git('diff');
+    rmSync(repo, { recursive: true, force: true });
+    const log = JSON.stringify({ item: { type: 'command_execution', command: 'git diff', aggregated_output: printed } });
+    expect(reached(log, [{ path: 'café.ts' }])).toBe(true);
   });
 
   it('is not a log that listed the files and read none of them', () => {

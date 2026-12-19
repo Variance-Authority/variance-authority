@@ -7,7 +7,7 @@
  */
 
 import { execFileSync, spawnSync } from 'node:child_process';
-import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { closeSync, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -112,8 +112,13 @@ export const reached = (log, files) => {
       return [];
     }
   });
-  return files.some(({ path }) => printed.some((output) => output.includes(`diff --git a/${path} `)));
+  return files.some(({ path }) => printed.some((output) => [`diff --git a/${path} `, `diff --git "a/${cQuoted(path)}" `].some((header) => output.includes(header))));
 };
+
+const ESCAPES = { 7: 'a', 8: 'b', 9: 't', 10: 'n', 11: 'v', 12: 'f', 13: 'r', 34: '"', 92: '\\' };
+
+/** A path as git writes it in a header when `core.quotePath` is on, its default: a byte outside printable ASCII as octal. */
+const cQuoted = (path) => [...Buffer.from(path)].map((byte) => (ESCAPES[byte] ? `\\${ESCAPES[byte]}` : byte < 32 || byte > 126 ? `\\${byte.toString(8).padStart(3, '0')}` : String.fromCharCode(byte))).join('');
 
 /** A checkout's path, and the same path as a directory name: an agent's session directory spells the checkout it runs in. */
 export const places = (checkouts) => checkouts.flatMap((path) => [path, path.replaceAll('/', '-')]);
@@ -201,9 +206,12 @@ const main = () => {
   if (split.length === 0) fail('no review made: every file the pull request changes is marked generated.');
   const reviews = split.map((part, at) => {
     const [out, logged] = [`review-${at + 1}.md`, `run-${at + 1}.jsonl`].map((name) => join(root, name));
+    // Each run its own copy: a run may write in its workspace, and the next reads the pull request as it was fetched.
+    const own = join(root, `work-${at + 1}`);
+    cpSync(work, own, { recursive: true, verbatimSymlinks: true });
     const log = openSync(logged, 'w');
     const run = spawnSync(codex, invocation(pull.url, out, part), {
-      cwd: work,
+      cwd: own,
       env: sealed(home, codexHome, codex),
       stdio: ['ignore', log, log],
     });
