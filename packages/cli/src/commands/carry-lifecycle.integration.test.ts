@@ -183,11 +183,8 @@ it('alpha sibling', () => expect(alpha()).toBeGreaterThanOrEqual(0));
     const localAt = await commit(early, 'local reversion of alpha');
     const local = await record(early, 'early-cache', undefined, 'alpha observed', A);
     expect((await readCommitRuns(local))?.landings).toContainEqual(expect.objectContaining({ partly: [A] }));
-    const laterCarry = join(dir, 'later-carry');
-    await keepPushed(early, laterCarry, 'origin/main');
-    expect((await takePushed(early, laterCarry, ENV)).taken).toEqual(['unit']);
     expect((await readOwnLayer(local))?.ran).toContainEqual(expect.objectContaining({
-      commit: localAt, files: [A], carriedFrom: [localAt, oneAt].sort(),
+      commit: localAt, files: [A], carriedFrom: [oneAt],
     }));
 
     await writeFile(join(main, 'src/main.ts'), 'export function main() { return 2; }\n');

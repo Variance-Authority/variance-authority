@@ -10,7 +10,7 @@ import { INSTRUMENTATION_ID } from '@variance-authority/sense/instrument';
 import {
   commitRunsFile, landRun, readCommitRuns, seedTestCoverage, sourceCut, testCoverageFile, withIndexLock, writeCommitRuns, writeTestCoverage, type TestCoverage,
 } from '@variance-authority/sense/test-selection';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, expect, it, onTestFinished, vi } from 'vitest';
 import plans from './__fixtures__/carry-top-up.cases.json' with { type: 'json' };
 import { keepPushed, takePushed, takenLines } from './carry-pushed.js';
 import { GIT_SHARE, originAndCi, publishRaw } from './mainline-fixture.js';
@@ -44,9 +44,8 @@ const AT = '2026-01-01T00:00:00.000Z';
 
 let home: string;
 
-afterEach(async () => {
+afterEach(() => {
   vi.unstubAllEnvs();
-  await rm(home, { recursive: true, force: true });
 });
 
 function filesInPlan(tests: readonly string[]): string[] {
@@ -110,7 +109,9 @@ if (plans.length !== replays.length || plansByCut.size !== replays.length) {
 }
 
 it.each(replays)('takes a divergent last-push record with $cuts', async ({ cuts, overlap, shallow, incomplete }) => {
-  home = await realpath(await mkdtemp(join(tmpdir(), 'variance-carry-top-up-')));
+  const directory = await mkdtemp(join(tmpdir(), 'variance-carry-top-up-'));
+  onTestFinished(() => rm(directory, { recursive: true, force: true }));
+  home = await realpath(directory);
   const plan = plansByCut.get(cuts);
   if (plan === undefined) throw new Error('Expected a TLC TopUp plan for ' + cuts + '.');
   const selected = new Set(filesInPlan(plan.selected));
