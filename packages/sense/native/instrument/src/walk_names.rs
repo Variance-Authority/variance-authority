@@ -10,16 +10,13 @@ use oxc_ast::ast::*;
 use oxc_ast_visit::Visit;
 use oxc_syntax::number::ToJsString;
 
-use std::collections::HashMap;
-
 use super::{Body, Walker};
+use crate::naming::{self, Names};
 use oxc_span::GetSpan;
 
 /// A name scope: what regions opened in it are named under, and how many of each step and anonymous function it has seen.
 pub(super) struct Scope {
-    pub(super) name: String,
-    pub(super) counts: HashMap<String, u32>,
-    pub(super) anon: u32,
+    pub(super) names: Names,
     /// Whether the scope took the next `anon#i` for want of a name of its own or a hint (`map.arg0`, an object key).
     pub(super) anonymous: bool,
     /// The region a function's own `return` and `throw` hand their value back under: `walk_capture.rs`' `result`.
@@ -28,36 +25,22 @@ pub(super) struct Scope {
 
 impl Scope {
     pub(super) fn new(name: String) -> Self {
-        Self { name, counts: HashMap::new(), anon: 0, anonymous: false, result: None }
+        Self { names: Names::new(name), anonymous: false, result: None }
     }
 }
 
 impl Walker<'_> {
     /// `if#0`, `if#1`, `for#0` — numbered within the path that contains them.
     pub(super) fn step(&mut self, kind: &str) -> String {
-        let key = format!("{} {kind}", self.path);
-        let scope = self.scopes.last_mut().expect("the module scope is never popped");
-        let counter = scope.counts.entry(key).or_insert(0);
-        let index = *counter;
-        *counter += 1;
-        if self.path.is_empty() {
-            format!("{kind}#{index}")
-        } else {
-            format!("{}/{kind}#{index}", self.path)
-        }
+        let path = self.path.clone();
+        self.scope().names.step(&path, kind)
     }
 
     /// Push the scope a declaration opens: its own name, or the next `anon#i`.
     pub(super) fn named(&mut self, own: Option<String>) {
-        let outer = self.scope();
         let anonymous = own.is_none();
-        let own = own.unwrap_or_else(|| {
-            let at = outer.anon;
-            outer.anon += 1;
-            format!("anon#{at}")
-        });
-        let name = if outer.name.is_empty() { own } else { format!("{}/{own}", outer.name) };
-        self.scopes.push(Scope { anonymous, ..Scope::new(name) });
+        let names = self.scope().names.opened(own);
+        self.scopes.push(Scope { names, anonymous, result: None });
     }
 
     /// Keep the name a declaration binds a function or arrow to, for that function's entry: `reached`.
@@ -125,7 +108,7 @@ impl Walker<'_> {
             if let Some(child) = argument.as_expression() {
                 self.hint_for(child, |w| {
                     let callee = w.name_of(callee).unwrap_or_else(|| "call".to_string());
-                    Some(format!("{callee}.arg{index}"))
+                    Some(naming::argument(&callee, index))
                 });
             }
             self.visit_argument(argument);

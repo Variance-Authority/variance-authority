@@ -1,6 +1,6 @@
 // compass: variance-authority.reach.story
 
-use super::{amplifiers, merged, Read};
+use super::{amplifiers, families, marks_nothing, merged, Read};
 use crate::story_amplifiers::Edge;
 
 const F: u32 = 0;
@@ -144,4 +144,16 @@ fn the_runner_crossing_a_row_from_tests_at_one_size_each_names_nothing_to_scale(
     let reads: Vec<Read> = reads.iter().enumerate().map(|(story, (calls, visits))| crossing(story, story, (None, G), *calls, *visits)).collect();
     let rows = amplifiers(&reads);
     assert!(rows[0].scale.is_empty(), "{:?}", rows[0]);
+}
+
+#[test]
+fn a_story_that_ran_a_file_at_a_text_the_record_holds_no_functions_for_marks_nothing() {
+    assert!(!marks_nothing(false, &[]));
+    assert!(marks_nothing(true, &[]));
+    assert!(marks_nothing(false, &["src/cart.ts".to_owned()]));
+}
+
+#[test]
+fn stories_of_one_key_share_a_family_and_a_story_without_one_is_alone() {
+    assert_eq!(families([Some(Some("a")), Some(None), Some(Some("b")), Some(Some("a")), None].into_iter()), vec![0, 6, 1, 0, 9]);
 }

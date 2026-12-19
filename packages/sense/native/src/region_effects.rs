@@ -42,6 +42,8 @@ use oxc_syntax::scope::ScopeFlags;
 use oxc_syntax::symbol::{SymbolFlags, SymbolId};
 use variance_sense_instrument::native::{cut, dialect, Block, Kind, LeftOut, Utf16};
 
+use crate::block_owner::innermost_function;
+
 /// One function region of a module: whether it returns a value, and whether it
 /// writes module state or reads the clock, a random source or `fetch` directly.
 #[napi(object)]
@@ -240,15 +242,6 @@ fn exported_symbols(program: &Program, scoping: &Scoping) -> HashSet<SymbolId> {
     exported
 }
 
-/// The function region holding offset `at` most closely.
-pub(crate) fn innermost_function(blocks: &[Block], at: u32) -> Option<usize> {
-    blocks
-        .iter()
-        .enumerate()
-        .filter(|(_, block)| block.kind == Kind::Function && block.start <= at && at < block.end)
-        .max_by_key(|(_, block)| (block.start, u32::MAX - block.end))
-        .map(|(ordinal, _)| ordinal)
-}
 
 struct Sites<'s, 'a> {
     scoping: &'s Scoping,

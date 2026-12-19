@@ -43,9 +43,10 @@ fn cuts_each_function_under_the_module_with_its_lines() {
             (Kind::Module as u8, None, "", "module", 1, 23),
             (Kind::Function as u8, Some(0), "add", "entry", 1, 1),
             (Kind::Function as u8, Some(0), "Calc/twice", "entry", 4, 7),
+            (Kind::Function as u8, Some(2), "Calc/twice/f", "entry", 5, 5),
             (Kind::Function as u8, Some(0), "<Calc as Default>/default", "entry", 11, 11),
             (Kind::Function as u8, Some(0), "tests/adds", "entry", 18, 21),
-            (Kind::Function as u8, Some(4), "tests/adds/helper", "entry", 19, 19),
+            (Kind::Function as u8, Some(5), "tests/adds/helper", "entry", 19, 19),
         ]
     );
     assert_eq!(out.code, CALC);
@@ -82,4 +83,50 @@ fn a_const_fn_is_its_owners_code() {
     let out = cut(source).expect("parses");
     let names: Vec<_> = out.blocks.iter().map(|b| b.name.as_str()).collect();
     assert_eq!(names, vec!["", "runs"]);
+}
+
+// The walk reads a caller live while its function's next visit is no entry, and `--repeats` reads a loop's body: so a
+// loop body is a region, and a closure is a function of its own, named as the JavaScript cut names a callback.
+#[test]
+fn a_loop_body_and_a_closure_are_regions_named_as_the_javascript_cut_names_them() {
+    let source = "fn dedupe(items: &[u32]) -> Vec<u32> {
+    let mut seen = Vec::new();
+    for item in items {
+        if !seen.iter().any(|it| it == item) {
+            seen.push(*item);
+        }
+        while false {
+            loop { break; }
+        }
+    }
+    let twice = |x: u32| x * 2;
+    seen.iter().map(|x| twice(*x)).collect()
+}
+";
+    let out = cut(source).expect("parses");
+    let rows: Vec<_> = out
+        .blocks
+        .iter()
+        .map(|b| (b.kind as u8, b.owner, b.name.as_str(), b.path.as_str(), line(source, b.start), line(source, b.end)))
+        .collect();
+    assert_eq!(
+        rows,
+        vec![
+            (Kind::Module as u8, None, "", "module", 1, 14),
+            (Kind::Function as u8, Some(0), "dedupe", "entry", 1, 13),
+            (Kind::Loop as u8, Some(1), "dedupe", "for#0/body", 3, 10),
+            (Kind::Function as u8, Some(2), "dedupe/any.arg0", "entry", 4, 4),
+            (Kind::Loop as u8, Some(2), "dedupe", "for#0/body/while#0/body", 7, 9),
+            (Kind::Loop as u8, Some(4), "dedupe", "for#0/body/while#0/body/loop#0/body", 8, 8),
+            (Kind::Function as u8, Some(1), "dedupe/twice", "entry", 11, 11),
+            (Kind::Function as u8, Some(1), "dedupe/map.arg0", "entry", 12, 12),
+        ]
+    );
+}
+
+#[test]
+fn a_loop_a_loop_evaluates_once_is_a_region_of_its_own() {
+    let source = "fn f() { while loop { break false } {} }\n";
+    let paths: Vec<_> = cut(source).expect("parses").blocks.iter().map(|b| (b.owner, b.path.clone())).collect();
+    assert_eq!(paths, [(None, "module"), (Some(0), "entry"), (Some(1), "loop#0/body"), (Some(1), "while#0/body")].map(|(owner, path)| (owner, path.to_owned())));
 }

@@ -82,6 +82,7 @@ mod grep_fold;
 mod grep_file_index;
 mod grep_signatures;
 mod chain_lookup;
+mod change_names;
 mod change_tree;
 mod held;
 mod file_stamp;
@@ -180,6 +181,7 @@ mod path;
 mod rarity;
 mod source_trees;
 mod promisor;
+mod block_owner;
 mod region_effects;
 mod left_out;
 mod region_guards;
@@ -275,6 +277,8 @@ mod python_cut;
 mod rust_cut;
 #[cfg(feature = "grammars")]
 mod rust_coverage;
+#[cfg(feature = "grammars")]
+mod rust_story;
 mod text_digests;
 mod tree;
 #[cfg(unix)]

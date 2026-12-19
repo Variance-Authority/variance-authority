@@ -596,6 +596,9 @@ that recording set up first:
   [`tests` option](../packages/storybook-collector/README.md#skipping-stories-nothing-touched),
   over a preview built with its addon. Each story is a case, named by its title
   and name.
+- **Cargo.** [`variance cargo`](rust-reference.md#record-a-story-of-each-test),
+  whose stories hold each function's entry and each round of a loop, and
+  nothing a test said.
 - **Any other runner in Node**, such as `node:test` or Mocha, recorded through
   [`@variance-authority/sense/runner`](../packages/sense/README.md#record-a-runner-this-package-has-no-seam-for).
   A story holds what ran inside the case body handed to `case`, so run each hook
@@ -603,7 +606,8 @@ that recording set up first:
 
 Then set
 `VARIANCE_AUTHORITY_STORY=1` and name the tests with your runner's own
-arguments, one test or one file:
+arguments, one test or one file. `variance cargo` takes Cargo's package and target
+arguments rather than one test, and records a story of each test they build:
 
 ```bash
 VARIANCE_AUTHORITY_STORY=1 yarn vitest run src/cart.test.ts -t "removes the last item"
@@ -611,6 +615,7 @@ VARIANCE_AUTHORITY_STORY=1 yarn jest src/cart.test.ts -t "removes the last item"
 VARIANCE_AUTHORITY_STORY=1 yarn rstest run src/cart.test.ts -t "removes the last item"
 VARIANCE_AUTHORITY_STORY=1 yarn playwright test tests/cart.spec.ts -g "removes the last item"
 VARIANCE_AUTHORITY_STORY=1 variance run --subjects "story:cart--*"
+VARIANCE_AUTHORITY_STORY=1 variance cargo --suite unit
 ```
 
 Under Playwright, Storybook and the browser modes of Vitest and Rstest, the

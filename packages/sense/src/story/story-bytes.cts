@@ -49,7 +49,7 @@ interface StoryPage {
  * The bytes of the story of the case keyed `key` on `tape`, as
  * `decode.ts` documents them, `owner` being the case the key names
  * and `utf8` how this realm spells text. It refers to {@link MAGIC},
- * {@link INDEX}, {@link EVALUATING} and {@link rowAt}, which a page defines
+ * {@link INDEX}, {@link EVALUATING}, {@link rowAt} and {@link laid}, which a page defines
  * beside its text.
  */
 function storyBytes(
@@ -180,16 +180,26 @@ function storyBytes(
       ...(tape.stamps === undefined ? {} : { stamped: true, ...(page.end === undefined ? {} : { end: page.end }), ...(crossed.length === 0 ? {} : { crossed }) }),
     }),
   );
+  return laid(header, entries, tape.stamps === undefined ? undefined : stamps);
+}
+
+/**
+ * A story's bytes from its header's text and its visits, with each visit's
+ * stamp where it has them, as `decode.ts` documents them. Every writer of a
+ * story lays it out here, a Rust test's included. It refers to {@link MAGIC},
+ * which a page defines beside its text.
+ */
+function laid(header: Uint8Array, entries: ArrayLike<number>, stamps?: ArrayLike<number>): Uint8Array {
   const padded = (header.length + 3) & ~3;
-  const out = new Uint8Array(MAGIC.length + 4 + padded + entries.length * (tape.stamps === undefined ? 4 : 12)).fill(0x20);
+  const out = new Uint8Array(MAGIC.length + 4 + padded + entries.length * (stamps === undefined ? 4 : 12)).fill(0x20);
   const view = new DataView(out.buffer);
   out.set(MAGIC, 0);
   view.setUint32(MAGIC.length, header.length, true);
   out.set(header, MAGIC.length + 4);
   const body = MAGIC.length + 4 + padded;
   for (let at = 0; at < entries.length; at += 1) view.setInt32(body + at * 4, entries[at]!, true);
-  for (let at = 0; at < stamps.length; at += 1) view.setFloat64(body + entries.length * 4 + at * 8, stamps[at]!, true);
+  for (let at = 0; at < (stamps?.length ?? 0); at += 1) view.setFloat64(body + entries.length * 4 + at * 8, stamps![at]!, true);
   return out;
 }
 
-export = { storyBytes, rowAt, MAGIC, EVALUATING, INDEX };
+export = { storyBytes, laid, rowAt, MAGIC, EVALUATING, INDEX };

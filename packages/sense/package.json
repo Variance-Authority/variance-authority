@@ -152,6 +152,7 @@
     "native/read/src/**/*.rs",
     "python/variance_pytest.py",
     "record-layout.json",
+    "rust/variance_tape.rs",
     "scripts/probe-write.mjs"
   ],
   "scripts": {
