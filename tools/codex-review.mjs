@@ -113,7 +113,7 @@ export const reached = (log, files) => {
       return [];
     }
   });
-  return files.some(({ path, header = `diff --git a/${path} ` }) => printed.some((output) => output.includes(header)));
+  return files.some(({ header }) => printed.some((output) => output.includes(header)));
 };
 
 /** A checkout's path, and the same path as a directory name: an agent's session directory spells the checkout it runs in. */
@@ -172,9 +172,6 @@ const stage = (work, { baseRefOid, headRefOid, url, title, body }) => {
   return { staged: said + texts.join(''), listed };
 };
 
-/** The places of ours the pull request's own text does not quote: a run that reads it names them without a leak. */
-export const unquoted = (places, staged) => places.filter((place) => !staged.includes(place));
-
 const fail = (reason) => {
   console.error(`review:codex: ${reason}`);
   process.exit(1);
@@ -197,7 +194,8 @@ const main = () => {
   const { staged, listed } = staging;
   // A link, not a copy: a refreshed login has to reach the file the owner's next run reads.
   symlinkSync(join(process.env.CODEX_HOME || join(homedir(), '.codex'), 'auth.json'), join(codexHome, 'auth.json'));
-  const quoted = unquoted(places(checkouts()), staged);
+  // A place of ours the pull request's own text quotes: a run that reads it names it without a leak.
+  const quoted = places(checkouts()).filter((place) => !staged.includes(place));
   const split = parts(listed.filter((file) => !file.generated));
   // The header git wrote for each file, quoting and all: a run that printed a diff printed it the same way.
   const headers = new Map(listed.map(({ path, text }) => [path, text.split('\n', 1)[0]]));
@@ -218,7 +216,7 @@ const main = () => {
     const text = readFileSync(logged, 'utf8');
     const named = leaks(text, quoted);
     if (named.length > 0) fail(`the run does not count, its log names ${named.join(', ')}: ${logged}.`);
-    if (!reached(text, part.map((path) => ({ path, header: headers.get(path) })))) fail(`no review made: the run read the diff of none of ${part.join(', ')}: ${logged}.`);
+    if (!reached(text, part.map((path) => ({ header: headers.get(path) })))) fail(`no review made: the run read the diff of none of ${part.join(', ')}: ${logged}.`);
     const review = existsSync(out) ? readFileSync(out, 'utf8').trim() : '';
     if (!review) fail(`codex wrote no review; its log is ${logged}.`);
     return split.length === 1 ? review : `### ${part.join(', ')}\n\n${review}`;

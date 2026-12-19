@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import { invocation, leaks, parts, places, reached, sealed, unquoted, unreviewed } from './codex-review.mjs';
+import { invocation, leaks, parts, places, reached, sealed, unreviewed } from './codex-review.mjs';
 
 const checkout = dirname(dirname(fileURLToPath(import.meta.url)));
 const git = spawnSync('which', ['git'], { encoding: 'utf8' }).stdout.trim();
@@ -264,7 +264,7 @@ describe('splitting the review among runs', () => {
 describe('reaching the pull request', () => {
   it('is a log in which a command printed the diff of one of its files, however it was spelled', () => {
     const loop = '{"item":{"type":"command_execution","command":"for f in src/a.ts; do cat diff/$f.diff; done","aggregated_output":"diff --git a/src/a.ts b/src/a.ts\\n+a"}}';
-    expect(reached(loop, [{ path: 'src/b.ts' }, { path: 'src/a.ts' }])).toBe(true);
+    expect(reached(loop, [{ header: 'diff --git a/src/b.ts b/src/b.ts' }, { header: 'diff --git a/src/a.ts b/src/a.ts' }])).toBe(true);
   });
 
   it('is a log in which git printed the diff of a path it quotes', () => {
@@ -276,16 +276,16 @@ describe('reaching the pull request', () => {
     const printed = git('diff');
     rmSync(repo, { recursive: true, force: true });
     const log = JSON.stringify({ item: { type: 'command_execution', command: 'git diff', aggregated_output: printed } });
-    expect(reached(log, [{ path: 'café.ts', header: printed.split('\n', 1)[0] }])).toBe(true);
+    expect(reached(log, [{ header: printed.split('\n', 1)[0] }])).toBe(true);
   });
 
   it('is not a log that listed the files and read none of them', () => {
     const listing = '{"item":{"type":"command_execution","command":"cat pr.files","aggregated_output":"+1 -0\\tsrc/a.ts diff/src/a.ts.diff"}}';
-    expect(reached(listing, [{ path: 'src/a.ts' }])).toBe(false);
+    expect(reached(listing, [{ header: 'diff --git a/src/a.ts b/src/a.ts' }])).toBe(false);
   });
 
   it('is not a log that names none', () => {
-    expect(reached('Could not resolve host: github.com', [{ path: 'src/a.ts' }])).toBe(false);
+    expect(reached('Could not resolve host: github.com', [{ header: 'diff --git a/src/a.ts b/src/a.ts' }])).toBe(false);
   });
 });
 
@@ -303,10 +303,6 @@ describe('the leak check', () => {
   it('passes the system temporary directory, which tools a run starts name on their own', () => {
     const log = "git: error: couldn't create cache file '/var/folders/p_/T/xcrun_db-x'";
     expect(leaks(log, places(['/Users/me/dev/repo']))).toEqual([]);
-  });
-
-  it('leaves out a place the pull request quotes', () => {
-    expect(unquoted(['/Users/me/dev/repo', '/tmp/scratch'], 'measured in /Users/me/dev/repo')).toEqual(['/tmp/scratch']);
   });
 
   it('passes a log that read the repository from the pull request', () => {
