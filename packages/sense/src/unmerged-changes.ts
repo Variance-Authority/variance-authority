@@ -109,7 +109,8 @@ const LITERAL = ['--literal-pathspecs'];
 
 const named = (listed: string): readonly string[] => listed.split('\0').filter((file) => file !== '');
 
-function real(path: string): string {
+/** `path` with its links resolved, as git names a worktree; as given where it cannot be. */
+export function real(path: string): string {
   try {
     return realpathSync(path);
   } catch {
@@ -118,7 +119,7 @@ function real(path: string): string {
 }
 
 /** The worktrees git lists, bare ones apart, each with whether its directory is gone. */
-function worktreesOf(root: string): readonly { readonly path: string; readonly head: string; readonly branch?: string; readonly gone: boolean }[] {
+export function worktreesOf(root: string): readonly { readonly path: string; readonly head: string; readonly branch?: string; readonly gone: boolean }[] {
   return worktreeList(git(root, WORKTREE_LIST)).flatMap(({ path, head, branch, bare, prunable }) =>
     bare || head === undefined ? [] : [{ path, head, ...(branch === undefined ? {} : { branch }), gone: prunable }]);
 }

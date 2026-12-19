@@ -183,6 +183,7 @@ mod rarity;
 mod source_trees;
 mod promisor;
 mod block_owner;
+mod branches_touching;
 mod region_effects;
 mod left_out;
 mod region_guards;

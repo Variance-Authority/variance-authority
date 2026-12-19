@@ -24,13 +24,19 @@ export type ViewConcurrent =
       readonly outside: number;
       /** A sentence for each place not read, or read in part. */
       readonly missed: readonly string[];
+      /** Present when only the changes touching this checkout's were read: how many folders that change was read by, the window in days a remote branch's tip falls in, and how many fell before it. */
+      readonly touching?: { readonly scope: number; readonly days: number; readonly stale: number };
     };
 
 /** What was read in one sentence, above the picture. */
 export function concurrentSaid(concurrent: ViewConcurrent): string {
   if ('unread' in concurrent) return `not read: ${concurrent.unread}`;
-  const { at, mainline, changes, outside } = concurrent;
+  const { at, mainline, changes, outside, touching } = concurrent;
   const inside = changes.filter(({ files }) => Object.keys(files).length > 0).length;
+  if (touching !== undefined) {
+    const others = changes.length - 1;
+    return `${others} other unmerged ${others === 1 ? 'change edits' : 'changes edit'} a package this checkout edits, each read from where it left ${mainline}, at ${at.slice(0, 16).replace('T', ' ')} UTC, and the remote branches as last fetched; ${touching.stale} ${touching.stale === 1 ? 'branch' : 'branches'} last committed over ${touching.days} days ago ${touching.stale === 1 ? 'was' : 'were'} not read${outside === 0 ? '' : `; ${outside} ${outside === 1 ? 'file they edit is' : 'files they edit are'} in no package of this map`}`;
+  }
   return `${changes.length} unmerged ${changes.length === 1 ? 'change' : 'changes'}, each read from where it left ${mainline}, at ${at.slice(0, 16).replace('T', ' ')} UTC; ${inside} of them ${inside === 1 ? 'edits' : 'edit'} a package here${outside === 0 ? '' : `; ${outside} ${outside === 1 ? 'file they edit is' : 'files they edit are'} in no package of this map`}`;
 }
 

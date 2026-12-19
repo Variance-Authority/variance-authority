@@ -110,6 +110,7 @@ export { firstParentChanges, firstParentChangesBetween, recentFixes, type Commit
 export { landedChanges, unheldBy, type LandedChanges, type LandedCut, type LandedRegion, type LandedRemoval, type LandedUnpaired } from './landed-changes.js';
 export { changedAndNew, changedFiles, DIFF_UNDECORATED, GIT_PLAIN, gitRead, gitReading, untrackedFiles } from './git-plain.js';
 export { newFileDiff, newFileShown } from './new-file-diff.js';
+export { unmergedTouching, type TouchingChange, type TouchingPlace, type TouchingWork } from './unmerged-touching.js';
 export { holdsCommit, unmergedChanges, unmergedWork, type ListedPullRequest, type PlannedPlace, type UnmergedChange, type UnmergedChanges, type UnmergedWork } from './unmerged-changes.js';
 export type { FilesOnly, ProposalPlace, ProposalWords, Sharing, UnmergedPlace } from './unmerged-sharing.js';
 export { classifyNames, type ClassifiedNames } from './classify-names.js';

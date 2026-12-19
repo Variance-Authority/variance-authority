@@ -1,0 +1,112 @@
+/**
+ * The unmerged work that touches this checkout's change, for `view --concurrent`.
+ *
+ * It asks by the change rather than reading everyone's: the packages this
+ * checkout edits are the scope, each other worktree is read within it alone,
+ * and one walk of the commits the mainline does not hold, limited to the
+ * scope's paths, names the remote branches that touch it. A branch whose tip is
+ * older than the window is no concurrent work and is never walked. Nothing is
+ * fetched and no forge is asked: a branch is as the last fetch left it.
+ */
+
+// compass: variance-authority.reach
+
+import { gitRead as git } from './git-plain.js';
+import { packagesHolding } from './package-owner.js';
+import { real, worktreesOf } from './unmerged-changes.js';
+import { branchesTouching, readChangeNames } from './unmerged-reads.js';
+
+/** Where an unmerged change was seen: a worktree of this clone, or a branch of one of its remotes. */
+export type TouchingPlace =
+  | { readonly kind: 'worktree'; readonly path: string; readonly branch?: string }
+  | { readonly kind: 'branch'; readonly ref: string };
+
+/** One unmerged change that touches the scope, and the files of the scope it changes; this checkout's own change in full. */
+export interface TouchingChange {
+  readonly places: readonly TouchingPlace[];
+  /** Whether it is the change of the checkout that asked. */
+  readonly here: boolean;
+  readonly files: readonly string[];
+}
+
+/** The unmerged work that touches this checkout's change, and what was not read. */
+export interface TouchingWork {
+  /** The folders of the packages this checkout's change edits, and its files in no package: empty when it changes nothing. */
+  readonly scope: readonly string[];
+  readonly changes: readonly TouchingChange[];
+  /** How many remote branches were left unread because their tip is older than the window. */
+  readonly stale: number;
+  /** The worktrees git could not read. */
+  readonly unread: readonly string[];
+}
+
+/**
+ * The unmerged changes of the clone at `root` that edit a package this
+ * checkout's change edits, each read from where it left `mainline`, this
+ * checkout's first; a remote branch only when its tip was committed at or after
+ * `since`, in seconds since the epoch. A remote branch that is a worktree's is
+ * that worktree's change.
+ */
+export function unmergedTouching(root: string, mainline: string, since: number): TouchingWork {
+  const here = real(git(root, ['rev-parse', '--show-toplevel']).trim());
+  const trees = worktreesOf(here);
+  const own = trees.find((tree) => real(tree.path) === here) ?? { path: here, head: git(here, ['rev-parse', 'HEAD']).trim(), gone: false };
+  const [mine] = readChangeNames([{ at: here, head: own.head, worktree: true }], mainline).take();
+  if (mine === undefined || mine.base === undefined || mine.base === null || mine.unread) throw new Error(`\`${mainline}\` and this checkout's HEAD share no history`);
+  const edited = [...new Set([...mine.files, ...mine.untracked])].sort();
+  const ownChange: TouchingChange = { places: [{ kind: 'worktree', path: own.path, ...(own.branch === undefined ? {} : { branch: own.branch }) }], here: true, files: edited };
+  if (edited.length === 0) return { scope: [], changes: [ownChange], stale: 0, unread: [] };
+
+  const scope = scopeOf(here, edited);
+  const others = trees.filter((tree) => real(tree.path) !== here);
+  const read = others.filter(({ gone }) => !gone);
+  const unread = others.filter(({ gone }) => gone).map(({ path }) => path);
+  // The worktrees are read while the remote branches are walked.
+  const reading = readChangeNames(read.map((tree) => ({ at: tree.path, head: tree.head, worktree: true })), mainline, new Set(scope), true);
+  const { branches, stale } = branchesTouching(here, mainline, since, scope);
+  const seen: { readonly places: TouchingPlace[]; readonly files: Set<string> }[] = [];
+  const byBranch = new Map<string, { readonly places: TouchingPlace[]; readonly files: Set<string> } | 'own'>();
+  if (own.branch !== undefined) byBranch.set(own.branch, 'own');
+  reading.take().forEach((names, at) => {
+    const tree = read[at]!;
+    // Its index or objects git cannot read, or no history in common with the mainline: the others still answer.
+    if (names.base === undefined || names.base === null || names.unread) {
+      unread.push(tree.path);
+      return;
+    }
+    const change = { places: [{ kind: 'worktree', path: tree.path, ...(tree.branch === undefined ? {} : { branch: tree.branch }) } as TouchingPlace], files: new Set([...names.files, ...names.untracked]) };
+    seen.push(change);
+    if (tree.branch !== undefined) byBranch.set(tree.branch, change);
+  });
+  for (const { branch: ref, files } of branches) {
+    const known = byBranch.get(branchName(ref));
+    // This checkout's branch, pushed, is its own change, read whole from its files.
+    if (known === 'own') continue;
+    const change = known ?? { places: [], files: new Set<string>() };
+    if (known === undefined) seen.push(change);
+    change.places.push({ kind: 'branch', ref });
+    for (const file of files) change.files.add(file);
+  }
+  const changes = seen.filter(({ files }) => files.size > 0).map(({ places, files }): TouchingChange => ({ places, here: false, files: [...files].sort() }));
+  return { scope, changes: [ownChange, ...changes], stale, unread };
+}
+
+/** The branch of a remote-tracking ref, `refs/remotes/<remote>/<branch>`, as a worktree names its own. */
+function branchName(ref: string): string {
+  return ref.replace(/^refs\/remotes\/[^/]+\//u, '');
+}
+
+/**
+ * The folders of the packages holding `files`, each file under the deepest of
+ * them, and a file no package holds as itself. A package at the top of the
+ * clone would be the whole clone: its files are their own scope instead.
+ */
+function scopeOf(root: string, files: readonly string[]): readonly string[] {
+  const folders = packagesHolding(root, files).map(({ directory }) => directory).filter((directory) => directory !== '' && directory !== '.');
+  const scope = new Set<string>();
+  for (const file of files) {
+    const holding = folders.filter((folder) => file.startsWith(`${folder}/`)).sort((one, other) => other.length - one.length)[0];
+    scope.add(holding ?? file);
+  }
+  return [...scope].sort();
+}

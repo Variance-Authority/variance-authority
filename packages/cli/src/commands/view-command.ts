@@ -20,7 +20,7 @@ export async function viewOutput(parsed: ParsedView, cwd: string, here: ViewHere
   const [map, name] = parsed.from === undefined
     ? [whole, 'variance-view.html'] as const
     : [await mapFrom(cwd, whole, parsed.from), 'variance-view-from.html'] as const;
-  const view = parsed.concurrent === true ? await readConcurrentView(cwd, whole, here) : await readView(parsed, cwd, whole, here);
+  const view = parsed.concurrent === true ? await readConcurrentView(cwd, whole, parsed.since, here) : await readView(parsed, cwd, whole, here);
   const path = resolve(cwd, cacheRootFor(cwd), name);
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, view.page(map));

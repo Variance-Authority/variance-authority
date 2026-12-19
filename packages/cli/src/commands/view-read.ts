@@ -14,7 +14,7 @@ import { nearestFirst } from './covering-read.js';
 import { mainlineRead, selectMainline, SHARE_UNPARSED, type MainlineSelection } from './mainline-selected.js';
 import { describeMiss } from './share.js';
 import { readChange } from './view-change-read.js';
-import { readConcurrent } from './view-concurrent-read.js';
+import { readConcurrent, readTouching } from './view-concurrent-read.js';
 import { readLanded } from './view-landed-read.js';
 import { historyOf } from './view-history.js';
 import type { History } from './view-history-tables.js';
@@ -38,12 +38,14 @@ export interface MapSelection {
 }
 
 /**
- * The page of the unmerged changes alone: what `--concurrent` asks, and nothing it does not. No
- * record, history, share or index is read, so a worktree just cut answers as fast as a warm one.
+ * The page of the unmerged changes that touch this checkout's alone: what `--concurrent` asks,
+ * and nothing it does not. No record, history, share or index is read, and no other change is
+ * read whole, so a worktree just cut answers as fast as a warm one, however many branches the
+ * repository keeps.
  */
-export async function readConcurrentView(cwd: string, whole: ViewMap, here: ViewHere = {}): Promise<{ readonly err: string; readonly page: (map: ViewMap) => string }> {
+export async function readConcurrentView(cwd: string, whole: ViewMap, since: number = VIEW_SINCE_DEFAULT, here: ViewHere = {}): Promise<{ readonly err: string; readonly page: (map: ViewMap) => string }> {
   const line = mainlineRead(await selectMainline(cwd));
-  const { concurrent, map } = await readConcurrent(cwd, line, here.now ?? Date.now(), whole);
+  const { concurrent, map } = await readTouching(cwd, line, here.now ?? Date.now(), since, whole);
   const script = code();
   return { err: '', page: (asked) => viewPage({ map: asked === whole ? map : asked, concurrent, code: script }) };
 }

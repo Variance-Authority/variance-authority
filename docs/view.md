@@ -7,8 +7,8 @@ case, source file and region the run recorded, with nothing cut. Beside the
 record it draws two pictures. The [Tests tab](#the-tests-tab) shows how large
 and how slow your tests are, across every recorded suite. The [Map](#the-map)
 shows the repository's packages, what they import, which of them stand on your
-edit and, with [`--concurrent`](#see-where-unmerged-work-is), which of them other
-branches are editing. Start it [from a source path](#start-the-map-from-a-path) to see what that part of the
+edit and, with [`--concurrent`](#see-where-unmerged-work-is), which other
+branches are editing the packages you edit. Start it [from a source path](#start-the-map-from-a-path) to see what that part of the
 repository reaches. In the [live Map](#switch-starts-in-the-live-map), you can
 switch paths and choose saved lenses. The Map needs no recorded run. You can
 open the HTML export from disk, attach it to a CI run as an artifact, or link
@@ -76,8 +76,8 @@ open until you stop the command.
 
 The Map shows how a repository fits together, which packages stand on the change
 in your checkout, which packages change most often, where the tests do and do
-not reach. A page of its own, written with `--concurrent`, shows where
-[unmerged work](#see-where-unmerged-work-is) is going on. Every box is a package, and a line runs from a package to one it imports.
+not reach. A page of its own, written with `--concurrent`, shows the
+[unmerged work](#see-where-unmerged-work-is) that edits the packages you edit. Every box is a package, and a line runs from a package to one it imports.
 Height is the dependency layer: layer 1 imports no other package, and every
 other package stands one above the highest it imports. Packages that import each
 other share a layer.
@@ -181,36 +181,51 @@ folder's page lists the ones the record holds.
 npx variance view --concurrent
 ```
 
-This writes a page of unmerged work alone: a Map coloured by how many unmerged
-changes edit each package, whatever files of it they edit. It reads every
-worktree of the repository, uncommitted edits included, and asks `gh` or `glab`
-for the open pull or merge requests. It reads nothing else: no record, no
-history, no share. Without the flag, `variance view` does neither and keeps
-every other part of the page.
+This writes a page of the unmerged work that touches yours: a Map coloured by
+how many other unmerged changes edit each package your checkout edits, whatever
+files of it they edit. It starts from your change, its files changed since it
+left the mainline, committed or not. It then reads only the work in the packages
+that hold them:
+
+- each other worktree of the repository, uncommitted edits included, read within
+  those packages alone;
+- each remote branch whose commits the mainline does not hold, found by one walk
+  of those commits limited to those packages, as your last fetch left them.
+
+A remote branch last committed more than 14 days ago is not concurrent work: it
+is counted on the page and never read. `--since` sets that window. The page asks
+no forge and reads no record, history or share, so its cost follows the work
+near yours rather than the size of the repository or how many branches it
+keeps. A checkout that changes nothing has nothing to compare, and the page says
+so.
 
 Where the checkout keeps a source index, the page draws its Map. A worktree just
-cut keeps none, so the page draws only the packages that the unmerged changes
-edit. Each one is read from the manifest above the files, and stands one layer
-above the highest of them that it depends on. So the page in a fresh worktree
-takes about as long as asking the forge, and nothing is indexed or fetched to
-write it.
+cut keeps none, so the page draws only the packages that the changes edit. Each
+one is read from the manifest above the files, and stands one layer above the
+highest of them that it depends on. Nothing is indexed or fetched to write it.
 
-A worktree and the pull request open for it are one change, and the checkout you
-are in is marked. A package's page names the worktrees and pull requests that
-edit it, and the files of it each one edits. The page says when it read them, and
-names each worktree it could not read and a forge that did not answer.
+A worktree and its pushed branch are one change, and the checkout you are in is
+marked. A package's page names the worktrees and branches that edit it, and the
+files of it each one edits. The page says when it read them, and names each
+worktree it could not read.
+
+The live Map, opened with `variance view live --concurrent`, still adds every
+unmerged change of the repository to the whole page: every worktree, and the
+open pull or merge requests it asks `gh` or `glab` for.
 
 The count says where to look, and no more:
 
 - Two changes in one package are not called a conflict. To compare your change
   with the others line by line, ask
   [`variance ask concurrent`](agent-questions.md).
-- A package with none is not called free. A branch with neither a worktree here
-  nor an open pull request is not read.
+- A package with none is not called free. A pull request from a fork has no
+  branch in your clone, and a branch you have not fetched is as your last fetch
+  left it.
 - A branch cut from another open branch counts that branch's files too.
-- A branch merged by squash or rebase still counts while its worktree is there,
-  because git sees its commits as unmerged. Remove the worktree, or bring it up
-  to the mainline, to clear it.
+- A branch merged by squash or rebase still counts while its worktree or its
+  remote branch is there and inside the window, because git sees its commits as
+  unmerged. Remove the worktree and delete the branch, or bring it up to the
+  mainline, to clear it.
 
 Folders are not coloured by it.
 

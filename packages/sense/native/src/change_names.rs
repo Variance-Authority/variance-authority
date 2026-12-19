@@ -61,10 +61,13 @@ impl ChangeReads {
 /// Starts reading each of `asked` against `mainline`, a ref git reads, and returns at once.
 /// A worktree's untracked files are looked for among `within` alone when it is
 /// given: the walk then reads only the folders on their paths, not the worktree.
+/// With `scoped`, its tracked files are read among `within` too, each a file or
+/// a folder, so a worktree is read by the scope asked and never whole.
 /// bound: the worktrees and pull request heads of the repository, and the files of the asking change
 #[napi]
-pub fn read_change_names(asked: Vec<ChangeAsked>, mainline: String, within: Option<Vec<String>>) -> ChangeReads {
-    ChangeReads { running: Some(thread::spawn(move || each(&asked, |one| named(one, &mainline, within.as_deref())))) }
+pub fn read_change_names(asked: Vec<ChangeAsked>, mainline: String, within: Option<Vec<String>>, scoped: Option<bool>) -> ChangeReads {
+    let scoped = scoped.unwrap_or(false);
+    ChangeReads { running: Some(thread::spawn(move || each(&asked, |one| named(one, &mainline, within.as_deref(), scoped)))) }
 }
 
 /// `read` of every one of `asked`, on as many threads as the machine runs, in the order asked.
@@ -99,7 +102,7 @@ fn names(listed: &[u8]) -> Vec<String> {
     listed.split(|byte| *byte == 0).filter(|name| !name.is_empty()).map(|name| String::from_utf8_lossy(name).into_owned()).collect()
 }
 
-fn named(one: &ChangeAsked, mainline: &str, within: Option<&[String]>) -> ChangeNamed {
+fn named(one: &ChangeAsked, mainline: &str, within: Option<&[String]>, scoped: bool) -> ChangeNamed {
     let held = one.worktree || run(&one.at, &["cat-file", "-e", &format!("{}^{{commit}}", one.head)], None).is_some();
     if !held {
         return ChangeNamed::default();
@@ -109,7 +112,7 @@ fn named(one: &ChangeAsked, mainline: &str, within: Option<&[String]>) -> Change
         return ChangeNamed { held, ..ChangeNamed::default() };
     };
     let read = if one.worktree {
-        on_disk(&one.at, &base, within)
+        on_disk(&one.at, &base, within, scoped)
     } else {
         run(&one.at, &["diff-tree", "-r", "--name-only", "-z", "--no-renames", &base, &one.head], None).map(|listed| (names(&listed), Vec::new()))
     };
@@ -122,22 +125,45 @@ fn named(one: &ChangeAsked, mainline: &str, within: Option<&[String]>) -> Change
 /// As many bytes of names as go on git's command line; Windows refuses one past 32,767 characters.
 const WITHIN_NAMED: usize = 16_000;
 
-/// The worktree's tracked files that differ from `base`, and its untracked ones, among `within` when given.
-fn on_disk(at: &str, base: &str, within: Option<&[String]>) -> Option<(Vec<String>, Vec<String>)> {
+/// Whether `file` is one of `within` or under a folder of it.
+fn among(file: &str, within: &HashSet<&str>) -> bool {
+    within.contains(file) || file.match_indices('/').any(|(at, _)| within.contains(&file[..at]))
+}
+
+/// The worktree's untracked files among `within` when given, and its tracked
+/// files that differ from `base`, among `within` too when `scoped`.
+fn on_disk(at: &str, base: &str, within: Option<&[String]>, scoped: bool) -> Option<(Vec<String>, Vec<String>)> {
     let mut listing = vec!["--literal-pathspecs", "ls-files", "--others", "--exclude-standard", "--full-name", "-z"];
     let named = within.filter(|within| within.iter().map(|file| file.len() + 1).sum::<usize>() <= WITHIN_NAMED);
     if let Some(within) = named {
         listing.push("--");
         listing.extend(within.iter().map(String::as_str));
     }
+    let mut diffing = vec!["--literal-pathspecs", "diff-index", "--raw", "-z", "--no-renames", base];
+    if let (true, Some(within)) = (scoped, named) {
+        diffing.push("--");
+        diffing.extend(within.iter().map(String::as_str));
+    }
+    // Both walk the worktree, and neither waits for the other: on a large one the walk is the whole cost.
+    let (listed, diffed) = thread::scope(|scope| {
+        let listed = scope.spawn(|| run(at, &listing, None));
+        let diffed = run(at, &diffing, None);
+        (listed.join().ok().flatten(), diffed)
+    });
     // bound: the change's own new files — ignored files are excluded, so what is left is what the change adds
-    let mut untracked = names(&run(at, &listing, None)?);
+    let mut untracked = names(&listed?);
     if let (None, Some(within)) = (named, within) {
         // Too many names for a command line: the walk is whole, and the answer the same as if they were named.
         let within: HashSet<&str> = within.iter().map(String::as_str).collect();
-        untracked.retain(|file| within.contains(file.as_str()));
+        untracked.retain(|file| among(file, &within));
     }
-    let (mut files, unhashed) = raw_changes(&run(at, &["diff-index", "--raw", "-z", "--no-renames", base], None)?);
+    let (mut files, mut unhashed) = raw_changes(&diffed?);
+    if let (true, None, Some(within)) = (scoped, named, within) {
+        // Too many names for a command line: the diff is whole, and the answer the same as if they were named.
+        let within: HashSet<&str> = within.iter().map(String::as_str).collect();
+        files.retain(|file| among(file, &within));
+        unhashed.retain(|(file, _)| among(file, &within));
+    }
     let paths: Vec<&[u8]> = unhashed.iter().map(|(file, _)| file.as_bytes()).collect();
     // An empty answer is a batch git could not hash whole: every file in it stays a change.
     let hashed: HashMap<Vec<u8>, Oid> = hash_on_disk(at, b"", &paths).into_iter().collect();
