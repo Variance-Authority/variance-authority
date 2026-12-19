@@ -5,8 +5,7 @@ something gets slower faster than the thing it works on gets bigger, in
 JavaScript or Rust. Each case
 named below is a scenario of [`cases/superlinear-case`](https://github.com/Variance-Authority/variance-authority/tree/main/cases/superlinear-case):
 ten solved problems recorded against the code before their fix, and ten negatives.
-Its gate prints how often each detector is right today. A case the gate cannot
-record, such as a process for each item, is a row of the tables below that
+Its gate prints how often each detector is right today. A case not yet a scenario
 names its command instead. For the steps that follow
 a confirmed case, from timing to a held gain, read
 [from a repeat to a faster program](make-it-faster.md).
@@ -23,7 +22,7 @@ tests, and `growing` reads the later calls of one run against the earlier ones.
 | `--amplifiers`, a callee `growing` | a caller whose calls to one callee multiply within one run of it as the size grows | work inside one function, with no call to count |
 | `--amplifiers`, a callee `quadratic` | the same, read across the sizes of one test whose visits each call rise at every size | the same; a test run at one size, which it names to scale instead; and a callee the test calls itself, even through a getter (`jsdom-tags`), whose loop the test made |
 | `--repeats --name <largest size>`, its first row | the loop that ran the most work | nothing on its own: it always names a loop, so it ranks and does not judge |
-| `--growth` | a function that did more work than the list it was handed | anything whose size is not a list handed to it, such as a count of appends (`jsdom-tags`), and stories cut short (`partial`, `clipped`) |
+| `--growth` | a function that did more work than the list it was handed | anything whose size is neither a list handed to it nor a test family's, such as a count of appends (`jsdom-tags`), and stories cut short (`partial`, `clipped`) |
 
 Ask all three. A place two of them name is where to start.
 
@@ -50,8 +49,8 @@ JavaScript one, and `--growth` has no list lengths to compare: it reads a Rust
 test only through a family's size, from three tests or more of one macro or one
 parameterised body, which the line tables give one line. Only the test's own
 process is told; each thread's work is read after the last thing that thread
-ran, not under the code that handed it over; a story past 2^28 blocks is partial
-and skipped; and code your profile optimises loses the calls it inlined. [Record a story of each
+ran, not under the code that handed it over; a story past 2^28 blocks is partial,
+and `--amplifiers` marks nothing in it; and code your profile optimises loses the calls it inlined. [Record a story of each
 test](https://variance-authority.dev/docs/rust-reference#record-a-story-of-each-test) holds
 the rest.
 
@@ -79,10 +78,10 @@ costs never show:
   against a control finds it.
 - **A process, a git call or a fetch for each item.** The story counts the call
   that starts it, a few visits, and nothing of what it waits for. The calls grow
-  with the items one for one, so no detector marks them, and each can cost a
-  second. `variance view --concurrent` read each of its 241 kept mainline
-  commits' records from the share, a fetch and a read each: 904 s on the first run in a
-  new worktree, 275 s of it CPU, and no mark. Look for it where a command's time
+  with the items one for one, so no detector marks them. `variance view
+  --concurrent` read each of its 241 kept mainline commits' records from the
+  share, a fetch and a read each: 904 s on the first run in a new worktree,
+  275 s of it CPU, and no mark. Look for it where a command's time
   passed is far beyond its CPU time, or where a profile shows `spawnSync` or a
   child process: count the processes per item at two sizes, with
   `GIT_TRACE2_EVENT` for git or the system's process tracer for the rest.
@@ -104,7 +103,7 @@ costs never show:
 | A memoised edge | a caller marked through a helper that answers from a cache | The helper's own visits stay flat; the real loop is a sibling call | `blocks-around` |
 | A ranking's first row | `--repeats` names a loop that only ran the most | Its visits are linear: the most is not the fastest-growing | `role-depth` |
 | An engine slow path | a timing grows faster than its visits | No mark at all; it is a constant factor that a slope of the visits cannot see | `immer-integer-keys` |
-| A process for each item | a command slower than its CPU time, the processes it starts rising with the items | No mark at all: each call is a few visits, and its cost is in another process | `variance view --concurrent` |
+| A process for each item | a command slower than its CPU time, the processes it starts or the requests it sends rising with the items | No mark at all: each call is a few visits, and its cost is in another process or on the network | `variance view --concurrent` |
 
 ## What fixed it
 
@@ -130,8 +129,8 @@ different question instead:
 - **A mirror for each worktree**: a copy, an index or a status scan of every
   worktree. Read each within the files asked about, or read the one asked.
 - **Every pull request or every branch**: a listing walked whole. Ask git or the
-  forge for the ones that touch what is asked, and leave out branches older than
-  the window.
+  forge for the ones that touch what is asked, and leave out branches not
+  committed to within a bounded window of time.
 - **A list as long as the repository, held item by item in a script language**:
   every file, every commit. Keep it where it is produced, in git or a native
   module, and hand the script the page, the first rows or the count.
@@ -140,8 +139,7 @@ different question instead:
 
 A case confirmed by timing at sizes that double becomes a scenario of
 `cases/superlinear-case`, recorded against the code before its fix, so the gate
-counts whether each detector names it. A case no detector can mark, such as a
-process for each item, is no scenario: it is a row of the tables here that names
-its command. Its pattern goes in
+counts whether each detector names it, one no detector marks included, as
+`immer-integer-keys` is. Its pattern goes in
 [what fixed it](#what-fixed-it), and a mark it showed to be false goes in
 [a mark that is false](#a-mark-that-is-false).
