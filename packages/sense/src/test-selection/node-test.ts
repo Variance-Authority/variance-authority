@@ -18,7 +18,7 @@ import { repositoryRoot } from './repository-root.js';
 import { startRecording, type RecordingOptions } from './runner.js';
 import { runOrder } from './run-order.js';
 import { changeHops } from './change-hops.js';
-import { askedSelection, orderingTimes } from './selection-environment.js';
+import { askedSelection, handedReadingFile, orderingTimes } from './selection-environment.js';
 import { kept, selectedLines, type SuiteSelection } from './suite-selection.js';
 
 export interface RunNodeTestOptions extends RecordingOptions {
@@ -52,7 +52,7 @@ export async function runNodeTest(options: RunNodeTestOptions): Promise<{ readon
   const queue = [...running];
   if (running.length > 1) {
     const times = await orderingTimes(recordFileFor(root, process.cwd(), options), { ...request, byFile: options.coverageFile !== undefined })();
-    const hops = await changeHops(root, times);
+    const hops = await changeHops(root, times, root, handedReadingFile());
     const { groups, line } = runOrder([running], { times, hops, path: name });
     say(line);
     queue.splice(0, queue.length, ...groups[0]!);

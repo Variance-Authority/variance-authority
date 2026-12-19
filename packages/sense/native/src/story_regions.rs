@@ -58,15 +58,14 @@ impl Tree<'_> {
 
     /// The entry of the function `region` is in, or the module's own region where it is in none.
     pub fn around(&self, region: u32) -> u32 {
-        let mut at = region;
-        // A record's owners form a tree; one that loops stops after as many steps as there are regions.
-        for _ in 0..self.owner.len() {
-            if self.entry(at) || self.owner[at as usize] == u32::MAX {
+        let mut last = region;
+        for at in upward(&self.owner, region) {
+            last = at;
+            if self.entry(at) {
                 break;
             }
-            at = self.owner[at as usize];
         }
-        at
+        last
     }
 
     /// The loops and the callbacks the module holds: each body, the function it is in, and the regions whose visit says
@@ -117,6 +116,21 @@ pub(crate) fn record_beside(directory: &Path) -> Result<Option<Coverage>, String
     }
 }
 
+/// The directories `stories` sit in, sorted and each once, and the record beside each, read.
+pub(crate) fn records_of(stories: &[String]) -> Result<(Vec<&Path>, Vec<Option<Coverage>>), String> {
+    let mut directories: Vec<&Path> = stories.iter().filter_map(|story| Path::new(story).parent()).collect();
+    directories.sort_unstable();
+    directories.dedup();
+    let records = directories.iter().map(|directory| record_beside(directory)).collect::<Result<_, _>>()?;
+    Ok((directories, records))
+}
+
+/// `from` and the regions around it, nearest first, up `owner` (`u32::MAX` for none). A record's owners form a tree;
+/// one that loops stops after as many steps as there are regions.
+pub(crate) fn upward(owner: &[u32], from: u32) -> impl Iterator<Item = u32> + '_ {
+    std::iter::successors(Some(from), |&at| owner.get(at as usize).copied().filter(|&up| up != u32::MAX)).take(owner.len() + 1)
+}
+
 /// A record's regions, read once and shared by every story beside it.
 pub(crate) struct Regions<'a> {
     pub coverage: Option<&'a Coverage>,
@@ -126,6 +140,11 @@ pub(crate) struct Regions<'a> {
 }
 
 impl<'a> Regions<'a> {
+    /// The regions of each of `records`, in their order.
+    pub(crate) fn each(records: &'a [Option<Coverage>]) -> Result<Vec<Self>, String> {
+        records.iter().map(|record| Self::new(record.as_ref())).collect()
+    }
+
     pub(crate) fn new(coverage: Option<&'a Coverage>) -> Result<Self, String> {
         let text = coverage.map(Coverage::text).transpose()?;
         let mut rows: FxHashMap<&str, Vec<u32>> = FxHashMap::default();
@@ -240,18 +259,44 @@ pub(crate) fn written_in_a_call(name: &str) -> bool {
 
 /// Whether a function named `name` is a sort's comparator: see [`Shape::compares`].
 pub(crate) fn a_comparator(name: &str) -> bool {
-    matches!(name.rsplit('/').next(), Some("sort.arg0" | "toSorted.arg0"))
+    // JavaScript's sorts, and Rust's slice sorts with rayon's parallel ones, by comparator or by key.
+    matches!(
+        name.rsplit('/').next(),
+        Some(
+            "sort.arg0"
+                | "toSorted.arg0"
+                | "sort_by.arg0"
+                | "sort_unstable_by.arg0"
+                | "sort_by_key.arg0"
+                | "sort_unstable_by_key.arg0"
+                | "par_sort_by.arg0"
+                | "par_sort_unstable_by.arg0"
+                | "par_sort_by_key.arg0"
+                | "par_sort_unstable_by_key.arg0"
+        )
+    )
 }
 
 /// The path and the text digest a story row's id names, as `ID` in `test-selection/module-id.cts` reads it and
 /// `digestOfSha256` spells the digest; the whole id and no digest where it names none.
 fn id_parts(id: &str) -> (&str, Option<String>) {
-    let Some((path, hex)) = id.rsplit_once('@') else { return (id, None) };
-    let hex = hex.strip_prefix('~').unwrap_or(hex);
-    if path.is_empty() || hex.is_empty() || !hex.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f')) {
-        return (id, None);
+    match id_digest(id) {
+        Some((path, hex)) => (path, Some(format!("v1:{}", &hex[..hex.len().min(32)]))),
+        None => (id, None),
     }
-    (path, Some(format!("v1:{}", &hex[..hex.len().min(32)])))
+}
+
+/// The path a story row's id names, or the whole id where it names no digest: `pathOf` in `module-id.cts`.
+pub(crate) fn path_of(id: &str) -> &str {
+    id_digest(id).map_or(id, |(path, _)| path)
+}
+
+/// `ID` in `module-id.cts`, `^(.+)@(~?)([0-9a-f]+)$`: the path and the hex digest a row's id names.
+pub(crate) fn id_digest(id: &str) -> Option<(&str, &str)> {
+    let (path, digest) = id.rsplit_once('@')?;
+    let digest = digest.strip_prefix('~').unwrap_or(digest);
+    let line = |text: &str| text.contains(['\n', '\r', '\u{2028}', '\u{2029}']);
+    (!path.is_empty() && !line(path) && !digest.is_empty() && digest.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))).then_some((path, digest))
 }
 
 /// The family of the story whose header is `header`: its file, its project and the line of its test body that ran

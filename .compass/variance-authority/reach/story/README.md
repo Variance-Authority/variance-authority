@@ -130,8 +130,8 @@ by guess.
   and environment, and the writer `variance cargo` calls with each test's tape
 - `packages/sense/src/story/story-regions.ts` — the regions a story's rows stand
   for, from the record beside it
-- `packages/sense/src/story/repeats.ts` — compares the rounds of one loop, read
-  from the tape, since the route keeps only their count
+- `packages/sense/native/src/story_repeats_text.rs` — compares the rounds of one
+  loop, read from the tape, since the route keeps only their count
 - `packages/sense/src/story/growth.ts` — joins the length of the list a call was
   handed to the visits it made, across stories
 - `packages/sense/native/src/story_amplifiers.rs` — walks a story as calls on
@@ -152,25 +152,29 @@ by guess.
   nothing but the language, so a page writes them as Node does
 - `packages/sense/src/story/directory.ts` — the variable that asks for stories,
   and where they sit beside each record
-- `packages/sense/src/story/read.ts` — a story named through the record beside
-  it, drawn as a route
-- `packages/sense/src/story/times.ts` — when each step of a live head's route
-  ran, read off the stamps the head's clock gave
-- `packages/sense/src/story/fold.ts` — tandem repeats folded, so a loop is drawn
-  once
+- `packages/sense/native/src/story_route.rs` — a story named through the record
+  beside it, read as a route, with when each step of a live head's ran
+- `packages/sense/native/src/story_fold.rs` — tandem repeats folded, so a loop is
+  drawn once
+- `packages/sense/native/src/story_view.rs` — the numbered route, the overview,
+  and the windows through one file or package or around one step
+- `packages/sense/native/src/story_tree.rs` — a step's arms drawn as the code
+  nests them, from the region paths
+- `packages/sense/native/src/story_levels.rs` — the levels a part is drawn at,
+  the one picked, and the packages passed through
+- `packages/sense/native/src/story_text.rs` — a route as text, a step a line
+  with its arms and what was handed there
+- `packages/sense/native/src/story_answer.rs` — one case's answer, text or
+  JSON, drawn in the addon so only the answer crosses; `variance story` asks it
+  through `story/answer.ts`
+- `packages/sense/native/src/story_told.rs` — what `ask ran` prints for a told
+  execution, from the heads' stories
+- `packages/sense/native/src/story_handed.rs` — the values handed at each place,
+  read off the route for `variance grow --values`
 - `packages/cli/src/commands/story.ts` — `variance story`, the route as text or
   JSON
-- `packages/sense/src/story/view.ts` — the numbered route, the overview,
-  and the windows through one file or package or around one step
-- `packages/sense/src/story/tree.ts` — a step's arms drawn as the code
-  nests them, from the region paths
-- `packages/sense/src/story/levels.ts` — the levels a part is drawn at,
-  the one picked, and the packages passed through
-- `packages/sense/src/story/text.ts` — a route as text, a step a line with its
-  arms and what was handed there; `variance story` and `ask ran --story` both
-  draw by it
-- `packages/cli/src/package-home.ts` — the package a file is in, from the
-  nearest manifest
+- `packages/sense/native/src/package_owners.rs` — the package a file is in,
+  from the nearest manifest; the addon's story answer asks it
 
 ## Diagram
 

@@ -77,6 +77,11 @@ describe('parsing variance shards', () => {
     expect(() => parseArgs(['shards', '--setup', '20', '--budget', 'five'])).toThrow(/--budget is .* in seconds, not `five`/);
   });
 
+  it('writes the reading only of a change it was asked to read', () => {
+    expect(parseArgs(['shards', '--since', 'main', '--hand', 'unit.json'])).toMatchObject({ since: 'main', hand: 'unit.json' });
+    expect(() => parseArgs(['shards', '--hand', 'unit.json'])).toThrow(/`--hand` writes the reading `--since` makes/);
+  });
+
   it('counts a change with or without the files the runner collects', () => {
     expect(parseArgs(['shards', '--setup', '1', '--since', 'origin/main'])).toMatchObject({ since: 'origin/main' });
     expect(parseArgs(['shards', '--setup', '1', '--since', 'origin/main', '--collected', 'files.txt']))

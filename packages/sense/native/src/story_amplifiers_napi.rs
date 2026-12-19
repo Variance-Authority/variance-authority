@@ -15,7 +15,7 @@ use crate::record_layout::LAYOUT;
 use crate::story_amplifier_rows::{self, Amplifier, Read};
 use crate::story_amplifiers::{self, Edge};
 use crate::story_file;
-use crate::story_regions::{family, record_beside, Family, Regions, Within};
+use crate::story_regions::{family, records_of, Family, Regions, Within};
 
 /// A function as one record holds it: by its record among those beside the stories, the record's module row and its
 /// entry's ordinal. Rows are keyed by [`Regions::identity`] instead, so two records' sightings of one function merge.
@@ -91,11 +91,8 @@ pub struct Amplifiers {
 /// bound: out, the `limit` rows the caller names, each with at most three stories; in, one path per case the flags match, and with no filter every newest story path, the list `listStories` already holds in JS
 #[napi(catch_unwind)]
 pub fn story_amplifiers(stories: Vec<String>, limit: u32) -> napi::Result<Amplifiers> {
-    let mut directories: Vec<&Path> = stories.iter().filter_map(|story| Path::new(story).parent()).collect();
-    directories.sort_unstable();
-    directories.dedup();
-    let records = directories.iter().map(|directory| record_beside(directory)).collect::<Result<Vec<_>, _>>().map_err(napi::Error::from_reason)?;
-    let regions = records.iter().map(|record| Regions::new(record.as_ref())).collect::<Result<Vec<_>, _>>().map_err(napi::Error::from_reason)?;
+    let (directories, records) = records_of(&stories).map_err(napi::Error::from_reason)?;
+    let regions = Regions::each(&records).map_err(napi::Error::from_reason)?;
     let told: Vec<Option<Told>> = stories
         .par_iter()
         .map(|path| {
@@ -164,7 +161,13 @@ pub fn story_amplifiers(stories: Vec<String>, limit: u32) -> napi::Result<Amplif
 }
 
 /// The function `function` of `regions`' record as a row names it.
-fn named(regions: &Regions, function: Within) -> AmplifiedFunction {
+/// Whether a story is no evidence for a mark: its tape is not its test's whole work, or it ran a file at a text the
+/// record holds no functions for, whose visits the walk cannot place and so leaves out of every call's cost.
+fn marks_nothing(partial: bool, unresolved: &[String]) -> bool {
+    partial || !unresolved.is_empty()
+}
+
+pub(crate) fn named(regions: &Regions, function: Within) -> AmplifiedFunction {
     let (coverage, text) = (regions.coverage.unwrap(), regions.text.unwrap());
     let block = regions.block(function).unwrap();
     let line = |line: u32| (line != LAYOUT.coverage.no_line).then_some(line);

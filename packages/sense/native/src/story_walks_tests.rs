@@ -319,3 +319,14 @@ fn story_growth_counts_a_call_a_function_makes_of_itself_two_deep_in_the_outer_c
     // Every visit after the outer call's entry is its work: two inner entries, four `then` and three `after`.
     assert_eq!(calls.visits.iter().sum::<u32>(), 9, "{:?} {:?}", calls.regions, calls.visits);
 }
+
+#[test]
+fn a_rust_slice_sort_compares_as_a_javascript_sort_does() {
+    for name in ["body_of/anon#0/flat_map.arg0/sort_by.arg0", "start/par_sort_unstable_by.arg0", "rows/sort_by_key.arg0", "list/toSorted.arg0"] {
+        assert!(a_comparator(name), "{name}");
+    }
+    // A cached key runs once an item, and a search is no sort.
+    for name in ["rows/sort_by_cached_key.arg0", "rows/binary_search_by.arg0", "rows/sort_by"] {
+        assert!(!a_comparator(name), "{name}");
+    }
+}

@@ -26,6 +26,11 @@ describe('what the default include calls product source', () => {
     expect(defaultInclude(resolve(root, 'src/config.ts'))).toBe(true);
     expect(defaultInclude(resolve(root, 'src/app-config.ts'))).toBe(true);
   });
+
+  it('leaves a declaration file out, as the coverage of the source does: one rule, the addon\'s', () => {
+    // A declaration has no code to run, so the seams and the count of what no suite loaded agree on it.
+    for (const file of ['src/types.d.ts', 'src/types.d.mts', 'src/types.d.cts']) expect([file, defaultInclude(resolve(root, file))]).toEqual([file, false]);
+  });
 });
 
 describe('the file a module is read from', () => {

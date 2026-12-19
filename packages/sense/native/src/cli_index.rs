@@ -481,3 +481,7 @@ fn grep_prepared(root: &str, index: &str, tree: &SourceTree) -> Option<String> {
 #[cfg(test)]
 #[path = "cli_publication_tests.rs"]
 mod publication_tests;
+
+#[cfg(test)]
+#[path = "cli_package_directories_tests.rs"]
+mod package_directories_tests;

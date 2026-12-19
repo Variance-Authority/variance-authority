@@ -1007,6 +1007,39 @@ The last lines of the answer count what was not read:
 - stories that lost some of what their test ran or said: give the test fewer
   items.
 
+### A size no list says
+
+A test can build its input itself, from a number, and hand the code no list at
+all. `--growth` then reads the size from the stories. The tests that start on one
+line of one file, such as those a loop or `it.each` writes, are one family, and
+the stories of three or more of them are compared region by region. The loops
+that walk the input once are most of a program's work, and their visits grow
+together: that shared growth is the size. A region whose visits rise at 1.5
+powers of it or faster is listed:
+
+```text
+  of 1 test family sized by the loops that walk their input, 3 regions rose at 1.5 powers of the size or faster, the steepest first;
+  a size read from the tape is the input up to a constant, so read the region before you change it
+  slope 2.00  src/pairs.js:7  pairs  for#1/body/for#0/body/if#0/then
+      28 visits at size 1 in pairs 14, 252 at 3 in pairs 42, 2,268 at 9 in pairs 126
+  slope 2.00  src/pairs.js:6  pairs  for#1/body/for#0/body
+      196 visits at size 1 in pairs 14, 1,764 at 3 in pairs 42, 15,876 at 9 in pairs 126
+  slope 2.00  src/pairs.js:7  pairs  for#1/body/for#0/body/if#0/else
+      168 visits at size 1 in pairs 14, 1,512 at 3 in pairs 42, 13,608 at 9 in pairs 126
+```
+
+The size is the smallest run's multiple, not a count of items: the tests here
+built 14, 42 and 126 items, and the loop inside the loop ran their square. A
+region inside a loop that grows is multiplied by that loop's rounds, so the size
+is read from the regions no growing region is around.
+
+A family has no size, and the last line counts it, when it ran fewer than three
+stories, when its sizes are fewer than three apart or span less than four times,
+when its stories could not place the same files, or when two growths are shared
+by as many regions and neither is a power of the other: then two inputs moved
+apart, and either could be the size. Where two growths are shared alike and one
+is a power of the other, the slower is the size.
+
 ## Which callers multiply work
 
 `--growth` reads the lists a function was handed. Work also grows where nothing

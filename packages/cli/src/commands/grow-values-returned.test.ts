@@ -4,8 +4,8 @@ import { CHARGE, told } from './grow-values-route.fixture.js';
 import { CHARGES, USES, charged, grow, values } from './grow-values.fixture.js';
 
 vi.mock('@variance-authority/sense/story', async (importActual) => {
-  const { listStories, readRoute } = await import('./grow-values-route.fixture.js');
-  return { ...(await importActual<typeof import('@variance-authority/sense/story')>()), listStories, readRoute };
+  const { listStories, readHanded } = await import('./grow-values-route.fixture.js');
+  return { ...(await importActual<typeof import('@variance-authority/sense/story')>()), listStories, readHanded };
 });
 
 describe('variance grow --function, on what a guard read that no parameter holds', () => {

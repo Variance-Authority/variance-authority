@@ -110,7 +110,7 @@ export { sessionsAgainst, sessionSources, type NamedSession, type SessionFunctio
 export { runsAsBefore, type RunsAsBefore } from './runs-as-before.js';
 export { kept, placed, selectedLines, type SuiteSelection, type SuiteTimes } from './suite-selection.js';
 export { changeHops, handHops, type ChangeHops } from './change-hops.js';
-export { askedSelection, landingTimes, orderingTimes } from './selection-environment.js';
+export { askedSelection, handedReadingFile, landingTimes, orderingTimes } from './selection-environment.js';
 export { jestCacheDirectory } from './jest-cache-directory.js';
 export { runOrder, type OrderAsked, type RunOrder } from './run-order.js';
 export { shardArgument, shardOf, type ShardAsked, type ShardPart } from './shard-placement.js';
@@ -252,8 +252,8 @@ export { ranOver, readsTheSnapshot, type HeldNames, type NotHeld, type RanOver, 
 export { caseMotion, type CaseMotion, type CaseMotionOptions, type MismatchedRow, type MovedRegion, type RegionMotion, type RegionMotionKind, type TestFileMotion } from './case-motion.js';
 export {
   countCoverage,
+  countCoverageByFile,
   coverageChange,
-  regionRun,
   textAsks,
   type CountedSuite,
   type CoverageCount,

@@ -5,8 +5,9 @@
  * `variance view` colours by.
  */
 
+import type { ScopeCount } from '@variance-authority/sense';
 import {
-  countCoverage,
+  countCoverageByFile,
   coverageByOwner,
   withoutTests,
   type CountedSuite,
@@ -14,10 +15,25 @@ import {
   type SuiteKind,
   type TestHops,
 } from '@variance-authority/sense/test-selection';
-import { coverageSource, within, type CoverageSource, type EntryReading, type MissedEntry, type Scoped } from './coverage-source.js';
+import { sourceCounted, type EntrySource, type ListedEntries, type MissedEntry } from './coverage-source.js';
+
+/** One directory counted on its own: its own files, and everything they reach. */
+export interface CountedEntry {
+  readonly from: string;
+  readonly own: EntrySource;
+  readonly uses: EntrySource;
+}
+
+/** Every listed directory counted, and which recorded file its owner's own count holds. */
+export interface CountedEntries {
+  /** Each directory that owns a product source file, or that the index holds nothing under. */
+  readonly entries: readonly (CountedEntry | MissedEntry)[];
+  /** Whether `file`'s regions are in its owner's own count: false for a file its owner's seeds do not reach. */
+  readonly inOwnScope: (file: string, owner: string) => boolean;
+}
 
 /** A package as a row reads it: its own count, or why it has none. */
-export type CountedPackage = { readonly from: string; readonly own: CoverageSource } | MissedEntry;
+export type CountedPackage = { readonly from: string; readonly own: EntrySource } | MissedEntry;
 
 export interface PackageRow {
   readonly from: string;
@@ -37,16 +53,49 @@ export interface PackageRow {
   readonly near: number;
 }
 
-/** Counts one part of the source over `suites`, with what the harness reaches told apart where `reach` names it. */
-export function partCounter(suites: readonly CountedSuite[], reach: ReadonlySet<string> | undefined): (part: Scoped) => CoverageSource {
-  // A test file is the test, not the package's code: each package's own and uses count leave it out.
-  const sources = withoutTests(suites);
-  const tests = new Set(suites.flatMap((one) => one.index.tests.map((test) => test.file)));
-  return (part) => {
-    const narrowed = sources.map((one) => ({ ...one, index: within(one.index, part.scope) }));
-    // A file a suite runs as a test is no source the package failed to load, whatever its name.
-    const sized = { ...part, sizes: part.sizes.filter((size) => !tests.has(size.file)) };
-    return coverageSource(sized, narrowed.map((one) => one.index), countCoverage(narrowed), reach);
+/**
+ * Every listed directory counted over `suites`, twice: its own files, and
+ * everything it reaches along the imports, with what the harness reaches told apart.
+ * The addon walks every directory in one pass and returns sums: a test file is
+ * the test, not the package's code, so neither count holds it.
+ */
+export function countEntries(listed: ListedEntries, suites: readonly CountedSuite[], harness: readonly string[]): CountedEntries {
+  const byFile = countCoverageByFile(withoutTests(suites));
+  const recorded = [...byFile.keys()];
+  const counts = [...byFile.values()];
+  const counted = listed.tree.packageScopes({
+    root: listed.root,
+    packages: listed.directories,
+    harness: [...harness],
+    tests: [...new Set(suites.flatMap((one) => one.index.tests.map((test) => test.file)))],
+    recorded,
+    regions: counts.map((count) => count.regions),
+    run: counts.map((count) => count.run),
+    older: counts.map((count) => count.older),
+    notKnown: counts.map((count) => count.notKnown),
+  });
+  const parted = suites.some((one) => one.textOf !== undefined);
+  const source = (from: string, seeds: EntrySource['seeds'], unmatched: readonly string[] | null | undefined, count: ScopeCount): EntrySource => {
+    return {
+      from,
+      seeds,
+      ...(unmatched === undefined || unmatched === null || unmatched.length === 0 ? {} : { unmatched }),
+      files: count.files,
+      ...sourceCounted(count, counted.harnessRead ? count.before : undefined, count.unloaded),
+      ...(parted ? { over: { this: count.run - count.older - count.notKnown, older: count.older, notKnown: count.notKnown } } : {}),
+    };
+  };
+  const entries = counted.packages.flatMap((one): (CountedEntry | MissedEntry)[] => {
+    if (typeof one.missed === 'string') return [{ from: one.directory, missed: one.missed }];
+    if (one.own == null || one.uses == null || one.own.held === 0) return [];
+    return [{ from: one.directory, own: source(one.directory, one.seeds, one.unmatched, one.own), uses: source(one.directory, one.seeds, one.unmatched, one.uses) }];
+  });
+  // A file whose owner no entry counts is in no row, so nothing narrows it.
+  const kept = new Set(entries.flatMap((entry) => ('missed' in entry ? [] : [entry.from])));
+  const at = new Map(recorded.map((file, index) => [file, index]));
+  return {
+    entries,
+    inOwnScope: (file, owner) => !kept.has(owner) || counted.ownedInScope[at.get(file) ?? -1] === true,
   };
 }
 
@@ -57,12 +106,10 @@ export function partCounter(suites: readonly CountedSuite[], reach: ReadonlySet<
 export function packageOwnership(
   suites: readonly CountedSuite[],
   ownerOf: (file: string) => string,
-  entries: readonly (EntryReading | MissedEntry)[],
+  inOwnScope: CountedEntries['inOwnScope'],
   walked?: TestHops,
 ): readonly OwnedFile[] {
-  const scopes = new Map<string, ReadonlySet<string> | undefined>();
-  for (const entry of entries) if (!('missed' in entry)) scopes.set(entry.from, entry.own.scope);
-  return coverageByOwner(suites, ownerOf, walked).filter((file) => scopes.get(file.owner)?.has(file.file) ?? true);
+  return coverageByOwner(suites, ownerOf, walked).filter((file) => inOwnScope(file.file, file.owner));
 }
 
 /** Each package the reading listed, summed over the files it owns. */

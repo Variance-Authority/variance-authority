@@ -1,10 +1,10 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { digestString } from '@variance-authority/core/format';
-import { testCoverageFile, writeTestCoverage, type TestCoverage } from '@variance-authority/sense/test-selection';
+import { changeHops, testCoverageFile, writeTestCoverage, type TestCoverage } from '@variance-authority/sense/test-selection';
 import { parseArgs } from '../parse.js';
 import { answerConfigless, withoutConfig } from './configless.js';
 import { indexOutput } from './index-command.js';
@@ -356,6 +356,66 @@ describe('a leg read from a real record and a real graph', () => {
   it.todo(
     'pays no browser start-up in `0-2` for a file whose every case skipped, while a test a partial run demoted keeps its hops — needs the record to tell a file whose every case skipped from a test a partial run demoted, and `verify:near` timings to say whether the start-up is paid again',
   );
+});
+
+describe('shards of one run handed the reading `plan` made', () => {
+  const cwd = process.cwd();
+
+  beforeEach(() => {
+    vi.stubEnv('VARIANCE_AUTHORITY_CACHE', mkdtempSync(join(tmpdir(), 'va-select-hand-cache-')));
+  });
+
+  afterEach(() => {
+    process.chdir(cwd);
+    vi.unstubAllEnvs();
+  });
+
+  // #2828: one shard's git failed to read the change, so it declined and placed
+  // every file while its sibling placed the selection, and both ran one file.
+  it('place one selection when one shard cannot read the change from git', async () => {
+    const { root, head } = checkout();
+    await writeTestCoverage(testCoverageFile(root), snapshot(head));
+    writeFileSync(join(root, 'src/widget.ts'), WIDGET.replace("return 'a';", "return 'z';"));
+    process.chdir(root);
+    await indexOutput({ cwd: root });
+    const hand = join(mkdtempSync(join(tmpdir(), 'va-select-hand-')), 'unit.json');
+    await shardsOutput({ cwd: root, since: head, atDistance: { from: 0, to: 2 }, hand, format: 'json' });
+
+    const wave = { atDistance: { from: 0, to: 2, by: 'environment' as const }, placeAtDistance: { from: 0, to: Number.MAX_SAFE_INTEGER }, beneath: true };
+    const read = async () => {
+      const { skip, declined, placing } = await selectSuite({ root, ...wave, reading: hand });
+      return { skip: [...skip].sort(), declined, placing: [...(placing?.skip ?? [])].sort() };
+    };
+    const first = await read();
+    vi.stubEnv('GIT_OBJECT_DIRECTORY', mkdtempSync(join(tmpdir(), 'va-select-hand-objects-')));
+    const second = await read();
+
+    expect(first).toEqual({ skip: [FAR, GHOST, IDLE], declined: undefined, placing: [IDLE] });
+    expect(second).toEqual(first);
+    const handed = JSON.parse(readFileSync(hand, 'utf8')) as { input: { ground: { distances: readonly { test: string; hops?: number }[] } } };
+    const hops = await changeHops(root, { recording: 'coverage.va', times: new Map(), commit: head }, root, hand);
+    if (typeof hops !== 'function') throw new Error(hops.unread);
+    expect([NEAR, MID].map(hops)).toEqual([NEAR, MID].map((test) => handed.input.ground.distances.find((one) => one.test === test)?.hops ?? NaN));
+  });
+
+  it('refuses to cut a leg from a reading made without `--at-distance`, naming the file', async () => {
+    const { root, head } = checkout();
+    await writeTestCoverage(testCoverageFile(root), snapshot(head));
+    writeFileSync(join(root, 'src/widget.ts'), WIDGET.replace("return 'a';", "return 'z';"));
+    process.chdir(root);
+    const hand = join(mkdtempSync(join(tmpdir(), 'va-select-hand-')), 'unit.json');
+    await shardsOutput({ cwd: root, since: head, hand, format: 'json' });
+
+    await expect(selectSuite({ root, atDistance: { from: 0, to: 2 }, reading: hand })).rejects.toThrow(`${hand}, was made without \`--at-distance\``);
+  });
+
+  it('refuses a reading it was handed and cannot read, naming the file', async () => {
+    const { root, head } = checkout();
+    await writeTestCoverage(testCoverageFile(root), snapshot(head));
+    const reading = join(root, 'absent.json');
+
+    await expect(selectSuite({ root, atDistance: { from: 0, to: 2 }, reading })).rejects.toThrow(reading);
+  });
 });
 
 const WIDGET = ['export function widget(): string {', "  return 'a';", '}', ''].join('\n');

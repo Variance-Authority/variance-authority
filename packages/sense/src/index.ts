@@ -88,6 +88,7 @@ export {
 } from './source-index-copy.js';
 export { processAlive } from './process-alive.js';
 export { publishedNames, readPublishedNames, type PublishedNames } from './published-names.js';
+export { publishedTree, type PublishedTree } from './published-tree.js';
 export { placesOf, stepped, type Progress } from './progress.js';
 export { readySourceIndex } from './ready-index.js';
 export { inIndexTurn, indexTurnPath, type IndexTurnHolder } from './index-turn.js';
@@ -115,7 +116,7 @@ export { classifyNames, type ClassifiedNames } from './classify-names.js';
 export { classifiedAreas, type AreasAsked, type ClassifiedAreas, type RankedArea } from './classified-areas.js';
 export { packageOwner, pathKinds, type PathKind, type PathKinds, type SourceTrees } from './package-owner.js';
 export { isTestPath } from './test-path.js';
-export { fileSizes, matchesGlob, scopeDirectory, sourceScope, type FileSize, type SourceScope } from './source-scope.js';
+export { matchesGlob, scopeDirectory } from './source-scope.js';
 
 export {
   packagesAround,
@@ -339,9 +340,16 @@ export {
   openSourceTree,
   sourceTreeOf,
   type AreaLines,
+  type CountedScopes,
+  type FileSize,
+  type ListedScope,
+  type ScopeCount,
+  type ScopedGrep,
+  type ScopesToCount,
+  type ScopeToList,
+  type SizeSum,
   type SourceLink,
   type SourceTree,
-  type ScopedGrep,
   type SourceWalk,
 } from './source-tree.js';
 export {

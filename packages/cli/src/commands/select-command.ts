@@ -40,6 +40,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { CommitRuns, ExecutionNarrowing, Stand, StandQuestion, StandReading } from '@variance-authority/sense/test-selection';
 import { OperatorError } from '../exit.js';
+import { handReading, handedReading } from './select-hand.js';
 import { installDiffs, installDiffOfPatch, ranOn, withoutManifests, type InstallDiff } from './installed.js';
 import { beyondOf, compared, installReached } from './select-beyond.js';
 import { budgetedSuite } from './select-budget.js';
@@ -153,6 +154,15 @@ async function untested(request: SuiteRequest): Promise<SuiteReading> {
   const leg = request.atDistance !== undefined && request.beneath === true
     ? { ...request.atDistance, partition: true as const, ...(request.placeAtDistance === undefined ? {} : { placing: request.placeAtDistance }) }
     : request.atDistance;
+  if (request.reading !== undefined) {
+    const { input, read } = await handedReading(request.reading);
+    // A leg is cut by distance, and a reading made without `--at-distance` measured none: every file would land unplaced.
+    if (leg !== undefined && input.ground.kind === 'read' && input.ground.distances === undefined) {
+      throw new OperatorError(`the reading this shard was handed, ${request.reading}, was made without \`--at-distance\`, so it cannot cut a leg by distance: hand one \`variance shards --since … --at-distance 0- --hand\` wrote`);
+    }
+    const reading = suiteOf(input, leg);
+    return read === undefined ? reading : { ...reading, read };
+  }
   const fall = async (input: SelectInput, held?: Held, record?: string): Promise<SuiteReading> => {
     const narrowed = suiteOf(input, leg);
     if (request.local !== true || narrowed.declined === undefined) return narrowed;
@@ -176,7 +186,9 @@ async function untested(request: SuiteRequest): Promise<SuiteReading> {
   // The record the selection reads, which a shard's record names; a skip list alone does not say which.
   const read = found.held ? selection.recordDigestAt(at) : undefined;
   const said = async (input: SelectInput, held?: Held): Promise<SuiteReading> => {
-    const reading = await fall(source === undefined ? input : { ...input, source }, held, at);
+    const sourced = source === undefined ? input : { ...input, source };
+    if (request.hand !== undefined) await handReading(request.hand, { input: sourced, ...(read === undefined ? {} : { read }) });
+    const reading = await fall(sourced, held, at);
     return read === undefined ? reading : { ...reading, read };
   };
 
@@ -309,7 +321,7 @@ async function untested(request: SuiteRequest): Promise<SuiteReading> {
   const what = (group: Group) =>
     group.stand !== undefined ? `the diff from ${group.stand.commit.slice(0, 12)}` : stands.length === 0 ? 'this diff' : `the diff from the journal's commit ${commit!.slice(0, 12)}`;
   const rests = await Promise.all(groups.map(async (group) =>
-    hits.has(group) ? {} : await restingOf(here, suite, relations, [...group.changed, ...beyondFiles(group)], declared?.ignore, what(group)),
+    hits.has(group) ? {} : await restingOf(here, suite, [...group.changed, ...beyondFiles(group)], declared?.ignore, what(group)),
   ));
   groups.forEach((group, index) => {
     const whole = rests[index]!.whole;

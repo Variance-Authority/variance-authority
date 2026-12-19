@@ -131,6 +131,22 @@ describe('the selection the environment asks for', () => {
     }
   });
 
+  it('hands the cli the reading the plan of the run made, and none when the variable is empty', async () => {
+    const root = await mkdtemp(resolve(tmpdir(), 'variance-selection-reading-'));
+    try {
+      const cli = resolve(root, 'node_modules', '@variance-authority', 'cli');
+      await mkdir(cli, { recursive: true });
+      await writeFile(resolve(cli, 'package.json'), JSON.stringify({ name: '@variance-authority/cli', type: 'module', main: 'index.js' }));
+      await writeFile(resolve(cli, 'index.js'), 'export async function selectSuite(request) { return { notes: [JSON.stringify(request.reading ?? null)] }; }');
+      const asked = async (env: NodeJS.ProcessEnv) => (await selectionFrom({ VARIANCE_AUTHORITY_SINCE: '', ...env }, { root }, () => {})!()).notes;
+
+      expect(await asked({ VARIANCE_AUTHORITY_READING: '/tmp/readings/unit.json' })).toEqual(['"/tmp/readings/unit.json"']);
+      expect(await asked({ VARIANCE_AUTHORITY_READING: '' })).toEqual(['null']);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   it('asks the cli to place every wave the shard was told it runs, beside a distance only, and refuses a span that is not a range', async () => {
     const root = await mkdtemp(resolve(tmpdir(), 'variance-selection-placing-'));
     try {

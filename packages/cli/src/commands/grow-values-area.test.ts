@@ -1,6 +1,6 @@
 // compass: variance-authority.reach
 import { describe, expect, it, vi } from 'vitest';
-import type { Route, StoryEntry } from '@variance-authority/sense/story';
+import type { Handed, StoryEntry } from '@variance-authority/sense/story';
 import { INDEX, PAY, block, growFixture } from './grow.fixture.js';
 
 /** The stories the checkout holds, by case: each function of `charge.ts` it stopped at, with the notes said there. */
@@ -16,19 +16,10 @@ vi.mock('@variance-authority/sense/story', async (importActual) => {
       const [file, name] = key.split('\0') as [string, string];
       return { path: key, file, name, visits: 1 };
     }),
-    readRoute: (_root: string, path: string): Route => ({
-      file: path.split('\0')[0]!,
-      name: path.split('\0')[1]!,
-      before: [],
-      route: (told.stories.get(path) ?? []).map(({ name, startLine, endLine, said }) => ({
-        repeat: [{ token: { place: { file: CHARGE, name, kind: 'function', at: `${CHARGE}#${name}/entry`, startLine, endLine }, entered: 1, arms: [], said } }],
-        times: 1,
-      })),
-      files: [CHARGE],
-      unresolved: [],
-      untaken: [],
-      untaped: 0,
-      interleaved: 0,
+    readHanded: (_root: string, path: string): Handed => ({
+      partial: false,
+      unordered: new Set(),
+      handed: new Map((told.stories.get(path) ?? []).map(({ name, startLine, said }) => [`${CHARGE}\0${name}\0${startLine}`, said.filter((one) => one.startsWith('handed ') || one.startsWith('returned '))])),
     }),
   };
 });

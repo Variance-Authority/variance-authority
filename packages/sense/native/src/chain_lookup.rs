@@ -110,6 +110,12 @@ pub(crate) fn parse_key_order(left: &(&str, &str), right: &(&str, &str)) -> Orde
     code_unit(left.0, right.0).then_with(|| code_unit(left.1, right.1))
 }
 
+/// The name the file's newest record gives its text, where it holds one.
+pub(crate) fn digest<'l>(layers: &'l [Layer<'l>], file: &str) -> Option<&'l str> {
+    let (_, (layer, row)) = record(layers, file)?;
+    layers[layer].stored.optional(layers[layer].records.digest.at(row))
+}
+
 /// The file's newest record, and the file as the chain spells it.
 pub(crate) fn record<'l>(layers: &'l [Layer<'l>], file: &str) -> Option<(&'l str, At)> {
     for (at, layer) in layers.iter().enumerate().rev() {

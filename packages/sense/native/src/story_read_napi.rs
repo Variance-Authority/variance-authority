@@ -29,7 +29,7 @@ type Kept = (PathBuf, u64, Option<SystemTime>, Arc<Option<Coverage>>);
 static LAST: Mutex<Option<Kept>> = Mutex::new(None);
 
 /// The record beside the story directory `directory`, decoded once while it is unchanged.
-fn record_of(directory: &Path) -> napi::Result<Arc<Option<Coverage>>> {
+pub(crate) fn record_of(directory: &Path) -> napi::Result<Arc<Option<Coverage>>> {
     let Some(file) = record_file(directory) else { return Ok(Arc::new(None)) };
     let stat = std::fs::metadata(&file).ok().map(|meta| (meta.len(), meta.modified().ok()));
     let mut last = LAST.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -70,13 +70,15 @@ pub fn decode_story(bytes: Buffer) -> napi::Result<DecodedStory> {
 pub struct StoryHeader {
     pub header: String,
     pub visits: f64,
+    /// Whether the story lost some of what ran ([`story_file::lost_some`]).
+    pub lost_some: bool,
 }
 
 /// What the story at `path` says of itself: listing a directory of stories must not cost the sum of them.
 #[napi(catch_unwind)]
 pub fn story_header(path: String) -> napi::Result<StoryHeader> {
     let (header, visits) = story_file::header_of(Path::new(&path)).map_err(napi::Error::from_reason)?;
-    Ok(StoryHeader { header: serde_json::to_string(&header).map_err(failed)?, visits: visits as f64 })
+    Ok(StoryHeader { lost_some: story_file::header_lost_some(&header), header: serde_json::to_string(&header).map_err(failed)?, visits: visits as f64 })
 }
 
 /// One module's regions by ordinal, in columns: `-1` where a region has no owner or no line.
@@ -118,12 +120,12 @@ fn columns(regions: &Regions, module: &Module) -> ModuleRegions {
 }
 
 /// The story at `path` read with the record beside it: its visits, and each row's module where the record holds it.
-struct Placed {
-    story: story_file::Story,
-    modules: Vec<Option<std::sync::Arc<Module>>>,
+pub(crate) struct Placed {
+    pub story: story_file::Story,
+    pub modules: Vec<Option<std::sync::Arc<Module>>>,
 }
 
-fn placed<T>(path: &str, then: impl FnOnce(&Regions, Placed) -> T) -> napi::Result<T> {
+pub(crate) fn placed<T>(path: &str, then: impl FnOnce(&Regions, Placed) -> T) -> napi::Result<T> {
     let path = Path::new(path);
     let bytes = std::fs::read(path).map_err(|error| failed(format!("{}: {error}", path.display())))?;
     let story = story_file::decode(&bytes).map_err(napi::Error::from_reason)?;
@@ -170,7 +172,6 @@ pub fn story_growth(path: String, opens: Uint32Array) -> napi::Result<GrowthCall
 }
 
 /// A loop whose every round made some of the same visits: its body by story row and ordinal, and the time it repeated most.
-#[napi(object)]
 pub struct RepeatedLoop {
     pub row: u32,
     pub ordinal: u32,
@@ -181,16 +182,15 @@ pub struct RepeatedLoop {
     pub most: u32,
 }
 
-/// The loops, and the callbacks, of the story at `path` whose rounds made some of the same visits. A loop is read from
-/// one time it is reached to the time it is left: where a region around it, or after it in its function and outside
-/// it, is visited.
+/// The loops, and the callbacks, of `story` whose rounds made some of the same visits, by story row and ordinal. A loop
+/// is read from one time it is reached to the time it is left: where a region around it, or after it in its function
+/// and outside it, is visited.
 /// bound: the loops of one story that repeated, one row a loop the record holds
-#[napi(catch_unwind)]
-pub fn story_repeats(path: String) -> napi::Result<Vec<RepeatedLoop>> {
-    placed(&path, |regions, Placed { story, modules }| {
+pub(crate) fn repeated_loops(regions: &Regions, story: &story_file::Story, modules: &[Option<Arc<Module>>]) -> Vec<RepeatedLoop> {
+    {
         let mut home: Vec<u32> = Vec::new();
         let mut loops: Vec<(u32, u32, Vec<u32>, u32, u32)> = Vec::new();
-        for (row, ((_, count), module)) in story.rows.iter().zip(&modules).enumerate() {
+        for (row, ((_, count), module)) in story.rows.iter().zip(modules).enumerate() {
             let base = home.len() as u32;
             match module {
                 Some(module) => {
@@ -211,7 +211,7 @@ pub fn story_repeats(path: String) -> napi::Result<Vec<RepeatedLoop>> {
                 rounds.map(|rounds| RepeatedLoop { row: *row, ordinal: *ordinal, rounds: rounds.rounds, same: rounds.same, again: rounds.again, fewest: rounds.fewest, most: rounds.most })
             })
             .collect()
-    })
+    }
 }
 
 /// A module's regions as the walks read them.
