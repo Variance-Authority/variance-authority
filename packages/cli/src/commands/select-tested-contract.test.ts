@@ -1,85 +1,15 @@
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { digestString } from '@variance-authority/core/format';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { expect, it } from 'vitest';
-import bundle from './__fixtures__/select-tested-contract.cases.json' with { type: 'json' };
+import cases from './__fixtures__/select-tested-contract.cases.json' with { type: 'json' };
 import { indexOutput } from './index-command.js';
 import { git } from './mainline-fixture.js';
 import { selectSuite } from './select-command.js';
 import { shardsOutput } from './shards-command.js';
 import { DEV, OTHER, TOTAL, queued, scratch, type Queue } from './select-tested.fixture.js';
 
-const queueReuseSpec = String.raw`
--------------------- MODULE QueueReuse --------------------
-EXTENDS FiniteSets, Sequences, TLC, Json
-
-CONSTANT Policy
-VARIABLE state
-
-Files == {"other", "total"}
-Scenarios == {"checked-tree", "disjoint", "historical-revert", "wrong-mainline",
-              "superseded-head", "dirty-tree", "two-prs", "unrecorded-file"}
-
-ExactlyOneCurrentPR(scenario) ==
-  scenario \notin {"superseded-head", "dirty-tree", "two-prs"}
-
-EqualTree(scenario) == scenario \in {"checked-tree", "wrong-mainline", "dirty-tree", "unrecorded-file"}
-PassedBaseIncluded(scenario) == scenario \in {"checked-tree", "dirty-tree", "unrecorded-file"}
-Clean(scenario) == scenario # "dirty-tree"
-
-MainAtSomePoint(scenario) ==
-  CASE scenario = "historical-revert" -> Files
-    [] scenario = "wrong-mainline" -> {"other"}
-    [] OTHER -> {"total"}
-
-OnlyOneSide(main) ==
-  {file \in Files : (file = "other" /\ file \notin main)
-                   \/ (file # "other" /\ file \in main)}
-
-WholeTreeProof(scenario) ==
-  EqualTree(scenario) /\ PassedBaseIncluded(scenario) /\ Clean(scenario)
-
-EligibleReuse(scenario) ==
-  IF WholeTreeProof(scenario) THEN Files
-  ELSE IF ExactlyOneCurrentPR(scenario) THEN OnlyOneSide(MainAtSomePoint(scenario))
-  ELSE {}
-
-Reuse(scenario) ==
-  IF Policy = "trust-matching-tree" /\ EqualTree(scenario) THEN Files
-  ELSE IF Policy = "endpoint-only" /\ scenario = "historical-revert" THEN OnlyOneSide({"total"})
-  ELSE EligibleReuse(scenario)
-
-Collected(scenario) ==
-  IF scenario = "unrecorded-file" THEN Files \cup {"unrecorded"} ELSE Files
-
-ShardFiles(scenario, skip) ==
-  LET inventory == IF Policy = "trust-recorded-inventory" THEN Files ELSE Collected(scenario)
-  IN Cardinality(inventory \ skip)
-
-Init == state = [phase |-> "start"]
-
-Plan ==
-  /\ state.phase = "start"
-  /\ \E scenario \in Scenarios, ordinary \in SUBSET Files:
-       LET skip == ordinary \cup Reuse(scenario)
-       IN state' = [phase |-> "planned", scenario |-> scenario, ordinary |-> ordinary,
-                    skip |-> skip, shardFiles |-> ShardFiles(scenario, skip),
-                    wholeTreeProof |-> WholeTreeProof(scenario)]
-
-NoUnearnedReuse ==
-  state.phase = "planned" => (state.skip \ state.ordinary) \subseteq EligibleReuse(state.scenario)
-
-NoLostOrdinarySkips ==
-  state.phase = "planned" => state.ordinary \subseteq state.skip
-
-NoLostCollectedFile ==
-  state.phase = "planned" => state.shardFiles = Cardinality(Collected(state.scenario) \ state.skip)
-
-Export ==
-  IF state.phase = "start" THEN TRUE ELSE PrintT("QUEUE_PLAN " \o ToJson(state))
-============================================================
-`;
+/** @spec TLA+ ./__fixtures__/QueueReuse.tla */
 
 const home = scratch();
 const testFiles = {
@@ -96,14 +26,7 @@ type Plan = {
   shardFiles: number;
 };
 
-const plans = bundle.cases as readonly Plan[];
-
-it('uses cases generated from the current inline TLA+ contract', () => {
-  const regenerate = 'Regenerate the cases with node tools/queue-test-plan.mjs <java> <tla2tools.jar> --write.';
-  expect(Buffer.byteLength(queueReuseSpec), regenerate).toBe(bundle.specBytes);
-  expect(digestString(queueReuseSpec), regenerate).toBe(bundle.specDigest);
-  expect(plans.map((plan) => plan.scenario)).toEqual(expect.arrayContaining(Object.keys(fixtures)));
-});
+const plans: readonly Plan[] = cases as readonly Plan[];
 
 const changedOther = { 'src/other.ts': OTHER.replace('+ 1', '+ 2') };
 const changedTotal = { 'src/total.ts': TOTAL.replace('0.9', '0.8') };
@@ -112,13 +35,15 @@ const rate = 'export const rate = 1;\n';
 const ratedOther = "import { rate } from './rate';\nexport function other(price: number): number {\n  return price + rate;\n}\n";
 
 const unrecordedTest = 'test/unrecorded.test.ts';
-const fixtures: Record<string, { queue: Queue; onCurrentBase?: true }> = {
-  'checked-tree': { queue: defaultQueue, onCurrentBase: true },
+const fixtures: Record<string, { queue: Queue; ordinary: readonly FileKind[]; onCurrentBase?: true }> = {
+  'checked-tree': { queue: defaultQueue, ordinary: [], onCurrentBase: true },
   'unrecorded-file': {
     queue: { ...defaultQueue, start: { [unrecordedTest]: "it('runs the newly collected file', () => {});\n" } },
+    ordinary: [],
     onCurrentBase: true,
   },
   'historical-revert': {
+    ordinary: [],
     queue: {
       ...defaultQueue,
       start: { 'src/rate.ts': rate, 'src/other.ts': ratedOther },
@@ -127,7 +52,7 @@ const fixtures: Record<string, { queue: Queue; onCurrentBase?: true }> = {
       prs: [{ 'src/other.ts': ratedOther.replace('price + rate', 'price + rate + 1') }],
     },
   },
-  'wrong-mainline': { queue: { ...defaultQueue, base: changedOther } },
+  'wrong-mainline': { queue: { ...defaultQueue, base: changedOther }, ordinary: ['total'] },
 };
 
 function paths(kinds: readonly FileKind[]): string[] {
@@ -156,8 +81,9 @@ for (const [scenario, fixture] of Object.entries(fixtures)) {
     await indexOutput({ cwd: checkout.dir });
 
     const ordinary = await selectSuite({ root: checkout.dir, since: checkout.base });
-    const ordinaryFiles = [...ordinary.skip].sort(codeUnitOrder);
-    const matching = plans.filter((plan) => plan.scenario === scenario && paths(plan.ordinary).join('\n') === ordinaryFiles.join('\n'));
+    const expectedOrdinary = paths(fixture.ordinary);
+    expect([...ordinary.skip].sort(codeUnitOrder)).toEqual(expectedOrdinary);
+    const matching = plans.filter((plan) => plan.scenario === scenario && paths(plan.ordinary).join('\n') === expectedOrdinary.join('\n'));
     expect(matching).toHaveLength(1);
     const plan = matching[0]!;
 
