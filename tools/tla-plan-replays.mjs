@@ -1,8 +1,9 @@
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, relative } from 'node:path';
+import { join } from 'node:path';
 import { declaration, replayScripts } from './tla-plan-declaration.mjs';
+import { incompleteReplays, replayResults } from './tla-plan-replay-verdict.mjs';
 
 function runSuite(suite, files, report, env) {
   const result = spawnSync('yarn', [
@@ -10,19 +11,9 @@ function runSuite(suite, files, report, env) {
   ], { env, stdio: 'inherit' });
   if (result.error) throw new Error(`${suite}: could not run the declared replays: ${result.error.message}`);
   if (result.status !== 0) throw new Error(`${suite}: replay runner exited with ${result.status ?? result.signal}`);
-  const { testResults } = JSON.parse(readFileSync(report, 'utf8'));
-  if (!Array.isArray(testResults)) throw new Error(`${suite}: Vitest did not report replay results`);
-  const byFile = Map.groupBy(testResults, (test) => realpathSync(test.name));
-  const missed = [...files].flatMap((file) => {
-    const name = relative(process.cwd(), file);
-    const reports = byFile.get(file);
-    if (reports === undefined) return [`${name} (did not run)`];
-    if (reports.some((test) => test.status !== 'passed' || !test.assertionResults?.length
-      || test.assertionResults.some((assertion) => assertion.status !== 'passed'))) {
-      return [`${name} (has missing or non-passing assertions)`];
-    }
-    return [];
-  });
+  const testResults = replayResults(suite, JSON.parse(readFileSync(report, 'utf8')));
+  const reports = testResults.map((test) => ({ ...test, name: realpathSync(test.name) }));
+  const missed = incompleteReplays(process.cwd(), files, reports);
   if (missed.length > 0) throw new Error(`${suite}: incomplete replays: ${missed.join(', ')}`);
   console.log(`${suite}: passed ${files.size} declared replay ${files.size === 1 ? 'file' : 'files'}`);
 }
