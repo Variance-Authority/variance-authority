@@ -12,6 +12,7 @@ import {
   readTestCoverage,
   RecordWithoutCoverage,
   recordOfCases,
+  readOwnLayer,
   rowOf,
   sharedRecord,
   testCoverageFile,
@@ -211,6 +212,23 @@ describe('landJourneys and a shard whose run instrumented nothing', () => {
     const last = JSON.parse(Buffer.from(caseSectionsAt(record).last!).toString('utf8')) as { commit?: string; files: string[] };
     expect(last).toMatchObject({ commit: first, files: ['test/total.test.ts'] });
     expect((await readExecutionIndex(record)).tests.map((test) => test.file)).toEqual(['test/total.test.ts']);
+  });
+
+  it('names its cases in the ledger as this checkout\'s, and leaves the row its file stands on to the run that measured it', async () => {
+    const { dir, first } = await published(home, { publish: false, record: wholeRecord });
+    const record = testCoverageFile(dir, { suite: 'unit' });
+    await ranWhole(record, first);
+    const measured = { commit: 'a'.repeat(40), files: ['test/total.test.ts'] };
+    await writeFile(record.replace(/\.bin$/, '.layer.json'), JSON.stringify({ pinned: { mainline: 'main', commit: first }, ran: [measured] }));
+    const shard = await uncoveredShard(first, caseSectionsAt(record).index!);
+
+    await landJourneys(dir, [shard], record);
+
+    expect(await readOwnLayer(record)).toEqual({
+      pinned: { mainline: 'main', commit: first },
+      ran: [measured],
+      cased: [{ commit: first, files: ['test/total.test.ts'] }],
+    });
   });
 
   it('writes a record of cases and no coverage where nothing was recorded, so it narrows nothing', async () => {

@@ -61,7 +61,7 @@ import { keepRecordedInstall, type KeptInstall } from './kept-install.js';
 import { keepRecordedTexts, landedTree, ranOverTexts, type KeptTexts, type LandedTree } from './kept-texts.js';
 import { landingsAfter, observedBy, whatLanded, type Landing, type RanTests } from './landings.js';
 import type { Machine } from './machine.js';
-import { recordOwnRun } from './own-layer.js';
+import { recordOwnCases, recordOwnRun } from './own-layer.js';
 import { recordBase, recordDigest, takeReadFor } from './record-base.js';
 import { standingAfter } from './standing-after.js';
 import { writeCoverageBytes } from './record-location.js';
@@ -293,7 +293,9 @@ export async function landRun(
  * cases, or ones a record of no index does not take (`unansweredOver`), writes
  * nothing but its checks ({@link landChecks}), or drops the record's where it has none.
  *
- * The runs record and ledger retain where tests stood. Its replacement case index cannot establish story locality.
+ * The runs record retains where tests stood, and the ledger names the cases
+ * as this checkout's (`recordOwnCases`). Its replacement case index cannot
+ * establish story locality.
  */
 async function landUncovered(coverageFile: string, root: string, cases: FreshCases | undefined, checks: Uint8Array | undefined): Promise<void> {
   if (cases === undefined) return landChecks(coverageFile, checks);
@@ -309,8 +311,9 @@ async function landUncovered(coverageFile: string, root: string, cases: FreshCas
   const based = { ...laid, base: recordBase(over, cases.run.commit, stands, takeReadFor(coverageFile)), ...(checks === undefined ? {} : { checks }) };
   const listed = await readCommitRuns(coverageFile).catch(() => undefined);
   if (listed?.storySnapshot !== undefined) await writeCommitRuns(commitRunsFile(coverageFile), withoutStoryRuns(listed));
-  if (held !== undefined) return writeCoverageBytes(coverageFile, withCaseSections(held, based));
-  return writeCoverageBytes(coverageFile, recordOfCases(based));
+  await writeCoverageBytes(coverageFile, held === undefined ? recordOfCases(based) : withCaseSections(held, based));
+  // The ledger last, as a measured run's: its cases are this checkout's, its rows stay whoever's they were.
+  await recordOwnCases(coverageFile, cases.run.commit, cases.run.tests.map((test) => test.file));
 }
 
 /**

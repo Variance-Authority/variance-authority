@@ -179,7 +179,8 @@ async function landCombined(
     const cased = combined.shards.filter((shard) => shard.cased).length;
     // The shards name the cases they laid of a file they ran in part: the ones
     // they executed, or none when they kept no cases.
-    const ranCases = 'laid' in landing && landing.shards > 0 ? selection.casesRan(laid) : 'none';
+    const laidCases = 'laid' in landing && landing.shards > 0;
+    const ranCases = laidCases ? selection.casesRan(laid) : 'none';
     const runs = folded === undefined
       ? undefined
       : selection.commitRunsAfter(before, held, { ...folded, laid: ranCases, ...machines }, installed, ranOver);
@@ -216,6 +217,11 @@ async function landCombined(
       // Over nothing, a runs record this landing did not write answers for an earlier run.
       else if (alone) await rm(runsAt, { force: true });
       if (!alone && folded !== undefined) await selection.recordOwnRun(at, folded.commit, folded.tests);
+      // A shard that measured nothing landed cases alone: they are this
+      // checkout's, and the rows of their files stay whoever's they were.
+      if (!alone && laidCases) {
+        await selection.recordOwnCases(at, combined.commit ?? undefined, unmeasured);
+      }
       return {
         landed: landed === undefined
           ? undefined

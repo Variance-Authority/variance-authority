@@ -1,28 +1,16 @@
 /**
- * Which rows of a checkout's record are its own, and which milestone the rest
- * are read from.
+ * Which rows and cases of a checkout's record are its own, and which
+ * milestone the rest are read from.
  *
- * A checkout's record is one file, because every query reads it and a join
- * per read is the cost `format-layer.ts` exists to avoid. That file folds two
- * things together: the mainline's record the first run was laid on, and every
- * run this checkout landed since. Folded, nothing says which rows are which,
- * and a newer mainline record has nothing to replace. So beside the record
- * sits its ledger, `coverage.layer.json`:
- *
- * - `pinned`: the milestone the record stands on, the mainline's commit as it
- *   was fetched. Absent when the record was laid from the primary checkout's,
- *   which is no milestone.
- * - `ran`: the tests this checkout ran, grouped by the state each ran over,
- *   the latest landing last. A state is the commit, and when the run was made
- *   over uncommitted edits, the git tree of the working state as its name. The
- *   tree only names the state: the module digests in the record's rows decide
- *   whether a module changed since, and a tree `git gc` collected loses
- *   nothing.
- *
- * Every test the record holds and `ran` does not list is the milestone's. The
- * file is the record's: written by every writer of the record, and replaced
- * with it. A record with no ledger beside it was written before there was one,
- * and says nothing about whose its rows are.
+ * The record is one file, because every query reads it and a join per read is
+ * the cost `format-layer.ts` avoids. Folded, it no longer says which rows came
+ * from the mainline's record and which from this checkout's runs, so a newer
+ * mainline record would have nothing to replace. Its ledger,
+ * `coverage.layer.json`, says so ({@link OwnLayer}): what the checkout ran and
+ * the state it ran over, rows and cases apart, since a run that measured
+ * nothing lands cases a row was never measured for. Everything neither list
+ * names is the milestone's. Every writer of the record writes the ledger; a
+ * record with none was written before there was one, and says nothing.
  */
 
 // compass: variance-authority.reach
@@ -38,10 +26,21 @@ import { writeCoverageBytes } from './record-location.js';
 
 /** The ledger beside a checkout's record. */
 export interface OwnLayer {
-  /** The milestone the record stands on, as `fetched.json` named it. */
+  /** The milestone the record stands on, as `fetched.json` named it; absent when laid from the primary checkout's, which is no milestone. */
   readonly pinned?: Pinned;
-  /** The tests this checkout ran, by the state they ran over, the latest landing last. A test is in one entry. */
+  /**
+   * The tests this checkout ran, by the state they ran over, the latest landing
+   * last. A test is in one entry. A state is the commit, and a tree when the run
+   * was made over uncommitted edits; the rows' module digests decide whether a
+   * module changed since.
+   */
   readonly ran: readonly OwnState[];
+  /**
+   * The tests whose cases alone this checkout landed, by the same states. Their
+   * rows stay whoever's they were: a row is never given a commit that did not
+   * measure it. Absent when there are none.
+   */
+  readonly cased?: readonly OwnState[];
 }
 
 /** A milestone: the mainline's record a checkout's record stands on. */
@@ -87,21 +86,30 @@ export async function readOwnLayer(coverageFile: string): Promise<OwnLayer | und
     return undefined;
   }
   if (typeof value !== 'object' || value === null || !Array.isArray((value as OwnLayer).ran)) return undefined;
-  const { pinned, ran } = value as OwnLayer;
-  const states = ran.filter(
-    (state) => typeof state?.commit === 'string' && Array.isArray(state.files) && state.files.every((file) => typeof file === 'string'),
-  );
-  if (states.length !== ran.length) return undefined;
+  const { pinned, ran, cased } = value as OwnLayer;
+  const states = statesOf(ran);
+  const cases = cased === undefined ? [] : Array.isArray(cased) ? statesOf(cased) : undefined;
+  if (states === undefined || cases === undefined) return undefined;
   return {
     ...(typeof pinned?.mainline === 'string' && typeof pinned.commit === 'string' ? { pinned: pinOf(pinned) } : {}),
-    ran: states.map((state) => ({
-      commit: state.commit,
-      ...(typeof state.tree === 'string' ? { tree: state.tree } : {}),
-      ...(Array.isArray(state.carriedFrom) && state.carriedFrom.length > 0 && state.carriedFrom.every((at) => typeof at === 'string')
-        ? { carriedFrom: state.carriedFrom } : {}),
-      files: state.files,
-    })),
+    ran: states,
+    ...(cases.length === 0 ? {} : { cased: cases }),
   };
+}
+
+/** The states of a ledger list, or `undefined` when one does not read as a state. */
+function statesOf(listed: readonly OwnState[]): OwnState[] | undefined {
+  const states = listed.filter(
+    (state) => typeof state?.commit === 'string' && Array.isArray(state.files) && state.files.every((file) => typeof file === 'string'),
+  );
+  if (states.length !== listed.length) return undefined;
+  return states.map((state) => ({
+    commit: state.commit,
+    ...(typeof state.tree === 'string' ? { tree: state.tree } : {}),
+    ...(Array.isArray(state.carriedFrom) && state.carriedFrom.length > 0 && state.carriedFrom.every((at) => typeof at === 'string')
+      ? { carriedFrom: state.carriedFrom } : {}),
+    files: state.files,
+  }));
 }
 
 export async function writeOwnLayer(coverageFile: string, layer: OwnLayer): Promise<void> {
@@ -115,24 +123,61 @@ export async function writeOwnLayer(coverageFile: string, layer: OwnLayer): Prom
 export async function markCarriedOwnStates(coverageFile: string, commits: ReadonlySet<string>): Promise<void> {
   const layer = await readOwnLayer(coverageFile);
   if (layer === undefined) return;
-  const ran = layer.ran.map((entry) => {
+  const mark = (entry: OwnState): OwnState => {
     const { carriedFrom, ...state } = entry;
     const verified = [...new Set([...(carriedFrom ?? []), state.commit].filter((at) => commits.has(at)))].sort(codeUnitOrder);
     if (verified.length === 0) return carriedFrom === undefined ? entry : state;
     if (verified.length === carriedFrom?.length && verified.every((at, index) => at === carriedFrom[index])) return entry;
     return { ...state, carriedFrom: verified };
-  });
-  if (ran.some((state, index) => state !== layer.ran[index])) await writeOwnLayer(coverageFile, { ...layer, ran });
+  };
+  const ran = layer.ran.map(mark);
+  const cased = layer.cased?.map(mark);
+  const changed = ran.some((state, index) => state !== layer.ran[index]) || cased?.some((state, index) => state !== layer.cased![index]) === true;
+  if (changed) await writeOwnLayer(coverageFile, { ...layer, ran, ...(cased === undefined ? {} : { cased }) });
 }
 
-/** Update the ledger after a runner or shard fold has landed coverage and runs. */
+/**
+ * Update the ledger after a runner or shard fold has measured `tests`: their
+ * rows move here, and a test it ran whole laid every case of its file with its
+ * row, so an earlier landing of its cases alone no longer answers for any.
+ */
 export async function recordOwnRun(
-  coverageFile: string, commit: string | undefined, tests: readonly Pick<CoverageTest, 'file' | 'complete'>[], editedRoot?: string,
+  coverageFile: string,
+  commit: string | undefined,
+  tests: readonly Pick<CoverageTest, 'file' | 'complete'>[],
+  editedRoot?: string,
 ): Promise<void> {
   if (commit === undefined) return;
   const layer = await readOwnLayer(coverageFile);
   if (layer === undefined) return;
+  const { cased: held, ...rest } = layer;
+  const whole = new Set(tests.flatMap((test) => test.complete ? [test.file] : []));
+  const cased = (held ?? []).flatMap((state) => {
+    const files = state.files.filter((file) => !whole.has(file));
+    return files.length === 0 ? [] : [{ ...state, files }];
+  });
   const tree = editedRoot === undefined ? undefined : workingTree(editedRoot);
+  await writeOwnLayer(coverageFile, { ...rest, ran: observedOver(layer.ran, commit, tree, tests), ...(cased.length === 0 ? {} : { cased }) });
+}
+
+/**
+ * Update the ledger after a run that measured nothing landed the cases of
+ * `files`: only their cases move here, named by commit alone, and the rows of
+ * their files stay whoever's they were. Each file was run whole: a run lands
+ * its cases alone only when it finished every file it ran (`laidProbes`), so
+ * no case of one is left at an earlier state.
+ */
+export async function recordOwnCases(coverageFile: string, commit: string | undefined, files: readonly string[]): Promise<void> {
+  if (commit === undefined || files.length === 0) return;
+  const layer = await readOwnLayer(coverageFile);
+  if (layer === undefined) return;
+  await writeOwnLayer(coverageFile, { ...layer, cased: observedOver(layer.cased ?? [], commit, undefined, files.map((file) => ({ file, complete: true }))) });
+}
+
+/** `states` once `tests` were observed over `commit` and `tree`: each test leaves the state it was in for this one. */
+function observedOver(
+  states: readonly OwnState[], commit: string, tree: string | undefined, tests: readonly Pick<CoverageTest, 'file' | 'complete'>[],
+): OwnState[] {
   const observed = new Set(tests.map(({ file }) => file));
   const carried = new Map<string, readonly string[]>();
   const atState = new Map<string, { readonly origins?: readonly string[]; readonly files: string[] }>();
@@ -143,7 +188,7 @@ export async function recordOwnRun(
     else for (const file of files) group.files.push(file);
   };
   const earlier: OwnState[] = [];
-  for (const state of layer.ran) {
+  for (const state of states) {
     const remaining = state.files.filter((file) => !observed.has(file));
     if (state.carriedFrom !== undefined) for (const file of state.files) carried.set(file, state.carriedFrom);
     if (remaining.length === 0) continue;
@@ -153,15 +198,12 @@ export async function recordOwnRun(
   // An incomplete run leaves the other cases where they stood. The runs
   // record identifies which cases the partial run added at this commit.
   for (const test of tests) add(test.complete ? undefined : carried.get(test.file), [test.file]);
-  await writeOwnLayer(coverageFile, {
-    ...layer,
-    ran: [...earlier, ...Array.from(atState.values(), ({ origins, files }) => ({
-      commit,
-      ...(tree === undefined ? {} : { tree }),
-      ...(origins === undefined ? {} : { carriedFrom: origins }),
-      files: [...new Set(files)].sort(codeUnitOrder),
-    }))],
-  });
+  return [...earlier, ...Array.from(atState.values(), ({ origins, files }) => ({
+    commit,
+    ...(tree === undefined ? {} : { tree }),
+    ...(origins === undefined ? {} : { carriedFrom: origins }),
+    files: [...new Set(files)].sort(codeUnitOrder),
+  }))];
 }
 
 /** Every test `layer` says this checkout ran. */
