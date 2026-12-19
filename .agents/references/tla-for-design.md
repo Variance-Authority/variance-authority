@@ -28,6 +28,12 @@ policy reaches the disputed transition and that the export contains its witness.
 Keep interactive exploration small and measure it separately from Java startup
 and the real runner.
 
+For the local budget, start with the result the edit loop owes. The first
+wave runs added and edited tests, and their recorded time comes out of the
+budget for further tests. A checker that only measures use of the ceiling
+can approve a run that misses the very test its developer just wrote.
+[#2862](https://github.com/Variance-Authority/variance-authority/issues/2862)
+
 ## Replay the disputed transition
 
 The model describes what should happen. A recorded test shows what happened
@@ -50,22 +56,32 @@ The executable module sits beside the replay fixtures. A file-level or
 what the current verifier discovers and passes to TLC. The test runner reads
 concrete fixtures and checks the implementation during the replay step.
 
-From the repository root, use Java 21 and the TLC artifact pinned in
-[tools/tla-toolchain.json](../../tools/tla-toolchain.json). The
-[CI action](../../.github/actions/tla-test-plans/action.yml) provisions both.
+From the repository root, put Java 21 on your PATH and download the TLC
+artifact pinned in [tools/tla-toolchain.json](../../tools/tla-toolchain.json).
+The [CI action](../../.github/actions/tla-test-plans/action.yml) provisions both.
 
 ```bash
-node tools/tla-plan-regenerate.mjs --java java --jar "$TLC_JAR" tools/tla-test-plans/select-budget.json
-node tools/tla-plan.mjs --java java --jar "$TLC_JAR" tools/tla-test-plans/select-budget.json
-node tools/tla-plan-replays.mjs tools/tla-test-plans/select-budget.json
+tla_jar="$PWD/node_modules/.cache/variance-authority/tla2tools.jar"
+mkdir -p "$(dirname "$tla_jar")"
+tla_url=$(node -p "require('./tools/tla-toolchain.json').url")
+curl --fail --silent --show-error --location "$tla_url" --output "$tla_jar"
+node tools/tla-plan.mjs --java java --jar "$tla_jar" tools/tla-test-plans/shard-fold.json
+node tools/tla-plan-replays.mjs tools/tla-test-plans/shard-fold.json
 ```
 
-Regenerate after a deliberate contract change. Verification compares the
-committed witnesses byte for byte and fails if the tool, proof, or fixtures
-are unavailable. The replay step runs by path so selection cannot skip a test
-of selection itself. Report model states, counterexamples and actual
-implementation replays separately. Only real execution counts as runtime
-evidence.
+Verification reads the committed witnesses and compares them byte for byte
+with the model output. The replay step runs by path so selection cannot skip
+a test of selection itself.
+
+After a deliberate contract change, regenerate the affected witnesses in the
+same shell, inspect the fixture diff, then verify and replay again.
+
+```bash
+node tools/tla-plan-regenerate.mjs --java java --jar "$tla_jar" tools/tla-test-plans/shard-fold.json
+```
+
+Report model states, counterexamples and actual implementation replays
+separately. Only real execution counts as runtime evidence.
 
 ## Repository examples
 
@@ -73,5 +89,5 @@ evidence.
 | --- | --- | --- |
 | Merge queue selection and placement | [Queue reuse](../../tools/tla-test-plans/queue-reuse.json) | Reuse requires applicable evidence. Collected files still go to shards unless independently skipped. |
 | PR selection across pushes and rebases | [Top-up](../../tools/tla-test-plans/pr-top-up.json), [lifecycle](../../tools/tla-test-plans/pr-top-up-lifecycle.json) | Retained observations keep their original commit. A partial run never earns credit for an unrun sibling. |
-| Local test admission | [Finite budget](../../tools/tla-test-plans/select-budget.json) | A finite ranked budget admits an explicit set, including the empty set. Early collection can change which candidates use it. |
+| Local test admission | [Budget admission](https://github.com/Variance-Authority/variance-authority/blob/f67197890dd548d77c181030f838d7509529f8c4/tools/tla-test-plans/budget-admission.json) | Added and edited tests run in the first wave. Their recorded time is charged before the budget admits other tests. |
 | Shard record landing | [Shard fold](../../tools/tla-test-plans/shard-fold.json) | Different known starting records refuse the fold. A refused fold leaves the destination intact. |
