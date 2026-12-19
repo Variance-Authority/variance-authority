@@ -35,6 +35,8 @@ mod scope;
 
 #[path = "source_query_packages.rs"]
 mod packages;
+#[path = "source_query_index.rs"]
+mod index;
 
 #[path = "source_query_scopes.rs"]
 mod scopes;
@@ -301,13 +303,13 @@ pub fn open_source_tree(bytes: Buffer, workspace: String) -> napi::Result<Source
 #[napi(ts_return_type = "Promise<SourceTree | null>")]
 pub fn source_tree_of(root: String, index: String, tsconfig: Option<napi::Either<String, bool>>, code: Vec<String>) -> AsyncTask<OffThread<Option<SourceTree>>> {
     let tsconfig = crate::resolve::Tsconfig::from_js(tsconfig);
-    off_thread(move || {
-        let opened = OpenedChain::read(&index).map_err(napi::Error::from_reason)?;
-        let mocking = Mocking::at(&root, tsconfig, code);
-        opened.map(|held| packages::from_index(held, &mocking))
-            .transpose()
-            .map_err(napi::Error::from_reason)
-    })
+    off_thread(move || tree_at(&root, &index, tsconfig, code).map_err(napi::Error::from_reason))
+}
+
+/// The tree drawn from the source index at `index`, or `None` when none was published there.
+pub(crate) fn tree_at(root: &str, index: &str, tsconfig: crate::resolve::Tsconfig, code: Vec<String>) -> Result<Option<SourceTree>, String> {
+    let mocking = Mocking::at(root, tsconfig, code);
+    OpenedChain::read(index)?.map(|held| packages::from_index(held, &mocking)).transpose()
 }
 
 #[napi]

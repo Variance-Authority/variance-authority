@@ -49,7 +49,7 @@ import { countEntries, packageOwnership, type CountedEntry } from './coverage-pa
 import { mainlineBase, mainlineMissed } from './mainline-base.js';
 import type { textOver } from './coverage-over-text.js';
 import { runsOf } from './record-runs.js';
-import { indexNames, indexUpToCheckout, relationsFor } from './source-graph.js';
+import { indexUpToCheckout, relationsFor } from './source-graph.js';
 import { coverageSessions, type CoverageSessions } from './coverage-sessions.js';
 import { asOperator, nothingRecorded } from './suite-record.js';
 
@@ -158,12 +158,13 @@ export async function coverage(request: ParsedCoverage, over: typeof textOver | 
   const reading = await readSource(request.root, request.from, request.packages === true);
   const names = 'missed' in reading
     ? { missed: reading.missed }
-    : notUpdated === undefined ? indexNames(reading.records) : { missed: notUpdated };
+    : notUpdated === undefined ? { get: (file: string) => reading.tree.name(file) ?? undefined } : { missed: notUpdated };
   if ('missed' in reading && request.from !== undefined) {
     throw new OperatorError(`\`--from ${request.from}\` is answered by the source index, and ${reading.missed}`);
   }
   const scope = 'missed' in reading ? undefined : reading.scope;
-  // The import graph, when a band or the in and out count asks how far each test is.
+  // The import graph, when a band or the in and out count asks how far each test is. It is still
+  // the graph JavaScript builds from every record (#1618), the one read of records `coverage` keeps.
   const relations = request.atDistance !== undefined || ('ownerOf' in reading && reading.ownerOf !== undefined)
     ? await relationsFor(request.root, ['.'], [], [])
     : undefined;
