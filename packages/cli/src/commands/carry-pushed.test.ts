@@ -254,7 +254,7 @@ describe('`carry take|keep` as a workflow step reads it', () => {
   it('does not report a rebase for a taken suite whose name is an object property', () => {
     const lines = takenLines({
       taken: ['unit', 'toString'], left: [],
-      rebased: new Map([['unit', { repinned: true, from: 'first', to: 'newest', kept: ['test/kept.test.ts'], dropped: [] }]]),
+      rebased: new Map([['unit', { repinned: true, from: 'first', to: 'newest', kept: ['test/kept.test.ts'], dropped: [], droppedBecause: {} }]]),
     });
     expect(lines).toHaveLength(3);
     expect(lines[2]).toMatch(/^toString reads from what the last push ran\./u);

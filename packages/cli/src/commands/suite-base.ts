@@ -58,7 +58,7 @@ export interface SuiteBaseOptions {
  * not that one. A `none` names this checkout's own path, the one a run would
  * write.
  */
-export async function suiteBase(root: string, options: SuiteBaseOptions = {}, carriedCommits?: ReadonlySet<string>): Promise<SuiteBase> {
+export async function suiteBase(root: string, options: SuiteBaseOptions = {}, carriedCommits: ReadonlySet<string> = new Set()): Promise<SuiteBase> {
   const selection = await import('@variance-authority/sense/test-selection');
   const suites = selection.declaredSuites(root);
   const suite = options.suite ?? selection.onlySuite(suites);

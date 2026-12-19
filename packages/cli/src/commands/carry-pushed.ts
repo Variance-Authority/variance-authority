@@ -328,7 +328,7 @@ export function takenLines(result: PushedTaken): readonly string[] {
 
 /** What the new mainline milestone replaced in a carried suite. */
 function rebasedLine(suite: string, rebase: CarriedRebase): string {
-  const reasons = rebase.droppedBecause ?? {};
+  const reasons = rebase.droppedBecause;
   const why = [
     [reasons['newer-record'], 'ran before the new mainline record'],
     [reasons['no-row'], 'had no row in the carried record'],

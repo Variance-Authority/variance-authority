@@ -56,8 +56,8 @@ export type Repin =
       readonly to: string;
       readonly kept: readonly string[];
       readonly dropped: readonly string[];
-      /** Why last-push rows were dropped when taking a carried record. */
-      readonly droppedBecause?: Readonly<Partial<Record<RepinDrop, number>>>;
+      /** Counts by reason for rows the milestone replaced. */
+      readonly droppedBecause: Readonly<Partial<Record<RepinDrop, number>>>;
     }
   | { readonly repinned: false; readonly why: RepinRefusal };
 
@@ -85,9 +85,10 @@ export type RepinRefusal =
  * when the rules above allow, under the record's lock. The ledger is written
  * last: a process killed before it leaves the old ledger beside the new
  * record, which only over-claims tests as this checkout's. `carriedCommits`
- * names the held commits already verified by `carry take`.
+ * names the held commits verified by `carry take`. The usual checkout read
+ * supplies an empty set.
  */
-export async function repinOwnLayer(coverageFile: string, record: LastFetched, root: string, carriedCommits?: ReadonlySet<string>): Promise<Repin> {
+export async function repinOwnLayer(coverageFile: string, record: LastFetched, root: string, carriedCommits: ReadonlySet<string> = new Set()): Promise<Repin> {
   const layer = await readOwnLayer(coverageFile);
   const refused = refusal(layer, record, root);
   if (refused !== undefined) return { repinned: false, why: refused };
@@ -109,7 +110,7 @@ function refusal(layer: OwnLayer | undefined, record: LastFetched, root: string)
   return ahead ? undefined : 'behind';
 }
 
-async function repin(coverageFile: string, record: LastFetched, root: string, layer: OwnLayer, carriedCommits?: ReadonlySet<string>): Promise<Repin> {
+async function repin(coverageFile: string, record: LastFetched, root: string, layer: OwnLayer, carriedCommits: ReadonlySet<string>): Promise<Repin> {
   let ownBytes: Buffer;
   let own: TestCoverage;
   let milestone: Buffer;
@@ -192,21 +193,18 @@ async function repin(coverageFile: string, record: LastFetched, root: string, la
   else await writeCommitRuns(commitRunsFile(coverageFile), runs);
   await writeOwnLayer(coverageFile, { pinned: pinOf(record), ran: states });
   return {
-    repinned: true, from: layer.pinned!.commit, to: record.commit, kept: [...kept], dropped,
-    ...(carriedCommits === undefined ? {} : { droppedBecause }),
+    repinned: true, from: layer.pinned!.commit, to: record.commit, kept: [...kept], dropped, droppedBecause,
   };
 }
 
 /**
- * A local row must descend from the milestone. A row from a validated carry
- * can also stand off its history, but an older ancestor is superseded by the
- * milestone. When git cannot compare the commits, use the milestone's row.
+ * Keep observations made since the milestone and verified divergent commits.
+ * Older observations and observations Git cannot place read the milestone.
  */
-function refusedStand(root: string, commit: string, milestone: string, carriedCommits: ReadonlySet<string> | undefined): RepinDrop | undefined {
+function refusedStand(root: string, commit: string, milestone: string, carriedCommits: ReadonlySet<string>): RepinDrop | undefined {
   const followsMilestone = ancestor(root, milestone, commit);
   if (followsMilestone === true) return undefined;
   if (followsMilestone === undefined) return 'unplaceable';
-  if (carriedCommits === undefined) return 'newer-record';
   const precedesMilestone = ancestor(root, commit, milestone);
   if (precedesMilestone === true) return 'newer-record';
   return precedesMilestone === false && carriedCommits.has(commit) ? undefined : 'unplaceable';
