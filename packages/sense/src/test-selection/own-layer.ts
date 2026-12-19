@@ -1,32 +1,16 @@
 /**
- * Which rows of a checkout's record are its own, and which milestone the rest
- * are read from.
+ * Which rows and cases of a checkout's record are its own, and which
+ * milestone the rest are read from.
  *
- * A checkout's record is one file, because every query reads it and a join
- * per read is the cost `format-layer.ts` exists to avoid. That file folds two
- * things together: the mainline's record the first run was laid on, and every
- * run this checkout landed since. Folded, nothing says which rows are which,
- * and a newer mainline record has nothing to replace. So beside the record
- * sits its ledger, `coverage.layer.json`:
- *
- * - `pinned`: the milestone the record stands on, the mainline's commit as it
- *   was fetched. Absent when the record was laid from the primary checkout's,
- *   which is no milestone.
- * - `ran`: the tests this checkout ran, grouped by the state each ran over,
- *   the latest landing last. A state is the commit, and when the run was made
- *   over uncommitted edits, the git tree of the working state as its name. The
- *   tree only names the state: the module digests in the record's rows decide
- *   whether a module changed since, and a tree `git gc` collected loses
- *   nothing.
- * - `cased`: the tests whose cases a run landed without measuring coverage,
- *   by the same states. Their cases are this checkout's, and their rows stay
- *   whoever's they were: a row is never given a commit that did not measure
- *   it. Absent when there are none.
- *
- * Every test the record holds and neither list names is the milestone's. The
- * file is the record's: written by every writer of the record, and replaced
- * with it. A record with no ledger beside it was written before there was one,
- * and says nothing about whose its rows are.
+ * The record is one file, because every query reads it and a join per read is
+ * the cost `format-layer.ts` avoids. Folded, it no longer says which rows came
+ * from the mainline's record and which from this checkout's runs, so a newer
+ * mainline record would have nothing to replace. Its ledger,
+ * `coverage.layer.json`, says so ({@link OwnLayer}): what the checkout ran and
+ * the state it ran over, rows and cases apart, since a run that measured
+ * nothing lands cases a row was never measured for. Everything neither list
+ * names is the milestone's. Every writer of the record writes the ledger; a
+ * record with none was written before there was one, and says nothing.
  */
 
 // compass: variance-authority.reach
@@ -42,11 +26,20 @@ import { writeCoverageBytes } from './record-location.js';
 
 /** The ledger beside a checkout's record. */
 export interface OwnLayer {
-  /** The milestone the record stands on, as `fetched.json` named it. */
+  /** The milestone the record stands on, as `fetched.json` named it; absent when laid from the primary checkout's, which is no milestone. */
   readonly pinned?: Pinned;
-  /** The tests this checkout ran, by the state they ran over, the latest landing last. A test is in one entry. */
+  /**
+   * The tests this checkout ran, by the state they ran over, the latest landing
+   * last. A test is in one entry. A state is the commit, and a tree when the run
+   * was made over uncommitted edits; the rows' module digests decide whether a
+   * module changed since.
+   */
   readonly ran: readonly OwnState[];
-  /** The tests whose cases alone this checkout landed, by the state they ran over, the latest landing last. A test is in one entry. */
+  /**
+   * The tests whose cases alone this checkout landed, by the same states. Their
+   * rows stay whoever's they were: a row is never given a commit that did not
+   * measure it. Absent when there are none.
+   */
   readonly cased?: readonly OwnState[];
 }
 
