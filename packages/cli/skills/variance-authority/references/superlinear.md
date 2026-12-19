@@ -116,11 +116,8 @@ costs never show:
 | Keep a count instead of rebuilding | jsdom answering `childNodes.length` from the count the node keeps |
 | Follow the rare key, not every holder | `piecesOf` following only the keys few stories share |
 | Copy through the engine's fast path | Immer copying an integer-keyed record with `Object.assign` instead of a spread |
-| One walk for every item, scoped to what is asked | `view --concurrent` reading which branches touch this checkout's packages with two `git rev-list` walks over every branch at once, limited to those packages and to branches committed in the window, instead of a fetch and a read for each mainline commit |
 
 After the fix, record the same sizes again: the slope is 1, and the mark is gone.
-For a process for each item, count the processes again: they no longer rise with
-the items.
 
 ## Never add at scale
 
