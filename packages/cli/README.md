@@ -311,7 +311,7 @@ variance ask slowest-tests --over 3s --from src   # the cases under src that ran
 variance ask retried-tests              # the cases whose attempts, or runs over the same code, ended differently: failed then passed across attempts, or passed and threw across runs
 variance ask not-run                    # the checks a test declared and an attempt passed without executing
 variance ask containment --after 2026-01-01    # how far commits since that day reached across package boundaries
-variance ask concurrent                 # which other worktrees and open pull requests change what this checkout changes
+variance ask concurrent                 # which worktrees and branches active in the last 2 hours change what this checkout changes
 variance ask concurrent --files <path>:<first>-<last>   # before an edit: which of them change the files and lines you plan to change
 variance ask decisions --subject story:card   # what reviewers decided on it, read with the share token
 variance ask concerns --build ci-42           # what reviewers flagged as suspect on the subjects that build showed, and why

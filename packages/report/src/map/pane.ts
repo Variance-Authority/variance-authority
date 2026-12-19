@@ -132,7 +132,7 @@ function drawnPane(map: DrawnMap, { held: placed, unrecorded, testsOf, own: ownR
     if (concurrent === undefined || unmerged()[held.directory] === undefined) return [];
     const changes = concurrentIn(concurrent, held.directory);
     return [
-      listed({ id: 'unmerged', label: 'Unmerged changes that edit it', hint: 'every worktree and open pull request read that edits a file of it, a worktree and its pull request as one; two of them in one package are no conflict' }, ['change', 'files of it'], changes.map(({ said, files }) => [said, files.length])),
+      listed({ id: 'unmerged', label: 'Unmerged changes that edit it', hint: 'every worktree and remote branch active in the window that edits a file of it, a worktree and its pushed branch as one; two of them in one package are no conflict' }, ['change', 'files of it'], changes.map(({ said, files }) => [said, files.length])),
       listed({ id: 'unmerged-files', label: 'Files they edit', hint: 'each change above with every file of it that change edits' }, ['change', 'file'], changes.flatMap(({ said, files }) => files.map((file) => [said, file]))),
     ];
   };

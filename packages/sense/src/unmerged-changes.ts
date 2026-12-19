@@ -1,6 +1,6 @@
 /**
- * What other unmerged work on this machine and in open pull requests changed,
- * set beside the change in this checkout, or beside the files and lines an
+ * What other work active within a window changed — the worktrees on this
+ * machine and the remote branches a fetch moved — set beside the change in this checkout, or beside the files and lines an
  * asker names before it edits them: the files both touched, and the lines both
  * touched, in the numbers of this checkout's merge base with the mainline.
  *
@@ -23,24 +23,22 @@ import { WORKTREE_LIST, worktreeList } from './worktree-list.js';
 import { gapAfter, type LineRange } from './test-selection/diff-lines.js';
 import { newFileDiff, newFileShown } from './new-file-diff.js';
 import { changeInRecord, changeReadOf, placeThrough, type ChangeRead, type Hunk } from './test-selection/placed.js';
+import { remoteBranches, worktreeMoved } from './active-work.js';
 import { readChangeNames, type ChangeNamed } from './unmerged-reads.js';
-import { sharingOf, together, type FilesOnly, type ProposalPlace, type ProposalWords, type Sharing, type UnmergedPlace } from './unmerged-sharing.js';
+import { sharingOf, together, type BranchPlace, type Sharing, type UnmergedPlace } from './unmerged-sharing.js';
 
-/** An open pull request as its host lists it: the commit at its head and the paths it changes. */
-export interface ListedPullRequest {
-  readonly number: number;
-  readonly branch: string;
-  /** The commit at its head; absent when the host gave none, as GitLab may: only its files are then compared. */
-  readonly head?: string;
-  readonly files: readonly string[];
-  /** True when the head is on another repository, a fork: its branch name says nothing about a branch here. */
-  readonly crossRepository?: boolean;
-  /** True when the host listed only part of the files, so `files` may miss some. */
-  readonly filesCut?: boolean;
-  /** The branch it is to merge into, which the host lists `files` against. */
-  readonly base?: string;
-  /** How the forge that listed it names it, carried onto its place. */
-  readonly words: ProposalWords;
+/** The window work is read within, and what it left out. */
+export interface ActiveWindow {
+  /** Work that moved at or after this time, in milliseconds, is read. */
+  readonly since: number;
+  /** Worktrees and remote branches that did not move within it, left unread. */
+  readonly idle: number;
+  /** When this clone last fetched, in milliseconds: a remote branch is seen only as fresh as that. */
+  readonly fetched?: number;
+  /** Why no remote branch was read, when none could be. */
+  readonly branchesUnread?: string;
+  /** Remote branches dated by their tip's committer date, having no log: a clone wrote them, and no fetch moved them since. */
+  readonly committerDated: number;
 }
 
 /**
@@ -82,12 +80,9 @@ export interface UnmergedChanges {
   readonly sharing: readonly Sharing[];
   /** Other changes read that share nothing with the asked one. */
   readonly apart: number;
-  /** Worktrees git lists that could not be read, by path. */
+  /** Worktrees and remote branches that could not be read, by path or ref. */
   readonly unread: readonly string[];
-  /** Pull requests compared by a file list their host cut short: they may share more than is said. */
-  readonly filesCut: readonly ProposalPlace[];
-  /** Pull requests compared by a file list against a branch that is not the mainline, with that branch. */
-  readonly otherBase: readonly { readonly place: ProposalPlace; readonly base: string }[];
+  readonly window: ActiveWindow;
 }
 
 /**
@@ -233,38 +228,33 @@ function linesAt(root: string, other: ReadChange, base: string, both: ReadonlySe
 
 /**
  * The other change's files that `mine` also touches, and their lines carried
- * to `mine`'s base, or the host's file list and why it stands in. Only the
- * files both name are read: a change that shares none has no line read.
+ * to `mine`'s base. Only the files both name are read: a change that shares
+ * none has no line read.
  */
-function readAgainst(root: string, mine: AskedChange, read: Candidate['read'], listed: readonly string[]): { readonly theirs: ReadonlySet<string>; readonly carried?: ReadonlyMap<string, readonly LineRange[]>; readonly filesOnly?: FilesOnly } {
-  if ('filesOnly' in read) return { theirs: new Set(listed), filesOnly: read.filesOnly };
-  const both = new Set([...mine.lines.keys()].filter((file) => read.change.named.has(file)));
+function readAgainst(root: string, mine: AskedChange, change: ReadChange): { readonly theirs: ReadonlySet<string>; readonly carried?: ReadonlyMap<string, readonly LineRange[]> } {
+  const both = new Set([...mine.lines.keys()].filter((file) => change.named.has(file)));
   if (both.size === 0) return { theirs: both };
-  return linesAt(root, read.change, mine.base, both);
+  return linesAt(root, change, mine.base, both);
 }
 
-/** A pull request's commit as read by name, or why only its listed files can be. */
-function commitRead(head: string, names: ChangeNamed): Candidate['read'] {
-  if (!names.held) return { filesOnly: 'head-not-held' };
-  if (names.base === undefined || names.base === null || names.unread) return { filesOnly: 'lines-unread' };
-  return { change: { base: names.base, head, named: new Set(names.files) } };
+/** A remote branch's commit as read by name; undefined when git could not read it against the mainline. */
+function commitRead(head: string, names: ChangeNamed): ReadChange | undefined {
+  if (!names.held || names.base === undefined || names.base === null || names.unread) return undefined;
+  return { base: names.base, head, named: new Set(names.files) };
 }
 
-/** One place a change was seen, and what of it can be read there. */
+/** One place a change was seen, and its change as read there. */
 interface Reading {
   readonly place: UnmergedPlace;
-  readonly read: { readonly change: ReadChange } | { readonly filesOnly: FilesOnly };
-  /** The pull request as its host lists it, when the place is one. */
-  readonly pull?: ListedPullRequest;
+  readonly change: ReadChange;
 }
 
 interface Candidate extends Reading {
   /**
-   * The pull requests that joined this change, each read on its own commit and
-   * by its own file list: a worktree may have undone part of one, or moved past
-   * it, and each stays open.
+   * The remote branches that are this worktree's branch, each read on its own
+   * commit: the worktree may have moved past what it pushed, or undone part of it.
    */
-  readonly pulled: Reading[];
+  readonly pushed: Reading[];
 }
 
 /** Whether a branch name is the mainline's: the local branch `mainline` resolves to, or a remote's copy of it. */
@@ -292,65 +282,66 @@ export function holdsCommit(root: string, commit: string): boolean {
 }
 
 /**
- * Every other worktree of the repository at `root`, and every pull request in
- * `pullRequests`, set beside the change in the checkout at `root`, or beside
- * the `planned` places when any are named. A pull request whose head is a
- * worktree's is that worktree's change, seen twice; one whose head is this
- * checkout's is this change. `mainline` is a ref git reads, such as
- * `refs/remotes/origin/HEAD`. With nothing named and nothing changed there is
- * nothing to compare, and no other change, nor the pull requests, is read.
+ * Every other worktree of the repository at `root`, and every remote branch,
+ * that moved at or after `since`, in milliseconds, set beside the change in
+ * the checkout at `root`, or beside the `planned` places when any are named. A
+ * remote branch that is a worktree's branch is that worktree's change, seen
+ * twice; one that is this checkout's is this change. `mainline` is a ref git
+ * reads, such as `refs/remotes/origin/HEAD`. With nothing named and nothing
+ * changed there is nothing to compare, and no other change is read.
  */
-export function unmergedChanges(root: string, mainline: string, pullRequests: () => readonly ListedPullRequest[], planned: readonly PlannedPlace[] = []): UnmergedChanges {
+export function unmergedChanges(root: string, mainline: string, since: number, planned: readonly PlannedPlace[] = []): UnmergedChanges {
   const here = real(git(root, ['rev-parse', '--show-toplevel']).trim());
   const head = git(here, ['rev-parse', 'HEAD']).trim();
   const changed = askedChange(here, head, mainline);
   if (changed === undefined) throw new Error(`\`${mainline}\` and this checkout's HEAD share no history`);
   const asked = planned.length > 0 ? 'named' : 'diff';
   const mine = asked === 'named' ? { ...changed, lines: plannedAt(planned, changed) } : changed;
-  if (mine.lines.size === 0) return { mainline, base: mine.base, files: 0, asked, sharing: [], apart: 0, unread: [], filesCut: [], otherBase: [] };
+  if (mine.lines.size === 0) return { mainline, base: mine.base, files: 0, asked, sharing: [], apart: 0, unread: [], window: { since, idle: 0, committerDated: 0 } };
 
-  const { candidates, unread } = candidatesOf(here, head, mainline, pullRequests, 'others', new Set(mine.lines.keys()));
+  const { candidates, unread, window } = candidatesOf(here, head, mainline, since, 'others', new Set(mine.lines.keys()));
   const sharing: Sharing[] = [];
-  const filesCut: ProposalPlace[] = [];
-  const otherBase: { place: ProposalPlace; base: string }[] = [];
-  const isMainline = mainlineBranch(here, mainline);
   let apart = 0;
   for (const candidate of candidates) {
-    const readings = [candidate, ...candidate.pulled]
-      .filter(({ read }) => !('change' in read) || read.change.named.size > 0);
+    const readings = [candidate, ...candidate.pushed].filter(({ change }) => change.named.size > 0);
     if (readings.length === 0) continue;
     const shared: Sharing[] = [];
-    for (const reading of readings) {
-      const { place, read, pull } = reading;
-      const against = readAgainst(here, mine, read, pull?.files ?? []);
-      partlyRead(reading, isMainline, filesCut, otherBase);
-      const one = sharingOf(mine.lines, [place], against.theirs, against.carried, against.filesOnly);
+    for (const { place, change } of readings) {
+      const against = readAgainst(here, mine, change);
+      const one = sharingOf(mine.lines, [place], against.theirs, against.carried);
       if (one !== undefined) shared.push(one);
     }
     // Each place is named with what its own reading shares: places of one change that share the same are named together.
     if (shared.length === 0) apart += 1;
     else sharing.push(...together(shared));
   }
-  return { mainline, base: mine.base, files: mine.lines.size, asked, sharing, apart, unread, filesCut, otherBase };
+  return { mainline, base: mine.base, files: mine.lines.size, asked, sharing, apart, unread, window };
 }
 
 /**
- * Every change of the repository at `here`, whose commit is `head`: each worktree's, with the pull requests that are that
- * change seen again, and each pull request that is none's. `which` says whether this checkout's change is among them, and
- * `within`, when given, the only files a worktree's untracked ones are looked for among.
+ * Every change of the repository at `here`, whose commit is `head`, that moved
+ * at or after `since`: each worktree's, with the remote branch that is its
+ * branch, and each remote branch that is none's. `which` says whether this
+ * checkout's change is among them, and `within`, when given, the only files a
+ * worktree's untracked ones are looked for among. The mainline's own branches
+ * are no change.
  */
-function candidatesOf(here: string, head: string, mainline: string, pullRequests: () => readonly ListedPullRequest[], which: 'every' | 'others', within?: ReadonlySet<string>): { readonly candidates: Iterable<Candidate>; readonly unread: readonly string[] } {
+function candidatesOf(here: string, head: string, mainline: string, since: number, which: 'every' | 'others', within?: ReadonlySet<string>): { readonly candidates: Iterable<Candidate>; readonly unread: readonly string[]; readonly window: ActiveWindow } {
   const trees = worktreesOf(here);
   const ownBranch = trees.find((tree) => real(tree.path) === here)?.branch;
+  const isMainline = mainlineBranch(here, mainline);
   const byHead = new Map<string, Candidate>();
   const byBranch = new Map<string, Candidate>();
   const unread: string[] = [];
-  const asked = trees.filter((tree) => which === 'every' || real(tree.path) !== here);
-  unread.push(...asked.filter(({ gone }) => gone).map(({ path }) => path));
-  const read = asked.filter(({ gone }) => !gone);
-  // The worktrees are read while the host lists the pull requests.
+  const others = trees.filter((tree) => which === 'every' || real(tree.path) !== here);
+  unread.push(...others.filter(({ gone }) => gone).map(({ path }) => path));
+  const present = others.filter(({ gone }) => !gone);
+  // This checkout's own change is asked whatever its age; every other worktree only when it moved within the window, or when its git files cannot be dated, so that its reading names it.
+  const read = present.filter((tree) => real(tree.path) === here || (worktreeMoved(tree.path) ?? since) >= since);
+  const branches = remoteBranches(here, since, isMainline);
+  const moved = branches.moved;
   const reading = readChangeNames(read.map((tree) => ({ at: tree.path, head: tree.head, worktree: true })), mainline, within);
-  const pulls = pullRequests();
+  const named = readChangeNames(moved.map((branch) => ({ at: here, head: branch.head, worktree: false })), mainline).take();
   reading.take().forEach((names, at) => {
     const tree = read[at]!;
     // Its index or objects git cannot read, or no history in common with the mainline: the others still answer.
@@ -359,37 +350,36 @@ function candidatesOf(here: string, head: string, mainline: string, pullRequests
       return;
     }
     const change: ReadChange = { base: names.base, at: tree.path, head: tree.head, untracked: names.untracked, named: new Set([...names.files, ...names.untracked]) };
-    const candidate: Candidate = { place: { kind: 'worktree', path: tree.path, ...(tree.branch === undefined ? {} : { branch: tree.branch }) }, read: { change }, pulled: [] };
+    const candidate: Candidate = { place: { kind: 'worktree', path: tree.path, ...(tree.branch === undefined ? {} : { branch: tree.branch }) }, change, pushed: [] };
     // Each worktree holds its own change, edits included: a second one on the same commit is keyed by its path.
     byHead.set(byHead.has(tree.head) ? `${tree.head} ${tree.path}` : tree.head, candidate);
     if (tree.branch !== undefined) byBranch.set(tree.branch, candidate);
   });
-  const heads = [...new Set(pulls.flatMap(({ head: commit }) => (commit === undefined ? [] : [commit])))];
-  const named = readChangeNames(heads.map((commit) => ({ at: here, head: commit, worktree: false })), mainline).take();
-  const commits = new Map(heads.map((commit, at) => [commit, commitRead(commit, named[at]!)]));
-  for (const pull of pulls) {
-    // A pull request is a worktree's change when, from this repository, it is on that worktree's branch, pushed then or earlier,
-    // and otherwise when it points at that worktree's commit: worktrees cut at one commit differ by their edits, and the branch tells them apart.
-    const sameRepository = pull.crossRepository !== true;
-    const onBranch = sameRepository ? byBranch.get(pull.branch) : undefined;
-    if (which === 'others' && onBranch === undefined && (pull.head === head || (sameRepository && ownBranch !== undefined && pull.branch === ownBranch))) continue;
-    const place: ProposalPlace = { kind: 'pull-request', number: pull.number, branch: pull.branch, words: pull.words };
-    if (pull.head === undefined) {
-      // No commit to share with another: it is its own change, keyed by its number.
-      const filesOnly = { filesOnly: 'head-not-given' } as const;
-      if (onBranch === undefined) byHead.set(`#${String(pull.number)}`, { place, read: filesOnly, pull, pulled: [] });
-      else onBranch.pulled.push({ place, read: filesOnly, pull });
-      continue;
+  moved.forEach((branch, at) => {
+    // A remote branch is a worktree's change when it is that worktree's branch, pushed then or earlier, and otherwise when it points at that worktree's commit.
+    const onBranch = byBranch.get(branch.branch);
+    if (which === 'others' && onBranch === undefined && (branch.head === head || branch.branch === ownBranch)) return;
+    const change = commitRead(branch.head, named[at]!);
+    if (change === undefined) {
+      unread.push(branch.ref);
+      return;
     }
-    const fromCommit = commits.get(pull.head)!;
-    const seen = onBranch ?? byHead.get(pull.head);
-    if (seen === undefined) byHead.set(pull.head, { place, read: fromCommit, pull, pulled: [] });
-    else seen.pulled.push({ place, read: fromCommit, pull });
-  }
-  return { candidates: byHead.values(), unread };
+    const place: BranchPlace = { kind: 'branch', ref: branch.ref, branch: branch.branch };
+    const seen = onBranch ?? byHead.get(branch.head);
+    if (seen === undefined) byHead.set(branch.head, { place, change, pushed: [] });
+    else seen.pushed.push({ place, change });
+  });
+  const window: ActiveWindow = {
+    since,
+    idle: present.length - read.length + branches.idle,
+    ...(branches.fetched === undefined ? {} : { fetched: branches.fetched }),
+    ...(branches.unread === undefined ? {} : { branchesUnread: branches.unread }),
+    committerDated: moved.filter(({ dated }) => dated === 'commit').length,
+  };
+  return { candidates: byHead.values(), unread, window };
 }
 
-/** One change that is not merged: every place it was seen in, and the files it changes from where it left the mainline, as git spells them. */
+/** One change of the window: every place it was seen in, and the files it changes from where it left the mainline, as git spells them. */
 export interface UnmergedChange {
   readonly places: readonly UnmergedPlace[];
   /** Whether it is the change of the checkout that asked. */
@@ -397,37 +387,25 @@ export interface UnmergedChange {
   readonly files: readonly string[];
 }
 
-/** Every change of a repository that is not merged, and what of them could not be read whole. */
-export interface UnmergedWork extends Pick<UnmergedChanges, 'unread' | 'filesCut' | 'otherBase'> {
+/** Every change of a repository that moved within the window, and what of them could not be read. */
+export interface UnmergedWork extends Pick<UnmergedChanges, 'unread' | 'window'> {
   readonly changes: readonly UnmergedChange[];
 }
 
 /**
- * Every unmerged change {@link unmergedChanges} would set beside one, this
- * checkout's among them, and none set beside another. A change seen in a
- * worktree and in its pull request is one change, of the files either holds.
+ * Every change {@link unmergedChanges} would set beside one, this checkout's
+ * among them, and none set beside another. A change seen in a worktree and on
+ * its remote branch is one change, of the files either holds.
  */
-export function unmergedWork(root: string, mainline: string, pullRequests: () => readonly ListedPullRequest[]): UnmergedWork {
+export function unmergedWork(root: string, mainline: string, since: number): UnmergedWork {
   const here = real(git(root, ['rev-parse', '--show-toplevel']).trim());
-  // Asked before any change is read: a mainline git does not hold is a refusal, not every worktree unread.
-  const isMainline = mainlineBranch(here, mainline);
-  const { candidates, unread } = candidatesOf(here, git(here, ['rev-parse', 'HEAD']).trim(), mainline, pullRequests, 'every');
-  const filesCut: ProposalPlace[] = [];
-  const otherBase: { place: ProposalPlace; base: string }[] = [];
+  const { candidates, unread, window } = candidatesOf(here, git(here, ['rev-parse', 'HEAD']).trim(), mainline, since, 'every');
   const changes: UnmergedChange[] = [];
   for (const candidate of candidates) {
-    const readings = [candidate, ...candidate.pulled];
-    for (const reading of readings) partlyRead(reading, isMainline, filesCut, otherBase);
-    const files = new Set(readings.flatMap(({ read, pull }) => ('change' in read ? [...read.change.named] : pull?.files ?? [])));
+    const readings = [candidate, ...candidate.pushed];
+    const files = new Set(readings.flatMap(({ change }) => [...change.named]));
     const places = readings.map(({ place }) => place);
     if (files.size > 0) changes.push({ places, here: places.some((place) => place.kind === 'worktree' && real(place.path) === here), files: [...files].sort() });
   }
-  return { changes, unread, filesCut, otherBase };
-}
-
-/** Names `reading` where only the files its host lists were read, and the list may not be what git would say. */
-function partlyRead({ place, read, pull }: Reading, isMainline: (branch: string) => boolean, filesCut: ProposalPlace[], otherBase: { place: ProposalPlace; base: string }[]): void {
-  if ('change' in read || pull === undefined || place.kind !== 'pull-request') return;
-  if (pull.filesCut === true) filesCut.push(place);
-  if (pull.base !== undefined && !isMainline(pull.base)) otherBase.push({ place, base: pull.base });
+  return { changes, unread, window };
 }

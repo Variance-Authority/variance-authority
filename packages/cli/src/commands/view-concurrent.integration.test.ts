@@ -1,18 +1,18 @@
 // compass: variance-authority.reach.relations
 import { readFileSync, rmSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { basename } from 'node:path';
 import { mapPane, type ViewConcurrent, type ViewMap } from '@variance-authority/report/map';
 import { describe, expect, it } from 'vitest';
-import { commit, gh, git, home, pullRequests, worktree, write } from './ask-concurrent.fixture.js';
+import { commit, fetched, git, worktree, write } from './ask-concurrent.fixture.js';
 import { viewOutput } from './view-command.js';
 import { readConcurrent } from './view-concurrent-read.js';
 import { atMainline, mappedWorkspace } from './view-map.fixture.js';
 
-const NOW = Date.parse('2026-06-15T12:00:00Z');
+const NOW = Date.now();
 const core = 'packages/core/src/index.ts';
 const kit = 'packages/kit/src/index.ts';
 
-/** The mapped workspace as a clone of a repository on GitHub, at its mainline. */
+/** The mapped workspace as a clone with a remote, at its mainline. */
 async function cloned(): Promise<string> {
   const root = await mappedWorkspace();
   git(['remote', 'add', 'origin', 'https://github.com/acme/app.git'], root);
@@ -40,7 +40,6 @@ const noted = (read: Awaited<ReturnType<typeof carried>>, name: string) => mapPa
 describe('where unmerged work is, as a page of `variance view --concurrent` carries it', () => {
   it('counts the worktrees that edit each package, and a package names them with the files each edits', async () => {
     const root = await cloned();
-    pullRequests([]);
     const one = worktree(root, 'one');
     write(one, core, 'export const core = () => 2;\n');
     write(one, 'packages/core/README.md', 'core\n');
@@ -56,31 +55,31 @@ describe('where unmerged work is, as a page of `variance view --concurrent` carr
       [`worktree ${one} (one)`, core],
       [`worktree ${two} (two)`, core],
     ]);
-    expect(noted(read, 'unmerged work')).toBe('2 unmerged changes, each read from where it left origin/main, at 2026-06-15 12:00 UTC; 2 of them edit a package here');
+    expect(noted(read, 'unmerged work')).toMatch(/^2 unmerged changes, each read from where it left origin\/main, at [-0-9]+ [0-9:]+ UTC; 2 of them edit a package here$/u);
   });
 
-  it('counts a worktree and its pull request once, marks this checkout, and counts a pull request no worktree holds', async () => {
+  it('counts a worktree and its pushed branch once, marks this checkout, and counts a remote branch no worktree holds', async () => {
     const root = await cloned();
     const one = worktree(root, 'one');
     write(one, core, 'export const core = () => 2;\n');
     commit(one, 'one');
+    fetched(root, 'one', git(['rev-parse', 'HEAD'], one).trim(), 5);
     write(root, core, 'export const core = () => 4;\n');
-    pullRequests([
-      { number: 4, headRefName: 'one', headRefOid: git(['rev-parse', 'HEAD'], one).trim(), baseRefName: 'main', files: [{ path: core }], isCrossRepository: false },
-      { number: 5, headRefName: 'far', headRefOid: 'f'.repeat(40), baseRefName: 'release', files: [{ path: kit }], isCrossRepository: false },
-    ]);
+    const far = worktree(root, 'far');
+    write(far, kit, 'export const kit = () => 3;\n');
+    commit(far, 'far');
+    fetched(root, 'far', git(['rev-parse', 'HEAD'], far).trim(), 5);
+    git(['worktree', 'remove', '--force', far], root);
     const read = await carried(root);
     expect(counted(read)).toEqual([2, 1, 0]);
     const changes = rowsOf(read, '@t/core', 'unmerged')!.map(([change]) => String(change));
-    expect(changes).toContain(`worktree ${one} (one), pull request #4 (one)`);
+    expect(changes).toContain(`worktree ${one} (one), branch origin/one`);
     expect(changes.filter((change) => change.endsWith(', this checkout'))).toEqual([expect.stringContaining(`${basename(root)} (`)]);
-    expect(rowsOf(read, '@t/kit', 'unmerged')).toEqual([['pull request #5 (far)', 1]]);
-    expect(noted(read, 'not read whole')).toBe('#5: `gh` lists its files against `release`, not the mainline, so what it changes may differ from this.');
+    expect(rowsOf(read, '@t/kit', 'unmerged')).toEqual([['branch origin/far', 1]]);
   });
 
   it('counts a branch cut from another with the files of both, and a squashed one for as long as its worktree stands', async () => {
     const root = await cloned();
-    pullRequests([]);
     const parent = worktree(root, 'parent');
     write(parent, core, 'export const core = () => 2;\n');
     commit(parent, 'parent');
@@ -95,12 +94,12 @@ describe('where unmerged work is, as a page of `variance view --concurrent` carr
     expect(counted(await carried(root))).toEqual([2, 1, 0]);
   });
 
-  it('names a worktree that could not be read and a forge that did not answer', async () => {
+  it('names a worktree that could not be read', async () => {
     const root = await cloned();
     const gone = worktree(root, 'gone');
     rmSync(gone, { recursive: true });
     const read = await carried(root);
-    expect(noted(read, 'not read whole')).toMatch(/^Open pull requests were not read: `gh pr list` .*\. Worktree .*gone could not be read\.$/u);
+    expect(noted(read, 'not read whole')).toMatch(/Worktree .*gone could not be read\.$/u);
     expect(counted(read)).toEqual([0, 0, 0]);
   });
 
@@ -119,14 +118,11 @@ describe('where unmerged work is, as a page of `variance view --concurrent` carr
     expect(await readConcurrent(root, gone, NOW, map)).toEqual({ unread: expect.stringContaining('`refs/remotes/origin/gone` could not be read') });
   });
 
-  it('reads no worktree and asks no forge unless it is asked to', async () => {
+  it('reads no worktree unless it is asked to', async () => {
     const root = await cloned();
-    const asked = join(home, 'gh-asked');
-    gh(`echo "$*" >> '${asked}'; exit 1`);
     write(worktree(root, 'one'), core, 'export const core = () => 2;\n');
     const read = await carried(root, false);
     expect(read.concurrent).toBeUndefined();
     expect(counted(read)).toEqual([undefined, undefined, undefined]);
-    expect(() => readFileSync(asked)).toThrow('ENOENT');
   });
 });

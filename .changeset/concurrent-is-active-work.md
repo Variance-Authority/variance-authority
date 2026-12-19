@@ -1,0 +1,8 @@
+---
+'@variance-authority/sense': minor
+'@variance-authority/help': minor
+'@variance-authority/cli': minor
+'@variance-authority/report': patch
+---
+
+`ask concurrent` and `view --concurrent` read active work, not every unmerged change: the worktrees git wrote to and the remote branches a fetch moved within a window, two hours unless `--since` says (`30m`, `4h`, `3d`). A remote branch is dated by the fetch that moved it, not its commit date. An unmerged branch nobody moved is no longer read, and the answer counts what the window left out and says when the clone last fetched. No forge is asked any more: `gh` and `glab` are not run, and a pull request from a fork is not seen.

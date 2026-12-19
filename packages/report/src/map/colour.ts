@@ -302,7 +302,7 @@ const byConcurrent = (picture: Picture, map: DrawnMap, concurrent: ViewConcurren
   byCount(map, {
     id: 'concurrent',
     label: 'unmerged work',
-    hint: 'how many unmerged changes edit each package, whatever files of it they edit: a worktree, with its uncommitted edits, and the pull request open for it are one change. Two in one package are no conflict, and a package with none may still be one that a change not read here edits. A branch cut from another counts that branch’s files too, and a branch merged by squash or rebase counts while its worktree stands',
+    hint: 'how many unmerged changes edit each package, whatever files of it they edit: a worktree, with its uncommitted edits, and the branch it pushed are one change, each read when it moved in the last two hours. Two in one package are no conflict, and a package with none may still be one that a change not read here edits. A branch cut from another counts that branch’s files too, and a branch merged by squash or rebase counts while its worktree stands',
     ...unlessFolders(picture, concurrentAbsent(concurrent)),
     counts: concurrentCounts(concurrent),
     one: 'unmerged change',

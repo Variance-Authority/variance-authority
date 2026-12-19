@@ -5,7 +5,7 @@ import { codeUnitOrder } from '@variance-authority/core/segment';
 
 /** One change that is not merged. */
 export interface ConcurrentChange {
-  /** Every place it was seen in, as a person names them: a worktree, and the pull request open for it. */
+  /** Every place it was seen in, as a person names them: a worktree, and the branch it pushed. */
   readonly places: readonly string[];
   /** The files it edits in each package of the map, by the package's directory as the map spells it. */
   readonly files: Readonly<Record<string, readonly string[]>>;

@@ -1,14 +1,12 @@
 /**
  * The repository `variance ask concurrent` is asked about in the tests: a
- * mainline that is a remote-tracking ref, sibling worktrees, and the pull
- * requests a stub `gh` lists, or the merge requests a stub `glab` lists. Each
- * case starts in a new home, with a `gh` logged in to github.com that fails to list,
- * and a `glab` that owns no host.
+ * mainline that is a remote-tracking ref, sibling worktrees, and remote
+ * branches as a fetch left them.
  */
 import { execFileSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { delimiter, dirname, join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, expect, vi } from 'vitest';
 import { EXIT_CLEAN } from '../exit.js';
 import { run } from './ask-packages.fixture.js';
@@ -19,8 +17,6 @@ export let home: string;
 beforeEach(() => {
   home = realpathSync(mkdtempSync(join(tmpdir(), 'va-concurrent-')));
   vi.stubEnv('VARIANCE_AUTHORITY_CACHE', join(home, 'cache'));
-  gh('case "$*" in "auth token --hostname github.com") echo gho_stub ;; *) exit 1 ;; esac');
-  glab('exit 1');
 });
 
 afterEach(() => {
@@ -30,97 +26,6 @@ afterEach(() => {
 
 export function git(args: readonly string[], root: string): string {
   return execFileSync('git', ['-c', 'user.name=Dev', '-c', 'user.email=dev@acme.test', ...args], { cwd: root, encoding: 'utf8', stdio: 'pipe' });
-}
-
-/** `name` on the path, as a shell script whose body is `body`. */
-function stub(name: string, body: string): void {
-  const bin = join(home, 'bin');
-  mkdirSync(bin, { recursive: true });
-  writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`);
-  chmodSync(join(bin, name), 0o755);
-  if (!(process.env['PATH'] ?? '').startsWith(`${bin}${delimiter}`)) vi.stubEnv('PATH', `${bin}${delimiter}${process.env['PATH'] ?? ''}`);
-}
-
-/** `gh` on the path, as a shell script whose body is `body`. */
-export const gh = (body: string): void => stub('gh', body);
-
-/** `glab` on the path, as a shell script whose body is `body`. */
-export const glab = (body: string): void => stub('glab', body);
-
-/** A shell line that appends to `<cli>-sent` in the home each token variable of `pattern` a listing call runs with: the token it would send. */
-export const sent = (cli: string, pattern: string): string => `{ env | grep -E '^(${pattern})=' || true; } >> '${join(home, `${cli}-sent`)}'`;
-
-/** The variables `gh` reads a token from, and `glab`'s. */
-export const GH_TOKENS = 'GH_TOKEN|GITHUB_TOKEN|GH_ENTERPRISE_TOKEN|GITHUB_ENTERPRISE_TOKEN';
-export const GLAB_TOKENS = 'GITLAB_TOKEN|GITLAB_ACCESS_TOKEN|OAUTH_TOKEN';
-
-/**
- * A `glab` storing a token for `host` alone, refusing `auth status`, whose GraphQL API lists `requests` as the
- * project's open merge requests, each with its `paths` as its diff stats and
- * `fileCount` (as many as its paths unless given) as the files it changes, from
- * this project unless `sourceProjectId` names a fork. Every call's arguments are
- * appended to `glab-asked` in the home, and the token variables its listing
- * runs with to `glab-sent`.
- */
-export function mergeRequests(host: string, requests: readonly { readonly iid: number; readonly sha: string; readonly source_branch: string; readonly target_branch: string; readonly paths: readonly string[]; readonly fileCount?: number; readonly sourceProjectId?: number }[]): void {
-  const nodes = requests.map((request) => ({
-    iid: String(request.iid),
-    diffHeadSha: request.sha,
-    sourceBranch: request.source_branch,
-    targetBranch: request.target_branch,
-    sourceProjectId: request.sourceProjectId ?? 1,
-    targetProjectId: 1,
-    diffStats: request.paths.map((path) => ({ path })),
-    diffStatsSummary: { fileCount: request.fileCount ?? request.paths.length },
-  }));
-  writeFileSync(join(home, 'mrs.json'), JSON.stringify({ data: { project: { mergeRequests: { nodes } } } }));
-  glab([
-    `echo "$*" >> '${join(home, 'glab-asked')}'`,
-    'case "$*" in',
-    `  "config get token --host ${host}") echo glpat_stub ;;`,
-    '  "config get token"|"config get token "*) ;;',
-    '  "auth "*) exit 1 ;;',
-    '  "config get host") echo "${GITLAB_HOST:-gitlab.com}" ;;',
-    `  "api graphql "*) ${sent('glab', GLAB_TOKENS)}; cat '${join(home, 'mrs.json')}' ;;`,
-    '  *) exit 1 ;;',
-    'esac',
-  ].join('\n'));
-}
-
-/**
- * A `glab` whose config holds a root `token` and no host's own, naming
- * gitlab.com as its host: asked for the token of any host it falls back to the
- * root one, as glab's `GetWithSource` does, and its GraphQL API answers with no
- * merge request. Every call's arguments are appended to `glab-asked` in the home.
- */
-export function glabRootToken(): void {
-  glab([
-    `echo "$*" >> '${join(home, 'glab-asked')}'`,
-    'case "$*" in',
-    '  "config get token"|"config get token --host "*) echo glpat_root ;;',
-    '  "config get host") echo gitlab.com ;;',
-    `  "api graphql "*) echo '{"data":{"project":{"mergeRequests":{"nodes":[]}}}}' ;;`,
-    '  *) exit 1 ;;',
-    'esac',
-  ].join('\n'));
-}
-
-/**
- * A `gh` storing a token for `host` alone, refusing `auth status`, whose `gh pr list` names `rows` whatever
- * repository it is asked for. Every call's arguments are appended to
- * `gh-asked` in the home, and the token variables its listing runs with to `gh-sent`.
- */
-export function pullRequests(rows: readonly object[], host = 'github.com'): void {
-  const file = join(home, 'prs.json');
-  writeFileSync(file, JSON.stringify(rows));
-  gh([
-    `echo "$*" >> '${join(home, 'gh-asked')}'`,
-    'case "$*" in',
-    `  "auth token --hostname ${host}") echo gho_stub ;;`,
-    '  "auth "*) exit 1 ;;',
-    `  *) ${sent('gh', GH_TOKENS)}; cat '${file}' ;;`,
-    'esac',
-  ].join('\n'));
 }
 
 export const lines = (count: number, from = 1): string => Array.from({ length: count }, (_, at) => `export const line${String(from + at)} = ${String(from + at)};`).join('\n') + '\n';
@@ -150,8 +55,7 @@ export function publish(root: string): void {
 
 /**
  * A primary checkout on `main`, cloned from `origin` at `url`, with three files
- * of twenty lines, published as the mainline. The origin is on GitHub unless
- * `url` says otherwise, so the stub `gh` is asked.
+ * of twenty lines, published as the mainline.
  */
 export function primary(url = 'https://github.com/acme/app.git'): string {
   const root = join(home, 'repo');
@@ -180,4 +84,41 @@ export async function asked(at: string, ...args: readonly string[]): Promise<str
   expect(answered.err).toBe('');
   expect(answered.code).toBe(EXIT_CLEAN);
   return answered.out;
+}
+
+/**
+ * `branch` of `origin` at `commit`, as a fetch `minutesAgo` minutes ago left it:
+ * the tracking ref moved, and its log dated by that fetch.
+ */
+export function fetched(root: string, branch: string, commit: string, minutesAgo: number): void {
+  const at = Math.floor(Date.now() / 1000) - minutesAgo * 60;
+  execFileSync('git', ['update-ref', '-m', 'fetch: storing head', `refs/remotes/origin/${branch}`, commit], { cwd: root, stdio: 'pipe', env: { ...process.env, GIT_COMMITTER_NAME: 'Dev', GIT_COMMITTER_EMAIL: 'dev@acme.test', GIT_COMMITTER_DATE: `@${String(at)} +0000` } });
+  const common = git(['rev-parse', '--path-format=absolute', '--git-common-dir'], root).trim();
+  utimesSync(join(common, 'logs', 'refs', 'remotes', 'origin', branch), at, at);
+}
+
+/** A commit on top of the mainline that changes line `line` of `file`, dated `daysAgo` days ago, held by no branch or worktree. */
+export function oldCommit(root: string, file: string, line: number, daysAgo: number): string {
+  const at = `@${String(Math.floor(Date.now() / 1000) - daysAgo * 86_400)} +0000`;
+  const path = join(home, `old-${String(line)}`);
+  git(['worktree', 'add', '--quiet', '--detach', path, 'refs/remotes/origin/main'], root);
+  edit(path, file, line, `export const line${String(line)} = ${String(line * 1000)};`);
+  git(['add', '-A'], path);
+  execFileSync('git', ['-c', 'user.name=Dev', '-c', 'user.email=dev@acme.test', 'commit', '--quiet', '-m', 'old'], { cwd: path, stdio: 'pipe', env: { ...process.env, GIT_COMMITTER_DATE: at, GIT_AUTHOR_DATE: at } });
+  const commit = git(['rev-parse', 'HEAD'], path).trim();
+  git(['worktree', 'remove', '--force', path], root);
+  return commit;
+}
+
+/** The worktree at `path`, as if nobody had touched its git directory for `hoursAgo` hours. */
+export function leftAlone(path: string, hoursAgo: number): void {
+  const at = Date.now() / 1000 - hoursAgo * 3600;
+  const dir = git(['rev-parse', '--path-format=absolute', '--git-dir'], path).trim();
+  for (const file of ['index', 'HEAD', join('logs', 'HEAD')]) {
+    try {
+      utimesSync(join(dir, file), at, at);
+    } catch {
+      // A git directory without that file has nothing to date.
+    }
+  }
 }

@@ -117,6 +117,7 @@ export const PER_COMMAND: Record<(typeof COMMANDS)[number], readonly string[]> =
     '--file',
     '--consumer',
     '--files',
+    '--since',
     '--area',
     '--roles',
     '--declarations',
