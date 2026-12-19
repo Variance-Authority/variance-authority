@@ -109,7 +109,7 @@ export function unmergedOf(
 ): { readonly changes: readonly UnmergedSaid[]; readonly missed: readonly string[] } {
   const read = againstMainline(mainline, () => unmergedWork(root, mainline.ref, since, around));
   if ('unchanged' in read) return { changes: [], missed: [`This checkout changes nothing from the mainline, so there is nothing to set other work beside, and none is read.`] };
-  return { changes: read.changes.map(({ places, here, files }) => ({ places: places.map(placeOf), here, files })), missed: [windowSaid(read.window, now), ...missedOf(read)] };
+  return { changes: read.changes.map(({ places, here, files }) => ({ places: places.map(placeOf), here, files })), missed: [...windowSaid(read.window, now), ...missedOf(read)] };
 }
 
 /** What `reading` read, or a refusal naming the mainline when git could not read it. */
@@ -140,10 +140,12 @@ function ago(ms: number): string {
 /** A time as the answer names it: to the minute, in UTC. */
 const minute = (at: number): string => `${new Date(at).toISOString().slice(0, 16)}Z`;
 
-/** What the window read and left out, in one sentence. */
-function windowSaid(window: ActiveWindow, now: number): string {
+/** What the window left out, in one sentence; none when it left out nothing. */
+function windowSaid(window: ActiveWindow, now: number): readonly string[] {
+  // Nothing left out says nothing.
+  if (window.idle === 0) return [];
   const fetched = window.fetched === undefined ? 'this clone has not fetched' : `the last fetch was ${ago(now - window.fetched)} ago`;
-  return `Work moved before ${minute(window.since)}, ${ago(now - window.since)} ago, is not read: ${plural(window.idle, 'worktree or remote branch', 'worktrees and remote branches')}. Remote branches are as fresh as the last fetch, and ${fetched}. A pull request from a fork is not seen.`;
+  return [`Work moved before ${minute(window.since)}, ${ago(now - window.since)} ago, is not read: ${plural(window.idle, 'worktree or remote branch', 'worktrees and remote branches')}. Remote branches are as fresh as the last fetch, and ${fetched}. A pull request from a fork is not seen.`];
 }
 
 const spans = (ranges: readonly { readonly start: number; readonly end: number }[]): string =>
@@ -188,7 +190,7 @@ export function formatConcurrent(read: Concurrent, now: number, spell: Spelling 
     '',
     ...(read.sharing.length === 0 ? [`No other change active since ${minute(read.window.since)} touches ${read.asked === 'named' ? 'the files named' : 'what this one does'}.`] : read.sharing.flatMap((one) => [...shared(one), ''])),
     ...(read.apart === 0 ? [] : [`${plural(read.apart, 'other change shares', 'other changes share')} nothing with ${read.asked === 'named' ? 'the files named' : 'this one'}.`]),
-    windowSaid(read.window, now),
+    ...windowSaid(read.window, now),
     ...missedOf(read),
   ].join('\n').replace(/\n+$/u, '');
 }

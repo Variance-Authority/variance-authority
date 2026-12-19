@@ -9,12 +9,11 @@ import { expect, it } from 'vitest';
 // @ts-expect-error -- a plain ES module script with no declarations
 import { ARTIFACT_ROOT, runCheckoutCase } from '../scripts/run-case.mjs';
 
-/** The run's clock: the index snapshot time, the age of the recorded run, and where the window of `ask concurrent` starts. */
+/** The run's clock: the index snapshot time and the age of the recorded run. */
 const shape = (text: string) =>
   text
     .replace(/Snapshot \S+ may miss/g, 'Snapshot TIME may miss')
-    .replace(/landed [^,.]+ ago/g, 'landed AGO')
-    .replace(/Work moved before \S+, [^,]+ ago/g, 'Work moved before TIME, AGO');
+    .replace(/landed [^,.]+ ago/g, 'landed AGO');
 
 it('commits the answer each landing-page terminal shows, as a fresh run prints it', () => {
   const answers: Record<string, string> = runCheckoutCase();

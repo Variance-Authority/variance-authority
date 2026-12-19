@@ -361,8 +361,8 @@ every window takes; `m` is a month there, so it is refused:
   the answer counts those.
 
 An unmerged branch nobody moved within the window is not somebody's work, and is
-not read. The answer says how many worktrees and remote branches moved before
-the window and when this clone last fetched, from whichever worktree did: a
+not read. When the window leaves any out, the answer says how many worktrees
+and remote branches moved before it and when this clone last fetched, from whichever worktree did: a
 remote branch is as fresh as that fetch. A pull request from a fork has no branch in this clone, and is not seen.
 A clone that keeps its refs in reftable has its remote branches named as not
 read. No forge is asked.

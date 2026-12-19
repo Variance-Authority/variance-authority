@@ -136,10 +136,19 @@ describe('variance ask concurrent, within the window', () => {
     writeFileSync(fetchHead, '');
     const at = Date.now() / 1000 - 30 * 60;
     utimesSync(fetchHead, at, at);
+    leftAlone(fetcher, 3);
     const mine = worktree(root, 'mine');
     edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
 
-    expect(await asked(mine)).toContain('Remote branches are as fresh as the last fetch, and the last fetch was 30 minutes ago.');
+    expect(await asked(mine)).toContain('is not read: 1 worktree or remote branch. Remote branches are as fresh as the last fetch, and the last fetch was 30 minutes ago.');
+  });
+
+  it('says nothing of the window when it left nothing out', async () => {
+    const root = primary();
+    const mine = worktree(root, 'mine');
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+
+    expect(await asked(mine)).not.toContain('Work moved before');
   });
 
   it('names a worktree whose file was edited within the window, though no git command has looked at it since', async () => {
