@@ -122,8 +122,7 @@ A Rust story holds less than a JavaScript one:
   compile and names both targets.
 
 A story is written of a test that failed as of one that passed. A tape keeps
-2^28 blocks; past that the story is partial and says it left blocks off, at
-least as many as it counted before it stopped counting. A
+2^28 blocks; past that the story is partial and says how many it left off. A
 test whose process did not exit, killed or aborted, leaves a story marked lost,
 and one that left no tape at all is named on stderr.
 
