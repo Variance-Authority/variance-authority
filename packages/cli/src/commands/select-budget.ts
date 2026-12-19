@@ -193,8 +193,8 @@ function editedOnly(
 /**
  * The paths the change edited that this wave admits outside the budget: none
  * past 0 hops, whose first wave ran them; only those collected, when the
- * runner collected first; only those a shard was placed, when it was. A path
- * that is not a test reaches the runner, which keeps only what it collects.
+ * runner collected first. A sharded first wave admits them on every shard. A
+ * path that is not a test reaches the runner, which keeps only what it collects.
  */
 function editsOf(selection: SuiteReading, budget: Budget): readonly string[] {
   if ((budget.from ?? 0) > 0) return [];
