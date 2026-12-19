@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { asked, commit, edit, fetched, git, leftAlone, lines, oldCommit, primary, publish, worktree, write } from './ask-concurrent.fixture.js';
+import { run } from './ask-packages.fixture.js';
 
 /**
  * `variance ask concurrent` names work active within the window, not every
@@ -33,6 +34,7 @@ describe('variance ask concurrent, within the window', () => {
     expect(out).not.toContain('origin/stale');
     expect(out).not.toContain(idle);
     expect(out).toContain('No other change active since');
+    expect(out).toMatch(/2 hours ago, is not read: 2 worktrees and remote branches\. Remote branches are as fresh as the last fetch, and this clone has not fetched\. An edit no git command has looked at yet, and a pull request from a fork, are not seen\./u);
   });
 
   it('widens the window to what `--since` says', async () => {
@@ -42,6 +44,17 @@ describe('variance ask concurrent, within the window', () => {
     edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
 
     expect(await asked(mine, '--since', '4h')).toContain('branch origin/stale');
+  });
+
+  it('refuses a window it cannot read, and says how to spell one', async () => {
+    const root = primary();
+    const mine = worktree(root, 'mine');
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+    process.chdir(mine);
+
+    const answered = await run(['ask', 'concurrent', '--since', 'two hours']);
+    expect(answered.err).toContain('`--since two hours` is no window: say minutes, hours or days, such as `30m`, `2h` or `3d`.');
+    expect(answered.code).not.toBe(0);
   });
 
   it('lists a change that is a worktree and its pushed branch once, with both places', async () => {

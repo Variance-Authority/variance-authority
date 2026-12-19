@@ -135,7 +135,7 @@ const minute = (at: number): string => `${new Date(at).toISOString().slice(0, 16
 /** What the window read and left out, in one sentence. */
 function windowSaid(window: ActiveWindow, now: number): string {
   const fetched = window.fetched === undefined ? 'this clone has not fetched' : `the last fetch was ${ago(now - window.fetched)} ago`;
-  return `Work moved before ${minute(window.since)}, ${ago(now - window.since)} ago, is not read: ${plural(window.idle, 'worktree or remote branch', 'worktrees and remote branches')}. Remote branches are as fresh as the last fetch, and ${fetched}.`;
+  return `Work moved before ${minute(window.since)}, ${ago(now - window.since)} ago, is not read: ${plural(window.idle, 'worktree or remote branch', 'worktrees and remote branches')}. Remote branches are as fresh as the last fetch, and ${fetched}. An edit no git command has looked at yet, and a pull request from a fork, are not seen.`;
 }
 
 const spans = (ranges: readonly { readonly start: number; readonly end: number }[]): string =>
