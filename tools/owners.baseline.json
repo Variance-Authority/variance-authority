@@ -636,7 +636,7 @@
   },
   {
     "idiom": "digest",
-    "at": "tools/tla-plan.mjs",
+    "at": "tools/tla-plan-explorer.mjs",
     "count": 1
   },
   {

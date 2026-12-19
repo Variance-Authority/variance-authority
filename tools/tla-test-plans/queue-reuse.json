@@ -1,7 +1,10 @@
 {
   "model": "packages/cli/src/commands/__fixtures__/QueueReuse.tla",
   "replays": [
-    "packages/cli/src/commands/select-tested-contract.test.ts"
+    {
+      "file": "packages/cli/src/commands/select-tested-contract.test.ts",
+      "suite": "unit"
+    }
   ],
   "config": [
     "INIT Init",
