@@ -189,9 +189,8 @@ export function formatConcurrent(read: Concurrent, now: number, spell: Spelling 
 export const concurrent: Tool<unknown> = {
   name: 'docs_concurrent',
   description:
-    'Other worktrees and remote branches moved within the window that change the files named, or this checkout\'s diff, ' +
-    'with the lines and files both changed. A worktree moves when git writes its index or HEAD, a remote branch when a fetch moves it; ' +
-    'an edit no git command has seen yet, and a pull request from a fork, are not seen. Reads git alone; writes nothing.',
+    'Worktrees and remote branches active in the window that change the files named or this checkout\'s diff, ' +
+    'with the lines both changed. Reads git only.',
   inputSchema: {
     type: 'object',
     properties: {
@@ -202,7 +201,7 @@ export const concurrent: Tool<unknown> = {
       },
       since: {
         type: 'string',
-        description: `The window, such as \`30m\`, \`2h\` or \`3d\`: work moved within it is read. Default \`${ACTIVE_WINDOW}\`.`,
+        description: 'Window such as 30m, 2h or 3d; default 2h.',
       },
     },
     additionalProperties: false,

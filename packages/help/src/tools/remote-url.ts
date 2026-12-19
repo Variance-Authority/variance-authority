@@ -20,7 +20,7 @@ export interface Remote {
  * not parse. An HTTP(S) URL's port is part of the host a forge knows it by; an
  * SSH port, scp-like `[host:port]:path` included, is not.
  */
-export function remoteAt(url: string): Remote | 'local' | 'unknown' {
+function remoteAt(url: string): Remote | 'local' | 'unknown' {
   const path = (rest: string): string => rest.replace(/^\/+/u, '').replace(/\/+$/u, '').replace(/\.git$/u, '');
   if (/^[a-z][a-z0-9+.-]*::/iu.test(url)) return 'unknown';
   const scheme = /^([a-z][a-z0-9+.-]*):\/\//iu.exec(url);
