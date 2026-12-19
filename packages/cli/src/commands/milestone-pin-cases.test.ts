@@ -167,10 +167,12 @@ describe('the cases a checkout landed without coverage', () => {
     });
     await refetch(home, worktree, next);
 
-    // The row stands where the partial run measured it; the cases the older run landed alone do not.
+    // The row stands where the partial run measured it, and so do the cases it
+    // ran; the cases the older run landed alone do not.
     expect(await suiteBase(worktree, { env: LOCAL })).toMatchObject({ repin: { repinned: true, kept: ['test/total.test.ts'], cased: [] } });
     expect((await readOwnLayer(own))?.cased).toBeUndefined();
     expect(JSON.stringify(recordedEyesAt(own) ?? {})).not.toContain('"cased"');
+    expect(recordedEyesAt(own)?.journals).toContainEqual({ case: PARTIAL.id, attempt: 1, journal: journal('partial') });
   });
 
 });

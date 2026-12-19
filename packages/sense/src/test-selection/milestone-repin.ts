@@ -179,6 +179,10 @@ async function repin(coverageFile: string, record: LastFetched, root: string, la
   const kept = new Set(states.flatMap((state) => state.files));
   const casedKept = new Set(casedStates.flatMap((state) => state.files));
   const keptCases = new Set([...[...kept].filter((file) => !staleCases.has(file)), ...casedKept]);
+  // Of a file whose row a later partial run keeps, that run's cases stand and
+  // the refused landing's do not: the runs record names which it laid.
+  const runsBefore = await readCommitRuns(coverageFile);
+  const partly = laidSince(runsBefore, states, [...kept].filter((file) => staleCases.has(file)));
   // A row the new record replaced is dropped, though cases of its file stand.
   const dropped = [...rejected.keys()].filter((file) => !kept.has(file));
   const droppedBecause: Partial<Record<RepinDrop, number>> = {};
@@ -208,11 +212,11 @@ async function repin(coverageFile: string, record: LastFetched, root: string, la
   const laid = repinnedCases(milestoneCases.index, ownCases.index, keptCases, (file) => {
     const [from, to] = [texts.get(file), ownTexts.get(file)];
     return from === undefined || to === undefined ? undefined : edits(file, from, to);
-  });
+  }, partly);
   const cases = laid === undefined ? undefined : followRowsIn({ index: laid }, view, texts, edits).index;
-  const eyes = repinnedEyes(milestoneCases.eyes, ownCases, cases, keptCases);
+  const eyes = repinnedEyes(milestoneCases.eyes, ownCases, cases, keptCases, partly);
   const recorded = Array.from(view.testPath.all(), (path) => view.string(path));
-  const runs = repinnedRuns(await readCommitRuns(coverageFile), commit, record, published, recorded, kept);
+  const runs = repinnedRuns(runsBefore, commit, record, published, recorded, kept);
 
   // The snapshot first: its new rows beside the old runs record read the
   // milestone's tests from the old pin, which only widens, where the new runs
@@ -266,24 +270,40 @@ function ownSubset(own: TestCoverage, tests: ReadonlySet<string>): TestCoverage 
 }
 
 /**
+ * Of `files`, whose cases this checkout landed in part since, the cases those
+ * runs laid, as the runs record names them by the commits of the `states`
+ * their rows stand on. A file it names none of keeps none.
+ */
+function laidSince(runs: CommitRuns | undefined, states: readonly OwnState[], files: readonly string[]): ReadonlyMap<string, ReadonlySet<string>> {
+  const stands = [...(runs?.landings ?? []).map((landing) => ({ ...landing, commit: runs!.commit })), ...(runs?.standing ?? [])];
+  return new Map(files.map((file) => {
+    const at = new Set(states.filter((state) => state.files.includes(file)).map((state) => state.commit));
+    return [file, new Set(stands.flatMap((stand) => stand.commit !== undefined && at.has(stand.commit) && stand.partly?.includes(file) === true ? stand.cases?.[file] ?? [] : []))];
+  }));
+}
+
+/**
  * The milestone's case index with the cases of `tests` laid over it from the
- * record's own. Without either there is nothing this checkout's cases could
- * be laid on, and the record carries none. `edit` gives, of a module, the edit
- * from the text the milestone cut it at to the text this checkout did.
+ * record's own, and of each file in `partly` only the cases it names, beside
+ * the milestone's others. Without either there is nothing this checkout's
+ * cases could be laid on, and the record carries none. `edit` gives, of a
+ * module, the edit from the text the milestone cut it at to the text this
+ * checkout did.
  */
 export function repinnedCases(
   milestone: Uint8Array | undefined,
   own: Uint8Array | undefined,
   tests: ReadonlySet<string>,
   edit?: EditOf,
+  partly: ReadonlyMap<string, ReadonlySet<string>> = new Map(),
 ): Uint8Array | undefined {
   const opened = own === undefined ? undefined : openSetExecutionIndex(own);
-  if (own === undefined || opened === undefined || tests.size === 0) return milestone;
+  if (own === undefined || opened === undefined || tests.size + partly.size === 0) return milestone;
   const index = decodeSetExecutionIndex(own);
   // Crossings name a case by its position, so the kept cases are renumbered.
   const at = new Map<number, number>();
   const cases = index.tests.filter((test, position) => {
-    if (!tests.has(test.file)) return false;
+    if (!tests.has(test.file) && partly.get(test.file)?.has(test.id) !== true) return false;
     at.set(position, at.size);
     return true;
   });
@@ -314,26 +334,28 @@ export function repinnedCases(
   });
   const fresh = encodeAsSetExecutionIndex({ tests: cases, modules: kept.map(({ module }) => module) }, kept.map(({ owner }) => owner), { lines, visits });
   const files = [...tests];
-  return layerCaseIndex(milestone, fresh, { ran: files, finished: files, before: false }, edit).merged;
+  return layerCaseIndex(milestone, fresh, { ran: [...files, ...partly.keys()], finished: files, before: false }, edit).merged;
 }
 
 /**
  * The Eyes section once the record stands on the milestone: the journals of
- * the cases of `tests` are the record's own, as a run of them would have laid
- * them, and every other case's are the milestone's. A case the repinned index
- * no longer holds has none, and a section that does not read is none.
+ * the cases of `tests`, and those `partly` names, are the record's own, as a
+ * run of them would have laid them, and every other case's are the
+ * milestone's. A case the repinned index no longer holds has none, and a
+ * section that does not read is none.
  */
 function repinnedEyes(
   milestone: Uint8Array | undefined,
   own: { readonly index?: Uint8Array; readonly eyes?: Uint8Array },
   merged: Uint8Array | undefined,
   tests: ReadonlySet<string>,
+  partly: ReadonlyMap<string, ReadonlySet<string>>,
 ): Uint8Array | undefined {
   const index = merged === undefined ? undefined : openSetExecutionIndex(merged);
   if (index === undefined) return undefined;
   const ran = own.index === undefined || openSetExecutionIndex(own.index) === undefined
     ? []
-    : decodeSetExecutionIndex(own.index).tests.filter((test) => tests.has(test.file)).map((test) => test.id);
+    : decodeSetExecutionIndex(own.index).tests.filter((test) => tests.has(test.file) || partly.get(test.file)?.has(test.id) === true).map((test) => test.id);
   const ours = new Set(ran);
   const held = readableEyes(own.eyes);
   const fresh = held === undefined ? undefined : {
