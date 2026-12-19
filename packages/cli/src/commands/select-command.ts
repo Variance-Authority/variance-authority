@@ -185,15 +185,11 @@ async function untested(request: SuiteRequest): Promise<SuiteReading> {
   const { at, source } = found;
   // The record the selection reads, which a shard's record names; a skip list alone does not say which.
   const read = found.held ? selection.recordDigestAt(at) : undefined;
-  const said = async (input: SelectInput, held?: Held, edited?: readonly string[]): Promise<SuiteReading> => {
+  const said = async (input: SelectInput, held?: Held): Promise<SuiteReading> => {
     const sourced = source === undefined ? input : { ...input, source };
     if (request.hand !== undefined) await handReading(request.hand, { input: sourced, ...(read === undefined ? {} : { read }) });
     const reading = await fall(sourced, held, at);
-    return {
-      ...reading,
-      ...(read === undefined ? {} : { read }),
-      ...(reading.reading.distances === undefined || edited === undefined || edited.length === 0 ? {} : { changed: edited }),
-    };
+    return read === undefined ? reading : { ...reading, read };
   };
 
   // Asked of the file before anything is decoded, because *no recording here*
@@ -274,7 +270,6 @@ async function untested(request: SuiteRequest): Promise<SuiteReading> {
   })();
   if (changes === undefined) return said({ ...recorded, ground: { kind: 'no-diff', from: base } });
   const { diff, groups } = changes;
-  const change = selection.changeOfDiff(diff);
 
   // Each group's install is read from the commit it last ran at, through the
   // install its runs kept, keyed by that commit (`undefined` for the journal's).
@@ -365,7 +360,7 @@ async function untested(request: SuiteRequest): Promise<SuiteReading> {
       ? await recordAgainst(here, standChange(group, files), options)
       : await recordAgainst(
           here,
-          selection.withWholeFiles(change, [...question.whole, ...files]),
+          selection.withWholeFiles(selection.changeOfDiff(diff), [...question.whole, ...files]),
           handed ? { ...options, undone: false } : options,
         );
     return hit === undefined || answer === undefined ? answer : everyTest([], hit, answer);
@@ -399,12 +394,11 @@ async function untested(request: SuiteRequest): Promise<SuiteReading> {
           }),
         };
 
-  // The budget prices edits in the journal's diff. The local fallback reads what moved across all groups and installs.
-  const answer = await said({ ...rested, ground }, { changed: moved, relations }, groups[0]!.changed);
+  const answer = await said({ ...rested, ground, edited: groups[0]!.changed }, { changed: moved, relations });
   // FIXME: a stand's tests were read against their own diff, and the case cut
   // reads the journal's alone, so a selection with stands runs its files whole.
   if (request.grain !== 'case' || ground.kind !== 'read' || stands.length > 0) return answer;
-  return await withCases(answer, at, ground.narrowing, change.lines);
+  return await withCases(answer, at, ground.narrowing, selection.changedLines(diff));
 }
 
 /**

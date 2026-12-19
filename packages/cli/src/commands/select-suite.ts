@@ -88,12 +88,7 @@ export interface SuiteRequest {
    * only the changed files' own tests are taken.
    */
   readonly budget?: number;
-  /**
-   * The runner's complete list of repository-relative test files for a finite
-   * budget. Vitest and `node:test` supply it before selection. Jest and Rstest
-   * select in project hooks, and Playwright selects before collection. Without
-   * a list for the whole run, the selector uses ordinary selection.
-   */
+  /** When supplied, restrict the budget to these repository-relative test files and price new edits among them. */
   readonly collected?: readonly string[];
 }
 
@@ -120,6 +115,7 @@ export function suiteOf(input: SelectInput, atDistance: Leg | undefined, fell?: 
   const whole = input.ground.kind === 'read' ? input.ground.narrowing.whole : [];
   return {
     whole: new Set(whole),
+    ...(reading.distances === undefined || input.edited === undefined ? {} : { changed: input.edited }),
     skip: new Set(reading.skip),
     ...(reading.widened === undefined ? {} : { declined: reading.widened }),
     ...(left.length === 0 ? {} : { left: new Set(left) }),

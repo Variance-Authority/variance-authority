@@ -52,10 +52,7 @@ export function fileSelection(): FileSelection | undefined {
   return (globalThis as { [SELECTION]?: FileSelection })[SELECTION];
 }
 
-/**
- * Playwright reads the selection in global setup before collecting its specs.
- * Budget requests use ordinary selection at this point.
- */
+/** Ask for a selection in this process, read by the global setup. */
 export function selectFiles(root: string, read: () => Promise<SuiteSelection>): void {
   (globalThis as { [SELECTION]?: FileSelection })[SELECTION] = { root, read, dropped: new Set(), passed: new Set(), told: false };
 }

@@ -55,8 +55,6 @@ export function selectionPlugins(
   }
   if (env['VARIANCE_AUTHORITY_GRAIN'] === 'case') throw caseGrain();
   const key = options.selection === undefined ? `${coverageFile}\0${root}\0${options.suite ?? ''}` : undefined;
-  // Rstest asks in each project's planning hook, before collection. The hooks
-  // share this read, so this uses ordinary selection when asked for a budget.
   const selection = key === undefined ? asked : () => {
     let read = reads.get(key);
     if (read === undefined) reads.set(key, read = asked());

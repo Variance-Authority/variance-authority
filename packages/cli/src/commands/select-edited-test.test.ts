@@ -71,7 +71,8 @@ describe('`variance select` over a change that edits a test file', () => {
     await indexOutput({ cwd: root });
 
     const discovered = ['test/total.test.ts', 'test/other.test.ts', added, 'test/discovered.test.ts'];
-    const admitted = await selectSuite({ root, since, budget: 1, collected: discovered });
+    const reading = join(home, 'reading.json');
+    const admitted = await selectSuite({ root, since, budget: 1, collected: discovered, hand: reading });
     expect(kept(admitted, discovered)).toEqual([added]);
     expect(admitted.notes[0]).toContain('ran 1 of 1 selected, 1.0 s of 1.0 s recorded');
     const deferred = await selectSuite({ root, since, budget: 0.5, collected: discovered });
@@ -80,12 +81,12 @@ describe('`variance select` over a change that edits a test file', () => {
     const later = await selectSuite({ root, since, budget: 1, collected: discovered, atDistance: { from: 1, to: Number.MAX_SAFE_INTEGER } });
     expect(kept(later, discovered)).toEqual([]);
 
-    const unpriced = await selectSuite({ root, since, budget: 0.5 });
-    expect(kept(unpriced, discovered)).toEqual([added, 'test/discovered.test.ts']);
-    expect(unpriced.notes[0]).toContain('the runner did not supply its collected files');
+    const replay = await selectSuite({ root, reading, budget: 1, collected: discovered });
+    expect(kept(replay, discovered)).toEqual([added]);
+    expect(replay.only).toEqual(admitted.only);
   });
 
-  it('keeps an edited unrecorded test when the runner cannot supply collection', async () => {
+  it('prices an edited unrecorded test only when collection identifies it', async () => {
     const { dir: root, first: since } = await recordedCheckout(home, true, { holdsOther: false });
     const edited = 'test/other.test.ts';
     const test = join(root, edited);
@@ -99,9 +100,9 @@ describe('`variance select` over a change that edits a test file', () => {
     expect(kept(priced, collected)).toEqual([edited]);
     expect(priced.notes[0]).toContain('ran 1 of 1 selected, 1.0 s of 1.0 s recorded');
 
-    const unpriced = await selectSuite({ root, since, budget: 0.5 });
-    expect(kept(unpriced, collected)).toEqual([edited]);
-    expect(unpriced.notes[0]).toContain('the runner did not supply its collected files');
+    const known = await selectSuite({ root, since, budget: 1 });
+    expect(kept(known, collected)).toEqual([]);
+    expect(known.only).toEqual(new Set());
   });
 
   it('names the edited test among the readings', async () => {

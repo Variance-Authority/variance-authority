@@ -120,8 +120,8 @@ describe('a leg read from a real record and a real graph', () => {
     process.chdir(root);
     await indexOutput({ cwd: root });
 
-    const own = await selectSuite({ root, budget: 15, collected: WHOLE });
-    const asked = await selectSuite({ root, budget: 15, collected: WHOLE, atDistance: { from: 0, to: 2, by: 'environment' } });
+    const own = await selectSuite({ root, budget: 15 });
+    const asked = await selectSuite({ root, budget: 15, atDistance: { from: 0, to: 2, by: 'environment' } });
 
     expect([...own.skip].sort()).toEqual([FAR, GHOST, IDLE, MID]);
     expect(own.notes[0]).toBe('`VARIANCE_AUTHORITY_BUDGET=15` ran 1 of 4 selected, 1.0 s of 4.0 s recorded; 3 are left for CI:');
@@ -158,7 +158,7 @@ describe('a leg read from a real record and a real graph', () => {
     process.chdir(root);
     await indexOutput({ cwd: root });
 
-    const guided = await selectSuite({ root, budget: 15, collected: WHOLE });
+    const guided = await selectSuite({ root, budget: 15 });
 
     expect([...guided.skip].sort()).toEqual([FAR, GHOST, IDLE]);
     expect(guided.notes).toContain('own tests entered 1 of 2 changed regions the selected tests entered; 1 other test file enters 1 more');
@@ -183,8 +183,8 @@ describe('a leg read from a real record and a real graph', () => {
     process.chdir(root);
     await indexOutput({ cwd: root });
 
-    const own = await selectSuite({ root, budget: 15, collected: [...WHOLE, BOTH] });
-    const asked = await selectSuite({ root, budget: 15, collected: [...WHOLE, BOTH], atDistance: { from: 0, to: 2, by: 'environment' } });
+    const own = await selectSuite({ root, budget: 15 });
+    const asked = await selectSuite({ root, budget: 15, atDistance: { from: 0, to: 2, by: 'environment' } });
 
     expect([...own.skip].sort()).toEqual([BOTH, FAR, GHOST, IDLE, MID]);
     expect([...asked.skip].sort()).toEqual([FAR, GHOST, IDLE]);
@@ -249,7 +249,7 @@ describe('a leg read from a real record and a real graph', () => {
     process.chdir(root);
     await indexOutput({ cwd: root });
 
-    const guided = await selectSuite({ root, budget: 15, collected: [...WHOLE, PARTIAL] });
+    const guided = await selectSuite({ root, budget: 15 });
 
     expect(guided.reading.distances).toContainEqual(expect.objectContaining({ test: PARTIAL, hops: 2 }));
     expect(guided.skip).not.toContain(PARTIAL);
