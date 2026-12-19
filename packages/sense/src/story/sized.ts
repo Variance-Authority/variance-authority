@@ -12,7 +12,7 @@
 import { native } from '../addon.js';
 import { whyAbsent } from '../test-selection/native-modules.js';
 import type { NativeAmplifiedFunction } from './amplifiers.js';
-import type { StoryEntry } from './read.js';
+import type { StoryEntry } from './entries.js';
 import { inCheckout } from './story-regions.js';
 
 interface NativeSizedRegion {
