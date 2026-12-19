@@ -8,8 +8,9 @@ import { main } from '../bin.js';
 import { GROWTH_LIMIT } from './story-growth.js';
 import { CALL_LIMIT } from './story-rows.js';
 import type { ComparedRun } from './story-compare-run.js';
-import { ROUND_LIMIT } from './story-repeats.js';
 
+/** What `--repeats` says a round holds, as the addon says it. */
+const ROUND_LIMIT = "a round runs until the next begins, so it can hold work of a generator's or a stored callback's caller, or of another call of the same function";
 const repository = resolve(import.meta.dirname, '../../../..');
 const vitest = dirname(createRequire(import.meta.url).resolve('vitest/package.json'));
 

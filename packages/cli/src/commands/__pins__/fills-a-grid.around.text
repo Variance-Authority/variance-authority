@@ -1,0 +1,34 @@
+exit 0
+story  packages/app/src/cart.test.js > fills a grid
+  goes through 1 file in 3 steps
+  said as before the test began, before its first step:
+    » holds total=ref4 function total, receipt=ref5 function receipt, grid=ref6 function grid, cell=ref7 function cell, parse=ref8 function parse, later=ref9 function later, step0=ref10 function step0, step1=ref11 function step1, step2=ref12 fun…
+    » hook line 6
+  said as the test began, before its first step:
+    » test line 9
+  the 3 steps either side of step 3, and the loops they sit in
+  key  step   one function, method or callback, from the test going in or coming back until it goes to another
+       ×N     beside a function, how many times the test called it at this step; beside a branch or a loop, how
+              many times it ran there; under `steps a-b ran N times`, every pass of them is added
+       ✗      a branch the test never took, or a loop whose body never ran
+       ↑      a branch or a loop body the test went into at an earlier step; this step runs inside it
+       in 255 then:  inside the `then` branch of the `if` on line 255
+
+  in packages/app/src: cart.js
+
+     steps 1-2 ran 12 times in all:
+  1    grid  cart.js:15-25
+         for 17 ×4
+           while 19 ×12
+         » handed rows=4, columns=3
+  2    cell  cart.js:26-28 ×12
+         » handed row=0, column=0
+         » gave cell=0
+         » handed row=0, column=1
+         » gave cell=1
+         » handed row=0, column=2
+         » handed row=1, column=0
+         » handed row=1, column=1
+         » and 7 more lines
+  3  grid  cart.js:15-25
+       » gave grid=6

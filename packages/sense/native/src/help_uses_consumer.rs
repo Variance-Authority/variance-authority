@@ -81,9 +81,6 @@ pub(super) fn no_import(name: &str, consumer: &str) -> String {
 
 /// `file`'s text, checked to be the one the index read: see [`crate::parse_origin::checked_source`].
 pub(super) fn checked_source(asking: &Asking<'_>, file: &str) -> Result<String, String> {
-    let digest = chain_lookup::record(asking.layers, file).and_then(|(_, (layer, row))| {
-        let layer = &asking.layers[layer];
-        layer.stored.optional(layer.records.digest.at(row))
-    });
+    let digest = chain_lookup::digest(asking.layers, file);
     crate::parse_origin::checked_source(asking.root, file, digest)
 }

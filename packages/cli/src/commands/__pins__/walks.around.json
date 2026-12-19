@@ -1,0 +1,167 @@
+exit 0
+{
+  "file": "packages/app/src/cart.test.js",
+  "name": "walks",
+  "files": [
+    "packages/app/src/cart.js"
+  ],
+  "unresolved": [],
+  "opening": {
+    "before": [
+      "holds total=ref4 function total, receipt=ref5 function receipt, grid=ref6 function grid, cell=ref7 function cell, parse=ref8 function parse, later=ref9 function later, step0=ref10 function step0, step1=ref11 function step1, step2=ref12 fun…",
+      "hook line 6"
+    ],
+    "route": [
+      "test line 13"
+    ]
+  },
+  "untaped": 0,
+  "interleaved": 0,
+  "stopped": false,
+  "package": "app",
+  "readings": 1,
+  "label": "two",
+  "written": 0,
+  "steps": 801,
+  "reading": {
+    "level": "every step",
+    "lines": [
+      {
+        "step": 1,
+        "depth": 0,
+        "before": false,
+        "place": {
+          "file": "packages/app/src/cart.js",
+          "name": "walk",
+          "kind": "function",
+          "at": "packages/app/src/cart.js#walk/entry",
+          "startLine": 114,
+          "endLine": 118
+        },
+        "entered": 1,
+        "arms": [
+          {
+            "path": "for#0/body",
+            "at": "packages/app/src/cart.js#walk/for#0/body",
+            "startLine": 116,
+            "endLine": 116,
+            "times": 1
+          }
+        ],
+        "said": [
+          "handed count=400"
+        ]
+      },
+      {
+        "step": 2,
+        "depth": 0,
+        "before": false,
+        "place": {
+          "file": "packages/app/src/cart.js",
+          "name": "step0",
+          "kind": "function",
+          "at": "packages/app/src/cart.js#step0/entry",
+          "startLine": 43,
+          "endLine": 43
+        },
+        "entered": 1,
+        "arms": [],
+        "said": [
+          "handed n=0",
+          "gave step0=0"
+        ]
+      },
+      {
+        "step": 3,
+        "depth": 0,
+        "before": false,
+        "place": {
+          "file": "packages/app/src/cart.js",
+          "name": "walk",
+          "kind": "function",
+          "at": "packages/app/src/cart.js#walk/entry",
+          "startLine": 114,
+          "endLine": 118
+        },
+        "entered": 0,
+        "arms": [
+          {
+            "path": "for#0/body",
+            "at": "packages/app/src/cart.js#walk/for#0/body",
+            "startLine": 116,
+            "endLine": 116,
+            "times": 1
+          }
+        ]
+      },
+      {
+        "step": 4,
+        "depth": 0,
+        "before": false,
+        "place": {
+          "file": "packages/app/src/cart.js",
+          "name": "step1",
+          "kind": "function",
+          "at": "packages/app/src/cart.js#step1/entry",
+          "startLine": 44,
+          "endLine": 44
+        },
+        "entered": 1,
+        "arms": [],
+        "said": [
+          "handed n=0",
+          "gave step1=1"
+        ]
+      },
+      {
+        "step": 5,
+        "depth": 0,
+        "before": false,
+        "place": {
+          "file": "packages/app/src/cart.js",
+          "name": "walk",
+          "kind": "function",
+          "at": "packages/app/src/cart.js#walk/entry",
+          "startLine": 114,
+          "endLine": 118
+        },
+        "entered": 0,
+        "arms": [
+          {
+            "path": "for#0/body",
+            "at": "packages/app/src/cart.js#walk/for#0/body",
+            "startLine": 116,
+            "endLine": 116,
+            "times": 1
+          }
+        ]
+      },
+      {
+        "step": 6,
+        "depth": 0,
+        "before": false,
+        "place": {
+          "file": "packages/app/src/cart.js",
+          "name": "step2",
+          "kind": "function",
+          "at": "packages/app/src/cart.js#step2/entry",
+          "startLine": 45,
+          "endLine": 45
+        },
+        "entered": 1,
+        "arms": [],
+        "said": [
+          "handed n=1",
+          "gave step2=3"
+        ]
+      },
+      {
+        "gap": [
+          7,
+          801
+        ],
+        "depth": 0
+      }
+    ]
+  }
+}

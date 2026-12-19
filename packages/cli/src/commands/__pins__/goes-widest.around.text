@@ -1,0 +1,36 @@
+exit 0
+story  packages/app/src/cart.test.js > goes widest
+  goes through 242 files in 242 steps
+  said as before the test began, before its first step:
+    » holds wider=ref323 function wider
+    » holds part0=ref203 function part0
+    » holds part1=ref204 function part1
+    » holds part2=ref205 function part2
+    » holds part3=ref206 function part3
+    » hook line 6
+    » and 237 more lines
+  said as the test began, before its first step:
+    » test line 18
+  the 3 steps either side of step 3, and the loops they sit in
+  key  step   one function, method or callback, from the test going in or coming back until it goes to another
+       ×N     beside a function, how many times the test called it at this step; beside a branch or a loop, how
+              many times it ran there; under `steps a-b ran N times`, every pass of them is added
+       ✗      a branch the test never took, or a loop whose body never ran
+       ↑      a branch or a loop body the test went into at an earlier step; this step runs inside it
+       in 255 then:  inside the `then` branch of the `if` on line 255
+
+  in packages/app/src:      wide.js
+     packages/app/src/wide: part0.js, part1.js, part2.js, part3.js, part4.js
+
+    1  wider  wide.js:121-123
+    2  part0  part0.js:1
+         » gave part0=0
+    3  part1  part1.js:1
+         » gave part1=1
+    4  part2  part2.js:1
+         » gave part2=2
+    5  part3  part3.js:1
+         » gave part3=3
+    6  part4  part4.js:1
+         » gave part4=4
+       … steps 7-242 left out

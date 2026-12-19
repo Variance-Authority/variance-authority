@@ -89,6 +89,14 @@ export type Part = readonly [at: number, said: number, frame: number, document: 
  */
 export type TestLine = readonly [at: number, line: number, said: number, hook?: 1];
 
+/** What one story says the functions it stopped at were handed, every note keyed `file\0name\0startLine`. */
+export interface StoryHanded {
+  readonly partial: boolean;
+  readonly pages: boolean;
+  readonly unordered: string[];
+  readonly handed: { readonly key: string; readonly notes: string[] }[];
+}
+
 /** One module's regions by ordinal, in columns: `-1` where a region has no owner or no line. */
 export interface NativeModuleRegions {
   readonly kind: Uint8Array;
@@ -110,24 +118,52 @@ export interface NativeGrowthCalls {
   readonly visits: Uint32Array;
 }
 
-/** A loop whose rounds made some of the same visits, by its body's story row and ordinal. */
-export interface NativeRepeatedLoop {
-  readonly row: number;
-  readonly ordinal: number;
-  readonly rounds: number;
-  readonly same: number;
-  readonly again: number;
-  readonly fewest: number;
-  readonly most: number;
-}
-
 /** The story reader: `native/src/story_read_napi.rs`. */
 export interface NativeStoryReader {
   decodeStory?(bytes: Uint8Array): { readonly header: string; readonly before: Int32Array; readonly visits: Int32Array; readonly stamps?: Float64Array | null };
-  storyHeader?(path: string): { readonly header: string; readonly visits: number };
+  storyHeader?(path: string): { readonly header: string; readonly visits: number; readonly lostSome: boolean };
+  /** The answers of one owner each, asked one at a time: `native/src/story_owners_napi.rs`. */
+  storySteady?(sides: string[][][]): { readonly held: { readonly sides: number[]; readonly keys: string[] }[]; readonly unsteady: string[] };
+  storyRegionCoordinates?(file: string, names: string[], paths: string[]): string[];
+  storyRegionDrawers?(names: string[], paths: string[]): number[];
+  storyUnrendered?(notes: string[]): string[];
   storyRegions?(directory: string, ids: string[], counts: Uint32Array): (NativeModuleRegions | null)[];
   storyGrowth?(path: string, opens: Uint32Array): NativeGrowthCalls;
-  storyRepeats?(path: string): NativeRepeatedLoop[];
+  /** The comparison of readings: `native/src/story_compare_napi.rs`. */
+  storyCompare?(root: string, sides: { name: string; paths: string[] }[]): string;
+  storySaidAcrossRuns?(said: string[]): string[];
+  storyHanded?(path: string, root: string, said: boolean): StoryHanded;
+  storyToldModules?(stories: Uint8Array[]): string[];
+  storyTold?(heads: { stories: Uint8Array[]; modules: ToldModule[] }[], untold: boolean[], complete: boolean, limit: number): { readonly span?: string | null; readonly heads: string[][] };
+  storyAnswer?(asked: StoryAsked): { readonly text?: string | null; readonly refused?: string | null };
+}
+
+/** What one story says the functions it stopped at were handed, every note keyed `file\0name\0startLine`. */
+
+/** One module's regions by ordinal, as a host cut them: `-1` where a region has no line. */
+export interface ToldModule {
+  readonly id: string;
+  readonly kind: string[];
+  readonly name: string[];
+  readonly path: string[];
+  readonly startLine: number[];
+  readonly endLine: number[];
+}
+
+/** One story to answer for, and how much of it to read: at most one of the zooms is set. */
+export interface StoryAsked {
+  readonly path: string;
+  readonly root: string;
+  readonly json: boolean;
+  /** Which reading of the case this is, and how many are kept. */
+  readonly reading?: { readonly of: number; readonly label?: string; readonly written?: number; readonly unmatched?: string };
+  readonly whole?: boolean;
+  /** `--in`, a file as the checkout names it. */
+  readonly inFile?: string;
+  readonly package?: string;
+  readonly around?: number;
+  readonly page?: string;
+  readonly repeats?: boolean;
 }
 
 /** The addon's `name`, or an error saying why there is none. */
@@ -160,10 +196,12 @@ function toldIn(header: string): Omit<Story, 'before' | 'visits' | 'stamps'> {
 
 /**
  * The story at `path` as its header tells it, its visits left on disk: a reader
- * whose walk the addon runs needs the rows and notes, never the tape.
+ * whose walk the addon runs needs the rows and notes, never the tape. `lostSome`
+ * is whether it lost some of what ran, as the addon judges every story.
  */
-export function readStoryHeader(path: string): Omit<Story, 'before' | 'visits' | 'stamps'> {
-  return toldIn(reader('storyHeader')(path).header);
+export function readStoryHeader(path: string): Omit<Story, 'before' | 'visits' | 'stamps'> & { readonly lostSome: boolean } {
+  const { header, lostSome } = reader('storyHeader')(path);
+  return { ...toldIn(header), lostSome };
 }
 
 /**

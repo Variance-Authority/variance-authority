@@ -1,0 +1,974 @@
+exit 0
+{
+  "amplifiers": {
+    "edges": 76,
+    "stories": 12,
+    "partial": 0,
+    "unresolved": 0,
+    "unreadable": 0,
+    "found": [
+      {
+        "caller": {
+          "file": "packages/app/src/cart.js",
+          "name": "walk",
+          "startLine": 114,
+          "endLine": 118
+        },
+        "callee": {
+          "file": "packages/app/src/cart.js",
+          "name": "step0",
+          "startLine": 43,
+          "endLine": 43
+        },
+        "stories": 3,
+        "beyond": 1454,
+        "callsPerEntry": [
+          6,
+          1429
+        ],
+        "visitsPerCall": [
+          1,
+          1
+        ],
+        "quadratic": false,
+        "growing": 0,
+        "growingIn": [],
+        "worst": [
+          {
+            "file": "packages/app/src/cart.test.js",
+            "name": "walks farthest",
+            "callsPerEntry": 1429,
+            "visitsPerCall": 1
+          },
+          {
+            "file": "packages/app/src/cart.test.js",
+            "name": "walks far",
+            "callsPerEntry": 22,
+            "visitsPerCall": 1
+          },
+          {
+            "file": "packages/app/src/cart.test.js",
+            "name": "walks",
+            "callsPerEntry": 6,
+            "visitsPerCall": 1
+          }
+        ],
+        "scale": []
+      },
+      {
+        "caller": {
+          "file": "packages/app/src/cart.js",
+          "name": "walk",
+          "startLine": 114,
+          "endLine": 118
+        },
+        "callee": {
+          "file": "packages/app/src/cart.js",
+          "name": "step1",
+          "startLine": 44,
+          "endLine": 44
+        },
+        "stories": 3,
+        "beyond": 1454,
+        "callsPerEntry": [
+          6,
+          1429
+        ],
+        "visitsPerCall": [
+          1,
+          1
+        ],
+        "quadratic": false,
+        "growing": 0,
+        "growingIn": [],
+        "worst": [
+          {
+            "file": "packages/app/src/cart.test.js",
+            "name": "walks farthest",
+            "callsPerEntry": 1429,
+            "visitsPerCall": 1
+          },
+          {
+            "file": "packages/app/src/cart.test.js",
+            "name": "walks far",
+            "callsPerEntry": 22,
+            "visitsPerCall": 1
+          },
+          {
+            "file": "packages/app/src/cart.test.js",
+            "name": "walks",
+            "callsPerEntry": 6,
+            "visitsPerCall": 1
+          }
+        ],
+        "scale": []
+      },
+      {
+        "caller": {
+          "file": "packages/app/src/cart.js",
+          "name": "walk",
+          "startLine": 114,
+          "endLine": 118
+        },
+        "callee": {
+          "file": "packages/app/src/cart.js",
+          "name": "step2",
+          "startLine": 45,
+          "endLine": 45
+        },
+        "stories": 3,
+        "beyond": 1454,
+        "callsPerEntry": [
+          6,
+          1429
+        ],
+        "visitsPerCall": [
+          1,
+          1
+        ],
+        "quadratic": false,
+        "growing": 0,
+        "growingIn": [],
+        "worst": [
+          {
+            "file": "packages/app/src/cart.test.js",
+            "name": "walks farthest",
+            "callsPerEntry": 1429,
+            "visitsPerCall": 1
+          },
+          {
+            "file": "packages/app/src/cart.test.js",
+            "name": "walks far",
+            "callsPerEntry": 22,
+            "visitsPerCall": 1
+          },
+          {
+            "file": "packages/app/src/cart.test.js",
+            "name": "walks",
+            "callsPerEntry": 6,
+            "visitsPerCall": 1
+          }
+        ],
+        "scale": []
+      },
+      {
+        "caller": {
+          "file": "packages/app/src/cart.js",
+          "name": "walk",
+          "startLine": 114,
+          "endLine": 118
+        },
+        "callee": {
+          "file": "packages/app/src/cart.js",
+          "name": "step3",
+          "startLine": 46,
+          "endLine": 46
+        },
+        "stories": 3,
+        "beyond": 1454,
+        "callsPerEntry": [
+          6,
+          1429
+        ],
+        "visitsPerCall": [
+          1,
+          1
+        ],
+        "quadratic": false,
+        "growing": 0,
+        "growingIn": [],
+        "worst": [
+          {
+            "file": "packages/app/src/cart.test.js",
+            "name": "walks farthest",
+            "callsPerEntry": 1429,
+            "visitsPerCall": 1
+          },
+          {
+            "file": "packages/app/src/cart.test.js",
+            "name": "walks far",
+            "callsPerEntry": 22,
+            "visitsPerCall": 1
+          },
+          {
+            "file": "packages/app/src/cart.test.js",
+            "name": "walks",
+            "callsPerEntry": 6,
+            "visitsPerCall": 1
+          }
+        ],
+        "scale": []
+      },
+      {
+        "caller": {
+          "file": "packages/app/src/cart.js",
+          "name": "walk",
+          "startLine": 114,
+          "endLine": 118
+        },
+        "callee": {
+          "file": "packages/app/src/cart.js",
+          "name": "step4",
+          "startLine": 47,
+          "endLine": 47
+        },
+        "stories": 3,
+        "beyond": 1454,
+        "callsPerEntry": [
+          6,
+          1429
+        ],
+        "visitsPerCall": [
+          1,
+          1
+        ],
+        "quadratic": false,
+        "growing": 0,
+        "growingIn": [],
+        "worst": [
+          {
+            "file": "packages/app/src/cart.test.js",
+            "name": "walks farthest",
+            "callsPerEntry": 1429,
+            "visitsPerCall": 1
+          },
+          {
+            "file": "packages/app/src/cart.test.js",
+            "name": "walks far",
+            "callsPerEntry": 22,
+            "visitsPerCall": 1
+          },
+          {
+            "file": "packages/app/src/cart.test.js",
+            "name": "walks",
+            "callsPerEntry": 6,
+            "visitsPerCall": 1
+          }
+        ],
+        "scale": []
+      },
+      {
+        "caller": {
+          "file": "packages/app/src/cart.js",
+          "name": "walk",
+          "startLine": 114,
+          "endLine": 118
+        },
+        "callee": {
+          "file": "packages/app/src/cart.js",
+          "name": "step5",
+          "startLine": 48,
+          "endLine": 48
+        },
+        "stories": 3,
+        "beyond": 1454,
+        "callsPerEntry": [
+          6,
+          1429
+        ],
+        "visitsPerCall": [
+          1,
+          1
+        ],
+        "quadratic": false,
+        "growing": 0,
+        "growingIn": [],
+        "worst": [
+          {
+            "file": "packages/app/src/cart.test.js",
+            "name": "walks farthest",
+            "callsPerEntry": 1429,
+            "visitsPerCall": 1
+          },
+          {
+            "file": "packages/app/src/cart.test.js",
+            "name": "walks far",
+            "callsPerEntry": 22,
+            "visitsPerCall": 1
+          },
+          {
+            "file": "packages/app/src/cart.test.js",
+            "name": "walks",
+            "callsPerEntry": 6,
+            "visitsPerCall": 1
+          }
+        ],
+        "scale": []
+      },
+      {
+        "caller": {
+          "file": "packages/app/src/cart.js",
+          "name": "walk",
+          "startLine": 114,
+          "endLine": 118
+        },
+        "callee": {
+          "file": "packages/app/src/cart.js",
+          "name": "step6",
+          "startLine": 49,
+          "endLine": 49
+        },
+        "stories": 3,
+        "beyond": 1454,
+        "callsPerEntry": [
+          6,
+          1429
+        ],
+        "visitsPerCall": [
+          1,
+          1
+        ],
+        "quadratic": false,
+        "growing": 0,
+        "growingIn": [],
+        "worst": [
+          {
+            "file": "packages/app/src/cart.test.js",
+            "name": "walks farthest",
+            "callsPerEntry": 1429,
+            "visitsPerCall": 1
+          },
+          {
+            "file": "packages/app/src/cart.test.js",
+            "name": "walks far",
+            "callsPerEntry": 22,
+            "visitsPerCall": 1
+          },
+          {
+            "file": "packages/app/src/cart.test.js",
+            "name": "walks",
+            "callsPerEntry": 6,
+            "visitsPerCall": 1
+          }
+        ],
+        "scale": []
+      },
+      {
+        "caller": {
+          "file": "packages/app/src/cart.js",
+          "name": "walk",
+          "startLine": 114,
+          "endLine": 118
+        },
+        "callee": {
+          "file": "packages/app/src/cart.js",
+          "name": "step7",
+          "startLine": 50,
+          "endLine": 50
+        },
+        "stories": 3,
+        "beyond": 1454,
+        "callsPerEntry": [
+          6,
+          1429
+        ],
+        "visitsPerCall": [
+          1,
+          1
+        ],
+        "quadratic": false,
+        "growing": 0,
+        "growingIn": [],
+        "worst": [
+          {
+            "file": "packages/app/src/cart.test.js",
+            "name": "walks farthest",
+            "callsPerEntry": 1429,
+            "visitsPerCall": 1
+          },
+          {
+            "file": "packages/app/src/cart.test.js",
+            "name": "walks far",
+            "callsPerEntry": 22,
+            "visitsPerCall": 1
+          },
+          {
+            "file": "packages/app/src/cart.test.js",
+            "name": "walks",
+            "callsPerEntry": 6,
+            "visitsPerCall": 1
+          }
+        ],
+        "scale": []
+      },
+      {
+        "caller": {
+          "file": "packages/app/src/cart.js",
+          "name": "walk",
+          "startLine": 114,
+          "endLine": 118
+        },
+        "callee": {
+          "file": "packages/app/src/cart.js",
+          "name": "step8",
+          "startLine": 51,
+          "endLine": 51
+        },
+        "stories": 3,
+        "beyond": 1454,
+        "callsPerEntry": [
+          6,
+          1429
+        ],
+        "visitsPerCall": [
+          1,
+          1
+        ],
+        "quadratic": false,
+        "growing": 0,
+        "growingIn": [],
+        "worst": [
+          {
+            "file": "packages/app/src/cart.test.js",
+            "name": "walks farthest",
+            "callsPerEntry": 1429,
+            "visitsPerCall": 1
+          },
+          {
+            "file": "packages/app/src/cart.test.js",
+            "name": "walks far",
+            "callsPerEntry": 22,
+            "visitsPerCall": 1
+          },
+          {
+            "file": "packages/app/src/cart.test.js",
+            "name": "walks",
+            "callsPerEntry": 6,
+            "visitsPerCall": 1
+          }
+        ],
+        "scale": []
+      },
+      {
+        "caller": {
+          "file": "packages/app/src/cart.js",
+          "name": "walk",
+          "startLine": 114,
+          "endLine": 118
+        },
+        "callee": {
+          "file": "packages/app/src/cart.js",
+          "name": "step9",
+          "startLine": 52,
+          "endLine": 52
+        },
+        "stories": 3,
+        "beyond": 1454,
+        "callsPerEntry": [
+          6,
+          1429
+        ],
+        "visitsPerCall": [
+          1,
+          1
+        ],
+        "quadratic": false,
+        "growing": 0,
+        "growingIn": [],
+        "worst": [
+          {
+            "file": "packages/app/src/cart.test.js",
+            "name": "walks farthest",
+            "callsPerEntry": 1429,
+            "visitsPerCall": 1
+          },
+          {
+            "file": "packages/app/src/cart.test.js",
+            "name": "walks far",
+            "callsPerEntry": 22,
+            "visitsPerCall": 1
+          },
+          {
+            "file": "packages/app/src/cart.test.js",
+            "name": "walks",
+            "callsPerEntry": 6,
+            "visitsPerCall": 1
+          }
+        ],
+        "scale": []
+      },
+      {
+        "caller": {
+          "file": "packages/app/src/cart.js",
+          "name": "walk",
+          "startLine": 114,
+          "endLine": 118
+        },
+        "callee": {
+          "file": "packages/app/src/cart.js",
+          "name": "step10",
+          "startLine": 53,
+          "endLine": 53
+        },
+        "stories": 3,
+        "beyond": 1454,
+        "callsPerEntry": [
+          6,
+          1429
+        ],
+        "visitsPerCall": [
+          1,
+          1
+        ],
+        "quadratic": false,
+        "growing": 0,
+        "growingIn": [],
+        "worst": [
+          {
+            "file": "packages/app/src/cart.test.js",
+            "name": "walks farthest",
+            "callsPerEntry": 1429,
+            "visitsPerCall": 1
+          },
+          {
+            "file": "packages/app/src/cart.test.js",
+            "name": "walks far",
+            "callsPerEntry": 22,
+            "visitsPerCall": 1
+          },
+          {
+            "file": "packages/app/src/cart.test.js",
+            "name": "walks",
+            "callsPerEntry": 6,
+            "visitsPerCall": 1
+          }
+        ],
+        "scale": []
+      },
+      {
+        "caller": {
+          "file": "packages/app/src/cart.js",
+          "name": "walk",
+          "startLine": 114,
+          "endLine": 118
+        },
+        "callee": {
+          "file": "packages/app/src/cart.js",
+          "name": "step11",
+          "startLine": 54,
+          "endLine": 54
+        },
+        "stories": 3,
+        "beyond": 1454,
+        "callsPerEntry": [
+          6,
+          1429
+        ],
+        "visitsPerCall": [
+          1,
+          1
+        ],
+        "quadratic": false,
+        "growing": 0,
+        "growingIn": [],
+        "worst": [
+          {
+            "file": "packages/app/src/cart.test.js",
+            "name": "walks farthest",
+            "callsPerEntry": 1429,
+            "visitsPerCall": 1
+          },
+          {
+            "file": "packages/app/src/cart.test.js",
+            "name": "walks far",
+            "callsPerEntry": 22,
+            "visitsPerCall": 1
+          },
+          {
+            "file": "packages/app/src/cart.test.js",
+            "name": "walks",
+            "callsPerEntry": 6,
+            "visitsPerCall": 1
+          }
+        ],
+        "scale": []
+      },
+      {
+        "caller": {
+          "file": "packages/app/src/cart.js",
+          "name": "walk",
+          "startLine": 114,
+          "endLine": 118
+        },
+        "callee": {
+          "file": "packages/app/src/cart.js",
+          "name": "step12",
+          "startLine": 55,
+          "endLine": 55
+        },
+        "stories": 3,
+        "beyond": 1454,
+        "callsPerEntry": [
+          6,
+          1429
+        ],
+        "visitsPerCall": [
+          1,
+          1
+        ],
+        "quadratic": false,
+        "growing": 0,
+        "growingIn": [],
+        "worst": [
+          {
+            "file": "packages/app/src/cart.test.js",
+            "name": "walks farthest",
+            "callsPerEntry": 1429,
+            "visitsPerCall": 1
+          },
+          {
+            "file": "packages/app/src/cart.test.js",
+            "name": "walks far",
+            "callsPerEntry": 22,
+            "visitsPerCall": 1
+          },
+          {
+            "file": "packages/app/src/cart.test.js",
+            "name": "walks",
+            "callsPerEntry": 6,
+            "visitsPerCall": 1
+          }
+        ],
+        "scale": []
+      },
+      {
+        "caller": {
+          "file": "packages/app/src/cart.js",
+          "name": "walk",
+          "startLine": 114,
+          "endLine": 118
+        },
+        "callee": {
+          "file": "packages/app/src/cart.js",
+          "name": "step13",
+          "startLine": 56,
+          "endLine": 56
+        },
+        "stories": 3,
+        "beyond": 1454,
+        "callsPerEntry": [
+          6,
+          1429
+        ],
+        "visitsPerCall": [
+          1,
+          1
+        ],
+        "quadratic": false,
+        "growing": 0,
+        "growingIn": [],
+        "worst": [
+          {
+            "file": "packages/app/src/cart.test.js",
+            "name": "walks farthest",
+            "callsPerEntry": 1429,
+            "visitsPerCall": 1
+          },
+          {
+            "file": "packages/app/src/cart.test.js",
+            "name": "walks far",
+            "callsPerEntry": 22,
+            "visitsPerCall": 1
+          },
+          {
+            "file": "packages/app/src/cart.test.js",
+            "name": "walks",
+            "callsPerEntry": 6,
+            "visitsPerCall": 1
+          }
+        ],
+        "scale": []
+      },
+      {
+        "caller": {
+          "file": "packages/app/src/cart.js",
+          "name": "walk",
+          "startLine": 114,
+          "endLine": 118
+        },
+        "callee": {
+          "file": "packages/app/src/cart.js",
+          "name": "step14",
+          "startLine": 57,
+          "endLine": 57
+        },
+        "stories": 3,
+        "beyond": 1454,
+        "callsPerEntry": [
+          6,
+          1429
+        ],
+        "visitsPerCall": [
+          1,
+          1
+        ],
+        "quadratic": false,
+        "growing": 0,
+        "growingIn": [],
+        "worst": [
+          {
+            "file": "packages/app/src/cart.test.js",
+            "name": "walks farthest",
+            "callsPerEntry": 1429,
+            "visitsPerCall": 1
+          },
+          {
+            "file": "packages/app/src/cart.test.js",
+            "name": "walks far",
+            "callsPerEntry": 22,
+            "visitsPerCall": 1
+          },
+          {
+            "file": "packages/app/src/cart.test.js",
+            "name": "walks",
+            "callsPerEntry": 6,
+            "visitsPerCall": 1
+          }
+        ],
+        "scale": []
+      },
+      {
+        "caller": {
+          "file": "packages/app/src/cart.js",
+          "name": "walk",
+          "startLine": 114,
+          "endLine": 118
+        },
+        "callee": {
+          "file": "packages/app/src/cart.js",
+          "name": "step15",
+          "startLine": 58,
+          "endLine": 58
+        },
+        "stories": 3,
+        "beyond": 1454,
+        "callsPerEntry": [
+          6,
+          1429
+        ],
+        "visitsPerCall": [
+          1,
+          1
+        ],
+        "quadratic": false,
+        "growing": 0,
+        "growingIn": [],
+        "worst": [
+          {
+            "file": "packages/app/src/cart.test.js",
+            "name": "walks farthest",
+            "callsPerEntry": 1429,
+            "visitsPerCall": 1
+          },
+          {
+            "file": "packages/app/src/cart.test.js",
+            "name": "walks far",
+            "callsPerEntry": 22,
+            "visitsPerCall": 1
+          },
+          {
+            "file": "packages/app/src/cart.test.js",
+            "name": "walks",
+            "callsPerEntry": 6,
+            "visitsPerCall": 1
+          }
+        ],
+        "scale": []
+      },
+      {
+        "caller": {
+          "file": "packages/app/src/cart.js",
+          "name": "walk",
+          "startLine": 114,
+          "endLine": 118
+        },
+        "callee": {
+          "file": "packages/app/src/cart.js",
+          "name": "step16",
+          "startLine": 59,
+          "endLine": 59
+        },
+        "stories": 3,
+        "beyond": 1454,
+        "callsPerEntry": [
+          6,
+          1429
+        ],
+        "visitsPerCall": [
+          1,
+          1
+        ],
+        "quadratic": false,
+        "growing": 0,
+        "growingIn": [],
+        "worst": [
+          {
+            "file": "packages/app/src/cart.test.js",
+            "name": "walks farthest",
+            "callsPerEntry": 1429,
+            "visitsPerCall": 1
+          },
+          {
+            "file": "packages/app/src/cart.test.js",
+            "name": "walks far",
+            "callsPerEntry": 22,
+            "visitsPerCall": 1
+          },
+          {
+            "file": "packages/app/src/cart.test.js",
+            "name": "walks",
+            "callsPerEntry": 6,
+            "visitsPerCall": 1
+          }
+        ],
+        "scale": []
+      },
+      {
+        "caller": {
+          "file": "packages/app/src/cart.js",
+          "name": "walk",
+          "startLine": 114,
+          "endLine": 118
+        },
+        "callee": {
+          "file": "packages/app/src/cart.js",
+          "name": "step17",
+          "startLine": 60,
+          "endLine": 60
+        },
+        "stories": 3,
+        "beyond": 1454,
+        "callsPerEntry": [
+          6,
+          1429
+        ],
+        "visitsPerCall": [
+          1,
+          1
+        ],
+        "quadratic": false,
+        "growing": 0,
+        "growingIn": [],
+        "worst": [
+          {
+            "file": "packages/app/src/cart.test.js",
+            "name": "walks farthest",
+            "callsPerEntry": 1429,
+            "visitsPerCall": 1
+          },
+          {
+            "file": "packages/app/src/cart.test.js",
+            "name": "walks far",
+            "callsPerEntry": 22,
+            "visitsPerCall": 1
+          },
+          {
+            "file": "packages/app/src/cart.test.js",
+            "name": "walks",
+            "callsPerEntry": 6,
+            "visitsPerCall": 1
+          }
+        ],
+        "scale": []
+      },
+      {
+        "caller": {
+          "file": "packages/app/src/cart.js",
+          "name": "walk",
+          "startLine": 114,
+          "endLine": 118
+        },
+        "callee": {
+          "file": "packages/app/src/cart.js",
+          "name": "step18",
+          "startLine": 61,
+          "endLine": 61
+        },
+        "stories": 3,
+        "beyond": 1454,
+        "callsPerEntry": [
+          6,
+          1429
+        ],
+        "visitsPerCall": [
+          1,
+          1
+        ],
+        "quadratic": false,
+        "growing": 0,
+        "growingIn": [],
+        "worst": [
+          {
+            "file": "packages/app/src/cart.test.js",
+            "name": "walks farthest",
+            "callsPerEntry": 1429,
+            "visitsPerCall": 1
+          },
+          {
+            "file": "packages/app/src/cart.test.js",
+            "name": "walks far",
+            "callsPerEntry": 22,
+            "visitsPerCall": 1
+          },
+          {
+            "file": "packages/app/src/cart.test.js",
+            "name": "walks",
+            "callsPerEntry": 6,
+            "visitsPerCall": 1
+          }
+        ],
+        "scale": []
+      },
+      {
+        "caller": {
+          "file": "packages/app/src/cart.js",
+          "name": "walk",
+          "startLine": 114,
+          "endLine": 118
+        },
+        "callee": {
+          "file": "packages/app/src/cart.js",
+          "name": "step19",
+          "startLine": 62,
+          "endLine": 62
+        },
+        "stories": 3,
+        "beyond": 1454,
+        "callsPerEntry": [
+          6,
+          1429
+        ],
+        "visitsPerCall": [
+          1,
+          1
+        ],
+        "quadratic": false,
+        "growing": 0,
+        "growingIn": [],
+        "worst": [
+          {
+            "file": "packages/app/src/cart.test.js",
+            "name": "walks farthest",
+            "callsPerEntry": 1429,
+            "visitsPerCall": 1
+          },
+          {
+            "file": "packages/app/src/cart.test.js",
+            "name": "walks far",
+            "callsPerEntry": 22,
+            "visitsPerCall": 1
+          },
+          {
+            "file": "packages/app/src/cart.test.js",
+            "name": "walks",
+            "callsPerEntry": 6,
+            "visitsPerCall": 1
+          }
+        ],
+        "scale": []
+      }
+    ],
+    "more": 56,
+    "limit": "a story records no returns, so a function counts as returned once another function runs and the story never comes back to it; a call made as the last thing a function does is charged to the caller below it, which a row names as through that function or directly, and a function nothing instrumented called, such as a test in a file the run did not instrument, is called by the runner"
+  }
+}

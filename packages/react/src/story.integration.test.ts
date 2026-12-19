@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { readRoute } from '@variance-authority/sense/story';
+import { answerStory } from '@variance-authority/sense/story';
 import { afterEach, describe, expect, it } from 'vitest';
 
 const execute = promisify(execFile);
@@ -14,11 +14,12 @@ const fixture = resolve(here, '../test/fixtures/story-provider');
 const vitest = resolve(repository, 'node_modules/vitest/vitest.mjs');
 const temporary: string[] = [];
 
-/** Every line said at a stop of `steps`, in route order, however the steps were folded. */
-function saidAt(steps: unknown): string[] {
-  if (Array.isArray(steps)) return steps.flatMap(saidAt);
-  if (typeof steps !== 'object' || steps === null) return [];
-  return Object.entries(steps).flatMap(([key, value]) => (key === 'said' ? (value as string[]) : saidAt(value)));
+/** What a story said, in order, opening included, as `variance story --whole --format json` reads it. */
+function saidIn(path: string): string[] {
+  const answer = answerStory({ path, root: repository, json: true, whole: true });
+  if ('refused' in answer) throw new Error(answer.refused);
+  const told = JSON.parse(answer.text) as { opening?: { before?: string[]; route?: string[] }; reading: { lines: { said?: string[] }[] } };
+  return [...(told.opening?.before ?? []), ...(told.opening?.route ?? []), ...told.reading.lines.flatMap((line) => line.said ?? [])];
 }
 
 afterEach(async () => {
@@ -37,8 +38,7 @@ describe('a story of a React tree', () => {
 
     const stories = resolve(directory, 'coverage.stories');
     const [story] = (await readdir(stories)).filter((name) => name.endsWith('.story'));
-    const route = readRoute(repository, resolve(stories, story!));
-    const said = [...(route.opening?.before ?? []), ...(route.opening?.route ?? []), ...saidAt(route.route)];
+    const said = saidIn(resolve(stories, story!));
 
     expect(said.find((line) => line.startsWith('holds '))).toMatch(
       /^holds .*ThemeContext=ref\d+ react\.context, Panel=ref\d+ function Panel, Shown=ref\d+ react\.memo, App=ref\d+ function App$/,

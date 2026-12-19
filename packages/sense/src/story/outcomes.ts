@@ -13,7 +13,7 @@ import { lineOf } from '../test-selection/case-lines.js';
 import { readingsOf, type Reading } from '../test-selection/case-readings.js';
 import type { ReadRegion } from '../test-selection/readings-bytes.js';
 import { openSetExecutionIndex, type OpenedSetExecutionIndex } from '../test-selection/execution-set-format.js';
-import { steady } from './steady.js';
+import { reader } from './decode.js';
 import { checkoutRecords } from './directory.js';
 
 /** A region a comparison names: its module, its declaration and the path in it, and its lines. */
@@ -143,6 +143,17 @@ export function compareOutcomes({ file, name, readings }: RecordedCase): Outcome
 interface Read {
   readonly reached: Set<string>;
   readonly charged: Set<string>;
+}
+
+/**
+ * What every reading of some sides holds and no reading of the rest, by the
+ * positions of the sides that hold it joined by commas; and the things some
+ * side holds on some of its readings only: the addon's `steady`, which compares
+ * stories by the same rule.
+ */
+function steady<R>(sides: readonly (readonly R[])[], of: (read: R) => ReadonlySet<string>): { held: Map<string, string[]>; unsteady: string[] } {
+  const { held, unsteady } = reader('storySteady')(sides.map((reads) => reads.map((read) => [...of(read)])));
+  return { held: new Map(held.map(({ sides: holders, keys }) => [holders.join(','), keys])), unsteady };
 }
 
 function readOf(reading: Reading, regions: Map<string, OutcomeRegion>): Read {

@@ -1,10 +1,11 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { relationsOfFiles } from '@variance-authority/core/relate';
 import { describe, expect, it } from 'vitest';
 import type { BaseEdges } from '@variance-authority/sense/test-selection';
+import { indexOutput } from './index-command.js';
 import { movedBetweenOf } from './review-drift.js';
 
 /**
@@ -58,6 +59,12 @@ describe('the commits between a mainline record and the merge base', () => {
     // The change dropped `src/setup.ts`'s import of `src/x.ts`, which the commits between edited.
     const { repo, a, b } = mainline(lock('4.17.22', '2.1.0'), { before: ['src/setup.ts'] });
     const edges: BaseEdges = { ...NONE, removed: new Map([[id('src/setup.ts'), [id('src/x.ts')]]]) };
+    // The checkout as the change left it, indexed: its graph reaches no `src/x.ts` from `src/setup.ts`.
+    mkdirSync(join(repo, 'src'));
+    writeFileSync(join(repo, 'src/setup.ts'), 'export const setup = 1;\n');
+    writeFileSync(join(repo, 'src/x.ts'), 'export const x = 1;\n');
+    execFileSync('git', ['-C', repo, 'add', 'src']);
+    await indexOutput({ cwd: repo });
 
     expect(await movedBetweenOf(repo, undefined, RELATIONS, edges, a, b, ['src/setup.ts'], ['src/x.ts'])).toBe('moved `src/x.ts`, which the suite rests on before reach');
   });

@@ -17,6 +17,8 @@ import type { Parsed } from './cache.js';
 import type { ConditionDefinitions } from './condition-definitions.js';
 import type { NativeStory } from './story/native.js';
 import type { NativeRegionEffects } from './test-selection/region-effects.js';
+import type { NativeCaseAttempts } from './test-selection/attempts-kept.js';
+import type { NativeProductSources } from './test-selection/instrumented-modules.js';
 import type { Digest } from '@variance-authority/core/format';
 import type { NativeInstrumented, NativePlaced } from './instrument/spliced.js';
 import { keyFor, parseWay } from './files.js';
@@ -149,26 +151,7 @@ export interface NativeScanBatch extends Omit<NativeReadBatch, 'guessed'> {
   readonly records?: string;
 }
 
-/** How one attempt of one case ended, as the attempts section keeps it: `native/src/record_attempts_napi.rs`. */
-export interface NativeCaseAttempt {
-  attempt: number;
-  ended: string;
-  duration?: number | null;
-  message?: string | null;
-  frame?: string | null;
-  error?: string | null;
-  assertions?: number | null;
-}
-
-/** One run of an attempts lay: its section over its own index, and the cases it ran. */
-export interface NativeAttemptsRun {
-  attempts?: { case: string; attempts: NativeCaseAttempt[] }[] | undefined;
-  section?: Uint8Array | undefined;
-  index?: Uint8Array | undefined;
-  ran?: string[] | undefined;
-}
-
-export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon, NativeJourneys, NativeRecords, NativeDistill, NativeSaid, NativeRunCrossingsFold, NativeCommitTexts, NativeMainlineKept, NativeMemoryCeiling, NativeSourceIndexes, NativePaths, NativeCheckouts, NativeRegionEffects, NativeStory, NativeCaseMotion {
+export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon, NativeJourneys, NativeRecords, NativeDistill, NativeSaid, NativeRunCrossingsFold, NativeCommitTexts, NativeMainlineKept, NativeMemoryCeiling, NativeSourceIndexes, NativePaths, NativeCheckouts, NativeRegionEffects, NativeStory, NativeCaseMotion, NativeProductSources, NativeCaseAttempts {
   /** Same-file const source dependencies of conditions in the given line range. */
   conditionDefinitions?(file: string, source: string, first: number, last: number): ConditionDefinitions;
   /**
@@ -331,14 +314,6 @@ export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon
   casesRanOf?(last: Uint8Array, index: Uint8Array): { file: string; cases: string[] }[];
   /** Which of `directories` each path is under, by position, `-1` for none; `paths` are ids of the strings `blob` and `offsets` hold: `native/src/package_owners.rs`. */
   nearestDirectories?(directories: readonly string[], blob: Uint8Array, offsets: Uint32Array, paths: Uint32Array): Int32Array;
-  /** Whether an attempts section reads against the case index `index`: `native/src/record_attempts_napi.rs`. */
-  attemptsKept?(section: Uint8Array, index: Uint8Array | undefined): boolean;
-  /** The cases of `index` with an attempt past their first, by row; `null` when the section does not read against it. */
-  retriedAttempts?(section: Uint8Array, index: Uint8Array | undefined): { row: number; attempts: NativeCaseAttempt[] }[] | null;
-  /** The attempts of each of `cases` the section holds rows of, in the order asked; `null` when it does not read against `index`. */
-  attemptsOf?(section: Uint8Array, index: Uint8Array | undefined, cases: string[]): { case: string; attempts: NativeCaseAttempt[] }[] | null;
-  /** The attempts section once `runs` are laid over `prior`, laid over `priorIndex`, beside `index`; none when attempts were not kept, and `past` says why when they took more than the record keeps. */
-  layAttempts?(prior: Uint8Array | undefined, priorIndex: Uint8Array | undefined, runs: NativeAttemptsRun[], index: Uint8Array): { section?: Buffer | null; past?: string | null };
   /** What the runs at one commit retired, as one before: `retired` laid over `kept`. */
   layerCaseBefore?(kept: Uint8Array | undefined, retired: Uint8Array | undefined, ran: string[]): Buffer | null;
   /** The case index with each module `cuts` names laid onto that cut; `null` when every one already stands at it. `edit` is asked only of a module laid onto another cut. */

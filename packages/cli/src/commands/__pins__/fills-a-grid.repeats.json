@@ -1,0 +1,56 @@
+exit 0
+{
+  "file": "packages/app/src/cart.test.js",
+  "name": "fills a grid",
+  "files": [
+    "packages/app/src/cart.js"
+  ],
+  "unresolved": [],
+  "opening": {
+    "before": [
+      "holds total=ref4 function total, receipt=ref5 function receipt, grid=ref6 function grid, cell=ref7 function cell, parse=ref8 function parse, later=ref9 function later, step0=ref10 function step0, step1=ref11 function step1, step2=ref12 fun…",
+      "hook line 6"
+    ],
+    "route": [
+      "test line 9"
+    ]
+  },
+  "untaped": 0,
+  "interleaved": 0,
+  "stopped": false,
+  "package": "app",
+  "readings": 1,
+  "label": "two",
+  "written": 0,
+  "steps": 3,
+  "repeats": {
+    "loops": 2,
+    "found": [
+      {
+        "at": "packages/app/src/cart.js#grid/for#0/body",
+        "file": "packages/app/src/cart.js",
+        "name": "grid",
+        "startLine": 17,
+        "endLine": 23,
+        "rounds": 4,
+        "same": 7,
+        "again": 21,
+        "fewest": 7,
+        "most": 7
+      },
+      {
+        "at": "packages/app/src/cart.js#grid/for#0/body/while#0/body",
+        "file": "packages/app/src/cart.js",
+        "name": "grid",
+        "startLine": 19,
+        "endLine": 22,
+        "rounds": 3,
+        "same": 2,
+        "again": 4,
+        "fewest": 2,
+        "most": 2
+      }
+    ],
+    "limit": "a round runs until the next begins, so it can hold work of a generator's or a stored callback's caller, or of another call of the same function"
+  }
+}

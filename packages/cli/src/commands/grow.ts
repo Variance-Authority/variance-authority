@@ -15,7 +15,7 @@
  * reads the area through `readArea`, as `grow` says it. Nothing runs.
  */
 
-import { listStories, readRoute } from '@variance-authority/sense/story';
+import { readHanded, listStories } from '@variance-authority/sense/story';
 import { areaOf, framesOf, keptStrength, leftOutIn, type LeftOutLines, type KeptBreak, readGrowValues, readScope, regionEffects, scopeAnswer, scopePlan, type FunctionValues, type GrowArea, type GrowAreaOf, type GrowAsk, type ScopeAnswer } from '@variance-authority/sense/test-selection';
 import { growPolicy } from '../config-grow.js';
 import { OperatorError } from '../exit.js';
@@ -28,7 +28,7 @@ import { scopeLeftOut } from './left-out.js';
 function growStories(root: string, listed?: ReturnType<typeof listStories>) {
   return {
     entries: () => listed ?? listStories(root),
-    route: (path: string, drawing: Parameters<typeof readRoute>[2]) => readRoute(root, path, drawing),
+    handed: (path: string, said: boolean) => readHanded(root, path, said),
   };
 }
 

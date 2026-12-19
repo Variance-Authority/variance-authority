@@ -10,7 +10,8 @@ import { askedForStories, storyDirectories, storyDirectory } from './directory.j
  * The reader as it ships: built, because the story format it reads `require`s
  * its neighbours by the names the build gives them.
  */
-const { listStories, readRoute } = (await import('../../dist/story/read.js')) as typeof import('./read.js');
+const { listStories } = (await import('../../dist/story/entries.js')) as typeof import('./entries.js');
+const { answerStory } = (await import('../../dist/story/answer.js')) as typeof import('./answer.js');
 const { encodeStory, labelOf, readingOf, READINGS, storyWriter } = (await import('../../dist/story/format.cjs')).default as typeof import('./format.cjs');
 
 async function repository(config: object): Promise<string> {
@@ -73,7 +74,8 @@ describe('where stories go', () => {
     expect(listed).toMatchObject({ file: 'src/cart.test.ts', name: 'removes the last item', visits: 2 });
     expect(dirname(listed!.path)).toBe(storyDirectory(unit));
     // No record beside it yet, so the module is on the route as its file.
-    expect(readRoute(root, listed!.path)).toMatchObject({ files: ['src/cart.ts'], unresolved: ['src/cart.ts'] });
+    const answer = answerStory({ path: listed!.path, root, json: true, whole: true });
+    expect(JSON.parse('text' in answer ? answer.text : answer.refused)).toMatchObject({ files: ['src/cart.ts'], unresolved: ['src/cart.ts'] });
   });
 
   it('keeps a case\'s last readings, each under the label its run gave, newest first', async () => {
