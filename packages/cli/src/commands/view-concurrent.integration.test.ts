@@ -2,11 +2,11 @@
 import { readFileSync, rmSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { mapPane, type ViewConcurrent, type ViewMap } from '@variance-authority/report/map';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { commit, gh, git, home, pullRequests, worktree, write } from './ask-concurrent.fixture.js';
 import { viewOutput } from './view-command.js';
 import { readConcurrent } from './view-concurrent-read.js';
-import { atMainline, mappedWorkspace } from './view-map.fixture.js';
+import { atMainline, mappedWorkspace, recordWorkspace } from './view-map.fixture.js';
 
 const NOW = Date.parse('2026-06-15T12:00:00Z');
 const core = 'packages/core/src/index.ts';
@@ -104,6 +104,32 @@ describe('where unmerged work is, as a page of `variance view --concurrent` carr
     expect(counted(read)).toEqual([0, 0, 0]);
   });
 
+  it('places the unmerged work a fresh worktree sees by the manifests of its packages, and reads no record, history or share', async () => {
+    const root = await cloned();
+    pullRequests([]);
+    const one = worktree(root, 'one');
+    write(one, core, 'export const core = () => 2;\n');
+    const fresh = worktree(root, 'fresh');
+    write(fresh, 'variance.config.json', JSON.stringify({ share: { kind: 'directory', root: join(home, 'share'), mainlines: ['main'] } }));
+    // A worktree just cut keeps nothing yet: no code map, no mirror of the share.
+    vi.stubEnv('VARIANCE_AUTHORITY_CACHE', join(home, 'fresh-cache'));
+    recordWorkspace(fresh);
+    const said: string[] = [];
+    try {
+      const page = readFileSync((await viewOutput({ command: 'view', concurrent: true }, fresh, { now: NOW, progress: (line) => said.push(line) })).out.trim(), 'utf8');
+      const json = (id: string): unknown => {
+        const held = new RegExp(`<script id="${id}"[^>]*>(.*?)</script>`, 'u').exec(page)?.[1];
+        return held === undefined ? undefined : JSON.parse(held);
+      };
+      const read = { concurrent: json('concurrent') as ViewConcurrent, map: json('map') as ViewMap };
+      expect(rowsOf(read, '@t/core', 'unmerged')).toEqual([[`worktree ${one} (one)`, 1]]);
+      expect(['recording', 'tests', 'history', 'own', 'grades', 'change', 'landed'].filter((id) => page.includes(`<script id="${id}"`))).toEqual([]);
+      expect(said).toEqual([]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('says why nothing was read where no mainline is known', async () => {
     const root = await mappedWorkspace();
     const read = await carried(root);
@@ -111,12 +137,11 @@ describe('where unmerged work is, as a page of `variance view --concurrent` carr
     expect(counted(read)[0]).toBe('not read: no mainline could be chosen for this checkout');
   });
 
-  it('says why nothing was read where there is no map, or git does not hold the mainline', async () => {
+  it('says why nothing was read where git does not hold the mainline', async () => {
     const root = await cloned();
     const { map } = await carried(root, false);
     const gone = { ref: 'refs/remotes/origin/gone', spoken: 'origin/gone', remote: 'origin' };
-    expect(await readConcurrent(root, gone, NOW, { unread: 'no index' })).toEqual({ unread: 'no index' });
-    expect(await readConcurrent(root, gone, NOW, map)).toEqual({ unread: expect.stringContaining('`refs/remotes/origin/gone` could not be read') });
+    expect((await readConcurrent(root, gone, NOW, map)).concurrent).toEqual({ unread: expect.stringContaining('`refs/remotes/origin/gone` could not be read') });
   });
 
   it('reads no worktree and asks no forge unless it is asked to', async () => {

@@ -37,6 +37,17 @@ export interface MapSelection {
   readonly under?: PlacedModules['under'];
 }
 
+/**
+ * The page of the unmerged changes alone: what `--concurrent` asks, and nothing it does not. No
+ * record, history, share or index is read, so a worktree just cut answers as fast as a warm one.
+ */
+export async function readConcurrentView(cwd: string, whole: ViewMap, here: ViewHere = {}): Promise<{ readonly err: string; readonly page: (map: ViewMap) => string }> {
+  const line = mainlineRead(await selectMainline(cwd));
+  const { concurrent, map } = await readConcurrent(cwd, line, here.now ?? Date.now(), whole);
+  const script = code();
+  return { err: '', page: (asked) => viewPage({ map: asked === whole ? map : asked, concurrent, code: script }) };
+}
+
 /** Read the page's common data once, keeping the recorded files available for each Map. */
 export async function readView(parsed: ParsedView, cwd: string, whole: ViewMap, here: ViewHere = {}) {
   const { suite, recording, looked, declared } = chosen(cwd, parsed.suite);
@@ -46,7 +57,7 @@ export async function readView(parsed: ParsedView, cwd: string, whole: ViewMap, 
   const since = parsed.since ?? VIEW_SINCE_DEFAULT;
   const now = here.now ?? Date.now();
   const landed = readLanded(cwd, line, now - since, whole);
-  const concurrent = parsed.concurrent === true ? { concurrent: await readConcurrent(cwd, line, now, whole) } : {};
+  const concurrent = parsed.concurrent === true ? { concurrent: (await readConcurrent(cwd, line, now, whole)).concurrent } : {};
   const prepared = (carried: Omit<Carried, 'map' | 'change' | 'landed' | 'concurrent' | 'code' | 'under' | 'live'>, err: string, record?: Buffer) => {
     const script = code();
     const select = (map: ViewMap): MapSelection => {

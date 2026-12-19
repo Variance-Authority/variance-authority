@@ -35,10 +35,10 @@ export interface Carried {
   readonly own?: ViewOwn;
   /** The functions at each grade under every directory of the map, over every recorded suite; absent where nothing is recorded. */
   readonly grades?: ViewGrades;
-  /** What the checkout changed since it left the mainline, or why that was not read. */
-  readonly change: ViewChange;
-  /** The commits that changed each package in the window, or why they were not read. */
-  readonly landed: ViewLanded;
+  /** What the checkout changed since it left the mainline, or why that was not read; absent where it was not asked for. */
+  readonly change?: ViewChange;
+  /** The commits that changed each package in the window, or why they were not read; absent where they were not asked for. */
+  readonly landed?: ViewLanded;
   /** The unmerged changes of the repository; absent where they were not asked for. */
   readonly concurrent?: ViewConcurrent;
   /** The checkout's packages, or why there is no map of them. */
@@ -77,8 +77,8 @@ export function viewPage(carried: Carried): string {
     ...(carried.tests === undefined ? [] : [packed('tests', carried.tests)]),
     `<script id="map" type="application/json">${json(carried.map)}</script>`,
     ...(carried.live === undefined ? [] : [`<script id="live-map" type="application/json">${json(carried.live)}</script>`]),
-    `<script id="change" type="application/json">${json(carried.change)}</script>`,
-    `<script id="landed" type="application/json">${json(carried.landed)}</script>`,
+    ...(carried.change === undefined ? [] : [`<script id="change" type="application/json">${json(carried.change)}</script>`]),
+    ...(carried.landed === undefined ? [] : [`<script id="landed" type="application/json">${json(carried.landed)}</script>`]),
     ...(carried.concurrent === undefined ? [] : [`<script id="concurrent" type="application/json">${json(carried.concurrent)}</script>`]),
     ...(carried.under === undefined ? [] : [`<script id="under" type="application/json">${json(carried.under)}</script>`]),
     ...(carried.own === undefined ? [] : [`<script id="own" type="application/json">${json(carried.own)}</script>`]),

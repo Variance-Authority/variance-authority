@@ -171,6 +171,7 @@ mod orient_map_tree;
 mod orient_map_walk;
 mod package_flows;
 mod package_graph;
+mod package_holders;
 mod package_owners;
 mod package_reexports;
 mod product_source;

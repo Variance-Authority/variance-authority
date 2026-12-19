@@ -28,6 +28,8 @@ if (!BROWSER_AVAILABLE) {
 let browser: Browser;
 let page: Page;
 let barePath: string;
+let concurrentPath: string;
+let wholePath: string;
 let documents = 0;
 let scopedRoot: string;
 const START = 'packages/kit/src/tool/main.ts';
@@ -64,7 +66,9 @@ beforeAll(async () => {
   writeFileSync(join(root, 'packages/kit/README.md'), 'kit\n');
   barePath = await documentOf(root);
   recordWorkspace(root);
-  await opened(root, { command: 'view', concurrent: true });
+  concurrentPath = await documentOf(root, { command: 'view', concurrent: true });
+  wholePath = await documentOf(root);
+  await showing(`file://${wholePath}`);
   scopedRoot = await mappedWorkspace({
     'packages/lone/package.json': JSON.stringify({ name: '@t/lone', exports: './missing.scss' }),
     [START]: "import { configured } from '../../../app/src/config.js';\nexport const run = configured;\n",
@@ -110,7 +114,9 @@ describe.runIf(BROWSER_AVAILABLE)('the Map tab in a browser', () => {
     await colour('layer');
   });
 
-  it('colours by the unmerged changes that edit each package, and a package names them and the files', async () => {
+  it('colours by the unmerged changes that edit each package on a page of them alone, and a package names them and the files', async () => {
+    await showing(`file://${concurrentPath}`);
+    expect(await page.locator('.colour button').allTextContents()).not.toContain('this change');
     await open('#map');
     await colour('unmerged work');
     expect(await Promise.all(['@t/kit', '@t/core'].map(bucket))).toEqual(['1 unmerged change', 'no unmerged change']);
@@ -118,6 +124,7 @@ describe.runIf(BROWSER_AVAILABLE)('the Map tab in a browser', () => {
     await open('#package/%40t%2Fkit');
     const rows = page.locator('section.part', { has: page.locator('h2', { hasText: 'Files they edit' }) }).locator('.body .row');
     expect(await rows.evaluateAll((held) => held.map((row) => [...row.querySelectorAll('.cell')].map((cell) => cell.textContent!).slice(1, 2).join('|')))).toEqual(['packages/kit/README.md']);
+    await showing(`file://${wholePath}`);
   });
 
   it('draws every package above every package it takes, and a line for each take', async () => {

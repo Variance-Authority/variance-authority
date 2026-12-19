@@ -76,7 +76,7 @@ open until you stop the command.
 
 The Map shows how a repository fits together, which packages stand on the change
 in your checkout, which packages change most often, where the tests do and do
-not reach and, with `--concurrent`, where
+not reach. A page of its own, written with `--concurrent`, shows where
 [unmerged work](#see-where-unmerged-work-is) is going on. Every box is a package, and a line runs from a package to one it imports.
 Height is the dependency layer: layer 1 imports no other package, and every
 other package stands one above the highest it imports. Packages that import each
@@ -103,8 +103,8 @@ levels, and each opens on the next:
   here.
 
 The search finds a package inside an area too. Eight buttons colour the boxes,
-and `--concurrent` adds a ninth. A legend counts the boxes of each colour. Six of
-the nine need no recorded run:
+and a legend counts the boxes of each colour. Five of the eight need no recorded
+run:
 
 - **area**: the area a package is in, whose number the package carries.
 - **layer**: how far up it stands.
@@ -128,8 +128,6 @@ the nine need no recorded run:
   brighter the blue, the more commits. The colours divide the counts your
   repository has, so none marks a limit we chose. Folders are not coloured by
   it. In a shallow clone the page says that older commits may be missing.
-- **unmerged work**: how many worktrees and open pull requests edit each package.
-  It is there only [with `--concurrent`](#see-where-unmerged-work-is).
 
 The other three read what your recorded runs hold:
 
@@ -183,10 +181,19 @@ folder's page lists the ones the record holds.
 npx variance view --concurrent
 ```
 
-This adds the colouring by unmerged work: how many unmerged changes edit each
-package, whatever files of it they edit. It reads every worktree of the
-repository, uncommitted edits included, and asks `gh` or `glab` for the open pull
-or merge requests. Without the flag it does neither.
+This writes a page of unmerged work alone: a Map coloured by how many unmerged
+changes edit each package, whatever files of it they edit. It reads every
+worktree of the repository, uncommitted edits included, and asks `gh` or `glab`
+for the open pull or merge requests. It reads nothing else: no record, no
+history, no share. Without the flag, `variance view` does neither and keeps
+every other part of the page.
+
+Where the checkout keeps a source index, the page draws its Map. A worktree just
+cut keeps none, so the page draws only the packages that the unmerged changes
+edit. Each one is read from the manifest above the files, and stands one layer
+above the highest of them that it depends on. So the page in a fresh worktree
+takes about as long as asking the forge, and nothing is indexed or fetched to
+write it.
 
 A worktree and the pull request open for it are one change, and the checkout you
 are in is marked. A package's page names the worktrees and pull requests that

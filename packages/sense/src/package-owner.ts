@@ -43,6 +43,23 @@ export interface NativePaths {
   entrypointDirectory(path: string): string | null | undefined;
   /** Per pattern, the positions among `files` it starts at under `directory`, tests included. */
   entrypointStarts(directory: string, patterns: readonly string[], files: readonly string[]): number[][];
+  /** The packages the manifests above `files` declare: `native/src/package_holders.rs`. */
+  packagesHolding(root: string, files: string[]): HoldingPackage[];
+}
+
+/** A package a manifest declares: its directory, `''` at the root, its name, and the names it says it takes. */
+export interface HoldingPackage {
+  readonly directory: string;
+  readonly name: string;
+  readonly takes: readonly string[];
+}
+
+/**
+ * The packages that hold `files`, spelled from `root`, read from the manifests
+ * above them alone: no index, and no manifest of any other directory.
+ */
+export function packagesHolding(root: string, files: readonly string[]): readonly HoldingPackage[] {
+  return nativePaths().packagesHolding(root, [...files]);
 }
 
 /** The addon's path rules, or a refusal that says why it cannot answer. */

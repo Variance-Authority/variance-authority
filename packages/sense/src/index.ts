@@ -114,7 +114,7 @@ export { holdsCommit, unmergedChanges, unmergedWork, type ListedPullRequest, typ
 export type { FilesOnly, ProposalPlace, ProposalWords, Sharing, UnmergedPlace } from './unmerged-sharing.js';
 export { classifyNames, type ClassifiedNames } from './classify-names.js';
 export { classifiedAreas, type AreasAsked, type ClassifiedAreas, type RankedArea } from './classified-areas.js';
-export { packageOwner, pathKinds, type PathKind, type PathKinds, type SourceTrees } from './package-owner.js';
+export { packageOwner, packagesHolding, pathKinds, type HoldingPackage, type PathKind, type PathKinds, type SourceTrees } from './package-owner.js';
 export { isTestPath } from './test-path.js';
 export { matchesGlob, scopeDirectory } from './source-scope.js';
 

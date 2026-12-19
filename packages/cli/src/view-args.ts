@@ -15,7 +15,7 @@ export interface ParsedView {
   readonly from?: string;
   /** `--since`: how far back the History tab reads kept mainline records and the Map counts commits, in ms. Absent: two weeks. */
   readonly since?: number;
-  /** `--concurrent`: whether the Map also reads the other worktrees and the open pull requests, which asks the forge. */
+  /** `--concurrent`: read the other worktrees and the open pull requests, which asks the forge; the page written is of them alone, and the live Map adds them to the whole page. */
   readonly concurrent?: boolean;
 }
 
