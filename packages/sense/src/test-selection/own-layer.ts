@@ -137,35 +137,43 @@ export async function markCarriedOwnStates(coverageFile: string, commits: Readon
 }
 
 /**
- * Update the ledger after a runner or shard fold has landed `tests`. A run
- * that measured coverage (`landed: 'coverage'`) moves their rows here, and a
- * test it ran whole laid every case of its file with its row, so an earlier
- * landing of its cases alone no longer answers for any. A run that measured
- * nothing (`landed: 'cases'`) moves only their cases here: the rows of their
- * files stay whoever's they were.
+ * Update the ledger after a runner or shard fold has measured `tests`: their
+ * rows move here, and a test it ran whole laid every case of its file with its
+ * row, so an earlier landing of its cases alone no longer answers for any.
  */
 export async function recordOwnRun(
   coverageFile: string,
   commit: string | undefined,
   tests: readonly Pick<CoverageTest, 'file' | 'complete'>[],
   editedRoot?: string,
-  landed: 'coverage' | 'cases' = 'coverage',
 ): Promise<void> {
-  if (commit === undefined || (landed === 'cases' && tests.length === 0)) return;
+  if (commit === undefined) return;
   const layer = await readOwnLayer(coverageFile);
   if (layer === undefined) return;
-  const tree = editedRoot === undefined ? undefined : workingTree(editedRoot);
   const { cased: held, ...rest } = layer;
-  if (landed === 'cases') {
-    await writeOwnLayer(coverageFile, { ...rest, cased: observedOver(held ?? [], commit, tree, tests) });
-    return;
-  }
   const whole = new Set(tests.flatMap((test) => test.complete ? [test.file] : []));
   const cased = (held ?? []).flatMap((state) => {
     const files = state.files.filter((file) => !whole.has(file));
     return files.length === 0 ? [] : [{ ...state, files }];
   });
+  const tree = editedRoot === undefined ? undefined : workingTree(editedRoot);
   await writeOwnLayer(coverageFile, { ...rest, ran: observedOver(layer.ran, commit, tree, tests), ...(cased.length === 0 ? {} : { cased }) });
+}
+
+/**
+ * Update the ledger after a run that measured nothing landed the cases of
+ * `tests`: only their cases move here, named by commit alone, and the rows of
+ * their files stay whoever's they were.
+ */
+export async function recordOwnCases(
+  coverageFile: string,
+  commit: string | undefined,
+  tests: readonly Pick<CoverageTest, 'file' | 'complete'>[],
+): Promise<void> {
+  if (commit === undefined || tests.length === 0) return;
+  const layer = await readOwnLayer(coverageFile);
+  if (layer === undefined) return;
+  await writeOwnLayer(coverageFile, { ...layer, cased: observedOver(layer.cased ?? [], commit, undefined, tests) });
 }
 
 /** `states` once `tests` were observed over `commit` and `tree`: each test leaves the state it was in for this one. */

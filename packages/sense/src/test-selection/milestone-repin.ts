@@ -154,27 +154,28 @@ async function repin(coverageFile: string, record: LastFetched, root: string, la
     execFileSync('git', ['rev-parse', '--is-shallow-repository'], { cwd: root, encoding: 'utf8' }).trim() !== 'false'
     ? new Set<string>()
     : new Set([...carried].filter((commit) => refusedStand(isAncestor, commit, record.commit, true) === undefined));
-  const standing = (ledger: readonly OwnState[], rowed: boolean, refused: Map<string, RepinDrop>): OwnState[] => ledger.flatMap((state) => {
+  const standing = (ledger: readonly OwnState[], refused: Map<string, RepinDrop>): OwnState[] => ledger.flatMap((state) => {
     const preserved = state.carriedFrom?.some((commit) => verified.has(commit)) === true;
     // Cases cross the regions of the record they were laid in, so they move with its probes.
     const reason = instrumentation !== own.instrumentation ? 'probes' : refusedStand(isAncestor, state.commit, record.commit, preserved);
     // A partial observation can be older while its unrun siblings still
     // have divergent, verified evidence. Keep their respective identities.
     const refusal = preserved && reason === 'newer-record' ? undefined : reason;
-    const files = state.files.filter((file) => {
-      const dropped = refusal ?? (!rowed || held.has(file) ? undefined : 'no-row');
-      if (dropped === undefined) return true;
-      refused.set(file, dropped);
-      return false;
-    });
+    if (refusal === undefined) return [state];
+    for (const file of state.files) refused.set(file, refusal);
+    return [];
+  });
+  // A row stands only where the record this checkout laid still holds it.
+  const states = standing(layer.ran, rejected).flatMap((state) => {
+    for (const file of state.files) if (!held.has(file)) rejected.set(file, 'no-row');
+    const files = state.files.filter((file) => held.has(file));
     return files.length === 0 ? [] : [{ ...state, files }];
   });
-  const states = standing(layer.ran, true, rejected);
   // Cases a run landed without measuring stand on their own commit, under
   // whichever row the new record holds of their file. Refused, they are not
   // this checkout's to keep, whoever's row their file stands on.
   const staleCases = new Map<string, RepinDrop>();
-  const casedStates = standing(cased, false, staleCases);
+  const casedStates = standing(cased, staleCases);
   const kept = new Set(states.flatMap((state) => state.files));
   const casedKept = new Set(casedStates.flatMap((state) => state.files));
   const keptCases = new Set([...[...kept].filter((file) => !staleCases.has(file)), ...casedKept]);

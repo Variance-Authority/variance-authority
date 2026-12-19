@@ -8,7 +8,7 @@ import { INSTRUMENTATION_ID, instrument } from '../instrument/index.js';
 import { caseSectionsAt } from './case-record.js';
 import { landRun } from './commit-runs.js';
 import { repinOwnLayer } from './milestone-repin.js';
-import { markCarriedOwnStates, readOwnLayer, recordOwnRun, writeOwnLayer } from './own-layer.js';
+import { markCarriedOwnStates, readOwnLayer, recordOwnCases, recordOwnRun, writeOwnLayer } from './own-layer.js';
 import { coverageBlock } from './coverage-rows.js';
 import { CrossingSets } from './crossing-sets.js';
 import { decodeExecutionIndex } from './execution-format.js';
@@ -275,7 +275,7 @@ describe('a case index carried over a module whose text moved on disk', () => {
     const coverageFile = resolve(root, 'coverage.bin');
     try {
       await writeOwnLayer(coverageFile, { ran: [{ commit: 'measured', files: [ONE, TWO] }] });
-      await recordOwnRun(coverageFile, 'cased', [whole(ONE), whole(TWO)], undefined, 'cases');
+      await recordOwnCases(coverageFile, 'cased', [whole(ONE), whole(TWO)]);
       expect(await readOwnLayer(coverageFile)).toEqual({
         ran: [{ commit: 'measured', files: [ONE, TWO] }],
         cased: [{ commit: 'cased', files: [ONE, TWO] }],

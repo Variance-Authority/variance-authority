@@ -61,7 +61,7 @@ import { keepRecordedInstall, type KeptInstall } from './kept-install.js';
 import { keepRecordedTexts, landedTree, ranOverTexts, type KeptTexts, type LandedTree } from './kept-texts.js';
 import { landingsAfter, observedBy, whatLanded, type Landing, type RanTests } from './landings.js';
 import type { Machine } from './machine.js';
-import { recordOwnRun } from './own-layer.js';
+import { recordOwnCases, recordOwnRun } from './own-layer.js';
 import { recordBase, recordDigest, takeReadFor } from './record-base.js';
 import { standingAfter } from './standing-after.js';
 import { writeCoverageBytes } from './record-location.js';
@@ -294,7 +294,7 @@ export async function landRun(
  * nothing but its checks ({@link landChecks}), or drops the record's where it has none.
  *
  * The runs record retains where tests stood, and the ledger names the cases
- * as this checkout's (`recordOwnRun`). Its replacement case index cannot
+ * as this checkout's (`recordOwnCases`). Its replacement case index cannot
  * establish story locality.
  */
 async function landUncovered(coverageFile: string, root: string, cases: FreshCases | undefined, checks: Uint8Array | undefined): Promise<void> {
@@ -313,7 +313,7 @@ async function landUncovered(coverageFile: string, root: string, cases: FreshCas
   if (listed?.storySnapshot !== undefined) await writeCommitRuns(commitRunsFile(coverageFile), withoutStoryRuns(listed));
   await writeCoverageBytes(coverageFile, held === undefined ? recordOfCases(based) : withCaseSections(held, based));
   // The ledger last, as a measured run's: its cases are this checkout's, its rows stay whoever's they were.
-  await recordOwnRun(coverageFile, cases.run.commit, cases.run.tests, undefined, 'cases');
+  await recordOwnCases(coverageFile, cases.run.commit, cases.run.tests);
 }
 
 /**
