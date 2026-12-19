@@ -90,32 +90,43 @@ export type RepinRefusal =
  * record, which only over-claims tests as this checkout's.
  */
 export async function repinOwnLayer(coverageFile: string, record: LastFetched, root: string): Promise<Repin> {
-  const why = refusal(await readOwnLayer(coverageFile), record, root);
+  // One process per pair of commits, however many states stand on one, and
+  // across the checks before the lock and under it.
+  const asked = new Map<string, boolean | undefined>();
+  const isAncestor: IsAncestor = (older, newer) => {
+    const key = `${older}..${newer}`;
+    if (!asked.has(key)) asked.set(key, ancestor(root, older, newer));
+    return asked.get(key);
+  };
+  const why = refusal(await readOwnLayer(coverageFile), record, isAncestor);
   if (why !== undefined) return { repinned: false, why };
   // Re-read under the lock since a landing can change the ledger.
   const locked = await withIndexLock(coverageFile, async (): Promise<Repin> => {
     const layer = await readOwnLayer(coverageFile);
-    const refused = refusal(layer, record, root);
-    return refused === undefined ? repin(coverageFile, record, root, layer!) : { repinned: false, why: refused };
+    const refused = refusal(layer, record, isAncestor);
+    return refused === undefined ? repin(coverageFile, record, root, layer!, isAncestor) : { repinned: false, why: refused };
   });
   return locked.held ? locked.value : { repinned: false, why: 'busy' };
 }
 
-function refusal(layer: OwnLayer | undefined, record: LastFetched, root: string): RepinRefusal | undefined {
+/** Whether `older` is an ancestor of `newer`; `undefined` when Git cannot say. */
+type IsAncestor = (older: string, newer: string) => boolean | undefined;
+
+function refusal(layer: OwnLayer | undefined, record: LastFetched, isAncestor: IsAncestor): RepinRefusal | undefined {
   const pinned = layer?.pinned;
   if (pinned === undefined) return 'unpinned';
   // A whole record at the pinned commit replaces the partial one the pin stands on.
   if (pinned.commit === record.commit && (pinned.partial !== true || record.partial === true)) return 'current';
   if (pinned.mainline !== record.mainline) return 'other-mainline';
-  const contained = ancestor(root, record.commit, 'HEAD');
+  const contained = isAncestor(record.commit, 'HEAD');
   if (contained === undefined) return 'unknown';
   if (!contained) return 'not-ancestor';
-  const ahead = ancestor(root, pinned.commit, record.commit);
+  const ahead = isAncestor(pinned.commit, record.commit);
   if (ahead === undefined) return 'unknown';
   return ahead ? undefined : 'behind';
 }
 
-async function repin(coverageFile: string, record: LastFetched, root: string, layer: OwnLayer): Promise<Repin> {
+async function repin(coverageFile: string, record: LastFetched, root: string, layer: OwnLayer, isAncestor: IsAncestor): Promise<Repin> {
   let ownBytes: Buffer;
   let own: TestCoverage;
   let milestone: Buffer;
@@ -140,13 +151,6 @@ async function repin(coverageFile: string, record: LastFetched, root: string, la
   }
   const held = new Set(own.tests.map((test) => test.file));
   const rejected = new Map<string, RepinDrop>();
-  // One process per pair of commits, however many states stand on one.
-  const asked = new Map<string, boolean | undefined>();
-  const isAncestor = (older: string, newer: string): boolean | undefined => {
-    const key = `${older}..${newer}`;
-    if (!asked.has(key)) asked.set(key, ancestor(root, older, newer));
-    return asked.get(key);
-  };
   const cased = layer.cased ?? [];
   // A negative ancestry check in a shallow clone can hide an older ancestor.
   const carried = new Set([...layer.ran, ...cased].flatMap((state) => state.carriedFrom ?? []));
@@ -182,7 +186,12 @@ async function repin(coverageFile: string, record: LastFetched, root: string, la
   // Of a file whose row a later partial run keeps, that run's cases stand and
   // the refused landing's do not: the runs record names which it laid.
   const runsBefore = await readCommitRuns(coverageFile);
-  const partly = laidSince(runsBefore, states, [...kept].filter((file) => staleCases.has(file)));
+  const stands = [...(runsBefore?.landings ?? []).map((landing) => ({ ...landing, commit: runsBefore!.commit })), ...(runsBefore?.standing ?? [])];
+  const partly = new Map([...kept].filter((file) => staleCases.has(file)).map((file) => {
+    const at = new Set(states.filter((state) => state.files.includes(file)).map((state) => state.commit));
+    // A file the runs record names no cases of keeps none.
+    return [file, new Set(stands.flatMap((stand) => stand.commit !== undefined && at.has(stand.commit) && stand.partly?.includes(file) === true ? stand.cases?.[file] ?? [] : []))] as const;
+  }));
   // A row the new record replaced is dropped, though cases of its file stand.
   const dropped = [...rejected.keys()].filter((file) => !kept.has(file));
   const droppedBecause: Partial<Record<RepinDrop, number>> = {};
@@ -240,7 +249,7 @@ async function repin(coverageFile: string, record: LastFetched, root: string, la
  * Older observations and observations Git cannot place read the milestone.
  */
 function refusedStand(
-  isAncestor: (older: string, newer: string) => boolean | undefined, commit: string, milestone: string, canPlaceCarried: boolean,
+  isAncestor: IsAncestor, commit: string, milestone: string, canPlaceCarried: boolean,
 ): RepinDrop | undefined {
   const followsMilestone = isAncestor(milestone, commit);
   if (followsMilestone === true) return undefined;
@@ -267,19 +276,6 @@ function ownSubset(own: TestCoverage, tests: ReadonlySet<string>): TestCoverage 
     return entered ? [{ ...module, blocks }] : [];
   });
   return { ...own, tests: own.tests.filter((test) => tests.has(test.file)), modules };
-}
-
-/**
- * Of `files`, whose cases this checkout landed in part since, the cases those
- * runs laid, as the runs record names them by the commits of the `states`
- * their rows stand on. A file it names none of keeps none.
- */
-function laidSince(runs: CommitRuns | undefined, states: readonly OwnState[], files: readonly string[]): ReadonlyMap<string, ReadonlySet<string>> {
-  const stands = [...(runs?.landings ?? []).map((landing) => ({ ...landing, commit: runs!.commit })), ...(runs?.standing ?? [])];
-  return new Map(files.map((file) => {
-    const at = new Set(states.filter((state) => state.files.includes(file)).map((state) => state.commit));
-    return [file, new Set(stands.flatMap((stand) => stand.commit !== undefined && at.has(stand.commit) && stand.partly?.includes(file) === true ? stand.cases?.[file] ?? [] : []))];
-  }));
 }
 
 /**
