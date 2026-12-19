@@ -396,12 +396,9 @@ async function untested(request: SuiteRequest): Promise<SuiteReading> {
         };
 
   const selected = await said({ ...rested, ground }, { changed: moved, relations });
-  const changed = selected.reading.distances === undefined ? [] : [...change.lines.keys()];
-  const mayAddFiles = changed.some((file) => {
-    const hunks = change.hunks.get(file);
-    return hunks === undefined || hunks[0]?.added === true;
-  });
-  const answer = changed.length === 0 ? selected : { ...selected, changed, ...(mayAddFiles ? { mayAddFiles: true as const } : {}) };
+  const answer = selected.reading.distances === undefined || change.lines.size === 0
+    ? selected
+    : { ...selected, changed: [...change.lines.keys()] };
   // FIXME: a stand's tests were read against their own diff, and the case cut
   // reads the journal's alone, so a selection with stands runs its files whole.
   if (request.grain !== 'case' || ground.kind !== 'read' || stands.length > 0) return answer;

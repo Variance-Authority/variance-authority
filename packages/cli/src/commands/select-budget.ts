@@ -18,7 +18,6 @@
  * of the suite to CI.
  */
 
-import { isTestPath } from '@variance-authority/sense';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { durationText } from '@variance-authority/core/shard';
 import type { SelectionReason, SuiteTimes, TestDistance } from '@variance-authority/sense/test-selection';
@@ -36,8 +35,8 @@ export interface Budget {
   readonly asked: boolean;
   /** The asked leg's first hop: a wave past 0 takes none of the edited test files, which are the first wave's. */
   readonly from?: number;
-  /** The files the runner collected, when it can name them. */
-  readonly collected?: ReadonlySet<string>;
+  /** The files the runner collected. */
+  readonly collected: ReadonlySet<string>;
 }
 
 /** How many left files the note names before it counts the rest. */
@@ -64,11 +63,7 @@ export function withinBudget(
   home: (file: string) => string | undefined,
 ): SuiteReading {
   const variable = `\`VARIANCE_AUTHORITY_BUDGET=${budget.seconds}\``;
-  const unchanged = (why: string): SuiteReading => ({
-    ...selection,
-    notes: [`${variable} cuts nothing: ${why}`, ...selection.notes],
-    reading: { ...selection.reading, notes: [`${variable} cuts nothing: ${why}`, ...selection.reading.notes] },
-  });
+  const unchanged = (why: string): SuiteReading => withoutBudget(selection, budget.seconds, why);
   if (selection.declined !== undefined) {
     // Only a local seam hands the change on, and only with a `before` reading: its suite runs whole by declaration, not by doubt.
     if (selection.reading.ground !== 'before' || selection.changed === undefined) {
@@ -84,10 +79,6 @@ export function withinBudget(
   if (selection.reading.distances === undefined) return unchanged('the leg measured no hops to rank by, and left the selection whole');
   if ('unread' in times) return unchanged(times.unread);
   if (times.times.size === 0) return unchanged(`${times.recording} holds no test durations to price by`);
-
-  if (budget.collected === undefined && (budget.from ?? 0) === 0 && selection.mayAddFiles === true) {
-    return unchanged('the runner did not supply its collected files, so the change may contain unpriced test files');
-  }
 
   const candidates = ranked(selection, times.times, home, budget);
   const guide = budget.asked ? undefined : guided(selection, candidates, budget.seconds * 1000);
@@ -153,10 +144,9 @@ export function withinBudget(
 
 /**
  * A suite run whole because a local change moved a `before` entry, cut to the
- * test files the change edited: those the record times, shortest first, as
- * many as fit, and every test by its name the record does not time, which the
- * runner collects or not, as the local ladder hands one on. Every other test
- * file of the suite is left for CI, which runs it whole (ADR-0102).
+ * collected test files the change edited: those the record times, shortest
+ * first, as many as fit, and every one the record does not time. Every other
+ * test file of the suite is left for CI, which runs it whole (ADR-0102).
  */
 function editedOnly(
   selection: SuiteReading & { readonly declined: string; readonly changed: readonly string[] },
@@ -164,11 +154,9 @@ function editedOnly(
   budget: Budget,
 ): SuiteReading {
   const variable = `\`VARIANCE_AUTHORITY_BUDGET=${budget.seconds}\``;
-  const changed = [...new Set(selection.changed)].filter((file) => budget.collected?.has(file) ?? true);
+  const changed = [...new Set(selection.changed)].filter((file) => budget.collected.has(file));
   if ((budget.from ?? 0) > 0) {
-    const edited = budget.collected === undefined
-      ? changed.filter((file) => times.has(file) || isTestPath(file)).length
-      : changed.length;
+    const edited = changed.length;
     const none = `${variable} runs none of the ${edited} test file${edited === 1 ? '' : 's'} the change edited, which are the wave from 0 hops'; every other test file of the suite is left for CI, which runs it whole: ${selection.declined}`;
     const { declined: _declined, placing: _placing, ...narrowed } = selection;
     return { ...narrowed, only: new Set(), notes: [none, ...selection.notes], reading: { ...selection.reading, only: [], notes: [none, ...selection.reading.notes] } };
@@ -177,10 +165,7 @@ function editedOnly(
     .filter((file) => times.has(file))
     .map((test) => ({ test, price: times.get(test)! }))
     .sort((a, b) => a.price - b.price || codeUnitOrder(a.test, b.test));
-  // Untimed, a test may be new or another suite's: the runner's discovery says which, and it costs no budget it can be charged.
-  const untimed = changed
-    .filter((file) => !times.has(file) && (budget.collected !== undefined || isTestPath(file)))
-    .sort(codeUnitOrder);
+  const untimed = changed.filter((file) => !times.has(file)).sort(codeUnitOrder);
   const taken: string[] = [];
   let spent = 0;
   // A prefix, as the own tier is taken: the first that would pass the ceiling ends it.
@@ -225,9 +210,9 @@ function ranked(selection: SuiteReading, times: ReadonlyMap<string, number>, hom
   const distances = new Map<string, TestDistance>((selection.reading.distances ?? []).map((distance) => [distance.test, distance]));
   const named = new Set([...selection.whole, ...(selection.reading.incomplete ?? []), ...distances.keys()]);
   // A collected test the diff edits is its own edit at zero hops, even before the record has seen it.
-  const edited = new Set(from === 0 ? (selection.changed ?? []).filter((file) => collected?.has(file) && !named.has(file)) : []);
+  const edited = new Set(from === 0 ? (selection.changed ?? []).filter((file) => collected.has(file) && !named.has(file)) : []);
   const runs = [...named, ...edited].filter((test) =>
-    (collected?.has(test) ?? true) && !selection.skip.has(test) && (selection.only === undefined || selection.only.has(test)),
+    collected.has(test) && !selection.skip.has(test) && (selection.only === undefined || selection.only.has(test)),
   );
 
   const slowest = new Map<string | undefined, number>();
@@ -379,6 +364,9 @@ export async function budgetedSuite(
   select: (request: SuiteRequest) => Promise<SuiteReading>,
 ): Promise<SuiteReading> {
   const { budget, collected, ...unbudgeted } = request;
+  if (collected === undefined) {
+    return withoutBudget(await select(unbudgeted), budget, 'the runner did not supply its collected files, so they cannot be priced');
+  }
   const asked = unbudgeted.atDistance !== undefined;
   // The open leg cuts nothing and measures every hop, so which tests are own is decided once, by the tier.
   const selection = await select(asked ? unbudgeted : { ...unbudgeted, atDistance: { from: 0, to: Number.MAX_SAFE_INTEGER, by: 'environment' } });
@@ -388,8 +376,17 @@ export async function budgetedSuite(
   return withinBudget(selection, times, {
     seconds: budget, asked,
     ...(from === undefined ? {} : { from }),
-    ...(collected === undefined ? {} : { collected: new Set(collected) }),
+    collected: new Set(collected),
   }, (file) => packageOf(top, file));
+}
+
+function withoutBudget(selection: SuiteReading, seconds: number, why: string): SuiteReading {
+  const note = `\`VARIANCE_AUTHORITY_BUDGET=${seconds}\` cuts nothing: ${why}`;
+  return {
+    ...selection,
+    notes: [note, ...selection.notes],
+    reading: { ...selection.reading, notes: [note, ...selection.reading.notes] },
+  };
 }
 
 /** The record's times, or why there are none: a share that did not answer leaves the loop uncut, and `explain` unpriced, rather than failed. */

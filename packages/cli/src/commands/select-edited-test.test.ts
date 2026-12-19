@@ -29,7 +29,7 @@ afterEach(async () => {
 });
 
 async function editedUnder(complete: boolean, ranEdit = false): Promise<string> {
-  const ci = await recordedCheckout(home, complete, ranEdit);
+  const ci = await recordedCheckout(home, complete, { ranEdit });
   const test = join(ci.dir, 'test/total.test.ts');
   await writeFile(test, `${await readFile(test, 'utf8')}${EDIT}`);
   process.chdir(ci.dir);
@@ -82,6 +82,25 @@ describe('`variance select` over a change that edits a test file', () => {
 
     const unpriced = await selectSuite({ root, since, budget: 0.5 });
     expect(kept(unpriced, discovered)).toEqual([added, 'test/discovered.test.ts']);
+    expect(unpriced.notes[0]).toContain('the runner did not supply its collected files');
+  });
+
+  it('keeps an edited unrecorded test when the runner cannot supply collection', async () => {
+    const { dir: root, first: since } = await recordedCheckout(home, true, { holdsOther: false });
+    const edited = 'test/other.test.ts';
+    const test = join(root, edited);
+    await writeFile(test, `${await readFile(test, 'utf8')}${EDIT}`);
+    await indexOutput({ cwd: root });
+
+    const collected = ['test/total.test.ts', edited];
+    const ordinary = await selectSuite({ root, since });
+    expect(kept(ordinary, collected)).toEqual([edited]);
+    const priced = await selectSuite({ root, since, budget: 1, collected });
+    expect(kept(priced, collected)).toEqual([edited]);
+    expect(priced.notes[0]).toContain('ran 1 of 1 selected, 1.0 s of 1.0 s recorded');
+
+    const unpriced = await selectSuite({ root, since, budget: 0.5 });
+    expect(kept(unpriced, collected)).toEqual([edited]);
     expect(unpriced.notes[0]).toContain('the runner did not supply its collected files');
   });
 

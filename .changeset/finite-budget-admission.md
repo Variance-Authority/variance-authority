@@ -3,4 +3,4 @@
 "@variance-authority/sense": patch
 ---
 
-Apply a readable finite test budget to the files the runner collected. An added helper no longer takes budget from a collected test.
+Apply a finite local budget to the files the runner collected, including edited tests absent from the record. Without the runner's file list, use ordinary selection and print why the budget could not apply.

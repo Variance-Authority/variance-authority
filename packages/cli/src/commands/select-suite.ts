@@ -99,8 +99,6 @@ function placingOf(span: TestSelection): NonNullable<SuiteSelection['placing']> 
 /** The selection, with the whole reading it was cut from, for a caller that prints it. */
 export interface SuiteReading extends SuiteSelection {
   readonly reading: TestSelection;
-  /** The diff may add files, including changes with a header and no hunks. */
-  readonly mayAddFiles?: true;
   /**
    * Changed paths a budget can match to tests the record has never seen,
    * or to edited tests in a local `before` reading.

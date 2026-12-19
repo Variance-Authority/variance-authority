@@ -252,9 +252,11 @@ it in `0-2` or `3-` above.
 This repository's own agents run another line after each edit, as
 `yarn test:loop`: their linter in front of it, and
 `VARIANCE_AUTHORITY_BUDGET=15` in place of the distance. The budget is seconds
-of recorded test time, and any line can set it. With no
-`VARIANCE_AUTHORITY_AT_DISTANCE` beside it, the run takes the changed files'
-own tests first. A test is a file's own when it sits in the file's package and,
+of recorded test time. It applies when the runner supplies its collected test
+files. Without that list, the runner uses ordinary selection and prints why it
+could not price the run. With the budget applied and no
+`VARIANCE_AUTHORITY_AT_DISTANCE` set, the run takes the changed files' own tests
+first. A test is a file's own when it sits in the file's package and,
 along the edges it ran, imports the file and no other module that imports the
 file directly; a barrel that only re-exports the file does not count. A test
 whose own file, setup or configuration changed is its own as well. A test that
