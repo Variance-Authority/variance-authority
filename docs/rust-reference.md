@@ -108,7 +108,9 @@ A Rust story holds less than a JavaScript one:
   [a row names them](#what-a-row-holds), and each round of a loop's body, as
   `for#0/body`. No values, branches or lines are recorded;
 - only the test's own process. A process the test starts is not told;
-- each thread's order apart, one thread's after another's, so a call a thread
+- each thread's order apart, one thread's after another's, in the order the
+  threads first ran. Each thread holds its own blocks and writes them a batch at
+  a time, so threads running at once do not wait on each other. A call a thread
   makes is read under whatever its thread ran before it, not the code that
   handed it the work;
 - code built without optimisation. A function inlined into its caller has no
@@ -120,7 +122,8 @@ A Rust story holds less than a JavaScript one:
   compile and names both targets.
 
 A story is written of a test that failed as of one that passed. A tape keeps
-2^28 blocks; past that the story is partial and says how many it left off. A
+2^28 blocks; past that the story is partial and says it left blocks off, at
+least as many as it counted before it stopped counting. A
 test whose process did not exit, killed or aborted, leaves a story marked lost,
 and one that left no tape at all is named on stderr.
 
