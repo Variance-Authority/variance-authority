@@ -89,5 +89,5 @@ separately. Only real execution counts as runtime evidence.
 | --- | --- | --- |
 | Merge queue selection and placement | [Queue reuse](../../tools/tla-test-plans/queue-reuse.json) | Reuse requires applicable evidence. Collected files still go to shards unless independently skipped. |
 | PR selection across pushes and rebases | [Top-up](../../tools/tla-test-plans/pr-top-up.json), [lifecycle](../../tools/tla-test-plans/pr-top-up-lifecycle.json) | Retained observations keep their original commit. A partial run never earns credit for an unrun sibling. |
-| Local test admission | [Budget admission](https://github.com/Variance-Authority/variance-authority/blob/f67197890dd548d77c181030f838d7509529f8c4/tools/tla-test-plans/budget-admission.json) | Added and edited tests run in the first wave. Their recorded time is charged before the budget admits other tests. |
+| Local test admission | [Budget admission](../../tools/tla-test-plans/budget-admission.json) | Added and edited tests run in the first wave. Their recorded time is charged before the budget admits other tests. |
 | Shard record landing | [Shard fold](../../tools/tla-test-plans/shard-fold.json) | Different known starting records refuse the fold. A refused fold leaves the destination intact. |
