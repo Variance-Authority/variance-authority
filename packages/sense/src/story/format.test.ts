@@ -65,6 +65,18 @@ describe('where a story says the case was', () => {
   });
 });
 
+describe('when a test\'s case ran', () => {
+  it('keeps the ticks its own visits hold and its end, each at its place among them, the later of two at one place, and leaves the reader none to carry', () => {
+    // Another case ran the visits at 2 and 3 between two stretches of this one; the tap ticked at 0, 2 and 4, and at 6 when read.
+    const told = { ...tape([]), tape: Int32Array.from([0, 1, 0, 1, 0, 1]), taped: 6, visits: 6, at: [0, 2, 4], keys: [KEY, 'other', KEY], ticks: [0, 10, 2, 20.0004, 4, 30, 6, 40] };
+    const bytes = encodeStory(told, KEY);
+    const header = JSON.parse(new TextDecoder().decode(bytes.subarray(12, 12 + new DataView(bytes.buffer, bytes.byteOffset).getUint32(8, true)))) as { ticks: number[] };
+
+    expect(header.ticks).toEqual([0, 10, 2, 30, 4, 40]);
+    expect(decodeStory(bytes)).not.toHaveProperty('ticks');
+  });
+});
+
 describe('a story whose bytes are damaged', () => {
   const stamped = { ...tape([]), stamps: Float64Array.from([5, 7]) };
   const refused = 'variance-authority: this is not a story this build writes';

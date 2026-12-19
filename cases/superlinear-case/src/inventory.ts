@@ -24,7 +24,7 @@ export interface Case extends Labelled {
   readonly source: string;
 }
 
-const none = { growth: [], repeats: [], 'amplifiers:quadratic': [], 'amplifiers:growing': [] } as const;
+const none = { growth: [], 'growth:hidden': [], repeats: [], 'amplifiers:quadratic': [], 'amplifiers:growing': [] } as const;
 
 /**
  * The cases. A label's `callee` is the end of a function's name as a story spells it. `real` is the one truth
@@ -119,6 +119,19 @@ export const INVENTORY: readonly Case[] = [
     source: 'theKashey/immer#1',
     labels: [],
     marks: none,
+  },
+  {
+    id: 'spread-reducer',
+    scenario: 'spread-reducer',
+    slope: 'linear',
+    problem: 'Gathering n pairs into one object with a reducer that spreads its accumulator takes time that grows with n², while its visits grow with n.',
+    mechanism: 'Each round is one call of the reducer, and each spread copies every key the rounds before it added: the copying runs in the engine, where no probe is.',
+    before: 'the form Variance-Authority/variance-authority#2759 names; not code of this repository',
+    measured: 'Timed here, median of 7, Node 26, M4 Max: n 200 0.50 ms, 400 2.8, 800 15, 1,600 120 (slope above 2 past 400: V8 copies a dictionary-mode object).',
+    fix: 'Write into one accumulator (`acc[key] = value; return acc`), or build the object once with `Object.fromEntries`.',
+    source: 'Variance-Authority/variance-authority#2759',
+    labels: [{ id: 'round', callee: 'spread-reducer.js#byKey/reduce.arg0', real: true }],
+    marks: { ...none, 'growth:hidden': ['round'] },
   },
   {
     id: 'pieces-of',

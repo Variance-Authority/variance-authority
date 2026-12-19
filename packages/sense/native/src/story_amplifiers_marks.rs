@@ -14,7 +14,7 @@ const SQUARE: f64 = 1.5;
 const GROWING_CALLS: usize = 8;
 /// The rank correlation a call's ordinal and its visits need, and a call count and a call's median cost across stories:
 /// accumulated state grows steadily, data-driven cost jumps.
-const RANKS: f64 = 0.8;
+pub(crate) const RANKS: f64 = 0.8;
 /// How many times the first quarter's mean visits the last quarter's must reach: for `a + b·i`, the growing term is then
 /// at least half a late call's cost, so the square dominates the total.
 const GROWING_TAIL: f64 = 2.0;
@@ -101,7 +101,7 @@ pub(crate) fn steep(points: &[(f64, f64)]) -> bool {
 }
 
 /// Each value's rank, ties sharing the mean of theirs.
-fn ranked(values: &[f64]) -> Vec<f64> {
+pub(crate) fn ranked(values: &[f64]) -> Vec<f64> {
     let mut order: Vec<usize> = (0..values.len()).collect();
     order.sort_by(|one, other| values[*one].total_cmp(&values[*other]));
     let mut ranks = vec![0.0; values.len()];
@@ -120,7 +120,7 @@ fn ranked(values: &[f64]) -> Vec<f64> {
 }
 
 /// The correlation of two series; `None` where either does not vary.
-fn pearson(one: &[f64], other: &[f64]) -> Option<f64> {
+pub(crate) fn pearson(one: &[f64], other: &[f64]) -> Option<f64> {
     let count = one.len() as f64;
     let (mean_one, mean_other) = (one.iter().sum::<f64>() / count, other.iter().sum::<f64>() / count);
     let (mut both, mut alone, mut beside) = (0.0, 0.0, 0.0);

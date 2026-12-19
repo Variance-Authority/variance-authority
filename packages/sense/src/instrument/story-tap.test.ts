@@ -172,6 +172,24 @@ describe('a story tap', () => {
     expect(tape.at).toEqual([0, 5, 8, 11]);
   });
 
+  it('reads the clock where each case began, every few hundred visits, and when it is read', () => {
+    const engine = probeLog.createEngine(false, probeSet.probeSet);
+    engine.use(engine.open('first'));
+    const tap = storyTap.createTap(engine, storyTap.TAPE_LIMIT);
+    const { run } = load(tap.root);
+    tap.reset();
+
+    run(200); // 403 visits, the first at 0
+    engine.use(engine.open('second'));
+    run(0); // three
+
+    const ticks = tap.read().ticks!;
+    const places = ticks.filter((_, at) => at % 2 === 0);
+    const times = ticks.filter((_, at) => at % 2 === 1);
+    expect(places).toEqual([0, storyTap.TICK, 403, 406]);
+    expect(times).toEqual([...times].sort((a, b) => a - b));
+  });
+
   it('says which case each visit belonged to when the async context decides', async () => {
     const engine = probeLog.createEngine(true, probeSet.probeSet);
     const ambient = engine.open('');

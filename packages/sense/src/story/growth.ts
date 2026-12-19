@@ -91,21 +91,22 @@ export interface StoryRead {
 export function readGrowth(root: string, entries: readonly StoryEntry[]): Growth {
   const known: KnownRegions = new Map();
   // A story whose calls were handed a list that was not empty is read by its lists; only the others are sized from their tape.
-  const unhanded: StoryEntry[] = [];
+  const unhanded = new Set<StoryEntry>();
   const reads = function* (): Generator<StoryRead> {
     for (const entry of entries) {
       const story = readStoryHeader(entry.path);
       const { handed, clipped } = listsHanded(story.notes);
-      if (handed.size === 0 && clipped === 0) unhanded.push(entry);
+      if (handed.size === 0 && clipped === 0) unhanded.add(entry);
       const { files, regions } = regionsOfStory(entry.path, story, known);
       const calls = (opens: Uint32Array) => reader('storyGrowth')(entry.path, opens);
       yield { file: entry.file, name: entry.name, story, ...(entry.written === undefined ? {} : { written: entry.written }), files: files.map((file) => inCheckout(root, file)), regions, calls };
     }
   };
   const handed = growthOf(reads());
-  const sized = readSized(root, unhanded);
+  // Every story's rounds are timed; only those of calls handed no list are sized from their tape.
+  const sized = readSized(root, entries, entries.map((entry) => unhanded.has(entry)));
   const families = sized.sized + Object.values(sized.unsized).reduce((sum, count) => sum + count, 0);
-  return families === 0 ? handed : { ...handed, sized };
+  return families === 0 && sized.hidden.length === 0 ? handed : { ...handed, sized };
 }
 
 /** A module's regions as calls are counted, with the coordinate of each. */

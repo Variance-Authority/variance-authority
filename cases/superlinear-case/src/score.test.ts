@@ -7,7 +7,7 @@ const twice: Labelled = {
     { id: 'walk', callee: 'Items/_update', real: true },
     { id: 'memo', caller: 'charge', callee: 'all', real: false, class: 'memoised edge, real caller' },
   ],
-  marks: { 'amplifiers:quadratic': ['walk'], 'amplifiers:growing': [], growth: [], repeats: ['memo'] },
+  marks: { 'amplifiers:quadratic': ['walk'], 'amplifiers:growing': [], growth: [], 'growth:hidden': [], repeats: ['memo'] },
 };
 
 describe('judging one case', () => {
@@ -17,7 +17,7 @@ describe('judging one case', () => {
       { signal: 'repeats', caller: 'x/charge', callee: 'x/all' },
     ]);
     expect(judged).toEqual({
-      marked: { 'amplifiers:quadratic': ['walk'], 'amplifiers:growing': [], growth: [], repeats: ['memo'] },
+      marked: { 'amplifiers:quadratic': ['walk'], 'amplifiers:growing': [], growth: [], 'growth:hidden': [], repeats: ['memo'] },
       unlabelled: [],
       differs: [],
     });

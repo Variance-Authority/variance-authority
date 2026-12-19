@@ -32,7 +32,7 @@ const SIZED: NonNullable<Growth['sized']> = {
       slope: 2.02,
       runs: [run('at_60', 1, 3600), run('at_125', 2.08, 15625), run('at_250', 4.17, 62500)],
     },
-  ],
+  ],  hidden: [],
 };
 const NONE = { stories: 3, partial: 0, unresolved: 0, older: 0, clipped: 0, handed: 0, compared: 0, grown: [] };
 
@@ -99,6 +99,21 @@ describe('the growth of work between the stories the flags name', () => {
     expect(JSON.parse(formatStory({ growth: { ...NONE, sized: SIZED } }, 'json'))).toMatchObject({ growth: { sized: SIZED } });
     const many = Array.from({ length: SHOWN + 2 }, (_, at) => ({ ...SIZED.grown[0]!, slope: 3 - at / 100 }));
     expect(formatStory({ growth: { ...NONE, sized: { ...SIZED, grown: many } } }, 'text')).toContain('\n  and 2 more, none steeper\n');
+  });
+
+  it('names a round whose time grew with the rounds while its visits stayed flat, with its time a round in each test', () => {
+    const round = (test: string, rounds: number, ms: number) => ({ test, rounds, ms });
+    const hidden = [
+      { file: 'src/index.js', name: 'byKey/<anonymous>', path: 'entry', startLine: 3, slope: 1.6, runs: [round('n 400', 400, 0.0049), round('n 800', 800, 0.017), round('n 1600', 1600, 0.072)] },
+    ];
+    expect(formatStory({ growth: { ...NONE, sized: { ...SIZED, grown: [], hidden } } }, 'text')).toContain(
+      [
+        '  1 round took longer the more rounds ran while its visits stayed flat, the steepest first;',
+        '  the cost is where no probe is, a builtin or code the recording left out, called under the round',
+        '  slope 1.60  src/index.js:3  byKey/<anonymous>  entry',
+        '      0.0049 ms a round at 400 rounds in n 400, 0.017 ms a round at 800 rounds in n 800, 0.072 ms a round at 1,600 rounds in n 1600',
+      ].join('\n'),
+    );
   });
 
   it('is asked for alone, not beside another reading or a comparison', () => {
