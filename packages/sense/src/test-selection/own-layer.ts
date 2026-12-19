@@ -162,18 +162,16 @@ export async function recordOwnRun(
 
 /**
  * Update the ledger after a run that measured nothing landed the cases of
- * `tests`: only their cases move here, named by commit alone, and the rows of
- * their files stay whoever's they were.
+ * `files`: only their cases move here, named by commit alone, and the rows of
+ * their files stay whoever's they were. Each file was run whole: a run lands
+ * its cases alone only when it finished every file it ran (`laidProbes`), so
+ * no case of one is left at an earlier state.
  */
-export async function recordOwnCases(
-  coverageFile: string,
-  commit: string | undefined,
-  tests: readonly Pick<CoverageTest, 'file' | 'complete'>[],
-): Promise<void> {
-  if (commit === undefined || tests.length === 0) return;
+export async function recordOwnCases(coverageFile: string, commit: string | undefined, files: readonly string[]): Promise<void> {
+  if (commit === undefined || files.length === 0) return;
   const layer = await readOwnLayer(coverageFile);
   if (layer === undefined) return;
-  await writeOwnLayer(coverageFile, { ...layer, cased: observedOver(layer.cased ?? [], commit, undefined, tests) });
+  await writeOwnLayer(coverageFile, { ...layer, cased: observedOver(layer.cased ?? [], commit, undefined, files.map((file) => ({ file, complete: true }))) });
 }
 
 /** `states` once `tests` were observed over `commit` and `tree`: each test leaves the state it was in for this one. */

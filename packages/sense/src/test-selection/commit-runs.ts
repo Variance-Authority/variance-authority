@@ -313,7 +313,7 @@ async function landUncovered(coverageFile: string, root: string, cases: FreshCas
   if (listed?.storySnapshot !== undefined) await writeCommitRuns(commitRunsFile(coverageFile), withoutStoryRuns(listed));
   await writeCoverageBytes(coverageFile, held === undefined ? recordOfCases(based) : withCaseSections(held, based));
   // The ledger last, as a measured run's: its cases are this checkout's, its rows stay whoever's they were.
-  await recordOwnCases(coverageFile, cases.run.commit, cases.run.tests);
+  await recordOwnCases(coverageFile, cases.run.commit, cases.run.tests.map((test) => test.file));
 }
 
 /**

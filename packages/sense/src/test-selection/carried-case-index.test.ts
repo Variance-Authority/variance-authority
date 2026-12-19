@@ -275,7 +275,7 @@ describe('a case index carried over a module whose text moved on disk', () => {
     const coverageFile = resolve(root, 'coverage.bin');
     try {
       await writeOwnLayer(coverageFile, { ran: [{ commit: 'measured', files: [ONE, TWO] }] });
-      await recordOwnCases(coverageFile, 'cased', [whole(ONE), whole(TWO)]);
+      await recordOwnCases(coverageFile, 'cased', [ONE, TWO]);
       expect(await readOwnLayer(coverageFile)).toEqual({
         ran: [{ commit: 'measured', files: [ONE, TWO] }],
         cased: [{ commit: 'cased', files: [ONE, TWO] }],
