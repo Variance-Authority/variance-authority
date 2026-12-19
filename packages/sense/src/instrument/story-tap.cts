@@ -65,7 +65,7 @@
  * ## Written to be sent as text
  *
  * {@link createTap} closes over everything it uses but {@link NOTE_LIMIT},
- * {@link NOTE_LENGTH} and `story-hand-over.cts`' `createHandOver`, so a page that
+ * {@link NOTE_LENGTH}, {@link TICK} and `story-hand-over.cts`' `createHandOver`, so a page that
  * carries stories is sent its source with those before it: see `story/page.ts`.
  */
 
