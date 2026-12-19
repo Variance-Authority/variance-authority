@@ -55,9 +55,8 @@ type Change = Omit<HandedHops, 'hops'>;
  *
  * Distances another job handed on beside the record stand when they were worked
  * out for this same change, and no index is read. Otherwise the index answers.
- * They cover the test files the record holds: one it lacks, which the change
- * did not touch either, starts as a file no import connects does. A `reading`
- * handed by the run's plan answers alone, with no git read and no index.
+ * They cover the test files the record holds; one it lacks starts unconnected.
+ * A `reading` the run's plan handed answers alone, with no git and no index.
  */
 export async function changeHops(root: string, times: SuiteTimes, from: string = root, reading?: string): Promise<ChangeHops> {
   return unreadWhere(async () => {
