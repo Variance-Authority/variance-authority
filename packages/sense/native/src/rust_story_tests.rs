@@ -105,31 +105,30 @@ fn a_story_names_each_file_once_in_the_order_entered_and_its_family_by_the_line_
     let guards = vec![Place::Nowhere, Place::Entry(file, test), Place::Entry(file, grows), Place::Entry(file, dedupe), outside, body, Place::Entry(file, contains), body, body];
     // Two rounds through the `for`, a call to `contains` in each, the second taking the branch after it.
     // The test is guard 2, entered at line 21 after nothing the story keeps.
-    let (header, visits) = told(&places.files.iter().map(|file| (file.id(), file.blocks())).collect::<Vec<_>>(), "/w/src/lib.rs", "tests::at_8", &guards, &[1, 2, 3, 4, 5, 6, 7, 8, 5, 6, 7, 8, 9, 5], Some((2, 21)));
+    let (header, visits) = told(&places.files.iter().map(|file| (file.id(), file.blocks())).collect::<Vec<_>>(), "/w/src/lib.rs", "tests::at_8", &guards, &[1, 2, 3, 4, 5, 6, 7, 8, 5, 6, 7, 8, 9, 5], Some((2, file, 21)));
     assert_eq!(header["rows"], json!([[places.files[file].id(), places.files[file].blocks()]]));
     assert_eq!(visits, [test, grows, dedupe, round, contains, round, contains].map(|ordinal| ordinal as i32).to_vec());
     assert_eq!(header["file"], "/w/src/lib.rs");
     assert_eq!(header["name"], "tests::at_8");
     assert_eq!(header["lines"], json!([[0, 21, 0]]));
+    assert_eq!(header["body"], json!(crate::story_regions::path_of(places.files[file].id())));
     // Without the test's entry the story names no family.
     assert_eq!(told(&places.files.iter().map(|file| (file.id(), file.blocks())).collect::<Vec<_>>(), "/w/src/lib.rs", "tests::at_8", &guards, &[3, 4], None).0.get("lines"), None);
 }
 
-// A crate's tests all tell of its root, and each is entered at a line of the file that holds it: two tests of different
-// files entered at the same line are two families, as two `it` bodies of different files are; one body is one family.
+// A crate's tests all tell of its root, and each is entered at a line of the file that holds it, as the line tables
+// name both: two tests of different files entered at one line are two families, as two `it` bodies of different files
+// are. A test a macro writes may enter at a guard no function of the cut holds; its file is still the line tables'.
 #[test]
 fn tests_of_different_files_entered_at_one_line_are_two_families() {
     let (root, mut places, file) = places();
     std::fs::write(root.path().join("other.rs"), LIB).expect("written");
     let other = places.file(&root.path().join("other.rs")).expect("read");
     let files: Vec<(&str, u32)> = places.files.iter().map(|file| (file.id(), file.blocks())).collect();
-    let family = |at: usize| {
-        let test = ordinal(&places, at, "tests/at_8", "entry");
-        let guards = vec![Place::Nowhere, Place::Entry(at, test)];
-        crate::story_regions::family(&told(&files, "/w/src/lib.rs", "tests::at_8", &guards, &[2], Some((2, 21))).0)
-    };
-    assert_ne!(family(file), family(other), "one line of two files read as one test body");
-    assert_eq!(family(file), family(file));
+    let family = |at: usize| crate::story_regions::family(&told(&files, "/w/src/lib.rs", "tests::at_8", &[Place::Nowhere, Place::Nowhere], &[2], Some((2, at, 21))).0);
+    let (one, two) = (family(file).expect("a family"), family(other).expect("a family"));
+    assert_eq!((one.2, two.2), (21, 21));
+    assert_ne!(one, two, "one line of two files read as one test body");
 }
 
 // A `loop` goes back to the top of its body with no block outside it between: a round is going back to the block it was first gone into by.
@@ -182,8 +181,8 @@ fn a_tape_ends_with_how_many_hits_its_limit_left_off_and_its_threads_crossed_or_
 // libtest names a test by its path inside its crate, and the crate's symbols prefix that path with the crate's name.
 #[test]
 fn a_test_is_entered_by_the_function_its_crate_and_path_name() {
-    let named = [(1, "grows::other::tests::at_8", 30), (2, "grows::tests::at_8", 21), (3, "grows::math::adds", 40)];
-    assert_eq!(own_entry(&named, "grows", "tests::at_8"), Some((2, 21)));
+    let named = [(1, "grows::other::tests::at_8", 0, 30), (2, "grows::tests::at_8", 1, 21), (3, "grows::math::adds", 0, 40)];
+    assert_eq!(own_entry(&named, "grows", "tests::at_8"), Some((2, 1, 21)));
     // A function of the same path's end is no test of that name.
     assert_eq!(own_entry(&named, "grows", "adds"), None);
 }
