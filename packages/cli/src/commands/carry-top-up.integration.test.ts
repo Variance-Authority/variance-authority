@@ -99,6 +99,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
+import { updateSourceIndex } from '@variance-authority/sense';
 import { INSTRUMENTATION_ID } from '@variance-authority/sense/instrument';
 import {
   commitRunsFile, landRun, readCommitRuns, seedTestCoverage, sourceCut, testCoverageFile, withIndexLock, writeCommitRuns, writeTestCoverage, type TestCoverage,
@@ -234,6 +235,7 @@ it.each([
   await expect(git(next, 'cat-file', '-e', `${checked}^{commit}`)).rejects.toThrow();
   const taken = await takePushed(next, carried, { env: {}, instrumentation: INSTRUMENTATION_ID });
 
+  await updateSourceIndex(next);
   const result = await selectSuite({ root: next, ...SUITE });
   expect([...result.skip].sort()).toEqual(skipped);
   const runs = await readCommitRuns(testCoverageFile(next, SUITE));
