@@ -163,6 +163,9 @@ jobs:
         shell: bash
         run: yarn restrictions
 
+      - name: Verify TLA+ test plans
+        uses: ./.github/actions/tla-test-plans
+
       # The journeys that carry a record through a history of edits and runs,
       # asked in-process and through the CLI after a restart. They run here by
       # path, not by selection: `suite` runs what Variance selects from the
@@ -1356,6 +1359,10 @@ jobs:
         if: matrix.part == 'rules'
         shell: bash
         run: yarn restrictions
+
+      - name: Verify TLA+ test plans
+        if: matrix.part == 'rules'
+        uses: ./.github/actions/tla-test-plans
 
       # The mainline's records as `plan` read them and counted from, for the
       # reasons written at the same steps in `suite`.
