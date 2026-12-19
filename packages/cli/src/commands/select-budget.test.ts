@@ -160,6 +160,12 @@ describe('the edit loop under a budget', () => {
       expect(cut.notes).toContain(`  ${UNTIMED}`);
     });
 
+    it('does not count a setup edit as a test run before collection', () => {
+      const cut = withinBudget(local([SETUP]), TIMES, { seconds: 3, asked: true }, home);
+      expect(runs(cut)).toEqual([]);
+      expect(cut.notes[0]).toContain('the runner checks 1 untimed path for tests');
+    });
+
     it('leaves untimed edits to the runner when collection comes later', () => {
       const cut = withinBudget(local([SETUP, OWN, EDITED, UNTIMED]), TIMES, { seconds: 3, asked: true }, home);
       expect(runs(cut)).toEqual([EDITED, UNTIMED]);

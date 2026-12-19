@@ -181,7 +181,9 @@ function editedOnly(
   const cut = timed.slice(taken.length);
   const ran =
     `${variable} ran ${taken.length} of the ${timed.length} timed test file${timed.length === 1 ? '' : 's'} the change edited, ${durationText(spent)} recorded` +
-    (untimed.length === 0 ? '' : `, and ${untimed.length} it does not time`) +
+    (untimed.length === 0 ? '' : budget.collected === undefined
+      ? `; the runner checks ${many(untimed.length, 'untimed path')} for tests`
+      : `, and ${untimed.length} it does not time`) +
     `; every other test file of the suite is left for CI, which runs it whole: ${selection.declined}`;
   const notes = [
     ran,
