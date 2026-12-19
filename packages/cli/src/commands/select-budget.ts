@@ -12,16 +12,15 @@
  * Classic coverage guides the order and proves nothing. With a distance asked,
  * the cut is a prefix ordered by containment: own tests, then importers in the
  * package, then those in other packages, nearest first.
- * It only adds to `skip`, and a selection that declined to narrow skips
- * nothing (ADR-0062), so it cuts nothing there either, with one exception: a
- * local seam's suite run whole because the change moved a `before` entry is
- * cut to the test files the change edited, and the rest of the suite is CI's.
+ * A readable budget gives the runner the files it admitted. A selection that
+ * declined to narrow normally runs whole (ADR-0062). When a local change moves
+ * a `before` entry, the wave runs the edited test files and leaves the rest
+ * of the suite to CI.
  */
 
-import { isTestPath } from '@variance-authority/sense';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { durationText } from '@variance-authority/core/shard';
-import type { SelectionReason, SuiteTimes, TestDistance } from '@variance-authority/sense/test-selection';
+import { preconditionDistance, type SelectionReason, type SuiteTimes, type TestDistance } from '@variance-authority/sense/test-selection';
 import { OperatorError } from '../exit.js';
 import { packageOf } from '../package-home.js';
 import { many } from './prose-counts.js';
@@ -36,6 +35,8 @@ export interface Budget {
   readonly asked: boolean;
   /** The asked leg's first hop: a wave past 0 takes none of the edited test files, which are the first wave's. */
   readonly from?: number;
+  /** The files the runner collected. */
+  readonly collected?: ReadonlySet<string>;
 }
 
 /** How many left files the note names before it counts the rest. */
@@ -83,7 +84,7 @@ export function withinBudget(
   if ('unread' in times) return unchanged(times.unread);
   if (times.times.size === 0) return unchanged(`${times.recording} holds no test durations to price by`);
 
-  const candidates = ranked(selection, times.times, home);
+  const candidates = ranked(selection, times.times, home, budget);
   const guide = budget.asked ? undefined : guided(selection, candidates, budget.seconds * 1000);
   const order = guide === undefined ? candidates : guide.order;
   const taken: Candidate[] = [];
@@ -103,7 +104,19 @@ export function withinBudget(
   const total = candidates.reduce((sum, candidate) => sum + candidate.price, 0);
   const ran = `${variable} ran ${taken.length} of ${candidates.length} selected, ${durationText(spent)} of ${durationText(total)} recorded`;
   const entered = guide === undefined ? [] : guidedNote(guide);
-  if (cut.length === 0) return { ...selection, notes: [ran, ...entered, ...selection.notes], reading: { ...selection.reading, notes: [ran, ...entered, ...selection.reading.notes] } };
+  // A finite budget admits only the files it priced and took. The runner can
+  // discover more files than this selection had available to rank.
+  const only = new Set(taken.map((candidate) => candidate.test));
+  const admitted = [...only].sort(codeUnitOrder);
+  if (cut.length === 0) {
+    const notes = [ran, ...entered];
+    return {
+      ...selection,
+      only,
+      notes: [...notes, ...selection.notes],
+      reading: { ...selection.reading, only: admitted, notes: [...notes, ...selection.reading.notes] },
+    };
+  }
 
   const notes = [
     `${ran}; ${cut.length} ${cut.length === 1 ? 'is' : 'are'} left for CI:`,
@@ -117,18 +130,17 @@ export function withinBudget(
   const left = cut.map((candidate) => candidate.test);
   const skip = new Set([...selection.skip, ...left]);
   const all = new Set([...(selection.left ?? []), ...left]);
-  const only = selection.only === undefined ? undefined : new Set([...selection.only].filter((test) => !skip.has(test)));
   return {
     ...selection,
     skip,
     left: all,
-    ...(only === undefined ? {} : { only }),
+    only,
     notes: [...notes, ...selection.notes],
     reading: {
       ...selection.reading,
       skip: [...skip].sort(),
       left: [...all].sort(),
-      ...(only === undefined ? {} : { only: [...only].sort() }),
+      only: admitted,
       notes: [...notes, ...selection.reading.notes],
     },
   };
@@ -136,10 +148,9 @@ export function withinBudget(
 
 /**
  * A suite run whole because a local change moved a `before` entry, cut to the
- * test files the change edited: those the record times, shortest first, as
- * many as fit, and every test by its name the record does not time, which the
- * runner collects or not, as the local ladder hands one on. Every other test
- * file of the suite is left for CI, which runs it whole (ADR-0102).
+ * files the change edited, intersected with collection when known: those the record times, shortest
+ * first, as many as fit, and every one the record does not time. Every other
+ * test file of the suite is left for CI, which runs it whole (ADR-0102).
  */
 function editedOnly(
   selection: SuiteReading & { readonly declined: string; readonly changed: readonly string[] },
@@ -147,10 +158,10 @@ function editedOnly(
   budget: Budget,
 ): SuiteReading {
   const variable = `\`VARIANCE_AUTHORITY_BUDGET=${budget.seconds}\``;
-  const changed = [...new Set(selection.changed)];
+  const changed = [...new Set(selection.changed)].filter((file) => budget.collected?.has(file) !== false);
   if ((budget.from ?? 0) > 0) {
-    const edited = changed.filter((file) => times.has(file) || isTestPath(file)).length;
-    const none = `${variable} runs none of the ${edited} test file${edited === 1 ? '' : 's'} the change edited, which are the wave from 0 hops'; every other test file of the suite is left for CI, which runs it whole: ${selection.declined}`;
+    const edited = changed.length;
+    const none = `${variable} runs none of the ${edited} file${edited === 1 ? '' : 's'} the change edited, which are the wave from 0 hops'; every other test file of the suite is left for CI, which runs it whole: ${selection.declined}`;
     const { declined: _declined, placing: _placing, ...narrowed } = selection;
     return { ...narrowed, only: new Set(), notes: [none, ...selection.notes], reading: { ...selection.reading, only: [], notes: [none, ...selection.reading.notes] } };
   }
@@ -158,8 +169,7 @@ function editedOnly(
     .filter((file) => times.has(file))
     .map((test) => ({ test, price: times.get(test)! }))
     .sort((a, b) => a.price - b.price || codeUnitOrder(a.test, b.test));
-  // Untimed, a test may be new or another suite's: the runner's discovery says which, and it costs no budget it can be charged.
-  const untimed = changed.filter((file) => !times.has(file) && isTestPath(file)).sort(codeUnitOrder);
+  const untimed = changed.filter((file) => !times.has(file)).sort(codeUnitOrder);
   const taken: string[] = [];
   let spent = 0;
   // A prefix, as the own tier is taken: the first that would pass the ceiling ends it.
@@ -171,7 +181,9 @@ function editedOnly(
   const cut = timed.slice(taken.length);
   const ran =
     `${variable} ran ${taken.length} of the ${timed.length} timed test file${timed.length === 1 ? '' : 's'} the change edited, ${durationText(spent)} recorded` +
-    (untimed.length === 0 ? '' : `, and ${untimed.length} it does not time`) +
+    (untimed.length === 0 ? '' : budget.collected === undefined
+      ? `; the runner checks ${many(untimed.length, 'untimed path')} for tests`
+      : `, and ${untimed.length} it does not time`) +
     `; every other test file of the suite is left for CI, which runs it whole: ${selection.declined}`;
   const notes = [
     ran,
@@ -199,10 +211,21 @@ function editedOnly(
  * every file across machines: this picks which fit one, and prices an untimed
  * file at the slowest of its package, so a ceiling stays a ceiling.
  */
-function ranked(selection: SuiteReading, times: ReadonlyMap<string, number>, home: (file: string) => string | undefined): readonly Candidate[] {
+function ranked(selection: SuiteReading, times: ReadonlyMap<string, number>, home: (file: string) => string | undefined, budget: Budget): readonly Candidate[] {
+  const { collected, from = 0 } = budget;
   const distances = new Map<string, TestDistance>((selection.reading.distances ?? []).map((distance) => [distance.test, distance]));
   const named = new Set([...selection.whole, ...(selection.reading.incomplete ?? []), ...distances.keys()]);
-  const runs = [...named].filter((test) => !selection.skip.has(test) && (selection.only === undefined || selection.only.has(test)));
+  // A collected test the diff edits is its own edit at zero hops, even before the record has seen it.
+  if (from === 0 && collected !== undefined) {
+    for (const test of selection.changed ?? []) {
+      if (named.has(test) || !collected.has(test)) continue;
+      named.add(test);
+      distances.set(test, preconditionDistance(test, test));
+    }
+  }
+  const runs = [...named].filter((test) =>
+    collected?.has(test) !== false && !selection.skip.has(test) && (selection.only === undefined || selection.only.has(test)),
+  );
 
   const slowest = new Map<string | undefined, number>();
   let anywhere = 0;
@@ -351,14 +374,18 @@ export async function budgetedSuite(
   request: SuiteRequest & { readonly budget: number },
   select: (request: SuiteRequest) => Promise<SuiteReading>,
 ): Promise<SuiteReading> {
-  const { budget, ...unbudgeted } = request;
+  const { budget, collected, ...unbudgeted } = request;
   const asked = unbudgeted.atDistance !== undefined;
   // The open leg cuts nothing and measures every hop, so which tests are own is decided once, by the tier.
   const selection = await select(asked ? unbudgeted : { ...unbudgeted, atDistance: { from: 0, to: Number.MAX_SAFE_INTEGER, by: 'environment' } });
   const times = await timesOf(unbudgeted);
   const top = (await topLevel(unbudgeted.root)) ?? unbudgeted.root;
   const from = unbudgeted.atDistance?.from;
-  return withinBudget(selection, times, { seconds: budget, asked, ...(from === undefined ? {} : { from }) }, (file) => packageOf(top, file));
+  return withinBudget(selection, times, {
+    seconds: budget, asked,
+    ...(from === undefined ? {} : { from }),
+    ...(collected === undefined ? {} : { collected: new Set(collected) }),
+  }, (file) => packageOf(top, file));
 }
 
 /** The record's times, or why there are none: a share that did not answer leaves the loop uncut, and `explain` unpriced, rather than failed. */

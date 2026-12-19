@@ -3,7 +3,7 @@ import { kept, type ExecutionNarrowing, type SelectionCause, type SelectionReaso
 import { withinBudget } from './select-budget.js';
 import type { Leg } from './select-leg.js';
 import { suiteOf } from './select-suite.js';
-import type { SelectInput } from './select.js';
+import { withEdits, type SelectInput } from './select.js';
 
 /**
  * `VARIANCE_AUTHORITY_BUDGET`: the edit loop's ceiling of recorded test time.
@@ -11,7 +11,7 @@ import type { SelectInput } from './select.js';
  * The cut orders what the leg selected — the changed files' own tests, then
  * importers in their package, then importers in other packages, nearest first
  * and shortest first — and takes files until the next would pass the ceiling.
- * It only ever adds to the skip list, so it runs nothing the selection did not.
+ * The runner receives the files admitted to the budget as an explicit set.
  */
 
 const CHANGED = 'packages/a/src/widget.ts';
@@ -24,6 +24,7 @@ const USES = 'packages/b/src/uses.test.ts';
 const GHOST = 'packages/b/src/ghost.test.ts';
 const IDLE = 'packages/b/src/idle.test.ts';
 const WHOLE = [EDITED, FAR, GHOST, IDLE, OTHER, OWN, UNTIMED, USES];
+const collected = new Set(WHOLE);
 const DISTANCES: readonly TestDistance[] = [
   { test: EDITED, bearing: 'precondition', hops: 0, from: EDITED },
   { test: OWN, bearing: 'direct', hops: 1, from: CHANGED, enters: [CHANGED] },
@@ -54,6 +55,17 @@ const leg = (from: number, to: number): Leg => ({ from, to, by: 'environment' })
 const runs = (selection: Parameters<typeof kept>[0]) => kept(selection, WHOLE);
 
 describe('the edit loop under a budget', () => {
+  it('prices journal edits alone unless no whole observation can narrow the change', () => {
+    const journal = [EDITED];
+    const moved = [EDITED, OTHER];
+    const read = input();
+    if (read.ground.kind !== 'read') throw new Error('expected a readable journal');
+    const empty = { ...read.ground, narrowing: { ...read.ground.narrowing, whole: [], entered: [] } };
+    expect(withEdits(read, moved, journal).edited).toEqual(journal);
+    expect(withEdits({ ...read, ground: empty }, moved, journal).edited).toEqual(moved);
+    expect(withEdits({ ...read, ground: { kind: 'no-journal' } }, moved, journal).edited).toEqual(moved);
+  });
+
   it('runs only the changed files\' own tests when no distance was asked, as many as fit', () => {
     const cut = withinBudget(suiteOf(input(), leg(0, 1)), TIMES, { seconds: 15, asked: false }, home);
 
@@ -103,6 +115,39 @@ describe('the edit loop under a budget', () => {
     expect([...whole.skip].every((file) => cut.skip.has(file))).toBe(true);
   });
 
+  it('uses the one slot for the second test only when discovery excludes the first before admission', () => {
+    const first = EDITED;
+    const second = OWN;
+    const changed = [first, second, 'packages/a/src/helper.ts'];
+    const selection = { ...suiteOf(input(), leg(0, 1)), changed };
+    const files = [second];
+    const budget = { seconds: 4, asked: true };
+
+    const late = withinBudget(selection, TIMES, budget, home);
+    expect(late.only).toEqual(new Set([first]));
+    expect(kept(late, files)).toEqual([]);
+
+    const early = withinBudget(selection, TIMES, { ...budget, collected: new Set(files) }, home);
+    expect(early.only).toEqual(new Set([second]));
+    expect(kept(early, files)).toEqual(files);
+  });
+
+  it.each([2, 1000])('runs only budget-admitted files when the runner discovers an extra file (budget %s s)', (seconds) => {
+    const base = suiteOf(input(), leg(0, 2));
+    const whole = { ...base, notes: ['runner note'], reading: { ...base.reading, notes: ['reading note'] } };
+    const discoveredOnly = 'packages/c/src/discovered.test.ts';
+    const discovered = [...WHOLE, discoveredOnly];
+    expect(kept(whole, discovered)).toContain(discoveredOnly);
+
+    const cut = withinBudget(whole, TIMES, { seconds, asked: true }, home);
+    const empty = withinBudget(whole, TIMES, { seconds, asked: true, collected: new Set() }, home);
+    expect(empty.only).toEqual(new Set());
+
+    expect(kept(cut, discovered)).toEqual(seconds === 2 ? [] : runs(whole));
+    expect(cut.notes.at(-1)).toBe('runner note');
+    expect(cut.reading.notes.at(-1)).toBe('reading note');
+  });
+
   it('cuts nothing from a selection that declined to narrow, and says why', () => {
     const declined: SelectInput = { at: '/cache/coverage.bin', ground: { kind: 'no-journal' } };
     const whole = suiteOf(declined, leg(0, 1));
@@ -118,7 +163,7 @@ describe('the edit loop under a budget', () => {
     const local = (changed: readonly string[]) => ({ ...suiteOf(before, leg(0, 2)), changed });
 
     it('runs the test files the change edited, and leaves every other test file of the suite to CI', () => {
-      const cut = withinBudget(local([SETUP, OWN, EDITED]), TIMES, { seconds: 20, asked: true }, home);
+      const cut = withinBudget(local([SETUP, OWN, EDITED]), TIMES, { seconds: 20, asked: true, collected }, home);
 
       expect(runs(cut)).toEqual([EDITED, OWN]);
       expect(cut.declined).toBeUndefined();
@@ -129,38 +174,49 @@ describe('the edit loop under a budget', () => {
     });
 
     it('takes the edited test files shortest first, as many as fit', () => {
-      const cut = withinBudget(local([SETUP, OWN, EDITED]), TIMES, { seconds: 5, asked: false }, home);
+      const cut = withinBudget(local([SETUP, OWN, EDITED]), TIMES, { seconds: 5, asked: false, collected }, home);
 
       expect(runs(cut)).toEqual([EDITED]);
       expect(cut.notes).toContain(`  ${OWN}, 4.0 s`);
     });
 
-    it('hands on an edited test file the record does not time, for the runner to collect or not, and names it', () => {
-      const cut = withinBudget(local([SETUP, OWN, UNTIMED, 'packages/b/src/elsewhere.test.ts']), TIMES, { seconds: 20, asked: true }, home);
+    it('hands on an edited test file the runner collects and the record does not time', () => {
+      const cut = withinBudget(local([SETUP, OWN, UNTIMED, 'packages/b/src/elsewhere.test.ts']), TIMES, { seconds: 20, asked: true, collected }, home);
 
       expect(runs(cut)).toEqual([OWN, UNTIMED]);
-      expect(cut.notes[0]).toMatch(/ ran 1 of the 1 timed test file the change edited, 4\.0 s recorded, and 2 it does not time; /u);
+      expect(cut.notes[0]).toMatch(/ ran 1 of the 1 timed test file the change edited, 4\.0 s recorded, and 1 it does not time; /u);
       expect(cut.notes).toContain(`  ${UNTIMED}`);
+    });
+
+    it('does not count a setup edit as a test run before collection', () => {
+      const cut = withinBudget(local([SETUP]), TIMES, { seconds: 3, asked: true }, home);
+      expect(runs(cut)).toEqual([]);
+      expect(cut.notes[0]).toContain('the runner checks 1 untimed path for tests');
+    });
+
+    it('leaves untimed edits to the runner when collection comes later', () => {
+      const cut = withinBudget(local([SETUP, OWN, EDITED, UNTIMED]), TIMES, { seconds: 3, asked: true }, home);
+      expect(runs(cut)).toEqual([EDITED, UNTIMED]);
     });
 
     it('drops a shard placement, whose waves would run the suite whole again', () => {
       const placed = { ...local([SETUP, OWN]), placing: { skip: new Set<string>(), only: new Set(WHOLE) } };
-      const cut = withinBudget(placed, TIMES, { seconds: 20, asked: true }, home);
+      const cut = withinBudget(placed, TIMES, { seconds: 20, asked: true, collected }, home);
 
       expect(cut.placing).toBeUndefined();
       expect(runs(cut)).toEqual([OWN]);
     });
 
     it('runs none of the edited test files in a wave past 0 hops, which are the first wave\'s', () => {
-      const cut = withinBudget(local([SETUP, OWN, EDITED]), TIMES, { seconds: 20, asked: true, from: 3 }, home);
+      const cut = withinBudget(local([SETUP, OWN, EDITED]), TIMES, { seconds: 20, asked: true, from: 3, collected }, home);
 
       expect(runs(cut)).toEqual([]);
-      expect(cut.notes[0]).toMatch(/ runs none of the 2 test files the change edited, which are the wave from 0 hops'; /u);
+      expect(cut.notes[0]).toMatch(/ runs none of the 2 files the change edited, which are the wave from 0 hops'; /u);
     });
 
     it('cuts nothing when the record\'s times could not be read, or hold none', () => {
       for (const times of [{ unread: 'nothing is recorded there' }, { recording: '/cache/coverage.bin', times: new Map<string, number>() }] satisfies SuiteTimes[]) {
-        const cut = withinBudget(local([SETUP, OWN]), times, { seconds: 20, asked: true }, home);
+        const cut = withinBudget(local([SETUP, OWN]), times, { seconds: 20, asked: true, collected }, home);
 
         expect(runs(cut)).toEqual(WHOLE);
         expect(cut.notes[0]).toMatch(/^`VARIANCE_AUTHORITY_BUDGET=20` cuts nothing: /u);
@@ -168,14 +224,14 @@ describe('the edit loop under a budget', () => {
     });
 
     it('runs no test when the change edited none', () => {
-      const cut = withinBudget(local([SETUP]), TIMES, { seconds: 20, asked: true }, home);
+      const cut = withinBudget(local([SETUP]), TIMES, { seconds: 20, asked: true, collected }, home);
 
       expect(runs(cut)).toEqual([]);
     });
 
     it('cuts nothing from the same reading off a local seam, which carries no change', () => {
       const whole = suiteOf(before, leg(0, 2));
-      const cut = withinBudget(whole, TIMES, { seconds: 20, asked: true }, home);
+      const cut = withinBudget(whole, TIMES, { seconds: 20, asked: true, collected }, home);
 
       expect(runs(cut)).toEqual(WHOLE);
       expect(cut.notes[0]).toMatch(/^`VARIANCE_AUTHORITY_BUDGET=20` cuts nothing: /u);

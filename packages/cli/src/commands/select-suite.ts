@@ -12,7 +12,7 @@
 import type { Relations } from '@variance-authority/core/relate';
 import type { SuiteSelection } from '@variance-authority/sense/test-selection';
 import { inLeg, type Leg } from './select-leg.js';
-import { fellTo, type LocalAnswer } from './select-local.js';
+import { fellTo } from './select-local.js';
 import { skippableTests, type SelectInput, type TestSelection } from './select.js';
 
 /** What `selectSuite` is asked: the checkout, the base, the suite and the leg. */
@@ -88,6 +88,8 @@ export interface SuiteRequest {
    * only the changed files' own tests are taken.
    */
   readonly budget?: number;
+  /** When supplied, restrict the budget to these repository-relative test files and price new edits among them. */
+  readonly collected?: readonly string[];
 }
 
 function placingOf(span: TestSelection): NonNullable<SuiteSelection['placing']> {
@@ -98,22 +100,23 @@ function placingOf(span: TestSelection): NonNullable<SuiteSelection['placing']> 
 export interface SuiteReading extends SuiteSelection {
   readonly reading: TestSelection;
   /**
-   * The changed files a local seam read a `before` reading from, which runs
-   * the suite whole: a budget takes the edited test files among them
-   * (`select-budget.ts`). Absent off a local seam, and for every other reading.
+   * Changed paths a budget can match to tests the record has never seen,
+   * or to edited tests in a local `before` reading.
    */
   readonly changed?: readonly string[];
 }
 
 /** The reading, fallen to `fell` when it widened and one is given, cut to the leg asked for, as sets. */
-export function suiteOf(input: SelectInput, atDistance: Leg | undefined, fell?: LocalAnswer): SuiteReading {
+export function suiteOf(input: SelectInput, atDistance: Leg | undefined, local = false): SuiteReading {
   const read = skippableTests(input);
-  const base = fell === undefined || read.widened === undefined ? read : fellTo(read, fell);
+  const base = local && input.fell !== undefined && read.widened !== undefined ? fellTo(read, input.fell) : read;
   const reading = inLeg(base, input, atDistance);
   const left = reading.fell?.left ?? reading.left ?? [];
+  const edited = reading.distances !== undefined || (local && input.ground.kind === 'before') ? input.edited : undefined;
   const whole = input.ground.kind === 'read' ? input.ground.narrowing.whole : [];
   return {
     whole: new Set(whole),
+    ...(edited === undefined ? {} : { changed: edited }),
     skip: new Set(reading.skip),
     ...(reading.widened === undefined ? {} : { declined: reading.widened }),
     ...(left.length === 0 ? {} : { left: new Set(left) }),

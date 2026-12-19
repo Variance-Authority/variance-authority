@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { digestString } from '@variance-authority/core/format';
-import { testCoverageFile, writeTestCoverage, type TestCoverage } from '@variance-authority/sense/test-selection';
-import { selectOutput } from './select-command.js';
+import { kept, testCoverageFile, writeTestCoverage, type TestCoverage } from '@variance-authority/sense/test-selection';
+import { selectOutput, selectSuite } from './select-command.js';
 import { indexOutput } from './index-command.js';
 import { suiteIgnore } from './select-before.js';
 
@@ -65,6 +65,23 @@ describe('a diff that moved what the suite rests on', () => {
     expect(said.out).toBe('');
     expect(said.err).toContain('skipping nothing');
     expect(said.err).toContain('the suite unit rests on test/setup.ts before any test imports it');
+  });
+
+  it('replays a local before edit without widening to unedited tests or narrowing a non-local run', async () => {
+    const root = await recorded({ suites: { unit: { kind: 'unit', before: ['test/setup.ts'] } } });
+    const added = 'test/new.test.ts';
+    write(root, 'test/setup.ts', 'export const ready = 2;\n');
+    write(root, added, "it('runs', () => {});\n");
+    execFileSync('git', ['add', added], { cwd: root });
+    await indexOutput({ cwd: root });
+    const collected = ['test/alpha.test.ts', 'test/beta.test.ts', added];
+    const reading = join(root, 'before.json');
+    const request = { root, suite: 'unit', collected, budget: 1, local: true };
+    const fresh = await selectSuite({ ...request, hand: reading });
+    expect(fresh.reading.ground).toBe('before');
+    expect(kept(fresh, collected)).toEqual([added]);
+    expect(kept(await selectSuite({ ...request, reading }), collected)).toEqual([added]);
+    expect(kept(await selectSuite({ ...request, reading, local: false }), collected)).toEqual(collected);
   });
 
   it('runs every test when a package the setup imports was bumped', async () => {
@@ -218,7 +235,7 @@ function snapshot(commit: string): TestCoverage {
     instrumentation: 'fixture',
     commit,
     tests: [
-      { file: 'test/alpha.test.ts', complete: true, preconditions: [] },
+      { file: 'test/alpha.test.ts', complete: true, duration: 1_000, preconditions: [] },
       { file: 'test/beta.test.ts', complete: true, preconditions: [] },
     ],
     modules: [
