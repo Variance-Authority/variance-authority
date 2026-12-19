@@ -499,7 +499,21 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
           SETUP: '100'
           BUDGET: '240'
+          READINGS: ${{ runner.temp }}/readings
         run: node tools/plan-suites.mjs
+
+      # The reading each selected suite was priced from. Every shard cuts its
+      # waves and its placement from this one, so no shard reads the change
+      # from git, a lazy fetch in a clone without trees, and none places apart
+      # from its siblings (#2828).
+      - name: hand the readings on
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v7
+        with:
+          name: variance-readings
+          path: ${{ runner.temp }}/readings
+          if-no-files-found: ignore
+          retention-days: 30
 
   suite:
     # One shard of one slice per job, `1/1` when one job fits, in the CI image `variance.yml`
@@ -617,6 +631,15 @@ jobs:
         shell: bash
         run: node packages/cli/dist/bin.js carry take "$RUNNER_TEMP/carried" --as-base
 
+      # The reading `base` priced the selection from. A shard that cannot
+      # download it fails here, saying so, rather than read the change on its
+      # own and place apart from its siblings.
+      - uses: actions/download-artifact@v8
+        if: matrix.mode == 'selected'
+        with:
+          name: variance-readings
+          path: ${{ runner.temp }}/readings
+
       # A pull request runs its selection, in as many shards as `plan` counts
       # and one, `1/1`, when one job fits, unless no record prices it or the
       # selection misses the budget where a sharded whole run is faster; `plan`
@@ -649,9 +672,10 @@ jobs:
       # base. Its shards record alone, as a selection's do, and every shard
       # places its files by the times the same record holds; none asks the
       # line. They start the files nearest the change first, by the distances
-      # `base` handed with that record, so only a pull request's shard builds the
-      # index. Nothing here asks a question, so what `variance ask` reads is not
-      # made.
+      # `base` handed with that record. A selected shard orders by the distances
+      # in the reading `plan` handed it, so only a pull request's shard that
+      # runs every file builds the index. Nothing here asks a question, so what
+      # `variance ask` reads is not made.
       - name: test
         id: test
         shell: bash
@@ -659,9 +683,11 @@ jobs:
           SELECT: ${{ matrix.mode == 'selected' }}
           SUITE: ${{ matrix.suite }}
           SHARD: ${{ matrix.shard }}
+          READING: ${{ runner.temp }}/readings/${{ matrix.suite }}.json
         run: |
-          [ "$GITHUB_EVENT_NAME" != pull_request ] || yarn variance index --fast-index
+          [ "$GITHUB_EVENT_NAME" != pull_request ] || [ "$SELECT" = true ] || yarn variance index --fast-index
           if [ "$SELECT" = true ]; then
+            export VARIANCE_AUTHORITY_READING="$READING"
             VARIANCE_AUTHORITY_SINCE='' VARIANCE_AUTHORITY_AT_DISTANCE=0-2 VARIANCE_AUTHORITY_PLACE_AT_DISTANCE=0- yarn "test:$SUITE" --shard "$SHARD"
             VARIANCE_AUTHORITY_SINCE='' VARIANCE_AUTHORITY_AT_DISTANCE=3- VARIANCE_AUTHORITY_PLACE_AT_DISTANCE=0- yarn "test:$SUITE" --shard "$SHARD"
           else
@@ -695,9 +721,10 @@ jobs:
         env:
           SELECT: ${{ matrix.mode == 'selected' }}
           SHARD: ${{ matrix.shard }}
+          READING: ${{ runner.temp }}/readings/${{ matrix.suite }}.json
         run: |
           if [ "$SELECT" = true ]; then
-            VARIANCE_AUTHORITY_SINCE='' VARIANCE_AUTHORITY_AT_DISTANCE=0- VARIANCE_AUTHORITY_PLACE_AT_DISTANCE=0- yarn test:shared --shard "$SHARD"
+            VARIANCE_AUTHORITY_READING="$READING" VARIANCE_AUTHORITY_SINCE='' VARIANCE_AUTHORITY_AT_DISTANCE=0- VARIANCE_AUTHORITY_PLACE_AT_DISTANCE=0- yarn test:shared --shard "$SHARD"
           else
             yarn test:shared --shard "$SHARD"
           fi

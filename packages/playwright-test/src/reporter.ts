@@ -30,6 +30,7 @@ import {
 } from '@variance-authority/sense/journal';
 import {
   changeHops,
+  handedReadingFile,
   landingTimes,
   orderingTimes,
   recordFileFor,
@@ -168,7 +169,7 @@ export default class implements Reporter {
     if (![...running.values()].some((files) => files.length > 1)) return;
     const times = await (read ?? orderingTimes(this.#snapshot, asked)());
     const { groups, line } = runOrder([...running.values()], {
-      times, hops: await changeHops(this.#root, times, this.#start), path: (file) => fileOf(this.#root, file),
+      times, hops: await changeHops(this.#root, times, this.#start, handedReadingFile()), path: (file) => fileOf(this.#root, file),
     });
     say(line);
     // Playwright makes the groups its workers take by walking each project's

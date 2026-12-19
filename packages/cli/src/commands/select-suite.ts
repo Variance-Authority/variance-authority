@@ -34,6 +34,14 @@ export interface SuiteRequest {
   /** A journey file, or a snapshot by path, to read instead of the recorded one. */
   readonly execution?: string;
   /**
+   * The reading another process made and handed on, by path (`select-hand.ts`):
+   * cut to the leg and placement asked, with no change read here. One that
+   * cannot be read throws.
+   */
+  readonly reading?: string;
+  /** Where to write the reading made here, for the shards of the run (`select-hand.ts`). */
+  readonly hand?: string;
+  /**
    * The snapshot a caller in this process already answered from, by path:
    * read as the record of `suite`, whose declared configuration still selects,
    * so one invocation asks one record and looks for no other.
