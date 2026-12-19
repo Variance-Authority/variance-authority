@@ -23,7 +23,7 @@ import { WORKTREE_LIST, worktreeList } from './worktree-list.js';
 import { gapAfter, type LineRange } from './test-selection/diff-lines.js';
 import { newFileDiff, newFileShown } from './new-file-diff.js';
 import { changeInRecord, changeReadOf, placeThrough, type ChangeRead, type Hunk } from './test-selection/placed.js';
-import { remoteBranches, worktreeMoved } from './active-work.js';
+import { gitDirectoryOf, remoteBranches, worktreeMoved } from './active-work.js';
 import { readChangeNames, type ChangeNamed } from './unmerged-reads.js';
 import { sharingOf, together, type BranchPlace, type Sharing, type UnmergedPlace } from './unmerged-sharing.js';
 
@@ -338,7 +338,7 @@ function candidatesOf(here: string, head: string, mainline: string, since: numbe
   const present = others.filter(({ gone }) => !gone);
   // This checkout's own change is asked whatever its age; every other worktree only when it moved within the window, or when its git files cannot be dated, so that its reading names it.
   const read = present.filter((tree) => real(tree.path) === here || (worktreeMoved(tree.path) ?? since) >= since);
-  const branches = remoteBranches(here, since, isMainline);
+  const branches = remoteBranches(here, since, trees.map((tree) => gitDirectoryOf(tree.path)), isMainline);
   const moved = branches.moved;
   const reading = readChangeNames(read.map((tree) => ({ at: tree.path, head: tree.head, worktree: true })), mainline, within);
   const named = readChangeNames(moved.map((branch) => ({ at: here, head: branch.head, worktree: false })), mainline).take();

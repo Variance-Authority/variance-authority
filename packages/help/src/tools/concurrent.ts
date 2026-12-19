@@ -13,7 +13,7 @@
 // compass: variance-authority.report.agent-surface
 
 import { isAbsolute } from 'node:path';
-import { spanOf } from '@variance-authority/core/span';
+import { spanMilliseconds, spanOf } from '@variance-authority/core/span';
 import { spellingOf, type Spelling, type Tool } from '@variance-authority/mcp/tools';
 import { unmergedChanges, unmergedWork, type ActiveWindow, type PlannedPlace, type Sharing, type UnmergedChanges, type UnmergedPlace } from '@variance-authority/sense';
 import { operatorError } from '../operator.js';
@@ -48,14 +48,12 @@ export type Concurrent = UnmergedChanges;
 /** The window when none is named: work moved in the last two hours is active. */
 export const ACTIVE_WINDOW = '2h';
 
-const HOUR = 3_600_000;
-const HOURS: Readonly<Record<string, number>> = { h: 1, d: 24, w: 168 };
-
 /** The window said, a span of hours, days or weeks such as `2h`, in milliseconds; a month has no fixed length, so `m` is refused. */
 function activeWindowOf(said: string = ACTIVE_WINDOW): number {
   const span = spanOf(said);
-  if (span === undefined || span.unit === 'm') throw operatorError(`\`--since ${said}\` is no window: say hours, days or weeks, such as \`1h\`, \`2h\` or \`3d\`.`);
-  return span.count * HOURS[span.unit]! * HOUR;
+  const window = span === undefined ? undefined : spanMilliseconds(span);
+  if (window === undefined) throw operatorError(`\`--since ${said}\` is no window: say hours, days or weeks, such as \`1h\`, \`2h\` or \`3d\`.`);
+  return window;
 }
 
 /** The window `input` names, or {@link ACTIVE_WINDOW}, as a time in milliseconds from `now`. */

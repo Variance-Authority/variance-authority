@@ -22,3 +22,11 @@ export function spanOf(said: string): Span | undefined {
   const span = /^([1-9][0-9]*)([hdwm])$/u.exec(said);
   return span === null ? undefined : { count: Number(span[1]), unit: span[2] as SpanUnit };
 }
+
+const HOUR = 3_600_000;
+const HOURS: Readonly<Record<Exclude<SpanUnit, 'm'>, number>> = { h: 1, d: 24, w: 168 };
+
+/** `span` in milliseconds; undefined for months, which have no fixed length. */
+export function spanMilliseconds(span: Span): number | undefined {
+  return span.unit === 'm' ? undefined : span.count * HOURS[span.unit] * HOUR;
+}

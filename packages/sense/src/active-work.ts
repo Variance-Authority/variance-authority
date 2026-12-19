@@ -7,7 +7,7 @@
 
 // compass: variance-authority.reach
 
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { gitRead as git } from './git-plain.js';
 import { gitDirectoryNamed } from './git-pointer.js';
@@ -26,6 +26,11 @@ function newest(files: readonly string[]): number | undefined {
   return latest;
 }
 
+/** The git directory of the worktree at `path`: the one its `.git` file names, or its `.git` folder. */
+export function gitDirectoryOf(path: string): string {
+  return gitDirectoryNamed(path) ?? join(path, '.git');
+}
+
 /**
  * When the worktree at `path` last moved, in milliseconds: the newest of its
  * index, HEAD and HEAD's log, which a commit, a checkout, a stage or any git
@@ -33,7 +38,7 @@ function newest(files: readonly string[]): number | undefined {
  * at yet does not move them.
  */
 export function worktreeMoved(path: string): number | undefined {
-  const dir = gitDirectoryNamed(path) ?? join(path, '.git');
+  const dir = gitDirectoryOf(path);
   return newest([join(dir, 'index'), join(dir, 'HEAD'), join(dir, 'logs', 'HEAD')]);
 }
 
@@ -67,26 +72,16 @@ function lastEntry(log: string): number | undefined {
   return seconds === undefined ? undefined : Number(seconds) * 1000;
 }
 
-/** Every `FETCH_HEAD` of the clone whose common git directory is `common`: each worktree keeps its own, the primary's beside the shared refs. */
-function fetchHeads(common: string): readonly string[] {
-  let linked: readonly string[];
-  try {
-    linked = readdirSync(join(common, 'worktrees'));
-  } catch {
-    linked = [];
-  }
-  return [join(common, 'FETCH_HEAD'), ...linked.map((name) => join(common, 'worktrees', name, 'FETCH_HEAD'))];
-}
-
 /**
  * The remote branches of the clone at `root` that moved since `since`, in
  * milliseconds, but those `skipped` names by their branch, as the mainline:
  * one listing of the refs, and one stat of each ref's log, read only when the
  * log was written within the window.
  */
-export function remoteBranches(root: string, since: number, skipped: (branch: string) => boolean = () => false): RemoteBranches {
+export function remoteBranches(root: string, since: number, gitDirectories: readonly string[], skipped: (branch: string) => boolean = () => false): RemoteBranches {
   const common = git(root, ['rev-parse', '--path-format=absolute', '--git-common-dir']).trim();
-  const fetchedAt = newest(fetchHeads(common));
+  // Each worktree keeps its own FETCH_HEAD: the last fetch is the newest of them.
+  const fetchedAt = newest(gitDirectories.map((dir) => join(dir, 'FETCH_HEAD')));
   const fetched = fetchedAt === undefined ? {} : { fetched: fetchedAt };
   if (existsSync(join(common, 'reftable'))) return { moved: [], idle: 0, undated: 0, ...fetched, unread: 'this clone keeps its refs in reftable, whose logs are not read here' };
   // Longest first, so the ref `a/b/x` is the branch `x` of the remote `a/b`, not `b/x` of `a`.
