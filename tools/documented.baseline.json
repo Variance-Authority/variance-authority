@@ -9,25 +9,31 @@
     "name": "collect",
     "kind": "function",
     "at": "packages/dom/src/collect.ts",
-    "packages": 14
+    "packages": 15
   },
   {
     "name": "normalize",
     "kind": "function",
     "at": "packages/core/src/rules/normalize/index.ts",
-    "packages": 14
+    "packages": 15
   },
   {
     "name": "SubjectRef",
     "kind": "interface",
     "at": "packages/core/src/format/capture.ts",
-    "packages": 11
+    "packages": 13
   },
   {
     "name": "identityDigest",
     "kind": "function",
     "at": "packages/core/src/format/document.ts",
     "packages": 10
+  },
+  {
+    "name": "createHarness",
+    "kind": "function",
+    "at": "packages/playwright/src/harness.ts",
+    "packages": 9
   },
   {
     "name": "buildDocket",
@@ -39,12 +45,6 @@
     "name": "comparePngs",
     "kind": "function",
     "at": "packages/png/src/compare.ts",
-    "packages": 8
-  },
-  {
-    "name": "createHarness",
-    "kind": "function",
-    "at": "packages/playwright/src/harness.ts",
     "packages": 8
   },
   {
@@ -66,6 +66,12 @@
     "packages": 7
   },
   {
+    "name": "acquireDocument",
+    "kind": "function",
+    "at": "packages/dom/src/document.ts",
+    "packages": 7
+  },
+  {
     "name": "Band",
     "kind": "type",
     "at": "packages/core/src/compare/band.ts",
@@ -75,12 +81,6 @@
     "name": "ProfileId",
     "kind": "type",
     "at": "packages/core/src/format/profile.ts",
-    "packages": 6
-  },
-  {
-    "name": "acquireDocument",
-    "kind": "function",
-    "at": "packages/dom/src/document.ts",
     "packages": 6
   },
   {
@@ -111,12 +111,6 @@
     "name": "Recipe",
     "kind": "type",
     "at": "packages/core/src/format/stabilize.ts",
-    "packages": 5
-  },
-  {
-    "name": "Relations",
-    "kind": "interface",
-    "at": "packages/core/src/relate/graph.ts",
     "packages": 5
   },
   {
@@ -159,6 +153,12 @@
     "name": "Provenance",
     "kind": "interface",
     "at": "packages/core/src/format/provenance.ts",
+    "packages": 4
+  },
+  {
+    "name": "Relations",
+    "kind": "interface",
+    "at": "packages/core/src/relate/graph.ts",
     "packages": 4
   },
   {
@@ -417,6 +417,12 @@
     "name": "toSubjects",
     "kind": "function",
     "at": "packages/storybook/src/subjects.ts",
+    "packages": 2
+  },
+  {
+    "name": "toolByName",
+    "kind": "function",
+    "at": "packages/mcp/src/tools.ts",
     "packages": 2
   },
   {
@@ -693,12 +699,6 @@
     "name": "stringArg",
     "kind": "function",
     "at": "packages/mcp/src/tools/tool.ts",
-    "packages": 1
-  },
-  {
-    "name": "toolByName",
-    "kind": "function",
-    "at": "packages/mcp/src/tools.ts",
     "packages": 1
   }
 ]

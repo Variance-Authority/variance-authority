@@ -23,8 +23,8 @@ const GROWING_TAIL: f64 = 2.0;
 const LEAD: f64 = 2.0;
 /// How many call counts a quadratic mark needs, and how far apart its fewest and most must be; also the fewest stories
 /// an unproven row pools.
-const SIZES: usize = 3;
-const SPAN: f64 = 4.0;
+pub(crate) const SIZES: usize = 3;
+pub(crate) const SPAN: f64 = 4.0;
 
 /// Whether the calls of one activation, their inclusive visits `costs` in call order, cost more the later they come.
 pub(crate) fn growing(costs: &[u64]) -> bool {
@@ -133,7 +133,7 @@ fn pearson(one: &[f64], other: &[f64]) -> Option<f64> {
 }
 
 /// The least-squares slope of `y` on `x`; `None` where `x` does not vary.
-fn slope(points: &[(f64, f64)]) -> Option<f64> {
+pub(crate) fn slope(points: &[(f64, f64)]) -> Option<f64> {
     let count = points.len() as f64;
     let mean_x = points.iter().map(|point| point.0).sum::<f64>() / count;
     let mean_y = points.iter().map(|point| point.1).sum::<f64>() / count;

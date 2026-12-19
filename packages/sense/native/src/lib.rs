@@ -244,6 +244,8 @@ mod story_fold;
 mod story_read_napi;
 mod story_places;
 mod story_regions;
+mod story_sized;
+mod story_sized_napi;
 mod story_route;
 #[cfg(test)]
 mod story_route_fixtures;
