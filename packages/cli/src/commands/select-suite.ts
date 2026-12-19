@@ -88,6 +88,8 @@ export interface SuiteRequest {
    * only the changed files' own tests are taken.
    */
   readonly budget?: number;
+  /** Repository-relative files the runner collected, when it can supply them for a budget. */
+  readonly collected?: readonly string[];
 }
 
 function placingOf(span: TestSelection): NonNullable<SuiteSelection['placing']> {
@@ -97,12 +99,11 @@ function placingOf(span: TestSelection): NonNullable<SuiteSelection['placing']> 
 /** The selection, with the whole reading it was cut from, for a caller that prints it. */
 export interface SuiteReading extends SuiteSelection {
   readonly reading: TestSelection;
-  /** Files the diff adds since the record. A budget can take new tests among them. */
-  readonly added?: readonly string[];
+  /** The diff may add files, including changes with a header and no hunks. */
+  readonly mayAddFiles?: true;
   /**
-   * The changed files a local seam read a `before` reading from, which runs
-   * the suite whole: a budget takes the edited test files among them
-   * (`select-budget.ts`). Absent off a local seam, and for every other reading.
+   * Changed paths a budget can match to tests the record has never seen,
+   * or to edited tests in a local `before` reading.
    */
   readonly changed?: readonly string[];
 }

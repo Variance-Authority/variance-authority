@@ -63,6 +63,8 @@ interface Selector {
     readonly ranAt?: string;
     /** Ignored by a cli older than the budget, which runs the whole selection. */
     readonly budget?: number;
+    /** Repository-relative test files collected for a budgeted run. */
+    readonly collected?: readonly string[];
     /** The reading the run's plan made, by path, cut here instead of read from git again (#2828). */
     readonly reading?: string;
   }): Promise<SuiteSelection>;
@@ -76,6 +78,9 @@ const CLI = '@variance-authority/cli';
 
 let toldDistance = false;
 
+/** Read the selector with the runner's file inventory when it is available. */
+export type ReadSelection = (collected?: readonly string[]) => Promise<SuiteSelection>;
+
 /**
  * What the run is handed, or `undefined` when the environment asks for no
  * selection. A distance that is not a range throws while the configuration
@@ -85,7 +90,7 @@ export function selectionFrom(
   env: NodeJS.ProcessEnv,
   request: SelectionRequest,
   say: (line: string) => void = (line) => process.stderr.write(`${line}\n`),
-): (() => Promise<SuiteSelection>) | undefined {
+): ReadSelection | undefined {
   const since = env['VARIANCE_AUTHORITY_SINCE'];
   const distance = env['VARIANCE_AUTHORITY_AT_DISTANCE'];
   if (since === undefined) {
@@ -131,7 +136,7 @@ export function selectionFrom(
         'write the hops of every wave the shard runs, such as `0-` for a near and a far wave',
     );
   }
-  return async () => {
+  return async (collected) => {
     const { selectSuite } = await selector(request.from ?? request.root);
     return selectSuite({
       root: request.root,
@@ -143,7 +148,7 @@ export function selectionFrom(
       ...(local === '1' ? { local: true } : {}),
       ...(request.beneath === true ? { beneath: true } : {}),
       ...(ranAt === undefined || ranAt === '' ? {} : { ranAt }),
-      ...(budget === undefined ? {} : { budget }),
+      ...(budget === undefined ? {} : { budget, ...(collected === undefined ? {} : { collected }) }),
       ...(reading === undefined ? {} : { reading }),
     });
   };
@@ -161,8 +166,8 @@ export function askedSelection(
   request: SelectionRequest,
   env: NodeJS.ProcessEnv = process.env,
   say?: (line: string) => void,
-): (() => Promise<SuiteSelection>) | undefined {
-  const asked = handed ?? selectionFrom(env, request, say);
+): ReadSelection | undefined {
+  const asked = handed === undefined ? selectionFrom(env, request, say) : () => handed();
   return asked && notingRead(landing(), asked);
 }
 

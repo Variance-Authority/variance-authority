@@ -91,7 +91,7 @@ export interface SelectingOptions {
   /** Where the project's Vitest resolves from, for the sequencer it would have used. */
   readonly configRoot: string;
   /** Read once, the first time a run asks; absent, every file runs. */
-  readonly selection?: () => Promise<SuiteSelection>;
+  readonly selection?: (collected?: readonly string[]) => Promise<SuiteSelection>;
   /** The suite's recorded times, read once by a run under `--shard`, to place its files and to order them. */
   readonly times?: () => Promise<SuiteTimes>;
   /** The times a run that takes no shard orders its files by, read once; absent, Vitest's order stands. */
@@ -246,9 +246,9 @@ export function selectingSequencer(own: SequencerClass | undefined, options: Sel
         said = true;
         return files;
       }
-      asked ??= options.selection();
-      const selection = await asked;
       const name = (file: string) => projectPath(options.root, file);
+      asked ??= options.selection(files.map((file) => name(moduleOf(file))));
+      const selection = await asked;
       if (!said) {
         const discovered = this.#ctx.state?.getPaths?.() ?? files.map(moduleOf);
         for (const line of selectedLines(selection, discovered.map(name))) say(line);

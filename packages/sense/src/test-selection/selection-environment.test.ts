@@ -83,12 +83,15 @@ describe('the selection the environment asks for', () => {
       const cli = resolve(root, 'node_modules', '@variance-authority', 'cli');
       await mkdir(cli, { recursive: true });
       await writeFile(resolve(cli, 'package.json'), JSON.stringify({ name: '@variance-authority/cli', type: 'module', main: 'index.js' }));
-      await writeFile(resolve(cli, 'index.js'), 'export async function selectSuite(request) { return { notes: [JSON.stringify(request.budget ?? null)] }; }');
-      const asked = async (env: NodeJS.ProcessEnv) => (await selectionFrom({ VARIANCE_AUTHORITY_SINCE: '', ...env }, { root }, () => {})!()).notes;
+      await writeFile(resolve(cli, 'index.js'), 'export async function selectSuite(request) { return { notes: [JSON.stringify(request.budget ?? null), JSON.stringify(request.collected ?? null)] }; }');
+      const asked = async (env: NodeJS.ProcessEnv, collected?: readonly string[]) =>
+        (await selectionFrom({ VARIANCE_AUTHORITY_SINCE: '', ...env }, { root }, () => {})!(collected)).notes;
 
-      expect(await asked({ VARIANCE_AUTHORITY_BUDGET: '15' })).toEqual(['15']);
-      expect(await asked({ VARIANCE_AUTHORITY_BUDGET: '' })).toEqual(['null']);
-      expect(await asked({})).toEqual(['null']);
+      expect(await asked({ VARIANCE_AUTHORITY_BUDGET: '15' })).toEqual(['15', 'null']);
+      expect(await asked({ VARIANCE_AUTHORITY_BUDGET: '15' }, [])).toEqual(['15', '[]']);
+      expect(await asked({ VARIANCE_AUTHORITY_BUDGET: '15' }, ['test/added.test.ts'])).toEqual(['15', '["test/added.test.ts"]']);
+      expect(await asked({ VARIANCE_AUTHORITY_BUDGET: '' }, ['test/added.test.ts'])).toEqual(['null', 'null']);
+      expect(await asked({})).toEqual(['null', 'null']);
       for (const value of ['soon', '0', '-5']) {
         expect(() => selectionFrom({ VARIANCE_AUTHORITY_SINCE: '', VARIANCE_AUTHORITY_BUDGET: value }, { root }, () => {}))
           .toThrow(`VARIANCE_AUTHORITY_BUDGET=${value} is not a number of seconds above 0`);

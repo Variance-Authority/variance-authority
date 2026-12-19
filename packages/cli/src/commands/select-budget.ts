@@ -36,6 +36,8 @@ export interface Budget {
   readonly asked: boolean;
   /** The asked leg's first hop: a wave past 0 takes none of the edited test files, which are the first wave's. */
   readonly from?: number;
+  /** The files the runner collected, when it can name them. */
+  readonly collected?: ReadonlySet<string>;
 }
 
 /** How many left files the note names before it counts the rest. */
@@ -83,7 +85,11 @@ export function withinBudget(
   if ('unread' in times) return unchanged(times.unread);
   if (times.times.size === 0) return unchanged(`${times.recording} holds no test durations to price by`);
 
-  const candidates = ranked(selection, times.times, home, budget.from ?? 0);
+  if (budget.collected === undefined && (budget.from ?? 0) === 0 && selection.mayAddFiles === true) {
+    return unchanged('the runner did not supply its collected files, so the change may contain unpriced test files');
+  }
+
+  const candidates = ranked(selection, times.times, home, budget);
   const guide = budget.asked ? undefined : guided(selection, candidates, budget.seconds * 1000);
   const order = guide === undefined ? candidates : guide.order;
   const taken: Candidate[] = [];
@@ -158,9 +164,11 @@ function editedOnly(
   budget: Budget,
 ): SuiteReading {
   const variable = `\`VARIANCE_AUTHORITY_BUDGET=${budget.seconds}\``;
-  const changed = [...new Set(selection.changed)];
+  const changed = [...new Set(selection.changed)].filter((file) => budget.collected?.has(file) ?? true);
   if ((budget.from ?? 0) > 0) {
-    const edited = changed.filter((file) => times.has(file) || isTestPath(file)).length;
+    const edited = budget.collected === undefined
+      ? changed.filter((file) => times.has(file) || isTestPath(file)).length
+      : changed.length;
     const none = `${variable} runs none of the ${edited} test file${edited === 1 ? '' : 's'} the change edited, which are the wave from 0 hops'; every other test file of the suite is left for CI, which runs it whole: ${selection.declined}`;
     const { declined: _declined, placing: _placing, ...narrowed } = selection;
     return { ...narrowed, only: new Set(), notes: [none, ...selection.notes], reading: { ...selection.reading, only: [], notes: [none, ...selection.reading.notes] } };
@@ -170,7 +178,9 @@ function editedOnly(
     .map((test) => ({ test, price: times.get(test)! }))
     .sort((a, b) => a.price - b.price || codeUnitOrder(a.test, b.test));
   // Untimed, a test may be new or another suite's: the runner's discovery says which, and it costs no budget it can be charged.
-  const untimed = changed.filter((file) => !times.has(file) && isTestPath(file)).sort(codeUnitOrder);
+  const untimed = changed
+    .filter((file) => !times.has(file) && (budget.collected !== undefined || isTestPath(file)))
+    .sort(codeUnitOrder);
   const taken: string[] = [];
   let spent = 0;
   // A prefix, as the own tier is taken: the first that would pass the ceiling ends it.
@@ -210,12 +220,15 @@ function editedOnly(
  * every file across machines: this picks which fit one, and prices an untimed
  * file at the slowest of its package, so a ceiling stays a ceiling.
  */
-function ranked(selection: SuiteReading, times: ReadonlyMap<string, number>, home: (file: string) => string | undefined, from: number): readonly Candidate[] {
+function ranked(selection: SuiteReading, times: ReadonlyMap<string, number>, home: (file: string) => string | undefined, budget: Budget): readonly Candidate[] {
+  const { collected, from = 0 } = budget;
   const distances = new Map<string, TestDistance>((selection.reading.distances ?? []).map((distance) => [distance.test, distance]));
   const named = new Set([...selection.whole, ...(selection.reading.incomplete ?? []), ...distances.keys()]);
-  // A new test is its own edit at zero hops, even before the record has seen it.
-  const added = new Set(from === 0 ? (selection.added ?? []).filter((file) => !named.has(file) && isTestPath(file)) : []);
-  const runs = [...named, ...added].filter((test) => !selection.skip.has(test) && (selection.only === undefined || selection.only.has(test)));
+  // A collected test the diff edits is its own edit at zero hops, even before the record has seen it.
+  const edited = new Set(from === 0 ? (selection.changed ?? []).filter((file) => collected?.has(file) && !named.has(file)) : []);
+  const runs = [...named, ...edited].filter((test) =>
+    (collected?.has(test) ?? true) && !selection.skip.has(test) && (selection.only === undefined || selection.only.has(test)),
+  );
 
   const slowest = new Map<string | undefined, number>();
   let anywhere = 0;
@@ -228,7 +241,7 @@ function ranked(selection: SuiteReading, times: ReadonlyMap<string, number>, hom
 
   return runs
     .map((test): Candidate => {
-      if (added.has(test)) return { test, tier: 0, hops: 0, price: price(test) };
+      if (edited.has(test)) return { test, tier: 0, hops: 0, price: price(test) };
       const distance = distances.get(test);
       const hops = distance?.hops;
       return { test, tier: tierOf(test, distance, home), hops: hops ?? Number.MAX_SAFE_INTEGER, price: price(test) };
@@ -365,14 +378,18 @@ export async function budgetedSuite(
   request: SuiteRequest & { readonly budget: number },
   select: (request: SuiteRequest) => Promise<SuiteReading>,
 ): Promise<SuiteReading> {
-  const { budget, ...unbudgeted } = request;
+  const { budget, collected, ...unbudgeted } = request;
   const asked = unbudgeted.atDistance !== undefined;
   // The open leg cuts nothing and measures every hop, so which tests are own is decided once, by the tier.
   const selection = await select(asked ? unbudgeted : { ...unbudgeted, atDistance: { from: 0, to: Number.MAX_SAFE_INTEGER, by: 'environment' } });
   const times = await timesOf(unbudgeted);
   const top = (await topLevel(unbudgeted.root)) ?? unbudgeted.root;
   const from = unbudgeted.atDistance?.from;
-  return withinBudget(selection, times, { seconds: budget, asked, ...(from === undefined ? {} : { from }) }, (file) => packageOf(top, file));
+  return withinBudget(selection, times, {
+    seconds: budget, asked,
+    ...(from === undefined ? {} : { from }),
+    ...(collected === undefined ? {} : { collected: new Set(collected) }),
+  }, (file) => packageOf(top, file));
 }
 
 /** The record's times, or why there are none: a share that did not answer leaves the loop uncut, and `explain` unpriced, rather than failed. */
