@@ -1,10 +1,9 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
-import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { delimiter, join } from 'node:path';
+import { join } from 'node:path';
 import { variancePrecondition } from '@variance-authority/sense/precondition';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { atCommit, findEntry, publishLine, readLine, type ShareEntry } from '@variance-authority/core/share';
 import { createGitLineCell, gitDescends, headerEnv } from './share-git.js';
 
@@ -154,39 +153,6 @@ describe('createGitLineCell', () => {
     expect(await readLine(cellAt('a'), MAIN)).toEqual({ kind: 'absent' });
     const gone = createGitLineCell({ url: `file://${join(home, 'nowhere.git')}`, gitDir: join(home, 'c') });
     expect(await readLine(gone, MAIN)).toMatchObject({ kind: 'unreachable' });
-  });
-
-  /** A `git` first on `PATH` that fails the first `on` it runs as a slow remote's fetch does, and counts each `on`. */
-  async function failingOnce(on: string): Promise<() => number> {
-    const bin = await mkdtemp(join(home, 'bin-'));
-    const real = `${execFileSync('git', ['--exec-path'], { encoding: 'utf8' }).trim()}/git`;
-    const [once, calls] = [join(bin, 'once'), join(bin, 'calls')];
-    await writeFile(once, '');
-    await writeFile(join(bin, 'git'), `#!/bin/sh
-case " $* " in *" ${on} "*) echo >> '${calls}'; if [ -f '${once}' ]; then rm '${once}'; echo 'fatal: could not fetch 21de6549 from promisor remote' >&2; exit 128; fi;; esac
-exec '${real}' "$@"
-`);
-    await chmod(join(bin, 'git'), 0o755);
-    vi.stubEnv('PATH', `${bin}${delimiter}${process.env['PATH'] ?? ''}`);
-    return () => (existsSync(calls) ? readFileSync(calls, 'utf8').length : 0);
-  }
-
-  it('reads a line whose fetch from the remote failed once, and never pushes twice', async () => {
-    const image = async (): Promise<Uint8Array> => ascii('png');
-    await publishLine(cellAt('a'), MAIN, [entry('report-v1', 'aaaa', 'one')], { descends, image });
-    const read = await readLine(cellAt('b'), MAIN);
-    if ('kind' in read) throw new Error(read.kind);
-    const found = findEntry(read.manifest, 'report-v1');
-    if ('kind' in found) throw new Error(found.kind);
-    const reads = await failingOnce('cat-file');
-    expect(await read.entry(found)).toEqual(ascii('one'));
-    expect(reads()).toBe(2);
-    vi.unstubAllEnvs();
-
-    const pushes = await failingOnce('push');
-    expect(await publishLine(cellAt('a'), MAIN, [entry('report-v1', 'bbbb', 'two')], { descends, image })).toMatchObject({ kind: 'unreachable' });
-    expect(pushes()).toBe(1);
-    vi.unstubAllEnvs();
   });
 
   it('answers descent from the branch history alone, and says when it cannot', async () => {

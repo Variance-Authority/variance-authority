@@ -43,12 +43,7 @@ const DROP_PER_PUSH = 500;
 
 type Git = (args: readonly string[], input?: Uint8Array, env?: Record<string, string>) => Promise<Ran>;
 
-/**
- * Git in the cell's own repository, prepared on first use. The line is a
- * blobless clone, so a read fetches what it lacks from the remote, and a slow
- * remote fails one such fetch that the next answers: a read that failed
- * fetching gets one more try. A push is never sent twice.
- */
+/** Git in the cell's own repository, prepared on first use. */
 function gitIn(options: GitLineOptions): Git {
   const timeout = options.timeoutMs ?? 60_000;
   const header = headerEnv(options.extraHeader, options.url);
@@ -56,9 +51,7 @@ function gitIn(options: GitLineOptions): Git {
   return async (args, input, env = {}) => {
     ready ??= prepare(options, timeout);
     await ready;
-    const run = () => runGit(['--git-dir', options.gitDir, ...args], { input, env: { ...header, ...env }, timeout });
-    const ran = await run();
-    return ran.code !== 0 && args[0] !== 'push' && /from promisor remote/.test(ran.stderr) ? run() : ran;
+    return runGit(['--git-dir', options.gitDir, ...args], { input, env: { ...header, ...env }, timeout });
   };
 }
 
