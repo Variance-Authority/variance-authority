@@ -62,22 +62,25 @@ describe('`variance select` over a change that edits a test file', () => {
   });
 
   it.each([
-    ['with cases', 'new-check.ts', "it('runs an added test', () => {});\n"],
-    ['without cases', 'test/new-empty.test.ts', ''],
-  ])('prices a newly added test %s in the first budgeted leg', async (_, added, contents) => {
+    ['with cases', 'new-check.ts', "it('runs an added test', () => {});\n", true],
+    ['without cases', 'test/new-empty.test.ts', '', true],
+    ['git has not seen', 'test/untracked.test.ts', "it('runs an untracked test', () => {});\n", false],
+  ])('runs a newly added test %s in the first budgeted leg, whatever the budget', async (_, added, contents, staged) => {
     const { dir: root, first: since } = await recordedCheckout(home, true);
     await writeFile(join(root, added), contents);
-    await git(root, 'add', added);
+    if (staged) await git(root, 'add', added);
     await indexOutput({ cwd: root });
 
     const discovered = ['test/total.test.ts', 'test/other.test.ts', added, 'test/discovered.test.ts'];
     const reading = join(home, 'reading.json');
     const admitted = await selectSuite({ root, since, budget: 1, collected: discovered, hand: reading });
     expect(kept(admitted, discovered)).toEqual([added]);
-    expect(admitted.notes[0]).toContain('ran 1 of 1 selected, 1.0 s of 1.0 s recorded');
-    const deferred = await selectSuite({ root, since, budget: 0.5, collected: discovered });
-    expect(kept(deferred, discovered)).toEqual([]);
-    expect(deferred.left?.has(added)).toBe(true);
+    expect(admitted.notes).toContain('1 edited test file the record does not time runs outside the budget');
+    for (const collected of [discovered, undefined]) {
+      const tight = await selectSuite({ root, since, budget: 0, ...(collected === undefined ? {} : { collected }) });
+      expect(kept(tight, discovered)).toEqual([added]);
+      expect(tight.left?.has(added) ?? false).toBe(false);
+    }
     const later = await selectSuite({ root, since, budget: 1, collected: discovered, atDistance: { from: 1, to: Number.MAX_SAFE_INTEGER } });
     expect(kept(later, discovered)).toEqual([]);
 
@@ -86,7 +89,7 @@ describe('`variance select` over a change that edits a test file', () => {
     expect(replay.only).toEqual(admitted.only);
   });
 
-  it('prices an edited unrecorded test only when collection identifies it', async () => {
+  it('runs an edited unrecorded test with or without collection', async () => {
     const { dir: root, first: since } = await recordedCheckout(home, true, { holdsOther: false });
     const edited = 'test/other.test.ts';
     const test = join(root, edited);
@@ -96,13 +99,11 @@ describe('`variance select` over a change that edits a test file', () => {
     const collected = ['test/total.test.ts', edited];
     const ordinary = await selectSuite({ root, since });
     expect(kept(ordinary, collected)).toEqual([edited]);
-    const priced = await selectSuite({ root, since, budget: 1, collected });
+    const priced = await selectSuite({ root, since, budget: 0, collected });
     expect(kept(priced, collected)).toEqual([edited]);
-    expect(priced.notes[0]).toContain('ran 1 of 1 selected, 1.0 s of 1.0 s recorded');
 
-    const known = await selectSuite({ root, since, budget: 1 });
-    expect(kept(known, collected)).toEqual([]);
-    expect(known.only).toEqual(new Set());
+    const known = await selectSuite({ root, since, budget: 0 });
+    expect(kept(known, collected)).toEqual([edited]);
   });
 
   it('names the edited test among the readings', async () => {

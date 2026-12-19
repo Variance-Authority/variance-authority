@@ -115,21 +115,53 @@ describe('the edit loop under a budget', () => {
     expect([...whole.skip].every((file) => cut.skip.has(file))).toBe(true);
   });
 
-  it('uses the one slot for the second test only when discovery excludes the first before admission', () => {
-    const first = EDITED;
-    const second = OWN;
-    const changed = [first, second, 'packages/a/src/helper.ts'];
-    const selection = { ...suiteOf(input(), leg(0, 1)), changed };
-    const files = [second];
-    const budget = { seconds: 4, asked: true };
+  describe('the files the change edited', () => {
+    const NEW = 'packages/a/src/new.test.ts';
 
-    const late = withinBudget(selection, TIMES, budget, home);
-    expect(late.only).toEqual(new Set([first]));
-    expect(kept(late, files)).toEqual([]);
+    it('admits a new test the record never saw, with no collection and no budget left', () => {
+      const selection = { ...suiteOf(input(), leg(0, 1)), changed: [NEW, CHANGED] };
+      const cut = withinBudget(selection, TIMES, { seconds: 0, asked: false }, home);
 
-    const early = withinBudget(selection, TIMES, { ...budget, collected: new Set(files) }, home);
-    expect(early.only).toEqual(new Set([second]));
-    expect(kept(early, files)).toEqual(files);
+      // The runner keeps what it collects of the edits: the new test, not the changed source file.
+      expect(kept(cut, [...WHOLE, NEW])).toEqual([NEW]);
+      expect(cut.left?.has(NEW)).not.toBe(true);
+    });
+
+    it('admits an edited test priced above the budget, and spends its time first', () => {
+      const selection = { ...suiteOf(input(), leg(0, 1)), changed: [OTHER] };
+
+      // 9 s of the edit is spent first: 1 s is left, and no own test fits it.
+      expect(runs(withinBudget(selection, TIMES, { seconds: 10, asked: false }, home))).toEqual([OTHER]);
+      // 4 s is left: the 3 s own test fits, the 4 s one after it does not.
+      expect(runs(withinBudget(selection, TIMES, { seconds: 13, asked: false }, home))).toEqual([EDITED, OTHER]);
+      expect(runs(withinBudget(selection, TIMES, { seconds: 1, asked: true }, home))).toEqual([OTHER]);
+    });
+
+    it('admits every edited test whether or not the runner collected first', () => {
+      const selection = { ...suiteOf(input(), leg(0, 1)), changed: [EDITED, OWN, 'packages/a/src/helper.ts'] };
+      const files = [OWN];
+
+      const late = withinBudget(selection, TIMES, { seconds: 0, asked: true }, home);
+      expect(kept(late, files)).toEqual(files);
+      const early = withinBudget(selection, TIMES, { seconds: 0, asked: true, collected: new Set(files) }, home);
+      expect(kept(early, files)).toEqual(files);
+    });
+
+    it('says how many edited files ran outside the budget', () => {
+      const selection = { ...suiteOf(input(), leg(0, 1)), changed: [OTHER, NEW] };
+      const cut = withinBudget(selection, TIMES, { seconds: 10, asked: false }, home);
+
+      expect(cut.notes[0]).toBe('`VARIANCE_AUTHORITY_BUDGET=10` ran 0 of 4 selected, 0 ms of 16.5 s recorded; 4 are left for CI:');
+      expect(cut.notes).toContain('1 edited test file runs outside the budget, 9.0 s recorded and spent first');
+      expect(cut.notes).toContain('the runner checks 1 untimed edited path for tests, outside the budget');
+    });
+
+    it('admits none of the edited files in a wave past 0 hops, which are the first wave\'s', () => {
+      const selection = { ...suiteOf(input(), leg(1, 2)), changed: [OTHER, NEW] };
+      const cut = withinBudget(selection, TIMES, { seconds: 0, asked: true, from: 1 }, home);
+
+      expect(kept(cut, [...WHOLE, NEW])).toEqual([]);
+    });
   });
 
   it.each([2, 1000])('runs only budget-admitted files when the runner discovers an extra file (budget %s s)', (seconds) => {
@@ -168,23 +200,22 @@ describe('the edit loop under a budget', () => {
       expect(runs(cut)).toEqual([EDITED, OWN]);
       expect(cut.declined).toBeUndefined();
       expect(cut.notes[0]).toBe(
-        `\`VARIANCE_AUTHORITY_BUDGET=20\` ran 2 of the 2 timed test files the change edited, 7.0 s recorded; ` +
+        `\`VARIANCE_AUTHORITY_BUDGET=20\` ran the 2 timed test files the change edited, 7.0 s recorded; ` +
           `every other test file of the suite is left for CI, which runs it whole: the suite rests on ${SETUP}`,
       );
     });
 
-    it('takes the edited test files shortest first, as many as fit', () => {
+    it('runs every edited test file, though their time passes the budget', () => {
       const cut = withinBudget(local([SETUP, OWN, EDITED]), TIMES, { seconds: 5, asked: false, collected }, home);
 
-      expect(runs(cut)).toEqual([EDITED]);
-      expect(cut.notes).toContain(`  ${OWN}, 4.0 s`);
+      expect(runs(cut)).toEqual([EDITED, OWN]);
     });
 
     it('hands on an edited test file the runner collects and the record does not time', () => {
       const cut = withinBudget(local([SETUP, OWN, UNTIMED, 'packages/b/src/elsewhere.test.ts']), TIMES, { seconds: 20, asked: true, collected }, home);
 
       expect(runs(cut)).toEqual([OWN, UNTIMED]);
-      expect(cut.notes[0]).toMatch(/ ran 1 of the 1 timed test file the change edited, 4\.0 s recorded, and 1 it does not time; /u);
+      expect(cut.notes[0]).toMatch(/ ran the 1 timed test file the change edited, 4\.0 s recorded, and 1 it does not time; /u);
       expect(cut.notes).toContain(`  ${UNTIMED}`);
     });
 
@@ -196,7 +227,7 @@ describe('the edit loop under a budget', () => {
 
     it('leaves untimed edits to the runner when collection comes later', () => {
       const cut = withinBudget(local([SETUP, OWN, EDITED, UNTIMED]), TIMES, { seconds: 3, asked: true }, home);
-      expect(runs(cut)).toEqual([EDITED, UNTIMED]);
+      expect(runs(cut)).toEqual([EDITED, OWN, UNTIMED]);
     });
 
     it('drops a shard placement, whose waves would run the suite whole again', () => {
@@ -287,6 +318,30 @@ describe('the edit loop under a budget', () => {
 
       expect(ran(cut)).toEqual([OWN]);
       expect(cut.notes).toContain('own tests entered 2 of 2 changed regions the selected tests entered');
+    });
+
+    it('counts what an edited own test enters, so a source edited with its test runs that test alone', () => {
+      const covered: readonly SelectionCause[] = [
+        { test: OWN, via: [region(CHANGED, 'f', 1), region(CHANGED, 'g', 10)] },
+        { test: USES, via: [region(CHANGED, 'f', 1)] },
+        { test: DEEP, via: [region(CHANGED, 'g', 10)] },
+      ];
+      const selection = { ...suiteOf(reading(covered), leg(0, Number.MAX_SAFE_INTEGER)), changed: [OWN, CHANGED] };
+      const cut = withinBudget(selection, timed, { seconds: 15, asked: false }, home);
+
+      expect(ran(cut)).toEqual([OWN]);
+      expect(cut.notes).toContain('own tests entered 2 of 2 changed regions the selected tests entered');
+    });
+
+    it('counts the regions an edited own test recorded, so an importer of the same file adds nothing', () => {
+      const imported: readonly SelectionCause[] = [
+        { test: OWN, via: [region(CHANGED, 'f', 1)] },
+        { test: DEEP, via: [{ kind: 'importer', trail: [CHANGED, DEEP] }] },
+      ];
+      const selection = { ...suiteOf(reading(imported), leg(0, Number.MAX_SAFE_INTEGER)), changed: [OWN, CHANGED] };
+      const cut = withinBudget(selection, timed, { seconds: 15, asked: false }, home);
+
+      expect(ran(cut)).toEqual([OWN]);
     });
 
     it('runs the nearest test of a changed file the import graph alone reaches, with no region recorded', () => {
