@@ -3872,6 +3872,7 @@
         "growCloses": "function",
         "growCounts": "function",
         "handHops": "function",
+        "handedReadingFile": "function",
         "heardSplit": "function",
         "heldCommitRuns": "function",
         "heldText": "function",

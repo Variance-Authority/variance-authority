@@ -195,3 +195,36 @@ describe('how far a test is from what changed since it was timed', () => {
     });
   });
 });
+
+describe("a shard handed the reading its run's plan made (#2828)", () => {
+  let dir: string;
+
+  beforeEach(async () => {
+    dir = realPath(await mkdtemp(join(tmpdir(), 'variance-change-hops-handed-')));
+  });
+
+  afterEach(() => rm(dir, { recursive: true, force: true }));
+
+  const timed = { recording: 'coverage.va', times: new Map<string, number>(), commit: 'f'.repeat(40) };
+
+  it('orders by the distances that reading measured, with no git and no index', async () => {
+    const reading = join(dir, 'unit.json');
+    await writeFile(reading, JSON.stringify({ version: 1, input: { ground: { kind: 'read', distances: [
+      { test: 'test/near.test.ts', bearing: 'import', hops: 1 },
+      { test: 'test/far.test.ts', bearing: 'import', hops: 3 },
+      { test: 'test/unmet.test.ts', bearing: 'unexplained' },
+    ] } } }));
+
+    const hops = await changeHops(dir, timed, dir, reading);
+
+    if (typeof hops !== 'function') throw new Error(hops.unread);
+    expect(['near', 'far', 'unmet', 'other'].map((name) => hops(`test/${name}.test.ts`))).toEqual([1, 3, undefined, undefined]);
+  });
+
+  it('says why when that reading measured no distances, and reads no git for them', async () => {
+    const reading = join(dir, 'unit.json');
+    await writeFile(reading, JSON.stringify({ version: 1, input: { ground: { kind: 'read' } } }));
+
+    expect(await changeHops(dir, timed, dir, reading)).toEqual({ unread: `the reading ${reading} was made without \`--at-distance\`, so it measured no distances` });
+  });
+});

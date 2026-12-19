@@ -4,7 +4,7 @@
  * between the sharded selection and the sharded whole suite.
  */
 import { execFileSync, spawnSync } from 'node:child_process';
-import { appendFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SLICES } from '../vitest.config.mts';
@@ -22,6 +22,10 @@ const ranAt = near ? spawnSync('git', ['rev-parse', '--verify', '--quiet', 'HEAD
 const summary = ['### Suite plan', '', '| Suite | Selected / collected | Mode | Jobs | Predicted wall |', '| --- | --- | --- | --- | --- |'];
 run('yarn', ['variance', 'index', '--fast-index']);
 const budget = process.env.BUDGET ?? '240';
+// The reading each selected suite was priced from, handed to every shard of it
+// so none reads the change from git again and all place one selection (#2828).
+const readings = pull ? process.env.READINGS : undefined;
+if (readings) mkdirSync(readings, { recursive: true });
 for (const [suite, config, unrecorded] of [
   ['unit', 'vitest.config.mts', 2],
   ['integration', 'vitest.integration.config.mts', 1],
@@ -43,7 +47,8 @@ for (const [suite, config, unrecorded] of [
     summary.push(`| ${suite} | ${selected.files ?? 'unknown'} / ${total} | near | ${selected.shards} | ${selected.wall === undefined ? 'unrecorded' : `${Math.round(selected.wall / 1000)} s`} |`);
   } else {
     const full = answer([]);
-    const selected = pull ? answer(['--since', since]) : undefined;
+    // Every hop, so the reading carries the distances each wave of a shard cuts by.
+    const selected = pull ? answer(['--since', since, '--at-distance', '0-', ...(readings ? ['--hand', join(readings, `${suite}.json`)] : [])]) : undefined;
     const planned = suitePlan(suite, full, selected, Number(budget) * 1000);
     legs.push(...planned);
     const chosen = planned[0].mode === 'selected' ? selected : full;
