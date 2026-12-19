@@ -1,11 +1,12 @@
 /**
  * @spec TLA+
- * Run `node tools/pr-top-up-test-plan.mjs java /path/to/tla2tools.jar` to
- * check the contract and the counterexamples. These replays instantiate
- * MixedSelection for separate modules and for an incompatible shared cut.
+ * Run `node tools/tla-plan.mjs --java <command> --jar <path> tools/tla-test-plans/pr-top-up.json`
+ * to check the contract and its counterexamples. The Git replays read the plans TLC emits.
  */
 export const TOP_UP_PLAN = String.raw`
 ------------------------------ MODULE TopUp ------------------------------
+EXTENDS Sequences, TLC, Json
+
 CONSTANT Policy
 
 Tests == {"pull-request", "main-advance", "new-push", "older", "untouched"}
@@ -23,7 +24,7 @@ Content(revision, test) ==
       [] test = "main-advance" -> revision \in {"M2", "D", "next", "rebased"}
       [] test = "new-push" -> revision \in {"next", "rebased"}
       [] OTHER -> revision \in {"M2", "D", "next", "rebased"}
-Head == IF rebased THEN "rebased" ELSE "next"
+NextHead == IF rebased THEN "rebased" ELSE "next"
 
 Init == /\ phase = "last-push"
         /\ main = "M1"
@@ -64,7 +65,7 @@ FoldOwed(bases) ==
 Select == /\ phase = "carried"
           /\ phase' = "selected"
           /\ selected' = {test \in Tests :
-              Content(baseOf[test], test) # Content(Head, test)} \cup FoldOwed(baseOf)
+              Content(baseOf[test], test) # Content(NextHead, test)} \cup FoldOwed(baseOf)
           /\ UNCHANGED <<main, previous, usable, origin, mode, rebased, overlap, baseOf>>
 
 Done == /\ phase = "selected"
@@ -77,19 +78,35 @@ PreserveObservation == phase \in {"carried", "selected"} =>
 
 NoMissedTest == phase = "selected" =>
     \A test \in Tests :
-        Content(ObservedBase(test), test) # Content(Head, test) => test \in selected
+        Content(ObservedBase(test), test) # Content(NextHead, test) => test \in selected
 NoRepeatedTest == phase = "selected" =>
     \A test \in selected \ FoldOwed([one \in Tests |-> ObservedBase(one)]) :
-        Content(ObservedBase(test), test) # Content(Head, test)
+        Content(ObservedBase(test), test) # Content(NextHead, test)
 
-MixedTopUp ==
-    /\ phase = "selected" /\ main = "M2" /\ mode = "last-push"
+ReplayInput ==
+    /\ phase = "selected" /\ main = "M2"
     /\ origin = "S" /\ usable = "available" /\ ~rebased
     /\ previous = Tests \ {"untouched"}
+
+MixedTopUp == ReplayInput /\ mode = "last-push"
 
 MixedSelection == MixedTopUp =>
     selected = (IF overlap THEN {"main-advance", "new-push", "older", "untouched"}
                 ELSE {"main-advance", "new-push"})
+Replay ==
+    ReplayInput /\ (mode = "last-push" \/ (mode = "shallow-last-push" /\ ~overlap))
+
+ReplayKind ==
+    CASE mode = "shallow-last-push" -> "shallow history"
+      [] overlap -> "two versions of one module"
+      [] OTHER -> "separate modules"
+
+Export ==
+    IF Replay
+    THEN PrintT("VARIANCE_TEST_PLAN " \o ToJson(
+        [cuts |-> ReplayKind, selected |-> selected,
+         kept |-> {test \in Tests : baseOf[test] = "S"}]))
+    ELSE TRUE
 =============================================================================
 `;
 
@@ -99,12 +116,14 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
+import { codeUnitOrder } from '@variance-authority/core/segment';
 import { updateSourceIndex } from '@variance-authority/sense';
 import { INSTRUMENTATION_ID } from '@variance-authority/sense/instrument';
 import {
   commitRunsFile, landRun, readCommitRuns, seedTestCoverage, sourceCut, testCoverageFile, withIndexLock, writeCommitRuns, writeTestCoverage, type TestCoverage,
 } from '@variance-authority/sense/test-selection';
 import { afterEach, expect, it, vi } from 'vitest';
+import plans from './__fixtures__/carry-top-up.cases.json' with { type: 'json' };
 import { keepPushed, takePushed, takenLines } from './carry-pushed.js';
 import { GIT_SHARE, originAndCi, publishRaw } from './mainline-fixture.js';
 import { git } from './milestone-pin.fixture.js';
@@ -118,6 +137,13 @@ const SUPERSEDED = 'test/older.test.ts';
 const UNTOUCHED = 'test/untouched.test.ts';
 const RAN = [MAIN_ADVANCE, PULL_REQUEST, NEW_PUSH];
 const TESTS = [...RAN, SUPERSEDED, UNTOUCHED];
+const planFiles = new Map([
+  ['pull-request', PULL_REQUEST],
+  ['main-advance', MAIN_ADVANCE],
+  ['new-push', NEW_PUSH],
+  ['older', SUPERSEDED],
+  ['untouched', UNTOUCHED],
+]);
 const PR_SOURCE = 'src/pr.ts';
 const MAIN_SOURCE = 'src/main.ts';
 const OTHER_SOURCE = 'src/other.ts';
@@ -132,6 +158,14 @@ afterEach(async () => {
   vi.unstubAllEnvs();
   await rm(home, { recursive: true, force: true });
 });
+
+function filesInPlan(tests: readonly string[]): string[] {
+  return tests.map((test) => {
+    const file = planFiles.get(test);
+    if (file === undefined) throw new Error('The TopUp plan names an unknown test: ' + test);
+    return file;
+  }).sort(codeUnitOrder);
+}
 
 function useCache(name: string) {
   vi.stubEnv('VARIANCE_AUTHORITY_CACHE', join(home, name));
@@ -175,12 +209,23 @@ async function publish(main: string, at: string, overlap: boolean) {
   await publishRaw(home, main, at, { withRuns: true, share: 'git' });
 }
 
-it.each([
-  { cuts: 'separate modules', overlap: false, shallow: false, skipped: [SUPERSEDED, PULL_REQUEST, UNTOUCHED], incomplete: [] },
-  { cuts: 'two versions of one module', overlap: true, shallow: false, skipped: [PULL_REQUEST], incomplete: [SUPERSEDED, UNTOUCHED] },
-  { cuts: 'shallow history', overlap: false, shallow: true, skipped: [MAIN_ADVANCE, SUPERSEDED, UNTOUCHED], incomplete: [PULL_REQUEST] },
-])('takes a divergent last-push record with $cuts', async ({ overlap, shallow, skipped, incomplete }) => {
+const replays = [
+  { cuts: 'separate modules', overlap: false, shallow: false, incomplete: [] },
+  { cuts: 'two versions of one module', overlap: true, shallow: false, incomplete: [SUPERSEDED, UNTOUCHED] },
+  { cuts: 'shallow history', overlap: false, shallow: true, incomplete: [PULL_REQUEST] },
+];
+const plansByCut = new Map(plans.map((plan) => [plan.cuts, plan]));
+if (plans.length !== replays.length || plansByCut.size !== replays.length) {
+  throw new Error('Expected exactly one TLC plan for every TopUp replay.');
+}
+
+it.each(replays)('takes a divergent last-push record with $cuts', async ({ cuts, overlap, shallow, incomplete }) => {
   home = await realpath(await mkdtemp(join(tmpdir(), 'variance-carry-top-up-')));
+  const plan = plansByCut.get(cuts);
+  if (plan === undefined) throw new Error('Expected a TLC TopUp plan for ' + cuts + '.');
+  const selected = new Set(filesInPlan(plan.selected));
+  const kept = filesInPlan(plan.kept);
+  const skipped = TESTS.filter((file) => !selected.has(file)).sort(codeUnitOrder);
   const { ci: main, origin } = await originAndCi(home);
   await mkdir(join(main, 'src'));
   await mkdir(join(main, 'test'));
@@ -237,24 +282,25 @@ it.each([
 
   await updateSourceIndex(next);
   const result = await selectSuite({ root: next, ...SUITE });
-  expect([...result.skip].sort()).toEqual(skipped);
+  expect([...result.skip].sort(codeUnitOrder)).toEqual(skipped);
   const runs = await readCommitRuns(testCoverageFile(next, SUITE));
   const rebase = taken.rebased?.get('unit');
+  expect(rebase?.kept).toEqual(kept);
   if (shallow) {
     expect(runs).toMatchObject({ commit: newest, over: newest });
-    expect(rebase).toMatchObject({ kept: [], droppedBecause: { 'newer-record': 1, unplaceable: 3 } });
+    expect(rebase).toMatchObject({ droppedBecause: { 'newer-record': 1, unplaceable: 3 } });
   } else {
     expect(runs).toMatchObject({
       commit: checked, over: newest,
-      landings: [{ files: RAN }],
-      standing: [{ commit: newest, files: [SUPERSEDED, UNTOUCHED] }],
+      landings: [{ files: kept }],
+      standing: [{ commit: newest, files: TESTS.filter((file) => !kept.includes(file)).sort(codeUnitOrder) }],
     });
-    expect(rebase).toMatchObject({ kept: RAN, dropped: [SUPERSEDED] });
+    expect(rebase).toMatchObject({ dropped: [SUPERSEDED] });
     expect(takenLines(taken)).toContain('unit reads from what the last push ran. No mainline cases were set aside for `review --against`.');
     expect(takenLines(taken)).toContain(`unit moved to mainline ${newest.slice(0, 12)}, keeping 3 and dropping 1 of the last push's test files (1 ran before the new mainline record).`);
   }
   expect(result.reading.incomplete ?? []).toEqual(incomplete);
 
   const cli = await run(process.execPath, [BIN, 'select', '--suite', 'unit', '--format', 'plain'], { cwd: next });
-  expect(cli.stdout.trim().split('\n').sort()).toEqual(skipped);
+  expect(cli.stdout.trim().split('\n').sort(codeUnitOrder)).toEqual(skipped);
 });
