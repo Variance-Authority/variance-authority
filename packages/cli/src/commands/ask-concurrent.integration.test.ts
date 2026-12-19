@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { concurrent } from '@variance-authority/help/tools';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { EXIT_CLEAN } from '../exit.js';
 import { asked, commit, edit, git, home, lines, primary, publish, worktree, write } from './ask-concurrent.fixture.js';
 import { run } from './ask-packages.fixture.js';
@@ -109,6 +109,48 @@ describe('variance ask concurrent', () => {
     const out = await asked(mine);
     expect(out).not.toContain(theirs);
     expect(out).toContain('1 other change shares nothing with this one.');
+  });
+
+  it('reads no line of a change that shares no file with this one', async () => {
+    const root = primary();
+    const mine = worktree(root, 'mine');
+    const theirs = worktree(root, 'theirs');
+    edit(mine, 'src/a.ts', 2, 'export const line2 = 20;');
+    edit(theirs, 'src/b.ts', 2, 'export const line2 = 20;');
+    write(theirs, 'src/extra.ts', lines(2)); // untracked
+    const trace = join(home, 'git-trace');
+    vi.stubEnv('GIT_TRACE', trace);
+
+    expect(await asked(mine)).toContain('1 other change shares nothing with this one.');
+    vi.unstubAllEnvs();
+
+    // Only this checkout's own change is read as a patch: the others are read by name.
+    const patches = readFileSync(trace, 'utf8').split('\n').filter((line) => /trace: built-in: git (diff-index|diff-tree|diff) (.* )?(-p|--no-index)( |$)/u.test(line));
+    expect(patches).toHaveLength(1);
+  });
+
+  it('counts no worktree whose only change is a file git does not track, beside what this one changed', async () => {
+    const root = primary();
+    const mine = worktree(root, 'mine');
+    const theirs = worktree(root, 'theirs');
+    edit(mine, 'src/a.ts', 2, 'export const line2 = 20;');
+    write(theirs, 'notes/scratch.md', lines(2)); // untracked, and no file of this change
+
+    const out = await asked(mine);
+    expect(out).toContain('No other unmerged change touches what this one does.');
+    expect(out).not.toContain('shares nothing');
+  });
+
+  it('names no change whose file only had its stat moved, though this one changed that file', async () => {
+    const root = primary();
+    const mine = worktree(root, 'mine');
+    const theirs = worktree(root, 'theirs');
+    edit(mine, 'src/b.ts', 2, 'export const line2 = 20;');
+    const later = new Date(Date.now() + 60_000);
+    utimesSync(join(theirs, 'src/b.ts'), later, later);
+
+    const out = await asked(mine);
+    expect(out).not.toContain(theirs);
   });
 
   it('reads an untracked file as the addition a committed one is', async () => {
