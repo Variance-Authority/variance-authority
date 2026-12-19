@@ -88,7 +88,7 @@ export interface SuiteRequest {
    * only the changed files' own tests are taken.
    */
   readonly budget?: number;
-  /** When supplied, restrict the budget to these repository-relative test files and price new edits among them. */
+  /** When supplied, restrict the budget, and the edits it admits outside it, to these repository-relative test files. */
   readonly collected?: readonly string[];
 }
 
@@ -100,8 +100,8 @@ function placingOf(span: TestSelection): NonNullable<SuiteSelection['placing']> 
 export interface SuiteReading extends SuiteSelection {
   readonly reading: TestSelection;
   /**
-   * Changed paths a budget can match to tests the record has never seen,
-   * or to edited tests in a local `before` reading.
+   * Changed paths a budget admits outside its ceiling, for the runner to keep
+   * those it collects, in a readable reading or a local `before` one.
    */
   readonly changed?: readonly string[];
 }
