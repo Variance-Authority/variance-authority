@@ -363,6 +363,8 @@ export function withTestSelection(
   const request = { root, from: rootDir, ...(options.suite === undefined ? {} : { suite: options.suite }) };
   const own = askedSelection(options.selection, () => coverageFile, request);
   const handed = askedSelection(options.selection, () => coverageFile, { ...request, beneath: true });
+  // Jest gives the filter one project's files per call, and the projects share
+  // this read. A budget needs the whole run's list, so this uses ordinary selection.
   const selection = own && handed && (() => (alone ? handed : own)());
   const asked = { ...request, byFile: options.coverageFile !== undefined };
   const times = () => landingTimes(coverageFile, { ...asked, ...(alone ? { beneath: true } : {}) })();

@@ -252,9 +252,11 @@ it in `0-2` or `3-` above.
 This repository's own agents run another line after each edit, as
 `yarn test:loop`: their linter in front of it, and
 `VARIANCE_AUTHORITY_BUDGET=15` in place of the distance. The budget is seconds
-of recorded test time. It applies when the runner supplies its collected test
-files. Without that list, the runner uses ordinary selection and prints why it
-could not price the run. With the budget applied and no
+of recorded test time. Vitest and `node:test` supply the collected file list
+the budget needs. Jest and Rstest select in hooks for individual projects, and
+Playwright reads the selection before collecting its files. Without a list for
+the whole run, the runner uses ordinary selection and prints why it could not
+price the run. With the budget applied and no
 `VARIANCE_AUTHORITY_AT_DISTANCE` set, the run takes the changed files' own tests
 first. A test is a file's own when it sits in the file's package and,
 along the edges it ran, imports the file and no other module that imports the

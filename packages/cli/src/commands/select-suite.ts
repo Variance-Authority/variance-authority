@@ -88,7 +88,12 @@ export interface SuiteRequest {
    * only the changed files' own tests are taken.
    */
   readonly budget?: number;
-  /** Repository-relative files the runner collected, when it can supply them for a budget. */
+  /**
+   * The runner's complete list of repository-relative test files for a finite
+   * budget. Vitest and `node:test` supply it before selection. Jest and Rstest
+   * select in project hooks, and Playwright selects before collection. Without
+   * a list for the whole run, the selector uses ordinary selection.
+   */
   readonly collected?: readonly string[];
 }
 
