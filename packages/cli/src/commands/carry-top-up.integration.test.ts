@@ -193,4 +193,18 @@ it.each(replays)('takes a divergent last-push record with $cuts', async ({ cuts,
 
   const cli = await run(process.execPath, [BIN, 'select', '--suite', 'unit', '--format', 'plain'], { cwd: next });
   expect(cli.stdout.trim().split('\n').sort(codeUnitOrder)).toEqual(skipped);
+
+  if (!overlap && !shallow) {
+    useCache('main-cache');
+    await git(main, 'commit', '--quiet', '--allow-empty', '-m', 'main publishes again');
+    const latest = await git(main, 'rev-parse', 'HEAD');
+    await git(main, 'push', '--quiet', 'origin', 'main');
+    await publish(main, latest, false);
+    await git(next, 'fetch', '--quiet', 'origin', 'main');
+    await git(next, 'merge', '--quiet', '--no-edit', 'origin/main');
+    useCache('next-cache');
+    const reread = await suiteBase(next, { env: {}, fetch: 'always' });
+    expect(reread).toMatchObject({ repin: { repinned: true, to: latest, kept } });
+    expect(await readCommitRuns(testCoverageFile(next, SUITE))).toMatchObject({ commit: checked, over: latest });
+  }
 });

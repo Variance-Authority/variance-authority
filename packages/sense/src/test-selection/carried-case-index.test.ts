@@ -8,7 +8,7 @@ import { INSTRUMENTATION_ID, instrument } from '../instrument/index.js';
 import { caseSectionsAt } from './case-record.js';
 import { landRun } from './commit-runs.js';
 import { repinOwnLayer } from './milestone-repin.js';
-import { writeOwnLayer } from './own-layer.js';
+import { markCarriedOwnStates, readOwnLayer, recordOwnRun, writeOwnLayer } from './own-layer.js';
 import { coverageBlock } from './coverage-rows.js';
 import { CrossingSets } from './crossing-sets.js';
 import { decodeExecutionIndex } from './execution-format.js';
@@ -242,6 +242,34 @@ function repinOverEdit(): Promise<Landed> {
 }
 
 describe('a case index carried over a module whose text moved on disk', () => {
+  it('keeps both groups after a shallow take clears provenance at one commit', async () => {
+    const root = await mkdtemp(resolve(tmpdir(), 'variance-carried-ledger-'));
+    const coverageFile = resolve(root, 'coverage.bin');
+    const commit = 'verified-commit';
+    try {
+      await writeOwnLayer(coverageFile, { ran: [{ commit, carriedFrom: [commit], files: [ONE] }, { commit, files: [TWO] }] });
+      await markCarriedOwnStates(coverageFile, new Set());
+      await recordOwnRun(coverageFile, commit, [whole(THREE)]);
+      expect((await readOwnLayer(coverageFile))?.ran).toEqual([{ commit, files: [ONE, THREE, TWO] }]);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('keeps the verified sibling origin when a later take verifies the partial run too', async () => {
+    const root = await mkdtemp(resolve(tmpdir(), 'variance-carried-ledger-'));
+    const coverageFile = resolve(root, 'coverage.bin');
+    try {
+      await writeOwnLayer(coverageFile, { ran: [{ commit: 'partial-run', carriedFrom: ['whole-run'], files: [ONE] }] });
+      await markCarriedOwnStates(coverageFile, new Set(['whole-run', 'partial-run']));
+      const origins = (await readOwnLayer(coverageFile))?.ran[0]?.carriedFrom;
+      expect(origins).toContain('whole-run');
+      expect(origins).toContain('partial-run');
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   it('uses the newer milestone for a test whose previous commit is unavailable', async () => {
     const landed = await inRepository(TEXT, TEXT, async ({ root, cacheRoot, git }) => {
       const first = await git('rev-parse', 'HEAD');
@@ -249,7 +277,7 @@ describe('a case index carried over a module whose text moved on disk', () => {
       await landRun(coverageFile, recording(OTHER, OTHER_TEXT, [ONE], first), root, cacheRoot);
       const unavailable = 'f'.repeat(first.length);
       await expect(git('cat-file', '-e', `${unavailable}^{commit}`)).rejects.toThrow();
-      await writeOwnLayer(coverageFile, { pinned: { mainline: 'main', commit: first }, ran: [{ commit: unavailable, files: [ONE] }] });
+      await writeOwnLayer(coverageFile, { pinned: { mainline: 'main', commit: first }, ran: [{ commit: unavailable, carriedFrom: [unavailable], files: [ONE] }] });
 
       await git('commit', '--quiet', '--allow-empty', '--message', 'the milestone');
       const next = await git('rev-parse', 'HEAD');
@@ -258,7 +286,7 @@ describe('a case index carried over a module whose text moved on disk', () => {
       await landRun(coverage, recording(FILE, TEXT, [ONE, TWO], next), root, milestoneCache, {
         fresh: casesOf(FILE, TEXT, [ONE, TWO]), run: { tests: [whole(ONE), whole(TWO)], commit: next },
       });
-      const repinned = await repinOwnLayer(coverageFile, { mainline: 'main', commit: next, fetched: '', suite: 'default', coverage }, root, new Set([first]));
+      const repinned = await repinOwnLayer(coverageFile, { mainline: 'main', commit: next, fetched: '', suite: 'default', coverage }, root);
       expect(repinned).toMatchObject({ repinned: true, to: next, kept: [], dropped: [ONE], droppedBecause: { unplaceable: 1 } });
       return coverageFile;
     });

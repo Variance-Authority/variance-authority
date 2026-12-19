@@ -84,15 +84,17 @@ export type RepinRefusal =
  * Re-base the record at `coverageFile` in the checkout at `root` onto `record`
  * when the rules above allow, under the record's lock. The ledger is written
  * last: a process killed before it leaves the old ledger beside the new
- * record, which only over-claims tests as this checkout's. `carriedCommits`
- * names the held commits verified by `carry take`. The usual checkout read
- * supplies an empty set.
+ * record, which only over-claims tests as this checkout's.
  */
-export async function repinOwnLayer(coverageFile: string, record: LastFetched, root: string, carriedCommits: ReadonlySet<string> = new Set()): Promise<Repin> {
-  const layer = await readOwnLayer(coverageFile);
-  const refused = refusal(layer, record, root);
-  if (refused !== undefined) return { repinned: false, why: refused };
-  const locked = await withIndexLock(coverageFile, () => repin(coverageFile, record, root, layer!, carriedCommits));
+export async function repinOwnLayer(coverageFile: string, record: LastFetched, root: string): Promise<Repin> {
+  const why = refusal(await readOwnLayer(coverageFile), record, root);
+  if (why !== undefined) return { repinned: false, why };
+  // Re-read under the lock since a landing can change the ledger.
+  const locked = await withIndexLock(coverageFile, async (): Promise<Repin> => {
+    const layer = await readOwnLayer(coverageFile);
+    const refused = refusal(layer, record, root);
+    return refused === undefined ? repin(coverageFile, record, root, layer!) : { repinned: false, why: refused };
+  });
   return locked.held ? locked.value : { repinned: false, why: 'busy' };
 }
 
@@ -110,7 +112,7 @@ function refusal(layer: OwnLayer | undefined, record: LastFetched, root: string)
   return ahead ? undefined : 'behind';
 }
 
-async function repin(coverageFile: string, record: LastFetched, root: string, layer: OwnLayer, carriedCommits: ReadonlySet<string>): Promise<Repin> {
+async function repin(coverageFile: string, record: LastFetched, root: string, layer: OwnLayer): Promise<Repin> {
   let ownBytes: Buffer;
   let own: TestCoverage;
   let milestone: Buffer;
@@ -135,10 +137,20 @@ async function repin(coverageFile: string, record: LastFetched, root: string, la
   }
   const held = new Set(own.tests.map((test) => test.file));
   const rejected = new Map<string, RepinDrop>();
+  // A negative ancestry check in a shallow clone can hide an older ancestor.
+  const carried = new Set(layer.ran.flatMap((state) => state.carriedFrom ?? []));
+  const verified = carried.size === 0 ||
+    execFileSync('git', ['rev-parse', '--is-shallow-repository'], { cwd: root, encoding: 'utf8' }).trim() !== 'false'
+    ? new Set<string>()
+    : new Set([...carried].filter((commit) => refusedStand(root, commit, record.commit, true) === undefined));
   const states = layer.ran.flatMap((state) => {
-    const reason = instrumentation !== own.instrumentation ? 'probes' : refusedStand(root, state.commit, record.commit, carriedCommits);
+    const preserved = state.carriedFrom?.some((commit) => verified.has(commit)) === true;
+    const reason = instrumentation !== own.instrumentation ? 'probes' : refusedStand(root, state.commit, record.commit, preserved);
+    // A partial observation can be older while its unrun siblings still
+    // have divergent, verified evidence. Keep their respective identities.
+    const refusal = preserved && reason === 'newer-record' ? undefined : reason;
     const files = state.files.filter((file) => {
-      const dropped = reason ?? (held.has(file) ? undefined : 'no-row');
+      const dropped = refusal ?? (held.has(file) ? undefined : 'no-row');
       if (dropped === undefined) return true;
       rejected.set(file, dropped);
       return false;
@@ -201,13 +213,13 @@ async function repin(coverageFile: string, record: LastFetched, root: string, la
  * Keep observations made since the milestone and verified divergent commits.
  * Older observations and observations Git cannot place read the milestone.
  */
-function refusedStand(root: string, commit: string, milestone: string, carriedCommits: ReadonlySet<string>): RepinDrop | undefined {
+function refusedStand(root: string, commit: string, milestone: string, canPlaceCarried: boolean): RepinDrop | undefined {
   const followsMilestone = ancestor(root, milestone, commit);
   if (followsMilestone === true) return undefined;
   if (followsMilestone === undefined) return 'unplaceable';
   const precedesMilestone = ancestor(root, commit, milestone);
   if (precedesMilestone === true) return 'newer-record';
-  return precedesMilestone === false && carriedCommits.has(commit) ? undefined : 'unplaceable';
+  return precedesMilestone === false && canPlaceCarried ? undefined : 'unplaceable';
 }
 
 /**

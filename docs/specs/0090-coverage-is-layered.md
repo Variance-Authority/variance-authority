@@ -8,7 +8,13 @@ is now kept beside it: the ledger `coverage.layer.json`
 (`packages/sense/src/test-selection/own-layer.ts`) names the pinned milestone
 and the tests each run observed, with the state they ran over, and
 `repinOwnLayer` (`milestone-repin.ts`) moves the record onto a newer snapshot
-HEAD contains. The share keeps one snapshot per line (`docs/sharing.md`, "A
+HEAD contains. Runner landings and CI shard folds both update the ledger.
+A validated prior-push restore marks the states it verified, so subsequent
+reads can keep their divergent observations without revalidating the artifact.
+A later whole observation replaces the mark. A partial run keeps it for the
+cases it did not run, and the runs record places both observations. Repin still
+checks both histories and uses the newer milestone for observations on its
+earlier history. The share keeps one snapshot per line (`docs/sharing.md`, "A
 share keeps no history"), so a branch cut before main's latest publish can read
 its own base only if this machine fetched it then.
 **Built on:** [ADR-0084](../context/adr/0084-every-base-is-mains-record.md)

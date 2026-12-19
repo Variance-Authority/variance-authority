@@ -3966,6 +3966,12 @@ name another directory: `variance carry take <dir>`. Under `--format github`,
 `take` prints `taken=<suite> <suite>` and `left=<suite> <suite>`, and `keep`
 prints `kept=<suite> <suite>`; the lines saying why go to stderr.
 
+When main publishes a newer record, `take` reports how many prior-push test
+files kept their observations and why the others use the mainline record.
+Subsequent reads can keep the verified observations through another mainline
+update. A partial rerun keeps the earlier observations of the cases it did
+not run.
+
 `take` removes the suites it left from the directory and names the ones it
 took there, in `taken.json`, so one job can take the last push and hand the
 directory to the run's other jobs as an artifact. Each of them runs

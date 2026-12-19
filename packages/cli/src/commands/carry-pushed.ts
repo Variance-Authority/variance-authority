@@ -24,6 +24,7 @@ import {
   foreignProbes,
   keepsCases,
   mainlineHanded,
+  markCarriedOwnStates,
   mainlineReadRoot,
   namedCommits,
   readCommitRuns,
@@ -207,13 +208,11 @@ export async function takePushed(
       if (base.from === 'mainline' && base.mainline.cases !== undefined) against[suite] = base.mainline.cases;
     }
     const own = dirname(record);
+    await markCarriedOwnStates(join(from, 'coverage.bin'), new Set(shallow ? [] : named));
     await rm(own, { recursive: true, force: true });
     await cp(from, own, { recursive: true });
-    // Read once here, so a mainline published since the push re-bases it now, and hand
-    // those bytes on: every shard taking them `--as-base` reads the record the plan priced.
-    // A negative ancestry check in a shallow clone can hide an older ancestor.
-    const carriedCommits = new Set(shallow ? [] : named);
-    const read = await suiteBase(root, { suite, ...(options.env === undefined ? {} : { env: options.env }) }, carriedCommits);
+    // Every shard taking these bytes `--as-base` reads the same record the plan priced.
+    const read = await suiteBase(root, { suite, ...(options.env === undefined ? {} : { env: options.env }) });
     if (read.from === 'own' && read.repin?.repinned === true) rebased.set(suite, read.repin);
     await rm(from, { recursive: true, force: true });
     await cp(own, from, { recursive: true });
