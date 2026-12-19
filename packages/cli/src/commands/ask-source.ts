@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { generationSourceIndex, readNamedTree, readSearchForAnswer, readWorkspaceForAnswer, workspaceGeneration, type AnsweringOptions, type Unopened } from '@variance-authority/help';
-import { answerSearch, concurrent, concurrentOf, containment, containmentOf, declarationLookupsOf, discover, formatConcurrent, formatContainment, formatLanded, importingOf, intersection, landed, landedOf, namesWanted, plannedIn, type Containment, type Help, type SearchAnswer, searchIndexOf, searchNames, searchQuestionOf } from '@variance-authority/help/tools';
+import { answerSearch, concurrent, concurrentOf, containment, containmentOf, declarationLookupsOf, discover, formatConcurrent, formatContainment, formatLanded, importingOf, intersection, landed, landedOf, namesWanted, plannedIn, sinceIn, type Containment, type Help, type SearchAnswer, searchIndexOf, searchNames, searchQuestionOf } from '@variance-authority/help/tools';
 import { spellingOf, type Tool, type Tree } from '@variance-authority/mcp/tools';
 import { sourceIndexPath } from '@variance-authority/sense';
 import { taintFile as readTaintFile, type Taint } from '@variance-authority/sense/taint';
@@ -155,10 +155,11 @@ export function containmentSource(root: string, input: Readonly<Record<string, u
   return { answer: () => formatContainment(figures), data: () => figures, at: undefined };
 }
 
-/** `concurrent` reads git and `gh`, so it has no generation to date it by; it measures from the mainline this checkout's selection names. */
+/** `concurrent` reads git, so it has no generation to date it by; it measures from the mainline this checkout's selection names. */
 export async function concurrentSource(root: string, input: Readonly<Record<string, unknown>>): Promise<Answering> {
-  const read = concurrentOf(root, await measuredMainline(root), plannedIn(input));
-  return { answer: () => formatConcurrent(read, spellingOf(invocationOf({ root }))), at: undefined };
+  const now = Date.now();
+  const read = concurrentOf(root, await measuredMainline(root), sinceIn(input, now), plannedIn(input));
+  return { answer: () => formatConcurrent(read, now, spellingOf(invocationOf({ root }))), at: undefined };
 }
 
 /** `landed`: what landed on an area on the mainline `concurrent` reads, joined to the record `covering` reads. */

@@ -4,5 +4,3 @@ Lines are numbered as that commit holds them. Sharing a file or a line is where 
 
 worktree ../shop-coupons (coupons)
   same lines: src/pricing/apply-discount.ts 21
-
-No open proposals to read: the mainline's remote `origin` is a repository on this machine.

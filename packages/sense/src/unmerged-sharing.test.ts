@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { meeting, merged, sharingOf, together, type UnmergedPlace } from './unmerged-sharing.js';
 
-const words = { cli: 'gh', noun: 'pull request', sigil: '#', cut: 'lists only its first 100 files' };
-const place: UnmergedPlace = { kind: 'pull-request', number: 7, branch: 'seven', words };
+const place: UnmergedPlace = { kind: 'branch', ref: 'origin/seven', branch: 'seven' };
 const at = (start: number, end = start) => ({ start, end });
 
 describe('meeting', () => {
@@ -28,17 +27,17 @@ describe('merged', () => {
 describe('sharingOf', () => {
   it('shares a file by line where lines meet, and by name where none is known', () => {
     const mine = new Map([['a.ts', [at(5)]], ['b.ts', [at(1)]], ['c.ts', [at(1)]]]);
-    const shared = sharingOf(mine, [place], new Set(['a.ts', 'b.ts']), new Map([['a.ts', [at(5)]]]), undefined);
+    const shared = sharingOf(mine, [place], new Set(['a.ts', 'b.ts']), new Map([['a.ts', [at(5)]]]));
     expect(shared).toEqual({ places: [place], files: ['b.ts'], lines: new Map([['a.ts', [at(5)]]]) });
   });
 
   it('is nothing when no file is shared', () => {
-    expect(sharingOf(new Map([['a.ts', [at(1)]]]), [place], new Set(['b.ts']), undefined, 'head-not-held')).toBeUndefined();
+    expect(sharingOf(new Map([['a.ts', [at(1)]]]), [place], new Set(['b.ts']), undefined)).toBeUndefined();
   });
 });
 
 describe('together', () => {
-  const pull = (number: number): UnmergedPlace => ({ kind: 'pull-request', number, branch: String(number), words });
+  const pull = (number: number): UnmergedPlace => ({ kind: 'branch', ref: `origin/${String(number)}`, branch: String(number) });
 
   it('names together the places whose readings share the same, and apart those that do not', () => {
     const five = new Map([['a.ts', [at(5)]]]);
@@ -51,13 +50,5 @@ describe('together', () => {
       { places: [pull(1), pull(3)], files: [], lines: five },
       { places: [pull(2)], files: ['a.ts'], lines: new Map() },
     ]);
-  });
-
-  it('keeps apart readings that share the same lines for different reasons', () => {
-    const readings = [
-      { places: [pull(1)], files: ['a.ts'], lines: new Map() },
-      { places: [pull(2)], files: ['a.ts'], lines: new Map(), filesOnly: 'head-not-held' as const },
-    ];
-    expect(together(readings)).toHaveLength(2);
   });
 });

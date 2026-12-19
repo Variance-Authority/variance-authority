@@ -147,7 +147,7 @@ describe('variance ask concurrent', () => {
     write(theirs, 'notes/scratch.md', lines(2)); // untracked, and no file of this change
 
     const out = await asked(mine);
-    expect(out).toContain('No other unmerged change touches what this one does.');
+    expect(out).toContain('No other change active since');
     expect(out).not.toContain('shares nothing');
   });
 
@@ -232,7 +232,7 @@ describe('variance ask concurrent', () => {
 
     const out = await asked(mine);
     expect(out).toContain('This change: 1 file changed since');
-    expect(out).toContain('No other unmerged change touches what this one does.');
+    expect(out).toContain('No other change active since');
   });
 
   it('names a worktree whose directory is gone as not read', async () => {

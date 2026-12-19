@@ -102,6 +102,8 @@ export interface AskRequest extends Crossing {
   readonly files?: readonly string[];
   /** `--area <id>`: the page of the code map `orient` prints. */
   readonly area?: string;
+  /** `--since <window>`: how far back `concurrent` counts work as active. */
+  readonly since?: string;
   /** `--roles <folder>`: what each file under it is for, as `orient` reads the code map's roles. */
   readonly roles?: string;
   /** `--declarations`: expand external dependency declarations for `orient --files`. */
