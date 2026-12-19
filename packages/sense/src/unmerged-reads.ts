@@ -34,8 +34,6 @@ export interface NativeChangeNames {
   readChangeNames(asked: readonly ChangeAsked[], mainline: string, within?: readonly string[]): { take(): readonly ChangeNamed[] };
 }
 
-/** As many files as a worktree's untracked files are looked for among, named on git's command line; a change past it has the worktree walked. */
-const WITHIN_NAMED = 1000;
 
 /**
  * Starts reading `asked` against `mainline`; `take` waits for the reads and
@@ -46,5 +44,5 @@ const WITHIN_NAMED = 1000;
 export function readChangeNames(asked: readonly ChangeAsked[], mainline: string, within?: ReadonlySet<string>): { take(): readonly ChangeNamed[] } {
   const addon = native();
   if (addon === undefined) throw new Error(`other changes are read by the native addon, which did not load: ${nativeRefusal() ?? 'no reason given'}`);
-  return addon.readChangeNames(asked, mainline, within === undefined || within.size > WITHIN_NAMED ? undefined : [...within]);
+  return addon.readChangeNames(asked, mainline, within === undefined ? undefined : [...within]);
 }

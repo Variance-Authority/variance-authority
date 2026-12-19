@@ -167,14 +167,12 @@ function askedChange(path: string, head: string, mainline: string): AskedChange 
  * untracked file `from` already holds is no addition from there and is left
  * out. Nothing is read when `files` names none of the change's files.
  */
-function diffOf(root: string, change: ReadChange, files: ReadonlySet<string>, from = change.base): string {
+function diffOf(root: string, change: ReadChange, files: ReadonlySet<string>, from = change.base, held: ReadonlySet<string> = new Set()): string {
   const untracked = new Set((change.untracked ?? []).filter((file) => files.has(file)));
   const tracked = [...files].filter((file) => change.named.has(file) && !untracked.has(file));
   if (change.at === undefined) return tracked.length === 0 ? '' : git(root, [...LITERAL, ...toCommit(from, change.head), ...only(tracked)]);
   const at = change.at;
   // bound: the files both changes touch, named as pathspecs
-  // An untracked file `from` already holds is no addition from there, and has no lines to carry: it is shared by name.
-  const held = from === change.base || untracked.size === 0 ? new Set<string>() : new Set(named(git(at, [...LITERAL, 'ls-tree', '--name-only', '-z', from, ...only([...untracked])])));
   return [...(tracked.length === 0 ? [] : [git(at, [...LITERAL, ...toFiles(from), ...only(tracked)])]), ...[...untracked].filter((file) => !held.has(file)).map((file) => added(at, file))].join('\n');
 }
 
@@ -219,20 +217,18 @@ function written(back: readonly Hunk[], range: LineRange): readonly LineRange[] 
  * `base`'s numbers: its own when it stands on `base`, carried there when it
  * does not. Every file it lists stays, as `changeInRecord` keeps it.
  */
-function linesAt(root: string, other: ReadChange, base: string, files: ReadonlySet<string>): { readonly theirs: ReadonlySet<string>; readonly carried: ReadonlyMap<string, readonly LineRange[]> } {
-  const own = ownRead(root, other, files);
-  const theirs = new Set(own.lines.keys());
-  if (other.base === base) return { theirs, carried: own.lines };
+function linesAt(root: string, other: ReadChange, base: string, both: ReadonlySet<string>): { readonly theirs: ReadonlySet<string>; readonly carried: ReadonlyMap<string, readonly LineRange[]> } {
+  const own = ownRead(root, other, both);
+  // The names read settled which files are shared; the lines read only places them. A shared file with no lines compares by name.
+  if (other.base === base) return { theirs: both, carried: own.lines };
+  // An untracked file `base` already holds is no addition from there, and has no lines to carry: it is shared by name.
+  const untracked = (other.untracked ?? []).filter((file) => both.has(file));
+  // bound: the worktree's untracked files both changes touch, named as pathspecs
+  const held = new Set(other.at === undefined || untracked.length === 0 ? [] : named(git(other.at, [...LITERAL, 'ls-tree', '--name-only', '-z', base, ...only(untracked)])));
   // The diff from `base` to the other change's tree, read where that tree is.
-  const carried = new Map(changeInRecord(diffOf(root, other, theirs, base), own));
-  if (other.at !== undefined) {
-    // An untracked file `base` already holds has no lines to carry: it is shared by name.
-    const untracked = (other.untracked ?? []).filter((file) => theirs.has(file));
-    // bound: the worktree's untracked files both changes touch, named as pathspecs
-    const held = untracked.length === 0 ? [] : named(git(other.at, [...LITERAL, 'ls-tree', '--name-only', '-z', base, ...only(untracked)]));
-    for (const file of held) carried.delete(file);
-  }
-  return { theirs, carried };
+  const carried = new Map(changeInRecord(diffOf(root, other, both, base, held), own));
+  for (const file of held) carried.delete(file);
+  return { theirs: both, carried };
 }
 
 /**

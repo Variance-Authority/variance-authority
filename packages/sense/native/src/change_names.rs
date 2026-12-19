@@ -6,13 +6,14 @@
 
 // compass: variance-authority.reach
 
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 use std::thread::{self, JoinHandle};
 
 use napi_derive::napi;
 
-use crate::git::git;
+use crate::git::{git, hash_on_disk, parse_oid, Oid};
 
 /// One change to read: the files on disk of the worktree at `at`, or the commit `head` read in the clone at `at`.
 #[napi(object)]
@@ -30,7 +31,7 @@ pub struct ChangeNamed {
     pub held: bool,
     /// Where it parts from the mainline; absent when they share no history or git could not say.
     pub base: Option<String>,
-    /// The tracked files whose bytes, mode or presence differ from `base`.
+    /// The tracked files that differ from `base`, a file whose stat alone moved among them.
     pub files: Vec<String>,
     /// A worktree's files git does not track and does not ignore.
     pub untracked: Vec<String>,
@@ -49,8 +50,11 @@ impl ChangeReads {
     /// Every change asked, in the order asked.
     /// bound: one entry per change asked, each with the files that change touches, not the checkout's
     #[napi]
-    pub fn take(&mut self) -> Vec<ChangeNamed> {
-        self.running.take().and_then(|running| running.join().ok()).unwrap_or_default()
+    pub fn take(&mut self) -> napi::Result<Vec<ChangeNamed>> {
+        match self.running.take() {
+            None => Err(napi::Error::from_reason("the change names were already taken")),
+            Some(running) => running.join().map_err(|_| napi::Error::from_reason("the thread reading change names panicked")),
+        }
     }
 }
 
@@ -115,22 +119,29 @@ fn named(one: &ChangeAsked, mainline: &str, within: Option<&[String]>) -> Change
     }
 }
 
+/// As many bytes of names as go on git's command line; Windows refuses one past 32,767 characters.
+const WITHIN_NAMED: usize = 16_000;
+
 /// The worktree's tracked files that differ from `base`, and its untracked ones, among `within` when given.
 fn on_disk(at: &str, base: &str, within: Option<&[String]>) -> Option<(Vec<String>, Vec<String>)> {
     let mut listing = vec!["--literal-pathspecs", "ls-files", "--others", "--exclude-standard", "--full-name", "-z"];
-    if let Some(within) = within {
+    let named = within.filter(|within| within.iter().map(|file| file.len() + 1).sum::<usize>() <= WITHIN_NAMED);
+    if let Some(within) = named {
         listing.push("--");
         listing.extend(within.iter().map(String::as_str));
     }
     // bound: the change's own new files — ignored files are excluded, so what is left is what the change adds
-    let untracked = names(&run(at, &listing, None)?);
-    let (mut files, unhashed) = raw_changes(&run(at, &["diff-index", "--raw", "-z", "--no-renames", base], None)?);
-    if !unhashed.is_empty() {
-        let paths: Vec<u8> = unhashed.iter().flat_map(|(file, _)| file.bytes().chain([b'\n'])).collect();
-        let hashed = run(at, &["hash-object", "--stdin-paths"], Some(paths))?;
-        let hashed: Vec<&[u8]> = hashed.split(|byte| *byte == b'\n').collect();
-        files.extend(unhashed.into_iter().enumerate().filter(|(at, (_, blob))| hashed.get(*at).is_none_or(|said| *said != blob.as_bytes())).map(|(_, (file, _))| file));
+    let mut untracked = names(&run(at, &listing, None)?);
+    if let (None, Some(within)) = (named, within) {
+        // Too many names for a command line: the walk is whole, and the answer the same as if they were named.
+        let within: HashSet<&str> = within.iter().map(String::as_str).collect();
+        untracked.retain(|file| within.contains(file.as_str()));
     }
+    let (mut files, unhashed) = raw_changes(&run(at, &["diff-index", "--raw", "-z", "--no-renames", base], None)?);
+    let paths: Vec<&[u8]> = unhashed.iter().map(|(file, _)| file.as_bytes()).collect();
+    // An empty answer is a batch git could not hash whole: every file in it stays a change.
+    let hashed: HashMap<Vec<u8>, Oid> = hash_on_disk(at, b"", &paths).into_iter().collect();
+    files.extend(unhashed.into_iter().filter(|(file, blob)| hashed.get(file.as_bytes()) != Some(blob)).map(|(file, _)| file));
     Some((files, untracked))
 }
 
@@ -138,8 +149,9 @@ fn on_disk(at: &str, base: &str, within: Option<&[String]>) -> Option<(Vec<Strin
 /// file whose bytes git did not hash, with the blob `base` holds for it.
 /// `diff-index` reads the index's stat, so it lists a file whose stat alone
 /// moved beside one whose bytes did: hashing tells them apart. A name
-/// `--stdin-paths` cannot take, one with a line break, stays a change.
-pub(crate) fn raw_changes(raw: &[u8]) -> (Vec<String>, Vec<(String, String)>) {
+/// `--stdin-paths` cannot take, one with a line break or an opening quote,
+/// stays a change.
+pub(crate) fn raw_changes(raw: &[u8]) -> (Vec<String>, Vec<(String, Oid)>) {
     let fields: Vec<&[u8]> = raw.split(|byte| *byte == 0).collect();
     let mut changed = Vec::new();
     let mut unhashed = Vec::new();
@@ -153,8 +165,11 @@ pub(crate) fn raw_changes(raw: &[u8]) -> (Vec<String>, Vec<(String, String)>) {
         };
         let regular = matches!(new_mode, "100644" | "100755");
         let not_hashed = new_blob.bytes().all(|byte| byte == b'0');
-        if status == "M" && old_mode == new_mode && regular && not_hashed && !file.contains('\n') {
-            unhashed.push((file, old_blob.to_owned()));
+        // `--stdin-paths` reads a line, and unquotes one that opens with a quote: such a name stays a change.
+        let readable = !file.contains('\n') && !file.starts_with('"');
+        let old = parse_oid(old_blob.as_bytes()).filter(|_| status == "M" && old_mode == new_mode && regular && not_hashed && readable);
+        if let Some(old) = old {
+            unhashed.push((file, old));
         } else {
             changed.push(file);
         }

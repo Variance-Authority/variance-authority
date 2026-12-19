@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { concurrent } from '@variance-authority/help/tools';
 import { describe, expect, it, vi } from 'vitest';
@@ -97,6 +97,16 @@ describe('variance ask concurrent', () => {
     write(mine, '-notes.ts', lines(1));
 
     expect(await asked(mine)).toContain(`worktree ${theirs} (theirs)\n  same lines: -notes.ts 1`);
+  });
+
+  it('names a file whose mode alone another change moved as the same file', async () => {
+    const root = primary();
+    const mine = worktree(root, 'mine');
+    const theirs = worktree(root, 'theirs');
+    edit(mine, 'src/a.ts', 2, 'export const line2 = 20;');
+    chmodSync(join(theirs, 'src/a.ts'), 0o755);
+
+    expect(await asked(mine)).toContain(`worktree ${theirs} (theirs)\n  same file: src/a.ts`);
   });
 
   it('counts a change that shares nothing and does not list it', async () => {
