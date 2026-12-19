@@ -1,7 +1,8 @@
 # Work that outgrows its input
 
 Read this when a story marks a function as growing faster than its input, or when
-something gets slower faster than the thing it works on gets bigger. Each case
+something gets slower faster than the thing it works on gets bigger, in
+JavaScript or Rust. Each case
 named below is a scenario of [`cases/superlinear-case`](https://github.com/Variance-Authority/variance-authority/tree/main/cases/superlinear-case):
 ten solved problems recorded against the code before their fix, and ten negatives.
 Its gate prints how often each detector is right today. For the steps that follow
@@ -10,8 +11,10 @@ a confirmed case, from timing to a held gain, read
 
 ## Find it
 
-Record one test at four sizes that double, such as 10, 20, 40 and 80, as four tests
-of one file that share their body, then ask each detector of that file:
+Ask on the stories the suite already left before you write anything. Tests
+hand code inputs of many sizes in ordinary runs, and each detector reads that
+spread: `--growth` compares calls handed lists of different lengths, from any
+tests, and `growing` reads the later calls of one run against the earlier ones.
 
 | Ask | Marks | What it misses |
 |---|---|---|
@@ -21,6 +24,30 @@ of one file that share their body, then ask each detector of that file:
 | `--growth` | a function that did more work than the list it was handed | anything whose size is not a list handed to it, such as a count of appends (`jsdom-tags`), and stories cut short (`partial`, `clipped`) |
 
 Ask all three. A place two of them name is where to start.
+
+Scale a test only where the answer says the runs gave too few sizes: an
+`--amplifiers` row `unproven`, whose `scale` lines name the test to run at more
+sizes, or `--growth`'s count of functions handed lists of one length only, or of
+a family with no size. Then record that one test at sizes that double, such as
+10, 20, 40 and 80, from one body (`it.each`, or a macro in Rust), and ask again.
+A row with no such line needs no scaled test: the runs already sized it.
+
+### In Rust
+
+A Rust test tells its story when the run is asked for one:
+
+```bash
+VARIANCE_AUTHORITY_STORY=1 npx variance cargo --suite unit
+```
+
+Its story holds each function's and closure's entry and each round of a loop's
+body, and no values. So `--amplifiers` and `--repeats` read it as they read a
+JavaScript one, and `--growth` has no list lengths to compare. One test at
+several sizes is one macro or one parameterised body, since the line tables
+give its tests one line. Only the test's own process is told, and code your
+profile optimises loses the calls it inlined. [Record a story of each
+test](https://variance-authority.dev/docs/rust-reference#record-a-story-of-each-test) holds
+the rest.
 
 ## Confirm it
 
@@ -38,9 +65,21 @@ Ask all three. A place two of them name is where to start.
 3. **Find the place in that time.** A slope of the whole call can be one callee's:
    time the callee alone at the same sizes.
 
-Visits count work in JavaScript. A cost in the engine does not show: Immer's copy of
-an integer-keyed record took 67 µs where 1 µs would do, and its visits and its slope
-were linear. Only a timing against a control finds it.
+Visits count the work of code the recording placed, in JavaScript or Rust. Two
+costs never show:
+
+- **A cost in the engine.** Immer's copy of an integer-keyed record took 67 µs
+  where 1 µs would do, and its visits and its slope were linear. Only a timing
+  against a control finds it.
+- **A process, a git call or a fetch for each item.** The story counts the call
+  that starts it, a few visits, and nothing of what it waits for. The calls grow
+  with the items one for one, so no detector marks them, and each can cost a
+  second. `variance view --concurrent` read the mainline's history once for each
+  of its 241 kept commits, a fetch and a read each: 904 s on the first run in a
+  new worktree, 275 s of it CPU, and no mark. Look for it where a command's time
+  passed is far beyond its CPU time, or where a profile shows `spawnSync` or a
+  child process: count the processes per item with `GIT_TRACE2_EVENT` or
+  `strace -f`, at two sizes.
 
 ## A mark that is false
 
@@ -59,6 +98,7 @@ were linear. Only a timing against a control finds it.
 | A memoised edge | a caller marked through a helper that answers from a cache | The helper's own visits stay flat; the real loop is a sibling call | `blocks-around` |
 | A ranking's first row | `--repeats` names a loop that only ran the most | Its visits are linear: the most is not the fastest-growing | `role-depth` |
 | An engine slow path | a timing grows faster than its visits | No mark at all; it is a constant factor that a slope of the visits cannot see | `immer-integer-keys` |
+| A process for each item | a command slower than its CPU time, the processes it starts rising with the items | No mark at all: each call is a few visits, and its cost is in another process | `variance view --concurrent` |
 
 ## What fixed it
 
@@ -70,5 +110,28 @@ were linear. Only a timing against a control finds it.
 | Keep a count instead of rebuilding | jsdom answering `childNodes.length` from the count the node keeps |
 | Follow the rare key, not every holder | `piecesOf` following only the keys few stories share |
 | Copy through the engine's fast path | Immer copying an integer-keyed record with `Object.assign` instead of a spread |
+| One walk for every item, scoped to what is asked | `view --concurrent` reading which branches touch this checkout's packages with two `git rev-list` walks over every branch at once, limited to those packages and to branches committed in the window, instead of a fetch and a read for each mainline commit |
 
 After the fix, record the same sizes again: the slope is 1, and the mark is gone.
+
+## Never add at scale
+
+Each of these is one step for each item of something a large repository has
+hundreds of thousands of, or every commit of. A change that needs one needs a
+different question instead:
+
+- **A read of history for each commit**: a fetch, a `git log` or a record read per
+  mainline commit. Read one window at once, or not at all.
+- **A mirror for each worktree**: a copy, an index or a status scan of every
+  worktree. Read each within the files asked about, or read the one asked.
+- **Every pull request or every branch**: a listing walked whole. Ask git or the
+  forge for the ones that touch what is asked, and leave out branches older than
+  the window.
+- **A list as long as the repository in JavaScript**: every file, every commit.
+  Keep it in the Rust addon and hand JavaScript the page, the first rows or the
+  count.
+
+## Cases from the hunt
+
+None recorded yet. A confirmed case is added here, and as a scenario of
+`cases/superlinear-case` when it can be recorded.
