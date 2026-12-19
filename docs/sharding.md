@@ -261,8 +261,10 @@ the share, as above, and places only the files the change selects.
   again. Shards that each read the change can read it differently: in a clone
   without trees, one whose fetch fails declines and runs every file while its
   siblings run the selection, so a file lands in two shards. A shard handed a
-  file it cannot read stops, naming the file. Count with `--at-distance 0-`
-  when the shards run in more than one pass, so the reading carries every hop.
+  file it cannot read stops, naming the file. Each shard also starts its files
+  by the distances in that reading, so it builds no index and reads no git to
+  order them. Count with `--at-distance 0-` so the reading carries every hop:
+  a shard asked for a pass by distance refuses a reading that measured none.
 
 With the list, a change that affects no test answers `0 shards`, and the build
 starts none. Without it, only recorded files are counted, the answer says so,

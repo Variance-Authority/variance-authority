@@ -699,9 +699,10 @@ jobs:
       # base. Its shards record alone, as a selection's do, and every shard
       # places its files by the times the same record holds; none asks the
       # line. They start the files nearest the change first, by the distances
-      # `base` handed with that record, so only a pull request's shard builds the
-      # index. Nothing here asks a question, so what `variance ask` reads is not
-      # made.
+      # `base` handed with that record. A selected shard orders by the distances
+      # in the reading `plan` handed it, so only a pull request's shard that
+      # runs every file builds the index. Nothing here asks a question, so what
+      # `variance ask` reads is not made.
       - name: test
         id: test
         shell: bash
@@ -711,7 +712,7 @@ jobs:
           SHARD: ${{ matrix.shard }}
           READING: ${{ runner.temp }}/readings/${{ matrix.suite }}.json
         run: |
-          [ "$GITHUB_EVENT_NAME" != pull_request ] || yarn variance index --fast-index
+          [ "$GITHUB_EVENT_NAME" != pull_request ] || [ "$SELECT" = true ] || yarn variance index --fast-index
           if [ "$SELECT" = true ]; then
             export VARIANCE_AUTHORITY_READING="$READING"
             VARIANCE_AUTHORITY_SINCE='' VARIANCE_AUTHORITY_AT_DISTANCE=0-2 VARIANCE_AUTHORITY_PLACE_AT_DISTANCE=0- yarn "test:$SUITE" --shard "$SHARD"

@@ -17,6 +17,7 @@ import { readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { changedAndNew, changedFiles, gitReading } from '../git-plain.js';
+import type { TestDistance } from './distance.js';
 import { installed } from './selection-environment.js';
 import type { SuiteTimes } from './suite-selection.js';
 
@@ -56,9 +57,14 @@ type Change = Omit<HandedHops, 'hops'>;
  * out for this same change, and no index is read. Otherwise the index answers.
  * They cover the test files the record holds: one it lacks, which the change
  * did not touch either, starts as a file no import connects does.
+ *
+ * A shard handed the reading its run's plan made (`reading`) orders by the
+ * distances that reading measured, and reads neither git nor an index: its
+ * siblings order by the same ones (#2828).
  */
-export async function changeHops(root: string, times: SuiteTimes, from: string = root): Promise<ChangeHops> {
+export async function changeHops(root: string, times: SuiteTimes, from: string = root, reading?: string): Promise<ChangeHops> {
   return unreadWhere(async () => {
+    if (reading !== undefined) return readingHops(reading);
     const change = await changeOf(root, times, from);
     if ('unread' in change) return change;
     const handed = 'recording' in times && times.recording !== undefined ? await handedHops(times.recording) : undefined;
@@ -101,6 +107,15 @@ async function unreadWhere<T>(read: () => Promise<T>): Promise<T | { readonly un
   } catch (error) {
     return { unread: (error instanceof Error ? error.message : String(error)).trim().split('\n').at(-1)! };
   }
+}
+
+/** The distances the reading at `file` measured, each test file's hops from the change. */
+async function readingHops(file: string): Promise<ChangeHops> {
+  const held = JSON.parse(await readFile(file, 'utf8')) as { input?: { ground?: { distances?: readonly TestDistance[] } } } | null;
+  const distances = held?.input?.ground?.distances;
+  if (distances === undefined) return { unread: `the reading ${file} was made without \`--at-distance\`, so it measured no distances` };
+  const hops = new Map(distances.flatMap((one) => (one.hops === undefined ? [] : [[one.test, one.hops] as const])));
+  return (test) => hops.get(test);
 }
 
 async function changeOf(root: string, times: SuiteTimes, from: string): Promise<Change | { readonly unread: string }> {

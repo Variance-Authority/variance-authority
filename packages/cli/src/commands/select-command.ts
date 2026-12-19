@@ -156,6 +156,10 @@ async function untested(request: SuiteRequest): Promise<SuiteReading> {
     : request.atDistance;
   if (request.reading !== undefined) {
     const { input, read } = await handedReading(request.reading);
+    // A leg is cut by distance, and a reading made without `--at-distance` measured none: every file would land unplaced.
+    if (leg !== undefined && input.ground.kind === 'read' && input.ground.distances === undefined) {
+      throw new OperatorError(`the reading this shard was handed, ${request.reading}, was made without \`--at-distance\`, so it cannot cut a leg by distance: hand one \`variance shards --since … --at-distance 0- --hand\` wrote`);
+    }
     const reading = suiteOf(input, leg);
     return read === undefined ? reading : { ...reading, read };
   }

@@ -122,7 +122,7 @@ export function selectionFrom(
   }
   // The hops of every wave the shard runs, which each wave places as one; read only beside a distance.
   // Every shard of a run cuts the one reading its plan made, so none reads the change apart from its siblings.
-  const reading = env['VARIANCE_AUTHORITY_READING'] || undefined;
+  const reading = handedReadingFile(env);
   const placing = env['VARIANCE_AUTHORITY_PLACE_AT_DISTANCE'];
   const span = placing === undefined ? undefined : distanceRange(placing);
   if (placing !== undefined && span === undefined) {
@@ -201,6 +201,15 @@ export function timesFrom(request: SelectionRequest & { readonly recording?: str
       );
     }
   };
+}
+
+/**
+ * The reading the run's plan made, by path, where one was handed
+ * (`VARIANCE_AUTHORITY_READING`); empty is none. A shard cuts its selection
+ * from it, and orders its files by the distances it holds.
+ */
+export function handedReadingFile(env: NodeJS.ProcessEnv = process.env): string | undefined {
+  return env['VARIANCE_AUTHORITY_READING'] || undefined;
 }
 
 /** The cli `from` resolves, or nothing when it resolves none. */

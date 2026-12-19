@@ -1,10 +1,10 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { digestString } from '@variance-authority/core/format';
-import { testCoverageFile, writeTestCoverage, type TestCoverage } from '@variance-authority/sense/test-selection';
+import { changeHops, testCoverageFile, writeTestCoverage, type TestCoverage } from '@variance-authority/sense/test-selection';
 import { parseArgs } from '../parse.js';
 import { answerConfigless, withoutConfig } from './configless.js';
 import { indexOutput } from './index-command.js';
@@ -392,6 +392,24 @@ describe('shards of one run handed the reading `plan` made', () => {
 
     expect(first).toEqual({ skip: [FAR, GHOST, IDLE], declined: undefined, placing: [IDLE] });
     expect(second).toEqual(first);
+    // Each shard orders its files by the distances in that same reading, so no git read there either.
+    const handed = JSON.parse(readFileSync(hand, 'utf8')) as { input: { ground: { distances: readonly { test: string; hops?: number }[] } } };
+    const hops = await changeHops(root, { recording: 'coverage.va', times: new Map(), commit: head }, root, hand);
+    if (typeof hops !== 'function') throw new Error(hops.unread);
+    expect([NEAR, MID].map(hops)).toEqual([NEAR, MID].map((test) => handed.input.ground.distances.find((one) => one.test === test)?.hops));
+    expect(hops(NEAR)).toBeTypeOf('number');
+  });
+
+  it('refuses to cut a leg from a reading made without `--at-distance`, naming the file', async () => {
+    const { root, head } = checkout();
+    await writeTestCoverage(testCoverageFile(root), snapshot(head));
+    writeFileSync(join(root, 'src/widget.ts'), WIDGET.replace("return 'a';", "return 'z';"));
+    process.chdir(root);
+    await indexOutput({ cwd: root });
+    const hand = join(mkdtempSync(join(tmpdir(), 'va-select-hand-')), 'unit.json');
+    await shardsOutput({ cwd: root, since: head, hand, format: 'json' });
+
+    await expect(selectSuite({ root, atDistance: { from: 0, to: 2 }, reading: hand })).rejects.toThrow(`${hand}, was made without \`--at-distance\``);
   });
 
   it('refuses a reading it was handed and cannot read, naming the file', async () => {
