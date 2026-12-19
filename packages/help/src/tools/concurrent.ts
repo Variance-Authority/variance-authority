@@ -154,7 +154,7 @@ function shared(one: Sharing): readonly string[] {
 /** A sentence for each place not read. */
 function missedOf(read: Pick<UnmergedChanges, 'unread' | 'window'>): readonly string[] {
   return [
-    ...(read.window.undated === 0 ? [] : [`${plural(read.window.undated, 'remote branch has', 'remote branches have')} no fetch in its log, so when it moved is not known, and it is not read.`]),
+    ...(read.window.undated === 0 ? [] : [read.window.undated === 1 ? '1 remote branch has no fetch in its log, so when it moved is not known, and it is not read.' : `${String(read.window.undated)} remote branches have no fetch in their logs, so when they moved is not known, and they are not read.`]),
     ...(read.window.branchesUnread === undefined ? [] : [`Remote branches were not read: ${read.window.branchesUnread}.`]),
     ...read.unread.map((place) => `${isAbsolute(place) ? 'Worktree' : 'Branch'} ${place} could not be read.`),
   ];

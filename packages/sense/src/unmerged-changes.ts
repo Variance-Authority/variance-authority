@@ -23,7 +23,7 @@ import { WORKTREE_LIST, worktreeList } from './worktree-list.js';
 import { gapAfter, type LineRange } from './test-selection/diff-lines.js';
 import { newFileDiff, newFileShown } from './new-file-diff.js';
 import { changeInRecord, changeReadOf, placeThrough, type ChangeRead, type Hunk } from './test-selection/placed.js';
-import { gitDirectoryOf, pushedCopies, remoteBranches, worktreeMoved } from './active-work.js';
+import { editsWithin, gitDirectoryOf, pushedCopies, remoteBranches, worktreeMoved } from './active-work.js';
 import { readChangeNames, type ChangeNamed } from './unmerged-reads.js';
 import { sharingOf, together, type BranchPlace, type Sharing, type UnmergedPlace } from './unmerged-sharing.js';
 
@@ -336,26 +336,22 @@ function candidatesOf(here: string, head: string, mainline: string, since: numbe
   const others = trees.filter((tree) => which === 'every' || real(tree.path) !== here);
   unread.push(...others.filter(({ gone }) => gone).map(({ path }) => path));
   const present = others.filter(({ gone }) => !gone);
-  // Every worktree is read, since its changed files date it too; this checkout's own change counts whatever its age.
-  let idleTrees = 0;
+  // This checkout's own change counts whatever its age. Another worktree is read whole when its git files moved within the window, or cannot be dated, so that its reading names it;
+  // one whose git files are older is asked only about the files asked, and read when one of those it holds was written within the window.
+  const scope = within === undefined ? [] : [...within];
+  const read = present.filter((tree) => real(tree.path) === here || (worktreeMoved(tree.path) ?? since) >= since || (scope.length > 0 && (worktreeMoved(tree.path, editsWithin(tree.path, scope)) ?? since) >= since));
   const branches = remoteBranches(here, since, trees.map((tree) => gitDirectoryOf(tree.path)), isMainline);
   const moved = branches.moved;
-  const reading = readChangeNames(present.map((tree) => ({ at: tree.path, head: tree.head, worktree: true })), mainline, within);
+  const reading = readChangeNames(read.map((tree) => ({ at: tree.path, head: tree.head, worktree: true })), mainline, within);
   const named = readChangeNames(moved.map((branch) => ({ at: here, head: branch.head, worktree: false })), mainline).take();
   reading.take().forEach((names, at) => {
-    const tree = present[at]!;
+    const tree = read[at]!;
     // Its index or objects git cannot read, or no history in common with the mainline: the others still answer.
     if (names.base === undefined || names.base === null || names.unread) {
       unread.push(tree.path);
       return;
     }
-    const changed = [...names.files, ...names.untracked];
-    // One whose git files and changed files cannot be dated is kept, so that its reading names it.
-    if (real(tree.path) !== here && (worktreeMoved(tree.path, changed) ?? since) < since) {
-      idleTrees += 1;
-      return;
-    }
-    const change: ReadChange = { base: names.base, at: tree.path, head: tree.head, untracked: names.untracked, named: new Set(changed) };
+    const change: ReadChange = { base: names.base, at: tree.path, head: tree.head, untracked: names.untracked, named: new Set([...names.files, ...names.untracked]) };
     const candidate: Candidate = { place: { kind: 'worktree', path: tree.path, ...(tree.branch === undefined ? {} : { branch: tree.branch }) }, change, pushed: [] };
     // Each worktree holds its own change, edits included: a second one on the same commit is keyed by its path.
     byHead.set(byHead.has(tree.head) ? `${tree.head} ${tree.path}` : tree.head, candidate);
@@ -379,7 +375,7 @@ function candidatesOf(here: string, head: string, mainline: string, since: numbe
   });
   const window: ActiveWindow = {
     since,
-    idle: idleTrees + branches.idle,
+    idle: present.length - read.length + branches.idle,
     ...(branches.fetched === undefined ? {} : { fetched: branches.fetched }),
     ...(branches.unread === undefined ? {} : { branchesUnread: branches.unread }),
     undated: branches.undated,

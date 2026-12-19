@@ -1,4 +1,7 @@
-import { utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, realpathSync, utimesSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
 import { asked, commit, edit, fetched, git, leftAlone, lines, oldCommit, primary, publish, worktree, write } from './ask-concurrent.fixture.js';
 import { run } from './ask-packages.fixture.js';
@@ -159,4 +162,40 @@ describe('variance ask concurrent, within the window', () => {
 
     expect(await asked(mine)).toContain('branch upstream/mine\n  same lines: src/a.ts 5');
   });
+
+  it('asks a worktree idle by its git files about the asked files alone, never its whole tree', async () => {
+    const root = primary();
+    const quiet = worktree(root, 'quiet');
+    edit(quiet, 'src/b.ts', 5, 'export const line5 = 55;');
+    leftAlone(quiet, 3);
+    const mine = worktree(root, 'mine');
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+
+    const ran = await tracedGit(() => asked(mine));
+    // A command that walks the worktree's files: each names the asked file, and nothing walks the rest.
+    const walks = ran.filter(({ at, said }) => at === realpathSync(quiet) && /\b(?:status|diff-index|diff-files|ls-files|diff)\b/u.test(said));
+    expect(walks.length).toBeGreaterThan(0);
+    for (const { said } of walks) expect(said, said).toMatch(/ -- src\/a\.ts$/u);
+  });
 });
+
+/** The git commands `ask` starts, each with the folder it ran in, through a `git` on PATH that logs and passes on. */
+async function tracedGit(ask: () => Promise<string>): Promise<readonly { readonly at: string; readonly said: string }[]> {
+  const shim = mkdtempSync(join(tmpdir(), 'va-git-shim-'));
+  const log = join(shim, 'ran.log');
+  const real = execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim();
+  writeFileSync(join(shim, 'git'), `#!/bin/sh\nprintf '%s\\t%s\\n' "$(pwd -P)" "$*" >> '${log}'\nexec '${real}' "$@"\n`);
+  chmodSync(join(shim, 'git'), 0o755);
+  writeFileSync(log, '');
+  const path = process.env['PATH'];
+  process.env['PATH'] = `${shim}:${path ?? ''}`;
+  try {
+    await ask();
+  } finally {
+    process.env['PATH'] = path;
+  }
+  return readFileSync(log, 'utf8').split('\n').filter((line) => line !== '').map((line) => {
+    const [at = '', said = ''] = line.split('\t');
+    return { at, said };
+  });
+}
