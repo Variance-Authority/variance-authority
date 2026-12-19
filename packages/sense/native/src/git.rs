@@ -236,7 +236,7 @@ fn is_file(root: &str, path: &[u8]) -> bool {
 /// wherever it runs, so each goes in behind `prefix` and comes back without it.
 /// Spelled from the top rather than absolute, a path matches `.gitattributes`
 /// as it would from a scan at the top.
-fn hash_on_disk(root: &str, prefix: &[u8], paths: &[&[u8]]) -> Vec<(Vec<u8>, Oid)> {
+pub(crate) fn hash_on_disk(root: &str, prefix: &[u8], paths: &[&[u8]]) -> Vec<(Vec<u8>, Oid)> {
     if paths.is_empty() {
         return Vec::new();
     }

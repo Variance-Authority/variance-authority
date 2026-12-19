@@ -82,6 +82,7 @@ mod grep_fold;
 mod grep_file_index;
 mod grep_signatures;
 mod chain_lookup;
+mod change_names;
 mod change_tree;
 mod held;
 mod file_stamp;
