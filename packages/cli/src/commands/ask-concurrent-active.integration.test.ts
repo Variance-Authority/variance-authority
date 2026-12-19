@@ -1,4 +1,4 @@
-import { chmodSync, mkdtempSync, readFileSync, realpathSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -185,8 +185,9 @@ describe('variance ask concurrent, within the window', () => {
 
   it('names the remote branches of a clone that keeps its refs in reftable as not read', async () => {
     const root = primary();
-    git(['refs', 'migrate', '--ref-format=reftable'], root);
     const mine = worktree(root, 'mine');
+    // The folder a reftable clone keeps its refs in, laid out by hand: git before 2.46 cannot migrate a clone, and the reader asks only whether it is there.
+    mkdirSync(join(root, '.git', 'reftable'));
     edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
 
     expect(await asked(mine)).toContain('this clone keeps its refs in reftable, whose logs are not read here');
