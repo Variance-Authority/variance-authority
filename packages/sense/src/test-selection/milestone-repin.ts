@@ -54,8 +54,10 @@ export type Repin =
       readonly repinned: true;
       readonly from: string;
       readonly to: string;
-      /** Test files whose observations the record keeps: their rows and cases, or their cases alone. */
+      /** Test files whose rows, and the cases beside them, the record keeps from this checkout. */
       readonly kept: readonly string[];
+      /** Test files the record keeps only the cases of: their rows are the new record's. */
+      readonly cased: readonly string[];
       readonly dropped: readonly string[];
       /** Counts by reason for rows the milestone replaced. */
       readonly droppedBecause: Readonly<Partial<Record<RepinDrop, number>>>;
@@ -162,7 +164,7 @@ async function repin(coverageFile: string, record: LastFetched, root: string, la
     const files = state.files.filter((file) => {
       const dropped = refusal ?? (!rowed || held.has(file) ? undefined : 'no-row');
       if (dropped === undefined) return true;
-      rejected.set(file, dropped);
+      if (!rejected.has(file)) rejected.set(file, dropped);
       return false;
     });
     return files.length === 0 ? [] : [{ ...state, files }];
@@ -173,7 +175,8 @@ async function repin(coverageFile: string, record: LastFetched, root: string, la
   const casedStates = standing(cased, false);
   const kept = new Set(states.flatMap((state) => state.files));
   const keptCases = new Set([...kept, ...casedStates.flatMap((state) => state.files)]);
-  const dropped = [...rejected.keys()].filter((file) => !keptCases.has(file));
+  // A row the new record replaced is dropped, though cases of its file stand.
+  const dropped = [...rejected.keys()].filter((file) => !kept.has(file));
   const droppedBecause: Partial<Record<RepinDrop, number>> = {};
   for (const file of dropped) {
     const reason = rejected.get(file)!;
@@ -220,7 +223,7 @@ async function repin(coverageFile: string, record: LastFetched, root: string, la
   else await writeCommitRuns(commitRunsFile(coverageFile), runs);
   await writeOwnLayer(coverageFile, { pinned: pinOf(record), ran: states, ...(casedStates.length === 0 ? {} : { cased: casedStates }) });
   return {
-    repinned: true, from: layer.pinned!.commit, to: record.commit, kept: [...keptCases], dropped, droppedBecause,
+    repinned: true, from: layer.pinned!.commit, to: record.commit, kept: [...kept], cased: [...keptCases].filter((file) => !kept.has(file)), dropped, droppedBecause,
   };
 }
 

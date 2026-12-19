@@ -376,7 +376,7 @@ describe('the milestone under a checkout', () => {
     await refetch(home, worktree, next);
 
     expect(await suiteBase(worktree, { env: LOCAL })).toMatchObject({
-      repin: { repinned: true, kept: ['test/total.test.ts'], dropped: [] },
+      repin: { repinned: true, kept: [], cased: ['test/total.test.ts'], dropped: [] },
       layer: { ran: [], cased: [{ commit: next, files: ['test/total.test.ts'] }] },
     });
 
@@ -389,6 +389,43 @@ describe('the milestone under a checkout', () => {
         { case: ROUNDS.id, attempt: 1, journal: journal('here') },
       ],
     });
+  });
+
+  it('drops the row a run measured under an older milestone, and keeps the cases a later run landed without measuring it', async () => {
+    const journal = (by: string) => ({ complete: true, attention: [], by });
+    const { ci, first, worktree, own } = await laidWorktree(home);
+    // Measured here with its cases, so the record holds an index a later run's cases are laid over.
+    await landRun(own, ranAlone(first, 'test/total.test.ts'), worktree, undefined, {
+      fresh: encodeAsSetExecutionIndex({ tests: [ROUNDS], modules: [] }),
+      run: { tests: [{ file: 'test/total.test.ts', complete: true }], commit: first },
+      eyes: { watched: [ROUNDS.id], journals: [{ case: ROUNDS.id, attempt: 1, journal: journal('measured') }] },
+    });
+    const next = await publishedNext(home, ci);
+    await git(worktree, 'fetch', '--quiet', 'origin');
+    await git(worktree, 'checkout', '--quiet', '--detach', next);
+    const run = { tests: [{ file: 'test/total.test.ts', complete: true }], commit: next };
+    await landRun(own, { version: 3, instrumentation: 'fixture', commit: next, tests: [{ ...run.tests[0]!, preconditions: [] }], modules: [] }, worktree, undefined, {
+      fresh: encodeAsSetExecutionIndex({ tests: [ROUNDS], modules: [] }),
+      run,
+      eyes: { watched: [ROUNDS.id], journals: [{ case: ROUNDS.id, attempt: 1, journal: journal('here') }] },
+    });
+    expect(await readOwnLayer(own)).toMatchObject({
+      ran: [{ commit: first, files: ['test/total.test.ts'] }],
+      cased: [{ commit: next, files: ['test/total.test.ts'] }],
+    });
+    await refetch(home, worktree, next);
+
+    // The row ran over older code than the snapshot and is replaced; the cases ran over the snapshot's own commit.
+    const base = await suiteBase(worktree, { env: LOCAL });
+    expect(base).toMatchObject({
+      repin: { repinned: true, kept: [], cased: ['test/total.test.ts'], dropped: ['test/total.test.ts'], droppedBecause: { 'newer-record': 1 } },
+      layer: { ran: [], cased: [{ commit: next, files: ['test/total.test.ts'] }] },
+    });
+    expect(await checkoutRead('unit', worktree, base as Parameters<typeof checkoutRead>[2])).toMatch(
+      /, and 1 test file\(s\) that ran over older code than it are read from it now; the cases of 1 test file\(s\) ran here without coverage, under the mainline's rows$/,
+    );
+    expect(crossers(await readTestCoverage(own))).toEqual(['test/other.test.ts', 'test/total.test.ts']);
+    expect(recordedEyesAt(own)?.journals).toContainEqual({ case: ROUNDS.id, attempt: 1, journal: journal('here') });
   });
 
   it('lays a newer snapshot whole when this checkout recorded under other probes', async () => {
