@@ -280,7 +280,7 @@ function guided(selection: SuiteReading, candidates: readonly Candidate[], ceili
   const via = new Map((causes ?? []).map((cause) => [cause.test, cause.via]));
   const key = (region: Extract<SelectionReason, { kind: 'region' }>) =>
     `${region.file}:${region.startLine}-${region.endLine} ${region.name} ${region.path}`;
-  const regioned = new Set(candidates.flatMap((candidate) => (via.get(candidate.test) ?? []).flatMap((reason) => (reason.kind === 'region' ? [reason.file] : []))));
+  const regioned = new Set([...edits, ...candidates.map((candidate) => candidate.test)].flatMap((test) => (via.get(test) ?? []).flatMap((reason) => (reason.kind === 'region' ? [reason.file] : []))));
   const file = (changed: string | undefined): readonly string[] => (changed === undefined || regioned.has(changed) ? [] : [changed]);
   const entered = (test: string): ReadonlySet<string> =>
     new Set(

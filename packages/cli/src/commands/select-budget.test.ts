@@ -333,6 +333,17 @@ describe('the edit loop under a budget', () => {
       expect(cut.notes).toContain('own tests entered 2 of 2 changed regions the selected tests entered');
     });
 
+    it('counts the regions an edited own test recorded, so an importer of the same file adds nothing', () => {
+      const imported: readonly SelectionCause[] = [
+        { test: OWN, via: [region(CHANGED, 'f', 1)] },
+        { test: DEEP, via: [{ kind: 'importer', trail: [CHANGED, DEEP] }] },
+      ];
+      const selection = { ...suiteOf(reading(imported), leg(0, Number.MAX_SAFE_INTEGER)), changed: [OWN, CHANGED] };
+      const cut = withinBudget(selection, timed, { seconds: 15, asked: false }, home);
+
+      expect(ran(cut)).toEqual([OWN]);
+    });
+
     it('runs the nearest test of a changed file the import graph alone reaches, with no region recorded', () => {
       const imported: readonly SelectionCause[] = [
         { test: OWN, via: [region(CHANGED, 'f', 1)] },
