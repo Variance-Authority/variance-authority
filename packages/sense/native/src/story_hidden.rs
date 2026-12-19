@@ -110,6 +110,26 @@ pub(crate) fn hidden_in(stories: &[rustc_hash::FxHashMap<u32, Rounds>]) -> Vec<(
     marked
 }
 
+/// Of readings of one family, by their paths, those that ran its code first in their process: the first run of a function
+/// is read before the engine has compiled it, so its rounds hold the compile and run slower than every later one, and in a
+/// family whose sizes run smallest first that slowness lands on the fewest rounds and hides a rise. A process and a
+/// reading's place in it are read from its name, `<stem>.<written>-<pid>-<n>[~<cycle>][.<label>].story`; a name without
+/// them is never cold.
+pub(crate) fn cold<'a>(paths: impl IntoIterator<Item = &'a str>) -> Vec<bool> {
+    let ran: Vec<Option<(&str, &str, u64)>> = paths
+        .into_iter()
+        .map(|path| {
+            let name = std::path::Path::new(path).file_name()?.to_str()?;
+            let (stamp, run) = name.split('.').nth(1)?.split_once('~').unwrap_or((name.split('.').nth(1)?, ""));
+            let mut parts = stamp.split('-').skip(1);
+            Some((parts.next()?, run, parts.next()?.parse().ok()?))
+        })
+        .collect();
+    ran.iter()
+        .map(|one| one.is_some_and(|(pid, run, at)| ran.iter().flatten().filter(|(other, again, _)| (other, again) == (&pid, &run)).all(|(_, _, other)| *other >= at)))
+        .collect()
+}
+
 #[cfg(test)]
 #[path = "story_hidden_tests.rs"]
 mod tests;

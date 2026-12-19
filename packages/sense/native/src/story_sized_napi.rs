@@ -17,7 +17,7 @@ use crate::record_layout::LAYOUT;
 use crate::story_amplifiers::EVALUATING;
 use crate::story_amplifiers_napi::{named, AmplifiedFunction};
 use crate::story_file;
-use crate::story_hidden::{clock, hidden_in, rounds, Rounds};
+use crate::story_hidden::{clock, cold, hidden_in, rounds, Rounds};
 use crate::story_regions::{family, records_of, upward, Family, Module, Regions};
 use crate::story_sized::{sized, Unsized};
 
@@ -182,10 +182,13 @@ pub fn story_sized(stories: Vec<String>, sizing: Vec<bool>) -> napi::Result<Vec<
             // A file placed in one story and not in another, or at another text, takes its regions from some stories only.
             let alike = |members: &[&Member]| members.iter().all(|(_, _, _, unplaced)| *unplaced == members[0].3);
             let every: Vec<&Member> = family.iter().collect();
-            // Every story's rounds are timed, a call handed a list or not: the clock does not read the list.
-            let hidden = if alike(&every) {
-                let timed: Vec<FxHashMap<u32, Rounds>> = every.iter().map(|(_, _, timed, _)| timed.clone()).collect();
-                let order: Vec<u32> = every.iter().map(|(story, _, _, _)| *story).collect();
+            // Every story's rounds are timed, a call handed a list or not: the clock does not read the list. A story that
+            // ran the family's code first in its process ran it cold, and is left out.
+            let cold = cold(every.iter().map(|(story, _, _, _)| stories[*story as usize].as_str()));
+            let warm: Vec<&Member> = every.iter().zip(cold).filter(|(_, cold)| !cold).map(|(member, _)| *member).collect();
+            let hidden = if alike(&warm) {
+                let timed: Vec<FxHashMap<u32, Rounds>> = warm.iter().map(|(_, _, timed, _)| timed.clone()).collect();
+                let order: Vec<u32> = warm.iter().map(|(story, _, _, _)| *story).collect();
                 hidden_in(&timed).into_iter().map(|(region, slope, readings)| hidden_region(&regions, held[region as usize], slope, &readings, &order)).collect()
             } else {
                 Vec::new()

@@ -97,3 +97,12 @@ fn of_a_loop_read_from_each_region_it_visits_once_a_round_only_its_head_is_named
     let marked = hidden_in(&stories);
     assert_eq!(marked.iter().map(|(region, _, _)| *region).collect::<Vec<_>>(), vec![3]);
 }
+
+#[test]
+fn the_reading_that_ran_a_family_first_in_its_process_is_cold() {
+    let at = |pid: u32, n: u32, run: &str| format!("/s/0123456789abcdef0123456789abcdef.1797721182494-{pid}-{n}{run}.story");
+    let paths = [at(1653, 2, "~1650-a"), at(1653, 1, "~1650-a"), at(1653, 4, "~1650-a"), at(1570, 3, "~1560-b"), at(1570, 5, "~1560-b"), at(1653, 1, "~1651-c")];
+    assert_eq!(cold(paths.iter().map(String::as_str)), vec![false, true, false, true, false, true]);
+    // A name with no process, written before readings were kept, is never cold.
+    assert_eq!(cold(["/s/0123456789abcdef0123456789abcdef.story"]), vec![false]);
+}

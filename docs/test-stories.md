@@ -1067,7 +1067,17 @@ round's time runs from its start to the next round's start, so the cost may be
 under the round or after it in the loop that calls it: where listed rounds ran
 as many times as each other in every story, they are one loop seen from each
 region it visits once a round, and only the region the loop enters first is
-listed. A Rust story keeps no clock, so this reads JavaScript stories only.
+listed. The story that ran a family's code first in its process ran it before
+the engine compiled it, and its rounds hold that cost; with sizes run smallest
+first it would slow the fewest rounds and hide a rise, so it is left out of the
+time reading, and a family must still reach three counts without it. A Rust
+story keeps no clock, so this reads JavaScript stories only.
+
+A cost a fixed per-round cost swamps is not read. A scan that reads a file in
+8 KiB chunks up to a 1 MiB cap and re-splits its text on each read is quadratic
+in its reads, but the cap keeps its sizes within eight times, and the fixed
+cost of a read holds a round's time flat until about 64 reads: its time in all
+rises with a slope near 1.4, under the square this reading needs.
 
 ## Which callers multiply work
 
