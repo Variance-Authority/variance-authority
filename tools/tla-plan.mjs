@@ -1,15 +1,13 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { parseSync } from 'oxc-parser';
 
 const prefix = 'VARIANCE_TEST_PLAN ';
 const tlaName = /^[A-Za-z_][A-Za-z0-9_]*$/;
-const scriptName = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
 
 function planPath(file) {
   if (typeof file !== 'string' || isAbsolute(file)) throw new Error(`Expected a repository-relative path: ${file}`);
@@ -27,9 +25,13 @@ function configLines(lines) {
 
 function declaration(file) {
   const plan = JSON.parse(readFileSync(planPath(file), 'utf8'));
-  if (!plan || typeof plan.binding !== 'string' || !scriptName.test(plan.binding)
-    || typeof plan.module !== 'string' || !tlaName.test(plan.module) || !configLines(plan.config) || !Array.isArray(plan.checks)) {
-    throw new Error(`${file}: expected source, binding, module, config lines, and checks`);
+  if (!plan || !Array.isArray(plan.replays) || plan.replays.length === 0 || !configLines(plan.config) || !Array.isArray(plan.checks)) {
+    throw new Error(`${file}: expected a model, replay files, config lines, and checks`);
+  }
+  const model = planPath(plan.model);
+  if (extname(model) !== '.tla' || !statSync(model).isFile()) throw new Error(`${file}: expected a .tla model file`);
+  for (const replay of plan.replays) {
+    if (!statSync(planPath(replay)).isFile()) throw new Error(`${file}: expected a replay file at ${replay}`);
   }
   const names = new Set();
   for (const check of plan.checks) {
@@ -40,34 +42,20 @@ function declaration(file) {
     if (check.violates !== undefined && (typeof check.violates !== 'string' || !tlaName.test(check.violates) || check.cases !== undefined)) {
       throw new Error(`${file}/${check.name}: a refutation needs an invariant name and cannot produce cases`);
     }
-    if (check.cases !== undefined) planPath(check.cases);
+    if (check.cases !== undefined) {
+      const cases = check.cases;
+      if (!cases || (cases.count === undefined) === (cases.statesWithoutCases === undefined)
+        || (cases.count !== undefined && (!Number.isSafeInteger(cases.count) || cases.count < 1))
+        || (cases.statesWithoutCases !== undefined && (!Number.isSafeInteger(cases.statesWithoutCases) || cases.statesWithoutCases < 0))) {
+        throw new Error(`${file}/${check.name}: cases need a file and either count or statesWithoutCases`);
+      }
+      if (extname(planPath(cases.file)) !== '.json') throw new Error(`${file}/${check.name}: cases must be a JSON file`);
+    }
   }
   if (!plan.checks.some((check) => check.violates === undefined)) {
     throw new Error(`${file}: expected at least one full exploration`);
   }
-  return { ...plan, path: file, source: planPath(plan.source) };
-}
-
-function modelOf(plan) {
-  // Read the actual declaration without evaluating the test module.
-  const source = readFileSync(plan.source, 'utf8').replaceAll('\r\n', '\n');
-  const parsed = parseSync(plan.source, source);
-  if (parsed.errors.length > 0) throw new Error(`${plan.source}: ${parsed.errors[0].message}`);
-  const declarations = parsed.program.body.flatMap((statement) => {
-    const node = statement.type === 'ExportNamedDeclaration' ? statement.declaration : statement;
-    return node?.type === 'VariableDeclaration' && node.kind === 'const' ? node.declarations : [];
-  });
-  const matches = declarations.filter(({ id }) => id.type === 'Identifier' && id.name === plan.binding);
-  const model = matches[0]?.init;
-  const tag = model?.tag;
-  if (matches.length !== 1 || model?.type !== 'TaggedTemplateExpression'
-    || tag?.type !== 'MemberExpression' || tag.computed
-    || tag.object.type !== 'Identifier' || tag.object.name !== 'String'
-    || tag.property.type !== 'Identifier' || tag.property.name !== 'raw'
-    || model.quasi.expressions.length !== 0 || !model.quasi.quasis[0].value.raw.trim()) {
-    throw new Error(`${plan.path}: expected one top-level String.raw literal named ${plan.binding} without interpolation`);
-  }
-  return model.quasi.quasis[0].value.raw;
+  return { ...plan, path: file, model };
 }
 
 function verifiedJar(file) {
@@ -76,6 +64,7 @@ function verifiedJar(file) {
     throw new Error('tools/tla-toolchain.json must declare an HTTPS URL and SHA-256 digest');
   }
   const jar = resolve(file);
+  // GitHub release assets declare full-width SHA-256 checksums.
   const actual = createHash('sha256').update(readFileSync(jar)).digest('hex');
   if (actual !== lock.sha256) throw new Error(`${jar}: SHA-256 differs from tools/tla-toolchain.json`);
   return jar;
@@ -89,26 +78,29 @@ function canonical(value) {
   return value;
 }
 
-function casesFrom(output, label) {
+function casesFrom(output, label, expected) {
   const rows = [];
   for (const line of output.split(/\r?\n/)) {
     if (!line.startsWith(`"${prefix}`)) continue;
     const row = canonical(JSON.parse(JSON.parse(line).slice(prefix.length)));
     rows.push({ row, key: JSON.stringify(row) });
   }
-  if (rows.length === 0) throw new Error(`${label}: TLC emitted no ${prefix.trim()} cases`);
+  const distinct = new Set(rows.map(({ key }) => key)).size;
+  if (expected < 1 || rows.length !== expected || distinct !== expected) {
+    throw new Error(`${label}: expected ${expected} distinct emitted cases, got ${distinct} distinct cases in ${rows.length} rows`);
+  }
   const cases = rows.sort((left, right) => codeUnitOrder(left.key, right.key)).map(({ row }) => row);
   return Buffer.from(`${JSON.stringify(cases, null, 2)}\n`);
 }
 
 function runCheck(java, jar, directory, plan, check, index) {
   const label = `${plan.path}/${check.name}`;
-  const config = `${index}.cfg`;
-  writeFileSync(join(directory, config), `${[...plan.config, ...check.config].join('\n')}\n`);
+  const config = join(directory, `${index}.cfg`);
+  writeFileSync(config, `${[...plan.config, ...check.config].join('\n')}\n`);
   const run = spawnSync(java, [
     '-XX:+UseParallelGC', '-Xmx512m', '-cp', jar, 'tlc2.TLC', '-workers', '1',
-    '-noGenerateSpecTE', '-metadir', join(directory, `states-${index}`), '-config', config, `${plan.module}.tla`,
-  ], { cwd: directory, encoding: 'utf8', timeout: 30_000 });
+    '-noGenerateSpecTE', '-metadir', join(directory, `states-${index}`), '-config', config, basename(plan.model),
+  ], { cwd: dirname(plan.model), encoding: 'utf8', timeout: 30_000 });
   if (run.error) throw new Error(`${label}: could not run TLC: ${run.error.message}`);
   const fail = (why) => new Error(`${label}: ${why}\n${run.stdout}${run.stderr}`);
   if (check.violates !== undefined) {
@@ -122,19 +114,21 @@ function runCheck(java, jar, directory, plan, check, index) {
   if (!states || !run.stdout.includes('Model checking completed. No error has been found.')) throw fail('TLC did not complete exploration');
   if (Number(states.replaceAll(',', '')) === 0) throw fail('TLC found no reachable states');
   console.log(`${label}: TLC explored ${states} distinct states`);
-  if (check.cases !== undefined) return casesFrom(run.stdout, label);
+  if (check.cases !== undefined) {
+    const expected = check.cases.count ?? Number(states.replaceAll(',', '')) - check.cases.statesWithoutCases;
+    return casesFrom(run.stdout, label, expected);
+  }
 }
 
 function verify(java, jar, plan, snapshots) {
-  const model = modelOf(plan);
+  console.log(`${plan.path}: replays ${plan.replays.join(', ')}`);
   const directory = mkdtempSync(join(tmpdir(), 'variance-tla-plan-'));
   try {
-    writeFileSync(join(directory, `${plan.module}.tla`), model);
     for (const [index, check] of plan.checks.entries()) {
       const artifact = runCheck(java, jar, directory, plan, check, index);
       if (artifact === undefined) continue;
-      const file = planPath(check.cases);
-      if (snapshots.has(file)) throw new Error(`${check.cases}: only one check can declare these cases`);
+      const file = planPath(check.cases.file);
+      if (snapshots.has(file)) throw new Error(`${check.cases.file}: only one check can declare these cases`);
       snapshots.set(file, artifact);
     }
   } finally {
@@ -155,6 +149,10 @@ function main() {
   const plans = positionals.map(declaration);
   const snapshots = new Map();
   for (const plan of plans) verify(java, jar, plan, snapshots);
+  const inputs = new Set([planPath('tools/tla-toolchain.json'), ...plans.map((plan) => planPath(plan.path))]);
+  for (const file of snapshots.keys()) {
+    if (inputs.has(file)) throw new Error(`${relative(process.cwd(), file)}: a fixture cannot replace a proof input`);
+  }
   for (const [file, expected] of snapshots) {
     const name = relative(process.cwd(), file);
     if (values.write) {
