@@ -12,7 +12,7 @@
 import type { Relations } from '@variance-authority/core/relate';
 import type { SuiteSelection } from '@variance-authority/sense/test-selection';
 import { inLeg, type Leg } from './select-leg.js';
-import { fellTo, type LocalAnswer } from './select-local.js';
+import { fellTo } from './select-local.js';
 import { skippableTests, type SelectInput, type TestSelection } from './select.js';
 
 /** What `selectSuite` is asked: the checkout, the base, the suite and the leg. */
@@ -107,9 +107,9 @@ export interface SuiteReading extends SuiteSelection {
 }
 
 /** The reading, fallen to `fell` when it widened and one is given, cut to the leg asked for, as sets. */
-export function suiteOf(input: SelectInput, atDistance: Leg | undefined, local = false, fell?: LocalAnswer): SuiteReading {
+export function suiteOf(input: SelectInput, atDistance: Leg | undefined, local = false): SuiteReading {
   const read = skippableTests(input);
-  const base = fell === undefined || read.widened === undefined ? read : fellTo(read, fell);
+  const base = local && input.fell !== undefined && read.widened !== undefined ? fellTo(read, input.fell) : read;
   const reading = inLeg(base, input, atDistance);
   const left = reading.fell?.left ?? reading.left ?? [];
   const edited = reading.distances !== undefined || (local && input.ground.kind === 'before') ? input.edited : undefined;

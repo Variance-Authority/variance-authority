@@ -216,8 +216,14 @@ function ranked(selection: SuiteReading, times: ReadonlyMap<string, number>, hom
   const distances = new Map<string, TestDistance>((selection.reading.distances ?? []).map((distance) => [distance.test, distance]));
   const named = new Set([...selection.whole, ...(selection.reading.incomplete ?? []), ...distances.keys()]);
   // A collected test the diff edits is its own edit at zero hops, even before the record has seen it.
-  const edited = new Set(from === 0 ? (selection.changed ?? []).filter((file) => collected?.has(file) === true && !named.has(file)) : []);
-  const runs = [...named, ...edited].filter((test) =>
+  if (from === 0 && collected !== undefined) {
+    for (const test of selection.changed ?? []) {
+      if (named.has(test) || !collected.has(test)) continue;
+      named.add(test);
+      distances.set(test, { test, hops: 0, bearing: 'precondition', from: test });
+    }
+  }
+  const runs = [...named].filter((test) =>
     collected?.has(test) !== false && !selection.skip.has(test) && (selection.only === undefined || selection.only.has(test)),
   );
 
@@ -232,7 +238,6 @@ function ranked(selection: SuiteReading, times: ReadonlyMap<string, number>, hom
 
   return runs
     .map((test): Candidate => {
-      if (edited.has(test)) return { test, tier: 0, hops: 0, price: price(test) };
       const distance = distances.get(test);
       const hops = distance?.hops;
       return { test, tier: tierOf(test, distance, home), hops: hops ?? Number.MAX_SAFE_INTEGER, price: price(test) };

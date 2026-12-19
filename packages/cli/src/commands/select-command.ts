@@ -163,19 +163,20 @@ async function untested(request: SuiteRequest): Promise<SuiteReading> {
     const reading = suiteOf(input, leg, request.local);
     return read === undefined ? reading : { ...reading, read };
   }
-  const fall = async (input: SelectInput, held?: Held, record?: string): Promise<SuiteReading> => {
-    const narrowed = suiteOf(input, leg, request.local);
-    if (request.local !== true || narrowed.declined === undefined || input.ground.kind === 'before') return narrowed;
-    const answer = await localAnswer(request, input.ground, narrowed.declined, held, record);
-    return 'whole' in answer
-      ? suiteOf({ ...input, edited: answer.changed, ground: { kind: 'before', whole: answer.whole.says, rests: answer.whole.rests } }, leg, request.local)
-      : suiteOf(input, leg, request.local, answer);
+  const fall = async (input: SelectInput, held?: Held, record?: string) => {
+    const reading = suiteOf(input, leg, request.local);
+    if (request.local !== true || reading.declined === undefined || input.ground.kind === 'before') return { input, reading };
+    const answer = await localAnswer(request, input.ground, reading.declined, held, record);
+    const resolved: SelectInput = 'whole' in answer
+      ? { ...input, edited: answer.changed, ground: { kind: 'before', whole: answer.whole.says, rests: answer.whole.rests } }
+      : { ...input, fell: answer };
+    return { input: resolved, reading: suiteOf(resolved, leg, request.local) };
   };
   if (
     request.execution !== undefined &&
     !((await recordHeld(request.execution)) && selection.isTestCoverageFile(request.execution))
   ) {
-    return await journeyReading({ ...request, execution: request.execution }, fall);
+    return await journeyReading({ ...request, execution: request.execution }, async (input, held) => (await fall(input, held)).reading);
   }
   // A snapshot named by path is the record, and so is the one `--suite` names.
   oneRecord(request.suite, request.execution, '--execution');
@@ -184,10 +185,12 @@ async function untested(request: SuiteRequest): Promise<SuiteReading> {
   const { at, source } = found;
   // The record the selection reads, which a shard's record names; a skip list alone does not say which.
   const read = found.held ? selection.recordDigestAt(at) : undefined;
-  const said = async (input: SelectInput, held?: Held): Promise<SuiteReading> => {
+  const said = async (input: SelectInput, relations?: Held['relations']): Promise<SuiteReading> => {
     const sourced = source === undefined ? input : { ...input, source };
-    if (request.hand !== undefined) await handReading(request.hand, { input: sourced, ...(read === undefined ? {} : { read }) });
-    const reading = await fall(sourced, held, at);
+    const held = input.edited === undefined ? undefined : { changed: input.edited, ...(relations === undefined ? {} : { relations }) };
+    const resolved = await fall(sourced, held, at);
+    if (request.hand !== undefined) await handReading(request.hand, { input: resolved.input, ...(read === undefined ? {} : { read }) });
+    const { reading } = resolved;
     return read === undefined ? reading : { ...reading, read };
   };
 
@@ -303,7 +306,7 @@ async function untested(request: SuiteRequest): Promise<SuiteReading> {
   const hits = unreadHits(groups, installs);
   // Only every group running whole runs the suite, before the graph is scanned for an answer nobody will read.
   const unread = suiteHit(groups, hits);
-  const uncompared = (whole: string) => said({ ...recorded, ground: { kind: 'no-install', whole } }, { changed: [...new Set(groups.flatMap((group) => group.changed))] });
+  const uncompared = (whole: string) => said({ ...recorded, ground: { kind: 'no-install', whole }, edited: [...new Set(groups.flatMap((group) => group.changed))] });
   if (unread?.kind === 'install' && changes.markdown === undefined) return uncompared(unread.whole);
 
   const stale = request.relations === undefined ? await indexUpToCheckout(here, undefined, !request.noGit) : undefined;
@@ -393,7 +396,9 @@ async function untested(request: SuiteRequest): Promise<SuiteReading> {
           }),
         };
 
-  const answer = await said({ ...rested, ground, edited: groups[0]!.changed }, { changed: moved, relations });
+  // The local ladder covers all stands and install effects. A readable budget prices direct edits in the journal's diff alone.
+  const edited = narrowing === undefined || narrowing.whole.length === 0 ? moved : groups[0]!.changed;
+  const answer = await said({ ...rested, ground, edited }, relations);
   // FIXME: a stand's tests were read against their own diff, and the case cut
   // reads the journal's alone, so a selection with stands runs its files whole.
   if (request.grain !== 'case' || ground.kind !== 'read' || stands.length > 0) return answer;

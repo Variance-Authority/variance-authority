@@ -82,6 +82,7 @@ import { readingLines, type ExecutionNarrowing, type FileReading, type Selection
 import { jsonOf } from './select-json.js';
 import { many } from './prose-counts.js';
 import { declinedNotes, ignoredNotes, recordingNotes, unreadNotes } from './select-notes.js';
+import type { LocalAnswer } from './select-local.js';
 import type { SelectInstall } from './select-beyond.js';
 import type { LeftToMainline } from './select-markdown.js';
 import type { RecordSource } from './suite-base.js';
@@ -159,6 +160,8 @@ export interface SelectInput {
   readonly install?: SelectInstall;
   /** Journal edits including empty additions, or all moved paths for a before change, preserved for shards. */
   readonly edited?: readonly string[];
+  /** Importers selected by the local planner when the record could not narrow. */
+  readonly fell?: LocalAnswer;
   readonly ground: SelectGround;
 }
 
