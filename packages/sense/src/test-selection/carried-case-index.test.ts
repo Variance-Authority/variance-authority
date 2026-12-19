@@ -242,6 +242,30 @@ function repinOverEdit(): Promise<Landed> {
 }
 
 describe('a case index carried over a module whose text moved on disk', () => {
+  it('uses the newer milestone for a test whose previous commit is unavailable', async () => {
+    const landed = await inRepository(TEXT, TEXT, async ({ root, cacheRoot, git }) => {
+      const first = await git('rev-parse', 'HEAD');
+      const coverageFile = testCoverageFile(root, { cacheRoot });
+      await landRun(coverageFile, recording(OTHER, OTHER_TEXT, [ONE], first), root, cacheRoot);
+      const unavailable = 'f'.repeat(first.length);
+      await expect(git('cat-file', '-e', `${unavailable}^{commit}`)).rejects.toThrow();
+      await writeOwnLayer(coverageFile, { pinned: { mainline: 'main', commit: first }, ran: [{ commit: unavailable, files: [ONE] }] });
+
+      await git('commit', '--quiet', '--allow-empty', '--message', 'the milestone');
+      const next = await git('rev-parse', 'HEAD');
+      const milestoneCache = resolve(cacheRoot, 'milestone');
+      const coverage = testCoverageFile(root, { cacheRoot: milestoneCache });
+      await landRun(coverage, recording(FILE, TEXT, [ONE, TWO], next), root, milestoneCache, {
+        fresh: casesOf(FILE, TEXT, [ONE, TWO]), run: { tests: [whole(ONE), whole(TWO)], commit: next },
+      });
+      const repinned = await repinOwnLayer(coverageFile, { mainline: 'main', commit: next, fetched: '', suite: 'default', coverage }, root, new Set([first]));
+      expect(repinned).toMatchObject({ repinned: true, to: next, kept: [], dropped: [ONE], droppedBecause: { unplaceable: 1 } });
+      return coverageFile;
+    });
+
+    expect(landed.covering).toEqual({ 'n + 1': [caseOf(ONE)], 'n * 2': [caseOf(TWO)] });
+  });
+
   it('stands at the lines the rows were re-cut to, when the run kept no cases', async () => {
     const landed = await landOver(TEXT, MOVED, false);
 
