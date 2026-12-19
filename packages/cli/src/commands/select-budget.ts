@@ -12,10 +12,10 @@
  * Classic coverage guides the order and proves nothing. With a distance asked,
  * the cut is a prefix ordered by containment: own tests, then importers in the
  * package, then those in other packages, nearest first.
- * It only adds to `skip`, and a selection that declined to narrow skips
- * nothing (ADR-0062), so it cuts nothing there either, with one exception: a
- * local seam's suite run whole because the change moved a `before` entry is
- * cut to the test files the change edited, and the rest of the suite is CI's.
+ * A readable budget gives the runner the files it admitted. A selection that
+ * declined to narrow normally runs whole (ADR-0062). When a local change moves
+ * a `before` entry, the wave runs the edited test files and leaves the rest
+ * of the suite to CI.
  */
 
 import { isTestPath } from '@variance-authority/sense';
@@ -103,7 +103,19 @@ export function withinBudget(
   const total = candidates.reduce((sum, candidate) => sum + candidate.price, 0);
   const ran = `${variable} ran ${taken.length} of ${candidates.length} selected, ${durationText(spent)} of ${durationText(total)} recorded`;
   const entered = guide === undefined ? [] : guidedNote(guide);
-  if (cut.length === 0) return { ...selection, notes: [ran, ...entered, ...selection.notes], reading: { ...selection.reading, notes: [ran, ...entered, ...selection.reading.notes] } };
+  // A finite budget admits only the files it priced and took. The runner can
+  // discover more files than this selection had available to rank.
+  const only = new Set(taken.map((candidate) => candidate.test));
+  const admitted = [...only].sort(codeUnitOrder);
+  if (cut.length === 0) {
+    const notes = [ran, ...entered];
+    return {
+      ...selection,
+      only,
+      notes: [...notes, ...selection.notes],
+      reading: { ...selection.reading, only: admitted, notes: [...notes, ...selection.reading.notes] },
+    };
+  }
 
   const notes = [
     `${ran}; ${cut.length} ${cut.length === 1 ? 'is' : 'are'} left for CI:`,
@@ -117,18 +129,17 @@ export function withinBudget(
   const left = cut.map((candidate) => candidate.test);
   const skip = new Set([...selection.skip, ...left]);
   const all = new Set([...(selection.left ?? []), ...left]);
-  const only = selection.only === undefined ? undefined : new Set([...selection.only].filter((test) => !skip.has(test)));
   return {
     ...selection,
     skip,
     left: all,
-    ...(only === undefined ? {} : { only }),
+    only,
     notes: [...notes, ...selection.notes],
     reading: {
       ...selection.reading,
       skip: [...skip].sort(),
       left: [...all].sort(),
-      ...(only === undefined ? {} : { only: [...only].sort() }),
+      only: admitted,
       notes: [...notes, ...selection.reading.notes],
     },
   };

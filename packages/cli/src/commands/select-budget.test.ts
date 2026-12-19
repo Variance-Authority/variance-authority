@@ -11,7 +11,7 @@ import type { SelectInput } from './select.js';
  * The cut orders what the leg selected — the changed files' own tests, then
  * importers in their package, then importers in other packages, nearest first
  * and shortest first — and takes files until the next would pass the ceiling.
- * It only ever adds to the skip list, so it runs nothing the selection did not.
+ * The runner receives the files admitted to the budget as an explicit set.
  */
 
 const CHANGED = 'packages/a/src/widget.ts';
@@ -101,6 +101,20 @@ describe('the edit loop under a budget', () => {
 
     expect(runs(cut).every((file) => runs(whole).includes(file))).toBe(true);
     expect([...whole.skip].every((file) => cut.skip.has(file))).toBe(true);
+  });
+
+  it.each([2, 1000])('runs only budget-admitted files when the runner discovers an extra file (budget %s s)', (seconds) => {
+    const base = suiteOf(input(), leg(0, 2));
+    const whole = { ...base, notes: ['runner note'], reading: { ...base.reading, notes: ['reading note'] } };
+    const discoveredOnly = 'packages/c/src/discovered.test.ts';
+    const discovered = [...WHOLE, discoveredOnly];
+    expect(kept(whole, discovered)).toContain(discoveredOnly);
+
+    const cut = withinBudget(whole, TIMES, { seconds, asked: true }, home);
+
+    expect(kept(cut, discovered)).toEqual(seconds === 2 ? [] : runs(whole));
+    expect(cut.notes.at(-1)).toBe('runner note');
+    expect(cut.reading.notes.at(-1)).toBe('reading note');
   });
 
   it('cuts nothing from a selection that declined to narrow, and says why', () => {
