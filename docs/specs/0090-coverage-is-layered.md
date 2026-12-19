@@ -65,6 +65,10 @@ the checkout can reach replaces it.**
   whose stand descends from M; the others are answered by M. When git cannot
   say whether M is an ancestor (a shallow clone, a commit this clone lacks), the
   pin does not change and the reader says why.
+- A validated `carry take` in a full-history clone also keeps last-push rows
+  on divergent commits that git can compare. A row standing before the newer milestone on its history
+  is superseded. The folded record can still owe a run when the two records
+  cover different texts of the same module.
 - Long-running work keeps the milestone it pinned until a newer one is an
   ancestor of HEAD: a fetch of a snapshot the branch does not contain changes
   nothing.

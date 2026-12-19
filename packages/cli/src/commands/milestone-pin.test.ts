@@ -132,7 +132,10 @@ describe('the milestone under a checkout', () => {
 
     expect(base).toMatchObject({
       from: 'own',
-      repin: { repinned: true, from: first, to: next, kept: ['test/total.test.ts'], dropped: ['test/other.test.ts'] },
+      repin: {
+        repinned: true, from: first, to: next, kept: ['test/total.test.ts'], dropped: ['test/other.test.ts'],
+        droppedBecause: { 'newer-record': 1 },
+      },
       layer: { pinned: { mainline: 'main', commit: next }, ran: [{ commit: next, files: ['test/total.test.ts'] }] },
     });
     // `other` reads the new milestone's row; `total` keeps its own, which entered nothing.

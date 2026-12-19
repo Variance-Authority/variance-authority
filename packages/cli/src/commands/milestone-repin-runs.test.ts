@@ -62,7 +62,9 @@ describe('the runs record under a repinned checkout', () => {
     await git(worktree, 'merge', '--quiet', '--no-edit', next);
     await refetch(home, worktree, next);
 
-    expect(await suiteBase(worktree, { env: LOCAL })).toMatchObject({ repin: { repinned: true, to: next, kept: [] } });
+    expect(await suiteBase(worktree, { env: LOCAL })).toMatchObject({
+      repin: { repinned: true, to: next, kept: [], dropped: ['test/other.test.ts'], droppedBecause: { unplaceable: 1 } },
+    });
 
     // No row of the record was cut at the branch: its tests stand where the milestone ran them.
     expect([(await readCommitRuns(own))!.commit, (await readTestCoverage(own))!.commit]).toEqual([next, next]);

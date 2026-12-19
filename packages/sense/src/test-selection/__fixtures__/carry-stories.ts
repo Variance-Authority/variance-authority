@@ -2,6 +2,9 @@
  * The histories a record must be carried through, each told end to end and
  * asked its last selection by a reader the caller names: in-process, or the
  * CLI in a process of its own that opens the record cold.
+ * The pull-request top-up journey lives beside its carrier in
+ * `packages/cli/src/commands/carry-top-up.integration.test.ts`, and the
+ * carry contract runs it alongside these histories.
  *
  * Every expectation is written from the labels the fixture's tests hit, never
  * read back from the code under test, and every selection is compared whole,

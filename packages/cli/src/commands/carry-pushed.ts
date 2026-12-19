@@ -29,6 +29,7 @@ import {
   readCommitRuns,
   readFetchedMainline,
   testCoverageFile,
+  type Repin,
 } from '@variance-authority/sense/test-selection';
 import type { ParsedCarry } from '../carry-args.js';
 import { EXIT_CLEAN, OperatorError, type ExitCode } from '../exit.js';
@@ -48,9 +49,13 @@ export type PushedLeft =
   | { readonly suite: string; readonly instrumentation: string; readonly run: string }
   | { readonly suite: string; readonly undeclared: true };
 
+type CarriedRebase = Extract<Repin, { readonly repinned: true }>;
+
 export interface PushedTaken {
   readonly taken: readonly string[];
   readonly left: readonly PushedLeft[];
+  /** Suites that moved onto a newer mainline record during this take. */
+  readonly rebased?: ReadonlyMap<string, CarriedRebase>;
   /** Why the commits kept beside the records did not read, when they did not. */
   readonly unbundled?: string;
   /**
@@ -145,10 +150,12 @@ export async function takePushed(
   const taken: string[] = [];
   const left: PushedLeft[] = [];
   const against: Record<string, string> = {};
+  const rebased = new Map<string, CarriedRebase>();
   let unbundled: string | undefined;
   let bundleRead = false;
   // A shallow clone fetches each commit alone: a diff reads two trees, not history.
-  const depth = git(root, 'rev-parse', '--is-shallow-repository') === 'true' ? ['--depth=1'] : [];
+  const shallow = git(root, 'rev-parse', '--is-shallow-repository') === 'true';
+  const depth = shallow ? ['--depth=1'] : [];
   const declared = declaredNames(root);
   // Every declared suite: what `take` leaves in place, the run writes over. A base is not written over.
   for (const suite of options.asBase === true ? [] : [...declared].sort()) {
@@ -204,7 +211,10 @@ export async function takePushed(
     await cp(from, own, { recursive: true });
     // Read once here, so a mainline published since the push re-bases it now, and hand
     // those bytes on: every shard taking them `--as-base` reads the record the plan priced.
-    await suiteBase(root, { suite, ...(options.env === undefined ? {} : { env: options.env }) });
+    // A negative ancestry check in a shallow clone can hide an older ancestor.
+    const carriedCommits = new Set(shallow ? [] : named);
+    const read = await suiteBase(root, { suite, ...(options.env === undefined ? {} : { env: options.env }) }, carriedCommits);
+    if (read.from === 'own' && read.repin?.repinned === true) rebased.set(suite, read.repin);
     await rm(from, { recursive: true, force: true });
     await cp(own, from, { recursive: true });
     taken.push(suite);
@@ -214,6 +224,7 @@ export async function takePushed(
     left,
     ...(unbundled === undefined ? {} : { unbundled }),
     ...(Object.keys(against).length === 0 ? {} : { against }),
+    ...(rebased.size === 0 ? {} : { rebased }),
   };
   const lost = (earlier ?? []).filter((suite) => !taken.includes(suite));
   if (lost.length > 0) {
@@ -297,13 +308,15 @@ export function takenLines(result: PushedTaken): readonly string[] {
   const lines = result.unbundled === undefined ? [] : [result.unbundled];
   for (const suite of result.taken) {
     const aside = result.against?.[suite];
-    lines.push(
-      `${suite} reads from what the last push ran. ${
-        aside === undefined
-          ? "Neither the restore nor the share gave a mainline record, so a review compares its cases with the last push's."
-          : `The mainline's cases are at ${aside}, for \`review --against\`.`
-      }`,
-    );
+    const rebase = result.rebased?.get(suite);
+    const source = rebase?.kept.length === 0 ? "the new mainline record" : "what the last push ran";
+    const comparison = aside !== undefined
+      ? `The mainline's cases are at ${aside}, for \`review --against\`.`
+      : rebase === undefined
+        ? "Neither the restore nor the share gave a mainline record, so a review compares its cases with the last push's."
+        : 'No mainline cases were set aside for `review --against`.';
+    lines.push(`${suite} reads from ${source}. ${comparison}`);
+    if (rebase !== undefined) lines.push(rebasedLine(suite, rebase));
   }
   lines.push(...result.left.map(leftLine));
   for (const [suite, aside] of Object.entries(result.against ?? {})) {
@@ -311,6 +324,18 @@ export function takenLines(result: PushedTaken): readonly string[] {
   }
   if (lines.length === 0) lines.push("no earlier push kept a record, so every suite reads the mainline's.");
   return lines;
+}
+
+/** What the new mainline milestone replaced in a carried suite. */
+function rebasedLine(suite: string, rebase: CarriedRebase): string {
+  const reasons = rebase.droppedBecause;
+  const why = [
+    [reasons['newer-record'], 'ran before the new mainline record'],
+    [reasons['no-row'], 'had no row in the carried record'],
+    [reasons.unplaceable, 'had no established relation to the new mainline commit'],
+    [reasons.probes, 'were recorded under other probes'],
+  ].flatMap(([count, reason]) => count === undefined ? [] : [`${String(count)} ${reason}`]);
+  return `${suite} moved to mainline ${rebase.to.slice(0, 12)}, keeping ${String(rebase.kept.length)} and dropping ${String(rebase.dropped.length)} of the last push's test files${why.length === 0 ? '' : ` (${why.join(', ')})`}.`;
 }
 
 /** What `keep` did, one line each. */
