@@ -3,7 +3,7 @@ import { kept, type ExecutionNarrowing, type SelectionCause, type SelectionReaso
 import { withinBudget } from './select-budget.js';
 import type { Leg } from './select-leg.js';
 import { suiteOf } from './select-suite.js';
-import type { SelectInput } from './select.js';
+import { withEdits, type SelectInput } from './select.js';
 
 /**
  * `VARIANCE_AUTHORITY_BUDGET`: the edit loop's ceiling of recorded test time.
@@ -55,6 +55,17 @@ const leg = (from: number, to: number): Leg => ({ from, to, by: 'environment' })
 const runs = (selection: Parameters<typeof kept>[0]) => kept(selection, WHOLE);
 
 describe('the edit loop under a budget', () => {
+  it('prices journal edits alone unless no whole observation can narrow the change', () => {
+    const journal = [EDITED];
+    const moved = [EDITED, OTHER];
+    const read = input();
+    if (read.ground.kind !== 'read') throw new Error('expected a readable journal');
+    const empty = { ...read.ground, narrowing: { ...read.ground.narrowing, whole: [], entered: [] } };
+    expect(withEdits(read, moved, journal).edited).toEqual(journal);
+    expect(withEdits({ ...read, ground: empty }, moved, journal).edited).toEqual(moved);
+    expect(withEdits({ ...read, ground: { kind: 'no-journal' } }, moved, journal).edited).toEqual(moved);
+  });
+
   it('runs only the changed files\' own tests when no distance was asked, as many as fit', () => {
     const cut = withinBudget(suiteOf(input(), leg(0, 1)), TIMES, { seconds: 15, asked: false }, home);
 

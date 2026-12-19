@@ -136,6 +136,16 @@ export type SelectGround =
       readonly rests: readonly string[];
     };
 
+/**
+ * A readable budget prices direct edits since the journal. Without a whole
+ * observation, the local fallback must account for every stand and install.
+ */
+export function withEdits(input: SelectInput, moved: readonly string[], journal: readonly string[] = moved): SelectInput {
+  const { ground } = input;
+  const edited = ground.kind === 'read' && ground.narrowing.whole.length > 0 ? journal : moved;
+  return { ...input, edited };
+}
+
 export interface SelectInput {
   /** Where the journal is, or would have been. Named in every outcome. */
   readonly at: string;

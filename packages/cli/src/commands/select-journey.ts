@@ -11,7 +11,7 @@ import { beyondOf, withWhole } from './select-beyond.js';
 import { journeySuite, restingOf } from './select-before.js';
 import { suiteOf, type SuiteReading, type SuiteRequest } from './select-suite.js';
 import type { Held } from './select-local.js';
-import type { SelectInput } from './select.js';
+import { withEdits, type SelectInput } from './select.js';
 import { diffPoint, diffSince } from './since.js';
 import { indexUpToCheckout, relationsFor } from './source-graph.js';
 
@@ -74,7 +74,7 @@ export async function journeyReading(
   const declared = selection.declaredSuites(here)?.find((one) => one.name === suite);
   const { whole, ...rest } = await restingOf(here, suite, [...changed.keys()], declared?.ignore);
   const base = { at: request.execution, given: true, ...rest };
-  if (whole !== undefined) return fall({ ...base, edited: [...changed.keys()], ground: { kind: 'before', whole: whole.says, rests: whole.rests } });
+  if (whole !== undefined) return fall(withEdits({ ...base, ground: { kind: 'before', whole: whole.says, rests: whole.rests } }, [...changed.keys()]));
   const preimages = await patchPreimages(text, request.root);
   const { read, readings } = selection.readJourneyChange(text, (file) => preimages.get(file), {
     root: request.root,

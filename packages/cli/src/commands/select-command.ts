@@ -67,6 +67,7 @@ import { namedSuite, ownRecord } from './suite-record.js';
 import { headOf } from '../share-lines.js';
 import {
   formatSelection,
+  withEdits,
   selectionNotes,
   type SelectFormat,
   type SelectGround,
@@ -168,7 +169,7 @@ async function untested(request: SuiteRequest): Promise<SuiteReading> {
     if (request.local !== true || reading.declined === undefined || input.ground.kind === 'before') return { input, reading };
     const answer = await localAnswer(request, input.ground, reading.declined, held, record);
     const resolved: SelectInput = 'whole' in answer
-      ? { ...input, edited: answer.changed, ground: { kind: 'before', whole: answer.whole.says, rests: answer.whole.rests } }
+      ? withEdits({ ...input, ground: { kind: 'before', whole: answer.whole.says, rests: answer.whole.rests } }, answer.changed)
       : { ...input, fell: answer };
     return { input: resolved, reading: suiteOf(resolved, leg, request.local) };
   };
@@ -306,7 +307,7 @@ async function untested(request: SuiteRequest): Promise<SuiteReading> {
   const hits = unreadHits(groups, installs);
   // Only every group running whole runs the suite, before the graph is scanned for an answer nobody will read.
   const unread = suiteHit(groups, hits);
-  const uncompared = (whole: string) => said({ ...recorded, ground: { kind: 'no-install', whole }, edited: [...new Set(groups.flatMap((group) => group.changed))] });
+  const uncompared = (whole: string) => said(withEdits({ ...recorded, ground: { kind: 'no-install', whole } }, [...new Set(groups.flatMap((group) => group.changed))]));
   if (unread?.kind === 'install' && changes.markdown === undefined) return uncompared(unread.whole);
 
   const stale = request.relations === undefined ? await indexUpToCheckout(here, undefined, !request.noGit) : undefined;
@@ -343,7 +344,7 @@ async function untested(request: SuiteRequest): Promise<SuiteReading> {
   const notes = [...(recorded.standing ?? []), ...unkept, ...hitNotes];
   const rested = { ...recorded, ...(notes.length === 0 ? {} : { standing: notes }), ...(resting.length === 0 ? {} : { resting }), ...(install === undefined ? {} : { install }) };
   if (whole?.kind === 'before' && markdown === undefined) {
-    return said({ ...rested, edited: moved, ground: { kind: 'before', whole: whole.says, rests: whole.rests } });
+    return said(withEdits({ ...rested, ground: { kind: 'before', whole: whole.says, rests: whole.rests } }, moved));
   }
   // Each group is charged the install that moved since it ran. A placed test is
   // charged one change, from its stand to the tree, in the journal's lines
@@ -396,9 +397,7 @@ async function untested(request: SuiteRequest): Promise<SuiteReading> {
           }),
         };
 
-  // The local ladder covers all stands and install effects. A readable budget prices direct edits in the journal's diff alone.
-  const edited = narrowing === undefined || narrowing.whole.length === 0 ? moved : groups[0]!.changed;
-  const answer = await said({ ...rested, ground, edited }, relations);
+  const answer = await said(withEdits({ ...rested, ground }, moved, groups[0]!.changed), relations);
   // FIXME: a stand's tests were read against their own diff, and the case cut
   // reads the journal's alone, so a selection with stands runs its files whole.
   if (request.grain !== 'case' || ground.kind !== 'read' || stands.length > 0) return answer;
