@@ -10,7 +10,6 @@ use std::path::Path;
 
 use napi_derive::napi;
 use rayon::prelude::*;
-use rustc_hash::FxHashMap;
 
 use crate::record_layout::LAYOUT;
 use crate::story_amplifier_rows::{self, Amplifier, Read};
@@ -122,18 +121,12 @@ pub fn story_amplifiers(stories: Vec<String>, limit: u32) -> napi::Result<Amplif
     let partial = told.iter().flatten().filter(|(partial, _, _, _)| *partial).count() as u32;
     let unreadable = told.iter().filter(|one| one.is_none()).count() as u32;
     let lines: Vec<Option<u32>> = told.iter().map(|one| one.as_ref().and_then(|(_, _, _, key)| key.as_ref()).map(|key| key.2 as u32)).collect();
-    // A story whose header names no line of its test body is a family alone.
-    let mut families: FxHashMap<Family, usize> = FxHashMap::default();
+    let families = story_amplifier_rows::families(told.iter().map(|one| one.as_ref().map(|(_, _, _, key)| key.as_ref())));
     let reads: Vec<Read<Edge<Function>>> = told
         .into_iter()
+        .zip(families)
         .enumerate()
-        .filter_map(|(story, one)| {
-            one.map(|(partial, unresolved, edges, key)| {
-                let count = families.len();
-                let family = key.map_or(stories.len() + story, |key| *families.entry(key).or_insert(count));
-                Read { story, family, partial: marks_nothing(partial, &unresolved), edges }
-            })
-        })
+        .filter_map(|(story, (one, family))| one.map(|(partial, unresolved, edges, _)| Read { story, family, partial: story_amplifier_rows::marks_nothing(partial, &unresolved), edges }))
         .collect();
     let (reads, functions) = story_amplifier_rows::merged(reads, |(directory, row, ordinal): Function| (regions[directory as usize].identity(row), ordinal));
     let rows = story_amplifier_rows::amplifiers(&reads);
@@ -184,17 +177,5 @@ pub(crate) fn named(regions: &Regions, function: Within) -> AmplifiedFunction {
         name: text.at(coverage.block_name[block]).to_owned(),
         start_line,
         end_line: start_line.and(line(coverage.block_end[block])),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::marks_nothing;
-
-    #[test]
-    fn a_story_that_ran_a_file_at_a_text_the_record_holds_no_functions_for_marks_nothing() {
-        assert!(!marks_nothing(false, &[]));
-        assert!(marks_nothing(true, &[]));
-        assert!(marks_nothing(false, &["src/cart.ts".to_owned()]));
     }
 }

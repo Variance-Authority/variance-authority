@@ -23,6 +23,7 @@ import { WORKTREE_LIST, worktreeList } from './worktree-list.js';
 import { gapAfter, type LineRange } from './test-selection/diff-lines.js';
 import { newFileDiff, newFileShown } from './new-file-diff.js';
 import { changeInRecord, changeReadOf, placeThrough, type ChangeRead, type Hunk } from './test-selection/placed.js';
+import { readChangeNames, type ChangeNamed } from './unmerged-reads.js';
 import { sharingOf, together, type FilesOnly, type ProposalPlace, type ProposalWords, type Sharing, type UnmergedPlace } from './unmerged-sharing.js';
 
 /** An open pull request as its host lists it: the commit at its head and the paths it changes. */
@@ -42,15 +43,27 @@ export interface ListedPullRequest {
   readonly words: ProposalWords;
 }
 
-/** One change read from git: its merge base with the mainline, the files it changed, and their old-side lines at that base. */
-interface ReadChange extends ChangeRead {
+/**
+ * One change read from git by name: its merge base with the mainline and the
+ * files it names. Its lines are read only for the files another change shares,
+ * when it is set beside one.
+ */
+interface ReadChange {
   readonly base: string;
   /** Read in the worktree at this path, or at the commit `head` when absent. */
   readonly at?: string;
   /** The worktree's untracked files, read as additions, by their path from its top level. */
   readonly untracked?: readonly string[];
   readonly head: string;
+  /**
+   * The files git names, each one whose bytes, mode or presence differ from
+   * `base`: a file whose stat alone moved is not one.
+   */
+  readonly named: ReadonlySet<string>;
 }
+
+/** The asked change: read whole, lines and all, for every other change is set beside it. */
+interface AskedChange extends ReadChange, ChangeRead {}
 
 /** A file an asker plans to change, and the lines of it, as its checkout holds them, when it names some. */
 export interface PlannedPlace {
@@ -87,6 +100,14 @@ const toFiles = (base: string): readonly string[] => ['diff-index', ...DIFF_LINE
 
 /** From `base` to the commit `head`. */
 const toCommit = (base: string, head: string): readonly string[] => ['diff-tree', '-r', ...DIFF_LINES, base, head];
+
+/** The files `files` names, each a path and never a pattern, for a read that takes pathspecs. */
+const only = (files: readonly string[]): readonly string[] => ['--', ...files];
+
+/** Git's options, before the command, that read every pathspec as a path. */
+const LITERAL = ['--literal-pathspecs'];
+
+const named = (listed: string): readonly string[] => listed.split('\0').filter((file) => file !== '');
 
 function real(path: string): string {
   try {
@@ -130,25 +151,36 @@ function added(path: string, file: string): string {
   }
 }
 
-/** A worktree's change: its diff from its merge base to its files on disk, untracked files included. */
-function worktreeChange(path: string, head: string, mainline: string): ReadChange | undefined {
+/** The asked worktree's change, lines and all. */
+function askedChange(path: string, head: string, mainline: string): AskedChange | undefined {
   const base = mergeBase(path, head, mainline);
   if (base === undefined) return undefined;
   // bound: the change's own new files — ignored files are excluded, so what is left is what the change adds
-  const untracked = git(path, ['ls-files', '--others', '--exclude-standard', '--full-name', '-z']).split('\0').filter((file) => file !== '');
+  const untracked = named(git(path, ['ls-files', '--others', '--exclude-standard', '--full-name', '-z']));
   const diff = [git(path, toFiles(base)), ...untracked.map((file) => added(path, file))].join('\n');
-  return { base, at: path, head, untracked, ...changeReadOf(diff) };
+  const read = changeReadOf(diff);
+  return { base, at: path, head, untracked, named: new Set(read.lines.keys()), ...read };
 }
 
-/** A commit's change from its merge base, or `undefined` when this clone does not hold the commit. */
-function commitChange(root: string, head: string, mainline: string): ReadChange | undefined {
-  const base = mergeBase(root, head, mainline);
-  if (base === undefined) return undefined;
-  const diff = git(root, toCommit(base, head));
-  return { base, head, ...changeReadOf(diff) };
+/**
+ * The change's lines in `files`, from `from`: its own base when absent. An
+ * untracked file `from` already holds is no addition from there and is left
+ * out. Nothing is read when `files` names none of the change's files.
+ */
+function diffOf(root: string, change: ReadChange, files: ReadonlySet<string>, from = change.base, held: ReadonlySet<string> = new Set()): string {
+  const untracked = new Set((change.untracked ?? []).filter((file) => files.has(file)));
+  const tracked = [...files].filter((file) => change.named.has(file) && !untracked.has(file));
+  if (change.at === undefined) return tracked.length === 0 ? '' : git(root, [...LITERAL, ...toCommit(from, change.head), ...only(tracked)]);
+  const at = change.at;
+  // bound: the files both changes touch, named as pathspecs
+  return [...(tracked.length === 0 ? [] : [git(at, [...LITERAL, ...toFiles(from), ...only(tracked)])]), ...[...untracked].filter((file) => !held.has(file)).map((file) => added(at, file))].join('\n');
 }
 
-const filesOf = (change: ReadChange): ReadonlySet<string> => new Set(change.lines.keys());
+/** The change's own reading of `files`: the files git still lists once their contents are read, and their lines. */
+function ownRead(root: string, change: ReadChange, files: ReadonlySet<string>): ChangeRead {
+  return changeReadOf(diffOf(root, change, files));
+}
+
 
 /** The same change read the other way: from the checkout's files back to its base. */
 const inverse = (hunks: readonly Hunk[]): readonly Hunk[] =>
@@ -160,7 +192,7 @@ const inverse = (hunks: readonly Hunk[]): readonly Hunk[] =>
  * inserted stand after the base line they follow, beside the lines it kept. A file named with no lines
  * compares by name alone.
  */
-function plannedAt(planned: readonly PlannedPlace[], mine: ReadChange): ReadonlyMap<string, readonly LineRange[]> {
+function plannedAt(planned: readonly PlannedPlace[], mine: AskedChange): ReadonlyMap<string, readonly LineRange[]> {
   const out = new Map<string, LineRange[]>();
   for (const { file, lines } of planned) {
     const ranges = out.get(file) ?? [];
@@ -181,36 +213,41 @@ function written(back: readonly Hunk[], range: LineRange): readonly LineRange[] 
 }
 
 /**
- * The other change's lines in `base`'s numbers: its own when it stands on
- * `base`, carried there when it does not. Every file it lists stays, as
- * `changeInRecord` keeps it.
+ * The other change's files among `files`, once read, and their lines in
+ * `base`'s numbers: its own when it stands on `base`, carried there when it
+ * does not. Every file it lists stays, as `changeInRecord` keeps it.
  */
-function linesAt(root: string, other: ReadChange, base: string): ReadonlyMap<string, readonly LineRange[]> {
-  if (other.base === base) return other.lines;
-  // The diff from `base` to the other change's tree, read where that tree is.
-  if (other.at === undefined) return changeInRecord(git(root, toCommit(base, other.head)), other);
-  const at = other.at;
-  const untracked = other.untracked ?? [];
+function linesAt(root: string, other: ReadChange, base: string, both: ReadonlySet<string>): { readonly theirs: ReadonlySet<string>; readonly carried: ReadonlyMap<string, readonly LineRange[]> } {
+  const own = ownRead(root, other, both);
+  // The names read settled which files are shared; the lines read only places them. A shared file with no lines compares by name.
+  if (other.base === base) return { theirs: both, carried: own.lines };
   // An untracked file `base` already holds is no addition from there, and has no lines to carry: it is shared by name.
-  // bound: the worktree's untracked files, named as pathspecs, which the change itself added
-  const held = new Set(untracked.length === 0 ? [] : git(at, ['ls-tree', '--name-only', '-z', base, '--', ...untracked]).split('\0').filter((file) => file !== ''));
-  const diff = [git(at, toFiles(base)), ...untracked.filter((file) => !held.has(file)).map((file) => added(at, file))].join('\n');
-  const carried = new Map(changeInRecord(diff, other));
+  const untracked = (other.untracked ?? []).filter((file) => both.has(file));
+  // bound: the worktree's untracked files both changes touch, named as pathspecs
+  const held = new Set(other.at === undefined || untracked.length === 0 ? [] : named(git(other.at, [...LITERAL, 'ls-tree', '--name-only', '-z', base, ...only(untracked)])));
+  // The diff from `base` to the other change's tree, read where that tree is.
+  const carried = new Map(changeInRecord(diffOf(root, other, both, base, held), own));
   for (const file of held) carried.delete(file);
-  return carried;
+  return { theirs: both, carried };
 }
 
-/** The other change's files, and its lines carried to `mine`'s base, or the host's file list and why it stands in. */
-function readAgainst(root: string, mine: ReadChange, read: Candidate['read'], listed: readonly string[]): { readonly theirs: ReadonlySet<string>; readonly carried?: ReadonlyMap<string, readonly LineRange[]>; readonly filesOnly?: FilesOnly } {
+/**
+ * The other change's files that `mine` also touches, and their lines carried
+ * to `mine`'s base, or the host's file list and why it stands in. Only the
+ * files both name are read: a change that shares none has no line read.
+ */
+function readAgainst(root: string, mine: AskedChange, read: Candidate['read'], listed: readonly string[]): { readonly theirs: ReadonlySet<string>; readonly carried?: ReadonlyMap<string, readonly LineRange[]>; readonly filesOnly?: FilesOnly } {
   if ('filesOnly' in read) return { theirs: new Set(listed), filesOnly: read.filesOnly };
-  return { theirs: filesOf(read.change), carried: linesAt(root, read.change, mine.base) };
+  const both = new Set([...mine.lines.keys()].filter((file) => read.change.named.has(file)));
+  if (both.size === 0) return { theirs: both };
+  return linesAt(root, read.change, mine.base, both);
 }
 
-/** A pull request's commit read, or why only its listed files can be. */
-function pullChange(root: string, head: string, mainline: string): Candidate['read'] {
-  if (!holdsCommit(root, head)) return { filesOnly: 'head-not-held' };
-  const change = commitChange(root, head, mainline);
-  return change === undefined ? { filesOnly: 'lines-unread' } : { change };
+/** A pull request's commit as read by name, or why only its listed files can be. */
+function commitRead(head: string, names: ChangeNamed): Candidate['read'] {
+  if (!names.held) return { filesOnly: 'head-not-held' };
+  if (names.base === undefined || names.base === null || names.unread) return { filesOnly: 'lines-unread' };
+  return { change: { base: names.base, head, named: new Set(names.files) } };
 }
 
 /** One place a change was seen, and what of it can be read there. */
@@ -266,13 +303,13 @@ export function holdsCommit(root: string, commit: string): boolean {
 export function unmergedChanges(root: string, mainline: string, pullRequests: () => readonly ListedPullRequest[], planned: readonly PlannedPlace[] = []): UnmergedChanges {
   const here = real(git(root, ['rev-parse', '--show-toplevel']).trim());
   const head = git(here, ['rev-parse', 'HEAD']).trim();
-  const changed = worktreeChange(here, head, mainline);
+  const changed = askedChange(here, head, mainline);
   if (changed === undefined) throw new Error(`\`${mainline}\` and this checkout's HEAD share no history`);
   const asked = planned.length > 0 ? 'named' : 'diff';
   const mine = asked === 'named' ? { ...changed, lines: plannedAt(planned, changed) } : changed;
-  if (filesOf(mine).size === 0) return { mainline, base: mine.base, files: 0, asked, sharing: [], apart: 0, unread: [], filesCut: [], otherBase: [] };
+  if (mine.lines.size === 0) return { mainline, base: mine.base, files: 0, asked, sharing: [], apart: 0, unread: [], filesCut: [], otherBase: [] };
 
-  const { candidates, unread } = candidatesOf(here, head, mainline, pullRequests, 'others');
+  const { candidates, unread } = candidatesOf(here, head, mainline, pullRequests, 'others', new Set(mine.lines.keys()));
   const sharing: Sharing[] = [];
   const filesCut: ProposalPlace[] = [];
   const otherBase: { place: ProposalPlace; base: string }[] = [];
@@ -280,7 +317,7 @@ export function unmergedChanges(root: string, mainline: string, pullRequests: ()
   let apart = 0;
   for (const candidate of candidates) {
     const readings = [candidate, ...candidate.pulled]
-      .filter(({ read }) => !('change' in read) || filesOf(read.change).size > 0);
+      .filter(({ read }) => !('change' in read) || read.change.named.size > 0);
     if (readings.length === 0) continue;
     const shared: Sharing[] = [];
     for (const reading of readings) {
@@ -294,61 +331,60 @@ export function unmergedChanges(root: string, mainline: string, pullRequests: ()
     if (shared.length === 0) apart += 1;
     else sharing.push(...together(shared));
   }
-  return { mainline, base: mine.base, files: filesOf(mine).size, asked, sharing, apart, unread, filesCut, otherBase };
+  return { mainline, base: mine.base, files: mine.lines.size, asked, sharing, apart, unread, filesCut, otherBase };
 }
 
 /**
  * Every change of the repository at `here`, whose commit is `head`: each worktree's, with the pull requests that are that
- * change seen again, and each pull request that is none's. `which` says whether this checkout's change is among them.
+ * change seen again, and each pull request that is none's. `which` says whether this checkout's change is among them, and
+ * `within`, when given, the only files a worktree's untracked ones are looked for among.
  */
-function candidatesOf(here: string, head: string, mainline: string, pullRequests: () => readonly ListedPullRequest[], which: 'every' | 'others'): { readonly candidates: Iterable<Candidate>; readonly unread: readonly string[] } {
+function candidatesOf(here: string, head: string, mainline: string, pullRequests: () => readonly ListedPullRequest[], which: 'every' | 'others', within?: ReadonlySet<string>): { readonly candidates: Iterable<Candidate>; readonly unread: readonly string[] } {
   const trees = worktreesOf(here);
   const ownBranch = trees.find((tree) => real(tree.path) === here)?.branch;
   const byHead = new Map<string, Candidate>();
   const byBranch = new Map<string, Candidate>();
   const unread: string[] = [];
-  for (const tree of trees) {
-    if (which === 'others' && real(tree.path) === here) continue;
-    if (tree.gone) {
+  const asked = trees.filter((tree) => which === 'every' || real(tree.path) !== here);
+  unread.push(...asked.filter(({ gone }) => gone).map(({ path }) => path));
+  const read = asked.filter(({ gone }) => !gone);
+  // The worktrees are read while the host lists the pull requests.
+  const reading = readChangeNames(read.map((tree) => ({ at: tree.path, head: tree.head, worktree: true })), mainline, within);
+  const pulls = pullRequests();
+  reading.take().forEach((names, at) => {
+    const tree = read[at]!;
+    // Its index or objects git cannot read, or no history in common with the mainline: the others still answer.
+    if (names.base === undefined || names.base === null || names.unread) {
       unread.push(tree.path);
-      continue;
+      return;
     }
-    let change: ReadChange | undefined;
-    try {
-      change = worktreeChange(tree.path, tree.head, mainline);
-    } catch {
-      // Its index or objects git cannot read: the others still answer.
-      change = undefined;
-    }
-    if (change === undefined) {
-      unread.push(tree.path);
-      continue;
-    }
+    const change: ReadChange = { base: names.base, at: tree.path, head: tree.head, untracked: names.untracked, named: new Set([...names.files, ...names.untracked]) };
     const candidate: Candidate = { place: { kind: 'worktree', path: tree.path, ...(tree.branch === undefined ? {} : { branch: tree.branch }) }, read: { change }, pulled: [] };
     // Each worktree holds its own change, edits included: a second one on the same commit is keyed by its path.
     byHead.set(byHead.has(tree.head) ? `${tree.head} ${tree.path}` : tree.head, candidate);
     if (tree.branch !== undefined) byBranch.set(tree.branch, candidate);
-  }
-  const commits = new Map<string, Candidate['read']>();
-  for (const pull of pullRequests()) {
+  });
+  const heads = [...new Set(pulls.flatMap(({ head: commit }) => (commit === undefined ? [] : [commit])))];
+  const named = readChangeNames(heads.map((commit) => ({ at: here, head: commit, worktree: false })), mainline).take();
+  const commits = new Map(heads.map((commit, at) => [commit, commitRead(commit, named[at]!)]));
+  for (const pull of pulls) {
     // A pull request is a worktree's change when, from this repository, it is on that worktree's branch, pushed then or earlier,
     // and otherwise when it points at that worktree's commit: worktrees cut at one commit differ by their edits, and the branch tells them apart.
     const sameRepository = pull.crossRepository !== true;
-    const named = sameRepository ? byBranch.get(pull.branch) : undefined;
-    if (which === 'others' && named === undefined && (pull.head === head || (sameRepository && ownBranch !== undefined && pull.branch === ownBranch))) continue;
+    const onBranch = sameRepository ? byBranch.get(pull.branch) : undefined;
+    if (which === 'others' && onBranch === undefined && (pull.head === head || (sameRepository && ownBranch !== undefined && pull.branch === ownBranch))) continue;
     const place: ProposalPlace = { kind: 'pull-request', number: pull.number, branch: pull.branch, words: pull.words };
     if (pull.head === undefined) {
       // No commit to share with another: it is its own change, keyed by its number.
-      const read = { filesOnly: 'head-not-given' } as const;
-      if (named === undefined) byHead.set(`#${String(pull.number)}`, { place, read, pull, pulled: [] });
-      else named.pulled.push({ place, read, pull });
+      const filesOnly = { filesOnly: 'head-not-given' } as const;
+      if (onBranch === undefined) byHead.set(`#${String(pull.number)}`, { place, read: filesOnly, pull, pulled: [] });
+      else onBranch.pulled.push({ place, read: filesOnly, pull });
       continue;
     }
-    const read = commits.get(pull.head) ?? pullChange(here, pull.head, mainline);
-    commits.set(pull.head, read);
-    const seen = named ?? byHead.get(pull.head);
-    if (seen === undefined) byHead.set(pull.head, { place, read, pull, pulled: [] });
-    else seen.pulled.push({ place, read, pull });
+    const fromCommit = commits.get(pull.head)!;
+    const seen = onBranch ?? byHead.get(pull.head);
+    if (seen === undefined) byHead.set(pull.head, { place, read: fromCommit, pull, pulled: [] });
+    else seen.pulled.push({ place, read: fromCommit, pull });
   }
   return { candidates: byHead.values(), unread };
 }
@@ -382,7 +418,7 @@ export function unmergedWork(root: string, mainline: string, pullRequests: () =>
   for (const candidate of candidates) {
     const readings = [candidate, ...candidate.pulled];
     for (const reading of readings) partlyRead(reading, isMainline, filesCut, otherBase);
-    const files = new Set(readings.flatMap(({ read, pull }) => ('change' in read ? [...filesOf(read.change)] : pull?.files ?? [])));
+    const files = new Set(readings.flatMap(({ read, pull }) => ('change' in read ? [...read.change.named] : pull?.files ?? [])));
     const places = readings.map(({ place }) => place);
     if (files.size > 0) changes.push({ places, here: places.some((place) => place.kind === 'worktree' && real(place.path) === here), files: [...files].sort() });
   }

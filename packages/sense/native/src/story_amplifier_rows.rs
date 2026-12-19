@@ -183,6 +183,28 @@ pub(crate) fn merged<K: Copy, I: Eq + std::hash::Hash>(reads: Vec<Read<Edge<K>>>
     (reads, firsts)
 }
 
+/// Whether a story is no evidence for a mark: its tape is not its test's whole work, or it ran a file at a text the
+/// record holds no functions for, whose visits the walk cannot place and so leaves out of every call's cost.
+pub(crate) fn marks_nothing(partial: bool, unresolved: &[String]) -> bool {
+    partial || !unresolved.is_empty()
+}
+
+/// Each story's family, by the key its header gives, numbered in the order first met: a story with no key, whose
+/// header names no line of its test body, or that could not be read, is a family alone.
+pub(crate) fn families<K: Eq + std::hash::Hash>(keys: impl ExactSizeIterator<Item = Option<Option<K>>>) -> Vec<usize> {
+    let alone = keys.len();
+    let mut numbers: FxHashMap<K, usize> = FxHashMap::default();
+    keys.enumerate()
+        .map(|(story, key)| match key.flatten() {
+            Some(key) => {
+                let next = numbers.len();
+                *numbers.entry(key).or_insert(next)
+            }
+            None => alone + story,
+        })
+        .collect()
+}
+
 #[cfg(test)]
 #[path = "story_amplifier_rows_tests.rs"]
 mod tests;

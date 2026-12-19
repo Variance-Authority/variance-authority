@@ -38,5 +38,11 @@
     "to": "sense/src/test-selection/vitest*",
     "type": "restricted",
     "message": "shipped source outside test selection reads its Vitest integration through the package index, never directly; a shared answer moves into a runner-neutral file"
+  },
+  {
+    "from": "*/src",
+    "to": "sense/src/test-selection/cargo*",
+    "type": "restricted",
+    "message": "shipped source outside test selection reads its Cargo integration through the package index, never directly; a shared answer moves into a runner-neutral file"
   }
 ]

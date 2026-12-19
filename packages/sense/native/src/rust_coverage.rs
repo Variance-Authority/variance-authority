@@ -24,6 +24,8 @@ use napi_derive::napi;
 use rayon::prelude::*;
 use variance_sense_instrument::native::{Cut, Utf16};
 
+use crate::block_owner::{innermost_block, written_in};
+
 /// One file a test entered: its module id and the ordinals of the regions entered.
 #[napi(object)]
 pub struct RustEntered {
@@ -294,39 +296,86 @@ fn value(counter: Counter, counters: &[u64], expressions: &[Expression], values:
 }
 
 /// A Rust file of the checkout, cut once for every profile that entered it.
-struct File {
+pub(crate) struct File {
     id: String,
     /// None for a file the cut cannot parse, whose root alone is charged.
     cut: Option<Cut>,
+    /// Each `for`'s pattern, in the units the cut's blocks are in, and its body's block.
+    bindings: Vec<crate::rust_cut::Binding>,
+    /// The blocks that are closures, in order.
+    closures: Vec<u32>,
     /// Where each line starts, in bytes.
     lines: Vec<usize>,
     utf16: Option<Utf16>,
 }
 
 impl File {
-    fn read(path: &Path, root: &Path) -> Option<File> {
+    pub(crate) fn read(path: &Path, root: &Path) -> Option<File> {
         let relative = path.strip_prefix(root).ok()?;
         let source = std::fs::read_to_string(path).ok()?;
-        let cut = crate::rust_cut::cut(&source);
+        let (cut, mut bindings, closures) =
+            crate::rust_cut::bound(&source).map_or((None, Vec::new(), Vec::new()), |shaped| (Some(shaped.cut), shaped.bindings, shaped.closures));
         let id = variance_sense_instrument::module_id(&relative.to_string_lossy().replace('\\', "/"), &source);
         let lines = std::iter::once(0).chain(source.match_indices('\n').map(|(at, _)| at + 1)).collect();
         let utf16 = (!source.is_ascii()).then(|| Utf16::new(&source));
-        Some(File { id, cut, lines, utf16 })
+        if let Some(table) = &utf16 {
+            bindings.iter_mut().for_each(|binding| (binding.start, binding.end) = (table.at(binding.start), table.at(binding.end)));
+        }
+        Some(File { id, cut, bindings, closures, lines, utf16 })
+    }
+
+    /// The module id a journal and a story name it by, `path@digest`.
+    pub(crate) fn id(&self) -> &str {
+        &self.id
+    }
+
+    /// Its regions, or none where the cut refused it.
+    pub(crate) fn cut(&self) -> Option<&Cut> {
+        self.cut.as_ref()
+    }
+
+    /// The 1-based line a region's start, in UTF-16 code units, is on.
+    pub(crate) fn line_of(&self, at: u32) -> usize {
+        self.lines.partition_point(|start| self.utf16.as_ref().map_or(*start as u32, |table| table.at(*start as u32)) <= at)
+    }
+
+    /// A closure's number among the closures written in the function or closure around it, and how many closures
+    /// deep it is; none for a block that is no closure.
+    pub(crate) fn numbered(&self, ordinal: u32) -> Option<(usize, usize)> {
+        let blocks = &self.cut.as_ref()?.blocks;
+        // The function or closure a block is written in, through the loops between.
+        let around = |at: u32| written_in(blocks, blocks.get(at as usize)?.owner?).map(|(function, _)| function);
+        self.closures.binary_search(&ordinal).ok()?;
+        let parent = around(ordinal);
+        let number = self.closures.iter().take_while(|it| **it < ordinal).filter(|it| around(**it) == parent).count();
+        let mut depth = 1;
+        let mut at = parent;
+        while let Some(outer) = at.filter(|it| self.closures.binary_search(it).is_ok()) {
+            depth += 1;
+            at = around(outer);
+        }
+        Some((number, depth))
     }
 
     /// How many blocks the cut declares, the root among them.
-    fn blocks(&self) -> u32 {
+    pub(crate) fn blocks(&self) -> u32 {
         self.cut.as_ref().map_or(1, |cut| cut.blocks.len().max(1) as u32)
     }
 
-    /// The innermost block around a region that starts at a 1-based line and byte column.
-    fn charged(&self, line: usize, column: usize) -> Option<u32> {
+    /// The innermost block around a region that starts at a 1-based line and byte column, where a `for`'s pattern
+    /// is its body's: the item is bound once a round.
+    pub(crate) fn charged(&self, line: usize, column: usize) -> Option<u32> {
         let byte = *self.lines.get(line.checked_sub(1)?)? + column.saturating_sub(1);
         let at = self.utf16.as_ref().map_or(byte as u32, |table| table.at(byte as u32));
+        // A pattern holds no loop, so the one around a point is the only one.
+        if let Some(binding) = self.bindings.iter().find(|binding| binding.start <= at && at < binding.end) {
+            return Some(binding.body);
+        }
         // Blocks are in pre-order, so the last one around a point is the innermost.
-        self.cut.as_ref()?.blocks.iter().rposition(|block| block.start <= at && at < block.end).map(|ordinal| ordinal as u32)
+        innermost_block(&self.cut.as_ref()?.blocks, at)
     }
 }
+
 
 #[cfg(test)]
 mod tests {
@@ -402,5 +451,31 @@ mod tests {
         assert_eq!(entered.len(), 1);
         assert_eq!(entered[0].id, variance_sense_instrument::module_id("broken.rs", source));
         assert_eq!(entered[0].ordinals.to_vec(), vec![0]);
+    }
+
+    // Spec 0077: a counter is charged to the innermost region around it, and a closure and a loop's body are regions,
+    // so an edit inside a closure the test never called keeps that test out.
+    #[test]
+    fn a_counter_is_charged_to_the_loop_body_or_closure_it_is_in() {
+        let root = std::env::temp_dir().join(format!("variance-rust-charge-{}", std::process::id()));
+        std::fs::create_dir_all(&root).expect("a scratch directory");
+        let source = "fn sum(items: &[u32]) -> u32 {\n    let mut total = 0;\n    for item in items {\n        total += item;\n    }\n    let twice = |x: u32| x * 2;\n    twice(total)\n}\n";
+        std::fs::write(root.join("sum.rs"), source).expect("the file is written");
+        let file = File::read(&root.join("sum.rs"), &root);
+        std::fs::remove_dir_all(&root).ok();
+        let map = Map {
+            files: vec![file.expect("a file under the root")],
+            functions: vec![Function {
+                key: (1, 2),
+                expressions: Vec::new(),
+                regions: vec![(Counter::instrumentation(0), 0, 1, 1), (Counter::instrumentation(1), 0, 4, 9), (Counter::instrumentation(2), 0, 6, 26)],
+            }],
+            compiled: Vec::new(),
+            launched: Vec::new(),
+        };
+        let ordinals = |counters: Vec<u64>| map.entered(&Counts { version: 0, functions: HashMap::from([((1, 2), counters)]) })[0].ordinals.to_vec();
+        // The module, `sum`, `sum/for#0/body`, then `sum/twice`.
+        assert_eq!(ordinals(vec![1, 2, 0]), vec![0, 1, 2]);
+        assert_eq!(ordinals(vec![1, 2, 1]), vec![0, 1, 2, 3]);
     }
 }

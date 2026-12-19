@@ -40,6 +40,7 @@ mod fires;
 mod header;
 mod left_out;
 mod lines;
+mod naming;
 #[cfg_attr(not(feature = "addon"), allow(dead_code))]
 mod place;
 mod unprobed;
@@ -135,6 +136,7 @@ pub mod native {
     pub use crate::header::header;
     pub use crate::left_out::LeftOut;
     pub use crate::lines::Lines;
+    pub use crate::naming::{argument, body, Names};
     pub use crate::place::{place, Placed};
     pub use crate::walk::{Block, Guard, Kind};
     pub use crate::walk::capture::{bound, declared, parameters, Erased};
