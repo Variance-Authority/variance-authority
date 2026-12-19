@@ -1,24 +1,11 @@
 // compass: variance-authority.reach
 /**
  * `VARIANCE_AUTHORITY_BUDGET`: a ceiling of recorded test time on one run of
- * the selection, which the edit loop sets so it answers in seconds.
- *
- * With no distance asked, the loop widens by what the own tests left: a
- * changed file's own tests — those in its package that enter it — shortest
- * first, then, while changed regions other selected tests entered stay
- * unentered by them, the test entering the most of those, ties to its own
- * package first, then the nearer, then the shorter. A file whose own tests entered every changed region stops
- * there; a file with no own test reaches its nearest tests, however far.
- * Classic coverage guides the order and proves nothing. With a distance asked,
- * the cut is a prefix ordered by containment: own tests, then importers in the
- * package, then those in other packages, nearest first.
- * A readable budget gives the runner the files it admitted. The paths the
- * change edited are admitted outside it, whatever their price and whether or
- * not the runner collected first: the budget bounds the extra verification,
- * never the tests being worked on. Their recorded time is spent first, and the
- * runner keeps what it collects of them. A selection that declined to narrow
- * normally runs whole (ADR-0062). When a local change moves a `before` entry,
- * the wave runs the edited test files and leaves the rest of the suite to CI.
+ * the selection, which the edit loop sets so it answers in seconds. It bounds
+ * what runs beside the change, never the change: every path the change edited
+ * is admitted outside it. A selection that declined to narrow runs whole
+ * (ADR-0062), unless a local change moved a `before` entry: then the edited
+ * test files run and CI runs the rest.
  */
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
@@ -57,7 +44,11 @@ interface Candidate {
 
 /**
  * The selection cut to what fits `budget`, by the record's `times`; `home`
- * names the package a repository-relative file is in.
+ * names the package a repository-relative file is in. The change's edits are
+ * admitted first, whatever their price, and their recorded time spent; the
+ * rest of the ceiling takes the own tests and what they left (`guided`), or a
+ * prefix by containment when a distance was asked (`ranked`). The runner
+ * receives the admitted set and keeps what it collects of it.
  */
 export function withinBudget(
   selection: SuiteReading,
