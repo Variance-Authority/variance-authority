@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
+import { canonicalize } from '@variance-authority/core/format';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { sha256HexBytes } from '../packages/core/src/format/sha256.ts';
 import { declaration, planPath } from './tla-plan-declaration.mjs';
@@ -20,26 +21,18 @@ function verifiedJar(file) {
   return jar;
 }
 
-function canonical(value) {
-  if (Array.isArray(value)) return value.map(canonical);
-  if (value !== null && typeof value === 'object') {
-    return Object.fromEntries(Object.keys(value).sort(codeUnitOrder).map((key) => [key, canonical(value[key])]));
-  }
-  return value;
-}
-
 function casesFrom(output, label, expected) {
   const rows = [];
   for (const line of output.split(/\r?\n/)) {
     if (!line.startsWith(`"${prefix}`)) continue;
-    const row = canonical(JSON.parse(JSON.parse(line).slice(prefix.length)));
-    rows.push({ row, key: JSON.stringify(row) });
+    const row = JSON.parse(JSON.parse(line).slice(prefix.length));
+    rows.push(canonicalize(row));
   }
-  const distinct = new Set(rows.map(({ key }) => key)).size;
+  const distinct = new Set(rows).size;
   if (expected < 1 || rows.length !== expected || distinct !== expected) {
     throw new Error(`${label}: expected ${expected} distinct emitted cases, got ${distinct} distinct cases in ${rows.length} rows`);
   }
-  const cases = rows.sort((left, right) => codeUnitOrder(left.key, right.key)).map(({ row }) => row);
+  const cases = rows.sort(codeUnitOrder).map((row) => JSON.parse(row));
   return Buffer.from(`${JSON.stringify(cases, null, 2)}\n`);
 }
 
