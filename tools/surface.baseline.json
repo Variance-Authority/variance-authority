@@ -3231,7 +3231,7 @@
         "UnmergedChange": "interface",
         "UnmergedChanges": "interface",
         "UnmergedPlace": "type",
-        "UnmergedWork": "interface",
+        "UnmergedWork": "type",
         "Violation": "interface",
         "WalkedHelp": "interface",
         "WorkingTreeChanges": "interface",

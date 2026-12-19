@@ -97,10 +97,18 @@ export interface UnmergedSaid {
 /**
  * Every change {@link concurrentOf} would compare one with, the checkout's own
  * among them and none compared, with a sentence for each place that was not
- * read and for what the window left out.
+ * read and for what the window left out. `around` widens the checkout's own
+ * files, the only ones a worktree quiet in the window is asked about.
  */
-export function unmergedOf(root: string, mainline: Mainline, since: number, now: number): { readonly changes: readonly UnmergedSaid[]; readonly missed: readonly string[] } {
-  const read = againstMainline(mainline, () => unmergedWork(root, mainline.ref, since));
+export function unmergedOf(
+  root: string,
+  mainline: Mainline,
+  since: number,
+  now: number,
+  around?: (files: readonly string[]) => readonly string[],
+): { readonly changes: readonly UnmergedSaid[]; readonly missed: readonly string[] } {
+  const read = againstMainline(mainline, () => unmergedWork(root, mainline.ref, since, around));
+  if ('unchanged' in read) return { changes: [], missed: [`This checkout changes nothing from the mainline, so there is nothing to set other work beside, and none is read.`] };
   return { changes: read.changes.map(({ places, here, files }) => ({ places: places.map(placeOf), here, files })), missed: [windowSaid(read.window, now), ...missedOf(read)] };
 }
 

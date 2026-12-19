@@ -347,12 +347,13 @@ checkout's change touches. Active means moved within a window, two hours unless
 every window takes; `m` is a month there, so it is refused:
 
 - **A worktree** of the repository moves when git writes its index, its `HEAD`
-  or `HEAD`'s log, as a commit, a checkout or a stage does. For `ask
-  concurrent`, it also moves when it holds an edit to one of the files asked
-  about that was written within the window, one no git command has looked at
-  included: git is asked about those files alone, never the worktree's whole
-  tree. `view --concurrent` asks about no files, so there only git's own files
-  date a worktree.
+  or `HEAD`'s log, as a commit, a checkout or a stage does. It also moves when
+  it holds an edit, written within the window, to one of the files asked about,
+  one no git command has looked at included: git is asked about those files
+  alone, never the worktree's whole tree. `ask concurrent` asks about the files
+  named or this checkout's diff; `view --concurrent` about this checkout's diff
+  and the packages that hold it, and reads nothing when this checkout changes
+  nothing.
 - **A remote branch** moves when a fetch moves it: the time is the fetch's entry
   in the ref's log, not the commit's date, so a branch rebased onto an old
   commit and pushed ten minutes ago is active. A ref a clone wrote has no log

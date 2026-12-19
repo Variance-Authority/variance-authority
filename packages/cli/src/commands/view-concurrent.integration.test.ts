@@ -3,7 +3,7 @@ import { readFileSync, rmSync } from 'node:fs';
 import { basename } from 'node:path';
 import { mapPane, type ViewConcurrent, type ViewMap } from '@variance-authority/report/map';
 import { describe, expect, it } from 'vitest';
-import { commit, fetched, git, worktree, write } from './ask-concurrent.fixture.js';
+import { commit, fetched, git, leftAlone, worktree, write } from './ask-concurrent.fixture.js';
 import { viewOutput } from './view-command.js';
 import { readConcurrent } from './view-concurrent-read.js';
 import { atMainline, mappedWorkspace } from './view-map.fixture.js';
@@ -11,6 +11,10 @@ import { atMainline, mappedWorkspace } from './view-map.fixture.js';
 const NOW = Date.now();
 const core = 'packages/core/src/index.ts';
 const kit = 'packages/kit/src/index.ts';
+const app = 'packages/app/src/index.ts';
+
+/** This checkout's own change, in a package no other change in these cases edits, so there is work to set the others beside. */
+const mine = (root: string, value = 0): void => write(root, app, `export const app = () => ${String(value)};\n`);
 
 /** The mapped workspace as a clone with a remote, at its mainline. */
 async function cloned(): Promise<string> {
@@ -47,6 +51,7 @@ describe('where unmerged work is, as a page of `variance view --concurrent` carr
     write(two, core, 'export const core = () => 3;\n');
     write(two, kit, 'export const kit = () => 3;\n');
     commit(two, 'two');
+    mine(root);
     const read = await carried(root);
     expect(counted(read)).toEqual([2, 1, 0]);
     expect(rowsOf(read, '@t/core', 'unmerged')).toEqual([[`worktree ${one} (one)`, 2], [`worktree ${two} (two)`, 1]]);
@@ -55,7 +60,7 @@ describe('where unmerged work is, as a page of `variance view --concurrent` carr
       [`worktree ${one} (one)`, core],
       [`worktree ${two} (two)`, core],
     ]);
-    expect(noted(read, 'unmerged work')).toMatch(/^2 unmerged changes, each read from where it left origin\/main, at [-0-9]+ [0-9:]+ UTC; 2 of them edit a package here$/u);
+    expect(noted(read, 'unmerged work')).toMatch(/^3 unmerged changes, each read from where it left origin\/main, at [-0-9]+ [0-9:]+ UTC; 3 of them edit a package here$/u);
   });
 
   it('counts a worktree and its pushed branch once, marks this checkout, and counts a remote branch no worktree holds', async () => {
@@ -86,11 +91,13 @@ describe('where unmerged work is, as a page of `variance view --concurrent` carr
     const child = worktree(root, 'child');
     git(['reset', '--hard', 'parent'], child);
     write(child, kit, 'export const kit = () => 3;\n');
+    mine(root);
     expect(counted(await carried(root))).toEqual([2, 1, 0]);
 
     git(['merge', '--squash', 'parent'], root);
     commit(root, 'parent, squashed');
     atMainline(root);
+    mine(root, 1);
     expect(counted(await carried(root))).toEqual([2, 1, 0]);
   });
 
@@ -98,9 +105,29 @@ describe('where unmerged work is, as a page of `variance view --concurrent` carr
     const root = await cloned();
     const gone = worktree(root, 'gone');
     rmSync(gone, { recursive: true });
+    mine(root);
     const read = await carried(root);
     expect(noted(read, 'not read whole')).toMatch(/Worktree .*gone could not be read\.$/u);
     expect(counted(read)).toEqual([0, 0, 0]);
+  });
+
+  it('names a worktree quiet in the window by an edit it holds to a file of this checkout, and reads none where this checkout changes nothing', async () => {
+    const root = await cloned();
+    const near = worktree(root, 'near');
+    write(near, core, 'export const core = () => 5;\n');
+    leftAlone(near, 3);
+    write(near, core, 'export const core = () => 6;\n');
+    const far = worktree(root, 'far');
+    write(far, 'packages/lone/src/index.ts', 'export const lone = () => 6;\n');
+    leftAlone(far, 3);
+    write(far, 'packages/lone/src/index.ts', 'export const lone = () => 7;\n');
+    const nothing = await carried(root);
+    expect(nothing.concurrent).toMatchObject({ changes: [], missed: [expect.stringContaining('This checkout changes nothing from the mainline')] });
+
+    write(root, core, 'export const core = () => 4;\n');
+    const read = await carried(root);
+    expect(rowsOf(read, '@t/core', 'unmerged')!.map(([change]) => String(change))).toContain(`worktree ${near} (near)`);
+    expect(counted(read)[2]).toBe(0);
   });
 
   it('says why nothing was read where no mainline is known', async () => {
