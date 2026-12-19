@@ -299,8 +299,10 @@ pub(crate) fn id_digest(id: &str) -> Option<(&str, &str)> {
     (!path.is_empty() && !line(path) && !digest.is_empty() && digest.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))).then_some((path, digest))
 }
 
-/// The family of the story whose header is `header`: its file, its project and the line of its test body that ran
-/// first, a hook's lines passed over. `None` where the header names no such line.
+/// The family of the story whose header is `header`: the file its test body is written in, its project and the line of
+/// that body that ran first, a hook's lines passed over. `None` where the header names no such line. A JavaScript test
+/// body is in the story's file; a Rust test's in the file its header names as `body`, as a crate's tests all tell of
+/// its root: by the root alone, tests of different files entered at one line would read as one body at several sizes.
 pub(crate) fn family(header: &serde_json::Map<String, serde_json::Value>) -> Option<Family> {
     let lines = header.get("lines")?.as_array()?;
     let first = lines
@@ -310,5 +312,5 @@ pub(crate) fn family(header: &serde_json::Map<String, serde_json::Value>) -> Opt
         .filter_map(|line| Some((line.first()?.as_u64()?, line.get(1)?.as_u64()?)))
         .min()?;
     let text = |key: &str| header.get(key).and_then(serde_json::Value::as_str).map(str::to_owned);
-    Some((text("file")?, text("project"), first.1))
+    Some((text("body").or_else(|| text("file"))?, text("project"), first.1))
 }

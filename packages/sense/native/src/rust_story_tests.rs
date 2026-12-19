@@ -115,6 +115,23 @@ fn a_story_names_each_file_once_in_the_order_entered_and_its_family_by_the_line_
     assert_eq!(told(&places.files.iter().map(|file| (file.id(), file.blocks())).collect::<Vec<_>>(), "/w/src/lib.rs", "tests::at_8", &guards, &[3, 4], None).0.get("lines"), None);
 }
 
+// A crate's tests all tell of its root, and each is entered at a line of the file that holds it: two tests of different
+// files entered at the same line are two families, as two `it` bodies of different files are; one body is one family.
+#[test]
+fn tests_of_different_files_entered_at_one_line_are_two_families() {
+    let (root, mut places, file) = places();
+    std::fs::write(root.path().join("other.rs"), LIB).expect("written");
+    let other = places.file(&root.path().join("other.rs")).expect("read");
+    let files: Vec<(&str, u32)> = places.files.iter().map(|file| (file.id(), file.blocks())).collect();
+    let family = |at: usize| {
+        let test = ordinal(&places, at, "tests/at_8", "entry");
+        let guards = vec![Place::Nowhere, Place::Entry(at, test)];
+        crate::story_regions::family(&told(&files, "/w/src/lib.rs", "tests::at_8", &guards, &[2], Some((2, 21))).0)
+    };
+    assert_ne!(family(file), family(other), "one line of two files read as one test body");
+    assert_eq!(family(file), family(file));
+}
+
 // A `loop` goes back to the top of its body with no block outside it between: a round is going back to the block it was first gone into by.
 #[test]
 fn a_round_that_comes_back_without_leaving_the_body_is_the_block_it_was_first_gone_into_by() {
