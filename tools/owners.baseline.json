@@ -635,11 +635,6 @@
     "count": 1
   },
   {
-    "idiom": "digest",
-    "at": "tools/tla-plan-explorer.mjs",
-    "count": 1
-  },
-  {
     "idiom": "code-unit-order",
     "at": "tools/unrun.mjs",
     "count": 1

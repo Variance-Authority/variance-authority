@@ -1,10 +1,10 @@
 import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { codeUnitOrder } from '@variance-authority/core/segment';
+import { sha256HexBytes } from '../packages/core/src/format/sha256.ts';
 import { declaration, planPath } from './tla-plan-declaration.mjs';
 
 const prefix = 'VARIANCE_TEST_PLAN ';
@@ -15,7 +15,7 @@ function verifiedJar(file) {
   }
   const jar = resolve(file);
   // GitHub release assets declare full-width SHA-256 checksums.
-  const actual = createHash('sha256').update(readFileSync(jar)).digest('hex');
+  const actual = sha256HexBytes(readFileSync(jar));
   if (actual !== lock.sha256) throw new Error(`${jar}: SHA-256 differs from tools/tla-toolchain.json`);
   return jar;
 }
@@ -50,7 +50,12 @@ function runCheck(java, jar, directory, plan, check, index) {
   const run = spawnSync(java, [
     '-XX:+UseParallelGC', '-Xmx512m', '-cp', jar, 'tlc2.TLC', '-workers', '1',
     '-noGenerateSpecTE', '-metadir', join(directory, `states-${index}`), '-config', config, basename(plan.model),
-  ], { cwd: dirname(plan.model), encoding: 'utf8', timeout: 30_000 });
+  ], {
+    cwd: dirname(plan.model),
+    encoding: 'utf8',
+    // Fail the check if a model stops converging instead of tying up the rules job.
+    timeout: 30_000,
+  });
   if (run.error) throw new Error(`${label}: could not run TLC: ${run.error.message}`);
   const fail = (why) => new Error(`${label}: ${why}\n${run.stdout}${run.stderr}`);
   if (check.violates !== undefined) {
