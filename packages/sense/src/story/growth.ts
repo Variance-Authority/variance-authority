@@ -16,6 +16,7 @@ import { handedOf } from '../test-selection/grow-values-notes.js';
 import { readStoryHeader, reader, type NativeGrowthCalls, type Story } from './decode.js';
 import type { StoryEntry } from './entries.js';
 import { coordinatesOf } from './region-coordinates.js';
+import { readSized, type Sized } from './sized.js';
 import { inCheckout, regionsOfStory, textOf, type KnownRegions, type Region } from './story-regions.js';
 
 /** The most visits one call made to a region when the longest list it was handed had `length` items, and the test that made it. */
@@ -45,7 +46,7 @@ export interface Grown {
 }
 
 /** What the stories read hold between them about work and the length of the lists it was handed. */
-export interface Growth {
+export interface Handed {
   readonly stories: number;
   /** The stories that lost some of what their test ran or said, so a call or a list can be missing from them. */
   readonly partial: number;
@@ -61,6 +62,12 @@ export interface Growth {
   readonly compared: number;
   /** One row a function, the most visits beyond its list first. */
   readonly grown: readonly Grown[];
+}
+
+/** The growth the stories hold: against the lists their calls were handed, and against the sizes their tapes say. */
+export interface Growth extends Handed {
+  /** The families of stories handed no list, sized by their tapes; absent where no such family of two stories or more was read. */
+  readonly sized?: Sized;
 }
 
 /** One case's story, with the recorded regions of each module it went through. */
@@ -83,15 +90,22 @@ export interface StoryRead {
 /** The growth the stories in `entries` hold between them, each read and let go before the next. */
 export function readGrowth(root: string, entries: readonly StoryEntry[]): Growth {
   const known: KnownRegions = new Map();
+  // A story whose calls were handed a list that was not empty is read by its lists; only the others are sized from their tape.
+  const unhanded: StoryEntry[] = [];
   const reads = function* (): Generator<StoryRead> {
     for (const entry of entries) {
       const story = readStoryHeader(entry.path);
+      const { handed, clipped } = listsHanded(story.notes);
+      if (handed.size === 0 && clipped === 0) unhanded.push(entry);
       const { files, regions } = regionsOfStory(entry.path, story, known);
       const calls = (opens: Uint32Array) => reader('storyGrowth')(entry.path, opens);
       yield { file: entry.file, name: entry.name, story, ...(entry.written === undefined ? {} : { written: entry.written }), files: files.map((file) => inCheckout(root, file)), regions, calls };
     }
   };
-  return growthOf(reads());
+  const handed = growthOf(reads());
+  const sized = readSized(root, unhanded);
+  const families = sized.sized + Object.values(sized.unsized).reduce((sum, count) => sum + count, 0);
+  return families === 0 ? handed : { ...handed, sized };
 }
 
 /** A module's regions as calls are counted, with the coordinate of each. */
@@ -108,8 +122,24 @@ interface Function {
   readonly regions: Map<string, { readonly region: Region; readonly calls: Map<number, CallAtLength> }>;
 }
 
+/** The lists a story's calls were handed, by the call each opened, and how many notes were cut short and say no list whole. */
+function listsHanded(notes: Story['notes']): { readonly handed: Map<number, Pick<CallAtLength, 'list' | 'length'>>; readonly clipped: number } {
+  const handed = new Map<number, Pick<CallAtLength, 'list' | 'length'>>();
+  let clipped = 0;
+  for (const [at, said] of notes) {
+    if (!said.startsWith('handed ')) continue;
+    if (said.endsWith('…')) {
+      clipped += 1;
+      continue;
+    }
+    const longest = longestOf(said);
+    if (longest !== undefined) handed.set(at - 1, longest);
+  }
+  return { handed, clipped };
+}
+
 /** The growth between the calls `reads` hold. */
-export function growthOf(reads: Iterable<StoryRead>): Growth {
+export function growthOf(reads: Iterable<StoryRead>): Handed {
   const modules = new Map<readonly Region[], Module>();
   const functions = new Map<string, Function>();
   // The texts stories ran each file at: when last, and whether the record holds their functions.
@@ -140,16 +170,8 @@ export function growthOf(reads: Iterable<StoryRead>): Growth {
       if (module === undefined) modules.set(own, module = { at: coordinatesOf(files[row]!, own), regions: own });
       return module;
     };
-    const handed = new Map<number, Pick<CallAtLength, 'list' | 'length'>>();
-    for (const [at, said] of story.notes) {
-      if (!said.startsWith('handed ')) continue;
-      if (said.endsWith('…')) {
-        clipped += 1;
-        continue;
-      }
-      const longest = longestOf(said);
-      if (longest !== undefined) handed.set(at - 1, longest);
-    }
+    const { handed, clipped: cut } = listsHanded(story.notes);
+    clipped += cut;
     if (handed.size === 0) continue;
     const opens = Uint32Array.from(handed.keys()).sort();
     const walked = calls(opens);

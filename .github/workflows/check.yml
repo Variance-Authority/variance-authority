@@ -71,7 +71,18 @@ jobs:
       # common ancestor once a branch has merged its base in. A diff fetches
       # the trees and blobs it reads, so the history costs megabytes where
       # `fetch-depth: 0` alone costs the repository.
+      # Without trees, `actions/checkout`'s own `git checkout` fetches the
+      # head's trees and blobs from the remote, and one that times out fails
+      # the job. Once more, then, if it fails: the second run keeps the
+      # commits the first fetched and asks only for what is missing.
       - uses: actions/checkout@v7
+        id: checkout
+        continue-on-error: true
+        with:
+          fetch-depth: 0
+          filter: tree:0
+      - uses: actions/checkout@v7
+        if: steps.checkout.outcome == 'failure'
         with:
           fetch-depth: 0
           filter: tree:0
@@ -334,6 +345,14 @@ jobs:
       # Every commit, because the read says how far behind HEAD the record was
       # published. No trees, for the reason written at the checkout in `rules`.
       - uses: actions/checkout@v7
+        id: checkout
+        continue-on-error: true
+        with:
+          fetch-depth: 0
+          filter: tree:0
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        if: steps.checkout.outcome == 'failure'
         with:
           fetch-depth: 0
           filter: tree:0
@@ -551,6 +570,13 @@ jobs:
       # last ran at, which can be any number of commits back. No trees, for the
       # reason written at the checkout in `rules`.
       - uses: actions/checkout@v7
+        id: checkout
+        continue-on-error: true
+        with:
+          fetch-depth: 0
+          filter: tree:0
+      - uses: actions/checkout@v7
+        if: steps.checkout.outcome == 'failure'
         with:
           fetch-depth: 0
           filter: tree:0
@@ -591,7 +617,8 @@ jobs:
         run: |
           bundle=$RUNNER_TEMP/base/merge.bundle
           [ -f "$bundle" ] && git bundle unbundle "$bundle" >/dev/null
-          git checkout -q --detach "$CHECKOUT"
+          # The parents' unchanged trees come from the remote: once more if that fetch fails, as at the checkout.
+          git checkout -q --detach "$CHECKOUT" || git checkout -q --detach "$CHECKOUT"
 
       - name: install
         shell: bash
@@ -765,6 +792,14 @@ jobs:
       # the build; the comment step hands its own token to the script that
       # posts.
       - uses: actions/checkout@v7
+        id: checkout
+        continue-on-error: true
+        with:
+          fetch-depth: 0
+          filter: tree:0
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        if: steps.checkout.outcome == 'failure'
         with:
           fetch-depth: 0
           filter: tree:0
@@ -790,7 +825,8 @@ jobs:
         run: |
           bundle=$RUNNER_TEMP/base/merge.bundle
           [ -f "$bundle" ] && git bundle unbundle "$bundle" >/dev/null
-          git checkout -q --detach "$CHECKOUT"
+          # The parents' unchanged trees come from the remote: once more if that fetch fails, as at the checkout.
+          git checkout -q --detach "$CHECKOUT" || git checkout -q --detach "$CHECKOUT"
 
       - name: install
         shell: bash
@@ -1148,6 +1184,14 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
+        id: checkout
+        continue-on-error: true
+        with:
+          fetch-depth: 0
+          filter: tree:0
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        if: steps.checkout.outcome == 'failure'
         with:
           fetch-depth: 0
           filter: tree:0
@@ -1262,6 +1306,14 @@ jobs:
     steps:
       # Every commit, for the reason written at the checkout in `suite`.
       - uses: actions/checkout@v7
+        id: checkout
+        continue-on-error: true
+        with:
+          fetch-depth: 0
+          filter: tree:0
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        if: steps.checkout.outcome == 'failure'
         with:
           fetch-depth: 0
           filter: tree:0

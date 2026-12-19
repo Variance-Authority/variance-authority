@@ -10,13 +10,12 @@ use std::path::Path;
 
 use napi_derive::napi;
 use rayon::prelude::*;
-use rustc_hash::FxHashMap;
 
 use crate::record_layout::LAYOUT;
 use crate::story_amplifier_rows::{self, Amplifier, Read};
 use crate::story_amplifiers::{self, Edge};
 use crate::story_file;
-use crate::story_regions::{family, record_beside, Family, Regions, Within};
+use crate::story_regions::{family, records_of, Family, Regions, Within};
 
 /// A function as one record holds it: by its record among those beside the stories, the record's module row and its
 /// entry's ordinal. Rows are keyed by [`Regions::identity`] instead, so two records' sightings of one function merge.
@@ -92,11 +91,8 @@ pub struct Amplifiers {
 /// bound: out, the `limit` rows the caller names, each with at most three stories; in, one path per case the flags match, and with no filter every newest story path, the list `listStories` already holds in JS
 #[napi(catch_unwind)]
 pub fn story_amplifiers(stories: Vec<String>, limit: u32) -> napi::Result<Amplifiers> {
-    let mut directories: Vec<&Path> = stories.iter().filter_map(|story| Path::new(story).parent()).collect();
-    directories.sort_unstable();
-    directories.dedup();
-    let records = directories.iter().map(|directory| record_beside(directory)).collect::<Result<Vec<_>, _>>().map_err(napi::Error::from_reason)?;
-    let regions = records.iter().map(|record| Regions::new(record.as_ref())).collect::<Result<Vec<_>, _>>().map_err(napi::Error::from_reason)?;
+    let (directories, records) = records_of(&stories).map_err(napi::Error::from_reason)?;
+    let regions = Regions::each(&records).map_err(napi::Error::from_reason)?;
     let told: Vec<Option<Told>> = stories
         .par_iter()
         .map(|path| {
@@ -125,18 +121,12 @@ pub fn story_amplifiers(stories: Vec<String>, limit: u32) -> napi::Result<Amplif
     let partial = told.iter().flatten().filter(|(partial, _, _, _)| *partial).count() as u32;
     let unreadable = told.iter().filter(|one| one.is_none()).count() as u32;
     let lines: Vec<Option<u32>> = told.iter().map(|one| one.as_ref().and_then(|(_, _, _, key)| key.as_ref()).map(|key| key.2 as u32)).collect();
-    // A story whose header names no line of its test body is a family alone.
-    let mut families: FxHashMap<Family, usize> = FxHashMap::default();
+    let families = story_amplifier_rows::families(told.iter().map(|one| one.as_ref().map(|(_, _, _, key)| key.as_ref())));
     let reads: Vec<Read<Edge<Function>>> = told
         .into_iter()
+        .zip(families)
         .enumerate()
-        .filter_map(|(story, one)| {
-            one.map(|(partial, unresolved, edges, key)| {
-                let count = families.len();
-                let family = key.map_or(stories.len() + story, |key| *families.entry(key).or_insert(count));
-                Read { story, family, partial: marks_nothing(partial, &unresolved), edges }
-            })
-        })
+        .filter_map(|(story, (one, family))| one.map(|(partial, unresolved, edges, _)| Read { story, family, partial: story_amplifier_rows::marks_nothing(partial, &unresolved), edges }))
         .collect();
     let (reads, functions) = story_amplifier_rows::merged(reads, |(directory, row, ordinal): Function| (regions[directory as usize].identity(row), ordinal));
     let rows = story_amplifier_rows::amplifiers(&reads);
@@ -177,7 +167,7 @@ fn marks_nothing(partial: bool, unresolved: &[String]) -> bool {
     partial || !unresolved.is_empty()
 }
 
-fn named(regions: &Regions, function: Within) -> AmplifiedFunction {
+pub(crate) fn named(regions: &Regions, function: Within) -> AmplifiedFunction {
     let (coverage, text) = (regions.coverage.unwrap(), regions.text.unwrap());
     let block = regions.block(function).unwrap();
     let line = |line: u32| (line != LAYOUT.coverage.no_line).then_some(line);
@@ -187,17 +177,5 @@ fn named(regions: &Regions, function: Within) -> AmplifiedFunction {
         name: text.at(coverage.block_name[block]).to_owned(),
         start_line,
         end_line: start_line.and(line(coverage.block_end[block])),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::marks_nothing;
-
-    #[test]
-    fn a_story_that_ran_a_file_at_a_text_the_record_holds_no_functions_for_marks_nothing() {
-        assert!(!marks_nothing(false, &[]));
-        assert!(marks_nothing(true, &[]));
-        assert!(marks_nothing(false, &["src/cart.ts".to_owned()]));
     }
 }

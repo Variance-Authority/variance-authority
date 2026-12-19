@@ -82,6 +82,7 @@ mod grep_fold;
 mod grep_file_index;
 mod grep_signatures;
 mod chain_lookup;
+mod change_names;
 mod change_tree;
 mod held;
 mod file_stamp;
@@ -180,6 +181,7 @@ mod path;
 mod rarity;
 mod source_trees;
 mod promisor;
+mod block_owner;
 mod region_effects;
 mod left_out;
 mod region_guards;
@@ -244,6 +246,8 @@ mod story_fold;
 mod story_read_napi;
 mod story_places;
 mod story_regions;
+mod story_sized;
+mod story_sized_napi;
 mod story_route;
 #[cfg(test)]
 mod story_route_fixtures;
@@ -273,6 +277,8 @@ mod python_cut;
 mod rust_cut;
 #[cfg(feature = "grammars")]
 mod rust_coverage;
+#[cfg(feature = "grammars")]
+mod rust_story;
 mod text_digests;
 mod tree;
 #[cfg(unix)]

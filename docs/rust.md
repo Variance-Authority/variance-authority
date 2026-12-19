@@ -69,11 +69,12 @@ holds](rust-reference.md#what-a-row-holds) says how each function is named.
   script that runs `cargo test` to leave out.
 - Skipping tests inside a selected target: every test in it runs.
 - Shard placement by recorded time.
-- [Test stories](test-stories.md) and visual review.
+- Visual review.
 
 ## Go further
 
 - [The Cargo reference](rust-reference.md): what `variance cargo` builds and runs, and what it costs.
 - [How it differs from `cargo test`](rust-reference.md#record-which-tests-ran-each-line), each test in its own process.
+- [A story of each test](rust-reference.md#record-a-story-of-each-test), to find the calls whose work grows with the square of their input.
 - [When a left-out Cargo test could still have failed](rust-reference.md#when-a-left-out-test-could-still-have-failed), from build scripts to `include_str!`.
 - [Supported frameworks](supported-frameworks.md) puts Cargo beside every other runner.

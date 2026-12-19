@@ -52,7 +52,7 @@ pub fn text_of<'source>(node: Node, source: &'source str) -> &'source str {
 /// The cut of a file whose counters are the runtime's, not probes: the module
 /// block, then the blocks `walk` adds, with the digests a carried record
 /// compares. Nothing when the file does not parse cleanly.
-pub fn cut_with(grammar: Grammar, source: &str, walk: fn(Node, &str, &mut Vec<Block>)) -> Option<Cut> {
+pub fn cut_with(grammar: Grammar, source: &str, walk: impl FnOnce(Node, &str, &mut Vec<Block>)) -> Option<Cut> {
     let tree = grammar::parse(grammar, source)?;
     let root = tree.root_node();
     if root.has_error() {
