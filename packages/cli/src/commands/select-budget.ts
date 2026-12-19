@@ -20,7 +20,7 @@
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { durationText } from '@variance-authority/core/shard';
-import type { SelectionReason, SuiteTimes, TestDistance } from '@variance-authority/sense/test-selection';
+import { preconditionDistance, type SelectionReason, type SuiteTimes, type TestDistance } from '@variance-authority/sense/test-selection';
 import { OperatorError } from '../exit.js';
 import { packageOf } from '../package-home.js';
 import { many } from './prose-counts.js';
@@ -220,7 +220,7 @@ function ranked(selection: SuiteReading, times: ReadonlyMap<string, number>, hom
     for (const test of selection.changed ?? []) {
       if (named.has(test) || !collected.has(test)) continue;
       named.add(test);
-      distances.set(test, { test, hops: 0, bearing: 'precondition', from: test });
+      distances.set(test, preconditionDistance(test, test));
     }
   }
   const runs = [...named].filter((test) =>
