@@ -1,5 +1,5 @@
 // compass: variance-authority.reach.crossings
-import { spanMilliseconds, spanOf } from '@variance-authority/core/span';
+import { spanWindow } from '@variance-authority/core/span';
 import { OperatorError } from './exit.js';
 import { noPositionals, type Flags } from './args.js';
 
@@ -15,7 +15,7 @@ export interface ParsedView {
   readonly from?: string;
   /** `--since`: how far back the History tab reads kept mainline records and the Map counts commits, in ms. Absent: two weeks. */
   readonly since?: number;
-  /** `--concurrent`: whether the Map also reads the other worktrees and the open pull requests, which asks the forge. */
+  /** `--concurrent`: whether the Map also reads the worktrees and remote branches active in the last two hours. */
   readonly concurrent?: boolean;
 }
 
@@ -31,8 +31,7 @@ export function parseViewArgs(flags: Flags): ParsedView {
 
 /** `14d` or `2w`: a window in days or weeks, as ms. A month has no fixed length, so `m` is refused, and history is kept by the day, so `h` is too. */
 function windowOf(value: string): number {
-  const span = spanOf(value);
-  const window = span === undefined || span.unit === 'h' ? undefined : spanMilliseconds(span);
+  const window = spanWindow(value, ['d', 'w']);
   if (window === undefined) throw new OperatorError(`view: --since takes days or weeks, such as 14d or 2w, not ${value}`);
   return window;
 }

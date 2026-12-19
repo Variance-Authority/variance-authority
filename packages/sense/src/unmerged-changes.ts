@@ -121,7 +121,7 @@ function worktreesOf(root: string): readonly { readonly path: string; readonly h
 /**
  * Where `head` parts from the mainline, or undefined when they share no history
  * or git cannot read it: another worktree's failure is named, not thrown, which
- * the readers in `since.ts` and `stands.ts`, that refuse the run, do not do.
+ * which a reader that refuses the run would not do.
  */
 function mergeBase(at: string, head: string, mainline: string): string | undefined {
   try {
@@ -144,6 +144,20 @@ function added(path: string, file: string): string {
     const shown = newFileShown(error);
     return shown === undefined || shown === '' ? `diff --git a/${file} b/${file}\n` : shown;
   }
+}
+
+/** This checkout, at its top level, and its change. */
+interface Mine {
+  readonly here: string;
+  readonly change: AskedChange;
+}
+
+/** The checkout at `root` and its change from `mainline`, read once for every reading that sets work beside it. */
+function mineOf(root: string, mainline: string): Mine {
+  const here = real(git(root, ['rev-parse', '--show-toplevel']).trim());
+  const change = askedChange(here, git(here, ['rev-parse', 'HEAD']).trim(), mainline);
+  if (change === undefined) throw new Error(`\`${mainline}\` and this checkout's HEAD share no history`);
+  return { here, change };
 }
 
 /** The asked worktree's change, lines and all. */
@@ -291,18 +305,17 @@ export function holdsCommit(root: string, commit: string): boolean {
  * changed there is nothing to compare, and no other change is read.
  */
 export function unmergedChanges(root: string, mainline: string, since: number, planned: readonly PlannedPlace[] = []): UnmergedChanges {
-  const here = real(git(root, ['rev-parse', '--show-toplevel']).trim());
-  const head = git(here, ['rev-parse', 'HEAD']).trim();
-  const changed = askedChange(here, head, mainline);
-  if (changed === undefined) throw new Error(`\`${mainline}\` and this checkout's HEAD share no history`);
+  const own = mineOf(root, mainline);
+  const { here, change: changed } = own;
   const asked = planned.length > 0 ? 'named' : 'diff';
   const mine = asked === 'named' ? { ...changed, lines: plannedAt(planned, changed) } : changed;
   if (mine.lines.size === 0) return { mainline, base: mine.base, files: 0, asked, sharing: [], apart: 0, unread: [], window: { since, idle: 0, undated: 0 } };
 
-  const { candidates, unread, window } = candidatesOf(here, head, mainline, since, 'others', new Set(mine.lines.keys()), [...mine.lines.keys()]);
+  const { candidates, own: itself, unread, window } = candidatesOf(own, mainline, since, new Set(mine.lines.keys()), [...mine.lines.keys()]);
   const sharing: Sharing[] = [];
   let apart = 0;
   for (const candidate of candidates) {
+    if (candidate === itself) continue;
     const readings = [candidate, ...candidate.pushed].filter(({ change }) => change.named.size > 0);
     if (readings.length === 0) continue;
     const shared: Sharing[] = [];
@@ -321,26 +334,28 @@ export function unmergedChanges(root: string, mainline: string, since: number, p
 /**
  * Every change of the repository at `here`, whose commit is `head`, that moved
  * at or after `since`: each worktree's, with the remote branch that is its
- * branch, and each remote branch that is none's. `which` says whether this
- * checkout's change is among them, and `within`, when given, the only files a
- * worktree's untracked ones are looked for among. A worktree whose git files
- * are older than `since` is asked about `scope` alone, and read only when it
- * holds an edit there written since. The mainline's own branches are no
- * change.
+ * branch, and each remote branch that is none's. This checkout's change,
+ * `mine`, is `own` among them, whatever its age, with the remote branches that
+ * are its own. `within`, when given, is the only files a worktree's untracked
+ * ones are looked for among. A worktree whose git files are older than `since`
+ * is asked about `scope` alone, and read only when it holds an edit there
+ * written since. The mainline's own branches are no change.
  */
-function candidatesOf(here: string, head: string, mainline: string, since: number, which: 'every' | 'others', within: ReadonlySet<string> | undefined, scope: readonly string[]): { readonly candidates: Iterable<Candidate>; readonly unread: readonly string[]; readonly window: ActiveWindow } {
+function candidatesOf(mine: Mine, mainline: string, since: number, within: ReadonlySet<string> | undefined, scope: readonly string[]): { readonly candidates: Iterable<Candidate>; readonly own: Candidate; readonly unread: readonly string[]; readonly window: ActiveWindow } {
+  const { here } = mine;
   const trees = worktreesOf(here);
   const ownBranch = trees.find((tree) => real(tree.path) === here)?.branch;
   const isMainline = mainlineBranch(here, mainline);
-  const byHead = new Map<string, Candidate>();
-  const byBranch = new Map<string, Candidate>();
+  const own: Candidate = { place: { kind: 'worktree', path: here, ...(ownBranch === undefined ? {} : { branch: ownBranch }) }, change: mine.change, pushed: [] };
+  const byHead = new Map<string, Candidate>([[mine.change.head, own]]);
+  const byBranch = new Map<string, Candidate>(ownBranch === undefined ? [] : [[ownBranch, own]]);
   const unread: string[] = [];
-  const others = trees.filter((tree) => which === 'every' || real(tree.path) !== here);
+  const others = trees.filter((tree) => real(tree.path) !== here);
   unread.push(...others.filter(({ gone }) => gone).map(({ path }) => path));
   const present = others.filter(({ gone }) => !gone);
-  // This checkout's own change counts whatever its age. Another worktree is read whole when its git files moved within the window, or cannot be dated, so that its reading names it;
-  // one whose git files are older is asked only about the files asked, and read when one of those it holds was written within the window.
-  const read = present.filter((tree) => real(tree.path) === here || (worktreeMoved(tree.path) ?? since) >= since || (worktreeMoved(tree.path, editsWithin(tree.path, scope)) ?? since) >= since);
+  // Another worktree is read whole when its git files moved within the window, or cannot be dated, so that its reading names it;
+  // one whose git files are older is asked only about `scope`, and read when one of those files it holds was written within the window.
+  const read = present.filter((tree) => (worktreeMoved(tree.path) ?? since) >= since || (worktreeMoved(tree.path, editsWithin(tree.path, scope)) ?? since) >= since);
   const branches = remoteBranches(here, since, trees.map((tree) => gitDirectoryOf(tree.path)), isMainline);
   const moved = branches.moved;
   const reading = readChangeNames(read.map((tree) => ({ at: tree.path, head: tree.head, worktree: true })), mainline, within);
@@ -363,7 +378,6 @@ function candidatesOf(here: string, head: string, mainline: string, since: numbe
     // A remote branch is a worktree's change when git pushes that worktree's branch to it, then or earlier, and otherwise when it points at that worktree's commit.
     const local = copies.get(`refs/remotes/${branch.ref}`);
     const onBranch = local === undefined ? undefined : byBranch.get(local);
-    if (which === 'others' && onBranch === undefined && (branch.head === head || (local !== undefined && local === ownBranch))) return;
     const change = commitRead(branch.head, named[at]!);
     if (change === undefined) {
       unread.push(branch.ref);
@@ -381,7 +395,7 @@ function candidatesOf(here: string, head: string, mainline: string, since: numbe
     ...(branches.unread === undefined ? {} : { branchesUnread: branches.unread }),
     undated: branches.undated,
   };
-  return { candidates: byHead.values(), unread, window };
+  return { candidates: byHead.values(), own, unread, window };
 }
 
 /** One change of the window: every place it was seen in, and the files it changes from where it left the mainline, as git spells them. */
@@ -407,12 +421,10 @@ export type UnmergedWork =
  * read.
  */
 export function unmergedWork(root: string, mainline: string, since: number, around: (files: readonly string[]) => readonly string[]): UnmergedWork {
-  const here = real(git(root, ['rev-parse', '--show-toplevel']).trim());
-  const head = git(here, ['rev-parse', 'HEAD']).trim();
-  const mine = askedChange(here, head, mainline);
-  if (mine === undefined) throw new Error(`\`${mainline}\` and this checkout's HEAD share no history`);
-  if (mine.lines.size === 0) return { unchanged: true };
-  const { candidates, unread, window } = candidatesOf(here, head, mainline, since, 'every', undefined, around([...mine.lines.keys()]));
+  const mine = mineOf(root, mainline);
+  if (mine.change.lines.size === 0) return { unchanged: true };
+  const here = mine.here;
+  const { candidates, unread, window } = candidatesOf(mine, mainline, since, undefined, around([...mine.change.lines.keys()]));
   const changes: UnmergedChange[] = [];
   for (const candidate of candidates) {
     const readings = [candidate, ...candidate.pushed];

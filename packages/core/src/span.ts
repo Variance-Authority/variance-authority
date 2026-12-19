@@ -24,9 +24,13 @@ export function spanOf(said: string): Span | undefined {
 }
 
 const HOUR = 3_600_000;
-const HOURS: Readonly<Record<Exclude<SpanUnit, 'm'>, number>> = { h: 1, d: 24, w: 168 };
+const HOURS: Readonly<Record<'h' | 'd' | 'w', number>> = { h: 1, d: 24, w: 168 };
 
-/** `span` in milliseconds; undefined for months, which have no fixed length. */
-export function spanMilliseconds(span: Span): number | undefined {
-  return span.unit === 'm' ? undefined : span.count * HOURS[span.unit] * HOUR;
+/** A unit with a fixed length: a month has none. */
+export type FixedUnit = Exclude<SpanUnit, 'm'>;
+
+/** `said` as a window in milliseconds, when it is a span in one of the caller's `units`; undefined when it is not. */
+export function spanWindow(said: string, units: readonly FixedUnit[]): number | undefined {
+  const span = spanOf(said);
+  return span === undefined || span.unit === 'm' || !units.includes(span.unit) ? undefined : span.count * HOURS[span.unit] * HOUR;
 }

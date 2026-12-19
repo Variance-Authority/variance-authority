@@ -237,10 +237,11 @@
         "nearest": "function"
       },
       "./span": {
+        "FixedUnit": "type",
         "Span": "interface",
         "SpanUnit": "type",
-        "spanMilliseconds": "function",
-        "spanOf": "function"
+        "spanOf": "function",
+        "spanWindow": "function"
       },
       "./format": {
         "AccessibilitySnapshot": "interface",

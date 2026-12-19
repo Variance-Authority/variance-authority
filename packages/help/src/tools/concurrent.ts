@@ -13,7 +13,7 @@
 // compass: variance-authority.report.agent-surface
 
 import { isAbsolute } from 'node:path';
-import { spanMilliseconds, spanOf } from '@variance-authority/core/span';
+import { spanWindow } from '@variance-authority/core/span';
 import { spellingOf, type Spelling, type Tool } from '@variance-authority/mcp/tools';
 import { unmergedChanges, unmergedWork, type ActiveWindow, type PlannedPlace, type Sharing, type UnmergedChanges, type UnmergedPlace } from '@variance-authority/sense';
 import { operatorError } from '../operator.js';
@@ -50,8 +50,7 @@ export const ACTIVE_WINDOW = '2h';
 
 /** The window said, a span of hours, days or weeks such as `2h`, in milliseconds; a month has no fixed length, so `m` is refused. */
 function activeWindowOf(said: string = ACTIVE_WINDOW): number {
-  const span = spanOf(said);
-  const window = span === undefined ? undefined : spanMilliseconds(span);
+  const window = spanWindow(said, ['h', 'd', 'w']);
   if (window === undefined) throw operatorError(`\`--since ${said}\` is no window: say hours, days or weeks, such as \`1h\`, \`2h\` or \`3d\`.`);
   return window;
 }

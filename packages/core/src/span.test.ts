@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { spanMilliseconds, spanOf } from './span.js';
+import { spanOf, spanWindow } from './span.js';
 
 describe('spanOf', () => {
   it('reads a count and a unit of hours, days, weeks or months', () => {
@@ -13,10 +13,12 @@ describe('spanOf', () => {
     for (const said of ['0d', '07d', '3y', '30s', '1 d', '2026-11-01', 'main']) expect(spanOf(said)).toBeUndefined();
   });
 
-  it('measures hours, days and weeks in milliseconds, and no month', () => {
-    expect(spanMilliseconds({ count: 2, unit: 'h' })).toBe(7_200_000);
-    expect(spanMilliseconds({ count: 14, unit: 'd' })).toBe(14 * 86_400_000);
-    expect(spanMilliseconds({ count: 2, unit: 'w' })).toBe(14 * 86_400_000);
-    expect(spanMilliseconds({ count: 1, unit: 'm' })).toBeUndefined();
+  it('measures a window of the units the caller takes in milliseconds, and no month', () => {
+    expect(spanWindow('2h', ['h', 'd', 'w'])).toBe(7_200_000);
+    expect(spanWindow('14d', ['d', 'w'])).toBe(14 * 86_400_000);
+    expect(spanWindow('2w', ['d', 'w'])).toBe(14 * 86_400_000);
+    expect(spanWindow('2h', ['d', 'w'])).toBeUndefined();
+    expect(spanWindow('1m', ['h', 'd', 'w'])).toBeUndefined();
+    expect(spanWindow('two hours', ['h'])).toBeUndefined();
   });
 });
