@@ -115,6 +115,7 @@ describe('`variance select` over a change that edits a test file', () => {
     await writeFile(join(root, 'setup.ts'), EDIT);
     await writeFile(join(root, added), EDIT);
     await git(root, 'add', 'setup.ts', added);
+    await indexOutput({ cwd: root });
     const collected = ['test/total.test.ts', 'test/other.test.ts', added];
     const reading = join(home, 'before.json');
     const request = { root, collected, budget: 1, local: true };
