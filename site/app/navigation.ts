@@ -38,6 +38,7 @@ export const NAVIGATION = [
       { href: "/docs/how-to", label: "How-to guides", unlisted: true },
       ...DOCUMENTATION_INDEXES.map(({ href, label }) => ({ href, label, unlisted: true })),
       { href: "/blog", label: "Blog", unlisted: true },
+      { href: "/releases", label: "Releases", unlisted: true },
     ],
   },
   {
@@ -293,6 +294,8 @@ export function navigationSection(href: string): string {
       ? "Package reference"
       : href.startsWith("/blog/")
         ? "Blog"
+        : href.startsWith("/releases/")
+          ? "Releases"
         : "Documentation")
   );
 }
@@ -300,7 +303,7 @@ export function navigationSection(href: string): string {
 /** Global entry routes remain direct even when an article's neighbours change. */
 export const DOCUMENTATION_ENTRY_POINTS: readonly LocatedNavigationItem[] = [
   '/docs', '/docs/tutorials', '/docs/how-to', '/docs/reference', '/docs/theory',
-  '/start', '/agents', '/docs/comparisons', '/docs/all', '/blog',
+  '/start', '/agents', '/docs/comparisons', '/docs/all', '/blog', '/releases',
 ].map((href) => navigationItem(href)!);
 
 export interface DocumentationIndex {
@@ -318,6 +321,7 @@ const ENTRY_SECTIONS: Readonly<Record<string, readonly string[]>> = {
   '/start': ['Visual review integrations'],
   '/agents': ['Agents'],
   '/blog': [],
+  '/releases': [],
 };
 
 interface ReferenceTarget {
@@ -401,7 +405,8 @@ export interface NavigationContext {
 export function navigationContext(href: string, selectedHref?: string): NavigationContext | undefined {
   const current = navigationItem(href) ??
     (href.startsWith('/reference/packages/') ? navigationItem('/reference/packages') : undefined) ??
-    (href.startsWith('/blog/') ? navigationItem('/blog') : undefined);
+    (href.startsWith('/blog/') ? navigationItem('/blog') : undefined) ??
+    (href.startsWith('/releases/') ? navigationItem('/releases') : undefined);
   if (!current) return undefined;
   const atEntry = DOCUMENTATION_ENTRY_POINTS.find((entry) => entry.href === current.href);
   const selected = selectedHref ? DOCUMENTATION_ENTRY_POINTS.find((entry) => entry.href === selectedHref) : undefined;

@@ -254,6 +254,12 @@ from the Actions tab, on whatever `main` carries at that moment — it refuses t
 run while a changeset is still waiting to be versioned. The dist-tag is derived
 from the version rather than typed at release time.
 
+**A published version gets a page.** Ask the
+[`release-writer`](.agents/agents/release-writer.md) agent for it. It writes what
+the release lets a user do, in `docs/releases/`, and
+[release notes](.agents/references/release-notes.md) says how, and how the same
+version is put on GitHub releases. Nothing in CI does either.
+
 **A new package is created once by hand.** The workflow publishes through
 npm's trusted publisher, which npm adds only to a package that already exists,
 so the workflow cannot create a name. `release` refuses before it publishes

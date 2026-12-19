@@ -66,6 +66,11 @@ export function siteHref(href: string, sourcePath: string): string {
     const route = post === "README" ? "/blog" : `/blog/${post}`;
     if (routedDocument(route)) return `${route}${suffix}`;
   }
+  const release = /^docs\/releases\/(README|\d+\.\d+)\.md$/.exec(resolved)?.[1];
+  if (release) {
+    const route = release === "README" ? "/releases" : `/releases/${release}`;
+    if (routedDocument(route)) return `${route}${suffix}`;
+  }
   if (resolved === "packages") return `/reference/packages${suffix}`;
   const packageMatch = /^packages\/([^/]+)(?:\/README\.md)?$/.exec(resolved);
   if (packageMatch) {
