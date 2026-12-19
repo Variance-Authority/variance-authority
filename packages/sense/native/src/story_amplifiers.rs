@@ -48,7 +48,7 @@ pub(crate) struct Shape {
     pub callback: bool,
     /// The function it is written inside, by its index in the story, where the story ran that one.
     pub enclosing: Option<u32>,
-    /// A sort's comparator, `sort.arg0` or `toSorted.arg0`: it runs more often than the sort has items, whatever the
+    /// A sort's comparator, such as `sort.arg0`, `toSorted.arg0` or a slice's `sort_by.arg0`: it runs more often than the sort has items, whatever the
     /// sort is handed, so [`walk_charging`] charges its work, and the work of what is written inside it, to no call.
     pub compares: bool,
 }
@@ -83,7 +83,7 @@ pub(crate) struct Call {
 }
 
 /// The bit a visit made while its module evaluated carries: `EVALUATING` in `story-bytes.cts`.
-const EVALUATING: i32 = i32::MIN;
+pub(crate) const EVALUATING: i32 = i32::MIN;
 
 struct Frame {
     /// Which entry of its function the frame is, counted across the story: the root is 0.
