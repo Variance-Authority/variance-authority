@@ -111,6 +111,10 @@ describe('instability', () => {
     await backend.append(run({ swept: true, examinedSubjects: ['settings'] }), [], [], []);
     const settings = await backend.examinationsOf?.({ project: 'shop', subject: 'settings' });
     expect(settings?.rows).toMatchObject([{ run: 'run-1', unstable: false }]);
+
+    await backend.append(run({ swept: true, examinedSubjects: ['checkout', 'settings'] }), [], [], []);
+    expect(await backend.examinationsOf?.({ project: 'shop', subject: 'settings', limit: 1 }))
+      .toMatchObject({ rows: [{ run: 'run-1', unstable: false }], omitted: 0 });
   });
 
   it('keeps occurrences and leaves the rate unknown when a backend cannot read examination outcomes', async () => {
