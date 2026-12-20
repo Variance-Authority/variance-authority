@@ -1,5 +1,218 @@
 # @variance-authority/sense
 
+## 0.40.0
+
+### Minor Changes
+
+- 4c4b610: `// variance-disable` and `// variance-enable` around statements leave them out of the recording, so a loop that runs for every character costs what it costs unrecorded: 1.5 ns a character against 5.7 ns recorded and about 420 ns in a story. Above a file's first statement, `variance-disable` leaves out the whole file. A change inside still selects every test that entered the code around, or every test that loaded the file when the lines stand at its top level, and `variance covering` and `variance grow` name the lines as left out; `variance grow` over a folder and `variance view` give a left-out function no grade. A function made between the comments by one test and called by another, which `isolate: false` allows, is not charged to the second. A comment that has no partner, or stands inside a statement, leaves nothing out, and both commands say why.
+- bd0d887: `variance story` answers a case of any length. A route of 200,000 steps used to stop with `RangeError: Maximum call stack size exceeded`. Now the native addon reads the route, folds it, draws it, picks the level that fits, and writes the text or JSON. The same addon writes what `ran` prints for a told execution and what `variance grow --values` reads from a story. JavaScript only gets back the finished answer, never the route. Every answer is byte for byte what it was before. `@variance-authority/sense/story` no longer exports the route reader or its pieces: `readRoute`, `drawRoute`, `drawToldRoute`, `foldSteps`, `numbered`, `drawings`, `pick`, the text helpers, `toldSpan`, `pageChanges` and `readRepeats`. Use `answerStory`, `toldExecution` and `readHanded` instead.
+- 4d4ef5c: `story --growth` lists a round whose time grows while its visits stay flat
+
+  A test's story now reads the clock every 256 visits and at each test's start and end. `variance story --growth` uses those readings to list a loop's round that takes longer the more rounds run while its visits a round stay flat: cost where no probe is, such as an object spread or a builtin. A family's first run in its process is left out, since the engine had not compiled its code yet.
+- df75ffd: `ask uses --name` and `ask symbol --name` on a Rust item that `#[napi]` or `#[wasm_bindgen]` exports to JavaScript now name the export as JavaScript reads it and say that its JavaScript callers are not counted, where they used to say that nothing in the workspace imports it. The source index records the export on each declaration, as `jsExport` in `SourceSymbol`, so the first `variance index` after the upgrade builds a new one.
+- 46ed8ac: A Rust test tells its story
+
+  `VARIANCE_AUTHORITY_STORY=1 variance cargo` now writes a story of each test it
+  records: each function the test entered, closures among them, and each round of
+  a loop's body, in the order they ran. The build adds SanitizerCoverage, which
+  stable rustc carries, and a small runtime shipped with Sense that writes the
+  blocks each test ran; the addon places each block by the binary's line tables on
+  the functions and loops the Rust cut names. `variance story --amplifiers` reads
+  these stories as it reads a JavaScript one, so a call whose work grows with the
+  square of its input is marked `quadratic` across one test run at three sizes.
+- 3031ee2: `variance story --amplifiers` names the callers that call one function more than once in one run, read across the newest story of every test the flags match, marked rows first, then the most visits beyond one call, the first 20 rows. A row is `quadratic` where one test runs it at three call counts or more, the most at least four times the fewest, a call's median cost ranks with the count of calls, and its visits rise against its calls with a log-log slope of 1.5 or more; it is `growing` where, within one run of the caller of eight calls or more, the calls cost more the later they come and climb as a ramp, not as one step, with the stories it grew in. A row of the runner is never `quadratic`. A run of the caller whose calls overlapped, where an await returned into one call while another still waited, as under `Promise.all` or `pLimit`, marks nothing. A row whose calls and costs rise together only across different tests is `unproven`, a state and not a mark, and names one or two tests to run at three sizes or more. A call made as a function's last act is charged to the caller below it, and the row names that function as `through` it `or directly`. Each row names the tests where it did the most work. The addon reads the stories in parallel and hands back only the rows. `@variance-authority/sense/story` exports `readAmplifiers`.
+
+  `variance story --growth` reads a call's visits from the same walk of the story's stack as `--amplifiers`, so a call ends when its function returns rather than when it is entered again, a call a function makes of itself counts in the outer call, a callback written in the call counts only while the call runs, and both answers say the same thing about how a call is read.
+- 2ac3e43: `variance ask orient --roles` names the routes an application declares in code
+
+  In a package that depends on `react-router`, `react-router-dom` or
+  `@tanstack/react-router`, each page is named with the address its route table
+  gives and the line that declares it. Paths held in a constant are followed
+  across one import. A file is named as a page only where the code says which
+  component is the page; any other route of the table is listed with its line and
+  the reason. `"conventions": { "react-router": false }` or
+  `"tanstack-router": false` in the root `variance.config.json` turns one off.
+- 9226cf5: `ask concurrent` and `view --concurrent` read active work, not every unmerged change: the worktrees git wrote to and the remote branches a fetch moved within a window, two hours unless `--since` says (`1h`, `4h`, `3d`). A remote branch is dated by the fetch that moved it, never its commit date: a ref no fetch has logged is counted and not read. `core/span` reads hours (`2h`), and `spanWindow` replaces `spanMilliseconds`: it takes the units its caller allows; `view --since` and `--after` refuse them. A worktree whose git files are older than the window is asked only about the files asked, or for `view --concurrent` this checkout's diff and its packages, and `view --concurrent` reads nothing when this checkout changes nothing. An unmerged branch nobody moved is no longer read, and when the window leaves any work out, the answer counts it and says when the clone last fetched. No forge is asked any more: `gh` and `glab` are not run, and a pull request from a fork is not seen.
+- 9340db7: `variance coverage` lists and counts its source through the native addon's source tree, in one walk over one set of imports. `--packages`, the directories the root config declares entry points for, and `variance view` count every package in one pass, where they walked the whole source index once per package; `--from`, the whole repository and the union of the declared directories are listed by the same walk, and what the harness reaches is walked on the same tree. On Kibana (115,177 indexed files, 1,574 packages), drawing the tree and counting every package's own and reached source takes 0.23 to 0.25 s, where the walk per package took 80.6 to 88.1 s, and the process peaks at 1.31 GB rather than 3.68 to 3.74 GB. Its 1,337 Jest configs are walked in about 40 ms on a tree already drawn, raising the peak by nothing measurable, where the JavaScript walk took 0.60 to 0.62 s and raised it by about 220 MB. `variance view` no longer lists the repository's source file by file, which it never read.
+
+  What changes in the answer:
+
+  - A scope follows the module a test loads for real beside its mock, `vi.importActual` or `jest.requireActual`, as every other walk over the source tree does, under `--from` as under `--packages`.
+  - Each package's row carries its unrecorded files added up, without listing them; the listing stays on the top-level source.
+  - The harness is walked over the source tree's imports, as a package is, a mocked module's real import included; it still passes no type import, where a package's walk takes them.
+  - A declared entry-point directory at the repository root gets its own row, with no directory named.
+  - Without the addon, or without a source tree, the source count is reported as missed; `--packages` is refused.
+
+  `@variance-authority/sense` no longer exports `sourceScope`, `fileSizes` or `SourceScope`: `SourceTree.listScope` lists a scope with its sizes, and `SourceTree.packageScopes` counts every package, walking the harness from the entries it is given, and `SourceTree.harnessReaches` says which files the harness reaches. It exports `countCoverageByFile`, `countCoverage`'s regions and runs file by file.
+- edceae2: `variance carry hand` hands each test file's distance from the change with the record, when the checkout holds a source index. A shard that runs every file then starts the files nearest the change first without building an index of its own: run `variance index --fast-index` once before `carry hand`, and drop it from those shards. A shard whose commit or changed files differ reads its own index instead, and says so when it has none. A shard that selects still needs its own index.
+- 52e6aba: `variance distill` over many test files now also says which packages load the most code no test enters from which other packages. Each pair names how many test files pay for it and the import that brings the most, also when that import stays inside one package and the crossing is behind it, and `--format json` lists every pair as `pairs`. In the API, `distillScope` takes the checkout's `root`, where it finds the packages.
+- b5425b3: A recorded Playwright case keeps the endpoints its pages asked of the application's own origin by `fetch` or XHR, and who answered each: the test's mock, the browser's cache or the server. `variance story --name <case>` lists them when no story was recorded. The method and the path are kept; the origin, query, hash, headers and body never are. A retried case keeps the endpoints of the last attempt that opened a browser context. Only Chromium tells a mock: in WebKit and Firefox it is listed as not known. The list changes no selection, and a record written before this reads as holding none.
+- 4f58e6c: `ask grep`, past 20 matching lines and with no `--limit` or `--offset` said, lists every matching line of the files its start point names where those are 20 or fewer, and never fewer than the first 10, before the rows that say where all of them are. Its heading names how many it lists. An upgrader has nothing to do.
+- 9f16cf3: Scoped grow compares kept breaks across declared suite kinds
+
+  Each break reports its proof witnesses, distinct noticing test files and
+  missing judgments. Earlier verdicts still count toward unlayered strength.
+- 3daea21: Show critical scopes first in `grow --target`. Flexible scopes keep their grades
+  and stay out of below-target results. The code map excludes tests and grades
+  test support only where `grow.support` opts it in.
+- a720876: `variance grow --entered-by` counts the recorded functions a test or journey entered whose current asked breaks are held, have a gap, or are unknown. A displayed gap names the suites and test files that entered the function.
+- c0480d6: `variance grow --function` names the nearest recorded test file that handed a parameter class. When a nearer file covered its guard line and only farther files handed that class, the Values section names the nearer file and guard line.
+- e56f9dd: `variance layers --against` names the package whose import opened or closed a cycle when that package kept its own layer. Before, it named another package of the cycle as the cause and gave no reason. Each package in `held` now has `carried`, the packages that moved because of it.
+- 6d3a62e: `variance layers --move <path>... --to <package>` says what moving files to another package would do before you edit anything: which package imports appear and go, which cycles of packages it closes or opens, and which layers and tiers move. A path is a file or a folder. `@variance-authority/sense` answers the same as `layersMoving()`.
+- 55cc4b9: `variance layers` names the packages that import each other in a cycle. With `--against <index>` it names first each cycle the change closed or opened, and the imports added or removed between its packages. JSON carries them as `cycles`. `packageCycles` and `cycleMoves` in `@variance-authority/sense` give the same readings, and `cyclesOf` in `@variance-authority/core/relate` names the cycles of any graph of relations.
+- bd1cff0: `variance layers` names the files that import each other in a cycle, after the packages, and says when only an `import()` or only type imports close it. `--package` keeps the cycles that hold a file of the listed packages, and `--format json` carries them as `fileCycles`. `@variance-authority/sense` answers the same as `fileCycles()`.
+- 605cc5e: `variance layers --without <importer>:<imported>` says what removing an import would do before you edit anything: which cycles of packages and files it opens, which layers and tiers move, and how many files the importing package stops loading. Each end is a package or a file, and the flag repeats. It reads the imports alone and says it has checked nothing about behaviour. `@variance-authority/sense` answers the same as `layersWithout()`.
+- b908659: The Map of `variance view` colours by the grade of functions. Each package, folder and area is split in the proportions of the counts `variance grow --file` gives it, over every suite recorded on the machine, and a package with nothing recorded is drawn hollow. A grade from F to C is what tests entered, not what they check.
+- 02476f0: Open the Map from a file or directory with `variance view --from <path>`. The Map follows indexed file imports at every distance, draws the cross-package imports those files make, and says how many reached files have incomplete import data. Package layers follow the imports shown, and the Starting packages table lists the owners of the starting files from the highest layer down. A dashed line and a Type only label mark crossings made exclusively through type imports.
+
+  The source index now resolves package imports inside workspaces that declare their own members.
+- 0ce36f1: The Map of `variance view` colours by this change: the packages edited since the checkout left the mainline, committed or not, the packages that import one of them directly or through others, and the rest. An import only a test makes is not followed. The page names the commit it compares with, and says so where nothing differs. `changedFiles` and `changedAndNew` take `movesApart`, which names a moved file under the path it left too.
+
+  A page whose `share` section does not parse says so without repeating the configured value, which could hold a credential.
+- 1fded91: `variance view --concurrent` colours the Map by unmerged work: how many of the repository's worktrees and open pull requests edit each package. A package's page names them, and the files of it each edits. The page says when it read them and which it could not read. Without the flag no other worktree is read and no forge is asked. `unmergedOf` in `@variance-authority/help/tools` and `unmergedWork` in `@variance-authority/sense` give the same changes.
+- 3b8091d: `variance ask orient --roles` names the routes of a Next.js application
+
+  In a package that depends on `next` or `vinext`, each page and route handler is
+  named with its address and the layouts that wrap it, and a layout with the
+  pages under it. The addresses are read from the Next.js file convention, which
+  `"conventions": { "next": false }` in the root `variance.config.json` turns off.
+- f87e3c9: A run wrapped by `withTestSelection` starts its test files in an order worked out from the times the execution record holds, sharded or not and selecting or not, under Vitest, Jest and Playwright 1.62 or newer; `runNodeTest` does the same for `node:test`. Files at most one import from the change go first, then files two imports away, then every other file, longest first in each, so a test the change breaks fails early and short files are what the run ends on. The distances come from the source index `variance index` publishes; an `import type` does not count, and without an index the longest files go first and the run says so. A file with no recorded time counts as the median of the others. Vitest and Playwright order the files inside each project, and the run prints the order it took. Under Vitest and Jest a file that failed last time goes before all of these. A sequencer your configuration names, `--shuffle`, watch mode, and Playwright's UI mode and `--list` keep the order they had.
+- 8c3d0b6: A recorded Playwright case keeps the page paths it visited, in order, and the code that ran while the page was on each. `variance story --name <case>` lists them when no story was recorded. Code that cannot be placed on one path is listed apart, and a retried case keeps the paths of the last attempt that opened a browser context. A path segment is kept as observed, and the origin, query and hash are never kept. A record written before this reads as holding no paths.
+- 9340db7: Which files are product source is one rule, the native addon's. `defaultInclude` asks it, as every count of the source does, so a runner seam now leaves a declaration file (`*.d.ts`) out, as the coverage of the source already did. Without the addon, `defaultInclude` throws, as placing probes already did.
+- 629fb84: A Rust program can read a source file's declarations and imports with the parser `variance index` uses. The package now ships it as a crate, `variance-sense-read`, a Cargo path dependency on `node_modules/@variance-authority/sense/native/read`: `read_source("cart.py", text)` answers for JavaScript, TypeScript, stylesheets, Python, Rust, Java, Kotlin and Swift, and opens no file.
+- 56e7f67: `variance review` of a change to many files answers sooner with the same
+  answer: it reads the record and the files' texts at the base once for all of
+  them, where it read both again for each file. A review of 130 changed files of
+  this repository went from 13.4 s to 5.6 s.
+
+  `distancesToSources` answers `distanceToSource` for several places from one
+  reading of the record.
+- 5b32c76: `variance ask discover --to <file>` ends with the Next.js routes the file reaches
+
+  Each route is named with its page or handler, and with the layout when the file
+  is loaded through a layout only. Where a recorded Playwright run kept the page
+  paths its cases visited, each route names the cases with a path that fits it, or
+  says that none has one; a path that fits a fixed and a dynamic route is given to
+  the fixed one. A recording keeps no origin and no address the server redirects,
+  and the answer says so. Without such a recording the answer says the visits are not known. A package
+  without Next.js routes gets the answer it got before.
+- a5f7bc8: Shards of one run place one selection
+
+  Each CI shard used to read the change from git on its own. When one shard's read failed, for example a fetch in a clone without trees, that shard declined and ran every file while its siblings ran the selection, so a file ran in two shards and combining their records failed. `variance shards --since <ref> --hand <file>` now writes the reading it priced to a file. A seam handed that file in `VARIANCE_AUTHORITY_READING` cuts the shard's selection and placement from it without reading git, and a shard handed a file it cannot read stops and names the file. The seam also starts the shard's files by the distances in that reading, so it needs no index and no git read to order them. A pass cut by distance refuses a reading made without `--at-distance`.
+- f6d175d: Stories are read by the Sense native addon alone: decoding a story, placing its rows in the record's regions, and the walks `variance story --growth` and `--repeats` make. Their answers are unchanged. Without the addon, reading a story fails and says why.
+- d63c238: `variance story --growth` reads a size for tests that hand the code no list. Across three or more stories of one test family, the growth the outermost growing regions share is the size. A region whose visits make the square against it is named, with its slope and its visits at each size. A family whose calls were handed lists keeps the answer it had. A Rust slice sort's comparator, such as `sort_by`'s, now counts as a comparator in `--growth` and `--amplifiers`, as a JavaScript `sort`'s does.
+- 1a15137: `variance story --growth` names the functions whose work outgrew the list they
+  were handed, read across the newest story of every case the flags match. Each
+  row has the line, the two lengths, the visits at each and the tests they came
+  from, the furthest beyond its list first. It counts visits and has no times, and
+  it does not say whether the work was needed.
+
+  `readGrowth` gives the same rows from a list of stories.
+
+  A story places what a function was handed on that function's own entry. Where a
+  default parameter ran other code first, the note stood on that code's step.
+- a249574: `variance story --repeats` names the loops, and the functions written in a
+  call such as `map`, whose every round made some of the same visits, the most made again
+  first, with the line, the rounds and the visits. It shows work a test's code did
+  again, and says nothing of how long it took or whether it was needed.
+
+  `readRepeats` gives the same rows from a story file.
+- 5b7c142: `variance view` draws a Map of the checkout: every package by layer, with a line to each package it imports, coloured by area, layer, what its files are for, or how much of it a test entered. A checkout of more than 120 packages is drawn as areas that open on their packages, and a package opens on its folders and the imports between them. A checkout with a source index and no recording gets a page with the Map alone, where the command used to refuse. `packageFolders` in `@variance-authority/sense` reads each package as its folders, with their files counted by role. `nearestDirectories` says which of some directories each path is under, by the rule a package owns its files by.
+
+  `variance view` also opens a record that holds attempts again: the page read that part in a form it is no longer stored in, and showed "The record could not be opened" in place of every tab. Attempts are now listed by case.
+- 53375d2: `variance view` has a Tests tab: the cases of every recorded suite, drawn in rows by how much code each one ran or by how long it took, as wide as their number or their total time, and coloured by suite. A row opens its cases, the slowest first. A package's page on the Map draws the same picture of its own cases. `casesReached` in `@variance-authority/sense` counts, for each case of a recording, the modules it entered and the packages they sit in.
+- 28eeb04: `variance culprit --run <run id or URL> -- <command>` says why a GitHub Actions run of a branch went red. It runs the files the run failed again and answers with a flake, an order failure, the environment, or the one commit that broke them, found by a bisect that tries the commits the record reached first. `recordedFailures` in Sense reads the files a run failed from the record it left.
+
+### Patch Changes
+
+- 763b32e: A barrel's re-exports are read once
+
+  Answering what a file's `export … from` statements pass on used to read all of the file's exports again for each statement, so a barrel of n re-exports took n² reads. The exports are now grouped once by the module they come from. `ask uses`, `ask origin`, the package map and the help store's origin walk give the same answers.
+- 317957a: `variance story --growth` charges the work of a callback written inside a function to that function's call when the function called another one first and visits nothing of its own afterwards, as `const lines = sourceLines(); return lines.map(…)` does; it charged that call nothing. `--amplifiers` reads the function called first as that function's callee, not the runner's. A callback stored and run after its function's caller went on, or after the function was called again, is still charged to no earlier call.
+- 85e60a0: Writing the help store finds each export's declaration from one lookup of the file's declarations by name, so a file of thousands of exports no longer reads its declarations once per export.
+- ef4b153: `variance story --repeats --name` answers on a story of a million steps in about two seconds rather than a minute. After a loop folds, the route is read again only around the step the fold left, not swept whole from the shortest loop up; the route it draws is unchanged.
+- dafb06f: `landCases` lands one record, the one `combineRecords` folds a run's shards into, instead of a list of shard records laid one after another. Each shard laid that way re-read and re-wrote every case the shards before it had laid, so landing 256 shards cost about 5.5 s where folding them first and landing once costs about 0.1 s. `variance land` already folded first, so its records do not change.
+- 10305de: A Rust test's family is the line its body is on
+
+  `variance story --amplifiers` and `--growth` read a Rust test's stories as one family only when they come from the same test body: the line of the file the body is on, whether or not that file is placed. Before, different tests could be read as sizes of one, and every mark on a recording of a Rust library was false.
+- 42f411f: `variance cargo` with stories: a test whose threads run at once no longer waits on itself while taped. Each thread holds its own blocks and writes them a batch at a time, instead of every block of every thread waiting on one lock, and a block run after the tape's limit is only counted. A test that ran 6.6 s plain and did not finish in 92 minutes taped now takes 35 s (most of it the coverage calls compiled into every block); eight threads of the read crate's tests go from 118× to 1.5× their plain time.
+- 10cd006: A selection over a rewritten range charges its lines in one sweep over the module's regions, so its cost grows with the lines times the regions open on each line, plus the regions, rather than with the lines times every region: a whole-file rewrite of a module with 4000 regions charges in about 6 ms, where it took about 490 ms.
+- add2a83: `variance index --fast-index` writes the source index and stops, without the code map, the journeys, the dependency lexicon and the questions. Use it in a job that only selects or orders tests, where `variance index` in CI waits for all of them. Every other command that reads the source, such as `variance ask`, `layers`, `restrictions` and `view`, still needs a plain `variance index`.
+
+  `variance layers`, and `variance restrictions` with a `maxLayer` rule, exit `2` and name `variance index` when the code map is older than the source index. They used to answer from the older map without saying so. The same holds for a base given to `variance layers --against`: copy its `.map.head` beside the `.map`.
+- 1b76573: `ask concurrent` reads other changes by name, and lines only where files meet
+
+  Each other worktree and pull request used to be read as a whole patch, and each untracked file as a diff of its own, one after another. Now every change is first read by the names of the files it touches, all at once and while the pull requests are listed, and only the files two changes share have their lines read. A worktree's untracked files are looked for among this change's files alone. A worktree whose only change is untracked files outside this change is no longer counted among the changes that share nothing, and a file another change names with no lines, such as one whose mode alone moved, is a file both share.
+- 8035f9e: The cases a change moved, which `review`, `covering --since --against` and `covering --cases last` report, are now compared in the addon, and only the modules that can have moved are read into JavaScript. Comparing a record with itself, as an unchanged base is: 4,000 modules sharing their case sets take 51–98 ms instead of 19.4–20.3 s, and keep 2 MB of heap instead of 43 MB; 20,000 modules with 16 million crossings take 0.65–0.77 s instead of 8.3–9.2 s, keep 38 MB instead of 1,708 MB, and peak at 450 MB instead of 2.2–2.3 GB; and 40,000 modules with 64 million crossings, which ran out of heap after 21.5 s, take 2.2–2.5 s and keep 77 MB.
+
+  `covering --since <ref> --cases last` no longer reports the regions of a changed file that the change's lines did not reach as lost or hidden, nor every module the change did not touch as unread: it compared the before layer with the part of the record those lines reach, not with the record.
+- 4956bfb: Cases a run landed without measuring coverage survive a newer mainline record
+
+  A shard or a local run that measured no coverage still lands its case results. The checkout's ledger now names those cases as its own, at the commit they ran at, apart from the row of their file. When a newer mainline record arrives, those cases stay over the new record's row of the file, by the same ancestry rule as measured rows. Before, the new record's cases replaced them. Moving onto a new record also asks Git about each pair of commits once.
+- ddef94d: `variance ask classify` names each word of the request once in an area's `holds`, even when the word is cut into several stems, such as `selectSuite` into the stems `select` and `suit`. The word ranks by what its stems weigh together, so the `search` question that follows asks two distinct words.
+- 9f71194: `coverage` and `view` read the source index's packages and names from the addon
+
+  `coverage` and `view` used to read every record of the source index into JavaScript, only to ask which packages hold a file and what each recorded file is named. The source tree now answers both questions itself:
+  - `packageDirectories` gives the packages that hold an indexed file;
+  - `name` gives a file's name.
+
+  The index is brought up to date by `publishedTree`, which reads its state and draws the tree in one open. On a checkout the size of Kibana, for `view` and for `coverage` without `--packages` or `--at-distance`:
+  - the read falls from about 2.3 s to about 0.35 s;
+  - the 427 MB of records it held is gone.
+
+  Exceptions: `coverage --packages` and `--at-distance` still build their import graph from the records. The package rows and the names are unchanged.
+- 9caacef: `variance covering --since` and `--format refs` answer for a region that more than about 125 thousand cases entered, instead of failing with `RangeError: Maximum call stack size exceeded`.
+- 0d11189: A file declared in `entrypoints` is production, though its folder is called `e2e` or `test`
+
+  `variance ask orient --roles` read `app/e2e/page.tsx` as a test, and declaring
+  it changed nothing. A declared file now stays a test only when its own name says
+  so, as `page.test.tsx` does, or when a folder test tools own by name holds it,
+  such as `__tests__`. With no `entrypoints`, every role is what it was.
+- a101ad0: Recording a module digests its regions in time linear in their lines: a region over about 125 thousand lines no longer fails with `RangeError: Maximum call stack size exceeded`, and a module of 80 thousand functions digests in about 0.1 s instead of 8 s. The digests are unchanged.
+- a19a4ef: The Eyes tools name each journal from a record's case columns alone, not from every region and crossing. On a generated record of 200 thousand cases and 64 million crossings, that decode drops from 4.5 s and 4.6 GB to 0.1 s and 350 MB. `decodeExecutionTests` is exported from `@variance-authority/sense/test-selection`.
+- 0fd0971: Run only tests admitted by a finite local budget, even when none fit, including when a shard reads a saved selection.
+- a114c3a: `variance grow` builds a parameter's candidates in time linear in the literals and lengths its guards compare it with. A parameter compared with 8000 literals took 87 ms and now takes 1.3 ms; one compared with 8000 lengths took 388 ms and now takes 5.3 ms.
+- 4a82a86: `variance grow` leaves a recorded file that git ignores out of every grade, and says how many it left out, or that git did not answer. A package whose built files a run had loaded was graded by them too, so one or two files under `dist/` could make a well-tested package read F.
+- fdd48be: `variance hook` gives a coding agent the skeleton of a large source file in place of its text: each declaration with its line range, its signature, what stands inside it and what it uses. The agent's host calls it after a tool call. The same read asked again is left alone, so the agent gets what its host gives: the text, or a note that the file is unchanged, when a range of every line gives it. It is off until you add it to your agent's settings, and it writes one line per call it can read to a log in the cache.
+
+  `@variance-authority/package/outline` exports `outlineOf`, which reads one file into those parts. `@variance-authority/sense/cache-root` also exports `primaryCacheRoot` and `repositoryRoot`. `@variance-authority/sense/read` exports `dialectOf`, and `@variance-authority/package` now reads JSX in a `.js` file.
+- dbb7719: Run `variance view live` to switch starting paths and choose lenses on the Map page. Name paths you revisit in `view.lenses` in the root `variance.config.json`. Choose **Workspace** to start from declared members and follow their imports anywhere in the checkout.
+- 8465c12: The Map of `variance view` colours each package by what its own tests entered, over every recorded suite, and marks each import that leads from a package to one its own tests cover less. The page lists those imports, the widest gap first, and a package names the less-tested packages it imports and the better-tested ones that import it. `variance coverage --packages` counts faster: it looks up the package of each test once.
+- 310a067: Recording, covering motion and grow no longer fail with `RangeError: Maximum call stack size exceeded` on a module or line past about 125k regions or cases.
+- 4597e5a: A mainline build whose own commit already has recorded times, as when a merge queue recorded it, starts the test files nearest to what that commit brought first. Before, such a run said `nothing differs from <commit>` and started its files longest first.
+- 6e88ae0: A run of part of a test file, under a name filter or cut by a cancel or a failure, no longer replaces the recorded time of the whole file. The cases that ran bring their own time and the rest of the file keeps its time, so sharding and budgets keep seeing a slow file as slow.
+- 9c7b6e0: `variance carry take` preserves test observations from a previous pull request push when main publishes a newer record in between and the checkout holds both histories. Selection compares each retained test with the commit it ran at. After moving onto the newer mainline record, `take` reports how many test files kept their observations and why the others use the mainline record.
+
+  Later reads can retain verified divergent observations through another milestone update. Folding shards records which tests the push measured, including partial runs.
+- bf0cd7b: Reading a change's modules from a record whose regions share their case sets now shares each set's crossings and each region's kind, name and path as the whole read does, and carries each case's time and limit: on a record of 4,000 modules sharing 50 sets of 600 cases, reading every module, which ran out of heap before, keeps 18.5 MB after a collection, less than the 21.9 MB the whole read keeps, and a tenth of the modules keeps 4.1 MB.
+- 70f50b2: `testSelectionProbes` builds a React Server Components application. A build
+  made by `@vitejs/plugin-rsc`, the plugin vinext runs on, stopped at the first
+  file with a function in it and at every `"use client"` module, because the
+  plugin returns an empty source map for the text it writes in place of one. Text
+  that holds none of the file's code is now recorded as the module loaded, and a
+  client module's functions are recorded where they run.
+- dad8431: `sessionsAgainst` looks up each function's region in an index built once per file, so matching a file's functions takes time linear in them: at 16,000 functions in one file, the whole call fell from 1.7 s to 0.23 s, most of what is left being the cut of the file's text.
+- 042bec3: An application whose `package.json` has no `name` is a package of the code map
+
+  It is called by its folder, as `./apps/web`, or `.` at the checkout's root, so
+  `variance ask orient --roles` sorts its files where it counted none. A root with
+  no name that lists workspaces, npm's or pnpm's, is still no package. A nested
+  manifest that gives no name and has no scripts, dependencies or workspaces, such
+  as `{"type": "module"}`, still belongs to the package above it.
+
+  Stored answers are published again once, so `ask uses` names those folders too.
+
+  A `package.json` that writes a field twice, such as `dependencies`, is read as
+  npm reads it, by the last one, where it was no package before. The dependency
+  lexicon takes a workspace's name by the same rule, and the next `variance index`
+  makes it again once. `ownership` is removed from `@variance-authority/package/help`:
+  it was a second reading of which package a file belongs to, and nothing called it.
+- 04b5066: `ask uses --name` on a Rust function that `#[napi]` exports now lists the lines of the same package that read its JavaScript name off a value, destructure it where its type is written, or pass it as a string, where an interface or a type there declares the name. The lines have their own heading, which says they are matched by name. Where there are none, the answer says that no JavaScript caller was found.
+- 5971677: `ask uses --name` on an exported JavaScript or TypeScript name that no source file imports, or that only tests and stories import, now says which lines of its own file hand it on as a value: as an argument, to a property, or in an array or an object. It also says that calls made through that value are not counted, so a function kept in a registry no longer reads as unused. A default export, and an export named differently from its declaration, now list the lines of their own file that use them.
+- 8ad083a: The Windows addon and CLI compile again
+
+  Windows now asks Git which attribute files and settings it reads before it reuses a code map. A native build without the language grammars compiles again too.
+
 ## 0.39.0
 
 ### Minor Changes

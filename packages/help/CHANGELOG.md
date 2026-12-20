@@ -1,5 +1,60 @@
 # @variance-authority/help
 
+## 0.40.0
+
+### Minor Changes
+
+- 2ac3e43: `variance ask orient --roles` names the routes an application declares in code
+
+  In a package that depends on `react-router`, `react-router-dom` or
+  `@tanstack/react-router`, each page is named with the address its route table
+  gives and the line that declares it. Paths held in a constant are followed
+  across one import. A file is named as a page only where the code says which
+  component is the page; any other route of the table is listed with its line and
+  the reason. `"conventions": { "react-router": false }` or
+  `"tanstack-router": false` in the root `variance.config.json` turns one off.
+- 9226cf5: `ask concurrent` and `view --concurrent` read active work, not every unmerged change: the worktrees git wrote to and the remote branches a fetch moved within a window, two hours unless `--since` says (`1h`, `4h`, `3d`). A remote branch is dated by the fetch that moved it, never its commit date: a ref no fetch has logged is counted and not read. `core/span` reads hours (`2h`), and `spanWindow` replaces `spanMilliseconds`: it takes the units its caller allows; `view --since` and `--after` refuse them. A worktree whose git files are older than the window is asked only about the files asked, or for `view --concurrent` this checkout's diff and its packages, and `view --concurrent` reads nothing when this checkout changes nothing. An unmerged branch nobody moved is no longer read, and when the window leaves any work out, the answer counts it and says when the clone last fetched. No forge is asked any more: `gh` and `glab` are not run, and a pull request from a fork is not seen.
+- e9f2417: The Map of `variance view` colours by how often each package changes: the commits on the mainline that changed its source in the last two weeks, or in the window `--since` sets. A list under the picture, and each package's page, put those commits beside the packages that stand on it and the share of it its own tests entered. The page names the window, and says so where a shallow clone may cut it. `packageChanges` in `@variance-authority/help/tools` gives the counts.
+- 1fded91: `variance view --concurrent` colours the Map by unmerged work: how many of the repository's worktrees and open pull requests edit each package. A package's page names them, and the files of it each edits. The page says when it read them and which it could not read. Without the flag no other worktree is read and no forge is asked. `unmergedOf` in `@variance-authority/help/tools` and `unmergedWork` in `@variance-authority/sense` give the same changes.
+- 3b8091d: `variance ask orient --roles` names the routes of a Next.js application
+
+  In a package that depends on `next` or `vinext`, each page and route handler is
+  named with its address and the layouts that wrap it, and a layout with the
+  pages under it. The addresses are read from the Next.js file convention, which
+  `"conventions": { "next": false }` in the root `variance.config.json` turns off.
+- 5b32c76: `variance ask discover --to <file>` ends with the Next.js routes the file reaches
+
+  Each route is named with its page or handler, and with the layout when the file
+  is loaded through a layout only. Where a recorded Playwright run kept the page
+  paths its cases visited, each route names the cases with a path that fits it, or
+  says that none has one; a path that fits a fixed and a dynamic route is given to
+  the fixed one. A recording keeps no origin and no address the server redirects,
+  and the answer says so. Without such a recording the answer says the visits are not known. A package
+  without Next.js routes gets the answer it got before.
+
+### Patch Changes
+
+- df75ffd: `ask uses --name` and `ask symbol --name` on a Rust item that `#[napi]` or `#[wasm_bindgen]` exports to JavaScript now name the export as JavaScript reads it and say that its JavaScript callers are not counted, where they used to say that nothing in the workspace imports it. The source index records the export on each declaration, as `jsExport` in `SourceSymbol`, so the first `variance index` after the upgrade builds a new one.
+- 4f58e6c: `ask grep`, past 20 matching lines and with no `--limit` or `--offset` said, lists every matching line of the files its start point names where those are 20 or fewer, and never fewer than the first 10, before the rows that say where all of them are. Its heading names how many it lists. An upgrader has nothing to do.
+- fdd48be: `variance hook` gives a coding agent the skeleton of a large source file in place of its text: each declaration with its line range, its signature, what stands inside it and what it uses. The agent's host calls it after a tool call. The same read asked again is left alone, so the agent gets what its host gives: the text, or a note that the file is unchanged, when a range of every line gives it. It is off until you add it to your agent's settings, and it writes one line per call it can read to a log in the cache.
+
+  `@variance-authority/package/outline` exports `outlineOf`, which reads one file into those parts. `@variance-authority/sense/cache-root` also exports `primaryCacheRoot` and `repositoryRoot`. `@variance-authority/sense/read` exports `dialectOf`, and `@variance-authority/package` now reads JSX in a `.js` file.
+- 042bec3: An application whose `package.json` has no `name` is a package of the code map
+
+  It is called by its folder, as `./apps/web`, or `.` at the checkout's root, so
+  `variance ask orient --roles` sorts its files where it counted none. A root with
+  no name that lists workspaces, npm's or pnpm's, is still no package. A nested
+  manifest that gives no name and has no scripts, dependencies or workspaces, such
+  as `{"type": "module"}`, still belongs to the package above it.
+
+  Stored answers are published again once, so `ask uses` names those folders too.
+
+  A `package.json` that writes a field twice, such as `dependencies`, is read as
+  npm reads it, by the last one, where it was no package before. The dependency
+  lexicon takes a workspace's name by the same rule, and the next `variance index`
+  makes it again once. `ownership` is removed from `@variance-authority/package/help`:
+  it was a second reading of which package a file belongs to, and nothing called it.
+
 ## 0.39.0
 
 ### Minor Changes

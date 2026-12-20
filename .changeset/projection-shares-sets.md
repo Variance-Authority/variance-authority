@@ -1,5 +1,0 @@
----
-'@variance-authority/sense': patch
----
-
-Reading a change's modules from a record whose regions share their case sets now shares each set's crossings and each region's kind, name and path as the whole read does, and carries each case's time and limit: on a record of 4,000 modules sharing 50 sets of 600 cases, reading every module, which ran out of heap before, keeps 18.5 MB after a collection, less than the 21.9 MB the whole read keeps, and a tenth of the modules keeps 4.1 MB.
