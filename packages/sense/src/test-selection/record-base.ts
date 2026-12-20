@@ -48,41 +48,51 @@ function* chunksAt(file: string): Generator<Uint8Array> {
 
 const READS = Symbol.for('variance-authority.test-selection.reads');
 
+interface RunRead {
+  readonly digest: string | undefined;
+  readonly queue: boolean;
+  readonly missingPlacement: boolean;
+}
+
+type RecordReader = 'queue' | 'placement';
+
 /**
- * `ask`, a reading of a record that a run chooses its tests by — its selection,
- * or the times a shard places its files by — noting the record it read, when
- * it read one, against the record the run lands in. The landing takes it and
- * names it in the base ({@link recordBase}), so a runner that watches names the
- * record each rerun read. `missing` lets a caller that knows it read no
- * record participate in the same comparison. A second, different read throws.
+ * Notes the record used to choose tests against the record the run lands in.
+ * Distinct known reads always disagree. For a queue handoff, the planner's
+ * placement and the shard's must also agree when either has no record.
  */
 export function notingRead<T extends object, Args extends unknown[]>(
   landing: string,
   ask: (...args: Args) => Promise<T>,
-  missing?: typeof NO_BASE,
+  reader?: RecordReader,
 ): (...args: Args) => Promise<T> {
   return async (...args) => {
     const got = await ask(...args);
-    const recorded = (got as { readonly read?: unknown }).read;
-    const read = typeof recorded === 'string' ? recorded : missing;
-    if (read !== undefined) {
-      const reads = ((globalThis as { [READS]?: Map<string, string> })[READS] ??= new Map<string, string>());
-      const noted = reads.get(landing);
-      if (noted !== undefined && noted !== read) {
-        throw new Error(`A shard's selection and placement must read the same record. The run landing in ${landing} started from ${noted} and ${read}.`);
-      }
-      reads.set(landing, read);
+    const reported = (got as { readonly read?: unknown }).read;
+    const digest = typeof reported === 'string' ? reported : reader === 'queue' ? NO_BASE : undefined;
+    const missing = reader === 'placement' && digest === undefined;
+    if (digest === undefined && !missing) return got;
+
+    const reads = ((globalThis as { [READS]?: Map<string, RunRead> })[READS] ??= new Map<string, RunRead>());
+    const previous = reads.get(landing);
+    const queue = reader === 'queue' || previous?.queue === true;
+    const missingPlacement = missing || previous?.missingPlacement === true;
+    const noted = previous?.digest ?? digest;
+    const observed = queue && missingPlacement && noted !== NO_BASE ? NO_BASE : digest;
+    if (noted !== undefined && observed !== undefined && noted !== observed) {
+      throw new Error(`A shard's selection and placement must read the same record. The run landing in ${landing} started from ${noted} and ${observed}.`);
     }
+    reads.set(landing, { digest: noted, queue, missingPlacement });
     return got;
   };
 }
 
 /** Takes the record the run landing in `landing` chose its tests from, when it read one. */
 export function takeReadFor(landing: string): string | undefined {
-  const reads = (globalThis as { [READS]?: Map<string, string> })[READS];
+  const reads = (globalThis as { [READS]?: Map<string, RunRead> })[READS];
   const read = reads?.get(landing);
   reads?.delete(landing);
-  return read;
+  return read?.digest;
 }
 
 /** Between the record a run read and the record it was laid over, in a base. */

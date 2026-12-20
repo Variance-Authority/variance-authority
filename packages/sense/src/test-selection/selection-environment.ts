@@ -25,7 +25,7 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { recordedTimes } from '../recorded-durations.js';
 import { distanceRange } from './at-distance.js';
-import { NO_BASE, notingRead } from './record-base.js';
+import { notingRead } from './record-base.js';
 import type { SuiteSelection, SuiteTimes } from './suite-selection.js';
 
 /** Where the selection is read: the checkout, whose record, and where the cli is installed. */
@@ -169,7 +169,7 @@ export function askedSelection(
 ): ReadSelection | undefined {
   const asked = handed === undefined ? selectionFrom(env, request, say) : () => handed();
   const queue = handed === undefined && Boolean(env['VARIANCE_AUTHORITY_RAN_AT']) && handedReadingFile(env) !== undefined;
-  return asked && notingRead(landing(), asked, queue ? NO_BASE : undefined);
+  return asked && notingRead(landing(), asked, queue ? 'queue' : undefined);
 }
 
 /**
@@ -252,7 +252,7 @@ export function landingTimes(
   request: SelectionRequest & { readonly byFile: boolean },
 ): () => Promise<SuiteTimes> {
   const { byFile, ...asked } = request;
-  return notingRead(landing, timesFrom({ ...asked, ...(byFile ? { recording: landing } : {}) }), NO_BASE);
+  return notingRead(landing, timesFrom({ ...asked, ...(byFile ? { recording: landing } : {}) }), 'placement');
 }
 
 /**
