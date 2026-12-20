@@ -19,7 +19,6 @@
 import { preconditionDistance, type ExecutionNarrowing, type SelectionReason, type Snapshot, type Stand, type TestDistance } from '@variance-authority/sense/test-selection';
 import type { InstallDiff } from './installed.js';
 import { many } from './prose-counts.js';
-import { compared } from './select-beyond.js';
 import { diffToTree } from './since.js';
 
 /** The tests that last ran at one commit, and what changed from there to the tree. */
@@ -54,35 +53,31 @@ export async function groupsOf(stands: readonly Stand[], diff: string, snapshot:
 }
 
 /**
- * The groups that run whole before the graph is read: a change git could not
- * write, or an install that could not be compared. `installs` is keyed by the
- * stand's commit, `undefined` for the journal's own.
+ * The groups that run whole because their change, install comparison or
+ * install reach could not be established. `installs` is keyed by the stand's
+ * commit, `undefined` for the journal's own.
  */
-export function unreadHits(groups: readonly Group[], installs: ReadonlyMap<string | undefined, InstallDiff | undefined>): Map<Group, Hit> {
-  const hits = new Map<Group, Hit>();
-  for (const group of groups) {
-    const installed = installs.get(group.stand?.commit);
-    if (group.diff === undefined) hits.set(group, { kind: 'undiffable' });
-    else if (installed !== undefined && 'whole' in installed) hits.set(group, { kind: 'install', whole: installed.whole });
-  }
-  return hits;
-}
-
-/** Add an install hit for each stand that needs a current graph to trace its changed install. */
-export function untracedInstall(
+export function unreadHits(
   groups: readonly Group[],
   installs: ReadonlyMap<string | undefined, InstallDiff | undefined>,
-  hits: Map<Group, Hit>,
-  stale: string | undefined,
-): ReturnType<typeof suiteHit> {
-  if (stale === undefined) return undefined;
+  stale?: string,
+): Map<Group, Hit> {
+  const hits = new Map<Group, Hit>();
   for (const group of groups) {
-    const installed = compared(installs.get(group.stand?.commit));
-    if (!hits.has(group) && installed !== undefined && (installed.packages.length > 0 || installed.moved.length > 0)) {
-      hits.set(group, { kind: 'install', whole: `${stale}, so the changed install's reach could not be established` });
+    if (group.diff === undefined) {
+      hits.set(group, { kind: 'undiffable' });
+      continue;
     }
+    const installed = installs.get(group.stand?.commit);
+    if (installed === undefined) continue;
+    let whole: string | undefined;
+    if ('whole' in installed) whole = installed.whole;
+    else if (stale !== undefined && (installed.packages.length > 0 || installed.moved.length > 0)) {
+      whole = `${stale}, so the changed install's reach could not be established`;
+    }
+    if (whole !== undefined) hits.set(group, { kind: 'install', whole });
   }
-  return suiteHit(groups, hits);
+  return hits;
 }
 
 /**

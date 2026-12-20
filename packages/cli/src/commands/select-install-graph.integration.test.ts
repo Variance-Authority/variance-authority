@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { cp, mkdir, rm, symlink, unlink, writeFile } from 'node:fs/promises';
+import { appendFile, cp, mkdir, rm, symlink, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { expect, it } from 'vitest';
@@ -135,15 +135,16 @@ test('works without the dependency', () => expect(peerMode()).toBe('peer'));
     git(root, ['add', 'package-lock.json']);
     git(root, ['commit', '--quiet', '-m', 'change the install']);
     await run(root, [peerFile]);
-    git(root, ['checkout', '--quiet', beforeImport]);
     await indexOutput({ cwd: root });
-    git(root, ['checkout', '--quiet', 'main']);
+    await appendFile(join(root, 'src/work.ts'), '// A source change that the published graph has not seen.\n');
     await rm(lock, { force: true });
     await mkdir(lock);
-    expect(await selected(root)).toMatchObject({
+    const mixed = await selected(root);
+    expect(mixed).toMatchObject({
       skip: [peerFile],
       notes: expect.arrayContaining([expect.stringContaining("the changed install's reach could not be established")]),
     });
+    expect(mixed).not.toHaveProperty('install');
   } finally {
     if (previous === undefined) delete process.env['VARIANCE_AUTHORITY_CACHE'];
     else process.env['VARIANCE_AUTHORITY_CACHE'] = previous;

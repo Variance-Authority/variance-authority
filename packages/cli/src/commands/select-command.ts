@@ -47,7 +47,7 @@ import { budgetedSuite } from './select-budget.js';
 import { explainedOutput } from './select-explain.js';
 import { journeyAgainst, recordAgainst, recordPerStand } from './resources.js';
 import { commitPoint, diffPoint, diffSince, diffToTree, gitIn, topLevel } from './since.js';
-import { everyTest, groupsOf, hitNote, suiteHit, unreadHits, untracedInstall, type Group } from './select-groups.js';
+import { everyTest, groupsOf, hitNote, suiteHit, unreadHits, type Group } from './select-groups.js';
 import { many } from './prose-counts.js';
 import { restingOf } from './select-before.js';
 import { withCases } from './select-cases.js';
@@ -326,21 +326,23 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
     const answers = await installDiffs(asked, here);
     read.forEach(({ stand }, index) => installs.set(stand?.commit, answers[index]));
   }
-  const hits = unreadHits(groups, installs);
+  const beforeGraph = unreadHits(groups, installs);
   // Only every group running whole runs the suite, before the graph is scanned for an answer nobody will read.
-  const unread = suiteHit(groups, hits);
+  const unreadBeforeGraph = suiteHit(groups, beforeGraph);
   const uncompared = (whole: string) => said(withEdits({ ...recorded, ground: { kind: 'no-install', whole } }, [...new Set(groups.flatMap((group) => group.changed))]));
-  if (unread?.kind === 'install' && changes.markdown === undefined) return uncompared(unread.whole);
+  if (unreadBeforeGraph?.kind === 'install' && changes.markdown === undefined) return uncompared(unreadBeforeGraph.whole);
 
   const stale = request.relations === undefined ? await indexUpToCheckout(here, undefined, !request.noGit) : undefined;
-  const untraced = untracedInstall(groups, installs, hits, stale);
-  if (untraced?.kind === 'install') return uncompared(untraced.whole);
+  const hits = stale === undefined ? beforeGraph : unreadHits(groups, installs, stale);
+  const unread = stale === undefined ? unreadBeforeGraph : suiteHit(groups, hits);
+  if (stale !== undefined && unread?.kind === 'install') return uncompared(unread.whole);
   const relations = request.relations ?? await relationsFor(here, ['.'], [], [], request.noGit);
   // An index short of the checkout may lack the edge that reaches the Markdown.
   const markdown = changes.markdown !== undefined && stale === undefined && await readByNoTest(here, request.root, at, relations, changes.markdown.own) ? changes.markdown : undefined;
   if (unread?.kind === 'install' && markdown === undefined) return uncompared(unread.whole);
-  // A bump or a moved manifest is the files it changed, changed whole.
-  const beyond = new Map([...installs].map(([stand, installed]) => [stand, beyondOf(stale === undefined ? relations : undefined, installed)] as const));
+  // Only groups with applicable evidence can trace an install to exact files.
+  const beyond = new Map(groups.filter((group) => !hits.has(group)).map(({ stand }) =>
+    [stand?.commit, beyondOf(relations, installs.get(stand?.commit))] as const));
   const beyondFiles = (group: Group) => beyond.get(group.stand?.commit)?.files ?? [];
   // What the suite rests on before reach, moved by a group's own diff or install, runs that group whole.
   const { declared } = await namedSuite(here, request.suite);
