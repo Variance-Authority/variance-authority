@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ROOT } from './changelog-tidy.mjs';
@@ -14,10 +14,9 @@ import { CLI, REPOSITORY, day, headline, npmTimes, release, tag } from './releas
  */
 const pageOf = (version) => `docs/releases/${version.split('.').slice(0, 2).join('.')}.md`;
 
-/** `page` is the text of the release page, and absent when the version has none. */
-export function body({ version, after, published, changes, page }) {
+/** `paged` says whether the version's minor line has a release page. */
+export function body({ version, after, published, changes, paged }) {
   const line = version.split('.').slice(0, 2).join('.');
-  const title = /^# (.+)/.exec(page ?? '')?.[1];
   const listed = (kind, title) => {
     const rows = changes.filter((change) => change.kind === kind);
     return rows.length === 0 ? [] : [
@@ -27,8 +26,8 @@ export function body({ version, after, published, changes, page }) {
     ];
   };
   return [
-    ...(title
-      ? [`**[${title}](${REPOSITORY}/blob/main/${pageOf(version)})** is the short version: what you can do with ${line}, and what to change when you upgrade.`, '']
+    ...(paged
+      ? [`**[What ${line} gives you](${REPOSITORY}/blob/main/${pageOf(version)})** is the short version: what you can do with ${line}, and what to change when you upgrade.`, '']
       : []),
     `Published to npm on ${day(published)}.`,
     ...listed('major', 'Major changes'),
@@ -55,7 +54,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   }
   const times = npmTimes();
   const { after, changes } = release(version, Object.keys(times));
-  const at = join(ROOT, pageOf(version));
-  const page = existsSync(at) ? readFileSync(at, 'utf8') : undefined;
-  console.log(body({ version, after, published: times[version], changes, page }));
+  const paged = existsSync(join(ROOT, pageOf(version)));
+  console.log(body({ version, after, published: times[version], changes, paged }));
 }

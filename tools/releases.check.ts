@@ -93,10 +93,10 @@ describe('what a release is written from', () => {
         { ...change, kind: 'minor', commit: 'abc1234', text: 'A headline\n\nA body.' },
       ],
     };
-    const text = body({ ...released, page: '# 0.36: A title\n\nAn opening.\n' });
+    const text = body({ ...released, paged: true });
 
-    expect(text).toMatch(/^\*\*\[0\.36: A title\]\(\S+\/blob\/main\/docs\/releases\/0\.36\.md\)\*\* is the short version/);
-    expect(body({ ...released, page: undefined })).toMatch(/^Published to npm on 28 November 2026\./);
+    expect(text).toMatch(/^\*\*\[What 0\.36 gives you\]\(\S+\/blob\/main\/docs\/releases\/0\.36\.md\)\*\* is the short version/);
+    expect(body({ ...released, paged: false })).toMatch(/^Published to npm on 28 November 2026\./);
     expect(text).toContain('Published to npm on 28 November 2026.');
     expect(text).toContain('## Minor changes\n\n- A headline (`cli`, `sense`) abc1234\n\n## Patch changes\n\n- A fix (`cli`, `sense`)\n');
     expect(text).not.toContain('## Major changes');
