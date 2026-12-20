@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SourceIndex } from '@variance-authority/core/attribute';
 import type { RenderDocument } from '@variance-authority/core/format';
+import { createAbsentStore, type RunRecord } from '@variance-authority/history';
 import { packSnapshot } from '@variance-authority/observe';
 import type { Found } from '@variance-authority/raster';
 import { EXIT_CLEAN, EXIT_REVIEW, exitFor } from '../exit.js';
@@ -351,21 +352,30 @@ describe('a subject that does not read the same way twice', () => {
     expect(exitFor(report)).toBe(EXIT_REVIEW);
   });
 
-  it('sweeps the whole suite rather than the first `alone.limit` of it', async () => {
+  it.each([false, true])('sweeps the whole suite with frozen readings %s', async (frozen) => {
     // A budget exists to cap how much of a red build's investigation is worth
     // paying for. A sweep is not that, and an operator who asked about the suite
     // and got the first two subjects under a whole-suite heading would have been
     // handed a partial answer that looks complete.
-    const collector = ticking(['fixture:a', 'fixture:b', 'fixture:c'], { snapshots: true });
+    const collector = ticking(['fixture:a', 'fixture:b', 'fixture:c'], { snapshots: true, frozen });
+    const recorded: RunRecord[] = [];
 
     const { report } = await runWith(
-      configOf({ alone: { limit: 2 } }),
+      configOf({ alone: { limit: 2 }, history: { endpoint: 'http://history.internal', token: 'fixture-token' } }),
       collector,
       storeAnswering(baselineOf('fixture:a')),
-      { renderer: painter(), flakes: true },
+      {
+        renderer: painter(), flakes: true, identity: { run: 'sweep', commit: 'a'.repeat(40) },
+        history: {
+          ...createAbsentStore(),
+          async current() { return { observations: [], tokens: [] }; },
+          async record(run) { recorded.push(run); },
+        },
+      },
     );
 
-    expect(report.observations.map((o) => o.unstable !== undefined)).toEqual([true, true, true]);
+    expect(report.observations.map((o) => o.unstable !== undefined)).toEqual([!frozen, !frozen, !frozen]);
+    expect(recorded).toMatchObject([{ swept: true, examinedSubjects: ['fixture:a', 'fixture:b', 'fixture:c'] }]);
   });
 
   it('is still off at zero, which is the one number that means do not re-collect', async () => {

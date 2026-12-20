@@ -177,11 +177,11 @@ export function accumulated(report: CliRunReport): string {
           .map(
             ([subject, record]) =>
               `<tr><td><a href="#s-${text(slug(subject))}"><code>${text(subject)}</code></a></td>` +
-              `<td class="num"><b>${record.occurrences}</b><em>/${record.sweeps} sweeps</em></td>` +
+              `<td class="num"><b>${record.occurrences}</b><em> runs with occurrence details</em></td>` +
               `<td class="num">${
                 record.rate === undefined
-                  ? '<span class="nil" title="No sweep has run, so there is no denominator. Never zero.">—</span>'
-                  : `${(record.rate * 100).toFixed(0)}%`
+                  ? '<span class="nil" title="No sweep in this window is recorded as having examined this subject.">—</span>'
+                  : `${(record.rate * 100).toFixed(0)}% <em>of ${record.sweeps} sweeps</em>`
               }</td>` +
               `<td class="num">${record.sweepsSince} since</td>` +
               `<td>${record.causes

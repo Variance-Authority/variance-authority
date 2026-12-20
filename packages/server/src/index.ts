@@ -37,6 +37,8 @@ export type {
   WindowQuery,
 } from './backend.js';
 export { HistoryWriteConflict } from './backend.js';
+export { sweepScopeSchema } from './sweep-schema.js';
+export { toSweepExamination } from './sqlite-rows.js';
 export {
   churnFrom,
   createBackedStore,

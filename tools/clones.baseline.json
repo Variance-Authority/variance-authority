@@ -459,7 +459,7 @@
       "packages/server/src/sqlite-rows.ts",
       "packages/tribunal/src/history-rows.ts"
     ],
-    "count": 12
+    "count": 11
   },
   {
     "files": [

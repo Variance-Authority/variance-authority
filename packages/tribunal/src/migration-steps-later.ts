@@ -1,3 +1,5 @@
+import { sweepScopeSchema } from '@variance-authority/server';
+
 /**
  * The steps from 16 -> 17 onwards, under the rules of
  * [`migration-steps.ts`](./migration-steps.js): additive, in order, each ending
@@ -301,5 +303,10 @@ export const LATER_MIGRATIONS: readonly (readonly string[])[] = [
     // removed since the subject was stored*.
     `ALTER TABLE subjects ADD COLUMN expired_build TEXT`,
     `UPDATE schema_version SET version = 24`,
+  ],
+  // 24 → 25: a run can sweep only part of the subject inventory.
+  [
+    ...sweepScopeSchema,
+    `UPDATE schema_version SET version = 25`,
   ],
 ];

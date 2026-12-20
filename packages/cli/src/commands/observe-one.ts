@@ -107,22 +107,25 @@ export async function observeOne(
       collected,
       context,
     );
+    const pictures = await timeOn(context.steps, 'write', async () =>
+      images(id, observation, collected.document, renderer, config, deps, null, collected.snapshot, marks),
+    );
+    const { swept, ...investigation } = await investigate(planned, collected, observation, null, context, collecting);
     return {
       kind: 'observed',
+      ...(swept === true ? { swept } : {}),
       record: recordOf(observation, {
         ...(collected.causes !== undefined ? { causes: collected.causes } : {}),
         ...(collected.source !== undefined ? { source: collected.source } : {}),
         ...(collected.presentation !== undefined ? { presentation: collected.presentation } : {}),
-        ...(await timeOn(context.steps, 'write', async () =>
-          images(id, observation, collected.document, renderer, config, deps, null, collected.snapshot, marks),
-        )),
+        ...pictures,
         diagnostics,
         // No `standing` on this path, and none is inferrable. Ephemeral
         // retention compares two renders made in this run, and the earlier one
         // arrives as a document rather than a snapshot — so there is nothing to
         // inspect on the other side, and absent says so.
         ...findingsField(found),
-        ...(await investigate(planned, collected, observation, null, context, collecting)),
+        ...investigation,
       }),
     };
   }
@@ -180,7 +183,7 @@ export async function observeOne(
     // on its digests and never builds an `Observation` at all, so a mode whose
     // whole purpose is finding the subjects that would flake *tomorrow* has to be
     // asked on the path that today's green subjects actually take.
-    const swept = await again(
+    const { swept, ...repeatability } = await again(
       planned,
       collected,
       settlement.verdict,
@@ -191,13 +194,14 @@ export async function observeOne(
 
     return {
       kind: 'observed',
+      ...(swept === true ? { swept } : {}),
       record: {
         subject: id,
         verdict: settlement.verdict,
         because: settlement.because + qualification(diagnostics),
         changedPixels: 0,
         regions: [],
-        ...swept,
+        ...repeatability,
         // The pixel axis, on the path that measured no pixels. A settlement
         // against a baseline that is not an image is `unobservable`; against one
         // that is, the digest match *is* the measurement, so it is `unchanged`.
@@ -228,9 +232,14 @@ export async function observeOne(
     collected,
     context,
   );
+  const pictures = await timeOn(context.steps, 'write', async () =>
+    images(id, observation, collected.document, renderer, config, deps, key, collected.snapshot, marks, compared),
+  );
+  const { swept, ...investigation } = await investigate(planned, collected, observation, key, context, collecting);
 
   return {
     kind: 'observed',
+    ...(swept === true ? { swept } : {}),
     ...(collected.stabilization !== undefined ? { stabilization: collected.stabilization } : {}),
     record: recordOf(observation, {
       ...(collected.causes !== undefined ? { causes: collected.causes } : {}),
@@ -240,15 +249,13 @@ export async function observeOne(
       // from this report and never re-plans. The ephemeral branch above compares
       // two renders from one run and stores neither, so it has nowhere to place.
       ...baselineKeyOf(key),
-      ...(await timeOn(context.steps, 'write', async () =>
-        images(id, observation, collected.document, renderer, config, deps, key, collected.snapshot, marks, compared),
-      )),
+      ...pictures,
       diagnostics,
       // Crossed against the marks the baseline recorded, from the sidecar this
       // subject already read to try to settle. A baseline that recorded none
       // leaves every finding undated rather than calling it new.
       ...findingsField(dated(found, inherited(described, false))),
-      ...(await investigate(planned, collected, observation, key, context, collecting)),
+      ...investigation,
     }),
   };
 }
@@ -330,10 +337,11 @@ async function investigate(
   context: ObserveContext,
   collecting: <T>(job: () => Promise<T>) => Promise<T>,
 ): Promise<{
+  swept?: true;
   unstable?: CliObservationRecord['unstable'];
   alone?: CliObservationRecord['alone'];
 }> {
-  const unstable = await again(
+  const repeatability = await again(
     planned,
     collected,
     observation.verdict,
@@ -341,9 +349,9 @@ async function investigate(
     context,
     collecting,
   );
-  if (unstable.unstable !== undefined) return unstable;
+  if (repeatability.unstable !== undefined) return repeatability;
 
-  return alone(planned, observation, key, context, collecting);
+  return { ...repeatability, ...(await alone(planned, observation, key, context, collecting)) };
 }
 
 /**

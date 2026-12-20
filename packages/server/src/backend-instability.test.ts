@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { RunRecord } from '@variance-authority/history';
 import { createSqliteBackend } from './backend-sqlite.js';
 import type { HistoryBackend } from './backend.js';
+import { toSweepExamination } from './sqlite-rows.js';
 
 /**
  * Storing that a subject did not read the same way twice.
@@ -62,12 +63,23 @@ function run(fields: Partial<RunRecord> = {}): RunRecord {
 
 
 describe('instability', () => {
+  it('rejects a stored examination with an invalid outcome', () => {
+    const row = { ...run(), unstable: 'unknown' };
+    expect(() => toSweepExamination(row)).toThrow('`unstable` that is not a number');
+  });
+
+  it('rejects an examination scope on an ordinary append', async () => {
+    const backend = track(open());
+    await expect(backend.append(run({ swept: false, examinedSubjects: ['checkout'] }), [], [], []))
+      .rejects.toThrow('examinedSubjects requires a sweep');
+  });
+
   it('records an occurrence per firing, and keeps a run that swept apart from one that did not', async () => {
     // Instabilities have no write-only-on-movement rule: an occurrence is an
     // event and every firing is what a rate counts. What the rate divides by is
     // the sweep flag, which is why it has to survive the round trip.
     const backend = track(open());
-    await backend.append(run({ swept: true }), [], [], [
+    await backend.append(run({ swept: true, examinedSubjects: ['checkout'] }), [], [], [
       {
         project: 'shop',
         subject: 'checkout',
@@ -94,6 +106,10 @@ describe('instability', () => {
     // Absent is not false: the second run never said what it examined, and
     // storing that as "did not sweep" would invent a denominator.
     expect(runs.rows.map((entry) => entry.swept)).toEqual([true, undefined]);
+    await backend.append(run({ swept: true, examinedSubjects: ['checkout'] }), [], [], []);
+    await backend.append(run({ swept: true, examinedSubjects: ['settings'] }), [], [], []);
+    const settings = await backend.examinationsOf?.({ project: 'shop', subject: 'settings' });
+    expect(settings?.rows).toMatchObject([{ run: 'run-1', unstable: false }]);
   });
 
   it('stores an unnamed instability as unnamed rather than as a component called nothing', async () => {

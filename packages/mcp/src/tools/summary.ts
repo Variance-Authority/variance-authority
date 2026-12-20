@@ -227,7 +227,7 @@ function recurrence(record: FlakinessRecord | undefined): readonly string[] {
     record.sweepsSince > 0 && record.occurrences > 1
       ? '      — it has been quiet since, so check whether a fix already landed before writing one'
       : record.occurrences > 1
-        ? '      — recurring, and the most recent sweep still saw it: the fixture is the bug'
+        ? '      — recurring, with no later sweep of this subject to check whether it stopped'
         : '      — the record has not seen this before';
 
   return [`      ${record.because}`, shape];

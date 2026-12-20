@@ -1,11 +1,13 @@
 import { createRequire } from 'node:module';
 import type { DatabaseSync } from 'node:sqlite';
-import type {
-  Approval,
-  Instability,
-  Observation,
-  RunRecord,
-  TokenValue,
+import {
+  sweepScope,
+  type Approval,
+  type Instability,
+  type Observation,
+  type RunRecord,
+  type SweepExamination,
+  type TokenValue,
 } from '@variance-authority/history';
 import {
   HistoryWriteConflict,
@@ -32,6 +34,7 @@ import {
   toInstability,
   toObservation,
   toRunRecord,
+  toSweepExamination,
   toTokenValue,
 } from './sqlite-rows.js';
 import { prepareSchema } from './sqlite-schema.js';
@@ -132,6 +135,13 @@ export function createSqliteBackend(options: SqliteBackendOptions): HistoryBacke
       database.exec('BEGIN IMMEDIATE');
       try {
         registerRun(prepare, run);
+        const scope = sweepScope.encode(run, instabilities);
+        if (scope !== null) {
+          prepare(
+            `INSERT INTO sweep_examinations (project, run, profile, at, at_ms, scope)
+             VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (project, run, profile, at_ms, scope) DO NOTHING`,
+          ).run(run.project, run.run, run.profile, run.at, instant(run.at, 'run'), scope);
+        }
 
         const insertObservation = prepare(
           'INSERT INTO observations ' +
@@ -264,6 +274,10 @@ export function createSqliteBackend(options: SqliteBackendOptions): HistoryBacke
 
     async instabilitiesOf(query): Promise<Slice<Instability>> {
       return slice(prepare, 'instabilities', subjectFilter(query), query.limit, toInstability);
+    },
+
+    async examinationsOf(query): Promise<Slice<SweepExamination>> {
+      return slice(prepare, 'sweep_examination_rows', subjectFilter(query), query.limit, toSweepExamination);
     },
 
     async valuesOf(query): Promise<Slice<TokenValue>> {

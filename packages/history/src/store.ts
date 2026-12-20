@@ -242,7 +242,7 @@ export interface Flakiness {
   readonly runs: number;
 
   /**
-   * Distinct runs that read **every** subject twice.
+   * Distinct sweeps recorded as having examined this subject.
    *
    * The only honest denominator. A normal run asks a subject whether it agrees
    * with itself only after calling it `changed`, so a green subject's silence in
@@ -283,6 +283,7 @@ export interface Flakiness {
 
   readonly omittedRuns: number;
   readonly omittedOccurrences: number;
+  readonly omittedExaminations?: number;
 }
 
 export interface HistoryStore {

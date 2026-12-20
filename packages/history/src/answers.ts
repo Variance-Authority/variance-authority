@@ -178,6 +178,7 @@ export function asFlakiness(value: unknown, url: string): Flakiness {
     ...(lastRun !== undefined ? { lastRun } : {}),
     omittedRuns: count(source, 'omittedRuns', url, what),
     omittedOccurrences: count(source, 'omittedOccurrences', url, what),
+    ...(source['omittedExaminations'] === undefined ? {} : { omittedExaminations: count(source, 'omittedExaminations', url, what) }),
   };
 }
 

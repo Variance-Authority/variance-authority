@@ -4,6 +4,7 @@ import type {
   Instability,
   Observation,
   RunRecord,
+  SweepExamination,
   TokenValue,
 } from '@variance-authority/history';
 
@@ -222,6 +223,9 @@ export interface HistoryBackend {
    * govern.
    */
   instabilitiesOf(query: SubjectWindowQuery): Promise<Slice<Instability>>;
+
+  /** Each recorded examination of this subject, windowed by the append's time. */
+  examinationsOf?(query: SubjectWindowQuery): Promise<Slice<SweepExamination>>;
 
   /**
    * The values one token resolved to in the window, oldest first.

@@ -302,6 +302,8 @@ export type Outcome =
   | {
       readonly kind: 'observed';
       readonly record: CliObservationRecord;
+      /** A requested repeatability check reached its answer for this subject. */
+      readonly swept?: true;
       /**
        * Stabilization tricks the collector applied to the page for this subject.
        *

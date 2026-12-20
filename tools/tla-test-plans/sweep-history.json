@@ -1,0 +1,49 @@
+{
+  "model": "tools/tla-test-plans/evidence/SweepHistory.tla",
+  "replays": [
+    {
+      "file": "packages/server/src/http.test.ts",
+      "suite": "unit"
+    }
+  ],
+  "config": [
+    "INIT Init",
+    "NEXT RecordRun",
+    "CHECK_DEADLOCK FALSE",
+    "INVARIANT GroundedExaminations"
+  ],
+  "checks": [
+    {
+      "name": "history counts actual examinations",
+      "config": [
+        "CONSTANT Policy = \"measured\"",
+        "INVARIANT Export"
+      ],
+      "cases": {
+        "file": "packages/server/src/sweep-history.cases.json",
+        "count": 1
+      }
+    },
+    {
+      "name": "count-requests",
+      "config": [
+        "CONSTANT Policy = \"count-requests\""
+      ],
+      "violates": "GroundedExaminations"
+    },
+    {
+      "name": "trust-legacy",
+      "config": [
+        "CONSTANT Policy = \"trust-legacy\""
+      ],
+      "violates": "GroundedExaminations"
+    },
+    {
+      "name": "first-scope-wins",
+      "config": [
+        "CONSTANT Policy = \"first-scope-wins\""
+      ],
+      "violates": "GroundedExaminations"
+    }
+  ]
+}

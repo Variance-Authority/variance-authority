@@ -88,7 +88,7 @@ curl -sS -X POST -H "Authorization: Bearer $VARIANCE_HISTORY_TOKEN" \
   -H 'content-type: application/json' \
   'http://127.0.0.1:7788/v1/observations' \
   -d '{
-    "run": {"project":"shop","run":"run-2","commit":"c2","profile":"chromium","at":"2026-03-02T10:00:00.000Z","swept":true},
+    "run": {"project":"shop","run":"run-2","commit":"c2","profile":"chromium","at":"2026-03-02T10:00:00.000Z","swept":true,"examinedSubjects":["checkout"]},
     "observations": [{"project":"shop","subject":"checkout","component":"Button","band":"structure","hash":"h-2","profile":"chromium","commit":"c2","run":"run-2","at":"2026-03-02T10:00:00.000Z","accepted":false,"file":"src/Button.tsx"}],
     "tokens": [{"project":"shop","token":"--va-space-3","value":"12px","commit":"c2","at":"2026-03-02T10:00:00.000Z"}]
   }'
@@ -140,11 +140,9 @@ every profile; `style` and `geometry` are only ever compared within one, so
 and it is why `style` and `geometry` are scoped: asking about them across tiers
 returns a change caused by the CI configuration rather than by an edit.
 
-**Sweep** — a run that read *every* subject twice rather than only the ones that
-changed, which `variance run --flakes` does. It is the only honest denominator
-for flakiness: an ordinary run reads a subject a second time only after finding
-it changed, so a green subject's silence in that run is not
-evidence.
+**Sweep** — a `variance run --flakes` run records the subjects it actually
+examined in `run.examinedSubjects`. Flakiness divides by sweeps that examined
+the requested subject. An older run without this list has unknown scope.
 
 **Occurrence** — one run in which a subject read differently from itself. Runs
 post these as the optional `instabilities` array; `/v1/flakiness` counts them.

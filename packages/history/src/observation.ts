@@ -1,4 +1,5 @@
 import type { ComponentHash, Digest, ProfileId } from '@variance-authority/core/format';
+import type { Instability } from './instability.js';
 
 /**
  * What a run is allowed to leave behind.
@@ -127,6 +128,44 @@ export interface RunRecord {
    * swept — which is a claim, and a wrong one.
    */
   readonly swept?: boolean;
+
+  /** Subjects whose repeatability was checked in this sweep. Missing on older runs. */
+  readonly examinedSubjects?: readonly string[];
+}
+
+const invalidSweepScope = 'examinedSubjects requires a sweep and an array of non-empty subject ids';
+
+function readSweepScope(swept: unknown, value: unknown): readonly string[] | undefined | null {
+  if (value === undefined) return undefined;
+  if (swept !== true || !Array.isArray(value) || !value.every((subject: unknown) => typeof subject === 'string' && subject.length > 0)) {
+    return null;
+  }
+  return value;
+}
+
+/** Preserve an absent scope and encode the outcome of each examination in one append. */
+export const sweepScope = {
+  from: readSweepScope,
+  invalid: invalidSweepScope,
+  encode(run: RunRecord, instabilities: readonly Instability[]): string | null {
+    const subjects = readSweepScope(run.swept, run.examinedSubjects);
+    if (subjects === undefined) return null;
+    if (subjects === null) throw new Error(invalidSweepScope);
+    const at = Date.parse(run.at);
+    const disagreed = new Set(instabilities.filter((row) =>
+      row.project === run.project && row.run === run.run && row.profile === run.profile &&
+      row.commit === run.commit && Date.parse(row.at) === at,
+    ).map((row) => row.subject));
+    return JSON.stringify([...new Set(subjects)].sort().map((subject) => [subject, disagreed.has(subject)]));
+  },
+};
+
+/** An examination for the requested subject, with its own time and outcome. */
+export type SweepExamination = Pick<RunRecord, 'project' | 'run' | 'profile' | 'at'> & { readonly unstable: boolean };
+
+/** Profiles in a project can contribute to one logical run. Other projects have their own runs. */
+export function historyRunKey({ project, run }: Pick<RunRecord, 'project' | 'run'>): string {
+  return JSON.stringify([project, run]);
 }
 
 /**

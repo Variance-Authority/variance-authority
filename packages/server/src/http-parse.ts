@@ -1,6 +1,7 @@
 import { BANDS as FREQUENCY_BANDS } from '@variance-authority/core/compare';
 import { profileById, type Digest, type ProfileId } from '@variance-authority/core/format';
 import {
+  sweepScope,
   BANDS,
   MAX_CURRENT_SUBJECTS,
   type Approval,
@@ -246,6 +247,8 @@ function asRunRecord(value: unknown): RunRecord {
   if (swept !== undefined && swept !== null && typeof swept !== 'boolean') {
     throw new BadRequest(`${what}.swept must be a boolean when present; received ${describe(swept)}`);
   }
+  const examinedSubjects = sweepScope.from(swept, source['examinedSubjects']);
+  if (examinedSubjects === null) throw new BadRequest(sweepScope.invalid);
 
   return {
     project: text(source, 'project', what),
@@ -257,6 +260,7 @@ function asRunRecord(value: unknown): RunRecord {
     // examined must not be stored as one that examined nothing, because that
     // number becomes the denominator of a flake rate.
     ...(typeof swept === 'boolean' ? { swept } : {}),
+    ...(examinedSubjects === undefined ? {} : { examinedSubjects }),
   };
 }
 

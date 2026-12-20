@@ -1,5 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { number } from './sqlite-rows.js';
+import { sweepScopeSchema } from './sweep-schema.js';
 
 /**
  * The stored shape, and the refusal to open a file that is not it.
@@ -29,7 +30,7 @@ import { number } from './sqlite-rows.js';
  * — no table to query, no chance of reading rows before discovering the schema is
  * not the one expected.
  */
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 
 const SCHEMA = `
 CREATE TABLE runs (
@@ -49,6 +50,8 @@ CREATE TABLE runs (
 -- no-op. A run counted twice halves every rate derived from it, and a caller that
 -- approves half its components separately legitimately writes twice.
 CREATE UNIQUE INDEX runs_identity ON runs (project, run, profile);
+
+${sweepScopeSchema.join(';\n')};
 CREATE INDEX runs_window ON runs (project, at_ms);
 
 CREATE TABLE observations (
@@ -228,6 +231,8 @@ const MIGRATIONS: readonly (readonly string[])[] = [
        SELECT RAISE(ABORT, 'approvals are append-only: a deleted acceptance turns a reviewed change back into an unreviewed one, and every drift total over it drops');
      END`,
   ],
+  // 3 → 4: a run can sweep only part of the subject inventory.
+  sweepScopeSchema,
 ];
 
 /**

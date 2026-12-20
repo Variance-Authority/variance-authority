@@ -9,6 +9,7 @@ import {
   type Instability,
   type Observation,
   type RunRecord,
+  type SweepExamination,
   type TokenValue,
 } from '@variance-authority/history';
 
@@ -46,7 +47,7 @@ export function instant(at: string, what: string): number {
  * a SQL prompt, reaches here as whatever it is; casting it would let a number
  * become a component name and a NULL become the string "null" three layers later.
  */
-export function text(row: Record<string, SQLOutputValue>, column: string, what: string): string {
+export function text(row: Record<string, unknown>, column: string, what: string): string {
   const value = row[column];
   if (typeof value !== 'string') {
     throw new Error(`${what} has a \`${column}\` that is not text: ${describe(value)}`);
@@ -67,7 +68,7 @@ function optionalText(
   return value;
 }
 
-export function number(row: Record<string, SQLOutputValue>, column: string, what: string): number {
+export function number(row: Record<string, unknown>, column: string, what: string): number {
   const value = row[column];
   if (typeof value === 'bigint') return Number(value);
   if (typeof value !== 'number' || !Number.isFinite(value)) {
@@ -89,7 +90,7 @@ function band(row: Record<string, SQLOutputValue>, what: string): Band {
  * new tier does not become a store that rejects rows the rest of the system
  * considers valid.
  */
-function profile(row: Record<string, SQLOutputValue>, what: string): ProfileId {
+function profile(row: Record<string, unknown>, what: string): ProfileId {
   const value = text(row, 'profile', what);
   const known: unknown = profileById(value as ProfileId);
   if (known === undefined) throw new Error(`${what} has an unknown profile "${value}"`);
@@ -129,6 +130,18 @@ export function toRunRecord(row: Record<string, SQLOutputValue>): RunRecord {
     // column existed never said what it examined, and "did not sweep" is a claim
     // that would make an old history look like a suite nobody ever swept.
     ...(swept === null || swept === undefined ? {} : { swept: number(row, 'swept', what) !== 0 }),
+  };
+}
+
+/** Read the shared SQLite/D1 examination projection. */
+export function toSweepExamination(row: Record<string, unknown>): SweepExamination {
+  const what = 'a stored sweep examination';
+  return {
+    project: text(row, 'project', what),
+    run: text(row, 'run', what),
+    profile: profile(row, what),
+    at: text(row, 'at', what),
+    unstable: number(row, 'unstable', what) !== 0,
   };
 }
 
@@ -190,7 +203,7 @@ export function toTokenValue(row: Record<string, SQLOutputValue>): TokenValue {
   };
 }
 
-function describe(value: SQLOutputValue | undefined): string {
+function describe(value: unknown): string {
   if (value === undefined) return 'absent';
   if (value === null) return 'null';
   return `${typeof value} (${String(value).slice(0, 60)})`;

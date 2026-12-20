@@ -3,6 +3,23 @@ import { CHANGED, reportHtml, reportOf } from './report-html-fixture.js';
 
 /** The viewer: which pictures a subject shows, in what order, and which mode it opens on. */
 describe('the viewer shows the change a reviewer can read', () => {
+  it('keeps instability events separate from the rate of applicable sweeps', () => {
+    const recorded = {
+      runs: 2, occurrences: 1, absorbedRuns: 0, sweepsSince: 0, causes: [], because: 'one recorded occurrence',
+    };
+    const html = reportHtml(reportOf({
+      flakiness: {
+        'story:examined': { ...recorded, sweeps: 1, rate: 0 },
+        'story:unknown': { ...recorded, sweeps: 0 },
+      },
+    }));
+
+    expect(html).toContain('<b>1</b><em> runs with occurrence details</em>');
+    expect(html).toContain('0% <em>of 1 sweeps</em>');
+    expect(html).toContain('No sweep in this window is recorded as having examined this subject');
+    expect(html).not.toContain('/0 sweeps');
+  });
+
   it('puts the diff between the two images it is a diff of', () => {
     // Three pictures in the order the record happens to list them makes the
     // reader's eye travel past both things they are comparing to reach the

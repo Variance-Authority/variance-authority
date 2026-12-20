@@ -315,9 +315,8 @@ a document digest.
 ### Has this happened before?
 
 The question two readings cannot answer, and the one that decides who fixes it.
-*Unstable in 6 of 20* reads as a bad fixture; *6 times, and the last 9 sweeps
-were clean* shows somebody already fixed it, and rewriting that fix is a day
-spent re-solving a solved problem.
+*Unstable in 6 of 20* reads as a bad fixture. If the last nine sweeps that
+examined the subject were clean, check whether a fix already landed.
 
 A run records what it observed when a [history service](history.md) is
 configured, then queries the record for every subject it just called unstable.
@@ -327,23 +326,19 @@ an agent all read one sentence:
 ```
 UNSTABLE: 1 subject(s) read twice in a row, nothing changed between, …
     story:checkout--summary — Clock (content)
-      read differently in 6 run(s), 50% of the 12 sweep(s) that asked, and the most recent
-      sweep still saw it
-      — recurring, and the most recent sweep still saw it: the fixture is the bug
+      read differently in 6 run(s), 50% of the 12 sweep(s) that asked
+      — recurring, with no later sweep of this subject to check whether it stopped
 ```
 
-**The denominator is sweeps, not runs**, and that is the whole arithmetic. An
-ordinary run reads a subject twice only after the comparison called it
-`changed`, so a subject that was green in eighteen runs was never *read twice*
-to check that it agrees with itself. Dividing by runs would report a flake that
-fires every single time anybody looks as firing one time in ten. `variance run
---flakes` sweeps, a sweep is recorded as one, and a window containing no sweep
-has **no rate at all** — absent, never zero.
+The rate counts only sweeps that examined this subject. An ordinary run reads
+it twice only after the comparison called it `changed`. A `variance run
+--flakes` sweep can also leave the subject unread when a filter excludes it or
+the first capture fails. Those runs contribute no examination of this subject.
+Older history may have recorded the sweep without its subject list. If the
+window contains no recorded examination of this subject, the rate is absent.
 
-**Recency is counted in sweeps too.** "Nine sweeps have not seen it since" is a
-statement about examinations; "three weeks" is a statement about the calendar, and
-a suite that stopped running would look increasingly healthy the longer nobody
-looked at it.
+Recency counts examinations of the same subject since the last occurrence. A
+suite that stopped examining it takes no step toward a longer clean streak.
 
 **Silence from the record is printed as silence.** A subject with no history
 entry prints *No history record: recurrence unknown* — because the reader most

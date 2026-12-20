@@ -18,6 +18,7 @@ import { createHttpHistoryStore } from '@variance-authority/history/client';
 import { createSqliteBackend } from './backend-sqlite.js';
 import type { HistoryBackend } from './backend.js';
 import { serveHistory, type HistoryService } from './http.js';
+import sweepHistory from './sweep-history.cases.json' with { type: 'json' };
 
 /**
  * The socket, and the two things it is allowed to say to a stranger.
@@ -277,20 +278,24 @@ describe('the wire, spoken by the real client', () => {
     expect(unchanged).toEqual([]);
   });
 
-  it('carries an instability across the wire and answers how often it has happened', async () => {
+  /** @spec TLA+ ../../../tools/tla-test-plans/evidence/SweepHistory.tla */
+  it.each(sweepHistory)('carries sweep scope across the wire and answers how often it has happened', async (plan) => {
     // The whole longitudinal half in one round trip: a run reports that a subject
     // did not read the same way twice, and a later question gets a rate whose
     // denominator is the sweeps that actually asked.
     const { url } = await serve();
     const store = createHttpHistoryStore({ endpoint: url, token: TOKEN, project: 'shop' });
 
-    for (const index of [1, 2, 3]) {
+    const subjectsByScope: Readonly<Record<string, readonly string[]>> = { examined: ['checkout'], other: ['settings'], failed: [] };
+    for (const [position, { id, scope, unstable }] of plan.runs.entries()) {
+      const index = position + 1;
       const at = `2026-03-0${index}T10:00:00.000Z`;
+      const examinedSubjects = subjectsByScope[scope];
       await store.record(
-        run({ run: `r${index}`, commit: `c${index}`, at, swept: true }),
+        run({ run: `r${id}`, commit: `c${id}`, at, swept: scope !== 'ordinary', ...(examinedSubjects === undefined ? {} : { examinedSubjects }) }),
         [],
         [],
-        index === 3
+        !unstable
           ? []
           : [
               {
@@ -299,8 +304,8 @@ describe('the wire, spoken by the real client', () => {
                 component: 'Clock',
                 band: 'content',
                 profile: 'chromium',
-                commit: `c${index}`,
-                run: `r${index}`,
+                commit: `c${id}`,
+                run: `r${id}`,
                 at,
               },
             ],
@@ -311,11 +316,55 @@ describe('the wire, spoken by the real client', () => {
     expect(isKept(answer)).toBe(true);
     if (!isKept(answer)) return;
 
-    expect([answer.sweeps, answer.occurrences]).toEqual([3, 2]);
-    expect(answer.rate).toBeCloseTo(2 / 3);
-    // The actionable half: one sweep since, so somebody's fix may have landed.
-    expect(answer.sweepsSince).toBe(1);
-    expect(answer.causes).toEqual([{ component: 'Clock', band: 'content', runs: 2 }]);
+    expect(answer).toMatchObject({
+      runs: new Set(plan.runs.map(({ id }) => id)).size,
+      sweeps: plan.sweeps,
+      occurrences: plan.occurrences,
+      sweepsSince: plan.sweepsSince,
+      causes: [{ component: 'Clock', band: 'content', runs: plan.occurrences }],
+    });
+    expect(answer.rate).toBeCloseTo(plan.occurrences / plan.sweeps);
+
+    const later = await store.flakiness('checkout', { since: '2026-03-02T12:00:00.000Z' });
+    expect(later).toMatchObject({ sweeps: 2, occurrences: 1, rate: 0.5, sweepsSince: 1 });
+    const earlier = await store.flakiness('checkout', { until: '2026-03-02T12:00:00.000Z' });
+    expect(earlier).toMatchObject({ sweeps: 1, occurrences: 1, rate: 1, sweepsSince: 0 });
+  });
+
+  it('does not lend an examination to an ordinary instability from the same workflow', async () => {
+    const { url } = await serve();
+    const store = createHttpHistoryStore({ endpoint: url, token: TOKEN, project: 'shop' });
+    const ordinary = run({ run: 'shared', swept: false });
+    await store.record(ordinary, [], [], [{ ...ordinary, subject: 'checkout' }]);
+    const clean = { ...ordinary, swept: true, examinedSubjects: ['checkout'], at: '2026-03-02T00:00:00.000Z' };
+    await store.record(clean, [], [], [{ ...clean, run: 'other-workflow', profile: 'jsdom', subject: 'checkout' }]);
+
+    const answer = await store.flakiness('checkout', {});
+    expect(answer).toMatchObject({ runs: 1, occurrences: 1, sweeps: 1, rate: 0, sweepsSince: 0 });
+  });
+
+  it('keeps the instability of a retained examination when a limit omits its detailed occurrence', async () => {
+    const { url } = await serve();
+    const store = createHttpHistoryStore({ endpoint: url, token: TOKEN, project: 'shop' });
+    const examined = run({ run: 'sweep', swept: true, examinedSubjects: ['checkout'] });
+    const later = run({ run: 'ordinary', at: '2026-03-02T00:00:00.000Z' });
+    await store.record(examined, [], [], [{ ...examined, subject: 'checkout' }]);
+    await store.record(later, [], [], [{ ...later, subject: 'checkout' }]);
+    await store.record(run({ run: 'quiet', at: '2026-03-03T00:00:00.000Z' }), [], []);
+
+    const answer = await store.flakiness('checkout', { limit: 1 });
+    expect(answer).toMatchObject({ occurrences: 0, sweeps: 1, rate: 1, sweepsSince: 0, lastRun: 'sweep' });
+  });
+
+  it('keeps identically named runs from two projects apart in an unscoped flakiness query', async () => {
+    const { url, backend } = await serve();
+    const legacy = run({ project: 'legacy', swept: true });
+    await backend.append(legacy, [], [], [{ ...legacy, subject: 'checkout' }]);
+    await backend.append(run({ project: 'current', swept: true, examinedSubjects: ['checkout'] }), [], [], []);
+
+    const response = await fetch(`${url}/v1/flakiness?subject=checkout`, { headers: authorized });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ runs: 2, sweeps: 1, occurrences: 1, rate: 0 });
   });
 
   it('refuses an instability naming a frequency band that is not one', async () => {

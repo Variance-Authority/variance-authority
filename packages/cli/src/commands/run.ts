@@ -313,9 +313,12 @@ async function observeAll(
     plan.subjects.filter((_, index) => visits[index] === undefined),
   );
 
+  const examinedSubjects = new Set<string>();
   for (const outcome of slots.flat()) {
-    if (outcome.kind === 'observed') observations.push(outcome.record);
-    else notObserved.push(outcome.entry);
+    if (outcome.kind === 'observed') {
+      observations.push(outcome.record);
+      if (outcome.swept === true) examinedSubjects.add(outcome.record.subject);
+    } else notObserved.push(outcome.entry);
   }
   // Every subject is `new` over an empty store, and `new` too when a plan renames
   // them all over a full one, so the verdicts cannot say. Absent from a store that
@@ -362,6 +365,7 @@ async function observeAll(
     at,
     ...(options.identity !== undefined ? { identity: options.identity } : {}),
     swept: context.sweep === true,
+    ...(context.sweep === true ? { examinedSubjects: [...examinedSubjects] } : {}),
     readings: readings.flat(),
     observations,
   });

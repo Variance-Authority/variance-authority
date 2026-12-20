@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState, type ReactElement } from 'react';
-import type { Churn, Flakiness, Reach } from '@variance-authority/history';
+import { describeFlakiness, type Churn, type Flakiness, type Reach } from '@variance-authority/history';
 import type { ChangelogChange, ChangelogRow, SubjectView, TribunalChangelog } from '../review.js';
 import type { ReviewClient } from './client.js';
 import { causeOf } from './lead.js';
 import { Skeleton } from './shell.js';
-import { count, when } from './text.js';
+import { when } from './text.js';
 
 /**
  * The two surfaces that read the record rather than the run.
@@ -317,16 +317,7 @@ export function SubjectHistory({
  * pair distinguishes a live flake from one somebody already fixed.
  */
 export function StabilityLine({ flakiness }: { readonly flakiness: Flakiness }): ReactElement {
-  if (flakiness.sweeps === 0) {
-    return (
-      <p className="va-stability va-unknown">
-        Nothing has read this subject twice in the recorded window, so how stable it is is unknown —
-        not stable. A rate needs a run that swept.
-      </p>
-    );
-  }
-
-  if (flakiness.occurrences === 0) {
+  if (flakiness.rate === 0 && flakiness.occurrences === 0 && flakiness.absorbedRuns === 0 && !flakiness.omittedExaminations) {
     return (
       <p className="va-stability">
         Read twice in {flakiness.sweeps} run{flakiness.sweeps === 1 ? '' : 's'} and never disagreed
@@ -336,25 +327,13 @@ export function StabilityLine({ flakiness }: { readonly flakiness: Flakiness }):
   }
 
   return (
-    <p className="va-stability va-flaky">
-      Read differently in {flakiness.occurrences} of {flakiness.sweeps} sweeps
-      {flakiness.rate === undefined ? null : <> ({Math.round(flakiness.rate * 100)}%)</>}
-      {flakiness.sweepsSince === 0
-        ? ', most recently in the latest sweep'
-        : `, none in the last ${flakiness.sweepsSince} sweep${flakiness.sweepsSince === 1 ? '' : 's'}`}
-      .
+    <p className={flakiness.sweeps === 0 ? 'va-stability va-unknown' : 'va-stability va-flaky'}>
+      {describeFlakiness(flakiness)}.
       {flakiness.causes.length === 0 ? null : (
         <>
           {' '}
           Loudest cause: <strong>{flakiness.causes[0]?.component ?? 'unnamed'}</strong>
           {flakiness.causes[0]?.band === undefined ? null : <> ({flakiness.causes[0].band})</>}.
-        </>
-      )}
-      {flakiness.absorbedRuns === 0 ? null : (
-        <>
-          {' '}
-          {count(flakiness.absorbedRuns, 'further run')} moved only in bands this subject declared it
-          does not assert on.
         </>
       )}
     </p>

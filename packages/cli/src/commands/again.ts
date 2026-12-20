@@ -86,7 +86,7 @@ export async function again(
   sensitivity: { readonly rule: string; readonly reason: string; readonly level: Level } | undefined,
   context: ObserveContext,
   collecting: <T>(job: () => Promise<T>) => Promise<T>,
-): Promise<{ unstable?: NonNullable<CliObservationRecord['unstable']> }> {
+): Promise<{ swept?: true; unstable?: NonNullable<CliObservationRecord['unstable']> }> {
   const { config, deps, budget } = context;
   const sweep = context.sweep === true;
 
@@ -120,6 +120,7 @@ export async function again(
   const result = await collecting(async () => timeOn(context.steps, 'again.collect', async () => deps.collector.collect(planned)));
   if ('subjects' in result) for (const warning of result.warnings ?? []) context.said?.(warning);
   const second = sameSubject(planned, result);
+  const examined = sweep ? { swept: true as const } : {};
 
   if (!second.ok) {
     // Not silence, and not a `failed` coverage entry either — the subject *was*
@@ -127,6 +128,7 @@ export async function again(
     // produce it again has already answered the question this pass asks, and the
     // answer is the loudest form of yes.
     return {
+      ...examined,
       unstable: {
         components: [],
         bands: [],
@@ -138,7 +140,7 @@ export async function again(
     };
   }
 
-  if (documentDigest(collected.document) === documentDigest(second.document)) return {};
+  if (documentDigest(collected.document) === documentDigest(second.document)) return examined;
 
   const moved = movedBetween(collected.snapshot, second.snapshot, collected.source);
 
@@ -156,6 +158,7 @@ export async function again(
       : undefined;
 
   return {
+    ...examined,
     unstable: {
       components: moved?.components ?? [],
       bands: moved?.bands ?? [],

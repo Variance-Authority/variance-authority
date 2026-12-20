@@ -152,12 +152,12 @@ describe('a subject that did not agree with itself', () => {
           rate: 0.5,
           sweepsSince: 0,
           causes: [{ component: 'Clock', band: 'content', runs: 6 }],
-          because: 'read differently in 6 run(s), 50% of the 12 sweep(s) that asked, and the most recent sweep still saw it',
+          because: 'read differently in 6 run(s), 50% of the 12 sweep(s) that asked',
         },
       },
     } as unknown as RunReport;
 
-    expect(summary(report)).toContain('the fixture is the bug');
+    expect(summary(report)).toContain('no later sweep of this subject');
     expect(describeSubject(report)).toContain('OVER THE RECORDED WINDOW');
     expect(describeSubject(report)).toContain('Seen in: Clock content');
   });

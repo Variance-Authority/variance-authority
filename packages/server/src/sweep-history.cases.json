@@ -1,0 +1,44 @@
+[
+  {
+    "occurrences": 2,
+    "runs": [
+      {
+        "id": 1,
+        "scope": "examined",
+        "unstable": true
+      },
+      {
+        "id": 3,
+        "scope": "other",
+        "unstable": false
+      },
+      {
+        "id": 2,
+        "scope": "examined",
+        "unstable": true
+      },
+      {
+        "id": 3,
+        "scope": "examined",
+        "unstable": false
+      },
+      {
+        "id": 4,
+        "scope": "legacy",
+        "unstable": false
+      },
+      {
+        "id": 5,
+        "scope": "failed",
+        "unstable": false
+      },
+      {
+        "id": 6,
+        "scope": "ordinary",
+        "unstable": false
+      }
+    ],
+    "sweeps": 3,
+    "sweepsSince": 1
+  }
+]

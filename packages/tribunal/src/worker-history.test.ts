@@ -149,7 +149,7 @@ describe('the whole history protocol, not the half a run happens to call first',
     const recorded = await call('/v1/observations', {
       token: INGEST,
       body: {
-        run: run('r-1', { swept: true }),
+        run: run('r-1', { swept: true, examinedSubjects: ['story:card'] }),
         observations: [observation('r-1', 'aaaa')],
         tokens: [],
         instabilities: [
@@ -169,11 +169,25 @@ describe('the whole history protocol, not the half a run happens to call first',
 
     expect(recorded.status).toBe(204);
 
+    const other = await call('/v1/observations', {
+      token: INGEST,
+      body: { run: run('r-2', { swept: true, examinedSubjects: ['story:other'] }), observations: [], tokens: [] },
+    });
+    expect(other.status).toBe(204);
+
+    const sameRun = await call('/v1/observations', {
+      token: INGEST,
+      body: { run: run('r-1', { swept: true, examinedSubjects: ['story:other'] }), observations: [], tokens: [] },
+    });
+    expect(sameRun.status).toBe(204);
+
     const flakiness = (await (
       await call('/v1/flakiness?project=todomvc&subject=story:card', { token: REVIEW })
     ).json()) as { occurrences: number; sweeps: number; rate?: number };
 
     expect(flakiness).toMatchObject({ occurrences: 1, sweeps: 1, rate: 1 });
+    const otherSubject = await call('/v1/flakiness?project=todomvc&subject=story:other', { token: REVIEW });
+    expect(await otherSubject.json()).toMatchObject({ occurrences: 0, sweeps: 2, rate: 0 });
   });
 
   it('reports no rate at all when nothing ever read the subject twice', async () => {
@@ -191,6 +205,15 @@ describe('the whole history protocol, not the half a run happens to call first',
     // somebody looked and found nothing.
     expect(flakiness.sweeps).toBe(0);
     expect(flakiness.rate).toBeUndefined();
+  });
+
+  it('refuses to record sweep scope on an ordinary run', async () => {
+    const response = await call('/v1/observations', {
+      token: INGEST,
+      body: { run: run('r-1', { swept: false, examinedSubjects: ['story:card'] }), observations: [], tokens: [] },
+    });
+    expect(response.status).toBe(400);
+    expect(await response.text()).toContain('examinedSubjects requires a sweep');
   });
 
   it('refuses an instability whose component is an empty string', async () => {

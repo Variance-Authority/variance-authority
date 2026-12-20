@@ -104,3 +104,13 @@ larger than the sweeps that could have seen it.
 **A window measured in days.** Rejected in favour of sweeps for `sweepsSince`, and
 kept for the window bound itself, where a calendar is what an operator means by
 "lately". The two are different questions and the answer says which unit it used.
+
+## Amendment — count examinations per subject
+
+Scoped sweeps and capture gaps made a run flag insufficient to establish
+which subjects were examined. The record now appends a compact subject list
+per reported scope and takes their union for a logical run and profile. A
+rate and its recency count only applicable examinations of that subject.
+Older records with no scope preserve occurrences and leave the examination
+unknown. This keeps one scope row per distinct append instead of one row per
+subject. [Reproduction and decision](https://github.com/Variance-Authority/variance-authority/issues/2893)

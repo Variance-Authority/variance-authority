@@ -1,6 +1,7 @@
 import {
   accumulateChurn,
   accumulateFlakiness,
+  historyRunKey,
   type Band,
   type Churn,
   type Current,
@@ -135,9 +136,10 @@ export async function flakinessFrom(
   const query = windowQuery(project, window);
   const runs = await backend.runsIn(query);
   const occurrences = await backend.instabilitiesOf({ ...query, subject });
+  const examinations = await backend.examinationsOf?.({ ...query, subject });
 
-  const registered = new Set(runs.rows.map((run) => run.run));
-  const kept = occurrences.rows.filter((row) => registered.has(row.run));
+  const registered = new Set([...runs.rows, ...(examinations?.rows ?? [])].map(historyRunKey));
+  const kept = occurrences.rows.filter((row) => registered.has(historyRunKey(row)));
   const stranded = occurrences.rows.length - kept.length;
 
   return accumulateFlakiness({
@@ -147,6 +149,7 @@ export async function flakinessFrom(
     window,
     omittedRuns: runs.omitted,
     omittedOccurrences: occurrences.omitted + stranded,
+    ...(examinations === undefined ? {} : { examinations: examinations.rows, omittedExaminations: examinations.omitted }),
   });
 }
 

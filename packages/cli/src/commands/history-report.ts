@@ -43,6 +43,7 @@ export async function recordIfConfigured(input: {
   readonly at: string;
   readonly identity?: RunIdentity;
   readonly swept: boolean;
+  readonly examinedSubjects?: readonly string[];
   /** Each subject read, in plan order: a story read at its widths gives one per width. */
   readonly readings: readonly (SubjectHistory | null)[];
   readonly observations: readonly CliObservationRecord[];
@@ -104,6 +105,7 @@ export async function recordIfConfigured(input: {
     identity,
     at: input.at,
     swept: input.swept,
+    ...(input.examinedSubjects === undefined ? {} : { examinedSubjects: input.examinedSubjects }),
     subjects,
     // Only the components a region named as the cause of a change. A run that
     // asked about every component it saw would ask about three hundred of them

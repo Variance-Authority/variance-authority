@@ -1,6 +1,6 @@
 import { instant } from './instant.js';
 import type { Instability } from './instability.js';
-import type { RunRecord } from './observation.js';
+import { historyRunKey, type RunRecord, type SweepExamination } from './observation.js';
 import type { Flakiness, FlakyCause, Window } from './store.js';
 
 /**
@@ -18,7 +18,7 @@ import type { Flakiness, FlakyCause, Window } from './store.js';
  * was green in eighteen runs was never asked whether it agrees with itself, and
  * dividing occurrences by *runs* would report a flake that fires every single
  * time it is examined as firing one run in ten. The denominator is therefore
- * **sweeps** — runs that read every subject twice — and when no sweep has run,
+ * **sweeps that examined this subject**, and when no such sweep has run,
  * there is no rate at all. Absent, not zero.
  *
  * **Recency is the actionable half.** "Unstable in 6 of 20" says a fixture is bad;
@@ -47,11 +47,15 @@ export interface FlakinessInput {
   /** Every instability row recorded for this subject in the window. */
   readonly occurrences: readonly Instability[];
 
+  /** Examinations of this subject, with their own times and outcomes. */
+  readonly examinations?: readonly SweepExamination[];
+
   readonly window?: Window;
 
   /** What the window's `limit` excluded, so the answer can admit to being partial. */
   readonly omittedRuns?: number;
   readonly omittedOccurrences?: number;
+  readonly omittedExaminations?: number;
 }
 
 export function accumulateFlakiness(input: FlakinessInput): Flakiness {
@@ -66,31 +70,23 @@ export function accumulateFlakiness(input: FlakinessInput): Flakiness {
     }
   }
 
-  const runIds = new Set(input.runs.map((run) => run.run));
-  // A run counts as a sweep when *any* of its profile records says it swept. Two
-  // tiers of one run are one examination of the suite from the perspective of
-  // "was this subject asked", and requiring both would undercount a project that
-  // sweeps under one tier and compares under the other.
-  const sweptIds = new Set(input.runs.filter((run) => run.swept === true).map((run) => run.run));
+  const examined = input.examinations ?? examinationsFromRuns(input);
+  const runIds = new Set([...input.runs, ...examined].map(historyRunKey));
+  const sweptIds = new Set(examined.map(historyRunKey));
+  const disagreements = examined.filter((examination) => examination.unstable);
+  const sweptOccurrences = new Set(disagreements.map(historyRunKey));
 
   const fired = new Set<string>();
   const absorbed = new Set<string>();
   const causes = new Map<string, { readonly cause: FlakyCause; runs: Set<string> }>();
 
-  let firstAt: string | undefined;
-  let lastAt: string | undefined;
-  let lastRun: string | undefined;
-  let lastAtMs = Number.NEGATIVE_INFINITY;
+  // The caller reports occurrences whose run the window excluded as omitted.
+  const detailed = input.occurrences.filter((row) => runIds.has(historyRunKey(row)));
+  for (const row of detailed) {
+    const keyOfRun = historyRunKey(row);
 
-  for (const row of input.occurrences) {
-    // A row whose run was excluded by the window's limit is dropped from every
-    // count rather than added to one, and reported as omitted by the caller. The
-    // alternative is an occurrence whose denominator is missing, which is a rate
-    // above its true value in the alarming direction.
-    if (!runIds.has(row.run)) continue;
-
-    if (row.absorbedBy === undefined) fired.add(row.run);
-    else absorbed.add(row.run);
+    if (row.absorbedBy === undefined) fired.add(keyOfRun);
+    else absorbed.add(keyOfRun);
 
     const key = `${row.component ?? ''}\u0000${row.band ?? ''}`;
     const held = causes.get(key);
@@ -101,18 +97,26 @@ export function accumulateFlakiness(input: FlakinessInput): Flakiness {
           ...(row.band !== undefined ? { band: row.band } : {}),
           runs: 0,
         },
-        runs: new Set([row.run]),
+        runs: new Set([keyOfRun]),
       });
     } else {
-      held.runs.add(row.run);
+      held.runs.add(keyOfRun);
     }
+  }
 
+  let firstAt: string | undefined;
+  let lastAt: string | undefined;
+  let lastRun: string | undefined;
+  let lastRunKey: string | undefined;
+  let lastAtMs = Number.NEGATIVE_INFINITY;
+  for (const row of [...detailed, ...disagreements]) {
     const at = instant(row.at);
     if (firstAt === undefined || at < instant(firstAt)) firstAt = row.at;
     if (at > lastAtMs) {
       lastAtMs = at;
       lastAt = row.at;
       lastRun = row.run;
+      lastRunKey = historyRunKey(row);
     }
   }
 
@@ -125,12 +129,10 @@ export function accumulateFlakiness(input: FlakinessInput): Flakiness {
     lastAtMs === Number.NEGATIVE_INFINITY
       ? sweptIds.size
       : new Set(
-          input.runs
-            .filter((run) => run.swept === true && instant(run.at) > lastAtMs)
-            .map((run) => run.run),
+          examined
+            .filter((run) => historyRunKey(run) !== lastRunKey && instant(run.at) > lastAtMs)
+            .map(historyRunKey),
         ).size;
-
-  const sweptOccurrences = new Set([...fired, ...absorbed].filter((run) => sweptIds.has(run)));
 
   return {
     subject: input.subject,
@@ -158,7 +160,16 @@ export function accumulateFlakiness(input: FlakinessInput): Flakiness {
     ...(lastRun !== undefined ? { lastRun } : {}),
     omittedRuns: input.omittedRuns ?? 0,
     omittedOccurrences: input.omittedOccurrences ?? 0,
+    ...(input.omittedExaminations ? { omittedExaminations: input.omittedExaminations } : {}),
   };
+}
+
+function examinationsFromRuns(input: FlakinessInput): readonly SweepExamination[] {
+  const key = (row: Pick<RunRecord, 'project' | 'run' | 'profile' | 'at'>) =>
+    JSON.stringify([row.project, row.run, row.profile, instant(row.at)]);
+  const disagreed = new Set(input.occurrences.map(key));
+  return input.runs.filter((run) => run.swept === true && run.examinedSubjects?.includes(input.subject))
+    .map((run) => ({ ...run, unstable: disagreed.has(key(run)) }));
 }
 
 function label(cause: FlakyCause): string {
@@ -175,23 +186,20 @@ function label(cause: FlakyCause): string {
  */
 export function describeFlakiness(flakiness: Flakiness): string {
   const { occurrences, absorbedRuns, sweeps, sweepsSince, rate } = flakiness;
+  const omitted = flakiness.omittedExaminations ? `. The limit omitted ${flakiness.omittedExaminations} examination(s)` : '';
 
-  if (occurrences === 0 && absorbedRuns === 0) {
-    return sweeps === 0
-      ? 'no sweep has ever read every subject twice in this window, so nothing here has been ' +
-          'asked whether it agrees with itself — this is silence, not stability'
-      : `not seen to read differently in ${sweeps} sweep(s) of this window`;
+  if (occurrences === 0 && absorbedRuns === 0 && !(rate !== undefined && rate > 0)) {
+    return (sweeps === 0
+      ? 'no sweep in this window is recorded as having examined this subject, so its stability is unknown'
+      : `not seen to read differently in ${sweeps} sweep(s) of this window`) + omitted;
   }
 
   const share =
     rate === undefined
-      ? `${occurrences} run(s) — no sweep in this window, so there is no rate to divide by`
-      : `${occurrences} run(s), ${Math.round(rate * 100)}% of the ${sweeps} sweep(s) that asked`;
+      ? `${occurrences} run(s) — the rate is unknown because no sweep in this window is recorded as having examined this subject`
+      : `${occurrences > 0 ? `${occurrences} run(s), ` : ''}${Math.round(rate * 100)}% of the ${sweeps} sweep(s) that asked`;
 
-  const since =
-    sweepsSince === 0
-      ? 'and the most recent sweep still saw it'
-      : `and ${sweepsSince} sweep(s) have not seen it since`;
+  const since = sweepsSince === 0 ? '' : `, and ${sweepsSince} sweep(s) have not seen it since`;
 
   const declared =
     absorbedRuns === 0
@@ -199,5 +207,5 @@ export function describeFlakiness(flakiness: Flakiness): string {
       : `. A further ${absorbedRuns} run(s) read differently entirely in bands this subject does ` +
         'not assert on, which is working as declared and is counted separately';
 
-  return `read differently in ${share}, ${since}${declared}`;
+  return `read differently in ${share}${since}${declared}${omitted}`;
 }

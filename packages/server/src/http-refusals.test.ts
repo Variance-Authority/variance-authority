@@ -78,6 +78,16 @@ function observation(fields: Partial<Observation> = {}): Observation {
 const authorized = { authorization: `Bearer ${TOKEN}` };
 
 describe('malformed requests', () => {
+  it('refuses to record sweep scope on an ordinary run', async () => {
+    const { url } = await serve();
+    const response = await fetch(`${url}${OBSERVATIONS_PATH}`, {
+      method: 'POST', headers: { ...authorized, 'content-type': 'application/json' },
+      body: JSON.stringify({ run: run({ swept: false, examinedSubjects: ['checkout'] }), observations: [], tokens: [] }),
+    });
+    expect(response.status).toBe(400);
+    expect(await response.text()).toContain('examinedSubjects requires a sweep');
+  });
+
   it('names the missing field rather than answering "Bad Request"', async () => {
     const { url } = await serve();
     const response = await fetch(`${url}${OBSERVATIONS_PATH}`, {
