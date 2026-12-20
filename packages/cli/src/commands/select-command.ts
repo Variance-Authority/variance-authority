@@ -326,23 +326,25 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
     const answers = await installDiffs(asked, here);
     read.forEach(({ stand }, index) => installs.set(stand?.commit, answers[index]));
   }
-  const beforeGraph = unreadHits(groups, installs);
-  // Only every group running whole runs the suite, before the graph is scanned for an answer nobody will read.
-  const unreadBeforeGraph = suiteHit(groups, beforeGraph);
+  const manifests = [...installs.values()].flatMap((installed) => compared(installed)?.manifests ?? []);
+  const graphNeeded = changes.markdown !== undefined || [...installs.values()].some((installed) => installed === undefined || !('whole' in installed));
+  const stale = graphNeeded && request.relations === undefined ? await indexUpToCheckout(here, undefined, !request.noGit) : undefined;
+  if (stale !== undefined) for (const [stand, installed] of installs) {
+    const known = compared(installed);
+    if (known !== undefined && (known.packages.length > 0 || known.moved.length > 0)) {
+      installs.set(stand, { whole: `${stale}, so the changed install's reach could not be established` });
+    }
+  }
+  const hits = unreadHits(groups, installs);
+  const unread = suiteHit(groups, hits);
   const uncompared = (whole: string) => said(withEdits({ ...recorded, ground: { kind: 'no-install', whole } }, [...new Set(groups.flatMap((group) => group.changed))]));
-  if (unreadBeforeGraph?.kind === 'install' && changes.markdown === undefined) return uncompared(unreadBeforeGraph.whole);
-
-  const stale = request.relations === undefined ? await indexUpToCheckout(here, undefined, !request.noGit) : undefined;
-  const hits = stale === undefined ? beforeGraph : unreadHits(groups, installs, stale);
-  const unread = stale === undefined ? unreadBeforeGraph : suiteHit(groups, hits);
-  if (stale !== undefined && unread?.kind === 'install') return uncompared(unread.whole);
+  if (unread?.kind === 'install' && (stale !== undefined || changes.markdown === undefined)) return uncompared(unread.whole);
   const relations = request.relations ?? await relationsFor(here, ['.'], [], [], request.noGit);
   // An index short of the checkout may lack the edge that reaches the Markdown.
   const markdown = changes.markdown !== undefined && stale === undefined && await readByNoTest(here, request.root, at, relations, changes.markdown.own) ? changes.markdown : undefined;
   if (unread?.kind === 'install' && markdown === undefined) return uncompared(unread.whole);
-  // Only groups with applicable evidence can trace an install to exact files.
-  const beyond = new Map(groups.filter((group) => !hits.has(group)).map(({ stand }) =>
-    [stand?.commit, beyondOf(relations, installs.get(stand?.commit))] as const));
+  // A bump or a moved manifest is the files it changed, changed whole.
+  const beyond = new Map([...installs].map(([stand, installed]) => [stand, beyondOf(relations, installed)] as const));
   const beyondFiles = (group: Group) => beyond.get(group.stand?.commit)?.files ?? [];
   // What the suite rests on before reach, moved by a group's own diff or install, runs that group whole.
   const { declared } = await namedSuite(here, request.suite);
@@ -397,9 +399,6 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   const charged = stands.length === 0 ? await ask({ read: 'tree', at: undefined, whole: [] }) : await recordPerStand(stands, ask);
   const mainline = markdown === undefined || charged === undefined ? undefined : leftToMainline(charged.narrowing, markdown);
   const narrowing: ExecutionNarrowing | undefined = mainline === undefined ? charged?.narrowing : { ...charged!.narrowing, entered: [], because: [] };
-  // The lockfile and the manifests beside it are unread by the journal and
-  // answered by the comparisons above, which have already said what moved.
-  const manifests = [...installs.values()].flatMap((installed) => compared(installed)?.manifests ?? []);
   const unplaced = [...beyond.values()].flatMap((one) => one.unplaced);
   // A leg past 0 hops also runs the nearer tests the run landed at HEAD left
   // standing (`inLeg`); read for any leg, so `explain` can price them.

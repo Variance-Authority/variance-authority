@@ -53,29 +53,16 @@ export async function groupsOf(stands: readonly Stand[], diff: string, snapshot:
 }
 
 /**
- * The groups that run whole because their change, install comparison or
- * install reach could not be established. `installs` is keyed by the stand's
- * commit, `undefined` for the journal's own.
+ * The groups that run whole before the graph is read: a change git could not
+ * write, or an install that could not be compared. `installs` is keyed by the
+ * stand's commit, `undefined` for the journal's own.
  */
-export function unreadHits(
-  groups: readonly Group[],
-  installs: ReadonlyMap<string | undefined, InstallDiff | undefined>,
-  stale?: string,
-): Map<Group, Hit> {
+export function unreadHits(groups: readonly Group[], installs: ReadonlyMap<string | undefined, InstallDiff | undefined>): Map<Group, Hit> {
   const hits = new Map<Group, Hit>();
   for (const group of groups) {
-    if (group.diff === undefined) {
-      hits.set(group, { kind: 'undiffable' });
-      continue;
-    }
     const installed = installs.get(group.stand?.commit);
-    if (installed === undefined) continue;
-    let whole: string | undefined;
-    if ('whole' in installed) whole = installed.whole;
-    else if (stale !== undefined && (installed.packages.length > 0 || installed.moved.length > 0)) {
-      whole = `${stale}, so the changed install's reach could not be established`;
-    }
-    if (whole !== undefined) hits.set(group, { kind: 'install', whole });
+    if (group.diff === undefined) hits.set(group, { kind: 'undiffable' });
+    else if (installed !== undefined && 'whole' in installed) hits.set(group, { kind: 'install', whole: installed.whole });
   }
   return hits;
 }
