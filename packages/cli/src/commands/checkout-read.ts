@@ -37,10 +37,13 @@ export async function checkoutRead(
   const moved = repin === undefined ? '' : repin.repinned
     ? `; moved from ${short(repin.from)}${repin.dropped.length === 0 ? '' : `, and ${String(repin.dropped.length)} test file(s) that ran over older code than it are read from it now`}`
     : refused(repin.why);
-  if (elsewhere === undefined) return `${head}, ${over}${moved}; this checkout has run no test of it itself`;
+  // Cases landed without coverage are this checkout's, under rows that are not.
+  const cased = new Set((layer.cased ?? []).flatMap((state) => state.files)).size;
+  const casedRead = cased === 0 ? '' : `; the cases of ${String(cased)} test file(s) ran here without coverage, under the mainline's rows`;
+  if (elsewhere === undefined) return `${head}, ${over}${moved}${cased === 0 ? '; this checkout has run no test of it itself' : casedRead}`;
   const offHead = await elsewhere;
   return `${head}, ${over}${moved}; ${String(tests)} test file(s) ran here, every other is the mainline's: ` +
-    statesRead(layer.ran, offHead);
+    statesRead(layer.ran, offHead) + casedRead;
 }
 
 /**

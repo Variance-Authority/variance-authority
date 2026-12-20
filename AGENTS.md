@@ -155,6 +155,9 @@ Look around:
   only when the PR can show nothing existing could carry it. A second
   implementation is a defect.
 
+For a correctness decision that depends on action order or evidence moving
+between steps, consider [TLA+ for design](.agents/references/tla-for-design.md).
+
 Leave with an issue that carries `idea: build` when the change is a `feat`,
 `fix` or `perf`, the sentence of done, the kind
 of its PR, what existing code it is reached from, and the gate it is measured

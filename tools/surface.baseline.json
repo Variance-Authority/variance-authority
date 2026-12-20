@@ -3990,6 +3990,7 @@
         "recordFileFor": "function",
         "recordJob": "function",
         "recordOfCases": "function",
+        "recordOwnCases": "function",
         "recordOwnRun": "function",
         "recordPython": "function",
         "recordStorageAt": "function",

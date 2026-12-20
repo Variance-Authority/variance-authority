@@ -43,7 +43,7 @@ import type { TestCoverage } from './index.js';
 import { partlyIn, partOf, whatLanded, type Landing } from './landings.js';
 import { landedOf, ranOn, standKey } from './standing-after.js';
 import { opensFetched, type LastFetched } from './mainline-layer.js';
-import { pinOf, readOwnLayer, writeOwnLayer, type OwnLayer } from './own-layer.js';
+import { pinOf, readOwnLayer, writeOwnLayer, type OwnLayer, type OwnState } from './own-layer.js';
 import { writeCoverageBytes } from './record-location.js';
 
 type RepinDrop = 'newer-record' | 'no-row' | 'unplaceable' | 'probes';
@@ -54,7 +54,10 @@ export type Repin =
       readonly repinned: true;
       readonly from: string;
       readonly to: string;
+      /** Test files whose rows, and the cases beside them, the record keeps from this checkout. */
       readonly kept: readonly string[];
+      /** Test files the record keeps only the cases of: their rows are the new record's. */
+      readonly cased: readonly string[];
       readonly dropped: readonly string[];
       /** Counts by reason for rows the milestone replaced. */
       readonly droppedBecause: Readonly<Partial<Record<RepinDrop, number>>>;
@@ -87,32 +90,43 @@ export type RepinRefusal =
  * record, which only over-claims tests as this checkout's.
  */
 export async function repinOwnLayer(coverageFile: string, record: LastFetched, root: string): Promise<Repin> {
-  const why = refusal(await readOwnLayer(coverageFile), record, root);
+  // One process per pair of commits, however many states stand on one, and
+  // across the checks before the lock and under it.
+  const asked = new Map<string, boolean | undefined>();
+  const isAncestor: IsAncestor = (older, newer) => {
+    const key = `${older}..${newer}`;
+    if (!asked.has(key)) asked.set(key, ancestor(root, older, newer));
+    return asked.get(key);
+  };
+  const why = refusal(await readOwnLayer(coverageFile), record, isAncestor);
   if (why !== undefined) return { repinned: false, why };
   // Re-read under the lock since a landing can change the ledger.
   const locked = await withIndexLock(coverageFile, async (): Promise<Repin> => {
     const layer = await readOwnLayer(coverageFile);
-    const refused = refusal(layer, record, root);
-    return refused === undefined ? repin(coverageFile, record, root, layer!) : { repinned: false, why: refused };
+    const refused = refusal(layer, record, isAncestor);
+    return refused === undefined ? repin(coverageFile, record, root, layer!, isAncestor) : { repinned: false, why: refused };
   });
   return locked.held ? locked.value : { repinned: false, why: 'busy' };
 }
 
-function refusal(layer: OwnLayer | undefined, record: LastFetched, root: string): RepinRefusal | undefined {
+/** Whether `older` is an ancestor of `newer`; `undefined` when Git cannot say. */
+type IsAncestor = (older: string, newer: string) => boolean | undefined;
+
+function refusal(layer: OwnLayer | undefined, record: LastFetched, isAncestor: IsAncestor): RepinRefusal | undefined {
   const pinned = layer?.pinned;
   if (pinned === undefined) return 'unpinned';
   // A whole record at the pinned commit replaces the partial one the pin stands on.
   if (pinned.commit === record.commit && (pinned.partial !== true || record.partial === true)) return 'current';
   if (pinned.mainline !== record.mainline) return 'other-mainline';
-  const contained = ancestor(root, record.commit, 'HEAD');
+  const contained = isAncestor(record.commit, 'HEAD');
   if (contained === undefined) return 'unknown';
   if (!contained) return 'not-ancestor';
-  const ahead = ancestor(root, pinned.commit, record.commit);
+  const ahead = isAncestor(pinned.commit, record.commit);
   if (ahead === undefined) return 'unknown';
   return ahead ? undefined : 'behind';
 }
 
-async function repin(coverageFile: string, record: LastFetched, root: string, layer: OwnLayer): Promise<Repin> {
+async function repin(coverageFile: string, record: LastFetched, root: string, layer: OwnLayer, isAncestor: IsAncestor): Promise<Repin> {
   let ownBytes: Buffer;
   let own: TestCoverage;
   let milestone: Buffer;
@@ -137,27 +151,48 @@ async function repin(coverageFile: string, record: LastFetched, root: string, la
   }
   const held = new Set(own.tests.map((test) => test.file));
   const rejected = new Map<string, RepinDrop>();
+  const cased = layer.cased ?? [];
   // A negative ancestry check in a shallow clone can hide an older ancestor.
-  const carried = new Set(layer.ran.flatMap((state) => state.carriedFrom ?? []));
+  const carried = new Set([...layer.ran, ...cased].flatMap((state) => state.carriedFrom ?? []));
   const verified = carried.size === 0 ||
     execFileSync('git', ['rev-parse', '--is-shallow-repository'], { cwd: root, encoding: 'utf8' }).trim() !== 'false'
     ? new Set<string>()
-    : new Set([...carried].filter((commit) => refusedStand(root, commit, record.commit, true) === undefined));
-  const states = layer.ran.flatMap((state) => {
+    : new Set([...carried].filter((commit) => refusedStand(isAncestor, commit, record.commit, true) === undefined));
+  const standing = (ledger: readonly OwnState[], refused: Map<string, RepinDrop>): OwnState[] => ledger.flatMap((state) => {
     const preserved = state.carriedFrom?.some((commit) => verified.has(commit)) === true;
-    const reason = instrumentation !== own.instrumentation ? 'probes' : refusedStand(root, state.commit, record.commit, preserved);
+    // Cases cross the regions of the record they were laid in, so they move with its probes.
+    const reason = instrumentation !== own.instrumentation ? 'probes' : refusedStand(isAncestor, state.commit, record.commit, preserved);
     // A partial observation can be older while its unrun siblings still
     // have divergent, verified evidence. Keep their respective identities.
     const refusal = preserved && reason === 'newer-record' ? undefined : reason;
-    const files = state.files.filter((file) => {
-      const dropped = refusal ?? (held.has(file) ? undefined : 'no-row');
-      if (dropped === undefined) return true;
-      rejected.set(file, dropped);
-      return false;
-    });
+    if (refusal === undefined) return [state];
+    for (const file of state.files) refused.set(file, refusal);
+    return [];
+  });
+  // A row stands only where the record this checkout laid still holds it.
+  const states = standing(layer.ran, rejected).flatMap((state) => {
+    for (const file of state.files) if (!held.has(file)) rejected.set(file, 'no-row');
+    const files = state.files.filter((file) => held.has(file));
     return files.length === 0 ? [] : [{ ...state, files }];
   });
+  // Cases a run landed without measuring stand on their own commit, under
+  // whichever row the new record holds of their file. Refused, they are not
+  // this checkout's to keep, whoever's row their file stands on.
+  const staleCases = new Map<string, RepinDrop>();
+  const casedStates = standing(cased, staleCases);
   const kept = new Set(states.flatMap((state) => state.files));
+  const casedKept = new Set(casedStates.flatMap((state) => state.files));
+  const keptCases = new Set([...[...kept].filter((file) => !staleCases.has(file)), ...casedKept]);
+  // Of a file whose row a later partial run keeps, that run's cases stand and
+  // the refused landing's do not: the runs record names which it laid.
+  const runsBefore = await readCommitRuns(coverageFile);
+  const stands = [...(runsBefore?.landings ?? []).map((landing) => ({ ...landing, commit: runsBefore!.commit })), ...(runsBefore?.standing ?? [])];
+  const partly = new Map([...kept].filter((file) => staleCases.has(file)).map((file) => {
+    const at = new Set(states.filter((state) => state.files.includes(file)).map((state) => state.commit));
+    // A file the runs record names no cases of keeps none.
+    return [file, new Set(stands.flatMap((stand) => stand.commit !== undefined && at.has(stand.commit) && stand.partly?.includes(file) === true ? stand.cases?.[file] ?? [] : []))] as const;
+  }));
+  // A row the new record replaced is dropped, though cases of its file stand.
   const dropped = [...rejected.keys()].filter((file) => !kept.has(file));
   const droppedBecause: Partial<Record<RepinDrop, number>> = {};
   for (const file of dropped) {
@@ -183,14 +218,14 @@ async function repin(coverageFile: string, record: LastFetched, root: string, la
   // the cases land through the edit between them.
   const edits = editsBetween(root, undefined, [record.commit, own.commit]);
   const ownTexts = textsOf(own);
-  const laid = repinnedCases(milestoneCases.index, ownCases.index, kept, (file) => {
+  const laid = repinnedCases(milestoneCases.index, ownCases.index, keptCases, (file) => {
     const [from, to] = [texts.get(file), ownTexts.get(file)];
     return from === undefined || to === undefined ? undefined : edits(file, from, to);
-  });
+  }, partly);
   const cases = laid === undefined ? undefined : followRowsIn({ index: laid }, view, texts, edits).index;
-  const eyes = repinnedEyes(milestoneCases.eyes, ownCases, cases, kept);
+  const eyes = repinnedEyes(milestoneCases.eyes, ownCases, cases, keptCases, partly);
   const recorded = Array.from(view.testPath.all(), (path) => view.string(path));
-  const runs = repinnedRuns(await readCommitRuns(coverageFile), commit, record, published, recorded, kept);
+  const runs = repinnedRuns(runsBefore, commit, record, published, recorded, kept);
 
   // The snapshot first: its new rows beside the old runs record read the
   // milestone's tests from the old pin, which only widens, where the new runs
@@ -203,9 +238,9 @@ async function repin(coverageFile: string, record: LastFetched, root: string, la
   }));
   if (runs === undefined) await rm(commitRunsFile(coverageFile), { force: true });
   else await writeCommitRuns(commitRunsFile(coverageFile), runs);
-  await writeOwnLayer(coverageFile, { pinned: pinOf(record), ran: states });
+  await writeOwnLayer(coverageFile, { pinned: pinOf(record), ran: states, ...(casedStates.length === 0 ? {} : { cased: casedStates }) });
   return {
-    repinned: true, from: layer.pinned!.commit, to: record.commit, kept: [...kept], dropped, droppedBecause,
+    repinned: true, from: layer.pinned!.commit, to: record.commit, kept: [...kept], cased: [...casedKept].filter((file) => !kept.has(file)), dropped, droppedBecause,
   };
 }
 
@@ -213,11 +248,13 @@ async function repin(coverageFile: string, record: LastFetched, root: string, la
  * Keep observations made since the milestone and verified divergent commits.
  * Older observations and observations Git cannot place read the milestone.
  */
-function refusedStand(root: string, commit: string, milestone: string, canPlaceCarried: boolean): RepinDrop | undefined {
-  const followsMilestone = ancestor(root, milestone, commit);
+function refusedStand(
+  isAncestor: IsAncestor, commit: string, milestone: string, canPlaceCarried: boolean,
+): RepinDrop | undefined {
+  const followsMilestone = isAncestor(milestone, commit);
   if (followsMilestone === true) return undefined;
   if (followsMilestone === undefined) return 'unplaceable';
-  const precedesMilestone = ancestor(root, commit, milestone);
+  const precedesMilestone = isAncestor(commit, milestone);
   if (precedesMilestone === true) return 'newer-record';
   return precedesMilestone === false && canPlaceCarried ? undefined : 'unplaceable';
 }
@@ -241,25 +278,33 @@ function ownSubset(own: TestCoverage, tests: ReadonlySet<string>): TestCoverage 
   return { ...own, tests: own.tests.filter((test) => tests.has(test.file)), modules };
 }
 
+/** Whether the record keeps its own `test`: its file is one of `tests`, or `partly` names it. */
+function keptCase(test: { readonly id: string; readonly file: string }, tests: ReadonlySet<string>, partly: ReadonlyMap<string, ReadonlySet<string>>): boolean {
+  return tests.has(test.file) || partly.get(test.file)?.has(test.id) === true;
+}
+
 /**
  * The milestone's case index with the cases of `tests` laid over it from the
- * record's own. Without either there is nothing this checkout's cases could
- * be laid on, and the record carries none. `edit` gives, of a module, the edit
- * from the text the milestone cut it at to the text this checkout did.
+ * record's own, and of each file in `partly` only the cases it names, beside
+ * the milestone's others. Without either there is nothing this checkout's
+ * cases could be laid on, and the record carries none. `edit` gives, of a
+ * module, the edit from the text the milestone cut it at to the text this
+ * checkout did.
  */
 export function repinnedCases(
   milestone: Uint8Array | undefined,
   own: Uint8Array | undefined,
   tests: ReadonlySet<string>,
   edit?: EditOf,
+  partly: ReadonlyMap<string, ReadonlySet<string>> = new Map(),
 ): Uint8Array | undefined {
   const opened = own === undefined ? undefined : openSetExecutionIndex(own);
-  if (own === undefined || opened === undefined || tests.size === 0) return milestone;
+  if (own === undefined || opened === undefined || tests.size + partly.size === 0) return milestone;
   const index = decodeSetExecutionIndex(own);
   // Crossings name a case by its position, so the kept cases are renumbered.
   const at = new Map<number, number>();
   const cases = index.tests.filter((test, position) => {
-    if (!tests.has(test.file)) return false;
+    if (!keptCase(test, tests, partly)) return false;
     at.set(position, at.size);
     return true;
   });
@@ -290,26 +335,28 @@ export function repinnedCases(
   });
   const fresh = encodeAsSetExecutionIndex({ tests: cases, modules: kept.map(({ module }) => module) }, kept.map(({ owner }) => owner), { lines, visits });
   const files = [...tests];
-  return layerCaseIndex(milestone, fresh, { ran: files, finished: files, before: false }, edit).merged;
+  return layerCaseIndex(milestone, fresh, { ran: [...files, ...partly.keys()], finished: files, before: false }, edit).merged;
 }
 
 /**
  * The Eyes section once the record stands on the milestone: the journals of
- * the cases of `tests` are the record's own, as a run of them would have laid
- * them, and every other case's are the milestone's. A case the repinned index
- * no longer holds has none, and a section that does not read is none.
+ * the cases of `tests`, and those `partly` names, are the record's own, as a
+ * run of them would have laid them, and every other case's are the
+ * milestone's. A case the repinned index no longer holds has none, and a
+ * section that does not read is none.
  */
 function repinnedEyes(
   milestone: Uint8Array | undefined,
   own: { readonly index?: Uint8Array; readonly eyes?: Uint8Array },
   merged: Uint8Array | undefined,
   tests: ReadonlySet<string>,
+  partly: ReadonlyMap<string, ReadonlySet<string>>,
 ): Uint8Array | undefined {
   const index = merged === undefined ? undefined : openSetExecutionIndex(merged);
   if (index === undefined) return undefined;
   const ran = own.index === undefined || openSetExecutionIndex(own.index) === undefined
     ? []
-    : decodeSetExecutionIndex(own.index).tests.filter((test) => tests.has(test.file)).map((test) => test.id);
+    : decodeSetExecutionIndex(own.index).tests.filter((test) => keptCase(test, tests, partly)).map((test) => test.id);
   const ours = new Set(ran);
   const held = readableEyes(own.eyes);
   const fresh = held === undefined ? undefined : {
