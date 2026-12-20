@@ -25,6 +25,18 @@ export interface Case extends Labelled {
 }
 
 const none = { growth: [], 'growth:hidden': [], repeats: [], 'amplifiers:quadratic': [], 'amplifiers:growing': [] } as const;
+const dispatchFixture = {
+  before: 'A model of the subscription checks in the React Redux cost-model harness.',
+  source: 'reduxjs/react-redux-benchmarks#46',
+};
+const linearDispatchFixture = {
+  ...dispatchFixture,
+  slope: 'linear',
+  problem: 'None. The checks grow linearly in the input that varies.',
+  measured: 'Exact per-dispatch counts at sizes 16, 32, 64 and 128.',
+  labels: [],
+  marks: none,
+} as const;
 
 /**
  * The cases. A label's `callee` is the end of a function's name as a story spells it. `real` is the one truth
@@ -280,6 +292,39 @@ export const INVENTORY: readonly Case[] = [
     source: 'the verification of PR 2725, row 12',
     labels: [{ id: 'scan', callee: 'pageChanges', real: false, class: 'runner as caller' }],
     marks: none,
+  },
+  {
+    ...dispatchFixture,
+    id: 'dispatch-global',
+    scenario: 'dispatch-global',
+    slope: 'superlinear',
+    problem: 'Updating one row per dispatch until all rows are updated does quadratic work, even with one render per dispatch.',
+    mechanism: 'Each of n dispatches checks n mounted selectors; only the selector whose value changed renders.',
+    measured: 'At 16, 32, 64 and 128 rows, each dispatch checks n selectors and renders one row.',
+    fix: 'Notify the changed row by index.',
+    labels: [
+      { id: 'scan', caller: 'updateRows', callee: 'dispatchGlobal', real: true },
+      { id: 'updates', callee: 'updateRows', real: true },
+    ],
+    marks: { ...none, 'amplifiers:quadratic': ['scan'], repeats: ['updates'] },
+  },
+  {
+    ...linearDispatchFixture,
+    id: 'dispatch-indexed',
+    scenario: 'dispatch-indexed',
+    mechanism: 'Each of n dispatches checks one selector and renders one row.',
+  },
+  {
+    ...linearDispatchFixture,
+    id: 'dispatches-only',
+    scenario: 'dispatches-only',
+    mechanism: 'Each of n dispatches checks 128 selectors and renders one row.',
+  },
+  {
+    ...linearDispatchFixture,
+    id: 'mounted-rows-only',
+    scenario: 'mounted-rows-only',
+    mechanism: 'Each of 16 dispatches checks n selectors and renders one row.',
   },
   ...(
     [
