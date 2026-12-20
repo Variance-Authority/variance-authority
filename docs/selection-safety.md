@@ -116,9 +116,9 @@ When the lockfile comparison finds a package version changed, the current
 source graph identifies its importers. Those files are read as changed whole,
 and a note names the packages and the files. See
 [what a bumped package reaches](changes-before-and-beyond.md#what-a-bumped-package-reaches).
-If the [source index](source-index.md) could not be refreshed after an install change, the reach
-of that change is unknown. The test files that last ran at the commit with
-that install difference stay in the run.
+If the [source index](source-index.md) could not be refreshed after an install
+change, the reach of that change is unknown. At the gate, the test files that
+last ran at the commit with that install difference stay in the run.
 
 Three doubts stop the command instead of widening it, because an answer would
 look like a clean one:

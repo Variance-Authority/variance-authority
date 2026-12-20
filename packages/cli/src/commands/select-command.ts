@@ -42,7 +42,7 @@ import type { CommitRuns, ExecutionNarrowing, Stand, StandQuestion, StandReading
 import { OperatorError } from '../exit.js';
 import { handReading, handedReading, queueAnswer, queueIdentity } from './select-hand.js';
 import { installDiffs, installDiffOfPatch, ranOn, withoutManifests, type InstallDiff } from './installed.js';
-import { beyondOf, compared, installReached, installsNeedGraph, installsWithReach } from './select-beyond.js';
+import { beyondOf, compared, installReached } from './select-beyond.js';
 import { budgetedSuite } from './select-budget.js';
 import { explainedOutput } from './select-explain.js';
 import { journeyAgainst, recordAgainst, recordPerStand } from './resources.js';
@@ -300,10 +300,10 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   // install its runs kept, keyed by that commit (`undefined` for the journal's).
   // A comparison that could not be made runs that group whole; a kept text this
   // checkout cannot read is read whole, with one note per commit.
-  const comparisons = new Map<string | undefined, InstallDiff | undefined>();
+  const installs = new Map<string | undefined, InstallDiff | undefined>();
   const unkept = new Set<string>();
   const ranOver = new Set<string | undefined>();
-  if (handed) comparisons.set(undefined, await installDiffOfPatch(diff, here));
+  if (handed) installs.set(undefined, await installDiffOfPatch(diff, here));
   else {
     const read = groups.filter((group) => group.diff !== undefined);
     const asked = await Promise.all(read.map(async ({ stand, changed }) => {
@@ -324,13 +324,13 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
     }));
     for (const { note } of asked) if (note !== undefined) unkept.add(note);
     const answers = await installDiffs(asked, here);
-    read.forEach(({ stand }, index) => comparisons.set(stand?.commit, answers[index]));
+    read.forEach(({ stand }, index) => installs.set(stand?.commit, answers[index]));
   }
-  const manifests = [...comparisons.values()].flatMap((installed) => compared(installed)?.manifests ?? []);
-  const stale = request.relations === undefined && (changes.markdown !== undefined || installsNeedGraph(comparisons.values()))
-    ? await indexUpToCheckout(here, undefined, !request.noGit) : undefined;
-  const installs = installsWithReach(comparisons, stale);
-  const hits = unreadHits(groups, installs);
+  const manifests = [...installs.values()].flatMap((installed) => compared(installed)?.manifests ?? []);
+  // Read the index for a Markdown question or a stand still open to narrowing.
+  const readIndex = changes.markdown !== undefined || [...installs.values()].some((installed) => installed === undefined || !('whole' in installed));
+  const stale = request.relations === undefined && readIndex ? await indexUpToCheckout(here, undefined, !request.noGit) : undefined;
+  const hits = unreadHits(groups, installs, stale);
   const unread = suiteHit(groups, hits);
   const graph = () => request.relations ?? relationsFor(here, ['.'], [], [], request.noGit);
   // Markdown can outrank an unread install only through a current graph.
@@ -341,8 +341,9 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
     return said(withEdits({ ...recorded, ground: { kind: 'no-install', whole: unread.whole } }, [...new Set(groups.flatMap((group) => group.changed))]));
   }
   const relations = markdownGraph ?? await graph();
-  // A bump or a moved manifest is the files it changed, changed whole.
-  const beyond = new Map([...installs].map(([stand, installed]) => [stand, beyondOf(relations, installed)] as const));
+  // Exact install reach requires a graph read for this checkout.
+  const currentGraph = stale === undefined ? relations : undefined;
+  const beyond = new Map([...installs].map(([stand, installed]) => [stand, beyondOf(currentGraph, installed)] as const));
   const beyondFiles = (group: Group) => beyond.get(group.stand?.commit)?.files ?? [];
   // What the suite rests on before reach, moved by a group's own diff or install, runs that group whole.
   const { declared } = await namedSuite(here, request.suite);
