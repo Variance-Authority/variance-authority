@@ -279,19 +279,28 @@ describe('what a test line did to the page', () => {
     expect(Math.max(...said.map((text) => text.length))).toBeLessThanOrEqual(storyTap.NOTE_LENGTH);
   });
 
-  it('reads the page through no live collection, so a page it described costs its next insert no more than before', () => {
+  it('walks no node\'s children, so a page it described costs its next insert no more than before', () => {
     const tap = openTap();
     const { window } = new JSDOM('<main></main>');
     const { document } = window;
-    // The live collections a node or a document hands out by tree position, counted as the watch reads them.
+    // Every way to walk a node's children: the live collections a node or a document hands out by tree position, which
+    // some pages keep up to date on every later insert, and the siblings, which some pages find by their place.
     const live: [object, string][] = [
       [window.Node.prototype, 'childNodes'],
+      [window.Node.prototype, 'firstChild'],
+      [window.Node.prototype, 'lastChild'],
+      [window.Node.prototype, 'nextSibling'],
+      [window.Node.prototype, 'previousSibling'],
+      [window.Element.prototype, 'firstElementChild'],
+      [window.Element.prototype, 'nextElementSibling'],
       [window.Element.prototype, 'children'],
       [window.Document.prototype, 'children'],
       [window.DocumentFragment.prototype, 'children'],
       [window.Element.prototype, 'getElementsByTagName'],
+      [window.Element.prototype, 'getElementsByTagNameNS'],
       [window.Element.prototype, 'getElementsByClassName'],
       [window.Document.prototype, 'getElementsByTagName'],
+      [window.Document.prototype, 'getElementsByTagNameNS'],
       [window.Document.prototype, 'getElementsByClassName'],
       [window.Document.prototype, 'getElementsByName'],
     ];
@@ -318,7 +327,7 @@ describe('what a test line did to the page', () => {
     list.append(document.createElement('li'));
     tap.root.c(5);
 
-    // The watch named both nodes by their text, and read neither through a list the page then keeps up to date on every insert.
+    // The watch named both nodes by their text, and walked the children of neither.
     const { notes } = tap.read();
     expect(notes.map(([, , text]) => text).filter((text) => text.startsWith('dom +'))).toEqual([
       'dom + ul role="list" "first row"',

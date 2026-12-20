@@ -28,8 +28,7 @@ interface Seen {
   readonly nodeType: number;
   readonly nodeName: string;
   readonly nodeValue: string | null;
-  readonly firstChild?: Seen | null;
-  readonly nextSibling?: Seen | null;
+  readonly textContent?: string | null;
   readonly parentNode: Seen | null;
   getAttribute?(name: string): string | null;
   querySelectorAll?(selector: string): ArrayLike<Seen>;
@@ -103,26 +102,51 @@ function watchPage(tap: Pick<Tap, 'note' | 'notePage' | 'drainWith'>, global: Re
     for (let at = node.nodeType === 1 ? node : parent; at; at = at.parentNode) if (field(at)) return true;
     return false;
   };
-  // The text inside a node, leaving out what a field inside it holds.
-  const textOf = (node: Seen): string => {
+  // The watch never walks a node's children. A list a node hands out (`childNodes`, `children`) is kept up to date on
+  // every later insert in jsdom up to 26, and a sibling (`nextSibling`) costs its place among them in happy-dom: either
+  // walk makes the page's own inserts cost more. It reads only what every page computes in one pass and keeps nothing
+  // for: `textContent`, and `querySelectorAll`'s list, which no insert updates.
+  const FIELD_TEXT = 'option, select, textarea, [contenteditable]';
+  // Whether a field stands between `node` and `outer`, above it.
+  const fieldBelow = (node: Seen, outer: Seen): boolean => {
+    for (let at = node.parentNode; at && at !== outer; at = at.parentNode) if (field(at)) return true;
+    return false;
+  };
+  // The text inside a node, leaving out what a field inside it holds: each outermost field's text, taken from where
+  // it next stands. A text of the node's own that repeats the field's, just before it, is what is taken instead.
+  // `fields` is false where the caller knows no field with text sits inside.
+  const textOf = (node: Seen, fields = true): string => {
     if (node.nodeType === 3) return node.nodeValue ?? '';
     if (field(node)) return '';
+    const whole = node.textContent ?? '';
+    if (!fields) return whole;
     let text = '';
-    // Children are walked by sibling: a page keeps a list it handed out (`childNodes`, `children`) up to date
-    // on every later insert, which some pages pay for in full, so the watch never asks for one.
-    for (let child = node.firstChild ?? null; child; child = child.nextSibling ?? null) text += textOf(child);
-    return text;
+    let at = 0;
+    for (const inner of Array.from(node.querySelectorAll?.(FIELD_TEXT) ?? [])) {
+      const held = field(inner) && !fieldBelow(inner, node) ? inner.textContent ?? '' : '';
+      const from = held ? whole.indexOf(held, at) : -1;
+      if (from < 0) continue;
+      text += whole.slice(at, from);
+      at = from + held.length;
+    }
+    return text + whole.slice(at);
   };
-  const nameOf = (node: Seen): string | undefined => {
+  // How many characters of a text are not white space.
+  const said = (text: string | null | undefined): number => {
+    let count = 0;
+    for (const letter of text ?? '') if (letter.trim()) count += 1;
+    return count;
+  };
+  const nameOf = (node: Seen, fields = true): string | undefined => {
     const given = node.getAttribute?.('aria-label') ?? node.getAttribute?.('alt') ?? node.getAttribute?.('title');
     if (given) return given;
     if (inField(node)) return undefined;
-    const text = textOf(node).trim();
+    const text = textOf(node, fields).trim();
     return text ? text : undefined;
   };
   // The node as a line names it: its tag, id, type, role and, where asked, its name.
   // A text node is read under `parent`, the node a change put it in or took it from: one taken away has none of its own.
-  const described = (node: Seen, named = true, parent: Seen | null = node.parentNode): string | undefined => {
+  const described = (node: Seen, named = true, parent: Seen | null = node.parentNode, fields = true): string | undefined => {
     if (node.nodeType === 3) {
       const text = node.nodeValue?.trim();
       return text && !inField(node, parent) ? `text ${shown(text)}` : undefined;
@@ -132,20 +156,15 @@ function watchPage(tap: Pick<Tap, 'note' | 'notePage' | 'drainWith'>, global: Re
     const id = node.getAttribute?.('id');
     const type = tag === 'input' ? node.getAttribute?.('type') : null;
     const role = node.getAttribute?.('role');
-    const name = named ? nameOf(node) : undefined;
+    const name = named ? nameOf(node, fields) : undefined;
     return [tag, id && `id=${shown(id)}`, type && `type=${shown(type)}`, role && `role=${shown(role)}`, name && shown(name)]
       .filter(Boolean)
       .join(' ');
   };
-  // Whether a text of the node's own, not one inside an element under it, says something.
-  const ownText = (node: Seen): boolean => {
-    for (let inner = node.firstChild ?? null; inner; inner = inner.nextSibling ?? null) if (inner.nodeType === 3 && inner.nodeValue?.trim()) return true;
-    return false;
-  };
   // Whether a search could name the node: a role, an id or a label it says, or a text of its own outside a field.
-  const findable = (node: Seen): boolean =>
+  const findable = (node: Seen, ownText: boolean): boolean =>
     Boolean(node.getAttribute?.('role') || node.getAttribute?.('id') || node.getAttribute?.('aria-label')) ||
-    (ownText(node) && !inField(node));
+    (ownText && !inField(node));
   const owner = (node: Seen): string => {
     const naming = (global as { [OWNER]?: unknown })[OWNER];
     const name = typeof naming === 'function' ? (naming as (node: Seen) => unknown)(node) : undefined;
@@ -166,12 +185,21 @@ function watchPage(tap: Pick<Tap, 'note' | 'notePage' | 'drainWith'>, global: Re
       const of = seen[sign];
       if (of.has(node)) return;
       of.add(node);
-      const it = described(node, true, parent);
+      // One query says whether any field with text sits in what was told, so each name under it need not ask again.
+      const fields = node.nodeType === 1 && (field(node) || (node.querySelectorAll?.(FIELD_TEXT).length ?? 0) > 0);
+      const it = described(node, true, parent, fields);
       if (it !== undefined) told.push(`dom ${sign} ${it}${owner(node)}`);
-      for (const inner of Array.from(node.querySelectorAll?.('*') ?? [])) {
-        if (of.has(inner) || !findable(inner)) continue;
+      const inners = Array.from(node.querySelectorAll?.('*') ?? []);
+      // A node's own text says something where its text says more than its elements' texts together do.
+      const below = new Map<Seen, number>();
+      const says = inners.map((inner) => said(inner.textContent));
+      inners.forEach((inner, at) => {
+        if (inner.parentNode) below.set(inner.parentNode, (below.get(inner.parentNode) ?? 0) + says[at]!);
+      });
+      for (const [at, inner] of inners.entries()) {
+        if (of.has(inner) || !findable(inner, says[at]! > (below.get(inner) ?? 0))) continue;
         of.add(inner);
-        told.push(`dom ${sign} ${described(inner)!}${owner(inner)}`);
+        told.push(`dom ${sign} ${described(inner, true, inner.parentNode, fields)!}${owner(inner)}`);
       }
     };
     // An attribute's or a text's change adds no node, so all of `changes` is counted at once.
