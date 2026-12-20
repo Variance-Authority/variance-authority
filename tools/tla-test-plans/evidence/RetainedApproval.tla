@@ -74,11 +74,18 @@ claims ==
   ELSE {Finding(Subject, "painted renderer", Painted),
         Finding(Subject, "build renderer", BuildRenderer),
         Finding(Subject, "decision", IF state.decision = Subject THEN "approved" ELSE "absent"),
-        Finding(Neighbor, "baseline", "absent"), Finding(Neighbor, "decision", NeighborDecision)}
+        Finding(Neighbor, "decision", NeighborDecision)}
+       \cup (IF Policy = "omit-neighbor" THEN {} ELSE {Finding(Neighbor, "baseline", "absent")})
 
 Apex == INSTANCE EvidenceClaims
 Grounded == Apex!Grounded
 RefinesEvidence == Apex!Spec
+
+\* Each of these scoped queries has a definite answer, including a lookup
+\* that finds no baseline or decision for the other subject.
+AskedScopesAnswered ==
+  published => requested = {Question(claim.subject, claim.question) : claim \in claims}
+
 
 Export == IF ~published THEN TRUE ELSE PrintT("VARIANCE_TEST_PLAN " \o ToJson(
   [name |-> Scope.read, build |-> Build, approvedSubject |-> Subject, otherSubject |-> Neighbor,
