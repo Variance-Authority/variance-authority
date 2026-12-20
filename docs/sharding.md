@@ -343,6 +343,13 @@ jobs:
           path: ${{ runner.temp }}/base
           retention-days: 30
           if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        if: github.event_name == 'pull_request'
+        with:
+          name: variance-reading
+          path: ${{ runner.temp }}/reading
+          retention-days: 30
+          if-no-files-found: error
 
   test:
     needs: plan
@@ -369,8 +376,8 @@ jobs:
           path: ${{ runner.temp }}/reading
       - run: |
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
-            npx --no-install variance index --fast-index
             export VARIANCE_AUTHORITY_SINCE=
+            export VARIANCE_AUTHORITY_AT_DISTANCE=0-
             export VARIANCE_AUTHORITY_READING="$RUNNER_TEMP/reading/unit.json"
           fi
           npx vitest run --shard ${{ matrix.shard }}
@@ -383,8 +390,9 @@ Playwright shards kept out of the share as [above](#start-only-what-the-change-n
 `VARIANCE_AUTHORITY_SINCE` is set only on a pull request, since setting it at
 all selects. The record comes from the share, so the suite needs
 `"carry": "share"`: with no record to read, every test file runs. `plan` hands every
-shard its one read, as in [a shard run again](#run-a-failed-shard-again). In CI a selection needs the
-[source index](source-index.md), so a pull request's shard builds one too.
+shard its one read, as in [a shard run again](#run-a-failed-shard-again).
+The planner builds the [source index](source-index.md) and hands every pull
+request shard the reading with the distances it measured.
 [`shards`: how many CI jobs a suite is worth](../packages/cli/README.md#shards-how-many-ci-jobs-a-suite-is-worth)
 lists every flag and the JSON.
 
