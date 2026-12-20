@@ -10,7 +10,6 @@ fn family(rounds: &[f64], visits: impl Fn(f64) -> f64, time: impl Fn(f64) -> f64
             rounds: count,
             visits: visits(count),
             time: time(count),
-            span: time(count) * (count - 1.0),
         })
         .collect()
 }
@@ -79,8 +78,8 @@ fn a_test_story_tells_time_between_its_ticks_and_a_live_one_by_its_stamps() {
     );
     let reading = rounds(3, 0, 512, &time).expect("two ticks");
     assert_eq!(
-        (reading.visits, reading.time, reading.span),
-        (256.0, 15.0, 30.0)
+        (reading.visits, reading.time),
+        (256.0, 15.0)
     );
     assert!(clock(&story(&[0; 3], &[])).is_none());
     let stamped = crate::story_route_fixtures::stamped(story(&[0; 3], &[]), &[1.0, 2.0, 4.0]);
@@ -114,4 +113,63 @@ fn the_reading_that_ran_a_family_first_in_its_process_is_cold() {
     assert_eq!(cold(&ran), vec![false, true, false, true, false, true]);
     // A reading with no process, written before readings were kept, is never cold.
     assert_eq!(cold(&[None, Some(("1653~1650-a", 2))]), vec![false, true]);
+}
+
+#[test]
+fn a_linear_loop_whose_largest_run_stalls_in_one_stretch_is_not_hidden_cost() {
+    // Two visits a round and a tick each 256 visits, as a test's tap keeps them; a visit takes a microsecond, a little
+    // more the larger the run, and the largest run is stalled 10 ms in one stretch, as a loaded runner preempts it.
+    let read = |count: u64, stall: f64| {
+        let visits = 2 * count as usize;
+        let each = 0.001 * (1.0 + 0.01 * count.ilog2() as f64);
+        let mut told = story(&vec![0; visits], &[]);
+        told.ticks = (0..visits).step_by(256).map(|at| (at, at as f64 * each + if at >= 1280 { stall } else { 0.0 })).collect();
+        rounds(count, 0, visits - 2, &clock(&told).expect("ticked")).expect("two ticks")
+    };
+    let readings = vec![read(200, 0.0), read(400, 0.0), read(800, 0.0), read(1600, 10.0)];
+    assert_eq!(hidden(&readings), None);
+}
+
+#[test]
+fn a_round_that_pays_in_every_stretch_is_hidden_cost_read_from_its_ticks() {
+    // Round `r` takes `r` µs: what the spread reducer pays copying what the rounds before it built.
+    let read = |count: u64| {
+        let visits = 2 * count as usize;
+        let mut told = story(&vec![0; visits], &[]);
+        told.ticks = (0..visits).step_by(256).map(|at| (at, 0.001 * ((at / 2) as f64).powi(2) / 2.0)).collect();
+        rounds(count, 0, visits - 2, &clock(&told).expect("ticked")).expect("two ticks")
+    };
+    assert!(hidden(&[read(400), read(800), read(1600), read(3200)]).is_some());
+}
+
+#[test]
+fn a_loop_too_short_to_time_is_not_read_because_a_stall_lengthened_its_largest_run() {
+    // Round `r` takes `r` tenths of a nanosecond, so the largest run holds half a millisecond of rounds; a 3 ms stall
+    // in one of its stretches would carry it past the least time the clock reads.
+    let read = |count: u64, stall: f64| {
+        let visits = 2 * count as usize;
+        let mut told = story(&vec![0; visits], &[]);
+        told.ticks = (0..visits).step_by(256).map(|at| (at, 1e-7 * ((at / 2) as f64).powi(2) / 2.0 + if at >= 1280 { stall } else { 0.0 })).collect();
+        rounds(count, 0, visits - 2, &clock(&told).expect("ticked")).expect("two ticks")
+    };
+    assert_eq!(hidden(&[read(400, 0.0), read(800, 0.0), read(1600, 0.0), read(3200, 3.0)]), None);
+}
+
+#[test]
+fn a_tail_shorter_than_a_stretch_joins_the_one_before_it() {
+    // Stretches of 256 visits: the last 44 visits join the second stretch, which then holds 356 ms over 300 visits.
+    let ticks = [(0, 0.0), (256, 256.0), (512, 512.0), (556, 556.0 + 56.0)];
+    assert_eq!(pace(&ticks, 256.0), (1.0 + 356.0 / 300.0) / 2.0);
+    // Ticks fewer visits apart than a stretch are one stretch.
+    assert_eq!(pace(&ticks, 1000.0), 612.0 / 556.0);
+}
+
+#[test]
+fn a_live_heads_stamp_on_every_visit_is_read_over_stretches_of_a_tick_not_of_a_round() {
+    // A visit takes a microsecond, and the clock steps a tenth of a millisecond: a stretch of one round, two visits,
+    // reads none of most steps and a whole step of a few.
+    let stamps: Vec<f64> = (0..1200).map(|at| (at as f64 * 0.001 / 0.1).floor() * 0.1).collect();
+    let stamped = crate::story_route_fixtures::stamped(story(&[0; 1200], &[]), &stamps);
+    let reading = rounds(600, 0, 1198, &clock(&stamped).expect("stamped")).expect("stamped");
+    assert!((reading.time - 0.002).abs() < 0.0005, "{}", reading.time);
 }

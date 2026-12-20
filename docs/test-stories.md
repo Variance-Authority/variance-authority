@@ -1065,7 +1065,11 @@ read in the clock's noise; where a test ran more than once at one count, the
 slowest run at the fewest rounds must stay under the fastest at the most. A
 round's time is read between the first and the last tick the loop holds, since
 a tick before it or after it may hold work the loop did not do: a loop of fewer
-than about 512 visits holds too few ticks and is not read. A round's time runs
+than about 512 visits holds too few ticks and is not read. Between them, the
+loop is cut into stretches of at least a round and 256 visits, and a round's
+time is the median time a visit takes over the stretches, times its visits, so
+a stall in one stretch, such as a loaded machine's, raises neither a round's
+time nor, through it, the 2 ms the most rounds must take. A round's time runs
 from its start to the next round's start, so the cost may be
 under the round or after it in the loop that calls it: where listed rounds ran
 as many times as each other in every story, they are one loop seen from each
