@@ -102,13 +102,9 @@ function watchPage(tap: Pick<Tap, 'note' | 'notePage' | 'drainWith'>, global: Re
     for (let at = node.nodeType === 1 ? node : parent; at; at = at.parentNode) if (field(at)) return true;
     return false;
   };
-  // The watch never walks a node's children. A list a node hands out (`childNodes`, `children`) is kept up to date on
-  // every later insert in jsdom up to 26, and a sibling (`nextSibling`) costs its place among them in happy-dom: either
-  // walk makes the page's own inserts cost more. It reads only what every page computes in one pass and keeps nothing
-  // for: `textContent`, and `querySelectorAll`'s list, which no insert updates.
-  // The text inside a node, leaving out what a field inside it holds. `textContent` says where no field stands, so
-  // each outermost field's text is cut where it stands once in it; a field whose text stands twice, or partly in
-  // the text around it, could be either, and the node gets no text rather than a field's.
+  // A node's text, without what a field inside it holds: each field's text is cut where it stands once in
+  // `textContent`, and a text that could stand in two places gives no text. The watch walks no children: jsdom 26
+  // keeps a handed-out child list up to date on every later insert, and happy-dom finds a sibling by its place.
   const textOf = (node: Seen): string => {
     if (node.nodeType === 3) return node.nodeValue ?? '';
     if (field(node)) return '';
