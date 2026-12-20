@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import { access, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { promisify } from 'node:util';
+import { promisify, stripVTControlCharacters } from 'node:util';
 import { updateSourceIndex } from '@variance-authority/sense';
 import { kept, testCoverageFile } from '@variance-authority/sense/test-selection';
 import { expect, it, vi } from 'vitest';
@@ -19,7 +19,7 @@ const vitest = join(repository, 'node_modules/vitest/vitest.mjs');
 const run = promisify(execFile);
 const suite = 'unit';
 const files = ['a', 'b', 'c', 'd'];
-const ranFrom = (stdout: string) => [...stdout.matchAll(/^\s*[✓❯] test\/([a-d])\.test\.ts /gm)].map((hit) => hit[1]!);
+const ranFrom = (stdout: string) => [...stripVTControlCharacters(stdout).matchAll(/^\s*[✓❯] test\/([a-d])\.test\.ts /gm)].map((hit) => hit[1]!);
 const state = (left: string, right: string) => `export function left() {
   return '${left}';
 }
@@ -132,7 +132,7 @@ it('refuses a queue shard missing the record that priced its placement', async (
         .catch((error: NodeJS.ErrnoException & { stdout: string; stderr: string }) => error);
       const ran = ranFrom(result.stdout);
       const refused = result.stderr.includes('selection and placement must read the same record');
-      expect({ ran: ran.toSorted(), refused }, scenario).toEqual({
+      expect({ ran: ran.toSorted(), refused }, `${scenario}\nstdout:\n${result.stdout}\nstderr:\n${result.stderr}`).toEqual({
         ran: placement.ran.toSorted(), refused: placement.refused,
       });
 

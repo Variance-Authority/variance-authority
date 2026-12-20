@@ -2,6 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { updateSourceIndex } from '@variance-authority/sense';
 import { kept, testCoverageFile, writeTestCoverage } from '@variance-authority/sense/test-selection';
 import { parseArgs } from '../parse.js';
 import { git } from './mainline-fixture.js';
@@ -88,6 +89,7 @@ describe('variance shards', () => {
   );
   it.each([false, true])('refuses a queue handoff when the record changes after pricing (had record: %s)', async (held) => {
     const { root, since, ranAt, hand } = await unrecordedQueue();
+    expect((await updateSourceIndex(root)).refused).toBeUndefined();
     const publish = (duration: number) => writeTestCoverage(testCoverageFile(root), {
       version: 3, instrumentation: 'fixture', commit: since,
       tests: [{ file: 'a.test.ts', complete: true, preconditions: [], duration }], modules: [],
