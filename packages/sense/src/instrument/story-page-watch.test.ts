@@ -279,7 +279,7 @@ describe('what a test line did to the page', () => {
     expect(Math.max(...said.map((text) => text.length))).toBeLessThanOrEqual(storyTap.NOTE_LENGTH);
   });
 
-  it('starts no page watch under jsdom, whose child lists cost every later insert once read', () => {
+  it('names no node under jsdom, whose child lists cost every later insert once read, and still counts what changed', () => {
     const tap = openTap();
     const { window } = new JSDOM('<main></main>');
     const { document } = window;
@@ -289,7 +289,9 @@ describe('what a test line did to the page', () => {
     document.querySelector('main')!.append(document.createElement('ul'));
     tap.root.c(4);
 
-    expect(tap.read().notes.map(([, , text]) => text).filter((text) => /^(dom|page) /.test(text))).toEqual([]);
+    expect(tap.read().notes.map(([, , text]) => text).filter((text) => /^(dom|page) /.test(text))).toEqual([
+      'page +1 −0 nodes, 0 attributes, 0 text',
+    ]);
   });
 
   it('starts no page watch in a realm with no document', () => {

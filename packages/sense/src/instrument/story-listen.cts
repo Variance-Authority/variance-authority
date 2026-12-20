@@ -64,15 +64,15 @@ type Realm = {
  * settling close the watch until a test line opens. Self-contained: a page's
  * tape puts its source on the page.
  *
- * Off under jsdom: reading a node's `childNodes` there rebuilds the list on
- * every later insert into it, so watching made a recorded test's inserts
- * quadratic. On again once jsdom counts a stale list without rebuilding it
- * (thearnica/jsdom#1).
+ * Under jsdom it counts and writes no `dom` line: naming a node reads its
+ * `childNodes`, which jsdom then rebuilds on every later insert into it, so
+ * naming made a recorded test's inserts quadratic. It names again once jsdom
+ * counts a stale list without rebuilding it (thearnica/jsdom#1).
  */
 function watchPage(tap: Pick<Tap, 'note' | 'notePage' | 'drainWith'>, global: Realm): void {
   const { document, MutationObserver: Watch } = global;
   if (document === undefined || typeof Watch !== 'function') return;
-  if (global.navigator?.userAgent?.includes('jsdom')) return;
+  const naming = !global.navigator?.userAgent?.includes('jsdom');
   // Where a document keeps the one watch a story put on it.
   const PAGE = Symbol.for('variance-authority.story.page-watch');
   // Where a framework calls when it commits to the page, and where it names the component that owns a node.
@@ -175,13 +175,14 @@ function watchPage(tap: Pick<Tap, 'note' | 'notePage' | 'drainWith'>, global: Re
         counts[change.type === 'attributes' ? 2 : 3] += 1;
         const key = change.type === 'attributes' ? change.attributeName ?? '' : '';
         const of = was.get(change.target) ?? was.set(change.target, new Map()).get(change.target)!;
-        if (!of.has(key)) {
+        if (naming && !of.has(key)) {
           of.set(key, change.oldValue);
           told.push([change.target, key]);
         }
         continue;
       }
       counts[1] += change.removedNodes.length;
+      if (!naming) continue;
       for (const node of Array.from(change.removedNodes)) tell('−', node, change.target);
       for (const node of Array.from(change.addedNodes)) tell('+', node, change.target);
     }
