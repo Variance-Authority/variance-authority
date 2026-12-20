@@ -224,8 +224,9 @@ distance per test outside a leg, or a diff that is not a ref.
 
 ### Hand a merge queue selection to its shards
 
-On the planner, run `variance shards --since "$BASE_SHA" --ran-at "$PR_HEAD_SHA"
---at-distance 0-2 --collected collected.txt --hand "$READING"` for the suite.
+On the planner, run `variance shards --suite "$SUITE" --since "$BASE_SHA"
+--ran-at "$PR_HEAD_SHA" --at-distance 0-2 --collected collected.txt
+--hand "$READING"`.
 Pass every shard that same reading and the same base record. Set
 `VARIANCE_AUTHORITY_READING` to the file's path, set `VARIANCE_AUTHORITY_SINCE`
 to an empty string, and leave `VARIANCE_AUTHORITY_RAN_AT` unset.
