@@ -8,7 +8,7 @@
 
 import storyFeatures from '../instrument/story-features.cjs';
 import { rootConfig } from './cache-layers.js';
-import { parseKindFeatures } from './features.js';
+import { featuresFor, parseKindFeatures } from './features.js';
 import { onlySuite, parseSuites } from './suites.js';
 
 /**
@@ -18,9 +18,7 @@ import { onlySuite, parseSuites } from './suites.js';
  * inherits no environment, so its script carries the answer.
  */
 export function storyNodeText(root: string, suite: string | undefined, environment: NodeJS.ProcessEnv = process.env): boolean | undefined {
-  const asked = storyFeatures.nodeCount(environment[storyFeatures.FEATURES_VARIABLE]);
-  if (asked !== undefined) return asked;
-  return storyFeatures.nodeCount(kindSwitches(root, suite).join(','));
+  return storyFeatures.nodeCount(featuresFor(environment[storyFeatures.FEATURES_VARIABLE], kindSwitches(root, suite)));
 }
 
 /** The switches the root config sets for `suite`'s kind, as `group.feature=on|off`. */
@@ -44,9 +42,9 @@ const handedDown = new WeakMap<NodeJS.ProcessEnv, string | undefined>();
 export function shareFeatures(root: string, suite: string | undefined, environment: NodeJS.ProcessEnv = process.env): void {
   const variable = storyFeatures.FEATURES_VARIABLE;
   const current = environment[variable];
-  if (current !== undefined && !(handedDown.has(environment) && handedDown.get(environment) === current)) return;
-  const set = kindSwitches(root, suite);
-  const value = set.length > 0 ? set.join(',') : undefined;
+  const ours = handedDown.has(environment) && handedDown.get(environment) === current;
+  if (current !== undefined && !ours) return;
+  const value = featuresFor(undefined, kindSwitches(root, suite));
   if (value === undefined) delete environment[variable];
   else environment[variable] = value;
   handedDown.set(environment, value);

@@ -204,8 +204,7 @@ own, `dom + div role="dialog" "Confirm" in Dialog at commit 2`, and the steps
 print only the count, `» page +1 −0 nodes, 0 attributes, 0 text`. Under jsdom
 31 and older a line names a node by its tag and attributes, never its text,
 unless the root config sets `"kind": { "unit": { "story": { "node-count": true } } }`
-for the suite's kind or the run has
-`VARIANCE_AUTHORITY_FEATURES=story.node-count=on`. Ask when
+for the suite's kind. Ask when
 something appeared or went by what its line holds, a role, an id, a name or a
 text, matched as whole words, so `Item C3` is not `Item C30`:
 

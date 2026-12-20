@@ -865,9 +865,7 @@ cost:
 { "kind": { "unit": { "story": { "node-count": true } } } }
 ```
 
-`false` turns it off for a kind whatever its jsdom. For one run,
-`VARIANCE_AUTHORITY_FEATURES=story.node-count=on`, or `=off`, wins over the
-file.
+`false` turns it off for a kind whatever its jsdom.
 
 `variance story` prints only the count. Ask for the changes by what they hold,
 and the answer is one row per change that matches, whatever the size of the

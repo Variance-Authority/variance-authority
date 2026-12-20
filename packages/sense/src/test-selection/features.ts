@@ -11,10 +11,19 @@
  * did without the recorder; on everywhere else.
  */
 
+import storyFeatures from '../instrument/story-features.cjs';
 import { SUITE_KINDS, type SuiteKind } from './suites.js';
 
 /** The features each kind may switch, by group. */
-export const KIND_FEATURES = { story: ['node-count'] } as const;
+export const KIND_FEATURES = { story: [storyFeatures.STORY_NODE_COUNT.slice('story.'.length)] } as const;
+
+/**
+ * The switches a run goes by: those set for it, comma-separated, else those
+ * its kind's config sets, else none. A set value wins whole, never merged.
+ */
+export function featuresFor(set: string | undefined, configured: readonly string[]): string | undefined {
+  return set ?? (configured.length > 0 ? configured.join(',') : undefined);
+}
 
 /** A `kind` value its rules refuse. */
 export class FeaturesError extends Error {

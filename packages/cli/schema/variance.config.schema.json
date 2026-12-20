@@ -242,7 +242,7 @@
     },
     "kind": {
       "type": "object",
-      "description": "Features a recording turns off, or on, for the suites of one kind. Read at the repository root; `VARIANCE_AUTHORITY_FEATURES`, a comma-separated list of `group.feature=on` or `=off`, wins over it.",
+      "description": "Features a recording turns off, or on, for the suites of one kind. Read at the repository root.",
       "additionalProperties": false,
       "properties": {
         "unit": { "$ref": "#/$defs/kindFeatures" },

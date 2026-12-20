@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { shareFeatures, storyNodeText } from './features-hand-down.js';
-import { FeaturesError, parseKindFeatures } from './features.js';
+import { FeaturesError, featuresFor, parseKindFeatures } from './features.js';
 
 const VARIABLE = 'VARIANCE_AUTHORITY_FEATURES';
 const made: string[] = [];
@@ -83,5 +83,16 @@ describe('storyNodeText', () => {
       storyNodeText(root, 'fast', {}),
       storyNodeText(root, 'browser', {}),
     ]).toEqual([true, false, undefined]);
+  });
+});
+
+describe('featuresFor', () => {
+  it('takes the set switches whole, else the kind’s, else none', () => {
+    expect([featuresFor('story.node-count=off', ['story.node-count=on']), featuresFor(undefined, ['story.node-count=on']), featuresFor(undefined, []), featuresFor('', ['story.node-count=on'])]).toEqual([
+      'story.node-count=off',
+      'story.node-count=on',
+      undefined,
+      '',
+    ]);
   });
 });
