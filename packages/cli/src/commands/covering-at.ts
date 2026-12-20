@@ -69,20 +69,17 @@ export interface ReadForTarget {
 }
 
 /**
- * The answer about `--line` or `--function`, or undefined when the question
- * named neither.
+ * The answer and the lines it reads for `--line` or `--function`, or undefined
+ * when the question named neither.
  *
  * @param reach Handed the cases the question reached before `--where`
  * narrowed them, when it narrowed them.
- * @param reading Handed the asked lines as the case index reads them, for the
- * status of each to be decided once the texts the cases ran over are read.
  */
 export async function coveringAt(
   request: CoveringAt,
   read: ReadForTarget,
   reach?: (tests: readonly ExecutionTest[]) => void,
-  reading?: (lines: AskedLines) => void,
-): Promise<Covering | undefined> {
+): Promise<{ readonly answer: Covering; readonly lines: AskedLines } | undefined> {
   const { index, before, module, from, placement, near, leftOut } = read;
   const file = request.file;
   let target: SourceTestTarget;
@@ -97,8 +94,7 @@ export async function coveringAt(
     if (lines.lines.length === 0) {
       // No asked line is in a recorded region: each is new, or has none to be covered, and saying which is the answer.
       // No line is placed, so the case index is asked of none of them.
-      reading?.({ placed: [], unplaced: lines.unplaced });
-      return {
+      const answer: Covering = {
         file,
         target: asked,
         tests: [],
@@ -107,6 +103,7 @@ export async function coveringAt(
         from,
         ...countOf(near, 0, 0),
       };
+      return { answer, lines: { placed: [], unplaced: lines.unplaced } };
     }
     target = request.lines === undefined ? { file, line: lines.lines[0]! } : { file, lines: lines.lines };
     onRecord = lines.held.map((line, at) => ({ held: line, recorded: lines.lines[at]! }));
@@ -131,14 +128,14 @@ export async function coveringAt(
   const unknown = overwrittenOn(before ?? index, target, graph);
   // Each placed line is read on its own: a call into one of its regions outranks a flag there, whatever the rest of the target holds.
   const line = (recorded: number): SourceTestTarget => ({ file, line: recorded });
-  reading?.({
+  const lines: AskedLines = {
     placed: onRecord.map(({ held, recorded }) => ({
       held,
       called: () => coveringTests(before ?? index, line(recorded), graph).length > 0,
       flagged: () => overwrittenOn(before ?? index, line(recorded), graph) !== undefined,
     })),
     unplaced,
-  });
+  };
   const found = coveringTests(index, target, graph);
   const kept = near.whole ? found : found.filter(near.keep);
   const reached = before === undefined ? kept : coveringTests(before, target, graph).filter(near.keep);
@@ -155,7 +152,7 @@ export async function coveringAt(
   // Only a mapped frame tells an edit apart from none: a recorded one holds no edit, and under a stale one no line is placed.
   const moved = 'function' in asked && placement?.frame === 'mapped' &&
     functionsUnder(module.blocks, asked.function).some((block) => placement.place(block)?.moved !== false);
-  return {
+  const answer: Covering = {
     file,
     target: asked,
     tests: kept,
@@ -168,6 +165,7 @@ export async function coveringAt(
     from,
     ...countOf(near, kept.length, found.length),
   };
+  return { answer, lines };
 }
 
 /**

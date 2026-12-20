@@ -118,20 +118,17 @@ export async function ask(
 
   const leftOut = leftOutFunctions(request.root, [file], rows).get(file) ?? [];
   const loaders = loadersOf(before ?? index, file, graph, from);
-  let targetLines: AskedLines | undefined;
-  const narrower = await coveringAt(request as CoveringAt, { index, ...(before === undefined ? {} : { before }), module, from, ...(placement === undefined ? {} : { placement }), near, loaders, leftOut }, reach, (lines) => {
-    held.lines(lines);
-    targetLines = lines;
-  });
-  if (narrower !== undefined && (targetLines?.unplaced.length ?? 0) === 0) return { ...narrower, ...unheld };
+  const narrower = await coveringAt(request as CoveringAt, { index, ...(before === undefined ? {} : { before }), module, from, ...(placement === undefined ? {} : { placement }), near, loaders, leftOut }, reach);
+  if (narrower !== undefined) held.lines(narrower.lines);
+  if (narrower?.lines.unplaced.length === 0) return { ...narrower.answer, ...unheld };
 
   let loading: Awaited<ReturnType<typeof loaders>>;
   try {
     loading = await loaders();
   } catch (error) {
-    if (narrower === undefined || targetLines === undefined || !(error instanceof OperatorError)) throw error;
-    held.lines({ ...targetLines, unread: error.message });
-    return { ...narrower, ...unheld };
+    if (narrower === undefined || !(error instanceof OperatorError)) throw error;
+    held.lines({ ...narrower.lines, unread: error.message });
+    return { ...narrower.answer, ...unheld };
   }
   // Each range is read and stated over the cases before `--where`, then lists only the cases it kept.
   const found = coveringTestsInFile(before ?? index, file, loading);
@@ -142,7 +139,7 @@ export async function ask(
   // An unplaced line can be held by the text a case only loaded.
   held.entered(listing(found).flatMap((range) => range.tests),
     before === undefined ? undefined : { index: before, tests: found.flatMap((range) => range.tests) });
-  if (narrower !== undefined) return { ...narrower, ...unheld };
+  if (narrower !== undefined) return { ...narrower.answer, ...unheld };
   if (before !== undefined) reach?.(listedIn({ tests: found.flatMap((range) => range.tests).filter(near.keep) }));
   if (near.whole) return { file: file, ranges: listing(placeRanges(found, placement, leftOut)), ...frame, from };
   // The narrowing is read inside the fold, so a range boundary still marks where the claim changes.

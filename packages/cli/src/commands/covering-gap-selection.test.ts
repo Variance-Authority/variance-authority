@@ -22,8 +22,8 @@ import { indexOutput } from './index-command.js';
 
 /** The frame the next question is read in; none unless a case sets one. */
 let framed: Placement | undefined;
-/** Whether selection's file graph refuses to read, as the operator's to fix. */
-let unreadable = false;
+/** The error the file graph throws, when a case makes the read fail. */
+let graphFailure: Error | undefined;
 
 vi.mock('./covering-frame.js', async (original) => ({
   ...await original<typeof import('./covering-frame.js')>(),
@@ -35,7 +35,7 @@ vi.mock('./source-graph.js', async (original) => {
   return {
     ...real,
     relationsFor: async (...args: Parameters<typeof real.relationsFor>) => {
-      if (unreadable) throw new OperatorError('the file graph does not read here');
+      if (graphFailure !== undefined) throw graphFailure;
       return await real.relationsFor(...args);
     },
   };
@@ -49,7 +49,7 @@ beforeEach(() => {
 
 afterEach(() => {
   framed = undefined;
-  unreadable = false;
+  graphFailure = undefined;
   process.chdir(cwd);
   vi.unstubAllEnvs();
 });
@@ -220,7 +220,7 @@ describe('a file added after the commit its suite recorded at', () => {
 
   it('keeps the refusal when selection refuses, its gap saying why in selection\'s words and naming no command it guessed', async () => {
     const { root } = await checkout({ unit: { kind: 'unit' } });
-    unreadable = true;
+    graphFailure = new OperatorError('the file graph does not read here');
     const { gap, text } = await gapOf(root, '--file', 'src/extra.ts');
 
     expect(text).toContain('`src/extra.ts` did not exist at');
@@ -271,7 +271,7 @@ describe('a recorded file whose only test merely imports it', () => {
   it('keeps the Record gap when the file graph cannot be read', async () => {
     const { root } = await checkout({ unit: { kind: 'unit' } });
     framed = mapped([1]);
-    unreadable = true;
+    graphFailure = new OperatorError('the file graph does not read here');
     const { gap } = await gapOf(root, '--file', 'src/pad.ts', '--line', '1');
 
     expect(gap).toMatchObject({
@@ -281,6 +281,28 @@ describe('a recorded file whose only test merely imports it', () => {
       next: [],
     });
     expect(gap).not.toHaveProperty('run');
+  });
+
+  it('refuses the whole-file answer when the file graph cannot be read', async () => {
+    const { root } = await checkout({ unit: { kind: 'unit' } });
+    framed = mapped([1]);
+    graphFailure = new OperatorError('the file graph does not read here');
+
+    const said = await run(['covering', '--file', 'src/pad.ts', '--root', root, '--suite', 'unit']);
+
+    expect(said).toMatchObject({ code: 2, out: '', err: expect.stringContaining('the file graph does not read here') });
+    expect(said.err).not.toContain('defect in the tool');
+  });
+
+  it('reports an unexpected loader error while answering an unplaced line', async () => {
+    const { root } = await checkout({ unit: { kind: 'unit' } });
+    framed = mapped([1]);
+    graphFailure = new Error('unexpected graph failure');
+
+    const said = await run(['covering', '--file', 'src/pad.ts', '--line', '1', '--root', root, '--suite', 'unit']);
+
+    expect(said).toMatchObject({ code: 2, out: '', err: expect.stringContaining('defect in the tool') });
+    expect(said.err).toContain('Error: unexpected graph failure');
   });
 });
 
