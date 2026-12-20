@@ -1,0 +1,28 @@
+[
+  {
+    "regions": [
+      {
+        "cases": [],
+        "current": "unknown",
+        "historical": [
+          "a > gamma subtracts"
+        ],
+        "line": 3
+      },
+      {
+        "cases": [
+          "a > gamma zero"
+        ],
+        "current": "alone",
+        "historical": [],
+        "line": 5
+      },
+      {
+        "cases": [],
+        "current": "unwalked",
+        "historical": [],
+        "line": 9
+      }
+    ]
+  }
+]

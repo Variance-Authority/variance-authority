@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import coverageReports from './__fixtures__/coverage-report.cases.json' with { type: 'json' };
 import { updateSourceIndex } from '@variance-authority/sense';
 import { repositoryLayers, testCoverageFile } from '@variance-authority/sense/test-selection';
 import { readFlags } from '../args.js';
@@ -79,6 +80,56 @@ const checkout = (files: Readonly<Record<string, string>>): Promise<string> =>
     ...files,
   });
 
+it('accounts for the same older module load when asked by file and by line', async () => {
+  const before = `export function before(): number {
+  return 3;
+}
+`;
+  const imports = `import { expect, test } from 'vitest';
+import { variancePrecondition } from '@variance-authority/sense/precondition';
+import { before } from './a.js';
+`;
+  const root = await checkout({
+    'src/a.ts': `${before}
+export function fresh(): number {
+  return 4;
+}
+`,
+    'src/a.test.ts': `${imports}test('calls before', () => {
+  variancePrecondition('flags', { active: true });
+  expect(before()).toBe(3);
+});
+`,
+    'src/b.test.ts': `${imports}test('loads before', () => {
+  variancePrecondition('flags', { active: false });
+  expect(typeof before).toBe('function');
+});
+`,
+  });
+  try {
+    await vitest(root);
+    await writeFile(join(root, 'src/a.ts'), before);
+    await vitest(root, 'src/a.test.ts');
+    git(root, ['checkout', '--quiet', 'src/a.ts']);
+    await updateSourceIndex(root);
+
+    const span = [{ startLine: 4, endLine: 7 }];
+    for (const target of [[], ['--line', '4-7'], ['--line', '3-7']]) {
+      for (const filter of [[], ['--where', 'flags:active=true']]) {
+        const { answer } = await ask(root, '--file', 'src/a.ts', ...target, ...filter);
+        expect(answer.overwritten, [...target, ...filter].join(' ') || 'whole file').toEqual(span);
+        expect(answer.written).toBeUndefined();
+        expect(answer.gap).toMatchObject({ reason: 'stale', remedy: 'record' });
+      }
+      const { answer } = await ask(root, '--file', 'src/a.ts', ...target, '--cases', 'src/a.test.ts');
+      expect(answer.written, `caller-only scope ${target.join(' ')}`).toEqual(span);
+      expect(answer.overwritten).toBeUndefined();
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+}, 120_000);
+
 describe('a region a run in part cut to another text, with a case that ran it at the commit', () => {
   const cwd = process.cwd();
   const previous = process.env['VARIANCE_AUTHORITY_CACHE'];
@@ -126,6 +177,9 @@ describe('a region a run in part cut to another text, with a case that ran it at
   it('never calls the region unwalked in the whole file, nor under --since', async () => {
     const file = await ask(root, '--file', 'src/a.ts');
     expect(file.text).not.toContain('unwalked');
+    expect(file.answer.overwritten).toEqual([{ startLine: 9, endLine: 9 }]);
+    expect(file.answer.written).toBeUndefined();
+    expect(file.answer.gap).toMatchObject({ reason: 'stale', remedy: 'record', scope: 'src/a.ts' });
     await writeFile(join(root, 'src/a.ts'), (await readFile(join(root, 'src/a.ts'), 'utf8')).replace('const again = more;', 'const again = more * 1;'));
     try {
       const since = await ask(root, '--since', 'HEAD');
@@ -278,6 +332,10 @@ const BRANCHED = `export function gamma(value: number): number {
   }
   return 0;
 }
+
+export function negative(value: number): number {
+  return value < 0 ? 1 : 0;
+}
 `;
 
 const GAMMA = `import { describe, expect, it } from 'vitest';
@@ -289,17 +347,20 @@ describe('a', () => {
 });
 `;
 
+/** @spec TLA+ ../../../../tools/tla-test-plans/evidence/CoverageReport.tla */
 describe('a branch a run in part cut to another text, inside a function a case called into there', () => {
   const cwd = process.cwd();
   const previous = process.env['VARIANCE_AUTHORITY_CACHE'];
   let root: string;
   let cache: string;
 
-  const review = async (format: string): Promise<string> => {
+  const cli = async (...argv: string[]): Promise<string> => {
     let out = '';
-    await main(['review', '--since', 'HEAD', '--root', root, '--format', format], { out: (text) => (out += text), err: () => {} });
+    const code = await main([...argv, '--root', root], { out: (text) => (out += text), err: () => {} });
+    expect(code).toBe(0);
     return out;
   };
+  const review = (format: string) => cli('review', '--since', 'HEAD', '--format', format);
 
   beforeAll(async () => {
     cache = await mkdtemp(join(tmpdir(), 'variance-covering-overwritten-cache-'));
@@ -317,6 +378,27 @@ describe('a branch a run in part cut to another text, inside a function a case c
     if (previous === undefined) delete process.env['VARIANCE_AUTHORITY_CACHE'];
     else process.env['VARIANCE_AUTHORITY_CACHE'] = previous;
     await Promise.all([root, cache].map((path) => rm(path, { recursive: true, force: true })));
+  });
+
+  it.each(coverageReports)('reports current reach, measured absence and a historical visit in one answer', async (plan) => {
+    const covering = (format: 'json' | 'text') => cli('covering', '--file', 'src/a.ts', '--format', format);
+    const answer = JSON.parse(await covering('json')) as Covering;
+    const regions = plan.regions.map(({ line }) => {
+      const row = answer.ranges?.find(({ startLine, endLine }) => startLine <= line && line <= endLine);
+      if (row === undefined) throw new Error('No coverage range accounts for line ' + line);
+      return {
+        line,
+        current: row.state ?? 'unknown',
+        cases: row.tests.map(({ name }) => name).sort(),
+        historical: (row.overwritten ?? []).map(({ name }) => name).sort(),
+      };
+    });
+
+    expect(regions).toStrictEqual(plan.regions);
+    const text = await covering('text');
+    expect(text).toMatch(/line 3\n\s+this range .* which case ran it is not known/u);
+    expect(text).toContain('No case called into line 9: unwalked.');
+    expect(text).toContain('over another text of src/a.ts');
   });
 
   it('names the line of the branch no case called into as not known under --function, not as a part no case ran', async () => {
