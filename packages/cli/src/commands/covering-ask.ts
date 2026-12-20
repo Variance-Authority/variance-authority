@@ -118,14 +118,21 @@ export async function ask(
 
   const leftOut = leftOutFunctions(request.root, [file], rows).get(file) ?? [];
   const loaders = loadersOf(before ?? index, file, graph, from);
-  let needsFileEvidence = false;
+  let targetLines: AskedLines | undefined;
   const narrower = await coveringAt(request as CoveringAt, { index, ...(before === undefined ? {} : { before }), module, from, ...(placement === undefined ? {} : { placement }), near, loaders, leftOut }, reach, (lines) => {
     held.lines(lines);
-    needsFileEvidence = lines.unplaced.length > 0;
+    targetLines = lines;
   });
-  if (narrower !== undefined && !needsFileEvidence) return { ...narrower, ...unheld };
+  if (narrower !== undefined && (targetLines?.unplaced.length ?? 0) === 0) return { ...narrower, ...unheld };
 
-  const loading = await loaders();
+  let loading: Awaited<ReturnType<typeof loaders>>;
+  try {
+    loading = await loaders();
+  } catch (error) {
+    if (narrower === undefined || targetLines === undefined || !(error instanceof OperatorError)) throw error;
+    held.lines({ ...targetLines, unread: error.message });
+    return { ...narrower, ...unheld };
+  }
   // Each range is read and stated over the cases before `--where`, then lists only the cases it kept.
   const found = coveringTestsInFile(before ?? index, file, loading);
   const listed = before === undefined ? undefined : new Set(index.tests.map((test) => test.id));

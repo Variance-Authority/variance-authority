@@ -239,14 +239,14 @@ describe('a recorded file whose only test merely imports it', () => {
     recordedLine: (line) => (written.includes(line) ? undefined : line),
   });
 
-  it('names that test for a line written since the recording', async () => {
+  it('names that test when the text it loaded is unknown', async () => {
     const { root } = await checkout({ unit: { kind: 'unit' } });
     framed = mapped([1]);
     const { gap } = await gapOf(root, '--file', 'src/pad.ts', '--line', '1');
 
     expect(gap).toMatchObject({
       question: 'which tests run it now',
-      known: 'line 1 was written since the recording',
+      known: 'line 1 is of a text the record cannot say a case ran over',
       run: { files: ['test/beta.test.ts'] },
       cost: { files: 1, tests: 1 },
     });
@@ -268,16 +268,19 @@ describe('a recorded file whose only test merely imports it', () => {
     expect(gap).toMatchObject({ reason: 'stale', run: { files: ['test/beta.test.ts'] } });
   });
 
-  it('says why selection refused for a line written since, and names no command it guessed', async () => {
+  it('keeps the Record gap when the file graph cannot be read', async () => {
     const { root } = await checkout({ unit: { kind: 'unit' } });
     framed = mapped([1]);
     unreadable = true;
     const { gap } = await gapOf(root, '--file', 'src/pad.ts', '--line', '1');
 
     expect(gap).toMatchObject({
-      known: 'line 1 was written since the recording, and which test files selection runs for it could not be read: the file graph does not read here',
+      known: 'line 1 is of a text the record cannot say a case ran over, and which test files selection runs for it could not be read: the file graph does not read here',
+      reason: 'stale',
+      remedy: 'record',
       next: [],
     });
+    expect(gap).not.toHaveProperty('run');
   });
 });
 

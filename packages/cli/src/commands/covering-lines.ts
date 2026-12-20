@@ -24,6 +24,8 @@ export interface AskedLines {
   readonly placed: readonly PlacedLine[];
   /** In the held text: the asked lines the record has no place for. */
   readonly unplaced: readonly number[];
+  /** Why the file-level evidence for the unplaced lines could not be read. */
+  readonly unread?: string;
 }
 
 /** An asked line a recorded region holds: where it stands in the held text, and what the case index says of the recorded line it is placed at. */
@@ -48,7 +50,7 @@ export function lineStatus(asked: AskedLines, ranOver: (held: number) => HoldsLi
   const why = new Set<string>();
   for (const line of asked.placed) if (line.flagged() && !line.called()) overwritten.push(line.held);
   for (const held of asked.unplaced) {
-    const holds = ranOver(held);
+    const holds = asked.unread === undefined ? ranOver(held) : { unknown: asked.unread };
     if (typeof holds === 'object') why.add(holds.unknown);
     (holds === true ? overwritten : holds === false ? written : unknown).push(held);
   }
