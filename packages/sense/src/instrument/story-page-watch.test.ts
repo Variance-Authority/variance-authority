@@ -8,7 +8,7 @@ import probeSet from './probe-set.cjs';
 const storyTap = createRequire(import.meta.url)(
   '../../dist/instrument/story-tap.cjs',
 ) as typeof import('./story-tap.cjs');
-const { listen } = createRequire(import.meta.url)('../../dist/instrument/story-listen.cjs') as typeof import('./story-listen.cjs');
+const { listen, watchPage } = createRequire(import.meta.url)('../../dist/instrument/story-listen.cjs') as typeof import('./story-listen.cjs');
 
 function openTap() {
   const engine = probeLog.createEngine(false, probeSet.probeSet);
@@ -21,8 +21,8 @@ describe('what a test line did to the page', () => {
     const tap = openTap();
     const { window } = new JSDOM('<main><p>idle</p></main>');
     const { document } = window;
-    listen(tap, { console: { ...console }, document, MutationObserver: window.MutationObserver });
-    listen(tap, { console: { ...console }, document, MutationObserver: window.MutationObserver });
+    watchPage(tap, { document, MutationObserver: window.MutationObserver });
+    watchPage(tap, { document, MutationObserver: window.MutationObserver });
 
     tap.root.c(10);
     const dialog = document.createElement('dialog');
@@ -51,40 +51,11 @@ describe('what a test line did to the page', () => {
     expect(lines.map(([, , line, said]) => [line, said])).toEqual([[10, 0], [11, 3], [13, 6]]);
   });
 
-  it('names nodes by their text without asking for a child list', () => {
-    const tap = openTap();
-    const { window } = new JSDOM('<main></main>');
-    const { document } = window;
-    const asked: string[] = [];
-    for (const [owner, key] of [[window.Node.prototype, 'childNodes'], [window.Element.prototype, 'children']] as const) {
-      const real = Object.getOwnPropertyDescriptor(owner, key)!;
-      Object.defineProperty(owner, key, { ...real, get() { asked.push(key); return real.get!.call(this); } });
-    }
-    let built = 0;
-    window.customElements.define('x-label', class extends window.HTMLElement { constructor() { super(); built += 1; } });
-    listen(tap, { console: { ...console }, document, MutationObserver: window.MutationObserver });
-
-    tap.root.c(3);
-    const dialog = document.createElement('dialog');
-    const form = document.createElement('form');
-    form.append(document.createElement('x-label'), 'Name ', document.createElement('textarea'));
-    form.querySelector('textarea')!.textContent = 'typed';
-    dialog.append(document.createElement('h2'), 'Open', form);
-    document.body.append(dialog);
-    tap.root.c(4);
-
-    // jsdom 26 rebuilds a child list it handed out on every later insert, so
-    // reading one made the subject's own appends quadratic; and naming a node
-    // builds none of the page's own elements.
-    expect([asked, built]).toEqual([[], 1]);
-    expect(tap.read().notes.map(([, , text]) => text).slice(0, 2)).toEqual(['dom + dialog "OpenName"', 'dom + form "Name"']);
-  });
-
   it('says what a line that awaits changed once, counted since it opened', async () => {
     const tap = openTap();
     const { window } = new JSDOM('<main></main>');
     const { document } = window;
-    listen(tap, { console: { ...console }, document, MutationObserver: window.MutationObserver });
+    watchPage(tap, { document, MutationObserver: window.MutationObserver });
 
     tap.root.c(4);
     document.body.append(document.createElement('dialog'));
@@ -101,7 +72,7 @@ describe('what a test line did to the page', () => {
     const tap = openTap();
     const { window } = new JSDOM('<main></main>');
     const { document } = window;
-    listen(tap, { console: { ...console }, document, MutationObserver: window.MutationObserver });
+    watchPage(tap, { document, MutationObserver: window.MutationObserver });
 
     tap.root.c(4);
     document.body.append(document.createElement('dialog'));
@@ -131,7 +102,7 @@ describe('what a test line did to the page', () => {
     const tap = openTap();
     const { window } = new JSDOM('<main></main>');
     const { document } = window;
-    listen(tap, { console: { ...console }, document, MutationObserver: window.MutationObserver });
+    watchPage(tap, { document, MutationObserver: window.MutationObserver });
 
     tap.root.c(4);
     document.body.append(document.createElement('dialog'));
@@ -150,7 +121,7 @@ describe('what a test line did to the page', () => {
     const tap = openTap();
     const { window } = new JSDOM('<main><ul><li id="c3">Item C3</li></ul><input type="password" value="old"></main>');
     const { document } = window;
-    listen(tap, { console: { ...console }, document, MutationObserver: window.MutationObserver });
+    watchPage(tap, { document, MutationObserver: window.MutationObserver });
 
     tap.root.c(10);
     const dialog = document.createElement('div');
@@ -184,7 +155,7 @@ describe('what a test line did to the page', () => {
     const tap = openTap();
     const { window } = new JSDOM('<main><ul><li id="a">Item A</li><li id="b">Item B</li></ul></main>');
     const { document } = window;
-    listen(tap, { console: { ...console }, document, MutationObserver: window.MutationObserver });
+    watchPage(tap, { document, MutationObserver: window.MutationObserver });
 
     tap.root.c(10);
     document.querySelector('ul')!.insertBefore(document.getElementById('b')!, document.getElementById('a'));
@@ -209,7 +180,7 @@ describe('what a test line did to the page', () => {
     const tap = openTap();
     const { window } = new JSDOM('<main><label>Note<textarea>draft</textarea></label></main>');
     const { document } = window;
-    listen(tap, { console: { ...console }, document, MutationObserver: window.MutationObserver });
+    watchPage(tap, { document, MutationObserver: window.MutationObserver });
 
     tap.root.c(10);
     const box = document.querySelector('textarea')!;
@@ -231,7 +202,7 @@ describe('what a test line did to the page', () => {
       '<main><section><div contenteditable>draft</div></section><select><option>Visa 1111</option><option>Visa 2222</option></select></main>',
     );
     const { document } = window;
-    listen(tap, { console: { ...console }, document, MutationObserver: window.MutationObserver });
+    watchPage(tap, { document, MutationObserver: window.MutationObserver });
 
     tap.root.c(10);
     const editor = document.querySelector('[contenteditable]')!;
@@ -260,7 +231,7 @@ describe('what a test line did to the page', () => {
     const tap = openTap();
     const { window } = new JSDOM('<main><p class="a">idle</p></main>');
     const { document } = window;
-    listen(tap, { console: { ...console }, document, MutationObserver: window.MutationObserver });
+    watchPage(tap, { document, MutationObserver: window.MutationObserver });
 
     tap.root.c(10);
     const p = document.querySelector('p')!;
@@ -278,7 +249,7 @@ describe('what a test line did to the page', () => {
     const tap = openTap();
     const { window } = new JSDOM('<main><ul></ul></main>');
     const { document } = window;
-    listen(tap, { console: { ...console }, document, MutationObserver: window.MutationObserver });
+    watchPage(tap, { document, MutationObserver: window.MutationObserver });
     const list = document.querySelector('ul')!;
     const rows = (count: number, from: string) =>
       Array.from({ length: count }, (_, at) => Object.assign(document.createElement('li'), { textContent: `Item ${from}${at}` }));
@@ -306,6 +277,25 @@ describe('what a test line did to the page', () => {
     expect(unnoted).toBe(2000 + 1 + storyTap.NOTE_LIMIT - storyTap.NOTE_LIMIT);
     expect(said).toContain('said after the flood');
     expect(Math.max(...said.map((text) => text.length))).toBeLessThanOrEqual(storyTap.NOTE_LENGTH);
+  });
+
+  it('names a node in a DOM run in Node by its tag alone, reading none of its children', () => {
+    const tap = openTap();
+    const { window } = new JSDOM('<main></main>');
+    const { document } = window;
+    const asked: string[] = [];
+    const real = Object.getOwnPropertyDescriptor(window.Node.prototype, 'childNodes')!;
+    Object.defineProperty(window.Node.prototype, 'childNodes', { ...real, get() { asked.push('childNodes'); return real.get!.call(this); } });
+    listen(tap, { console: { ...console }, document, MutationObserver: window.MutationObserver });
+
+    tap.root.c(3);
+    const dialog = document.createElement('dialog');
+    dialog.setAttribute('role', 'dialog');
+    dialog.append('Open');
+    document.body.append(dialog);
+    tap.root.c(4);
+
+    expect([asked, tap.read().notes.map(([, , text]) => text).filter((text) => text.startsWith('dom '))]).toEqual([[], ['dom + dialog role="dialog"']]);
   });
 
   it('starts no page watch in a realm with no document', () => {

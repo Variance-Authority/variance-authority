@@ -852,6 +852,10 @@ field holds is never written: an `input`'s `value`, typed or set, is named and
 not shown; a `textarea`, a `select` and an editable region (`contenteditable`)
 are left out with everything inside them, from every line, their own and their
 parent's; and a chosen `option` shows only as its `selected` attribute.
+A page in a DOM that runs in Node, such as jsdom or happy-dom, is named by
+its tag and attributes alone: the text a node holds is not read there, so
+`--page` finds such a node by its role, id or label, and a node with none of
+them only as the root of what was added.
 
 `variance story` prints only the count. Ask for the changes by what they hold,
 and the answer is one row per change that matches, whatever the size of the

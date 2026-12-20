@@ -220,7 +220,9 @@ up. The answer stays one row per match however large the page; past 50 it says
 how many more to narrow. A search that finds nothing says how many changes it
 read, and that it may be incomplete when the page outgrew the story's share.
 What a field holds is never written, nor anything inside a `textarea`, a
-`select` or a `contenteditable` region.
+`select` or a `contenteditable` region. In a DOM that runs in Node, such as
+jsdom or happy-dom, a node's text is not read, so search there by role, id or
+label.
 
 To find work the code does again, ask for the loops whose every round made some
 of the same visits. A function written in a call, such as `map.arg0`, is read the

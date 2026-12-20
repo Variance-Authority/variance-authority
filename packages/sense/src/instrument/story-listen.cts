@@ -28,8 +28,7 @@ interface Seen {
   readonly nodeType: number;
   readonly nodeName: string;
   readonly nodeValue: string | null;
-  readonly firstChild?: Seen | null;
-  readonly nextSibling?: Seen | null;
+  readonly childNodes?: ArrayLike<Seen>;
   readonly parentNode: Seen | null;
   getAttribute?(name: string): string | null;
   querySelectorAll?(selector: string): ArrayLike<Seen>;
@@ -64,7 +63,7 @@ type Realm = {
  * settling close the watch until a test line opens. Self-contained: a page's
  * tape puts its source on the page.
  */
-function watchPage(tap: Pick<Tap, 'note' | 'notePage' | 'drainWith'>, global: Realm): void {
+function watchPage(tap: Pick<Tap, 'note' | 'notePage' | 'drainWith'>, global: Realm, readsText = true): void {
   const { document, MutationObserver: Watch } = global;
   if (document === undefined || typeof Watch !== 'function') return;
   // Where a document keeps the one watch a story put on it.
@@ -103,29 +102,9 @@ function watchPage(tap: Pick<Tap, 'note' | 'notePage' | 'drainWith'>, global: Re
     for (let at = node.nodeType === 1 ? node : parent; at; at = at.parentNode) if (field(at)) return true;
     return false;
   };
-  // Children are walked by `firstChild` and `nextSibling`, never through a
-  // child list: jsdom 26 rebuilds a `childNodes` or `children` it handed out
-  // on every later insert, so one read made the subject's own inserts
-  // quadratic. A name stops reading once it holds more than a line shows.
-  const textOf = (node: Seen): string => {
-    if (node.nodeType === 3) return node.nodeValue ?? '';
-    const parts: string[] = [];
-    let held = 0;
-    const read = (at: Seen): void => {
-      if (at.nodeType === 3) {
-        const value = at.nodeValue ?? '';
-        parts.push(value);
-        held += value.replace(/\s+/g, '').length;
-      } else if (!field(at)) for (let child = at.firstChild; child && held <= SHOWN; child = child.nextSibling) read(child);
-    };
-    read(node);
-    return parts.join('');
-  };
-  // Whether a node holds a text of its own, read up to its first.
-  const ownText = (node: Seen): boolean => {
-    for (let child = node.firstChild; child; child = child.nextSibling) if (child.nodeType === 3 && child.nodeValue?.trim()) return true;
-    return false;
-  };
+  // The text inside a node, leaving out what a field inside it holds.
+  const textOf = (node: Seen): string =>
+    !readsText ? '' : node.nodeType === 3 ? node.nodeValue ?? '' : field(node) ? '' : Array.from(node.childNodes ?? [], textOf).join('');
   const nameOf = (node: Seen): string | undefined => {
     const given = node.getAttribute?.('aria-label') ?? node.getAttribute?.('alt') ?? node.getAttribute?.('title');
     if (given) return given;
@@ -153,7 +132,7 @@ function watchPage(tap: Pick<Tap, 'note' | 'notePage' | 'drainWith'>, global: Re
   // Whether a search could name the node: a role, an id or a label it says, or a text of its own outside a field.
   const findable = (node: Seen): boolean =>
     Boolean(node.getAttribute?.('role') || node.getAttribute?.('id') || node.getAttribute?.('aria-label')) ||
-    (ownText(node) && !inField(node));
+    (readsText && Array.from(node.childNodes ?? []).some((inner) => inner.nodeType === 3 && Boolean(inner.nodeValue?.trim())) && !inField(node));
   const owner = (node: Seen): string => {
     const naming = (global as { [OWNER]?: unknown })[OWNER];
     const name = typeof naming === 'function' ? (naming as (node: Seen) => unknown)(node) : undefined;
@@ -270,7 +249,10 @@ function listen(tap: Pick<Tap, 'note' | 'notePage' | 'nameIn' | 'drainWith'>, sc
   const global = scope as Realm;
   global[NOTE] = (text: string): void => tap.note(String(text));
   tap.nameIn(scope);
-  watchPage(tap, global);
+  // A DOM run in Node is not a browser, and reading its children can cost the
+  // subject: jsdom 26 rebuilds a child list it handed out on every later insert.
+  // Its watch names nodes by tag and attributes only, never by the text they hold.
+  watchPage(tap, global, false);
   const printer = global.console as (Console & { [NOTE]?: true }) | undefined;
   if (printer === undefined || printer[NOTE] === true) return;
   Object.defineProperty(printer, NOTE, { value: true });
