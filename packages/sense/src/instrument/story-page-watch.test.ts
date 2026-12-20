@@ -64,21 +64,24 @@ describe('what a test line did to the page', () => {
       const real = Object.getOwnPropertyDescriptor(window.Node.prototype, key)!;
       Object.defineProperty(window.Node.prototype, key, { ...real, get() { asked.push(key); return real.get!.call(this); } });
     }
+    let built = 0;
+    window.customElements.define('x-label', class extends window.HTMLElement { constructor() { super(); built += 1; } });
     listen(tap, { console: { ...console }, document, MutationObserver: window.MutationObserver });
 
     tap.root.c(3);
     const dialog = document.createElement('dialog');
     const form = document.createElement('form');
-    form.append('Name ', document.createElement('textarea'));
+    form.append(document.createElement('x-label'), 'Name ', document.createElement('textarea'));
     form.querySelector('textarea')!.textContent = 'typed';
     dialog.append(document.createElement('h2'), 'Open', form);
     document.body.append(dialog);
     tap.root.c(4);
 
-    // jsdom through 31 rebuilds a child list it handed out on every later
-    // insert, and happy-dom finds a sibling by searching its parent's
-    // children: either made the subject's own work quadratic while a story watched.
-    expect(asked).toEqual([]);
+    // jsdom 26 rebuilds a child list it handed out on every later insert, and
+    // happy-dom finds a sibling by searching its parent's children: either
+    // makes the subject's own work, or the watch's read, quadratic.
+    // A copy that cuts the field runs none of the page's own element code.
+    expect([asked, built]).toEqual([[], 1]);
     expect(tap.read().notes.map(([, , text]) => text).slice(0, 2)).toEqual(['dom + dialog "OpenName"', 'dom + form "Name"']);
   });
 

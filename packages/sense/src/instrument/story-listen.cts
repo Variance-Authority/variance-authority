@@ -33,7 +33,6 @@ interface Seen {
   getAttribute?(name: string): string | null;
   querySelector?(selector: string): Seen | null;
   querySelectorAll?(selector: string): ArrayLike<Seen>;
-  cloneNode?(deep: boolean): Seen;
   remove?(): void;
 }
 
@@ -107,15 +106,20 @@ function watchPage(tap: Pick<Tap, 'note' | 'notePage' | 'drainWith'>, global: Re
   };
   // Text is read through `textContent` and static queries alone, which cost the
   // subtree read on every DOM and leave nothing behind: a child list is not.
-  // jsdom through 31 rebuilds a handed-out `childNodes` on every later insert,
+  // jsdom 26 rebuilds a handed-out `childNodes` on every later insert,
   // and happy-dom finds a `nextSibling` by searching its parent's children.
-  const FIELD = 'input, option, select, textarea, [contenteditable]:not([contenteditable="false"])';
-  // The text inside a node, leaving out what a field inside it holds: those are cut from a copy.
+  const FIELD = [...FIELDS, '[contenteditable]:not([contenteditable="false"])'].join(', ');
+  // Where a node holding a field is copied to have its fields cut: a document
+  // with no custom elements defined, so a copy runs none of the subject's code.
+  type Inert = { importNode(node: Seen, deep: boolean): Seen };
+  let inert: Inert | undefined;
+  // The text inside a node, leaving out what a field inside it holds.
   const textOf = (node: Seen): string => {
     if (node.nodeType === 3) return node.nodeValue ?? '';
     if (field(node)) return '';
     if (!node.querySelector?.(FIELD)) return node.textContent ?? '';
-    const copy = node.cloneNode!(true);
+    inert ??= (document as { implementation: { createHTMLDocument(title: string): Inert } }).implementation.createHTMLDocument('');
+    const copy = inert.importNode(node, true);
     for (const inner of Array.from(copy.querySelectorAll!(FIELD))) inner.remove!();
     return copy.textContent ?? '';
   };
