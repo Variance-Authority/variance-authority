@@ -1,0 +1,43 @@
+{
+  "model": "packages/cli/src/commands/__fixtures__/TestGrowth.tla",
+  "replays": [
+    {
+      "file": "packages/cli/src/commands/test-growth.integration.test.ts",
+      "suite": "integration"
+    }
+  ],
+  "config": [
+    "INIT Init",
+    "NEXT Next",
+    "CHECK_DEADLOCK FALSE",
+    "INVARIANT Grounded"
+  ],
+  "checks": [
+    {
+      "name": "recorded test growth",
+      "config": [
+        "CONSTANT Policy = \"contract\"",
+        "PROPERTY RefinesEvidence",
+        "INVARIANT Export"
+      ],
+      "cases": {
+        "file": "packages/cli/src/commands/__fixtures__/test-growth.cases.json",
+        "count": 1
+      }
+    },
+    {
+      "name": "reach-is-check",
+      "config": [
+        "CONSTANT Policy = \"reach-is-check\""
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "borrow-reach",
+      "config": [
+        "CONSTANT Policy = \"borrow-reach\""
+      ],
+      "violates": "Grounded"
+    }
+  ]
+}

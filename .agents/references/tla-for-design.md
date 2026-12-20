@@ -6,6 +6,9 @@ that the first one preserved. A fold can accept two individually valid records
 that never belonged to one run. Model the decisions that could produce those
 outcomes.
 
+Start from the product promise and place the model in the
+[Variance pyramid](variance-pyramid.md).
+
 ## Model the contract
 
 Start with a scenario from the task or a named recorded case. Read the story
