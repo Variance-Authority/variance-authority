@@ -110,8 +110,9 @@ async function unreadWhere<T>(read: () => Promise<T>): Promise<T | { readonly un
  * change: every shard of the run orders by the same ones (#2828).
  */
 async function readingHops(file: string): Promise<ChangeHops> {
-  const held = JSON.parse(await readFile(file, 'utf8')) as { input?: { ground?: { distances?: readonly TestDistance[] } } } | null;
-  const distances = held?.input?.ground?.distances;
+  type Measured = { distances?: readonly TestDistance[] };
+  const held = JSON.parse(await readFile(file, 'utf8')) as { input?: { ground?: Measured }; queue?: { reading?: Measured } } | null;
+  const distances = held?.queue?.reading?.distances ?? held?.input?.ground?.distances;
   if (distances === undefined) return { unread: `the reading ${file} was made without \`--at-distance\`, so it measured no distances` };
   const hops = new Map(distances.flatMap((one) => (one.hops === undefined ? [] : [[one.test, one.hops] as const])));
   return (test) => hops.get(test);

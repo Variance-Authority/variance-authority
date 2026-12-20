@@ -111,9 +111,18 @@ export function suiteOf(input: SelectInput, atDistance: Leg | undefined, local =
   const read = skippableTests(input);
   const base = local && input.fell !== undefined && read.widened !== undefined ? fellTo(read, input.fell) : read;
   const reading = inLeg(base, input, atDistance);
-  const left = reading.fell?.left ?? reading.left ?? [];
   const edited = reading.distances !== undefined || (local && input.ground.kind === 'before') ? input.edited : undefined;
   const whole = input.ground.kind === 'read' ? input.ground.narrowing.whole : [];
+  return {
+    ...suiteAnswer(reading, whole, edited),
+    // The waves the shard was told it runs read one selection, and place it as one.
+    ...(atDistance?.placing === undefined ? {} : { placing: placingOf(inLeg(base, input, { ...atDistance.placing, partition: true })) }),
+  };
+}
+
+/** The planner's answer as the sets the runner uses for admission. */
+export function suiteAnswer(reading: TestSelection, whole: readonly string[], edited?: readonly string[]): SuiteReading {
+  const left = reading.fell?.left ?? reading.left ?? [];
   return {
     whole: new Set(whole),
     ...(edited === undefined ? {} : { changed: edited }),
@@ -121,8 +130,6 @@ export function suiteOf(input: SelectInput, atDistance: Leg | undefined, local =
     ...(reading.widened === undefined ? {} : { declined: reading.widened }),
     ...(left.length === 0 ? {} : { left: new Set(left) }),
     ...(reading.only === undefined ? {} : { only: new Set(reading.only) }),
-    // The waves the shard was told it runs read one selection, and place it as one.
-    ...(atDistance?.placing === undefined ? {} : { placing: placingOf(inLeg(base, input, { ...atDistance.placing, partition: true })) }),
     // A fallen reading prints no `declined`, so the seam says why the record could not narrow first.
     notes: reading.fell === undefined ? reading.notes : [reading.because, ...reading.notes],
     reading,

@@ -40,7 +40,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { CommitRuns, ExecutionNarrowing, Stand, StandQuestion, StandReading } from '@variance-authority/sense/test-selection';
 import { OperatorError } from '../exit.js';
-import { handReading, handedReading } from './select-hand.js';
+import { handReading, handedReading, queueAnswer, queueIdentity } from './select-hand.js';
 import { installDiffs, installDiffOfPatch, ranOn, withoutManifests, type InstallDiff } from './installed.js';
 import { beyondOf, compared, installReached } from './select-beyond.js';
 import { budgetedSuite } from './select-budget.js';
@@ -154,23 +154,21 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
     ? { ...request.atDistance, partition: true as const, ...(request.placeAtDistance === undefined ? {} : { placing: request.placeAtDistance }) }
     : request.atDistance;
   if (request.reading !== undefined) {
-    const { input, read, tested } = await handedReading(request.reading);
+    const held = await handedReading(request.reading);
+    if ('queue' in held) return await queueAnswer(request.reading, request, held);
+    const { input, read } = held;
     // A leg is cut by distance, and a reading made without `--at-distance` measured none: every file would land unplaced.
     if (leg !== undefined && input.ground.kind === 'read' && input.ground.distances === undefined) {
       throw new OperatorError(`the reading this shard was handed, ${request.reading}, was made without \`--at-distance\`, so it cannot cut a leg by distance: hand one \`variance shards --since … --at-distance 0- --hand\` wrote`);
     }
-    if (tested === undefined && request.ranAt !== undefined) {
+    if (request.ranAt !== undefined) {
       throw new OperatorError(`the reading this shard was handed, ${request.reading}, lacks the planner's merge queue decision`);
     }
-    if (tested !== undefined &&
-      (tested.leg?.from !== leg?.from || tested.leg?.to !== leg?.to || leg?.placing !== undefined)) {
-      throw new OperatorError(`the merge queue reading ${request.reading} must use the single distance leg the planner priced`);
-    }
-    // A tested reading already names one standalone leg, including its overdue files.
-    const ordinary = suiteOf(input, tested === undefined ? leg : request.atDistance, request.local);
-    const reading = tested === undefined ? ordinary : selectionOf(tested.decision, ordinary);
+    const reading = suiteOf(input, leg, request.local);
     return read === undefined ? reading : { ...reading, read };
   }
+  const queue = request.hand === undefined || request.ranAt === undefined
+    ? undefined : await queueIdentity(request.hand, request);
   const fall = async (input: SelectInput, held?: Held, record?: string) => {
     const reading = suiteOf(input, leg, request.local);
     if (request.local !== true || reading.declined === undefined || input.ground.kind === 'before') return { input, reading };
@@ -201,12 +199,16 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
     const { root, since, ranAt, suite, noGit } = request;
     const decision = ranAt === undefined || since === undefined ? undefined
       : await testedDecision({ root, since, ranAt, suite, noGit }, ordinary, selectSuite);
-    if (request.hand !== undefined) await handReading(request.hand, {
-      input: resolved.input,
-      ...(read === undefined ? {} : { read }),
-      ...(decision === undefined ? {} : { tested: { decision, ...(leg === undefined ? {} : { leg: { from: leg.from, to: leg.to } }) } }),
-    });
-    return decision === undefined ? ordinary : selectionOf(decision, ordinary);
+    const answer = decision === undefined ? ordinary : selectionOf(decision, ordinary);
+    if (request.hand !== undefined) {
+      const evidence = read === undefined ? {} : { read };
+      const { reading, whole, changed } = answer;
+      await handReading(request.hand, queue === undefined ? { input: resolved.input, ...evidence } : {
+        queue: { identity: queue, reading, whole: [...whole], ...(changed === undefined ? {} : { changed }) },
+        ...evidence,
+      });
+    }
+    return answer;
   };
 
   // Asked of the file before anything is decoded, because *no recording here*
