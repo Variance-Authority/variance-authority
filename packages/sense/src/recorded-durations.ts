@@ -16,12 +16,11 @@ import { keepsCases } from './test-selection/case-record.js';
 import type { CaseTime } from './test-selection/case-times.js';
 import { commitRunsFile, type CommitRuns } from './test-selection/commit-runs.js';
 import { commitRunsIn } from './test-selection/commit-runs-text.js';
-import { askCoverageFile } from './test-selection/coverage-file.js';
+import { askCoverageFile, openCoverageFile } from './test-selection/coverage-file.js';
 import type { TestCoverageView } from './test-selection/format-view.js';
 import { decodeExecutionIndex, decodeExecutionTests } from './test-selection/execution-format.js';
 import { costs } from './test-selection/file-cost.js';
 import { classKey, describeMachine, filesMachines, type Machine } from './test-selection/machine.js';
-import { recordDigestAt } from './test-selection/record-base.js';
 import { nearestRecord, nearestTestCoverage, type RecordOrigin } from './test-selection/record-location.js';
 import { declaredSuites } from './test-selection/suites.js';
 import type { SuiteTimes } from './test-selection/suite-selection.js';
@@ -283,17 +282,19 @@ export function fileTimes(view: TestCoverageView): readonly (readonly [file: str
  */
 export function recordedTimes(recording: string): SuiteTimes {
   if (!existsSync(recording)) return { recording, unread: 'nothing is recorded there' };
-  const placed = askCoverageFile(recording, (view) => {
+  const held = openCoverageFile(recording);
+  try {
+    const { view } = held;
     const times = new Map<string, number>();
     const untimed: string[] = [];
     for (const [file, duration] of fileTimes(view)) {
       if (duration === undefined) untimed.push(file);
       else times.set(file, duration);
     }
-    return { times, untimed, ...(view.commit === undefined ? {} : { commit: view.commit }) };
-  });
-  // The record read, which a shard's record names (`record-base.ts`).
-  return { recording, read: recordDigestAt(recording), ...placed };
+    return { recording, read: held.digest(), times, untimed, ...(view.commit === undefined ? {} : { commit: view.commit }) };
+  } finally {
+    held.close();
+  }
 }
 
 /**

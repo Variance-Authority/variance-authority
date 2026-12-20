@@ -37,6 +37,29 @@ describe('a Vitest configuration evaluated for a shard', () => {
     expect((await configured([])).test?.passWithNoTests).toBeUndefined();
   });
 
+  it.each([false, true])('places an injected reading by count without suiteTimes (old CLI installed: %s)', async (olderCli) => {
+    const root = await mkdtemp(resolve(tmpdir(), 'variance-vitest-shard-'));
+    roots.push(root);
+    vi.stubEnv(CACHE_VARIABLE, resolve(root, 'cache'));
+    await writeFile(resolve(root, 'variance.config.json'), JSON.stringify({ suites: { unit: { kind: 'unit' } } }));
+    if (olderCli) {
+      const cli = resolve(root, 'node_modules', '@variance-authority', 'cli');
+      await mkdir(cli, { recursive: true });
+      await writeFile(resolve(cli, 'package.json'), JSON.stringify({ name: '@variance-authority/cli', type: 'module', main: 'index.js' }));
+      await writeFile(resolve(cli, 'index.js'), 'export const selectSuite = () => { throw new Error("use the injected selection"); };');
+    }
+    const selected = vi.fn(async () => ({ whole: new Set<string>(), skip: new Set<string>(), notes: [], read: 'sha256:selection' }));
+    const config = withTestSelection({}, { root, suite: 'unit', selection: selected });
+    const Sequencer = config.test!.sequence!.sequencer as unknown as new (ctx: SequencerContext) => { shard<T>(files: T[]): Promise<T[]> };
+    const stderr = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+    const files = ['a.test.ts', 'b.test.ts', 'c.test.ts', 'd.test.ts'].map((file) => ({ moduleId: resolve(root, file) }));
+    const sequencer = new Sequencer({ config: { shard: { index: 1, count: 2 } }, state: { getPaths: () => [] } });
+
+    await expect(sequencer.shard(files)).resolves.toEqual([files[0], files[2]]);
+    expect(selected).toHaveBeenCalledOnce();
+    expect(stderr).toHaveBeenCalledWith(expect.stringContaining('shard 1/2 by file count: 2 of 4 files'));
+  });
+
   // A run `startVitest` shards, with no `--shard` on the command line, is still
   // one shard: handed a read, it records alone, so it must read that read, or
   // its later wave selects and places from what its earlier wave landed. Handed

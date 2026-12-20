@@ -78,6 +78,19 @@ reads a real whole run followed by an edit and a partial run. The same answer
 names a current visit, a region that no finished case reached, and a historical
 visit that leaves the edited line unknown.
 
+**Queue placement, fold and next base.** The
+[queue and carry plan](../../tools/tla-test-plans/queue-carry.json) asks about
+runner-discovered tests under the planner's placement and about case standing
+after the next base advances. The
+[queue replay](../../packages/cli/src/commands/queue-placement.integration.test.ts)
+runs both timed shards on a real tested merge. The same admission would miss
+the only failing file if one shard fell back to count, so that shard refuses
+before placing any files. The
+[carry replay](../../packages/cli/src/commands/carry-lifecycle.integration.test.ts)
+checks the queue reading's identity on the recorded shard before folding.
+It checks the partial run's case commits after repin and rebase. The unrun sibling keeps its older standing and still schedules its
+file. Removing the first edit reschedules the earlier file after either base update.
+
 Keep the plan at the test file or describe boundary. Verify the models outside
 the runner and read the measured replay separately from bounded model coverage.
 [TLA+ for design](tla-for-design.md)

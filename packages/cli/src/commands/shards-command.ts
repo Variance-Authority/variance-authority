@@ -49,7 +49,13 @@ export async function shardsOutput(request: ShardsRequest): Promise<string> {
   const times = await suiteTimes(asked);
   const selection = since === undefined || ('unread' in times && hand === undefined)
     ? undefined
-    : await selectSuite({ ...asked, since, ...(ranAt === undefined ? {} : { ranAt }), ...(atDistance === undefined ? {} : { atDistance }), ...(hand === undefined ? {} : { hand }) });
+    : await selectSuite({
+      ...asked, since,
+      ...(ranAt === undefined ? {} : { ranAt }),
+      ...(atDistance === undefined ? {} : { atDistance }),
+      ...(hand === undefined ? {} : { hand }),
+      ...(ranAt === undefined || hand === undefined ? {} : { placementRead: { read: 'read' in times ? times.read : undefined } }),
+    });
   const skipped = since === undefined || selection === undefined || 'unread' in times ? undefined : { since, files: selection.skip };
   const collected = listed === undefined || 'unread' in times ? undefined : await collectedIn(cwd, listed);
   const input: ShardsInput = {

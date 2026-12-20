@@ -31,9 +31,12 @@ export function digestBytes(bytes: Uint8Array): Digest {
   return digestOfSha256(createHash('sha256').update(bytes).digest('hex'));
 }
 
-/** Raw bytes' whole SHA-256 in hex, which {@link digestBytes} shortens: the name a share gives an image. */
-export function sha256Hex(bytes: Uint8Array): string {
-  return createHash('sha256').update(bytes).digest('hex');
+/** Raw bytes' whole SHA-256 in hex, read whole or in bounded pieces. */
+export function sha256Hex(bytes: Uint8Array | Iterable<Uint8Array>): string {
+  const hash = createHash('sha256');
+  const chunks = bytes instanceof Uint8Array ? [bytes] : bytes;
+  for (const chunk of chunks) hash.update(chunk);
+  return hash.digest('hex');
 }
 
 /** The digest of bytes given in pieces, in order: {@link digestBytes} of the pieces joined, with none held whole. */
