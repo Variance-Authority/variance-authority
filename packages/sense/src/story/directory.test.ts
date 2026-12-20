@@ -118,7 +118,8 @@ describe('where stories go', () => {
   });
 
   it('reads a reading\'s name back, and a story written before readings as one with no time', () => {
-    expect(readingOf(`${'a'.repeat(32)}.1790000000000-41-2.slow.story`)).toEqual({ stem: 'a'.repeat(32), written: 1790000000000, label: 'slow' });
+    expect(readingOf(`${'a'.repeat(32)}.1790000000000-41-2.slow.story`)).toEqual({ stem: 'a'.repeat(32), written: 1790000000000, label: 'slow', process: '41~', place: 2 });
+    expect(readingOf(`${'a'.repeat(32)}.1790000000000-41-2~40-a.story`)).toMatchObject({ process: '41~40-a', place: 2, storyRun: '40-a' });
     expect(readingOf(`${'a'.repeat(32)}.story`)).toEqual({ stem: 'a'.repeat(32) });
     expect(readingOf('notes.txt')).toBeUndefined();
     expect([labelOf(undefined), labelOf('1'), labelOf('--'), labelOf('flag on')]).toEqual([undefined, undefined, undefined, 'flag-on']);

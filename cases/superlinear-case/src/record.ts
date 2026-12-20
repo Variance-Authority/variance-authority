@@ -72,8 +72,9 @@ export interface Read {
 export function read(root: string, scenario: string): Read {
   const file = `src/scenarios/${scenario}.test.js`;
   const marks: Mark[] = [];
-  const growth = asked(root, ['--file', file, '--growth']).growth as { found: Named[]; more?: number };
+  const growth = asked(root, ['--file', file, '--growth']).growth as { found: Named[]; more?: number; sized?: { hidden: Named[] } };
   for (const row of foundAll(growth, '--growth', () => true)) marks.push({ signal: 'growth', callee: spelled(row) });
+  for (const row of growth.sized?.hidden ?? []) marks.push({ signal: 'growth:hidden', callee: spelled(row) });
   const amplifiers = asked(root, ['--file', file, '--amplifiers']).amplifiers as {
     found: { caller?: Named; callee: Named; quadratic: boolean; growing?: number }[];
     more?: number;

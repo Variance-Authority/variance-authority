@@ -23,6 +23,7 @@ tests, and `growing` reads the later calls of one run against the earlier ones.
 | `--amplifiers`, a callee `quadratic` | the same, read across the sizes of one test whose visits each call rise at every size | the same; a test run at one size, which it names to scale instead; and a callee the test calls itself, even through a getter (`jsdom-tags`), whose loop the test made |
 | `--repeats --name <largest size>`, its first row | the loop that ran the most work | nothing on its own: it always names a loop, so it ranks and does not judge |
 | `--growth` | a function that did more work than the list it was handed | anything whose size is neither a list handed to it nor a test family's, such as a count of appends (`jsdom-tags`), and stories cut short (`partial`, `clipped`) |
+| `--growth`, a round that `took longer` | a round of one test family whose time rises with the rounds while its visits a round stay flat: a builtin or unrecorded code under it (`spread-reducer`) | a round of under 2 ms in all at the most rounds; a constant factor that does not grow (`immer-integer-keys`); a loop of under about 512 visits; Rust stories and browser page stories, which keep no clock |
 
 Ask all three. A place two of them name is where to start.
 

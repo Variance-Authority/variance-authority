@@ -362,7 +362,7 @@ fn a_story_is_missing_part_of_its_run_when_it_lost_visits_lines_said_or_a_page()
         let mut header = json!({ "file": "a.test.ts", "name": "adds", "rows": [], "untaped": 0 });
         header.as_object_mut().unwrap().extend(lost.as_object().unwrap().clone());
         let header = header.as_object().unwrap().clone();
-        crate::story_compare_read::Told::of(crate::story_file::Story { rows: Vec::new(), header, before: Vec::new(), visits: Vec::new(), stamps: None, partial: false })
+        crate::story_compare_read::Told::of(crate::story_file::Story { rows: Vec::new(), header, before: Vec::new(), visits: Vec::new(), stamps: None, ticks: Vec::new(), partial: false })
     };
     for lost in [json!({ "untaped": 3 }), json!({ "unnoted": 2 }), json!({ "lost": true })] {
         assert!(told(lost.clone()).lost_some, "{lost}");

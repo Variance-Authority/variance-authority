@@ -85,7 +85,22 @@ function storyBytes(
   let total = 0;
   const entries: number[] = [];
   const stamps: number[] = [];
+  // The tape's ticks that fall in what is taken, its end included, at their place in `entries`; of two at one place,
+  // the later.
+  const ticks: number[] = [];
+  const tapeTicks = tape.ticks ?? [];
   const take = (from: number, to: number): void => {
+    let tick = 0;
+    for (let high = tapeTicks.length / 2; tick < high; ) {
+      const middle = (tick + high) >> 1;
+      if (tapeTicks[middle * 2]! < from) tick = middle + 1;
+      else high = middle;
+    }
+    for (; tick * 2 < tapeTicks.length && tapeTicks[tick * 2]! <= to; tick += 1) {
+      const place = entries.length + tapeTicks[tick * 2]! - from;
+      if (ticks[ticks.length - 2] === place) ticks.length -= 2;
+      ticks.push(place, Math.round(tapeTicks[tick * 2 + 1]! * 1000) / 1000);
+    }
     for (let at = from; at < to; at += 1) {
       const entry = tape.tape[at]!;
       const index = entry & INDEX;
@@ -177,6 +192,7 @@ function storyBytes(
       ...(beforeLines.length === 0 ? {} : { beforeLines }),
       ...(page.lost === undefined ? {} : { lost: page.lost }),
       ...(page.parts === undefined || page.parts.length === 0 ? {} : { parts: page.parts }),
+      ...(ticks.length === 0 ? {} : { ticks }),
       ...(tape.stamps === undefined ? {} : { stamped: true, ...(page.end === undefined ? {} : { end: page.end }), ...(crossed.length === 0 ? {} : { crossed }) }),
     }),
   );

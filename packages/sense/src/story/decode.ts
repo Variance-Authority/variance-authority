@@ -3,7 +3,8 @@
  * A story read back. The addon is the one reader (`native/src/story_file.rs`):
  * the magic, a `u32` length and that much JSON padded to 4, then an `i32` a
  * visit, those before the case first, then an `f64` a visit where the header
- * says `stamped`. A visit is an index in the story's own row table, as the
+ * says `stamped`; a test's story says `ticks` instead, the clock every few
+ * hundred visits, which the addon reads and this module leaves out. A visit is an index in the story's own row table, as the
  * realm's are the order its modules registered in, with the evaluating bit as
  * its sign bit. `format.cts` writes it.
  */

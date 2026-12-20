@@ -243,6 +243,7 @@ mod story_compare_read;
 mod story_compare_said;
 mod story_file;
 mod story_fold;
+mod story_hidden;
 mod story_read_napi;
 mod story_places;
 mod story_regions;

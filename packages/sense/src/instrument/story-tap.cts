@@ -65,7 +65,7 @@
  * ## Written to be sent as text
  *
  * {@link createTap} closes over everything it uses but {@link NOTE_LIMIT},
- * {@link NOTE_LENGTH} and `story-hand-over.cts`' `createHandOver`, so a page that
+ * {@link NOTE_LENGTH}, {@link TICK} and `story-hand-over.cts`' `createHandOver`, so a page that
  * carries stories is sent its source with those before it: see `story/page.ts`.
  */
 
@@ -100,6 +100,14 @@ interface Tape {
    */
   readonly held: ReadonlyMap<ModuleId, string>;
   readonly rows: { readonly ids: readonly ModuleId[]; readonly counts: readonly number[]; readonly bases: readonly number[] };
+  /**
+   * The clock every {@link TICK} taped visits, at each segment's start and when
+   * the tape is read, in pairs: how many visits were taped before the tick, and
+   * `performance.now` then. A test's tap keeps no stamp a visit, which would
+   * cost a clock read each; these let a reader tell how long a stretch of the
+   * tape took to the nearest few hundred visits.
+   */
+  readonly ticks?: readonly number[];
 }
 
 interface Tap {
@@ -146,6 +154,9 @@ interface Tap {
 
 /** How many visits one tape holds before it stops taping. */
 const TAPE_LIMIT = 1 << 24;
+
+/** How many taped visits apart a test's tap reads the clock: a power of two, so the test is a mask. */
+const TICK = 256;
 
 /**
  * How many notes one tape keeps of what the code said, and as many again of
@@ -212,6 +223,9 @@ function createTap(engine: Engine, limit: number, live = false): Tap {
   let turns: number[] = [];
   let cutAt: number[] = [];
   let turning = false;
+  // Captured before a test can fake it; see `Tape.ticks`.
+  const now = typeof performance === 'object' ? performance.now.bind(performance) : Date.now.bind(Date);
+  let ticks: number[] = [];
 
   // Made only when live; a page sent this function's source is sent `storyParts` beside it.
   const parts = live ? storyParts.createParts(engine, limit, { ids: rowIds, bases: rowBases }) : undefined;
@@ -262,6 +276,10 @@ function createTap(engine: Engine, limit: number, live = false): Tap {
       seen = activation;
       at.push(taped);
       keys.push(engine.current().key);
+      // A segment's start is the end of the one before it, so every segment's last visit has a clock after it. Segments
+      // that start at one place, as cases switching on a full tape do, keep the latest.
+      if (ticks[ticks.length - 2] === taped) ticks[ticks.length - 1] = now();
+      else ticks.push(taped, now());
     }
     visits += 1;
     if (taped >= limit) return;
@@ -270,6 +288,7 @@ function createTap(engine: Engine, limit: number, live = false): Tap {
       grown.set(tape);
       tape = grown;
     }
+    if ((taped & (TICK - 1)) === 0 && ticks[ticks.length - 2] !== taped) ticks.push(taped, now());
     tape[taped] = entry;
     taped += 1;
   };
@@ -345,7 +364,7 @@ function createTap(engine: Engine, limit: number, live = false): Tap {
     root,
     engine,
     read() {
-      return { tape, taped, visits, at, keys, notes, lines, unnoted, held: handOver.held, rows: { ids: rowIds, counts: rowCounts, bases: rowBases } };
+      return { tape, taped, visits, at, keys, notes, lines, unnoted, held: handOver.held, rows: { ids: rowIds, counts: rowCounts, bases: rowBases }, ticks: [...ticks, taped, now()] };
     },
     note(text: string): void {
       if (parts !== undefined) {
@@ -400,6 +419,7 @@ function createTap(engine: Engine, limit: number, live = false): Tap {
       seen = -1;
       turns = [];
       cutAt = [];
+      ticks = [];
     },
     take(key: string): ReturnType<Tap['take']> {
       const taken = parts?.take(key) ?? { tape: empty, visits: 0, at: [], keys: [], notes: [], unnoted: 0 };
@@ -420,4 +440,4 @@ function tapOf(root: unknown): Tap | undefined {
   return (root as { [key: symbol]: Tap | undefined })[Symbol.for('variance-authority.story.tap')];
 }
 
-export = { createTap, tapOf, TAPE_LIMIT, NOTE_LIMIT, NOTE_LENGTH, PART_LIMIT: storyParts.PART_LIMIT, PART_NOTES: storyParts.PART_NOTES };
+export = { createTap, tapOf, TAPE_LIMIT, TICK, NOTE_LIMIT, NOTE_LENGTH, PART_LIMIT: storyParts.PART_LIMIT, PART_NOTES: storyParts.PART_NOTES };

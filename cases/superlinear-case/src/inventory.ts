@@ -24,7 +24,7 @@ export interface Case extends Labelled {
   readonly source: string;
 }
 
-const none = { growth: [], repeats: [], 'amplifiers:quadratic': [], 'amplifiers:growing': [] } as const;
+const none = { growth: [], 'growth:hidden': [], repeats: [], 'amplifiers:quadratic': [], 'amplifiers:growing': [] } as const;
 
 /**
  * The cases. A label's `callee` is the end of a function's name as a story spells it. `real` is the one truth
@@ -119,6 +119,32 @@ export const INVENTORY: readonly Case[] = [
     source: 'theKashey/immer#1',
     labels: [],
     marks: none,
+  },
+  {
+    id: 'spread-reducer',
+    scenario: 'spread-reducer',
+    slope: 'linear',
+    problem: 'Gathering n pairs into one object with a reducer that spreads its accumulator takes time that grows with n², while its visits grow with n.',
+    mechanism: 'Each round is one call of the reducer, and each spread copies every key the rounds before it added: the copying runs in the engine, where no probe is.',
+    before: 'the form Variance-Authority/variance-authority#2759 names; not code of this repository',
+    measured: 'Timed here, median of 7, Node 26, M4 Max: n 200 0.50 ms, 400 2.8, 800 15, 1,600 120 (slope above 2 past 400: V8 copies a dictionary-mode object).',
+    fix: 'Write into one accumulator (`acc[key] = value; return acc`), or build the object once with `Object.fromEntries`.',
+    source: 'Variance-Authority/variance-authority#2759',
+    labels: [{ id: 'round', callee: 'spread-reducer.js#byKey/reduce.arg0', real: true }],
+    marks: { ...none, 'growth:hidden': ['round'] },
+  },
+  {
+    id: 'stream-lines',
+    scenario: 'stream-lines',
+    slope: 'linear',
+    problem: 'Finding the first record of a JSONL transcript whose first line spans many 8 KiB reads took time that grows with the square of the reads, while its visits grow with them.',
+    mechanism: 'Each read appends its text to what is left since the last newline and splits all of it again: the splitting runs in the engine, where no probe is. A known miss of the growth signals: the scan stops at 1 MiB, so the sizes reach 15 to 120 reads, 8 times, and a fixed cost a read holds the time a round flat until 64; its time in all rises with a slope near 1.4, under the square `growth:hidden` reads.',
+    before: 'the form code-yeongyu/oh-my-openagent#17169 fixed, `scanForCwd` at 8ecab92b2^1; not its code',
+    measured: 'Field, under Vitest, n 16 / 32 / 64 / 128 reads: 0.118 / 0.243 / 0.801 / 3.590 ms before the fix, 0.061 / 0.105 / 0.247 / 0.117 after. Recorded, largest first: 0.36 / 0.62 / 1.46 / 6.77 ms at 16 / 32 / 64 / 120 (slope 1.4).',
+    fix: 'Keep the fragments since the last newline and join them once a newline arrives.',
+    source: 'code-yeongyu/oh-my-openagent#17169',
+    labels: [{ id: 'scan', callee: 'stream-lines.js#firstField', real: true }],
+    marks: { ...none, repeats: ['scan'] },
   },
   {
     id: 'pieces-of',

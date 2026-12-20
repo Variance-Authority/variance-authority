@@ -9,6 +9,7 @@ import { lines, type CallAtLength, type Growth } from '@variance-authority/sense
 
 type Sized = NonNullable<Growth['sized']>;
 type SizedRegion = Sized['grown'][number];
+type HiddenRegion = Sized['hidden'][number];
 import { CALL_LIMIT, rowsJson, shownOf, some, widthOf } from './story-rows.js';
 
 /** What a row can hold that is not the call's own: the call is read as `--amplifiers` reads it, on the walk's stack. */
@@ -51,7 +52,7 @@ export function growthText({ stories, partial, unresolved, older, clipped, hande
 const UNSIZED = { few: 'ran fewer than three stories', unshared: 'shared no growth between more regions than another', narrow: 'grew less than four times', unplaced: 'could not place the same files in every story' } as const;
 
 /** The families sized by their tapes, the regions that outgrew them, and the families that had no size. */
-function sizedText({ sized, unsized, grown }: Sized): string[] {
+function sizedText({ sized, unsized, grown, hidden }: Sized): string[] {
   const text: string[] = [];
   const families = `of ${some(sized, 'test family', 'test families')} sized by the loops that walk their input`;
   if (sized > 0 && grown.length === 0) text.push(`  ${families}, no region rose at 1.5 powers of the size or faster`);
@@ -70,10 +71,28 @@ function sizedText({ sized, unsized, grown }: Sized): string[] {
     );
     if (rest > 0) text.push(`  and ${rest} more, none steeper`);
   }
+  if (hidden.length > 0) text.push(...hiddenText(hidden));
   const reasons = (Object.keys(UNSIZED) as (keyof typeof UNSIZED)[]).filter((why) => unsized[why] > 0);
   const none = reasons.reduce((sum, why) => sum + unsized[why], 0);
   if (none > 0) text.push(`  ${some(none, 'family', 'families')} of tests had no size: ${reasons.map((why) => `${unsized[why]} ${UNSIZED[why]}`).join(', ')}`);
   return text;
+}
+
+/** The rounds whose time grew where their visits did not. */
+function hiddenText(hidden: readonly HiddenRegion[]): string[] {
+  const { shown, rest } = shownOf(hidden);
+  const where = (row: HiddenRegion) => `${row.file}${row.startLine === undefined ? '' : `:${row.startLine}`}`;
+  const width = widthOf(shown, where);
+  const ms = (time: number) => (time >= 1 ? time.toFixed(1) : time.toPrecision(2));
+  return [
+    `  ${some(hidden.length, 'round')} took longer the more rounds ran while ${hidden.length === 1 ? 'its' : 'their'} visits stayed flat, the steepest first;`,
+    "  the cost is where no probe is, a builtin or code the recording left out, between one round's start and the next",
+    ...shown.flatMap((row) => [
+      `  slope ${row.slope.toFixed(2)}  ${where(row).padEnd(width)}  ${row.name}  ${row.path}`,
+      `      ${row.runs.map((run) => `${ms(run.ms)} ms a round at ${run.rounds.toLocaleString('en-US')} rounds in ${run.test}`).join(', ')}`,
+    ]),
+    ...(rest > 0 ? [`  and ${rest} more, none steeper`] : []),
+  ];
 }
 
 function rowsText(shown: Growth['grown']): string[] {

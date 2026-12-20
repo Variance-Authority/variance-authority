@@ -1,6 +1,8 @@
 //! A story file read back, as `story/format.cts` documents its bytes: the magic,
 //! a `u32` length and that much JSON padded to 4, then an `i32` a visit, those
 //! before the case first, then an `f64` a visit where the header says `stamped`.
+//! A test's story says `ticks` instead: the clock every few hundred visits, read
+//! back as [`Story::ticks`].
 
 // compass: variance-authority.reach.story
 
@@ -23,6 +25,8 @@ struct Header {
     #[serde(default)]
     interleaved: u64,
     stamped: Option<bool>,
+    #[serde(default)]
+    ticks: Vec<f64>,
 }
 
 /// A story as it was written: its header, what ran before the case, the visits the case made, and when each was made.
@@ -37,6 +41,8 @@ pub(crate) struct Story {
     pub visits: Vec<i32>,
     /// When each of `visits` was made, where a live head stamped them.
     pub stamps: Option<Vec<f64>>,
+    /// Where a test's tap read the clock, by the visit of the case it read it before, and when: in the order taped.
+    pub ticks: Vec<(usize, f64)>,
     /// Whether the tape is not the case's whole work: it lost visits (the recording filled up, or a page was lost), or
     /// holds another case's work run inside it. Every reader of the tape asks this. It is not a route's `partial`
     /// (`story_handed.rs`), which asks whether the story lost anything it records: values it did not note lose no visit.
@@ -73,7 +79,9 @@ pub(crate) fn decode(bytes: &[u8]) -> Result<Story, String> {
     let before = visits.drain(..fields.before).collect();
     header.remove("before");
     header.remove("stamped");
-    Ok(Story { rows: fields.rows, header, before, visits, stamps, partial: fields.untaped > 0 || fields.lost == Some(true) || fields.interleaved > 0 })
+    header.remove("ticks");
+    let ticks = fields.ticks.as_chunks::<2>().0.iter().filter(|[at, _]| *at >= fields.before as f64).map(|[at, time]| (*at as usize - fields.before, *time)).collect();
+    Ok(Story { rows: fields.rows, header, before, visits, stamps, ticks, partial: fields.untaped > 0 || fields.lost == Some(true) || fields.interleaved > 0 })
 }
 
 /// A story's file, case and project, how many visits the case made, and how it ended, from its header and its size alone:
@@ -93,8 +101,10 @@ pub(crate) fn header_of(path: &Path) -> Result<(serde_json::Map<String, serde_js
     }
     let mut text = vec![0u8; length as usize];
     file.read_exact(&mut text).map_err(|_| damaged())?;
-    let header = parsed(&text).ok_or_else(damaged)?;
+    let mut header = parsed(&text).ok_or_else(damaged)?;
     let before = header.get("before").and_then(serde_json::Value::as_u64).ok_or_else(damaged)?;
+    // A listing never reads the clock, and a long tape's ticks are many.
+    header.remove("ticks");
     Ok((header, ((size - body) / 4).saturating_sub(before)))
 }
 
