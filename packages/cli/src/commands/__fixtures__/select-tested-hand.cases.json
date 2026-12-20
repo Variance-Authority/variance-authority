@@ -4,6 +4,7 @@
       "other",
       "extra"
     ],
+    "differentCoordinate": "",
     "first": [
       "other"
     ],
@@ -18,6 +19,7 @@
       "other",
       "extra"
     ],
+    "differentCoordinate": "",
     "first": [
       "other"
     ],
@@ -34,6 +36,7 @@
       "other",
       "extra"
     ],
+    "differentCoordinate": "",
     "first": [
       "other"
     ],
@@ -48,9 +51,70 @@
   {
     "admitted": [
       "other",
+      "extra"
+    ],
+    "differentCoordinate": "base",
+    "first": [
+      "other"
+    ],
+    "plannerReads": true,
+    "scenario": "base",
+    "second": [],
+    "secondHasReading": true,
+    "secondReads": true
+  },
+  {
+    "admitted": [
+      "other",
+      "extra"
+    ],
+    "differentCoordinate": "head",
+    "first": [
+      "other"
+    ],
+    "plannerReads": true,
+    "scenario": "head",
+    "second": [],
+    "secondHasReading": true,
+    "secondReads": true
+  },
+  {
+    "admitted": [
+      "other",
+      "extra"
+    ],
+    "differentCoordinate": "suite",
+    "first": [
+      "other"
+    ],
+    "plannerReads": true,
+    "scenario": "suite",
+    "second": [],
+    "secondHasReading": true,
+    "secondReads": true
+  },
+  {
+    "admitted": [
+      "other",
+      "extra"
+    ],
+    "differentCoordinate": "tested",
+    "first": [
+      "other"
+    ],
+    "plannerReads": true,
+    "scenario": "tested",
+    "second": [],
+    "secondHasReading": true,
+    "secondReads": true
+  },
+  {
+    "admitted": [
+      "other",
       "total",
       "extra"
     ],
+    "differentCoordinate": "",
     "first": [
       "other",
       "extra"

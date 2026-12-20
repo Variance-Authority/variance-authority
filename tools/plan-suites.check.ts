@@ -41,6 +41,7 @@ if (args[1]==='shards') {
     return {
       root,
       legs: JSON.parse(outputs.legs),
+      ranAt: outputs['ran-at'],
       calls: readFileSync(calls, 'utf8').trim().split('\n').map((line) => JSON.parse(line)),
     };
   } finally { rmSync(root, { recursive: true, force: true }); }
@@ -65,7 +66,7 @@ it('runs a merge group\'s near wave of one job as the shard `1/1`, as every othe
 
 it('prices and hands the reading of each suite for a merge group', () => {
   let head = '';
-  const { root, calls } = plan('merge_group', "() => ({by:'recorded',shards:0,matrix:[],files:0})", (root) => {
+  const { root, calls, ranAt } = plan('merge_group', "() => ({by:'recorded',shards:0,matrix:[],files:0})", (root) => {
     const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=Dev', '-c', 'user.email=dev@example.test', ...args], { cwd: root, encoding: 'utf8' }).trim();
     git('init', '--quiet', '-b', 'main');
     git('commit', '--quiet', '--allow-empty', '-m', 'base');
@@ -75,6 +76,7 @@ it('prices and hands the reading of each suite for a merge group', () => {
     git('checkout', '--quiet', 'main');
     git('merge', '--quiet', '--no-ff', '--no-edit', 'pull');
   });
+  expect(ranAt).toBe(head);
   const counts = calls.filter((call) => call.args[1] === 'shards');
   expect(counts).toHaveLength(3);
   for (const [at, suite] of ['unit', 'integration', 'chromium'].entries()) {
@@ -85,6 +87,7 @@ it('prices and hands the reading of each suite for a merge group', () => {
 });
 
 it('hands no tested commit to a group whose commit has one parent', () => {
-  const { calls } = plan('merge_group', "() => ({by:'recorded',shards:1,matrix:['1/1'],wall:30000,files:2})");
+  const { calls, ranAt } = plan('merge_group', "() => ({by:'recorded',shards:1,matrix:['1/1'],wall:30000,files:2})");
+  expect(ranAt).toBe('');
   expect(calls.flatMap((call) => call.args)).not.toContain('--ran-at');
 });

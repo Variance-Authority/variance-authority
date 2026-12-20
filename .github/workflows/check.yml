@@ -1181,6 +1181,7 @@ jobs:
       options: --ipc=host
     outputs:
       legs: ${{ steps.count.outputs.legs }}
+      ran-at: ${{ steps.count.outputs.ran-at }}
       native-key: ${{ steps.build.outputs.native-key }}
       toolchain: ${{ steps.build.outputs.toolchain }}
 
@@ -1399,7 +1400,8 @@ jobs:
           SUITE: ${{ matrix.part }}
           SHARD: ${{ matrix.shard }}
           VARIANCE_AUTHORITY_READING: ${{ runner.temp }}/readings/${{ matrix.part }}.json
-          VARIANCE_AUTHORITY_SINCE: ''
+          VARIANCE_AUTHORITY_SINCE: ${{ github.event.merge_group.base_sha }}
+          VARIANCE_AUTHORITY_RAN_AT: ${{ needs.plan.outputs.ran-at }}
           VARIANCE_AUTHORITY_AT_DISTANCE: 0-2
         run: yarn "test:$SUITE" --shard "$SHARD"
 

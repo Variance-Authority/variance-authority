@@ -10,7 +10,7 @@
     "INIT Init",
     "NEXT Next",
     "CHECK_DEADLOCK FALSE",
-    "INVARIANTS RefusesWithoutReading OnePlacement Export"
+    "INVARIANTS RefusesWithoutReading RefusesForeignReading OnePlacement Export"
   ],
   "checks": [
     {
@@ -18,7 +18,7 @@
       "config": ["CONSTANT Policy = \"contract\""],
       "cases": {
         "file": "packages/cli/src/commands/__fixtures__/select-tested-hand.cases.json",
-        "count": 4
+        "count": 8
       }
     },
     {
@@ -30,6 +30,11 @@
       "name": "run-without-reading",
       "config": ["CONSTANT Policy = \"run-without-reading\""],
       "violates": "RefusesWithoutReading"
+    },
+    {
+      "name": "accept-foreign-reading",
+      "config": ["CONSTANT Policy = \"accept-foreign-reading\""],
+      "violates": "RefusesForeignReading"
     }
   ]
 }

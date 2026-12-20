@@ -9,7 +9,9 @@ VARIABLE state
 \* This plan starts at admission. QueueReuse checks how Git evidence earns reuse.
 Files == <<"other", "total", "extra">>
 Inventory == {Files[i] : i \in DOMAIN Files}
-Scenarios == {"healthy", "consumer-misses-ref", "planner-misses-ref", "consumer-misses-reading"}
+Coordinates == {"head", "suite", "base", "tested"}
+Identity == [key \in Coordinates |-> "same"]
+Scenarios == {"healthy", "consumer-misses-ref", "planner-misses-ref", "consumer-misses-reading"} \cup Coordinates
 First == 1
 Second == 2
 
@@ -20,7 +22,7 @@ Plan ==
   /\ \E scenario \in Scenarios:
        LET skip == IF scenario = "planner-misses-ref" THEN {} ELSE {"total"}
        IN state' = [phase |-> "planned", scenario |-> scenario,
-                    admitted |-> Inventory \ skip,
+                    admitted |-> Inventory \ skip, identity |-> Identity,
                     shards |-> [i \in {First, Second} |-> [result |-> "pending", files |-> {}]]]
 
 HasReading(scenario, shard) ==
@@ -28,6 +30,11 @@ HasReading(scenario, shard) ==
 
 LocalGitReads(scenario, shard) ==
   scenario # "consumer-misses-ref" \/ shard = First
+
+LocalIdentity(scenario, shard) ==
+  IF scenario \in Coordinates /\ shard = Second
+  THEN [Identity EXCEPT ![scenario] = "different"]
+  ELSE Identity
 
 Admission(shard) ==
   IF Policy = "read-local-git" THEN
@@ -40,7 +47,8 @@ Part(admitted, shard) ==
                /\ Cardinality({k \in 1..j : Files[k] \in admitted}) % 2 = shard % 2}}
 
 Take(shard) ==
-  IF HasReading(state.scenario, shard) \/ Policy = "run-without-reading"
+  IF /\ HasReading(state.scenario, shard) \/ Policy = "run-without-reading"
+     /\ LocalIdentity(state.scenario, shard) = state.identity \/ Policy = "accept-foreign-reading"
     THEN [result |-> "runs", files |-> Part(Admission(shard), shard)]
     ELSE [result |-> "refused", files |-> {}]
 
@@ -58,6 +66,10 @@ RefusesWithoutReading ==
   state.phase = "planned" =>
     \A i \in {First, Second}: ~HasReading(state.scenario, i) => state.shards[i].result # "runs"
 
+RefusesForeignReading ==
+  state.phase = "planned" =>
+    \A i \in {First, Second}: LocalIdentity(state.scenario, i) # state.identity => state.shards[i].result # "runs"
+
 OnePlacement ==
   (BothRead /\ (\A i \in {First, Second}: state.shards[i].result = "runs")) =>
     LET first == state.shards[First].files
@@ -71,6 +83,7 @@ Export ==
     plannerReads |-> state.scenario # "planner-misses-ref",
     secondReads |-> LocalGitReads(state.scenario, Second),
     secondHasReading |-> HasReading(state.scenario, Second),
+    differentCoordinate |-> IF state.scenario \in Coordinates THEN state.scenario ELSE "",
     admitted |-> state.admitted,
     first |-> state.shards[First].files,
     second |-> state.shards[Second].files

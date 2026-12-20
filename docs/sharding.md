@@ -249,7 +249,8 @@ the share, as above, and places only the files the change selects.
 
 - **`--since <ref>`** leaves out of the count the files the change lets the run
   skip, as the shards themselves leave them out. As for the shards, the change is
-  measured from the commit the record names, so any ref turns it on.
+  measured from the commit the record names. For an ordinary reading, any ref
+  turns it on. See the merge queue note below for a tested handoff.
 - **`--collected <file>`** is the runner's own list of the suite's test files.
   The record holds only the files it has seen, so a test file the change adds
   is counted from the list, priced at the median, as the shards price it. List

@@ -40,7 +40,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { CommitRuns, ExecutionNarrowing, Stand, StandQuestion, StandReading } from '@variance-authority/sense/test-selection';
 import { OperatorError } from '../exit.js';
-import { handReading, handedReading } from './select-hand.js';
+import { handReading, handedReading, queueAnswer, queueIdentity } from './select-hand.js';
 import { installDiffs, installDiffOfPatch, ranOn, withoutManifests, type InstallDiff } from './installed.js';
 import { beyondOf, compared, installReached } from './select-beyond.js';
 import { budgetedSuite } from './select-budget.js';
@@ -62,7 +62,7 @@ import { probesGap, probesNote } from './probes-gap.js';
 import { fetchable } from './execution-input.js';
 import { indexUpToCheckout, relationsFor } from './source-graph.js';
 import { recordHeld } from './mainline-selected.js';
-import { recordedOrMainline } from './suite-base.js';
+import { recordedOrMainline, type FoundRecord } from './suite-base.js';
 import { oneRecord } from '../args.js';
 import { namedSuite, ownRecord } from './suite-record.js';
 import { headOf } from '../share-lines.js';
@@ -138,7 +138,13 @@ function deprecated(format: SelectFormat): string {
  * drops the files in `skip` inside its runner.
  */
 export async function selectSuite(request: SuiteRequest): Promise<SuiteReading> {
-  if (request.budget !== undefined) return await budgetedSuite({ ...request, budget: request.budget }, selectSuite);
+  if (request.budget !== undefined) {
+    const handoff = request.reading ?? request.hand;
+    if (handoff !== undefined && request.ranAt !== undefined) {
+      throw new OperatorError(`the merge queue reading ${handoff} cannot use a local test budget`);
+    }
+    return await budgetedSuite({ ...request, budget: request.budget }, selectSuite);
+  }
   return await readSuite(request);
 }
 
@@ -154,21 +160,17 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
     ? { ...request.atDistance, partition: true as const, ...(request.placeAtDistance === undefined ? {} : { placing: request.placeAtDistance }) }
     : request.atDistance;
   if (request.reading !== undefined) {
-    const { input, read, tested } = await handedReading(request.reading);
+    const held = await handedReading(request.reading);
+    if ('queue' in held) return await queueAnswer(request.reading, request, held);
+    const { input, read } = held;
     // A leg is cut by distance, and a reading made without `--at-distance` measured none: every file would land unplaced.
     if (leg !== undefined && input.ground.kind === 'read' && input.ground.distances === undefined) {
       throw new OperatorError(`the reading this shard was handed, ${request.reading}, was made without \`--at-distance\`, so it cannot cut a leg by distance: hand one \`variance shards --since … --at-distance 0- --hand\` wrote`);
     }
-    if (tested === undefined && request.ranAt !== undefined) {
+    if (request.ranAt !== undefined) {
       throw new OperatorError(`the reading this shard was handed, ${request.reading}, lacks the planner's merge queue decision`);
     }
-    if (tested !== undefined &&
-      (tested.leg?.from !== leg?.from || tested.leg?.to !== leg?.to || leg?.placing !== undefined)) {
-      throw new OperatorError(`the merge queue reading ${request.reading} must use the single distance leg the planner priced`);
-    }
-    // A tested reading already names one standalone leg, including its overdue files.
-    const ordinary = suiteOf(input, tested === undefined ? leg : request.atDistance, request.local);
-    const reading = tested === undefined ? ordinary : selectionOf(tested.decision, ordinary);
+    const reading = suiteOf(input, leg, request.local);
     return read === undefined ? reading : { ...reading, read };
   }
   const fall = async (input: SelectInput, held?: Held, record?: string) => {
@@ -189,7 +191,9 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   // A snapshot named by path is the record, and so is the one `--suite` names.
   oneRecord(request.suite, request.execution, '--execution');
   const named = request.record ?? request.execution;
-  const found = named === undefined ? await recordedOrMainline(request) : { at: named, held: true };
+  const found: FoundRecord = named === undefined ? await recordedOrMainline(request) : { at: named, held: true };
+  const queue = request.hand === undefined || request.ranAt === undefined
+    ? undefined : await queueIdentity(request.hand, request, named === undefined ? found.suite ?? null : undefined);
   const { at, source } = found;
   // The record the selection reads, which a shard's record names; a skip list alone does not say which.
   const read = found.held ? selection.recordDigestAt(at) : undefined;
@@ -201,12 +205,16 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
     const { root, since, ranAt, suite, noGit } = request;
     const decision = ranAt === undefined || since === undefined ? undefined
       : await testedDecision({ root, since, ranAt, suite, noGit }, ordinary, selectSuite);
-    if (request.hand !== undefined) await handReading(request.hand, {
-      input: resolved.input,
-      ...(read === undefined ? {} : { read }),
-      ...(decision === undefined ? {} : { tested: { decision, ...(leg === undefined ? {} : { leg: { from: leg.from, to: leg.to } }) } }),
-    });
-    return decision === undefined ? ordinary : selectionOf(decision, ordinary);
+    const answer = decision === undefined ? ordinary : selectionOf(decision, ordinary);
+    if (request.hand !== undefined) {
+      const evidence = read === undefined ? {} : { read };
+      const { reading, whole } = answer;
+      await handReading(request.hand, queue === undefined ? { input: resolved.input, ...evidence } : {
+        queue: { identity: queue, reading, whole: [...whole] },
+        ...evidence,
+      });
+    }
+    return answer;
   };
 
   // Asked of the file before anything is decoded, because *no recording here*
