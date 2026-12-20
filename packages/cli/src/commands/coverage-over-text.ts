@@ -132,7 +132,7 @@ async function overTexts(
     rows.set(file, cut.blob);
   }
   const evidence: Evidence = await evidenceOf(places, held, {
-    root, snapshot: record, repository, last: recorded === undefined ? latest : undefined, region: true, placement: undefined, ranOther: undefined,
+    root, snapshot: record, repository, last: recorded === undefined ? latest : undefined, readKept: true, placement: undefined, ranOther: undefined,
     rows,
     ...(recorded === undefined ? {} : { at: [recorded] }),
   });

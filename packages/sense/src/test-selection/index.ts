@@ -202,10 +202,9 @@ export {
 // A run laid over the record at a path: the columns of the file it is about to
 // write over, carried, with this run's rows on top.
 export { foreignProbes, layeredCoverage } from './format-layer.js';
-export { recordBase, recordDigestAt } from './record-base.js';
-// A snapshot read where it lies, for a caller asking several questions of one
-// file and not wanting the seventy megabytes the answers do not touch. The
-// file-taking queries below are this plus a `finally`.
+export { recordBase } from './record-base.js';
+export { recordDigestAt } from './record-digest.js';
+// Snapshot queries read only the columns they need from the open file.
 export { askCoverageFile, isTestCoverageFile, openCoverageFile, recordedCommit, type CoverageFile } from './coverage-file.js';
 export { openTestCoverage, type TestCoverageView } from './format-view.js';
 // What a landing of shards reads of the record they combined into, and the coverage it lands.

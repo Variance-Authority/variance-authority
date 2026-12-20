@@ -251,7 +251,7 @@ export function landingTimes(
   request: SelectionRequest & { readonly byFile: boolean },
 ): () => Promise<SuiteTimes> {
   const { byFile, ...asked } = request;
-  return notingRead(landing, timesFrom({ ...asked, ...(byFile ? { recording: landing } : {}) }));
+  return notingRead(landing, timesFrom({ ...asked, ...(byFile ? { recording: landing } : {}) }), 'placement');
 }
 
 /**

@@ -236,6 +236,8 @@ to the file's path, `VARIANCE_AUTHORITY_SINCE` to `BASE_SHA`, and
 `VARIANCE_AUTHORITY_RAN_AT` to `PR_HEAD_SHA`. The shard checks its own HEAD
 and suite against the reading and compares both IDs before admitting files
 from the planner's selection. Use the same clean checkout in every shard.
+A shard also checks that its placement uses the planner's record. When both
+read no record, placement uses file count.
 A tested handoff prices the whole admission decision, so leave
 `VARIANCE_AUTHORITY_BUDGET` unset.
 

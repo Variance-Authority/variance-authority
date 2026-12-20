@@ -42,6 +42,10 @@ resting on a comparison nobody made.
 
 ## Boundary
 
+An explicit sweep requires a second reading. The CLI and programmatic
+`run` use the same check before starting acquisition or history. With
+`alone.limit: 0`, the sweep request is refused.
+
 It advances time and holds the world; that neither outcome clears anything is
 [the block's rule](../README.md). A third sample could only say how often it
 happens, which is not the question — the question is where it comes from, and

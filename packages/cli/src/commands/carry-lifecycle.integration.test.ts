@@ -8,15 +8,20 @@ import { INSTRUMENTATION_ID } from '@variance-authority/sense/instrument';
 import { caseSectionsAt, decodeExecutionIndex, kept, lastRunsOf, readCommitRuns, readOwnLayer, testCoverageFile, testPlaces } from '@variance-authority/sense/test-selection';
 import { expect, it, vi } from 'vitest';
 import plans from './__fixtures__/carry-top-up-lifecycle.cases.json' with { type: 'json' };
+import queueCarry from './__fixtures__/queue-carry.cases.json' with { type: 'json' };
 import { handBase, receiveBase } from './carry-handed.js';
 import { keepPushed, takePushed } from './carry-pushed.js';
 import { landSuite } from './journeys-command.js';
 import { GIT_SHARE, originAndCi, publishRaw } from './mainline-fixture.js';
 import { git } from './milestone-pin.fixture.js';
 import { selectSuite } from './select-command.js';
+import { shardsOutput } from './shards-command.js';
 import { suiteBase } from './suite-base.js';
 
-/** @spec TLA+ ./__fixtures__/TopUpLifecycle.tla */
+/**
+ * @spec TLA+ ./__fixtures__/TopUpLifecycle.tla
+ * @spec TLA+ ../../../../tools/tla-test-plans/evidence/QueueCarry.tla
+ */
 
 const repository = resolve(import.meta.dirname, '../../../..');
 const vitest = resolve(repository, 'node_modules/vitest/vitest.mjs');
@@ -31,9 +36,12 @@ const FILES = [A, B, MAIN];
 const testFiles = { A, B } as const;
 const betaNames = { B1: 'beta first', B2: 'beta second' } as const;
 type Plan = (typeof plans)[number];
+type Handoff = { readonly reading: string; readonly since?: string; readonly ranAt?: string };
 const mainAlpha = 'export function alpha() { return 0; }\n';
 const changedAlpha = 'export function alpha() { return 1; }\n';
-const changedBeta = 'export function beta() { return 1; }\n';
+const betaSource = (value: number) =>
+  `import { betaMainline } from './beta-mainline';\nexport function beta() { return ${value} + betaMainline(); }\n`;
+const betaMainlineSource = (value: number) => `export function betaMainline() { return ${value}; }\n`;
 const betaCases = `import { beta } from '../src/beta';
 it('beta first', () => expect(beta()).toBeGreaterThanOrEqual(0));
 it('beta second', () => expect(beta()).toBeGreaterThanOrEqual(0));
@@ -66,20 +74,24 @@ it('keeps observations through two top-ups, a partial shard fold and a rebase th
     ...childEnv
   } = process.env;
 
-  async function record(root: string, cache: string, reading?: string, only?: string, file?: string) {
+  async function record(root: string, cache: string, handed?: Handoff, only?: string, file?: string) {
     useCache(cache);
-    await run(process.execPath, [
+    const { stderr } = await run(process.execPath, [
       vitest, 'run', '--config', config, '--maxWorkers', '1',
-      ...(reading === undefined ? [] : ['--shard', '1/1']),
+      ...(handed === undefined ? [] : ['--shard', '1/1']),
       ...(only === undefined ? [] : ['-t', only]),
       ...(file === undefined ? [] : [file]),
     ], {
       cwd: root,
       env: {
         ...childEnv, VARIANCE_AUTHORITY_CACHE: process.env['VARIANCE_AUTHORITY_CACHE'],
-        ...(reading === undefined ? {} : { VARIANCE_AUTHORITY_SINCE: '', VARIANCE_AUTHORITY_READING: reading, VARIANCE_AUTHORITY_AT_DISTANCE: '0-' }),
+        ...(handed === undefined ? {} : {
+          VARIANCE_AUTHORITY_SINCE: handed.since ?? '', VARIANCE_AUTHORITY_RAN_AT: handed.ranAt,
+          VARIANCE_AUTHORITY_READING: handed.reading, VARIANCE_AUTHORITY_AT_DISTANCE: '0-',
+        }),
       },
     });
+    if (handed?.ranAt !== undefined) expect(stderr).toMatch(/shard 1\/1 by the times recorded .*1 of 1 file,/u);
     return testCoverageFile(root, SUITE);
   }
 
@@ -91,7 +103,8 @@ it('keeps observations through two top-ups, a partial shard fold and a rebase th
     await mkdir(join(main, 'src'));
     await writeFile(join(main, 'variance.config.json'), JSON.stringify({ suites: { unit: { kind: 'unit', carry: 'share' } }, share: GIT_SHARE }));
     await writeFile(join(main, 'src/alpha.ts'), mainAlpha);
-    await writeFile(join(main, 'src/beta.ts'), 'export function beta() { return 0; }\n');
+    await writeFile(join(main, 'src/beta.ts'), betaSource(0));
+    await writeFile(join(main, 'src/beta-mainline.ts'), betaMainlineSource(0));
     await writeFile(join(main, A), `import { alpha } from '../src/alpha';
 it('alpha observed', () => expect(alpha()).toBeGreaterThanOrEqual(0));
 it('alpha sibling', () => expect(alpha()).toBeGreaterThanOrEqual(0));
@@ -104,6 +117,8 @@ it('alpha sibling', () => expect(alpha()).toBeGreaterThanOrEqual(0));
     const ordinary = plans.find((plan) => plan.scenario === 'after ordinary repin')!;
     const rebased = plans.find((plan) => plan.scenario === 'after rebase')!;
     expect(plans).toHaveLength(2);
+    const witnesses = queueCarry.filter((row) => row.landed !== undefined);
+    expect(witnesses).toHaveLength(2);
 
     async function publish(at: string) {
       await git(main, 'push', '--quiet', 'origin', 'main');
@@ -135,13 +150,27 @@ it('alpha sibling', () => expect(alpha()).toBeGreaterThanOrEqual(0));
       const reading = join(dir, name + '-reading.json');
       await handBase(root, hand, { env: {} });
       if (carried !== undefined) expect((await takePushed(root, carried, ENV)).taken).toEqual(['unit']);
-      const answer = await selectSuite({ root, ...SUITE, atDistance: select, hand: reading });
+      const selection = { root, ...SUITE, atDistance: select };
+      let handed: Handoff = { reading };
+      if (carried === undefined) {
+        await selectSuite({ ...selection, hand: reading });
+      } else {
+        const since = await git(root, 'rev-parse', 'HEAD^1');
+        const ranAt = await git(root, 'rev-parse', 'HEAD^2');
+        handed = { reading, since, ranAt };
+        const placement = await shardsOutput({ cwd: root, ...SUITE, since, ranAt, atDistance: select, hand: reading, max: 1, format: 'json' });
+        expect(JSON.parse(placement)).toMatchObject({ matrix: ['1/1'] });
+      }
+      const answer = await selectSuite({ ...selection, ...handed });
       expect(kept(answer, FILES)).toEqual(selected);
 
       useCache(name + '-shard-cache');
       await receiveBase(root, hand);
       if (carried !== undefined) expect((await takePushed(root, carried, { ...ENV, asBase: true })).taken).toEqual(['unit']);
-      const recorded = await record(root, name + '-shard-cache', reading, only);
+      const recorded = await record(root, name + '-shard-cache', handed, only);
+      expect(answer.read).toMatch(/^sha256:/u);
+      const { base } = caseSectionsAt(recorded, ['base']);
+      expect(new TextDecoder().decode(base).startsWith(answer.read!)).toBe(true);
 
       useCache(cache);
       await landSuite(root, [recorded], 'unit');
@@ -157,9 +186,10 @@ it('alpha sibling', () => expect(alpha()).toBeGreaterThanOrEqual(0));
     expect((await keepPushed(one, firstCarry, 'origin/main')).bundled).toContain(oneAt);
 
     await writeFile(join(main, 'src/main.ts'), 'export function main() { return 1; }\n');
+    await writeFile(join(main, 'src/beta-mainline.ts'), betaMainlineSource(1));
     const second = await commit(main, 'main two');
     await publish(second);
-    await writeFile(join(branch, 'src/beta.ts'), changedBeta);
+    await writeFile(join(branch, 'src/beta.ts'), betaSource(1));
     await commit(branch, 'push two');
     await git(branch, 'push', '--quiet', 'origin', 'pr');
     const two = await mergePush('two');
@@ -167,11 +197,18 @@ it('alpha sibling', () => expect(alpha()).toBeGreaterThanOrEqual(0));
     const partialNames = ordinary.ranOnSecondPush.map((id) => betaNames[id as keyof typeof betaNames]);
     const secondFold = await shardAndFold(two, 'two', [B], firstCarry, partialNames[0]);
     expect(names(secondFold.shard, B)).toEqual(partialNames);
-    const [executed] = casesIn(secondFold.shard, B);
-    const partial = expect.objectContaining({ partly: [B], cases: { [B]: [executed!.id] } });
-    expect((await readCommitRuns(secondFold.file))?.landings).toContainEqual(partial);
+    const foldedBeta = casesIn(secondFold.file, B);
+    const landings = (await readCommitRuns(secondFold.file))?.landings;
     expect(names(secondFold.file, A)).toEqual(['alpha observed', 'alpha sibling']);
-    expect(names(secondFold.file, B)).toEqual(['beta first', 'beta second']);
+    const betaName = (id: string) => betaNames[id as keyof typeof betaNames];
+    for (const witness of witnesses) {
+      expect(foldedBeta.map((row) => row.name).sort()).toEqual(witness.admitted.map(betaName).sort());
+      expect(names(secondFold.shard, B)).toEqual(witness.ran.map(betaName).sort());
+      const landed = new Set<string>(witness.landed.map(betaName));
+      expect(landings).toContainEqual(expect.objectContaining({
+        partly: [B], cases: { [B]: foldedBeta.filter((row) => landed.has(row.name)).map((row) => row.id) },
+      }));
+    }
     const secondCarry = join(dir, 'second-carry');
     expect((await keepPushed(two, secondCarry, 'origin/main')).bundled).toContain(twoAt);
 
@@ -200,15 +237,16 @@ it('alpha sibling', () => expect(alpha()).toBeGreaterThanOrEqual(0));
       const { places } = testPlaces({ commit: runs?.commit, runs, tests: FILES });
       const caseCommits = (test: string) => Object.fromEntries(lastRunsOf(places.get(test)!, test, casesIn(file, test))
         .flatMap((one) => (one.cases ?? []).map((name) => [name, one.runs.map((run) => run.commit)])));
-      expect(places.get(A)?.commit).toBe(commit(at.A));
-      expect(places.get(MAIN)?.commit).toBe(commit(at.main));
-      expect(caseCommits(B)).toEqual({ 'beta first': [commit(at.B1)], 'beta second': [commit(at.B2)] });
+      const beta = caseCommits(B);
+      const standing = { A: places.get(A)?.commit, main: places.get(MAIN)?.commit, B1: beta['beta first'], B2: beta['beta second'] };
+      expect(standing).toEqual({ A: commit(at.A), main: commit(at.main), B1: [commit(at.B1)], B2: [commit(at.B2)] });
       if (partialAlpha !== undefined) {
         expect(caseCommits(A)).toEqual({ 'alpha observed': [partialAlpha], 'alpha sibling': [commit(at.A)] });
       }
       const chosen = await selectSuite({ root, ...SUITE, atDistance: select });
       const expected = new Set<string>(plan.selectedFiles.map((name) => testFiles[name as keyof typeof testFiles]));
-      expect(new Set(kept(chosen, FILES))).toEqual(expected);
+      const files = new Set(kept(chosen, FILES));
+      expect(files).toEqual(expected);
       const { stdout } = await run(process.execPath, [cli, 'select', '--suite', 'unit', '--at-distance', '0-', '--format', 'plain'], {
         cwd: root, env: { ...childEnv, VARIANCE_AUTHORITY_CACHE: process.env['VARIANCE_AUTHORITY_CACHE'] },
       });
@@ -225,7 +263,7 @@ it('alpha sibling', () => expect(alpha()).toBeGreaterThanOrEqual(0));
 
     await git(branch, 'fetch', '--quiet', 'origin', 'main');
     await git(branch, 'checkout', '--quiet', '--detach', 'origin/main');
-    await writeFile(join(branch, 'src/beta.ts'), changedBeta);
+    await writeFile(join(branch, 'src/beta.ts'), betaSource(1));
     await commit(branch, 'push three removes the first PR edit');
     await git(branch, 'push', '--quiet', '--force-with-lease', 'origin', 'HEAD:pr');
 
