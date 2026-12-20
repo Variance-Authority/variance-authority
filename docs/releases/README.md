@@ -21,7 +21,7 @@ Newest first. A number that is missing was not published, and its changes are in
 
 | Release | What it gives you | Date |
 |---|---|---|
-| [0.40](0.40.md) | Find the bugs your tests would let through | December 2026 |
+| [0.40](0.40.md) | See your whole repository on one map | December 2026 |
 | [0.37](0.37.md) | Narrow down which of your changes broke a test | 29 November 2026 |
 | [0.36](0.36.md) | Open a whole test run in your browser | 28 November 2026 |
 | [0.35](0.35.md) | Run your old tests against your new code | 22 November 2026 |
