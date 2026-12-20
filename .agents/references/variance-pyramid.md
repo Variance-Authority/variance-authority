@@ -40,12 +40,14 @@ a reading that could not be taken, and an older one that can still explain the
 past. A narrower reading may still be useful, provided its claim stays narrow.
 
 The executable [evidence rule](../../tools/tla-test-plans/evidence/EvidenceClaims.tla)
-checks the support for definite claims. Each refinement supplies the observations
-it can actually make and projects the answer it emits. The product map above
+checks the support for definite claims. An answer accounts for the scope accepted
+when its request started. Each requested item has a supported claim or an explicit
+gap. A measured absence is a claim. A historical reading can support a statement
+about its own version and leave a gap in the current one. The product map above
 also describes obligations about stability, coverage of the planned subject set,
 approval and retention. Those obligations have their own boundaries and checks.
 
-## Check two kinds of evidence against the same rule
+## Check three paths against the same rule
 
 **Execution and test growth.** In the [admission example](../../docs/own-fewer-tests.md#turn-a-reported-bug-into-a-regression-test),
 a zero cut and a cheap option must both hold. The original case supplies both,
@@ -65,7 +67,16 @@ image verdict, while the changed document supports a separate finding. The
 model rejects using matching pixels to fill an absent accessibility observation. The
 [comparison replay](../../packages/observe/src/signals.test.ts) checks these
 signals through `observeRasters`. The [visual tutorial](../../docs/tutorial-ui-evidence.md)
-shows the larger workflow with collection, approval and a saved report.
+shows the larger workflow with collection, approval and a saved report. The
+comparison requests document and pixels. An explicit question about accessibility
+would add an item to the answer scope.
+
+**Evidence reporting.** The [coverage report plan](../../tools/tla-test-plans/coverage-report.json)
+asks about three regions in one file. It rejects both dropping the gap and
+reporting unknown reach as confirmed absence. The [CLI replay](../../packages/cli/src/commands/covering-overwritten.integration.test.ts)
+reads a real whole run followed by an edit and a partial run. The same answer
+names a current visit, a region that no finished case reached, and a historical
+visit that leaves the edited line unknown.
 
 Keep the plan at the test file or describe boundary. Verify the models outside
 the runner and read the measured replay separately from bounded model coverage.

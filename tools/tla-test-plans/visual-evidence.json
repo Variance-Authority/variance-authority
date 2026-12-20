@@ -15,7 +15,12 @@
   "checks": [
     {
       "name": "visual evidence keeps its signal",
-      "config": ["CONSTANT Policy = \"contract\"", "PROPERTY RefinesEvidence", "INVARIANT Export"],
+      "config": [
+        "CONSTANT Policy = \"contract\"",
+        "PROPERTY RefinesEvidence",
+        "INVARIANT Export",
+        "INVARIANT Accounted"
+      ],
       "cases": {
         "file": "packages/observe/src/visual-evidence.cases.json",
         "count": 1
@@ -23,7 +28,9 @@
     },
     {
       "name": "borrow-pixels",
-      "config": ["CONSTANT Policy = \"borrow-pixels\""],
+      "config": [
+        "CONSTANT Policy = \"borrow-pixels\""
+      ],
       "violates": "Grounded"
     }
   ]
