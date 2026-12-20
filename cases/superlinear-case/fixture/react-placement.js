@@ -1,56 +1,51 @@
 // An excerpt of React's commit of placed children under `enablePermanentTree`, at aidenybai/react 86412bb
-// (react/react#38863, `sebmck/resumable-renders`), cut to what placing new keyed rows into a live parent reaches:
-// packages/react-reconciler/src/ReactFiberCommitWork.js (recursivelyTraverseMutationEffects),
-// ReactFiberCommitHostEffects.js (commitPlacement, getHostSiblingInPartialTree) and ReactFiberPermanentFiber.js
-// (getSiblingInFinishedTree). React is MIT licensed. The host is an array standing for the DOM parent.
+// (react/react#38863, `sebmck/resumable-renders`), cut to what placing new rows into a live parent reaches:
+// packages/react-reconciler/src/ReactFiberCommitWork.js (flushMutationEffects, commitMutationEffectsOnFiber,
+// recursivelyTraverseMutationEffects, commitReconciliationEffects), ReactFiberCommitHostEffects.js (commitPlacement,
+// getHostSibling, getHostSiblingInPartialTree) and ReactFiberPermanentFiber.js (getSiblingInFinishedTree).
+// Copyright (c) Meta Platforms, Inc. and affiliates. MIT licensed. The host is an array standing for the DOM parent.
 
 const HostComponent = 5;
 const FunctionComponent = 0;
 const Placement = 2;
 
+// React reads the permanent alternate's sibling when the parent has partial children; with every sibling new, that
+// is the fiber's own sibling.
 function getSiblingInFinishedTree(fiber) {
   return fiber.sibling;
 }
 
 // Each placed fiber looks for the next host node that is not itself being placed, so it walks past every later
-// placed sibling: n placements walk n²/2 siblings.
+// placed sibling: n placements walk n²/2 siblings. React also descends into a sibling that is not placed and climbs
+// past a parent that is not a host; every later sibling here is placed and the parent is the host, so neither runs.
 function getHostSiblingInPartialTree(fiber) {
   let node = fiber;
-  let parent = fiber.return;
-  siblings: while (true) {
-    let sibling = null;
-    while (sibling === null) {
-      if (parent === null) return null;
-      sibling = getSiblingInFinishedTree(node, parent);
-      if (sibling === null) return null;
-    }
+  while (true) {
+    const sibling = getSiblingInFinishedTree(node);
+    if (sibling === null) return null;
     node = sibling;
-    while (node.tag !== HostComponent) {
-      if (node.flags & Placement) continue siblings;
-      const child = node.child;
-      if (child === null) continue siblings;
-      parent = node;
-      node = child;
-    }
     if (!(node.flags & Placement)) return node.stateNode;
   }
 }
 
+function getHostSibling(fiber) {
+  return getHostSiblingInPartialTree(fiber);
+}
+
 function insertOrAppendPlacementNode(node, before, host) {
   if (node.tag === HostComponent) {
-    if (before === null) host.push(node.stateNode);
-    else host.splice(host.indexOf(before), 0, node.stateNode);
+    host.splice(before === null ? host.length : host.indexOf(before), 0, node.stateNode);
     return;
   }
   for (let child = node.child; child !== null; child = child.sibling) insertOrAppendPlacementNode(child, before, host);
 }
 
 function commitPlacement(finishedWork, host) {
-  const before = getHostSiblingInPartialTree(finishedWork);
+  const before = getHostSibling(finishedWork);
   insertOrAppendPlacementNode(finishedWork, before, host);
 }
 
-function commitMutationEffectsOnFiber(finishedWork, host) {
+function commitReconciliationEffects(finishedWork, host) {
   if (finishedWork.flags & Placement) {
     commitPlacement(finishedWork, host);
     finishedWork.flags &= ~Placement;
@@ -65,6 +60,21 @@ function recursivelyTraverseMutationEffects(parentFiber, host) {
   }
 }
 
+function commitMutationEffectsOnFiber(finishedWork, host) {
+  recursivelyTraverseMutationEffects(finishedWork, host);
+  commitReconciliationEffects(finishedWork, host);
+}
+
+// React resets the container's selection after the mutations; the host here keeps none.
+function resetAfterCommit(host) {
+  return host;
+}
+
+function flushMutationEffects(root, host) {
+  commitMutationEffectsOnFiber(root, host);
+  resetAfterCommit(host);
+}
+
 /** Places n new rows, each a function component over one host row, into an empty live parent; answers the host. */
 export function createRows(n) {
   const parent = { tag: HostComponent, flags: 0, child: null, sibling: null, return: null, stateNode: 'tbody' };
@@ -77,6 +87,6 @@ export function createRows(n) {
     last = row;
   }
   const host = [];
-  recursivelyTraverseMutationEffects(parent, host);
+  flushMutationEffects(parent, host);
   return host;
 }
