@@ -92,7 +92,7 @@ const journalFormat = senseRequire('./journal-format.cjs');
 const collector = ${shim.cases === false ? `senseRequire('./collectors.cjs').flat(globalThis)` : `senseRequire('./collectors.cjs').scoped(
   globalThis, ${shim.continuations === true}, ${shim.story === undefined
     ? 'undefined'
-    : `senseRequire('../story/format.cjs').storyWriter(${JSON.stringify(shim.story)}, undefined, senseRequire('./story-run.cjs').storyRunOf(${JSON.stringify(runDirectory)}))`}, ${shim.root === undefined ? 'undefined' : JSON.stringify(shim.root)})`};
+    : `senseRequire('../story/format.cjs').storyWriter(${JSON.stringify(shim.story)}, undefined, senseRequire('./story-run.cjs').storyRunOf(${JSON.stringify(runDirectory)}))`}, ${shim.root === undefined ? 'undefined' : JSON.stringify(shim.root)}, undefined, senseRequire('./story-run.cjs').nodeTextOf(${JSON.stringify(runDirectory)}))`};
 const seal = (testFile) => collector.seal(testFile);
 const finish = (testFile) => collector.finish(testFile);
 const runaways = () => collector.runaways();

@@ -245,18 +245,18 @@ function watchPage(tap: Pick<Tap, 'note' | 'notePage' | 'drainWith'>, global: Re
 
 /**
  * Have `scope`'s announcements, attention, console lines and page changes put
- * on `tap`, and its frameworks name the objects `tap` is handed.
+ * on `tap`, and its frameworks name the objects `tap` is handed. `nodeText`
+ * is the run's switch for naming a node by its text, as `story-run.cts` carries it.
  *
  * The channel is replaced on every call, so a realm that makes a second
  * collector notes onto the tap it uses now. The console is wrapped once: the
  * wrapper looks the channel up when a line is printed, never when it is made.
  */
-function listen(tap: Pick<Tap, 'note' | 'notePage' | 'nameIn' | 'drainWith'>, scope: object): void {
+function listen(tap: Pick<Tap, 'note' | 'notePage' | 'nameIn' | 'drainWith'>, scope: object, nodeText?: boolean): void {
   const global = scope as Realm;
   global[NOTE] = (text: string): void => tap.note(String(text));
   tap.nameIn(scope);
-  const switched = typeof process === 'object' ? storyFeatures.nodeCount(process.env[storyFeatures.FEATURES_VARIABLE]) : undefined;
-  watchPage(tap, global, storyFeatures.nodeTextFor(global.navigator?.userAgent, switched));
+  watchPage(tap, global, storyFeatures.nodeTextFor(global.navigator?.userAgent, nodeText));
   const printer = global.console as (Console & { [NOTE]?: true }) | undefined;
   if (printer === undefined || printer[NOTE] === true) return;
   Object.defineProperty(printer, NOTE, { value: true });

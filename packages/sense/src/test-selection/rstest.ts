@@ -30,7 +30,6 @@ import { refuseAddedFound } from './served-text.js';
 import { AFTER_LOADER, SELECTION_LOADER, unprobedFiles } from './rstest-loaders.js';
 import { carriedJournal, statusesComplete } from './finished-files.js';
 import { pageTaping, writeCarriedStories } from './carried-stories.js';
-import { storyNodeText } from './features-hand-down.js';
 import { reportedDuration } from './reported-time.js';
 import { foldRun } from './selection-fold.js';
 import { removeSeamModules, prepareStoryRun, reopenRun, runFor, seamModuleId, writeSeamModule, type SelectionRun } from './selection-run.js';
@@ -455,7 +454,7 @@ function pagePlugin(setupId: string, run: SelectionRun, mode: InstrumentMode, ta
       if (exposed?.getRstestConfig().browser?.enabled !== true) return;
       for (const file of entries) own.add(file);
       noteBuilding(run);
-      writeSeamModule(run, setupId, browserSetupSource(mode, RSTEST_API, taping ? await pageTaping(storyNodeText(run.root, run.suite)) : undefined));
+      writeSeamModule(run, setupId, browserSetupSource(mode, RSTEST_API, taping ? await pageTaping(run.nodeText) : undefined));
       // A test line reaches the record through a case's story alone in a page:
       // a page that does not tape cuts nothing.
       if (!taping) run.cadence = undefined;

@@ -21,12 +21,12 @@ import { askedForStories } from '../story/directory.js';
 import { defaultInclude, type CapturedModule, type ProbePlacement } from './instrumented-modules.js';
 import type { RunCoverage } from './format.js';
 import storyRuns from './story-run.cjs';
-import { shareFeatures } from './features-hand-down.js';
+import { storyNodeText } from './features.js';
 
 export interface SelectionRun {
   readonly root: string;
-  /** The suite the run records into, as its runner named it: its kind says which features the workers get. */
-  readonly suite: string | undefined;
+  /** Whether the run's pages name a node by its text, as its suite's kind switched it: read once, when it tapes stories. */
+  readonly nodeText: boolean | undefined;
   readonly runDirectory: string;
   /** Beside the run directory rather than inside it: the fold there reads every name it finds. */
   readonly caseDirectory: string;
@@ -154,7 +154,7 @@ export function newRun(coverageFile: string, root: string, mode: InstrumentMode,
   const runDirectory = resolve(dirname(coverageFile), `.run-${id}`);
   return {
     root,
-    suite,
+    nodeText: story === undefined ? undefined : storyNodeText(root, suite),
     runDirectory,
     caseDirectory: `${runDirectory}-cases`,
     finishedDirectory: `${runDirectory}-files`,
@@ -183,11 +183,10 @@ export function newRun(coverageFile: string, root: string, mode: InstrumentMode,
   };
 }
 
-/** Hand the cycle, and the features of the suite's kind, to workers before the first file can open its story. */
+/** Hand the cycle, and the node-text switch of the suite's kind, to workers before the first file can open its story. */
 export function prepareStoryRun(run: SelectionRun): void {
   if (run.storyRun === undefined) return;
-  storyRuns.writeStoryRun(run.runDirectory, run.storyRun);
-  shareFeatures(run.root, run.suite);
+  storyRuns.writeStoryRun(run.runDirectory, run.storyRun, run.nodeText);
 }
 
 /** Take the cycle the workers used, for the record this run lands. */

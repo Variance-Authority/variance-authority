@@ -284,7 +284,6 @@ describe('what a test line did to the page', () => {
   });
 
   it('names a node by its tag and attributes under jsdom 31, never by the text its child list holds', () => {
-    vi.stubEnv('VARIANCE_AUTHORITY_FEATURES', '');
     const tap = openTap();
     const { window } = new JSDOM('<main></main>');
     const { document } = window;
@@ -302,14 +301,13 @@ describe('what a test line did to the page', () => {
   });
 
   it.each([
-    ['under jsdom 31 where the run switches `story.node-count` on', 'story.node-count=on', undefined],
-    ['by default under a jsdom newer than 31', '', 'Mozilla/5.0 (darwin) AppleWebKit/537.36 (KHTML, like Gecko) jsdom/32.0.0'],
-  ])('names a node by its text %s', (_, features, userAgent) => {
-    vi.stubEnv('VARIANCE_AUTHORITY_FEATURES', features);
+    ['under jsdom 31 where the run switches `story.node-count` on', true, undefined],
+    ['by default under a jsdom newer than 31', undefined, 'Mozilla/5.0 (darwin) AppleWebKit/537.36 (KHTML, like Gecko) jsdom/32.0.0'],
+  ])('names a node by its text %s', (_, nodeText, userAgent) => {
     const tap = openTap();
     const { window } = new JSDOM('<main></main>');
     const { document } = window;
-    listen(tap, { console: { ...console }, document, MutationObserver: window.MutationObserver, navigator: userAgent === undefined ? window.navigator : { userAgent } });
+    listen(tap, { console: { ...console }, document, MutationObserver: window.MutationObserver, navigator: userAgent === undefined ? window.navigator : { userAgent } }, nodeText);
 
     tap.root.c(3);
     document.querySelector('main')!.innerHTML = '<section role="alert">Saved</section>';

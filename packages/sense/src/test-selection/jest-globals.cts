@@ -94,6 +94,8 @@ function install(): Collector {
       process.env[CONTINUATIONS] !== undefined,
       process.env[STORY_DIRECTORY] === undefined ? undefined : stories.storyWriter(process.env[STORY_DIRECTORY], undefined, storyRuns.storyRunOf(process.env[RUN_DIRECTORY])),
       process.env[ROOT],
+      undefined,
+      storyRuns.nodeTextOf(process.env[RUN_DIRECTORY]),
     );
   holder[COLLECTOR] = collector;
   return collector;

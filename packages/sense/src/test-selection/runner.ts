@@ -366,6 +366,7 @@ export function observeTestFile(file: string): TestFileObserver | undefined {
       recording.story === undefined ? undefined : storyFormat.storyWriter(recording.story, undefined, storyRuns.storyRunOf(recording.runDirectory)),
       recording.root,
       (site) => saidSite(recording.root, site),
+      storyRuns.nodeTextOf(recording.runDirectory),
     )
     : collectors.flat(globalThis as { __VA__?: unknown });
   observing = testFile;

@@ -84,6 +84,27 @@ describe('the cycle a worker reads before taping a story', () => {
     }
   });
 
+  it('carries the suite kind’s node-text switch to its workers beside the cycle', () => {
+    vi.stubEnv('VARIANCE_AUTHORITY_STORY', 'watch');
+    execFileSync('git', ['init', '-q'], { cwd: project });
+    writeFileSync(resolve(project, 'variance.config.json'), JSON.stringify({ suites: { fast: { kind: 'unit' } }, kind: { unit: { story: { 'node-count': false } } } }));
+    const run = newRun(resolve(project, 'cache', 'coverage.bin'), project, 'presence', 'fast');
+    run.settled = true;
+    reopenRun(run, run.startedAt + 1);
+
+    expect([storyRuns.storyRunOf(run.runDirectory), storyRuns.nodeTextOf(run.runDirectory)]).toEqual([run.storyRun, false]);
+    expect(storyRuns.takeStoryRun(run.runDirectory)).toBe(run.storyRun);
+  });
+
+  it('leaves the page watch its default where the kind switches nothing', () => {
+    storyRuns.writeStoryRun(resolve(project, '.run-plain'), 'plain-cycle');
+    try {
+      expect(storyRuns.nodeTextOf(resolve(project, '.run-plain'))).toBeUndefined();
+    } finally {
+      storyRuns.takeStoryRun(resolve(project, '.run-plain'));
+    }
+  });
+
   it('has no cycle without a worker journal directory', () => {
     expect(storyRuns.storyRunOf(undefined)).toBeUndefined();
   });
