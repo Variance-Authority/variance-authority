@@ -9,7 +9,7 @@ import cases from './__fixtures__/test-growth.cases.json' with { type: 'json' };
 import { committedCheckout, repository } from './committed-checkout.fixture.js';
 import type { Covering } from './covering.js';
 
-/** @spec TLA+ ./__fixtures__/TestGrowth.tla */
+/** @spec TLA+ ../../../../tools/tla-test-plans/evidence/TestGrowth.tla */
 
 const source = 'src/admit.ts';
 const test = 'src/admit.test.ts';
@@ -48,11 +48,15 @@ export default withTestSelection({ test: { include: ['src/*.test.ts'] } });\n`,
     expect(run.status, run.stderr).toBe(Object.values(expected).includes('failed') ? 1 : 0);
     return results;
   };
+  const covering = (...where: string[]): Covering =>
+    JSON.parse(variance('covering', '--file', source, ...where, '--format', 'json')) as Covering;
+  const names = (answer: Covering) => answer.tests?.map(({ name }) => name).sort();
+
   const reached = () => {
-    const answer = JSON.parse(variance('covering', '--file', source, '--function', 'admit', '--format', 'json')) as Covering;
+    const answer = covering('--function', 'admit');
     expect(answer).toMatchObject({ file: source, target: { function: 'admit' } });
-    expect(answer.grain, JSON.stringify(answer)).toBeUndefined();
-    return answer.tests?.map(({ name }) => name).sort();
+    expect(answer.grain).toBeUndefined();
+    return names(answer);
   };
 
   try {
@@ -62,13 +66,29 @@ export default withTestSelection({ test: { include: ['src/*.test.ts'] } });\n`,
     expect(variance('grow', '--file', source, '--function', 'admit')).toContain(existing);
 
     await writeFile(join(root, source), wrong);
-    record({ [existing]: plan.beforeGrowth });
+    const priorReach = covering('--function', 'admit');
+    expect(priorReach).toMatchObject({ ran: { stands: [{ text: 'other', region: 'changed', other: [source] }] } });
+    expect(names(priorReach)).toEqual([...plan.baseline.reached].sort());
+
+    const beforeChangedRun = covering('--line', '2');
+    expect(beforeChangedRun).toMatchObject({
+      gap: { reason: 'stale', remedy: 'record' },
+      written: [{ startLine: 2, endLine: 2 }],
+      ran: { stands: [{ text: 'other', region: 'changed', other: [source] }] },
+    });
+    expect(names(beforeChangedRun)).toEqual(plan.beforeChangedRun);
+
+    record({ [existing]: plan.beforeGrowth.end });
+    const afterChangedRun = covering('--function', 'admit');
+    expect(afterChangedRun).toMatchObject({ frame: 'recorded', ran: { stands: [{ text: 'held' }] } });
+    expect(afterChangedRun.grain).toBeUndefined();
+    expect(names(afterChangedRun)).toEqual(plan.beforeGrowth.reached);
 
     const added = plan.added.map(({ name, input, expected }) =>
       `it(${JSON.stringify(name)}, () => expect(admit(${input.cut}, ${input.cheap})).toBe(${expected}));`);
     await writeFile(join(root, test), initialTest + added.join('\n') + '\n');
     const changed = Object.fromEntries(plan.added.map(({ name, end }) => [name, end]));
-    const challenged = record({ [existing]: plan.beforeGrowth, ...changed });
+    const challenged = record({ [existing]: plan.beforeGrowth.end, ...changed });
     for (const { name } of plan.added) {
       expect(challenged.find(({ title }) => title === name)?.failureMessages.join('\n')).toMatch(/expected true to be false/i);
     }

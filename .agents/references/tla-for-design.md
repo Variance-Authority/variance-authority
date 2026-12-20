@@ -54,7 +54,8 @@ the loss of the older sibling's evidence. [PR #2849](https://github.com/Variance
 ## Run the plan
 
 Use the shared declarations in [tools/tla-test-plans](../../tools/tla-test-plans).
-The executable module sits beside the replay fixtures. A file-level or
+Keep a standalone module beside the replay fixtures. When several refinements
+share one contract, keep the modules together beside the declarations. A file-level or
 `describe`-level test comment can identify the contract. The declaration is
 what the current verifier discovers and passes to TLC. The test runner reads
 concrete fixtures and checks the implementation during the replay step.

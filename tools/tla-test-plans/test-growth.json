@@ -1,5 +1,5 @@
 {
-  "model": "packages/cli/src/commands/__fixtures__/TestGrowth.tla",
+  "model": "tools/tla-test-plans/evidence/TestGrowth.tla",
   "replays": [
     {
       "file": "packages/cli/src/commands/test-growth.integration.test.ts",

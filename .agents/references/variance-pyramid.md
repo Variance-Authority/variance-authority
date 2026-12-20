@@ -1,9 +1,9 @@
 # The Variance pyramid
 
-Variance helps people and agents understand a software change and decide what
-to check next. A definite answer keeps the subject, scope and outcome its
-evidence supports. An unread part of a change remains visible as a gap. This
-applies to a source relationship, a case that ran, and a visual comparison.
+Variance helps people and agents understand a software change well enough to
+choose what to inspect, run, review or approve. An answer carries what was
+observed, which subject and version it applies to, and where the evidence ends.
+The product composes evidence from the tools that already own it.
 [First principles](../../docs/first-principles.md) ·
 [Why Variance answers can differ](../../docs/evidence-field.md)
 
@@ -13,40 +13,60 @@ applies to a source relationship, a case that ran, and a visual comparison.
 | Composed contracts | What each participant can observe, what it guarantees, and what it hands to the next participant. |
 | Executions | Named cases, observed outcomes and recordings from real entry points. |
 
-Refine a promise by mapping concrete state and actions to what the upper
-contract can see. An internal step can leave that projection unchanged. Compose
-peers by checking the scope and identity of the evidence they exchange. A
-source import is evidence of a declared relationship. A case recording is
-evidence of execution. A visual reading of one band supports a verdict for
-that band. Each answer carries what its reader actually observed.
+## Start from a product question
 
-## Grow a test from a recorded decision
+| Question | Contracts that answer it |
+| --- | --- |
+| Where does this edit belong, and what could it affect? | Orientation and reach use source, Git and existing records. Selection narrows work where the evidence licenses it. |
+| What actually happened, and what does the interface communicate? | Runtime, stories and attention record what ran or was addressed. Acquisition reaches named UI states, and presentation reads relationships in a live interface. |
+| What changed, why, and can I trust the comparison? | Normalization preserves authorship. Materialization identifies the painter. Stability distinguishes disagreement from a reproducible change. Adjudication compares eligible readings, keeping signal, verdict and cause distinct. |
+| What decision is needed, and what can carry forward? | Reports expose findings and gaps across CLI, MCP and review. A named reviewer owns approval. Retention and sharing preserve the identity of the evidence or decision another run reads. |
 
-Start with a decision the adopter cares about. In the
-[documented admission example](../../docs/own-fewer-tests.md#turn-a-reported-bug-into-a-regression-test),
-a zero cut and a cheap option must both hold. An existing case supplies both,
-so it can reach the decision and pass even if the `&&` is accidentally an `||`.
-The product-level obligation is that the reach reading supports inspection of
-that case. Evidence that the case checks this outcome requires a discriminating
-input and a check of the outcome.
+A question can enter at any row. A source reading can locate a test without
+running it. A review can read a retained report without recapturing a page.
+Compose at the boundary where identities meet. Coverage composition asks what a
+larger case exercises beyond its constituent cases. Visual composition joins
+subjects of one revision through the components they share. Each join answers
+its own question and keeps the scope of its inputs.
+[Compass blocks](../../.compass/variance-authority/CONTAINERS.md) ·
+[Composition](../../docs/composition.md) · [Retained evidence](../../docs/sharing.md)
 
-The [test-growth plan](../../tools/tla-test-plans/test-growth.json) starts from
-that obligation. `EvidenceClaims` requires every definite claim to have a
-matching observation. `TestGrowth` projects its named reach and runner
-outcomes into that rule. TLC checks the refinement and rejects the policy that
-grades a reached case as having caught a break it never saw, and the policy
-that reuses a reach claim for different code. It finds the two inputs
-that distinguish the wrong operator in the bounded example.
+## Refine the promise
 
-The [replay](../../packages/cli/src/commands/test-growth.integration.test.ts)
-uses the actual Vitest recording seam, `variance covering` and `variance grow`.
-It checks that the original case appears in the record and survives the wrong
-operator. It adds both model-derived cases to the same suite, requires each
-assertion to fail on that operator, and verifies that the restored implementation passes
-and records all three cases. This gives test growth a reason to add a case even
-when the same decision already has a recorded visit.
+Map concrete state and actions to what the upper contract observes. An internal
+step can leave that projection unchanged. Include the subject, scope and outcome
+in the mapping. Preserve the difference between a reading that found nothing,
+a reading that could not be taken, and an older one that can still explain the
+past. A narrower reading may still be useful, provided its claim stays narrow.
 
-Explore only the states that vary the decision. Read the model result as a
-bounded result and the replay as evidence for those executions. Keep the
-contract at file or describe scope, and use the shared plan declaration to
-verify it outside the test runner. [TLA+ for design](tla-for-design.md)
+The executable [evidence rule](../../tools/tla-test-plans/evidence/EvidenceClaims.tla)
+checks the support for definite claims. Each refinement supplies the observations
+it can actually make and projects the answer it emits. The product map above
+also describes obligations about stability, coverage of the planned subject set,
+approval and retention. Those obligations have their own boundaries and checks.
+
+## Check two kinds of evidence against the same rule
+
+**Execution and test growth.** In the [admission example](../../docs/own-fewer-tests.md#turn-a-reported-bug-into-a-regression-test),
+a zero cut and a cheap option must both hold. The original case supplies both,
+so it can reach the decision and pass with either operator. The
+[test-growth plan](../../tools/tla-test-plans/test-growth.json) rejects treating
+that visit as an assertion and rejects borrowing it for a different version.
+The [real recorder and CLI replay](../../packages/cli/src/commands/test-growth.integration.test.ts)
+asks about the edited line before rerunning. The old function visit still has
+historical provenance, and the edited line has a recording gap. After the run,
+the changed function has its own visit. Both model-derived inputs catch the
+wrong operator. Restoring the original operator leaves all three cases passing
+and recorded.
+
+**Visual comparison.** The [visual plan](../../tools/tla-test-plans/visual-evidence.json)
+models a pair of supplied rasters under one identity. Equal pixels support the
+image verdict, while the changed document supports a separate finding. The
+model rejects using matching pixels to fill an absent accessibility observation. The
+[comparison replay](../../packages/observe/src/signals.test.ts) checks these
+signals through `observeRasters`. The [visual tutorial](../../docs/tutorial-ui-evidence.md)
+shows the larger workflow with collection, approval and a saved report.
+
+Keep the plan at the test file or describe boundary. Verify the models outside
+the runner and read the measured replay separately from bounded model coverage.
+[TLA+ for design](tla-for-design.md)

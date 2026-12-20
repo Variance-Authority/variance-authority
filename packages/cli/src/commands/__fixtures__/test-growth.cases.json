@@ -26,7 +26,13 @@
         "admits zero and cheap"
       ]
     },
-    "beforeGrowth": "passed",
+    "beforeChangedRun": [],
+    "beforeGrowth": {
+      "end": "passed",
+      "reached": [
+        "admits zero and cheap"
+      ]
+    },
     "restored": {
       "reached": [
         "refuses zero cut without cheap",
