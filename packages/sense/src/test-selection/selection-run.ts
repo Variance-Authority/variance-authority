@@ -21,7 +21,7 @@ import { askedForStories } from '../story/directory.js';
 import { defaultInclude, type CapturedModule, type ProbePlacement } from './instrumented-modules.js';
 import type { RunCoverage } from './format.js';
 import storyRuns from './story-run.cjs';
-import { shareFeatures } from './features.js';
+import { shareFeatures } from './features-hand-down.js';
 
 export interface SelectionRun {
   readonly root: string;

@@ -13,7 +13,7 @@ import { heldOriginal, pathOf, type Captured } from './captured-modules.js';
 import { cleanId, fileOrNone, mayTake, projectPath, type ProbePlacement } from './instrumented-modules.js';
 import { readFinished, type FinishedFile } from './finished-files.js';
 import { pageTaping } from './carried-stories.js';
-import { storyNodeText } from './features.js';
+import { storyNodeText } from './features-hand-down.js';
 import { browserSetupSource } from './worker-source.js';
 import { configKey, declareConfig, governingPreconditions, observedSetupInputs, recordConfigInputs, type ResolvedViteConfig } from './governing-config.js';
 import { refuseUnreadable } from './precondition-entries.js';

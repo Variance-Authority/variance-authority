@@ -194,7 +194,7 @@ describe('page stories', () => {
 
 describe('the page script', () => {
   it('hands its watch the node-text switch it was built with, a page having no environment to read', () => {
-    const watched = (source: string) => /\}, realm, (\w+)\);/.exec(source)?.[1];
+    const watched = (source: string) => /\}, realm, nodeTextFor\(realm\.navigator\?\.userAgent, (\w+)\)\);/.exec(source)?.[1];
 
     expect([storyPageSource(), storyPageSource(undefined, undefined, false), storyPageSource(undefined, undefined, true)].map(watched)).toEqual([
       'undefined',

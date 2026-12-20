@@ -19,7 +19,7 @@ import { recordFileFor } from './record-location.js';
 import { driveJourneys, type JourneyCookie } from './journey-driver.js';
 import { joinObservations, type ObservedCase, type ObservedSubject } from './observed.js';
 import type { FilePhases } from './reported-time.js';
-import { storyNodeText } from './features.js';
+import { storyNodeText } from './features-hand-down.js';
 import { repositoryRoot } from './repository-root.js';
 import { stitchJourneys } from './stitch.js';
 

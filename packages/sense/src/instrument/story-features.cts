@@ -18,4 +18,16 @@ function nodeCount(value: string | undefined): boolean | undefined {
   return set === undefined ? undefined : set.endsWith('=on');
 }
 
-export = { FEATURES_VARIABLE, STORY_NODE_COUNT, nodeCount };
+/**
+ * Whether a page watch names a node by its text: as switched, else not under
+ * jsdom 31 or older, which names its version in the user agent. That jsdom
+ * rebuilds a child list it handed out on every later insert into the node, so
+ * reading the text made a recorded test's inserts quadratic. Self-contained: a
+ * page script carries its source.
+ */
+function nodeTextFor(userAgent: string | undefined, switched: boolean | undefined): boolean {
+  const jsdom = /\bjsdom\/(\d+)/.exec(userAgent ?? '');
+  return switched ?? (jsdom === null || Number(jsdom[1]) > 31);
+}
+
+export = { FEATURES_VARIABLE, STORY_NODE_COUNT, nodeCount, nodeTextFor };

@@ -30,7 +30,7 @@ import { refuseAddedFound } from './served-text.js';
 import { AFTER_LOADER, SELECTION_LOADER, unprobedFiles } from './rstest-loaders.js';
 import { carriedJournal, statusesComplete } from './finished-files.js';
 import { pageTaping, writeCarriedStories } from './carried-stories.js';
-import { storyNodeText } from './features.js';
+import { storyNodeText } from './features-hand-down.js';
 import { reportedDuration } from './reported-time.js';
 import { foldRun } from './selection-fold.js';
 import { removeSeamModules, prepareStoryRun, reopenRun, runFor, seamModuleId, writeSeamModule, type SelectionRun } from './selection-run.js';

@@ -1,7 +1,8 @@
 // compass: variance-authority.reach.story
 /**
  * The features a recording turns off, or on, per suite kind: the `kind` key of
- * the root variance.config.json, or `VARIANCE_AUTHORITY_FEATURES`.
+ * the root variance.config.json, checked and read here. `features-hand-down.ts`
+ * reads the config and the environment, and hands the answer on.
  *
  * `story.node-count` names a node by the text its children hold. The text is
  * read through `childNodes`, and jsdom 31 and older rebuild a list they handed
@@ -10,9 +11,7 @@
  * did without the recorder; on everywhere else.
  */
 
-import storyFeatures from '../instrument/story-features.cjs';
-import { rootConfig } from './cache-layers.js';
-import { onlySuite, parseSuites, SUITE_KINDS, type SuiteKind } from './suites.js';
+import { SUITE_KINDS, type SuiteKind } from './suites.js';
 
 /** The features each kind may switch, by group. */
 export const KIND_FEATURES = { story: ['node-count'] } as const;
@@ -52,45 +51,4 @@ export function parseKindFeatures(value: unknown, where: string): ReadonlyMap<Su
     switches.set(kind as SuiteKind, set);
   }
   return switches;
-}
-
-/**
- * Whether a story page script built here names a node by its text: what
- * `VARIANCE_AUTHORITY_FEATURES` says, else what the root config sets for
- * `suite`'s kind, else undefined, which leaves the page its default. A page
- * inherits no environment, so its script carries the answer.
- */
-export function storyNodeText(root: string, suite: string | undefined, environment: NodeJS.ProcessEnv = process.env): boolean | undefined {
-  const asked = storyFeatures.nodeCount(environment[storyFeatures.FEATURES_VARIABLE]);
-  if (asked !== undefined) return asked;
-  return storyFeatures.nodeCount(kindSwitches(root, suite).join(','));
-}
-
-/** The switches the root config sets for `suite`'s kind, as `group.feature=on|off`. */
-function kindSwitches(root: string, suite: string | undefined): readonly string[] {
-  const config = rootConfig(root);
-  const declared = config?.value['suites'] === undefined ? undefined : parseSuites(config.value['suites'], config.file);
-  const name = suite ?? onlySuite(declared);
-  const kind = declared?.find((one) => one.name === name)?.kind;
-  return kind === undefined || config?.value['kind'] === undefined ? [] : (parseKindFeatures(config.value['kind'], config.file).get(kind) ?? []);
-}
-
-/** The value each environment last got from {@link shareFeatures}, so a later run tells its own hand-down from the caller's. */
-const handedDown = new WeakMap<NodeJS.ProcessEnv, string | undefined>();
-
-/**
- * Hand the switches the root config sets for `suite`'s kind to the workers a
- * run is about to start, through `VARIANCE_AUTHORITY_FEATURES`, which they
- * inherit. A variable the caller set stays; one an earlier run handed down is
- * derived again.
- */
-export function shareFeatures(root: string, suite: string | undefined, environment: NodeJS.ProcessEnv = process.env): void {
-  const variable = storyFeatures.FEATURES_VARIABLE;
-  const current = environment[variable];
-  if (current !== undefined && !(handedDown.has(environment) && handedDown.get(environment) === current)) return;
-  const set = kindSwitches(root, suite);
-  const value = set.length > 0 ? set.join(',') : undefined;
-  if (value === undefined) delete environment[variable];
-  else environment[variable] = value;
-  handedDown.set(environment, value);
 }

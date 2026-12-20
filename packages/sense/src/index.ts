@@ -170,7 +170,8 @@ export { tierMoves, type TierCause, type TierMoves } from './tier-moves.js';
 export { declaredTiers, parseTiers, tierLabel, tierOf, TiersError, type TierPlace, type Tiers } from './tiers.js';
 export { parseTypescript, TypescriptError } from './typescript.js';
 export { ConventionsError, parseConventions } from './conventions.js';
-export { FeaturesError, parseKindFeatures, storyNodeText } from './test-selection/features.js';
+export { FeaturesError, parseKindFeatures } from './test-selection/features.js';
+export { storyNodeText } from './test-selection/features-hand-down.js';
 export { tsconfigUse, type TsconfigUse } from './typescript-use.js';
 export {
   cappedLayers,

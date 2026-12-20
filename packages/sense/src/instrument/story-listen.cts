@@ -65,18 +65,13 @@ type Realm = {
  * settling close the watch until a test line opens. Self-contained: a page's
  * tape puts its source on the page.
  *
- * `nodeText` says whether a node is named by the text its children hold. Left
- * undefined, it is not under jsdom 31 or older, which rebuilds a child list it
- * handed out on every later insert into the node: reading the text made a
- * recorded test's inserts quadratic. There a node is named by its tag and
- * attributes. `features.ts` in `test-selection` says who switches it.
+ * `texts` says whether a node is named by the text its children hold, as
+ * `nodeTextFor` in `story-features.cts` decides; where not, by its tag and
+ * attributes.
  */
-function watchPage(tap: Pick<Tap, 'note' | 'notePage' | 'drainWith'>, global: Realm, nodeText?: boolean): void {
+function watchPage(tap: Pick<Tap, 'note' | 'notePage' | 'drainWith'>, global: Realm, texts: boolean): void {
   const { document, MutationObserver: Watch } = global;
   if (document === undefined || typeof Watch !== 'function') return;
-  // jsdom names its version in the user agent, `jsdom/31.3.0`.
-  const jsdom = /\bjsdom\/(\d+)/.exec(global.navigator?.userAgent ?? '');
-  const texts = nodeText ?? (jsdom === null || Number(jsdom[1]) > 31);
   // Where a document keeps the one watch a story put on it.
   const PAGE = Symbol.for('variance-authority.story.page-watch');
   // Where a framework calls when it commits to the page, and where it names the component that owns a node.
@@ -260,7 +255,8 @@ function listen(tap: Pick<Tap, 'note' | 'notePage' | 'nameIn' | 'drainWith'>, sc
   const global = scope as Realm;
   global[NOTE] = (text: string): void => tap.note(String(text));
   tap.nameIn(scope);
-  watchPage(tap, global, typeof process === 'object' ? storyFeatures.nodeCount(process.env[storyFeatures.FEATURES_VARIABLE]) : undefined);
+  const switched = typeof process === 'object' ? storyFeatures.nodeCount(process.env[storyFeatures.FEATURES_VARIABLE]) : undefined;
+  watchPage(tap, global, storyFeatures.nodeTextFor(global.navigator?.userAgent, switched));
   const printer = global.console as (Console & { [NOTE]?: true }) | undefined;
   if (printer === undefined || printer[NOTE] === true) return;
   Object.defineProperty(printer, NOTE, { value: true });

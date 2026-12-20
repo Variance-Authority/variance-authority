@@ -3,7 +3,8 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { FeaturesError, parseKindFeatures, shareFeatures, storyNodeText } from './features.js';
+import { shareFeatures, storyNodeText } from './features-hand-down.js';
+import { FeaturesError, parseKindFeatures } from './features.js';
 
 const VARIABLE = 'VARIANCE_AUTHORITY_FEATURES';
 const made: string[] = [];
