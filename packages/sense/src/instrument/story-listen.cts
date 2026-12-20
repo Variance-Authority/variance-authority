@@ -107,32 +107,24 @@ function watchPage(tap: Pick<Tap, 'note' | 'notePage' | 'drainWith'>, global: Re
   // walk makes the page's own inserts cost more. It reads only what every page computes in one pass and keeps nothing
   // for: `textContent`, and `querySelectorAll`'s list, which no insert updates.
   const FIELD_TEXT = 'option, select, textarea, [contenteditable]';
-  // Whether a field stands between `node` and `outer`, above it.
-  const fieldBelow = (node: Seen, outer: Seen): boolean => {
-    for (let at = node.parentNode; at && at !== outer; at = at.parentNode) if (field(at)) return true;
-    return false;
-  };
-  // Where `held` stands in `whole` at or after `at`, if it stands there once and only once, overlaps counted.
-  const onlyAt = (whole: string, held: string, at: number): number => {
-    const from = whole.indexOf(held, at);
-    return from >= 0 && whole.indexOf(held, from + 1) < 0 ? from : -1;
-  };
   // The text inside a node, leaving out what a field inside it holds. `textContent` says where no field stands, so
   // each outermost field's text is cut where it stands once in it; a field whose text stands twice, or partly in
   // the text around it, could be either, and the node gets no text rather than a field's.
-  // `fields` is false where the caller knows no field with text sits inside.
-  const textOf = (node: Seen, fields = true): string => {
+  const textOf = (node: Seen): string => {
     if (node.nodeType === 3) return node.nodeValue ?? '';
     if (field(node)) return '';
     const whole = node.textContent ?? '';
-    if (!fields) return whole;
     let text = '';
     let at = 0;
-    for (const inner of Array.from(node.querySelectorAll?.(FIELD_TEXT) ?? [])) {
-      const held = field(inner) && !fieldBelow(inner, node) ? inner.textContent ?? '' : '';
+    fields: for (const inner of Array.from(node.querySelectorAll?.(FIELD_TEXT) ?? [])) {
+      if (!field(inner)) continue;
+      // A field inside another field is cut with it.
+      for (let above = inner.parentNode; above && above !== node; above = above.parentNode) if (field(above)) continue fields;
+      const held = inner.textContent ?? '';
       if (!held) continue;
-      const from = onlyAt(whole, held, at);
-      if (from < 0) return '';
+      // Cut where it stands once from here on, overlaps counted.
+      const from = whole.indexOf(held, at);
+      if (from < 0 || whole.indexOf(held, from + 1) >= 0) return '';
       text += whole.slice(at, from);
       at = from + held.length;
     }
@@ -144,16 +136,16 @@ function watchPage(tap: Pick<Tap, 'note' | 'notePage' | 'drainWith'>, global: Re
     for (const letter of text ?? '') if (letter.trim()) count += 1;
     return count;
   };
-  const nameOf = (node: Seen, fields = true): string | undefined => {
+  const nameOf = (node: Seen): string | undefined => {
     const given = node.getAttribute?.('aria-label') ?? node.getAttribute?.('alt') ?? node.getAttribute?.('title');
     if (given) return given;
     if (inField(node)) return undefined;
-    const text = textOf(node, fields).trim();
+    const text = textOf(node).trim();
     return text ? text : undefined;
   };
   // The node as a line names it: its tag, id, type, role and, where asked, its name.
   // A text node is read under `parent`, the node a change put it in or took it from: one taken away has none of its own.
-  const described = (node: Seen, named = true, parent: Seen | null = node.parentNode, fields = true): string | undefined => {
+  const described = (node: Seen, named = true, parent: Seen | null = node.parentNode): string | undefined => {
     if (node.nodeType === 3) {
       const text = node.nodeValue?.trim();
       return text && !inField(node, parent) ? `text ${shown(text)}` : undefined;
@@ -163,7 +155,7 @@ function watchPage(tap: Pick<Tap, 'note' | 'notePage' | 'drainWith'>, global: Re
     const id = node.getAttribute?.('id');
     const type = tag === 'input' ? node.getAttribute?.('type') : null;
     const role = node.getAttribute?.('role');
-    const name = named ? nameOf(node, fields) : undefined;
+    const name = named ? nameOf(node) : undefined;
     return [tag, id && `id=${shown(id)}`, type && `type=${shown(type)}`, role && `role=${shown(role)}`, name && shown(name)]
       .filter(Boolean)
       .join(' ');
@@ -192,9 +184,7 @@ function watchPage(tap: Pick<Tap, 'note' | 'notePage' | 'drainWith'>, global: Re
       const of = seen[sign];
       if (of.has(node)) return;
       of.add(node);
-      // One query says whether any field with text sits in what was told, so each name under it need not ask again.
-      const fields = node.nodeType === 1 && (field(node) || (node.querySelectorAll?.(FIELD_TEXT).length ?? 0) > 0);
-      const it = described(node, true, parent, fields);
+      const it = described(node, true, parent);
       if (it !== undefined) told.push(`dom ${sign} ${it}${owner(node)}`);
       const inners = Array.from(node.querySelectorAll?.('*') ?? []);
       // A node's own text says something where its text says more than its elements' texts together do.
@@ -206,7 +196,7 @@ function watchPage(tap: Pick<Tap, 'note' | 'notePage' | 'drainWith'>, global: Re
       for (const [at, inner] of inners.entries()) {
         if (of.has(inner) || !findable(inner, says[at]! > (below.get(inner) ?? 0))) continue;
         of.add(inner);
-        told.push(`dom ${sign} ${described(inner, true, inner.parentNode, fields)!}${owner(inner)}`);
+        told.push(`dom ${sign} ${described(inner)!}${owner(inner)}`);
       }
     };
     // An attribute's or a text's change adds no node, so all of `changes` is counted at once.

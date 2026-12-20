@@ -131,7 +131,7 @@ export const INVENTORY: readonly Case[] = [
     measured:
       'Timed here, recorded, 500 → 4,000 rows: 15.3 → 205.2 ms before the fix; 2,000 → 16,000 rows: 33.6 → 176.7 ms after it, 13.8 → 77.9 ms unrecorded. ' +
       'The React create workload of aidenybai/react PR 1, on its fixed code, was marked `growth:hidden` three times for the same reason.',
-    fix: 'The watch walks a node\'s children by `firstChild` and `nextSibling`, and reads the page through no live collection.',
+    fix: 'The watch walks no node\'s children: it names a node from `textContent` and finds its own text by counting.',
     source: '#2905',
     labels: [],
     marks: none,
