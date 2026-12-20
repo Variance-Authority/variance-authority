@@ -268,9 +268,9 @@ export interface Flakiness {
   readonly rate?: number;
 
   /**
-   * Sweeps recorded since the most recent occurrence. The resolution signal, and
-   * the reason it is counted in sweeps rather than in days: a suite that stopped
-   * running would otherwise look increasingly fixed the longer nobody looked.
+   * Clean workflow sweeps since the most recent disagreement in the window.
+   * A workflow with any applicable sweep disagreement contributes to the rate
+   * as unstable and never counts toward this streak.
    */
   readonly sweepsSince: number;
 

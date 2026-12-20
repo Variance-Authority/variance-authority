@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import type { D1PreparedLike } from './bindings.js';
+import snapshotCases from './sweep-history-read.cases.json' with { type: 'json' };
 import { createTribunal, type Tribunal } from './worker.js';
 import { bearerPolicy, createMemoryR2, createSqliteD1, type MemoryR2, type SqliteD1 } from './testing.js';
 
@@ -220,6 +222,59 @@ describe('the whole history protocol, not the half a run happens to call first',
     const reported = await call('/v1/observations', { token: INGEST, body: { ...body, instabilities: [] } });
     expect(reported.status).toBe(204);
     expect(await (await read()).json()).toMatchObject({ runs: 1, sweeps: 1, rate: 0 });
+  });
+
+  /** @spec TLA+ ../../../tools/tla-test-plans/evidence/SweepHistoryRead.tla */
+  it.each(snapshotCases)('reads one snapshot when the commit precedes the read: $appendBeforeRead', async (plan) => {
+    const scoped = run('concurrent', { swept: true, examinedSubjects: ['story:card'] });
+    const commit = async () => {
+      const result = await call('/v1/observations', {
+        token: INGEST,
+        body: { run: scoped, observations: [], tokens: [],
+          instabilities: [{ ...scoped, subject: 'story:card', component: 'Card' }] },
+      });
+      expect(result.status).toBe(204);
+    };
+    let committed = plan.appendBeforeRead;
+    if (committed) await commit();
+    const intercept = (statement: D1PreparedLike): D1PreparedLike => ({
+      ...statement,
+      bind: (...values) => intercept(statement.bind(...values)),
+      async all<Row>() {
+        const result = await statement.all<Row>();
+        if (!committed) {
+          committed = true;
+          await commit();
+        }
+        return result;
+      },
+    });
+    const reader = createTribunal({
+      db: {
+        ...db,
+        prepare(sql) {
+          const statement = db.prepare(sql);
+          return /FROM instabilities/.test(sql) ? intercept(statement) : statement;
+        },
+      },
+      bucket, project: 'todomvc', policy: bearerPolicy({ ingest: INGEST, review: REVIEW }),
+    });
+    const read = () => reader.fetch(new Request(
+      'https://variance.example.com/v1/flakiness?subject=story:card',
+      { headers: { authorization: `Bearer ${REVIEW}` } },
+    ));
+    const first = await (await read()).json();
+    expect(committed).toBe(true);
+    const causes = [{ component: 'Card', runs: 1 }];
+    expect(first).toMatchObject({
+      runs: plan.runs, sweeps: plan.sweeps, occurrences: plan.occurrences,
+      causes: plan.appendBeforeRead ? causes : [], omittedRuns: 0, omittedOccurrences: 0,
+    });
+    if (plan.appendBeforeRead) expect(first).toHaveProperty('rate', 1);
+    else expect(first).not.toHaveProperty('rate');
+    expect(await (await read()).json()).toMatchObject({
+      runs: 1, sweeps: 1, occurrences: 1, rate: 1, causes: [{ component: 'Card', runs: 1 }],
+    });
   });
 
   it('limits the number of workflows while retaining the outcome of each', async () => {

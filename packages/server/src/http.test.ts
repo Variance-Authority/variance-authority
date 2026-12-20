@@ -332,7 +332,7 @@ describe('the wire, spoken by the real client', () => {
       sweeps: 1, rate: Number(plan.capDisagrees), sweepsSince: 0, omittedExaminations: plan.sweeps - 1,
     });
     const later = await store.flakiness('checkout', { since: '2026-03-02T12:00:00.000Z' });
-    expect(later).toMatchObject({ sweeps: 2, occurrences: 1, rate: 0.5, sweepsSince: 1 });
+    expect(later).toMatchObject({ sweeps: 3, occurrences: 1, rate: 1 / 3, sweepsSince: 2 });
     const earlier = await store.flakiness('checkout', { until: '2026-03-02T12:00:00.000Z' });
     expect(earlier).toMatchObject({ sweeps: 1, occurrences: 1, rate: 1, sweepsSince: 0 });
   });

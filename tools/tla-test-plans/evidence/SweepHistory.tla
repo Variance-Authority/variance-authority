@@ -15,7 +15,7 @@ Runs == << [id |-> 1, scope |-> "examined", unstable |-> TRUE],
            [id |-> 5, scope |-> "failed", unstable |-> FALSE],
            [id |-> 6, scope |-> "ordinary", unstable |-> FALSE],
            [id |-> 7, scope |-> "unreported", unstable |-> FALSE],
-           [id |-> 2, scope |-> "examined", unstable |-> FALSE] >>
+           [id |-> 1, scope |-> "examined", unstable |-> FALSE] >>
 
 Init == /\ logged = {}
         /\ examined = {}
@@ -36,15 +36,17 @@ Occurrences == {Runs[i].id : i \in OccurrenceTimes}
 LatestDisagreements == {Runs[i].id : i \in {j \in OccurrenceTimes : \A k \in OccurrenceTimes : j >= k}}
 Applicable == {i \in logged : Counts(i)}
 LaterExaminations ==
-  {Runs[i].id : i \in {j \in Applicable : \A k \in OccurrenceTimes : j > k}} \ LatestDisagreements
+  {Runs[i].id : i \in {j \in Applicable : \A k \in OccurrenceTimes : j > k}} \
+  (IF Policy = "clean-reappend" THEN LatestDisagreements ELSE Occurrences)
 
 Capped ==
   LET newest == {i \in Applicable : \A j \in Applicable : i >= j}
   IN IF Policy = "cap-rows" THEN newest
      ELSE {i \in Applicable : \E j \in newest : Runs[i].id = Runs[j].id}
 
-\* Entry 9 is a clean re-examination of the same workflow that disagreed at entry 3.
-CapKeepsDisagreement == {3, 9} \subseteq logged => 3 \in Capped
+\* Entry 9 is a clean re-examination of the same workflow that disagreed at entry 1.
+CapKeepsDisagreement == {1, 9} \subseteq logged => 1 \in Capped
+CleanRecency == LaterExaminations \cap Occurrences = {}
 
 \* The scenario supplies the successful second readings independently of Counts.
 GroundedExaminations == examined = {Runs[i].id : i \in {1, 3, 4, 9} \cap logged}

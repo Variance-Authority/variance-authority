@@ -56,7 +56,7 @@ export function text(row: Record<string, unknown>, column: string, what: string)
 }
 
 function optionalText(
-  row: Record<string, SQLOutputValue>,
+  row: Record<string, unknown>,
   column: string,
   what: string,
 ): string | undefined {
@@ -116,7 +116,7 @@ export function toObservation(row: Record<string, SQLOutputValue>): Observation 
   };
 }
 
-export function toRunRecord(row: Record<string, SQLOutputValue>): RunRecord {
+export function toRunRecord(row: Record<string, unknown>): RunRecord {
   const what = 'a stored run';
   const swept = row['swept'];
 
@@ -145,7 +145,7 @@ export function toSweepExamination(row: Record<string, unknown>): SweepExaminati
   };
 }
 
-export function toInstability(row: Record<string, SQLOutputValue>): Instability {
+export function toInstability(row: Record<string, unknown>): Instability {
   const what = 'a stored instability';
   const component = optionalText(row, 'component', what);
   const stored = optionalText(row, 'band', what);

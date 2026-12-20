@@ -28,6 +28,7 @@ export type {
   AreaQuery,
   BackendQuery,
   ComponentWindowQuery,
+  FlakinessEvidence,
   HistoryBackend,
   ReachRows,
   Slice,
@@ -37,6 +38,8 @@ export type {
   WindowQuery,
 } from './backend.js';
 export { HistoryWriteConflict } from './backend.js';
+export { historySnapshot } from './flakiness-snapshot.js';
+export { historyPage } from './history-page.js';
 export { sweepExaminations } from './sweep-schema.js';
 export {
   churnFrom,

@@ -129,17 +129,17 @@ export function accumulateFlakiness(input: FlakinessInput): Flakiness {
     }
   }
 
-  // Sweeps that happened *after* the last occurrence. Counted from the run
-  // records rather than from the gap between timestamps, because "nine sweeps
-  // have not seen it since" is a statement about examinations and "three weeks"
-  // is a statement about the calendar — and a suite that stopped running would
-  // otherwise look increasingly fixed the longer nobody looked.
+  // Recency counts clean workflows, using the same workflow outcomes as the
+  // rate. A clean reappend cannot qualify an already unstable workflow.
   const sweepsSince =
     lastAtMs === Number.NEGATIVE_INFINITY
       ? sweptIds.size
       : new Set(
           examined
-            .filter((run) => !latestRuns.has(historyRunKey(run)) && instant(run.at) > lastAtMs)
+            .filter((run) => {
+              const key = historyRunKey(run);
+              return !sweptOccurrences.has(key) && !latestRuns.has(key) && instant(run.at) > lastAtMs;
+            })
             .map(historyRunKey),
         ).size;
 

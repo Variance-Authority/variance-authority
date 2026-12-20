@@ -117,11 +117,11 @@ describe('instability', () => {
     expect(runs.rows.map((entry) => entry.swept)).toEqual([true, undefined]);
     await backend.append(run({ swept: true, examinedSubjects: ['checkout'] }), [], [], []);
     await backend.append(run({ swept: true, examinedSubjects: ['settings'] }), [], [], []);
-    const settings = await backend.examinationsOf?.({ project: 'shop', subject: 'settings' });
+    const settings = (await backend.flakinessEvidence?.({ project: 'shop', subject: 'settings' }))?.examinations;
     expect(settings?.rows).toMatchObject([{ run: 'run-1', unstable: false }]);
 
     await backend.append(run({ swept: true, examinedSubjects: ['checkout', 'settings'] }), [], [], []);
-    expect(await backend.examinationsOf?.({ project: 'shop', subject: 'settings', limit: 1 }))
+    expect((await backend.flakinessEvidence?.({ project: 'shop', subject: 'settings', limit: 1 }))?.examinations)
       .toMatchObject({ rows: [{ run: 'run-1', unstable: false }], omitted: 0 });
   });
 
@@ -139,17 +139,32 @@ describe('instability', () => {
         sweeps: 1, rate: 1, sweepsSince: 0, omittedExaminations: 1,
         firstAt: scoped.at, lastAt: scoped.at,
       });
-      expect(await backend.examinationsOf?.({ project: 'shop', subject: 'checkout', limit: 0 }))
+      expect((await backend.flakinessEvidence?.({ project: 'shop', subject: 'checkout', limit: 0 }))?.examinations)
         .toEqual({ rows: [], omitted: 2 });
     },
   );
+
+  it('counts later clean workflows after a disagreement without counting an unstable workflow twice', async () => {
+    const backend = track(open());
+    const a = run({ run: 'a', swept: true, examinedSubjects: ['checkout'] });
+    const b = { ...a, run: 'b', at: '2026-03-02T10:00:00.000Z' };
+    const again = { ...a, at: '2026-03-03T10:00:00.000Z' };
+    for (const unstable of [a, b]) await backend.append(unstable, [], [], [{ ...unstable, subject: 'checkout' }]);
+    await backend.append(again, [], [], []);
+
+    const full = await flakinessFrom(backend, 'shop', 'checkout', {});
+    expect(full).toMatchObject({ sweeps: 2, occurrences: 2, rate: 1, sweepsSince: 0, lastAt: b.at });
+    await backend.append({ ...again, run: 'c' }, [], [], []);
+    expect(await flakinessFrom(backend, 'shop', 'checkout', {}))
+      .toMatchObject({ sweeps: 3, occurrences: 2, sweepsSince: 1, lastAt: b.at });
+  });
 
   it('keeps occurrences and leaves the rate unknown when a backend cannot read examination outcomes', async () => {
     const backend = track(open());
     const scoped = run({ swept: true, examinedSubjects: ['checkout'] });
     await backend.append(scoped, [], [], [{ ...scoped, subject: 'checkout' }]);
 
-    const { examinationsOf: _examinationsOf, ...legacy } = backend;
+    const { flakinessEvidence: _flakinessEvidence, ...legacy } = backend;
     const answer = await flakinessFrom({
       ...legacy,
       async runsIn() {

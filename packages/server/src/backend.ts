@@ -110,6 +110,13 @@ export interface Slice<Row> {
   readonly omitted: number;
 }
 
+/** Flakiness evidence and omission counts read from one database snapshot. */
+export interface FlakinessEvidence {
+  readonly runs: Slice<RunRecord>;
+  readonly occurrences: Slice<Instability>;
+  readonly examinations: Slice<SweepExamination>;
+}
+
 /**
  * Reach comes back pre-reduced because `arrived` cannot be derived from the
  * window's own rows.
@@ -224,11 +231,8 @@ export interface HistoryBackend {
    */
   instabilitiesOf(query: SubjectWindowQuery): Promise<Slice<Instability>>;
 
-  /**
-   * The newest examination and the first and last disagreements in each workflow
-   * that examined this subject in the window. The limit and omitted count are per workflow.
-   */
-  examinationsOf?(query: SubjectWindowQuery): Promise<Slice<SweepExamination>>;
+  /** Read the window's runs, occurrences and examined workflows from one snapshot. */
+  flakinessEvidence?(query: SubjectWindowQuery): Promise<FlakinessEvidence>;
 
   /**
    * The values one token resolved to in the window, oldest first.

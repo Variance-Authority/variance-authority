@@ -121,11 +121,9 @@ export async function churnFrom(
  * How often a subject has read differently from itself, and whether it still
  * does.
  *
- * Two slices and one call into the shared arithmetic, exactly like `churnFrom`,
- * and with the same consistency rule for the same reason: a limit can cut the two
- * apart, so an occurrence whose run did not survive is dropped from the counts and
- * added to the omitted total rather than counted against a denominator that is not
- * there.
+ * The store reads the evidence and its omission counts from one snapshot. A legacy
+ * backend can still report occurrences. A limit can exclude their parent runs,
+ * so occurrences without a retained run contribute to the omission count.
  */
 export async function flakinessFrom(
   backend: HistoryBackend,
@@ -134,9 +132,11 @@ export async function flakinessFrom(
   window: Window,
 ): Promise<Flakiness> {
   const query = windowQuery(project, window);
-  const runs = await backend.runsIn(query);
-  const occurrences = await backend.instabilitiesOf({ ...query, subject });
-  const examinations = await backend.examinationsOf?.({ ...query, subject });
+  const subjectQuery = { ...query, subject };
+  const evidence = await backend.flakinessEvidence?.(subjectQuery);
+  const runs = evidence?.runs ?? await backend.runsIn(query);
+  const occurrences = evidence?.occurrences ?? await backend.instabilitiesOf(subjectQuery);
+  const examinations = evidence?.examinations;
 
   const registered = new Set([...runs.rows, ...(examinations?.rows ?? [])].map(historyRunKey));
   const kept = occurrences.rows.filter((row) => registered.has(historyRunKey(row)));

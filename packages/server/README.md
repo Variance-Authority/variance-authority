@@ -242,7 +242,7 @@ with one occurrence on `checkout` and `--va-space-3` changing to `14px`.
 }
 ```
 
-`sweepsSince` is the resolution signal, counted in sweeps rather than in days so
+`sweepsSince` counts clean workflow sweeps after the most recent disagreement so
 that a suite which stopped running does not look increasingly fixed. `causes`
 reports a frequency band — `content` is data, `geometry` is layout, `token` is
 style — which is a different axis from the `band` on an observation.
@@ -403,7 +403,7 @@ The backend methods all return promises.
 | `observationsOf({ ...window, component })` | `Slice<Observation>` — every row for one component, approved or not |
 | `approvalsOf(window)` | `Slice<Approval>` — acceptances in the window, scoped by window rather than by component |
 | `instabilitiesOf({ ...window, subject })` | `Slice<Instability>` — every occurrence for one subject, absorbed ones included |
-| `examinationsOf({ ...window, subject })` (optional) | `Slice<SweepExamination>` — the subject’s recorded sweep outcomes in the window, capped by workflow. The slice retains the newest examination and the first and last disagreements for each workflow. Without this method the sweep rate is unknown and recorded occurrences remain available |
+| `flakinessEvidence({ ...window, subject })` (optional) | `FlakinessEvidence` includes runs, occurrences, and sweep outcomes with their omission counts from one snapshot. The sweep limit counts workflows. Without this method, recorded occurrences remain available and the rate is unknown |
 | `valuesOf({ ...window, token })` | `Slice<TokenValue>` — one token's values, oldest first |
 | `reachOf({ ...window, component })` | `{ subjects, arrived, omittedSubjects }`, pre-reduced: `arrived` needs a lookup outside the window |
 | `close()` | release the store |

@@ -6,7 +6,6 @@ import {
   type Instability,
   type Observation,
   type RunRecord,
-  type SweepExamination,
   type TokenValue,
 } from '@variance-authority/history';
 import {
@@ -38,6 +37,7 @@ import {
 } from './sqlite-rows.js';
 import { prepareSchema } from './sqlite-schema.js';
 import { sweepExaminations } from './sweep-schema.js';
+import { historySnapshot } from './flakiness-snapshot.js';
 
 /**
  * SQLite, reached through exactly one door.
@@ -273,12 +273,13 @@ export function createSqliteBackend(options: SqliteBackendOptions): HistoryBacke
       return slice(prepare, 'instabilities', subjectFilter(query), query.limit, toInstability);
     },
 
-    async examinationsOf(query): Promise<Slice<SweepExamination>> {
-      const filter = subjectFilter(query);
-      const rows = prepare(sweepExaminations.read(filter.sql, '$limit')).all({
-        ...filter.params, $limit: query.limit ?? -1,
+    async flakinessEvidence(query) {
+      const runs = windowFilter(query);
+      const subject = subjectFilter(query);
+      const rows = prepare(historySnapshot.sql(runs.sql, subject.sql, '$limit')).all({
+        ...subject.params, $limit: query.limit ?? -1,
       });
-      return sweepExaminations.slice(rows, query.limit);
+      return historySnapshot.from(rows);
     },
 
     async valuesOf(query): Promise<Slice<TokenValue>> {

@@ -338,8 +338,9 @@ Older history may have recorded the sweep without its subject list or its
 outcomes. If the window contains no recorded outcome for this subject, the
 rate is absent.
 
-Recency counts examinations of the same subject since the last occurrence. A
-suite that stopped examining it takes no step toward a longer clean streak.
+Recency counts clean workflow sweeps for the same subject since the last
+disagreement. A later clean examination in a workflow that already disagreed in a sweep
+does not extend the clean streak.
 
 **Silence from the record is printed as silence.** A subject with no history
 entry prints *No history record: recurrence unknown* — because the reader most

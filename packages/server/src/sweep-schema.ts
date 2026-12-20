@@ -1,7 +1,3 @@
-import type { SweepExamination } from '@variance-authority/history';
-import type { Slice } from './backend.js';
-import { number, toSweepExamination } from './sqlite-rows.js';
-
 /** Store subject outcomes once so history reads can seek directly by subject and time. */
 export const sweepExaminations = {
   schema: [
@@ -52,12 +48,5 @@ export const sweepExaminations = {
       SELECT * FROM witnessed
        WHERE newest = 1 OR (unstable = 1 AND (first_disagreement = 1 OR last_disagreement = 1))
        ORDER BY at_ms, rowid`;
-  },
-  slice(rows: readonly Record<string, unknown>[], limit: number | undefined): Slice<SweepExamination> {
-    const total = rows[0] === undefined ? 0 : number(rows[0], 'sweep_count', 'the sweep slice');
-    return {
-      rows: limit === 0 ? [] : rows.map(toSweepExamination),
-      omitted: limit === undefined || limit < 0 ? 0 : Math.max(0, total - limit),
-    };
   },
 } as const;

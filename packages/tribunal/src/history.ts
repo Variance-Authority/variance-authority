@@ -4,12 +4,12 @@ import {
   type Instability,
   type Observation,
   type RunRecord,
-  type SweepExamination,
   type TokenValue,
 } from '@variance-authority/history';
 import {
   HistoryWriteConflict,
   sweepExaminations,
+  historySnapshot,
   type HistoryBackend,
   type ReachRows,
   type Slice,
@@ -270,12 +270,13 @@ export function createD1Backend(db: D1Like): HistoryBackend {
       return slice(db, 'instabilities', subjectFilter(query), query.limit, toInstability);
     },
 
-    async examinationsOf(query): Promise<Slice<SweepExamination>> {
-      const filter = subjectFilter(query);
-      const rows = await db.prepare(sweepExaminations.read(filter.sql, '?'))
-        .bind(query.limit ?? -1, ...filter.params)
+    async flakinessEvidence(query) {
+      const runs = windowFilter(query);
+      const subject = subjectFilter(query);
+      const rows = await db.prepare(historySnapshot.sql(runs.sql, subject.sql, '?'))
+        .bind(query.limit ?? -1, ...runs.params, ...subject.params, ...subject.params)
         .all<Row>();
-      return sweepExaminations.slice(rows.results, query.limit);
+      return historySnapshot.from(rows.results);
     },
 
     async valuesOf(query): Promise<Slice<TokenValue>> {
