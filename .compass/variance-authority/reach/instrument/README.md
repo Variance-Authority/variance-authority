@@ -98,6 +98,18 @@ block is entered, and its text is charged to every test that entered the block.
 A function written in another module and sent from this one cannot be seen from
 either text, and stays the configuration's to exclude.
 
+Code between `variance-disable` and `variance-enable` in one statement list takes
+no probe and opens no region: its text stays in the region around it, so an
+edit there still reaches every test that entered that region. Where that region
+is the module itself, an edit inside an unprobed function is an edit to what the
+load made, so it is charged to every test that loaded the module. A closure made
+there that outlives the test that made it carries no probe, so a later caller in
+a shared realm is not charged. The comments are
+read in the author's text and carried onto the transformed one through the map,
+so a transform that drops or moves a comment changes nothing. A comment that cannot be followed leaves
+the file probed whole: a probe too many costs time, and one too few loses
+evidence silently.
+
 A module the integration's `unprobed` option names (a predicate in Vitest and
 Rstest, globs in Jest) is not probed at all. It runs with a mark at the end of
 its text, `path@~digest`, and the join reads that mark as a module loaded
@@ -115,6 +127,8 @@ its own probes handed back with none in it, carry the same mark.
   arrival rule, region identity, and where a module header may be inserted
 - `packages/sense/native/instrument/src/crossing.rs` — the functions a module
   hands to another realm as text, found from the calls that send them
+- `packages/sense/native/instrument/src/left_out.rs` — `LeftOut`: the spans the
+  comments leave out, and each comment refused with why
 - `packages/sense/native/instrument/src/place.rs` — `place`: the authored
   cut, placed on the transformed text through the composed map
 - `packages/sense/native/instrument/src/fires.rs` — `Fires`: the authored

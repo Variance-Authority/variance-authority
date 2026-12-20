@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
+const { decodeStory } = (await import('../../dist/story/decode.js')) as typeof import('./decode.js');
 
 /** The format as it ships: built, because it `require`s its neighbours by the names the build gives them. */
-const { caseStem, decodeStory, encodeStory } = (await import('../../dist/story/format.cjs')).default as typeof import('./format.cjs');
+const { caseStem, encodeStory } = (await import('../../dist/story/format.cjs')).default as typeof import('./format.cjs');
 
 const KEY = 'src/theme.test.ts\u0000shows the theme\u00001';
 
@@ -61,6 +62,18 @@ describe('where a story says the case was', () => {
 
     expect(story.lines).toEqual([]);
     expect(story.beforeLines).toEqual([]);
+  });
+});
+
+describe('when a test\'s case ran', () => {
+  it('keeps the ticks its own visits hold and its end, each at its place among them, the later of two at one place, and leaves the reader none to carry', () => {
+    // Another case ran the visits at 2 and 3 between two stretches of this one; the tap ticked at 0, 2 and 4, and at 6 when read.
+    const told = { ...tape([]), tape: Int32Array.from([0, 1, 0, 1, 0, 1]), taped: 6, visits: 6, at: [0, 2, 4], keys: [KEY, 'other', KEY], ticks: [0, 10, 2, 20.0004, 4, 30, 6, 40] };
+    const bytes = encodeStory(told, KEY);
+    const header = JSON.parse(new TextDecoder().decode(bytes.subarray(12, 12 + new DataView(bytes.buffer, bytes.byteOffset).getUint32(8, true)))) as { ticks: number[] };
+
+    expect(header.ticks).toEqual([0, 10, 2, 30, 4, 40]);
+    expect(decodeStory(bytes)).not.toHaveProperty('ticks');
   });
 });
 

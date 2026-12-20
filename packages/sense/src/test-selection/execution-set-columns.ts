@@ -3,8 +3,9 @@ import { durationWord, NO_DURATION, NO_OWNER, validSections, type Header, type S
 import { openCrossingSets, type CrossingSetsView } from './crossing-sets-read.js';
 import type { Said } from './case-said.js';
 import { saidRead } from './case-said-read.js';
+import { endpointsFrom } from './case-endpoints.js';
 import { checkedRows, invalid, LINES_COLUMN, LINES_OFFSETS, type RowsTable } from './case-lines.js';
-import { TIMES_COLUMN, TIMES_OFFSETS } from './case-times.js';
+import { TIMES_COLUMN, TIMES_OFFSETS, timesFrom } from './case-times.js';
 import type { ExecutionTest } from './reverse.js';
 import { LAYOUT } from './record-layout.js';
 
@@ -38,6 +39,10 @@ export interface TestColumns {
   readonly testSaid: readonly (Said | undefined)[] | undefined;
   /** The line that reached each region a case crossed; absent in an index written without cuts. */
   readonly testLines: RowsTable | undefined;
+  /** The page paths each case visited; absent in an index that kept none. */
+  readonly testVisits: RowsTable | undefined;
+  /** The endpoints each case asked; absent in an index that kept none. */
+  readonly testEndpoints: RowsTable | undefined;
 }
 
 /** The string table: sorted by code unit, each string once. */
@@ -111,7 +116,12 @@ export function testColumns(opened: OpenedSections, strings: number): TestColumn
   const testLines = opened.found.has(LINES_COLUMN) ? rowsTable(opened, LINES_COLUMN, LINES_OFFSETS, testCount) : undefined;
   // Written where a cut case timed its statements; a file without it timed none.
   const testTimes = opened.found.has(TIMES_COLUMN) ? rowsTable(opened, TIMES_COLUMN, TIMES_OFFSETS, testCount) : undefined;
-  return { testId, testFile, testName, testStopped, testDuration, testLimit, testTimes, testSaid, testLines };
+  // Written where a driven page said its path; a file without it kept no case's paths.
+  const { visits, visitsOffsets, endpoints, endpointsOffsets } = LAYOUT.cases;
+  const testVisits = opened.found.has(visits) ? rowsTable(opened, visits, visitsOffsets, testCount) : undefined;
+  // Written where a driver heard what its pages asked; a file without it kept no case's endpoints.
+  const testEndpoints = opened.found.has(endpoints) ? rowsTable(opened, endpoints, endpointsOffsets, testCount) : undefined;
+  return { testId, testFile, testName, testStopped, testDuration, testLimit, testTimes, testSaid, testLines, testVisits, testEndpoints };
 }
 
 /** The section `case_said.rs` lays what each case said in. */
@@ -342,6 +352,21 @@ export function limitAcross(first: number | undefined, second: number | undefine
 export function durationFrom(column: Uint32Array | undefined, at: number): { readonly duration?: number } {
   const held = column?.[at];
   return held === undefined || held === NO_DURATION ? {} : { duration: held };
+}
+
+/** One case off the test columns. */
+export function testAt(columns: TestColumns, at: number, string: (id: number) => string): ExecutionTest {
+  return {
+    id: string(columns.testId[at]!),
+    file: string(columns.testFile[at]!),
+    name: string(columns.testName[at]!),
+    ...stoppedFrom(columns.testStopped, at),
+    ...durationFrom(columns.testDuration, at),
+    ...limitFrom(columns.testLimit, at),
+    ...timesFrom(columns.testTimes, at),
+    ...endpointsFrom(columns.testEndpoints, at),
+    ...(columns.testSaid?.[at] === undefined ? {} : { said: columns.testSaid[at] }),
+  };
 }
 
 export function fail(): never {

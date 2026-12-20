@@ -14,7 +14,6 @@ pub(crate) enum Value<'a> {
 }
 
 /// The words that ask a question from the shell `variance` runs in.
-#[cfg(any(test, feature = "standalone-cli"))]
 pub(crate) const CLI: &str = "variance ask";
 
 #[derive(Clone, Copy)]

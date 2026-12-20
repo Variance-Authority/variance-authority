@@ -11,7 +11,7 @@
  *
  * This module is the low half of that: the extension tables, and the name a file
  * is read under. The reader and the resolution algorithm are chosen in the
- * native addon (`read_any.rs`, and `resolve_all` in `batch_walk.rs`), each beside
+ * native addon (`read/src/language.rs`, and `resolve_all` in `batch_walk.rs`), each beside
  * the thing it dispatches.
  *
  * ## The id is not the extension

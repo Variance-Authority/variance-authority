@@ -9,7 +9,7 @@ clause in [ADR-0065](0065-source-scanning-is-one-native-side.md) that
 [ADR-0073](0073-one-module-reader.md) already set aside for modules.
 **Relates to:**
 [`packages/sense/src/record.ts`](../../../packages/sense/src/record.ts),
-[`packages/sense/native/src/languages/mod.rs`](../../../packages/sense/native/src/languages/mod.rs),
+[`packages/sense/native/read/src/languages/mod.rs`](../../../packages/sense/native/read/src/languages/mod.rs),
 [`packages/sense/native/build.mjs`](../../../packages/sense/native/build.mjs)
 
 ## Context
@@ -64,7 +64,7 @@ assertion and now read through the addon, so the reader they hold is the one
 that runs.
 
 Each `.ts` file still carries the argument for its language — what counts as a
-guess, what is unknown — and each reader in `native/src/languages/` points to
+guess, what is unknown — and each reader in `native/read/src/languages/` points to
 it.
 
 ## What the conversion found

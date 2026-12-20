@@ -8,7 +8,7 @@
  */
 
 import type { TestInfo } from '@playwright/test';
-import type { TestCase } from '@playwright/test/reporter';
+import type { Suite, TestCase } from '@playwright/test/reporter';
 import { relative, resolve, sep } from 'node:path';
 
 /** Which test a window belongs to, where the run is recording that. */
@@ -60,6 +60,11 @@ export function ownerOf(root: string, testInfo: TestInfo): string {
 /** A test file, by its absolute path, as the recording names it: repository-relative. */
 export function fileOwner(root: string, file: string): string {
   return relative(resolve(root), file).split(sep).join('/');
+}
+
+/** A file suite's file, as the record names it. */
+export function fileOf(root: string, file: Suite): string {
+  return fileOwner(root, file.location?.file ?? file.title);
 }
 
 /** The key a worker files one case under: the attempts of a retry share it. */

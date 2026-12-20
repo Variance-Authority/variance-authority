@@ -8,6 +8,7 @@ import type { Relations } from '@variance-authority/core/relate';
 import type { LineRange } from './diff-lines.js';
 import { unheldIn } from './blocks-around.js';
 import { regionAddresses } from './case-motion.js';
+import type { LeftOutLines } from './region-effects.js';
 import { ownedBlocks } from './shadowed.js';
 import { stoppedIn } from './stopped.js';
 import { blockRecord, loadersOf, type CoveringTest, type ExecutionIndex, type ExecutionTest } from './reverse.js';
@@ -51,6 +52,8 @@ export interface CoveringRegion {
   readonly stopped?: readonly ExecutionTest[];
   /** Cases whose run of the region is not known, none of them named; see `overwritten.ts`. */
   readonly overwritten?: readonly ExecutionTest[];
+  /** The change touches a function a comment leaves out of the recording, so a case that ran the changed code is not recorded. */
+  readonly leftOut?: true;
   /** The address the case index carries the region by, one region's in every record of its module (`regionAddresses`): a reader joins one region across several records by it. */
   readonly address?: string;
 }
@@ -72,6 +75,7 @@ export interface CoveringChange {
   readonly cases: readonly ExecutionTest[];
 }
 
+/** What {@link coveringChange} needs beside the index and the changed lines to tell a hole from code no probe could see. */
 export interface CoveringChangeOptions {
   /**
    * The file graph, carrying the taints' shadows (`relationsOfFiles(records, { shadows })`).
@@ -82,6 +86,8 @@ export interface CoveringChangeOptions {
    * crossing stands, which is the record as written.
    */
   readonly relations?: Relations;
+  /** Each file's functions a comment leaves out of the recording, by their lines ({@link LeftOutLines.functions}). */
+  readonly leftOut?: ReadonlyMap<string, LeftOutLines['functions']>;
 }
 
 /**
@@ -122,6 +128,9 @@ export function coveringChange(
     const stopped = stoppedIn(index, module, options.relations);
     // `ownedBlocks` keeps every block in its place, so the module's addresses are read by position.
     const addresses = regionAddresses(module.blocks).map(([address]) => address);
+    const leftOut = (options.leftOut?.get(file) ?? []).filter(([first, last]) => ranges.some((range) => first <= range.end && range.start <= last));
+    const touchesLeftOut = (block: Pick<CoveringRegion, 'startLine' | 'endLine'>): boolean => leftOut.some(([first, last]) =>
+      (block.startLine <= first && last <= block.endLine) || (first <= block.startLine && block.endLine <= last));
     let loaders: readonly CoveringTest[] | undefined;
     const regions = ownedBlocks(index, module, options.relations)
       .map((block, at) => ({ block, address: addresses[at] }))
@@ -132,7 +141,7 @@ export function coveringChange(
         const record = blockRecord(index, stopped, block);
         const tests = record.tests.filter((test) => test.loaded !== true);
         const carried = record.tests.filter((test) => test.loaded === true);
-        const region = { kind: block.kind, name: block.name, startLine: block.startLine, endLine: block.endLine, ...record, tests, ...(address === undefined ? {} : { address }) };
+        const region = { kind: block.kind, name: block.name, startLine: block.startLine, endLine: block.endLine, ...record, tests, ...(address === undefined ? {} : { address }), ...(touchesLeftOut(block) ? { leftOut: true as const } : {}) };
         if (block.loaded !== true) return { ...region, passengers: carried };
         loaders ??= loadersOf(index, file, options.relations);
         if (loaders === undefined) return region;

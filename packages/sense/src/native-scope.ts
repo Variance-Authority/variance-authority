@@ -3,7 +3,7 @@
 
 export interface NativeScopePolicy {
   index: string;
-  /** Absolute checkout root for manifest evidence when the code map cannot answer. */
+  /** Absolute checkout root: where git is asked what it ignores, and for manifest evidence when the code map cannot answer. */
   root?: string;
   fixed: string[];
   historyComplete: boolean;
@@ -25,7 +25,17 @@ export interface NativeScopeAsk {
   judged: string[];
   /** A grade on the ladder. A target lists scopes below it in place of the requested scope and its children. */
   target?: string;
+  /** Folders to count by themselves, as `grades.counted` answers, whatever other folder holds them: of the files `scopes` holds, so ask them with `.` there. */
+  counted?: string[];
   policy?: NativeScopePolicy;
+  leftOut?: NativeScopeLeftOut[];
+}
+
+/** The functions a comment leaves out of one file, by their lines in the text the record at `record` of the ask's ran over. */
+export interface NativeScopeLeftOut {
+  record: number;
+  file: string;
+  functions: [number, number][];
 }
 
 /** One scope graded: a module, a folder, a package or the project, with the median of the level below it and the functions at each grade, `F` to `AAA`. */
@@ -37,6 +47,12 @@ export interface NativeScopeGrade {
   colour?: 'critical' | 'standard' | 'flexible';
   colourFrom?: 'derived' | 'declared';
   provisional?: true;
+}
+
+/** The functions at each grade under one folder, `F` to `AAA`; zero at each where it is recorded and no file of it is in a grade. */
+export interface NativeScopeCounts {
+  path: string;
+  counts: number[];
 }
 
 /** Identity of a function in the frame that owns its file. */
@@ -67,6 +83,8 @@ export interface NativeScopeRead {
   record: string[];
   recordFiles: number;
   unrun: number;
+  /** Functions a comment leaves out of the recording: in no grade, and not in `unrun`. */
+  leftOut: number;
   unjudged: number;
   judge: { file: string; test: string }[];
   unrunFiles: number;
@@ -77,6 +95,6 @@ export interface NativeScopeRead {
   chose?: string | null;
   stopped: string[];
   stoppedCases: number;
-  /** The median and counts of what was asked, the scopes listed, and how many scopes are below the `target`. */
-  grades: { median?: string; counts: number[]; scopes: NativeScopeGrade[]; below: number; rolesRead?: boolean; fixHistoryComplete?: boolean; provisional?: true };
+  /** The median and counts of what was asked, the scopes listed, how many scopes are below the `target`, how many recorded files are in no grade because git ignores them, and each folder of `counted` that holds a recorded source file. */
+  grades: { median?: string; counts: number[]; scopes: NativeScopeGrade[]; counted?: NativeScopeCounts[]; below: number; rolesRead?: boolean; fixHistoryComplete?: boolean; ignored?: number; ignoredRead?: boolean; provisional?: true };
 }

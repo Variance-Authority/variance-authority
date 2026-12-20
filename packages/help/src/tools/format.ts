@@ -1,4 +1,5 @@
 import { codeUnitOrder } from '@variance-authority/core/segment';
+import type { Link } from '@variance-authority/mcp/tools';
 import type { Documented, Entry, Opening, Use } from '@variance-authority/package/help';
 import { mayBeRead, opening } from '@variance-authority/package/help';
 import { SLOT } from './declaration-key.js';
@@ -249,4 +250,17 @@ export function ownSteps(chain: readonly string[], end: readonly string[]): stri
   if (end.length === 0) return chain.join(' → ');
   const own = chain.slice(0, Math.max(1, chain.length - end.length));
   return own.length < chain.length ? `${own.join(' → ')} → …` : own.join(' → ');
+}
+
+/** How a step that is not a plain import is said on a chain. */
+const STEP: Readonly<Record<string, string>> = {
+  type: 'type import',
+  reexports: 'export … from',
+  dynamic: 'import()',
+  asset: 'asset import',
+};
+
+/** `a.ts`, `b.ts (type import)`, `c.ts`: each file, and the kind of the import it takes to the next. */
+export function chainSteps(links: readonly Link[]): readonly string[] {
+  return links.map((link) => (link.kind === undefined || link.kind === 'imports' ? link.file : `${link.file} (${STEP[link.kind] ?? link.kind})`));
 }

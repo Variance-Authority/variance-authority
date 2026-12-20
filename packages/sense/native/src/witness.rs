@@ -10,6 +10,24 @@ use crate::specifier::{is_relative, request_of};
 use crate::style::style_requests;
 use crate::tree::{basename, stem_key};
 
+/// A member-list observation, distinct from any directory or file-stem witness.
+pub(crate) fn workspace_key(directory: &str) -> String {
+    format!("{directory}\0\0workspace")
+}
+
+/// A module's requests can resolve through an ancestor member list, including
+/// when a package's imports map rewrites the original request.
+pub(crate) fn remember_workspaces(file: &str, witnesses: &mut Vec<String>) {
+    let mut directory = dirname(file);
+    while directory != "." {
+        witnesses.push(workspace_key(directory));
+        directory = dirname(directory);
+    }
+    witnesses.push(workspace_key(""));
+    witnesses.sort_unstable_by(|a, b| crate::order::code_unit(a, b));
+    witnesses.dedup();
+}
+
 /// What every request named, lexically, and where each settled edge landed —
 /// sorted by code unit, once each.
 ///
@@ -39,6 +57,13 @@ pub fn witnesses_of<'a>(
     let mut candidate = |path: &str| {
         let Some(at) = within(path) else { return };
         let at = at.as_str();
+        // An explicit path into a workspace's installation consults that
+        // directory's member list even when the importer is elsewhere.
+        if stems {
+            if let Some((workspace, _)) = at.split_once("/node_modules/") {
+                found.insert(Ordered(workspace_key(workspace)));
+            }
+        }
         if at.is_empty() {
             found.insert(Ordered(String::new()));
             return;

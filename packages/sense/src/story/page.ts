@@ -45,6 +45,7 @@ export function storyPageSource(limit = storyTap.TAPE_LIMIT, part?: string): str
   return `(() => {
 const NOTE_LIMIT = ${storyTap.NOTE_LIMIT};
 const NOTE_LENGTH = ${storyTap.NOTE_LENGTH};
+const TICK = ${storyTap.TICK};
 const GAVE_LIMIT = ${storyHandOver.GAVE_LIMIT};
 const storyHanded = { createHanded: (${storyHanded.createHanded.toString()}) };
 const storyHandOver = { createHandOver: (${storyHandOver.createHandOver.toString()}) };

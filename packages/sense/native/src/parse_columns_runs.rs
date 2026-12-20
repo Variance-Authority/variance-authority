@@ -46,6 +46,7 @@ impl ParseColumns {
             binding_imported, binding_local, binding_type, binding_line,
             export_exported, export_local, export_from, export_imported, export_type, export_line, export_signature, export_doc, export_tags, export_line_text,
             symbols, symbol_name, symbol_kind, symbol_line, symbol_end_line, symbol_signature, symbol_doc, symbol_reach, symbol_supertypes, supertype_name,
+            js_exports, js_export_symbol, js_export_through, js_export_name,
             mocks_minus, mocks_plus, mock_minus, mock_plus,
             members, member_request, member_name, member_line, member_through_default,
             member_declarations, member_declaration_name, member_declaration_kind, member_declaration_line, member_declaration_end_line, member_declaration_on, member_declaration_doc, member_declaration_line_text,
@@ -58,7 +59,7 @@ impl ParseColumns {
         let ids = self.texts.append(heap);
         for (into, from) in [
             (&mut self.requests, requests), (&mut self.exports, exports), (&mut self.declares, declares), (&mut self.symbols, symbols),
-            (&mut self.mocks_minus, mocks_minus), (&mut self.mocks_plus, mocks_plus), (&mut self.members, members),
+            (&mut self.js_exports, js_exports), (&mut self.mocks_minus, mocks_minus), (&mut self.mocks_plus, mocks_plus), (&mut self.members, members),
             (&mut self.member_declarations, member_declarations), (&mut self.member_uses, member_uses), (&mut self.own_uses, own_uses),
             (&mut self.nested, nested), (&mut self.binding_members, binding_members),
             (&mut self.request_bindings, request_bindings), (&mut self.binding_member_within, binding_member_within),
@@ -73,7 +74,7 @@ impl ParseColumns {
             (&mut self.export_exported, export_exported), (&mut self.export_local, export_local), (&mut self.export_from, export_from),
             (&mut self.export_imported, export_imported), (&mut self.export_line, export_line),
             (&mut self.symbol_name, symbol_name), (&mut self.symbol_kind, symbol_kind), (&mut self.symbol_line, symbol_line),
-            (&mut self.symbol_end_line, symbol_end_line),
+            (&mut self.symbol_end_line, symbol_end_line), (&mut self.js_export_symbol, js_export_symbol), (&mut self.js_export_name, js_export_name),
             (&mut self.mock_minus, mock_minus), (&mut self.mock_plus, mock_plus),
             (&mut self.member_request, member_request), (&mut self.member_name, member_name), (&mut self.member_line, member_line),
             (&mut self.member_declaration_name, member_declaration_name), (&mut self.member_declaration_kind, member_declaration_kind),
@@ -94,7 +95,7 @@ impl ParseColumns {
             (&mut self.exports_present, exports_present), (&mut self.declares_present, declares_present), (&mut self.harvested, harvested),
             (&mut self.request_flags, request_flags), (&mut self.request_republishes, request_republishes), (&mut self.binding_type, binding_type),
             (&mut self.export_type, export_type), (&mut self.export_tags, export_tags), (&mut self.symbol_reach, symbol_reach),
-            (&mut self.member_through_default, member_through_default),
+            (&mut self.member_through_default, member_through_default), (&mut self.js_export_through, js_export_through),
         ] {
             values(into, from);
         }

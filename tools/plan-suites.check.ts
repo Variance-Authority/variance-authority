@@ -34,14 +34,14 @@ if (args[1]==='shards') {
     const calls = join(root, 'calls');
     execFileSync(process.execPath, ['tools/plan-suites.mjs'], { cwd: root, stdio: 'pipe', env: {
       ...process.env, PATH: `${join(root, 'bin')}:${process.env.PATH}`, EVENT: event,
-      RUNNER_TEMP: root,
+      RUNNER_TEMP: root, READINGS: join(root, 'readings'),
       VARIANCE_AUTHORITY_CACHE: join(root, 'carried'), GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: join(root, 'summary'), CALLS: calls,
     } });
     const outputs = Object.fromEntries(readFileSync(output, 'utf8').trim().split('\n').map((line) => line.split(/=(.*)/s).slice(0, 2)));
     return {
       root,
-      outputs,
       legs: JSON.parse(outputs.legs),
+      ranAt: outputs['ran-at'],
       calls: readFileSync(calls, 'utf8').trim().split('\n').map((line) => JSON.parse(line)),
     };
   } finally { rmSync(root, { recursive: true, force: true }); }
@@ -64,9 +64,9 @@ it('runs a merge group\'s near wave of one job as the shard `1/1`, as every othe
   expect(legs).toEqual([{ part: 'rules' }, ...['unit', 'integration', 'chromium'].map((part) => ({ part, shard: '1/1' }))]);
 });
 
-it('hands a group of one its pull request head as tested, which every count and leg narrows by', () => {
+it('prices and hands the reading of each suite for a merge group', () => {
   let head = '';
-  const { outputs, calls } = plan('merge_group', "() => ({by:'recorded',shards:0,matrix:[],files:0})", (root) => {
+  const { root, calls, ranAt } = plan('merge_group', "() => ({by:'recorded',shards:0,matrix:[],files:0})", (root) => {
     const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=Dev', '-c', 'user.email=dev@example.test', ...args], { cwd: root, encoding: 'utf8' }).trim();
     git('init', '--quiet', '-b', 'main');
     git('commit', '--quiet', '--allow-empty', '-m', 'base');
@@ -76,12 +76,18 @@ it('hands a group of one its pull request head as tested, which every count and 
     git('checkout', '--quiet', 'main');
     git('merge', '--quiet', '--no-ff', '--no-edit', 'pull');
   });
-  expect(outputs['ran-at']).toBe(head);
-  for (const call of calls.filter((call) => call.args[1] === 'shards')) expect(call.args).toEqual(expect.arrayContaining(['--ran-at', head]));
+  expect(ranAt).toBe(head);
+  const counts = calls.filter((call) => call.args[1] === 'shards');
+  expect(counts).toHaveLength(3);
+  for (const [at, suite] of ['unit', 'integration', 'chromium'].entries()) {
+    expect(counts[at]?.args).toEqual(expect.arrayContaining([
+      '--suite', suite, '--ran-at', head, '--at-distance', '0-2', '--hand', join(root, 'readings', `${suite}.json`),
+    ]));
+  }
 });
 
 it('hands no tested commit to a group whose commit has one parent', () => {
-  const { outputs, calls } = plan('merge_group', "() => ({by:'recorded',shards:1,matrix:['1/1'],wall:30000,files:2})");
-  expect(outputs['ran-at']).toBe('');
+  const { calls, ranAt } = plan('merge_group', "() => ({by:'recorded',shards:1,matrix:['1/1'],wall:30000,files:2})");
+  expect(ranAt).toBe('');
   expect(calls.flatMap((call) => call.args)).not.toContain('--ran-at');
 });

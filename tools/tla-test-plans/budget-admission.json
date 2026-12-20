@@ -1,0 +1,48 @@
+{
+  "model": "packages/cli/src/commands/__fixtures__/BudgetAdmission.tla",
+  "replays": [
+    {
+      "file": "packages/cli/src/commands/select-budget-contract.test.ts",
+      "suite": "unit"
+    }
+  ],
+  "config": [
+    "INIT Init",
+    "NEXT Plan",
+    "CHECK_DEADLOCK FALSE",
+    "INVARIANTS EditsRun NoStranger WithinBudget FillsBudget Export"
+  ],
+  "checks": [
+    {
+      "name": "budget admission",
+      "config": [
+        "CONSTANT Policy = \"edits-outside\""
+      ],
+      "cases": {
+        "file": "packages/cli/src/commands/__fixtures__/select-budget-contract.cases.json",
+        "statesWithoutCases": 1
+      }
+    },
+    {
+      "name": "edits-priced",
+      "config": [
+        "CONSTANT Policy = \"edits-priced\""
+      ],
+      "violates": "EditsRun"
+    },
+    {
+      "name": "edits-free",
+      "config": [
+        "CONSTANT Policy = \"edits-free\""
+      ],
+      "violates": "WithinBudget"
+    },
+    {
+      "name": "unknown-is-new",
+      "config": [
+        "CONSTANT Policy = \"unknown-is-new\""
+      ],
+      "violates": "NoStranger"
+    }
+  ]
+}

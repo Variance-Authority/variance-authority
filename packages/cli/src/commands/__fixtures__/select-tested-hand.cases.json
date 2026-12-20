@@ -1,0 +1,130 @@
+[
+  {
+    "admitted": [
+      "other",
+      "extra"
+    ],
+    "differentCoordinate": "",
+    "first": [
+      "other"
+    ],
+    "plannerReads": true,
+    "scenario": "consumer-misses-reading",
+    "second": [],
+    "secondHasReading": false,
+    "secondReads": true
+  },
+  {
+    "admitted": [
+      "other",
+      "extra"
+    ],
+    "differentCoordinate": "",
+    "first": [
+      "other"
+    ],
+    "plannerReads": true,
+    "scenario": "consumer-misses-ref",
+    "second": [
+      "extra"
+    ],
+    "secondHasReading": true,
+    "secondReads": false
+  },
+  {
+    "admitted": [
+      "other",
+      "extra"
+    ],
+    "differentCoordinate": "",
+    "first": [
+      "other"
+    ],
+    "plannerReads": true,
+    "scenario": "healthy",
+    "second": [
+      "extra"
+    ],
+    "secondHasReading": true,
+    "secondReads": true
+  },
+  {
+    "admitted": [
+      "other",
+      "extra"
+    ],
+    "differentCoordinate": "base",
+    "first": [
+      "other"
+    ],
+    "plannerReads": true,
+    "scenario": "base",
+    "second": [],
+    "secondHasReading": true,
+    "secondReads": true
+  },
+  {
+    "admitted": [
+      "other",
+      "extra"
+    ],
+    "differentCoordinate": "head",
+    "first": [
+      "other"
+    ],
+    "plannerReads": true,
+    "scenario": "head",
+    "second": [],
+    "secondHasReading": true,
+    "secondReads": true
+  },
+  {
+    "admitted": [
+      "other",
+      "extra"
+    ],
+    "differentCoordinate": "suite",
+    "first": [
+      "other"
+    ],
+    "plannerReads": true,
+    "scenario": "suite",
+    "second": [],
+    "secondHasReading": true,
+    "secondReads": true
+  },
+  {
+    "admitted": [
+      "other",
+      "extra"
+    ],
+    "differentCoordinate": "tested",
+    "first": [
+      "other"
+    ],
+    "plannerReads": true,
+    "scenario": "tested",
+    "second": [],
+    "secondHasReading": true,
+    "secondReads": true
+  },
+  {
+    "admitted": [
+      "other",
+      "total",
+      "extra"
+    ],
+    "differentCoordinate": "",
+    "first": [
+      "other",
+      "extra"
+    ],
+    "plannerReads": false,
+    "scenario": "planner-misses-ref",
+    "second": [
+      "total"
+    ],
+    "secondHasReading": true,
+    "secondReads": true
+  }
+]

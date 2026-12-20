@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import type { Page, TestInfo } from '@playwright/test';
 import { moduleId, type ExecutionJournal } from '@variance-authority/sense/journal';
 import { varianceCompletedFixtures } from './completed.js';
-import type { ExecutionRecorder } from './execution.js';
+import type { ExecutionRecorder } from './execution-recorder.js';
 
 // What the execution recorder's tests drive it with: a page that hands over
 // journals, and a checkout holding one real module.

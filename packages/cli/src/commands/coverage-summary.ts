@@ -1,4 +1,5 @@
 // compass: variance-authority.reach.crossings
+import { percentOf } from '@variance-authority/report/map';
 import type { RunOver, SuiteChange, SuiteCount } from '@variance-authority/sense/test-selection';
 import { code } from './comment-text.js';
 import type { CoverageSource } from './coverage-source.js';
@@ -134,7 +135,7 @@ export function leading(count: { readonly run: number; readonly over?: RunOver }
 }
 
 export function ratio(run: number, regions: number): string {
-  return regions === 0 ? '—' : `${((run / regions) * 100).toFixed(1)}%`;
+  return regions === 0 ? '—' : `${percentOf(run, regions).toFixed(1)}%`;
 }
 
 export function grouped(value: number): string {

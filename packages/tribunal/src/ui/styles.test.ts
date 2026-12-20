@@ -1,3 +1,4 @@
+import { MAP_STYLE, PANE_STYLE } from '@variance-authority/report/map';
 import { describe, expect, it } from 'vitest';
 import { REVIEW_STYLES } from './styles.js';
 
@@ -44,6 +45,11 @@ describe('REVIEW_STYLES', () => {
     for (const rule of RULES) counted.set(rule.selector, (counted.get(rule.selector) ?? 0) + 1);
 
     expect([...counted].filter(([, times]) => times > 1).map(([selector]) => selector)).toEqual([]);
+  });
+
+  it('draws the map with the sheet `variance view` draws it with, and nothing else on the page', () => {
+    const [, scoped] = /\n\.va-code-map \{[^\n]*\n([\s\S]*?)\n\}\n/.exec(REVIEW_STYLES) ?? [];
+    expect(scoped).toBe(`${PANE_STYLE}${MAP_STYLE}`.trimEnd());
   });
 
   it('draws a link that is a control in the page’s ink, not the browser’s link blue', () => {

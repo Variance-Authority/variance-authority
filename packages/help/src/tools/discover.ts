@@ -1,9 +1,9 @@
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import type { FileSet, Link, Tool, ToolInvocation, Tree } from '@variance-authority/mcp/tools';
+import type { FileSet, Tool, ToolInvocation, Tree } from '@variance-authority/mcp/tools';
 import { entryPoints, nextPage, OFFSET_SCHEMA, pageAt, pageOf, paged, refusalFor, spellingOf } from '@variance-authority/mcp/tools';
-import { dispatchNotes, type NameHit } from '@variance-authority/sense';
+import { dispatchNotes, routesReached, type NameHit } from '@variance-authority/sense';
 import { startPointNeeded } from './area.js';
-import { atLine, chainsEnd, ownSteps } from './format.js';
+import { atLine, chainsEnd, chainSteps, ownSteps } from './format.js';
 import { foundOf, type Found } from './discover-names.js';
 import { fileNamed, listArg, nameOf, textArg } from './discover-operands.js';
 import { ripgrep } from './ripgrep.js';
@@ -48,7 +48,7 @@ import { importsOf as importersOf, type IndexedUse } from './unpublished.js';
  * file shown carries one shortest chain, built when it is shown: a crossing
  * reads the whole set, and the chain of a file nobody sees is never walked.
  * `to` a name out of a file starts where `uses` stops, at the files importing
- * the name.
+ * the name. The routes those files serve close the first page.
  */
 
 /** Files shown when `limit` is not said; every one is counted. */
@@ -116,21 +116,8 @@ function regexOf(name: string, pattern: string, flags: string): RegExp {
   }
 }
 
-/** How a step that is not a plain import is said on a chain. */
-const STEP: Readonly<Record<string, string>> = {
-  type: 'type import',
-  reexports: 'export … from',
-  dynamic: 'import()',
-  asset: 'asset import',
-};
-
 /** Files of the unresolved ones named before the rest are counted. */
 const NAMED = 5;
-
-/** `a.ts`, `b.ts (type import)`, `c.ts`: each file, and the kind of the import it takes to the next. */
-function chainSteps(links: readonly Link[]): readonly string[] {
-  return links.map((link) => (link.kind === undefined || link.kind === 'imports' ? link.file : `${link.file} (${STEP[link.kind] ?? link.kind})`));
-}
 
 /**
  * What a walk could not see. Along the imports, a reached file whose own
@@ -384,7 +371,9 @@ export const discover: Tool<unknown> = {
     const { kept, header, answer, matched, notes } = answered(input, invocation);
     const noted = notes.map((note) => `note: ${note}`);
     if (answer.length === 0) return ['No file is in all of them:', ...header.map((said) => `- ${said}`), ...noted].join('\n');
-    return [...rowsOf(kept, header, answer, matched, page, spell), ...noted, ...nextPage(page, answer.length, spell)].join('\n');
+    const root = page.offset === 0 && listArg(input, 'to').length > 0 ? invocation?.root : undefined;
+    const routes = root === undefined ? [] : routesReached(root, answer, page.limit);
+    return [...rowsOf(kept, header, answer, matched, page, spell), ...noted, ...nextPage(page, answer.length, spell), ...routes].join('\n');
   },
 
   // Every file in all of the sets, at each line that put it in one; what any

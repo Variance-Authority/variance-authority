@@ -124,6 +124,29 @@ export function newestRegions(index: Uint8Array, id: string): readonly ReadRegio
   return read(buffer(index)!, id)?.map(({ module, name, path, start, end, value }): ReadRegion => [module, name, path, start, end, value ?? null]);
 }
 
+/** The page paths a case's newest run visited, and what it called on each. */
+export interface VisitedRegions {
+  /** Each visit's path, in the order the page was on them. */
+  readonly paths: readonly string[];
+  /** Each region the case crossed, and the visits it ran on by their place in `paths`: none where no visit is known to hold it. */
+  readonly regions: readonly { readonly region: ReadRegion; readonly on: readonly number[] }[];
+}
+
+/**
+ * The paths case `id` visited as `index` holds its newest run; absent where the
+ * index kept no paths of it, which is not a case that visited none. The addon reads it.
+ */
+export function visitedRegions(index: Uint8Array, id: string): VisitedRegions | undefined {
+  const read = native()?.visitedRegionsOfCase;
+  if (read === undefined) throw new Error(`reading a case's paths requires the Sense native addon: ${nativeRefusal() ?? 'the loaded addon has no `visitedRegionsOfCase`'}`);
+  const held = read(buffer(index)!, id);
+  if (held == null) return undefined;
+  return {
+    paths: held.paths,
+    regions: held.regions.map(({ region: { module, name, path, start, end }, on }) => ({ region: [module, name, path, start, end, null], on })),
+  };
+}
+
 function buffer(bytes: Uint8Array | undefined): Buffer | undefined {
   return bytes === undefined ? undefined : Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 }

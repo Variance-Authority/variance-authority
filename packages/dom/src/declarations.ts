@@ -20,10 +20,7 @@ export function declarationsOf(style: CSSStyleDeclaration): Declaration[] {
     // `var()`-tainted shorthand as its *longhand* names with empty values —
     // pending substitution — so `padding: var(--x) var(--y)` appears as four
     // empty `padding-*` entries and skipping them dropped the declaration
-    // entirely. JSDOM's CSSOM keeps the authored shorthand instead, so the same
-    // stylesheet produced different captures under the two profiles and a
-    // shorthand/longhand rewrite read as a change under `chromium` only.
-    // Found by P4; invisible to either profile scored alone.
+    // entirely. jsdom 31 enumerates it the same way.
     if (value === '') {
       pending = true;
       continue;

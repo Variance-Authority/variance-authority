@@ -6,6 +6,7 @@ import {
   type RenderIdentity,
 } from '@variance-authority/core/format';
 import { observeRasters } from './observe.js';
+import visualEvidence from './visual-evidence.cases.json' with { type: 'json' };
 
 const IDENTITY: RenderIdentity = {
   renderer: 'playwright-chromium-existing-page',
@@ -29,7 +30,7 @@ function image(red: number): string {
 function raster(
   documentDigest: string,
   bytes: string,
-  aria: ReturnType<typeof accessibilitySnapshot>,
+  aria?: ReturnType<typeof accessibilitySnapshot>,
 ): Raster {
   return {
     documentDigest,
@@ -38,9 +39,21 @@ function raster(
     height: 2,
     bytes,
     missingFonts: [],
-    accessibility: aria,
+    ...(aria === undefined ? {} : { accessibility: aria }),
   };
 }
+
+/** @spec TLA+ ../../../tools/tla-test-plans/evidence/VisualEvidence.tla */
+it.each(visualEvidence)('keeps the measured signals separate on $subject', async (plan) => {
+  const result = await observeRasters(
+    plan.subject,
+    raster(plan.before.document, image(plan.before.red)),
+    raster(plan.after.document, image(plan.after.red)),
+  );
+
+  expect(result).toMatchObject({ subject: plan.subject, verdict: plan.verdict });
+  expect(result.signals).toStrictEqual(plan.signals);
+});
 
 describe('independent document, pixel and browser accessibility signals', () => {
   const quiet = image(0);

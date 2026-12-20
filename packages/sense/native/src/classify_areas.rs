@@ -38,7 +38,7 @@ pub struct RankedArea {
     pub path: String,
     /// How many files the published source index holds in it, in scope.
     pub files: u32,
-    /// The request's words it holds, as the request wrote them, the one weighing most there first.
+    /// The request's words it holds, each once as the request wrote it, the one weighing most there first.
     pub words: Vec<String>,
     pub score: u32,
     /// Whether one of its files declares a name the source index read: only such an area is a start point the source tree holds.
@@ -333,8 +333,16 @@ pub(crate) fn rank<'a>(asked: &'a BTreeMap<String, String>, paths: &[&'a str], d
                 })
                 .collect();
             let score = weighs.values().sum::<f64>();
+            // A word cut into several stems is named once, weighing what its stems weigh together, as the score adds them.
             // `asked` is in stem order, and the sort is stable, so equal weights keep it.
-            let mut words: Vec<(&String, f64)> = asked.iter().filter_map(|(stem, word)| weighs.get(stem.as_str()).map(|&weight| (word, weight))).collect();
+            let mut words: Vec<(&String, f64)> = Vec::new();
+            for (stem, word) in asked {
+                let Some(&weight) = weighs.get(stem.as_str()) else { continue };
+                match words.iter_mut().find(|(seen, _)| *seen == word) {
+                    Some(named) => named.1 += weight,
+                    None => words.push((word, weight)),
+                }
+            }
             words.sort_by(|one, other| other.1.total_cmp(&one.1));
             RankedArea {
                 path: if directory.is_empty() { ".".to_owned() } else { directory.to_owned() },

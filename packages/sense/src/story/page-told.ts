@@ -43,6 +43,7 @@ const MAGIC = ${JSON.stringify(storyBytes.MAGIC)};
 const INDEX = ${storyBytes.INDEX};
 const EVALUATING = ${storyBytes.EVALUATING};
 const rowAt = (${storyBytes.rowAt.toString()});
+const laid = (${storyBytes.laid.toString()});
 const storyBytes = (${storyBytes.storyBytes.toString()});
 const encoder = new TextEncoder();
 let before = -1;

@@ -23,17 +23,23 @@ use crate::index_chain::OpenedChain;
 use crate::off_thread::{off_thread, OffThread};
 use crate::order::code_unit;
 use crate::segment::NONE;
-use crate::source_tree::{tree, Mocking, EDGE_KINDS, FORMAT, VERSION};
+use crate::source_tree::{Mocking, EDGE_KINDS, FORMAT, VERSION};
 use crate::stored::{partition, Stored};
 
-#[cfg(feature = "standalone-cli")]
 #[path = "source_runtime.rs"]
 mod runtime;
-#[cfg(feature = "standalone-cli")]
 pub(crate) use runtime::RuntimeTree;
 
 #[path = "source_scope.rs"]
 mod scope;
+
+#[path = "source_query_packages.rs"]
+mod packages;
+#[path = "source_query_index.rs"]
+mod index;
+
+#[path = "source_query_scopes.rs"]
+mod scopes;
 
 /// One direction of the arrows: each file's row of neighbours, and the kind of each arrow.
 #[derive(Default)]
@@ -70,6 +76,11 @@ impl Rows {
         }
         Rows { offset, target, kind }
     }
+
+    /// Whether a walk came in by a type's import, which no run loads through.
+    pub(crate) fn by_type(&self, from: Option<(u32, usize)>) -> bool {
+        from.is_some_and(|(_, edge)| EDGE_KINDS[self.kind[edge] as usize] == "type")
+    }
 }
 
 /// The tree, read once: every path in code-unit order, both arrow directions,
@@ -87,6 +98,7 @@ pub(crate) struct Graph {
     hi: u32,
     plain: bool,
     paths_key: OnceLock<String>,
+    index: Option<OpenedChain>,
 }
 
 impl Graph {
@@ -126,7 +138,7 @@ impl Graph {
         let backward = forward.transposed(nodes);
         let unknown = (0..nodes).map(|row| reasons.at(row) != NONE).collect();
         let prefix = if workspace.is_empty() { String::new() } else { format!("{}/", workspace.trim_end_matches('/')) };
-        let mut graph = Graph { text, starts, unknown, forward, backward, prefix, lo: 0, hi: nodes as u32, plain, paths_key: OnceLock::new() };
+        let mut graph = Graph { text, starts, unknown, forward, backward, prefix, lo: 0, hi: nodes as u32, plain, paths_key: OnceLock::new(), index: None };
         if !graph.prefix.is_empty() {
             let prefix = graph.prefix.clone();
             graph.lo = partition(nodes, |row| code_unit(graph.path(row as u32), &prefix).is_lt()) as u32;
@@ -187,11 +199,15 @@ impl Graph {
     /// one it was entered from, so the way back is a shortest chain, and the
     /// first row wins a tie.
     pub(crate) fn walk(&self, seeds: &[u32], backward: bool) -> Walked {
+        self.walk_past(seeds, backward, |_, _| false)
+    }
 
+    /// The same search, stepping over each import `past` names.
+    fn walk_past(&self, seeds: &[u32], backward: bool, past: impl Fn(&Rows, Option<(u32, usize)>) -> bool) -> Walked {
         let rows = if backward { &self.backward } else { &self.forward };
         let (mut depth, mut via) = (vec![NONE; self.nodes()], vec![NONE; self.nodes()]);
         breadth_first(&rows.offset, &rows.target, seeds, |from, next| {
-            if depth[next as usize] != NONE {
+            if past(rows, from) || depth[next as usize] != NONE {
                 return false;
             }
             depth[next as usize] = from.map_or(0, |(node, _)| depth[node as usize] + 1);
@@ -251,7 +267,6 @@ impl SourceTree {
             .map_err(|error| format!("the source tree did not read: {error}"))
     }
 
-    #[cfg(feature = "standalone-cli")]
     pub(crate) fn workspace_paths(&self) -> impl Iterator<Item = &str> {
         (self.graph.lo..self.graph.hi).map(|id| self.graph.said(id))
     }
@@ -288,17 +303,21 @@ pub fn open_source_tree(bytes: Buffer, workspace: String) -> napi::Result<Source
 #[napi(ts_return_type = "Promise<SourceTree | null>")]
 pub fn source_tree_of(root: String, index: String, tsconfig: Option<napi::Either<String, bool>>, code: Vec<String>) -> AsyncTask<OffThread<Option<SourceTree>>> {
     let tsconfig = crate::resolve::Tsconfig::from_js(tsconfig);
-    off_thread(move || {
-        let opened = OpenedChain::read(&index).map_err(napi::Error::from_reason)?;
-        let mocking = Mocking::at(&root, tsconfig, code);
-        opened.map(|held| SourceTree::read(&tree(held.layers(), &mocking), ""))
-            .transpose()
-            .map_err(napi::Error::from_reason)
-    })
+    off_thread(move || tree_at(&root, &index, tsconfig, code).map_err(napi::Error::from_reason))
+}
+
+/// The tree drawn from the source index at `index`, or `None` when none was published there.
+pub(crate) fn tree_at(root: &str, index: &str, tsconfig: crate::resolve::Tsconfig, code: Vec<String>) -> Result<Option<SourceTree>, String> {
+    let mocking = Mocking::at(root, tsconfig, code);
+    OpenedChain::read(index)?.map(|held| packages::from_index(held, &mocking)).transpose()
 }
 
 #[napi]
 impl SourceTree {
+    /// The source-index publication the tree was drawn from, where held whole.
+    #[napi(getter)]
+    pub fn index_digest(&self) -> Option<String> { self.graph.index.as_ref().and_then(packages::index_digest) }
+
     /// How many files the workspace holds.
     #[napi(getter)]
     pub fn size(&self) -> u32 {
@@ -391,6 +410,16 @@ impl SourceTree {
         let seeds: Vec<u32> = seeds.iter().filter_map(|seed| graph.seed(seed)).collect();
         SourceWalk { walked: graph.walk(&seeds, against), graph: Arc::clone(graph) }
     }
+
+    /// Every file a run of which loads one of `seeds`: the walk against the
+    /// imports, past every type's, which no run loads through.
+    /// bound: the files one change names; what they reach stays here
+    #[napi]
+    pub fn loaders(&self, seeds: Vec<String>) -> SourceWalk {
+        let graph = &self.graph;
+        let seeds: Vec<u32> = seeds.iter().filter_map(|seed| graph.seed(seed)).collect();
+        SourceWalk { walked: graph.walk_past(&seeds, true, Rows::by_type), graph: Arc::clone(graph) }
+    }
 }
 
 #[napi]
@@ -440,7 +469,6 @@ pub(crate) fn reached_by<'a>(walks: &[&'a SourceWalk]) -> HashMap<&'a str, bool>
 }
 
 impl SourceWalk {
-    #[cfg(feature = "standalone-cli")]
     pub(crate) fn reached_with_depth(&self) -> impl Iterator<Item = (&str, u32)> {
         self.reached().map(|id| (self.graph.path(id), self.walked.depth[id as usize]))
     }

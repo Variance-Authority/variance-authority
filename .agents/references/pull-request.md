@@ -140,7 +140,10 @@ Each answers its own question; one reviewer finding nothing does not clear the
 others. Each marks a finding blocking or not. Fix the blocking ones, in the code
 or the body, and run them all again, Flow included, until none of them reports
 a blocking finding. A finding still marked blocking after the second round is yours to
-decide: fix it, or set it aside. Every finding not fixed is named in the body
+decide: fix it, or set it aside. An Alignment finding is set aside only with a
+measurement or a failing case in the body that shows why the rule does not
+hold here: CodeRabbit judges the pushed diff by the same rules, and a reason
+without one fails the `alignment` check. Every finding not fixed is named in the body
 with the reason it was set aside.
 
 A diff-mode rejection that the idea review could have seen is an escape: it

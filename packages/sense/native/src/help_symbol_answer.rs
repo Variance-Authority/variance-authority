@@ -12,6 +12,7 @@ use crate::help_key::{can_keep, Keys, SLOT};
 use crate::help_local_names::local_names;
 use crate::help_declared::{declared, DeclaredName, Matching};
 use crate::help_member_words::{member_stop, said, READ_FROM};
+use crate::help_js_export::ToJavaScript;
 use crate::help_members::member_sites;
 use crate::help_name_scope::{owner_of, PackageScope};
 use crate::help_origin::declaration_exported;
@@ -19,6 +20,7 @@ use crate::help_surface::{Surface, Value};
 use crate::help_symbol_published::{published_declarations, published_symbols};
 use crate::help_declared_in::{heads, joined, publishing, rows_of, Readings};
 use crate::help_path_landing::landing;
+use crate::help_reach::{Reach, Who};
 use crate::help_unread::{Said, STORE};
 use crate::help_symbol_exported::{declaring, exported_only, imports_of};
 use crate::help_uses_answer::{stray_heading, DEAD, UNRESOLVED};
@@ -177,8 +179,8 @@ fn exact_symbol(asking: &Asking<'_>, rows: &Rows, name: &str, binds: Vec<Alias>,
     let (bound, kept): (Vec<_>, Vec<_>) = reading.names.into_iter().partition(|held| is_bound(&held.kind));
     let only_members = blocks.is_empty() && kept.is_empty() && aliased.is_empty();
     let limit = said_limit.unwrap_or(DECLARED_CAP);
-    let bindings = listed(&bound, name, limit, "binding", surface);
-    blocks.extend(listed(&kept, name, limit, "declaration", surface));
+    let bindings = listed(layers, &bound, name, limit, "binding", surface);
+    blocks.extend(listed(layers, &kept, name, limit, "declaration", surface));
     if !kept.is_empty() { blocks.extend(unread_line(&reading.unread)); }
     blocks.extend(aliased);
     if !members.is_empty() {
@@ -234,8 +236,8 @@ pub(crate) fn kept_as(held: &DeclaredName) -> &'static str {
 }
 
 /// The blocks of the first `limit` rows, and the count of the `noun`s past them.
-fn listed(rows: &[DeclaredName], name: &str, limit: usize, noun: &str, surface: Surface<'_>) -> Vec<String> {
-    let mut blocks: Vec<_> = rows.iter().take(limit).map(block).collect();
+fn listed(layers: &[Layer], rows: &[DeclaredName], name: &str, limit: usize, noun: &str, surface: Surface<'_>) -> Vec<String> {
+    let mut blocks: Vec<_> = rows.iter().take(limit).map(|held| block(layers, held)).collect();
     if rows.len() > limit {
         let more = rows.len() - limit;
         let plural = if more == 1 { "" } else { "s" };
@@ -460,26 +462,20 @@ fn path_line(site: &PathSite<'_>) -> String {
     format!("  {}:{}{by}{how}{local}{typed}", site.site.at, site.site.line)
 }
 
-fn block(held: &DeclaredName) -> String {
+fn block(layers: &[Layer], held: &DeclaredName) -> String {
     let by = if held.by.is_empty() { String::new() } else { format!(" by {}", held.by) };
     let mut lines = vec![format!("{} [{}]", held.name, held.kind), format!("{}, at {}:{}{by}", kept_as(held), held.at, held.line)];
     lines.extend(held.signature.iter().chain(&held.doc).cloned());
-    let reach = if let Some(line) = held.holder_line {
-        let who = held.holder.as_ref().map_or_else(|| format!("the function written at {}:{line}", held.at), |name| format!("`{name}`"));
-        let inside = if held.holder.is_some() { who.as_str() } else { "that function" };
-        format!("Only {who} can name it: it is declared inside {inside}.")
-    } else {
-        match held.reach.as_deref() {
-            Some("file") => format!("Nothing outside {} can import it: no export of that file names it.", held.at),
-            Some("module") => "Only the module it is declared in, and the modules inside that one, can name it: it is not `pub`.".into(),
-            Some("package") => "Only the files of its package can name it: it is not `public`.".into(),
-            Some("underscore" | "all") => {
-                let by = if held.reach.as_deref() == Some("underscore") { "a leading underscore" } else { "`__all__`" };
-                format!("Another module can still import it by name: {by} keeps it out of `from … import *` only.")
-            }
-            _ => "Who can reach it is not recorded: its reader cannot tell how this file hands it out.".into(),
-        }
-    };
-    lines.push(reach);
+    let reach = Reach::of(held, ToJavaScript::of_kept(layers, held));
+    lines.extend(reach.to_javascript.as_ref().map(|export| export.note(&held.name)));
+    let within = reach.within();
+    lines.push(match &reach.who {
+        Who::Holder { named, again } => format!("Only {named} can name it: it is declared inside {again}."),
+        Who::File => format!("Nothing outside {} can import it: no export of that file names it.", held.at),
+        Who::Module => format!("Only the module it is declared in, and the modules inside that one, can name it{within}: it is not `pub`."),
+        Who::Package => "Only the files of its package can name it: it is not `public`.".into(),
+        Who::ByName(kept) => format!("Another module can still import it by name: {kept} keeps it out of `from … import *` only."),
+        Who::Unrecorded => format!("Who can reach it{within} is not recorded: its reader cannot tell how this file hands it out."),
+    });
     lines.join("\n")
 }

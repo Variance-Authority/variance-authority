@@ -20,7 +20,7 @@ import { acquire } from './acquire.js';
 import { budgetOf } from './budget.js';
 import type { ObserveContext, Outcome, RunOptions } from './run-context.js';
 import { selectionFor } from './run-select.js';
-import { heldNothing, unplannedNotes } from './unplanned.js';
+import { unplannedNotes } from './unplanned.js';
 import { isSlice, type CliObservationRecord, type CliRunReport } from './run-report.js';
 import type { NotObserved } from '@variance-authority/report';
 import { suitePartOf } from './suite-part.js';
@@ -317,7 +317,10 @@ async function observeAll(
     if (outcome.kind === 'observed') observations.push(outcome.record);
     else notObserved.push(outcome.entry);
   }
-  const emptyStore = await heldNothing(deps.store);
+  // Every subject is `new` over an empty store, and `new` too when a plan renames
+  // them all over a full one, so the verdicts cannot say. Absent from a store that
+  // has no list or fails at it: `unplannedNotes` put that failure in the report.
+  const emptyStore = await deps.store.holdsAny?.().then((any) => !any, () => undefined);
 
   // Closed here rather than by the caller: a Storybook collector writes the
   // journal as it closes, and `journeys` below reads that journal. Closed after

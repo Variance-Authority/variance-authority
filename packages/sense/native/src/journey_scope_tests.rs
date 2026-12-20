@@ -42,7 +42,7 @@ fn record_with(tests: &[Test], modules: &[(&str, Vec<(&str, &str, u32, u32, Vec<
 }
 
 fn ask(records: Vec<String>, scopes: &[&str], rows: u32) -> ScopeAsk {
-    ScopeAsk { records, scopes: scopes.iter().map(|one| (*one).to_owned()).collect(), test_file: None, test_name: None, rows, limit: 1, storied: vec!["t.test.ts\0one".to_owned()], judged: vec![], target: None, policy: None }
+    ScopeAsk { records, scopes: scopes.iter().map(|one| (*one).to_owned()).collect(), test_file: None, test_name: None, rows, limit: 1, storied: vec!["t.test.ts\0one".to_owned()], judged: vec![], target: None, counted: None, policy: None, left_out: None }
 }
 
 /// What the cases of `file`, or its case `name`, entered.
@@ -336,4 +336,49 @@ fn a_folder_asked_with_its_parent_is_graded_once() {
     std::fs::remove_file(file).unwrap();
 
     assert_eq!((both.grades.median, both.grades.counts), (alone.grades.median, alone.grades.counts));
+}
+
+#[test]
+fn each_folder_counted_has_the_counts_it_has_when_asked_alone_whatever_holds_it_and_one_nothing_recorded_is_left_out() {
+    let file = graded();
+    let named = |paths: &[&str]| Some(paths.iter().map(|one| (*one).to_owned()).collect());
+    let counted = read(&ScopeAsk { counted: named(&["src", ".", "lib", "docs"]), limit: 0, ..ask(vec![file.clone()], &["."], 0) }).unwrap();
+    let alone = |scope: &str| read(&ScopeAsk { limit: 10, ..ask(vec![file.clone()], &[scope], 10) }).unwrap().grades.counts;
+    let expected: Vec<_> = ["src", ".", "lib"].map(|scope| (scope.to_owned(), alone(scope))).into();
+    std::fs::remove_file(file).unwrap();
+
+    assert_eq!(counted.grades.counted.unwrap().into_iter().map(|one| (one.path, one.counts)).collect::<Vec<_>>(), expected);
+}
+
+#[test]
+fn a_folder_counted_whose_recorded_files_are_in_no_grade_has_a_count_of_none_at_every_grade() {
+    let file = graded();
+    // `lib/c.ts` is a test file in the second record, and a test file is graded in none.
+    let tested = record_of("lib/c.ts", &[]);
+    let read = read(&ScopeAsk { counted: Some(vec!["lib".to_owned()]), ..ask(vec![file.clone(), tested.clone()], &["."], 0) }).unwrap();
+    for one in [file, tested] {
+        std::fs::remove_file(one).unwrap();
+    }
+
+    assert_eq!(read.grades.counted.unwrap().iter().map(|one| one.counts.iter().sum::<u32>()).collect::<Vec<_>>(), [0]);
+}
+
+#[test]
+fn a_function_a_comment_leaves_out_is_in_no_grade_and_neither_it_nor_its_file_is_counted_as_unrun() {
+    let file = record(&[
+        ("src/a.ts", vec![("module", "", 1, 20, vec![]), ("function", "left", 2, 4, vec![]), ("function", "idle", 6, 9, vec![]), ("function", "ran", 11, 14, vec![0])]),
+        ("src/b.ts", vec![("module", "", 1, 3, vec![])]),
+        ("src/c.ts", vec![("module", "", 1, 3, vec![])]),
+    ]);
+    let left = |file: &str, functions: &[(u32, u32)]| ScopeLeftOut { record: 0, file: file.to_owned(), functions: functions.to_vec() };
+    let asked = Some(vec![left("src/a.ts", &[(2, 4)]), left("src/b.ts", &[(2, 2), (3, 3)]), left("lib/z.ts", &[(1, 1)]), ScopeLeftOut { record: 1, ..left("src/c.ts", &[(1, 3)]) }]);
+    let read = read(&ScopeAsk { left_out: asked, limit: 10, ..ask(vec![file.clone()], &["src"], 10) }).unwrap();
+    std::fs::remove_file(file).unwrap();
+
+    // `idle` and the top level of `c.ts` at F, `ran` at C.
+    assert_eq!(&read.grades.counts[..4], [2, 0, 0, 1]);
+    let left = read.rows.iter().find(|row| row.name == "left").unwrap();
+    assert_eq!((left.grade.as_deref(), left.next.as_deref()), (None, None));
+    // `left` of `a.ts` and two of `b.ts`; `lib/z.ts` is not of the area, and another record's `c.ts` is not the one its functions are read from.
+    assert_eq!((read.unrun, read.unrun_files, read.left_out), (1, 1, 3));
 }

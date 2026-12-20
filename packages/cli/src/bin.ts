@@ -64,6 +64,11 @@ export async function main(
   }
 
   try {
+    // An agent's host calls this after every tool call, so it loads nothing else.
+    if (parsed.command === 'hook') {
+      const { runHook } = await import('./commands/hook.js');
+      return await runHook(streams);
+    }
     // Wraps a command rather than answering about a project, so its exit is that
     // command's, whatever it was, and nothing below has a say in it.
     if (parsed.command === 'job') {
@@ -85,6 +90,10 @@ export async function main(
     if (parsed.command === 'proves') {
       const { runProves } = await import('./commands/proves.js');
       return await runProves(parsed, streams);
+    }
+    if (parsed.command === 'culprit') {
+      const { runCulprit } = await import('./commands/culprit.js');
+      return await runCulprit(parsed, streams);
     }
     // Loaded here and not above: the version and the help answer without a
     // command, and every module a command needs is a module they would wait on.

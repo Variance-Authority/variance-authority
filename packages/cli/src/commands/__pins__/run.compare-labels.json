@@ -1,0 +1,28 @@
+exit 0
+{
+  "run": {
+    "labels": [
+      "one",
+      "two"
+    ],
+    "cases": 12,
+    "parted": 0,
+    "same": 10,
+    "cannotTell": {
+      "cases": 2,
+      "leftOut": [],
+      "incomplete": 2
+    },
+    "missing": {
+      "one": 0,
+      "two": 0
+    },
+    "single": 12,
+    "unsteady": {
+      "places": 0,
+      "said": 0,
+      "order": 0
+    },
+    "entries": []
+  }
+}

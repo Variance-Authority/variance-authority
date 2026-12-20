@@ -126,6 +126,6 @@ async function recorded(): Promise<void> {
       blocks: regions.map(({ entered, ...block }) => ({ ...block, crossings: entered.map((test) => ({ test, distance: 0 })) })),
     })),
   }, owners) }));
-  const { sections } = await landCases(at, {}, root, [{ path: shard, coverage: { tests: files.map((file) => ({ file, complete: true })) } }]);
+  const { sections } = await landCases(at, {}, root, { path: shard, coverage: { tests: files.map((file) => ({ file, complete: true })) } });
   writeFileSync(at, withCaseSections(readFileSync(at), sections));
 }

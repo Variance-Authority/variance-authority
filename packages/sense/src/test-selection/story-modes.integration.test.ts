@@ -12,6 +12,7 @@ import { basename, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { afterAll, describe, expect, it } from 'vitest';
 import { readCommitRuns } from './commit-runs.js';
+const { decodeStory } = (await import('../../dist/story/decode.js')) as typeof import('../story/decode.js');
 
 const stories = (await import('../../dist/story/format.cjs'))
   .default as typeof import('../story/format.cjs');
@@ -67,13 +68,13 @@ async function told(
   expect((await readdir(directory)).filter((name) => name.endsWith('-story-run'))).toEqual([]);
   const decoded = await Promise.all(
     paths.map(async (path) =>
-      stories.decodeStory(await readFile(resolve(directory, path))),
+      decodeStory(await readFile(resolve(directory, path))),
     ),
   );
   return decoded
     .map(
       ({ name, visits, notes, stopped }) =>
-        `${name}: visits ${[...visits].join(',')}, ${notes.map(([, text]) => acrossRuns(text)).join(' | ')}${stopped ? ', stopped' : ''}`,
+        `${name}: visits ${[...visits].join(',')}, ${acrossRuns(notes.map(([, text]) => text)).join(' | ')}${stopped ? ', stopped' : ''}`,
     )
     .sort();
 }

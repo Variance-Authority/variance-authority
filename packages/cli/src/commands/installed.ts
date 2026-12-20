@@ -90,6 +90,19 @@ export interface DiffPoint {
   readonly ranWithout?: ReadonlySet<string>;
 }
 
+/** `point` asked for each file once: a commit's text never changes, so every stage of one command shares the first answer. */
+export function askedOnce(point: DiffPoint): DiffPoint {
+  const texts = new Map<string, Promise<string | undefined>>();
+  return {
+    ...point,
+    at(path) {
+      const held = texts.get(path) ?? point.at(path);
+      texts.set(path, held);
+      return held;
+    },
+  };
+}
+
 /**
  * `point` as the install a recording ran on: each lockfile and manifest the
  * runs record keeps (`kept-install.ts` in sense) answers with its kept text,

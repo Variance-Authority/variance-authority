@@ -11,8 +11,9 @@
 // compass: variance-authority.report.agent-surface
 
 use crate::compact::Layer;
-use crate::help_members::{indexed_extensions, MemberSite, A_CLASS, A_TYPE_LITERAL};
+use crate::help_members::{indexed_extensions, MemberSite};
 use crate::help_surface::Surface;
+use crate::member_declarations::{A_CLASS, A_TYPE_LITERAL};
 use crate::read_any::{language_of, Language};
 
 /// What the index reads members from, as a sentence names it.

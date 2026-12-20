@@ -1,11 +1,11 @@
 # Split a test suite across CI jobs
 
 Shard a [supported](supported-frameworks.md#split-a-run-across-ci-jobs) suite with `--shard k/n`, and each shard takes whole test files by how long they took on the last recorded run, not by
-how many there are. Each file goes in turn, longest first, to the shard with
-the least time so far, so the shards finish close together. Each shard
-computes the split from the record the run handed it and the files it collects,
-without talking to the others, so shards that read one record at one commit run
-every file in exactly one shard, and a shard run again takes the files it took.
+how many there are. Each file is handed out in turn, longest first, to the shard with
+the least time so far, so the shards finish close together, and each shard also
+[picks the order it starts them in](#what-order-a-shard-starts-its-files-in).
+Shards that read one record at one commit run every file in exactly one shard,
+without talking to each other, and a shard run again takes the files it took.
 
 Here is this repository's unit suite, 782 test files and 3,259 s of test time,
 on four shards:
@@ -131,11 +131,19 @@ jobs:
         with:
           fetch-depth: 0
       - run: npm ci
+      - run: npx --no-install variance index --fast-index
       - run: npx --no-install variance carry hand "$RUNNER_TEMP/base"
       - uses: actions/upload-artifact@v7
         with:
           name: variance-base
           path: ${{ runner.temp }}/base
+          retention-days: 30
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        if: github.event_name == 'pull_request'
+        with:
+          name: variance-reading
+          path: ${{ runner.temp }}/reading
           retention-days: 30
           if-no-files-found: error
 
@@ -159,7 +167,10 @@ jobs:
       - run: npx vitest run --shard ${{ matrix.shard }}
 ```
 
-The last step is your runner's own shard command: `npx jest --shard` and
+`variance index --fast-index` reads your imports once, in `plan`. `carry hand`
+then hands each test file's distance from the change with the times, so every
+shard can [start the files nearest the change first](#what-order-a-shard-starts-its-files-in)
+without an index of its own. The last step is your runner's own shard command: `npx jest --shard` and
 `npx playwright test --shard` take the same `${{ matrix.shard }}`.
 
 A shard run again now selects what it selected the first time. Selection takes
@@ -234,16 +245,31 @@ leaves out before any starts. Set at all, even empty, it selects, and the change
 is measured from the commit the record names. Each shard reads the record from
 the share, as above, and places only the files the change selects.
 
-`variance shards` counts the same way with two flags:
+`variance shards` takes these flags when it counts a selection:
 
 - **`--since <ref>`** leaves out of the count the files the change lets the run
   skip, as the shards themselves leave them out. As for the shards, the change is
-  measured from the commit the record names, so any ref turns it on.
+  measured from the commit the record names. For an ordinary reading, any ref
+  turns it on. See the merge queue note below for a tested handoff.
 - **`--collected <file>`** is the runner's own list of the suite's test files.
   The record holds only the files it has seen, so a test file the change adds
   is counted from the list, priced at the median, as the shards price it. List
   the suite alone: with several Vitest projects, pass `--project <name>` to
   `vitest list`, or every other suite's files are counted too.
+- **`--hand <file>`** writes the reading `--since` made to that file. Hand the
+  file to every shard in `VARIANCE_AUTHORITY_READING`, and each shard cuts its
+  selection and its placement from it instead of reading the change from git
+  again. Shards that each read the change can read it differently: in a clone
+  without trees, one whose fetch fails declines and runs every file while its
+  siblings run the selection, so a file lands in two shards. A shard handed a
+  file it cannot read stops, naming the file. Each shard also starts its files
+  by the distances in that reading, so it builds no index and reads no git to
+  order them. When shards of a pull request run several passes, count with
+  `--at-distance 0-` so the reading carries every hop.
+
+In a [merge queue](selecting.md#a-pull-request-in-the-merge-queue), a shard
+uses the planner's decision about what already ran. See “Hand a merge queue
+selection to its shards” in the `variance-authority` skill.
 
 With the list, a change that affects no test answers `0 shards`, and the build
 starts none. Without it, only recorded files are counted, the answer says so,
@@ -302,12 +328,13 @@ jobs:
       - id: count
         run: |
           set -o pipefail
+          npx --no-install variance index --fast-index
           npx --no-install variance carry hand "$RUNNER_TEMP/base"
           npx vitest list --filesOnly > "$RUNNER_TEMP/collected.txt"
           since=()
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
-            npx --no-install variance index
-            since=(--since origin/main --collected "$RUNNER_TEMP/collected.txt")
+            since=(--since origin/main --at-distance 0- --collected "$RUNNER_TEMP/collected.txt" --hand "$RUNNER_TEMP/reading/unit.json")
+            mkdir -p "$RUNNER_TEMP/reading"
           fi
           shards=$(npx --no-install variance shards --suite unit --setup 90 --workers 8 "${since[@]}" --format json | jq -c .matrix)
           echo "shards=$shards" >> "$GITHUB_OUTPUT"
@@ -315,6 +342,13 @@ jobs:
         with:
           name: variance-base
           path: ${{ runner.temp }}/base
+          retention-days: 30
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        if: github.event_name == 'pull_request'
+        with:
+          name: variance-reading
+          path: ${{ runner.temp }}/reading
           retention-days: 30
           if-no-files-found: error
 
@@ -336,10 +370,16 @@ jobs:
           name: variance-base
           path: ${{ runner.temp }}/base
       - run: npx --no-install variance carry receive "$RUNNER_TEMP/base"
+      - uses: actions/download-artifact@v8
+        if: github.event_name == 'pull_request'
+        with:
+          name: variance-reading
+          path: ${{ runner.temp }}/reading
       - run: |
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
-            npx --no-install variance index
             export VARIANCE_AUTHORITY_SINCE=
+            export VARIANCE_AUTHORITY_AT_DISTANCE=0-
+            export VARIANCE_AUTHORITY_READING="$RUNNER_TEMP/reading/unit.json"
           fi
           npx vitest run --shard ${{ matrix.shard }}
 ```
@@ -351,8 +391,9 @@ Playwright shards kept out of the share as [above](#start-only-what-the-change-n
 `VARIANCE_AUTHORITY_SINCE` is set only on a pull request, since setting it at
 all selects. The record comes from the share, so the suite needs
 `"carry": "share"`: with no record to read, every test file runs. `plan` hands every
-shard its one read, as in [a shard run again](#run-a-failed-shard-again). In CI a selection needs the
-[source index](source-index.md), so each job builds it first.
+shard its one read, as in [a shard run again](#run-a-failed-shard-again).
+The planner builds the [source index](source-index.md) and hands every pull
+request shard the reading with the distances it measured.
 [`shards`: how many CI jobs a suite is worth](../packages/cli/README.md#shards-how-many-ci-jobs-a-suite-is-worth)
 lists every flag and the JSON.
 
@@ -364,7 +405,9 @@ the exception: Playwright runs it in every shard that keeps a test depending on
 it.
 
 - **The files**: what the runner collected, after the change's selection. Shards
-  that check out the same commit collect the same files.
+  that check out the same commit collect the same files, and shards handed the
+  [plan's reading](#start-only-what-the-change-needs) cut the same selection
+  from it.
 - **The times**: the record `carry hand` read. Shards of one build read the same
   one. Each shard's record names the record it read, and combining the shards'
   records fails the build when two of them name different ones, since a file
@@ -393,6 +436,72 @@ shards ran, naming the file and both records.
 
 Computing the whole split costs each shard less than a millisecond: 0.34 ms for
 this repository's 782 files.
+
+## What order a shard starts its files in
+
+A shard runs several files at once, and its last file to start can leave one
+worker busy while the others sit idle. So under Vitest, Jest and Playwright 1.62
+or newer, `withTestSelection` also orders the files, from the same recorded
+times. A run with no `--shard` is ordered too, and so is a `node:test` run
+started by [`runNodeTest`](node-test.md):
+
+1. A file that failed on the last run goes first, under Vitest and Jest, which
+   remember it. Playwright and `node:test` report nothing about the last run.
+2. A test file at most one import from the change goes next, so a test the
+   change breaks fails early.
+3. A test file two imports away goes after those.
+4. Every other file follows.
+
+Inside each of the last three groups the longest goes first, and a file the
+record has no time for counts as the median of the others. The slow files far
+from the change therefore start in the middle of the run, and the short ones
+left for the end keep the workers finishing together. Every run is ordered this
+way, whether it runs a selection or the whole suite.
+
+The change is what differs from the commit the times were recorded at. Once a
+run on your branch has recorded newer times, it is what differs from where the
+branch left its mainline. When nothing differs from that commit, as on a
+mainline build whose commit a merge queue already recorded, it is what that
+commit brought over its first parent. The distance comes from
+[the source index](source-index.md). In a sharded build, run
+`variance index --fast-index` before `carry hand`, and the shards take the
+distances with the times; a job that receives nothing runs it before its tests.
+A shard whose commit or changed files are not the ones the distances were worked
+out for reads its own index, or says it has none. An `import type` does not count, because a run loads nothing through
+it, so a file can be nearer or further here than under `--at-distance`, which
+follows the imports a recorded run took. A new file git does not track yet counts
+as changed. Without an index, or when the clone does not hold that commit or the
+parent it is compared with, as a shallow one may not, no distance is known and
+the longest file goes first. `fetch-depth: 2` is enough for the parent.
+Reading the distances took 86 to 113 ms for this repository's 1,722 test files on a busy
+laptop.
+
+In a model of this repository's last 60 merges, four shards of four workers
+finish a unit test file one import from the change after 3 s on average, where
+longest first finishes it after 75 s, and the slowest shard ends at 107 s either
+way. A suite whose slowest file takes much of a shard pays for the early signal:
+the integration suite's slowest shard ends at 135 s instead of 123 s.
+
+The run prints the order it took once, on stderr, with the record the times came
+from: `files start one import from the change first, then two, then the rest,
+longest first in each, by the times recorded at <commit>`, or `files start
+longest first, …`, ending with why: no file is within two imports, nothing
+changed, or the distances could not be read, such as with no source index.
+
+With no recorded times, the runner's own order stands, and the line says why.
+The runner's order also stands, with no line, when your configuration names its
+own sequencer, under `--shuffle`, in watch mode, and in Playwright's UI mode and
+`--list`.
+
+Vitest and Playwright order the files inside each project, and run the projects
+in the order they already did, so a long file in a later project still starts
+after the earlier projects' files. The tests in a file, and Playwright's setup and teardown
+projects, stay where they were. Inside a project, Playwright starts together the
+files that share worker options, so the order holds within each such set.
+Rstest has no setting that orders files, so it keeps its own order.
+
+An unsharded run reads only a record already on the machine, and downloads none
+to order its files.
 
 ## Keep Jest's transforms between runs
 

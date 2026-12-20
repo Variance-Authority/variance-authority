@@ -1,14 +1,37 @@
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
-import { selectionFrom, timesFrom } from './selection-environment.js';
+import { describe, expect, it, vi } from 'vitest';
+import { runNodeTest } from './node-test.js';
+import { takeReadFor } from './record-base.js';
+import { askedSelection, orderingTimes, selectionFrom, timesFrom } from './selection-environment.js';
+import type { SequencerClass } from './vitest-sequencer.js';
+import { withTestSelection } from './vitest.js';
+
+// The handoff test admits no node:test files, so there is no worker recording to fold.
+vi.mock('./runner.js', () => ({ startRecording: () => ({ finish: async () => {} }) }));
 
 /** The cli this checkout builds, linked into a scratch checkout as an install would. */
 const CLI = fileURLToPath(new URL('../../../cli', import.meta.url));
 
 describe('the selection the environment asks for', () => {
+  it('passes no collected files to a selection the caller supplied', async () => {
+    const selection = { skip: new Set<string>(), notes: [], read: 'sha256:handed' };
+    const handed = vi.fn(async () => selection);
+    const landing = '/handed-selection/coverage.bin';
+    const ask = askedSelection(handed, () => landing, { root: '/checkout' }, {
+      VARIANCE_AUTHORITY_SINCE: '',
+      VARIANCE_AUTHORITY_BUDGET: '15',
+    })!;
+
+    const received = await ask(['test/collected.test.ts']);
+    const read = takeReadFor(landing);
+    expect(received).toBe(selection);
+    expect(handed.mock.calls).toEqual([[]]);
+    expect(read).toBe(selection.read);
+  });
+
   it('is absent without VARIANCE_AUTHORITY_SINCE, so every file runs', () => {
     expect(selectionFrom({}, { root: '/checkout' }, () => {})).toBeUndefined();
   });
@@ -83,12 +106,15 @@ describe('the selection the environment asks for', () => {
       const cli = resolve(root, 'node_modules', '@variance-authority', 'cli');
       await mkdir(cli, { recursive: true });
       await writeFile(resolve(cli, 'package.json'), JSON.stringify({ name: '@variance-authority/cli', type: 'module', main: 'index.js' }));
-      await writeFile(resolve(cli, 'index.js'), 'export async function selectSuite(request) { return { notes: [JSON.stringify(request.budget ?? null)] }; }');
-      const asked = async (env: NodeJS.ProcessEnv) => (await selectionFrom({ VARIANCE_AUTHORITY_SINCE: '', ...env }, { root }, () => {})!()).notes;
+      await writeFile(resolve(cli, 'index.js'), 'export async function selectSuite(request) { return { notes: [JSON.stringify(request.budget ?? null), JSON.stringify(request.collected ?? null)] }; }');
+      const asked = async (env: NodeJS.ProcessEnv, collected?: readonly string[]) =>
+        (await selectionFrom({ VARIANCE_AUTHORITY_SINCE: '', ...env }, { root }, () => {})!(collected)).notes;
 
-      expect(await asked({ VARIANCE_AUTHORITY_BUDGET: '15' })).toEqual(['15']);
-      expect(await asked({ VARIANCE_AUTHORITY_BUDGET: '' })).toEqual(['null']);
-      expect(await asked({})).toEqual(['null']);
+      expect(await asked({ VARIANCE_AUTHORITY_BUDGET: '15' })).toEqual(['15', 'null']);
+      expect(await asked({ VARIANCE_AUTHORITY_BUDGET: '15' }, [])).toEqual(['15', '[]']);
+      expect(await asked({ VARIANCE_AUTHORITY_BUDGET: '15' }, ['test/added.test.ts'])).toEqual(['15', '["test/added.test.ts"]']);
+      expect(await asked({ VARIANCE_AUTHORITY_BUDGET: '' }, ['test/added.test.ts'])).toEqual(['null', 'null']);
+      expect(await asked({})).toEqual(['null', 'null']);
       for (const value of ['soon', '0', '-5']) {
         expect(() => selectionFrom({ VARIANCE_AUTHORITY_SINCE: '', VARIANCE_AUTHORITY_BUDGET: value }, { root }, () => {}))
           .toThrow(`VARIANCE_AUTHORITY_BUDGET=${value} is not a number of seconds above 0`);
@@ -126,6 +152,22 @@ describe('the selection the environment asks for', () => {
       const env = { VARIANCE_AUTHORITY_SINCE: '', VARIANCE_AUTHORITY_AT_DISTANCE: '0-1' };
 
       expect((await selectionFrom(env, { root }, () => {})!()).notes).toEqual(['{"from":0,"to":1,"by":"environment"}']);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('hands the cli the reading the plan of the run made, and none when the variable is empty', async () => {
+    const root = await mkdtemp(resolve(tmpdir(), 'variance-selection-reading-'));
+    try {
+      const cli = resolve(root, 'node_modules', '@variance-authority', 'cli');
+      await mkdir(cli, { recursive: true });
+      await writeFile(resolve(cli, 'package.json'), JSON.stringify({ name: '@variance-authority/cli', type: 'module', main: 'index.js' }));
+      await writeFile(resolve(cli, 'index.js'), 'export async function selectSuite(request) { return { notes: [JSON.stringify(request.reading ?? null)] }; }');
+      const asked = async (env: NodeJS.ProcessEnv) => (await selectionFrom({ VARIANCE_AUTHORITY_SINCE: '', ...env }, { root }, () => {})!()).notes;
+
+      expect(await asked({ VARIANCE_AUTHORITY_READING: '/tmp/readings/unit.json' })).toEqual(['"/tmp/readings/unit.json"']);
+      expect(await asked({ VARIANCE_AUTHORITY_READING: '' })).toEqual(['null']);
     } finally {
       await rm(root, { recursive: true, force: true });
     }
@@ -184,6 +226,84 @@ describe('the selection the environment asks for', () => {
       const selection = selectionFrom({ VARIANCE_AUTHORITY_SINCE: '' }, { root, from }, () => {});
 
       expect((await selection!()).declined).toMatch(/^no execution journal at /);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+});
+
+class GivenOrder {
+  async sort<T>(files: T[]): Promise<T[]> {
+    return files;
+  }
+  async shard<T>(files: T[]): Promise<T[]> {
+    return files;
+  }
+}
+
+const runners = [
+  ['node:test', async (root: string, files: readonly string[], coverageFile: string) => {
+    await runNodeTest({ root, files, coverageFile });
+  }],
+  ['Vitest', async (root: string, files: readonly string[], coverageFile: string) => {
+    const configured = withTestSelection({ root, test: { sequence: { sequencer: GivenOrder as never } } }, { record: false, coverageFile });
+    const Sequencer = configured.test!.sequence!.sequencer as unknown as SequencerClass;
+    await new Sequencer({ config: { root } }).sort(files.map((moduleId) => ({ moduleId })));
+  }],
+] as const;
+
+it.each(runners)('hands the files %s collected to the budget before filtering', async (_runner, run) => {
+  const root = await mkdtemp(resolve(tmpdir(), 'variance-runner-collection-'));
+  const request = resolve(root, 'request.json');
+  try {
+    const cli = resolve(root, 'node_modules', '@variance-authority', 'cli');
+    await mkdir(cli, { recursive: true });
+    await writeFile(resolve(cli, 'package.json'), JSON.stringify({ name: '@variance-authority/cli', type: 'module', main: 'index.js' }));
+    await writeFile(resolve(cli, 'index.js'), [
+      "import { writeFile } from 'node:fs/promises';",
+      'export async function selectSuite({ budget, collected }) {',
+      `  await writeFile(${JSON.stringify(request)}, JSON.stringify({ budget, collected }));`,
+      '  return { whole: new Set(), skip: new Set(), only: new Set(), notes: [] };',
+      '}',
+    ].join('\n'));
+    vi.stubEnv('VARIANCE_AUTHORITY_SINCE', '');
+    vi.stubEnv('VARIANCE_AUTHORITY_RAN_AT', undefined);
+    vi.stubEnv('VARIANCE_AUTHORITY_BUDGET', '1');
+    const collected = ['test/known.test.ts', 'test/another-name.ts'];
+
+    await run(root, collected.map((file) => resolve(root, file)), resolve(root, 'coverage.bin'));
+
+    expect(JSON.parse(await readFile(request, 'utf8'))).toEqual({ budget: 1, collected });
+  } finally {
+    vi.unstubAllEnvs();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+describe('the times a run orders its files by', () => {
+  it('leave the order to the runner, and fail nothing, when they cannot be read', async () => {
+    const root = await mkdtemp(resolve(tmpdir(), 'variance-ordering-broken-cli-'));
+    try {
+      const cli = resolve(root, 'node_modules', '@variance-authority', 'cli');
+      await mkdir(cli, { recursive: true });
+      await writeFile(resolve(cli, 'package.json'), JSON.stringify({ name: '@variance-authority/cli', type: 'module', main: 'index.js' }));
+      await writeFile(resolve(cli, 'index.js'), "throw new Error('a broken install');");
+
+      expect(await orderingTimes(resolve(root, 'coverage.va'), { root, byFile: false })()).toMatchObject({ unread: expect.stringContaining('a broken install') });
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('are asked of what this machine holds, so ordering a run fetches nothing', async () => {
+    const root = await mkdtemp(resolve(tmpdir(), 'variance-ordering-held-'));
+    try {
+      const cli = resolve(root, 'node_modules', '@variance-authority', 'cli');
+      await mkdir(cli, { recursive: true });
+      await writeFile(resolve(cli, 'package.json'), JSON.stringify({ name: '@variance-authority/cli', type: 'module', main: 'index.js' }));
+      await writeFile(resolve(cli, 'index.js'), 'export async function suiteTimes({ suite, fetch }) { return { unread: JSON.stringify({ suite, fetch }) }; }');
+
+      expect(await orderingTimes(resolve(root, 'coverage.va'), { root, suite: 'unit', byFile: false })()).toEqual({ unread: '{"suite":"unit","fetch":"never"}' });
     } finally {
       await rm(root, { recursive: true, force: true });
     }

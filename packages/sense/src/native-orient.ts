@@ -9,7 +9,8 @@
  * numbers are made.
  */
 
-import type { NativeOrientEntrypoint, NativeOrientRoles } from './native-orient-roles.js';
+import type { NativeOrientCycleCalls } from './native-orient-cycles.js';
+import type { NativeOrientEntrypoint, NativeOrientPackageFolders, NativeOrientRoles } from './native-orient-roles.js';
 
 /**
  * One name another package takes. Its share is of every use the package
@@ -26,7 +27,7 @@ export interface NativeOrientShare {
 
 /** One other package on one side of an asked package, largest share first. */
 export interface NativeOrientFlow {
-  /** The other package; absent for files no named manifest sits above. */
+  /** The other package; absent for files no package holds. */
   readonly package?: string | null;
   readonly directory?: string | null;
   /** Of the side's uses. */
@@ -237,6 +238,8 @@ export interface NativeOrientLayers {
   /** Absent when there was nothing to fold, and `unmade` says why. */
   readonly packages?: readonly NativeOrientPackageLayer[] | null;
   readonly unmade?: string | null;
+  /** Every area, largest first among its siblings. */
+  readonly areas: readonly Pick<NativeOrientMapRow, 'id' | 'name' | 'packages' | 'low' | 'high' | 'median'>[];
 }
 
 /** The code map as folded, or as kept when nothing it is folded from moved. */
@@ -259,7 +262,7 @@ export interface NativeOrientMapMade {
 export interface NativeOrientMapPrepared {
   /** Absent when no map was folded, and `unmade` says why. */
   readonly map?: NativeOrientMapMade | null;
-  /** Why no map was folded, as a clause: `the root's is the only named manifest`, `no manifest names a package`, or `the source index holds no file records`. */
+  /** Why no map was folded, as a clause: `the root is the only package`, `no manifest names a package`, or `the source index holds no file records`. */
   readonly unmade?: string | null;
   /** Git could not list the checkout: the files are the ones the index holds, and the manifests the ones found beside them. */
   readonly walked: boolean;
@@ -351,7 +354,7 @@ export interface NativeOrientMapListing {
 }
 
 /** The addon's code-map calls, kept apart from the scanner's other calls. */
-export interface NativeOrientMaps {
+export interface NativeOrientMaps extends NativeOrientCycleCalls {
   /**
    * Fold the source index at `index` into the code map kept beside it, with no
    * scan's listing to carry: git lists the checkout for the map. `scanned` is a
@@ -367,8 +370,10 @@ export interface NativeOrientMaps {
   orientLayers?(index: string): NativeOrientLayers | null;
   /** The shipped files kept beside the index at `index`; `null` when none are kept. */
   orientShipped?(index: string): NativeOrientShipped | null;
-  /** The roles of the files under `from` kept beside the index at `index`, with the first `limit` loose ends; `null` when none are kept. */
-  orientRoles?(index: string, from: string | null, files: readonly string[] | null, limit: number): NativeOrientRoles | null;
+  /** The roles of the files under `from` kept beside the index at `index`, with the first `limit` loose ends, and the routes of the checkout at `root`; `null` when none are kept. */
+  orientRoles?(root: string, index: string, from: string | null, files: readonly string[] | null, limit: number, off: readonly string[] | null): NativeOrientRoles | null;
+  /** Every package as its folders, files counted by role, from what is kept beside the index at `index`; `null` when no roles are. */
+  orientPackageFolders?(index: string): readonly NativeOrientPackageFolders[] | null;
   /** The declared roles in the index at `index`, checked against the shipped files kept beside it; `null` when either is missing. */
   checkDeclaredRoles?(index: string): Promise<NativeDeclaredRoleCheck | null>;
 }

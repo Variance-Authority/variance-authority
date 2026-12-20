@@ -135,7 +135,7 @@ impl Walker<'_> {
             _ => {}
         }
 
-        self.region(body, Kind::Loop, &format!("{label}/body"));
+        self.region(body, Kind::Loop, &crate::naming::body(&label));
         label
     }
 }

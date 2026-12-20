@@ -9,7 +9,8 @@
  */
 
 import { readFile, readdir } from 'node:fs/promises';
-import { basename, isAbsolute, relative, resolve, sep } from 'node:path';
+import { isAbsolute, relative, resolve, sep } from 'node:path';
+import { native, nativeRefusal } from '../addon.js';
 import type { ModuleId } from '../instrument/index.js';
 import type { CoverageBlock } from './index.js';
 
@@ -42,24 +43,28 @@ export function cleanId(id: string): string {
   return id.split('?')[0] ?? id;
 }
 
+/** The addon's one product-source rule: `native/src/product_source.rs`. */
+export interface NativeProductSources {
+  /** Whether each absolute path is product source, 1 or 0, in the order asked. */
+  productSources(paths: string[]): Uint8Array;
+}
+
 /**
- * Product source, as every runner seam defaults to reading it.
+ * Product source, as every runner seam defaults to reading it and every count
+ * of the source holds it: the addon's one rule, `product_source` in
+ * `native/src/product_source.rs`.
  *
  * A `*.config.[cm]?[jt]s` file is read by a loader rather than by the test
  * environment, so the setup shim that installs the probe log has never run
  * where one evaluates: instrumented, its first probe throws and takes the run
- * with it. Vitest also excludes declared `globalSetup` entries because they
- * run outside the workers' case records.
+ * with it. A declaration has no code to run. Vitest also excludes declared
+ * `globalSetup` entries because they run outside the workers' case records.
  */
 export function defaultInclude(file: string): boolean {
-  return (
-    isAbsolute(file) &&
-    /\.[cm]?[jt]sx?$/.test(file) &&
-    !/\.(?:test|spec)\.[cm]?[jt]sx?$/.test(file) &&
-    !/\.config\.[cm]?[jt]s$/.test(basename(file)) &&
-    !file.split(sep).includes('node_modules') &&
-    !file.split(sep).includes('dist')
-  );
+  // The seam places probes through the addon, so without it there is nothing to include for.
+  const addon = native();
+  if (addon === undefined) throw new Error(`product source is the native addon's to say, and it did not load: ${nativeRefusal()}`);
+  return addon.productSources([file])[0] === 1;
 }
 
 export function projectPath(root: string, file: string): string {

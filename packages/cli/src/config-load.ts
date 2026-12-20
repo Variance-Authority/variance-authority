@@ -82,7 +82,7 @@ function rootAnswers(
         'looks for it; this file is not that one, so set it there',
     );
   }
-  // The same rule for `suites`, `before`, `entrypoints`, `tiers` and `typescript`, compared by file rather than
+  // The same rule for `suites`, `before`, `entrypoints`, `tiers`, `typescript` and `conventions`, compared by file rather than
   // by value: two files declaring the same suites today are two places to
   // change tomorrow.
   const atRoot = realpathSync(baseDir) === realpathSync(repositoryRoot(baseDir));
@@ -110,6 +110,13 @@ function rootAnswers(
         'looks for it; this file is not that one, so declare them there',
     );
   }
+  if (settings['view'] !== undefined && !atRoot) {
+    throw new ConfigError(
+      source,
+      'view',
+      'is read from the variance.config.json at the repository root, where the live Map looks for it',
+    );
+  }
   if (settings['tiers'] !== undefined && !atRoot) {
     throw new ConfigError(
       source,
@@ -124,6 +131,14 @@ function rootAnswers(
       'typescript',
       'is read from the variance.config.json at the repository root, where every scan looks for it; ' +
         'this file is not that one, so declare it there',
+    );
+  }
+  if (settings['conventions'] !== undefined && !atRoot) {
+    throw new ConfigError(
+      source,
+      'conventions',
+      'is read from the variance.config.json at the repository root, where `variance ask orient --roles` ' +
+        'looks for it; this file is not that one, so set it there',
     );
   }
   const suites = declaredSuites(baseDir);

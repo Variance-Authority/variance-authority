@@ -5,8 +5,8 @@ import { CHARGE, told } from './grow-values-route.fixture.js';
 import { CHARGES, CHARGE_TEXT, USES, charged, charges, checkout, grow, usesFee, values } from './grow-values.fixture.js';
 
 vi.mock('@variance-authority/sense/story', async (importActual) => {
-  const { listStories, readRoute } = await import('./grow-values-route.fixture.js');
-  return { ...(await importActual<typeof import('@variance-authority/sense/story')>()), listStories, readRoute };
+  const { listStories, readHanded } = await import('./grow-values-route.fixture.js');
+  return { ...(await importActual<typeof import('@variance-authority/sense/story')>()), listStories, readHanded };
 });
 
 /** Each class's fast-check arbitrary, as the answer spells it: `0` is the value `n > 0` compares with, so its constant. */

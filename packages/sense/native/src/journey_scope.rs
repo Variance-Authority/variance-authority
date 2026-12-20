@@ -26,6 +26,9 @@ use crate::package_owners::packages_above;
 #[path = "journey_scope_rows.rs"]
 mod scope_rows;
 use scope_rows::{rows_of, ScopeRow, ScopeStep};
+#[path = "journey_scope_left_out.rs"]
+mod left_out;
+use left_out::{LeftOut, ScopeLeftOut};
 
 /// What a folder is asked for.
 #[napi(object)]
@@ -49,7 +52,11 @@ pub struct ScopeAsk {
     pub judged: Vec<String>,
     /// The grade the scopes are asked against; absent, the asked scope and the level directly below it are listed.
     pub target: Option<String>,
+    /// Folders to count by themselves, each whatever else is asked holds it, as `grades.counted` answers: of the files `scopes` holds, so ask them with `.` there.
+    pub counted: Option<Vec<String>>,
     pub policy: Option<ScopePolicy>,
+    /// What comments leave out of the recording.
+    pub left_out: Option<Vec<ScopeLeftOut>>,
 }
 
 #[napi(object)]
@@ -81,6 +88,8 @@ pub struct ScopeRead {
     pub record_files: u32,
     /// Functions no case ran.
     pub unrun: u32,
+    /// Functions of the area's files a comment leaves out of the recording: none is graded or counted as unrun.
+    pub left_out: u32,
     /// Files a case ran that no kept verdict judged, top-level code alone included.
     pub unjudged: u32,
     /// The first `limit` of them, by their longest function, each with a test file to judge it.
@@ -202,7 +211,8 @@ fn read(ask: &ScopeAsk) -> Result<ScopeRead, String> {
     // Callbacks of one name on the same lines are one function, as `areaOf` folds a part into a region of the same lines.
     let mut by_lines: HashMap<(String, String, u32, u32), usize> = HashMap::new();
     let mut files: HashMap<String, File> = HashMap::new();
-    let mut framed: HashSet<String> = HashSet::new();
+    // Each file with the record that frames it, the first that holds it.
+    let mut framed: HashMap<String, usize> = HashMap::new();
     // The test's cases read by the id the record gives each, so a case several records hold is read once.
     let mut read_cases: HashSet<String> = HashSet::new();
     // A case any record holds a stopped run of, though another finished it.
@@ -211,7 +221,7 @@ fn read(ask: &ScopeAsk) -> Result<ScopeRead, String> {
     // name one suite finds ambiguous would otherwise read the other suites alone.
     let mut unchosen: Option<String> = None;
     let mut chose: Option<String> = None;
-    for record in &ask.records {
+    for (at_record, record) in ask.records.iter().enumerate() {
         let journey = Journey::open(record)?;
         // Under a test, which of this record's cases are its own; under a folder, every case counts.
         let mut asked: Option<Vec<bool>> = None;
@@ -261,7 +271,7 @@ fn read(ask: &ScopeAsk) -> Result<ScopeRead, String> {
             if (asked.is_none() && !within(file, &ask.scopes)) || test_files.contains(file) {
                 continue;
             }
-            let frames = !framed.contains(file);
+            let frames = !framed.contains_key(file);
             if frames {
                 first.push(file.to_owned());
             }
@@ -347,7 +357,7 @@ fn read(ask: &ScopeAsk) -> Result<ScopeRead, String> {
                 *state.tests.entry(test).or_default() += cases;
             }
         }
-        framed.extend(first);
+        framed.extend(first.into_iter().map(|file| (file, at_record)));
     }
     // Under a test, the area is what its cases entered: a function or file they did not is not in it.
     functions.retain(|function| function.asked);
@@ -355,22 +365,29 @@ fn read(ask: &ScopeAsk) -> Result<ScopeRead, String> {
 
     let map = ask.policy.as_ref().and_then(|one| crate::orient_map_state::kept(&one.index))
         .and_then(|(current, state)| current.then_some(state));
-    let manifests = ask.policy.as_ref().and_then(|one| one.root.as_deref())
-        .filter(|root| map.is_none() && Path::new(root).is_absolute())
-        .map(|root| {
-            let relative = files.keys().map(String::as_str)
-                .filter(|path| Path::new(path).components().all(|component| matches!(component, Component::Normal(_))));
-            packages_above(root, relative)
-        }).unwrap_or_default();
-    let policy = Policy::of(ask.policy.as_ref(), map, manifests)?;
+    let root = ask.policy.as_ref().and_then(|one| one.root.as_deref()).filter(|root| Path::new(root).is_absolute());
+    // A path outside the checkout is neither a package's nor git's to answer for.
+    let inside = || files.keys().map(String::as_str)
+        .filter(|path| Path::new(path).components().all(|component| matches!(component, Component::Normal(_))));
+    let manifests = root.filter(|_| map.is_none()).map(|root| packages_above(root, inside())).unwrap_or_default();
+    // Git is asked only about files the map does not hold: a source file newer than it is told from one git ignores.
+    let ignored = root.map_or_else(|| (HashSet::new(), true), |root| {
+        let unmapped: Vec<&[u8]> = inside()
+            .filter(|file| !interned.contains_key(*file) && map.as_ref().is_none_or(|map| map.graph.file_index(file).is_none()))
+            .map(str::as_bytes).collect();
+        let (found, whole) = crate::git::worktree_moved::ignored(Path::new(root), &unmapped);
+        (found.into_iter().filter_map(|path| String::from_utf8(path).ok()).collect(), whole)
+    });
+    let policy = Policy::of(ask.policy.as_ref(), map, manifests, ignored)?;
     let rules: HashMap<_, _> = files.keys().map(|file| (file.as_str(), policy.file(file, interned.contains_key(file)))).collect();
     // Role eligibility applies to grading, independently of the recorded scope.
     let mut ranked: HashMap<String, Vec<usize>> = HashMap::new();
-    for function in functions.iter().filter(|one| rules[one.file.as_str()].eligible) {
+    let left = LeftOut::of(ask.left_out.as_deref(), &framed);
+    for function in functions.iter().filter(|one| rules[one.file.as_str()].eligible && !left.function(&one.file, one.start, one.end)) {
         ranked.entry(function.file.clone()).or_default().push(reach_rank(!function.tests.is_empty(), &function.inner));
     }
     for (file, state) in files.iter().filter(|(file, _)| rules[file.as_str()].eligible) {
-        if let Some(top) = state.top {
+        if let Some(top) = state.top.filter(|&top| top || !left.file(file)) {
             ranked.entry(file.clone()).or_default().push(reach_rank(top, &state.top_inner));
         }
     }
@@ -379,7 +396,7 @@ fn read(ask: &ScopeAsk) -> Result<ScopeRead, String> {
     let mut unrun = 0;
     let mut unstoried = 0;
     let mut recording: HashMap<u32, u32> = HashMap::new();
-    for function in &functions {
+    for function in functions.iter().filter(|one| !left.function(&one.file, one.start, one.end)) {
         if function.tests.is_empty() {
             unrun += 1;
         } else if !function.storied {
@@ -407,7 +424,7 @@ fn read(ask: &ScopeAsk) -> Result<ScopeRead, String> {
         rule.eligible && !rule.flexible
     }) {
         if state.tests.is_empty() {
-            unrun_files += 1;
+            unrun_files += u32::from(!left.file(file));
         } else if !judged.contains(file.as_str()) {
             unjudged.push((file, state));
         }
@@ -427,10 +444,10 @@ fn read(ask: &ScopeAsk) -> Result<ScopeRead, String> {
         })
         .collect();
 
-    let (rows, judged_steps) = rows_of(ask, functions, &judged, &rules);
+    let (rows, judged_steps) = rows_of(ask, functions, &judged, &rules, &left);
     let target = ask.target.as_deref().map(rank_of).transpose()?;
     let everything = [".".to_owned()];
-    let grades = grade_scopes(&ranked, if ask.scopes.is_empty() { &everything } else { &ask.scopes }, &Levels { target, limit: ask.limit as usize }, &policy, &rules);
+    let grades = grade_scopes(&ranked, if ask.scopes.is_empty() { &everything } else { &ask.scopes }, &Levels { target, limit: ask.limit as usize, counted: ask.counted.as_deref() }, &policy, &rules);
     Ok(ScopeRead {
         rows,
         judged_steps,
@@ -440,6 +457,7 @@ fn read(ask: &ScopeAsk) -> Result<ScopeRead, String> {
         record: record.into_iter().take(ask.limit as usize).map(|(test, _)| names[test as usize].clone()).collect(),
         record_files,
         unrun,
+        left_out: left.count(files.keys()),
         unjudged: unjudged.len() as u32,
         judge,
         unrun_files,

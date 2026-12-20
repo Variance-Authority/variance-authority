@@ -1,0 +1,118 @@
+exit 0
+story  packages/app/src/cart.test.js > goes wide
+  goes through 121 files in 121 steps
+  said as before the test began, before its first step:
+    » and 122 more lines
+  said as the test began, before its first step:
+    » and 1 more line
+  drawn by files: by declarations it would be 7758 characters, and a story is kept under 5000;
+  narrow it with --in <file>, --package <name> or --around <step>, or read every step with --whole
+  the steps through the package `ui`, and the step either side of each run of them
+
+  packages/ui/src/wide.js  step 1
+  packages/ui/src/wide/part0.js  step 2
+  packages/ui/src/wide/part1.js  step 3
+  packages/ui/src/wide/part2.js  step 4
+  packages/ui/src/wide/part3.js  step 5
+  packages/ui/src/wide/part4.js  step 6
+  packages/ui/src/wide/part5.js  step 7
+  packages/ui/src/wide/part6.js  step 8
+  packages/ui/src/wide/part7.js  step 9
+  packages/ui/src/wide/part8.js  step 10
+  packages/ui/src/wide/part9.js  step 11
+  packages/ui/src/wide/part10.js  step 12
+  packages/ui/src/wide/part11.js  step 13
+  packages/ui/src/wide/part12.js  step 14
+  packages/ui/src/wide/part13.js  step 15
+  packages/ui/src/wide/part14.js  step 16
+  packages/ui/src/wide/part15.js  step 17
+  packages/ui/src/wide/part16.js  step 18
+  packages/ui/src/wide/part17.js  step 19
+  packages/ui/src/wide/part18.js  step 20
+  packages/ui/src/wide/part19.js  step 21
+  packages/ui/src/wide/part20.js  step 22
+  packages/ui/src/wide/part21.js  step 23
+  packages/ui/src/wide/part22.js  step 24
+  packages/ui/src/wide/part23.js  step 25
+  packages/ui/src/wide/part24.js  step 26
+  packages/ui/src/wide/part25.js  step 27
+  packages/ui/src/wide/part26.js  step 28
+  packages/ui/src/wide/part27.js  step 29
+  packages/ui/src/wide/part28.js  step 30
+  packages/ui/src/wide/part29.js  step 31
+  packages/ui/src/wide/part30.js  step 32
+  packages/ui/src/wide/part31.js  step 33
+  packages/ui/src/wide/part32.js  step 34
+  packages/ui/src/wide/part33.js  step 35
+  packages/ui/src/wide/part34.js  step 36
+  packages/ui/src/wide/part35.js  step 37
+  packages/ui/src/wide/part36.js  step 38
+  packages/ui/src/wide/part37.js  step 39
+  packages/ui/src/wide/part38.js  step 40
+  packages/ui/src/wide/part39.js  step 41
+  packages/ui/src/wide/part40.js  step 42
+  packages/ui/src/wide/part41.js  step 43
+  packages/ui/src/wide/part42.js  step 44
+  packages/ui/src/wide/part43.js  step 45
+  packages/ui/src/wide/part44.js  step 46
+  packages/ui/src/wide/part45.js  step 47
+  packages/ui/src/wide/part46.js  step 48
+  packages/ui/src/wide/part47.js  step 49
+  packages/ui/src/wide/part48.js  step 50
+  packages/ui/src/wide/part49.js  step 51
+  packages/ui/src/wide/part50.js  step 52
+  packages/ui/src/wide/part51.js  step 53
+  packages/ui/src/wide/part52.js  step 54
+  packages/ui/src/wide/part53.js  step 55
+  packages/ui/src/wide/part54.js  step 56
+  packages/ui/src/wide/part55.js  step 57
+  packages/ui/src/wide/part56.js  step 58
+  packages/ui/src/wide/part57.js  step 59
+  packages/ui/src/wide/part58.js  step 60
+  packages/ui/src/wide/part59.js  step 61
+  packages/ui/src/wide/part60.js  step 62
+  packages/ui/src/wide/part61.js  step 63
+  packages/ui/src/wide/part62.js  step 64
+  packages/ui/src/wide/part63.js  step 65
+  packages/ui/src/wide/part64.js  step 66
+  packages/ui/src/wide/part65.js  step 67
+  packages/ui/src/wide/part66.js  step 68
+  packages/ui/src/wide/part67.js  step 69
+  packages/ui/src/wide/part68.js  step 70
+  packages/ui/src/wide/part69.js  step 71
+  packages/ui/src/wide/part70.js  step 72
+  packages/ui/src/wide/part71.js  step 73
+  packages/ui/src/wide/part72.js  step 74
+  packages/ui/src/wide/part73.js  step 75
+  packages/ui/src/wide/part74.js  step 76
+  packages/ui/src/wide/part75.js  step 77
+  packages/ui/src/wide/part76.js  step 78
+  packages/ui/src/wide/part77.js  step 79
+  packages/ui/src/wide/part78.js  step 80
+  packages/ui/src/wide/part79.js  step 81
+  packages/ui/src/wide/part80.js  step 82
+  packages/ui/src/wide/part81.js  step 83
+  packages/ui/src/wide/part82.js  step 84
+  packages/ui/src/wide/part83.js  step 85
+  packages/ui/src/wide/part84.js  step 86
+  packages/ui/src/wide/part85.js  step 87
+  packages/ui/src/wide/part86.js  step 88
+  packages/ui/src/wide/part87.js  step 89
+  packages/ui/src/wide/part88.js  step 90
+  packages/ui/src/wide/part89.js  step 91
+  packages/ui/src/wide/part90.js  step 92
+  packages/ui/src/wide/part91.js  step 93
+  packages/ui/src/wide/part92.js  step 94
+  packages/ui/src/wide/part93.js  step 95
+  packages/ui/src/wide/part94.js  step 96
+  packages/ui/src/wide/part95.js  step 97
+  packages/ui/src/wide/part96.js  step 98
+  packages/ui/src/wide/part97.js  step 99
+  packages/ui/src/wide/part98.js  step 100
+  packages/ui/src/wide/part99.js  step 101
+  packages/ui/src/wide/part100.js  step 102
+  packages/ui/src/wide/part101.js  step 103
+  packages/ui/src/wide/part102.js  step 104
+  packages/ui/src/wide/part103.js  step 105
+  packages/ui/src/wide/part104.js  step 106
+  … and 15 more files

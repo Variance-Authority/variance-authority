@@ -51,6 +51,14 @@ lines were not timed is listed by line, and a test from a run recorded without
 statement lines lists only the functions it ran. When a story is recorded for
 the test, `variance story` prints the story instead.
 
+For a Playwright test the explanation ends with the page paths the test visited,
+in order, and the code that ran on each. A path is kept [as
+observed](../packages/playwright-test/README.md#record-which-page-paths-a-case-visited),
+without its origin, query or hash. After them come the endpoints of the
+application the test asked, each with [who
+answered](../packages/playwright-test/README.md#record-which-endpoints-a-case-asked):
+the test's mock, the browser's cache or the server.
+
 ## What you already know, and what you do not
 
 With [Sense](../packages/sense/README.md) set up for your runner, as
@@ -560,7 +568,11 @@ large.
   `variance covering` answers it from the journeys every run already keeps.
 - **Not a performance test or a benchmark.** A loop that runs many thousands of
   times runs many times slower while it is recorded, and a test's story has
-  counts, not times. Use a profiler for time. The story of a request to a running
+  counts, not times. [Measure the time](#is-the-change-faster), and use a small test to see
+  [which loops do the same work again](#which-loops-do-the-same-work-again) or
+  [which work outgrows its list](#which-work-outgrows-its-list). When
+  one loop fills up a story you need for another reason,
+  [leave its lines out](selecting.md#leave-a-hot-loop-out). The story of a request to a running
   application [does have times](vantage.md#what-each-function-was-handed-and-when-it-ran).
 - **Not when a stack trace already names the line.** Open that line.
 
@@ -584,6 +596,9 @@ that recording set up first:
   [`tests` option](../packages/storybook-collector/README.md#skipping-stories-nothing-touched),
   over a preview built with its addon. Each story is a case, named by its title
   and name.
+- **Cargo.** [`variance cargo`](rust-reference.md#record-a-story-of-each-test),
+  whose stories hold each function's entry and each round of a loop, and
+  nothing a test said.
 - **Any other runner in Node**, such as `node:test` or Mocha, recorded through
   [`@variance-authority/sense/runner`](../packages/sense/README.md#record-a-runner-this-package-has-no-seam-for).
   A story holds what ran inside the case body handed to `case`, so run each hook
@@ -591,7 +606,8 @@ that recording set up first:
 
 Then set
 `VARIANCE_AUTHORITY_STORY=1` and name the tests with your runner's own
-arguments, one test or one file:
+arguments, one test or one file. `variance cargo` takes Cargo's package and target
+arguments rather than one test, and records a story of each test they build:
 
 ```bash
 VARIANCE_AUTHORITY_STORY=1 yarn vitest run src/cart.test.ts -t "removes the last item"
@@ -599,6 +615,7 @@ VARIANCE_AUTHORITY_STORY=1 yarn jest src/cart.test.ts -t "removes the last item"
 VARIANCE_AUTHORITY_STORY=1 yarn rstest run src/cart.test.ts -t "removes the last item"
 VARIANCE_AUTHORITY_STORY=1 yarn playwright test tests/cart.spec.ts -g "removes the last item"
 VARIANCE_AUTHORITY_STORY=1 variance run --subjects "story:cart--*"
+VARIANCE_AUTHORITY_STORY=1 variance cargo --suite unit
 ```
 
 Under Playwright, Storybook and the browser modes of Vitest and Rstest, the
@@ -863,6 +880,371 @@ that lands at another commit on every failing run is set apart like any other
 line the code said. A test run without a document has no `page` note and no
 changes.
 
+## Which loops do the same work again
+
+A loop's count says how often it went round, and not whether the rounds did the
+same work. A loop over a thousand different items is often fine, while one that
+reads a whole file again for each of three items is often not. Once the test has
+[a story](#record-one), ask it for what the rounds had in common:
+
+```bash
+variance story --name "prices three items" --repeats
+```
+
+```text
+  2 loops and callbacks made some of the same visits in every round, the most made again first;
+  the same visits are not the same input, so read one before you change it
+  a round runs until the next begins, so it can hold work of a generator's or a stored callback's caller, or of another call of the same function
+  again 6000  3 rounds, 3000 visits the same in each, of 3002-3032  src/cart.ts:40-46  Cart/priceAll, for
+  again    8  5 rounds,    2 visits the same in each, of 2          src/cart.ts:48     Cart/priceAll/map.arg0
+```
+
+A visit is one entry into a function, a branch or the body of a loop. In the
+first row, each of three rounds made the same 3000 visits, so 6000 visits came
+after the first round had already made them. `of` is the fewest and the most
+visits a round made. A story does not hold where the last round ended, so `of`
+leaves that round out, and the last round is compared with the others up to the
+next code of the same function outside the loop. When the function ran more than
+once, the row is the run that repeated most. A loop whose rounds share nothing
+but the loop itself is not listed, and past 20 rows the answer counts the rest.
+
+A function written in a call, such as `map((item) => …)`, is read like the body
+of a loop. One handed over by its name, as in `map(price)`, is not listed.
+Neither is a loop written in the test file itself.
+
+A round is everything that ran until the next one began, so a row can hold work
+that is not the loop's own:
+
+- The loop of a generator gives control back to its caller in every round, and
+  the caller's work is counted with it.
+- A callback that is stored and called later, such as an event listener, is
+  counted with whatever ran between two calls of it.
+- A function that calls itself, or whose async calls overlap, can have rounds of
+  two calls read as one, because a story does not hold where a call ended.
+
+A row is a place to read, not a defect. A loop that does one thing for each of
+ten items is listed as well, and that can be the work that was asked for. The row
+cannot say how long the work took, or whether the rounds were given the same
+input: a visit that opens a file counts as much as one that adds two numbers.
+Work inside a library that is not instrumented makes no visits. Before you say a
+change is faster, [measure it](#is-the-change-faster).
+
+To see what a round ran, read the steps through the loop's file with
+`--in src/cart.ts`. Work done twice outside a loop, such as two callers that
+compute the same thing, is not listed, so an empty answer does not say that
+nothing was done twice. When the header says the recording filled up, the rows
+cover only the part before that: give the test fewer items.
+
+## Which work outgrows its list
+
+Code that is slow on real data is often fast in its tests, because the tests hand
+it three items. What shows earlier is how its work changes with its input. Give
+the code a short list in one test and a longer one in another,
+[record both](#record-one), and ask for what grew:
+
+```bash
+variance story --file src/cart.test.ts --growth
+```
+
+```text
+growth  read from 2 stories
+  1 of 1 function handed lists of different lengths visited some code more times than the longer list explains, the furthest beyond it first;
+  a longer list is not the only thing that differs between two calls, so read one before you change it
+  a story records no returns, so a function counts as returned once another function runs and the story never comes back to it; a call made as the last thing a function does is charged to the caller below it, which a row names as through that function or directly, and a function nothing instrumented called, such as a test in a file the run did not instrument, is called by the runner; a call a function makes of itself counts in the outer call, and of the lists a call is handed, only the longest array is read
+  beyond 72  12 items 144 visits,  6 items 36 visits  src/cart.ts:12-16  clashes
+      `offers` of 12 items in src/cart.test.ts > checks twelve offers
+      `offers` of 6 items in src/cart.test.ts > checks six offers
+```
+
+Handed 6 items, one call of `clashes` ran the code on lines 12 to 16
+36 times, which is 6 for each item. At the same 6 for each, 12 items would make 72
+visits. The call made 144, so 72 are beyond the list. A loop inside a loop looks
+like this, and so can other work, so read the lines before you decide. Code that
+visits each item once, in lists of any length, is not listed, and neither is the
+function a sort compares with. A function has one row, for the part of it that
+went furthest beyond. Handed several lists, a call is read by the longest, and
+the row names it.
+
+`--growth` reads many tests at once: the newest story of every test that
+`--file`, `--name`, `--project` and `--label` match, or of every test that has
+one. The two lengths may come from different test files, or from two calls in one
+test.
+
+A row is a place to read, not a defect:
+
+- **Two calls can differ in more than length.** A list of twelve records that
+  each hold fifty rows makes more visits than three records of one row each,
+  and the work can still be one visit for each row.
+- **A small `beyond` can be chance.** Work for one or two items often leaves
+  early. Hand the function a list several times longer and see whether the row
+  grows.
+- **A call that calls itself holds the inner calls' work.** The outer call is
+  handed the longest list and counts every visit of the function inside it, so a
+  recursion is listed by its whole work. A story does not record where a call
+  ends: where nothing shows the outer call going on after the inner one, the two
+  read as calls one after the other, each under its own list.
+- **A listener written in the call counts for it only while the call runs.** An
+  arrow that `listen(items, () => refresh())` registered and that fires after the
+  call returned is no part of that call. A listener with a name of its own is its
+  own function.
+- **It has counts, not times.** [Measure the time](#is-the-change-faster) at a size
+  you expect in real use, before and after a change.
+
+An empty answer does not say that nothing grows. Only the lengths of arrays are
+read, not those of a `Map`, a `Set` or a string, and a list inside an object is
+read only where a guard of the function checks it. Work in a function that was
+called is that function's own row, under the list it was handed itself; work in a
+callback with no name, while the call it is written in runs, is that call's.
+
+The last lines of the answer count what was not read:
+
+- functions handed lists of one length only, empty lists aside;
+- files changed between two stories: only calls at the newest text are compared,
+  so record the older tests again;
+- files the recording holds no functions for, such as a built `dist/`;
+- calls handed more than a note holds, 240 characters: a longer list may be past
+  the cut;
+- stories that lost some of what their test ran or said: give the test fewer
+  items.
+
+### A size no list says
+
+A test can build its input itself, from a number, and hand the code no list at
+all. `--growth` then reads the size from the stories. The tests that start on one
+line of one file, such as those a loop or `it.each` writes, are one family, and
+the stories of three or more of them are compared region by region. The loops
+that walk the input once are most of a program's work, and their visits grow
+together: that shared growth is the size. A region whose visits rise at 1.5
+powers of it or faster is listed:
+
+```text
+  of 1 test family sized by the loops that walk their input, 3 regions rose at 1.5 powers of the size or faster, the steepest first;
+  a size read from the tape is the input up to a constant, so read the region before you change it
+  slope 2.00  src/pairs.js:7  pairs  for#1/body/for#0/body/if#0/then
+      28 visits at size 1 in pairs 14, 252 at 3 in pairs 42, 2,268 at 9 in pairs 126
+  slope 2.00  src/pairs.js:6  pairs  for#1/body/for#0/body
+      196 visits at size 1 in pairs 14, 1,764 at 3 in pairs 42, 15,876 at 9 in pairs 126
+  slope 2.00  src/pairs.js:7  pairs  for#1/body/for#0/body/if#0/else
+      168 visits at size 1 in pairs 14, 1,512 at 3 in pairs 42, 13,608 at 9 in pairs 126
+```
+
+The size is the smallest run's multiple, not a count of items: the tests here
+built 14, 42 and 126 items, and the loop inside the loop ran their square. A
+region inside a loop that grows is multiplied by that loop's rounds, so the size
+is read from the regions no growing region is around.
+
+A family has no size, and the last line counts it, when it ran fewer than three
+stories, when its sizes are fewer than three apart or span less than four times,
+when its stories could not place the same files, or when two growths are shared
+by as many regions and neither is a power of the other: then two inputs moved
+apart, and either could be the size. Where two growths are shared alike and one
+is a power of the other, the slower is the size.
+
+### Time no visit shows
+
+Work where no probe is adds time and no visit: a builtin such as a spread that
+copies every key the rounds before it added, or code the recording left out. A
+reducer that spreads its accumulator makes one call a round, so its visits grow
+with the size while its time grows with the square. A test's story reads the
+clock every 256 visits it keeps and where each test starts and ends, and
+`--growth` reads each round of a family's stories against that clock: a round
+whose time rises at half a power of the rounds or faster, while its visits a
+round stay flat, is listed beside the regions that outgrew the size:
+
+```text
+  1 round took longer the more rounds ran while its visits stayed flat, the steepest first;
+  the cost is where no probe is, a builtin or code the recording left out, between one round's start and the next
+  slope 0.81  cases/superlinear-case/fixture/ours/spread-reducer.js:5  byKey/reduce.arg0  entry
+      0.068 ms a round at 800 rounds in n 800, 0.097 ms a round at 1,600 rounds in n 1600, 0.21 ms a round at 3,200 rounds in n 3200
+```
+
+The rounds are the axis, so a family needs no size for this: its rounds must
+reach three counts or more, the most at least four times the fewest. The most
+rounds must take 2 ms or more in every story, since a loop of microseconds is
+read in the clock's noise; where a test ran more than once at one count, the
+slowest run at the fewest rounds must stay under the fastest at the most. A
+round's time is read between the first and the last tick the loop holds, since
+a tick before it or after it may hold work the loop did not do: a loop of fewer
+than about 512 visits holds too few ticks and is not read. A round's time runs
+from its start to the next round's start, so the cost may be
+under the round or after it in the loop that calls it: where listed rounds ran
+as many times as each other in every story, they are one loop seen from each
+region it visits once a round, and only the region the loop enters first is
+listed. The story that ran a family's code first in its process ran it before
+the engine compiled it, and its rounds hold that cost; with sizes run smallest
+first it would slow the fewest rounds and hide a rise, so it is left out of the
+time reading, and a family must still reach three counts without it. A Rust
+story keeps no clock, and a story a browser page hands over keeps none yet, so
+this reads JavaScript stories that ran in Node only.
+
+A cost a fixed per-round cost swamps is not read. A scan that reads a file in
+8 KiB chunks up to a 1 MiB cap and re-splits its text on each read is quadratic
+in its reads, but the cap keeps its sizes within eight times, and the fixed
+cost of a read holds a round's time flat until about 64 reads: its time in all
+rises with a slope near 1.4, under the square this reading needs.
+
+## Which callers multiply work
+
+`--growth` reads the lists a function was handed. Work also grows where nothing
+hands a list: a caller calls a function once for each item, and that function
+goes over every item it was given so far. Each call stays small, and the calls
+together are a loop inside a loop. Ask which callers call one function many
+times each time they run, over one test whose loop makes the call nine times or
+more, or one test recorded at three sizes or more, such as an `it.each` over
+them:
+
+```bash
+variance story --file src/cart.test.ts --amplifiers
+```
+
+```text
+amplifiers  read from 3 stories
+  1 caller called a function more than once in one run, marked rows first, then the most visits beyond one call;
+  quadratic, 1 of those shown: across three sizes or more of one test, each size makes more calls each time the caller runs and more visits each call
+  growing, 1 of those shown: within one run of the caller, over eight calls or more, each call makes more visits the later it comes
+  a story records no returns, so a function counts as returned once another function runs and the story never comes back to it; a call made as the last thing a function does is charged to the caller below it, which a row names as through that function or directly, and a function nothing instrumented called, such as a test in a file the run did not instrument, is called by the runner
+  beyond 280  3-15 calls each run  4-16 visits each call  in 3 stories  quadratic  growing in 1 story
+      src/cart.ts:4-8 Cart/addAll
+        calls src/cart.ts:10-15 Cart/add
+      growing in src/cart.test.ts > adds 16 items
+      15 calls each run, 16 visits each call in src/cart.test.ts > adds 16 items
+      7 calls each run, 8 visits each call in src/cart.test.ts > adds 8 items
+      3 calls each run, 4 visits each call in src/cart.test.ts > adds 4 items
+```
+
+The test `adds %i items` runs at 4, 8 and 16 items. Each time `addAll` ran it called `add` once for
+each item, and each call of `add` went over the items added before it, about two
+visits an item, so the mean call made about as many visits as the test has
+items. The row counts one call fewer than the items, because the last call is the last thing
+`addAll` does and is counted for the caller below it. A row is one caller and
+one function it calls. `beyond` estimates the visits made by calls past the
+first each time the caller ran: in each story, the calls past one in each run
+that called the function, times the mean visits each call made, summed over the
+stories:
+2 × 4 + 6 × 8 + 14 × 16 = 280. It orders the rows after the marked ones. A
+mark claims that the visits grow faster than the calls, and each mark reads
+that on the size it can control:
+
+- `quadratic` compares the sizes of one test: a test is its first line that
+  ran, so the cases of one `it.each` are one test, and two tests are two
+  however alike. Each story of the test is one point, its calls each run and
+  its visits each run. The test needs three call counts or more, the most at
+  least four times the fewest, a call's median cost that ranks with the count
+  of calls, and visits that rise against calls with a log-log slope of 1.5 or
+  more. Cases of one `it.each` that hand in different inputs, rather than one
+  input at several sizes, jump between costs instead of climbing, and fail the
+  rank. Here 3, 7 and 15 calls make 12, 56 and 240
+  visits a run: a slope of 1.9.
+- `growing` reads one run of the caller: eight calls or more along the row,
+  taken in the order they were made, cost more the later they come. Their costs
+  rank with their order, the last quarter costs at least twice the first, and
+  they climb as a ramp, not as one step: a straight line through them leaves
+  less unexplained than the best split into a cheap part and a dear part. A
+  step is a branch that starts running, or a buffer that starts flushing, not
+  state that builds up. The tests named under `growing in` are where it did,
+  one test being enough: here only `adds 16 items` put eight calls or more on
+  the row.
+
+The last lines name the tests where the row did the most work: open those
+first.
+
+A row can also be `unproven`, which is a state, not a mark. Across different
+tests its calls each run and its visits each call rise together, and no one
+test runs it at three sizes, so nothing yet tells one input driving both from
+tests that each brought their own:
+
+```text
+  beyond 1121.5  1-2 calls each run  30-118.5 visits each call  in 21 stories  unproven
+      src/checkout/total.ts:12-30 totalOf
+        calls src/checkout/total.ts:32-41 linesOf
+      scale src/checkout/total.test.ts:44 > totals a cart split in two
+      scale src/checkout/total.test.ts:18 > totals a cart
+```
+
+A row is unproven where three stories or more hold it, the most calls each run
+at least twice the fewest, a call's median cost ranks with the count of calls,
+and the visits rise with a slope of 1.5 or more. The `scale` lines name the
+tests, one or two of different tests, whose stories made the most calls along
+the row, with the first line of each that ran. Run one of them at three sizes
+or more, such as `it.each([n, 2 * n, 4 * n])` over the input that drives the
+calls, record that test alone and ask again: the row is then `quadratic`, or it
+is not. Unproven rows come after the marked ones. A row that is marked, or that
+one test already runs at three sizes, is never unproven: that test has
+answered.
+
+`--amplifiers` reads the newest story of every test the flags match, as
+`--growth` does, and prints the first 20 rows. Like `--growth`, it gives a
+place to read, not a defect:
+
+- **A mark needs enough points.** Two sizes always rise together, so a row
+  seen at fewer than three sizes of one test is never `quadratic`, and a row
+  with fewer than eight calls in one run of its caller is never `growing`
+  there. Those are the calls the row counts: a loop whose last call is the
+  last thing its caller does needs nine items, since that call is counted for
+  the caller below. A story that lost some of what its test ran, in which
+  another test ran in the middle, or that ran a file at a text the record
+  holds no functions for, marks nothing: the walk cannot place that file's
+  visits, so every call's cost would leave them out.
+- **Calls that run at once prove nothing.** Code after an `await` runs when the
+  promise settles, amid whatever else started meanwhile, and the story cannot
+  say which call it belongs to. A run of the caller in which a call took work
+  that an await returned into, while another call was still waiting, is left
+  out of the marks, as calls under `Promise.all` or a pool such as `pLimit(4)`
+  are. Calls awaited one after another, `for (…) await f(item)`, keep their
+  cost.
+- **`growing` is not always a square.** It also marks calls that are handed
+  larger inputs the later they come, such as a caller run over larger tables
+  one after another: each call grows, and the work is linear in what each was
+  handed. Read what the calls were handed before you call it quadratic.
+- **Different tests are not sizes.** Each test brings its own input, so more
+  calls in one and dearer calls in another can rise together by chance;
+  `quadratic` reads the sizes of one test alone, and across tests a row is only
+  `unproven`. Record the code under one test at three sizes or more to have it
+  compared; `growing` reads one run, so it holds where `quadratic` has no sizes
+  to compare.
+- **A caller nothing instrumented is the runner.** A test file the run did not
+  instrument calls the code it tests, so its calls are counted under the
+  runner, and its loop shows as calls of the runner. A test that loops n times
+  over n items makes the square itself, so a row of the runner is never
+  `quadratic` or `unproven`. It can be `growing`: a call costing more for the
+  calls before it is work the code under test carried.
+- **A story records no returns.** A function counts as returned once another
+  function runs and the story comes back neither to it nor, before its caller
+  goes on, to a callback written in it, so a call made as the last thing a
+  function does is counted for the caller below it. The row then names
+  that function, `through` it `or directly`: open both. A callback written
+  inside its caller counts for that caller.
+- **It has counts, not times.** [Measure the time](#is-the-change-faster) before
+  you change a row.
+
+## Is the change faster?
+
+A story says where work is repeated or grows. It cannot say that a change saved
+any time, and a single timing cannot either, because the same code takes a
+different time on every run. Write a small script that hands the function a large
+input, does the work a dozen times and prints the fastest. Run it in a fresh process on three builds in
+turn: the code before the change, the code after it, and the code before it once
+more as a control. Repeat that at least five times, and compare the fastest run of
+each build.
+
+For a function that compared every subject with every other, which `--growth` had
+listed, 2,000 subjects took 140 ms before the fix, 10.8 ms after it and 134 ms in
+the control. The control is what makes the figures readable: the same code moved by
+up to 5%, so a gain of 5% would have been no gain.
+
+Three more things decide whether the figure is true:
+
+- **The tests that cover the code still pass.** `variance covering` names them.
+- **The output is the same**, byte for byte, for the same input.
+- **The input reaches the code the row names.** Our first one had subjects that share
+  nothing, and both builds took the same time.
+
+Keep the gain with a test that asserts a count, such as how often a file was
+opened. A test that asserts a time fails on a busy machine. Then record the same
+tests again and ask for the list once more: the row should be gone, or smaller.
+The `variance-authority` skill, which ships with [the CLI](../packages/cli/README.md),
+gives a coding agent the whole sequence, profiling included.
+
 ## What each line sent
 
 Under Playwright, a line of the spec on which the page sent a request, got an
@@ -980,7 +1362,9 @@ change between runs of the same code, so `--compare` leaves them out.
   so.
 - **The order inside one step, or how each pass of a loop differed.** A step
   lists its branches in the order the code has them, and a loop is shown once,
-  with the counts of all its passes added together. Use a debugger for that.
+  with the counts of all its passes added together. Use a debugger for that;
+  [`--repeats`](#which-loops-do-the-same-work-again) says only what the passes
+  had in common.
 - **Calls and returns.** A story is not a call stack. The step before another is
   the code that ran just before it, not always its caller, and code after an `await`
   appears where it ran, not under the call that started it.

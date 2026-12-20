@@ -1,6 +1,7 @@
 import { describe, it } from 'vitest';
 import { comparedInProcess } from './__fixtures__/carry-comparison.js';
-import { lastCases, selected } from './__fixtures__/carry-contract.js';
+import { selected } from './__fixtures__/carry-contract.js';
+import { lastCases } from './__fixtures__/carry-last-run.js';
 import { CONTRACT_SEED, generated, seedsOr } from './__fixtures__/carry-histories.js';
 import { ranInProcess } from './__fixtures__/carry-ran.js';
 import { sinceInProcess } from './__fixtures__/carry-since.js';
@@ -18,13 +19,29 @@ import {
   ranOverThenCommittedElsewhere,
   ranOverThenKeptForgotten,
   renamedThenEdited,
+  pathsThenRunElsewhere,
   typeWrittenThenRunElsewhere,
 } from './__fixtures__/carry-stories.js';
+import { endpointsThenRunElsewhere, endpointsInProcess } from './__fixtures__/carry-endpoints.js';
+import { pathsInProcess } from './__fixtures__/carry-visits.js';
+import { partialRunAfterCarry, timesInProcess } from './__fixtures__/carry-times.js';
 import { forgetKept, selectedFromTree } from './__fixtures__/carry-tree.js';
 
 describe('a record carried through a history, asked in-process', () => {
   it('keeps compact last-run membership through a carry and a later partial run', async () => {
     await lastRunAfterCarry(selected, lastCases);
+  });
+
+  it('keeps the page paths each region ran on when a run of other tests carries the record, and none for a region held by inheritance', async () => {
+    await pathsThenRunElsewhere(pathsInProcess);
+  });
+
+  it('keeps the endpoints a case asked until it runs again, then its newest run\'s alone, and selects the same tests with and without them', async () => {
+    await endpointsThenRunElsewhere(endpointsInProcess);
+  });
+
+  it('lays the time of a part over the time a file\'s whole run took, after a carry, until the file runs whole again', async () => {
+    await partialRunAfterCarry(timesInProcess);
   });
 
   it('selects nothing for a comment and, after a run of other tests, selects an edit in each effect by the test that ran it', async () => {

@@ -16,8 +16,8 @@
 import { execFile, execFileSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { promisify } from 'node:util';
-import { join, relative, resolve } from 'node:path';
-import { DIFF_UNDECORATED, GIT_PLAIN, newFileDiff, newFileShown } from '@variance-authority/sense';
+import { join, relative, resolve, sep } from 'node:path';
+import { changedAndNew, changedFiles, DIFF_UNDECORATED, GIT_PLAIN, newFileDiff, newFileShown, untrackedFiles } from '@variance-authority/sense';
 import { OperatorError } from '../exit.js';
 import type { DiffPoint } from './installed.js';
 import type { MovedExports } from './reach.js';
@@ -67,7 +67,7 @@ export async function changedSince(ref: string, roots: readonly string[] = []): 
     const repository = await topLevel(asked);
     if (repository === undefined) throw new Error(`${asked} is not in a git checkout`);
     const base = await mergeBase(run, ref, repository);
-    return (await changedAndNew(run, repository, base)).map((file) => relative(here, join(repository, file)));
+    return await changedFrom(here, repository, base);
   } catch (error) {
     throw new OperatorError(
       `\`--since ${ref}\` could not list what changed: ${messageOf(error)}. ` +
@@ -76,6 +76,20 @@ export async function changedSince(ref: string, roots: readonly string[] = []): 
         '(a shallow CI clone needs every commit: `fetch-depth: 0` with `filter: tree:0`).',
     );
   }
+}
+
+/**
+ * What differs from `base` in the checkout whose top is `repository`, named from the directory `here` in
+ * `/`-separated paths, as the index and git spell them. Links in `here` are resolved, because git spells its top that way.
+ */
+export async function changedFrom(here: string, repository: string, base: string, names?: Parameters<typeof changedAndNew>[2]): Promise<readonly string[]> {
+  return (await changedAndNew(repository, base, names)).map(spelledFrom(here, repository));
+}
+
+/** Spells a path git gives from the top of `repository` as it is from `here`. */
+export function spelledFrom(here: string, repository: string): (file: string) => string {
+  const from = realpathSync(here);
+  return (file) => relative(from, join(repository, file)).split(sep).join('/');
 }
 
 /** Where git runs, the context around each hunk, and the snapshot's store, when the diff reads its tree. */
@@ -137,7 +151,7 @@ export async function diffSince(
     // An untracked file has no diff of its own: it is shown as the addition it
     // is, so its every line is charged and the graph is asked who imports it.
     // Each is a process of its own, so a few run at once, in the order listed.
-    const untracked = options.to === undefined ? untrackedFiles(run, repository) : Promise.resolve<readonly string[]>([]);
+    const untracked = options.to === undefined ? untrackedFiles(repository) : Promise.resolve<readonly string[]>([]);
     // Both are awaited before either is read, so a failed diff does not leave the listing unawaited.
     const [stdout, files] = await Promise.all([diffed, untracked]);
     const added = Array.from<string>({ length: files.length });
@@ -176,33 +190,6 @@ const NEW_AT_ONCE = 8;
  * is does not move while it runs.
  */
 const tops = new Map<string, Promise<string | undefined>>();
-
-/** Files a diff from `base` to the working tree names, one per record. */
-async function changedFiles(run: Run, repository: string, base: string): Promise<readonly string[]> {
-  const { stdout } = await run('git', [...GIT_PLAIN, 'diff', '--name-only', '-z', base], {
-    cwd: repository,
-    maxBuffer: 32 * 1024 * 1024,
-  });
-  return stdout.split('\0').filter((file) => file !== '');
-}
-
-/**
- * Files the working tree holds and no commit does. A diff never lists them,
- * and "uncommitted edits included" is a lie without them: the new module and
- * the edit that imports it arrive together, and only the edit would show.
- */
-async function untrackedFiles(run: Run, repository: string): Promise<readonly string[]> {
-  const { stdout } = await run('git', [...GIT_PLAIN, 'ls-files', '--others', '--exclude-standard', '-z'], {
-    cwd: repository,
-    maxBuffer: 32 * 1024 * 1024,
-  });
-  return stdout.split('\0').filter((file) => file !== '');
-}
-
-/** What the working tree changed from `base`, untracked files included, named from the top level `repository`. */
-async function changedAndNew(run: Run, repository: string, base: string): Promise<readonly string[]> {
-  return [...(await changedFiles(run, repository, base)), ...(await untrackedFiles(run, repository))];
-}
 
 /** The whole of a new file as one hunk of additions. `--no-index` exits 1 when the sides differ, which they do. */
 async function diffOfNew(run: Run, repository: string, file: string, side: readonly string[]): Promise<string> {
@@ -296,7 +283,6 @@ export async function indexPosition(
   roots: readonly string[] = [],
   suite?: string,
 ): Promise<{ readonly commit: string; readonly changed: number } | undefined> {
-  const run = promisify(execFile);
   const selection = await import('@variance-authority/sense/test-selection');
 
   try {
@@ -308,7 +294,7 @@ export async function indexPosition(
     // FIXME: reads what this machine holds, not the record `select` reads, so a new worktree answers from a stale record (#962).
     const commit = await selection.recordedCommit(await suiteRecord(repository, suite));
     if (commit === undefined) return undefined;
-    const changed = (await changedFiles(run, repository, commit)).length;
+    const changed = (await changedFiles(repository, commit)).length;
     return { commit, changed };
   } catch {
     return undefined;
@@ -388,9 +374,9 @@ export async function movedSince(point: DiffPoint | undefined, changed: readonly
   return new Map([...read.moved].map(([file, exports]) => [named.get(file)!, exports]));
 }
 
-/** Each file the checkout renamed or copied since `commit`, by its path now, with the path `commit` held; `{ unread }` carries git's reason. */
-export async function renamedSince(commit: string, root: string): Promise<ReadonlyMap<string, string> | { readonly unread: string }> {
-  const args = [...GIT_PLAIN, 'diff', '--name-status', '-z', '-M', '-C', '--diff-filter=RC', commit];
+/** Each file the checkout, or `until`, renamed since `commit`, or copied unless `copies` is false, by its path there, with the path `commit` held; `{ unread }` carries git's reason. */
+export async function renamedSince(commit: string, root: string, { until, copies = true }: { readonly until?: string; readonly copies?: boolean } = {}): Promise<ReadonlyMap<string, string> | { readonly unread: string }> {
+  const args = [...GIT_PLAIN, 'diff', '--name-status', '-z', '-M', ...(copies ? ['-C'] : []), '--diff-filter=RC', commit, ...(until === undefined ? [] : [until])];
   const fields = await promisify(execFile)('git', args, { cwd: root, maxBuffer: 32 * 1024 * 1024 }).then(({ stdout }) => stdout.split('\0'), messageOf);
   if (typeof fields === 'string') return { unread: fields };
   const renamed = new Map<string, string>();

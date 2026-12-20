@@ -33,6 +33,8 @@ export interface ShardsRequest {
   readonly collected?: string;
   /** The leg of the selection to count, as `select --at-distance` cuts it. */
   readonly atDistance?: { readonly from: number; readonly to: number };
+  /** Where to write the reading the selection made, which every shard of the run is handed (`select-hand.ts`). */
+  readonly hand?: string;
   readonly setup?: number;
   readonly budget?: number;
   readonly max?: number;
@@ -42,12 +44,13 @@ export interface ShardsRequest {
 }
 
 export async function shardsOutput(request: ShardsRequest): Promise<string> {
-  const { cwd, suite, since, ranAt, collected: listed, atDistance, format, ...counting } = request;
+  const { cwd, suite, since, ranAt, collected: listed, atDistance, hand, format, ...counting } = request;
   const asked = { root: cwd, ...(suite === undefined ? {} : { suite }) };
   const times = await suiteTimes(asked);
-  const skipped = since === undefined || 'unread' in times
+  const selection = since === undefined || ('unread' in times && hand === undefined)
     ? undefined
-    : { since, files: (await selectSuite({ ...asked, since, ...(ranAt === undefined ? {} : { ranAt }), ...(atDistance === undefined ? {} : { atDistance }) })).skip };
+    : await selectSuite({ ...asked, since, ...(ranAt === undefined ? {} : { ranAt }), ...(atDistance === undefined ? {} : { atDistance }), ...(hand === undefined ? {} : { hand }) });
+  const skipped = since === undefined || selection === undefined || 'unread' in times ? undefined : { since, files: selection.skip };
   const collected = listed === undefined || 'unread' in times ? undefined : await collectedIn(cwd, listed);
   const input: ShardsInput = {
     times,

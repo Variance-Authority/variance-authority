@@ -12,7 +12,8 @@ import { readCommitRuns } from './commit-runs.js';
 import { storyRunsOver } from './commit-runs-text.js';
 import { testPlaces } from './test-places.js';
 
-const { readingOf, storyHeader } = (await import('../../dist/story/format.cjs')).default as typeof import('../story/format.cjs');
+const { readingOf } = (await import('../../dist/story/format.cjs')).default as typeof import('../story/format.cjs');
+const { storyHeader } = (await import('../../dist/story/decode.js')) as typeof import('../story/decode.js');
 
 const execute = promisify(execFile);
 const here = dirname(fileURLToPath(import.meta.url));

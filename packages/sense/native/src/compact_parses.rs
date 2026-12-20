@@ -3,7 +3,7 @@
 
 // compass: variance-authority.reach.source-index
 
-use crate::harvest::REACHES;
+use crate::harvest::{BINDINGS, REACHES};
 use crate::name_table::{Item, Names};
 use crate::stored::{same_length, Stored, U32s};
 
@@ -61,6 +61,12 @@ pub(crate) struct Parses<'a> {
     pub symbol_supertypes: U32s<'a>,
     /// The names the symbols extend or implement, as string ids.
     pub supertype_name: U32s<'a>,
+    pub js_exports: U32s<'a>,
+    /// The symbol of its row each is, counted from the row's first.
+    pub js_export_symbol: U32s<'a>,
+    /// What exports each, as [`crate::harvest::binding_code`] stores it.
+    pub js_export_through: &'a [u8],
+    pub js_export_name: U32s<'a>,
     pub mocks_minus: U32s<'a>,
     pub mocks_plus: U32s<'a>,
     pub mock_minus: U32s<'a>,
@@ -133,6 +139,7 @@ impl<'a> Parses<'a> {
         let binding_member_name = u32s("binding-members.name")?;
         let binding_within_name = u32s("binding-within.name")?;
         let supertype_name = u32s("supertypes.name")?;
+        let js_export_name = u32s("js-exports.name")?;
         let parses = Parses {
             key,
             way: u32s("parses.key-way")?,
@@ -178,6 +185,10 @@ impl<'a> Parses<'a> {
             symbol_reach: stored.codes("symbols.reach", REACHES.len() as u8)?,
             symbol_supertypes: stored.offsets("symbols.supertypes", symbol_name.len(), supertype_name.len())?,
             supertype_name,
+            js_exports: stored.offsets("parses.js-exports", rows, js_export_name.len())?,
+            js_export_symbol: u32s("js-exports.symbol")?,
+            js_export_through: stored.codes("js-exports.through", BINDINGS.len() as u8 - 1)?,
+            js_export_name,
             symbol_name,
             mocks_minus: stored.offsets("parses.mocks-minus", rows, mock_minus.len())?,
             mocks_plus: stored.offsets("parses.mocks-plus", rows, mock_plus.len())?,
@@ -230,6 +241,13 @@ impl<'a> Parses<'a> {
         };
         parses.lengths()?;
         Ok(parses)
+    }
+
+    /// How `symbol` of `row` is exported to JavaScript: through what, and the id of its name there.
+    pub fn js_export_of(&self, row: usize, symbol: usize) -> Option<(&'static str, u32)> {
+        let held = symbol - self.symbols.range(row).start;
+        let at = self.js_exports.range(row).find(|&at| self.js_export_symbol.at(at) as usize == held)?;
+        Some((BINDINGS[self.js_export_through[at] as usize], self.js_export_name.at(at)))
     }
 
     /// The lines of `row` that hold code, as its parse stored them; absent
@@ -324,6 +342,10 @@ impl<'a> Parses<'a> {
             ("symbols.doc-end", doc_end.len()),
             ("symbols.doc-text", doc_text.len()),
             ("symbols.reach", self.symbol_reach.len()),
+        ])?;
+        same_length(self.js_export_name.len(), &[
+            ("js-exports.symbol", self.js_export_symbol.len()),
+            ("js-exports.through", self.js_export_through.len()),
         ])?;
         same_length(self.member_name.len(), &[
             ("members.request", self.member_request.len()),

@@ -38,13 +38,16 @@ import { narrowByJourneys } from '../execution-select.js';
 import { decodeExecutionIndex } from '../execution-format.js';
 import { encodeSetExecutionIndex } from '../execution-set-format.js';
 import { NO_OWNER } from '../format-layout.js';
-import { readTestCoverage, testCoverageFile, type CoverageBlock, type TestCoverage } from '../index.js';
+import { readTestCoverage, testCoverageFile, type TestCoverage } from '../index.js';
 import { readJourneyChange } from '../journey-reading.js';
+import { endpointsIn, type Answered } from './carry-endpoints.js';
+import { labelsBy, regionLabels, regionsOf, SUBJECT, type Region } from './carry-regions.js';
+import { visitsIn } from './carry-visits.js';
+
+export { SUBJECT } from './carry-regions.js';
 
 const run = promisify(execFile);
 
-/** The file every walk edits. */
-export const SUBJECT = 'src/subject.ts';
 /** A file only {@link runElsewhere}'s test enters, so a run can land without recording the subject. */
 export const ELSEWHERE = 'src/elsewhere.ts';
 /** The test {@link runElsewhere} runs. */
@@ -156,47 +159,9 @@ export async function commit(walk: Walk, text: string, message: string): Promise
   return walk.head;
 }
 
-/** A region of the subject's text as a run records it, with the labels that stand in it. */
-interface Region {
-  readonly block: Omit<CoverageBlock, 'testFiles'>;
-  readonly labels: readonly string[];
-}
-
-/** The regions of `text`, each with the labels whose `hit` call stands in its lines. */
-export function regionsOf(text: string): readonly Region[] {
-  const blocks = coverageBlocks(instrument(text, SUBJECT, SUBJECT)!.blocks, {
-    text,
-    extentOf: (start, last) => [lineAt(text, start), lineAt(text, last)],
-  });
-  const labelled = [...text.matchAll(/hit\('([^']+)'\)/gu)].map((match) => ({ label: match[1]!, line: lineAt(text, match.index) }));
-  return blocks.map(({ testFiles: _testFiles, ...block }) => ({
-    block,
-    labels: labelled
-      .filter(({ line }) => block.startLine !== undefined && line >= block.startLine && line <= block.endLine!)
-      .map(({ label }) => label),
-  }));
-}
-
-/**
- * The region a label names: the innermost one its `hit` call stands in. The
- * module's own label is the one its top-level statement hits.
- */
-export function labelOf(regions: readonly Region[], at: number): string | undefined {
-  const ordinal = regions[at]!.block.ordinal;
-  const byOrdinal = new Map(regions.map((region) => [region.block.ordinal, region]));
-  const inside = (region: Region): boolean => {
-    for (let owner = region.block.owner; owner !== undefined; owner = byOrdinal.get(owner)?.block.owner) {
-      if (owner === ordinal) return true;
-    }
-    return false;
-  };
-  const nested = regions.filter(inside).flatMap((region) => region.labels);
-  return regions[at]!.labels.find((label) => !nested.includes(label));
-}
-
-/** Whether `test` enters `region`: a label it hits stands in the region's lines. */
-function enters(walk: Walk, test: string, region: Region): boolean {
-  return region.block.kind === 'module' || region.labels.some((label) => walk.hits[test]!.includes(label));
+/** Whether a test that hits `hits` enters `region`: a label it hits stands in the region's lines. */
+function enters(hits: ReadonlySet<string>, region: Region): boolean {
+  return region.block.kind === 'module' || region.labels.some((label) => hits.has(label));
 }
 
 export interface RunOptions {
@@ -214,15 +179,25 @@ export interface RunOptions {
   readonly over?: string;
   /** The cycle recorded with the cases of this run. */
   readonly storyRun?: string;
+  /** Who answered the endpoints the run's cases asked; a run given none kept no endpoints. */
+  readonly answered?: Answered;
+  /** What the runner timed each test file at; a run given none timed nothing. */
+  readonly ms?: number;
+  /** What the runner timed the one case of each file at. */
+  readonly caseMs?: number;
+  /** The run took only some of the cases of each file, as one under a name filter does. */
+  readonly partial?: true;
 }
 
 /** A run of `tests` over the subject at HEAD, landed into the walk's record. */
 export async function runTests(walk: Walk, tests: readonly string[], options: RunOptions = {}): Promise<void> {
   const { head } = walk;
+  const complete = options.partial !== true;
   const text = options.over ?? walk.text;
   const all = regionsOf(text);
+  const labels = regionLabels(all);
   const lacked = new Set(all.flatMap((region, at) => {
-    const label = labelOf(all, at);
+    const label = labels[at];
     return label !== undefined && options.lacks?.includes(label) === true ? [region.block.ordinal] : [];
   }));
   const kept = all.filter((region) => !lacked.has(region.block.ordinal));
@@ -233,15 +208,27 @@ export async function runTests(walk: Walk, tests: readonly string[], options: Ru
     while (owner !== undefined && lacked.has(owner)) owner = byOrdinal.get(owner)!.block.owner;
     return owner;
   };
-  const entering = (region: Region): string[] => tests.filter((test) =>
-    enters(walk, test, region)
-      || all.some((inner) => lacked.has(inner.block.ordinal) && keptOwner(inner) === region.block.ordinal && enters(walk, test, inner)));
+  const standsFor = new Map<number, Region[]>();
+  for (const inner of all.filter((region) => lacked.has(region.block.ordinal) && keptOwner(region) !== undefined)) {
+    const owner = keptOwner(inner)!;
+    const lackedIn = standsFor.get(owner) ?? [];
+    lackedIn.push(inner);
+    standsFor.set(owner, lackedIn);
+  }
+  const hitsOf = new Map(tests.map((test) => [test, new Set(walk.hits[test])]));
+  const entering = (region: Region): string[] => tests.filter((test) => {
+    const hits = hitsOf.get(test)!;
+    return enters(hits, region) || (standsFor.get(region.block.ordinal) ?? []).some((inner) => enters(hits, inner));
+  });
+  const keptAt = new Map(kept.map((region, at) => [region.block.ordinal, at]));
   const instrumented = instrument(text, SUBJECT, SUBJECT)!;
   const coverage: TestCoverage = {
     version: 3,
     instrumentation: INSTRUMENTATION_ID,
     commit: head,
-    tests: tests.map((file) => ({ file, complete: true, preconditions: [{ name: file, digest: `source:${file}` }] })),
+    tests: tests.map((file) => ({
+      file, complete, preconditions: [{ name: file, digest: `source:${file}` }], ...(options.ms === undefined ? {} : { duration: options.ms }),
+    })),
     modules: [{
       file: SUBJECT,
       sourceDigest: instrumented.sourceDigest,
@@ -261,7 +248,7 @@ export async function runTests(walk: Walk, tests: readonly string[], options: Ru
   const sets = new CrossingSets(tests.length);
   sets.intern([]);
   const fresh = encodeSetExecutionIndex({
-    tests: tests.map((file) => ({ id: caseOf(file), file, name: 'runs' })),
+    tests: tests.map((file) => ({ id: caseOf(file), file, name: 'runs', ...(options.caseMs === undefined ? {} : { duration: options.caseMs }), ...endpointsIn(walk, file, options.answered) })),
     modules: [{
       file: SUBJECT,
       blocks: kept.map(({ block }) => ({
@@ -271,18 +258,19 @@ export async function runTests(walk: Walk, tests: readonly string[], options: Ru
       loaded: Uint8Array.from(kept, ({ block }) => (block.kind === 'module' ? 1 : 0)),
       owner: Uint32Array.from(kept, (region) => {
         const owner = keptOwner(region);
-        return owner === undefined ? NO_OWNER : kept.findIndex((other) => other.block.ordinal === owner);
+        return owner === undefined ? NO_OWNER : keptAt.get(owner) ?? NO_OWNER;
       }),
     }],
     sets: sets.pool(),
+    visits: visitsIn(walk, tests, kept.map((region) => ({ labels: region.labels, entered: entering(region) }))),
   });
   if (options.over !== undefined) walk.texts.push(options.over);
-  walk.actions.push({ action: 'run', tests, ...(options.lacks === undefined ? {} : { lacks: options.lacks }), text: walk.texts.length - 1 });
+  walk.actions.push({ action: complete ? 'run' : 'run in part', tests, ...(options.lacks === undefined ? {} : { lacks: options.lacks }), text: walk.texts.length - 1 });
   await writeFile(resolve(walk.root, SUBJECT), text, 'utf8');
   try {
     await landRun(walk.coverageFile, { ...coverage, ...(options.storyRun === undefined ? {} : { storyRun: options.storyRun }) }, walk.root, walk.cacheRoot, {
       fresh,
-      run: { tests: tests.map((file) => ({ file, complete: true })), commit: head },
+      run: { tests: tests.map((file) => ({ file, complete })), commit: head },
     });
   } finally {
     await writeFile(resolve(walk.root, SUBJECT), walk.text, 'utf8');
@@ -355,12 +343,9 @@ export interface Lines {
  * its kind and lines where no label stands in it.
  */
 export function namer(walk: Walk): (block: Lines) => string {
-  const regions = regionsOf(walk.text);
-  return (block) => {
-    const at = regions.findIndex((region) =>
-      region.block.kind === block.kind && region.block.startLine === block.startLine && region.block.endLine === block.endLine);
-    return (at < 0 ? undefined : labelOf(regions, at)) ?? `${block.kind}@${block.startLine}-${block.endLine}`;
-  };
+  const nameOf = (block: { readonly kind: string; readonly startLine?: number; readonly endLine?: number }): string => `${block.kind}@${block.startLine}-${block.endLine}`;
+  const labels = labelsBy(regionsOf(walk.text), nameOf);
+  return (block) => labels.get(nameOf(block)) ?? nameOf(block);
 }
 
 /** The record as a reader opens it from disk, labelled by the subject's text at HEAD. */
@@ -481,20 +466,4 @@ function testsOf(output: unknown): readonly string[] {
 export function touching(text: string, label: string): string {
   const call = `hit('${label}');`;
   return text.replace(call, `${call} again();`);
-}
-
-/** The exact cases the record names as its last run. */
-export async function lastCases(walk: Walk): Promise<readonly string[]> {
-  // Defer the reader so the fault-injection harness installs its edit-reading mock before the landing loads.
-  const { lastCaseRunOf } = await import('../case-last-run.js');
-  return lastCaseRunOf(caseSectionsAt(walk.coverageFile))!.cases;
-}
-
-/** The same scope read by a fresh CLI process, including its before comparison. */
-export async function lastCasesByCli(walk: Walk): Promise<readonly string[]> {
-  await indexedByCli(walk);
-  const { stdout } = await run(process.execPath, [BIN, 'covering', '--file', SUBJECT, '--execution', walk.coverageFile, '--cases', 'last', '--format', 'json'], {
-    cwd: walk.root, env: cliEnv(walk), maxBuffer: 64 * 1024 * 1024,
-  });
-  return (JSON.parse(stdout) as { readonly scope: { readonly tests: readonly string[] } }).scope.tests;
 }

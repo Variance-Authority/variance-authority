@@ -2,8 +2,9 @@ import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { caseSectionsAt, readTestCoverage, recordDigestAt, writeTestCoverage, type TestCoverage } from '@variance-authority/sense/test-selection';
+import { caseSectionsAt, commitRunsFile, readTestCoverage, recordDigestAt, writeTestCoverage, type TestCoverage } from '@variance-authority/sense/test-selection';
 import { OperatorError } from '../exit.js';
+import foldPlans from './__fixtures__/shard-fold.cases.json' with { type: 'json' };
 import { landJourneys } from './land.js';
 
 /**
@@ -195,5 +196,43 @@ describe('landJourneys — N shard records into the one this repository reads', 
       new RegExp(`^the shards cannot be laid over the snapshot already at ${into}: .*\`other-probes\`.*\`fixture\`.*delete it and land again`, 'su'),
     );
     expect(Buffer.compare(await readFile(into), held)).toBe(0);
+  });
+});
+
+/** @spec TLA+ ./__fixtures__/ShardFold.tla */
+describe('shards must be observations of one run', () => {
+  const digest = new Map([
+    ['one', `sha256:${'1'.repeat(64)}`],
+    ['two', `sha256:${'2'.repeat(64)}`],
+  ]);
+  const record = (name: string) => digest.get(name) ?? name;
+  const file = (id: string) => `story:${id}`;
+
+  it.each(foldPlans)('keeps the expected observations after $scenario', async (plan) => {
+    await landJourneys(home, await written(shardOf(file('held'), '0dd')), into);
+    const runsAt = commitRunsFile(into);
+    const destination = recordDigestAt(into);
+    const [before, runsBefore] = await Promise.all([readFile(into), readFile(runsAt)]);
+    const shards = await Promise.all(plan.inputs.map(async (input, index) => {
+      const path = join(home, `shard-${index + 1}.bin`);
+      const snapshot = shardOf(file(input.file), input.commit === 'same' ? 'c0ffee' : 'decaf0');
+      await writeTestCoverage(path, snapshot, { base: Buffer.from(`${record(input.read)} over ${record(input.base)}`) });
+      return path;
+    }));
+
+    const landing = landJourneys(home, [...shards].reverse(), into);
+    if (plan.status === 'refused') {
+      const reason = plan.scenario === 'duplicate-file' ? 'A test file belongs to one shard' : 'the sharding was unstable';
+      await expect(landing).rejects.toThrow(reason);
+      expect(await readFile(into)).toEqual(before);
+      expect(await readFile(runsAt)).toEqual(runsBefore);
+    } else {
+      const landed = await landing;
+      expect(landed.commit).toBe('c0ffee');
+      expect(Buffer.from(caseSectionsAt(into).base ?? []).toString()).toBe(`${record(plan.read)} over ${destination}`);
+      expect(landed.unchecked ?? []).toEqual(plan.unchecked.map((shard) => shards[shard - 1]));
+    }
+    const coverage = await readTestCoverage(into);
+    expect(new Set(coverage.tests.map((test) => test.file))).toEqual(new Set(plan.files.map(file)));
   });
 });

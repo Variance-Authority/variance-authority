@@ -186,16 +186,16 @@ describe('acquiring a render document', () => {
 });
 
 /**
- * A face under jsdom, which keeps a face's `font-family` and drops its `src`.
- *
- * The carrying itself is a browser's to show and `web-fonts.chromium.test.ts`
- * in `route-collector` shows it; what this host can say is which faces the
- * subject is set in, and that it could not read their files.
+ * A face whose `src` names a `tech()` the host does not support. A browser
+ * drops that `src` and keeps the face's `font-family`, and jsdom does too, so
+ * the face is one the subject is set in and whose file the host cannot read.
  */
+const UNREAD = 'tech(nope)';
+
 describe('a subject set in a face this host cannot read', () => {
   it('says the render will paint a fallback where the page painted the face', () => {
     styleSheet(
-      '@font-face { font-family: "Brand Sans"; src: url(/fonts/brand.woff2) format("woff2"); }\n' +
+      `@font-face { font-family: "Brand Sans"; src: url(/fonts/brand.woff2) ${UNREAD}; }\n` +
         '#subject { font-family: "brand sans", serif; }',
     );
     const subject = mount('<div id="subject"><p>hello</p></div>');
@@ -210,7 +210,7 @@ describe('a subject set in a face this host cannot read', () => {
 
   it('says nothing of a face the subject is not set in', () => {
     styleSheet(
-      '@font-face { font-family: Elsewhere; src: url(/fonts/elsewhere.woff2); }\n' +
+      `@font-face { font-family: Elsewhere; src: url(/fonts/elsewhere.woff2) ${UNREAD}; }\n` +
         '#subject { font-family: "Brand Sans", serif; }',
     );
     const subject = mount('<div id="subject"><p>hello</p></div>');
@@ -224,8 +224,8 @@ describe('a subject set in a face this host cannot read', () => {
     // The whole stack, because which entry draws a glyph is the renderer's to
     // decide from the faces it holds.
     styleSheet(
-      '@media (min-width: 1px) { @font-face { font-family: Second; src: url(/second.woff2); } }\n' +
-        '@media (max-width: 1px) { @font-face { font-family: Narrow; src: url(/narrow.woff2); } }\n' +
+      `@media (min-width: 1px) { @font-face { font-family: Second; src: url(/second.woff2) ${UNREAD}; } }\n` +
+        `@media (max-width: 1px) { @font-face { font-family: Narrow; src: url(/narrow.woff2) ${UNREAD}; } }\n` +
         '#subject p { font-family: First, \'Second\', Narrow, sans-serif; }',
     );
     const subject = mount('<div id="subject"><p>hello</p></div>');
@@ -235,6 +235,22 @@ describe('a subject set in a face this host cannot read', () => {
     const message = acquired.diagnostics.find((d) => d.code === 'unreadable-font-face')?.message ?? '';
     expect(message).toContain('"second"');
     expect(message).not.toContain('narrow');
+  });
+});
+
+describe('a subject set in a face this host can read', () => {
+  it('carries the face, its file named by its path on the page', () => {
+    styleSheet(
+      '@font-face { font-family: "Brand Sans"; src: url(/fonts/brand.woff2) format("woff2"); }\n' +
+        '#subject { font-family: "Brand Sans", serif; }',
+    );
+    const subject = mount('<div id="subject"><p>hello</p></div>');
+
+    const acquired = acquireDocument(subject, { subject: { id: 's', kind: 'fixture' }, viewport: VIEWPORT });
+
+    expect(acquired.diagnostics.map((d) => d.code)).not.toContain('unreadable-font-face');
+    expect(acquired.css.join('\n')).toContain('@font-face');
+    expect(acquired.css.join('\n')).toContain('url("/fonts/brand.woff2")');
   });
 });
 

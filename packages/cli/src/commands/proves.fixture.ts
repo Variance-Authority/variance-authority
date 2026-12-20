@@ -191,7 +191,7 @@ export async function recorded(extra: Readonly<Record<string, string>> = {}, sui
     })),
   }, owners);
   writeFileSync(shard, withCaseSections(readFileSync(at), { index }));
-  const { sections } = await landCases(at, {}, root, [{ path: shard, coverage: { tests: files.map((file) => ({ file, complete: true })) } }]);
+  const { sections } = await landCases(at, {}, root, { path: shard, coverage: { tests: files.map((file) => ({ file, complete: true })) } });
   writeFileSync(at, withCaseSections(readFileSync(at), sections));
   for (const suite of suites.slice(1)) {
     const into = testCoverageFile(root, { suite });

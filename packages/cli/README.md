@@ -171,22 +171,22 @@ ids are the safe default after initial setup.
 
 ```bash
 variance run     [--config <path>] [--profile jsdom|chromium] [--subjects <glob>] [--shard <k>/<n>] [--intent <text>] [--run <id> --commit <sha>] [--since <ref>] [--against <ref>] [--suite <name>] [--flakes] [--exit-zero-on-changes]
-variance index   [--no-git] [--wait | --follow-ups]
+variance index   [--no-git] [--wait | --follow-ups | --fast-index]
 variance select  [--since <ref> [--ran-at <commit>]] [--execution <journey-file> [--diff <patch>|-] | --suite <name>] [--at-distance <hops>] [--local] [--format plain|json|vitest|jest|explain] [--no-git]
-variance shards  [--setup <seconds>] [--budget <seconds>] [--max <n>] [--workers <n>] [--since <ref> [--ran-at <commit>] [--collected <file>]] [--at-distance <hops>] [--suite <name>] [--unrecorded <n>] [--format text|json]
+variance shards  [--setup <seconds>] [--budget <seconds>] [--max <n>] [--workers <n>] [--since <ref> [--ran-at <commit>] [--collected <file>] [--hand <file>]] [--at-distance <hops>] [--suite <name>] [--unrecorded <n>] [--format text|json]
 variance reach   --since <ref> [--format plain|json] [--whole-files] [--no-git]
 variance trace   [--format otlp] [--suite <name>]
-variance view    [--suite <name>] [--since <days>d|<weeks>w]
+variance view    [live] [--suite <name>] [--since <days>d|<weeks>w] [--from <path>] [--concurrent]
 variance covering --file <path> [--line <n>|<a>-<b>] [--function <name>] [--at-distance <hops>] [--in-package] [--hops] [--text <path>|-] | --since <ref> [--against <record>] [--cases last|<test file>] [--where <name>[=<value>]]... [--read <name>[=<value>]]... [--execution <path> | --suite <name>] [--root <path>] [--format text|refs|json] [--limit <n>] [--offset <n>]
 variance grow    --file <path|folder>[,...]... [--function <name>]... | --since <ref> [--file <path>[,...]]... | --entered-by <test file>[:<name>] [--execution <path> | --suite <name>] [--root <path>] [--format text|json] [--limit <n>] [--target <grade>] [--closes <id> --test <file>:<name> [--cites <file>:<line>]]
 variance coverage [--suite <name> [--against <record>]] [--from <dir> | --packages] [--at-distance <hops>] [--fan-in] [--session <name>=<path>]... [--served <dir>] [--root <path>] [--format text|markdown|json|badge|html]
-variance layers  [--against <index>] [--package <name>]... [--root <path>] [--format text|markdown|json]
+variance layers  [--against <index>] [--without <importer>:<imported>]... [--move <path>... --to <package>] [--package <name>]... [--root <path>] [--format text|markdown|json]
 variance restrictions [--root <path>] [--format text|json]
 variance review  [--since <ref>] [--against <record>] [--suite <name>] [--coverage] [--fail-on-uncovered] [--fail-on-lost] [--out <dir>] | --from-run <run id or URL> [--artifact <name>] [--root <path>] [--format text|markdown|json|handover]
 variance report  [--config <path>] [--format text|json|html [--embed-images]] [--subject <id>] [--exit-zero-on-changes] [<report>...]
-variance ask     [--config <path>] [<question>] [--subject <id>] [--subjects <id>[,...]] [--component <name>] [--rule <id>] [--shape <digest>] [--claims <path>] [--test <id>] [--state <state>] [--build <id>] [--file <path>] [--consumer <path>] [--files <path>[,...]] [--area <id>] [--roles <folder>] [--declarations] [--budget <tokens|none>] [--name <name>[,...]] [--line <file>:<line>] [--package <name>] [--subpath <subpath>] [--query <words>] [--map <id>] [--under|--above|--inside|--beside|--left-of|--right-of <words>] [--on <words>] [--from <path>] [--to <path>] [--imports <import>] [--declares <regex>] [--path <regex>] [--text <pattern>] [--except-from|--except-to|--except-imports|--except-declares|--except-path <value>] [--changed-file <path>] [--taint-file <path>] [--story] [--over <time>] [--after <date>|<span>] [--limit <n>] [--offset <n>] [--at <address>] [--format text|json] [<report>...]
+variance ask     [--config <path>] [<question>] [--subject <id>] [--subjects <id>[,...]] [--component <name>] [--rule <id>] [--shape <digest>] [--claims <path>] [--test <id>] [--state <state>] [--build <id>] [--file <path>] [--consumer <path>] [--files <path>[,...]] [--since <span>] [--area <id>] [--roles <folder>] [--declarations] [--budget <tokens|none>] [--name <name>[,...]] [--line <file>:<line>] [--package <name>] [--subpath <subpath>] [--query <words>] [--map <id>] [--under|--above|--inside|--beside|--left-of|--right-of <words>] [--on <words>] [--from <path>] [--to <path>] [--imports <import>] [--declares <regex>] [--path <regex>] [--text <pattern>] [--except-from|--except-to|--except-imports|--except-declares|--except-path <value>] [--changed-file <path>] [--taint-file <path>] [--story] [--over <time>] [--after <date>|<span>] [--limit <n>] [--offset <n>] [--at <address>] [--format text|json] [<report>...]
 variance distill [--test <name>] [--file <path> | --from <dir>] [--execution <path> | --suite <name>] [--root <path>] [--format text|json|jsonl]
-variance story   [--file <path>] [--name <name>]... [--project <name>] [--label <label>] [--in <file> | --package <name> | --around <step> | --whole | --page <text> | --compare last|outcome|<a>,<b>,…] [--root <path>] [--format text|json]
+variance story   [--file <path>] [--name <name>]... [--project <name>] [--label <label>] [--in <file> | --package <name> | --around <step> | --whole | --page <text> | --repeats | --growth | --amplifiers | --compare last|outcome|<a>,<b>,…] [--root <path>] [--format text|json]
 variance proves  --file <path> [--name <name>] [--source <path>] [--function <name>] -- <command>...
 variance watch
 variance adjudicate [--config <path>] --claims <path> [--exit-zero-on-changes] [<report>...]
@@ -197,10 +197,12 @@ variance push    [--config <path>] [--run <id>] [--commit <sha>] [--branch <name
 variance serve   [--config <path>] [--just-answer] # MCP over stdio
 variance doctor  [--config <path>] [--baselines]
 variance prune
+variance hook
 variance job     --suite <name> [--complete-on <exit>] -- <command>...
 variance cargo   [--suite <name>] [-- <cargo test argument>...]
 variance python  [--suite <name>] [-- <pytest argument>...]
 variance janus   --since <ref> --file <path>... -- <command>...
+variance culprit --run <run id or URL> [--records <artifact pattern>] [--setup <shell command>] -- <command>...
 variance share   [--config <path>] [--mainline <branch>] [--publish] [<report>...] | [--suite <name>] [--publish [--collected <path>] [--from-queue <artifact pattern>] | --format text|github] [<record>...] | --purge-older-than <days> [--mainline <branch>]
 variance collect [--config <path>] [--subjects <glob>] [--shard <k>/<n>] [--workers <n>] --out <part.json> | merge <part.json>... --out <suite.index>
 variance carry   restore [--transform jest [--shard <k>/<n>]] | save | take [<dir>] [--as-base] | keep [<dir>] | hand <dir> | receive <dir> | merge <commit> [--head <sha>] [--on-conflict stay|fail] [--expect <sha>] [--config <path>] [--format text|github]
@@ -215,7 +217,7 @@ variance comment [--config <path>] [--body-file <path>] [--run-url <url>] [--to-
 | `shards` | prints how many shards a recorded suite is worth, and the `k/n` of each for a CI matrix, from what each shard spends before its first test |
 | `reach` | names every file a diff reaches, in any language it reads, for whatever you pipe it into |
 | `trace` | prints a recorded Playwright run as OTLP spans for any trace viewer; [Trace](https://variance-authority.dev/docs/trace) says where to send them |
-| `view` | writes the whole recording as one HTML page to open from disk: test files, cases, a timeline, modules, regions and every section; [View](https://variance-authority.dev/docs/view) says what each tab shows |
+| `view` | writes the whole recording as one HTML page to open from disk: test files, cases, a timeline, modules, regions and every section; [View](https://variance-authority.dev/docs/view) says what each tab shows; `view live` opens a local Map session where you can switch starting paths or start from declared workspace members |
 | `covering` | names the tests that covered one source file, line or function, nearest first with `--hops` |
 | `grow` | before a change, sorts the regions of the files it touches into those a test of their own package ran, to read, and those no test guards, each with its next move; `--closes` checks that a test written against one closes it. [Before a change](skills/variance-authority/references/covering.md#before-a-change-what-to-read-and-what-is-unguarded) says what each row means |
 | `proves` | breaks each region a test file's recorded tests entered, runs the tests under each break, and names the tests that noticed and those that passed anyway; [What `variance proves` breaks](skills/variance-testing/references/proves.md) says how each break runs and what each row says |
@@ -232,7 +234,9 @@ variance comment [--config <path>] [--body-file <path>] [--run-url <url>] [--to-
 | `comment` | renders the pull request comment body from one or more reports, for a platform whose CI posts it itself |
 | `doctor` | prints what this machine can observe, before a run, not after one, and whether each declared suite has recorded; `--baselines` asks only what the baseline store holds, with no browser opened, and exits 2 on a checkout of git-LFS pointers git-lfs cannot fetch here |
 | `prune` | removes the cache entries whose checkout, worktree, process or commit is gone, now |
+| `hook` | gives an agent the skeleton of a large source file in place of its text, when the agent's host calls it after a tool call ([below](#hook-a-map-before-the-text-of-a-large-file)) |
 | `janus` | runs a command with the files it names rolled back to their text at a ref, so the old tests run on the new code, with nothing checked out |
+| `culprit` | says why a run on a branch went red: a flake, the order of the tests, the environment, or the one commit that broke them |
 | `job` | runs a command and records, as one suite, the files it and its children read and wrote ([below](#job-record-what-a-build-read)) |
 | `cargo` | runs `cargo test` and records the Rust suite ([below](#cargo-record-a-cargo-suite)) |
 | `python` | runs pytest and records the Python suite ([below](#python-record-a-pytest-suite)) |
@@ -307,7 +311,7 @@ variance ask slowest-tests --over 3s --from src   # the cases under src that ran
 variance ask retried-tests              # the cases whose attempts, or runs over the same code, ended differently: failed then passed across attempts, or passed and threw across runs
 variance ask not-run                    # the checks a test declared and an attempt passed without executing
 variance ask containment --after 2026-01-01    # how far commits since that day reached across package boundaries
-variance ask concurrent                 # which other worktrees and open pull requests change what this checkout changes
+variance ask concurrent                 # which worktrees and branches active in the last 2 hours change what this checkout changes
 variance ask concurrent --files <path>:<first>-<last>   # before an edit: which of them change the files and lines you plan to change
 variance ask decisions --subject story:card   # what reviewers decided on it, read with the share token
 variance ask concerns --build ci-42           # what reviewers flagged as suspect on the subjects that build showed, and why
@@ -2439,6 +2443,13 @@ and prints their lines. `--wait` waits for that process before `index` returns, 
 prints its lines and exits as it did, which is what it always does in CI.
 `--follow-ups` is what the started process runs.
 
+`--fast-index` writes the index and stops. Use it in a job that only selects
+or orders tests, such as a test shard: the code map, the journeys, the
+dependency lexicon and the questions are for other commands, such as
+`variance ask`, `layers`, `restrictions`, `view` and the MCP server, so that job
+would wait for them and read none. A later
+`variance index` without the flag makes them from the index already there.
+
 In CI, run it as its own step after you restore the cache. A reader that finds
 nothing published there exits `2` and names the missing step, because an index
 built quietly by the reader would hide a cache that never arrived. On your own
@@ -2731,10 +2742,10 @@ that commit's run already ran them there. Otherwise, anything but a HEAD
 whose tree is the clean merge of that one pull request, by a merge commit or a
 squash, selects as without `--ran-at`, with a note saying why.
 `variance shards --ran-at` counts shards from the same selection, and the
-runner reads it from `VARIANCE_AUTHORITY_RAN_AT` beside
-`VARIANCE_AUTHORITY_SINCE`;
-[a pull request in the merge queue](https://variance-authority.dev/docs/selecting#a-pull-request-in-the-merge-queue)
-walks through it.
+runner can read it from `VARIANCE_AUTHORITY_RAN_AT` beside
+`VARIANCE_AUTHORITY_SINCE`. A sharded queue takes its selection from the
+planner's `--hand` reading. See the
+[merge queue setup](https://variance-authority.dev/docs/selecting#a-pull-request-in-the-merge-queue).
 
 #### Selecting from a journey file
 
@@ -2781,6 +2792,21 @@ A path neither the journey nor the import graph has keeps no
 test in the run and is named on stderr. The whole reading happens in the native
 addon, so a stitched file with hundreds of millions of crossings is answered in
 milliseconds without expanding it in JavaScript.
+
+### `hook`: a map before the text of a large file
+
+An agent that reads a file of 1,500 lines to find one function carries all of
+them for the rest of its session. `variance hook` runs after each tool call the
+agent makes, and when the call read a whole JavaScript or TypeScript file of more
+than 10,000 bytes, the agent receives a skeleton instead: each declaration with
+its line range and signature, the functions and long blocks inside it, and what
+it uses. The agent reads the range it needs, or repeats the call for the text.
+
+It is off until you add it to your agent's settings, and no command adds it for
+you. It writes one line per call it can read to a log on this machine, so you can
+see whether the skeletons were enough. [The hook
+reference](skills/variance-authority/references/hook.md) holds the settings
+and the log's fields.
 
 ### `job`: record what a build read
 
@@ -2913,6 +2939,78 @@ from the head's cache entry: run it with its cache off.
 A failure is a test the change broke or a test the change was right to rewrite;
 the run does not tell them apart.
 
+### `culprit`: why a run on a branch went red
+
+`variance culprit` runs the tests a red GitHub Actions run failed again, until
+it can say why they failed:
+
+```bash
+variance culprit --run 1234567890 --records 'variance-shard-unit-*' \
+  --setup 'npm ci && npm run build' -- npx vitest run {files}
+```
+
+| Verdict | What was seen |
+| --- | --- |
+| `flake` | the file passed on the tree it failed on, or passed and failed on one tree |
+| `order` | it passes alone, fails beside the files its run held, and they pass without it |
+| `environment` | it also fails today on the last tree the same workflow passed on |
+| `commit` | it fails with one commit of the branch and passes on the tree before it |
+
+Each verdict comes with the failing cases and how many runs it stands on. Where
+none can be given, the answer is `undecided` and says what is left: `--setup`
+fails on the trees that would tell two commits apart, the file wavers on a tree
+before the one it broke on, or the commit only renamed it. Files that failed for
+different reasons get a verdict each, and the last line says how many files ran,
+how many times, and on how many trees. Nothing is reverted and nothing is written
+to GitHub.
+
+A tree that was not made ready fails every test, so before a failure there is
+blamed on anything, one of up to three files that passed in the red run has to
+pass on that tree. Where none does, or none is recorded, `environment` is never
+the answer. A command run whole has no such file, so it is told a flake or a
+commit and never the environment.
+
+`--records` names the artifacts in which the run uploaded its records, as `gh run
+download --pattern` reads them, and the failing files go where the command says
+`{files}`: every file the run did not finish with all its cases passed. Name the
+records of one suite, the one the command runs: a file of another suite cannot
+run under it.
+A run with no record of its tests, such as a Rust one, takes the command whole,
+with neither:
+
+```bash
+variance culprit --run 1234567890 -- cargo test --locked parser
+```
+
+The suspects are the commits that landed on the branch after the last green run
+of the same workflow. The record puts the commits that changed a file the failed
+files read first and removes none, so a commit it did not reach is still found;
+that one is printed with an `escape:` line, which says that the commit changed no
+file the record holds the test file as having read. A settled outcome is three
+runs that agree; that the other files of an order failure pass without it is seen
+once.
+
+Run it on the platform the run failed on: a failure only Linux shows passes on a
+Mac, and reads as a flake there.
+
+A verdict is of a file, not of a case: where two commits broke two cases of one
+file, the first is named. The cost is `--setup` once for each tree, a little over
+the base-two logarithm of the number of suspects, and at least twelve runs of
+each file a commit broke. A run that failed in many files is cheaper to explain
+from a few of them, with the command given whole.
+
+Each tree is checked out by itself in the temporary directory, made ready by
+`--setup` in a shell, and removed after; the checkout you run it from is not
+touched. The command runs from the tree's root, with every `VARIANCE_AUTHORITY_*`
+setting removed, so it cannot select nothing and pass. What it prints goes to
+stderr, and the verdict to stdout.
+
+It needs the [GitHub CLI](https://cli.github.com), signed in, and a clone with
+history back to the last green run. It reads the runs of a branch; a pull
+request's run tests a merge that no branch holds, and is refused. The search
+takes the tests to have broken once: where they broke, were fixed and broke
+again since the last green run, it names one of the breaks.
+
 ### `shards`: how many CI jobs a suite is worth
 
 A runner config wrapped by `withTestSelection`, under [the runners that
@@ -2944,8 +3042,8 @@ once.
 
 `--since <ref>` leaves out the files the change lets the run skip, as the seam
 does under `VARIANCE_AUTHORITY_SINCE`, so a change that reaches no test answers
-`0 shards`. The change is measured from the commit the record names, so any ref
-turns it on. Pass `--collected <file>` with it, the runner's list of the suite's
+`0 shards`. The change is measured from the commit the record names. For an
+ordinary selection, a ref turns it on. Pass `--collected <file>` with it, the runner's list of the suite's
 test files, as `share --collected` reads it: the record holds only the files it
 has seen, and a file on the list it has not is priced at the median of the timed
 ones. Without the list, only recorded files are counted, the answer says so in
@@ -2953,7 +3051,13 @@ ones. Without the list, only recorded files are counted, the answer says so in
 set to `unlisted`, for whatever it adds. `--at-distance <hops>` counts one leg of that selection, as `select
 --at-distance` cuts it: a near wave under `VARIANCE_AUTHORITY_AT_DISTANCE=0-2`
 is counted with `--at-distance 0-2`; without `--since` it cuts nothing, and the
-answer counts the whole suite and says so. Without `--since`, only the recorded files
+answer counts the whole suite and says so. `--hand <file>` writes the reading
+`--since` made to that file; a runner's seam handed it in
+`VARIANCE_AUTHORITY_READING` cuts every shard's selection and placement from it
+instead of reading the change from git, so the shards of one run place one
+selection, and a file it cannot read stops the shard. When `--hand` is used
+with `--ran-at`, pass full commit IDs to both `--since` and `--ran-at`.
+Without `--since`, only the recorded files
 are counted. With nothing recorded the answer is `1 shard` and says so, unless
 `--unrecorded <n>` names the count to start until it is, and starts one when it names none. `--format json` prints the count, a `matrix` of
 `k/n` strings, each shard's load, and why, with `notes` naming anything the
@@ -2976,7 +3080,7 @@ plan:
       run: |
         set -o pipefail
         npx --no-install variance carry hand "$RUNNER_TEMP/base"
-        npx --no-install variance index
+        npx --no-install variance index --fast-index
         npx vitest list --filesOnly > "$RUNNER_TEMP/collected.txt"
         shards=$(npx --no-install variance shards --suite unit --setup 90 --since origin/main --collected "$RUNNER_TEMP/collected.txt" --format json | jq -c .matrix)
         echo "shards=$shards" >> "$GITHUB_OUTPUT"
@@ -2998,7 +3102,7 @@ test:
         name: variance-base
         path: ${{ runner.temp }}/base
     - run: npx --no-install variance carry receive "$RUNNER_TEMP/base"
-    - run: npx --no-install variance index
+    - run: npx --no-install variance index --fast-index
     - run: VARIANCE_AUTHORITY_SINCE= npx vitest run --shard ${{ matrix.shard }}
 ```
 
@@ -3287,7 +3391,8 @@ asks for one with [`--fail-on-uncovered` or `--fail-on-lost`](#review-what-a-cha
 restrictions` when a rule is broken. `job` and `janus` exit with the command they
 run, and `janus` with `1` when that command passed without reading a file it was
 served; `cargo` exits `101` when a test or the build failed, and `python` `1`
-when pytest did not pass. Each command's
+when pytest did not pass. `culprit` exits `1` when a failure is left undecided.
+Each command's
 `--help` gives its own codes.
 
 **A verdict and a crash never share a code.** A red build that could mean either
@@ -3609,6 +3714,8 @@ The remaining top-level keys:
 | `suites` | each test suite the repository runs, and its kind: `unit`, `integration`, `e2e`, `visual`, or `job` for a build `variance job` records. Each suite records on its own. Read only from the file at the repository root, as the [execution record](https://variance-authority.dev/docs/execution-record#one-record-for-each-suite) page describes |
 | `tiers` | line budgets, largest first, that `variance layers` places each package in by how much code it pulls in, and that a `maxTier` rule in a `.relations.json` names. Tier 0 is the first entry and has no limit. Read only from the file at the repository root; see [tiers](https://variance-authority.dev/docs/boundaries#tiers-say-how-much-code-a-package-pulls-in) |
 | `typescript.tsconfig` | `"auto"` (default) resolves runtime imports through files and package manifests. An unresolved package can use `customConditions` from the checkout's root `tsconfig.json`, then an explicit matching `paths` entry if the package still has no target. Both settings can come from `extends`. Type requests use the project that owns the importing file. A project path from the repository root applies its mappings and conditions, including referenced projects, to both kinds of import. `false` disables project mappings and custom conditions. `variance doctor` lists configs with `paths`, `baseUrl` or `customConditions`. Read only from the root `variance.config.json` |
+| `conventions.next` | `true` (default) names routes in `variance ask orient --roles` by the Next.js file convention, in packages that depend on `next` or `vinext`; `false` names none. Read only from the file at the repository root |
+| `conventions.react-router`, `conventions.tanstack-router` | `true` (default) names routes in `variance ask orient --roles` by the table an application gives its router, in packages that depend on `react-router` or `react-router-dom`, and on `@tanstack/react-router`; `false` names none. Read only from the file at the repository root |
 | `alone.limit` | how many changed subjects a run re-collects in isolation to confirm the change reproduces — the same budget `run --flakes` ignores, above |
 
 `history.token`, and `baselines.token` on a remote store, take either a literal
@@ -3861,6 +3968,13 @@ name another directory: `variance carry take <dir>`. Under `--format github`,
 `take` prints `taken=<suite> <suite>` and `left=<suite> <suite>`, and `keep`
 prints `kept=<suite> <suite>`; the lines saying why go to stderr.
 
+When `take` moves the suite onto a newer mainline record, it reports how many
+prior-push test files kept their observations and why the others use the
+mainline record.
+Subsequent reads can keep the verified observations through another mainline
+update. A partial rerun keeps the earlier observations of the cases it did
+not run.
+
 `take` removes the suites it left from the directory and names the ones it
 took there, in `taken.json`, so one job can take the last push and hand the
 directory to the run's other jobs as an artifact. Each of them runs
@@ -3906,6 +4020,13 @@ primary checkout of a worktree. Keep the artifact as long as a run can be
 re-run: GitHub re-runs for 30 days, and `retention-days` defaults to the
 repository's setting. A re-run of a failed job takes the artifact the first
 attempt uploaded, so it selects what that attempt selected.
+
+Run `variance index --fast-index` before `hand`, and each test file's distance
+from the change goes with the record. A shard that runs every file then starts
+the nearest first with no index of its own. `hand` says so for each suite, or
+why it hands no distance. Keep `<dir>` outside the checkout, or ignored by git:
+files git lists there count as changed, so the shards find another change and
+pass over the distances. A shard that selects still builds its index.
 
 `hand` refuses a `<dir>` that holds files.
 `receive` stops the job when `<dir>` holds no manifest, or holds a record that

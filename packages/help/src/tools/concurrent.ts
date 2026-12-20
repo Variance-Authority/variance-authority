@@ -1,26 +1,26 @@
 /**
- * `docs_concurrent` — which other unmerged work touches what this checkout's
- * change touches, or the files and lines the asker names before it edits them:
- * the other worktrees of the repository, and the open pull or merge requests
- * the forge's CLI lists, each named once with what it shares.
+ * `docs_concurrent` — which other work active within a window touches what
+ * this checkout's change touches, or the files and lines the asker names
+ * before it edits them: the other worktrees of the repository and the remote
+ * branches a fetch moved, each named once with what it shares.
  *
  * It reads and stops there. Sharing a file or a line is a place two changes
  * meet, not a conflict, and sharing nothing is a finding within what was read,
- * not independence. A pull request's title and body are never read: of another
- * author's pull request only its number, branch name and paths reach the answer.
+ * not independence. Active is moved within the window: an unmerged branch
+ * nobody moved is not somebody working, and is not read.
  */
 
 // compass: variance-authority.report.agent-surface
 
+import { isAbsolute } from 'node:path';
+import { spanWindow } from '@variance-authority/core/span';
 import { spellingOf, type Spelling, type Tool } from '@variance-authority/mcp/tools';
-import { unmergedChanges, type FilesOnly, type ListedPullRequest, type PlannedPlace, type ProposalPlace, type Sharing, type UnmergedChanges, type UnmergedPlace } from '@variance-authority/sense';
+import { unmergedChanges, unmergedWork, type ActiveWindow, type PlannedPlace, type Sharing, type UnmergedChanges, type UnmergedPlace } from '@variance-authority/sense';
 import { operatorError } from '../operator.js';
-import type { ForgeWords } from './forge-read.js';
-import { mainlineRemote, proposalsOn } from './forge.js';
 import { plural, span } from './format.js';
 import { filesOf, placesOf } from './orient.js';
 
-/** The ref the mainline is read at, and the remote it tracks, whose open proposals are read. */
+/** The ref the mainline is read at, and the remote it tracks. */
 export interface Mainline {
   readonly ref: string;
   readonly remote: string;
@@ -42,36 +42,24 @@ export function selectedMainline(tool: string, invocation: { readonly mainline?:
   );
 }
 
-/**
- * What became of the open proposals of the mainline's remote: read by the CLI
- * of the forge that owns its host, or not read by it and why; none to read,
- * because that remote names no host; or its host, which no CLI here reads,
- * with each one's reason. Each proposal read carries its forge's words on its
- * place, so the answer names it without asking which forge read it.
- */
-export type Proposals =
-  | { readonly kind: 'read'; readonly forge: ForgeWords; /** True when the CLI listed as many as were asked for, so more may be open. */ readonly capped: boolean }
-  | { readonly kind: 'unread'; readonly forge: ForgeWords; readonly why: string }
-  | { readonly kind: 'none'; readonly why: string }
-  | { readonly kind: 'unasked'; readonly why: string }
-  | { readonly kind: 'unowned'; readonly host: string; readonly why: readonly string[] };
+/** The answer. */
+export type Concurrent = UnmergedChanges;
 
-/** The answer, and what became of the open proposals: absent when nothing was compared, so no forge was asked. */
-export interface Concurrent extends UnmergedChanges {
-  readonly proposals?: Proposals;
+/** The window when none is named: work moved in the last two hours is active. */
+export const ACTIVE_WINDOW = '2h';
+
+/** The window said, a span of hours, days or weeks such as `2h`, in milliseconds; a month has no fixed length, so `m` is refused. */
+function activeWindowOf(said: string = ACTIVE_WINDOW): number {
+  const window = spanWindow(said, ['h', 'd', 'w']);
+  if (window === undefined) throw operatorError(`\`--since ${said}\` is no window: say hours, days or weeks, such as \`1h\`, \`2h\` or \`3d\`.`);
+  return window;
 }
 
-/**
- * The open proposals of the remote `remote` on its forge, read by the adapter
- * whose CLI owns its host. No CLI is asked when that remote is on this
- * machine, names no host that can be read, or is none of this clone's: another
- * remote's proposals are not the mainline's.
- */
-export function openProposals(root: string, remote: string): ReturnType<typeof proposalsOn> | { readonly kind: 'none' | 'unasked'; readonly why: string } {
-  const at = mainlineRemote(root, remote);
-  if (at === 'missing') return { kind: 'unasked', why: `this clone has no remote named \`${remote}\`` };
-  if (at === 'unknown') return { kind: 'unasked', why: `no host could be read from the URL of the remote \`${remote}\`` };
-  return at === 'local' ? { kind: 'none', why: `the mainline's remote \`${remote}\` is a repository on this machine` } : proposalsOn(root, at);
+/** The window `input` names, or {@link ACTIVE_WINDOW}, as a time in milliseconds from `now`. */
+export function sinceIn(input: Readonly<Record<string, unknown>> | undefined, now: number): number {
+  const said = input?.['since'];
+  if (said !== undefined && typeof said !== 'string') throw operatorError('`since` is a window such as `2h`.');
+  return now - activeWindowOf(said);
 }
 
 /**
@@ -88,21 +76,45 @@ export function plannedOf(said: readonly string[]): readonly PlannedPlace[] {
 }
 
 /**
- * What the checkout at `root` shares with every other unmerged change,
- * measured from `mainline`: its own change, or the `planned` places when any
- * are named. The forge of the mainline's remote is asked only when there is
- * something to compare.
+ * What the checkout at `root` shares with every other change that moved at or
+ * after `since`, in milliseconds, measured from `mainline`: its own change, or
+ * the `planned` places when any are named.
  */
-export function concurrentOf(root: string, mainline: Mainline, planned: readonly PlannedPlace[] = []): Concurrent {
-  let pulls: ReturnType<typeof openProposals> | undefined; // set only when the comparison asked for them
-  const listed = (): readonly ListedPullRequest[] => {
-    pulls = openProposals(root, mainline.remote);
-    return pulls.kind === 'read' ? pulls.listed : [];
-  };
+export function concurrentOf(root: string, mainline: Mainline, since: number, planned: readonly PlannedPlace[] = []): Concurrent {
+  return againstMainline(mainline, () => unmergedChanges(root, mainline.ref, since, planned));
+}
+
+/** One unmerged change, its places as {@link formatConcurrent} names them. */
+export interface UnmergedSaid {
+  readonly places: readonly string[];
+  /** Whether it is the change of the checkout that asked. */
+  readonly here: boolean;
+  /** The files it changes, as git spells them. */
+  readonly files: readonly string[];
+}
+
+/**
+ * Every change {@link concurrentOf} would compare one with, the checkout's own
+ * among them and none compared, with a sentence for each place that was not
+ * read and for what the window left out. `around` widens the checkout's own
+ * files, the only ones a worktree quiet in the window is asked about.
+ */
+export function unmergedOf(
+  root: string,
+  mainline: Mainline,
+  since: number,
+  now: number,
+  around: (files: readonly string[]) => readonly string[],
+): { readonly changes: readonly UnmergedSaid[]; readonly missed: readonly string[] } {
+  const read = againstMainline(mainline, () => unmergedWork(root, mainline.ref, since, around));
+  if ('unchanged' in read) return { changes: [], missed: [`This checkout changes nothing from the mainline, so there is nothing to set other work beside, and none is read.`] };
+  return { changes: read.changes.map(({ places, here, files }) => ({ places: places.map(placeOf), here, files })), missed: [...windowSaid(read.window, now), ...missedOf(read)] };
+}
+
+/** What `reading` read, or a refusal naming the mainline when git could not read it. */
+function againstMainline<T>(mainline: Mainline, reading: () => T): T {
   try {
-    const read = unmergedChanges(root, mainline.ref, listed, planned);
-    if (pulls === undefined) return read;
-    return { ...read, proposals: pulls.kind === 'read' ? { kind: 'read', forge: pulls.forge, capped: pulls.listed.length >= pulls.forge.limit } : pulls };
+    return reading();
   } catch (error) {
     throw operatorError(
       `The mainline \`${mainline.ref}\` could not be read against this checkout: ${error instanceof Error ? error.message : String(error)}. ` +
@@ -112,19 +124,34 @@ export function concurrentOf(root: string, mainline: Mainline, planned: readonly
   }
 }
 
-/** A proposal as its forge names it alone: `#12`, `!4`. */
-const numbered = (place: ProposalPlace): string => `${place.words.sigil}${String(place.number)}`;
-
 function placeOf(place: UnmergedPlace): string {
   if (place.kind === 'worktree') return `worktree ${place.path}${place.branch === undefined ? '' : ` (${place.branch})`}`;
-  return `${place.words.noun} ${numbered(place)} (${place.branch})`;
+  return `branch ${place.ref}`;
+}
+
+/** A time span as a reader says it: minutes under two hours, hours under two days, then days. */
+function ago(ms: number): string {
+  const minutes = Math.max(0, Math.round(ms / 60_000));
+  if (minutes < 120) return plural(minutes, 'minute');
+  return minutes < 2880 ? plural(Math.round(minutes / 60), 'hour') : plural(Math.round(minutes / 1440), 'day');
+}
+
+/** A time as the answer names it: to the minute, in UTC. */
+const minute = (at: number): string => `${new Date(at).toISOString().slice(0, 16)}Z`;
+
+/** What the window left out, in one sentence; none when it left out nothing. */
+function windowSaid(window: ActiveWindow, now: number): readonly string[] {
+  // Nothing left out says nothing.
+  if (window.idle === 0) return [];
+  const fetched = window.fetched === undefined ? 'this clone has not fetched' : `the last fetch was ${ago(now - window.fetched)} ago`;
+  return [`Work moved before ${minute(window.since)}, ${ago(now - window.since)} ago, is not read: ${plural(window.idle, 'worktree or remote branch', 'worktrees and remote branches')}. Remote branches are as fresh as the last fetch, and ${fetched}. A pull request from a fork is not seen.`];
 }
 
 const spans = (ranges: readonly { readonly start: number; readonly end: number }[]): string =>
   ranges.map(span).join(', ');
 
 function shared(one: Sharing): readonly string[] {
-  // Two places of one change: the pull request is the second, so a worktree leads.
+  // Two places of one change: the remote branch is the second, so a worktree leads.
   const places = [...one.places].sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'worktree' ? -1 : 1));
   return [
     places.map(placeOf).join(', '),
@@ -133,11 +160,20 @@ function shared(one: Sharing): readonly string[] {
   ];
 }
 
+/** A sentence for each place not read. */
+function missedOf(read: Pick<UnmergedChanges, 'unread' | 'window'>): readonly string[] {
+  return [
+    ...(read.window.undated === 0 ? [] : [read.window.undated === 1 ? '1 remote branch has no fetch in its log, so when it moved is not known, and it is not read.' : `${String(read.window.undated)} remote branches have no fetch in their logs, so when they moved is not known, and they are not read.`]),
+    ...(read.window.branchesUnread === undefined ? [] : [`Remote branches were not read: ${read.window.branchesUnread}.`]),
+    ...read.unread.map((place) => `${isAbsolute(place) ? 'Worktree' : 'Branch'} ${place} could not be read.`),
+  ];
+}
+
 /** The question an asker types to name what it plans to change, on the surface it asked on. */
 const naming = (spell: Spelling): string => spell.question(concurrent, { files: '<path>[:<first>-<last>],...' });
 
 /** The answer as its reader reads it, any question it names spelled by `spell`. */
-export function formatConcurrent(read: Concurrent, spell: Spelling = spellingOf(undefined)): string {
+export function formatConcurrent(read: Concurrent, now: number, spell: Spelling = spellingOf(undefined)): string {
   if (read.files === 0) {
     return [
       `No change to compare: no files are named, and this checkout changed nothing since ${read.base.slice(0, 12)}, its merge base with ${read.mainline}.`,
@@ -145,28 +181,16 @@ export function formatConcurrent(read: Concurrent, spell: Spelling = spellingOf(
       naming(spell),
     ].join('\n');
   }
-  const proposals = read.proposals;
-  const why = (reason: FilesOnly, place: ProposalPlace): string =>
-    reason === 'head-not-held' ? 'its head is not in this clone' : reason === 'lines-unread' ? 'git could not read its lines' : `\`${place.words.cli}\` gave no head for it`;
-  const filesOnly = read.sharing.flatMap(({ filesOnly: reason, places }) => reason === undefined ? [] : places.flatMap((place) =>
-    place.kind === 'pull-request' ? [`${numbered(place)}: ${why(reason, place)}, so only its files were compared.`] : []));
   return [
     read.asked === 'named'
       ? `Planned: ${plural(read.files, 'file')} named, compared at ${read.base.slice(0, 12)}, this checkout's merge base with ${read.mainline}.`
       : `This change: ${plural(read.files, 'file')} changed since ${read.base.slice(0, 12)}, its merge base with ${read.mainline}.`,
     'Lines are numbered as that commit holds them. Sharing a file or a line is where two changes meet, not a conflict.',
     '',
-    ...(read.sharing.length === 0 ? [`No other unmerged change touches ${read.asked === 'named' ? 'the files named' : 'what this one does'}.`] : read.sharing.flatMap((one) => [...shared(one), ''])),
+    ...(read.sharing.length === 0 ? [`No other change active since ${minute(read.window.since)} touches ${read.asked === 'named' ? 'the files named' : 'what this one does'}.`] : read.sharing.flatMap((one) => [...shared(one), ''])),
     ...(read.apart === 0 ? [] : [`${plural(read.apart, 'other change shares', 'other changes share')} nothing with ${read.asked === 'named' ? 'the files named' : 'this one'}.`]),
-    ...filesOnly,
-    ...read.otherBase.map(({ place, base }) => `${numbered(place)}: \`${place.words.cli}\` lists its files against \`${base}\`, not the mainline, so what it shares may differ from this.`),
-    ...read.filesCut.map((place) => `${numbered(place)}: \`${place.words.cli}\` ${place.words.cut}, so it may share more than this says.`),
-    ...(proposals?.kind === 'unread' ? [`Open ${proposals.forge.noun}s were not read: ${proposals.why}.`] : []),
-    ...(proposals?.kind === 'none' ? [`No open proposals to read: ${proposals.why}.`] : []),
-    ...(proposals?.kind === 'unasked' ? [`Open proposals were not read: ${proposals.why}.`] : []),
-    ...(proposals?.kind === 'unowned' ? [`Open proposals on ${proposals.host} are not read: no CLI here reads that host (${proposals.why.join('; ')}).`] : []),
-    ...(proposals?.kind === 'read' && proposals.capped ? [`Only the first ${String(proposals.forge.limit)} open ${proposals.forge.noun}s were read; more may be open.`] : []),
-    ...read.unread.map((path) => `Worktree ${path} could not be read.`),
+    ...windowSaid(read.window, now),
+    ...missedOf(read),
   ].join('\n').replace(/\n+$/u, '');
 }
 
@@ -174,8 +198,8 @@ export function formatConcurrent(read: Concurrent, spell: Spelling = spellingOf(
 export const concurrent: Tool<unknown> = {
   name: 'docs_concurrent',
   description:
-    'Other worktrees and open pull or merge requests that change the files named, or this checkout\'s diff, ' +
-    'with the lines and files both changed. Reads git, and `gh` or `glab` for the host; writes nothing.',
+    'Worktrees and remote branches active in the window that change the files named or this checkout\'s diff, ' +
+    'with the lines both changed. Reads git only.',
   inputSchema: {
     type: 'object',
     properties: {
@@ -184,6 +208,10 @@ export const concurrent: Tool<unknown> = {
         items: { type: 'string' },
         description: 'Git paths you plan to change, each optionally :line or :first-last.',
       },
+      since: {
+        type: 'string',
+        description: 'Window such as 1h, 2h or 3d; default 2h.',
+      },
     },
     additionalProperties: false,
   },
@@ -191,7 +219,8 @@ export const concurrent: Tool<unknown> = {
   run: (_subject, input, invocation) => {
     const root = invocation?.root;
     if (root === undefined) throw new Error('`docs_concurrent` reads the worktrees of a checkout, and this host named none');
-    return formatConcurrent(concurrentOf(root, selectedMainline('docs_concurrent', invocation), plannedIn(input)), spellingOf(invocation));
+    const now = Date.now();
+    return formatConcurrent(concurrentOf(root, selectedMainline('docs_concurrent', invocation), sinceIn(input, now), plannedIn(input)), now, spellingOf(invocation));
   },
 };
 

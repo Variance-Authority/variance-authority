@@ -163,6 +163,10 @@ fn a_state_written_before_the_marked_files_were_kept_is_folded_once_then_updated
 #[test]
 fn a_file_added_outside_every_package_derives_none_and_keeps_the_count_a_fresh_fold_keeps() {
     let (fixture, root, index, _) = listed("part-unowned");
+    // The root's manifest holds every file no nested one does.
+    std::fs::remove_file(fixture.0.join("package.json")).unwrap();
+    git(&root, &["add", "-A"]);
+    carried(&crate::git_tree(root.clone()).unwrap(), &root, &index).unwrap().unwrap();
     let base = base(&index);
     std::fs::create_dir_all(fixture.0.join("scripts")).unwrap();
     let (scanned, tool) = added(&fixture, &root, "scripts/tool.ts", "t1");

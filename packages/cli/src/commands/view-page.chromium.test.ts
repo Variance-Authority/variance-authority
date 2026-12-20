@@ -137,7 +137,7 @@ describe.runIf(BROWSER_AVAILABLE)('the view page in a browser', () => {
 
   it('says so for an address that names nothing in the record', async () => {
     await go('#test/src%2Fnothing.ts');
-    await page!.locator('main p.empty', { hasText: 'The record holds nothing at test/' }).waitFor();
+    await page!.locator('main p.empty', { hasText: 'The page holds nothing at test/' }).waitFor();
   });
 
   it('scrolls a table wider than the window sideways, its header moving with its rows', async () => {

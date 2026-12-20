@@ -6,10 +6,10 @@ import probeLog from '../instrument/probe-log.cjs';
 import probeSet from '../instrument/probe-set.cjs';
 import { DRIVEN_GLOBAL, TELLER_GLOBAL } from '../test-selection/execution-global.js';
 import { PAGE_STORY } from './page-story.js';
+const { decodeStory } = (await import('../../dist/story/decode.js')) as typeof import('./decode.js');
 
 /** Built, as `format.test.ts` reads it: the format `require`s its neighbours by the names the build gives them. */
 const { toldCollectorSource } = (await import('../../dist/story/page-told.js')) as typeof import('./page-told.js');
-const { decodeStory } = (await import('../../dist/story/format.cjs')).default as typeof import('./format.cjs');
 const storyTap = createRequire(import.meta.url)('../../dist/instrument/story-tap.cjs') as typeof import('../instrument/story-tap.cjs');
 
 const CART = `

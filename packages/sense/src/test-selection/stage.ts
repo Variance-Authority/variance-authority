@@ -14,7 +14,9 @@ import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { saidAcross } from './case-said.js';
-import { packCase, settledAcross, timedAcross, unpackCase } from './cases.js';
+import { timedAcross } from './case-durations.js';
+import { pagesAcross } from './case-visits.js';
+import { packCase, settledAcross, unpackCase } from './cases.js';
 import { limitAcross } from './execution-set-columns.js';
 import { linesAcross } from './reached-lines.js';
 import { isMissing } from './instrumented-modules.js';
@@ -142,13 +144,13 @@ function foldCases(observations: readonly ObservedCase[]): readonly ObservedCase
     string,
     { stopped?: boolean; duration?: number; limit?: number; said?: ObservedCase['said']; eyes?: readonly ObservedEyes[]; attempts?: NonNullable<ObservedCase['attempts']>; lines?: ObservedCase['lines'] }
   >();
-  const tried = new Map<string, { readonly first: number; readonly attempt: ObservedTry }[]>();
+  const tried = new Map<string, { readonly first: number; readonly attempt: ObservedTry; readonly observed: ObservedCase }[]>();
   const staging = observations.map((observed) => {
     const owner = caseOwner(observed);
     // The attempt the source began with orders it among the others; written order where it names none.
     const first = Math.min(...(observed.attempts ?? []).map(({ attempt }) => attempt));
     const attempt: ObservedTry = { ...(observed.stopped === undefined ? {} : { stopped: observed.stopped }), journal: observed.journal, ...(observed.lines === undefined ? {} : { lines: observed.lines }) };
-    tried.set(owner, [...(tried.get(owner) ?? []), { first, attempt }]);
+    tried.set(owner, [...(tried.get(owner) ?? []), { first, attempt, observed }]);
     const held = settled.get(owner) ?? {};
     const eyes = [...(held.eyes ?? []), ...(observed.eyes ?? [])];
     const attempts = [...(held.attempts ?? []), ...(observed.attempts ?? [])];
@@ -164,12 +166,15 @@ function foldCases(observations: readonly ObservedCase[]): readonly ObservedCase
     return { owner, journal: observed.journal };
   });
   return joinObservations([staging]).map((subject): ObservedCase => {
-    const tries = (tried.get(subject.owner) ?? []).filter(({ attempt }) => attempt.stopped !== undefined);
+    const sources = (tried.get(subject.owner) ?? []).sort((left, right) => left.first - right.first || 0);
+    const tries = sources.filter(({ attempt }) => attempt.stopped !== undefined);
     return {
       ...unpackCase(subject.owner),
       ...settled.get(subject.owner),
+      // In the order the attempts ran: the last one's are kept.
+      ...sources.reduce<Pick<ObservedCase, 'visits' | 'endpoints'>>((held, { observed }) => pagesAcross(held, observed), {}),
       journal: subject.journal,
-      ...(tries.length < 2 ? {} : { tries: tries.sort((left, right) => left.first - right.first || 0).map(({ attempt }) => attempt) }),
+      ...(tries.length < 2 ? {} : { tries: tries.map(({ attempt }) => attempt) }),
     };
   });
 }

@@ -96,36 +96,32 @@ export function piecesOf(subjects: readonly SubjectComposition[]): ReadonlyMap<s
   }
 
   const order = new Map(subjects.map(({ subject }, at) => [subject, at]));
+  const near = sharedByNear(footprints, holders);
   const answers = new Map<string, SubjectPieces>();
   for (const { subject } of subjects) {
     const mine = footprints.get(subject) ?? new Set<string>();
     const size = mine.size;
-    const shared = new Map<string, number>();
-    for (const key of mine) {
-      for (const other of holders.get(key) ?? []) {
-        if (other !== subject) shared.set(other, (shared.get(other) ?? 0) + 1);
-      }
-    }
+    const shared = near.get(subject) ?? new Map<string, number>();
     const pieces: SubjectShare[] = [];
     const wholes: SubjectShare[] = [];
     const alike: string[] = [];
     for (const [other, with_] of shared) {
       const theirs = footprints.get(other)?.size ?? 0;
       const share = { subject: other, footprint: theirs, shared: with_ };
-      if (theirs < size && with_ >= HOLDS * theirs) pieces.push(share);
-      else if (theirs > size && with_ >= HOLDS * size) wholes.push(share);
-      else if (theirs === size && with_ === size) alike.push(other);
+      if (theirs < size) pieces.push(share);
+      else if (theirs > size) wholes.push(share);
+      else alike.push(other);
     }
     const planned = (a: SubjectShare, b: SubjectShare) => (order.get(a.subject) ?? 0) - (order.get(b.subject) ?? 0);
     pieces.sort((a, b) => b.shared - a.shared || b.footprint - a.footprint || planned(a, b));
     wholes.sort((a, b) => a.footprint - b.footprint || planned(a, b));
     alike.sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0));
 
-    const kept = new Set(pieces.map((piece) => piece.subject));
+    const covered = new Set(pieces.flatMap((piece) => [...(footprints.get(piece.subject) ?? [])]));
     let explained = 0;
     const left = new Map<string, number>();
     for (const key of mine) {
-      if ((holders.get(key) ?? []).some((other) => kept.has(other))) explained += 1;
+      if (covered.has(key)) explained += 1;
       else {
         const component = componentOf(key);
         left.set(component, (left.get(component) ?? 0) + 1);
@@ -142,6 +138,46 @@ export function piecesOf(subjects: readonly SubjectComposition[]): ReadonlyMap<s
     answers.set(subject, { footprint: size, structure: structure.get(subject) ?? 0, alike, pieces, wholes, explained, own, inContext });
   }
   return answers;
+}
+
+/**
+ * For each subject, the others it shares enough with to be a piece, a whole or alike, with the renderings they share.
+ *
+ * A subject with nine tenths of its footprint inside another shares with it one of its rarest renderings, the tenth
+ * it may miss and one more, so only the holders of those are counted. A button half the suite renders the same way
+ * is followed only from a subject that has little else. A suite made of such subjects still takes time with its square.
+ */
+function sharedByNear(
+  footprints: ReadonlyMap<string, ReadonlySet<string>>,
+  holders: ReadonlyMap<string, readonly string[]>,
+): ReadonlyMap<string, ReadonlyMap<string, number>> {
+  const near = new Map<string, Map<string, number>>();
+  const link = (subject: string, other: string, shared: number) => {
+    const held = near.get(subject);
+    if (held === undefined) near.set(subject, new Map([[other, shared]]));
+    else held.set(other, shared);
+  };
+  const heldBy = (key: string) => holders.get(key) ?? [];
+  for (const [subject, mine] of footprints) {
+    const rarest = [...mine].sort((a, b) => heldBy(a).length - heldBy(b).length);
+    const met = new Set([subject]);
+    for (const key of rarest.slice(0, mine.size - Math.ceil(HOLDS * mine.size) + 1)) {
+      for (const other of heldBy(key)) {
+        if (met.has(other)) continue;
+        met.add(other);
+        const theirs = footprints.get(other);
+        // The smaller of two subjects looks for the larger, so a pair is found from its smaller side.
+        if (theirs === undefined || theirs.size < mine.size) continue;
+        let shared = 0;
+        for (const each of mine) if (theirs.has(each)) shared += 1;
+        // Two of one size are alike or nothing to each other, and a pair kept here is kept for the whole suite.
+        if (shared < (theirs.size === mine.size ? mine.size : HOLDS * mine.size)) continue;
+        link(subject, other, shared);
+        link(other, subject, shared);
+      }
+    }
+  }
+  return near;
 }
 
 /** A component and a rendering, joined by a character no component name holds. */

@@ -77,17 +77,22 @@ export function coverageByOwner(
   const counted = kinded ? [...new Set(suites.map((suite) => suite.kind!))] : [];
   // file → address and kind → who ran the region, and how and how near its own package's tests did.
   const joined = new Map<string, Map<string, Ran>>();
+  // Asked once a file: a suite names the same test at every region it ran.
   const owners = new Map<string, string>();
+  const ownedBy = (file: string): string => {
+    let owner = owners.get(file);
+    if (owner === undefined) owners.set(file, (owner = ownerOf(file)));
+    return owner;
+  };
   for (const { suite, file, key, tests } of calledRegions(suites)) {
     let regions = joined.get(file);
     if (regions === undefined) joined.set(file, (regions = new Map()));
     let ran = regions.get(key);
     if (ran === undefined) regions.set(key, (ran = { owners: new Set(), kinds: new Set(), near: false }));
-    let owner = owners.get(file);
-    if (owner === undefined) owners.set(file, (owner = ownerOf(file)));
+    const owner = ownedBy(file);
     const kind = suites[suite]!.kind;
     for (const test of tests) {
-      const tester = ownerOf(test);
+      const tester = ownedBy(test);
       ran.owners.add(tester);
       if (tester !== owner) continue;
       if (kinded) ran.kinds.add(kind!);
@@ -97,7 +102,7 @@ export function coverageByOwner(
 
   const files: OwnedFile[] = [];
   for (const [file, regions] of joined) {
-    const owner = owners.get(file)!;
+    const owner = ownedBy(file);
     let run = 0;
     let own = 0;
     let near = 0;

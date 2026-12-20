@@ -42,7 +42,7 @@ fn a_bare_name_asks_nothing_in_a_node_modules() {
     let dir = tempfile::tempdir().unwrap();
     let root = std::fs::canonicalize(dir.path()).unwrap();
     let files = [
-        ("package.json", r#"{ "private": true, "workspaces": ["packages/*"] }"#),
+        ("package.json", r#"{ "private": true, "workspaces": ["packages/*", "app"] }"#),
         ("packages/a/package.json", r#"{ "name": "@s/a" }"#),
         ("packages/a/src/deep/x.ts", "export {};\n"),
         ("packages/b/package.json", r#"{ "name": "@s/b", "exports": { ".": "./src/index.ts", "./sub": "./src/sub.ts" } }"#),
@@ -51,9 +51,10 @@ fn a_bare_name_asks_nothing_in_a_node_modules() {
         ("packages/m/package.json", r#"{ "name": "m", "main": "./lib/main.ts" }"#),
         ("packages/m/lib/main.ts", "export {};\n"),
         ("packages/m/lib/other.ts", "export {};\n"),
-        ("app/package.json", r#"{ "private": true, "workspaces": ["packages/*", "../shared"] }"#),
-        ("app/packages/c/package.json", r#"{ "name": "@t/c" }"#),
+        ("app/package.json", r#"{ "name": "app", "private": true, "workspaces": ["packages/*", "../shared"] }"#),
+        ("app/packages/c/package.json", r#"{ "name": "@t/c", "exports": { "./sub": "./src/y.ts" } }"#),
         ("app/packages/c/src/y.ts", "export {};\n"),
+        ("app/src/x.ts", "export {};\n"),
         ("app/packages/dup/package.json", r#"{ "name": "@s/dup" }"#),
         ("app/packages/dup/index.ts", "export {};\n"),
         ("packages/dup/package.json", r#"{ "name": "@s/dup" }"#),
@@ -80,6 +81,7 @@ fn a_bare_name_asks_nothing_in_a_node_modules() {
         answer("packages/a/src/deep", "@s/b/sub"),
         answer("packages/a/src/deep", "m"),
         answer("packages/a/src/deep", "m/lib/other"),
+        answer("app/src", "@t/c/sub"),
         answer("app/packages/c/src", "@t/shared"),
         answer("app/packages/c/src", "@s/b"),
         answer("app/packages/c/src", "@s/dup"),
@@ -94,6 +96,7 @@ fn a_bare_name_asks_nothing_in_a_node_modules() {
         found("packages/b/src/sub.ts"),
         found("packages/m/lib/main.ts"),
         found("packages/m/lib/other.ts"),
+        found("app/packages/c/src/y.ts"),
         found("shared/index.ts"),
         found("packages/b/src/index.ts"),
         found("app/packages/dup/index.ts"),

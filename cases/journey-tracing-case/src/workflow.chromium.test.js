@@ -24,6 +24,10 @@ import { describe, expect, it } from 'vitest';
 import { unbuilt } from '../../unbuilt.mjs';
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
+
+/** The one line a first run says: it has no times to order its files by. */
+const UNTIMED = expect.stringContaining("files start in the runner's own order; no times at");
+
 // Recorded names are relative to the checkout, and this case sits inside it.
 const at = (path) => `${relative(dirname(dirname(root)), root)}/${path}`;
 const cli = fileURLToPath(new URL('../../../node_modules/@playwright/test/cli.js', import.meta.url));
@@ -108,7 +112,7 @@ live('a journey that crosses into a service', () => {
       expect(run.output).toContain('2 passed');
       // The half that is easy to pass by accident: a run whose heads went
       // missing says so here and records every spec as incomplete.
-      expect(run.output).not.toContain('variance-authority:');
+      expect(run.output.match(/variance-authority:.*/g)).toEqual([UNTIMED]);
 
       const coverage = join(work, 'coverage.bin');
       const euros = await lineOf("'1200 EUR'");
@@ -133,7 +137,7 @@ live('a journey that crosses into a service', () => {
     await inFreshWork(async (work) => {
       const run = await playwright(work, { VA_WORKERS: '1', VA_TAIL_MS: '300' });
       expect(run, run.output).toMatchObject({ code: 0 });
-      expect(run.output).not.toContain('variance-authority:');
+      expect(run.output.match(/variance-authority:.*/g)).toEqual([UNTIMED]);
 
       const coverage = join(work, 'coverage.bin');
       expect(await selectTestFiles(coverage, diffAt(at('src/pricing.mjs'), await lineOf("'1200 EUR'")))).toEqual([
@@ -149,7 +153,7 @@ live('a journey that crosses into a service', () => {
     await inFreshWork(async (work) => {
       const run = await playwright(work, { VA_CASES: '1' });
       expect(run, run.output).toMatchObject({ code: 0 });
-      expect(run.output).not.toContain('variance-authority:');
+      expect(run.output.match(/variance-authority:.*/g)).toEqual([UNTIMED]);
 
       const index = decodeExecutionIndex(await readFile(join(work, 'coverage.bin')));
       const named = async (text) =>

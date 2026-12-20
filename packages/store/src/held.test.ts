@@ -176,3 +176,17 @@ describe('unplanned', () => {
     }
   });
 });
+
+describe('holdsAny', () => {
+  it.each([
+    ['another identity\'s partition', join('beside', digestFileName(identityDigest(FIREFOX)))],
+    ['a directory whose name starts with a dot', join('.storybook', 'baselines')],
+  ])('counts a record in %s, which unplanned leaves out', async (_, under) => {
+    await mkdir(join(root, under), { recursive: true });
+    await writeFile(join(root, under, 'home.json'), '{}');
+    const store = createDurableStore(root);
+
+    expect(await store.holdsAny?.()).toBe(true);
+    expect(await store.unplanned?.([], MAC)).toEqual([]);
+  });
+});

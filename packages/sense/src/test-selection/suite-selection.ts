@@ -55,7 +55,7 @@ export interface SuiteSelection {
 
 /**
  * The milliseconds a suite's record holds for each of its test files, which is
- * what a seam under `--shard` places them by, or why there are none to read.
+ * what a seam under `--shard` places them by and orders its run by, or why there are none to read.
  */
 export type SuiteTimes =
   | {

@@ -13,6 +13,8 @@ use oxc_semantic::SemanticBuilder;
 use crate::loads::{factories, Requires};
 use crate::module_shape::{plain_class, pure, Lines};
 
+use variance_sense_instrument::native::LeftOut;
+
 use super::{declared, Erased, Import, Read, Reading, Reexport, Where};
 
 pub(super) fn reading_of(program: &Program, lines: &Lines) -> Reading {
@@ -34,7 +36,9 @@ pub(super) fn reading_of(program: &Program, lines: &Lines) -> Reading {
             untraced: false,
         },
         namespaces: BTreeSet::new(),
+        left: LeftOut::read(program),
         in_function: false,
+        left_out: false,
         in_fields: false,
         converting: false,
         into: None,
@@ -73,7 +77,11 @@ struct Walker<'l> {
     lines: &'l Lines,
     reading: Reading,
     namespaces: BTreeSet<String>,
+    left: LeftOut,
     in_function: bool,
+    /// Walking a function a comment leaves out of the probes, which no recorded function holds: the module's own
+    /// region is the only one that answers for a read in it.
+    left_out: bool,
     /// Walking a pure class's instance fields, which run when it is constructed.
     in_fields: bool,
     /// Walking the operands of a conversion.
@@ -83,7 +91,7 @@ struct Walker<'l> {
 
 impl Walker<'_> {
     fn read(&mut self, name: &str, offset: u32, escape: bool) {
-        let at = if escape { Where::Escape } else if self.in_function { Where::Function } else { Where::Top };
+        let at = if escape || self.left_out { Where::Escape } else if self.in_function { Where::Function } else { Where::Top };
         let into = if self.in_function { None } else { self.into.clone() };
         let converted = self.converting && !self.in_function && !self.in_fields;
         let nested = self.in_function || self.in_fields;
@@ -103,10 +111,13 @@ impl Walker<'_> {
         self.into = was;
     }
 
-    fn inside(&mut self, run: impl FnOnce(&mut Self)) {
-        let was = std::mem::replace(&mut self.in_function, true);
+    /// Walk what runs when it is called, starting at `start`.
+    fn inside(&mut self, start: u32, run: impl FnOnce(&mut Self)) {
+        let was = (self.in_function, self.left_out);
+        self.left_out = if self.in_function { self.left_out } else { self.left.holds(start) };
+        self.in_function = true;
         run(self);
-        self.in_function = was;
+        (self.in_function, self.left_out) = was;
     }
 
     fn converted(&mut self, run: impl FnOnce(&mut Self)) {
@@ -282,11 +293,11 @@ impl<'a> Visit<'a> for Walker<'_> {
     fn visit_jsx_closing_element(&mut self, _: &JSXClosingElement<'a>) {}
 
     fn visit_function(&mut self, it: &Function<'a>, flags: ScopeFlags) {
-        self.inside(|walker| walk::walk_function(walker, it, flags));
+        self.inside(it.span.start, |walker| walk::walk_function(walker, it, flags));
     }
 
     fn visit_arrow_function_expression(&mut self, it: &ArrowFunctionExpression<'a>) {
-        self.inside(|walker| walk::walk_arrow_function_expression(walker, it));
+        self.inside(it.span.start, |walker| walk::walk_arrow_function_expression(walker, it));
     }
 
     // An instance field's value runs when the class is constructed, which is a
@@ -299,7 +310,7 @@ impl<'a> Visit<'a> for Walker<'_> {
         if let Some(value) = &it.value {
             match it.r#static {
                 true => self.visit_expression(value),
-                false => self.inside(|walker| walker.visit_expression(value)),
+                false => self.inside(it.span.start, |walker| walker.visit_expression(value)),
             }
         }
     }
@@ -312,7 +323,7 @@ impl<'a> Visit<'a> for Walker<'_> {
         if let Some(value) = &it.value {
             match it.r#static {
                 true => self.visit_expression(value),
-                false => self.inside(|walker| walker.visit_expression(value)),
+                false => self.inside(it.span.start, |walker| walker.visit_expression(value)),
             }
         }
     }

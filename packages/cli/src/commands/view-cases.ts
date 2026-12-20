@@ -1,8 +1,9 @@
 // compass: variance-authority.reach.crossings
 /** The record's case index as tables: each case, and each region a case entered. */
 
+import { address, type Detail, gathered, listed, once, rowsOf, type Table } from '@variance-authority/report/map';
 import { BLOCK_KINDS, lineAt, linesOf, members, NO_OWNER, openSetColumns, shareOf, testAt, type CaseTime, type SetColumns } from '@variance-authority/sense/record';
-import { address, each, entered, enteredCounts, gathered, listed, once, ownerOf, rowsOf, unless, yes, type Detail, type Sets, type Table } from './view-rows.js';
+import { each, entered, enteredCounts, ownerOf, unless, yes, type Sets } from './view-rows.js';
 
 /** One case index, opened. */
 export interface Cases {
@@ -32,10 +33,14 @@ interface Heard {
   readonly [facet: string]: readonly (readonly [string, string | null, string, number])[];
 }
 
-function casesOf(columns: SetColumns, prefix: string, label: string): Cases {
+/** The strings of an opened case index, by id, each decoded once. */
+export function stringsOf({ strings: { blob, offsets } }: SetColumns): (id: number) => string {
   const decoder = new TextDecoder();
-  const { blob, offsets } = columns.strings;
-  const string = each((id) => decoder.decode(blob.subarray(offsets[id]!, offsets[id + 1]!)));
+  return each((id) => decoder.decode(blob.subarray(offsets[id]!, offsets[id + 1]!)));
+}
+
+function casesOf(columns: SetColumns, prefix: string, label: string): Cases {
+  const string = stringsOf(columns);
   const count = columns.testId.length;
   const id = (row: number) => string(columns.testId[row]!);
   const name = (row: number) => string(columns.testName[row]!);

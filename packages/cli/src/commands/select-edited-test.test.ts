@@ -2,19 +2,17 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { digestString } from '@variance-authority/core/format';
-import { testCoverageFile, writeTestCoverage } from '@variance-authority/sense/test-selection';
+import { kept } from '@variance-authority/sense/test-selection';
 import { indexOutput } from './index-command.js';
-import { selectOutput } from './select-command.js';
-import { BEFORE, git, published, totalModule } from './mainline-fixture.js';
+import { selectOutput, selectSuite } from './select-command.js';
+import { git } from './mainline-fixture.js';
+import { EDIT, recordedCheckout } from './select-edited-test.fixture.js';
 
 /**
  * A test file the change edits is entered by definition: it runs at 0 hops,
  * whatever the record knows about it — seen whole or not, with its own
  * precondition declared or not, laid before checkouts kept a ledger or after.
  */
-
-const EDIT = '// the edit\n';
 
 let home: string;
 const cwd = process.cwd();
@@ -30,29 +28,8 @@ afterEach(async () => {
   await rm(home, { recursive: true, force: true });
 });
 
-/**
- * A checkout that edits `test/total.test.ts`, under a record that holds it as
- * `complete`. With `ranEdit`, the record holds the test's own row at the
- * edited text, as the recorder writes it for a run over the dirty tree;
- * without, it holds no precondition of its own, as a record laid before the
- * ledger does.
- */
 async function editedUnder(complete: boolean, ranEdit = false): Promise<string> {
-  const ci = await published(home, {
-    publish: false,
-    record: async (dir) => {
-      await writeTestCoverage(testCoverageFile(dir, { suite: 'unit' }), {
-        version: 3,
-        instrumentation: 'fixture',
-        commit: await git(dir, 'rev-parse', 'HEAD'),
-        tests: [
-          { file: 'test/other.test.ts', complete: true, preconditions: [] },
-          { file: 'test/total.test.ts', complete, preconditions: ranEdit ? [{ name: 'test/total.test.ts', digest: digestString(`${await readFile(join(dir, 'test/total.test.ts'), 'utf8')}${EDIT}`) }] : [] },
-        ],
-        modules: [{ file: 'src/total.ts', sourceDigest: digestString(BEFORE), instrumented: true, blocks: [totalModule(['test/total.test.ts'])] }],
-      });
-    },
-  });
+  const ci = await recordedCheckout(home, complete, { ranEdit });
   const test = join(ci.dir, 'test/total.test.ts');
   await writeFile(test, `${await readFile(test, 'utf8')}${EDIT}`);
   process.chdir(ci.dir);
@@ -82,6 +59,51 @@ describe('`variance select` over a change that edits a test file', () => {
     expect(json.skip).toEqual(['test/other.test.ts']);
     expect(json.unread).toEqual([]);
     expect(got.err).not.toContain('records nothing about');
+  });
+
+  it.each([
+    ['with cases', 'new-check.ts', "it('runs an added test', () => {});\n", true],
+    ['without cases', 'test/new-empty.test.ts', '', true],
+    ['git has not seen', 'test/untracked.test.ts', "it('runs an untracked test', () => {});\n", false],
+  ])('runs a newly added test %s in the first budgeted leg, whatever the budget', async (_, added, contents, staged) => {
+    const { dir: root, first: since } = await recordedCheckout(home, true);
+    await writeFile(join(root, added), contents);
+    if (staged) await git(root, 'add', added);
+    await indexOutput({ cwd: root });
+
+    const discovered = ['test/total.test.ts', 'test/other.test.ts', added, 'test/discovered.test.ts'];
+    const reading = join(home, 'reading.json');
+    const admitted = await selectSuite({ root, since, budget: 1, collected: discovered, hand: reading });
+    expect(kept(admitted, discovered)).toEqual([added]);
+    expect(admitted.notes).toContain('1 edited test file the record does not time runs outside the budget');
+    for (const collected of [discovered, undefined]) {
+      const tight = await selectSuite({ root, since, budget: 0, ...(collected === undefined ? {} : { collected }) });
+      expect(kept(tight, discovered)).toEqual([added]);
+      expect(tight.left?.has(added) ?? false).toBe(false);
+    }
+    const later = await selectSuite({ root, since, budget: 1, collected: discovered, atDistance: { from: 1, to: Number.MAX_SAFE_INTEGER } });
+    expect(kept(later, discovered)).toEqual([]);
+
+    const replay = await selectSuite({ root, reading, budget: 1, collected: discovered });
+    expect(kept(replay, discovered)).toEqual([added]);
+    expect(replay.only).toEqual(admitted.only);
+  });
+
+  it('runs an edited unrecorded test with or without collection', async () => {
+    const { dir: root, first: since } = await recordedCheckout(home, true, { holdsOther: false });
+    const edited = 'test/other.test.ts';
+    const test = join(root, edited);
+    await writeFile(test, `${await readFile(test, 'utf8')}${EDIT}`);
+    await indexOutput({ cwd: root });
+
+    const collected = ['test/total.test.ts', edited];
+    const ordinary = await selectSuite({ root, since });
+    expect(kept(ordinary, collected)).toEqual([edited]);
+    const priced = await selectSuite({ root, since, budget: 0, collected });
+    expect(kept(priced, collected)).toEqual([edited]);
+
+    const known = await selectSuite({ root, since, budget: 0 });
+    expect(kept(known, collected)).toEqual([edited]);
   });
 
   it('names the edited test among the readings', async () => {

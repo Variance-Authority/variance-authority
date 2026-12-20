@@ -4,13 +4,14 @@ import { tmpdir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { testCoverageFile } from '../test-selection/index.js';
-import { askedForStories, recordOfStories, storyDirectories, storyDirectory } from './directory.js';
+import { askedForStories, storyDirectories, storyDirectory } from './directory.js';
 
 /**
  * The reader as it ships: built, because the story format it reads `require`s
  * its neighbours by the names the build gives them.
  */
-const { listStories, readRoute } = (await import('../../dist/story/read.js')) as typeof import('./read.js');
+const { listStories } = (await import('../../dist/story/entries.js')) as typeof import('./entries.js');
+const { answerStory } = (await import('../../dist/story/answer.js')) as typeof import('./answer.js');
 const { encodeStory, labelOf, readingOf, READINGS, storyWriter } = (await import('../../dist/story/format.cjs')).default as typeof import('./format.cjs');
 
 async function repository(config: object): Promise<string> {
@@ -34,9 +35,8 @@ function story(root: string, name = 'removes the last item'): { key: string; byt
 }
 
 describe('where stories go', () => {
-  it('beside the record the run writes, and back to it', () => {
+  it('beside the record the run writes', () => {
     expect(storyDirectory('/cache/suites/unit/coverage.bin')).toBe('/cache/suites/unit/coverage.stories');
-    expect(recordOfStories('/cache/suites/unit/coverage.stories')).toBe('/cache/suites/unit/coverage.bin');
   });
 
   it('only when the run asks for them', () => {
@@ -72,9 +72,10 @@ describe('where stories go', () => {
     const [listed, ...rest] = listStories(root);
     expect(rest).toEqual([]);
     expect(listed).toMatchObject({ file: 'src/cart.test.ts', name: 'removes the last item', visits: 2 });
-    expect(recordOfStories(dirname(listed!.path))).toBe(unit);
+    expect(dirname(listed!.path)).toBe(storyDirectory(unit));
     // No record beside it yet, so the module is on the route as its file.
-    expect(readRoute(root, listed!.path)).toMatchObject({ files: ['src/cart.ts'], unresolved: ['src/cart.ts'] });
+    const answer = answerStory({ path: listed!.path, root, json: true, whole: true });
+    expect(JSON.parse('text' in answer ? answer.text : answer.refused)).toMatchObject({ files: ['src/cart.ts'], unresolved: ['src/cart.ts'] });
   });
 
   it('keeps a case\'s last readings, each under the label its run gave, newest first', async () => {
@@ -117,7 +118,8 @@ describe('where stories go', () => {
   });
 
   it('reads a reading\'s name back, and a story written before readings as one with no time', () => {
-    expect(readingOf(`${'a'.repeat(32)}.1790000000000-41-2.slow.story`)).toEqual({ stem: 'a'.repeat(32), written: 1790000000000, label: 'slow' });
+    expect(readingOf(`${'a'.repeat(32)}.1790000000000-41-2.slow.story`)).toEqual({ stem: 'a'.repeat(32), written: 1790000000000, label: 'slow', process: '41~', place: 2 });
+    expect(readingOf(`${'a'.repeat(32)}.1790000000000-41-2~40-a.story`)).toMatchObject({ process: '41~40-a', place: 2, storyRun: '40-a' });
     expect(readingOf(`${'a'.repeat(32)}.story`)).toEqual({ stem: 'a'.repeat(32) });
     expect(readingOf('notes.txt')).toBeUndefined();
     expect([labelOf(undefined), labelOf('1'), labelOf('--'), labelOf('flag on')]).toEqual([undefined, undefined, undefined, 'flag-on']);

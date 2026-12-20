@@ -88,6 +88,7 @@ export {
 } from './source-index-copy.js';
 export { processAlive } from './process-alive.js';
 export { publishedNames, readPublishedNames, type PublishedNames } from './published-names.js';
+export { publishedTree, type PublishedTree } from './published-tree.js';
 export { placesOf, stepped, type Progress } from './progress.js';
 export { readySourceIndex } from './ready-index.js';
 export { inIndexTurn, indexTurnPath, type IndexTurnHolder } from './index-turn.js';
@@ -107,15 +108,15 @@ export { SOURCE_INDEX_VERSION } from './source-index-format.js';
 
 export { firstParentChanges, firstParentChangesBetween, recentFixes, type CommitChange, type CommitChanges } from './commit-changes.js';
 export { landedChanges, unheldBy, type LandedChanges, type LandedCut, type LandedRegion, type LandedRemoval, type LandedUnpaired } from './landed-changes.js';
-export { DIFF_UNDECORATED, GIT_PLAIN, gitRead } from './git-plain.js';
+export { changedAndNew, changedFiles, DIFF_UNDECORATED, GIT_PLAIN, gitRead, gitReading, untrackedFiles } from './git-plain.js';
 export { newFileDiff, newFileShown } from './new-file-diff.js';
-export { holdsCommit, unmergedChanges, type ListedPullRequest, type PlannedPlace, type UnmergedChanges } from './unmerged-changes.js';
-export type { FilesOnly, ProposalPlace, ProposalWords, Sharing, UnmergedPlace } from './unmerged-sharing.js';
+export { holdsCommit, unmergedChanges, unmergedWork, type ActiveWindow, type PlannedPlace, type UnmergedChange, type UnmergedChanges, type UnmergedWork } from './unmerged-changes.js';
+export type { BranchPlace, Sharing, UnmergedPlace } from './unmerged-sharing.js';
 export { classifyNames, type ClassifiedNames } from './classify-names.js';
 export { classifiedAreas, type AreasAsked, type ClassifiedAreas, type RankedArea } from './classified-areas.js';
 export { packageOwner, pathKinds, type PathKind, type PathKinds, type SourceTrees } from './package-owner.js';
 export { isTestPath } from './test-path.js';
-export { fileSizes, matchesGlob, scopeDirectory, sourceScope, type FileSize, type SourceScope } from './source-scope.js';
+export { matchesGlob, scopeDirectory } from './source-scope.js';
 
 export {
   packagesAround,
@@ -158,14 +159,17 @@ export {
 } from './recorded-durations.js';
 export { recordedTrace, type RecordedTrace, type TracedCase, type TracedFile, type TracedPhase } from './recorded-trace.js';
 export { UNREPORTED, failedAttempt, recordedAttempts, recordedEnds, retriedIn, unpassedAttempt, type RecordedAttempts, type RanBothWays, type RecordedEnds, type RetriedCase } from './recorded-attempts.js';
+export { recordedFailures, type RecordedFailure } from './recorded-failures.js';
 export { recordedChecks, type RecordedChecks } from './recorded-checks.js';
 export type { ChecksScope } from './test-selection/checks-record.js';
 export { type DurationScope, type ScopeCounts } from './recorded-scope.js';
 export { type RecordOrigin } from './test-selection/record-location.js';
+export { cycleMoves, packageCycles, type CycleGone, type CycleMoves, type CycleNow, type PackageImport } from './package-cycles.js';
 export { layerMoves, type LayerCause, type LayerHeld, type LayerMoves, type LayerPresence } from './layer-moves.js';
 export { tierMoves, type TierCause, type TierMoves } from './tier-moves.js';
 export { declaredTiers, parseTiers, tierLabel, tierOf, TiersError, type TierPlace, type Tiers } from './tiers.js';
 export { parseTypescript, TypescriptError } from './typescript.js';
+export { ConventionsError, parseConventions } from './conventions.js';
 export { tsconfigUse, type TsconfigUse } from './typescript-use.js';
 export {
   cappedLayers,
@@ -188,10 +192,17 @@ export {
   codeMapPage,
   codeRoles,
   declaredRoles,
+  fileCycles,
+  layersMoving,
+  layersWithout,
   packageLayers,
+  nearestDirectories,
+  packageFolders,
   prepareCodeMap,
   shippedFiles,
   type CodeMapRead,
+  type FileCyclesAsk,
+  type LayersWithoutAsk,
   type PreparedCodeMap,
   type RolesAsk,
 } from './code-map.js';
@@ -208,7 +219,9 @@ export {
   type NativeDeclaredRoleFinding as DeclaredRoleFinding,
   type NativeOrientShipped as ShippedFiles,
 } from './native-orient.js';
-export type { NativeOrientRole as CodeRole, NativeOrientRoles as CodeRoles, NativeOrientRoot as CodeRoot } from './native-orient-roles.js';
+export type { NativeOrientFileCycle as FileCycle, NativeOrientFileCycles as FileCycles } from './native-orient-cycles.js';
+export type { NativeOrientCut as ImportCut, NativeOrientCutCycle as CutCycle, NativeOrientMoving as LayersMoving, NativeOrientWithout as LayersWithout } from './native-orient-without.js';
+export type { NativeOrientRole as CodeRole, NativeOrientRoles as CodeRoles, NativeOrientRoute as CodeRoute, NativeOrientRoot as CodeRoot } from './native-orient-roles.js';
 export { loadedUnprobed, modulePath } from './module-path.js';
 export { checkoutListing, checkoutPath, commonDirectory, existedAt, existingAt, filesNamed, type CheckoutListing, type CheckoutPath } from './checkout-path.js';
 export { passedAt, type PassedAt } from './passed-at.js';
@@ -216,6 +229,7 @@ export {
   caseBody,
   forksBetween,
   journeysAmong,
+  casesReached,
   journeysAround,
   journeyMap,
   journeyMaps,
@@ -268,6 +282,7 @@ export {
 } from './native-journeys.js';
 export {
   type NativeJourneyPart as JourneyPart,
+  type NativeCasesReached as CasesReached,
   type NativeTestFileEntered as TestFileEntered,
   type NativeTestGroup as TestGroup,
   type NativeTestGroups as TestGroups,
@@ -320,14 +335,21 @@ export {
   type StoreUse,
 } from './help-reading.js';
 export { memberDeclarationsOf, membersOn, type ContainerMember, type MemberDeclarations, type MemberSite } from './help-members.js';
-export { answerGaps, answerSymbol, answerUses, dispatchNotes, type NameAnswer, type NameAsked } from './native-names.js';
+export { answerGaps, answerSymbol, answerUses, dispatchNotes, routesReached, type NameAnswer, type NameAsked } from './native-names.js';
 export {
   openSourceTree,
   sourceTreeOf,
   type AreaLines,
+  type CountedScopes,
+  type FileSize,
+  type ListedScope,
+  type ScopeCount,
+  type ScopedGrep,
+  type ScopesToCount,
+  type ScopeToList,
+  type SizeSum,
   type SourceLink,
   type SourceTree,
-  type ScopedGrep,
   type SourceWalk,
 } from './source-tree.js';
 export {

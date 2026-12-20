@@ -12,20 +12,16 @@
 import { parseSync } from 'oxc-parser';
 import type { Block } from '../instrument/index.js';
 import { CASE_SCOPE } from '../test-selection/cases.js';
-import { instrumenter, nearestOwning } from '../instrument/spliced.js';
+import { nearestOwning } from '../instrument/spliced.js';
+import { dialectOf } from '../read.js';
 import type { FineOperator, FineSite } from './fine-break.js';
 
 /**
- * The file parsed in the dialect the region walk reads it in, as the addon
- * spells it from `dialect` in the instrument crate: JSX on for `.js`, `.mjs` and
- * `.cjs`, each in the source type its extension gives. A region the walk names
- * is then a function this parse finds. An addon built before `parseDialect` is
- * refused: oxc's extension default reads JSX in a `.js` file as an error.
+ * The file parsed in the dialect the region walk reads it in, so a region the
+ * walk names is a function this parse finds.
  */
 export function parseRead(path: string, text: string): ReturnType<typeof parseSync> {
-  const addon = instrumenter();
-  if (addon.parseDialect === undefined) throw new Error('proves needs the native scanner to name the walk\'s dialect: build the scanner again');
-  return parseSync(path, text, addon.parseDialect(path) ?? {});
+  return parseSync(path, text, dialectOf(path));
 }
 
 /** One way a whole region is broken. */

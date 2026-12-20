@@ -435,7 +435,7 @@ export async function recordExecution(
     owned === undefined
       ? undefined
       : {
-          fresh: encodeAsSetExecutionIndex(owned.index, owned.owners, owned.lines),
+          fresh: encodeAsSetExecutionIndex(owned.index, owned.owners, owned),
           run: { tests, ...(commit === undefined ? {} : { commit }), ...(attempts === undefined ? {} : { attempts }), ...(retried === undefined ? {} : { retried }) },
           ...(eyes === undefined ? {} : { eyes }),
         };

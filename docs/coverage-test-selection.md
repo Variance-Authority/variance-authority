@@ -202,6 +202,8 @@ changes.
 
 ### Distance puts conditions between a test and a module
 
+<!-- figure: distance-puts-conditions-between-a-test-and-a-module -->
+
 Most imports
 between a test and a module add code that decides whether the module is called
 at all. The further

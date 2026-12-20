@@ -15,7 +15,7 @@
  */
 
 import type { TestInfo } from '@playwright/test';
-import type { ExecutionRecorder } from './execution.js';
+import type { ExecutionRecorder } from './execution-recorder.js';
 import { testOf } from './test-coordinate.js';
 
 /** Mirrors `CASE_SCOPE` in `@variance-authority/sense`'s `cases.ts`. */

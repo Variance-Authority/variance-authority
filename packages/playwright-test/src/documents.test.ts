@@ -1,7 +1,7 @@
 import type { BrowserContext, Frame, Page, TestInfo } from '@playwright/test';
 import { claimPageSource } from '@variance-authority/sense/journal';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { ExecutionRecorder } from './execution.js';
+import type { ExecutionRecorder } from './execution-recorder.js';
 import { varianceDocumentFixtures } from './documents.js';
 
 type ContextFixture = (
@@ -46,6 +46,7 @@ function recorderHeld(): ExecutionRecorder & { readonly marked: boolean[] } {
   return {
     marked,
     owner: () => 'tests/shop.spec.ts',
+    follow: () => () => {},
     note: () => new Promise<number>(() => {}),
     mark: (_owner: string, complete: boolean) => marked.push(complete),
   } as unknown as ExecutionRecorder & { readonly marked: boolean[] };
@@ -59,6 +60,7 @@ function recorderCarrying(carried: number): ExecutionRecorder & { readonly marke
     marked,
     lost,
     owner: () => 'tests/shop.spec.ts',
+    follow: () => () => {},
     note: async () => carried,
     mark: (_owner: string, complete: boolean) => marked.push(complete),
     lose: (_owner: string, subject: { id: string }) => lost.push(subject.id),
@@ -145,6 +147,23 @@ describe('the `context` fixture', () => {
     expect({ carried: carried.marked, lost: lost.marked }).toEqual({ carried: [], lost: [false] });
     // The case's story is told the same, so a reader knows what it is missing.
     expect({ carried: carried.lost, lost: lost.lost }).toEqual({ carried: [], lost: ['t1'] });
+  });
+
+  it('lets the test go on when a window asks for its document, and does not believe it whole where no window was reported', async () => {
+    const recorder = recorderCarrying(0);
+    const request = {
+      isNavigationRequest: () => true,
+      redirectedFrom: () => null,
+      frame: () => {
+        throw new Error('Frame for this navigation request is not available');
+      },
+    };
+
+    await contextFixture(recorder, async () => {
+      for (const listener of hearing) listener(request);
+    });
+
+    expect({ marked: recorder.marked, lost: recorder.lost }).toEqual({ marked: [false], lost: ['t1'] });
   });
 
   it('says on a line what it sent and what was still out at its end, and on the last what the test ended with out', async () => {

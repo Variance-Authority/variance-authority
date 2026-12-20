@@ -36,6 +36,7 @@ import {
   type SuiteSelection,
 } from '@variance-authority/sense/test-selection';
 import { SELECTION_SETUP, SkippedFiles, selectFiles } from './file-selection.js';
+import { runMode } from './run-scope.js';
 import { installedPlaywright, playwrightFrom, reporterArgument, shardRefusal, type PlaywrightShard } from './whole-file-shard.js';
 
 /** The reporter entry, by the specifier a configuration names it with. */
@@ -170,14 +171,15 @@ export function selectingFiles(
   const root = repositoryRoot(start);
   const suite = recording.suite === undefined ? {} : { suite: recording.suite };
   // Noted against the record the reporter folds into, which names it as the record this run started from.
+  // Playwright reads the selection in global setup before spec discovery, so it supplies no collection.
   const asked = askedSelection(handed, () => recordFileFor(root, start, recording), { root, from: start, ...suite }, env, say);
   if (asked === undefined) return undefined;
-  const flag = (name: string) => argv.some((argument) => argument === name || argument.startsWith(`${name}=`));
-  if (env['PWTEST_WATCH'] !== undefined || flag('--ui') || flag('--ui-port') || flag('--ui-host')) {
+  const mode = runMode(argv, env);
+  if (mode === 'watch') {
     say('variance-authority: watch mode does not select');
     return undefined;
   }
-  if (flag('--list')) {
+  if (mode === 'list') {
     say('variance-authority: --list runs no global setup, where the selection is read, so nothing is selected');
     return undefined;
   }

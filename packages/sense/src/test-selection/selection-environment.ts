@@ -7,6 +7,8 @@
  * a base that is not empty, and `_GRAIN=case` also skips the cases of a kept
  * file that ran none of the change. `_BUDGET` is a ceiling, in seconds of
  * recorded test time, that the selection is cut to: the edit loop's, never a gate's.
+ * `_READING` names the reading the run's plan made (`variance shards --hand`):
+ * every shard cuts that one, and none reads the change from git again.
  *
  * The reading is `selectSuite` from `@variance-authority/cli`, the function
  * `variance select` prints. It parses the execution journal through
@@ -61,14 +63,23 @@ interface Selector {
     readonly ranAt?: string;
     /** Ignored by a cli older than the budget, which runs the whole selection. */
     readonly budget?: number;
+    /** Repository-relative files collected by Vitest or node:test before budget admission. */
+    readonly collected?: readonly string[];
+    /** The reading the run's plan made, by path, cut here instead of read from git again (#2828). */
+    readonly reading?: string;
   }): Promise<SuiteSelection>;
   /** Absent from a cli older than placement by time. */
-  suiteTimes?(request: { readonly root: string; readonly suite?: string; readonly beneath?: boolean }): Promise<SuiteTimes>;
+  suiteTimes?(request: { readonly root: string; readonly suite?: string; readonly beneath?: boolean; readonly fetch?: 'never' }): Promise<SuiteTimes>;
+  /** Absent from a cli older than ordering by distance. */
+  changeStart?(request: { readonly root: string; readonly commit: string }): Promise<string | undefined>;
 }
 
 const CLI = '@variance-authority/cli';
 
 let toldDistance = false;
+
+/** Vitest and node:test supply the full collection. Without it the budget prices known tests. */
+export type ReadSelection = (collected?: readonly string[]) => Promise<SuiteSelection>;
 
 /**
  * What the run is handed, or `undefined` when the environment asks for no
@@ -79,7 +90,7 @@ export function selectionFrom(
   env: NodeJS.ProcessEnv,
   request: SelectionRequest,
   say: (line: string) => void = (line) => process.stderr.write(`${line}\n`),
-): (() => Promise<SuiteSelection>) | undefined {
+): ReadSelection | undefined {
   const since = env['VARIANCE_AUTHORITY_SINCE'];
   const distance = env['VARIANCE_AUTHORITY_AT_DISTANCE'];
   if (since === undefined) {
@@ -115,6 +126,8 @@ export function selectionFrom(
     throw new Error(`VARIANCE_AUTHORITY_BUDGET=${budgeted} is not a number of seconds above 0: write \`15\` to run what fits in 15 s of recorded test time`);
   }
   // The hops of every wave the shard runs, which each wave places as one; read only beside a distance.
+  // Every shard of a run cuts the one reading its plan made, so none reads the change apart from its siblings.
+  const reading = handedReadingFile(env);
   const placing = env['VARIANCE_AUTHORITY_PLACE_AT_DISTANCE'];
   const span = placing === undefined ? undefined : distanceRange(placing);
   if (placing !== undefined && span === undefined) {
@@ -123,7 +136,7 @@ export function selectionFrom(
         'write the hops of every wave the shard runs, such as `0-` for a near and a far wave',
     );
   }
-  return async () => {
+  return async (collected) => {
     const { selectSuite } = await selector(request.from ?? request.root);
     return selectSuite({
       root: request.root,
@@ -135,7 +148,8 @@ export function selectionFrom(
       ...(local === '1' ? { local: true } : {}),
       ...(request.beneath === true ? { beneath: true } : {}),
       ...(ranAt === undefined || ranAt === '' ? {} : { ranAt }),
-      ...(budget === undefined ? {} : { budget }),
+      ...(budget === undefined ? {} : { budget, ...(collected === undefined ? {} : { collected }) }),
+      ...(reading === undefined ? {} : { reading }),
     });
   };
 }
@@ -152,8 +166,8 @@ export function askedSelection(
   request: SelectionRequest,
   env: NodeJS.ProcessEnv = process.env,
   say?: (line: string) => void,
-): (() => Promise<SuiteSelection>) | undefined {
-  const asked = handed ?? selectionFrom(env, request, say);
+): ReadSelection | undefined {
+  const asked = handed === undefined ? selectionFrom(env, request, say) : () => handed();
   return asked && notingRead(landing(), asked);
 }
 
@@ -168,7 +182,7 @@ export function askedSelection(
  * that failed throws: another shard's may have answered, and the two would
  * place different files.
  */
-export function timesFrom(request: SelectionRequest & { readonly recording?: string }): () => Promise<SuiteTimes> {
+export function timesFrom(request: SelectionRequest & { readonly recording?: string; readonly fetch?: 'never' }): () => Promise<SuiteTimes> {
   return async () => {
     const from = request.from ?? request.root;
     try {
@@ -182,6 +196,7 @@ export function timesFrom(request: SelectionRequest & { readonly recording?: str
         root: request.root,
         ...(request.suite === undefined ? {} : { suite: request.suite }),
         ...(request.beneath === true ? { beneath: true } : {}),
+        ...(request.fetch === undefined ? {} : { fetch: request.fetch }),
       });
     } catch (error) {
       throw new Error(
@@ -193,7 +208,17 @@ export function timesFrom(request: SelectionRequest & { readonly recording?: str
   };
 }
 
-async function installed(from: string): Promise<Selector | undefined> {
+/**
+ * The reading the run's plan made, by path, where one was handed
+ * (`VARIANCE_AUTHORITY_READING`); empty is none. A shard cuts its selection
+ * from it, and orders its files by the distances it holds.
+ */
+export function handedReadingFile(env: NodeJS.ProcessEnv = process.env): string | undefined {
+  return env['VARIANCE_AUTHORITY_READING'] || undefined;
+}
+
+/** The cli `from` resolves, or nothing when it resolves none. */
+export async function installed(from: string): Promise<Selector | undefined> {
   let entry: string;
   try {
     entry = createRequire(resolve(from, 'package.json')).resolve(CLI);
@@ -227,4 +252,18 @@ export function landingTimes(
 ): () => Promise<SuiteTimes> {
   const { byFile, ...asked } = request;
   return notingRead(landing, timesFrom({ ...asked, ...(byFile ? { recording: landing } : {}) }));
+}
+
+/**
+ * The times a run that takes no shard orders its files by, from what this
+ * machine holds. They decide no file, so nothing is fetched for them, the run's
+ * record does not name them, and a read that fails leaves the runner's order.
+ */
+export function orderingTimes(
+  landing: string,
+  request: SelectionRequest & { readonly byFile: boolean },
+): () => Promise<SuiteTimes> {
+  const { byFile, ...asked } = request;
+  const times = timesFrom({ ...asked, fetch: 'never', ...(byFile ? { recording: landing } : {}) });
+  return () => times().catch((error: unknown) => ({ unread: error instanceof Error ? error.message : String(error) }));
 }

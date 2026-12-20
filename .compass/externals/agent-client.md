@@ -28,6 +28,10 @@ remembered previous one as a durable record, when nothing was written down.
 Model Context Protocol over stdio. Tools that read already-collected evidence
 and never run a test, rerender a **subject**, or change a **baseline**.
 
+A client that runs a command after its own tool calls, as Claude Code does, hands
+`variance hook` the call as JSON on stdin and takes back the output its model is
+to see. A client that does not know that answer ignores it.
+
 ## Their chart
 
 —

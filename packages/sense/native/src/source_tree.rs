@@ -59,7 +59,6 @@ static TEST_LIKE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"\.(test|spec|stories)\.[cm]?[jt]sx?$|(^|/)(setup|setupTests|test-setup|vitest\.setup|jest\.setup)\.[cm]?[jt]sx?$|(^|/)\.storybook/").expect("a valid pattern")
 });
 
-#[cfg(feature = "standalone-cli")]
 pub(crate) fn mock_cuts(layers: &[Layer], root: &str, tsconfig: crate::resolve::Tsconfig) -> Vec<(String, Vec<String>)> {
     let folded = fold(layers);
     let tests = test_crossings(layers, &folded);

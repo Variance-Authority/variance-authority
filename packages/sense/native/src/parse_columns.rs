@@ -99,6 +99,10 @@ pub struct ParseColumns {
     symbol_reach: Vec<u8>,
     symbol_supertypes: Vec<u32>,
     supertype_name: Vec<u32>,
+    js_exports: Vec<u32>,
+    js_export_symbol: Vec<u32>,
+    js_export_through: Vec<u8>,
+    js_export_name: Vec<u32>,
     mocks_minus: Vec<u32>,
     mocks_plus: Vec<u32>,
     mock_minus: Vec<u32>,
@@ -209,6 +213,7 @@ impl ParseColumns {
         self.exports.push(self.export_exported.len() as u32);
         self.declares.push(self.declare_name.len() as u32);
         self.symbols.push(self.symbol_name.len() as u32);
+        self.js_exports.push(self.js_export_name.len() as u32);
         self.mocks_minus.push(self.mock_minus.len() as u32);
         self.mocks_plus.push(self.mock_plus.len() as u32);
         self.members.push(self.member_name.len() as u32);
@@ -267,6 +272,14 @@ impl ParseColumns {
         self.symbol_reach.push(reach);
         self.supertype_name.extend(supertypes);
         self.symbol_supertypes.push(self.supertype_name.len() as u32);
+    }
+
+    /// The row's declaration at `symbol`, counted from its first, is exported
+    /// to JavaScript as `name` through [`crate::harvest::BINDINGS`]' `through`.
+    pub fn js_export(&mut self, symbol: usize, through: u8, name: u32) {
+        self.js_export_symbol.push(symbol as u32);
+        self.js_export_through.push(through);
+        self.js_export_name.push(name);
     }
 
     pub fn declare(&mut self, name: u32) {

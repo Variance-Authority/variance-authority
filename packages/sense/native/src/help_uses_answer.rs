@@ -9,6 +9,7 @@ use crate::harvest::is_bound;
 use crate::help_aliases::aliases;
 use crate::help_declared::{declared, DeclaredName, Matching};
 use crate::help_in_file::InFile;
+use crate::help_js_export::ToJavaScript;
 use crate::help_key::{can_keep, nearest, Keys, SLOT};
 use crate::help_members::{member_declarations, Member};
 use crate::help_name_scope::{owner_of, PackageScope};
@@ -28,8 +29,12 @@ use crate::package_owners::Ownership;
 mod consumer;
 #[path = "help_uses_exported.rs"]
 mod exported;
+#[path = "help_uses_javascript.rs"]
+mod javascript;
 #[path = "help_uses_kept.rs"]
 mod kept;
+#[path = "help_uses_own.rs"]
+mod own;
 #[path = "help_uses_published.rs"]
 mod published;
 
@@ -270,7 +275,8 @@ fn order_line(asking: &Asking<'_>) -> String {
 }
 
 /// The imports of the declaration answered first, then the lines of each of `files` that use it.
-fn primary_sites(lines: &mut Vec<String>, asking: &Asking<'_>, owner: &str, files: &[&str], sites: Vec<Site<'_>>, strays: Strays<'_>, own: &[InFile]) {
+fn primary_sites(lines: &mut Vec<String>, asking: &Asking<'_>, owner: &str, (files, spellings): (&[&str], &[String]), sites: Vec<Site<'_>>, strays: Strays<'_>, own: &[InFile]) {
+    let exported = own::Exported::of(spellings, &sites);
     let imported = !sites.is_empty() || !strays.dead.is_empty() || !strays.unresolved.is_empty();
     if imported {
         lines.push(order_line(asking));
@@ -279,7 +285,7 @@ fn primary_sites(lines: &mut Vec<String>, asking: &Asking<'_>, owner: &str, file
         stray_sites(lines, asking, strays.dead, DEAD);
         stray_sites(lines, asking, strays.unresolved, UNRESOLVED);
     }
-    for at in files { list_own(lines, asking, at, "declares", own); }
+    for at in files { own::list_exported(lines, asking, at, &exported, own); }
     if imported { lines.push(format!("\nA{}.", &UNCOUNTED[1..])); }
 }
 
@@ -325,18 +331,17 @@ fn path_uses(asking: &Asking<'_>, paths: &[crate::help_symbol_rows::PathSite<'_>
     lines.join("\n")
 }
 
-/// `strayed`: imports by path are listed apart below, so an export no site is credited to is still imported.
-fn headline(asking: &Asking<'_>, kinds: &str, published: Option<&str>, exported: Option<(&str, Option<&str>)>, home: &str, sites: &[Site<'_>], strayed: bool) -> String {
+/// `none` says who imports a name no site is credited to.
+fn headline(asking: &Asking<'_>, kinds: &str, published: Option<&str>, exported: Option<(&str, Option<&str>)>, home: &str, sites: &[Site<'_>], none: &str) -> String {
     let name = asking.name;
     let named = if kinds.is_empty() { format!("`{name}`") } else { format!("`{name}` [{kinds}]") };
     if sites.is_empty() {
         if let Some((at, member)) = exported {
             let how = member.map_or_else(|| format!("exported, without being published, at {at}"), |member| format!("{member}, and exported at {at}"));
-            let taken = if strayed { "no import read here is credited with it" } else { "nothing in this workspace imports it" };
-            return format!("{named} is {how}, and {taken}; {UNCOUNTED}.");
+            return format!("{named} is {how}, and {none}; {UNCOUNTED}.");
         }
         let published = published.map_or_else(|| "published".into(), |at| format!("{at},"));
-        return format!("{named} is {published} and nothing in this workspace imports it; {UNCOUNTED}. `{}` has its signature and what is written above it.", asking.surface.tool("symbol"));
+        return format!("{named} is {published} and {none}; {UNCOUNTED}. `{}` has its signature and what is written above it.", asking.surface.tool("symbol"));
     }
     let which = match (published, exported) {
         (Some(at), _) => format!(", {at}"),
@@ -362,11 +367,12 @@ fn places(count: usize) -> String {
 /// How many places import a declaration named on one line beside the one answered first.
 /// A place that reads the name off `default` or passes the module on whole is counted apart, as one that may read it.
 /// Each place counted is listed with the answer, so what reads its files, and when they change, sees every one.
-fn imported(asking: &Asking<'_>, sites: &[Site<'_>]) -> String {
+fn imported(asking: &Asking<'_>, sites: &[Site<'_>], to_javascript: Option<&ToJavaScript<'_>>) -> String {
     asking.listed.borrow_mut().sites.extend(sites.iter().map(|site| (site.at.to_owned(), site.line)));
     let count = Counts::of(sites, "");
     let may = count.off + count.whole;
     match (count.certain, may) {
+        (0, 0) if to_javascript.is_some() => ", imported by no Rust file".into(),
         (0, 0) => ", imported nowhere".into(),
         (0, may) => format!(", imported by name nowhere, and {} may read it", places(may)),
         (certain, 0) => format!(", imported in {}", places(certain)),
@@ -386,10 +392,9 @@ impl Counts {
     pub(super) fn of(sites: &[Site<'_>], home: &str) -> Self {
         let mut count = Self { certain: 0, inside: 0, off: 0, whole: 0, dynamic: 0 };
         for site in sites {
-            if site.off {
-                count.off += 1;
-            } else if site.whole {
-                count.whole += 1;
+            if !site.certain() {
+                count.off += usize::from(site.off);
+                count.whole += usize::from(site.whole && !site.off);
             } else {
                 count.certain += 1;
                 count.inside += usize::from(site.by == home);
@@ -443,17 +448,6 @@ fn list_kinds(lines: &mut Vec<String>, asking: &Asking<'_>, home: Option<&str>, 
         list(lines, asking, &format!("{heading}, from other packages:"), outside.iter().map(|site| site_line(site, name, false, limit)));
         list(lines, asking, &format!("{heading}, inside {home}:"), inside.iter().map(|site| site_line(site, name, true, limit)));
     }
-}
-
-fn list_own(lines: &mut Vec<String>, asking: &Asking<'_>, at: &str, does: &str, uses: &[InFile]) {
-    let start = uses.partition_point(|site| code_unit(&site.at, at).is_lt());
-    let group = &uses[start..];
-    let end = group.partition_point(|site| site.at == at);
-    if end == 0 { return }
-    asking.listed.borrow_mut().sites.extend(group[..end].iter().map(|site| (site.at.clone(), site.line)));
-    let by = &group[0].by;
-    let who = if by.is_empty() { String::new() } else { format!(" — {by}") };
-    list(lines, asking, &format!("Used in {at}{who}, which {does} it:"), group[..end].iter().map(|site| format!("  {}", site.line)));
 }
 
 fn list(lines: &mut Vec<String>, asking: &Asking<'_>, heading: &str, rows: impl ExactSizeIterator<Item = String>) {

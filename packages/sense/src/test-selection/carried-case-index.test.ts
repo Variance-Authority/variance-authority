@@ -8,7 +8,7 @@ import { INSTRUMENTATION_ID, instrument } from '../instrument/index.js';
 import { caseSectionsAt } from './case-record.js';
 import { landRun } from './commit-runs.js';
 import { repinOwnLayer } from './milestone-repin.js';
-import { writeOwnLayer } from './own-layer.js';
+import { markCarriedOwnStates, readOwnLayer, recordOwnCases, recordOwnRun, writeOwnLayer } from './own-layer.js';
 import { coverageBlock } from './coverage-rows.js';
 import { CrossingSets } from './crossing-sets.js';
 import { decodeExecutionIndex } from './execution-format.js';
@@ -81,7 +81,7 @@ function casesOf(file: string, text: string, tests: readonly string[]): Uint8Arr
   const sets = new CrossingSets(tests.length);
   sets.intern([]);
   return encodeSetExecutionIndex({
-    tests: tests.map((test) => ({ id: caseOf(test), file: test, name: 'runs' })),
+    tests: tests.map((test) => ({ id: caseOf(test), file: test, name: 'runs', endpoints: [{ method: 'GET', path: `/${test}`, answer: 'server' }] })),
     modules: [{
       file,
       blocks: regions.map(({ block }) => ({
@@ -105,6 +105,8 @@ interface Landed {
   /** The lines the rows and the case index hold each of `FILE`'s functions at. */
   readonly rows: readonly string[];
   readonly index: readonly string[] | undefined;
+  /** The path each case asked, by its test file. */
+  readonly asked: Readonly<Record<string, readonly string[] | undefined>>;
 }
 
 interface Repository {
@@ -145,6 +147,7 @@ async function inRepository(text: string, moved: string, body: (at: Repository) 
       ])),
       rows: functions(rows.blocks),
       index: held === undefined ? undefined : functions(held.blocks),
+      asked: Object.fromEntries(index.tests.map(({ file, endpoints }) => [file, endpoints?.map(({ path }) => path)])),
     };
   } finally {
     await rm(scratch, { recursive: true, force: true });
@@ -239,6 +242,82 @@ function repinOverEdit(): Promise<Landed> {
 }
 
 describe('a case index carried over a module whose text moved on disk', () => {
+  it('keeps both groups after a shallow take clears provenance at one commit', async () => {
+    const root = await mkdtemp(resolve(tmpdir(), 'variance-carried-ledger-'));
+    const coverageFile = resolve(root, 'coverage.bin');
+    const commit = 'verified-commit';
+    try {
+      await writeOwnLayer(coverageFile, { ran: [{ commit, carriedFrom: [commit], files: [ONE] }, { commit, files: [TWO] }] });
+      await markCarriedOwnStates(coverageFile, new Set());
+      await recordOwnRun(coverageFile, commit, [whole(THREE)]);
+      expect((await readOwnLayer(coverageFile))?.ran).toEqual([{ commit, files: [ONE, THREE, TWO] }]);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('keeps the verified sibling origin when a later take verifies the partial run too', async () => {
+    const root = await mkdtemp(resolve(tmpdir(), 'variance-carried-ledger-'));
+    const coverageFile = resolve(root, 'coverage.bin');
+    try {
+      await writeOwnLayer(coverageFile, { ran: [{ commit: 'partial-run', carriedFrom: ['whole-run'], files: [ONE] }] });
+      await markCarriedOwnStates(coverageFile, new Set(['whole-run', 'partial-run']));
+      const origins = (await readOwnLayer(coverageFile))?.ran[0]?.carriedFrom;
+      expect(origins).toContain('whole-run');
+      expect(origins).toContain('partial-run');
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('keeps cases a run landed alone beside the row an earlier run measured, until a whole measured run lays both', async () => {
+    const root = await mkdtemp(resolve(tmpdir(), 'variance-carried-ledger-'));
+    const coverageFile = resolve(root, 'coverage.bin');
+    try {
+      await writeOwnLayer(coverageFile, { ran: [{ commit: 'measured', files: [ONE, TWO] }] });
+      await recordOwnCases(coverageFile, 'cased', [ONE, TWO]);
+      expect(await readOwnLayer(coverageFile)).toEqual({
+        ran: [{ commit: 'measured', files: [ONE, TWO] }],
+        cased: [{ commit: 'cased', files: [ONE, TWO] }],
+      });
+      // A take verifies the commits of cases as it does a row's.
+      await markCarriedOwnStates(coverageFile, new Set(['cased']));
+      expect((await readOwnLayer(coverageFile))?.cased).toEqual([{ commit: 'cased', carriedFrom: ['cased'], files: [ONE, TWO] }]);
+      // A partial measured run leaves its file's other cases where they stood; a whole one replaces them all.
+      await recordOwnRun(coverageFile, 'later', [{ file: ONE, complete: false }, whole(TWO)]);
+      expect(await readOwnLayer(coverageFile)).toEqual({
+        ran: [{ commit: 'later', files: [ONE, TWO] }],
+        cased: [{ commit: 'cased', carriedFrom: ['cased'], files: [ONE] }],
+      });
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('uses the newer milestone for a test whose previous commit is unavailable', async () => {
+    const landed = await inRepository(TEXT, TEXT, async ({ root, cacheRoot, git }) => {
+      const first = await git('rev-parse', 'HEAD');
+      const coverageFile = testCoverageFile(root, { cacheRoot });
+      await landRun(coverageFile, recording(OTHER, OTHER_TEXT, [ONE], first), root, cacheRoot);
+      const unavailable = 'f'.repeat(first.length);
+      await expect(git('cat-file', '-e', `${unavailable}^{commit}`)).rejects.toThrow();
+      await writeOwnLayer(coverageFile, { pinned: { mainline: 'main', commit: first }, ran: [{ commit: unavailable, carriedFrom: [unavailable], files: [ONE] }] });
+
+      await git('commit', '--quiet', '--allow-empty', '--message', 'the milestone');
+      const next = await git('rev-parse', 'HEAD');
+      const milestoneCache = resolve(cacheRoot, 'milestone');
+      const coverage = testCoverageFile(root, { cacheRoot: milestoneCache });
+      await landRun(coverage, recording(FILE, TEXT, [ONE, TWO], next), root, milestoneCache, {
+        fresh: casesOf(FILE, TEXT, [ONE, TWO]), run: { tests: [whole(ONE), whole(TWO)], commit: next },
+      });
+      const repinned = await repinOwnLayer(coverageFile, { mainline: 'main', commit: next, fetched: '', suite: 'default', coverage }, root);
+      expect(repinned).toMatchObject({ repinned: true, to: next, kept: [], dropped: [ONE], droppedBecause: { unplaceable: 1 } });
+      return coverageFile;
+    });
+
+    expect(landed.covering).toEqual({ 'n + 1': [caseOf(ONE)], 'n * 2': [caseOf(TWO)] });
+  });
+
   it('stands at the lines the rows were re-cut to, when the run kept no cases', async () => {
     const landed = await landOver(TEXT, MOVED, false);
 
@@ -277,6 +356,7 @@ describe('a case index carried over a module whose text moved on disk', () => {
 
   it('stands at the lines the rows were re-cut to, when the record is repinned onto a newer milestone', async () => {
     const landed = await repinOver(TEXT, MOVED);
+    expect(landed.asked).toMatchObject({ [ONE]: [`/${ONE}`], [TWO]: [`/${TWO}`] });
 
     expect(landed.rows).toEqual(['a 3-5', 'b 7-9']);
     expect(landed.index).toEqual(landed.rows);

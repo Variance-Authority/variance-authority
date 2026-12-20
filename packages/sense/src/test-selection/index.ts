@@ -39,15 +39,16 @@ export { caseHeard, heardSplit, heldText, heldValues, readSplit, readsOf, rowOf,
 export { changeInRecord, changeReadOf, hunksByFile, placeAcross, placeInText, placeInTexts, type ChangeRead, type HeldLines, type Hunk, type Placement, writtenOf } from './placed.js';
 export { joinedRecord, outermostOf, reachOf, regionRecord, stateOf, type RangeState, type Reach, type ReachRecord, type ReachedRegion } from './range-state.js';
 export { areaOf, GROW_KINDS, growArea, growCounts, regionCaseFiles, type GrowArea, type GrowAreaOf, type GrowAsk, type GrowCounts, type GrowKind, type GrowMove, type GrowPackage, type GrowReading, type GrowRegion, type GrowRole, type GrowTest, type RegionEffects, type Unobserved } from './grow-area.js';
-export { regionEffects } from './region-effects.js';
-export { captureGrowSnapshot, readGrowValues, type CaseName, type FunctionStates, type FunctionValues } from './grow-values-read.js';
+export { leftOutIn, leftOutOf, regionEffects, type LeftOutLines, type RecordOfRows } from './region-effects.js';
+export { readGrowValues, storySnapshotDigest, type CaseName, type FunctionStates, type FunctionValues } from './grow-values-read.js';
 export { framesOf } from './grow-rows.js';
 export { scopeAnswer, scopePlan, type ScopeAnswer, type ScopeFunction } from './grow-scope.js';
 export {
   enteredBy, growCallers, growCloses,
   type CaseEnds, type CaseOver, type ClaimedCase, type GrowBase, type GrowCallers, type GrowClaim, type GrowRejection, type GrowUnbased, type GrowUnplaced, type GrowVerdict,
 } from './grow-closes.js';
-export { narrowByJourneys, type JourneyRead, type JourneySelectionOptions } from './execution-select.js';
+export { declaredBehindFiles } from './declared.js';
+export { dependsReaders, narrowByJourneys, type JourneyRead, type JourneySelectionOptions } from './execution-select.js';
 export { ignoredBy, unmeasuredOf, type Route, type Unmeasured } from './route.js';
 export { changeOfDiff, changeOfFiles, changeOfPaths, ignoredChange, withWholeFiles, type Change } from './change.js';
 export { narrowByChangeFromView, narrowByExecutionFromView } from './select.js';
@@ -72,22 +73,22 @@ export {
   type NativeDistillRegion,
   type NativeDistillScope,
 } from '../native-distill.js';
-export { projectJourneyFile, readScope, selectJourneyFile, type JourneyProjection } from './journey-native.js';
+export { motionModulesOf, projectJourneyFile, readScope, selectJourneyFile, type JourneyProjection } from './journey-native.js';
+export type { NativeMotionModules, NativeMotionSide } from '../native-journey.js';
 export { absentText, commitLines, formatCoveringChange, lostText, noneStood, stoodText, unknownHere, unreachedText, type ChangingCommit, type CoveringChangeHeading, type Unreached } from './covering-change-text.js';
-export { limitAcross } from './execution-set-columns.js';
-export { EXECUTION_FORMAT, decodeExecutionIndex, encodeExecutionIndex, isEncodedExecutionIndex } from './execution-format.js';
+export { EXECUTION_FORMAT, decodeExecutionIndex, decodeExecutionTests, encodeExecutionIndex, isEncodedExecutionIndex } from './execution-format.js';
 export { combineRecords } from './record-combine.js';
 export { type NativeCombinedRecord as CombinedRecord, type NativeCombinedShard as CombinedShard } from '../native-record.js';
 export { finalizeJestJourneys, pendingJourneyDirectory, stitchJourneyArtifacts, type JourneyArtifactResult } from './jest-journey-artifact.js';
 export { aroundText, shareOf } from './case-times.js';
 export { encodeAsSetExecutionIndex, journeyGaps, openSetColumns, type JourneyGaps } from './execution-set-format.js';
-export { type SetColumns, type StringTable, type TestColumns } from './execution-set-columns.js';
+export { limitAcross, type SetColumns, type StringTable, type TestColumns } from './execution-set-columns.js';
 export type { BlockKind, ExecutionNarrowing, ExecutionNarrowingOptions, ImporterReason, SelectionCause, SelectionReason };
 export { readingLines, withEveryReading } from './reading-lines.js';
 export { type FileReading } from './reading.js';
 export { atDistance, distanceRange, groupByDistance, remaining, type DistanceGroup } from './at-distance.js';
 export { distanceFromView, nearestFirst, preconditionDistance, type Bearing, type DistanceOptions, type TestDistance } from './distance.js';
-export { testsReaching, testsReachingFromView, testFilesLoadingFromView, distanceToSource } from './at-source.js';
+export { testsReaching, testsReachingFromView, testFilesLoadingFromView, distanceToSource, distancesToSources } from './at-source.js';
 export type { SourceAudience, SourceAudienceTest, SourcePoint, SourceRegion };
 // The file list a selection will ask about, and its hunks' text, so a caller names
 // the paths the selector names, not a second parse that disagrees at the edges.
@@ -108,8 +109,10 @@ export { sourceCut } from './coverage-rows.js';
 export { sessionsAgainst, sessionSources, type NamedSession, type SessionFunction, type SessionMap, type SessionRead, type SessionScript, type SessionSource, type SessionState, type SessionsAgainst, type SessionsFile, type SessionsFunction, type SessionVerdict, type SourceRead, type V8Function, type V8Range } from './session.js';
 export { runsAsBefore, type RunsAsBefore } from './runs-as-before.js';
 export { kept, placed, selectedLines, type SuiteSelection, type SuiteTimes } from './suite-selection.js';
-export { askedSelection, landingTimes } from './selection-environment.js';
+export { changeHops, handHops, type ChangeHops } from './change-hops.js';
+export { askedSelection, handedReadingFile, landingTimes, orderingTimes } from './selection-environment.js';
 export { jestCacheDirectory } from './jest-cache-directory.js';
+export { runOrder, type OrderAsked, type RunOrder } from './run-order.js';
 export { shardArgument, shardOf, type ShardAsked, type ShardPart } from './shard-placement.js';
 export { eitherFace, indexFaces, type Face, type Faces, type ReachThrough } from './faces.js';
 export type { JourneyDivergence, JourneyDivergenceOptions, JourneyRegion };
@@ -140,7 +143,7 @@ export {
   type FetchedMainline, type LastFetched,
 } from './mainline-layer.js';
 export { repinOwnLayer, type Repin, type RepinRefusal } from './milestone-repin.js';
-export { readOwnLayer, snapshotTree, type OwnLayer, type OwnState, type Snapshot } from './own-layer.js';
+export { markCarriedOwnStates, readOwnLayer, recordOwnCases, recordOwnRun, snapshotTree, type OwnLayer, type OwnState, type Snapshot } from './own-layer.js';
 export { prepareRecord } from './replaced-record.js';
 export {
   cachedRecord, cachedSuite,
@@ -203,7 +206,7 @@ export { recordBase, recordDigestAt } from './record-base.js';
 // A snapshot read where it lies, for a caller asking several questions of one
 // file and not wanting the seventy megabytes the answers do not touch. The
 // file-taking queries below are this plus a `finally`.
-export { askCoverageFile, isTestCoverageFile, openCoverageFile, type CoverageFile } from './coverage-file.js';
+export { askCoverageFile, isTestCoverageFile, openCoverageFile, recordedCommit, type CoverageFile } from './coverage-file.js';
 export { openTestCoverage, type TestCoverageView } from './format-view.js';
 // What a landing of shards reads of the record they combined into, and the coverage it lands.
 export { landedCoverage, recordedRun, type RecordedRun } from './fold-landing.js';
@@ -223,6 +226,7 @@ export { editsBetween, regionTouched, type Edit, type TextNames } from './region
 export { caseIndexOf, caseSectionsAt, caseSectionsOf, keepsCases, keepsEyes, recordOfCases, recordStorageAt, recordedAttemptsAt, recordedCases, recordedEyesAt, recordedEyesOf, sharedRecord, withCaseSections, withoutCoverage, type CaseSections, type RecordStorage } from './case-record.js';
 export { collectedRecord } from './collected-record.js';
 export { type EyesSection, type ObservedEyes, type RecordedEyes } from './eyes-record.js';
+export { attemptsKept } from './attempts-kept.js';
 export { type ObservedAttempt, type RecordedAttempt } from './attempts-record.js';
 export { rawRecord } from './raw-record.js';
 export { RecordWithoutCoverage } from './format-validation.js';
@@ -230,7 +234,7 @@ export { commitRunsAfter, commitRunsFile, heldCommitRuns, landRun, namedCommits,
 export { commitRunsIn } from './commit-runs-text.js';
 export { restateRecord } from './record-restate.js';
 export { readJobWrites, type JobWrites } from './job-record.js';
-export { recordJob, type JobRun } from './job-recording.js';
+export { recordJob, started, type JobRun } from './job-recording.js';
 export { recordCargo, type CargoRun } from './cargo-recording.js';
 export { recordPython, type PythonRun } from './python-recording.js';
 export { serveBase } from '../janus/serve-base.js';
@@ -248,8 +252,8 @@ export { ranOver, readsTheSnapshot, type HeldNames, type NotHeld, type RanOver, 
 export { caseMotion, type CaseMotion, type CaseMotionOptions, type MismatchedRow, type MovedRegion, type RegionMotion, type RegionMotionKind, type TestFileMotion } from './case-motion.js';
 export {
   countCoverage,
+  countCoverageByFile,
   coverageChange,
-  regionRun,
   textAsks,
   type CountedSuite,
   type CoverageCount,
@@ -453,8 +457,6 @@ export { decodeTestCoverage };
 
 /** A run's coverage as the bytes of a record laid over nothing: the counterpart to {@link decodeTestCoverage}. */
 export { encodeTestCoverage };
-
-export { recordedCommit } from './coverage-file.js';
 
 /**
  * Write one snapshot where readers will find it, whole or not at all.

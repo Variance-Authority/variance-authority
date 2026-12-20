@@ -8,12 +8,13 @@
  * which regions a test file or a case entered.
  */
 
+import { address, type Detail, gathered, listed, once, rowsOf, type Table } from '@variance-authority/report/map';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { columnBytes, NO_BLOB, NO_DURATION, NO_OWNER, openTestCoverage, PHASE_NAMES, RecordWithoutCoverage, sectionsOf, type OpenedSections, type TestCoverageView } from '@variance-authority/sense/record';
 import { kindName, openCases, type Cases } from './view-cases.js';
 import type { MachinesBeside } from '@variance-authority/sense';
 import { openParts, type Parts } from './view-parts.js';
-import { address, each, entered, enteredCounts, gathered, listed, once, ownerOf, rowsOf, span, unless, yes, type Detail, type Sets, type Table } from './view-rows.js';
+import { each, entered, enteredCounts, ownerOf, span, unless, yes, type Sets } from './view-rows.js';
 
 /** The coverage half of a record. */
 export interface CoverageTables {
@@ -46,8 +47,8 @@ export interface ViewRecord {
   readonly machinesUnread?: string;
 }
 
-/** The record at `bytes`, and the machines the runs beside it name. */
-export function openRecord(bytes: Uint8Array, ran?: MachinesBeside): ViewRecord {
+/** The record at `bytes`, the machines the runs beside it name, and whether the addon says its attempts are kept. */
+export function openRecord(bytes: Uint8Array, ran?: MachinesBeside, attemptsKept = false): ViewRecord {
   const sections = sectionsOf(bytes);
   const part = (name: string) => (sections.found.has(name) ? columnBytes(sections, name).slice() : undefined);
   const index = (name: string, prefix: string, label: string) => {
@@ -56,7 +57,7 @@ export function openRecord(bytes: Uint8Array, ran?: MachinesBeside): ViewRecord 
   };
   const cases = index('cases', '', 'Cases');
   const before = index('cases.before', 'before-', 'Cases before the last run');
-  const parts = openParts(part, cases);
+  const parts = openParts(part, cases, attemptsKept);
   let view: TestCoverageView | undefined;
   try {
     view = openTestCoverage(bytes);

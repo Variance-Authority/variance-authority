@@ -12,8 +12,7 @@ use crate::git::Oid;
 use crate::graph_index::merged;
 use crate::index_chain::read_chain;
 
-const PATHS: [&str; 12] = [
-    "package.json",
+const PATHS: [&str; 11] = [
     "packages/a/package.json",
     "packages/a/src/index.ts",
     "packages/a/src/util.ts",
@@ -77,7 +76,6 @@ fn fixture(name: &str) -> Fixture {
     let root = std::env::temp_dir().join(format!("sense-package-graph-{}-{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     for (path, text) in [
-        ("package.json", r#"{"private": true}"#),
         ("packages/a/package.json", r#"{"name": "@t/a"}"#),
         ("packages/b/package.json", r#"{"name": "@t/b"}"#),
         ("packages/c/package.json", r#"{"name": "@t/c"}"#),
@@ -180,10 +178,31 @@ fn each_reexport_request_passes_only_the_names_and_stars_resolved_through_it() {
     let read = crate::read::read_module("index.ts", source, &oxc_allocator::Allocator::default(), false);
     let bytes = crate::index::parses_only(&[("git:000a\0.ts\0+", &read)]);
     let layer = crate::compact::Layer::open(&bytes).unwrap();
-    let names = |request| super::passed_on(&layer, 0, request).unwrap().into_iter()
+    let republished = crate::package_reexports::republished(&layer, 0).unwrap();
+    let names = |request| republished.passed_on(request).into_iter()
         .map(|pass| (pass.imported, pass.exported, pass.type_only)).collect::<Vec<_>>();
     assert_eq!(names(0), [("Shared", Some("Protocol"), true), ("Inline", Some("Inline"), true), ("*", None, true)]);
     assert_eq!(names(1), [("Shared", Some("Runtime"), false), ("*", None, false)]);
+}
+
+#[test]
+fn what_a_barrels_requests_pass_on_reads_rows_linear_in_its_requests() {
+    let read = |n: usize| {
+        let source: String = (0..n).map(|i| format!("export {{ a{i} }} from './m{i}';\n")).collect();
+        let read = crate::read::read_module("index.ts", &source, &oxc_allocator::Allocator::default(), false);
+        let bytes = crate::index::parses_only(&[("git:000a\0.ts\0+", &read)]);
+        let layer = crate::compact::Layer::open(&bytes).unwrap();
+        crate::package_reexports::read::take();
+        let republished = crate::package_reexports::republished(&layer, 0).unwrap();
+        for request in 0..n {
+            let passed = republished.passed_on(request);
+            assert_eq!(passed.iter().map(|pass| pass.imported).collect::<Vec<_>>(), [format!("a{request}")]);
+        }
+        crate::package_reexports::read::take()
+    };
+    let (small, large) = (read(100), read(800));
+    // Eight times the requests: linear reads eight times as many rows, n² sixty-four.
+    assert!(large < small * 12, "{small} rows read at 100 requests, {large} at 800");
 }
 
 #[test]

@@ -92,6 +92,19 @@ export function dispatchNotes(root: string, file: string, shell?: string): reado
   return onIndex(sourceIndexPath(root), (opened) => entry('dispatchNotesOf')(opened, file, shell ?? null)) ?? [];
 }
 
+/**
+ * The lines that end `discover`'s answer when it walks to a file of the
+ * checkout at `root` and found `files`: the Next.js routes whose page, handler
+ * or layout is one of them, at most `limit`, and under each the recorded cases
+ * with a page path that fits it. The first is a reading of imports, the second
+ * of the recording, which keeps no origin and no address the server redirects;
+ * a checkout without a recording is said to have none. Routes that could not be read are said with the reason. Empty when no
+ * package that holds one of `files` has such routes.
+ */
+export function routesReached(root: string, files: readonly string[], limit: number): readonly string[] {
+  return onIndex(sourceIndexPath(root), (opened) => entry('routesReachedOf')(root, opened, [...files], limit)) ?? [];
+}
+
 /** `answer` over the index of `root`, opened once for the question. */
 function answered(root: string, answer: (opened: OpenedIndex) => NameAnswer | null): NameAnswer | undefined {
   return asOneQuestion(() => onIndex(sourceIndexPath(root), answer) ?? undefined);

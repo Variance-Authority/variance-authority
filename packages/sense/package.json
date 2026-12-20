@@ -1,6 +1,6 @@
 {
   "name": "@variance-authority/sense",
-  "version": "0.39.0",
+  "version": "0.40.0",
   "description": "Which components and tests a source change reaches: test selection and impact analysis from a versioned index of a checkout.",
   "keywords": [
     "variance-authority",
@@ -148,13 +148,16 @@
     "native/instrument/Cargo.toml",
     "native/instrument/build.rs",
     "native/instrument/src/*.rs",
+    "native/read/Cargo.toml",
+    "native/read/src/**/*.rs",
     "python/variance_pytest.py",
     "record-layout.json",
+    "rust/variance_tape.rs",
     "scripts/probe-write.mjs"
   ],
   "scripts": {
     "build": "tsc --build && node native/build.mjs",
-    "test:native": "cargo test --manifest-path native/Cargo.toml --workspace --lib --locked && node native/consumer.mjs",
+    "test:native": "cargo test --manifest-path native/Cargo.toml --workspace --lib --locked && cargo test --manifest-path native/Cargo.toml -p variance-sense-read --doc --locked && node native/consumer.mjs",
     "storage": "node scripts/storage.mjs",
     "probe-write": "node scripts/probe-write.mjs",
     "coverage": "node scripts/coverage.mjs",
@@ -218,7 +221,7 @@
     "babel-plugin-react-compiler": "^1.0.0",
     "fast-check": "^4.11.0",
     "jest": "^30.5.2",
-    "jsdom": "^30.1.3",
+    "jsdom": "^31.3.0",
     "magic-string": "^1.4.5",
     "vite": "^8.3.5"
   }

@@ -19,6 +19,10 @@ export interface ParsedStory {
   readonly label?: string;
   /** Which readings to compare, of one case or of several, instead of reading one route. */
   readonly compare?: StoryCompare;
+  /** Read every case the flags name for the functions whose work outgrew their list, instead of one route. */
+  readonly growth?: true;
+  /** Read every case the flags name for the callers that multiply work, instead of one route. */
+  readonly amplifiers?: true;
 }
 
 /**
@@ -35,15 +39,16 @@ export type StoryCompare =
   | { readonly labels: readonly string[] }
   | { readonly cases: readonly string[] };
 
-/** One file's part of the route, one package's, the steps near one step, all of it, or the changes to the page that hold a pattern. */
+/** One file's part of the route, one package's, the steps near one step, all of it, the changes to the page that hold a pattern, or the loops whose rounds did the same again. */
 export type StoryZoom =
   | { readonly in: string }
   | { readonly package: string }
   | { readonly around: number }
   | { readonly whole: true }
-  | { readonly page: string };
+  | { readonly page: string }
+  | { readonly repeats: true };
 
-const ZOOMS = ['--in', '--package', '--around', '--whole', '--page'] as const;
+const ZOOMS = ['--in', '--package', '--around', '--whole', '--page', '--repeats'] as const;
 
 /** Parse the story reader outside the config-shaped command parser. */
 export function parseStory(flags: Flags): ParsedStory {
@@ -61,6 +66,17 @@ export function parseStory(flags: Flags): ParsedStory {
   if (twice !== undefined) throw new OperatorError(`--name ${twice} is named twice; name each case once`);
   if (names.length > 1 && flags.present.has('--compare')) {
     throw new OperatorError('several --name compare those cases, and --compare compares readings of one; name one case with --compare, or drop it');
+  }
+  if (flags.present.has('--amplifiers')) {
+    if (flags.present.has('--growth')) throw new OperatorError('--amplifiers and --growth are two readings; name one');
+    if (zooms.length > 0) throw new OperatorError(`--amplifiers reads every case the flags match and draws no route, so ${zooms[0]!} has nothing to narrow; name one or the other`);
+    if (flags.present.has('--compare')) throw new OperatorError('--amplifiers and --compare are two readings; name one');
+    if (names.length > 1) throw new OperatorError('several --name compare those cases, and --amplifiers reads every case the flags match; name the cases by their --file or --label');
+  }
+  if (flags.present.has('--growth')) {
+    if (zooms.length > 0) throw new OperatorError(`--growth reads every case the flags match and draws no route, so ${zooms[0]!} has nothing to narrow; name one or the other`);
+    if (flags.present.has('--compare')) throw new OperatorError('--growth and --compare are two readings; name one');
+    if (names.length > 1) throw new OperatorError('several --name compare those cases, and --growth reads every case the flags match; name the cases by their --file or --label');
   }
   const name = names.length > 1 ? undefined : flags.values.get('--name');
   const label = flags.values.get('--label');
@@ -81,6 +97,8 @@ export function parseStory(flags: Flags): ParsedStory {
     ...(project === undefined ? {} : { project }),
     format,
     ...(zoom === undefined ? {} : { zoom }),
+    ...(flags.present.has('--growth') ? { growth: true } : {}),
+    ...(flags.present.has('--amplifiers') ? { amplifiers: true } : {}),
     ...(label === undefined ? {} : { label }),
     ...(compare === undefined ? {} : { compare }),
   };
@@ -98,6 +116,7 @@ function compareOf(value: string | undefined): StoryCompare | undefined {
 
 function zoomOf(flags: Flags): StoryZoom | undefined {
   if (flags.present.has('--whole')) return { whole: true };
+  if (flags.present.has('--repeats')) return { repeats: true };
   const within = flags.values.get('--in');
   if (within !== undefined) return { in: within };
   const home = flags.values.get('--package');

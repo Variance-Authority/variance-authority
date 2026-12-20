@@ -179,7 +179,7 @@ fn every_package_reads_back_with_its_layer_and_what_it_takes() {
     let answer = crate::orient_map_layers::orient_layers(index.clone()).unwrap().expect("a kept map");
     assert!(answer.current && answer.unmade.is_none());
     assert_eq!(answer.index_digest, super::manifest_digest(&index).unwrap());
-    let packages = answer.packages.expect("a folded map");
+    let (packages, areas) = (answer.packages.expect("a folded map"), answer.areas);
     let layer = |name: &str| packages.iter().find(|package| package.package == name).unwrap();
     // A package that takes nothing is layer 1; each member takes every member before it.
     assert_eq!((layer("@t/data-0").layer, layer("@t/data-0").takes.len()), (1, 0));
@@ -192,6 +192,13 @@ fn every_package_reads_back_with_its_layer_and_what_it_takes() {
     let area = |name: &str| layer(name).area.as_ref().map(|area| (area.id.clone(), area.name.clone())).expect("an area");
     assert_eq!(area("@t/data-0"), area("@t/data-4"));
     assert_ne!(area("@t/data-0"), area("@t/server-0"));
+    // Each area reads back with the layers its row on the top page gives.
+    let top = orient_map_page(index.clone(), None).unwrap().unwrap().page.unwrap();
+    assert_eq!(
+        areas.iter().map(|area| (&area.id, &area.name, area.packages, area.low, area.high, area.median)).collect::<Vec<_>>(),
+        top.rows.iter().map(|row| (&row.id, &row.name, row.packages, row.low, row.high, row.median)).collect::<Vec<_>>(),
+    );
+    assert_eq!(areas.len(), 4);
     let page = orient_map_page(index, Some(area("@t/data-0").0)).unwrap().unwrap().page.unwrap();
     assert!(page.list.contains(&"@t/data-0".to_owned()));
 }
@@ -225,10 +232,10 @@ fn a_checkout_with_nothing_to_fold_says_why_and_keeps_no_map() {
     }
     std::fs::write(fixture.0.join("package.json"), r#"{"name": "@t/root"}"#).unwrap();
     let prepared = prepare_orient_map(&root, &index, None, false, crate::resolve::Tsconfig::Auto, &[]).unwrap().unwrap();
-    assert_eq!((prepared.map.is_none(), prepared.unmade.as_deref()), (true, Some("the root's is the only named manifest")));
+    assert_eq!((prepared.map.is_none(), prepared.unmade.as_deref()), (true, Some("the root is the only package")));
     let answer = orient_map_page(index.clone(), None).unwrap().expect("the reason, kept beside the index");
-    assert_eq!((answer.page.is_none(), answer.layers, answer.unmade.as_deref()), (true, None, Some("the root's is the only named manifest")));
-    std::fs::write(fixture.0.join("package.json"), "{}").unwrap();
+    assert_eq!((answer.page.is_none(), answer.layers, answer.unmade.as_deref()), (true, None, Some("the root is the only package")));
+    std::fs::remove_file(fixture.0.join("package.json")).unwrap();
     let prepared = prepare_orient_map(&root, &index, None, false, crate::resolve::Tsconfig::Auto, &[]).unwrap().unwrap();
     assert_eq!(prepared.unmade.as_deref(), Some("no manifest names a package"));
 }
@@ -240,7 +247,7 @@ fn the_roles_read_back_with_the_roots_the_config_declares_and_a_changed_declarat
     for arguments in [&["init", "-q"][..], &["add", "-A"]] {
         assert!(std::process::Command::new("git").arg("-C").arg(&root).args(arguments).status().unwrap().success());
     }
-    let read = |files: &[&str]| crate::orient_map_roles_ask::orient_roles(index.clone(), Some("packages/tools".to_owned()), Some(files.iter().map(|file| (*file).to_owned()).collect()), 10).unwrap().expect("roles, kept beside the map");
+    let read = |files: &[&str]| crate::orient_map_roles_ask::orient_roles(String::new(), index.clone(), Some("packages/tools".to_owned()), Some(files.iter().map(|file| (*file).to_owned()).collect()), 10, None).unwrap().expect("roles, kept beside the map");
     prepare_orient_map(&root, &index, None, false, crate::resolve::Tsconfig::Auto, &[]).unwrap().expect("an index");
     let answer = read(&["packages/tools/tools2/src/index.ts"]);
     assert!(answer.current);
@@ -261,6 +268,14 @@ fn the_roles_read_back_with_the_roots_the_config_declares_and_a_changed_declarat
     // A pattern that starts at no file is named, so a mistyped declaration shows.
     let unmatched = answer.roots.iter().find(|root| root.name == "packages/tools/tools2: src/*.tsx").expect("the unmatched pattern");
     assert_eq!((unmatched.starts, unmatched.files), (0, 0));
+    // Counted by package, each file is its own package's once, and the sum is the checkout's.
+    let packages = crate::orient_map_folders::orient_package_folders(index.clone()).expect("roles, kept beside the map");
+    let whole = crate::orient_map_roles_ask::orient_roles(String::new(), index.clone(), None, None, 0, None).unwrap().unwrap();
+    for (at, count) in whole.counts.iter().enumerate() {
+        assert_eq!(packages.iter().flat_map(|package| &package.folders).map(|folder| folder.counts[at].files).sum::<u32>(), count.files, "{}", count.role);
+    }
+    let tools = packages.iter().find(|package| package.package == "@t/tools-2").unwrap();
+    assert_eq!((tools.folders[0].counts[0].role.as_str(), tools.folders.iter().map(|folder| folder.counts[0].files).sum::<u32>()), ("production", 1));
 }
 
 #[path = "orient_map_keep_tests.rs"]
@@ -271,3 +286,9 @@ mod part;
 
 #[path = "orient_map_maven_tests.rs"]
 mod maven;
+
+#[path = "orient_map_unnamed_tests.rs"]
+mod unnamed;
+
+#[path = "orient_map_routes_tests.rs"]
+mod routes_tests;

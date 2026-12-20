@@ -255,10 +255,6 @@
   "examples/kitchen-sink/src/corpus-restyled.ts overview": [
     16
   ],
-  "examples/kitchen-sink/src/corpus.test.tsx block": [
-    8,
-    6
-  ],
   "examples/kitchen-sink/src/corpus.ts block": [
     6
   ],
@@ -452,9 +448,6 @@
   ],
   "packages/cli/src/commands/configless.ts docblock": [
     14
-  ],
-  "packages/cli/src/commands/coverage-source.ts overview": [
-    32
   ],
   "packages/cli/src/commands/covering-reach.ts overview": [
     28
@@ -788,9 +781,6 @@
   ],
   "packages/cli/src/exit.ts overview": [
     24
-  ],
-  "packages/cli/src/here.ts docblock": [
-    17
   ],
   "packages/cli/src/index.ts overview": [
     32
@@ -1288,8 +1278,7 @@
     11
   ],
   "packages/dom/src/declarations.ts block": [
-    11,
-    8
+    11
   ],
   "packages/dom/src/document.test.ts block": [
     11
@@ -1719,9 +1708,6 @@
   ],
   "packages/playwright-test/src/renderers.ts overview": [
     17
-  ],
-  "packages/playwright-test/src/reporter.ts overview": [
-    25
   ],
   "packages/playwright-test/src/rstest.ts overview": [
     16
@@ -2220,9 +2206,6 @@
   "packages/sense/native/build.mjs docblock": [
     15
   ],
-  "packages/sense/native/build.mjs overview": [
-    47
-  ],
   "packages/sense/native/targets.mjs docblock": [
     11
   ],
@@ -2424,26 +2407,8 @@
   "packages/sense/src/source-index-file.ts block": [
     8
   ],
-  "packages/sense/src/source-scope.ts overview": [
-    18
-  ],
   "packages/sense/src/specifier.ts docblock": [
     12
-  ],
-  "packages/sense/src/story/compare.ts overview": [
-    28
-  ],
-  "packages/sense/src/story/fold.ts overview": [
-    19
-  ],
-  "packages/sense/src/story/levels.ts overview": [
-    20
-  ],
-  "packages/sense/src/story/read.ts overview": [
-    26
-  ],
-  "packages/sense/src/story/tree.ts overview": [
-    19
   ],
   "packages/sense/src/taint/audit.ts overview": [
     22
@@ -2492,7 +2457,7 @@
     6
   ],
   "packages/sense/src/test-selection/case-landing.ts docblock": [
-    26
+    21
   ],
   "packages/sense/src/test-selection/case-layer.ts docblock": [
     12
@@ -2795,9 +2760,6 @@
   "packages/sense/src/test-selection/operations.ts overview": [
     16
   ],
-  "packages/sense/src/test-selection/own-layer.ts overview": [
-    21
-  ],
   "packages/sense/src/test-selection/page-side.integration.test.ts block": [
     6
   ],
@@ -2975,9 +2937,6 @@
   "packages/sense/src/test-selection/vitest-sequencer.ts docblock": [
     12,
     11
-  ],
-  "packages/sense/src/test-selection/vitest-sequencer.ts overview": [
-    28
   ],
   "packages/sense/src/test-selection/vitest-serializers.integration.test.ts block": [
     6
@@ -3713,9 +3672,6 @@
   ],
   "tools/documented.check.ts overview": [
     20
-  ],
-  "tools/native-grammars.check.ts docblock": [
-    14
   ],
   "tools/native-packages.check.ts block": [
     11

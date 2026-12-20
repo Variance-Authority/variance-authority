@@ -183,3 +183,29 @@ describe('recordedBlocks', () => {
     expect(recordedBlocks(blocks, frame, MODERN.code, 'presence')).toEqual(coverageBlocks(blocks, frame));
   });
 });
+
+// The digests main wrote for SOURCE before the cut went linear: a recorded
+// digest that changes reads every region of every record as edited.
+const PINNED = [
+  'module  v1:cea9db673925a78710f446a2c0764700',
+  'function price v1:906dd322594aa39df9eb22d9914c6027',
+  'branch price v1:7586ca00d18ae53899fbc49f237df6e3',
+  'branch price v1:ed6caf95125284170c40da982ad7ba0e',
+  'function Cart/add v1:6c544bd3e0b1fe449b01d5d23107946a',
+  'loop Cart/add v1:906ff83f3c0e0639d7c2a1380892cb77',
+];
+
+describe('a region\'s digest', () => {
+  const own = (source: string) => coverageBlocks(instrument(source, FILE)!.blocks, recordedFrame(source, undefined, FILE, () => source));
+
+  it('is the hash of its own lines, with the lines of each region it owns left out', () => {
+    expect(own(SOURCE).map((row) => `${row.kind} ${row.name} ${row.digest}`)).toEqual(PINNED);
+  });
+
+  it('is taken of a region longer than a call takes arguments', () => {
+    const body = '  a = a + 1;\n'.repeat(150_000);
+    const rows = own(`export function long(a: number): number {\n${body}  return a;\n}\n`);
+
+    expect(rows.find((row) => row.name === 'long')?.digest).toMatch(/\S/);
+  });
+});

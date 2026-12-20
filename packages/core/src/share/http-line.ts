@@ -8,7 +8,7 @@
  * there yet.
  */
 
-import { linePath, type BlobPath, type LineCell, type ShareLine, type ShareMiss } from './line.js';
+import { sharedPath, type BlobPath, type LineCell, type ShareLine, type ShareMiss } from './line.js';
 
 // Declared rather than imported, as elsewhere in this package: `core` takes no
 // platform's types. Only the members used are named.
@@ -64,8 +64,7 @@ export function httpLineCell(options: HttpLineOptions): LineCell {
   const base = options.endpoint.replace(/\/+$/, '');
   const headers = options.headers ?? {};
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-  const where = (line: ShareLine, path: 'manifest.json' | BlobPath): string =>
-    path.startsWith('images/') ? `${base}/${path}` : `${base}/${linePath(line)}/${path}`;
+  const where = (line: ShareLine, path: 'manifest.json' | BlobPath): string => `${base}/${sharedPath(line, path)}`;
 
   // The signal is made per request and covers reading the body, so a store
   // that sends its headers and then stalls times out like one that never

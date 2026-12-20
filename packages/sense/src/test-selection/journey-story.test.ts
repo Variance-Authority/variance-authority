@@ -7,13 +7,13 @@ import { UNATTRIBUTED } from './stitch.js';
 import { STORY_VARIABLE } from '../story/asked.js';
 import { driver, evaluate, forget, head, inRoot } from './__fixtures__/journey-head.js';
 import { testSelectionProbes } from './probes.js';
+const { decodeStory } = (await import('../../dist/story/decode.js')) as typeof import('../story/decode.js');
 
 /**
  * The head and the story format as they ship: built, because the tap and the
  * format `require` their neighbours by the names the build gives them.
  */
 const { collectJourneys } = (await import('../../dist/test-selection/journey.js')) as typeof import('./journey.js');
-const storyFormat = (await import('../../dist/story/format.cjs')).default as typeof import('../story/format.cjs');
 const storyTap = (await import('../../dist/instrument/story-tap.cjs')).default as typeof import('../instrument/story-tap.cjs');
 
 const told = process.env[STORY_VARIABLE];
@@ -32,7 +32,7 @@ function handed(reports: readonly JourneyReport[]): Map<string, string[]> {
   const byJourney = new Map<string, string[]>();
   for (const report of reports) {
     if (report.journey === UNATTRIBUTED || report.story === undefined) continue;
-    const story = storyFormat.decodeStory(Buffer.from(report.story, 'base64'));
+    const story = decodeStory(Buffer.from(report.story, 'base64'));
     const said = [...story.beforeNotes, ...story.notes].map(([, text]) => text).filter((text) => !text.startsWith('returned '));
     byJourney.set(report.journey, [...(byJourney.get(report.journey) ?? []), ...said]);
   }
@@ -74,7 +74,7 @@ describe('a head started with VARIANCE_AUTHORITY_STORY=1', () => {
       const after = Date.now();
 
       const { story } = watcher.reports.find((report) => report.story !== undefined)!;
-      const { stamps, end, visits } = storyFormat.decodeStory(Buffer.from(story!, 'base64'));
+      const { stamps, end, visits } = decodeStory(Buffer.from(story!, 'base64'));
       const times = [...(stamps ?? []), end];
       expect(times).toHaveLength(visits.length + 1);
       expect(times).toEqual([...times].sort((left, right) => left! - right!));
@@ -102,7 +102,7 @@ describe('a head started with VARIANCE_AUTHORITY_STORY=1', () => {
       await new Promise(setImmediate);
       await collector.close();
 
-      const stories = watcher.reports.flatMap(({ story }) => (story === undefined ? [] : [storyFormat.decodeStory(Buffer.from(story, 'base64'))]));
+      const stories = watcher.reports.flatMap(({ story }) => (story === undefined ? [] : [decodeStory(Buffer.from(story, 'base64'))]));
       expect(stories.map(({ stamps, end }) => [stamps!.length > 0, end])).toEqual([[true, undefined], [true, undefined]]);
     });
   });
@@ -270,7 +270,7 @@ describe('a head started with VARIANCE_AUTHORITY_STORY=1', () => {
       const stories = watcher.reports.filter((report) => report.journey !== UNATTRIBUTED && report.story !== undefined).map((report) => report.story!);
       expect(stories).toHaveLength(1);
       expect(stories[0]!.length).toBeLessThanOrEqual(1 << 20);
-      const story = storyFormat.decodeStory(Buffer.from(stories[0]!, 'base64'));
+      const story = decodeStory(Buffer.from(stories[0]!, 'base64'));
       expect(story.rows.length).toBeGreaterThan(0);
       expect(story.untaped).toBeGreaterThan(0);
     });

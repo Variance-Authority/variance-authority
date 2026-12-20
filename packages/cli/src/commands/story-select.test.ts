@@ -2,7 +2,7 @@ import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import type { Route, StoryEntry } from '@variance-authority/sense/story';
+import type { StoryEntry } from '@variance-authority/sense/story';
 import type { ParsedStory } from '../story-args.js';
 import { story } from './story.js';
 
@@ -12,19 +12,15 @@ const WRITTEN: StoryEntry[] = [
   { path: '/stories/data.story', file: 'data.test.ts', name: 'data > adds one', visits: 4 },
 ];
 
-// The store is cut at the reader: what the run wrote is the list above, and a route is its case's file.
+// The store is cut at the reader: what the run wrote is the list above.
 vi.mock('@variance-authority/sense/story', async (original) => ({
   ...(await original<typeof import('@variance-authority/sense/story')>()),
   listStories: () => WRITTEN,
-  readRoute: (_root: string, path: string): Route => {
-    const entry = WRITTEN.find((each) => each.path === path)!;
-    return { file: entry.file, name: entry.name, before: [], route: [], files: [entry.file], unresolved: [], untaken: [], untaped: 0, interleaved: 0 };
-  },
 }));
 
 const root = await mkdtemp(join(tmpdir(), 'variance-story-select-'));
 const ask = (asked: Partial<ParsedStory>) => story({ command: 'story', root, format: 'text', ...asked });
-const fileOf = (answer: Awaited<ReturnType<typeof story>>) => ('route' in answer ? answer.route.file : answer);
+const fileOf = (answer: Awaited<ReturnType<typeof story>>) => ('told' in answer ? WRITTEN.find((each) => each.path === answer.told.path)!.file : answer);
 
 describe('the story a file and a name select', () => {
   it('is the file at the path asked, never a file whose path holds it', async () => {
@@ -47,7 +43,7 @@ describe('the story a file and a name select', () => {
   });
 
   it('reads the file `--in` names from the checkout, as `--file` is', async () => {
-    expect(await ask({ file: 'a.test.ts', zoom: { in: './sub/../a.test.ts' } })).toMatchObject({ zoom: { in: 'a.test.ts' } });
+    expect(await ask({ file: 'a.test.ts', zoom: { in: './sub/../a.test.ts' } })).toMatchObject({ told: { inFile: 'a.test.ts' } });
     await expect(ask({ zoom: { in: '../a.test.ts' } })).rejects.toThrow(`../a.test.ts is outside the checkout at ${root}`);
   });
 });

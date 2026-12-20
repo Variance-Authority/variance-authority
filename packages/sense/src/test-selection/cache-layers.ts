@@ -47,6 +47,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { readdir } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { digestString } from '../digest.js';
+import { gitDirectoryNamed } from '../git-pointer.js';
 import { physical as resolvedPath } from '../physical.js';
 import { WORKTREE_LIST, worktreeList } from '../worktree-list.js';
 import { repositoryRoot } from './repository-root.js';
@@ -397,15 +398,8 @@ export function primaryCheckout(here: string): string {
 }
 
 function readPrimary(here: string): string {
-  let pointer: string;
-  try {
-    pointer = readFileSync(resolve(here, '.git'), 'utf8');
-  } catch {
-    return here;
-  }
-  const named = /^gitdir:\s*(.+?)\s*$/mu.exec(pointer)?.[1];
-  if (named === undefined) return here;
-  const gitDirectory = isAbsolute(named) ? resolve(named) : resolve(here, named);
+  const gitDirectory = gitDirectoryNamed(here);
+  if (gitDirectory === undefined) return here;
   // `<primary>/.git/worktrees/<name>`: the two segments below the git directory
   // are git's bookkeeping, and what is above it is the checkout that owns them.
   const worktrees = dirname(gitDirectory);

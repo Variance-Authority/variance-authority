@@ -13,9 +13,8 @@ import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { afterAll, expect, it } from 'vitest';
+const { decodeStory } = (await import('../../dist/story/decode.js')) as typeof import('../story/decode.js');
 
-const stories = (await import('../../dist/story/format.cjs'))
-  .default as typeof import('../story/format.cjs');
 const execute = promisify(execFile);
 const repository = resolve(import.meta.dirname, '../../../..');
 const fixture = resolve(repository, 'packages/sense/test/fixtures/external-vitest');
@@ -51,7 +50,7 @@ it.each(['off', 'on'])('notes the page change on the line that made it or waited
   // only the page's are read here.
   const said = await Promise.all(
     paths.map(async (path) => {
-      const story = stories.decodeStory(await readFile(resolve(directory, path)));
+      const story = decodeStory(await readFile(resolve(directory, path)));
       return story.lines.map(([, line, before], index) => [
         line,
         story.notes

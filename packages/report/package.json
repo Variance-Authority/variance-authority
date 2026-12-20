@@ -1,6 +1,6 @@
 {
   "name": "@variance-authority/report",
-  "version": "0.39.0",
+  "version": "0.40.0",
   "description": "The shape a Variance Authority run leaves behind, so a person, a pull request and an agent read one format.",
   "keywords": [
     "variance-authority",
@@ -30,6 +30,10 @@
     "./file": {
       "types": "./dist/file.d.ts",
       "default": "./dist/file.js"
+    },
+    "./map": {
+      "types": "./dist/map/index.d.ts",
+      "default": "./dist/map/index.js"
     },
     "./suite-index": {
       "types": "./dist/suite-index.d.ts",

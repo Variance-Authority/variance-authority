@@ -79,7 +79,12 @@ shard that needs it. Each shard prints one stderr line before its first test:
 `shard k/n by file count` with the reason when it has none. `withTestSelection`
 refuses a sharded Playwright run, before any test starts, on Playwright older
 than 1.62, or when `--reporter` leaves out
-`@variance-authority/playwright-test/reporter`.
+`@variance-authority/playwright-test/reporter`. The same three runners, sharded
+or not, selecting or not, and `runNodeTest` start files at most one import from the change first, then those
+two imports away, then the rest, longest recorded first in each, unless the project names its own sequencer.
+The distances come from the source index, so run `variance index --fast-index` first, or, for shards that run every file, once before `carry hand`, which hands the distances with the record; without either files start longest first, and the line ends with why.
+One stderr line says which: `files start …, by the times recorded at
+<commit>`, or `files start in the runner's own order` with the reason. No line is printed, and the runner's order stands, under a shuffle, in watch mode, in Playwright's UI mode and `--list`, or for a project with its own sequencer.
 
 To combine records written by `withTestSelection` into the one record an
 unsharded run would have written, name every shard and an output file:
@@ -206,12 +211,41 @@ variance reach --since origin/main              # files a diff reaches over impo
   journeys, lexicon and questions has finished, and prints its lines and exits
   as it did. They are built in a process of their own either way, so their
   memory never adds to the index's.
+- **`index --fast-index`** writes the index and makes none of those. Use it
+  in a job that only selects or orders tests. Every other
+  reader, such as `ask`, `layers`, `restrictions`, `view` and the MCP server,
+  needs a plain `variance index`.
 
 Which cases ran one line, and what a change did to the cases, is `variance
 covering`, in [covering](covering.md).
 
 For what the commands do not print, read [selection API](selection-api.md): a
 distance per test outside a leg, or a diff that is not a ref.
+
+### Hand a merge queue selection to its shards
+
+On the planner's clean checkout of the merge commit, run
+`variance shards --suite "$SUITE" --since "$BASE_SHA"
+--ran-at "$PR_HEAD_SHA" --at-distance 0-2 --collected collected.txt
+--hand "$READING"`.
+Set `SUITE` to the configured suite name. For an unnamed suite, omit
+`--suite "$SUITE"`.
+Use full Git commit IDs for `BASE_SHA` and `PR_HEAD_SHA`. Pass every shard
+that same reading and the same base record. Set `VARIANCE_AUTHORITY_READING`
+to the file's path, `VARIANCE_AUTHORITY_SINCE` to `BASE_SHA`, and
+`VARIANCE_AUTHORITY_RAN_AT` to `PR_HEAD_SHA`. The shard checks its own HEAD
+and suite against the reading and compares both IDs before admitting files
+from the planner's selection. Use the same clean checkout in every shard.
+A tested handoff prices the whole admission decision, so leave
+`VARIANCE_AUTHORITY_BUDGET` unset.
+
+Use `VARIANCE_AUTHORITY_AT_DISTANCE=0-2` when the planner counts `0-2`. When
+it counts a different standalone distance range, use that range. When it
+counts without a range, leave the distance unset. A reading made with
+`--ran-at` binds the planner's distance range and refuses a different one.
+For a queue commit with no tested pull request ref, omit `--ran-at`. Its
+ordinary reading can be cut into multiple waves, so the workflow must ask
+for the range it priced if it intends to partition that one range.
 
 ## Test an edit in a loop
 

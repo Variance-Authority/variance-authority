@@ -35,7 +35,7 @@ package may know about what is below it, and what is below it cannot know about
 it. Packages in a cycle collapse into the same step. The cycle that
 nobody chose, where four reasonable imports add up to `core` importing
 `feature` importing `helper` importing `core`, shows up as one step instead of
-four layers, which is a change you can see in a review. Layers do not forbid an
+four layers, and `variance layers` names the packages in it. Layers do not forbid an
 import. They give the graph a down.
 
 **Affected work, which the number does not show.** Depth is separate from how
@@ -77,6 +77,11 @@ number in two source indexes:
 npm exec -- variance layers --against base.index --format markdown
 ```
 
+`base.index` is a copy of the base's `source-index.bin` after `variance index`,
+with the `.map` and `.map.head` files beside it copied under the same name. A
+map older than its index, on either side, exits `2` instead of reporting edges
+the index already had.
+
 Adding one import to `packages/foo` can lift `foo` from layer 3 to 4, and every
 package that imports `foo` with it. Listing all of them would print one edit
 five hundred times, so the answer names the packages whose own imports changed,
@@ -95,6 +100,9 @@ new edge in the package graph, and the answer names it too:
 packages/app 6: takes packages/format.
 ```
 
+Such a package can still move others. When its import opens or closes a cycle,
+the packages that shared the cycle's layer move, and they are counted under it.
+
 A package that is new or gone is named with the packages it imports, because
 each of those imports is an edge it brought or took away:
 
@@ -102,7 +110,21 @@ each of those imports is an edge it brought or took away:
 Appeared: packages/search 4 (takes packages/format, packages/store)
 ```
 
-Across these lists, every package another package started or stopped
+When a change makes packages import each other in a cycle, the answer starts
+with the cycle and the imports added between its packages, because the layer
+moves below it are only its effect:
+
+```
+3 packages now import each other in a cycle: packages/core, packages/feature, packages/helper.
+Imports added between them: packages/core takes packages/feature.
+```
+
+A cycle that took in another package is named the same way, and one the change
+opened is named with the imports it removed. A cycle the base already had is not
+repeated. To refuse one, write a
+[restriction](#restrictions-say-what-is-not-allowed).
+
+Across the lists of packages, every package another package started or stopped
 importing is named once.
 
 You can still say yes; no layer is wrong by itself. The reviewer sees what the
@@ -116,17 +138,95 @@ with no package layers, built before the code map recorded them, is refused with
 a message that says so.
 
 With neither `--against` nor `--package`, the command lists every package's
-layer, lowest first. To list an application's entry packages and the repository
-packages they depend on, repeat `--package`:
+layer, lowest first, then each cycle of packages, and then each cycle of the files in them:
+
+```
+2 files import each other in a cycle: packages/cart/src/price.ts, packages/cart/src/tax.ts.
+
+2 files import each other in a cycle that only `import()` closes: packages/cart/src/page.ts, packages/cart/src/routes.ts.
+
+3 files import each other in a cycle that only type imports close: packages/cart/src/item.ts, packages/cart/src/list.ts, packages/cart/src/types.ts.
+```
+
+The files of a cycle inside one package cannot be split into two packages
+without those two importing each other, and no package's layer shows it. The
+first kind loads together. The second closes only when the `import()` runs. The
+third is made of `import type` and `export type`, which are gone once the code is
+compiled, and still stands in the way of a split.
+A smaller cycle can sit inside a larger one that a weaker import closes, and
+both are named.
+
+To list an application's
+entry packages and the repository packages they depend on, repeat `--package`:
 
 ```bash
 npm exec -- variance layers --package @app/spa --package @app/ssr
 ```
 
 The answer includes shared dependencies outside the entry packages' directories,
-counts each package once, and keeps the repository's layer numbers. Installed
+counts each package once, and keeps the repository's layer numbers. The cycles
+of files are those with a file in one of these packages. Installed
 packages are excluded. The heading names the selected roots and counts their
 packages and dependency layers.
+
+### Try a cut before you make it
+
+`--without <importer>:<imported>` answers for the checkout as it would be
+without one import, so you can see what removing it would change before you edit
+anything:
+
+```bash
+npm exec -- variance layers --without packages/core/src/registry.ts:@app/feature
+```
+
+```
+Without the import of @app/feature in packages/core/src/registry.ts:
+2 packages no longer import each other in a cycle: @app/core, @app/feature.
+Imports removed: @app/core takes @app/feature.
+1 package changed its layer by its own dependencies.
+@app/core 2 → 1: no longer takes @app/feature.
+@app/core loads 2 files instead of 5.
+This reads the imports alone. It has checked nothing about behaviour.
+```
+
+Each end is a package name or a file's path. A package as the importer stands
+for every file in it, and the answer counts the files you would have to edit.
+Repeat the flag to leave out several imports at once. When the import was in a
+cycle and some of it would remain, the answer names each cycle that is left and
+what closes it, so you can see that one cut is not enough.
+
+It does not look for the best import to cut. It also cannot tell you that the
+code still works without the import: the last line of every answer says so.
+
+### Try a move before you make it
+
+`--move <path>` with `--to <package>` answers for the checkout as it would be
+with a file in another package:
+
+```bash
+npm exec -- variance layers --move packages/core/src/format.ts --to @app/feature
+```
+
+```
+With packages/core/src/format.ts in @app/feature:
+2 packages no longer import each other in a cycle: @app/core, @app/feature.
+Imports removed: @app/core takes @app/feature.
+1 package changed its layer by its own dependencies.
+@app/shell 3 → 4: takes @app/feature, no longer takes @app/core.
+This reads the imports alone. It has checked nothing about behaviour.
+```
+
+Every import of the moved file that the index resolved now takes it from its new
+package, which is how a move can also close a cycle. A path can be a folder,
+which stands for every source file under it, and you can repeat `--move` to move
+several at once. A package inside a folder goes along with it and stays a package.
+
+You choose the files: the answer does not suggest others that would be better to
+move. It does not know the `exports` you will write for the move, so it counts a
+moved file as offered by its new package when the old one offered it, and any
+file as offered when the move makes another package import it, except from a
+generated file. Whether a file is a test, or an entry that `entrypoints`
+declares, is read from the folder it is in now.
 
 ## Tiers say how much code a package pulls in
 

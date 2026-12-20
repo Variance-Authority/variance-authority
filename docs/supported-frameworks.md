@@ -17,7 +17,7 @@ the first table has a page of its own that takes every capability in turn.
 | [Playwright](playwright.md) | each test | itself | no | yes | yes | [the spec](start-playwright.md) |
 | [Storybook](storybook.md) | each story | `variance run --since` skips them | n/a: a story is a case | `variance run --shard` | yes | [the story](start-storybook.md) |
 | [A JVM on the JUnit Platform](jvm.md) | each test class | `variance select` prints them | no | no | no | no |
-| [Cargo](rust.md) | each test | `variance select` prints them | no | no | no | no |
+| [Cargo](rust.md) | each test | `variance select` prints them | no | no | yes | no |
 | [pytest](python.md) | each test | `variance select` prints them | no | no | no | no |
 | [`node:test`](node-test.md) | each case | itself | no | no | yes | no |
 | `bun test` | not recorded: [no hook to attach](node-test-reference.md#bun-is-not-recorded) | no | no | no | no | no |
@@ -125,11 +125,13 @@ still runs whole.
 Vitest, Jest and Playwright place test files on shards by the time each took on
 the mainline's last run, and `variance run --shard` places Storybook stories by
 the same rule. [Split a test suite across CI jobs](sharding.md) sets it up.
+Those three and `node:test` also [start the files in an order worked out from
+those times](sharding.md#what-order-a-shard-starts-its-files-in), sharded or not.
 
 ## Record a test story
 
 `VARIANCE_AUTHORITY_STORY=1` records what one test did, in order, under every
-runner above but a JVM, Cargo and pytest. [Record one](test-stories.md#record-one) lists each
+runner above but a JVM and pytest. [Record one](test-stories.md#record-one) lists each
 runner's setup.
 
 ## Add visual review

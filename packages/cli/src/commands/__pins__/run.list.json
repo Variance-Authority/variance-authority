@@ -1,0 +1,221 @@
+exit 0
+{
+  "stories": [
+    {
+      "file": "packages/app/src/cart.test.js",
+      "name": "fills a grid",
+      "readings": [
+        {
+          "visits": 30,
+          "label": "two",
+          "written": 0,
+          "stopped": false
+        },
+        {
+          "visits": 30,
+          "label": "one",
+          "written": 0,
+          "stopped": false
+        }
+      ]
+    },
+    {
+      "file": "packages/app/src/cart.test.js",
+      "name": "goes wide",
+      "readings": [
+        {
+          "visits": 121,
+          "label": "two",
+          "written": 0,
+          "stopped": false
+        },
+        {
+          "visits": 121,
+          "label": "one",
+          "written": 0,
+          "stopped": false
+        }
+      ]
+    },
+    {
+      "file": "packages/app/src/cart.test.js",
+      "name": "goes wider",
+      "readings": [
+        {
+          "visits": 121,
+          "label": "two",
+          "written": 0,
+          "stopped": false
+        },
+        {
+          "visits": 121,
+          "label": "one",
+          "written": 0,
+          "stopped": false
+        }
+      ]
+    },
+    {
+      "file": "packages/app/src/cart.test.js",
+      "name": "goes widest",
+      "readings": [
+        {
+          "visits": 242,
+          "label": "two",
+          "written": 0,
+          "stopped": false
+        },
+        {
+          "visits": 242,
+          "label": "one",
+          "written": 0,
+          "stopped": false
+        }
+      ]
+    },
+    {
+      "file": "packages/app/src/cart.test.js",
+      "name": "parses",
+      "readings": [
+        {
+          "visits": 5,
+          "label": "two",
+          "written": 0,
+          "stopped": false
+        },
+        {
+          "visits": 5,
+          "label": "one",
+          "written": 0,
+          "stopped": false
+        }
+      ]
+    },
+    {
+      "file": "packages/app/src/cart.test.js",
+      "name": "prints a receipt",
+      "readings": [
+        {
+          "visits": 24,
+          "label": "two",
+          "written": 0,
+          "stopped": false
+        },
+        {
+          "visits": 24,
+          "label": "one",
+          "written": 0,
+          "stopped": false
+        }
+      ]
+    },
+    {
+      "file": "packages/app/src/cart.test.js",
+      "name": "throws",
+      "readings": [
+        {
+          "visits": 5,
+          "label": "two",
+          "written": 0,
+          "stopped": true
+        },
+        {
+          "visits": 5,
+          "label": "one",
+          "written": 0,
+          "stopped": true
+        }
+      ]
+    },
+    {
+      "file": "packages/app/src/cart.test.js",
+      "name": "totals",
+      "readings": [
+        {
+          "visits": 10,
+          "label": "two",
+          "written": 0,
+          "stopped": false
+        },
+        {
+          "visits": 10,
+          "label": "one",
+          "written": 0,
+          "stopped": false
+        }
+      ]
+    },
+    {
+      "file": "packages/app/src/cart.test.js",
+      "name": "waits",
+      "readings": [
+        {
+          "visits": 2,
+          "label": "two",
+          "written": 0,
+          "stopped": false
+        },
+        {
+          "visits": 2,
+          "label": "one",
+          "written": 0,
+          "stopped": false
+        }
+      ]
+    },
+    {
+      "file": "packages/app/src/cart.test.js",
+      "name": "walks",
+      "readings": [
+        {
+          "visits": 802,
+          "label": "two",
+          "written": 0,
+          "stopped": false
+        },
+        {
+          "visits": 802,
+          "label": "one",
+          "written": 0,
+          "stopped": false
+        }
+      ]
+    },
+    {
+      "file": "packages/app/src/cart.test.js",
+      "name": "walks far",
+      "readings": [
+        {
+          "visits": 3002,
+          "label": "two",
+          "written": 0,
+          "stopped": false
+        },
+        {
+          "visits": 3002,
+          "label": "one",
+          "written": 0,
+          "stopped": false
+        }
+      ]
+    },
+    {
+      "file": "packages/app/src/cart.test.js",
+      "name": "walks farthest",
+      "readings": [
+        {
+          "visits": 200002,
+          "label": "two",
+          "written": 0,
+          "stopped": false
+        },
+        {
+          "visits": 200002,
+          "label": "one",
+          "written": 0,
+          "stopped": false
+        }
+      ]
+    }
+  ]
+}

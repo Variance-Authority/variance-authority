@@ -12,10 +12,10 @@
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { caseBody } from '@variance-authority/sense';
 import {
-  captureGrowSnapshot,
   framesOf,
   hunksByFile,
   regionCaseFiles,
+  storySnapshotDigest,
   type GrowPackage,
   type GrowReading,
   type SuiteKind,
@@ -45,8 +45,8 @@ export interface GrowRecord {
   readonly at?: string;
   /** The snapshot beside the record, whose digests name the text each file's rows were cut from; absent where none is. */
   readonly snapshot?: string;
-  /** The captured snapshot the function reading uses to join its runs record. */
-  readonly storySnapshot?: NonNullable<ReturnType<typeof captureGrowSnapshot>>;
+  /** The digest `snapshot` had before the case index was read; absent where no function is named or its bytes do not read. */
+  readonly storySnapshot?: string;
   readonly changed?: readonly { readonly file: string; readonly absentAt?: string }[];
   /** Whose record it is, as `recordedOrMainline` found it; absent for one `--execution` named. */
   readonly origin?: RecordOrigin;
@@ -210,7 +210,8 @@ async function wholeFiles(
   const found = source.execution === undefined ? await recordedOrMainline(source) : undefined;
   try {
     const { from, record } = await recordAt(source, found);
-    const storySnapshot = captureGrowSnapshot(functions, record?.snapshot);
+    // Before the index, so a snapshot replaced since is told by its digest; only a named function's Values ask for it.
+    const storySnapshot = functions.length === 0 || record === undefined ? undefined : storySnapshotDigest(record.snapshot);
     const changed = new Map(named.map((file) => [file, WHOLE]));
     const { index } = await readIndex(from, changed);
     const at = record?.at;
@@ -218,7 +219,7 @@ async function wholeFiles(
     return {
       from, ...(at === undefined ? {} : { at }), ...(record === undefined ? {} : { snapshot: record.snapshot }), ...laid,
       ...(storySnapshot === undefined ? {} : { storySnapshot }),
-      changed: recordedChange({ index }, changed, await graph(), { root: source.root, from, at }),
+      changed: recordedChange({ index }, changed, await graph(), { root: source.root, from, at, ...(record === undefined ? {} : { snapshot: record.snapshot }) }),
       tests: index.tests,
     };
   } catch (error) {

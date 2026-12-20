@@ -1,10 +1,21 @@
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { testCoverageFile, writeTestCoverage } from '@variance-authority/sense/test-selection';
+import { kept, testCoverageFile, writeTestCoverage } from '@variance-authority/sense/test-selection';
 import { parseArgs } from '../parse.js';
+import { git } from './mainline-fixture.js';
+import { selectSuite } from './select-command.js';
+import { DEV } from './select-tested.fixture.js';
 import { shardsOutput } from './shards-command.js';
+
+async function unrecordedQueue() {
+  const root = mkdtempSync(join(tmpdir(), 'va-shards-unrecorded-'));
+  await git(root, 'init', '--quiet', '--initial-branch=main');
+  await git(root, ...DEV, 'commit', '--quiet', '--allow-empty', '-m', 'queue');
+  const since = await git(root, 'rev-parse', 'HEAD');
+  return { root, since, ranAt: 'f'.repeat(40), hand: join(root, 'reading.json') };
+}
 
 describe('variance shards', () => {
   beforeEach(() => {
@@ -57,6 +68,66 @@ describe('variance shards', () => {
     expect(await shardsOutput({ cwd: root, setup: 30_000, unrecorded: 2, format: 'text' }))
       .toBe(`2 shards, as --unrecorded says: nothing is recorded there (${testCoverageFile(root)}).\n`);
   });
+
+  it.each([{ from: 0, to: 2 }, { from: 3, to: Number.MAX_SAFE_INTEGER }])(
+    'hands a runnable reading of an unrecorded queue to shards with leg $from-$to',
+    async (atDistance) => {
+      const { root, since, ranAt, hand } = await unrecordedQueue();
+      const plan = JSON.parse(await shardsOutput({
+        cwd: root, since, ranAt, hand, atDistance, unrecorded: 2, format: 'json',
+      }));
+
+      expect(plan).toMatchObject({ by: 'unrecorded', matrix: ['1/2', '2/2'] });
+      const selection = await selectSuite({ root, since, ranAt, atDistance, reading: hand, beneath: true });
+      expect(kept(selection, ['unrecorded.test.ts'])).toEqual(['unrecorded.test.ts']);
+      expect(selection.reading.ground).toBe('no-journal');
+      expect(selection.read).toBeUndefined();
+    },
+  );
+  it('refuses an ordinary handoff when the shard asks for a merge queue decision', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'va-shards-ordinary-'));
+    const hand = join(root, 'reading.json');
+    await shardsOutput({ cwd: root, since: 'main', hand, format: 'json' });
+
+    await expect(selectSuite({ root, since: 'main', ranAt: 'checked', reading: hand }))
+      .rejects.toThrow("lacks the planner's merge queue decision");
+  });
+
+  it.each([
+    ['no identity', { identity: null }],
+    ['no answer', { reading: null }],
+    ['no skip list', { reading: { notes: [], because: 'missing skip' } }],
+    ['a reversed range', { reading: { skip: [], notes: [], because: 'invalid range', leg: { from: 3, to: 2 } } }],
+    ['no whole set', { whole: null }],
+  ])('refuses a queue handoff with %s', async (_title, invalid) => {
+    const { root, since, ranAt, hand } = await unrecordedQueue();
+    await shardsOutput({ cwd: root, since, ranAt, hand, format: 'json' });
+    const data = JSON.parse(readFileSync(hand, 'utf8'));
+    writeFileSync(hand, JSON.stringify({ ...data, queue: { ...data.queue, ...invalid } }));
+
+    await expect(selectSuite({ root, since, ranAt, reading: hand })).rejects.toThrow(`${hand}, is not a reading this build writes`);
+  });
+
+  it('refuses a legacy tested handoff without checkout identity', async () => {
+    const { root, since, ranAt, hand } = await unrecordedQueue();
+    writeFileSync(hand, JSON.stringify({ version: 2, input: { at: root, ground: { kind: 'no-journal' } } }));
+    await expect(selectSuite({ root, since, ranAt, reading: hand })).rejects.toThrow('version 2');
+  });
+
+  it('cannot hand off a tested plan without a readable HEAD', async () => {
+    const cwd = mkdtempSync(join(tmpdir(), 'va-shards-no-head-'));
+    const hand = join(cwd, 'reading.json');
+    await expect(shardsOutput({ cwd, since: 'a'.repeat(40), ranAt: 'b'.repeat(40), hand, format: 'json' }))
+      .rejects.toThrow('needs a checkout with a readable HEAD');
+  });
+
+  it('needs the queue commit IDs even when the artifact is present', async () => {
+    const { root, since, ranAt, hand } = await unrecordedQueue();
+    await expect(shardsOutput({ cwd: root, since: 'main', ranAt, hand, format: 'json' }))
+      .rejects.toThrow('needs full Git commit IDs');
+    await shardsOutput({ cwd: root, since, ranAt, hand, format: 'json' });
+    await expect(selectSuite({ root, reading: hand })).rejects.toThrow('needs full Git commit IDs');
+  });
 });
 
 describe('parsing variance shards', () => {
@@ -75,6 +146,11 @@ describe('parsing variance shards', () => {
     expect(parseArgs(['shards', '--setup', '20', '--budget', '20'])).toMatchObject({ setup: 20_000, budget: 20_000 });
     expect(parseArgs(['shards', '--setup', '20', '--budget', '0'])).toMatchObject({ setup: 20_000, budget: 0 });
     expect(() => parseArgs(['shards', '--setup', '20', '--budget', 'five'])).toThrow(/--budget is .* in seconds, not `five`/);
+  });
+
+  it('writes the reading only of a change it was asked to read', () => {
+    expect(parseArgs(['shards', '--since', 'main', '--hand', 'unit.json'])).toMatchObject({ since: 'main', hand: 'unit.json' });
+    expect(() => parseArgs(['shards', '--hand', 'unit.json'])).toThrow(/`--hand` writes the reading `--since` makes/);
   });
 
   it('counts a change with or without the files the runner collects', () => {

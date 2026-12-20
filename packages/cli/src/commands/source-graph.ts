@@ -97,10 +97,12 @@ export interface SourceGraph {
 }
 
 /** The source index's name for the text each file it holds holds now: its git blob name. A file it does not hold has none. */
-export type IndexNames = ReadonlyMap<string, string>;
+export interface IndexNames {
+  get(file: string): string | undefined;
+}
 
 /** The name `records`, the source index, gives the text each file it holds holds now; a file it holds no name for is in none. */
-export function indexNames(records: readonly FileRecord[]): IndexNames {
+function indexNames(records: readonly FileRecord[]): IndexNames {
   return new Map(records.flatMap((record) => record.digest === undefined ? [] : [[record.file, record.digest] as const]));
 }
 
@@ -227,9 +229,8 @@ async function publishedWithin(
 const SOURCE_EXTENSIONS = ['.tsx', '.jsx', '.ts', '.js'];
 const SOURCE_EXCLUDE = ['node_modules', '.test.', '.spec.', '.stories.', 'dist/'];
 
-function walkSource(dir: string): readonly string[] {
-  const found: string[] = [];
-
+/** The source files under `dir`, appended to `found`, which the walk passes down and returns. */
+function walkSource(dir: string, found: string[] = []): readonly string[] {
   let entries: readonly Dirent[];
   try {
     entries = readdirSync(dir, { withFileTypes: true });
@@ -243,7 +244,7 @@ function walkSource(dir: string): readonly string[] {
   for (const entry of entries) {
     const path = join(dir, entry.name);
     if (SOURCE_EXCLUDE.some((skip) => path.includes(skip))) continue;
-    if (entry.isDirectory()) found.push(...walkSource(path));
+    if (entry.isDirectory()) walkSource(path, found);
     else if (SOURCE_EXTENSIONS.some((extension) => entry.name.endsWith(extension))) found.push(path);
   }
 

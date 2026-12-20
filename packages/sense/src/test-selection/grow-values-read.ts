@@ -14,10 +14,10 @@
 import { dirname, resolve } from 'node:path';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { storyDirectory } from '../story/directory.js';
-import type { Route, StoryEntry, readRoute } from '../story/read.js';
+import type { Handed } from '../story/handed.js';
+import type { StoryEntry } from '../story/entries.js';
 import { unrendered } from '../story/rendered.js';
-import { numbered } from '../story/view.js';
-import { readCommitRuns, type CommitRuns } from './commit-runs.js';
+import { readCommitRuns } from './commit-runs.js';
 import { storyRunsOver } from './commit-runs-text.js';
 import type { StateMoves } from './grow-moves.js';
 import { statesOf, type StateAxis, type StateOutcomes } from './grow-states.js';
@@ -83,41 +83,21 @@ interface ValuesArea {
 
 interface ValuesStories {
   readonly entries: () => readonly StoryEntry[];
-  readonly route: (path: string, drawing: Parameters<typeof readRoute>[2]) => Route;
-}
-
-interface CapturedGrowSnapshot {
-  readonly path: string;
-  readonly digest: string;
-  readonly readRuns: () => Promise<CommitRuns | undefined>;
-  readonly readDigest: () => string | undefined;
+  /** What the story at `path` says its functions were handed, read from its whole route or, where `said`, as far as what was said. */
+  readonly handed: (path: string, said: boolean) => Handed;
 }
 
 interface ValuesLocality {
   readonly readings: readonly GrowReading[];
-  readonly records: readonly { readonly at?: string; readonly snapshot?: string; readonly storySnapshot?: CapturedGrowSnapshot }[];
+  /** `storySnapshot` is {@link storySnapshotDigest} of `snapshot`, taken before the case index beside it was read. */
+  readonly records: readonly { readonly at?: string; readonly snapshot?: string; readonly storySnapshot?: string }[];
   readonly refused: readonly { readonly suite: string }[];
   readonly snapshotHops: (snapshot: string, point: { readonly file: string }) =>
     Promise<ReadonlyMap<string, number | undefined> | undefined>;
 }
 
-/**
- * Capture the coverage snapshot's digest before reading the matching case index.
- * Only named-function Values can use the digest.
- */
-export function captureGrowSnapshot(functions: readonly string[], snapshot: string | undefined): CapturedGrowSnapshot | undefined {
-  if (functions.length === 0 || snapshot === undefined) return undefined;
-  const digest = storySnapshotDigest(snapshot);
-  return digest === undefined ? undefined : {
-    path: snapshot,
-    digest,
-    readRuns: () => readCommitRuns(snapshot).catch(() => undefined),
-    readDigest: () => storySnapshotDigest(snapshot),
-  };
-}
-
 /** Digest of a snapshot for story provenance, absent when its bytes cannot be read. */
-function storySnapshotDigest(snapshot: string): string | undefined {
+export function storySnapshotDigest(snapshot: string): string | undefined {
   try {
     return recordDigestAt(snapshot);
   } catch {
@@ -144,7 +124,7 @@ export async function readGrowValues(
   const plan = planValues(root, now, cuts, {
     entries,
     // An area needs only what each place said. Drawing the whole route costs minutes over thousands of functions.
-    route: (path) => stories.route(path, now.changed ? {} : { said: true }),
+    handed: (path) => stories.handed(path, !now.changed),
   });
   const hops = entries.length === 0 || !locality?.records.some(({ storySnapshot }) => storySnapshot !== undefined)
     ? undefined : await valueHops(locality, plan.files);
@@ -160,8 +140,8 @@ async function valueHops(
     const { snapshot, storySnapshot, at: commit } = records[at]!;
     const byFile = new Map<string, ReadonlyMap<string, number | undefined>>();
     let places;
-    if (snapshot !== undefined && storySnapshot?.path === snapshot) {
-      const runs = storyRunsOver(await storySnapshot.readRuns(), storySnapshot.digest);
+    if (snapshot !== undefined && storySnapshot !== undefined) {
+      const runs = storyRunsOver(await readCommitRuns(snapshot).catch(() => undefined), storySnapshot);
       if (runs?.storySnapshot !== undefined) {
         const tests = new Set(reading.changes.flatMap(({ regions }) => regions.flatMap(({ tests }) => tests.map(({ file }) => file))));
         places = testPlaces({ commit, runs, tests: [...tests] }).places;
@@ -171,7 +151,7 @@ async function valueHops(
           if (hops !== undefined) byFile.set(file, hops);
         }
         // Placements and hops must still describe the snapshot that supplied the case record.
-        if (storySnapshot.readDigest() !== storySnapshot.digest) {
+        if (storySnapshotDigest(snapshot) !== storySnapshot) {
           places = undefined;
           byFile.clear();
         }
@@ -189,7 +169,7 @@ function planValues(
   root: string,
   now: ValuesArea['now'],
   cuts: ValuesArea['cuts'],
-  held: { readonly entries: readonly StoryEntry[]; readonly route: (path: string) => Route },
+  held: { readonly entries: readonly StoryEntry[]; readonly handed: (path: string) => Handed },
 ) {
   // Every row by its id, guarded or not: a region to read says no id of its own.
   const functions = [...now.regions]
@@ -206,10 +186,10 @@ function planValues(
     const key = `${entry.file}\0${entry.name}`;
     (stories.get(key) ?? stories.set(key, []).get(key)!).push({ at, entry });
   });
-  const told = new Map<string, Told>();
-  const toldBy = (path: string): Told => {
+  const told = new Map<string, Handed>();
+  const toldBy = (path: string): Handed => {
     let story = told.get(path);
-    if (story === undefined) told.set(path, story = toldOf(held.route(path)));
+    if (story === undefined) told.set(path, story = pagesUnrendered(held.handed(path)));
     return story;
   };
   const readFunctions = modular.map(([id, row]) => {
@@ -275,36 +255,10 @@ function valuesFrom({ readFunctions }: ReturnType<typeof planValues>, limit: num
   });
 }
 
-/** What one story says the functions it stopped at were handed. */
-interface Told {
-  /** Whether the story dropped visits or notes, or lost a page. */
-  readonly partial: boolean;
-  /** Whether the case ran in two or more pages, each numbering its instances and objects from one. */
-  readonly pages?: true;
-  /** Each place two of whose steps one folded loop holds, so its notes stand by step and not in the order they were said. */
-  readonly unordered: ReadonlySet<string>;
-  /** Every `handed` and `returned` note by the place it stands on ({@link placeKey}): none under a place it stopped at and said nothing of, and no entry for one it never stopped at. */
-  readonly handed: ReadonlyMap<string, readonly string[]>;
-}
-
-function toldOf(route: Route): Told {
-  // Each page document numbers its instances from one, so where a case ran in two, a number says no one instance.
-  const told = (said: string): string => (route.documents === undefined ? said : unrendered(said));
-  const handed = new Map<string, string[]>();
-  const loops = new Map<string, Set<number>>();
-  const unordered = new Set<string>();
-  for (const { stop, heads } of numbered(route)) {
-    if (stop === undefined || !('place' in stop)) continue;
-    const key = placeKey(stop.place);
-    // A fold adds a loop's passes step by step, so a place at two steps of one loop has its notes gathered by step.
-    const within = loops.get(key) ?? loops.set(key, new Set()).get(key)!;
-    if (heads.some((head) => within.has(head))) unordered.add(key);
-    for (const head of heads) within.add(head);
-    let notes = handed.get(key);
-    if (notes === undefined) handed.set(key, notes = []);
-    for (const said of stop.said ?? []) if (said.startsWith('handed ') || said.startsWith('returned ')) notes.push(told(said));
-  }
-  return { partial: route.untaped > 0 || (route.unnoted ?? 0) > 0 || route.lost === true, ...(route.documents === undefined ? {} : { pages: true as const }), unordered, handed };
+/** Each page document numbers its instances from one, so where a case ran in two, a number in a note says no one instance. */
+function pagesUnrendered(told: Handed): Handed {
+  if (told.pages === undefined) return told;
+  return { ...told, handed: new Map([...told.handed].map(([key, notes]) => [key, notes.map(unrendered)])) };
 }
 
 /**
@@ -402,7 +356,8 @@ function functionHops(
       const direct = casesOf(charged.flatMap(({ tests }) => tests), reading);
       // A load-only reading cannot say which cases entered the guard. If named cases called in as well, use those.
       if (direct.length === 0 && charged.some((region) => region.loaded === true)) return undefined;
-      reached.push(...direct);
+      // A loop, not a spread: V8 refuses a call past about 125k arguments.
+      for (const one of direct) reached.push(one);
     }
     return reached;
   };

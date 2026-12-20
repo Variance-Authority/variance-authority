@@ -8,6 +8,7 @@ import {
   manifestPaths,
   parseEntryName,
   sameSlot,
+  sharedPath,
   type LineManifest,
 } from './line.js';
 
@@ -42,6 +43,14 @@ describe('linePath', () => {
 
   it('never leaves an empty segment or a parent reference', () => {
     expect(linePath({ kind: 'branch', name: '../..' })).toBe('branch/unnamed');
+  });
+});
+
+describe('sharedPath', () => {
+  it('keeps an image beside every line, and the rest under its own', () => {
+    const line = { kind: 'mainline', name: 'main' } as const;
+    expect([`images/${IMAGE}`, `entries/${DIGEST}`, 'manifest.json'].map((path) => sharedPath(line, path as 'manifest.json')))
+      .toEqual([`images/${IMAGE}`, `mainline/main/entries/${DIGEST}`, 'mainline/main/manifest.json']);
   });
 });
 

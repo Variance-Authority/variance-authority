@@ -39,17 +39,17 @@ import { OperatorError } from '../exit.js';
 import { ownRecord, recordedSuite } from './suite-record.js';
 import type { ParsedReview } from '../review-args.js';
 import { motionAgainst, motionOfRuns, runsWrote, type CoveringMotion } from './covering-motion.js';
-import { readExecutionFor, readExecutionIndex, recordedExecutionFile } from './execution-input.js';
+import { readExecutionFor, recordedExecutionFile } from './execution-input.js';
 import { heldAsPrecondition, type HeldAsPrecondition } from './held-as-precondition.js';
-import { installDiff, type DiffPoint, type InstallDiff } from './installed.js';
+import { askedOnce, installDiff, type DiffPoint, type InstallDiff } from './installed.js';
 import { mainlineBase, mainlineMissed, type MainlineRecord } from './mainline-base.js';
 import { readReviewDrift, type ReviewDrift } from './review-drift.js';
 import { reviewedCommit } from './review-head.js';
-import { baseIndex, casesMoved } from './review-base-cases.js';
+import { baseCases, casesMoved, namesByFile } from './review-base-cases.js';
 import { everySuiteRegions } from './review-suites.js';
 import { rowBlobs } from './record-rows-text.js';
 import { ranAsTree, recordedRegions, removedText } from './review-region.js';
-import { packagesReached, type PackageReach } from './review-install.js';
+import { packagesReachedIn, type PackageReach } from './review-install.js';
 import { changedPackagesOf } from './review-changed-packages.js';
 import { diffPoint, diffSince } from './since.js';
 import { probesGap, probesNote } from './probes-gap.js';
@@ -74,9 +74,9 @@ const IMPORT_EDGES: readonly EdgeKind[] = ['imports', 'reexports', 'dynamic', 't
  * `Reach` (`@variance-authority/sense/test-selection`) of a region no case
  * called into.
  */
-export type Reach = 'near' | 'far' | 'unplaced' | 'loaded' | 'overwritten' | 'hole' | 'unwalked' | 'unknown';
+export type Reach = 'near' | 'far' | 'unplaced' | 'loaded' | 'overwritten' | 'left-out' | 'hole' | 'unwalked' | 'unknown';
 
-export const REACHES: readonly Reach[] = ['near', 'far', 'unplaced', 'loaded', 'overwritten', 'hole', 'unwalked', 'unknown'];
+export const REACHES: readonly Reach[] = ['near', 'far', 'unplaced', 'loaded', 'overwritten', 'left-out', 'hole', 'unwalked', 'unknown'];
 
 export interface ReviewRegion {
   readonly kind: string;
@@ -159,7 +159,7 @@ export interface ChangedPackage {
   readonly reaches: Partial<Record<Reach, number>>;
   /** How many of those functions hold changed code no case ran: the ones no case entered, and the ones a case entered that left a branch in them unrun. */
   readonly uncovered: number;
-  /** How many of the rest hold changed code no case is known to have run, a case having run it in a text an edit wrote over; absent, not none, from a review.json written by a build that did not count them. */
+  /** How many of the rest hold changed code no case is known to have run, a case having run it in a text an edit wrote over, or a comment leaving it out of the recording; absent, not none, from a review.json written by a build that did not count them. */
   readonly overwritten?: number;
   /** Whether a test file in its own directory entered them. */
   readonly own: boolean;
@@ -298,7 +298,8 @@ export async function review(request: ParsedReview, { motion: moves = true } = {
       { kind: 'unrecorded' },
     );
   }
-  const point = await diffPoint(ref, [], root);
+  const base = await diffPoint(ref, [], root);
+  const point = base === undefined ? undefined : askedOnce(base);
   const forward = point === undefined ? undefined : await diffSince(ref, [], point.base, { cwd: root });
   const backward = point === undefined ? undefined : await diffSince(ref, [], point.base, { cwd: root, reverse: true });
   if (point === undefined || forward === undefined || backward === undefined) {
@@ -323,10 +324,8 @@ export async function review(request: ParsedReview, { motion: moves = true } = {
   const { relations, sources } = graph;
   const names = notUpdated === undefined ? graph.names : new Map<string, string>();
   const changed = changedLines(forward);
-  const reading = readJourneyChange(forward, textsAt(await prefetch(point, [...changed.keys()], named)), {
-    root,
-    relations,
-  });
+  const based = await prefetch(point, [...changed.keys()], named);
+  const reading = readJourneyChange(forward, textsAt(based), { root, relations });
   const readings = new Map(reading.readings.map((read) => [read.file, read]));
 
   const from = await recordedExecutionFile(root, request.suite, recorded.file);
@@ -337,8 +336,8 @@ export async function review(request: ParsedReview, { motion: moves = true } = {
   const covered = request.coverage === true
     ? await everySuiteRegions(root, { ...(recorded.declared === undefined ? {} : { suite: recorded.declared.name }), record: from, index: changedCases }, suiteRegions, now, relations, removed, names)
     : suiteRegions;
-  const full = await readExecutionIndex(from);
-  const held = await baseIndex(against, from, request.against === undefined && against !== undefined ? mainline : undefined);
+  const holds = namesByFile(changedCases.tests); // the projection keeps every case
+  const held = await baseCases(against, from, request.against === undefined && against !== undefined ? mainline : undefined);
   // With no base named, the base is the layer the runs at this commit retired,
   // and it is theirs only for the test files a run at this commit wrote to the
   // case index; for any other file it holds an earlier commit's cases.
@@ -349,19 +348,18 @@ export async function review(request: ParsedReview, { motion: moves = true } = {
   const measured = [...suiteRegions].filter(([, answer]) => answer.recorded).map(([file]) => file);
   const fresh = ranAsTree(recorded.file, measured, changedCases, names);
 
-  const tested = new Set(full.tests.map((test) => test.file));
   const files: ReviewFile[] = [];
   for (const file of [...changed.keys()].sort()) {
     const read = readings.get(file);
     const change = covered.get(file);
-    const created = await point.at(named(file)) === undefined && existsSync(resolve(root, file));
+    const created = !based.has(file) && existsSync(resolve(root, file));
     // A file no run at this commit wrote has no base, so it has no answer either: absent, not every case added.
-    const cases = comparable(file) ? casesMoved(file, held, full, created) : undefined;
+    const cases = comparable(file) ? casesMoved(file, held, holds, created) : undefined;
     files.push({
       file,
       ...(created ? { created: true } : read === undefined ? {} : readingOf(read)),
       ...(sources.has(file) ? { indexed: true } : {}),
-      ...(tested.has(file) ? { holdsCases: true } : {}),
+      ...(holds.has(file) ? { holdsCases: true } : {}),
       ...(change === undefined ? {} : { recorded: change.recorded, regions: change.regions, written: now.get(file) ?? [] }),
       ...(fresh.has(file) || change?.ran === true ? { ran: true } : {}),
       ...(cases === undefined ? {} : { cases }),
@@ -374,12 +372,12 @@ export async function review(request: ParsedReview, { motion: moves = true } = {
   });
   const suite = heldAsPrecondition(recorded.file, [...changed.keys()].map(named));
   const beyond = await installDiff(point, [...changed.keys()], root);
-  const packages = beyond === undefined || 'whole' in beyond ? undefined : packagesReached(beyond.packages, relations, full);
+  const packages = beyond === undefined || 'whole' in beyond ? undefined : await packagesReachedIn(from, relations, beyond.packages, changedCases);
   const motion = !moves ? undefined : against !== undefined
     ? await motionAgainst(from, against, { since: ref, mergeBase: point.base }, root)
     : wrote === undefined || unread !== undefined
       ? undefined
-      : await motionOfRuns(full, from, wrote, root, ref);
+      : await motionOfRuns(changedCases, from, wrote, root, ref);
 
   // A change with no recorded module ran nothing yet.
   const record = measured.length > 0 && fresh.size === measured.length ? 'ran' : 'before';

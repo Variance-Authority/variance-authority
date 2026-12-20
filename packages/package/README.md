@@ -341,6 +341,25 @@ would go through an `exports` map into a built directory. Pass an empty map, or
 none, and only relative specifiers resolve — which is what reading a single
 package means.
 
+## Find your way in one file
+
+`outlineOf`, from `@variance-authority/package/outline`, reads one JavaScript or
+TypeScript file and answers with its parts: what it imports, and each
+declaration with its first and last line, its signature, the functions and long
+blocks inside it, and which of the file's other names it uses. It parses that one
+file and reads no manifest.
+
+```ts
+import { outlineOf } from '@variance-authority/package/outline';
+
+for (const { first, last, head, uses } of outlineOf('src/parse.ts').holds) {
+  console.log(`${first}-${last} ${head}`, uses);
+}
+// 12-40 export function parseDocument(text: string): Document [ 'tokenize' ]
+```
+
+A file that does not parse throws.
+
 ## What it records, and what it does not
 
 `OFFERED` is an exported constant you can import from

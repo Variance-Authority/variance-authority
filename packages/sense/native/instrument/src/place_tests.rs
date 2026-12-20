@@ -378,3 +378,19 @@ fn a_site_is_named_only_where_the_map_states_its_position() {
     assert!(code.contains("__vaP(1,\"=get@1:30\",ctx.a.get(k))"), "{code}");
     assert!(code.contains("__vaP(1,\"=get@1:52\",ctx.b.get(k))"), "{code}");
 }
+
+#[test]
+fn code_the_author_left_out_fires_nothing_in_a_transformed_text() {
+    let source = "export async function f(xs) {\n  if (!xs) return 0;\n  /* variance-disable */\n  for (const x of xs) { if (x) await g(x); }\n  const ys = xs.map((x) => h(x) ?? 1);\n  /* variance-enable */\n  return ys.map((y) => y);\n}\n";
+    // A transform may drop one comment of the two: what is left out is the authored text's to say.
+    for transformed in [source.to_string(), source.replace("/* variance-enable */", "                     ")] {
+        let placed = place(source, &transformed, "f.js", &identity(source), 0, "f.js@00", false, false).expect("it parses");
+        let code = &placed.cut.code;
+        let left = &code[code.find("for (const x").unwrap()..code.find("?? 1").unwrap()];
+        assert!(!left.contains("__va"), "{left}");
+        let regions = placed.cut.blocks.len();
+        for ordinal in 1..regions {
+            assert!(code.contains(&format!("__va({ordinal})")), "{ordinal} of {regions}: {code}");
+        }
+    }
+}

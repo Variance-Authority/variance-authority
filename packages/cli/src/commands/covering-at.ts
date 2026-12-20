@@ -40,6 +40,8 @@ import {
   type ExecutionTest,
   type HeldLines,
   type Placement,
+  type CoveringChangeOptions,
+  type LeftOutLines,
   type RangeState,
   type SourceTestTarget,
 } from '@variance-authority/sense/test-selection';
@@ -64,6 +66,8 @@ export interface ReadForTarget {
   readonly near: Narrowing;
   /** The checkout's file graph, read at most once per invocation. */
   readonly graph: Graph;
+  /** The file's functions a comment leaves out of the recording, by their lines in the record's text. */
+  readonly leftOut: LeftOutLines['functions'];
 }
 
 /**
@@ -81,7 +85,7 @@ export async function coveringAt(
   reach?: (tests: readonly ExecutionTest[]) => void,
   reading?: (lines: AskedLines) => void,
 ): Promise<Covering | undefined> {
-  const { index, before, module, from, placement, near } = read;
+  const { index, before, module, from, placement, near, leftOut } = read;
   const file = request.file;
   let target: SourceTestTarget;
   let asked: CoveringTarget;
@@ -147,8 +151,9 @@ export async function coveringAt(
   // Under a stale frame no recorded line is a place in the held text, so no part of the function is one either.
   const placed = placement?.frame !== 'stale';
   const unrun = 'function' in asked && placed && (entered() || unknown !== undefined)
-    ? unrunParts(before ?? index, module, asked.function, graph, placement)
+    ? unrunParts(before ?? index, module, asked.function, { ...graph, leftOut: new Map([[file, leftOut]]) }, placement)
     : [];
+  const unseen = leftOut.some(([first, last]) => onRecord.some(({ recorded }) => first <= recorded && recorded <= last));
   // Only a mapped frame tells an edit apart from none: a recorded one holds no edit, and under a stale one no line is placed.
   const moved = 'function' in asked && placement?.frame === 'mapped' &&
     functionsUnder(module.blocks, asked.function).some((block) => placement.place(block)?.moved !== false);
@@ -159,7 +164,7 @@ export async function coveringAt(
     ...(stopped === undefined ? {} : { stopped }),
     ...(unrun.length === 0 ? {} : { unrun }),
     ...(moved ? { moved: true as const } : {}),
-    ...stateFor(reached, ranWhileLoading(before ?? index, target, graph), stopped, unknown?.tests),
+    ...stateFor(reached, ranWhileLoading(before ?? index, target, graph), stopped, unknown?.tests, unseen),
     ...grain,
     ...(placement === undefined ? {} : { frame: placement.frame }),
     from,
@@ -192,15 +197,15 @@ function unrunParts(
   index: ExecutionIndex,
   module: ExecutionModule,
   scope: string,
-  graph: { readonly relations?: Relations },
+  graph: Pick<CoveringChangeOptions, 'relations' | 'leftOut'>,
   placement: Placement | undefined,
 ): readonly UnrunPart[] {
   const spans = functionsUnder(module.blocks, scope).map((block) => ({ start: block.startLine, end: block.endLine }));
   const regions = regionsUnder(coveringChange(index, new Map([[module.file, spans]]), graph)[0]?.regions ?? [], scope);
   const parts: UnrunPart[] = [];
   for (const { region, reach } of outermostReachOf(regions)) {
-    // A part a case ran in another text is not one no case ran: its lines are said as `overwritten`.
-    if (reach === 'entered' || reach === 'loaded' || reach === 'overwritten') continue;
+    // A part a case ran in another text, or one a comment leaves out of the recording, is not one no case ran.
+    if (reach === 'entered' || reach === 'loaded' || reach === 'overwritten' || reach === 'left-out') continue;
     const where = placement === undefined ? { lines: region, moved: false } : placement.place(region);
     // A part every line of which an edit removed has nowhere in the held text to be named.
     if (where === undefined) continue;
@@ -323,19 +328,22 @@ export function runsOfLines(lines: readonly number[]): readonly HeldLines[] {
 /**
  * The state of one place, from the cases that entered it, whether it ran while
  * its module evaluated, the cases that stopped, and the cases whose run of it is
- * not known, before `--where`.
+ * not known, before `--where`. A place a comment leaves code of out of the
+ * recording (`leftOut`) never reads as one case's alone.
  */
 function stateFor(
   tests: readonly CoveringTest[],
   loaded: boolean,
   stopped: readonly ExecutionTest[] | undefined,
   overwritten: readonly ExecutionTest[] | undefined,
+  leftOut: boolean,
 ): Pick<Covering, 'state'> {
   const state = stateOf({
     tests,
     ...(loaded ? { loaded: true as const } : {}),
     ...(stopped === undefined ? {} : { stopped }),
     ...(overwritten === undefined ? {} : { overwritten }),
+    ...(leftOut ? { leftOut: true as const } : {}),
   });
   return state === undefined ? {} : { state };
 }

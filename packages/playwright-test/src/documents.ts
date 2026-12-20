@@ -174,6 +174,8 @@ interface Adopted {
   readonly watch: Watch;
   /** Stops hearing its requests, when the run tells them. */
   readonly unhear: () => void;
+  /** Stops following where its pages go, once the last drain is in. */
+  readonly unfollow: () => void;
   settled: boolean;
 }
 
@@ -304,6 +306,7 @@ function testDocuments(recorder: NonNullable<RecorderFixture['varianceRecorder']
       if (!(await drain(framesOf(context), last))) lost = true;
       tell(last, heard);
     }
+    entry.unfollow();
     if (entry.watch.lost() || !inTime) lost = true;
   };
 
@@ -326,7 +329,12 @@ function testDocuments(recorder: NonNullable<RecorderFixture['varianceRecorder']
           taped.add(context);
           await context.addInitScript(recorder.storyPage);
         }
-        return { watch: watchDocuments(context, carried), unhear: requests?.hear(context) ?? (() => {}), settled: false };
+        return {
+          watch: watchDocuments(context, carried),
+          unhear: requests?.hear(context) ?? (() => {}),
+          unfollow: recorder.follow(context, owner, subject),
+          settled: false,
+        };
       })();
       adopted.set(context, adoption);
       await adoption;
@@ -387,18 +395,28 @@ interface Watch {
  * Storybook's manager switching stories, keep their realm and lose nothing. The
  * first request of a frame is the document the test opened; a second one
  * replaced it. A redirect is one document reached by two requests, and is
- * counted once.
+ * counted once. A window opened on an address asks for its first document
+ * before Playwright has a frame for it, so that one is counted when the window
+ * is reported; one whose window never is, is a document nobody read.
  */
 function watchDocuments(context: BrowserContext, carried: ReadonlyMap<Frame, number>): Watch {
   const documents = new Map<Frame, number>();
+  const frameless: Request[] = [];
   let lost = false;
   const loaded = (frame: Frame) => (documents.get(frame) ?? 0) > 0;
 
+  const place = (request: Request) => {
+    let frame: Frame;
+    try {
+      frame = request.frame();
+    } catch {
+      frameless.push(request);
+      return;
+    }
+    documents.set(frame, (documents.get(frame) ?? 0) + 1);
+  };
   const onRequest = (request: Request) => {
-    if (!request.isNavigationRequest() || request.redirectedFrom() !== null) return;
-    const frame = request.frame();
-    const count = (documents.get(frame) ?? 0) + 1;
-    documents.set(frame, count);
+    if (request.isNavigationRequest() && request.redirectedFrom() === null) place(request);
   };
   const onDetached = (frame: Frame) => {
     if (loaded(frame)) lost = true;
@@ -413,6 +431,7 @@ function watchDocuments(context: BrowserContext, carried: ReadonlyMap<Frame, num
     page.on('framedetached', onDetached);
     page.on('close', gone);
     page.on('crash', gone);
+    frameless.splice(0).forEach(place);
   };
 
   context.on('request', onRequest);
@@ -421,7 +440,7 @@ function watchDocuments(context: BrowserContext, carried: ReadonlyMap<Frame, num
 
   return {
     // A frame lost a document its drains did not carry to the next one.
-    lost: () => lost || [...documents].some(([frame, count]) => count - 1 > (carried.get(frame) ?? 0)),
+    lost: () => lost || frameless.length > 0 || [...documents].some(([frame, count]) => count - 1 > (carried.get(frame) ?? 0)),
     stop: () => {
       context.off('request', onRequest);
       context.off('page', onPage);

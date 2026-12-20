@@ -1,4 +1,5 @@
 // compass: variance-authority.reach.crossings
+import type { Table } from '@variance-authority/report/map';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -12,7 +13,6 @@ import { encodeAsSetExecutionIndex } from '../../../sense/src/test-selection/exe
 import { frame } from '../share-entries.js';
 import { historyOf, seriesOf, summaryOf } from './view-history.js';
 import { historyTab } from './view-history-tables.js';
-import type { Table } from './view-rows.js';
 
 /** What surrounded each kept run, as the History tab draws it: the highest load and RSS its lines ended at, and the machines that ran it. */
 
