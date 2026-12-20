@@ -1,5 +1,6 @@
 import type { ComponentHash, Digest, ProfileId } from '@variance-authority/core/format';
 import type { Instability } from './instability.js';
+import { instant } from './instant.js';
 
 /**
  * What a run is allowed to leave behind.
@@ -155,13 +156,13 @@ export const sweepScope = {
     if (subjects === undefined) return null;
     if (subjects === null) throw new InvalidSweepScope(invalidSweepScope);
     if (instabilities === undefined) return null;
-    const at = Date.parse(run.at);
+    const at = instant(run.at);
     const scope = new Set(subjects);
     const disagreed = new Set<string>();
     for (const row of instabilities) {
       if (row.project !== run.project || row.run !== run.run || row.profile !== run.profile ||
           row.commit !== run.commit || !scope.has(row.subject)) continue;
-      if (Date.parse(row.at) !== at) {
+      if (instant(row.at) !== at) {
         throw new InvalidSweepScope('A disagreement for an examined subject must have the same timestamp as the sweep');
       }
       disagreed.add(row.subject);

@@ -75,6 +75,14 @@ describe('instability', () => {
       .rejects.toThrow('examinedSubjects requires a sweep');
   });
 
+  it('rejects an invalid disagreement timestamp as malformed instead of as a different instant', async () => {
+    const backend = track(open());
+    const scoped = run({ swept: true, examinedSubjects: ['checkout'] });
+    await expect(backend.append(scoped, [], [], [{ ...scoped, subject: 'checkout', at: 'invalid' }]))
+      .rejects.toThrow('`at` must be an ISO-8601 instant');
+    expect((await backend.runsIn({})).rows).toEqual([]);
+  });
+
   it('records an occurrence per firing, and keeps a run that swept apart from one that did not', async () => {
     // Instabilities have no write-only-on-movement rule: an occurrence is an
     // event and every firing is what a rate counts. What the rate divides by is
