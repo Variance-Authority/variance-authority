@@ -103,17 +103,14 @@ function watchPage(tap: Pick<Tap, 'note' | 'notePage' | 'drainWith'>, global: Re
     for (let at = node.nodeType === 1 ? node : parent; at; at = at.parentNode) if (field(at)) return true;
     return false;
   };
-  // A node's children, walked by sibling: a page keeps a list it handed out (`childNodes`, `children`)
-  // up to date on every later insert, which some pages pay for in full, so the watch never asks for one.
-  const childrenOf = function* (node: Seen): Generator<Seen> {
-    for (let child = node.firstChild ?? null; child !== null; child = child.nextSibling ?? null) yield child;
-  };
   // The text inside a node, leaving out what a field inside it holds.
   const textOf = (node: Seen): string => {
     if (node.nodeType === 3) return node.nodeValue ?? '';
     if (field(node)) return '';
     let text = '';
-    for (const child of childrenOf(node)) text += textOf(child);
+    // Children are walked by sibling: a page keeps a list it handed out (`childNodes`, `children`) up to date
+    // on every later insert, which some pages pay for in full, so the watch never asks for one.
+    for (let child = node.firstChild ?? null; child; child = child.nextSibling ?? null) text += textOf(child);
     return text;
   };
   const nameOf = (node: Seen): string | undefined => {
@@ -142,7 +139,7 @@ function watchPage(tap: Pick<Tap, 'note' | 'notePage' | 'drainWith'>, global: Re
   };
   // Whether a text of the node's own, not one inside an element under it, says something.
   const ownText = (node: Seen): boolean => {
-    for (const inner of childrenOf(node)) if (inner.nodeType === 3 && inner.nodeValue?.trim()) return true;
+    for (let inner = node.firstChild ?? null; inner; inner = inner.nextSibling ?? null) if (inner.nodeType === 3 && inner.nodeValue?.trim()) return true;
     return false;
   };
   // Whether a search could name the node: a role, an id or a label it says, or a text of its own outside a field.
