@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import type { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { RunRecord } from '@variance-authority/history';
+import { flakinessFrom } from './answers.js';
 import { createSqliteBackend } from './backend-sqlite.js';
 import type { HistoryBackend } from './backend.js';
 import { toSweepExamination } from './sqlite-rows.js';
@@ -110,6 +111,23 @@ describe('instability', () => {
     await backend.append(run({ swept: true, examinedSubjects: ['settings'] }), [], [], []);
     const settings = await backend.examinationsOf?.({ project: 'shop', subject: 'settings' });
     expect(settings?.rows).toMatchObject([{ run: 'run-1', unstable: false }]);
+  });
+
+  it('keeps occurrences and leaves the rate unknown when a backend cannot read examination outcomes', async () => {
+    const backend = track(open());
+    const scoped = run({ swept: true, examinedSubjects: ['checkout'] });
+    await backend.append(scoped, [], [], [{ ...scoped, subject: 'checkout' }]);
+
+    const { examinationsOf: _examinationsOf, ...legacy } = backend;
+    const answer = await flakinessFrom({
+      ...legacy,
+      async runsIn() {
+        return { rows: [scoped], omitted: 0 };
+      },
+    }, 'shop', 'checkout', {});
+
+    expect(answer).toMatchObject({ occurrences: 1, sweeps: 0 });
+    expect(answer).not.toHaveProperty('rate');
   });
 
   it('stores an unnamed instability as unnamed rather than as a component called nothing', async () => {

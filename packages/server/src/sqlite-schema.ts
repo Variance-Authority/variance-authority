@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { number } from './sqlite-rows.js';
-import { sweepScopeSchema } from './sweep-schema.js';
+import { sweepExaminations } from './sweep-schema.js';
 
 /**
  * The stored shape, and the refusal to open a file that is not it.
@@ -51,7 +51,7 @@ CREATE TABLE runs (
 -- approves half its components separately legitimately writes twice.
 CREATE UNIQUE INDEX runs_identity ON runs (project, run, profile);
 
-${sweepScopeSchema.join(';\n')};
+${sweepExaminations.schema.join(';\n')};
 CREATE INDEX runs_window ON runs (project, at_ms);
 
 CREATE TABLE observations (
@@ -232,7 +232,7 @@ const MIGRATIONS: readonly (readonly string[])[] = [
      END`,
   ],
   // 3 → 4: a run can sweep only part of the subject inventory.
-  sweepScopeSchema,
+  sweepExaminations.schema,
 ];
 
 /**

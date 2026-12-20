@@ -149,7 +149,7 @@ the result to the matching sentence function.
 | question | method | sentence | what the number is |
 |---|---|---|---|
 | churn | `store.churn(component, window)` | `describeChurn` | approved changes caused by this component, per run recorded in the window, and per band |
-| flakiness | `store.flakiness(subject, window)` | `describeFlakiness` | occurrences in sweeps that examined the subject. The rate is absent when the window has no recorded examination |
+| flakiness | `store.flakiness(subject, window)` | `describeFlakiness` | recorded occurrences, plus the rate among sweeps with recorded outcomes for this subject. A window with no outcomes has no rate |
 | reach | `store.reach(component, window)` | `describeReach` | subjects the component appears in, and which of those saw it for the first time in this window |
 | token drift | `store.valueJourney(token, window)` | `detectDrift` then `describeDrift` | the journey above |
 

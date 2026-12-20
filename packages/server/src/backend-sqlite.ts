@@ -38,6 +38,7 @@ import {
   toTokenValue,
 } from './sqlite-rows.js';
 import { prepareSchema } from './sqlite-schema.js';
+import { sweepExaminations } from './sweep-schema.js';
 
 /**
  * SQLite, reached through exactly one door.
@@ -137,10 +138,7 @@ export function createSqliteBackend(options: SqliteBackendOptions): HistoryBacke
         registerRun(prepare, run);
         const scope = sweepScope.encode(run, instabilities);
         if (scope !== null) {
-          prepare(
-            `INSERT INTO sweep_examinations (project, run, profile, at, at_ms, scope)
-             VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (project, run, profile, at_ms, scope) DO NOTHING`,
-          ).run(run.project, run.run, run.profile, run.at, instant(run.at, 'run'), scope);
+          prepare(sweepExaminations.append).run(run.project, run.run, run.profile, run.at, instant(run.at, 'run'), scope);
         }
 
         const insertObservation = prepare(
@@ -277,7 +275,7 @@ export function createSqliteBackend(options: SqliteBackendOptions): HistoryBacke
     },
 
     async examinationsOf(query): Promise<Slice<SweepExamination>> {
-      return slice(prepare, 'sweep_examination_rows', subjectFilter(query), query.limit, toSweepExamination);
+      return slice(prepare, 'sweep_examinations', subjectFilter(query), query.limit, toSweepExamination);
     },
 
     async valuesOf(query): Promise<Slice<TokenValue>> {

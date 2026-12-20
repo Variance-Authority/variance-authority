@@ -149,7 +149,8 @@ export async function flakinessFrom(
     window,
     omittedRuns: runs.omitted,
     omittedOccurrences: occurrences.omitted + stranded,
-    ...(examinations === undefined ? {} : { examinations: examinations.rows, omittedExaminations: examinations.omitted }),
+    examinations: examinations?.rows ?? [],
+    omittedExaminations: examinations?.omitted ?? 0,
   });
 }
 

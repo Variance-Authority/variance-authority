@@ -326,8 +326,9 @@ export function StabilityLine({ flakiness }: { readonly flakiness: Flakiness }):
     );
   }
 
+  const disagreed = flakiness.occurrences > 0 || (flakiness.rate ?? 0) > 0;
   return (
-    <p className={flakiness.sweeps === 0 ? 'va-stability va-unknown' : 'va-stability va-flaky'}>
+    <p className={disagreed ? 'va-stability va-flaky' : 'va-stability va-unknown'}>
       {describeFlakiness(flakiness)}.
       {flakiness.causes.length === 0 ? null : (
         <>

@@ -9,6 +9,7 @@ import {
 } from '@variance-authority/history';
 import {
   HistoryWriteConflict,
+  sweepExaminations,
   toSweepExamination,
   type HistoryBackend,
   type ReachRows,
@@ -123,10 +124,7 @@ export function createD1Backend(db: D1Like): HistoryBackend {
       const scope = sweepScope.encode(run, instabilities);
       if (scope !== null) {
         statements.push(
-          db.prepare(
-            `INSERT INTO sweep_examinations (project, run, profile, at, at_ms, scope)
-             VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (project, run, profile, at_ms, scope) DO NOTHING`,
-          ).bind(run.project, run.run, run.profile, run.at, instant(run.at, 'run'), scope),
+          db.prepare(sweepExaminations.append).bind(run.project, run.run, run.profile, run.at, instant(run.at, 'run'), scope),
         );
       }
 
@@ -274,7 +272,7 @@ export function createD1Backend(db: D1Like): HistoryBackend {
     },
 
     async examinationsOf(query): Promise<Slice<SweepExamination>> {
-      return slice(db, 'sweep_examination_rows', subjectFilter(query), query.limit, toSweepExamination);
+      return slice(db, 'sweep_examinations', subjectFilter(query), query.limit, toSweepExamination);
     },
 
     async valuesOf(query): Promise<Slice<TokenValue>> {

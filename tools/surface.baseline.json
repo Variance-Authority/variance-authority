@@ -4428,7 +4428,7 @@
         "lastChangedFrom": "function",
         "reachFrom": "function",
         "serveHistory": "function",
-        "sweepScopeSchema": "const",
+        "sweepExaminations": "const",
         "toSweepExamination": "function"
       },
       "./sqlite": {

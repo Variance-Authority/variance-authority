@@ -90,7 +90,8 @@ curl -sS -X POST -H "Authorization: Bearer $VARIANCE_HISTORY_TOKEN" \
   -d '{
     "run": {"project":"shop","run":"run-2","commit":"c2","profile":"chromium","at":"2026-03-02T10:00:00.000Z","swept":true,"examinedSubjects":["checkout"]},
     "observations": [{"project":"shop","subject":"checkout","component":"Button","band":"structure","hash":"h-2","profile":"chromium","commit":"c2","run":"run-2","at":"2026-03-02T10:00:00.000Z","accepted":false,"file":"src/Button.tsx"}],
-    "tokens": [{"project":"shop","token":"--va-space-3","value":"12px","commit":"c2","at":"2026-03-02T10:00:00.000Z"}]
+    "tokens": [{"project":"shop","token":"--va-space-3","value":"12px","commit":"c2","at":"2026-03-02T10:00:00.000Z"}],
+    "instabilities": []
   }'
 ```
 
@@ -141,8 +142,11 @@ and it is why `style` and `geometry` are scoped: asking about them across tiers
 returns a change caused by the CI configuration rather than by an edit.
 
 **Sweep** — a `variance run --flakes` run records the subjects it actually
-examined in `run.examinedSubjects`. Flakiness divides by sweeps that examined
-the requested subject. An older run without this list has unknown scope.
+examined in `run.examinedSubjects`. Flakiness divides by sweeps with a recorded
+outcome for the requested subject. In a scoped sweep, `"instabilities": []`
+records agreement. Omission or JSON `null` leaves the outcomes unknown. Upgrade
+the history service before recording scoped sweeps. Older endpoints can accept
+the run and its occurrence rows without retaining its examination scope.
 
 **Occurrence** — one run in which a subject read differently from itself. Runs
 post these as the optional `instabilities` array; `/v1/flakiness` counts them.
@@ -386,7 +390,7 @@ a rate means.
 npm install @variance-authority/server @variance-authority/history
 ```
 
-Twelve methods, all returning promises:
+The backend methods all return promises.
 
 | method | answers |
 |---|---|
@@ -399,6 +403,7 @@ Twelve methods, all returning promises:
 | `observationsOf({ ...window, component })` | `Slice<Observation>` — every row for one component, approved or not |
 | `approvalsOf(window)` | `Slice<Approval>` — acceptances in the window, scoped by window rather than by component |
 | `instabilitiesOf({ ...window, subject })` | `Slice<Instability>` — every occurrence for one subject, absorbed ones included |
+| `examinationsOf({ ...window, subject })` (optional) | `Slice<SweepExamination>` — the subject’s recorded sweep outcomes, windowed by the time of each examination. Without this method the sweep rate is unknown and recorded occurrences remain available |
 | `valuesOf({ ...window, token })` | `Slice<TokenValue>` — one token's values, oldest first |
 | `reachOf({ ...window, component })` | `{ subjects, arrived, omittedSubjects }`, pre-reduced: `arrived` needs a lookup outside the window |
 | `close()` | release the store |

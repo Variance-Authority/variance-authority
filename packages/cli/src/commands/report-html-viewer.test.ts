@@ -14,9 +14,9 @@ describe('the viewer shows the change a reviewer can read', () => {
       },
     }));
 
-    expect(html).toContain('<b>1</b><em> runs with occurrence details</em>');
+    expect(html).toContain('<b>1</b><em> runs with unabsorbed occurrences</em>');
     expect(html).toContain('0% <em>of 1 sweeps</em>');
-    expect(html).toContain('No sweep in this window is recorded as having examined this subject');
+    expect(html).toContain('No sweep in this window has a recorded outcome for this subject');
     expect(html).not.toContain('/0 sweeps');
   });
 

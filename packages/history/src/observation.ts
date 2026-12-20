@@ -133,6 +133,8 @@ export interface RunRecord {
   readonly examinedSubjects?: readonly string[];
 }
 
+class InvalidSweepScope extends Error {}
+
 const invalidSweepScope = 'examinedSubjects requires a sweep and an array of non-empty subject ids';
 
 function readSweepScope(swept: unknown, value: unknown): readonly string[] | undefined | null {
@@ -147,17 +149,24 @@ function readSweepScope(swept: unknown, value: unknown): readonly string[] | und
 export const sweepScope = {
   from: readSweepScope,
   invalid: invalidSweepScope,
+  Invalid: InvalidSweepScope,
   encode(run: RunRecord, instabilities: readonly Instability[] | undefined): string | null {
     const subjects = readSweepScope(run.swept, run.examinedSubjects);
     if (subjects === undefined) return null;
-    if (subjects === null) throw new Error(invalidSweepScope);
+    if (subjects === null) throw new InvalidSweepScope(invalidSweepScope);
     if (instabilities === undefined) return null;
     const at = Date.parse(run.at);
-    const disagreed = new Set(instabilities.filter((row) =>
-      row.project === run.project && row.run === run.run && row.profile === run.profile &&
-      row.commit === run.commit && Date.parse(row.at) === at,
-    ).map((row) => row.subject));
-    return JSON.stringify([...new Set(subjects)].sort().map((subject) => [subject, disagreed.has(subject)]));
+    const scope = new Set(subjects);
+    const disagreed = new Set<string>();
+    for (const row of instabilities) {
+      if (row.project !== run.project || row.run !== run.run || row.profile !== run.profile ||
+          row.commit !== run.commit || !scope.has(row.subject)) continue;
+      if (Date.parse(row.at) !== at) {
+        throw new InvalidSweepScope('A disagreement for an examined subject must have the same timestamp as the sweep');
+      }
+      disagreed.add(row.subject);
+    }
+    return JSON.stringify([...scope].sort().map((subject) => [subject, disagreed.has(subject)]));
   },
 };
 

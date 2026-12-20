@@ -70,7 +70,7 @@ export function accumulateFlakiness(input: FlakinessInput): Flakiness {
     }
   }
 
-  const examined = input.examinations ?? examinationsFromRuns(input);
+  const examined = input.examinations ?? [];
   const runIds = new Set([...input.runs, ...examined].map(historyRunKey));
   const sweptIds = new Set(examined.map(historyRunKey));
   const disagreements = examined.filter((examination) => examination.unstable);
@@ -108,15 +108,24 @@ export function accumulateFlakiness(input: FlakinessInput): Flakiness {
   let lastAt: string | undefined;
   let lastRun: string | undefined;
   let lastRunKey: string | undefined;
+  const latestRuns = new Set<string>();
   let lastAtMs = Number.NEGATIVE_INFINITY;
   for (const row of [...detailed, ...disagreements]) {
     const at = instant(row.at);
     if (firstAt === undefined || at < instant(firstAt)) firstAt = row.at;
+    if (at < lastAtMs) continue;
+
+    const keyOfRun = historyRunKey(row);
     if (at > lastAtMs) {
       lastAtMs = at;
+      latestRuns.clear();
+      lastRunKey = undefined;
+    }
+    latestRuns.add(keyOfRun);
+    if (lastRunKey === undefined || keyOfRun < lastRunKey) {
       lastAt = row.at;
       lastRun = row.run;
-      lastRunKey = historyRunKey(row);
+      lastRunKey = keyOfRun;
     }
   }
 
@@ -130,7 +139,7 @@ export function accumulateFlakiness(input: FlakinessInput): Flakiness {
       ? sweptIds.size
       : new Set(
           examined
-            .filter((run) => historyRunKey(run) !== lastRunKey && instant(run.at) > lastAtMs)
+            .filter((run) => !latestRuns.has(historyRunKey(run)) && instant(run.at) > lastAtMs)
             .map(historyRunKey),
         ).size;
 
@@ -162,14 +171,6 @@ export function accumulateFlakiness(input: FlakinessInput): Flakiness {
     omittedOccurrences: input.omittedOccurrences ?? 0,
     ...(input.omittedExaminations ? { omittedExaminations: input.omittedExaminations } : {}),
   };
-}
-
-function examinationsFromRuns(input: FlakinessInput): readonly SweepExamination[] {
-  const key = (row: Pick<RunRecord, 'project' | 'run' | 'profile' | 'at'>) =>
-    JSON.stringify([row.project, row.run, row.profile, instant(row.at)]);
-  const disagreed = new Set(input.occurrences.map(key));
-  return input.runs.filter((run) => run.swept === true && run.examinedSubjects?.includes(input.subject))
-    .map((run) => ({ ...run, unstable: disagreed.has(key(run)) }));
 }
 
 function label(cause: FlakyCause): string {

@@ -101,6 +101,7 @@ describe('stability is drawn as three states, not as a percentage', () => {
     })} />);
 
     expect(markup).toContain('limit omitted 2 examination(s)');
+    expect(markup).toContain('va-unknown');
   });
 
   it('names what read differently when the readings could name it', () => {

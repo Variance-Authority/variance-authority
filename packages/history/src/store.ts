@@ -308,8 +308,8 @@ export interface HistoryStore {
      * commits both or neither: an instability whose run never landed has no
      * denominator, and it is exactly the row a later query divides by.
      *
-     * Optional because most runs have none, and because a caller that does not
-     * look for instability at all must not have to say so in every write.
+     * Omit when outcomes are unreported. An explicit empty list records agreement
+     * for the subjects in `run.examinedSubjects`.
      */
     instabilities?: readonly Instability[],
   ): Promise<void>;

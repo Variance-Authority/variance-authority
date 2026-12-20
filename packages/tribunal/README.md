@@ -255,7 +255,11 @@ App, and its two values come from [your company's SSO](#your-companys-sso).
 Wrangler records which steps it has applied — so run it again after you upgrade
 the package, as `npx wrangler d1 migrations apply todomvc-tribunal --remote`. A
 release that adds a step applies that step alone; one that adds none applies
-nothing. `GET /version` reports the schema version the deployed build expects.
+nothing. `GET /version` reports the schema version the deployed build expects. To retain
+subject-level sweep outcomes, apply migration `0023_sweep-examination-scope.sql`
+and deploy the matching Worker before recording scoped sweeps. An older Worker
+can accept a write and keep its occurrences while dropping its examination
+scope. Upgrading cannot recover scope from those earlier writes.
 
 `INGEST_TOKEN`, `SHARE_TOKEN`, `GITHUB_CLIENT_SECRET` and `GITHUB_SESSION_SECRET`
 are secrets rather than `vars`: they are the deployment's capabilities, and

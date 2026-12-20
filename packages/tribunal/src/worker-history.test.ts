@@ -222,6 +222,19 @@ describe('the whole history protocol, not the half a run happens to call first',
     expect(await (await read()).json()).toMatchObject({ runs: 1, sweeps: 1, rate: 0 });
   });
 
+  it('refuses an instability from another instant in a scoped sweep append', async () => {
+    const scoped = run('r-1', { swept: true, examinedSubjects: ['story:card'] });
+    const response = await call('/v1/observations', {
+      token: INGEST,
+      body: {
+        run: scoped, observations: [], tokens: [],
+        instabilities: [{ ...scoped, subject: 'story:card', at: '2026-06-01T00:00:01.000Z' }],
+      },
+    });
+    expect(response.status).toBe(400);
+    expect(await response.text()).toContain('must have the same timestamp as the sweep');
+  });
+
   it('refuses to record sweep scope on an ordinary run', async () => {
     const response = await call('/v1/observations', {
       token: INGEST,

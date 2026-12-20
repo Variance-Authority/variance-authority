@@ -1,4 +1,4 @@
-import { sweepScopeSchema } from '@variance-authority/server';
+import { sweepExaminations } from '@variance-authority/server';
 
 /**
  * The steps from 16 -> 17 onwards, under the rules of
@@ -306,7 +306,7 @@ export const LATER_MIGRATIONS: readonly (readonly string[])[] = [
   ],
   // 24 → 25: a run can sweep only part of the subject inventory.
   [
-    ...sweepScopeSchema,
+    ...sweepExaminations.schema,
     `UPDATE schema_version SET version = 25`,
   ],
 ];
