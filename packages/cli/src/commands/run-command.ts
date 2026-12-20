@@ -8,6 +8,7 @@ import { withLiveIgnores } from './ignores.js';
 import { pruneWhenDueLines } from './prune-cache.js';
 import { renderCacheLine, sweepRenders } from './renders.js';
 import { formatReport } from './report.js';
+import { requireSecondReading } from './again.js';
 import { run } from './run.js';
 import { affectedProjects } from './changes.js';
 import { collectorPath, loadCollector } from './collector.js';
@@ -36,6 +37,7 @@ export async function runCommand(
 ): Promise<ExitCode> {
   const effective: Config =
     parsed.profile === undefined ? config : { ...config, profile: parsed.profile };
+  requireSecondReading(effective, parsed.flakes);
   const plan = await planFor(effective);
   const scanRelations = async (dirs: readonly string[]) =>
     relationsFor(process.cwd(), dirs, effective.source?.taints, effective.before);

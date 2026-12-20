@@ -72,6 +72,16 @@ the changed function has its own visit. Both model-derived inputs catch the
 wrong operator. Restoring the original operator leaves all three cases passing
 and recorded.
 
+**Acquisition, stability and comparison.** The
+[sweep plan](../../tools/tla-test-plans/stability-sweep.json) asks for the first
+comparison and, for an explicit sweep, also asks whether the subject agreed
+with its second reading. The
+[replay](../../packages/cli/src/stability-sweep.test.ts) checks an ordinary run
+whose first capture is missing, a disabled sweep refused before acquisition
+or history, and enabled sweeps of one subject with a successful first capture.
+An unchanged first pair can coexist with a disagreement that holds the run
+open. The replay checks what these runs send to history.
+
 **Visual comparison.** The [visual plan](../../tools/tla-test-plans/visual-evidence.json)
 models a pair of supplied rasters under one identity. Equal pixels support the
 image verdict, while the changed document supports a separate finding. The
