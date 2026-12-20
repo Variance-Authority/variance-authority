@@ -41,8 +41,8 @@ past. A narrower reading may still be useful, provided its claim stays narrow.
 
 The executable [evidence rule](../../tools/tla-test-plans/evidence/EvidenceClaims.tla)
 checks the support for definite claims. An answer accounts for the scope accepted
-when its request started. Each requested item has a supported claim or an explicit
-gap. A measured absence is a claim. A historical reading can support a statement
+when its request started. Each requested item with applicable evidence has a supported claim. Each item
+without applicable evidence has an explicit gap. A measured absence is a claim. A historical reading can support a statement
 about its own version and leave a gap in the current one. The product map above
 also describes obligations about stability, coverage of the planned subject set,
 approval and retention. Those obligations have their own boundaries and checks.
