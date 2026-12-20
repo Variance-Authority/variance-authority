@@ -28,12 +28,11 @@ interface Seen {
   readonly nodeType: number;
   readonly nodeName: string;
   readonly nodeValue: string | null;
-  readonly textContent?: string | null;
+  readonly firstChild?: Seen | null;
+  readonly nextSibling?: Seen | null;
   readonly parentNode: Seen | null;
   getAttribute?(name: string): string | null;
-  querySelector?(selector: string): Seen | null;
   querySelectorAll?(selector: string): ArrayLike<Seen>;
-  remove?(): void;
 }
 
 /** The part of a DOM `MutationRecord` a page note reads. */
@@ -104,29 +103,29 @@ function watchPage(tap: Pick<Tap, 'note' | 'notePage' | 'drainWith'>, global: Re
     for (let at = node.nodeType === 1 ? node : parent; at; at = at.parentNode) if (field(at)) return true;
     return false;
   };
-  // Text is read through `textContent` and static queries alone, which cost the
-  // subtree read on every DOM and leave nothing behind: a child list is not.
-  // jsdom 26 rebuilds a handed-out `childNodes` on every later insert,
-  // and happy-dom finds a `nextSibling` by searching its parent's children.
-  const FIELD = [...FIELDS, '[contenteditable]:not([contenteditable="false"])'].join(', ');
-  // Where a node holding a field is copied to have its fields cut: a document
-  // with no custom elements defined, so a copy runs none of the subject's code.
-  type Inert = { importNode(node: Seen, deep: boolean): Seen };
-  let inert: Inert | undefined;
-  // The text inside a node, leaving out what a field inside it holds.
+  // Children are walked by `firstChild` and `nextSibling`, never through a
+  // child list: jsdom 26 rebuilds a `childNodes` or `children` it handed out
+  // on every later insert, so one read made the subject's own inserts
+  // quadratic. A name stops reading once it holds more than a line shows.
   const textOf = (node: Seen): string => {
     if (node.nodeType === 3) return node.nodeValue ?? '';
-    if (field(node)) return '';
-    if (!node.querySelector?.(FIELD)) return node.textContent ?? '';
-    inert ??= (document as { implementation: { createHTMLDocument(title: string): Inert } }).implementation.createHTMLDocument('');
-    const copy = inert.importNode(node, true);
-    for (const inner of Array.from(copy.querySelectorAll!(FIELD))) inner.remove!();
-    return copy.textContent ?? '';
+    const parts: string[] = [];
+    let held = 0;
+    const read = (at: Seen): void => {
+      if (at.nodeType === 3) {
+        const value = at.nodeValue ?? '';
+        parts.push(value);
+        held += value.replace(/\s+/g, '').length;
+      } else if (!field(at)) for (let child = at.firstChild; child && held <= SHOWN; child = child.nextSibling) read(child);
+    };
+    read(node);
+    return parts.join('');
   };
-  const said = (text: string | null | undefined): number => (text ?? '').replace(/\s+/g, '').length;
-  // Whether a node holds text of its own, beside what its child elements hold.
-  const ownText = (node: Seen): boolean =>
-    said(node.textContent) > Array.from(node.querySelectorAll?.(':scope > *') ?? []).reduce((sum, child) => sum + said(child.textContent), 0);
+  // Whether a node holds a text of its own, read up to its first.
+  const ownText = (node: Seen): boolean => {
+    for (let child = node.firstChild; child; child = child.nextSibling) if (child.nodeType === 3 && child.nodeValue?.trim()) return true;
+    return false;
+  };
   const nameOf = (node: Seen): string | undefined => {
     const given = node.getAttribute?.('aria-label') ?? node.getAttribute?.('alt') ?? node.getAttribute?.('title');
     if (given) return given;

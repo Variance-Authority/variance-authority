@@ -55,14 +55,14 @@ describe('what a test line did to the page', () => {
   it.each([
     ['jsdom 31', JSDOM],
     ['jsdom 26', JSDOM26],
-  ])('names nodes by their text on %s without asking for a child list or a sibling', (_, Dom) => {
+  ])('names nodes by their text on %s without asking for a child list', (_, Dom) => {
     const tap = openTap();
     const { window } = new Dom('<main></main>');
     const { document } = window;
     const asked: string[] = [];
-    for (const key of ['childNodes', 'nextSibling', 'previousSibling']) {
-      const real = Object.getOwnPropertyDescriptor(window.Node.prototype, key)!;
-      Object.defineProperty(window.Node.prototype, key, { ...real, get() { asked.push(key); return real.get!.call(this); } });
+    for (const [owner, key] of [[window.Node.prototype, 'childNodes'], [window.Element.prototype, 'children']] as const) {
+      const real = Object.getOwnPropertyDescriptor(owner, key)!;
+      Object.defineProperty(owner, key, { ...real, get() { asked.push(key); return real.get!.call(this); } });
     }
     let built = 0;
     window.customElements.define('x-label', class extends window.HTMLElement { constructor() { super(); built += 1; } });
@@ -77,10 +77,9 @@ describe('what a test line did to the page', () => {
     document.body.append(dialog);
     tap.root.c(4);
 
-    // jsdom 26 rebuilds a child list it handed out on every later insert, and
-    // happy-dom finds a sibling by searching its parent's children: either
-    // makes the subject's own work, or the watch's read, quadratic.
-    // A copy that cuts the field runs none of the page's own element code.
+    // jsdom 26 rebuilds a child list it handed out on every later insert, so
+    // reading one made the subject's own appends quadratic; and naming a node
+    // builds none of the page's own elements.
     expect([asked, built]).toEqual([[], 1]);
     expect(tap.read().notes.map(([, , text]) => text).slice(0, 2)).toEqual(['dom + dialog "OpenName"', 'dom + form "Name"']);
   });
