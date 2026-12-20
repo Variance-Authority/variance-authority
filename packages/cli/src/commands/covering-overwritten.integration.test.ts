@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import coverageReports from './__fixtures__/coverage-report.cases.json' with { type: 'json' };
 import { updateSourceIndex } from '@variance-authority/sense';
 import { repositoryLayers, testCoverageFile } from '@variance-authority/sense/test-selection';
 import { readFlags } from '../args.js';
@@ -278,6 +279,10 @@ const BRANCHED = `export function gamma(value: number): number {
   }
   return 0;
 }
+
+export function negative(value: number): number {
+  return value < 0 ? 1 : 0;
+}
 `;
 
 const GAMMA = `import { describe, expect, it } from 'vitest';
@@ -289,17 +294,20 @@ describe('a', () => {
 });
 `;
 
+/** @spec TLA+ ../../../../tools/tla-test-plans/evidence/CoverageReport.tla */
 describe('a branch a run in part cut to another text, inside a function a case called into there', () => {
   const cwd = process.cwd();
   const previous = process.env['VARIANCE_AUTHORITY_CACHE'];
   let root: string;
   let cache: string;
 
-  const review = async (format: string): Promise<string> => {
+  const cli = async (...argv: string[]): Promise<string> => {
     let out = '';
-    await main(['review', '--since', 'HEAD', '--root', root, '--format', format], { out: (text) => (out += text), err: () => {} });
+    const code = await main([...argv, '--root', root], { out: (text) => (out += text), err: () => {} });
+    expect(code).toBe(0);
     return out;
   };
+  const review = (format: string) => cli('review', '--since', 'HEAD', '--format', format);
 
   beforeAll(async () => {
     cache = await mkdtemp(join(tmpdir(), 'variance-covering-overwritten-cache-'));
@@ -317,6 +325,27 @@ describe('a branch a run in part cut to another text, inside a function a case c
     if (previous === undefined) delete process.env['VARIANCE_AUTHORITY_CACHE'];
     else process.env['VARIANCE_AUTHORITY_CACHE'] = previous;
     await Promise.all([root, cache].map((path) => rm(path, { recursive: true, force: true })));
+  });
+
+  it.each(coverageReports)('reports current reach, measured absence and a historical visit in one answer', async (plan) => {
+    const covering = (format: 'json' | 'text') => cli('covering', '--file', 'src/a.ts', '--format', format);
+    const answer = JSON.parse(await covering('json')) as Covering;
+    const regions = plan.regions.map(({ line }) => {
+      const row = answer.ranges?.find(({ startLine, endLine }) => startLine <= line && line <= endLine);
+      if (row === undefined) throw new Error('No coverage range accounts for line ' + line);
+      return {
+        line,
+        current: row.state ?? 'unknown',
+        cases: row.tests.map(({ name }) => name).sort(),
+        historical: (row.overwritten ?? []).map(({ name }) => name).sort(),
+      };
+    });
+
+    expect(regions).toStrictEqual(plan.regions);
+    const text = await covering('text');
+    expect(text).toMatch(/line 3\n\s+this range .* which case ran it is not known/u);
+    expect(text).toContain('No case called into line 9: unwalked.');
+    expect(text).toContain('over another text of src/a.ts');
   });
 
   it('names the line of the branch no case called into as not known under --function, not as a part no case ran', async () => {
