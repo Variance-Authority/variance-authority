@@ -322,7 +322,7 @@ export function skippableTests(input: SelectInput): TestSelection {
     return {
       ...base,
       widened: input.ground.whole,
-      because: 'a package bump shows in no covered line, so every test file runs',
+      because: 'the reach of the install change is unknown, so every test file runs',
     };
   }
 

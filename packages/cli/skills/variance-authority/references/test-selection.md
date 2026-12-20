@@ -139,6 +139,9 @@ variance reach --since origin/main              # files a diff reaches over impo
   neither. A region of a file under `install.files` was changed whole by a bump,
   with `through` the chain from the bumped package. `incomplete`, when the record keeps one, lists the recorded test
   files not observed whole, which run whatever changed.
+  When an install changed and the source index could not be refreshed, the
+  selection keeps the tests of that recording group and names the reach it
+  could not establish.
 - **To try `select` before it skips anything**, ask it first in a job that still
   runs the whole suite, keep its `--format json`, and check each failed test
   file against `skip`: a failure in `skip` is a miss, and `widened` set means

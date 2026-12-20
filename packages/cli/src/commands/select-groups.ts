@@ -19,6 +19,7 @@
 import { preconditionDistance, type ExecutionNarrowing, type SelectionReason, type Snapshot, type Stand, type TestDistance } from '@variance-authority/sense/test-selection';
 import type { InstallDiff } from './installed.js';
 import { many } from './prose-counts.js';
+import { compared } from './select-beyond.js';
 import { diffToTree } from './since.js';
 
 /** The tests that last ran at one commit, and what changed from there to the tree. */
@@ -65,6 +66,23 @@ export function unreadHits(groups: readonly Group[], installs: ReadonlyMap<strin
     else if (installed !== undefined && 'whole' in installed) hits.set(group, { kind: 'install', whole: installed.whole });
   }
   return hits;
+}
+
+/** Add an install hit for each stand that needs a current graph to trace its changed install. */
+export function untracedInstall(
+  groups: readonly Group[],
+  installs: ReadonlyMap<string | undefined, InstallDiff | undefined>,
+  hits: Map<Group, Hit>,
+  stale: string | undefined,
+): ReturnType<typeof suiteHit> {
+  if (stale === undefined) return undefined;
+  for (const group of groups) {
+    const installed = compared(installs.get(group.stand?.commit));
+    if (!hits.has(group) && installed !== undefined && (installed.packages.length > 0 || installed.moved.length > 0)) {
+      hits.set(group, { kind: 'install', whole: `${stale}, so the changed install's reach could not be established` });
+    }
+  }
+  return suiteHit(groups, hits);
 }
 
 /**
