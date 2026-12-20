@@ -5,24 +5,27 @@
 
 // compass: variance-authority.reach.story
 
-use crate::story_amplifiers_marks::{quadratic, slope};
+use crate::story_amplifiers_marks::{median, quadratic, slope};
 use crate::story_file::Story;
 
 /// The most a round's visits may rise against the rounds, in the same terms: below it, what grew is not a visit.
 const FLAT: f64 = 0.25;
-/// The fewest milliseconds the most rounds must take, every story at that count: a loop of microseconds is read in the
-/// clock's noise and a test tap's ticks, a few hundred visits apart.
+/// The fewest milliseconds the most rounds must take, a round's time over every gap between rounds in every story at
+/// that count: a loop of microseconds is read in the clock's noise and a test tap's ticks, a few hundred visits apart.
 const SPAN_MS: f64 = 2.0;
+/// The fewest visits a stretch of a loop holds, the spacing of a test tap's ticks (`TICK` in `story-tap.cts`): a live
+/// head stamps every visit, and a tap ticks at each change of activation too, so a stretch of one round there reads a
+/// few microseconds, where the clock's own step is.
+const STRETCH: f64 = 256.0;
 
-/// One story's reading of one round region: where its first round began, how many rounds it ran, the visits and the
-/// milliseconds from the start of one round to the start of the next, and those milliseconds in all.
+/// One story's reading of one round region: where its first round began, how many rounds it ran, and the visits and the
+/// milliseconds from the start of one round to the start of the next.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Rounds {
     pub first: usize,
     pub rounds: f64,
     pub visits: f64,
     pub time: f64,
-    pub span: f64,
 }
 
 /// When the visits of a story were made, as the clock says: the stamp a live head kept of each, or the ticks a test's
@@ -54,24 +57,46 @@ impl Clock {
         }
     }
 
-    /// The first and the last tick from visit `first` to visit `last`, where they are two: what the clock read while a
-    /// loop ran. A tick outside them may hold what ran before or after the loop, its visits none of the loop's.
-    fn within(&self, first: usize, last: usize) -> Option<((usize, f64), (usize, f64))> {
+    /// The ticks from visit `first` to visit `last`, where they are two or more: what the clock read while a loop ran. A
+    /// tick outside them may hold what ran before or after the loop, its visits none of the loop's.
+    fn within(&self, first: usize, last: usize) -> Option<&[(usize, f64)]> {
         let from = self.ticks.partition_point(|(tick, _)| *tick < first);
         let to = self.ticks.partition_point(|(tick, _)| *tick <= last).checked_sub(1)?;
-        (to > from).then(|| (self.ticks[from], self.ticks[to]))
+        (to > from).then(|| &self.ticks[from..=to])
     }
 }
 
+/// The median milliseconds a visit over `ticks`, cut into stretches of at least `wide` visits each, the rest shorter
+/// than one joining the last: a stall, a preemption or a collection, lands in one stretch and moves the median by one
+/// place at most, where it would raise a mean over all of them; cost each round pays raises every stretch. Each cut is
+/// found by a search, so a region pays for its stretches, not for every visit its span holds.
+fn pace(ticks: &[(usize, f64)], wide: f64) -> f64 {
+    let (wide, end) = (wide.ceil() as usize, ticks.len() - 1);
+    let mut cuts = vec![0];
+    loop {
+        let from = cuts[cuts.len() - 1];
+        let reach = ticks[from].0 + wide;
+        if from == end || reach > ticks[end].0 {
+            break;
+        }
+        cuts.push(from + ticks[from..].partition_point(|(at, _)| *at < reach));
+    }
+    match cuts.len() {
+        1 => cuts.push(end),
+        count => cuts[count - 1] = end,
+    }
+    let mut paces: Vec<f64> = cuts.windows(2).map(|cut| (ticks[cut[1]].1 - ticks[cut[0]].1) / (ticks[cut[1]].0 - ticks[cut[0]].0) as f64).collect();
+    paces.sort_by(f64::total_cmp);
+    median(&paces)
+}
+
 /// The reading of a region visited `rounds` times, first at visit `first` and last at `last`, on `clock`. Its time is
-/// read between the ticks the loop holds, its rounds there counted by its visits a round; none where it holds fewer
-/// than two ticks.
+/// read between the ticks the loop holds, a round's visits at their [`pace`] over stretches of a round and [`STRETCH`]
+/// or more, so a stall in one stretch does not raise it; none where it holds fewer than two ticks.
 pub(crate) fn rounds(rounds: u64, first: usize, last: usize, clock: &Clock) -> Option<Rounds> {
     let gaps = rounds.checked_sub(1).filter(|gaps| *gaps > 0)? as f64;
     let visits = (last - first) as f64 / gaps;
-    let ((from, then), (to, next)) = clock.within(first, last)?;
-    let span = next - then;
-    Some(Rounds { first, rounds: rounds as f64, visits, time: span * visits / (to - from) as f64, span })
+    Some(Rounds { first, rounds: rounds as f64, visits, time: pace(clock.within(first, last)?, visits.max(STRETCH)) * visits })
 }
 
 /// Whether one family's readings of a round, one a story, show hidden cost, and the log-log slope of its time against
@@ -84,7 +109,7 @@ pub(crate) fn hidden(readings: &[Rounds]) -> Option<f64> {
     }
     let (fewest, most) = readings.iter().fold((f64::INFINITY, 0.0f64), |(low, high), one| (low.min(one.rounds), high.max(one.rounds)));
     let at = |count: f64| readings.iter().filter(move |one| one.rounds == count);
-    if at(most).any(|one| one.span < SPAN_MS) || at(most).map(|one| one.time).fold(f64::INFINITY, f64::min) <= at(fewest).map(|one| one.time).fold(0.0, f64::max) {
+    if at(most).any(|one| one.time * (one.rounds - 1.0) < SPAN_MS) || at(most).map(|one| one.time).fold(f64::INFINITY, f64::min) <= at(fewest).map(|one| one.time).fold(0.0, f64::max) {
         return None;
     }
     // In microseconds: the square's slope reads a total under one as one.
