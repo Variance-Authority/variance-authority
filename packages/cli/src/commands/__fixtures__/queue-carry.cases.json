@@ -1,0 +1,101 @@
+[
+  {
+    "admitted": [
+      "B1",
+      "B2"
+    ],
+    "ran": [
+      "B1"
+    ],
+    "scenario": "after ordinary repin",
+    "selected": [
+      "A",
+      "B"
+    ],
+    "standing": {
+      "A": "P1",
+      "B1": "P2",
+      "B2": "M2",
+      "main": "M3"
+    }
+  },
+  {
+    "admitted": [
+      "B1",
+      "B2"
+    ],
+    "ran": [
+      "B1"
+    ],
+    "scenario": "after rebase",
+    "selected": [
+      "A",
+      "B"
+    ],
+    "standing": {
+      "A": "P1",
+      "B1": "P2",
+      "B2": "M2",
+      "main": "M3"
+    }
+  },
+  {
+    "admitted": [
+      "c",
+      "d",
+      "a",
+      "b"
+    ],
+    "placement": {
+      "ran": [
+        "c",
+        "d",
+        "b"
+      ],
+      "refused": false
+    },
+    "scenario": "matched"
+  },
+  {
+    "admitted": [
+      "c",
+      "d",
+      "a",
+      "b"
+    ],
+    "placement": {
+      "ran": [
+        "d",
+        "b"
+      ],
+      "refused": false
+    },
+    "scenario": "absent"
+  },
+  {
+    "admitted": [
+      "c",
+      "d",
+      "a",
+      "b"
+    ],
+    "placement": {
+      "ran": [],
+      "refused": true
+    },
+    "scenario": "foreign"
+  },
+  {
+    "admitted": [
+      "c",
+      "d",
+      "a",
+      "b"
+    ],
+    "placement": {
+      "ran": [],
+      "refused": true
+    },
+    "scenario": "missing"
+  }
+]

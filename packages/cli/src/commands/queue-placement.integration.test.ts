@@ -4,17 +4,22 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { updateSourceIndex } from '@variance-authority/sense';
-import { testCoverageFile } from '@variance-authority/sense/test-selection';
+import { kept, testCoverageFile } from '@variance-authority/sense/test-selection';
 import { expect, it, vi } from 'vitest';
+import plans from './__fixtures__/queue-carry.cases.json' with { type: 'json' };
 import { handBase, receiveBase } from './carry-handed.js';
 import { GIT_SHARE, git, originAndCi, publishRaw } from './mainline-fixture.js';
+import { selectSuite } from './select-command.js';
 import { shardsOutput } from './shards-command.js';
+
+/** @spec TLA+ ../../../../tools/tla-test-plans/evidence/QueueCarry.tla */
 
 const repository = resolve(import.meta.dirname, '../../../..');
 const vitest = join(repository, 'node_modules/vitest/vitest.mjs');
 const run = promisify(execFile);
 const suite = 'unit';
 const files = ['a', 'b', 'c', 'd'];
+const ranFrom = (stdout: string) => [...stdout.matchAll(/^\s*[✓❯] test\/([a-d])\.test\.ts /gm)].map((hit) => hit[1]!);
 const state = (left: string, right: string) => `export function left() {
   return '${left}';
 }
@@ -88,7 +93,8 @@ it('refuses a queue shard missing the record that priced its placement', async (
     const collected = join(dir, 'collected.txt');
     await updateSourceIndex(fork);
     await handBase(fork, base, { env: {} });
-    await writeFile(collected, (await runner(fork, ['list', '--filesOnly'])).stdout);
+    const listing = (await runner(fork, ['list', '--filesOnly'])).stdout;
+    await writeFile(collected, listing);
     expect(await git(fork, 'status', '--porcelain', '--untracked-files=all')).toBe('');
     const atDistance = { from: 0, to: 2 };
     const plan = { cwd: fork, suite, since, ranAt: tested, collected, atDistance, workers: 1, max: 2, format: 'json' } as const;
@@ -108,24 +114,39 @@ it('refuses a queue shard missing the record that priced its placement', async (
     const first = await shard('first', base, reading, '1/2');
     expect(first.stderr).toMatch(/shard 1\/2 by the times recorded .*1 of 4 files/);
     expect(first.stderr).toContain('every test file that runs is reached by both sides of the merge');
-    await expect(shard('matched-second', base, reading, '2/2')).rejects.toMatchObject({
-      code: 1, stdout: expect.stringContaining('test/c.test.ts'), stderr: expect.stringContaining('left-new/right-new'),
-    });
 
     const without = join(dir, 'without-reading.json');
     useCache('without-record');
     await updateSourceIndex(fork);
     await shardsOutput({ ...plan, hand: without, budget: 100, unrecorded: 2 });
-    const counted = await shard('counted-second', absent, without, '2/2');
-    expect(counted.stderr).toContain('shard 2/2 by file count: 2 of 4 files');
 
-    await expect(shard('missing-second', absent, reading, '2/2')).rejects.toMatchObject({
-      code: 1, stderr: expect.stringContaining('selection and placement must read the same record'),
-    });
-    await expect(access(testCoverageFile(fork, { suite }))).rejects.toMatchObject({ code: 'ENOENT' });
-    await expect(shard('unexpected-base', base, without, '2/2')).rejects.toMatchObject({
-      code: 1, stderr: expect.stringContaining('selection and placement must read the same record'),
-    });
+    const witnesses = plans.filter((row) => row.placement !== undefined);
+    expect(witnesses).toHaveLength(4);
+    for (const { scenario, admitted, placement } of witnesses) {
+      const handed = scenario === 'absent' || scenario === 'foreign' ? without : reading;
+      const received = scenario === 'absent' || scenario === 'missing' ? absent : base;
+      const selected = await selectSuite({ root: fork, suite, since, ranAt: tested, atDistance, reading: handed });
+      expect(kept(selected, listing.trim().split('\n'))).toEqual(admitted.toSorted().map((file) => `test/${file}.test.ts`));
+
+      const result = await shard(scenario, received, handed, '2/2')
+        .catch((error: NodeJS.ErrnoException & { stdout: string; stderr: string }) => error);
+      const ran = ranFrom(result.stdout);
+      const refused = result.stderr.includes('selection and placement must read the same record');
+      expect({ ran: ran.toSorted(), refused }, scenario).toEqual({
+        ran: placement.ran.toSorted(), refused: placement.refused,
+      });
+
+      if (placement.refused) {
+        expect(result).toMatchObject({ code: 1 });
+        await expect(access(testCoverageFile(fork, { suite }))).rejects.toMatchObject({ code: 'ENOENT' });
+      } else if (scenario === 'matched') {
+        expect(result).toMatchObject({ code: 1, stderr: expect.stringContaining('left-new/right-new') });
+        expect([...ranFrom(first.stdout), ...ran].toSorted()).toEqual(admitted.toSorted());
+      } else {
+        expect(result.stderr).toContain('shard 2/2 by file count: 2 of 4 files');
+        expect(result).not.toHaveProperty('code');
+      }
+    }
   } finally {
     vi.unstubAllEnvs();
     await rm(dir, { recursive: true, force: true });
