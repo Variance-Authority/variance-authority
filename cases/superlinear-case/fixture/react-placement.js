@@ -1,8 +1,10 @@
 // An excerpt of React's commit of placed children under `enablePermanentTree`, at aidenybai/react 86412bb
 // (react/react#38863, `sebmck/resumable-renders`), cut to what placing new rows into a live parent reaches:
-// packages/react-reconciler/src/ReactFiberCommitWork.js (flushMutationEffects, commitMutationEffectsOnFiber,
-// recursivelyTraverseMutationEffects, commitReconciliationEffects), ReactFiberCommitHostEffects.js (commitPlacement,
-// getHostSibling, getHostSiblingInPartialTree) and ReactFiberPermanentFiber.js (getSiblingInFinishedTree).
+// packages/react-reconciler/src/ReactFiberWorkLoop.js (flushMutationEffects), ReactFiberCommitWork.js
+// (commitMutationEffectsOnFiber, recursivelyTraverseMutationEffects, commitReconciliationEffects),
+// ReactFiberCommitHostEffects.js (commitPlacement, getHostSibling, getHostSiblingInPartialTree),
+// ReactFiberPermanentFiber.js (getSiblingInFinishedTree) and react-dom-bindings' ReactFiberConfigDOM.js
+// (resetAfterCommit). The wrappers commitMutationEffects and commitHostPlacement are cut: they only call through.
 // Copyright (c) Meta Platforms, Inc. and affiliates. MIT licensed. The host is an array standing for the DOM parent.
 
 const HostComponent = 5;

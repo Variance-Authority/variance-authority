@@ -313,14 +313,13 @@ export const INVENTORY: readonly Case[] = [
     scenario: 'react-placement',
     slope: 'superlinear',
     problem: 'Under `enablePermanentTree`, creating 10,000 rows took 264 ms and swapping 2 of 1,000 rows took 33 ms.',
-    mechanism: 'Each placed row scans every later placed sibling for a host node to insert before: n placements × n siblings.',
+    mechanism:
+      'Each placed row scans every later placed sibling for a host node to insert before: n placements × n siblings. A known miss: the commit recursion is charged to the runner, whose rows are never quadratic, though `createRows` and `flushMutationEffects` run instrumented around it. With every sibling new, the scan is the same as React without the flag.',
     before: 'An excerpt of React at aidenybai/react 86412bb behind `enablePermanentTree`: the commit recursion and the scan for an insertion anchor, cut to placing new rows into one host parent.',
     measured:
       'The pull request: create 10k rows 264 → 42 ms, swap 2 of 1,000 rows 33 → 2.6 ms. Timed here under jsdom, React built with the flag on, median of 5: create 4k → 8k → 16k rows 113.5 → 296.2 → 814.0 ms before (slope 1.5), 74.2 → 163.8 → 318.2 ms after; swap 2 of 4k → 8k → 16k rows 347.7 → 1,341.6 → 5,719.0 ms before (slope 2.1), 19.0 → 38.2 → 83.6 ms after.',
     fix: 'Find each insertion anchor once per parent and cache it, and insert a run of placed rows as one batch.',
     source: 'aidenybai/react#1',
-    // A known miss: the commit recursion is charged to the runner, whose rows are never quadratic, though
-    // `createRows` and `flushMutationEffects` run instrumented below it.
     labels: [
       { id: 'commit', callee: 'recursivelyTraverseMutationEffects', real: true },
       { id: 'rows', callee: 'createRows', real: true },
