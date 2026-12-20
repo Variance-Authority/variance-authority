@@ -41,8 +41,8 @@ export interface RefusalContext {
 }
 
 /**
- * The gap of a refusal `kind` of a question about one file, a line or a run of
- * them, when a run closes it. `whole` is the record, when one was read: it
+ * The gap of a refusal `kind` of a question about one file or a target in it,
+ * when a run closes it. `whole` is the record, when one was read: it
  * counts the cases of the files the run takes.
  */
 export async function refusalGap(
@@ -51,11 +51,15 @@ export async function refusalGap(
   whole: ExecutionIndex | undefined,
   context: RefusalContext = {},
 ): Promise<EvidenceGap | undefined> {
-  // FIXME: a `--since` or `--function` refusal ends with no gap; it should end with its Record one.
-  if (request.file === undefined || request.since !== undefined || request.function !== undefined) return undefined;
-  const target = request.line !== undefined ? { line: request.line } : request.lines === undefined ? undefined : { lines: request.lines };
+  // FIXME: `--since` and `older` function refusals still need a scoped Record gap.
+  if (request.file === undefined || request.since !== undefined) return undefined;
+  const target = request.function !== undefined ? { function: request.function }
+    : request.line !== undefined ? { line: request.line }
+      : request.lines === undefined ? undefined : { lines: request.lines };
   const scope = gapScope(request.file, target);
-  if (kind === 'older') return olderGap(request, scope, whole, context, context.graph ?? graphOnce(request.root));
+  if (kind === 'older' && request.function === undefined) {
+    return olderGap(request, scope, whole, context, context.graph ?? graphOnce(request.root));
+  }
   if (kind === 'unrecorded') {
     const fetchCommand = context.found?.fetchCommand;
     const suite = context.found?.suite ?? request.suite;
