@@ -35,9 +35,10 @@ fn threads(tape: &[u32]) -> Vec<Vec<std::ops::Range<usize>>> {
 }
 
 /// The story of one test, its header and its visits: an entry a visit, and a round of a loop a visit of its body;
-/// its family the line of `test`, the guard that enters the test's own function, where the tape first holds it.
+/// its family the line of `test`, the guard that enters the test's own function, where the tape first holds it, and the
+/// file that line is of.
 /// The tape ended with nothing left off.
-pub(super) fn told(files: &[(&str, u32)], test_file: &str, name: &str, guards: &[Place], tape: &[u32], test: Option<(u32, usize)>) -> (Map<String, Value>, Vec<i32>) {
+pub(super) fn told(files: &[(&str, u32)], test_file: &str, name: &str, guards: &[Place], tape: &[u32], test: Option<(u32, usize, usize)>) -> (Map<String, Value>, Vec<i32>) {
     let mut bases: HashMap<usize, u32> = HashMap::new();
     let mut rows: Vec<(String, u32)> = Vec::new();
     let mut visits: Vec<i32> = Vec::new();
@@ -57,10 +58,10 @@ pub(super) fn told(files: &[(&str, u32)], test_file: &str, name: &str, guards: &
         let mut entered: HashSet<(usize, usize, u32)> = HashSet::new();
         let mut calls = 0usize;
         for number in runs.into_iter().flat_map(|run| &tape[run]) {
-            if family.is_none() {
-                family = test.filter(|(entry, _)| entry == number).map(|(_, line)| (visits.len(), line));
-            }
             let place = (*number as usize).checked_sub(1).and_then(|at| guards.get(at)).copied().unwrap_or(Place::Unread);
+            if family.is_none() {
+                family = test.filter(|(entry, _, _)| entry == number).map(|(_, file, line)| (visits.len(), line, file));
+            }
             let (file, ordinal) = match place {
                 Place::Nowhere => continue,
                 Place::Unread => {
@@ -109,8 +110,11 @@ pub(super) fn told(files: &[(&str, u32)], test_file: &str, name: &str, guards: &
     header.insert("before".into(), json!(0));
     header.insert("untaped".into(), json!(unplaced));
     header.insert("interleaved".into(), json!(0));
-    if let Some((at, line)) = family {
+    if let Some((at, line, body)) = family {
         header.insert("lines".into(), Value::Array(vec![json!([at, line, 0])]));
+        // A crate's tests all tell of one test file, its root, and each is written in a file of its own: the line it is
+        // entered at names its body only with that file, as the line tables give it.
+        header.insert("body".into(), json!(crate::story_regions::path_of(files[body].0)));
     }
     (header, visits)
 }
@@ -141,8 +145,8 @@ struct Frame {
     last: u32,
 }
 
-/// The guard that enters the test `name` of the crate `crate_name`, and its line, among the entries `named` holds.
-pub(super) fn own_entry(named: &[(u32, &str, usize)], crate_name: &str, name: &str) -> Option<(u32, usize)> {
+/// The guard that enters the test `name` of the crate `crate_name`, its file and its line, among the entries `named` holds.
+pub(super) fn own_entry(named: &[(u32, &str, usize, usize)], crate_name: &str, name: &str) -> Option<(u32, usize, usize)> {
     let own = format!("{crate_name}::{name}");
-    named.iter().find(|(_, symbol, _)| *symbol == own).map(|(number, _, line)| (*number, *line))
+    named.iter().find(|(_, symbol, _, _)| *symbol == own).map(|(number, _, file, line)| (*number, *file, *line))
 }

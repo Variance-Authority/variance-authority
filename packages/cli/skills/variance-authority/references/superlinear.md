@@ -47,7 +47,7 @@ Its story holds each function's and closure's entry and each round of a loop's
 body, and no values. So `--amplifiers` and `--repeats` read it as they read a
 JavaScript one, and `--growth` has no list lengths to compare: it reads a Rust
 test only through a family's size, from three tests or more of one macro or one
-parameterised body, which the line tables give one line. Only the test's own
+parameterised body, which the line tables give one line of one file. Only the test's own
 process is told; each thread's work is read after the last thing that thread
 ran, not under the code that handed it over; a story past 2^28 blocks is partial,
 and `--amplifiers` marks nothing in it; and code your profile optimises loses the calls it inlined. [Record a story of each

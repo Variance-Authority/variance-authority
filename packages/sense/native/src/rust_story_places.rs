@@ -69,17 +69,17 @@ pub(super) struct Places {
     pub(super) images: HashMap<PathBuf, Placed>,
 }
 
-/// An image's guards placed, and each entry in the checkout by the guard's index, its symbol and its line.
+/// An image's guards placed, and each entry in the checkout by the guard's index, its symbol, its file and its line.
 #[derive(Default)]
 pub(super) struct Placed {
     pub(super) places: Vec<Place>,
-    pub(super) named: Vec<(usize, String, usize)>,
+    pub(super) named: Vec<(usize, String, usize, usize)>,
 }
 
 impl Places {
     /// Every guard of the table placed, numbered as the tape numbers them less one, and each entry in the checkout
-    /// by its number on the tape, its symbol and its line.
-    pub(super) fn guards(&mut self, images: &[Image]) -> (Vec<Place>, Vec<(u32, &str, usize)>) {
+    /// by its number on the tape, its symbol, its file and its line.
+    pub(super) fn guards(&mut self, images: &[Image]) -> (Vec<Place>, Vec<(u32, &str, usize, usize)>) {
         for image in images {
             if !self.images.contains_key(&image.path) {
                 let placed = self.image(image);
@@ -89,7 +89,7 @@ impl Places {
         let (mut places, mut named) = (Vec::new(), Vec::new());
         for image in images {
             let placed = &self.images[&image.path];
-            named.extend(placed.named.iter().map(|(index, symbol, line)| ((places.len() + index + 1) as u32, symbol.as_str(), *line)));
+            named.extend(placed.named.iter().map(|(index, symbol, file, line)| ((places.len() + index + 1) as u32, symbol.as_str(), *file, *line)));
             places.extend_from_slice(&placed.places);
         }
         (places, named)
@@ -147,7 +147,7 @@ impl Places {
             let next = image.guards[index + 1..].iter().zip(&placed.places[index + 1..]).take_while(|((_, entry), _)| !entry).map(|(_, place)| *place).find(|place| *place != Place::Nowhere);
             placed.places[index] = self.entered(file, line, &function, &symbol, next).map_or(Place::Nowhere, |ordinal| Place::Entry(file, ordinal));
             if !function.starts_with('{') && !function.contains("::{") {
-                placed.named.push((index, symbol.clone(), line));
+                placed.named.push((index, symbol.clone(), file, line));
             }
         }
         let entry: Vec<bool> = image.guards.iter().map(|(_, entry)| *entry).collect();
