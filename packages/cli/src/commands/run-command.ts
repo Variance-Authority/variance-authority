@@ -1,5 +1,5 @@
 import type { Config } from '../config.js';
-import { OperatorError, reported, type ExitCode } from '../exit.js';
+import { reported, type ExitCode } from '../exit.js';
 import { said } from '../here.js';
 import type { Parsed } from '../parse.js';
 import { rendererFor } from '../renderer.js';
@@ -8,6 +8,7 @@ import { withLiveIgnores } from './ignores.js';
 import { pruneWhenDueLines } from './prune-cache.js';
 import { renderCacheLine, sweepRenders } from './renders.js';
 import { formatReport } from './report.js';
+import { requireSecondReading } from './again.js';
 import { run } from './run.js';
 import { affectedProjects } from './changes.js';
 import { collectorPath, loadCollector } from './collector.js';
@@ -36,9 +37,7 @@ export async function runCommand(
 ): Promise<ExitCode> {
   const effective: Config =
     parsed.profile === undefined ? config : { ...config, profile: parsed.profile };
-  if (parsed.flakes === true && effective.alone?.limit === 0) {
-    throw new OperatorError('--flakes needs a second reading, which alone.limit: 0 disables. Set alone.limit above zero to run a sweep.');
-  }
+  requireSecondReading(effective, parsed.flakes);
   const plan = await planFor(effective);
   const scanRelations = async (dirs: readonly string[]) =>
     relationsFor(process.cwd(), dirs, effective.source?.taints, effective.before);

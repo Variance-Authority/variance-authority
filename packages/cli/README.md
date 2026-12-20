@@ -3459,8 +3459,9 @@ browser, store, or wall clock.
 The executable assembles these objects for you. Import them when an integration
 owns its own collector, renderer, storage, or review surface:
 
-- `run` receives a `config` plus injected dependencies. Its `flakes` flag turns
-  on the whole-suite stability sweep; `identity` records a run in the optional
+- `run` receives a `config` plus injected dependencies. Its `flakes` flag requests
+  a stability sweep. When `alone.limit: 0` disables the second reading, the
+  request is refused before planning subjects. `identity` records a run in the optional
   history store; and library `since` is the already-computed `{ changed, ref }`
   selection that the executable's `--since` flag derives from Git. A missing
   `identity` or `since` means that concern is not requested, not that the run

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { SourceIndex } from '@variance-authority/core/attribute';
 import type { RenderDocument } from '@variance-authority/core/format';
 import { packSnapshot } from '@variance-authority/observe';
@@ -368,20 +368,18 @@ describe('a subject that does not read the same way twice', () => {
     expect(report.observations.map((o) => o.unstable !== undefined)).toEqual([true, true, true]);
   });
 
-  it('is still off at zero, which is the one number that means do not re-collect', async () => {
-    // `limit: 0` and `--flakes` contradict each other, and the config wins. One
-    // number cannot mean "do not re-collect anything" on Tuesday and "except when
-    // asked nicely" on Wednesday.
+  it('refuses a sweep before the run plans subjects when second readings are disabled', async () => {
     const collector = ticking(['fixture:a'], { snapshots: true });
+    const plan = vi.spyOn(collector, 'plan');
 
-    const { report } = await runWith(
+    await expect(runWith(
       configOf({ alone: { limit: 0 } }),
       collector,
       storeAnswering(baselineOf('fixture:a')),
       { renderer: painter(), flakes: true },
-    );
+    )).rejects.toThrow('alone.limit: 0 disables');
 
-    expect(report.observations[0]?.unstable).toBeUndefined();
+    expect(plan).not.toHaveBeenCalled();
   });
 
   it('does not demand stability in a band the subject says it does not assert on', async () => {

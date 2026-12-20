@@ -165,8 +165,8 @@ export interface RunOptions {
    *
    * It is a mode rather than a default because it doubles the collection cost of
    * a green run, and a nightly sweep is the shape that pays for itself. A
-   * positive `alone.limit` caps ordinary investigations. The command
-   * refuses an explicit sweep when `alone.limit: 0` disables second readings.
+   * positive `alone.limit` caps ordinary investigations. A run refuses
+   * an explicit sweep when `alone.limit: 0` disables second readings.
    */
   readonly flakes?: boolean;
 

@@ -42,8 +42,9 @@ resting on a comparison nobody made.
 
 ## Boundary
 
-The CLI refuses `run --flakes` when `alone.limit: 0` disables the second
-reading. It checks the request before opening acquisition or history.
+An explicit sweep requires a second reading. The CLI and programmatic
+`run` use the same check before starting acquisition or history. With
+`alone.limit: 0`, the sweep request is refused.
 
 It advances time and holds the world; that neither outcome clears anything is
 [the block's rule](../README.md). A third sample could only say how often it
