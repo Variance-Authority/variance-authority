@@ -122,7 +122,7 @@ describe('doctor on a config that renders nothing', () => {
     const { code, err } = await doctorOn({ support: { 'happy-dom': true } });
 
     expect(code).toBe(2);
-    expect(err).toContain('is not one of jsdom-node-count');
+    expect(err).toContain('`support.happy-dom` is not a setting this tool has; it accepts jsdom-node-count');
   });
 
   it('refuses a misspelled setting by name', async () => {

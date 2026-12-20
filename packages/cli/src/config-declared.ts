@@ -1,5 +1,5 @@
-import { EntrypointsError, parseEntrypoints, parseSupport, SupportError } from '@variance-authority/sense/test-selection';
-import { ConventionsError, declaredTiers, parseConventions, parseTiers, parseTypescript, TiersError, TypescriptError, type Tiers } from '@variance-authority/sense';
+import { EntrypointsError, parseEntrypoints } from '@variance-authority/sense/test-selection';
+import { ConventionsError, declaredTiers, parseConventions, parseSupport, SupportError, parseTiers, parseTypescript, TiersError, TypescriptError, type Tiers } from '@variance-authority/sense';
 import { parseViewLenses } from './config-view.js';
 import { parseGrowPolicy } from './config-grow.js';
 import { OperatorError } from './exit.js';
@@ -29,9 +29,9 @@ export function parseDeclaredAt(root: Record<string, unknown>, options: ParseOpt
     if (root['typescript'] !== undefined) {
       parseTypescript(object(root['typescript'], 'typescript', ['tsconfig'], options), options.source);
     }
-    // Closed for the same reason.
+    // Closed for the same reason, as is `support`.
     if (root['conventions'] !== undefined) parseConventions(object(root['conventions'], 'conventions', ['next', 'react-router', 'tanstack-router'], options), options.source);
-    if (root['support'] !== undefined) parseSupport(root['support'], options.source);
+    if (root['support'] !== undefined) parseSupport(object(root['support'], 'support', ['jsdom-node-count'], options), options.source);
   } catch (error) {
     if (error instanceof ConventionsError) fail(error.field, error.said, options);
     if (error instanceof SupportError) fail(error.field, error.said, options);

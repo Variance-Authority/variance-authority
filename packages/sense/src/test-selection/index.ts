@@ -176,7 +176,6 @@ export { defaultInclude } from './instrumented-modules.js';
 // The join's cut of a module from its id, for a reader that holds ids and no record.
 export { deriveModules } from './captured-modules.js';
 export { declaredEntrypoints, parseEntrypoints, EntrypointsError, type Entrypoints } from './entrypoints.js';
-export { parseSupport, SUPPORT_VARIABLE, SUPPORTS, SupportError, type Support } from './support.js';
 export { repositoryRoot } from './repository-root.js';
 export {
   PRUNE_REASONS,
