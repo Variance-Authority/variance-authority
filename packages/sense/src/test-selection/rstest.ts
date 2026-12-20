@@ -234,7 +234,7 @@ export function withTestSelection(
   const root = repositoryRoot(configRoot);
   const coverageFile = recordFileFor(root, configRoot, options);
   const mode = options.mode ?? 'presence';
-  const run = runFor(coverageFile, root, mode);
+  const run = runFor(coverageFile, root, mode, options.suite);
 
   const setupId = seamModuleId(configRoot, run, 'setup');
   run.shims.add(setupId);

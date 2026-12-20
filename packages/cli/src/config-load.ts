@@ -82,7 +82,7 @@ function rootAnswers(
         'looks for it; this file is not that one, so set it there',
     );
   }
-  // The same rule for `suites`, `before`, `entrypoints`, `tiers`, `typescript`, `conventions` and `support`, compared by file rather than
+  // The same rule for `suites`, `before`, `entrypoints`, `tiers`, `typescript`, `conventions` and `kind`, compared by file rather than
   // by value: two files declaring the same suites today are two places to
   // change tomorrow.
   const atRoot = realpathSync(baseDir) === realpathSync(repositoryRoot(baseDir));
@@ -141,10 +141,10 @@ function rootAnswers(
         'looks for it; this file is not that one, so set it there',
     );
   }
-  if (settings['support'] !== undefined && !atRoot) {
+  if (settings['kind'] !== undefined && !atRoot) {
     throw new ConfigError(
       source,
-      'support',
+      'kind',
       'is read from the variance.config.json at the repository root, where every recording run looks for it; ' +
         'this file is not that one, so set it there',
     );

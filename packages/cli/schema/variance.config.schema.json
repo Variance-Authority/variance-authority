@@ -240,16 +240,16 @@
         }
       }
     },
-    "support": {
+    "kind": {
       "type": "object",
-      "description": "What a recording does only where the repository asks for it. Read at the repository root; `VARIANCE_AUTHORITY_SUPPORT`, a comma-separated list of names, wins over it.",
+      "description": "Features a recording turns off, or on, for the suites of one kind. Read at the repository root; `VARIANCE_AUTHORITY_FEATURES`, a comma-separated list of `group.feature=on` or `=off`, wins over it.",
       "additionalProperties": false,
       "properties": {
-        "jsdom-node-count": {
-          "type": "boolean",
-          "default": false,
-          "description": "Whether a story's page watch names a node by its text under jsdom too. Reading the text reads `childNodes`, which jsdom 26 to 31 rebuild on every later insert, so a recorded test that appends rows grows quadratically."
-        }
+        "unit": { "$ref": "#/$defs/kindFeatures" },
+        "integration": { "$ref": "#/$defs/kindFeatures" },
+        "e2e": { "$ref": "#/$defs/kindFeatures" },
+        "visual": { "$ref": "#/$defs/kindFeatures" },
+        "job": { "$ref": "#/$defs/kindFeatures" }
       }
     },
     "conventions": {
@@ -292,6 +292,24 @@
     }
   },
   "$defs": {
+    "kindFeatures": {
+      "type": "object",
+      "description": "The features of one suite kind, by group.",
+      "additionalProperties": false,
+      "properties": {
+        "story": {
+          "type": "object",
+          "description": "What a story records.",
+          "additionalProperties": false,
+          "properties": {
+            "node-count": {
+              "type": "boolean",
+              "description": "Whether a story's page watch names a node by the text its children hold. Off by default under jsdom 31 and older, which rebuild a child list on every later insert once it was read, so a recorded test that appends rows would grow quadratically; on everywhere else."
+            }
+          }
+        }
+      }
+    },
     "before": {
       "type": "array",
       "minItems": 1,

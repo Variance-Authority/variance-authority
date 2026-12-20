@@ -149,7 +149,7 @@ export function startRecording(options: RecordingOptions = {}): Recording {
   const root = repositoryRoot(resolve(options.root ?? '.'));
   const coverageFile = recordFileFor(root, process.cwd(), options);
   const mode = options.mode ?? 'presence';
-  const run = newRun(coverageFile, root, mode);
+  const run = newRun(coverageFile, root, mode, options.suite);
   prepareStoryRun(run);
   const { story } = run;
   for (const file of options.preconditions ?? []) run.preconditions.add(resolve(file));

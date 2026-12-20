@@ -21,10 +21,12 @@ import { askedForStories } from '../story/directory.js';
 import { defaultInclude, type CapturedModule, type ProbePlacement } from './instrumented-modules.js';
 import type { RunCoverage } from './format.js';
 import storyRuns from './story-run.cjs';
-import { shareSupport } from './support.js';
+import { shareFeatures } from './features.js';
 
 export interface SelectionRun {
   readonly root: string;
+  /** The suite the run records into, as its runner named it: its kind says which features the workers get. */
+  readonly suite: string | undefined;
   readonly runDirectory: string;
   /** Beside the run directory rather than inside it: the fold there reads every name it finds. */
   readonly caseDirectory: string;
@@ -128,12 +130,12 @@ export interface SelectionRun {
 const RUNS = Symbol.for('variance-authority.test-selection.runs');
 
 /** The run this snapshot belongs to, minting it the first time anybody asks. */
-export function runFor(coverageFile: string, root: string, mode: InstrumentMode): SelectionRun {
+export function runFor(coverageFile: string, root: string, mode: InstrumentMode, suite?: string): SelectionRun {
   const carrier = globalThis as { [RUNS]?: Map<string, SelectionRun> };
   const runs = (carrier[RUNS] ??= new Map<string, SelectionRun>());
   const found = runs.get(coverageFile);
   if (found !== undefined) return found;
-  const run = newRun(coverageFile, root, mode);
+  const run = newRun(coverageFile, root, mode, suite);
   runs.set(coverageFile, run);
   return run;
 }
@@ -145,13 +147,14 @@ export function runFor(coverageFile: string, root: string, mode: InstrumentMode)
  * The seams whose halves meet in one process register it with {@link runFor};
  * `runner.ts` hands its halves the run through the environment instead.
  */
-export function newRun(coverageFile: string, root: string, mode: InstrumentMode): SelectionRun {
+export function newRun(coverageFile: string, root: string, mode: InstrumentMode, suite?: string): SelectionRun {
   const id = storyRuns.newRunId();
   const cases = probesRegions(mode);
   const story = cases ? askedForStories(coverageFile) : undefined;
   const runDirectory = resolve(dirname(coverageFile), `.run-${id}`);
   return {
     root,
+    suite,
     runDirectory,
     caseDirectory: `${runDirectory}-cases`,
     finishedDirectory: `${runDirectory}-files`,
@@ -180,11 +183,11 @@ export function newRun(coverageFile: string, root: string, mode: InstrumentMode)
   };
 }
 
-/** Hand the cycle, and what the repository supports, to workers before the first file can open its story. */
+/** Hand the cycle, and the features of the suite's kind, to workers before the first file can open its story. */
 export function prepareStoryRun(run: SelectionRun): void {
   if (run.storyRun === undefined) return;
   storyRuns.writeStoryRun(run.runDirectory, run.storyRun);
-  shareSupport(run.root);
+  shareFeatures(run.root, run.suite);
 }
 
 /** Take the cycle the workers used, for the record this run lands. */

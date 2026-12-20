@@ -853,19 +853,21 @@ not shown; a `textarea`, a `select` and an editable region (`contenteditable`)
 are left out with everything inside them, from every line, their own and their
 parent's; and a chosen `option` shows only as its `selected` attribute.
 
-Under jsdom a node's text is left out of its line, and a node whose only name
-is its text gets no line of its own. Reading the text reads the node's
-`childNodes`, and jsdom rebuilds a list it handed out on every later insert into
-that node, so a test that appends rows would grow quadratically while
-recorded. To keep the text at that cost, or under a jsdom that counts a stale
-list without rebuilding it, turn it on at the repository root:
+Under jsdom 31 and older a node's text is left out of its line, and a node
+whose only name is its text gets no line of its own. Reading the text reads the
+node's `childNodes`, and those versions rebuild a list they handed out on every
+later insert into that node, so a test that appends rows would grow
+quadratically while recorded. Features like this one are switched per suite
+kind at the repository root; to keep the text for the `unit` suites at that
+cost:
 
 ```json
-{ "support": { "jsdom-node-count": true } }
+{ "kind": { "unit": { "story": { "node-count": true } } } }
 ```
 
-`VARIANCE_AUTHORITY_SUPPORT=jsdom-node-count` turns it on for one run, and an
-empty `VARIANCE_AUTHORITY_SUPPORT` turns it off whatever the file says.
+`false` turns it off for a kind whatever its jsdom. For one run,
+`VARIANCE_AUTHORITY_FEATURES=story.node-count=on`, or `=off`, wins over the
+file.
 
 `variance story` prints only the count. Ask for the changes by what they hold,
 and the answer is one row per change that matches, whatever the size of the

@@ -8,7 +8,7 @@
 import util = require('node:util');
 import jestConsole = require('./jest-console.cjs');
 import probeCuts = require('./probe-cuts.cjs');
-import storySupport = require('./story-support.cjs');
+import storyFeatures = require('./story-features.cjs');
 
 // A bare name, so `watchPage`'s source calls what a page tape defines beside it.
 const addedNodes = probeCuts.addedNodes;
@@ -65,16 +65,18 @@ type Realm = {
  * settling close the watch until a test line opens. Self-contained: a page's
  * tape puts its source on the page.
  *
- * Under jsdom a node is named by its tag and attributes, never its text, unless
- * `jsdomTexts`: the text is read through `childNodes`, which jsdom then
- * rebuilds on every later insert into the node, so reading it made a recorded
- * test's inserts quadratic. `support` in `test-selection/support.ts` says who
- * turns it on.
+ * `nodeText` says whether a node is named by the text its children hold. Left
+ * undefined, it is not under jsdom 31 or older, which rebuilds a child list it
+ * handed out on every later insert into the node: reading the text made a
+ * recorded test's inserts quadratic. There a node is named by its tag and
+ * attributes. `features.ts` in `test-selection` says who switches it.
  */
-function watchPage(tap: Pick<Tap, 'note' | 'notePage' | 'drainWith'>, global: Realm, jsdomTexts = false): void {
+function watchPage(tap: Pick<Tap, 'note' | 'notePage' | 'drainWith'>, global: Realm, nodeText?: boolean): void {
   const { document, MutationObserver: Watch } = global;
   if (document === undefined || typeof Watch !== 'function') return;
-  const texts = jsdomTexts || !global.navigator?.userAgent?.includes('jsdom');
+  // jsdom names its version in the user agent, `jsdom/31.3.0`.
+  const jsdom = /\bjsdom\/(\d+)/.exec(global.navigator?.userAgent ?? '');
+  const texts = nodeText ?? (jsdom === null || Number(jsdom[1]) > 31);
   // Where a document keeps the one watch a story put on it.
   const PAGE = Symbol.for('variance-authority.story.page-watch');
   // Where a framework calls when it commits to the page, and where it names the component that owns a node.
@@ -258,7 +260,7 @@ function listen(tap: Pick<Tap, 'note' | 'notePage' | 'nameIn' | 'drainWith'>, sc
   const global = scope as Realm;
   global[NOTE] = (text: string): void => tap.note(String(text));
   tap.nameIn(scope);
-  watchPage(tap, global, typeof process === 'object' && storySupport.supported(storySupport.JSDOM_NODE_COUNT, process.env));
+  watchPage(tap, global, typeof process === 'object' ? storyFeatures.switched(storyFeatures.STORY_NODE_COUNT, process.env) : undefined);
   const printer = global.console as (Console & { [NOTE]?: true }) | undefined;
   if (printer === undefined || printer[NOTE] === true) return;
   Object.defineProperty(printer, NOTE, { value: true });
