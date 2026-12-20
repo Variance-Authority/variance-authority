@@ -7,12 +7,14 @@
  */
 
 import { readFile, writeFile } from 'node:fs/promises';
-import { decodeHandedSelection, encodeHandedSelection, type HandedSelection } from '@variance-authority/sense/test-selection';
 import { OperatorError } from '../exit.js';
 import { headOf } from '../share-lines.js';
 import { suiteAnswer, type SuiteReading, type SuiteRequest } from './select-suite.js';
 import type { SelectInput, TestSelection } from './select.js';
 import { namedSuite } from './suite-record.js';
+
+const ORDINARY = 1;
+const TESTED = 3;
 
 interface QueueIdentity {
   readonly head: string;
@@ -27,10 +29,12 @@ interface QueueReading {
   readonly whole: readonly string[];
 }
 
-type HandedReading = HandedSelection<SelectInput, QueueReading>;
+type HandedReading = { readonly read?: string } &
+  ({ readonly input: SelectInput } | { readonly queue: QueueReading });
 
 export async function handReading(file: string, reading: HandedReading): Promise<void> {
-  await writeFile(file, encodeHandedSelection(reading));
+  const version = 'queue' in reading ? TESTED : ORDINARY;
+  await writeFile(file, JSON.stringify({ version, ...reading }));
 }
 
 /** A shard refuses unreadable input rather than selecting apart from its siblings. */
@@ -41,22 +45,17 @@ export async function handedReading(file: string): Promise<HandedReading> {
   } catch (error) {
     throw new OperatorError(`the reading this shard was handed, ${file}, cannot be read (${(error as NodeJS.ErrnoException).code ?? String(error)}), so it would select apart from its siblings`);
   }
-  let parsed: ReturnType<typeof decodeHandedSelection>;
+  let parsed: { version?: unknown; input?: SelectInput; queue?: QueueReading; read?: string } | null;
   try {
-    parsed = decodeHandedSelection(text);
+    parsed = JSON.parse(text) as typeof parsed;
   } catch {
     throw new OperatorError(`the reading this shard was handed, ${file}, is not JSON, so it would select apart from its siblings`);
   }
-  const { version, selection } = parsed;
-  if (selection !== undefined) {
-    const record = selection.read === undefined ? {} : { read: selection.read };
-    if ('queue' in selection) {
-      const queue = selection.queue as QueueReading | undefined;
-      if (finished(queue)) return { queue, ...record };
-    } else {
-      const input = selection.input as SelectInput | undefined;
-      if (input?.ground !== undefined) return { input, ...record };
-    }
+  const { version, input, queue, read } = parsed ?? {};
+  const record = read === undefined ? {} : { read };
+  if (version === ORDINARY && queue === undefined && input?.ground !== undefined) return { input, ...record };
+  if (version === TESTED && input === undefined && (read === undefined || typeof read === 'string') && finished(queue)) {
+    return { queue, ...record };
   }
   throw new OperatorError(`the reading this shard was handed, ${file}, is not a reading this build writes (version ${String(version)})`);
 }

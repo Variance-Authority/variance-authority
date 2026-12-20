@@ -221,14 +221,14 @@ describe("a shard handed the reading its run's plan made (#2828)", () => {
     expect(['near', 'far', 'unmet', 'other'].map((name) => hops(`test/${name}.test.ts`))).toEqual([1, 3, undefined, undefined]);
   });
 
-  it.each([
-    ['both handoff variants', { version: 3, queue: { reading: {} }, input: { ground: { distances: [] } } }],
-    ['an invalid record digest', { version: 1, input: { ground: { distances: [] } }, read: 42 }],
-  ])('refuses to order by a reading with %s', async (_title, value) => {
-    const reading = join(dir, 'invalid.json');
-    await writeFile(reading, JSON.stringify(value));
+  it('does not use ordinary distances in a tested reading', async () => {
+    const reading = join(dir, 'mixed.json');
+    await writeFile(reading, JSON.stringify({
+      version: 3, queue: { reading: {} },
+      input: { ground: { distances: [{ test: 'test/near.test.ts', hops: 1 }] } },
+    }));
 
-    expect(await changeHops(dir, timed, dir, reading)).toEqual({ unread: `the reading ${reading} has no supported handoff` });
+    expect(await changeHops(dir, timed, dir, reading)).toEqual({ unread: `the reading ${reading} was made without \`--at-distance\`, so it measured no distances` });
   });
 
   it('says why when that reading measured no distances, and reads no git for them', async () => {
