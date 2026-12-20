@@ -1,3 +1,5 @@
+import { listedSection } from "./content/listed-sections";
+
 export type DocumentPurpose = "Tutorial" | "How-to" | "Reference" | "Explanation" | "Index";
 
 export interface NavigationItem {
@@ -292,11 +294,7 @@ export function navigationSection(href: string): string {
     navigationItem(href)?.section ??
     (href.startsWith("/reference/packages/")
       ? "Package reference"
-      : href.startsWith("/blog/")
-        ? "Blog"
-        : href.startsWith("/releases/")
-          ? "Releases"
-        : "Documentation")
+      : (listedSection(href)?.label ?? "Documentation"))
   );
 }
 
@@ -405,8 +403,7 @@ export interface NavigationContext {
 export function navigationContext(href: string, selectedHref?: string): NavigationContext | undefined {
   const current = navigationItem(href) ??
     (href.startsWith('/reference/packages/') ? navigationItem('/reference/packages') : undefined) ??
-    (href.startsWith('/blog/') ? navigationItem('/blog') : undefined) ??
-    (href.startsWith('/releases/') ? navigationItem('/releases') : undefined);
+    (listedSection(href) ? navigationItem(listedSection(href)!.route) : undefined);
   if (!current) return undefined;
   const atEntry = DOCUMENTATION_ENTRY_POINTS.find((entry) => entry.href === current.href);
   const selected = selectedHref ? DOCUMENTATION_ENTRY_POINTS.find((entry) => entry.href === selectedHref) : undefined;
