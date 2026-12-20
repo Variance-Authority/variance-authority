@@ -115,3 +115,32 @@ fn the_reading_that_ran_a_family_first_in_its_process_is_cold() {
     // A reading with no process, written before readings were kept, is never cold.
     assert_eq!(cold(&[None, Some(("1653~1650-a", 2))]), vec![false, true]);
 }
+
+#[test]
+fn a_linear_loop_whose_largest_run_stalls_in_one_stretch_is_not_hidden_cost() {
+    // Two visits a round and a tick each 256 visits, as a test's tap keeps them; a visit takes a microsecond, a little
+    // more the larger the run, and the largest run is stalled 10 ms in one stretch, as a loaded runner preempts it.
+    let read = |count: u64, stall: f64| {
+        let visits = 2 * count as usize;
+        let each = 0.001 * (1.0 + 0.01 * count.ilog2() as f64);
+        let mut told = story(&vec![0; visits], &[]);
+        told.ticks = (0..visits).step_by(256).map(|at| (at, at as f64 * each + if at >= 1280 { stall } else { 0.0 })).collect();
+        rounds(count, 0, visits - 2, &clock(&told).expect("ticked")).expect("two ticks")
+    };
+    let readings = vec![read(200, 0.0), read(400, 0.0), read(800, 0.0), read(1600, 10.0)];
+    assert_eq!(hidden(&readings), None);
+    // Without the stall it is not marked either.
+    assert_eq!(hidden(&[read(200, 0.0), read(400, 0.0), read(800, 0.0), read(1600, 0.0)]), None);
+}
+
+#[test]
+fn a_round_that_pays_in_every_stretch_is_hidden_cost_read_from_its_ticks() {
+    // Round `r` takes `r` µs: what the spread reducer pays copying what the rounds before it built.
+    let read = |count: u64| {
+        let visits = 2 * count as usize;
+        let mut told = story(&vec![0; visits], &[]);
+        told.ticks = (0..visits).step_by(256).map(|at| (at, 0.001 * ((at / 2) as f64).powi(2) / 2.0)).collect();
+        rounds(count, 0, visits - 2, &clock(&told).expect("ticked")).expect("two ticks")
+    };
+    assert!(hidden(&[read(400), read(800), read(1600), read(3200)]).is_some());
+}

@@ -54,24 +54,45 @@ impl Clock {
         }
     }
 
-    /// The first and the last tick from visit `first` to visit `last`, where they are two: what the clock read while a
-    /// loop ran. A tick outside them may hold what ran before or after the loop, its visits none of the loop's.
-    fn within(&self, first: usize, last: usize) -> Option<((usize, f64), (usize, f64))> {
+    /// The ticks from visit `first` to visit `last`, where they are two or more: what the clock read while a loop ran. A
+    /// tick outside them may hold what ran before or after the loop, its visits none of the loop's.
+    fn within(&self, first: usize, last: usize) -> Option<&[(usize, f64)]> {
         let from = self.ticks.partition_point(|(tick, _)| *tick < first);
         let to = self.ticks.partition_point(|(tick, _)| *tick <= last).checked_sub(1)?;
-        (to > from).then(|| (self.ticks[from], self.ticks[to]))
+        (to > from).then(|| &self.ticks[from..=to])
     }
 }
 
+/// The median milliseconds a visit over `ticks`, cut into stretches of at least `wide` visits each: a stall, a
+/// preemption or a collection, lands in one stretch and moves the median by one place at most, where it would raise a
+/// mean over all of them; cost each round pays raises every stretch. Ticks spanning fewer than `wide` visits are one
+/// stretch.
+fn pace(ticks: &[(usize, f64)], wide: f64) -> f64 {
+    let mut paces = Vec::new();
+    let mut start = ticks[0];
+    for &(at, then) in &ticks[1..] {
+        if (at - start.0) as f64 >= wide {
+            paces.push((then - start.1) / (at - start.0) as f64);
+            start = (at, then);
+        }
+    }
+    let ((from, then), (to, next)) = (ticks[0], ticks[ticks.len() - 1]);
+    if paces.is_empty() {
+        paces.push((next - then) / (to - from) as f64);
+    }
+    paces.sort_by(f64::total_cmp);
+    (paces[(paces.len() - 1) / 2] + paces[paces.len() / 2]) / 2.0
+}
+
 /// The reading of a region visited `rounds` times, first at visit `first` and last at `last`, on `clock`. Its time is
-/// read between the ticks the loop holds, its rounds there counted by its visits a round; none where it holds fewer
-/// than two ticks.
+/// read between the ticks the loop holds, a round's visits at their [`pace`] over stretches of a round or more; none
+/// where it holds fewer than two ticks.
 pub(crate) fn rounds(rounds: u64, first: usize, last: usize, clock: &Clock) -> Option<Rounds> {
     let gaps = rounds.checked_sub(1).filter(|gaps| *gaps > 0)? as f64;
     let visits = (last - first) as f64 / gaps;
-    let ((from, then), (to, next)) = clock.within(first, last)?;
-    let span = next - then;
-    Some(Rounds { first, rounds: rounds as f64, visits, time: span * visits / (to - from) as f64, span })
+    let ticks = clock.within(first, last)?;
+    let span = ticks[ticks.len() - 1].1 - ticks[0].1;
+    Some(Rounds { first, rounds: rounds as f64, visits, time: pace(ticks, visits) * visits, span })
 }
 
 /// Whether one family's readings of a round, one a story, show hidden cost, and the log-log slope of its time against
