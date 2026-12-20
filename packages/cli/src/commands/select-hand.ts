@@ -48,9 +48,32 @@ export async function handedReading(file: string): Promise<HandedReading> {
   } catch {
     throw new OperatorError(`the reading this shard was handed, ${file}, is not JSON, so it would select apart from its siblings`);
   }
-  const { version, input, read, tested } = parsed;
-  if (input?.ground === undefined || (version !== ORDINARY && version !== TESTED) || (version === TESTED && tested?.decision?.kind === undefined)) {
+  const { version, input, read, tested } = parsed ?? {};
+  if (input?.ground === undefined || (version !== ORDINARY && version !== TESTED) || (version === TESTED && !completed(tested?.decision))) {
     throw new OperatorError(`the reading this shard was handed, ${file}, is not a reading this build writes (version ${String(version)})`);
   }
   return { input, ...(read === undefined ? {} : { read }), ...(version === TESTED && tested !== undefined ? { tested } : {}) };
+}
+
+/** Only a final answer can be used as evidence for another shard's selection. */
+function completed(decision: TestedDecision | undefined): boolean {
+  if (typeof decision?.tested !== 'string') return false;
+  switch (decision.kind) {
+    case 'declined':
+    case 'widened':
+      return typeof decision.why === 'string';
+    case 'ran':
+      return typeof decision.at === 'string';
+    case 'kept':
+    case 'narrowed':
+    case 'empty': {
+      const { merge } = decision;
+      if (typeof merge?.mainline !== 'string' || typeof merge.tested !== 'string' || typeof merge.fork !== 'string') return false;
+      if (decision.kind === 'kept') return Number.isSafeInteger(decision.runs) && decision.runs >= 0;
+      return Array.isArray(decision.dropped) && decision.dropped.every((row) =>
+        typeof row?.test === 'string' && (row.side === 'mainline' || row.side === 'pull request'));
+    }
+    default:
+      return false;
+  }
 }

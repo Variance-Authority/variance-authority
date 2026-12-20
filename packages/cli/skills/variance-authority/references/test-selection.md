@@ -222,6 +222,22 @@ covering`, in [covering](covering.md).
 For what the commands do not print, read [selection API](selection-api.md): a
 distance per test outside a leg, or a diff that is not a ref.
 
+### Hand a merge queue selection to its shards
+
+On the planner, run `variance shards --since "$BASE_SHA" --ran-at "$PR_HEAD_SHA"
+--at-distance 0-2 --collected collected.txt --hand "$READING"` for the suite.
+Pass every shard that same reading and the same base record. Set
+`VARIANCE_AUTHORITY_READING` to the file's path, set `VARIANCE_AUTHORITY_SINCE`
+to an empty string, and leave `VARIANCE_AUTHORITY_RAN_AT` unset.
+
+Use `VARIANCE_AUTHORITY_AT_DISTANCE=0-2` when the planner counts `0-2`. When
+it counts a different standalone distance range, use that range. When it
+counts without a range, leave the distance unset. A reading made with
+`--ran-at` binds the planner's distance range and refuses a different one.
+For a queue commit with no tested pull request ref, omit `--ran-at`. Its
+ordinary reading can be cut into multiple waves, so the workflow must ask
+for the range it priced if it intends to partition that one range.
+
 ## Test an edit in a loop
 
 With the runner wrapped and recorded, rerun it after each edit with the

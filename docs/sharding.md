@@ -266,9 +266,9 @@ the share, as above, and places only the files the change selects.
   order them. When shards of a pull request run several passes, count with
   `--at-distance 0-` so the reading carries every hop.
 
-For a merge queue, hand every shard the planner's decision about what already
-ran, along with the distance range it priced. See the [merge queue
-setup](selecting.md#a-pull-request-in-the-merge-queue).
+In a [merge queue](selecting.md#a-pull-request-in-the-merge-queue), a shard
+uses the planner's decision about what already ran. See “Hand a merge queue
+selection to its shards” in the `variance-authority` skill.
 
 With the list, a change that affects no test answers `0 shards`, and the build
 starts none. Without it, only recorded files are counted, the answer says so,
