@@ -3082,7 +3082,6 @@
         "JourneysPlaced": "interface",
         "JourneysPrepared": "interface",
         "JourneysRegion": "interface",
-        "KIND_FEATURES": "const",
         "LANGUAGES": "const",
         "LandedChanges": "interface",
         "LandedCut": "interface",

@@ -1,5 +1,5 @@
-import { EntrypointsError, parseEntrypoints, SUITE_KINDS } from '@variance-authority/sense/test-selection';
-import { ConventionsError, declaredTiers, parseConventions, FeaturesError, KIND_FEATURES, parseKindFeatures, parseTiers, parseTypescript, TiersError, TypescriptError, type Tiers } from '@variance-authority/sense';
+import { EntrypointsError, parseEntrypoints } from '@variance-authority/sense/test-selection';
+import { ConventionsError, declaredTiers, parseConventions, FeaturesError, parseKindFeatures, parseTiers, parseTypescript, TiersError, TypescriptError, type Tiers } from '@variance-authority/sense';
 import { parseViewLenses } from './config-view.js';
 import { parseGrowPolicy } from './config-grow.js';
 import { OperatorError } from './exit.js';
@@ -32,9 +32,9 @@ export function parseDeclaredAt(root: Record<string, unknown>, options: ParseOpt
     // Closed for the same reason, as is `kind`, level by level.
     if (root['conventions'] !== undefined) parseConventions(object(root['conventions'], 'conventions', ['next', 'react-router', 'tanstack-router'], options), options.source);
     if (root['kind'] !== undefined) {
-      for (const [kind, groups] of Object.entries(object(root['kind'], 'kind', SUITE_KINDS, options))) {
+      for (const [kind, groups] of Object.entries(object(root['kind'], 'kind', ['unit', 'integration', 'e2e', 'visual', 'job'], options))) {
         const story = object(groups, `kind.${kind}`, ['story'], options)['story'];
-        if (story !== undefined) object(story, `kind.${kind}.story`, KIND_FEATURES.story, options);
+        if (story !== undefined) object(story, `kind.${kind}.story`, ['node-count'], options);
       }
       parseKindFeatures(root['kind'], options.source);
     }
