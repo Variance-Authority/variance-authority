@@ -1,0 +1,77 @@
+[
+  {
+    "capture": "matches",
+    "captures": 0,
+    "expected": {
+      "exit": 2,
+      "stability": "gap",
+      "swept": false,
+      "verdict": "gap"
+    },
+    "limit": 0,
+    "name": "sweep with second readings disabled",
+    "repeat": "differs",
+    "subject": "fixture:a",
+    "sweep": true
+  },
+  {
+    "capture": "matches",
+    "captures": 1,
+    "expected": {
+      "exit": 0,
+      "stability": "unasked",
+      "swept": false,
+      "verdict": "unchanged"
+    },
+    "limit": 1,
+    "name": "ordinary matching comparison",
+    "repeat": "differs",
+    "subject": "fixture:a",
+    "sweep": false
+  },
+  {
+    "capture": "matches",
+    "captures": 2,
+    "expected": {
+      "exit": 0,
+      "stability": "agreed",
+      "swept": true,
+      "verdict": "unchanged"
+    },
+    "limit": 1,
+    "name": "sweep with matching readings",
+    "repeat": "matches",
+    "subject": "fixture:a",
+    "sweep": true
+  },
+  {
+    "capture": "matches",
+    "captures": 2,
+    "expected": {
+      "exit": 1,
+      "stability": "disagreed",
+      "swept": true,
+      "verdict": "unchanged"
+    },
+    "limit": 1,
+    "name": "sweep with disagreeing readings",
+    "repeat": "differs",
+    "subject": "fixture:a",
+    "sweep": true
+  },
+  {
+    "capture": "missing",
+    "captures": 1,
+    "expected": {
+      "exit": 1,
+      "stability": "unasked",
+      "swept": false,
+      "verdict": "gap"
+    },
+    "limit": 1,
+    "name": "missing first capture",
+    "repeat": "differs",
+    "subject": "fixture:a",
+    "sweep": false
+  }
+]
