@@ -137,18 +137,6 @@ export const INVENTORY: readonly Case[] = [
     marks: none,
   },
   {
-    id: 'page-append-jsdom',
-    scenario: 'page-append-jsdom',
-    slope: 'linear',
-    problem: 'None: the same appends on the jsdom the inventory runs, which rebuilds a live list only when it is read.',
-    mechanism: 'The scenario of `page-append-jsdom-26` on jsdom 31, so each page environment the recorder runs under is held to the same clock.',
-    before: 'jsdom 31.3.0',
-    measured: 'Timed here, unrecorded, 2,000 → 16,000 rows: about 8 → 30 ms.',
-    source: '#2905',
-    labels: [],
-    marks: none,
-  },
-  {
     id: 'immer-integer-keys',
     scenario: 'immer-integer-keys',
     slope: 'linear',
