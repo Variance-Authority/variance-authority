@@ -118,7 +118,6 @@ function flat(holder: Holder): Collector {
  * @param siteNamed How a warning names a precondition's call site, given by a
  * host that can load the addon; a sandboxed realm prints the site as it was
  * spelled.
- * @param nodeText Whether the page watch names a node by its text, as the run's stamp switched it.
  */
 function scoped(
   holder: Holder,
@@ -126,7 +125,7 @@ function scoped(
   story?: StoryWriter,
   root?: string,
   siteNamed?: (site: string) => string,
-  nodeText?: boolean,
+  nodeText?: boolean, // the run's node-text switch, from its story-run stamp
 ): Collector {
   const engine = attach(holder, continuations, story !== undefined);
   const tap = story === undefined ? undefined : storyTap.tapOf(holder.__VA__);
