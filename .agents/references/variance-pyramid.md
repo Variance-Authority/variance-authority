@@ -31,6 +31,17 @@ its own question and keeps the scope of its inputs.
 [Compass blocks](../../.compass/variance-authority/CONTAINERS.md) ·
 [Composition](../../docs/composition.md) · [Retained evidence](../../docs/sharing.md)
 
+### Comparison, approval and retention
+
+The [retained approval plan](../../tools/tla-test-plans/retained-approval.json)
+requests the candidate under its painted renderer and the build renderer, and
+asks for the decision on the approved subject and a different subject from the
+same build. The [Tribunal replay](../../packages/tribunal/src/review.retention.test.ts)
+ingests a comparison, approves its candidate, reopens SQLite and the image
+directory, and reads those scopes again after the build expires. The exact
+renderer returns comparable bytes; the other renderer returns the baseline
+as incomparable. The approval history still names the original build and subject.
+
 ## Refine the promise
 
 Map concrete state and actions to what the upper contract observes. An internal
