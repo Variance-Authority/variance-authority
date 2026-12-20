@@ -42,7 +42,7 @@ import type { CommitRuns, ExecutionNarrowing, Stand, StandQuestion, StandReading
 import { OperatorError } from '../exit.js';
 import { handReading, handedReading, queueAnswer, queueIdentity } from './select-hand.js';
 import { installDiffs, installDiffOfPatch, ranOn, withoutManifests, type InstallDiff } from './installed.js';
-import { beyondOf, compared, installReached } from './select-beyond.js';
+import { beyondOf, compared, installReached, installsNeedGraph, installsWithReach } from './select-beyond.js';
 import { budgetedSuite } from './select-budget.js';
 import { explainedOutput } from './select-explain.js';
 import { journeyAgainst, recordAgainst, recordPerStand } from './resources.js';
@@ -300,10 +300,10 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   // install its runs kept, keyed by that commit (`undefined` for the journal's).
   // A comparison that could not be made runs that group whole; a kept text this
   // checkout cannot read is read whole, with one note per commit.
-  const installs = new Map<string | undefined, InstallDiff | undefined>();
+  const comparisons = new Map<string | undefined, InstallDiff | undefined>();
   const unkept = new Set<string>();
   const ranOver = new Set<string | undefined>();
-  if (handed) installs.set(undefined, await installDiffOfPatch(diff, here));
+  if (handed) comparisons.set(undefined, await installDiffOfPatch(diff, here));
   else {
     const read = groups.filter((group) => group.diff !== undefined);
     const asked = await Promise.all(read.map(async ({ stand, changed }) => {
@@ -324,25 +324,23 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
     }));
     for (const { note } of asked) if (note !== undefined) unkept.add(note);
     const answers = await installDiffs(asked, here);
-    read.forEach(({ stand }, index) => installs.set(stand?.commit, answers[index]));
+    read.forEach(({ stand }, index) => comparisons.set(stand?.commit, answers[index]));
   }
-  const manifests = [...installs.values()].flatMap((installed) => compared(installed)?.manifests ?? []);
-  const graphNeeded = changes.markdown !== undefined || [...installs.values()].some((installed) => installed === undefined || !('whole' in installed));
-  const stale = graphNeeded && request.relations === undefined ? await indexUpToCheckout(here, undefined, !request.noGit) : undefined;
-  if (stale !== undefined) for (const [stand, installed] of installs) {
-    const known = compared(installed);
-    if (known !== undefined && (known.packages.length > 0 || known.moved.length > 0)) {
-      installs.set(stand, { whole: `${stale}, so the changed install's reach could not be established` });
-    }
-  }
+  const manifests = [...comparisons.values()].flatMap((installed) => compared(installed)?.manifests ?? []);
+  const stale = request.relations === undefined && (changes.markdown !== undefined || installsNeedGraph(comparisons.values()))
+    ? await indexUpToCheckout(here, undefined, !request.noGit) : undefined;
+  const installs = installsWithReach(comparisons, stale);
   const hits = unreadHits(groups, installs);
   const unread = suiteHit(groups, hits);
-  const uncompared = (whole: string) => said(withEdits({ ...recorded, ground: { kind: 'no-install', whole } }, [...new Set(groups.flatMap((group) => group.changed))]));
-  if (unread?.kind === 'install' && (stale !== undefined || changes.markdown === undefined)) return uncompared(unread.whole);
-  const relations = request.relations ?? await relationsFor(here, ['.'], [], [], request.noGit);
-  // An index short of the checkout may lack the edge that reaches the Markdown.
-  const markdown = changes.markdown !== undefined && stale === undefined && await readByNoTest(here, request.root, at, relations, changes.markdown.own) ? changes.markdown : undefined;
-  if (unread?.kind === 'install' && markdown === undefined) return uncompared(unread.whole);
+  const graph = () => request.relations ?? relationsFor(here, ['.'], [], [], request.noGit);
+  // Markdown can outrank an unread install only through a current graph.
+  const markdownGraph = changes.markdown !== undefined && stale === undefined ? await graph() : undefined;
+  const markdown = changes.markdown !== undefined && markdownGraph !== undefined &&
+    await readByNoTest(here, request.root, at, markdownGraph, changes.markdown.own) ? changes.markdown : undefined;
+  if (unread?.kind === 'install' && markdown === undefined) {
+    return said(withEdits({ ...recorded, ground: { kind: 'no-install', whole: unread.whole } }, [...new Set(groups.flatMap((group) => group.changed))]));
+  }
+  const relations = markdownGraph ?? await graph();
   // A bump or a moved manifest is the files it changed, changed whole.
   const beyond = new Map([...installs].map(([stand, installed]) => [stand, beyondOf(relations, installed)] as const));
   const beyondFiles = (group: Group) => beyond.get(group.stand?.commit)?.files ?? [];

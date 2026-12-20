@@ -40,6 +40,27 @@ export interface SelectInstall {
   readonly says: readonly string[];
 }
 
+/** Whether any group's install comparison leaves its selection open to graph reach. */
+export function installsNeedGraph(installs: Iterable<InstallDiff | undefined>): boolean {
+  return [...installs].some((installed) => installed === undefined || !('whole' in installed));
+}
+
+/** Install readings suitable for selection after the graph freshness check. */
+export function installsWithReach(
+  installs: ReadonlyMap<string | undefined, InstallDiff | undefined>,
+  stale: string | undefined,
+): ReadonlyMap<string | undefined, InstallDiff | undefined> {
+  if (stale === undefined) return installs;
+  const readings = new Map(installs);
+  for (const [stand, installed] of installs) {
+    const known = compared(installed);
+    if (known !== undefined && (known.packages.length > 0 || known.moved.length > 0)) {
+      readings.set(stand, { whole: `${stale}, so the changed install's reach could not be established` });
+    }
+  }
+  return readings;
+}
+
 const NOTHING: BeyondReach = { files: [], unplaced: [], traced: [], chains: new Map() };
 
 /**
