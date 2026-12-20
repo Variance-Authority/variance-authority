@@ -170,7 +170,7 @@ export { tierMoves, type TierCause, type TierMoves } from './tier-moves.js';
 export { declaredTiers, parseTiers, tierLabel, tierOf, TiersError, type TierPlace, type Tiers } from './tiers.js';
 export { parseTypescript, TypescriptError } from './typescript.js';
 export { ConventionsError, parseConventions } from './conventions.js';
-export { parseSupport, SUPPORT_VARIABLE, SUPPORTS, SupportError, type Support } from './test-selection/support.js';
+export { parseSupport, SupportError } from './test-selection/support.js';
 export { tsconfigUse, type TsconfigUse } from './typescript-use.js';
 export {
   cappedLayers,
