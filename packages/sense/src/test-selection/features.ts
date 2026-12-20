@@ -13,7 +13,7 @@
 
 import storyFeatures from '../instrument/story-features.cjs';
 import { rootConfig } from './cache-layers.js';
-import { declaredSuite, SUITE_KINDS, type SuiteKind } from './suites.js';
+import { SUITE_KINDS, suiteIn, type SuiteKind } from './suites.js';
 
 /** The features each kind may switch, by group. */
 export const KIND_FEATURES = { story: [storyFeatures.STORY_NODE_COUNT.slice('story.'.length)] } as const;
@@ -59,12 +59,12 @@ export function parseKindFeatures(value: unknown, where: string): ReadonlyMap<Su
 /**
  * Whether `suite`'s kind names a story node by its text, as the root config
  * switches it; undefined where it says nothing, which leaves the page watch
- * its default. A run asks once, of the suite `declaredSuite` names, so a
- * suite the root config does not declare is refused as its record path is.
+ * its default, as it does for a suite the config does not declare or a run
+ * that names none among several. A run asks once.
  */
 export function storyNodeText(root: string, suite: string | undefined): boolean | undefined {
   const config = rootConfig(root);
   if (config?.value['kind'] === undefined) return undefined;
-  const kind = declaredSuite(root, suite)?.kind;
+  const kind = suiteIn(config, suite)?.kind;
   return kind === undefined ? undefined : parseKindFeatures(config.value['kind'], config.file).get(kind)?.get(storyFeatures.STORY_NODE_COUNT);
 }

@@ -48,7 +48,9 @@ describe('storyNodeText', () => {
     expect([storyNodeText(root, 'fast'), storyNodeText(root, 'browser'), storyNodeText(checkout(), 'fast')]).toEqual([false, undefined, undefined]);
   });
 
-  it('refuses a suite the root config does not declare, as the run’s record path does', () => {
-    expect(() => storyNodeText(checkout({ unit: { story: { 'node-count': false } } }), 'slow')).toThrow(/the suite "slow" is not declared/);
+  it('leaves the default to a run whose suite the root config does not single out', () => {
+    const root = checkout({ unit: { story: { 'node-count': false } } });
+
+    expect([storyNodeText(root, 'slow'), storyNodeText(root, undefined)]).toEqual([undefined, undefined]);
   });
 });
