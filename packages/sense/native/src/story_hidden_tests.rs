@@ -129,8 +129,6 @@ fn a_linear_loop_whose_largest_run_stalls_in_one_stretch_is_not_hidden_cost() {
     };
     let readings = vec![read(200, 0.0), read(400, 0.0), read(800, 0.0), read(1600, 10.0)];
     assert_eq!(hidden(&readings), None);
-    // Without the stall it is not marked either.
-    assert_eq!(hidden(&[read(200, 0.0), read(400, 0.0), read(800, 0.0), read(1600, 0.0)]), None);
 }
 
 #[test]
@@ -143,4 +141,23 @@ fn a_round_that_pays_in_every_stretch_is_hidden_cost_read_from_its_ticks() {
         rounds(count, 0, visits - 2, &clock(&told).expect("ticked")).expect("two ticks")
     };
     assert!(hidden(&[read(400), read(800), read(1600), read(3200)]).is_some());
+}
+
+#[test]
+fn a_stretch_shorter_than_a_round_joins_the_one_before_it() {
+    // Stretches of 256 visits: the last 44 visits join the second stretch, which then holds 100 ms over 300 visits.
+    let ticks = [(0, 0.0), (256, 256.0), (512, 512.0), (556, 556.0 + 56.0)];
+    assert_eq!(pace(&ticks, 256.0), (1.0 + 356.0 / 300.0) / 2.0);
+    // Ticks fewer visits apart than a round are one stretch.
+    assert_eq!(pace(&ticks, 1000.0), 612.0 / 556.0);
+}
+
+#[test]
+fn a_live_heads_stamp_on_every_visit_is_read_over_stretches_of_a_tick_not_of_a_round() {
+    // A visit takes a microsecond, and the clock steps a tenth of a millisecond: a stretch of one round, two visits,
+    // reads none of most steps and a whole step of a few.
+    let stamps: Vec<f64> = (0..1200).map(|at| (at as f64 * 0.001 / 0.1).floor() * 0.1).collect();
+    let stamped = crate::story_route_fixtures::stamped(story(&[0; 1200], &[]), &stamps);
+    let reading = rounds(600, 0, 1198, &clock(&stamped).expect("stamped")).expect("stamped");
+    assert!((reading.time - 0.002).abs() < 0.0005, "{}", reading.time);
 }

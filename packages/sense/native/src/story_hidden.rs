@@ -5,7 +5,7 @@
 
 // compass: variance-authority.reach.story
 
-use crate::story_amplifiers_marks::{quadratic, slope};
+use crate::story_amplifiers_marks::{median, quadratic, slope};
 use crate::story_file::Story;
 
 /// The most a round's visits may rise against the rounds, in the same terms: below it, what grew is not a visit.
@@ -13,6 +13,9 @@ const FLAT: f64 = 0.25;
 /// The fewest milliseconds the most rounds must take, every story at that count: a loop of microseconds is read in the
 /// clock's noise and a test tap's ticks, a few hundred visits apart.
 const SPAN_MS: f64 = 2.0;
+/// The fewest visits a stretch of a loop holds, the spacing of a test tap's ticks: a live head stamps every visit, and a
+/// stretch of one round there reads a few microseconds, where the clock's own step is.
+const STRETCH: f64 = 256.0;
 
 /// One story's reading of one round region: where its first round began, how many rounds it ran, the visits and the
 /// milliseconds from the start of one round to the start of the next, and those milliseconds in all.
@@ -63,36 +66,40 @@ impl Clock {
     }
 }
 
-/// The median milliseconds a visit over `ticks`, cut into stretches of at least `wide` visits each: a stall, a
-/// preemption or a collection, lands in one stretch and moves the median by one place at most, where it would raise a
-/// mean over all of them; cost each round pays raises every stretch. Ticks spanning fewer than `wide` visits are one
-/// stretch.
+/// The median milliseconds a visit over `ticks`, cut into stretches of at least `wide` visits each, the rest shorter
+/// than one joining the last: a stall, a preemption or a collection, lands in one stretch and moves the median by one
+/// place at most, where it would raise a mean over all of them; cost each round pays raises every stretch. Each cut is
+/// found by a search, so a region pays for its stretches, not for every visit its span holds.
 fn pace(ticks: &[(usize, f64)], wide: f64) -> f64 {
-    let mut paces = Vec::new();
-    let mut start = ticks[0];
-    for &(at, then) in &ticks[1..] {
-        if (at - start.0) as f64 >= wide {
-            paces.push((then - start.1) / (at - start.0) as f64);
-            start = (at, then);
+    let (wide, end) = (wide.max(1.0).ceil() as usize, ticks.len() - 1);
+    let mut cuts = vec![0];
+    loop {
+        let from = cuts[cuts.len() - 1];
+        let reach = ticks[from].0 + wide;
+        if from == end || reach > ticks[end].0 {
+            break;
         }
+        cuts.push(from + ticks[from..].partition_point(|(at, _)| *at < reach));
     }
-    let ((from, then), (to, next)) = (ticks[0], ticks[ticks.len() - 1]);
-    if paces.is_empty() {
-        paces.push((next - then) / (to - from) as f64);
+    match cuts.len() {
+        1 => cuts.push(end),
+        count => cuts[count - 1] = end,
     }
+    let mut paces: Vec<f64> = cuts.windows(2).map(|cut| (ticks[cut[1]].1 - ticks[cut[0]].1) / (ticks[cut[1]].0 - ticks[cut[0]].0) as f64).collect();
     paces.sort_by(f64::total_cmp);
-    (paces[(paces.len() - 1) / 2] + paces[paces.len() / 2]) / 2.0
+    median(&paces)
 }
 
 /// The reading of a region visited `rounds` times, first at visit `first` and last at `last`, on `clock`. Its time is
-/// read between the ticks the loop holds, a round's visits at their [`pace`] over stretches of a round or more; none
+/// read between the ticks the loop holds, a round's visits at their [`pace`] over stretches of a round and [`STRETCH`] or
+/// more; none
 /// where it holds fewer than two ticks.
 pub(crate) fn rounds(rounds: u64, first: usize, last: usize, clock: &Clock) -> Option<Rounds> {
     let gaps = rounds.checked_sub(1).filter(|gaps| *gaps > 0)? as f64;
     let visits = (last - first) as f64 / gaps;
     let ticks = clock.within(first, last)?;
     let span = ticks[ticks.len() - 1].1 - ticks[0].1;
-    Some(Rounds { first, rounds: rounds as f64, visits, time: pace(ticks, visits) * visits, span })
+    Some(Rounds { first, rounds: rounds as f64, visits, time: pace(ticks, visits.max(STRETCH)) * visits, span })
 }
 
 /// Whether one family's readings of a round, one a story, show hidden cost, and the log-log slope of its time against

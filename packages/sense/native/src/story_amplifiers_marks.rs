@@ -91,7 +91,7 @@ fn rise(points: &[(f64, f64)], wide: f64) -> bool {
     let mut each: Vec<(f64, f64)> = points.iter().map(|(calls, visits)| (*calls, visits / calls)).collect();
     each.sort_by(|one, other| one.0.total_cmp(&other.0).then(one.1.total_cmp(&other.1)));
     let (counts, medians): (Vec<f64>, Vec<f64>) =
-        each.chunk_by(|one, other| one.0 == other.0).map(|count| (count[0].0, (count[(count.len() - 1) / 2].1 + count[count.len() / 2].1) / 2.0)).unzip();
+        each.chunk_by(|one, other| one.0 == other.0).map(|count| (count[0].0, median(&count.iter().map(|one| one.1).collect::<Vec<_>>()))).unzip();
     counts.len() >= 2 && counts[counts.len() - 1] >= wide * counts[0] && pearson(&ranked(&counts), &ranked(&medians)).is_some_and(|ranks| ranks >= RANKS) && steep(points)
 }
 
@@ -130,6 +130,11 @@ fn pearson(one: &[f64], other: &[f64]) -> Option<f64> {
         beside += (y - mean_other).powi(2);
     }
     (alone > 0.0 && beside > 0.0).then(|| both / (alone * beside).sqrt())
+}
+
+/// The middle of `sorted`, values in ascending order and one or more; of an even count, the mean of the middle two.
+pub(crate) fn median(sorted: &[f64]) -> f64 {
+    (sorted[(sorted.len() - 1) / 2] + sorted[sorted.len() / 2]) / 2.0
 }
 
 /// The least-squares slope of `y` on `x`; `None` where `x` does not vary.
