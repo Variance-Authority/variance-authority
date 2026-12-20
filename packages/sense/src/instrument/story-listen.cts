@@ -61,7 +61,8 @@ type Realm = {
 /**
  * Watch the realm's document, once, and have `tap` write each change a test
  * line made to it as a `dom` line, then what the line changed when it ends, as
- * `page +N −M nodes, A attributes, T text`. A hook's line and a case's
+ * `page +N −M nodes, A attributes, T text`, which says `; node text not read`
+ * where `texts` left it out. A hook's line and a case's
  * settling close the watch until a test line opens. Self-contained: a page's
  * tape puts its source on the page.
  *
@@ -228,7 +229,7 @@ function watchPage(tap: Pick<Tap, 'note' | 'notePage' | 'drainWith'>, global: Re
     if (held.observing) write(held, held.observer.takeRecords());
     const [added, removed, attributes, text] = held.counts;
     if (added + removed + attributes + text > 0) {
-      held.tap.note(`page +${added} −${removed} nodes, ${attributes} ${attributes === 1 ? 'attribute' : 'attributes'}, ${text} text`);
+      held.tap.note(`page +${added} −${removed} nodes, ${attributes} ${attributes === 1 ? 'attribute' : 'attributes'}, ${text} text${texts ? '' : '; node text not read'}`);
     }
     held.counts = [0, 0, 0, 0];
     held.quiet = !opens;

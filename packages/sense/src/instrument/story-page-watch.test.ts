@@ -17,9 +17,6 @@ function openTap() {
 }
 
 describe('what a test line did to the page', () => {
-  afterEach(() => {
-    vi.unstubAllEnvs();
-  });
 
   it('says what a test line changed on the page, on that line, and nothing for a line that changed none', () => {
     const tap = openTap();
@@ -296,7 +293,7 @@ describe('what a test line did to the page', () => {
     expect(tap.read().notes.map(([, , text]) => text).filter((text) => /^(dom|page) /.test(text))).toEqual([
       'dom + section role="alert"',
       'dom + button "Close"',
-      'page +2 −0 nodes, 0 attributes, 0 text',
+      'page +2 −0 nodes, 0 attributes, 0 text; node text not read',
     ]);
   });
 

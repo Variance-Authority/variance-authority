@@ -854,7 +854,8 @@ are left out with everything inside them, from every line, their own and their
 parent's; and a chosen `option` shows only as its `selected` attribute.
 
 Under jsdom 31 and older a node's text is left out of its line, and a node
-whose only name is its text gets no line of its own. Reading the text reads the
+whose only name is its text gets no line of its own; the step's `page` line
+ends `; node text not read`, so an empty answer is not read as no text. Reading the text reads the
 node's `childNodes`, and those versions rebuild a list they handed out on every
 later insert into that node, so a test that appends rows would grow
 quadratically while recorded. Features like this one are switched per suite

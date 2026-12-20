@@ -1,4 +1,4 @@
-// A Vitest environment on jsdom 26, which `jest-environment-jsdom` 30 ships: up to that version, every insert
+// A Vitest environment on jsdom 26, which `jest-environment-jsdom` 30 ships: through version 31, every insert
 // rebuilds each live list (`childNodes`, `children`) its parent has handed out. Laid out as the package
 // `vitest-environment-jsdom-26`: the `@vitest-environment` pragma reads word characters and hyphens, never a path.
 import { JSDOM } from 'jsdom-26';
