@@ -4,6 +4,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { documentHeadings } from '../site/app/content/markdown-text';
 import { packageDocument } from '../site/app/content/package-docs';
+import { listedSection } from '../site/app/content/listed-sections';
 import { routedDocument } from '../site/app/content/routed-docs';
 import { DOCUMENTATION_INDEXES, navigationItem } from '../site/app/navigation';
 import { SOURCE, commentsOf } from './comments.js';
@@ -60,7 +61,7 @@ function siteMiss(url: string): string | null {
     navigationItem(page) !== undefined ||
     DOCUMENTATION_INDEXES.some((index) => index.href === page) ||
     (/^\/reference\/packages\/[^/]+$/.test(page) && packageDocument(page.split('/')[3]!) !== undefined) ||
-    (page.startsWith('/blog/') && routedDocument(page) !== undefined) ||
+    (listedSection(page) !== undefined && routedDocument(page) !== undefined) ||
     existsSync(join(ROOT, 'site/app', path, 'route.ts'));
 
   if (!published) return existsSync(join(ROOT, 'site/public', path)) && anchor === undefined ? null : 'no such page';

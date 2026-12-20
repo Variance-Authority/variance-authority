@@ -29,6 +29,7 @@ const FOOTER = [
       { href: "/reference/packages", label: "Package reference" },
       { href: "/reference/comparison", label: "Comparison" },
       { href: "/blog", label: "Blog" },
+      { href: "/releases", label: "Releases" },
       { href: EXAMPLE_BUILD, label: "Example build" },
       { href: GITHUB, label: "GitHub" },
       { href: X, label: "X" },

@@ -57,6 +57,8 @@ const FOREIGN: Readonly<Record<string, string>> = {
   'src/checkout/Stack.tsx': "a reader's own component, quoted from a sample answer",
   'src/checkout/total.test.ts': "a reader's own test file, quoted from a sample answer",
   'src/app/cart.tsx': "a reader's own component, quoted from a sample answer",
+  'src/pricing/apply-discount.ts': "a reader's own module, quoted from sample answers of proves and concurrent",
+  'src/pricing/coupons.ts': "a reader's own module, quoted from a sample answer of grow",
   'src/checkout/total.ts': "a reader's own module, quoted from a sample review",
   'cart.test.ts': "a reader's own test file, quoted from a sample test story",
   'src/Checkout.tsx': "a reader's own component, quoted from a sample role check",
