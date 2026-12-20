@@ -139,8 +139,9 @@ function deprecated(format: SelectFormat): string {
  */
 export async function selectSuite(request: SuiteRequest): Promise<SuiteReading> {
   if (request.budget !== undefined) {
-    if (request.reading !== undefined && request.ranAt !== undefined) {
-      throw new OperatorError(`the merge queue reading ${request.reading} cannot use a local test budget`);
+    const handoff = request.reading ?? request.hand;
+    if (handoff !== undefined && request.ranAt !== undefined) {
+      throw new OperatorError(`the merge queue reading ${handoff} cannot use a local test budget`);
     }
     return await budgetedSuite({ ...request, budget: request.budget }, selectSuite);
   }

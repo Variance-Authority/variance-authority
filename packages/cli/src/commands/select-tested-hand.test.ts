@@ -112,5 +112,7 @@ it.each(cases as readonly Plan[])('places the merge queue plan for $scenario', a
     await expect(selectSuite({ ...read, atDistance: { from: 0, to: 3 }, reading: hand })).rejects.toThrow('the single distance leg the planner priced');
     await expect(selectSuite({ ...read, reading: hand, budget: 1, collected: files }))
       .rejects.toThrow('cannot use a local test budget');
+    await expect(selectSuite({ ...read, hand: join(home(), 'budgeted-reading.json'), budget: 1, collected: files }))
+      .rejects.toThrow('cannot use a local test budget');
   }
 });
