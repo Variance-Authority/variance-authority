@@ -5,7 +5,7 @@
  * {@link SourceIndex}. The names are the ones the module reader declares —
  * functions, classes and `const` or `let` bindings of the module's own top-level
  * statements whose name starts with a capital, outside tests, stories and
- * declaration files ([`declarations.rs`](../native/src/declarations.rs)) — and
+ * declaration files ([`declarations.rs`](../native/read/src/declarations.rs)) — and
  * each is placed at the line of the statement that declares it, which the same
  * parse already gives every symbol. A declaration a comment or a string spells is
  * not code and declares nothing, and a file the parser cannot read declares

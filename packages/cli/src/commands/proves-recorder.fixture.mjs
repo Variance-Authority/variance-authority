@@ -2,8 +2,8 @@
 // It runs the checks and records case ends and attempts in the environment's cache.
 // V8 coverage supplies entry into the regions `PROVES_REGIONS` names.
 // `--exit` overrides the exit code. `--unbroken-only` records runs over committed text.
-// `--unfinished` marks the file's run incomplete. `--case-only-suite` adds a
-// sibling record with cases and no coverage.
+// `--unfinished` marks the file's run incomplete. `--stalls-shared` exits a shared run
+// under its first break. `--case-only-suite` adds a sibling record with cases and no coverage.
 
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
@@ -32,6 +32,8 @@ if (unbrokenOnly) args.splice(unbrokenAt, 1);
 const unfinishedAt = args.indexOf('--unfinished');
 const complete = unfinishedAt === -1;
 if (!complete) args.splice(unfinishedAt, 1);
+const stallsAt = args.indexOf('--stalls-shared');
+if (stallsAt !== -1) args.splice(stallsAt, 1);
 const asFile = take('--file');
 const [check, ...rest] = args;
 const testFile = asFile ?? check;
@@ -74,6 +76,16 @@ const cases = [{ name, check, rest }, ...also].map((each, at) => {
   const id = String.fromCharCode(97 + at);
   return { ...each, id, ...ranCase(each, id) };
 });
+if (stallsAt !== -1 && process.env.VARIANCE_AUTHORITY_BREAKS !== undefined) {
+  const { out, cases: planned } = JSON.parse(readFileSync(process.env.VARIANCE_AUTHORITY_BREAKS, 'utf8'));
+  const ids = planned[name];
+  writeFileSync(join(out, '1.jsonl'), [
+    { planned: 1 },
+    { name, repeat: 0, hit: ids, failed: false },
+    { name, repeat: 1, break: ids[0], begun: true },
+  ].map((line) => `${JSON.stringify(line)}\n`).join(''));
+  process.exit(1);
+}
 const status = cases.find((each) => each.status !== 0)?.status ?? 0;
 
 const wasEntered = (seen, module, row) => {
@@ -120,7 +132,7 @@ writeFileSync(shard, withCaseSections(readFileSync(at), { index: encodeAsSetExec
     blocks: rows.map(({ row: { kind, name, path, startLine, endLine, source }, entered }) => ({ kind, name, path, startLine, endLine, source, crossings: entered.map((test) => ({ test, distance: 0 })) })),
   })),
 }, modules.map(({ rows }) => Uint32Array.from(rows, ({ row }) => row.owner ?? none))) }));
-const { sections } = await landCases(at, {}, root, [{ path: shard, coverage: { tests: [{ file: testFile, complete }], attempts: cases.map(({ attempt }) => attempt) } }]);
+const { sections } = await landCases(at, {}, root, { path: shard, coverage: { tests: [{ file: testFile, complete }], attempts: cases.map(({ attempt }) => attempt) } });
 writeFileSync(at, withCaseSections(readFileSync(at), sections));
 if (caseOnlySuite !== undefined) {
   const sibling = testCoverageFile(root, { suite: caseOnlySuite });

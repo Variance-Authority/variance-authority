@@ -490,8 +490,9 @@ Your specs do not have to ask for `variance` to be recorded. A spec that
 destructures only `page` is recorded the same way, because recording reads the
 test's browser context rather than a fixture. It reads after every `afterEach`
 and before the context closes, from every frame of every page the test opened.
-That covers a story running inside Storybook's `#storybook-preview-iframe` and a
-second tab opened with `context.newPage()`. A document the test replaced by a
+That covers a story running inside Storybook's `#storybook-preview-iframe`, a
+second tab opened with `context.newPage()`, and a window the application opened
+itself, by a link or by `window.open`. A document the test replaced by a
 second `goto`, a `reload()` or a link hands what it executed to the next
 document of the same origin in its frame, through that frame's session storage,
 and the next read takes it. A document no later one took over is lost: one
@@ -505,7 +506,8 @@ during the statement that replaced it.
 the spec creates for itself with `browser.newContext()` is not read: open pages
 from the test's own `context`, or hand one to `createVariance`.
 [`cases/playwright-storybook-case`](https://github.com/Variance-Authority/variance-authority/blob/main/cases/playwright-storybook-case/README.md)
-runs each of these shapes against a built Storybook.
+runs a frame, a second tab, a second `goto` and a reload against a built
+Storybook.
 
 ### Fold what the workers recorded
 
@@ -658,7 +660,7 @@ Three things decide whether the placement runs:
   and replaces the reporters is not seen: the shard is then split by
   Playwright, test by test, with no line.
 - **`--shard` is on the command line or `shard` in the configuration.** Without
-  either, the reporter places nothing.
+  either, the reporter places nothing, and still [orders the files](#start-the-files-in-a-useful-order).
 
 `PWTEST_SHARD_WEIGHTS` is ignored for placement: Playwright applies the weights
 only in its own split, which the placement turns off, and the recorded times
@@ -668,6 +670,20 @@ command line, and refuses a weight that is not a non-negative number.
 A configuration that names `@variance-authority/playwright-test/reporter` in
 `reporter` itself, without `withTestSelection`, is not refused below
 Playwright 1.62, and Playwright splits its shards test by test.
+
+### Start the files in a useful order
+
+On Playwright 1.62 or newer the reporter also orders each project's spec files,
+with or without `--shard`: those at most one import from the change, then those
+two imports away, then the rest, the longest recorded first in each. Run
+`variance index --fast-index` before the tests, because the distances come from the source
+index; without one the longest go first, and the run says so. [What order a shard starts its files in](https://variance-authority.dev/docs/sharding#what-order-a-shard-starts-its-files-in)
+gives the whole rule, and the run prints which order it took. Files that share
+worker options start together, so the rule holds within each such set. The order of projects, of the tests in a file and of setup
+and teardown projects is Playwright's. With no recorded times, or under
+`--shuffle`, so is the order of the files. A test that failed last time does not
+go first: Playwright tells a reporter nothing about the last run, and
+`--last-failed` runs those tests alone.
 
 ### Record which spec line reached each region
 
@@ -731,6 +747,102 @@ story](https://variance-authority.dev/docs/test-stories): the code its pages
 ran, in order, each stretch opened by the spec line whose statement ran it.
 It needs nothing beyond what this section sets up. Name one spec and `-g` the
 test, as you would record any story.
+
+### Record which page paths a case visited
+
+Under `withTestSelection` every case also records the paths its pages were on,
+in the order it visited them, and the regions that ran while the page was on
+each. A document load is a visit, and so is a `pushState` or a `replaceState`
+that changes the path. A reload is not a second visit. `variance story --name
+<case>` lists them when no story was recorded for the case:
+
+```text
+  page paths in the order visited, with the regions that ran on each
+    /
+      (no package)
+        home  src/shop.js:1-3
+    /a
+      (no package)
+        list  src/shop.js:5-7
+```
+
+The paths come from Playwright, which reports every page the browser opens, so
+a page that sends the browser on before your spec does anything is listed. Two
+kinds of address are not:
+
+- An address the server answers with a redirect. The browser never opens it.
+- An address a new window leaves before Playwright reports the window. The list
+  starts at the address the window has then.
+
+The code comes from the page, which notes when its path changes, so code after
+a `pushState` is on the new path even when one spec statement spans both. A
+path is listed with no code under it when its page has no collector, or when
+the page leaves for another origin before the next spec statement and takes its
+code with it.
+
+Code is listed under `no page path known` when the record cannot place it on
+one visit: code a server or a frame inside the page ran, and code that ran while the page went back and
+forth between two paths within one spec statement. In a browser without the
+Navigation API, so is the code of a statement during which the path changed,
+unless it also ran on a path the record knows.
+
+A region is listed on the path it was entered on. A function that changes the
+path and goes on is under the path it started on, and what it calls afterwards
+is under the new one. A page that several cases share starts each case on the
+path the case before left it on.
+
+The path is the one in the address bar while the code ran. A router that
+renders the next page before it changes the address, as the Next.js App Router
+does, runs that page's first render on the path it is leaving, so its
+components are listed under both.
+
+A path segment is kept as observed, so an id or a token your application puts
+in a path, as in `/reset/8f3a…`, is in the record. The origin, the query and
+the hash are never kept, and a change of only those is no visit. The path of a
+frame inside the page is not recorded.
+
+A path is what the case did, not a route: `/orders/1` and `/orders/2` are two
+paths, and no answer selects tests by them. A retried case keeps the paths of
+the last attempt that opened a browser context, and code that only an earlier
+attempt ran is under `no page path known`. A case whose pages had no `http` address says `no page path visited`.
+
+### Record which endpoints a case asked
+
+Under `withTestSelection` every case also records each endpoint its pages asked
+by `fetch` or `XMLHttpRequest` at the application's own origin, the one in the
+address bar, and who answered. `variance story --name <case>` lists them when no
+story was recorded for the case:
+
+```text
+  endpoints of its own origin in the order first asked, with who answered
+    GET /api/cart    mocked by the test
+    GET /api/price   answered by the server
+    POST /api/price  answered by the server
+```
+
+- `mocked by the test`: the test gave the page its answer, as a `page.route`
+  that fulfils the request does. A route that asks the server itself with
+  `route.fetch()` and fulfils the request with that answer reads the same.
+- `cached by the browser`: the browser had the answer already and asked nobody.
+  Playwright turns the browser's cache off in a case that sets any route.
+- `answered by the server`: the answer came over the network.
+- `not known`: the request failed, or the answer to a `GET` or `HEAD` was not
+  whole when the page left or the case ended; a service worker answered it; or the answer has no
+  server address and is a redirect, or came in a browser other than Chromium.
+  So a case run in WebKit or Firefox never says `mocked by the test`.
+
+An endpoint asked many times is one line for each who answered it. Where one
+request sends the page on to another address, both are listed.
+
+A request to any other origin is not listed, so an application whose API is on
+an origin of its own lists none of it. Neither is a WebSocket, a beacon, a
+document, an asset, a `fetch` the page had preloaded with `<link>` in Chromium, or a request a service worker made by itself.
+
+The path is kept as the page asked for it, so an id or a token in it is in the
+record. The origin, the query, the hash, the headers and the body are never
+kept. The list names no server handler, and no answer selects tests by it. A
+retried case keeps the endpoints of the last attempt that opened a browser
+context, and none where that attempt asked nothing.
 
 ### Keep what each test looked at
 

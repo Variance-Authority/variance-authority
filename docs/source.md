@@ -4,7 +4,8 @@ The **source scan** records where a file's imports lead without executing the
 checkout. If a package maps `#dep` to `runtime/impl.js` and TypeScript maps
 it to `types/boundary.d.ts`, `import '#dep'` reaches the implementation and
 `import type { T } from '#dep'` reaches the declaration. When a package lookup misses, a [root path
-mapping](#resolution) can supply the implementation.
+mapping](#resolution) can supply the implementation. A package in the same
+repository is found through its [workspace member list](#workspace-packages).
 
 Use the [file records](#file-records) to inspect a missing dependency or
 component. [Test selection](selecting.md) uses these records alongside
@@ -236,9 +237,10 @@ A bare request for a package in the same repository resolves to the directory
 the workspace's member list names for it — `workspaces` in the root
 `package.json`, or `pnpm-workspace.yaml` — whether or not an install linked it
 into `node_modules`, and the package's own manifest decides which file it lands
-on. A workspace nested in a directory the root does not list as a member
-has its member list read the same way; a root member's own `workspaces` is
-not read, since no package manager nests one workspace in another. Outside a Git checkout, it resolves through the link an install leaves. When that file is built output, the
+on. In a Git checkout the scan consults workspace member lists from nearest
+to farthest, including a workspace that is itself a member of another. Outside
+a Git checkout, the request resolves through the link an install leaves.
+When that file is built output, the
 package's `tsconfig` decides which source file it is. A target under `outDir` is
 read as the file under `rootDir` that TypeScript emits it from:
 

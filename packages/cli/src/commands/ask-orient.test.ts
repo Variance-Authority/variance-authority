@@ -156,9 +156,9 @@ describe('variance ask orient', () => {
     writeFileSync(join(root, 'packages/checkout/package.json'), '{}');
     writeFileSync(join(root, 'package.json'), JSON.stringify({ name: '@t/shop', private: true }));
 
-    expect((await run(['index'])).out.split('\n')[1]).toBe("code map: none, because the root's is the only named manifest");
+    expect((await run(['index'])).out.split('\n')[1]).toBe("code map: none, because the root is the only package");
     expect((await run(['ask', 'orient'])).out).toBe(
-      `The source index at ${sourceIndexPath(root)} was folded into no code map, because the root's is the only named manifest. ` +
+      `The source index at ${sourceIndexPath(root)} was folded into no code map, because the root is the only package. ` +
         'With files in hand, `files` reads the graph around them.\n',
     );
   });

@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { workingTreeChanges } from '../working-tree-changes.js';
-import { removeSeamModules, writeSeamModule } from './selection-run.js';
+import { newRun, removeSeamModules, reopenRun, writeSeamModule } from './selection-run.js';
+import storyRuns from './story-run.cjs';
 
 // Where another run steps in between two steps of this one: before a file is
 // written, or after one is removed. Pass-through otherwise.
@@ -42,6 +43,57 @@ beforeEach(async () => {
 afterEach(async () => {
   await chmod(resolve(project, 'locked'), 0o755).catch(() => undefined);
   await rm(project, { recursive: true, force: true });
+});
+
+describe('the cycle a worker reads before taping a story', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('reads the new cycle when a settled run reopens the same journal directory', () => {
+    vi.stubEnv('VARIANCE_AUTHORITY_STORY', 'watch');
+    const run = newRun(resolve(project, 'cache', 'coverage.bin'), project, 'presence');
+    const first = run.storyRun;
+    expect(first).toEqual(expect.any(String));
+    expect(storyRuns.storyRunOf(run.runDirectory)).toBeUndefined();
+
+    run.settled = true;
+    reopenRun(run, run.startedAt + 1);
+
+    const rerun = storyRuns.storyRunOf(run.runDirectory);
+    expect(rerun).toEqual(expect.any(String));
+    expect(rerun).toBe(run.storyRun);
+    expect(rerun).not.toBe(first);
+    expect(storyRuns.takeStoryRun(run.runDirectory)).toBe(rerun);
+  });
+
+  it('clears only the run stamp it published when the process exits without folding', () => {
+    const runDirectory = resolve(project, '.run-open');
+    const unrelated = resolve(project, '.run-other-story-run');
+    writeFileSync(unrelated, 'other-cycle');
+    const before = new Set(process.listeners('exit'));
+
+    storyRuns.writeStoryRun(runDirectory, 'open-cycle');
+    try {
+      const registered = process.listeners('exit').filter((listener) => !before.has(listener));
+      expect(registered).toHaveLength(1);
+      expect(storyRuns.storyRunOf(runDirectory)).toBe('open-cycle');
+      registered[0]!(0);
+      expect(storyRuns.storyRunOf(runDirectory)).toBeUndefined();
+      expect(existsSync(unrelated)).toBe(true);
+    } finally {
+      storyRuns.takeStoryRun(runDirectory);
+    }
+  });
+
+  it('has no cycle without a worker journal directory', () => {
+    expect(storyRuns.storyRunOf(undefined)).toBeUndefined();
+  });
+
+  it('reports an unreadable cycle file instead of reusing the first cycle', async () => {
+    const runDirectory = resolve(project, '.run-first');
+    await mkdir(storyRuns.storyRunFile(runDirectory));
+
+    expect(() => storyRuns.storyRunOf(runDirectory)).toThrow(expect.objectContaining({ code: 'EISDIR' }));
+  });
 });
 
 it.runIf(refuses)('goes on past a directory it made that the platform will not let go of, and takes it off on a later call', async () => {

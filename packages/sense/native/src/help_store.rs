@@ -33,7 +33,7 @@ use crate::stored::{read_sections, U32s};
 
 /// `FORMAT` and `VERSION` in `packages/help/src/store-layout.ts`.
 pub(crate) const FORMAT: &str = "variance-authority-help-store";
-pub(crate) const VERSION: u8 = 11;
+pub(crate) const VERSION: u8 = 12;
 pub(crate) const NONE: u32 = u32::MAX;
 pub(crate) const USE_KINDS: [&str; 3] = ["source", "test", "story"];
 /// The generation's fields, in the order `head` holds them.

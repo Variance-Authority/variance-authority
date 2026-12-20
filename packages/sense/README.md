@@ -119,7 +119,8 @@ The files are removed in a `sequence.sequencer` that wraps the one your
 configuration names, before it shards and sorts, so every shard divides the
 same list. `--shard` places that list by whole files, by the time each file took
 on the last recorded run, or by file count when the record has no times, as [sharding](https://variance-authority.dev/docs/sharding) shows. Your sequencer still sorts
-each shard, but it does not choose the shard's files. Watch mode does not select.
+each shard, but it does not choose the shard's files. When you name none, the files start in [an order worked out from
+the recorded times](https://variance-authority.dev/docs/sharding#what-order-a-shard-starts-its-files-in). Watch mode does not select.
 `@variance-authority/cli` has to be installed in the project; when the checkout cannot resolve it, the run fails and the message
 names the package.
 
@@ -476,7 +477,7 @@ The optional second argument accepts `root`, `suite`, `coverageFile`,
 | `suite` | none; the only suite when the root config declares one, required when it declares several | the repository declares its suites, and this configuration runs one of them. It cannot be combined with `coverageFile` |
 | `coverageFile` | the cache path above | CI needs a named artifact |
 | `include` | JavaScript and TypeScript modules, less test, spec, dependency and built-output files | restricting instrumentation to product source; it receives each absolute module path, except for a build whose sibling map leads to exactly one source: it receives that source's path first, and the module's own only if it refuses the source ([below](#a-library-loaded-from-its-build)) |
-| `unprobed` | none | product source a probe cannot sit in, such as a module whose functions you hand to `page.evaluate`, where the first probe throws. It is asked under the same names as `include`, and wins over it; the module runs unprobed with a mark at the end of its text, and a change to it selects every test that loaded it. A module you build into a bundle and inject into a page is not loaded by any test, so no mark reaches it: name the bundle's entry in the [`before`](https://variance-authority.dev/docs/changes-before-and-beyond#how-a-change-before-reach-is-declared) of the suite that injects it |
+| `unprobed` | none | product source a probe cannot sit in, such as a module whose functions you hand to `page.evaluate`, where the first probe throws. It is asked under the same names as `include`, and wins over it; the module runs unprobed with a mark at the end of its text, and a change to it selects every test that loaded it. A module you build into a bundle and inject into a page is not loaded by any test, so no mark reaches it: name the bundle's entry in the [`before`](https://variance-authority.dev/docs/changes-before-and-beyond#how-a-change-before-reach-is-declared) of the suite that injects it. To leave out one loop and not a module, use [a comment in the code](https://variance-authority.dev/docs/selecting#leave-a-hot-loop-out) |
 | `preconditions` | the config file Vite loaded, the local modules it imports, and the configured setup files | naming a file the runner reads without Vite knowing, such as compiler settings. A change to one runs every test the run records, so a fixture a test reads goes in the module that reads it as `/// <depends path="…" />` instead. Each entry is the path of one file that exists before the run starts, so write a generated file before the runner starts. A glob, a directory, a missing file or a file only a test writes, absent when the run starts, is refused before the first test. A project's entries are read when a test file of that project is in the run, and the entries of the configuration listing the projects when any project has one; a command that runs no test, such as `vitest list`, and a run with no test file are not refused, except that Rstest refuses a run with no test file in a page or in a watch session, where it cannot tell one yet. Jest, and Rstest in a page, start their run after global setup, so each accepts a file global setup writes, but that file moved during the run: every test declaring it is recorded incomplete and runs again |
 | `mode` | `'presence'` | `'entries'` records module and function entries only, and nothing inside them. `'loads'` records which files each test file loaded and nothing inside them: no module is probed, each one runs with one line added after its own text, and a change to a file selects every test file that loaded it. A record made so has no cases, so `continuations` and stories do not apply to it ([below](#record-only-what-each-test-file-loaded)). Which `precision` each mode answers, and what each costs: [record as finely as you select](https://variance-authority.dev/docs/selecting#record-as-finely-as-you-select) |
 | `placement` | `'after-transforms'` | `'before-transforms'` places the probes in the file as read, ahead of your transforms, for a run whose transforms only strip types or JSX ([below](#place-the-probes-ahead-of-your-transforms)) |
@@ -1060,7 +1061,9 @@ naming each file that never reached the second loader.
 `node:test`. `runNodeTest({ files })` runs the files with `node:test`'s own
 `run()`, one process per file, records each case under its `describe` path, and
 reads `VARIANCE_AUTHORITY_SINCE`: a file the record proves the diff did not
-reach is not started, and the run prints `selected N of M`. It takes the options
+reach is not started, and the run prints `selected N of M`. The files start in [an order
+worked out from the recorded times](https://variance-authority.dev/docs/sharding#what-order-a-shard-starts-its-files-in).
+It takes the options
 `startRecording` takes. [Record and select tests under
 `node:test`](https://variance-authority.dev/docs/node-test) walks through it, and
 says why Bun's `bun test` is not recorded.
@@ -1237,7 +1240,12 @@ returned rewritten text with no map is named the same way, under a build and a
 dev server alike. A map that names the file but carries a text for it that is
 not the file on disk, on a line a region other than the module's sits on, is
 refused, and so is an empty map returned with rewritten code where the file has
-more than one region. Text the transforms
+more than one region. Two texts returned with an empty map are recorded instead,
+because they hold none of the file's functions. The references a React Server
+Components build leaves in place of a `"use client"` module enter the module's
+region alone, and its functions are recorded by the build that runs them. Text
+with no function or branch in it, such as the imports that build reads first or
+a reference to a server action, is recorded as the file loaded. Text the transforms
 wrote from a file the instrumenter can parse, that it cannot, stops the build
 too. An import of a variant of a file, such as `?raw` or a single-file
 component's `?vue&type=script`, is placed where its map leads back to the file;
@@ -1916,6 +1924,46 @@ it nothing.
 
 Workspace entries are excluded by every reader. A workspace package is your own
 source, and your own source arrives as changed files.
+
+## Read a source file from your own Rust program
+
+A Rust program that already holds a file's text can read its declarations and
+its imports with the parser the scan uses, without Node and without the index.
+The package ships that reader as a Rust crate, so a project that installed
+sense has it in `node_modules`:
+
+```toml
+# Cargo.toml
+[dependencies]
+variance-sense-read = { path = "node_modules/@variance-authority/sense/native/read" }
+```
+
+```rust
+use variance_sense_read::read_source;
+
+fn main() {
+    let source = "from shop import tax\n\ndef total(x):\n    return x + tax(x)\n";
+    let read = read_source("cart.py", source).expect("a language the crate reads");
+    for symbol in &read.symbols {
+        println!("{} {} {}-{}", symbol.kind, symbol.name, symbol.line, symbol.end_line);
+    }
+    for request in &read.requests {
+        println!("asks for {}", request.value);
+    }
+}
+```
+
+The name picks the language by its extension: JavaScript and TypeScript, CSS,
+Sass and Less, Python, Rust, Java, Kotlin and Swift. For any other name
+`read_source` returns `None`.
+It opens no file and resolves nothing: a request is what the text asks for, and
+one marked `guessed` may lead nowhere, as `shop.tax` does when `tax` is a
+function of `shop`.
+When `read.unknown` is set, the text was read in part or not at all, and the
+field says why.
+
+Building the crate needs a C compiler, for the grammars of Python, Rust, Java,
+Kotlin and Swift.
 
 ## Correct what a file's text declares it imports
 
@@ -2795,6 +2843,12 @@ file from the index recording that nobody covered it, and `cases` answers a
 changed **test** file with the cases it declares, since the run instruments what
 the tests import rather than the tests themselves. Within a region, `tests`
 called in and `passengers` were only present while the module evaluated.
+
+Pass `leftOut`, the line ranges of the functions a
+[`variance-disable` comment](https://variance-authority.dev/docs/selecting#leave-a-hot-loop-out)
+leaves out, by file, when the diff touches such a file. A region the change
+touches there comes back with `leftOut: true`, and the formatter says its cases
+are not known instead of calling it a hole.
 
 The formatter takes what the caller has evidence for about provenance — the ref
 the diff was taken against, the file the index was read from, the commit it

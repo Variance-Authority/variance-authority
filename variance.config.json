@@ -189,6 +189,7 @@
     "packages/report": [
       "src/file.ts",
       "src/index.ts",
+      "src/map/index.ts",
       "src/suite-index.ts"
     ],
     "packages/route-collector": [

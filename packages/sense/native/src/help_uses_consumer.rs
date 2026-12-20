@@ -4,7 +4,6 @@
 // compass: variance-authority.report.agent-surface
 
 use std::collections::BTreeSet;
-use std::path::Path;
 
 use crate::chain_lookup;
 use crate::help_symbol_rows::Site;
@@ -22,13 +21,11 @@ pub(super) fn answer<'s>(
 ) -> String {
     let mut listed = asking.listed.borrow_mut();
     listed.sites.clear();
-    let Some((_, (layer, row))) = chain_lookup::record(asking.layers, consumer) else {
+    if chain_lookup::record(asking.layers, consumer).is_none() {
         return format!("The source index has no file `{consumer}`. Supply its path from the workspace root.");
-    };
-    let layer = &asking.layers[layer];
-    let digest = layer.stored.optional(layer.records.digest.at(row));
+    }
     listed.rests.get_or_insert_with(Vec::new).push(consumer.to_owned());
-    let text = match checked_source(asking.root, consumer, digest) {
+    let text = match checked_source(asking, consumer) {
         Ok(text) => text,
         Err(why) => {
             listed.unread.push(why.clone());
@@ -82,17 +79,8 @@ pub(super) fn no_import(name: &str, consumer: &str) -> String {
     format!("No indexed import of `{name}` in {consumer} resolves to the requested declaration.")
 }
 
-/// Check the identity of the bytes being quoted before putting indexed line
-/// numbers beside them. Git names a tracked blob, other records name its text.
-/// A file a sparse checkout leaves out of the disk is its committed blob.
-fn checked_source(root: &str, file: &str, digest: Option<&str>) -> Result<String, String> {
-    let root = Path::new(root);
-    let bytes = crate::git_store::LeftOutLazily::new(root).bytes(&root.join(file))
-        .map_err(|why| format!("Cannot read {file}: {why}. No source lines shown."))?;
-    let text = String::from_utf8(bytes).map_err(|why| format!("Cannot read {file}: {why}. No source lines shown."))?;
-    let matches = digest.is_some_and(|digest| match digest.strip_prefix("git:") {
-        Some(hex) => crate::git::parse_oid(hex.as_bytes()).is_some_and(|oid| crate::parse_origin::names(&oid, text.as_bytes())),
-        None => crate::digest::of_string(&text) == digest,
-    });
-    if matches { Ok(text) } else { Err(format!("The current text of {file} could not be matched to the source index. Run `variance index` before reading its use lines.")) }
+/// `file`'s text, checked to be the one the index read: see [`crate::parse_origin::checked_source`].
+pub(super) fn checked_source(asking: &Asking<'_>, file: &str) -> Result<String, String> {
+    let digest = chain_lookup::digest(asking.layers, file);
+    crate::parse_origin::checked_source(asking.root, file, digest)
 }

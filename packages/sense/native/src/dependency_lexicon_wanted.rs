@@ -58,7 +58,7 @@ pub(super) fn owners(root: &Path, paths: &[String]) -> (Vec<Owner>, Vec<String>)
 
 /// The names the package owner reads in `owners`, in its order, which a manifest's directory sets.
 pub(super) fn internal(owners: &[Owner]) -> Vec<String> {
-    let mut named: Vec<(&str, &str)> = owners.iter().filter_map(|owner| Some((owner.directory.as_str(), owner.internal.as_deref()?))).collect();
+    let mut named: Vec<(&str, &str)> = owners.iter().filter(|owner| !owner.name.is_empty()).map(|owner| (owner.directory.as_str(), owner.name.as_str())).collect();
     named.sort_unstable_by(|a, b| crate::order::code_unit(a.0, b.0));
     named.into_iter().map(|(_, name)| name.to_owned()).collect()
 }
@@ -73,25 +73,24 @@ pub(super) fn held(root: &Path, catalogue: &Catalogue, moved: &[&str], reader: i
             Ok((bytes, observed)) => (Some(bytes), observed),
             Err(_) => (None, crate::publication_inputs::observed(&root.join(at))),
         };
-        let now = bytes.filter(|_| is_manifest(at)).and_then(|bytes| read(at, &bytes));
+        let now = bytes.filter(|_| at.rsplit('/').next() == Some("package.json") && is_manifest(at)).and_then(|bytes| read(at, &bytes));
         (now == catalogue.owner_of(at)).then(|| ((*at).to_owned(), observed))
     }).collect()
 }
 
-/// A manifest's owner row; none when it is not JSON, where the package owner reads no name either.
+/// A manifest's owner row; none when it is not a JSON object, where the package owner reads no name either.
 fn read(manifest: &str, bytes: &[u8]) -> Option<Owner> {
-    let value: serde_json::Value = serde_json::from_slice(bytes).ok()?;
+    let read = Manifest::read(bytes)?;
     // A package in more than one field is reported under the strongest: what ships, then what a consumer must bring, then what only builds.
     let mut kinds = BTreeMap::<String, &'static str>::new();
     for (field, kind) in [("dependencies", "dependency"), ("optionalDependencies", "optional"), ("peerDependencies", "peer"), ("devDependencies", "dev")] {
-        for package in value.get(field).and_then(serde_json::Value::as_object).into_iter().flat_map(|map| map.keys()) {
-            kinds.entry(package.clone()).or_insert(kind);
+        for package in read.declared(field) {
+            kinds.entry(package).or_insert(kind);
         }
     }
     let declared = kinds.keys().cloned().collect();
     Some(Owner { manifest: manifest.to_owned(), directory: parent(manifest).to_owned(),
-        name: value.get("name").and_then(serde_json::Value::as_str).unwrap_or("").to_owned(),
-        internal: Manifest::named(bytes).map(|(name, _)| name), declared, kinds })
+        name: read.name().unwrap_or("").to_owned(), declared, kinds })
 }
 
 /// What a pair's readings are shared by: the installed manifest it resolved to, or the pair's own owner when nothing did.

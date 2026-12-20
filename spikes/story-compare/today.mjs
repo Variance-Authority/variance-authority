@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { compareLoaded, compareReadings } from '../../packages/sense/dist/story/compare.js';
 import { regionsOfStory } from '../../packages/sense/dist/story/read.js';
-import stories from '../../packages/sense/dist/story/format.cjs';
+import * as stories from '../../packages/sense/dist/story/decode.js';
 
 const HARNESS = /story-plant|story-compare\/harness/;
 const bare = (notes) => notes.map(([at, text]) => [at, /^(?:handed|holds|returned) /.test(text) ? text.replace(/=ref\d+(?!\d)/g, '=ref') : text]);

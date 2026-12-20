@@ -436,7 +436,11 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
       while (next < settling.length) await settle(settling[next++]!);
     }));
     const seamless = seamed === undefined ? kept.seamless === true : !seamed;
-    await keepVerdicts(keptAsk, { deadline, ...(canary === undefined ? {} : { canary }), ...(seamless ? { seamless } : {}), ...(width === 1 ? { alone: true } : {}), tests: unbroken.learnt, verdicts: learnt });
+    const askedBreaks = plans.flatMap(({ row }, id) => {
+      if (!answered.has(row) && !stalled.has(id)) return [];
+      return [...row.each.tests.keys()].map((test) => ({ key: keys[id]!, test, mode: row.each.mode! }));
+    });
+    await keepVerdicts(keptAsk, { deadline, ...(canary === undefined ? {} : { canary }), ...(seamless ? { seamless } : {}), ...(width === 1 ? { alone: true } : {}), tests: unbroken.learnt, asked: askedBreaks, verdicts: learnt });
   } finally {
     // The run that repeats cases is over before its scratch goes, however this ended.
     await repeating?.stop();

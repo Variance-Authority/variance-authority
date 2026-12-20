@@ -60,7 +60,7 @@ pub(crate) fn attempt_readings(
     let lined: Option<Vec<bool>> = shape.lined.map(|lined| retried.iter().flat_map(|(row, tried)| tried.iter().map(|_| lined[*row as usize])).collect());
     let shape = CaseShape { readings: shape.readings, lined: lined.as_deref() };
     let folded = fold(&attempts, placed, budget, Some(&shape), |modules, lines, sets| {
-        let extras = CaseExtras { durations: Vec::new(), limits: Vec::new(), times: Vec::new(), lines, always_timed: false };
+        let extras = CaseExtras { durations: Vec::new(), limits: Vec::new(), times: Vec::new(), lines, visits: Vec::new(), endpoints: Vec::new(), always_timed: false };
         journey_format::encode(&attempts.tests, &extras, modules, sets, None)
     })?;
     case_readings_lay::attempts::section(&folded.bytes, &cases).map(Some)

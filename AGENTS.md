@@ -52,7 +52,7 @@ published API is not judged by its internal callers.
 
 ## Setup
 
-Node 22.12 or newer, and Yarn 4 through Corepack — `packageManager` in the root
+Node 22.22.2 or newer (24.15 on the 24 line), and Yarn 4 through Corepack — `packageManager` in the root
 `package.json` pins the version. Every command runs from the repository root, in
 a git checkout that has its history.
 
@@ -154,6 +154,9 @@ Look around:
   exists — called, extended, routed to — and new code is the exception: written
   only when the PR can show nothing existing could carry it. A second
   implementation is a defect.
+
+For a correctness decision that depends on action order or evidence moving
+between steps, consider [TLA+ for design](.agents/references/tla-for-design.md).
 
 Leave with an issue that carries `idea: build` when the change is a `feat`,
 `fix` or `perf`, the sentence of done, the kind
@@ -305,15 +308,15 @@ nothing a neighbour owns (the `alignment` reviewer). A change that writes a
 top-layer page gets a fifth, the `content-flow` reviewer, and it runs first:
 the other four wait until the page's structure passes. Fix what they mark
 blocking and run them again until none does; a finding still blocking after the
-second round is yours to fix or set aside, and every finding not fixed is named
-in the body. Then push the branch and open the PR, so CodeRabbit reviews
+second round is yours to fix or set aside, an `alignment` one only with a
+measurement or a failing case, and every finding not fixed is named in the body. Then push the branch and open the PR, so CodeRabbit reviews
 finished work. Never push to `main`.
 
 ## Outer loop — [validate and correct](.agents/references/outer-loop.md)
 
 Each cycle on the PR, from opening it or from picking up a failure, a comment
-or a conflict, puts the `agent:debugging` label on. Handing over swaps it for
-`agent:done`; stopping short of that takes it off and puts nothing on. Nothing
+or a conflict, puts the `agent:debugging` label on. `yarn handover <n>` swaps it
+for `agent:done`, or says what is in the way; stopping short of that takes it off and puts nothing on. Nothing
 announces a PR that has finished passing, so a cycle that is not stopping
 blocked ends by watching every check until it has finished, never with
 `agent:debugging` left on. `site` is the exception: it reports a change as a
@@ -327,9 +330,12 @@ Look around:
   [validate and correct](.agents/references/outer-loop.md).
 - Everything CodeRabbit said: `yarn review:coderabbit <n>` prints its summary
   comment, with the pre-merge checks and the merge risk, its review bodies and
-  its inline comments. It is an opportunity, never a blocker: a push it skipped
-  or was rate limited on is named, not waited for, and its summary is read all
-  the same.
+  its inline comments. A review it skipped or was rate limited on is named, not
+  waited for.
+- Its Alignment verdict, which it gives on a push it skipped too, minutes after
+  its check reads skipped, by editing a comment nobody is notified of. A failed
+  one is the red `alignment` check: fixed in the code, or cleared by a
+  measurement or a failing case in the body, never set aside by name.
 - What Codex finds on the open PR: `yarn review:codex <n>`, a reader from another
   model family that knows nothing but the PR. A run that could not happen is
   named, not waited for.

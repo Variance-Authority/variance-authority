@@ -8,6 +8,7 @@ import { parseArgs } from '../parse.js';
 import { answerConfigless, withoutConfig } from './configless.js';
 import { cloneOf, gitPublished } from './mainline-fixture.js';
 import { viewOutput } from './view-command.js';
+import * as liveView from './view-live-server.js';
 
 /** `variance view` reading its series from the git share a mainline publishes to on each push. */
 
@@ -53,4 +54,24 @@ describe('the series a git share keeps', () => {
     expect(said).toBe('view: reading 1 commit kept on main in the last 14 days\nview: read 1 of 1\n');
     expect(again).toEqual([]);
   }, 60_000);
+});
+
+
+it('prints the live Map address when view is asked to serve', async () => {
+  const serve = vi.spyOn(liveView, 'serveLiveView').mockImplementation(async (_parsed, _root, here) => {
+    here?.progress?.('reading the local record');
+    return { url: 'http://127.0.0.1:12345/', err: '', close: async () => {} };
+  });
+  try {
+    const parsed = parseArgs(['view', 'live']);
+    if (!withoutConfig(parsed)) throw new Error('`view` answers without a config');
+    const out = vi.fn();
+    const err = vi.fn();
+    await answerConfigless(parsed, { out, err });
+    expect(out).toHaveBeenCalledWith('http://127.0.0.1:12345/\n');
+    expect(err).toHaveBeenCalledWith('view: reading the local record\n');
+    expect(serve).toHaveBeenCalledWith(parsed, process.cwd(), expect.any(Object));
+  } finally {
+    serve.mockRestore();
+  }
 });

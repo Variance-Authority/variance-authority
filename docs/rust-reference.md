@@ -85,6 +85,65 @@ tests, `tests/negates.rs` for an integration test target. A case in the row is a
 test by its libtest path, such as `tests::adds`. Only files under the repository
 root are recorded, so a dependency in the Cargo registry is never a region.
 
+## Record a story of each test
+
+A [test story](test-stories.md) is the order in which one test entered your
+functions. Set `VARIANCE_AUTHORITY_STORY=1` on the same command, and each test
+the run records leaves its story too:
+
+```bash
+VARIANCE_AUTHORITY_STORY=1 npm exec -- variance cargo --suite unit
+```
+
+The build adds SanitizerCoverage on stable rustc, which numbers every basic
+block of your workspace's crates, and links a small runtime that writes the
+blocks each test ran, in order. Your crates are built once more for this, in a
+`variance-taped` directory beside `variance`, so a run without stories rebuilds
+nothing. Each block is placed by the line tables of the binary, so the build
+keeps them (`-C debuginfo=line-tables-only`) whatever your profile says.
+
+A Rust story holds less than a JavaScript one:
+
+- each function's entry, closures among them, named as
+  [a row names them](#what-a-row-holds), and each round of a loop's body, as
+  `for#0/body`. No values, branches or lines are recorded;
+- only the test's own process. A process the test starts is not told;
+- each thread's order apart, one thread's after another's, in the order the
+  threads first ran. Each thread holds its own blocks and writes them a batch at
+  a time, so threads running at once do not wait on each other. A call a thread
+  makes is read under whatever its thread ran before it, not the code that
+  handed it the work;
+- code built without optimisation. A function inlined into its caller has no
+  entry of its own, so a crate your profile optimises loses its calls;
+- not on Windows: the runtime is written against the C library of macOS and
+  Linux.
+- only for the machine that runs the tests. A build for another target, given
+  by `--target`, `CARGO_BUILD_TARGET` or `build.target`, stops at its first
+  compile and names both targets.
+
+A story is written of a test that failed as of one that passed. A tape keeps
+2^28 blocks; past that the story is partial and says how many it left off. A
+test whose process did not exit, killed or aborted, leaves a story marked lost,
+and one that left no tape at all is named on stderr.
+
+[`variance story --amplifiers`](test-stories.md#which-callers-multiply-work)
+reads these stories as it reads any other. Its `quadratic` mark needs one test
+run at three sizes or more: in Rust, the tests one macro or one parameterised
+body writes are one test, as one `it.each` body is, since the line tables give
+them the same line of the same file. Tests written out one by one, or at one line
+of different files, are each their own:
+
+```rust
+macro_rules! sizes {
+    ($($name:ident: $n:expr),*) => {$(
+        #[test]
+        fn $name() { dedupe(&(0..$n).collect::<Vec<u32>>()); }
+    )*};
+}
+
+sizes!(at_8: 8, at_16: 16, at_32: 32);
+```
+
 ## Run only the tests a change reached
 
 `variance select --suite unit --since origin/main` prints the test files the

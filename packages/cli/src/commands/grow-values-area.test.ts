@@ -1,6 +1,6 @@
 // compass: variance-authority.reach
 import { describe, expect, it, vi } from 'vitest';
-import type { Route, StoryEntry } from '@variance-authority/sense/story';
+import type { Handed, StoryEntry } from '@variance-authority/sense/story';
 import { INDEX, PAY, block, growFixture } from './grow.fixture.js';
 
 /** The stories the checkout holds, by case: each function of `charge.ts` it stopped at, with the notes said there. */
@@ -16,19 +16,10 @@ vi.mock('@variance-authority/sense/story', async (importActual) => {
       const [file, name] = key.split('\0') as [string, string];
       return { path: key, file, name, visits: 1 };
     }),
-    readRoute: (_root: string, path: string): Route => ({
-      file: path.split('\0')[0]!,
-      name: path.split('\0')[1]!,
-      before: [],
-      route: (told.stories.get(path) ?? []).map(({ name, startLine, endLine, said }) => ({
-        repeat: [{ token: { place: { file: CHARGE, name, kind: 'function', at: `${CHARGE}#${name}/entry`, startLine, endLine }, entered: 1, arms: [], said } }],
-        times: 1,
-      })),
-      files: [CHARGE],
-      unresolved: [],
-      untaken: [],
-      untaped: 0,
-      interleaved: 0,
+    readHanded: (_root: string, path: string): Handed => ({
+      partial: false,
+      unordered: new Set(),
+      handed: new Map((told.stories.get(path) ?? []).map(({ name, startLine, said }) => [`${CHARGE}\0${name}\0${startLine}`, said.filter((one) => one.startsWith('handed ') || one.startsWith('returned '))])),
     }),
   };
 });
@@ -128,9 +119,9 @@ describe('variance grow over an area, with no function named', () => {
     });
     storied();
     const text = (await grow(root, '--file', 'packages/a/src', '--limit', '20')).out;
-    expect(text).toContain('  packages/a/src/charge.ts:1-5 charge, 5 lines: C, next: breaks a kept `proves` verdict caught; 1 own case, 1 case of other packages; 2 stories, 8 classes not handed; no verdict');
-    expect(text).toContain('  packages/a/src/charge.ts:10-10 tax, 1 line: C, next: breaks a kept `proves` verdict caught; 1 own case, 1 case of other packages; 2 stories, 0 classes not handed; no verdict');
-    expect(text).toContain('  packages/a/src/charge.ts:11-11 ids, 1 line: C, next: breaks a kept `proves` verdict caught; 1 own case, 1 case of other packages; a generator; no verdict');
+    expect(text).toContain('  packages/a/src/charge.ts:1-5 charge, 5 lines: C (provisional), next: breaks a kept `proves` verdict caught; 1 own case, 1 case of other packages; 2 stories, 8 classes not handed; no verdict');
+    expect(text).toContain('  packages/a/src/charge.ts:10-10 tax, 1 line: C (provisional), next: breaks a kept `proves` verdict caught; 1 own case, 1 case of other packages; 2 stories, 0 classes not handed; no verdict');
+    expect(text).toContain('  packages/a/src/charge.ts:11-11 ids, 1 line: C (provisional), next: breaks a kept `proves` verdict caught; 1 own case, 1 case of other packages; a generator; no verdict');
   });
 
   it('counts a function no story reached as unread, with the test files that record one', async () => {

@@ -61,6 +61,8 @@ export type GrowIndex = typeof INDEX | {
 export interface GrowCheckout {
   /** Each declared suite, of the kind its name says, with its record, or `null` for none. */
   readonly suites?: Readonly<Record<string, GrowIndex | null>>;
+  /** The root config's scope policy, written before opening any records. */
+  readonly grow?: { readonly slices?: readonly { readonly glob: string; readonly colour: string }[]; readonly support?: readonly string[] };
   /** No `variance.config.json`: the one record lies where a repository without suites keeps it. */
   readonly undeclared?: true;
   /** A second commit that rewrites `refund`'s body, after the record, and adds a README no suite can record. */
@@ -135,7 +137,10 @@ export function growFixture(): { readonly checkout: (options?: GrowCheckout) => 
     await write('package.json', '{"name":"grow-fixture","private":true,"workspaces":["packages/*"]}\n');
     const suites = options.suites ?? { unit: INDEX };
     if (options.undeclared !== true) {
-      await write('variance.config.json', JSON.stringify({ suites: Object.fromEntries(Object.keys(suites).map((name) => [name, { kind: name }])) }));
+      await write('variance.config.json', JSON.stringify({
+        suites: Object.fromEntries(Object.keys(suites).map((name) => [name, { kind: name }])),
+        grow: options.grow,
+      }));
     }
     await write('packages/a/package.json', '{"name":"a"}\n');
     await write('packages/b/package.json', '{"name":"b"}\n');

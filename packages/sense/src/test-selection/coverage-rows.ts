@@ -225,7 +225,9 @@ function digested(rows: readonly CoverageBlock[], text: string): CoverageBlock[]
   const owned = new Map<number, CoverageBlock[]>();
   for (const row of rows) {
     if (row.owner === undefined || row.startLine === undefined || !row.source) continue;
-    owned.set(row.owner, [...(owned.get(row.owner) ?? []), row]);
+    const siblings = owned.get(row.owner);
+    if (siblings === undefined) owned.set(row.owner, [row]);
+    else siblings.push(row);
   }
   return rows.map((row) => {
     if (row.startLine === undefined || row.endLine === undefined || !row.source) return row;
@@ -236,10 +238,12 @@ function digested(rows: readonly CoverageBlock[], text: string): CoverageBlock[]
       const from = Math.max(child.startLine! + 1, line);
       const to = Math.min(child.endLine! - 1, row.endLine);
       if (from > to) continue;
-      own.push(...lines.slice(line - 1, from - 1), '\0');
+      for (let at = line; at < Math.min(from, lines.length + 1); at += 1) own.push(lines[at - 1]!);
+      own.push('\0');
       line = to + 1;
     }
-    own.push(...lines.slice(line - 1, row.endLine));
+    // One push per line: a region can run past the arguments one call takes.
+    for (let at = line; at <= Math.min(row.endLine, lines.length); at += 1) own.push(lines[at - 1]!);
     return { ...row, digest: digestString(own.join('\n')) };
   });
 }

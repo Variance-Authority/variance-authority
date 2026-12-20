@@ -252,7 +252,13 @@ it in `0-2` or `3-` above.
 This repository's own agents run another line after each edit, as
 `yarn test:loop`: their linter in front of it, and
 `VARIANCE_AUTHORITY_BUDGET=15` in place of the distance. The budget is seconds
-of recorded test time, and any line can set it. With no
+of recorded test time, and it bounds what runs beside the change, never the
+change itself. Every test file the change added or edited runs, whatever its
+time and whether the record has seen it: the runner keeps what it collects of
+the edited paths, so an edited source file runs nothing on its own. Their
+recorded time is spent first, and the budget admits further tests only in what
+is left, even none. A change that edits 300 tests runs all 300; to run fewer,
+start the line past 0 hops or name the files. With no
 `VARIANCE_AUTHORITY_AT_DISTANCE` beside it, the run takes the changed files'
 own tests first. A test is a file's own when it sits in the file's package and,
 along the edges it ran, imports the file and no other module that imports the

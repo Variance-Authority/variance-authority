@@ -45,6 +45,7 @@ export function storyPageSource(limit = storyTap.TAPE_LIMIT, part?: string): str
   return `(() => {
 const NOTE_LIMIT = ${storyTap.NOTE_LIMIT};
 const NOTE_LENGTH = ${storyTap.NOTE_LENGTH};
+const TICK = ${storyTap.TICK};
 const GAVE_LIMIT = ${storyHandOver.GAVE_LIMIT};
 const storyHanded = { createHanded: (${storyHanded.createHanded.toString()}) };
 const storyHandOver = { createHandOver: (${storyHandOver.createHandOver.toString()}) };
@@ -206,6 +207,8 @@ export interface PageStories {
 
 /** Assemble page stories per case and write each one into `directory`. */
 export function pageStories(directory: string): PageStories {
+  // TODO: Stamp Playwright, Vitest browser mode, Rstest browser mode and
+  // subject-recorder journey stories when their coverage can name the case's cycle.
   const writer = format.storyWriter(directory);
   const tapes = new Map<string, CaseTape>();
   const keyOf = ({ file, name, id, project }: StoryCase): string => caseOwner.packCase(file, name, id, project);

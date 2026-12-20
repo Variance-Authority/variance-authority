@@ -7,16 +7,23 @@
 use std::collections::BTreeSet;
 
 use crate::harvest::is_bound;
+use crate::compact::Layer;
 use crate::help_declared::DeclaredName;
-use crate::help_members::{Member, A_CLASS, A_TYPE_LITERAL};
-use crate::help_surface::{Surface, Value};
+use crate::help_js_export::ToJavaScript;
+use crate::help_members::Member;
+use crate::help_surface::Value;
 use crate::help_member_words::{member_stop, USES_READ_FROM};
+use crate::help_reach::{Reach, Who};
 use crate::help_symbol_answer::{declaration_kind_order, kept_as, unread_line};
 use crate::help_symbol_published::joined_sites;
 use crate::help_usage::{importers, Asked};
+use crate::member_declarations::{A_CLASS, A_TYPE_LITERAL};
 use crate::read_any::{language_of, Language};
 
-use super::{list_kinds, list_own, more_line, narrow, nearest, order_line, places, Asking, Counts};
+use super::javascript::javascript_uses;
+use super::own::list_own;
+use crate::help_in_file::spelled_in_file;
+use super::{list_kinds, more_line, narrow, nearest, order_line, places, Asking, Counts};
 
 /// The lines a kept name opens with, its declaring files' block first, and the rest: the binding files, the imports and each file's own uses.
 pub(super) struct Keeping {
@@ -40,7 +47,7 @@ pub(super) fn member_uses(asking: &Asking<'_>, member: &str, members: &[Member],
     let mut lines = if kept.iter().any(|held| !is_bound(&held.kind)) {
         let keeping = keeping(asking, kept)?;
         let mut lines = keeping.first;
-        if file.is_none() { lines.extend(others_lines(name, Vec::new(), &[], &ordered(members, from), true)); }
+        if file.is_none() { lines.extend(others_lines(name, Vec::new(), &[], &ordered(members, from), true, asking.layers)); }
         lines.extend(keeping.rest);
         lines.extend([String::new(), format!("`{name}` is a member too, {declared}")]);
         lines.extend(member_lines(asking, member, members));
@@ -80,11 +87,11 @@ pub(super) fn beside(asking: &Asking<'_>, member: &str, members: &[Member], kept
 /// Every declaration beside the one answered first, in the order the answer
 /// names them, `below` when each is answered in a section of its own; nothing
 /// when there is none.
-pub(super) fn others_lines(name: &str, namesakes: Vec<String>, kept: &[&DeclaredName], members: &[&Member], below: bool) -> Vec<String> {
+pub(super) fn others_lines(name: &str, namesakes: Vec<String>, kept: &[&DeclaredName], members: &[&Member], below: bool, layers: &[Layer]) -> Vec<String> {
     let mut others = namesakes;
     let mut kept = kept.to_vec();
     kept.sort_by_key(|held| declaration_kind_order(held));
-    others.extend(kept.iter().filter(|held| !is_bound(&held.kind)).map(|held| format!("{}:{}{}, not exported", held.at, held.line, spelled_as(&held.name, name))));
+    others.extend(kept.iter().filter(|held| !is_bound(&held.kind)).map(|held| format!("{}:{}{}, not exported{}", held.at, held.line, spelled_as(&held.name, name), ToJavaScript::clause(listing(layers, held).as_ref()))));
     others.extend(members.iter().map(|site| format!("{}:{}, a member of `{}`", site.at, site.line, site.on)));
     if others.is_empty() { return others }
     let count = others.len();
@@ -200,7 +207,7 @@ pub(super) fn private_uses(asking: &Asking<'_>, declarations: &[DeclaredName], u
 /// use each declaration of `kept`, read where its kept answer reads them — the
 /// files the name reaches, and the file that declares it.
 pub(super) fn consumer_uses(asking: &Asking<'_>, consumer: &str, kept: &[&DeclaredName]) -> String {
-    let &Asking { owners, layers, name, surface, .. } = asking;
+    let &Asking { owners, layers, name, .. } = asking;
     let mut declaring: Vec<&DeclaredName> = kept.iter().copied().filter(|held| !is_bound(&held.kind)).collect();
     declaring.sort_by_key(|held| declaration_kind_order(held));
     let asked: Vec<Vec<Asked>> = declaring.iter().map(|held| vec![Asked { file: held.at.clone(), name: name.to_owned() }]).collect();
@@ -213,26 +220,27 @@ pub(super) fn consumer_uses(asking: &Asking<'_>, consumer: &str, kept: &[&Declar
         } else { Vec::new() };
         (format!("{}:{}", held.at, held.line), joined_sites(&[], [], &group.uses, &group.through), own)
     });
-    let reaches: Vec<String> = declaring.iter().map(|held| format!("`{name}`, declared at {}:{}{}", held.at, held.line, private_reach(held, surface))).collect();
+    let reaches: Vec<String> = declaring.iter().map(|held| format!("`{name}`, declared at {}:{}{}", held.at, held.line, private_reach(asking, held, ToJavaScript::of_kept(layers, held)))).collect();
     let nothing = format!("No indexed line of {consumer} names {}.", reaches.join(", or "));
     super::consumer::answer(asking, consumer, readings, &nothing)
 }
 
 /// What each kept row is and who can reach it, the imports that reach their files, and the lines of those files that use the name.
 fn keeping(asking: &Asking<'_>, kept: &[&DeclaredName]) -> Option<Keeping> {
-    let &Asking { name, surface, .. } = asking;
+    let name = asking.name;
     let mut selected = kept.to_vec();
     selected.sort_by_key(|held| declaration_kind_order(held));
     let first = selected.first()?;
     asking.listed.borrow_mut().sites.extend(selected.iter().map(|held| (held.at.clone(), held.line)));
     let files = files_of(&selected);
     let (bound, declaring): (Vec<_>, Vec<_>) = selected.iter().copied().partition(|held| is_bound(&held.kind));
-    let (opening, mut rest) = if declaring.is_empty() { (kept_lines(name, &bound, surface), Vec::new()) } else { (kept_lines(name, &declaring, surface), kept_lines(name, &bound, surface)) };
+    let (opening, mut rest) = if declaring.is_empty() { (kept_lines(asking, &bound), Vec::new()) } else { (kept_lines(asking, &declaring), kept_lines(asking, &bound)) };
     let home = (!first.by.is_empty()).then_some(first.by.as_str());
     // Java's own package names its type with no import, so its uses are not called imports.
     let verb = if first.reach.as_deref() == Some("package") { "Named" } else { "Imported" };
     let Imported { imports, own } = imported(asking, verb, name, home, &files, &files_of(&declaring))?;
     rest.extend(imports.into_iter().chain(own));
+    rest.extend(javascript_uses(asking, declaring.iter().filter_map(|held| listing(asking.layers, held))));
     Some(Keeping { first: opening, rest })
 }
 
@@ -247,7 +255,8 @@ struct Imported {
 /// file that uses it where it is declared, or where it is bound.
 fn imported(asking: &Asking<'_>, verb: &str, name: &str, home: Option<&str>, files: &BTreeSet<&str>, declaring: &BTreeSet<&str>) -> Option<Imported> {
     let &Asking { owners, layers, .. } = asking;
-    let asked = files.iter().map(|&file| Asked { file: file.to_owned(), name: name.to_owned() }).collect();
+    let asked: Vec<_> = files.iter().map(|&file| Asked { file: file.to_owned(), name: name.to_owned() }).collect();
+    let at: Vec<_> = files.iter().map(|&file| file.to_owned()).collect();
     let read = importers(owners, layers, &[asked]);
     let group = read.groups.first()?;
     let mut imports = Vec::new();
@@ -258,11 +267,13 @@ fn imported(asking: &Asking<'_>, verb: &str, name: &str, home: Option<&str>, fil
         imports.push(format!("\n{verb} in {}{split}.{}", places(count.certain), count.may_read(name)));
         list_kinds(&mut imports, asking, home, sites);
     }
+    // The file may export another declaration under the name, whose lines are not this one's.
+    let spelled = spelled_in_file(owners, layers, &at, name);
     let mut own = Vec::new();
     let mut at = None;
-    for site in &read.in_file {
+    for site in &spelled {
         if at == Some(site.at.as_str()) { continue }
-        list_own(&mut own, asking, &site.at, if declaring.contains(site.at.as_str()) { "declares" } else { "binds" }, &read.in_file);
+        list_own(&mut own, asking, &site.at, if declaring.contains(site.at.as_str()) { "declares" } else { "binds" }, &spelled);
         at = Some(&site.at);
     }
     Some(Imported { imports, own })
@@ -273,15 +284,16 @@ fn files_of<'d>(rows: &[&'d DeclaredName]) -> BTreeSet<&'d str> {
 }
 
 /// What each row is, where it is written and who can reach it there; every row is declared, or every one is bound.
-fn kept_lines(name: &str, rows: &[&DeclaredName], surface: Surface<'_>) -> Vec<String> {
+fn kept_lines(asking: &Asking<'_>, rows: &[&DeclaredName]) -> Vec<String> {
+    let name = asking.name;
     match rows {
         [] => Vec::new(),
-        [only] => vec![format!("`{name}` [{}] is {}, at {}:{}{}{}.", only.kind, kept_as(only), only.at, only.line, spelled(only, name), private_reach(only, surface))],
+        [only] => vec![format!("`{name}` [{}] is {}, at {}:{}{}{}.", only.kind, kept_as(only), only.at, only.line, spelled(only, name), private_reach(asking, only, listing(asking.layers, only)))],
         [first, ..] => {
             let files = files_of(rows).len();
             let count = if files == rows.len() { format!("{files} files") } else { places(rows.len()) };
             let mut lines = vec![format!("`{name}` is {}, in {count}:", kept_as(first))];
-            lines.extend(rows.iter().map(|held| format!("  {}:{}{} [{}]{}", held.at, held.line, spelled(held, name), held.kind, private_reach(held, surface))));
+            lines.extend(rows.iter().map(|held| format!("  {}:{}{} [{}]{}", held.at, held.line, spelled(held, name), held.kind, private_reach(asking, held, listing(asking.layers, held)))));
             lines
         }
     }
@@ -300,23 +312,27 @@ pub(super) fn spelled_as(spelled: &str, asked: &str) -> String {
     }
 }
 
-fn private_reach(held: &DeclaredName, surface: Surface<'_>) -> String {
-    if let Some(line) = held.holder_line {
-        let holder = held.holder.as_ref().map(|name| format!("`{name}`"));
-        let who = holder.clone().unwrap_or_else(|| format!("the function written at {}:{line}", held.at));
-        let inside = holder.as_deref().unwrap_or("that function");
-        return format!(", so only {who} can name it: it is declared inside {inside}");
-    }
-    match held.reach.as_deref() {
-        Some("file") => ", so nothing outside that file can import it".into(),
-        Some("module") => ", so only its module and the modules inside it can name it".into(),
-        Some("package") => ", so only its package can name it".into(),
-        Some("underscore" | "all") => {
+/// The export to JavaScript of a kept declaration, in an answer that lists its uses there.
+fn listing<'a>(layers: &'a [Layer<'a>], held: &'a DeclaredName) -> Option<ToJavaScript<'a>> {
+    ToJavaScript::of_kept(layers, held).map(|export| export.listing(&held.by))
+}
+
+/// Who can name a kept declaration, and its export to JavaScript, where Rust's rule does not hold.
+fn private_reach(asking: &Asking<'_>, held: &DeclaredName, to_javascript: Option<ToJavaScript<'_>>) -> String {
+    let reach = Reach::of(held, to_javascript);
+    let within = reach.within();
+    let said = match &reach.who {
+        Who::Holder { named, again } => format!(", so only {named} can name it: it is declared inside {again}"),
+        Who::File => ", so nothing outside that file can import it".into(),
+        Who::Module => format!(", so only its module and the modules inside it can name it{within}"),
+        Who::Package => ", so only its package can name it".into(),
+        Who::ByName(_) => {
             let file = &held.at;
             let query = format!(r"\b{}\b", held.name);
-            let ask = surface.question("grep", &[("query", Value::Text(&query)), ("to", Value::Text(file))]);
+            let ask = asking.surface.question("grep", &[("query", Value::Text(&query)), ("to", Value::Text(file))]);
             format!("; another module can still import it by name, which {ask} finds")
         }
-        _ => "; who can reach it is not recorded".into(),
-    }
+        Who::Unrecorded => format!("; who can reach it{within} is not recorded"),
+    };
+    said + &ToJavaScript::clause(reach.to_javascript.as_ref())
 }

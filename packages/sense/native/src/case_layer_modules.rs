@@ -9,7 +9,7 @@ use crate::case_shard::{Inventory, ShardModule};
 use crate::journey_record::{Block, Module};
 
 use super::case_layer_landing::Pairing;
-use super::case_layer_lines::LaidLines;
+use super::case_layer_lines::LaidCases;
 use super::case_layer_sets::{Source, Translation, EMPTY};
 
 /// One module of a layer's output, its sets named in the output pool.
@@ -74,7 +74,7 @@ pub(crate) struct Over<'a> {
 pub(crate) struct Layer<'a> {
     pub sets: Translation,
     pub from_held: Source<'a>,
-    pub lines: Option<LaidLines>,
+    pub lines: LaidCases,
     pub ran: u32,
 }
 
@@ -130,10 +130,9 @@ impl Layer<'_> {
                 _ => None,
             };
             let here = carried_in.map_or(mine, |carried| self.sets.union(mine, carried));
-            if let Some(lines) = self.lines.as_mut() {
-                let landed = held.zip(carried_in).map(|(over, carried)| (over.row, from as u32, carried));
-                lines.recorded(at, block as u32, run_module, mine, landed);
-            }
+            let landed = held.zip(carried_in).map(|(over, carried)| (over.row, from as u32, carried));
+            let inherits = held.is_some_and(|over| over.pairing.inherits[block]);
+            self.lines.recorded(at, block as u32, run_module, mine, landed, inherits);
             loaded.push(recorded.loaded[block] || held.is_some_and(|over| from >= 0 && over.module.loaded[from as usize]));
             let landed_over = match held {
                 Some(over) if from >= 0 => self.held_over(over.module, from as usize)?,

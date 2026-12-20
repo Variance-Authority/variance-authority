@@ -82,6 +82,7 @@ import { readingLines, type ExecutionNarrowing, type FileReading, type Selection
 import { jsonOf } from './select-json.js';
 import { many } from './prose-counts.js';
 import { declinedNotes, ignoredNotes, recordingNotes, unreadNotes } from './select-notes.js';
+import type { LocalAnswer } from './select-local.js';
 import type { SelectInstall } from './select-beyond.js';
 import type { LeftToMainline } from './select-markdown.js';
 import type { RecordSource } from './suite-base.js';
@@ -135,6 +136,16 @@ export type SelectGround =
       readonly rests: readonly string[];
     };
 
+/**
+ * A readable budget prices direct edits since the journal. Without a whole
+ * observation, the local fallback must account for every stand and install.
+ */
+export function withEdits(input: SelectInput, moved: readonly string[], journal: readonly string[] = moved): SelectInput {
+  const { ground } = input;
+  const edited = ground.kind === 'read' && ground.narrowing.whole.length > 0 ? journal : moved;
+  return { ...input, edited };
+}
+
 export interface SelectInput {
   /** Where the journal is, or would have been. Named in every outcome. */
   readonly at: string;
@@ -157,6 +168,10 @@ export interface SelectInput {
   readonly resting?: readonly string[];
   /** What the install changed whole, when it changed a file. Said after `resting`. */
   readonly install?: SelectInstall;
+  /** Journal edits including empty additions, or all moved paths for a before change, preserved for shards. */
+  readonly edited?: readonly string[];
+  /** Importers selected by the local planner when the record could not narrow. */
+  readonly fell?: LocalAnswer;
   readonly ground: SelectGround;
 }
 

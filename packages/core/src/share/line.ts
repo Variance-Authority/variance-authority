@@ -186,6 +186,14 @@ export function linePath(line: ShareLine): string {
   return `at/${line.at}/${path}`;
 }
 
+/**
+ * Where a store whose images every line shares keeps what `line` holds at
+ * `path`: an image at `images/<digest>`, and the rest under the line.
+ */
+export function sharedPath(line: ShareLine, path: 'manifest.json' | BlobPath): string {
+  return path.startsWith('images/') ? path : `${linePath(line)}/${path}`;
+}
+
 /** The pattern of every path {@link linePath} gives `line` kept at a commit, the commit a `*`. */
 export function keptAtPattern(line: ShareLine): string {
   return `at/*/${linePath({ kind: line.kind, name: line.name })}`;

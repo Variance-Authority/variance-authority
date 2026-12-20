@@ -190,11 +190,8 @@ pub(crate) fn answer(request: Request<'_>) -> Option<(i32, String)> {
     let mut tests = Vec::with_capacity(journey.tests());
     let mut complete = true;
     let mut any_stopped = false;
-    let duration = journey.test_words(&LAYOUT.cases.duration).ok()?;
-    let limits = journey.test_words(&LAYOUT.cases.limit).ok()?;
-    let timed = |column: &Option<Vec<u32>>, row: usize| {
-        column.as_ref().map(|column| column[row]).filter(|&value| value != LAYOUT.coverage.no_duration)
-    };
+    let duration = journey.test_times(&LAYOUT.cases.duration).ok()?;
+    let limits = journey.test_times(&LAYOUT.cases.limit).ok()?;
     for row in 0..journey.tests() {
         let stopped = match journey.test_settled(row).ok()? {
             Some(STOPPED) => {
@@ -213,8 +210,8 @@ pub(crate) fn answer(request: Request<'_>) -> Option<(i32, String)> {
             file: journey.test_file(row).ok()?,
             name: journey.test_name(row).ok()?,
             stopped,
-            duration: timed(&duration, row),
-            limit: timed(&limits, row),
+            duration: duration[row],
+            limit: limits[row],
         });
     }
     let mut view = View {

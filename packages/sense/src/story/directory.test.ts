@@ -4,13 +4,14 @@ import { tmpdir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { testCoverageFile } from '../test-selection/index.js';
-import { askedForStories, recordOfStories, storyDirectories, storyDirectory } from './directory.js';
+import { askedForStories, storyDirectories, storyDirectory } from './directory.js';
 
 /**
  * The reader as it ships: built, because the story format it reads `require`s
  * its neighbours by the names the build gives them.
  */
-const { listStories, readRoute } = (await import('../../dist/story/read.js')) as typeof import('./read.js');
+const { listStories } = (await import('../../dist/story/entries.js')) as typeof import('./entries.js');
+const { answerStory } = (await import('../../dist/story/answer.js')) as typeof import('./answer.js');
 const { encodeStory, labelOf, readingOf, READINGS, storyWriter } = (await import('../../dist/story/format.cjs')).default as typeof import('./format.cjs');
 
 async function repository(config: object): Promise<string> {
@@ -21,8 +22,8 @@ async function repository(config: object): Promise<string> {
 }
 
 /** One case's story over one module of two regions, visited in order. */
-function story(root: string): { key: string; bytes: Buffer } {
-  const key = `${root}/src/cart.test.ts\u0000removes the last item\u00001`;
+function story(root: string, name = 'removes the last item'): { key: string; bytes: Buffer } {
+  const key = `${root}/src/cart.test.ts\u0000${name}\u00001`;
   const bytes = encodeStory(
     {
       tape: Int32Array.from([0, 1]), taped: 2, visits: 2, at: [0], keys: [key], notes: [], lines: [], unnoted: 0, held: new Map(),
@@ -34,9 +35,8 @@ function story(root: string): { key: string; bytes: Buffer } {
 }
 
 describe('where stories go', () => {
-  it('beside the record the run writes, and back to it', () => {
+  it('beside the record the run writes', () => {
     expect(storyDirectory('/cache/suites/unit/coverage.bin')).toBe('/cache/suites/unit/coverage.stories');
-    expect(recordOfStories('/cache/suites/unit/coverage.stories')).toBe('/cache/suites/unit/coverage.bin');
   });
 
   it('only when the run asks for them', () => {
@@ -68,12 +68,14 @@ describe('where stories go', () => {
 
     const { key, bytes } = story(root);
     storyWriter(storyDirectory(unit))(key, bytes);
+    await writeFile(resolve(storyDirectory(unit), 'notes.txt'), 'a file beside the stories');
     const [listed, ...rest] = listStories(root);
     expect(rest).toEqual([]);
     expect(listed).toMatchObject({ file: 'src/cart.test.ts', name: 'removes the last item', visits: 2 });
-    expect(recordOfStories(dirname(listed!.path))).toBe(unit);
+    expect(dirname(listed!.path)).toBe(storyDirectory(unit));
     // No record beside it yet, so the module is on the route as its file.
-    expect(readRoute(root, listed!.path)).toMatchObject({ files: ['src/cart.ts'], unresolved: ['src/cart.ts'] });
+    const answer = answerStory({ path: listed!.path, root, json: true, whole: true });
+    expect(JSON.parse('text' in answer ? answer.text : answer.refused)).toMatchObject({ files: ['src/cart.ts'], unresolved: ['src/cart.ts'] });
   });
 
   it('keeps a case\'s last readings, each under the label its run gave, newest first', async () => {
@@ -92,8 +94,32 @@ describe('where stories go', () => {
     expect(listed.every((entry, at) => at === 0 || entry.written! <= listed[at - 1]!.written!)).toBe(true);
   });
 
+  it('marks a case at the story retention cap across labels and cycles, in its own directory only', async () => {
+    const root = await repository({ suites: { unit: { kind: 'unit' }, other: { kind: 'unit' } } });
+    const unit = storyDirectory(testCoverageFile(root, { suite: 'unit' }));
+    const other = storyDirectory(testCoverageFile(root, { suite: 'other' }));
+    const { key, bytes } = story(root);
+    const earlier = storyWriter(unit, 'slow', 'earlier');
+    const current = storyWriter(unit, 'fast', 'current');
+    earlier(key, bytes);
+    for (let at = 0; at < READINGS; at += 1) (at % 2 === 0 ? earlier : current)(key, bytes);
+    storyWriter(other, 'fast', 'current')(key, bytes);
+    const spare = story(root, 'under the cap');
+    storyWriter(unit, 'fast', 'current')(spare.key, spare.bytes);
+
+    const listed = listStories(root);
+    const full = listed.filter((entry) => dirname(entry.path) === unit && entry.name !== 'under the cap');
+    expect(full).toHaveLength(READINGS);
+    expect(new Set(full.map(({ label }) => label))).toEqual(new Set(['slow', 'fast']));
+    expect(new Set(full.map(({ storyRun }) => storyRun))).toEqual(new Set(['earlier', 'current']));
+    expect(full.every((entry) => ({ ...entry }).retentionReached === true)).toBe(true);
+    expect(listed.filter((entry) => entry.name === 'under the cap' || dirname(entry.path) === other)).toHaveLength(2);
+    expect(listed.filter((entry) => 'retentionReached' in entry)).toEqual(full);
+  });
+
   it('reads a reading\'s name back, and a story written before readings as one with no time', () => {
-    expect(readingOf(`${'a'.repeat(32)}.1790000000000-41-2.slow.story`)).toEqual({ stem: 'a'.repeat(32), written: 1790000000000, label: 'slow' });
+    expect(readingOf(`${'a'.repeat(32)}.1790000000000-41-2.slow.story`)).toEqual({ stem: 'a'.repeat(32), written: 1790000000000, label: 'slow', process: '41~', place: 2 });
+    expect(readingOf(`${'a'.repeat(32)}.1790000000000-41-2~40-a.story`)).toMatchObject({ process: '41~40-a', place: 2, storyRun: '40-a' });
     expect(readingOf(`${'a'.repeat(32)}.story`)).toEqual({ stem: 'a'.repeat(32) });
     expect(readingOf('notes.txt')).toBeUndefined();
     expect([labelOf(undefined), labelOf('1'), labelOf('--'), labelOf('flag on')]).toEqual([undefined, undefined, undefined, 'flag-on']);

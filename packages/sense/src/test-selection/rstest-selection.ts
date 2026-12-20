@@ -47,6 +47,7 @@ export function selectionPlugins(
 ) {
   const { argv = process.argv, env = process.env, say = (line: string) => process.stderr.write(`${line}\n`) } = context;
   const request = { root, from: configRoot, ...(options.suite === undefined ? {} : { suite: options.suite }) };
+  // Rstest shares one selection across project planning hooks, so no hook supplies the run’s full collection.
   const asked = askedSelection(options.selection, () => coverageFile, request, env);
   if (asked === undefined) return [];
   if (watching(argv)) {

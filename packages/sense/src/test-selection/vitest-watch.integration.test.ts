@@ -6,6 +6,14 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { afterEach, expect, it } from 'vitest';
 import { decodeTestCoverage } from './format.js';
+import { storyDirectory } from '../story/directory.js';
+import { recordDigest } from './record-base.js';
+import { readCommitRuns } from './commit-runs.js';
+import { storyRunsOver } from './commit-runs-text.js';
+import { testPlaces } from './test-places.js';
+
+const { readingOf } = (await import('../../dist/story/format.cjs')).default as typeof import('../story/format.cjs');
+const { storyHeader } = (await import('../../dist/story/decode.js')) as typeof import('../story/decode.js');
 
 const execute = promisify(execFile);
 const here = dirname(fileURLToPath(import.meta.url));
@@ -50,16 +58,34 @@ it('records every rerun of a watching Vitest, and leaves no run directory or shi
 
   await execute(process.execPath, [script], {
     cwd: fixture,
-    env: { ...process.env, VARIANCE_AUTHORITY_COVERAGE: coverageFile, VARIANCE_AUTHORITY_CACHE: directory },
+    env: { ...process.env, VARIANCE_AUTHORITY_COVERAGE: coverageFile, VARIANCE_AUTHORITY_CACHE: directory, VARIANCE_AUTHORITY_STORY: 'watch' },
   });
   const shims = JSON.parse(await readFile(report, 'utf8')) as { between: string[]; rerun: string[]; closed: string[] };
 
-  const coverage = decodeTestCoverage(await readFile(coverageFile));
+  const bytes = await readFile(coverageFile);
+  const coverage = decodeTestCoverage(bytes);
   expect(coverage.tests.map((test) => [test.file, test.complete])).toEqual([
     // A case the file's own source skips is an outcome, so alpha is whole too.
     [ext('test/alpha.case.ts'), true],
     [ext('test/beta.case.ts'), true],
   ]);
+  const files = coverage.tests.map(({ file }) => file);
+  const runs = storyRunsOver(await readCommitRuns(coverageFile), recordDigest(bytes));
+  const { places } = testPlaces({ commit: coverage.commit, runs, tests: files });
+  const cycles = files.map((file) => places.get(file)?.storyRun);
+  expect(cycles).toEqual([expect.any(String), expect.any(String)]);
+  expect(cycles[0]).not.toBe(cycles[1]);
+
+  const stories = storyDirectory(coverageFile);
+  const readings = (await readdir(stories)).map((file) => {
+    const { file: test } = storyHeader(resolve(stories, file));
+    return { test: relative(repository, test), storyRun: readingOf(file)?.storyRun, label: readingOf(file)?.label };
+  });
+  for (const [at, file] of files.entries()) {
+    const written = readings.filter(({ test }) => test === file);
+    expect(written.length).toBeGreaterThan(0);
+    expect(written.every(({ storyRun, label }) => storyRun === cycles[at] && label === 'watch')).toBe(true);
+  }
   expect((await readdir(directory)).filter((name) => name.startsWith('.run-'))).toEqual([]);
   // The rerun's workers load the shims the first run's workers did.
   expect(shims.between).toHaveLength(2);

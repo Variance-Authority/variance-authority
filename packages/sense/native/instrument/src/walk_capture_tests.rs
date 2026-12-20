@@ -13,9 +13,9 @@ fn a_function_hands_its_bound_parameters_after_its_probe() {
 #[test]
 fn a_function_whose_probe_moved_in_front_of_its_parameters_hands_them_in_its_body() {
     let out = code("function f(a, { b, c: [d] }, ...e) { return b }\n", "f.js");
-    assert!(out.contains("{__vaL&&__vaL(1,\"^a,b,d,e\",f,a,b,d,e); return (__vaL||__vaT)(1,\"<f\",b) }"), "{out}");
+    assert!(out.contains("{__vaL&&__vaL(1,\"~^a,b,d,e\",f,a,b,d,e); return (__vaL||__vaT)(1,\"<f\",b) }"), "{out}");
     let out = code("const g = (a, { b }) => a + b;\n", "f.js");
-    assert!(out.contains("=> (__vaL&&__vaL(1,\"^a,b\",g,a,b),a + b)"), "{out}");
+    assert!(out.contains("=> (__vaL&&__vaL(1,\"~^a,b\",g,a,b),a + b)"), "{out}");
 }
 
 #[test]
@@ -154,7 +154,7 @@ fn a_function_bound_to_a_name_hands_itself_first_so_the_tap_knows_whose_call_it_
         ("const List = function (a) { return a };\n", "__vaL(1,\"^a\",List,a)"),
         ("const Shown = function List(a) { return a };\n", "__vaL(1,\"^a\",List,a)"),
         // Whatever its parameters run first, the function it hands is still itself.
-        ("function List(v = def()) { return v }\n", "__vaL(1,\"^v\",List,v)"),
+        ("function List(v = def()) { return v }\n", "__vaL(1,\"~^v\",List,v)"),
     ] {
         let out = code(source, "f.js");
         assert!(out.contains(handed), "{source}: {out}");
@@ -174,9 +174,12 @@ fn a_function_bound_to_a_name_hands_itself_first_so_the_tap_knows_whose_call_it_
 #[test]
 fn a_function_whose_probe_moves_in_front_of_its_parameters_marks_its_entry_there() {
     let out = code("function f(v = def()) {\n  const got = load(v);\n  if (!got) return 0;\n  return 1;\n}\n", "f.js");
-    // Marked before the default calls `def`, so the note does not stand on `def`'s step; the handed call marks nothing.
+    // Marked before the default calls `def`, so no note stands on `def`'s step; the handed call is put back on the mark.
     assert!(out.contains("__va(1),__vaL&&__vaL(1,\"@\")"), "{out}");
-    assert!(out.contains("__vaL&&__vaL(1,\"^v\",f,v);"), "{out}");
+    assert!(out.contains("__vaL&&__vaL(1,\"~^v\",f,v);"), "{out}");
+    // With no guard to note for, what was handed over still needs the mark.
+    let out = code("const f = (v, w = def()) => v;\n", "f.js");
+    assert!(out.contains("__va(1),__vaL&&__vaL(1,\"@\")") && out.contains("__vaL&&__vaL(1,\"~^v,w\",f,v,w)"), "{out}");
 }
 
 #[test]

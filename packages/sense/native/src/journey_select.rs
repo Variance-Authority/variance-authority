@@ -233,7 +233,6 @@ fn select_from(
 }
 
 /// Select from an explicit journey. Coverage snapshots have their own reader.
-#[cfg(feature = "standalone-cli")]
 pub(crate) fn select_lines(
     file: &str,
     bytes: Vec<u8>,

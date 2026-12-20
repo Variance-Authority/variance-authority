@@ -11,7 +11,7 @@
  * narrative one. `constantAnswer` covers two *arguments* — an `ask` with no
  * question, and an `ask` whose question is about the source — whose commands
  * otherwise go on to load a config like any other.
- * `withoutConfig` covers sixteen whole commands, and narrows them out of the
+ * `withoutConfig` covers whole commands, and narrows them out of the
  * union so that what is left in `dispatch` is exactly the set that has a
  * `--config` to read. `usage.ts` states the same fact from
  * the other side: `CONFIGLESS` is what keeps the flag off them, so a command
@@ -26,10 +26,10 @@ import type { Parsed } from '../parse.js';
 import type { Apart, Detach, HandBack } from './index-follow-ups.js';
 import { writePieces } from '../json-pieces.js';
 
-/** The sixteen commands that read no project configuration at all. */
+/** The commands that answer without loading a project configuration. */
 export type Configless = Extract<
   Parsed,
-  { command: 'watch' | 'distill' | 'covering' | 'grow' | 'coverage' | 'layers' | 'restrictions' | 'review' | 'story' | 'index' | 'select' | 'shards' | 'reach' | 'trace' | 'view' | 'prune' }
+  { command: 'watch' | 'distill' | 'covering' | 'grow' | 'coverage' | 'layers' | 'restrictions' | 'review' | 'story' | 'index' | 'select' | 'shards' | 'reach' | 'trace' | 'view' | 'view live' | 'prune' }
 >;
 
 export function withoutConfig(parsed: Parsed): parsed is Configless {
@@ -49,6 +49,7 @@ export function withoutConfig(parsed: Parsed): parsed is Configless {
     || parsed.command === 'reach'
     || parsed.command === 'trace'
     || parsed.command === 'view'
+    || parsed.command === 'view live'
     || parsed.command === 'prune'
   );
 }
@@ -280,7 +281,7 @@ export async function answerConfigless(
     // same reason: it publishes what they read, and a pipeline that runs them
     // may have configured this tool for nothing else.
     case 'index': {
-      const [{ followUpsOutput, indexOutput }, { stepTicker }] = await Promise.all([
+      const [{ followUpsOutput, fastIndexOutput, indexOutput }, { stepTicker }] = await Promise.all([
         import('./index-command.js'),
         import('./step-progress.js'),
       ]);
@@ -292,6 +293,7 @@ export async function answerConfigless(
       const waiting = (text: string): void => streams.err(text);
       try {
         if (parsed.followUps) streams.out(await followUpsOutput({ ...request, waiting, ...(streams.handBack === undefined ? {} : { handBack: streams.handBack }) }));
+        else if (parsed.fastIndex) streams.out(await fastIndexOutput({ ...request, waiting }));
         else {
           // Waited on, under `--wait` and in CI, the follow-ups still run apart, so their memory never joins the walk's.
           const handed = parsed.wait || streams.detach === undefined ? (streams.apart === undefined ? {} : { apart: streams.apart }) : { detach: streams.detach };
@@ -372,6 +374,14 @@ export async function answerConfigless(
       const said = traceOutput({ cwd: process.cwd(), ...(parsed.suite === undefined ? {} : { suite: parsed.suite }) });
       streams.err(said.err);
       streams.out(said.out);
+      return EXIT_CLEAN;
+    }
+
+    case 'view live': {
+      const { serveLiveView } = await import('./view-live-server.js');
+      const live = await serveLiveView(parsed, process.cwd(), { progress: (line) => streams.err(`view: ${line}\n`) });
+      streams.err(live.err);
+      streams.out(`${live.url}\n`);
       return EXIT_CLEAN;
     }
 

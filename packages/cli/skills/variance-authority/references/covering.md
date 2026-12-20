@@ -162,14 +162,13 @@ refusal, with the count of those cases, and carries it as `disagrees` under
 
 ## Nothing recorded is refused, not empty
 
-An empty list reads as *no test covers this line*, so a missing index is
-refused: exit `2`, and under `--format json` stdout is
-`{"refused":"unrecorded","gap":{…}}`, which separates *nothing recorded* from a
-failed question without reading the sentence. The `gap` names the recorded run
-that answers it, [Record](fsd.md); asking again changes nothing until it has
-happened. With suites declared, the refusal is exit `2` only
-when no suite has a record; otherwise the answer exits `0`, and a suite with
-none has `refused` in its own entry.
+An empty list reads as *no test covers this line*. Without an execution record,
+a question about a file, line, range or function exits `2`. With `--format json`,
+stdout is `{"refused":"unrecorded","gap":{…}}`. The gap names the scope and the
+recording that can answer the question. [Record](fsd.md) explains how to make
+that run. With suites declared, the refusal is exit `2` only when no suite has
+a record. Otherwise the answer exits `0`, and a suite with none has `refused`
+in its own entry.
 
 ## Narrow to the tests nearby
 
@@ -598,8 +597,9 @@ each of those lines gives. Above the list, a
 it, `E` when its own region was, `D` when half its regions were and `C` when all
 were, and its row says the one requirement it misses and the lines no case
 entered. A scope's grade is the median of the level below it, the lower middle
-one between two; `--target <grade>` lists only the scopes below that grade,
-worst first. A folder takes no `--since`,
+one between two; `--target <grade>` lists scopes below that grade, critical
+before standard. See [scope colours and roles](../../variance-testing/references/judge-a-project.md)
+for how to declare a colour or grade test support. A folder takes no `--since`,
 `--function` or `--closes`, and a folder that holds no file a recorded run
 loaded is refused as a folder, not as a file the run never loaded.
 See [kept breaks across test layers](../../variance-testing/references/proves.md#read-a-break-across-test-layers)
@@ -616,6 +616,19 @@ file's recorded cases when it names one they do not hold. `--entered-by` takes
 no `--file`, `--since`, `--function` or `--closes`; `--test` stays the case that
 closes a region under `--closes`.
 
+The header counts held, gap and unknown steps across the recorded functions,
+including those outside the displayed rows. A step is one function the case
+called. A step is held when every asked fine break has a current proof in
+some declared suite kind and at least one such proof exists. A whole-region
+stop supplies reach evidence. A judged fine break with a gap, or a
+whole-region break that every reaching case survived, makes the step a gap.
+A missing judgment or a saved verdict from before `proves` recorded which
+breaks it asked leaves an otherwise undecided step unknown.
+For a displayed gap, read the recorded suites and test files that entered
+its function. An unknown step can include a follow-up `proves` command where
+the record can name one. To check arrangement or call order, use a break that
+changes that effect.
+
 Under `--function`, a "Values" section follows the tests. It covers each
 touched function, and for each one it says what its cases were handed and
 which classes of value none handed that the function's own code tells apart.
@@ -627,6 +640,20 @@ the record says ran the function. Each value is read as a class:
 - `true`, `false`, `0n` and `bigint`;
 - `undefined` and `null`;
 - for any other object, its kind.
+
+For each handed parameter class, Values names the nearest measured test file
+that handed it, using the same import hops as `covering --hops`. A class
+handed only farther away names the nearer file that `covering --line` records
+for the guard. The nearer cases must have complete stories from their last
+recorded run. Their recorded inputs would take a different outcome at that
+guard. Line coverage measures entry into a region. A short-circuited
+expression inside the region can still go unevaluated. When a nearer test
+enters the function but no nearer test covers the guard line, the answer says
+so. Older stories still contribute to the Values counts. Playwright page
+stories and file-grain recordings from Vitest or Rstest browser mode leave
+locality unknown. A story without a matching recorded case run or a file
+with unmeasured hops can also leave the comparison unknown. Use the nearer
+file as a place to try an assertion, and verify that it catches the behaviour.
 
 The candidates no case handed are:
 - the rest of each handed class's family;

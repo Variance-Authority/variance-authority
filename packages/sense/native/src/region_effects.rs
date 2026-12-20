@@ -40,7 +40,9 @@ use oxc_semantic::{AstNodes, NodeId, Scoping, Semantic, SemanticBuilder};
 use oxc_span::{GetSpan, Span};
 use oxc_syntax::scope::ScopeFlags;
 use oxc_syntax::symbol::{SymbolFlags, SymbolId};
-use variance_sense_instrument::native::{cut, dialect, Block, Kind, Utf16};
+use variance_sense_instrument::native::{cut, dialect, Block, Kind, LeftOut, Utf16};
+
+use crate::block_owner::innermost_function;
 
 /// One function region of a module: whether it returns a value, and whether it
 /// writes module state or reads the clock, a random source or `fetch` directly.
@@ -107,7 +109,7 @@ fn effects(blocks: &[Block], program: &Program, semantic: &Semantic, at16: &dyn 
     let handed = handed_imports(program, own);
     let exported = exported_symbols(program, scoping);
     let mut visit = Sites {
-        scoping, nodes, handed: &handed, handing: 0, sites: Vec::new(), written: Vec::new(), kept: Vec::new(), functions: Vec::new(), returning: HashSet::new(),
+        scoping, nodes, handed: &handed, left: LeftOut::read(program), handing: 0, sites: Vec::new(), written: Vec::new(), kept: Vec::new(), functions: Vec::new(), returning: HashSet::new(),
     };
     visit.visit_program(program);
 
@@ -240,21 +242,14 @@ fn exported_symbols(program: &Program, scoping: &Scoping) -> HashSet<SymbolId> {
     exported
 }
 
-/// The function region holding offset `at` most closely.
-pub(crate) fn innermost_function(blocks: &[Block], at: u32) -> Option<usize> {
-    blocks
-        .iter()
-        .enumerate()
-        .filter(|(_, block)| block.kind == Kind::Function && block.start <= at && at < block.end)
-        .max_by_key(|(_, block)| (block.start, u32::MAX - block.end))
-        .map(|(ordinal, _)| ordinal)
-}
 
 struct Sites<'s, 'a> {
     scoping: &'s Scoping,
     nodes: &'s AstNodes<'a>,
     /// The imports whose calls a story records: those landing on the repository's own source.
     handed: &'s HashSet<SymbolId>,
+    /// A function in it has no region, and what it returns is not what the one around it does.
+    left: LeftOut,
     /// How many calls' arguments, or parameter lists, the walk is in, in the function it is in.
     handing: u32,
     sites: Vec<(u32, Site)>,
@@ -379,6 +374,14 @@ impl Sites<'_, '_> {
         }
     }
 
+    /// A value returned at `at` by the function starting at `from`.
+    fn returns(&mut self, at: u32, from: Option<u32>) {
+        if !from.is_some_and(|from| self.left.holds(from)) {
+            self.sites.push((at, Site::Returns));
+        }
+        self.returning.extend(from);
+    }
+
     fn in_function(&mut self, start: u32, body: impl FnOnce(&mut Self)) {
         let handing = std::mem::take(&mut self.handing);
         self.functions.push(start);
@@ -395,8 +398,7 @@ impl<'a> Visit<'a> for Sites<'_, '_> {
 
     fn visit_arrow_function_expression(&mut self, it: &ArrowFunctionExpression<'a>) {
         if !matches!(it.body, ArrowFunctionBody::FunctionBody(_)) {
-            self.sites.push((it.body.span().start, Site::Returns));
-            self.returning.insert(it.span.start);
+            self.returns(it.body.span().start, Some(it.span.start));
         }
         self.in_function(it.span.start, |this| walk::walk_arrow_function_expression(this, it));
     }
@@ -410,8 +412,7 @@ impl<'a> Visit<'a> for Sites<'_, '_> {
 
     fn visit_return_statement(&mut self, it: &ReturnStatement<'a>) {
         if it.argument.is_some() {
-            self.sites.push((it.span.start, Site::Returns));
-            self.returning.extend(self.functions.last().copied());
+            self.returns(it.span.start, self.functions.last().copied());
         }
         walk::walk_return_statement(self, it);
     }

@@ -256,6 +256,7 @@ export async function createLfsStore(options: LfsStoreOptions): Promise<LfsStore
     ...(baselines.unplanned === undefined
       ? {}
       : { unplanned: baselines.unplanned.bind(baselines) }),
+    ...(baselines.holdsAny === undefined ? {} : { holdsAny: baselines.holdsAny.bind(baselines) }),
 
     // The pointer refusal stays, and under the never-throws rule it now reads as
     // a miss rather than as an error — which is the right answer here and not a

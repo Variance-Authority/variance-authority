@@ -1,8 +1,8 @@
 import { loadedUnprobed, modulePath } from '@variance-authority/sense';
 import type { HeadRan, VantageState, WatchedExecution } from '@variance-authority/vantage';
-import { spanText, STORY_VARIABLE, toldSpan } from '@variance-authority/sense/story';
+import { STORY_VARIABLE } from '@variance-authority/sense/story';
 import { cappedRows } from './capped.js';
-import { toldIds, toldRoutes, toldRows } from './ran-story.js';
+import { toldIds, toldOf, toldRows } from './ran-story.js';
 import { limitOf } from './limit.js';
 import { spellingOf } from './spelling.js';
 import type { CutModules, Tool } from './tool.js';
@@ -80,7 +80,7 @@ export const ran: Tool<VantageState> = {
     const spell = spellingOf(invocation);
     const shown = newest(matching, limitOf(input, SHOWN, spell));
     const story = storyArg(input);
-    const untold = story && !shown.some((execution) => execution.heads.some(told));
+    const untold = story && !shown.some((execution) => execution.heads.some(toldBy));
     const elided = matching.length - shown.length;
     const where = state.address === undefined ? '' : ` at ${state.address}`;
     const count = matching.length === executions.length ? `${executions.length}` : `${matching.length} of ${executions.length}`;
@@ -179,21 +179,20 @@ function line(region: Entered): string {
 }
 
 /** Whether a head told a story of the execution, kept by the watcher or only counted. */
-const told = (head: HeadRan): boolean => head.stories !== undefined || head.untold !== undefined;
+const toldBy = (head: HeadRan): boolean => head.stories !== undefined || head.untold !== undefined;
 
 function listed(execution: WatchedExecution, cut: CutModules | undefined, story: boolean): string[] {
   const mark = execution.open ? '▸' : ' ';
-  const routes = story ? execution.heads.map((head) => toldRoutes(head, cut)) : [];
-  const span = toldSpan(routes, !execution.open && execution.heads.every((head) => head.untold === undefined));
+  const told = story ? toldOf(execution.heads, cut, !execution.open && execution.heads.every((head) => head.untold === undefined)) : undefined;
   return [
     `${mark} ${execution.id}`,
-    ...(span === undefined ? [] : [`  ${spanText(span)}`]),
+    ...(told?.span === undefined ? [] : [`  ${told.span}`]),
     ...execution.heads.flatMap((head, at) => [
       `  head ${head.head}`,
-      ...(story && told(head) ? toldRows(head, routes[at]!, span) : regionsOf(head, cut).map(line)),
+      ...(told !== undefined && toldBy(head) ? toldRows(head, told.heads[at]!) : regionsOf(head, cut).map(line)),
     ]),
     // A request that reached a head and none of its probed code: a route the build left out.
-    ...(execution.heads.some((head) => head.modules.length > 0 || (story && told(head))) ? [] : [execution.open ? '  still open: what it ran is listed when it settles' : '  ran no code the build placed a probe in']),
+    ...(execution.heads.some((head) => head.modules.length > 0 || (story && toldBy(head))) ? [] : [execution.open ? '  still open: what it ran is listed when it settles' : '  ran no code the build placed a probe in']),
   ];
 }
 

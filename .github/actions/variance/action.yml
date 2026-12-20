@@ -26,7 +26,7 @@ description: >-
 # `carry: actions-cache` gets them restored before the run and saved after an
 # accept; any other config gets no key, and those steps do not run.
 #
-# ## The check's colour comes from the exit code, and from nothing else
+# ## The check's colour comes from the exit code, with one exception
 #
 # `exit.ts` reserves `0` for "nothing needs review", `1` for "the run happened and
 # found something a person must look at", and `2` for "the run did not happen as
@@ -34,6 +34,10 @@ description: >-
 # the CLI's output, because a check whose colour depends on a sentence is a check
 # that silently changes meaning the day somebody improves the wording — and the
 # improvement would look like a documentation change in review.
+#
+# The exception is a `0` from a run that compared nothing, on a pull request
+# whose base branch kept its baselines in the Actions cache: the CLI cannot know
+# the cache lost them, so the `gone` step asks and the verdict is red.
 #
 # `2` additionally suppresses the comment and the commit-back. A run that never
 # launched a renderer has no report worth quoting and no baselines worth
@@ -269,6 +273,8 @@ outputs:
   exit-code:
     description: >-
       0 nothing needs review, 1 changes need review, 2 the run did not happen.
+      The check also fails on a 0 when the base branch's baselines are gone from
+      the Actions cache, because nothing was compared.
       Under `exit-zero-on-changes` a change is 0 and 1 is a subject the run
       could not observe.
     value: ${{ steps.run.outputs.exit-code || steps.doctor.outputs.exit-code }}
@@ -311,7 +317,8 @@ runs:
     # newest on another mainline, for a line nobody accepted on. A pull
     # request searches its own cache scope before its base's, which is how an
     # accept made on it outranks what the base painted since.
-    - if: ${{ steps.carry.outputs.baselines-key != '' && inputs.reports == '' }}
+    - id: restored
+      if: ${{ steps.carry.outputs.baselines-key != '' && inputs.reports == '' }}
       name: restore the newest accepted baselines
       uses: actions/cache/restore@v6
       with:
@@ -461,6 +468,84 @@ runs:
         # What the code means: under the flag a change is 0, and a 1 is a hole.
         echo "exit-zero-on-changes=$VARIANCE_EXIT_ZERO_ON_CHANGES" >> "$GITHUB_OUTPUT"
         echo "variance exited $code"
+
+    # A restore that matched nothing is a first run, or a store GitHub removed
+    # after seven days without a restore. Every subject is `new` in both, and
+    # only the base branch tells them apart: a base whose own config names this
+    # key was expected to have a store. Its config is read by `carry`, beside
+    # the one this run uses, so a pull request that adds the cache, or renames
+    # the project, is a first run too.
+    #
+    # The run says whether its store held anything, as `emptyStore` in the
+    # report: verdicts cannot, because a pull request that renames every subject
+    # is all `new` over a full store. A merge restores nothing, so its shards say
+    # it. The base's path has to match with its key, because the cache tells
+    # entries apart by both, and a moved store is a miss over an entry still there.
+    #
+    # Only the default branch is known to record. A pull request stacked on the
+    # one that adds variance finds the config at its base and no store ever made,
+    # so any other base is `unknown`: said, and not red.
+    - id: gone
+      if: ${{ github.base_ref != '' && steps.carry.outputs.baselines-key != '' && steps.restored.outputs.cache-matched-key == '' && steps.promote.outcome != 'success' && steps.run.outputs.exit-code == '0' }}
+      name: ask whether the base branch had baselines
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        VARIANCE_COMMAND: ${{ inputs.command }}
+        VARIANCE_CONFIG: ${{ inputs.config }}
+        VARIANCE_BASE: ${{ github.event.pull_request.base.sha }}
+        VARIANCE_KEY: ${{ steps.carry.outputs.baselines-key }}
+        VARIANCE_PATH: ${{ steps.carry.outputs.baselines-path }}
+        VARIANCE_REPORTS: ${{ steps.run.outputs.reports }}
+        BASE_REF: ${{ github.base_ref }}
+        DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+      run: |
+        set -uo pipefail
+        say() { echo "baselines=$1" >> "$GITHUB_OUTPUT"; exit 0; }
+
+        reports=()
+        while IFS= read -r line; do [ -z "$line" ] || reports+=("$line"); done <<< "${VARIANCE_REPORTS:-}"
+        # The flag, because a run that exited 0 under it exits 0 here too.
+        # shellcheck disable=SC2086
+        empty=$($VARIANCE_COMMAND report --config "$VARIANCE_CONFIG" --format json --exit-zero-on-changes ${reports[@]+"${reports[@]}"} |
+          node -e 'console.log(JSON.parse(require("node:fs").readFileSync(0, "utf8")).emptyStore)') || say unknown
+        [ "$empty" != false ] || say none
+
+        # A checkout holds one commit unless it asked for more.
+        git cat-file -e "$VARIANCE_BASE^{commit}" 2> /dev/null || git fetch --quiet --depth=1 origin "$VARIANCE_BASE" || say unknown
+        listed=$(git ls-tree --name-only "$VARIANCE_BASE" -- "$VARIANCE_CONFIG") || say unknown
+        [ -n "$listed" ] || say none
+
+        before="$(dirname "$VARIANCE_CONFIG")/.variance-base-$$.json"
+        trap 'rm -f "$before"' EXIT
+        git show "$VARIANCE_BASE:./$VARIANCE_CONFIG" > "$before" || say unknown
+        # shellcheck disable=SC2086
+        carried=$($VARIANCE_COMMAND carry restore --config "$before" --format github) || say unknown
+        # Step outputs as GitHub spells them, `name=value` or `name<<END`, so the
+        # values are compared by name and not by how `carry` lays them out.
+        same=$(node -e '
+          const out = {}, lines = require("node:fs").readFileSync(0, "utf8").split("\n");
+          for (let at = 0; at < lines.length; at += 1) {
+            const [, name, kind, rest] = /^([\w-]+)(=|<<)(.*)$/.exec(lines[at]) ?? [];
+            if (name === undefined) continue;
+            if (kind === "=") { out[name] = rest; continue; }
+            const end = lines.indexOf(rest, at + 1);
+            out[name] = lines.slice(at + 1, end).join("\n");
+            at = end;
+          }
+          const { VARIANCE_KEY, VARIANCE_PATH } = process.env;
+          console.log(out["baselines-key"] === VARIANCE_KEY && out["baselines-path"] === VARIANCE_PATH);
+        ' <<< "$carried") || say unknown
+        [ "$same" = true ] || say none
+        if [ "$empty" != true ]; then
+          echo "the report does not say whether the store held anything: this CLI is older than the action, or the store could not be listed"
+          say unknown
+        fi
+        if [ "$BASE_REF" != "$DEFAULT_BRANCH" ]; then
+          echo "$BASE_REF is not the default branch, so it may never have recorded baselines"
+          say unknown
+        fi
+        say gone
 
     # Beside the report rather than in `RUNNER_TEMP`: in a container job the
     # runner's temp path is the host's spelling, and the upload runs inside the
@@ -841,6 +926,8 @@ runs:
         EXIT_ZERO_ON_CHANGES: ${{ steps.run.outputs.exit-zero-on-changes == 'true' }}
         DOCKET_URL: ${{ steps.post.outputs.comment-url }}
         REPORT_URL: ${{ steps.upload.outputs.artifact-url }}
+        BASELINES: ${{ steps.gone.outputs.baselines }}
+        BASE_REF: ${{ github.base_ref }}
       run: |
         # Where the reader goes next. The poster hands over an address only for
         # a comment GitHub took: a push has no pull request and a fork's token
@@ -857,6 +944,21 @@ runs:
 
         case "${CODE:-}" in
           0)
+            # `new` passes because nobody has accepted the subject yet. Here
+            # somebody had, so a pass would hide whatever this change moved.
+            if [ "${BASELINES:-}" = gone ]; then
+              NOTHING="variance had nothing to compare with: $BASE_REF keeps its baselines in the Actions cache, and the cache returned none to this run or to one of its shards; GitHub removes an entry nothing restored for seven days. To bring them back, run the workflow on $BASE_REF with accept, then re-run this check"
+              if [ "$EXIT_ZERO_ON_CHANGES" = true ]; then
+                echo "::warning::$NOTHING"
+                exit 0
+              fi
+              echo "::error::$NOTHING"
+              exit 1
+            fi
+            if [ "${BASELINES:-}" = unknown ]; then
+              echo "::warning::variance restored no baselines from the Actions cache, and could not tell a first run from baselines GitHub removed; the step that asks, above, says why"
+              exit 0
+            fi
             # Under the flag a 0 may hold changes; the run step said so.
             if [ "$EXIT_ZERO_ON_CHANGES" = true ]; then
               echo "nothing blocks this check; $WHERE"

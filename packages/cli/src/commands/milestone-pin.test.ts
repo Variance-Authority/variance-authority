@@ -132,7 +132,10 @@ describe('the milestone under a checkout', () => {
 
     expect(base).toMatchObject({
       from: 'own',
-      repin: { repinned: true, from: first, to: next, kept: ['test/total.test.ts'], dropped: ['test/other.test.ts'] },
+      repin: {
+        repinned: true, from: first, to: next, kept: ['test/total.test.ts'], dropped: ['test/other.test.ts'],
+        droppedBecause: { 'newer-record': 1 },
+      },
       layer: { pinned: { mainline: 'main', commit: next }, ran: [{ commit: next, files: ['test/total.test.ts'] }] },
     });
     // `other` reads the new milestone's row; `total` keeps its own, which entered nothing.
@@ -268,8 +271,13 @@ describe('the milestone under a checkout', () => {
     const { worktree, own, next } = await standingOverTwoStates();
     const ran = [...((await readCommitRuns(own))?.standing ?? [])].filter((entry) => entry.commit === next);
     await refetch(home, worktree, next);
+    const trace = join(home, 'git-trace');
+    vi.stubEnv('GIT_TRACE', trace);
 
     expect(await suiteBase(worktree, { env: LOCAL })).toMatchObject({ repin: { repinned: true, to: next } });
+    // Two states stand on `next`, and Git is asked once whether it holds the milestone.
+    const asked = (await readFile(trace, 'utf8')).split('\n').filter((line) => line.includes(`built-in: git merge-base --is-ancestor ${next} ${next}`));
+    expect(asked).toHaveLength(1);
 
     // The ledger lists `total`'s state first; each run's tests keep that run's
     // time, which no other run's spans.

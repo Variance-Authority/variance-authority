@@ -168,6 +168,15 @@ describe('folding case frames into an execution index', () => {
       .toEqual(['takes alpha']);
   });
 
+  it('keeps the later frame\'s list of pages or endpoints where it kept one, and the earlier one\'s where it did not', () => {
+    const settled = { ...journal('test/branch.case.ts', 'takes alpha', '1_0', [1]), endpoints: [{ endpoint: 'GET /early' }], visits: [{ path: '/early', modules: [] }] };
+    const later = { ...journal('test/branch.case.ts', 'takes alpha', '1_0', [2]), endpoints: [{ endpoint: 'GET /late' }] };
+    const { index, visits } = ownedExecutionIndexFrom([settled, later], inventory);
+
+    expect(index.tests.map(({ endpoints }) => endpoints)).toEqual([[{ endpoint: 'GET /late' }]]);
+    expect(visits?.map((each) => each?.paths)).toEqual([['/early']]);
+  });
+
   it('carries whether each journey ended, and a finished attempt closes a stopped one', () => {
     const settled = (name: string, stopped: boolean | undefined, hits: number[]): CaseJournal => ({
       ...journal('test/branch.case.ts', name, name, hits),
@@ -248,6 +257,14 @@ describe('folding case frames into an execution index', () => {
     const opened = openSetExecutionIndex(encodeAsSetExecutionIndex(index, owners));
 
     expect(opened?.modules.map((module) => [...(module.owner ?? [])])).toEqual([[NO_OWNER, 0, 1], [NO_OWNER, 0]]);
+  });
+
+  it('lays each case\'s page paths beside it, in the order of its tests, and none beside a case that kept none', () => {
+    const visiting: CaseJournal = { ...journal('b.test.ts', 'beta', '2', [1]), visits: [{ path: '/b', modules: [{ id: 7, hits: [1] }] }] };
+
+    const { index, visits } = ownedExecutionIndexFrom([visiting, journal('a.test.ts', 'alpha', '1', [2])], inventory);
+
+    expect(index.tests.map(({ file }, test) => [file, visits?.[test]?.paths])).toEqual([['a.test.ts', undefined], ['b.test.ts', ['/b']]]);
   });
 });
 

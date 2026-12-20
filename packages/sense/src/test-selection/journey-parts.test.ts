@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { mkdir, readFile, readdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import journalFormat from './journal-format.cjs';
 import { collectJourneys, mintJourney, type JourneyTrace } from './journey.js';
 import { receiveParts } from './parts-receiver.js';
 import { forget, head, inRoot } from './__fixtures__/journey-head.js';
@@ -76,6 +77,26 @@ describe('a head writing parts over HTTP', () => {
         await journeys.close();
         await receiver.close();
       }
+    });
+  });
+});
+
+describe('a head writing parts into a directory', () => {
+  // V8 refuses a call with more than about 125k arguments.
+  it('writes what the process ran outside any journey across a module of 150k regions', async () => {
+    await inRoot(async (root) => {
+      const parts = resolve(root, 'parts');
+      await mkdir(parts);
+      const journeys = collectJourneys({ head: 'api', enabled: true, parts });
+      const regions = 150_000;
+      const probes = (globalThis as unknown as { __VA__: { r: (id: string, count: number) => { va: (i: number) => void } } }).__VA__.r('wide.js', regions);
+      for (let region = 1; region < regions; region += 1) probes.va(region);
+      await journeys.close();
+      const [file] = await readdir(parts);
+      const frames = journalFormat.unpackFrames(await readFile(resolve(parts, file!)));
+      const wide = frames.flatMap((frame) => journalFormat.decodeJournal(frame).modules).find((module) => module.id === 'wide.js');
+      expect(wide?.hits).toHaveLength(regions);
+      expect(wide?.hits.at(-1)).toBe(regions - 1);
     });
   });
 });

@@ -118,8 +118,9 @@ export class CaseLinesBuilder {
   /** A module's segment as it was stored, every region of it at the values it held. */
   segment(module: number, segment: Segment): void {
     this.#begin(module);
-    this.#values.push(...segment.values);
-    this.#starts.push(...segment.starts);
+    // A loop, not a spread: V8 refuses a call past about 125k arguments.
+    for (const value of segment.values) this.#values.push(value);
+    for (const start of segment.starts) this.#starts.push(start);
     this.#close();
   }
 
@@ -170,6 +171,17 @@ export class CaseLinesBuilder {
       this.#mixed.push([this.#module, { values, starts }]);
     }
   }
+}
+
+/** A case's lines in an index that holds module `module` at `to(module)`; a module it does not hold keeps none. */
+export function movedLines(lines: CaseLines, to: (module: number) => number | undefined): CaseLines {
+  return {
+    ...lines,
+    segments: new Map([...lines.segments].flatMap(([module, segment]) => {
+      const at = to(module);
+      return at === undefined ? [] : [[at, segment] as const];
+    })),
+  };
 }
 
 /** One case's bytes, none for a case whose lines were not recorded. */

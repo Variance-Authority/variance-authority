@@ -7,6 +7,7 @@ import { overwrittenIn } from './overwritten.js';
 import { outside, sameCases, stoppedIn } from './stopped.js';
 import { sameUnentered, unenteredOn, type Unentered } from './unentered.js';
 import { codeUnitOrder } from '@variance-authority/core/segment';
+import type { AskedEndpoint } from './case-endpoints.js';
 import type { Said } from './case-said.js';
 import type { CaseTime } from './case-times.js';
 import type { ReachRecord } from './range-state.js';
@@ -42,6 +43,12 @@ export interface ExecutionTest {
    * reached them. Absent where the file was not cut, which is not a time of zero.
    */
   readonly times?: readonly CaseTime[];
+  /**
+   * The endpoints of the application's own origin the case's pages asked, each once for each who
+   * answered it, in the order first asked; `[]` is a case that asked none. Playwright's is the
+   * driver that keeps them; absent for a case of any other, which is not a case that asked none.
+   */
+  readonly endpoints?: readonly AskedEndpoint[];
   /** Every item the case said it arranged, unresolved; `[]` is heard-nothing, absent is unheard. */
   readonly said?: Said;
 }

@@ -119,7 +119,6 @@ pub(crate) fn read(bytes: &[u8]) -> Result<Record, String> {
 }
 
 /// Decode the coverage columns from an open snapshot, leaving its case parts on disk.
-#[cfg(feature = "standalone-cli")]
 pub(crate) fn from_file(file: &mut crate::journey_columns::FileFrame) -> Result<Option<Coverage>, String> {
     let layout = &LAYOUT.coverage;
     readable(file.version)?;
@@ -305,6 +304,11 @@ impl Coverage {
             held.copy_from_slice(&phases[test * PHASES..(test + 1) * PHASES]);
         }
         held
+    }
+
+    /// Whether the runner of test `test` gave it a duration or a phase.
+    pub fn timed(&self, test: usize) -> bool {
+        self.phases(test).into_iter().chain([self.duration(test)]).any(|word| word != LAYOUT.coverage.no_duration)
     }
 
     /// The start of test `test`; both words `coverage.no_duration` where none was given.

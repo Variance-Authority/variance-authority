@@ -5,7 +5,9 @@ not to belong. Each is kept as the question that would have stopped it before
 any code was written, with the pull requests it cost where it cost any. The `occam` agent asks
 every one of them in its idea mode, and a reviewer an entry names asks it of
 every diff. [Refine](refine.md#the-idea-loop) says
-when an entry is added.
+when an entry is added. `variance culprit` prints an
+`escape:` line for a merge the record did not reach: that line starts the entry,
+which then says which question would have seen the test.
 
 1. **Does a neighbour's tool already own the question?** A language's own
    server or checker answers type and member questions, and variance hands
@@ -74,3 +76,9 @@ when an entry is added.
    strict tsconfig, the helpers a break adds failed the test file before any
    case ran: the canary said nothing, every fine break read untried, and a
    typed function a break emptied read not judged. #2562.
+18. **Does the verdict reach whoever acts on it?** A row in a comment that a bot
+   edits in place turns no check red and notifies nobody. In one day six pull
+   requests merged with CodeRabbit's Alignment failed, read before the verdict
+   landed or behind a check that said skipped. And a rule a reviewer may wave
+   through is no rule: the `alignment` reviewer named the same duplicates and
+   marked them not blocking. #2653.

@@ -137,6 +137,20 @@ describe('a story tap', () => {
     for (const at of [0, 1]) expect(presence(tapped, tappedCases[at]!)).toEqual(presence(plain, plainCases[at]!));
   });
 
+  it('keeps what a module entered when it is marked loaded beside itself, with the count it holds', () => {
+    const engine = probeLog.createEngine(false, probeSet.probeSet);
+    const bucket = engine.open('case');
+    engine.use(bucket);
+    const { root } = storyTap.createTap(engine, storyTap.TAPE_LIMIT);
+    const { run, blocks } = load(root);
+    run(1);
+    const entered = presence(engine, bucket);
+
+    root.m('fixture.js', blocks!.blocks.length);
+
+    expect(presence(engine, bucket)).toEqual(entered);
+  });
+
   it('says where each case began', () => {
     const engine = probeLog.createEngine(false, probeSet.probeSet);
     const ambient = engine.open('');
@@ -156,6 +170,42 @@ describe('a story tap', () => {
     const tape = tap.read();
     expect(tape.keys).toEqual(['', 'first', '', 'second']);
     expect(tape.at).toEqual([0, 5, 8, 11]);
+  });
+
+  it('reads the clock where each case began, every few hundred visits, and when it is read', () => {
+    const engine = probeLog.createEngine(false, probeSet.probeSet);
+    engine.use(engine.open('first'));
+    const tap = storyTap.createTap(engine, storyTap.TAPE_LIMIT);
+    const { run } = load(tap.root);
+    tap.reset();
+
+    run(200); // 403 visits, the first at 0
+    engine.use(engine.open('second'));
+    run(0); // three
+
+    const ticks = tap.read().ticks!;
+    const places = ticks.filter((_, at) => at % 2 === 0);
+    const times = ticks.filter((_, at) => at % 2 === 1);
+    expect(places).toEqual([0, storyTap.TICK, 403, 406]);
+    expect(times).toEqual([...times].sort((a, b) => a - b));
+  });
+
+  it('keeps one clock reading where cases switch on a full tape', () => {
+    const engine = probeLog.createEngine(false, probeSet.probeSet);
+    engine.use(engine.open('first'));
+    const tap = storyTap.createTap(engine, 8);
+    const { run } = load(tap.root);
+    tap.reset();
+
+    run(200); // fills the tape
+    for (let switched = 0; switched < 100; switched += 1) {
+      engine.use(engine.open(switched % 2 === 0 ? 'second' : 'first'));
+      run(0);
+    }
+
+    const places = tap.read().ticks!.filter((_, at) => at % 2 === 0);
+    // The full tape's place, once for the cases that switched on it and once for the read.
+    expect(places.filter((place) => place === 8)).toHaveLength(2);
   });
 
   it('says which case each visit belonged to when the async context decides', async () => {
@@ -257,6 +307,28 @@ describe('what a case says on the way', () => {
     tap.root.c(8, undefined, true);
     run(0);
     expect(tap.read().lines).toEqual([[0, 'case', 8, 0, 1]]);
+  });
+
+  it("puts what a function was handed on its own entry, though a default ran code before the body", () => {
+    const source = [
+      'function size(list) { return list.length }',
+      'function walk(items, n = size([1]), odd = n % 2 ? 1 : 0) { return n + odd }',
+    ].join('\n');
+    const engine = probeLog.createEngine(false, probeSet.probeSet);
+    engine.use(engine.open('case'));
+    const tap = storyTap.createTap(engine, storyTap.TAPE_LIMIT);
+    const context = createContext({ __VA__: tap.root });
+    const { code, blocks } = instrument(source, 'fixture.js')!;
+    runInContext(code, context, { filename: 'fixture.js' });
+    tap.reset();
+    runInContext('walk([1, 2, 3])', context);
+
+    const { tape, notes } = tap.read();
+    const under = notes.filter(([, , text]) => text.startsWith('handed ')).map(([at, , text]) => [blocks[tape[at - 1]! & 0x7fffffff]?.name, text]);
+    expect(under).toEqual([
+      ['walk', expect.stringMatching(/^handed items=ref\d+ Array\(3\), n=1, odd=1$/)],
+      ['size', expect.stringMatching(/^handed list=ref\d+ Array\(1\)$/)],
+    ]);
   });
 
   it('puts what a call returned on the step of the function it returned to, before a test line its callee cut, and counts it when that step was not kept', () => {

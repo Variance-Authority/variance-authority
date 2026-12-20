@@ -10,6 +10,7 @@ import { mkdir, mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } f
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { chromium } from 'playwright';
 import { storyDirectory } from '@variance-authority/sense/story';
@@ -21,7 +22,7 @@ const ADDON = resolve(import.meta.dirname, 'preset.ts');
 const STORYBOOK = resolve(dirname(require.resolve('storybook/package.json')), 'dist/bin/dispatcher.js');
 // A reading is read back by `variance story`, which reads it with sense's
 // decoder; sense publishes none, so this requires the one it builds.
-const stories = require(resolve(import.meta.dirname, '../../sense/dist/story/format.cjs')) as {
+const stories = (await import(pathToFileURL(resolve(import.meta.dirname, '../../sense/dist/story/decode.js')).href)) as {
   decodeStory(bytes: Uint8Array): { file: string; name: string; stopped?: boolean; visits: Int32Array; notes: [number, string][] };
 };
 

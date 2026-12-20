@@ -8,9 +8,11 @@
 import { execFile } from 'node:child_process';
 import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { resolve } from 'node:path';
+import { basename, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { afterAll, describe, expect, it } from 'vitest';
+import { readCommitRuns } from './commit-runs.js';
+const { decodeStory } = (await import('../../dist/story/decode.js')) as typeof import('../story/decode.js');
 
 const stories = (await import('../../dist/story/format.cjs'))
   .default as typeof import('../story/format.cjs');
@@ -44,12 +46,13 @@ async function told(
     resolve(tmpdir(), 'variance-authority-story-modes-'),
   );
   temporary.push(directory);
+  const coverageFile = resolve(directory, 'coverage.bin');
   await execute(process.execPath, args, {
     cwd: resolve(fixtures, fixture),
     env: {
       ...process.env,
       ...env,
-      VARIANCE_AUTHORITY_COVERAGE: resolve(directory, 'coverage.bin'),
+      VARIANCE_AUTHORITY_COVERAGE: coverageFile,
       VARIANCE_AUTHORITY_CACHE: directory,
       VARIANCE_AUTHORITY_JEST_CACHE: resolve(directory, 'jest'),
       VARIANCE_AUTHORITY_STORY: '1',
@@ -58,15 +61,20 @@ async function told(
   const paths = (await readdir(directory, { recursive: true })).filter((path) =>
     path.endsWith('.story'),
   );
+  const cycles = paths.map((path) => stories.readingOf(basename(path))?.storyRun);
+  const runs = await readCommitRuns(coverageFile);
+  expect(runs?.landings.map(({ storyRun }) => storyRun)).toEqual([expect.any(String)]);
+  expect([...new Set(cycles)]).toEqual([runs?.landings[0]?.storyRun]);
+  expect((await readdir(directory)).filter((name) => name.endsWith('-story-run'))).toEqual([]);
   const decoded = await Promise.all(
     paths.map(async (path) =>
-      stories.decodeStory(await readFile(resolve(directory, path))),
+      decodeStory(await readFile(resolve(directory, path))),
     ),
   );
   return decoded
     .map(
       ({ name, visits, notes, stopped }) =>
-        `${name}: visits ${[...visits].join(',')}, ${notes.map(([, text]) => acrossRuns(text)).join(' | ')}${stopped ? ', stopped' : ''}`,
+        `${name}: visits ${[...visits].join(',')}, ${acrossRuns(notes.map(([, text]) => text)).join(' | ')}${stopped ? ', stopped' : ''}`,
     )
     .sort();
 }

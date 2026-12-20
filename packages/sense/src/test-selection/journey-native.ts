@@ -21,14 +21,14 @@
 import { open, type FileHandle } from 'node:fs/promises';
 import { EDGE_KINDS, RUNTIME_EDGES, type Relations } from '@variance-authority/core/relate';
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { native } from '../addon.js';
-import type { NativeJourneyChange, NativeJourneyGraph } from '../native-journey.js';
+import { native, nativeRefusal } from '../addon.js';
+import type { NativeJourneyChange, NativeJourneyGraph, NativeMotionModules, NativeMotionSide } from '../native-journey.js';
 import type { NativeScopeAsk, NativeScopeRead } from '../native-scope.js';
 import { declaredBehindFiles } from './declared.js';
 import type { LineRange } from './diff-lines.js';
 import { declaredReach, dependsReaders, type JourneySelectionOptions } from './execution-select.js';
-import { SET_EXECUTION_FORMAT } from './execution-set-format.js';
-import type { ExecutionCrossing, ExecutionIndex } from './reverse.js';
+import { SET_EXECUTION_FORMAT, sharedCrossings } from './execution-set-format.js';
+import type { ExecutionBlock, ExecutionCrossing, ExecutionIndex } from './reverse.js';
 import { ignoredBy, withoutPaths } from './route.js';
 import type { ExecutionNarrowing } from './narrowing.js';
 
@@ -105,47 +105,80 @@ function nativeChange(
  * The journey file at `file`, cut down to what `changed` can ask about.
  *
  * `undefined` when the file is not the journey spelling the addon reads, or no
- * addon with the entry loaded: the caller decodes the whole file instead, which
+ * addon with the entry loaded, or one that answers in an older shape: the caller decodes the whole file instead, which
  * is the same answer at the cost the addon exists to avoid.
  */
 export async function projectJourneyFile(
   file: string,
   changed: ReadonlyMap<string, readonly LineRange[]>,
+  section?: 'before',
 ): Promise<JourneyProjection | undefined> {
-  const project = native()?.projectJourneys;
-  if (project === undefined || (await casesVersion(file)) !== SET_EXECUTION_FORMAT) return undefined;
-  const projected = project(file, nativeChange(changed));
+  const addon = native();
+  const project = addon?.projectJourneys;
+  if (project === undefined) return undefined;
+  // A section is asked for only after `motionModulesOf` read that part in the set spelling.
+  if (section === undefined && (await casesVersion(file)) !== SET_EXECUTION_FORMAT) return undefined;
+  const projected = project(file, nativeChange(changed), section);
+  const { sets, texts, regions } = projected;
+  // An addon built before regions crossed as columns answers in a shape this reading has no rows in.
+  if (sets === undefined || texts === undefined) return undefined;
+  // Regions holding the same pair of sets share one read-only `crossings` array, as `decodeSetExecutionIndex` reads them.
+  const shared = sharedCrossings((set) => sets[set]!, sets.length);
+  const blockAt = (at: number): ExecutionBlock => {
+    const called = regions.called[at]!;
+    const overwritten = regions.overwritten[at]!;
+    return {
+      kind: texts[regions.kind[at]!]!,
+      name: texts[regions.name[at]!]!,
+      path: texts[regions.path[at]!]!,
+      startLine: regions.startLine[at]!,
+      endLine: regions.endLine[at]!,
+      source: regions.source[at] === 1,
+      ...(regions.loaded[at] === 1 ? { loaded: true as const } : {}),
+      crossings: called === NO_SET ? NO_CROSSINGS : shared(called, overwritten === NO_SET ? undefined : overwritten),
+    };
+  };
   const index: ExecutionIndex = {
     tests: projected.tests.map((test) => ({
       id: test.id,
       file: test.file,
       name: test.name,
       ...(test.stopped == null ? {} : { stopped: test.stopped }),
+      ...(test.duration == null ? {} : { duration: test.duration }),
+      ...(test.limit == null ? {} : { limit: test.limit }),
       ...(test.said == null ? {} : { said: test.said }),
     })),
-    modules: projected.modules.map((module) => ({
-      file: module.file,
-      blocks: module.blocks.map((block) => ({
-        kind: block.kind,
-        name: block.name,
-        path: block.path,
-        startLine: block.startLine,
-        endLine: block.endLine,
-        source: block.source,
-        ...(block.loaded ? { loaded: true as const } : {}),
-        crossings: [
-          ...block.tests.map((test): ExecutionCrossing => ({ test, distance: 0 })),
-          ...(block.overwritten ?? []).map((test): ExecutionCrossing => ({ test, distance: 0, overwritten: true })),
-        ],
-      })),
-    })),
+    modules: projected.modules.map((module, at) => {
+      const blocks: ExecutionBlock[] = [];
+      for (let region = regions.blocks[at]!; region < regions.blocks[at + 1]!; region++) blocks.push(blockAt(region));
+      return { file: module, blocks };
+    }),
   };
   return { index, files: [...projected.files].sort(codeUnitOrder) };
 }
 
 /**
- * The folders' functions as `scopeFunctions` read them where the record is, longest first and cut: what crosses is
- * the rows shown and the counts. Says why not when no addon with the reader loaded, or a record is not in the
+ * The modules `caseMotion` could find moved between two records' cases, named
+ * by the addon set against set: the ones whose regions or kept callers differ,
+ * the ones only the base holds, and the ones a kept base case crossed. A side
+ * reads the record's case index, or its `before` part. `undefined` when a side
+ * is not in the set spelling the addon opens; a set-spelled side with no addon
+ * is refused, never compared in JavaScript instead.
+ */
+export async function motionModulesOf(base: NativeMotionSide, now: NativeMotionSide): Promise<NativeMotionModules | undefined> {
+  const addon = native();
+  if (addon !== undefined) return addon.motionModules(base, now) ?? undefined;
+  for (const { file } of [base, now]) {
+    if ((await casesVersion(file)) === SET_EXECUTION_FORMAT) {
+      throw new Error(`case motion of ${file} is compared by the native addon, which did not load: ${nativeRefusal() ?? ''}`);
+    }
+  }
+  return undefined;
+}
+
+/**
+ * The scope's functions as `scopeFunctions` read them, longest first: the rows shown, counts and a test's off-page
+ * steps in files with judged breaks. Says why not when no addon with the reader loaded, or a record is not in the
  * journey spelling it opens: the area is never listed in JavaScript instead.
  */
 export async function readScope(ask: NativeScopeAsk): Promise<NativeScopeRead | { readonly unread: string }> {
@@ -156,6 +189,12 @@ export async function readScope(ask: NativeScopeAsk): Promise<NativeScopeRead | 
   }
   return read(ask);
 }
+
+/** The crossings of every region a change did not ask about. */
+const NO_CROSSINGS: readonly ExecutionCrossing[] = Object.freeze([]);
+
+/** The place a region names in the answer's `sets` where it names none (`NO_SET` in `native/src/journey_query.rs`). */
+const NO_SET = 0xffffffff;
 
 export interface JourneyProjection {
   readonly index: ExecutionIndex;

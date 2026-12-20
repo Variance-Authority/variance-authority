@@ -1,5 +1,33 @@
 # @variance-authority/report
 
+## 0.40.2
+
+Lockstep release — nothing in this package changed. Every `@variance-authority/*` package shares one version.
+
+## 0.40.1
+
+Lockstep release — nothing in this package changed. Every `@variance-authority/*` package shares one version.
+
+## 0.40.0
+
+### Minor Changes
+
+- b908659: The Map of `variance view` colours by the grade of functions. Each package, folder and area is split in the proportions of the counts `variance grow --file` gives it, over every suite recorded on the machine, and a package with nothing recorded is drawn hollow. A grade from F to C is what tests entered, not what they check.
+- e9f2417: The Map of `variance view` colours by how often each package changes: the commits on the mainline that changed its source in the last two weeks, or in the window `--since` sets. A list under the picture, and each package's page, put those commits beside the packages that stand on it and the share of it its own tests entered. The page names the window, and says so where a shallow clone may cut it. `packageChanges` in `@variance-authority/help/tools` gives the counts.
+- 5023bd8: A Tribunal draws the project's code map at `/map`, with its commit and the time of that commit. The mainline's CI publishes the map beside its record, to an `http` share: run `variance index` before `variance share --publish`. The page opens on the mainline whose build published last, whatever its name. A branch's build does not replace it. `variance view` draws with the same code, which is now `@variance-authority/report/map`.
+- 0ce36f1: The Map of `variance view` colours by this change: the packages edited since the checkout left the mainline, committed or not, the packages that import one of them directly or through others, and the rest. An import only a test makes is not followed. The page names the commit it compares with, and says so where nothing differs. `changedFiles` and `changedAndNew` take `movesApart`, which names a moved file under the path it left too.
+
+  A page whose `share` section does not parse says so without repeating the configured value, which could hold a credential.
+- 1fded91: `variance view --concurrent` colours the Map by unmerged work: how many of the repository's worktrees and open pull requests edit each package. A package's page names them, and the files of it each edits. The page says when it read them and which it could not read. Without the flag no other worktree is read and no forge is asked. `unmergedOf` in `@variance-authority/help/tools` and `unmergedWork` in `@variance-authority/sense` give the same changes.
+
+### Patch Changes
+
+- 9226cf5: `ask concurrent` and `view --concurrent` read active work, not every unmerged change: the worktrees git wrote to and the remote branches a fetch moved within a window, two hours unless `--since` says (`1h`, `4h`, `3d`). A remote branch is dated by the fetch that moved it, never its commit date: a ref no fetch has logged is counted and not read. `core/span` reads hours (`2h`), and `spanWindow` replaces `spanMilliseconds`: it takes the units its caller allows; `view --since` and `--after` refuse them. A worktree whose git files are older than the window is asked only about the files asked, or for `view --concurrent` this checkout's diff and its packages, and `view --concurrent` reads nothing when this checkout changes nothing. An unmerged branch nobody moved is no longer read, and when the window leaves any work out, the answer counts it and says when the clone last fetched. No forge is asked any more: `gh` and `glab` are not run, and a pull request from a fork is not seen.
+- 02476f0: Open the Map from a file or directory with `variance view --from <path>`. The Map follows indexed file imports at every distance, draws the cross-package imports those files make, and says how many reached files have incomplete import data. Package layers follow the imports shown, and the Starting packages table lists the owners of the starting files from the highest layer down. A dashed line and a Type only label mark crossings made exclusively through type imports.
+
+  The source index now resolves package imports inside workspaces that declare their own members.
+- 798527c: Show a selected package’s direct dependencies and consumers across areas, with the highest-layer dependency kept visible when the diagram groups related packages.
+
 ## 0.39.0
 
 ### Minor Changes

@@ -9,11 +9,12 @@ if (coverageFile === undefined || cacheRoot === undefined) {
   throw new Error('VARIANCE_AUTHORITY_COVERAGE and VARIANCE_AUTHORITY_CACHE are required');
 }
 
-// The spec that fails its first attempt, and the one whose cases pass, fail and skip, run only when the test that runs this fixture asks for it.
-const asked = process.env['FIXTURE_RETRIED'] !== undefined ? 'retried' : process.env['FIXTURE_ENDS'] !== undefined ? 'ends' : undefined;
+// The specs of the runs that are read apart from the others, each run only when the test that reads it asks for it.
+const apart = ['retried', 'ends', 'windows'];
+const asked = apart.find((name) => process.env[`FIXTURE_${name.toUpperCase()}`] !== undefined);
 const spec =
   asked === undefined
-    ? { testIgnore: ['**/retried.spec.ts', '**/ends.spec.ts'] }
+    ? { testIgnore: apart.map((name) => `**/${name}.spec.ts`) }
     : { testMatch: [`**/${asked}.spec.ts`] };
 
 export default defineConfig(

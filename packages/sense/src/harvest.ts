@@ -1,6 +1,6 @@
 /**
  * The top-level declarations a module reader harvests, as the native reader
- * (`native/src/harvest.rs`) hands them over.
+ * (`native/read/src/harvest.rs`) hands them over.
  */
 
 /** A source span in the UTF-16 offsets JavaScript strings use. */
@@ -71,4 +71,10 @@ export interface SourceSymbol {
    * declaration of another language carries none.
    */
   readonly supertypes?: readonly string[];
+  /**
+   * How a Rust item is exported to JavaScript: through `#[napi]` or
+   * `#[wasm_bindgen]`, under the name JavaScript reads it by. A declaration of
+   * another language carries none.
+   */
+  readonly jsExport?: { readonly through: 'napi' | 'wasm-bindgen'; readonly name: string };
 }

@@ -23,9 +23,9 @@ main questions; pick the one that fits what you hold, each is one command:
 | Any other task text, with the paths and code names in it | [what its words name, what each file they name declares, and the areas the rest point to](references/workspace-classify.md) | `variance ask classify --query 'retry in src/billing/invoice.ts and PaymentRetry'` |
 | Nothing yet | [the map: packages, areas, layers](references/orient.md#orient) | `variance ask orient` |
 | A file | [its place on that map, and what it declares on which lines](references/orient.md#orient) | `variance ask orient --files src/billing/invoice.ts` |
-| A folder whose files you need sorted | [each file's role: production, test, support or loose end, and its roots](references/orient.md#orient---roles-folder) | `variance ask orient --roles packages/billing` |
+| A folder whose files you need sorted | [each file's role: production, test, support or loose end, its roots, and the address a Next.js, React Router or TanStack Router page serves](references/orient.md#orient---roles-folder) | `variance ask orient --roles packages/billing` |
 | A file and line you need to understand | [the enclosing declaration, condition constants and recorded neighbors within the default budget](references/orient.md#orient) | `variance ask orient --files <file>:<line>` |
-| Files you plan to change, before editing | [the other worktrees and open pull requests that already change them, and where lines meet](references/orient.md#concurrent) | `variance ask concurrent --files <file>:<first>-<last>` |
+| Files you plan to change, before editing | [the other worktrees and remote branches active in the last two hours that already change them, and where lines meet](references/orient.md#concurrent) | `variance ask concurrent --files <file>:<first>-<last>` |
 | What a thing does | [the names that do it](references/workspace-search.md) | `variance ask search --query "retry payment" --from src/billing/` |
 | A name, or several | [where each is declared: `--name <name>[,...]`](references/workspace-symbol.md) | `variance ask symbol --name PaymentRetry,RetryPolicy` |
 | A name | [every file that imports it; `--from` sorts them, it does not narrow](references/workspace-uses.md) | `variance ask uses --name PaymentRetry` |
@@ -33,7 +33,7 @@ main questions; pick the one that fits what you hold, each is one command:
 | A name and one importing file | [the source lines that use its binding](references/workspace-uses.md) | `variance ask uses --name PaymentRetry --consumer src/billing/invoice.ts` |
 | A name and an area | [the files there that import it](references/workspace-discover.md) | `variance ask discover --imports src/billing/retry.ts#PaymentRetry --path '^src/checkout/'` |
 | A file | [what it reaches through its imports, nearest first; `--declares <regex>` keeps the ones declaring a name](references/workspace-discover.md) | `variance ask discover --from src/billing/invoice.ts --declares Retry` |
-| A file | [what reaches it through imports](references/workspace-discover.md) | `variance ask discover --to src/billing/invoice.ts` |
+| A file | [what reaches it through imports, and the Next.js routes it is loaded for](references/workspace-discover.md) | `variance ask discover --to src/billing/invoice.ts` |
 | Two files | [the files on import paths between them](references/code-orientation.md) | `variance ask discover --from src/PriceCard.tsx --to src/pricing/price.ts` |
 | Two questions | [the files both answer](references/workspace-intersection.md) | `variance ask intersection 'symbol --name PaymentRetry' 'discover --from src/checkout/'` |
 | A file or directory and text to find only there | [the matching lines](references/workspace-discover.md) | `variance ask discover --path '^src/billing/' --text retryCount` |
@@ -77,12 +77,13 @@ Without it, the command prints a short diagnostic and exits `2`. Explicit
 | `ask` about a run (`summary`, `changes`, `composition`, `locate`, `describe`, …), `ask costs`, `ask decisions`, `ask concerns`, `adjudicate`, `report`, `changelog`, `accept` | required | the report a finished run left; for `costs`, the mainline's published costs unless you name a report; for `decisions` and `concerns`, and `changelog` on a `remote` store, the review deployment, read with the share token |
 | `ask` about a running suite (`self`, `run-signals`, `waiting`, `test-signals`, `ran`) | none | a watcher's address; for `ran`, the checkout the application was built from |
 | `ask diff --at <address>` | required | a watcher's address. Compares its state with the previous successful reading |
-| `view [--suite <name>] [--since <n>d\|<n>w]` | optional; the share and the mainline, for History | reads the nearest recording and writes the whole record as one self-contained HTML page (test files, cases, timeline, modules, regions, every section), and a History tab of every mainline record the share keeps in the window, default 14 days; prints its path |
+| `view [--from <path>] [--suite <name>] [--since <n>d\|<n>w] [--concurrent]` | optional; the share and the mainline, for History | reads the nearest recording and writes the whole record as one self-contained HTML page (test files, cases, timeline, modules, regions, every section), a Map tab of the packages by layer, gathered into areas above 120 packages and each opening on its folders, coloured by area, layer, role, what tests entered, what each package's own tests entered or how its functions split by the grade `grow` gives them, over every recorded suite, or by this change (the packages edited since the merge base with the mainline, committed or not, those that import one directly or through others outside their tests, and the rest), or by how many commits on the mainline changed each package in the window, listed beside the packages that stand on it and the share its own tests entered, or, with `--concurrent`, by how many unmerged changes edit each package, with the worktrees and remote branches that do and the files each edits (it reads those that moved in the last two hours, names what it could not read, and calls no two a conflict), with the imports of a less-tested package marked and listed, drawn from the source index and written alone when nothing is recorded (a Tribunal draws the same map at `/map`, which has no colouring by this change, by how often or by unmerged work, once the mainline's CI runs `variance index` and then `variance share --publish` to an `http` share, with a run report or a suite's record to send), a Tests tab of every recorded suite's cases in rows by how much code each entered or how long it took, coloured by suite, and a History tab of every mainline record the share keeps in the window; `--since` sets that window for the commits too, default 14 days; prints its path |
+| `view live [--from <path>]` | no, after indexing | prints a local address for the Map, where you can choose paths, saved lenses or the workspace and follow imports from them |
 | `trace [--format otlp] [--suite <name>]` | none | reads the nearest recording and prints a run as OTLP/JSON spans — run, file, phase, case — for any trace viewer; a file whose runner gave no start has no span, and a run with none says so on stderr |
 | `ask` about the source (`packages`, `classify`, `entrypoint`, `symbol`, `uses`, `search`, `grep`, `discover`, `intersection`, `gaps`, `orient`, `stack`) | none | what `variance index` published: a question never updates it, so after you edit, run `variance index`, then ask ([workspace API](references/workspace-api.md)); `orient` and `search` can include recorded cases when available. `grep --test` needs a recording, and `intersection` uses the evidence required by its questions |
 | `ask` about recorded tests (`slowest-tests`, `retried-tests`, `not-run`, `journey-map`, `test-composition`, `test-claims`) | none | the record a supported runner wrote. See [the runner setup](references/selection-wiring.md) and [recording gaps](references/recording-gaps.md) |
 | `ask containment` | none | git history and the checkout's workspace list |
-| `ask concurrent` | none | git and, for the host of the mainline's remote, the `glab` or `gh` that owns it: a mainline ref, the other worktrees of the checkout and the open merge or pull requests ([orient](references/orient.md#concurrent)) |
+| `ask concurrent` | none | git: a mainline ref, and the other worktrees and remote branches of the checkout that moved within the window, two hours unless `--since` says ([orient](references/orient.md#concurrent)) |
 | `ask landed` | none | git, the published source index for exported names, and the test-selection record when one is recorded: what landed on an area of the mainline over a window ([orient](references/orient.md#landed)) |
 | `watch`, `distill`, `reach` | none | see the reference that owns it |
 | `index` | none | the checkout; it writes what [test selection](references/test-selection.md) and [orient](references/orient.md) read |
@@ -92,7 +93,26 @@ Without it, the command prints a short diagnostic and exits `2`. Explicit
 | `grow` | optional; only the root file's `suites` and `cacheRoot` are read | the test-selection recording and the source; `--closes` also reads the mainline record the checkout's record was laid on ([covering](references/covering.md#before-a-change-what-to-read-and-what-is-unguarded)) |
 | `proves` | optional; refused when it names a `cacheRoot` | the test-selection recording and, after `--`, a command that runs the test file; not on Windows ([the `variance-testing` skill](../variance-testing/references/proves.md)) |
 | `janus` | none | a ref the checkout holds and a command that runs the tests ([story](references/story.md)) |
+| `culprit` | none | a red GitHub Actions run of a branch, `gh` signed in, history back to the last green run, and a command that runs the tests ([the `variance-testing` skill](../variance-testing/SKILL.md#find-why-a-branch-went-red)) |
+| `hook` | none | a host's `PostToolUse` payload on stdin ([hook](references/hook.md)) |
 | `journeys inspect` | none | the record whose storage directory is read |
+
+For one entry's Map, run `variance view --from <path>` after `variance index`.
+The start can be a file, a folder, or a folder's own files (`src/*`). Quote
+a path containing spaces or `*`. The Map follows indexed file imports as far
+as they go, drawing the packages and crossings those files reach. It counts reached files with incomplete import data, including unresolved
+workspace imports, and refuses a path the index does not hold. Open a package
+from **Starting packages**, ordered from the highest layer down. The scoped
+graph determines the package layers. A dashed crossing is **Type only** when
+every indexed import it represents is type-only.
+
+Run `variance view live` to print a local address and keep the indexed
+checkout open. Choose **Workspace** to start from files owned by the root's
+declared members and follow their imports anywhere in the checkout. Submit a
+file or directory with **Start from**, or pick a path from **Saved lenses**.
+Put names and path strings in `view.lenses` in the root `variance.config.json`.
+Submit an empty path to see the whole Map. The live session uses one published
+index throughout.
 
 The config is `variance.config.json` in the working directory, or the file
 `--config <path>` names. There is no search of parent directories and no
@@ -102,7 +122,8 @@ variance.config.json`.
 Exit codes: `ask` exits `0` for every answer, including one that describes
 changes. `run`, `report` and `adjudicate` own the verdict and exit `1` when
 something needs review, `restrictions` exits `1` when a rule is broken,
-`grow --closes` exits `1` when it rejects the test, `job` and `janus` exit with
+`grow --closes` exits `1` when it rejects the test, `culprit` exits `1` when it
+leaves a failure undecided, `job` and `janus` exit with
 the command they run, `cargo` exits `101` and `python` `1` when the suite did
 not pass, and
 `review --fail-on-uncovered` exits `1` when a changed function holds code no
@@ -141,11 +162,14 @@ when its condition holds, not before.
 | An answer ended with a `Gap`. What runs next, and what does it cost? Which reading answers this question at all? | [Fast, Smart, Deep](references/fsd.md) | the gap names Deep: [story](references/story.md) |
 | Which of them ran it with discounted prices mocked or a flag on? What state did a test run under? | [case preconditions](references/case-preconditions.md) | |
 | Where does this one test, or the few I am looking into, go, and in what order? What was each function handed, and where did this object come from? | [story](references/story.md) | |
+| How do I make this code faster, and how do I show that it is? | [from a repeat to a faster program](references/make-it-faster.md) | you need the counts first: [story](references/story.md) |
+| Does this work grow faster than its input, in JavaScript or Rust? Is a story's `--growth` or `--amplifiers` mark real? What must a change never add at scale? | [work that outgrows its input](references/superlinear.md) | |
 | Which tests does this edit need, and which first? What does a distance or a `bearing` mean? | [test selection](references/test-selection.md) | you are writing a suite's `before` or `relations`, the selection came back whole, missed a config file, or a recorded run times out: [selection wiring](references/selection-wiring.md); you need distances, the `because` trail or a diff that is not a ref: [selection API](references/selection-api.md) |
 | What can this test be reduced to? How much of what each test file loads does it use, as percentiles across a suite? | [distill](references/distill.md) | an input file is missing: [producers](references/producers.md) |
 | Where should a coding task start? | [code orientation](references/code-orientation.md) | you need a question's complete flags: its link in [the table above](#questions-about-the-code) |
 | Which binary asks a source question, and what does it need before the first one? How literally does an answer read? | [workspace API](references/workspace-api.md) | you need why a name exists or what it connects to: [what is written about a name](references/written-about-a-name.md) |
 | Where am I in this codebase, what runs here, what does this file declare and on which lines, what can it import, and which tests are slowest? | [orient](references/orient.md) | |
+| A file I read came back as a skeleton. How do I get its text, how is that turned on, and what does its log say? | [hook](references/hook.md) | |
 | The client holds an MCP connection, or you are writing its config | [MCP](references/mcp.md) | then the row for the question itself |
 | A Cloudflare tribunal needs setting up, a token, or its Access values; CI says the ingest token is not set | [deploy a tribunal](references/deploy-a-tribunal.md) | |
 

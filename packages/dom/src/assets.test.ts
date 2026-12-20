@@ -12,7 +12,7 @@ import { assetsFor, referencedAssets } from './assets.js';
  * for a shared-page run means the key depends on **run order**, and sharding a
  * suite would change every baseline's identity.
  *
- * jsdom computes styles from declared values rather than from a real cascade, so
+ * jsdom's cascade is not a browser's, so
  * the computed-style paths are asserted here on inline styles and against a real
  * engine in `route-collector/src/network.chromium.test.ts`.
  */

@@ -28,9 +28,9 @@ export function uncovered(region: Pick<ReviewRegion, 'reach'>): boolean {
   return UNCOVERED.has(region.reach);
 }
 
-/** Whether a case ran the region in a text an edit wrote over, so no case is known to have run it. */
+/** Whether no case is known to have run the region: one ran it in a text an edit wrote over, or a comment leaves it out of the recording. */
 export function overwritten(region: Pick<ReviewRegion, 'reach'>): boolean {
-  return region.reach === 'overwritten';
+  return region.reach === 'overwritten' || region.reach === 'left-out';
 }
 
 /** Whether the record names no case that ran the region: none did, or which one did is not known. */

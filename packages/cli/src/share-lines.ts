@@ -464,6 +464,11 @@ async function eventOf(env: Env): Promise<GitHubEvent | undefined> {
   }
 }
 
+/** The checkout's HEAD commit, or nothing outside git or before a first commit. */
+export async function headOf(cwd: string): Promise<string | undefined> {
+  return (await git(['rev-parse', '--verify', '--quiet', 'HEAD'], cwd))?.trim();
+}
+
 function git(args: readonly string[], cwd: string): Promise<string | undefined> {
   return new Promise((resolve) => {
     execFile('git', [...args], { cwd, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } }, (error, stdout) =>

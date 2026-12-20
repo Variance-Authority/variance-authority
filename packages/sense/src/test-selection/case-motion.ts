@@ -173,7 +173,8 @@ export function caseMotion(base: ExecutionIndex, now: ExecutionIndex, options: C
     }
     let stopped: ReadonlySet<number> | undefined | null = null;
     const paired = throughLines(held, module, options.diff.get(module.file) ?? []);
-    renumbered.push(...paired.renumbered.map((block) => place(module.file, block)));
+    // A loop, not a spread: V8 refuses a call past about 125k arguments.
+    for (const block of paired.renumbered) renumbered.push(place(module.file, block));
     for (const [row, block] of paired.mismatched) {
       mismatched.push({ ...place(held.file, row), path: row.path, now: { ...place(module.file, block), path: block.path } });
     }

@@ -7,20 +7,46 @@
  * is shown is decided in the page, from the bytes.
  */
 
+import { MAP_STYLE, PANE_STYLE, type PlacedModules, type ViewChange, type ViewConcurrent, type ViewGrades, type ViewLanded, type ViewMap, type ViewOwn } from '@variance-authority/report/map';
 import { chip, text } from './report-html-elements.js';
 import { MARK, PAGE } from './report-html-style.js';
+import { TESTS_STYLE } from './view-tests-draw.js';
 import type { History } from './view-history-tables.js';
+import { LIVE_MAP_STYLE, type LiveMapControls } from './view-live-picker.js';
 import type { MachinesBeside } from '@variance-authority/sense';
 
-/** The record a page carries, and what is known of it outside its own bytes. */
+/** What a page carries: the record, what is known of it outside its own bytes, and the map of the checkout. */
 export interface Carried {
   readonly suite?: string;
-  /** Where it was read from. */
-  readonly recording: string;
-  /** Its bytes there. */
-  readonly size: number;
-  /** The record with its runs raw, gzipped. */
-  readonly packed: Buffer;
+  /** Absent where nothing is recorded, and the page is the map alone. */
+  readonly record?: {
+    /** Where it was read from. */
+    readonly recording: string;
+    /** Its bytes there. */
+    readonly size: number;
+    /** The record with its runs raw, gzipped. */
+    readonly packed: Buffer;
+    /** Whether its attempts are kept, as the addon says: the page cannot ask it. */
+    readonly attempts: boolean;
+  };
+  /** The cases of every recorded suite, their JSON gzipped; absent where nothing is recorded. */
+  readonly tests?: Buffer;
+  /** What each package's own tests entered over every recorded suite; absent where nothing is recorded. */
+  readonly own?: ViewOwn;
+  /** The functions at each grade under every directory of the map, over every recorded suite; absent where nothing is recorded. */
+  readonly grades?: ViewGrades;
+  /** What the checkout changed since it left the mainline, or why that was not read. */
+  readonly change: ViewChange;
+  /** The commits that changed each package in the window, or why they were not read. */
+  readonly landed: ViewLanded;
+  /** The unmerged changes of the repository; absent where they were not asked for. */
+  readonly concurrent?: ViewConcurrent;
+  /** The checkout's packages, or why there is no map of them. */
+  readonly map: ViewMap;
+  /** The start controls offered by a live Map session. */
+  readonly live?: LiveMapControls | undefined;
+  /** Where in the map each source file of the record is; absent where either holds none. */
+  readonly under?: PlacedModules['under'];
   /** The mainline series the History tab draws; absent where none was read. */
   readonly history?: History;
   /** The machine each test file ran on, from the runs beside the record; absent where none is there. */
@@ -29,31 +55,43 @@ export interface Carried {
   readonly code: string;
 }
 
-/** The record as one self-contained page. */
+/** The record and the map as one self-contained page. */
 export function viewPage(carried: Carried): string {
+  const { record } = carried;
   const chips = [
     ...(carried.suite === undefined ? [] : [chip('suite', carried.suite)]),
-    chip('record', carried.recording.split('/').slice(-2).join('/'), carried.recording),
-    chip('size', `${carried.size.toLocaleString('en-US')} bytes`),
+    ...(record === undefined ? [] : [chip('record', record.recording.split('/').slice(-2).join('/'), record.recording), chip('size', `${record.size.toLocaleString('en-US')} bytes`)]),
   ];
   return [
     '<!doctype html>',
     '<html lang="en"><head><meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width,initial-scale=1">',
     '<title>variance view</title>',
-    `<style>${PAGE}${STYLE}</style>`,
-    `</head><body data-suite="${text(carried.suite ?? '')}">`,
+    `<style>${PAGE}${STYLE}${PANE_STYLE}${MAP_STYLE}${TESTS_STYLE}${carried.live === undefined ? '' : LIVE_MAP_STYLE}</style>`,
+    `</head><body data-suite="${text(carried.suite ?? '')}"${record?.attempts === true ? ' data-attempts="kept"' : ''}>`,
     `<header><div class="brand">${MARK}<span>variance</span></div>` +
-      `<h1>view<span class="more">the recording, as it was written</span></h1><div class="chips">${chips.join('')}</div></header>`,
+      `<h1>view<span class="more">${record === undefined ? 'the checkout’s packages' : 'the recording, as it was written'}</span></h1><div class="chips">${chips.join('')}</div></header>`,
     '<nav class="tabs" aria-label="views"></nav>',
-    '<main><p class="empty">Opening the record…</p></main>',
-    `<script id="recording" type="application/octet-stream">${carried.packed.toString('base64')}</script>`,
+    '<main><p class="empty">Opening the page…</p></main>',
+    ...(record === undefined ? [] : [packed('recording', record.packed)]),
+    ...(carried.tests === undefined ? [] : [packed('tests', carried.tests)]),
+    `<script id="map" type="application/json">${json(carried.map)}</script>`,
+    ...(carried.live === undefined ? [] : [`<script id="live-map" type="application/json">${json(carried.live)}</script>`]),
+    `<script id="change" type="application/json">${json(carried.change)}</script>`,
+    `<script id="landed" type="application/json">${json(carried.landed)}</script>`,
+    ...(carried.concurrent === undefined ? [] : [`<script id="concurrent" type="application/json">${json(carried.concurrent)}</script>`]),
+    ...(carried.under === undefined ? [] : [`<script id="under" type="application/json">${json(carried.under)}</script>`]),
+    ...(carried.own === undefined ? [] : [`<script id="own" type="application/json">${json(carried.own)}</script>`]),
+    ...(carried.grades === undefined ? [] : [`<script id="grades" type="application/json">${json(carried.grades)}</script>`]),
     ...(carried.history === undefined ? [] : [`<script id="history" type="application/json">${json(carried.history)}</script>`]),
     ...(carried.ran === undefined ? [] : [`<script id="ran" type="application/json">${json(carried.ran)}</script>`]),
     `<script>${carried.code.replaceAll('</script', '<\\/script')}</script>`,
     '</body></html>',
   ].join('\n');
 }
+
+/** Gzipped bytes, inflated in the page. */
+const packed = (id: string, bytes: Buffer): string => `<script id="${id}" type="application/octet-stream">${bytes.toString('base64')}</script>`;
 
 /** JSON that no `</script` or comment opener inside it can end early. */
 const json = (value: unknown): string => JSON.stringify(value).replaceAll('<', '\\u003c');
@@ -65,40 +103,6 @@ header{position:static;padding-inline:max(1.25rem,calc((100% - 96rem) / 2 + 1.25
 .tabs a{padding:.5rem .8rem;font-size:12px;color:var(--quiet);border-bottom:2px solid transparent}
 .tabs a:hover{color:var(--ivory)}
 .tabs a[aria-current=page]{color:var(--ivory);border-bottom-color:var(--orange)}
-h1.title{font:600 16px/1.4 var(--mono);overflow-wrap:anywhere;margin:0 0 1rem}
-section.part{margin:0 0 2.5rem}
-section.part h2 .count{color:var(--quiet);font-weight:400;margin-left:.5rem}
-section.part .hint{color:var(--quiet);font-size:12px;margin:.15rem 0 .6rem}
-.empty{color:var(--quiet);margin:0 0 1rem}
-dl.facts{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:.2rem 1.25rem;margin:0 0 2rem;font-size:12px}
-dl.facts:empty{display:none}
-dl.facts dt{color:var(--quiet)}
-dl.facts dd{margin:0;font-family:var(--mono);overflow-wrap:anywhere}
-.vfilter{width:100%;max-width:24rem;margin:0 0 .6rem;background:var(--panel);border:1px solid var(--hairline);
-border-radius:5px;color:var(--ivory);font:12px/1.6 var(--mono);padding:.35rem .5rem}
-.vfilter::placeholder{color:var(--warm)}
-.grid{border:1px solid var(--hairline);border-radius:5px;overflow-x:auto;overflow-y:hidden;font:12px/26px var(--mono)}
-.grid>*{min-width:var(--wide)}
-.scroll{height:calc(var(--shown) * 26px);overflow-y:scroll;overflow-x:hidden}
-.body{position:relative}
-.row{display:grid;gap:0 .75rem;height:26px;padding:0 .6rem}
-.row.head{height:30px;line-height:30px;background:var(--panel);border-bottom:1px solid var(--hairline);scrollbar-gutter:stable;overflow-y:scroll}
-.body .row{position:absolute;left:0;right:0;top:0}
-.body .row:hover{background:var(--panel)}
-.cell{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
-.cell.path{direction:rtl;text-align:left}
-.cell.path>*{direction:ltr;unicode-bidi:isolate}
-button.col.num{text-align:right}
-.cell.num{text-align:right;font-variant-numeric:tabular-nums}
-button.col{all:unset;cursor:pointer;color:var(--quiet);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-button.col:hover,button.col:focus-visible{color:var(--ivory)}
-button.col.asc::after{content:' ▲'}
-button.col.desc::after{content:' ▼'}
-a.go{color:var(--ivory);border-bottom:1px dotted var(--warm)}
-a.go:hover{color:var(--orange)}
-.track{position:relative;height:26px}
-.bar{position:absolute;top:6px;height:14px;display:flex;border-radius:2px;overflow:hidden;background:var(--green)}
-.bar i{display:block;height:100%}
 .ph.prepare{background:var(--warm)}
 .ph.environment{background:var(--quiet)}
 .ph.setup{background:#b7923a}

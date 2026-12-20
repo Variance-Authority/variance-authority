@@ -15,15 +15,12 @@ import { fileURLToPath } from 'node:url';
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
-/** Tracked files under the patterns in the checkout at `root`, as `git ls-files` names them. */
-export const trackedIn = (root, ...patterns) =>
-  execFileSync('git', ['ls-files', '-z', '--', ...patterns], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28 })
+/** Tracked files under the patterns in this repository, as `git ls-files` names them. */
+export const tracked = (...patterns) =>
+  execFileSync('git', ['ls-files', '-z', '--', ...patterns], { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 28 })
     .split('\0')
     // Tracked but removed from the working tree: a deletion not yet committed.
-    .filter((file) => file !== '' && existsSync(join(root, file)));
-
-/** Tracked files under the patterns in this repository. */
-export const tracked = (...patterns) => trackedIn(ROOT, ...patterns);
+    .filter((file) => file !== '' && existsSync(join(ROOT, file)));
 
 /** A path under a directory of fixtures: input data a test reads, not source a rule holds. */
 export const FIXTURE = /(^|\/)(__fixtures__|fixtures)\//;

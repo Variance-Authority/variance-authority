@@ -49,6 +49,18 @@ export function valuesText(values: readonly FunctionValues[]): readonly string[]
       const verb = param.site === undefined ? 'handed' : param.local === true && param.returned === undefined ? 'held' : 'returned';
       const name = param.returned === undefined ? param.name : `${param.name} = ${param.returned}`;
       lines.push(`    ${name}: ${handed === '' ? `no story noted it${unnoted}` : `${verb} ${handed}${unnoted}`}`);
+      for (const kind of param.handed) {
+        if (kind.nearest === undefined) continue;
+        const { file, hops } = kind.nearest;
+        if (kind.farther !== undefined) {
+          const nearer = kind.farther;
+          lines.push(`      ${kind.class} was handed only farther away by ${file} (${plural(hops, 'hop', 'hops')}). ${nearer.file} covers guard line ${nearer.line} (${plural(nearer.hops, 'hop', 'hops')})`);
+        } else {
+          const where = kind.noNearer !== undefined ? `; no nearer recorded file covers guard line ${kind.noNearer}`
+            : kind.reachUnknown === true ? '; nearer reach or handed values are unknown' : '';
+          lines.push(`      ${kind.class}, nearest measured handing file: ${file} (${plural(hops, 'hop', 'hops')})${where}`);
+        }
+      }
       for (const [said, classes] of grouped(param.unhanded, verb)) lines.push(`      ${said}: ${classes.join('; ')}`);
     }
     if (one.states !== undefined) lines.push(...statesText(one.states));

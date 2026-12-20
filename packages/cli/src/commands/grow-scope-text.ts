@@ -21,18 +21,41 @@ export function formatScope(answer: Scoped, format: 'text' | 'json'): string {
 }
 
 function scopeText({ root, read, refused, scope }: Scoped): readonly string[] {
-  const { functions, total, unstoried, unproved, cases, grades } = scope;
+  const { functions, total, unstoried, unproved, cases, grades, leftOut, steps } = scope;
   const lines = [`Read the record${read.length === 1 ? '' : 's'} of ${read.join(', ')}. Lines are as recorded.`, ''];
+  if (steps !== undefined) {
+    lines.push(`Recorded steps by current asked breaks — ${steps.held} held, ${steps.gap} with a gap, ${steps.unknown} unknown.`,
+      'A call or its order needs its own break to be judged.', '');
+  }
   const where = 'under' in scope ? `under ${scope.under.join(', ')}` : `${plural(cases?.read ?? 0, 'case')} of ${scope.enteredBy} entered`;
-  lines.push(grades.counts.some((count) => count > 0) ? `Grade ${where}: ${grades.median}, by the median of the level below. ${countsOf(grades.counts)}, a file's own top-level code counting as one function.` : `Grade ${where}: no function to grade.`);
-  for (const one of grades.scopes) lines.push(`  ${one.level} ${one.path}: ${one.median}; ${countsOf(one.counts)}`);
+  lines.push(grades.median !== undefined ? `Grade ${where}: ${gradeOf(grades.median, grades.provisional)}, by the median of the level below. ${countsOf(grades.counts)}, a file's own top-level code counting as one function.` : `Grade ${where}: no function to grade.`);
+  for (const one of grades.scopes) {
+    const colour = one.colour === undefined
+      ? (one.level === 'module' || one.level === 'package') && grades.rolesRead !== undefined ? ' (colour unknown)' : ''
+      : ` (${one.colour}, ${one.colourFrom})`;
+    lines.push(`  ${one.level} ${one.path}: ${gradeOf(one.median, one.provisional)}; ${countsOf(one.counts)}${colour}`);
+  }
+  if (grades.rolesRead === false) lines.push('Code roles unavailable. Run `variance index` to publish them.');
+  if (grades.fixHistoryComplete === false) lines.push('Fix history is incomplete. Some scope colours are unknown.');
+  if (grades.ignored !== undefined) lines.push(`${plural(grades.ignored, 'recorded file')} that git ignores ${grades.ignored === 1 ? 'is' : 'are'} not graded.`);
+  if (grades.ignoredRead === false) lines.push('Git did not say of every recorded file whether it ignores it. Built files may be graded.');
+  if (leftOut !== undefined) lines.push(`A comment leaves ${plural(leftOut, 'function')} out of the recording: no grade or count here says whether a case runs ${leftOut === 1 ? 'it' : 'them'}. \`variance grow --file <file>\` names the lines.`);
   if (grades.below > grades.scopes.length) lines.push(`  and ${plural(grades.below - grades.scopes.length, 'more scope')} below it; --limit widens it.`);
   lines.push('', `Functions ${where}, longest first: ${functions.length} of ${total}.`);
   for (const one of functions) {
-    lines.push(`  ${one.file}:${one.startLine}-${one.endLine} ${one.name}, ${plural(one.lines, 'line')}: ${one.grade}, ${nextOf(one)}; ${reachOf(one)}; ${inputsOf(one)}; ${strengthOf(one)}`);
+    const grade = gradeOf(one.grade ?? 'ungraded', one.provisional);
+    const next = one.next === undefined ? '' : `, ${nextOf(one)}`;
+    const flexible = one.flexible ? ' (flexible)' : '';
+    const step = one.step === undefined ? '' : `; step ${one.step.state === 'gap' ? 'has a gap' : one.step.state}`;
+    lines.push(`  ${one.file}:${one.startLine}-${one.endLine} ${one.name}, ${plural(one.lines, 'line')}: ${grade}${next}${flexible}; ${reachOf(one)}; ${inputsOf(one)}; ${strengthOf(one)}${step}`);
+    if (one.step?.state === 'gap') {
+      lines.push('    Recorded candidates for the gap');
+      for (const { suite, file } of one.step.candidates) lines.push(`      ${suite ?? 'suite unknown'} · ${file}`);
+      if (one.step.moreCandidates !== undefined) lines.push(`      and ${plural(one.step.moreCandidates, 'more suite and file pair')}; --limit widens it.`);
+    }
     lines.push(...breaksOf(one, root));
   }
-  if (total > functions.length) lines.push(`${plural(total - functions.length, 'more function')}; a narrower folder lists them.`);
+  if (total > functions.length) lines.push(steps === undefined ? `${plural(total - functions.length, 'more function')}; a narrower folder lists them.` : `${plural(total - functions.length, 'more step')} counted above.`);
   const stories: string[] = [];
   if (unstoried.functions > 0) {
     const more = unstoried.files > unstoried.record.length ? ` and ${plural(unstoried.files - unstoried.record.length, 'more test file')}` : '';
@@ -57,6 +80,10 @@ function scopeText({ root, read, refused, scope }: Scoped): readonly string[] {
   return lines;
 }
 
+function gradeOf(grade: string, provisional: true | undefined): string {
+  return provisional ? grade + ' (provisional)' : grade;
+}
+
 function reachOf({ reach }: ScopeFunction): string {
   if (reach === undefined) return 'reach not read';
   const counts = `${plural(reach.own, 'own case')}${reach.foreign === 0 ? '' : `, ${plural(reach.foreign, 'case')} of other packages`}`;
@@ -65,7 +92,7 @@ function reachOf({ reach }: ScopeFunction): string {
 
 function inputsOf({ inputs }: ScopeFunction): string {
   if (inputs?.generator === true) return 'a generator';
-  // A function `valuesRead` said nothing of, as one with no parameter no story reached, is not one a story is missing for.
+  // A function `readGrowValues` said nothing of, as one with no parameter no story reached, is not one a story is missing for.
   if (inputs === undefined) return 'values not read';
   if (inputs.stories === 0) return 'no story';
   const stories = plural(inputs.stories, 'story', 'stories');
@@ -90,7 +117,7 @@ function breaksOf({ breaks, file, name, moreBreaks }: ScopeFunction, root: strin
       lines.push(`      ${layer.kind ?? 'kind unknown'}: ${noticed}, ${plural(layer.reachingFiles, 'reaching file')}`);
       for (const test of layer.proven) lines.push(`        proven by ${test.file}: ${test.name}`);
       if (layer.moreProven > 0) lines.push(`        and ${plural(layer.moreProven, 'more case')}; --limit widens it.`);
-      for (const test of layer.missing) {
+      for (const test of layer.missing ?? []) {
         const why = test.conditionUnknown ? ' (condition reach unknown)' : test.conflicting ? ' (kept verdicts disagree)' : '';
         lines.push(`        ${test.suite ?? 'suite unknown'} · ${test.file}: ${test.name}${why}`);
         if (test.duplicateName) lines.push('          More than one case in this file has that name.');
@@ -100,7 +127,7 @@ function breaksOf({ breaks, file, name, moreBreaks }: ScopeFunction, root: strin
         if (replay.scope === 'file') lines.push('          Ask the whole file to judge this case.');
         lines.push(`          ${provesCommand(root, test.file, file, name, replay.scope === 'case' ? replay.name : undefined)}`);
       }
-      if (layer.moreMissing > 0) lines.push(`        and ${plural(layer.moreMissing, 'more case')}; --limit widens it.`);
+      if (layer.moreMissing !== undefined && layer.moreMissing > 0) lines.push(`        and ${plural(layer.moreMissing, 'more case')}; --limit widens it.`);
     }
   }
   if (offeredReplay) {
@@ -127,7 +154,7 @@ function countsOf(counts: readonly number[]): string {
 
 /** The one requirement that stands between a function and the next grade, with the lines no case entered. */
 function nextOf({ next, missing }: ScopeFunction): string {
-  const lines = missing.map((one) => (one.startLine === one.endLine ? `${one.startLine}` : `${one.startLine}-${one.endLine}`)).join(', ');
+  const lines = (missing ?? []).map((one) => (one.startLine === one.endLine ? `${one.startLine}` : `${one.startLine}-${one.endLine}`)).join(', ');
   if (next === 'enter') return 'next: a case that enters it';
   if (next === 'half') return `next: a case that enters half of it; not entered: ${lines}`;
   if (next === 'every') return `next: a case that enters every region; not entered: ${lines}`;

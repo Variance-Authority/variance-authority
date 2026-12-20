@@ -25,6 +25,7 @@ import { preconditionText } from './covering-unloaded.js';
 import { formatCoveringRefs } from './covering-refs.js';
 import { heldText, lostText } from '@variance-authority/sense/test-selection';
 import { whereText } from './covering-where.js';
+import { leftOutText } from './left-out.js';
 import { evidenceGapText } from './evidence-gap.js';
 import { staleFile, staleLines } from './covering-stale.js';
 import { frameText, ranText } from './covering-fresh-text.js';
@@ -32,10 +33,12 @@ import type { Covering, CoveringFormat, CoveringTarget, StatedChange } from './c
 
 /**
  * The answer as JSON, without each region's `address`: the key `grow` joins one region across records by,
- * internal to the case index and spelled with NUL separators, so no reader of covering is handed it.
+ * internal to the case index and spelled with NUL separators, so no reader of covering is handed it. Nor
+ * is a test's `endpoints` here, as in the addon's answer: they say what the test asked, not what it covers,
+ * and `variance story --name` prints them.
  */
 export function coveringJson(answer: object): string {
-  return `${JSON.stringify(answer, (key, value: unknown) => (key === 'address' ? undefined : value), 2)}\n`;
+  return `${JSON.stringify(answer, (key, value: unknown) => (key === 'address' || key === 'endpoints' ? undefined : value), 2)}\n`;
 }
 
 /**
@@ -70,6 +73,7 @@ export function coveringText(answer: Covering, now: number, page: Page, asked?: 
       ...scopeText(answer),
       ...whereText(answer),
       ...said(body),
+      ...(answer.leftOut === undefined ? [] : leftOutText(answer.file ?? '', answer.leftOut)),
       ...hopsText(answer),
       ...motionText(answer.motion),
       ...frameText(answer),

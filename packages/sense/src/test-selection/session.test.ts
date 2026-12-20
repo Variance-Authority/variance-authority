@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BUNDLE, BUNDLE_FUNCTIONS, BUNDLE_MAP, MAIN, MATH } from './__fixtures__/session.js';
 import { sourceCut } from './coverage-rows.js';
-import type { CoverageModule } from './index.js';
+import type { CoverageBlock, CoverageModule } from './index.js';
 import { sessionSources, sessionsAgainst, type NamedSession, type SessionRead, type SessionSource } from './session.js';
 
 /** Each function of `file` by its region's name, with what the session says of it. */
@@ -56,6 +56,23 @@ describe('a session read into the record\'s regions', () => {
     const read = sessionSources([{ file: '/repo/src/main.ts', text: MAIN, functions }], 'presence');
 
     expect(states(read.sources, '/repo/src/main.ts')).toEqual({ unused: 'unrun' });
+  });
+
+  // V8 refuses a call with more than about 125k arguments.
+  it('reads a script with no map that holds 150k functions', () => {
+    // Grouped 375 to an outer function, so no region owns more than 400.
+    const count = 150_000;
+    const text = Array.from({ length: 400 }, (_, outer) => [
+      `function g${outer}() {`,
+      ...Array.from({ length: 374 }, (_, inner) => `  function f${outer}_${inner}() {}`),
+      '}',
+    ].join('\n')).join('\n');
+    const functions = [{ functionName: '', ranges: [{ startOffset: 0, endOffset: text.length, count: 1 }], isBlockCoverage: true }];
+    const read = sessionSources([{ file: '/repo/src/wide.ts', text, functions }], 'presence');
+
+    const wide = read.sources.find((each) => each.file === '/repo/src/wide.ts');
+    expect(wide?.functions).toHaveLength(count);
+    expect(wide?.functions.every((each) => each.state === 'ran')).toBe(true);
   });
 
   it('reads each function of a script with no map by the innermost range around its start', () => {
@@ -281,6 +298,25 @@ describe('sessions set beside the record', () => {
     const math = answer.files.find((file) => file.file === 'src/math.ts')!;
     expect(math.gone).toEqual([{ name: 'twice', sessions: ['checkout'] }]);
     expect(answer.files.find((file) => file.file === 'src/main.ts')!.gone).toEqual([]);
+  });
+
+  it('reads each recorded and session region a number of times that grows with the file, not with its square', () => {
+    /** Reads of any row's fields while matching one file of `n` functions, every one ran by the session and held by the record. */
+    function reads(n: number): number {
+      const text = Array.from({ length: n }, (_, index) => `export function f${index}(a: number) { return a + ${index}; }\n`).join('');
+      const cut = sourceCut(text, 'src/many.ts', 'presence')!;
+      let count = 0;
+      const counted = (row: CoverageBlock): CoverageBlock => new Proxy(row, { get: (target, key) => (count++, Reflect.get(target, key)) });
+      const session: NamedSession = {
+        name: 'checkout',
+        sources: [{ file: 'src/many.ts', text, sourceDigest: cut.sourceDigest, functions: cut.rows.map((row) => ({ row: counted(row), state: 'ran' as const })) }],
+      };
+      const record: CoverageModule = { file: 'src/many.ts', sourceDigest: cut.sourceDigest, instrumented: true, blocks: cut.rows.map((row) => counted({ ...row, testFiles: [] })) };
+      sessionsAgainst([session], [[record]], () => text, 'presence');
+      return count;
+    }
+
+    expect(reads(1000) / reads(250)).toBeLessThan(6);
   });
 
   it('counts no case for a function in a file the record loaded but did not probe, and none ran for one it never loaded', () => {

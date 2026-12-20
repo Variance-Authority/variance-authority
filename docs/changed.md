@@ -50,6 +50,8 @@ theory — after the evidence of what happened has gone.
 
 ## The explanation is in the middle
 
+<!-- figure: the-explanation-is-in-the-middle -->
+
 A useful model of a change needs more than a before and an after.
 
 The exact pieces differ by system; the shape does not. Something starts in one
@@ -106,6 +108,8 @@ The goal is not to collect everything. It is to retain enough of the path that
 the next question can be answered without recreating the event from scratch.
 
 ## Different readings answer different parts
+
+<!-- figure: different-readings-answer-different-parts -->
 
 No single observation describes a whole change.
 

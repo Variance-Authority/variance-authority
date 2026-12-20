@@ -8,7 +8,8 @@ import { selectSuite } from './select-command.js';
 import { shardsOutput } from './shards-command.js';
 import { npmLock } from './select-install-fixture.js';
 import { DEV, OTHER, PADDED, TOTAL, queued, scratch, selected } from './select-tested.fixture.js';
-import { testedSuite } from './select-tested.js';
+import { selectionOf } from './select-tested-state.js';
+import { testedDecision } from './select-tested.js';
 
 /**
  * `variance select --ran-at <tree>` in a merge queue, on the checkout
@@ -270,7 +271,8 @@ describe('`variance select --ran-at` in a merge queue', () => {
     const full = await selectSuite({ root: queue.dir, since: queue.base });
     const fails = () => Promise.reject(new Error('the record went away'));
 
-    const here = await testedSuite({ root: queue.dir, since: queue.base, ranAt: queue.tested }, full, fails);
+    const decision = await testedDecision({ root: queue.dir, since: queue.base, ranAt: queue.tested }, full, fails);
+    const here = selectionOf(decision, full);
 
     expect(here.skip).toEqual(full.skip);
     expect(here.notes.at(-1)).toBe(`\`--ran-at ${queue.tested}\` selects as without it: the record could not read a side of the merge (the record went away)`);

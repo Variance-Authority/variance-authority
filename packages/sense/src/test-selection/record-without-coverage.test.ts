@@ -4,13 +4,16 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { caseSectionsAt, keepsCases, recordedEyesAt, withoutCoverage } from './case-record.js';
-import { commitRunsFile, landRun } from './commit-runs.js';
+import { commitRunsFile, landRun, readCommitRuns } from './commit-runs.js';
+import { storyRunsOver } from './commit-runs-text.js';
 import { CrossingSets } from './crossing-sets.js';
 import { encodeSetExecutionIndex } from './execution-set-format.js';
 import { DURATION, NAMES } from './format-layout.js';
 import { openTestCoverage } from './format-view.js';
 import { RecordWithoutCoverage } from './format-validation.js';
 import { decodeTestCoverage } from './format.js';
+import { recordDigest } from './record-base.js';
+import { testPlaces } from './test-places.js';
 import { narrowByExecution, writeTestCoverage, type TestCoverage } from './index.js';
 
 /**
@@ -89,6 +92,39 @@ describe('an uninstrumented run that keeps cases', () => {
 
     expect(decodeTestCoverage(readFileSync(record))).toEqual(before);
     expect(caseSectionsAt(record).index).toBeDefined();
+  });
+
+  it('drops story provenance when a case-only landing replaces the cases under measured coverage', async () => {
+    await landRun(record, {
+      ...uninstrumented, storyRun: 'earlier',
+      modules: [{ file: 'src/a.ts', sourceDigest: 'd', instrumented: false, blocks: [] }],
+    }, root, undefined, fresh());
+    const before = readFileSync(record);
+    const digest = recordDigest(before);
+    const paired = storyRunsOver(await readCommitRuns(record), digest);
+    expect(paired?.storySnapshot).toBe(digest);
+    expect(testPlaces({ commit: COMMIT, runs: paired, tests: ['a.test.ts'] }).places.get('a.test.ts')?.storyRun).toBe('earlier');
+
+    await landRun(record, uninstrumented, root, undefined, fresh());
+
+    const after = readFileSync(record);
+    expect(decodeTestCoverage(after)).toEqual(decodeTestCoverage(before));
+    expect(storyRunsOver(await readCommitRuns(record), recordDigest(after))?.storySnapshot).toBeUndefined();
+    const runs = await readCommitRuns(record);
+    expect(runs?.storySnapshot).toBeUndefined();
+    expect(runs?.landings[0]?.storyRun).toBeUndefined();
+  });
+
+  it('reads no story provenance from a damaged runs record and still lands the cases', async () => {
+    await writeTestCoverage(record, { ...uninstrumented, modules: [{ file: 'src/a.ts', sourceDigest: 'd', instrumented: false, blocks: [] }] });
+    await writeFile(commitRunsFile(record), '{');
+    const before = readFileSync(record);
+
+    await landRun(record, uninstrumented, root, undefined, fresh());
+
+    expect(decodeTestCoverage(readFileSync(record))).toEqual(decodeTestCoverage(before));
+    expect(caseSectionsAt(record).index).toBeDefined();
+    await expect(readCommitRuns(record)).rejects.toThrow('is not JSON');
   });
 
   it('lands a file it could not finish measuring, which selects it, and not the files it finished', async () => {

@@ -113,7 +113,7 @@ export interface GrowRegion {
   /** For an unguarded region: its file and address, hashed, so it holds between runs on unchanged code. */
   readonly id?: string;
   readonly kind: GrowKind;
-  /** For an unguarded region the record says more of than its kind: `loaded`, `hole` (a case stopped before it), `overwritten`, `unknown`. */
+  /** For an unguarded region the record says more of than its kind: `loaded`, `hole` (a case stopped before it), `overwritten`, `left-out` (a comment keeps its code out of the recording), `unknown`. */
   readonly reach?: Reach;
   readonly file: string;
   readonly name: string;
@@ -191,6 +191,7 @@ export function growArea(readings: readonly GrowReading[], ask: GrowAsk): GrowAr
 
 /** One region as {@link areaOf} joined it from every suite's reading: the nearest suite's region, each suite's record of it with the index of the reading it came from, and the cases that called in. */
 export type GrowJoined = Readonly<Required<Pick<Row, 'file' | 'region' | 'callers'>>> & {
+  readonly unpaired?: true;
   readonly records: readonly Row['records'][number][];
   readonly readings: readonly number[];
 };
@@ -274,8 +275,9 @@ export function areaOf(readings: readonly GrowReading[], ask: GrowAsk, framing: 
       id: growId(row.file, row.key), ...base, ...unread,
       ...(row.reach === 'entered' || row.reach === 'unwalked' ? {} : { reach: row.reach! }),
       // A test cannot see what an observability hole does, so it licenses none until the region exposes it.
+      // Nor does code a comment leaves out of the recording: no run would show the test reached it.
       // With no change named nothing is about to change, so a test written for the region passes now: a pin.
-      ...(unobserved === undefined ? { move: role === 'touched' ? 'red' : role === 'neighbour' || !changed ? 'pin' : 'none' } : { move: 'expose', unobserved }),
+      ...(unobserved === undefined ? { move: row.reach === 'left-out' ? 'none' : role === 'touched' ? 'red' : role === 'neighbour' || !changed ? 'pin' : 'none' } : { move: 'expose', unobserved }),
     };
     return { region, home: homes.has(packageOf(row.file).home), module: modules.has(row.file), cited: [] };
   };
@@ -326,7 +328,7 @@ export function areaOf(readings: readonly GrowReading[], ask: GrowAsk, framing: 
     effectsUnread: [...[...(ask.effects ?? [])].flatMap(([file, effects]) => ('unread' in effects ? [{ file, reason: effects.unread }] : [])), ...unaddressed]
       .sort((one, other) => codeUnitOrder(one.file, other.file) || codeUnitOrder(one.reason, other.reason)),
   };
-  return { area, regions, parts, changed, rows: new Map(all.map((row) => [growId(row.file, row.key), { file: row.file, region: row.region, callers: row.callers!, records: row.records, readings: row.readings }])) };
+  return { area, regions, parts, changed, rows: new Map(all.map((row) => [growId(row.file, row.key), { file: row.file, region: row.region, callers: row.callers!, ...(row.unpaired ? { unpaired: true as const } : {}), records: row.records, readings: row.readings }])) };
 }
 
 /** The rows of `area` counted by kind, and how many of them are observability holes. */
@@ -368,14 +370,16 @@ function unplacedOf(readings: readonly GrowReading[], frames: ReadonlyMap<string
 
 /**
  * A region's reach and kind. Only foreign cases entering it is `foreign-only` while the record knows no own case
- * did; an own case that ran it in a text an edit wrote over may have, so the region is `unknown`, said `overwritten`.
+ * did; an own case that ran it in a text an edit wrote over may have, so the region is `unknown`, said `overwritten`,
+ * and so may any case where a comment leaves its code out of the recording, said `left-out`.
  * An own case that stopped before it is known not to have entered: that leaves it `foreign-only`.
  */
 function standingOf(record: ReachRecord, row: Row, own: (test: ExecutionTest, file: string) => boolean): { reach: Reach; kind: GrowKind } {
   const reach = reachOf(record);
   if (reach === 'entered') {
     if (row.callers!.some((test) => own(test, row.file))) return { reach, kind: 'to-read' };
-    return (record.overwritten ?? []).some((test) => own(test, row.file)) ? { reach: 'overwritten', kind: 'unknown' } : { reach, kind: 'foreign-only' };
+    if ((record.overwritten ?? []).some((test) => own(test, row.file))) return { reach: 'overwritten', kind: 'unknown' };
+    return record.leftOut === true ? { reach: 'left-out', kind: 'unknown' } : { reach, kind: 'foreign-only' };
   }
   if (reach === 'loaded') return { reach, kind: 'loaded-only' };
   // A hole is a region nobody entered, where a case that could have reached it stopped: known, and unwalked.

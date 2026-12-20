@@ -100,6 +100,7 @@ over it, so a repository that names its cache keeps one answer for everyone.
   suite/<project>/<commit>.bin   every run's suite index, by the commit it names
   share/<digest>.git             a git share's own repository, one per remote URL
   share/read/<suite>/<commit>/   a suite's record as its mainline published it, read by review and select
+  hook/<session>.jsonl           what `variance hook` did with each call of one agent session, in the primary checkout's cache
   report/<digest>/               a run report read from a share, and the images an answer fetched
   report/<digest>.images.json    that run report's image table
 ```
@@ -175,7 +176,7 @@ jobs:
             variance-${{ runner.os }}-${{ runner.arch }}-
       - run: |
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
-            npx --no-install variance index
+            npx --no-install variance index --fast-index
             export VARIANCE_AUTHORITY_SINCE=
           fi
           npx vitest run
@@ -206,7 +207,8 @@ things in the workflow decide that line:
   this directory is inside it.
 - **A pull request builds the source index.** Selection reads the
   [source index](source-index.md), and in CI a run that finds none fails and names
-  the missing step. `variance index` builds it after the restore.
+  the missing step. `variance index --fast-index` builds it after the restore
+  and makes nothing else, because this job asks no question.
 - **Only a pull request sets the variable.** `VARIANCE_AUTHORITY_SINCE` selects
   whenever it is set, even empty, so the shell exports it for a pull request and
   your main branch runs the whole suite.
@@ -332,6 +334,7 @@ nothing uses it any more, or when it is older than a fixed age:
 | a test story | it was written more than 14 days ago | its modification time |
 | `suite/<project>/<commit>.bin`, `share/read/<suite>/<commit>/` | your checkout's `HEAD` is more than 200 commits past that commit, or does not contain it and it was written more than 14 days ago; the newest in each directory stays | git, and its modification time |
 | `report/<digest>/`, `report/<digest>.images.json` | it was written more than 14 days ago | its modification time |
+| `hook/<session>.jsonl` | never, until you delete it: it is what you read to judge the hook | — |
 | `renders/` | nothing asked for it in 14 days, or the renders are over 512 MiB, oldest first | its modification time |
 
 Every test run writes `checkout.json` beside the recording. A directory without one,

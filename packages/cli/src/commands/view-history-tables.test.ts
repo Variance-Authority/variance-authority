@@ -1,11 +1,11 @@
 // compass: variance-authority.reach.crossings
+import type { Table } from '@variance-authority/report/map';
 import { encodeTestCoverage, rawRecord } from '@variance-authority/sense/test-selection';
 import { describe, expect, it } from 'vitest';
 import { seriesOf, type Summarised } from './view-history.js';
 import { historyTab, movedOf } from './view-history-tables.js';
 import { panesOf } from './view-panes.js';
 import { openRecord } from './view-record.js';
-import type { Table } from './view-rows.js';
 
 /** The History tab as the page draws it from the summaries `variance view` carried. */
 
@@ -109,7 +109,7 @@ describe('the History tab among the panes', () => {
 
   it('sits just before the record tab, and leaves every other tab as it was', () => {
     const without = panesOf(record, 'unit').tabs.map(({ id }) => id);
-    const unread = panesOf(record, 'unit', { unread: 'why' }).tabs.map(({ id }) => id);
+    const unread = panesOf(record, 'unit', { history: { unread: 'why' } }).tabs.map(({ id }) => id);
     expect(unread).toEqual([...without.slice(0, -1), 'history', 'record']);
   });
 });

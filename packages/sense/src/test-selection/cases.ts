@@ -124,7 +124,7 @@ import type { CapturedModule } from './instrumented-modules.js';
 import { limitAcross } from './execution-set-columns.js';
 import { NO_OWNER } from './format-layout.js';
 import { heldAround } from './region-around.js';
-import { UNTIMED, type CaseDurations } from './case-durations.js';
+import { timedAcross, UNTIMED, type CaseDurations } from './case-durations.js';
 import { saidAcross, type Said } from './case-said.js';
 import type { ExecutionBlock, ExecutionCrossing, ExecutionIndex, ExecutionTest } from './reverse.js';
 import { isWritten } from './written-lines.js';
@@ -132,6 +132,7 @@ import type { CaseLines } from './case-lines.js';
 import type { CoverageBlock, WrittenLines } from './index.js';
 import type { SetExecutionModule } from './execution-set-format.js';
 import { linesAcross, linesOverIndex, type ReachedLines } from './reached-lines.js';
+import { pagesAcross, visitsOverIndex, type CaseVisits, type ReachedVisit } from './case-visits.js';
 
 /**
  * Where the worker half hands the case scope to the runner half.
@@ -187,7 +188,7 @@ export const packFrames = journalFormat.packFrames;
 export const unpackFrames = journalFormat.unpackFrames;
 
 /** One case frame as the reporter reads it back, already joined to its file. */
-export interface CaseJournal {
+export interface CaseJournal extends Pick<ExecutionTest, 'endpoints'> {
   readonly file: string;
   readonly name: string;
   readonly id: string;
@@ -217,6 +218,8 @@ export interface CaseJournal {
    * driver cut the test file (spec 0100); absent where it did not.
    */
   readonly lines?: readonly ReachedLines[];
+  /** The paths the case's pages visited, in order: Playwright's is the driver that keeps them, and a case of any other has none. */
+  readonly visits?: readonly ReachedVisit[];
 }
 
 /** Where a case is, and the runner's id for it: what a run tells two cases apart by. */
@@ -329,7 +332,7 @@ export function ownedExecutionIndexFrom(
   journals: readonly CaseJournal[],
   modules: ReadonlyMap<ModuleId, CapturedModule>,
   durations: CaseDurations = UNTIMED,
-): { readonly index: ExecutionIndex; readonly owners: readonly Uint32Array[]; readonly lines?: readonly (CaseLines | undefined)[] } {
+): { readonly index: ExecutionIndex; readonly owners: readonly Uint32Array[]; readonly lines?: readonly (CaseLines | undefined)[]; readonly visits?: readonly (CaseVisits | undefined)[] } {
   const ambient = new Map<string, CaseJournal[]>();
   // A case is written when it settles, so work that outlived it arrives as a
   // second frame under the same coordinate: one case, joined here.
@@ -349,6 +352,7 @@ export function ownedExecutionIndexFrom(
       ...limitAcross(first.limit, journal.limit),
       ...saidAcross(first.said, journal.said),
       ...linesAcross(first.lines, journal.lines),
+      ...pagesAcross(first, journal),
     });
   }
   const cases = [...byCase.values()];
@@ -368,6 +372,7 @@ export function ownedExecutionIndexFrom(
       ...(duration === undefined ? {} : { duration }),
       ...(journal.limit === undefined ? {} : { limit: journal.limit }),
       ...(journal.said === undefined ? {} : { said: journal.said }),
+      ...(journal.endpoints === undefined ? {} : { endpoints: journal.endpoints }),
     };
   });
 
@@ -427,9 +432,13 @@ export function ownedExecutionIndexFrom(
     .sort((left, right) => codeUnitOrder(left.module.file, right.module.file));
   const index = { tests, modules: kept.map(({ module }) => module) };
   const owners = kept.map(({ owner }) => owner);
-  if (!ordered.some((journal) => journal.lines !== undefined)) return { index, owners };
-  const lined = kept.map(({ id, ordinals, module }) => ({ id, ordinals, blocks: module.blocks }));
-  return { index, owners, lines: linesOverIndex(ordered.map((journal) => journal.lines), lined) };
+  const held = kept.map(({ id, ordinals, module }) => ({ id, ordinals, blocks: module.blocks }));
+  return {
+    index,
+    owners,
+    ...(ordered.some(({ lines }) => lines !== undefined) ? { lines: linesOverIndex(ordered.map(({ lines }) => lines), held) } : {}),
+    ...(ordered.some(({ visits }) => visits !== undefined) ? { visits: visitsOverIndex(ordered.map(({ visits }) => visits), held) } : {}),
+  };
 }
 
 /** A region of a module's row, as much of it as the case index keeps. */
@@ -476,19 +485,6 @@ export function settledAcross(
   if (first === false || second === false) return { stopped: false };
   if (first === true || second === true) return { stopped: true };
   return {};
-}
-
-/**
- * The time of one case across the frames written under its coordinate: what
- * the frames carry, summed, since each timed frame is an attempt the runner
- * timed; a frame that carries none is work that outlived the case, not time.
- */
-export function timedAcross(
-  first: number | undefined,
-  second: number | undefined,
-): { readonly duration?: number } {
-  if (first === undefined && second === undefined) return {};
-  return { duration: (first ?? 0) + (second ?? 0) };
 }
 
 /** How many test-to-region crossings an index holds: the number that grows. */

@@ -251,6 +251,7 @@ fn collect(layers: &[Layer], crossing: &Crossing, by: &str, targets: &Targets) -
         let unkept = |[start, _, kept]: [crate::stored::U32s; 3], at: usize| start.at(at) != NONE && kept.at(at) == NONE;
         let mut unread = false;
         let imported_here = imported_locals(&layers[layer], row);
+        let declared = std::cell::OnceCell::new();
         for export in parses.exports.range(row) {
             let id = parses.export_exported.at(export);
             let Some(name) = text.optional(id) else { continue };
@@ -262,9 +263,7 @@ fn collect(layers: &[Layer], crossing: &Crossing, by: &str, targets: &Targets) -
             let bound = local.filter(|_| !passed_on).and_then(|local| {
                 // One name may be declared twice, `const Kind` and `type Kind`: an
                 // export takes the declaration on its own line, else the first.
-                let line = parses.export_line.at(export);
-                let named = || parses.symbols.range(row).filter(move |&symbol| text.text(parses.symbol_name.at(symbol)) == local);
-                named().find(|&symbol| parses.symbol_line.at(symbol) == line).or_else(|| named().next())
+                declared.get_or_init(|| crate::help::help_declaration_by_name::declared(&layers[layer], row)).of(local, Some(parses.export_line.at(export)))
             });
             let declaration = bound.map(|symbol| text.text(parses.symbol_kind.at(symbol)).to_owned());
             let bound_line = bound.map(|symbol| parses.symbol_line.at(symbol)).filter(|&line| line != parses.export_line.at(export));

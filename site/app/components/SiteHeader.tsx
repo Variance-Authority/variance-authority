@@ -3,17 +3,23 @@ import { GITHUB } from "../links";
 import Mark from "./Mark";
 import SiteSearch from "./SiteSearch";
 
-/**
- * The landing sections, in page order. Four of them survive to a phone-width
- * header; the rest arrive when there is room for them.
- */
+/** The classes that show a link from a viewport width up. */
+const SHOWN = {
+  sm: "hidden sm:inline",
+  lg: "hidden lg:inline",
+  xl: "hidden xl:inline",
+} as const;
+
+/** The landing sections in page order, then the pages; each arrives when there is room for it on one line. */
 const SECTIONS = [
-  { href: "/#questions", label: "Explore", wide: false },
-  { href: "/#agents", label: "For agents", wide: false },
-  { href: "/#visual-review", label: "Visual review", wide: true },
-  { href: "/#integrate", label: "Start here", wide: true },
-  { href: "/#fit", label: "Fit", wide: true },
-  { href: "/docs", label: "Docs", wide: false },
+  { href: "/#questions", label: "Explore", from: "sm" },
+  { href: "/#agents", label: "For agents", from: "sm" },
+  { href: "/#visual-review", label: "Visual review", from: "lg" },
+  { href: "/#integrate", label: "Start here", from: "lg" },
+  { href: "/#fit", label: "Fit", from: "lg" },
+  { href: "/docs", label: "Docs", from: "sm" },
+  { href: "/blog", label: "Blog", from: "xl" },
+  { href: "/releases", label: "Releases", from: "xl" },
 ] as const;
 
 /** Sticky, on its own translucent ground so the page runs under it. */
@@ -37,9 +43,7 @@ export default function SiteHeader() {
             <Link
               key={section.href}
               href={section.href}
-              className={`transition-colors hover:text-ivory ${
-                section.wide ? "hidden lg:inline" : "hidden sm:inline"
-              }`}
+              className={`transition-colors hover:text-ivory ${SHOWN[section.from]}`}
             >
               {section.label}
             </Link>

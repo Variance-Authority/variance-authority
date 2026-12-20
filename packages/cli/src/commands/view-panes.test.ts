@@ -1,9 +1,12 @@
 // compass: variance-authority.reach.crossings
-import { encodeTestCoverage, rawRecord } from '@variance-authority/sense/test-selection';
+import type { DrawnMap, Table } from '@variance-authority/report/map';
+import { attemptsKept, encodeTestCoverage, rawRecord, withCaseSections } from '@variance-authority/sense/test-selection';
 import { describe, expect, it } from 'vitest';
-import { panesOf } from './view-panes.js';
+// Sense publishes the readers of attempts and of the case index and not their writers.
+import { attemptsSection } from '../../../sense/src/test-selection/__fixtures__/attempts.js';
+import { encodeAsSetExecutionIndex } from '../../../sense/src/test-selection/execution-set-format.js';
+import { panesOf, viewAddress } from './view-panes.js';
 import { openRecord } from './view-record.js';
-import type { Table } from './view-rows.js';
 
 /** The record as the page reads it: the tabs it offers, the rows they hold, and what an address opens. */
 
@@ -44,6 +47,17 @@ const column = (table: Table, name: string): unknown[] => {
 const tab = (id: string) => panes.tabs.find((held) => held.id === id)!;
 
 describe('the panes of a record', () => {
+  it('uses the scoped Map as its home and honours explicit addresses', () => {
+    const whole: DrawnMap = { current: true, areas: [], roles: [], packages: [] };
+    const scoped: DrawnMap = {
+      ...whole,
+      scope: { from: 'src/', seeds: 1, startPackages: [], files: 1, unresolved: 0, unowned: 1 },
+    };
+    expect(viewAddress('', scoped)).toBe('#map');
+    expect(viewAddress('#overview', scoped)).toBe('#overview');
+    expect(viewAddress('', whole)).toBe('');
+  });
+
   it('offers a tab for each thing the record holds, the overview first and the record last', () => {
     const ids = panes.tabs.map(({ id }) => id);
     expect(ids[0]).toBe('overview');
@@ -85,5 +99,27 @@ describe('the panes of a record', () => {
     expect(panes.detail('test', 'src/nothing.ts')).toBeUndefined();
     expect(panes.detail('region', '99')).toBeUndefined();
     expect(panes.detail('elsewhere', 'x')).toBeUndefined();
+  });
+});
+
+describe('the attempts of a record whose run retried a case', () => {
+  const CASES = ['one', 'two'];
+  const index = encodeAsSetExecutionIndex({ tests: CASES.map((id) => ({ id, file: 'src/a.test.ts', name: `case ${id}`, stopped: false })), modules: [] });
+  const opened = (attempts: Uint8Array) => panesOf(openRecord(rawRecord(withCaseSections(encodeTestCoverage(COVERAGE), { index, attempts })), undefined, attemptsKept(attempts, index)), 'unit');
+
+  it('shows every attempt by its case, as the addon writes them', () => {
+    const retried = opened(attemptsSection([
+      { case: 'two', attempt: 1, ended: 'failed', duration: 12, message: 'late' },
+      { case: 'two', attempt: 2, ended: 'passed', duration: 9 },
+    ], CASES));
+    const table = retried.tabs.find(({ id }) => id === 'cases.attempts')!.tables()[0]!;
+    expect(['case', 'attempt', 'ended', 'duration'].map((name) => column(table, name))).toEqual([['two', 'two'], [1, 2], ['failed', 'passed'], [12, 9]]);
+    expect(retried.detail('case', 'two')!.tables.find(({ id }) => id === 'cases.attempts-about')!.count).toBe(2);
+  });
+
+  it('opens the rest of a record whose attempts the addon says are not kept, and says so', () => {
+    const older = opened(Buffer.from('{"version":1,"attempts":[]}'));
+    expect(new Map(older.tabs[0]!.facts()).get('cases.attempts')).toBe('not kept: they do not read against the cases beside them');
+    expect(older.tabs.some(({ id }) => id === 'files')).toBe(true);
   });
 });

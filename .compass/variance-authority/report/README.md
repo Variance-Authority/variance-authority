@@ -34,6 +34,7 @@ invisible marker.
 ## Implementation coordinates
 
 - `packages/report/src/` — the format, its file, and the derivations that belong to it
+- `packages/report/src/map/` — the code map as a picture, drawn by `variance view` and by the review surface
 - `packages/cli/src/commands/report.ts`, `report-html*.ts` — the readings for a person
 - `packages/cli/src/commands/comment.ts`, `comment-lead.ts`, `comment-unstable.ts`,
   `comment-blocks.ts`, `comment-text.ts`, `docket.ts` — the reading for a change proposal
@@ -96,6 +97,7 @@ accounts of the same evidence with no way to tell which one was fixed.
 | [agent surface](./agent-surface/README.md) | Serves evidence to an agent as a set of tools that read and never act |
 | [intent adjudication](./intent-adjudication/README.md) | Reads a run back against what its author declared they were changing |
 | `packages/cli/src/commands/report-html-{style,script,elements}.ts` | L5 — the page's inline stylesheet, its comparison script, and the escaping primitives every block writes through |
+| `packages/report/src/map/` | L5 — what each address of the code map shows, its drawing, and the codec a mainline's share carries it through |
 | `packages/report/src/changelog-message.ts` | L5 — the codec a changelog record round-trips through on its way into and out of a commit message |
 | `packages/mcp/src/server.ts`, `packages/mcp/src/framing.ts`, `packages/mcp/src/protocol.ts`, `packages/help/src/server.ts` | L5 — request framing and stdio transport, holding no decision |
 

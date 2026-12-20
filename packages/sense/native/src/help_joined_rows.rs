@@ -41,7 +41,6 @@ impl Rows {
 
     /// The entries of opening `row`, most used first: by how many other
     /// packages import them, then how often, then by name in code units.
-    #[cfg(feature = "standalone-cli")]
     pub(crate) fn entries_of(&self, row: usize) -> Option<Vec<usize>> {
         self.ranked(row, |entry| self.importers(entry).map(|(by, uses)| (by.len(), uses)))
     }

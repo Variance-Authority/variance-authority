@@ -18,20 +18,16 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import {
-  askCoverageFile,
   coverageAtDistance,
   countCoverage,
-  coverageByOwner,
   coverageChange,
   coverageFanIn,
   declaredSuites,
   earnedCoverage,
   keepsCases,
   recordedCommit,
-  sharedPreconditions,
   testCoverageFile,
   testHops,
-  withoutTests,
   type CountedSuite,
   type CoverageCount,
   type DeclaredSuite,
@@ -48,12 +44,12 @@ import { selectedRecordOf } from './mainline-selected.js';
 import { parseAtDistance } from './select-leg.js';
 import { carriedOver, diffFromBase } from './base-diff.js';
 import { baseCommit } from './covering-motion.js';
-import { coverageSource, harnessReach, readSource, within, type CoverageSource, type EntryReading, type MissedEntry, type Scoped } from './coverage-source.js';
-import { readExecutionIndex } from './execution-input.js';
+import { coverageSource, harnessOf, readSource, readWithin, type CoverageSource, type MissedEntry } from './coverage-source.js';
+import { countEntries, packageOwnership, type CountedEntry } from './coverage-packages.js';
 import { mainlineBase, mainlineMissed } from './mainline-base.js';
 import type { textOver } from './coverage-over-text.js';
 import { runsOf } from './record-runs.js';
-import { indexNames, indexUpToCheckout, relationsFor } from './source-graph.js';
+import { indexUpToCheckout, relationsFor } from './source-graph.js';
 import { coverageSessions, type CoverageSessions } from './coverage-sessions.js';
 import { asOperator, nothingRecorded } from './suite-record.js';
 
@@ -135,11 +131,7 @@ export interface UnloadedChange {
 }
 
 /** One directory counted on its own. */
-export interface CoverageEntry {
-  readonly from: string;
-  readonly own: CoverageSource;
-  readonly uses: CoverageSource;
-}
+export type CoverageEntry = CountedEntry;
 
 /**
  * Count the records the request names, and compare them with their bases,
@@ -166,19 +158,19 @@ export async function coverage(request: ParsedCoverage, over: typeof textOver | 
   const reading = await readSource(request.root, request.from, request.packages === true);
   const names = 'missed' in reading
     ? { missed: reading.missed }
-    : notUpdated === undefined ? indexNames(reading.records) : { missed: notUpdated };
+    : notUpdated === undefined ? { get: (file: string) => reading.tree.name(file) ?? undefined } : { missed: notUpdated };
   if ('missed' in reading && request.from !== undefined) {
     throw new OperatorError(`\`--from ${request.from}\` is answered by the source index, and ${reading.missed}`);
   }
   const scope = 'missed' in reading ? undefined : reading.scope;
-  // The import graph, when a band or the in and out count asks how far each test is.
+  // The import graph, when a band or the in and out count asks how far each test is. It is still
+  // the graph JavaScript builds from every record (#1618), the one read of records `coverage` keeps.
   const relations = request.atDistance !== undefined || ('ownerOf' in reading && reading.ownerOf !== undefined)
     ? await relationsFor(request.root, ['.'], [], [])
     : undefined;
   const suites: CoverageSuite[] = [];
   const now: CountedSuite[] = [];
   const bases: CountedSuite[] = [];
-  const harness = new Set<string>();
   // Every file a counted suite loads: the modules it instrumented, its test
   // files, and what every test rests on. Unscoped, because `--from` narrows
   // the count, not what the suites load.
@@ -199,16 +191,15 @@ export async function coverage(request: ParsedCoverage, over: typeof textOver | 
       continue;
     }
     records.push(from);
-    const whole = await readExecutionIndex(from);
-    for (const module of whole.modules) loaded.add(module.file);
-    for (const test of whole.tests) loaded.add(test.file);
-    const index = within(whole, scope);
+    // Only the modules in scope are read: what the suite loads outside it is named, never counted.
+    const { index, files } = await readWithin(from, scope);
+    for (const file of files) loaded.add(file);
+    for (const test of index.tests) loaded.add(test.file);
     const recorded = await recordedCommit(from);
-    for (const entry of restsOn(from)) harness.add(entry);
-    // Over which text each region ran: asked of the whole index, so `--from` and each package count the same answers.
+    // Over which text each region ran: a region's answer is its own file's, so the scope asks it of no other.
     now.push({
       ...(one === undefined ? {} : { name: one.name, kind: one.kind }), index,
-      ...(over === undefined ? {} : { textOf: await over(request.root, from, recorded, whole, names) }),
+      ...(over === undefined ? {} : { textOf: await over(request.root, from, recorded, index, names) }),
     });
     const found = request.atDistance === undefined
       ? await baseOf(request, one)
@@ -217,7 +208,7 @@ export async function coverage(request: ParsedCoverage, over: typeof textOver | 
       suites.push({ ...named, from, ...(recorded === undefined ? {} : { recorded }), baseMissed: found.missed });
       continue;
     }
-    const base = within(await readExecutionIndex(found.from), scope);
+    const { index: base } = await readWithin(found.from, scope);
     const { commit, diff, repository } = await diffFromBase(found.commit, request.root, found);
     bases.push({ ...(one === undefined ? {} : { name: one.name, kind: one.kind }), index: base });
     suites.push({
@@ -255,10 +246,8 @@ export async function coverage(request: ParsedCoverage, over: typeof textOver | 
   const at = await head(request.root);
   const count = countCoverage(now);
   const indexes = now.map((one) => one.index);
-  // A test file is the test, not the package's code: each package's own and uses count leave it out.
-  const sources = withoutTests(now);
-  const tests = new Set(now.flatMap((one) => one.index.tests.map((test) => test.file)));
-  const reach = 'missed' in reading ? undefined : harnessReach(reading.records, [...harness].sort());
+  const harness = harnessOf(records);
+  const listed = 'missed' in reading || reading.entries === undefined ? undefined : countEntries(reading.entries, now, harness);
   for (const entry of harness) loaded.add(entry);
   const unloadedChange = await changeNoSuiteLoads(request.root, suites, loaded);
   return {
@@ -280,49 +269,17 @@ export async function coverage(request: ParsedCoverage, over: typeof textOver | 
     ...('missed' in reading
       ? { sourceMissed: reading.missed }
       : {
-          source: coverageSource(reading, indexes, count, reach),
-          ...(reading.entries === undefined ? {} : {
-            entries: reading.entries.map((entry) => {
-              if ('missed' in entry) return entry;
-              const counted = (part: Scoped) => {
-                const narrowed = sources.map((one) => ({ ...one, index: within(one.index, part.scope) }));
-                // A file a suite runs as a test is no source the package failed to load, whatever its name.
-                const sized = { ...part, sizes: part.sizes.filter((size) => !tests.has(size.file)) };
-                return coverageSource(sized, narrowed.map((one) => one.index), countCoverage(narrowed), reach);
-              };
-              return { from: entry.from, own: counted(entry.own), uses: counted(entry.uses) };
-            }),
+          source: coverageSource(reading, indexes, count, harness),
+          ...(listed === undefined ? {} : {
+            entries: listed.entries,
             ...(reading.ownerOf === undefined ? {} : {
               // Under a band the band is the distance: the hop columns would only repeat it.
-              ownership: ownScoped(coverageByOwner(now, reading.ownerOf, band === undefined ? walked : undefined), reading.entries),
+              ownership: packageOwnership(now, reading.ownerOf, listed.inOwnScope, band === undefined ? walked : undefined),
               ...(walked === undefined ? {} : { earned: earnedCoverage(unbanded, reading.ownerOf, walked) }),
             }),
           }),
         }),
   };
-}
-
-/**
- * The files each package's own count holds: a file outside its owner's scope
- * is in no row's regions, so its parts would add to a row that does not count it.
- */
-function ownScoped(ownership: readonly OwnedFile[], entries: readonly (EntryReading | MissedEntry)[]): readonly OwnedFile[] {
-  const scopes = new Map<string, ReadonlySet<string> | undefined>();
-  for (const entry of entries) if (!('missed' in entry)) scopes.set(entry.from, entry.own.scope);
-  return ownership.filter((file) => scopes.get(file.owner)?.has(file.file) ?? true);
-}
-
-/**
- * What every test in the recording rests on, or nothing when the recording
- * cannot be opened: the count over the case index stands without it, and the
- * files the harness loads are then listed with the files nothing loaded.
- */
-function restsOn(file: string): readonly string[] {
-  try {
-    return askCoverageFile(file, sharedPreconditions);
-  } catch {
-    return [];
-  }
 }
 
 /** The base a suite is compared with: `--against`, or its mainline's published record. */

@@ -13,6 +13,32 @@ each first ran, by package. Hook visits are separate. Use any recorded
 timings to find slow steps. First visits alone give no repeat counts or
 order for later visits.
 
+For a Playwright case the same answer ends with the page paths it visited, in
+order, and the functions that ran on each; use it to learn which page a piece
+of code belongs to. Where the router renders the next page before it changes
+the address, as Next.js does, that page's components are listed under the path
+being left as well. A path is as the page had it, with no query or hash, and is
+not a route pattern. A path with nothing under it was visited, and the record
+has no code for it: the page has no collector, or left for another origin
+before its code was read. A function listed under `no page path known` ran in
+the case, and the record cannot say on which path. A retried case lists the
+paths and endpoints of the last attempt that opened a browser context, so what only an earlier attempt ran is there too. If
+a Playwright answer lists no paths, its record has none: run the spec once and
+ask again. A case of any other runner never has them. Once a story of the case
+is recorded, the answer is the story, which has no paths.
+
+After the paths come the endpoints the case's pages asked of the application's
+own origin by `fetch` or XHR, each with who answered. Use them to see what a
+test really exercises: the page got one `mocked by the test` from the test, so it
+says nothing of the handler behind it unless the test's route asked the server
+itself with `route.fetch()`, and one `answered by the server` reached it.
+`cached by the browser` asked nobody that time. `not known` is a request that
+failed, a read whose answer was not whole when the page left, or whose browser does not
+say: outside Chromium a mock is always `not known`. An API on an origin
+of its own is not listed. The list names no handler: ask `variance covering`
+which tests ran one. `asked no endpoint of its own origin` is an answer; no
+word of endpoints at all means the record kept none.
+
 It is for a close look at a few tests, never at a suite. Record one only when
 you can write the question in one line about named tests: which path does this
 test take through this function, why does it pass or fail, does it reach the
@@ -68,7 +94,10 @@ Never record:
   loop that runs thousands of times runs many times slower while recorded, and
   a test's story has no times; the test's own line times come from `story --name`
   with no story recorded. If a story shows a loop count in the thousands, or
-  prints that the recording filled up, choose another test.
+  prints that the recording filled up, choose another test, or
+  [leave the loop out](selection-wiring.md#leave-a-hot-loop-out-of-the-recording). Which work a loop
+  does again, and which work outgrows its list, are questions of counts, and
+  `--repeats`, `--growth` and `--amplifiers` answer them from small tests.
 - **To find which tests run a line.** That is `covering`, from the record every
   run already keeps.
 - **For what an object holds, or a value no function was handed.** A story
@@ -192,6 +221,172 @@ how many more to narrow. A search that finds nothing says how many changes it
 read, and that it may be incomplete when the page outgrew the story's share.
 What a field holds is never written, nor anything inside a `textarea`, a
 `select` or a `contenteditable` region.
+
+To find work the code does again, ask for the loops whose every round made some
+of the same visits. A function written in a call, such as `map.arg0`, is read the
+same way; one handed over by name, as in `map(price)`, is not listed, and neither
+is a loop in the test file itself:
+
+```bash
+variance story --name "prices three items" --repeats    # one row per loop, the most made again first
+```
+
+```text
+  again 6000  3 rounds, 3000 visits the same in each, of 3002-3032  src/cart.ts:40-46  Cart/priceAll, for
+  again    8  5 rounds,    2 visits the same in each, of 2          src/cart.ts:48     Cart/priceAll/map.arg0
+```
+
+A visit is one entry into a function, a branch or a loop body. The first row
+says three rounds each made the same 3000 visits, so 6000 came after the first
+round had made them; `of` is the fewest and the most visits a round made, the
+last round left out, because the story does not hold where it ended. The rows
+are one run of the function, the one that repeated most.
+
+A round runs until the next one begins, so check whose work a row holds: the loop
+of a generator is counted with its caller's work, a stored callback such as an
+event listener with whatever ran between two calls of it, and a function that
+calls itself, or whose async calls overlap, can have rounds of two calls read as
+one.
+
+- A row is a place to read, not a defect. The same visits are not the same
+  input: a loop that does one thing for each of ten suites is listed too. Open
+  the line and ask whether the work depends on the item. Where it does not, it
+  can go before the loop; where it does, look for one call that takes all the
+  items.
+- It counts work and gives no time. Before you say a change is faster,
+  [measure it](make-it-faster.md).
+- Record a test that gives the loop two or three items. That is enough to show
+  a repeat, and a large input fills the recording up.
+- A visit is not a cost: one that reads a file weighs as much as one that adds
+  two numbers. Work inside a library that is not instrumented makes no visits,
+  so a loop that only calls one is not listed. Neither is work two callers each
+  do once, so an empty answer does not say nothing was done twice.
+- To see what a round ran, read the steps through the loop's file with `--in`.
+
+To find work that grows faster than its input, record tests that hand the code
+lists of different lengths and ask across them. It reads the newest story of
+every case the flags match, or of every case:
+
+```bash
+variance story --file src/cart.test.ts --growth    # the 20 functions furthest beyond their list, a row each
+```
+
+```text
+  beyond 72  12 items 144 visits,  6 items 36 visits  src/cart.ts:12-16  clashes
+      `offers` of 12 items in src/cart.test.ts > checks twelve offers
+      `offers` of 6 items in src/cart.test.ts > checks six offers
+```
+
+One call handed 6 items visited lines 12-16 36 times, 6 for each item. At that
+rate 12 items make 72 visits; the call made 144, so 72 are beyond the list.
+Functions past the twentieth are counted, in JSON too: narrow with `--file` to
+see them. `--growth` takes one `--name`, not several.
+
+- A row is a place to read, not a defect. The longer list can hold bigger items:
+  code that visits each row of each record is listed though its work is its
+  input. Open the line and ask what it goes over.
+- `beyond` of a few visits can be chance. Where no test hands the function a long
+  list, write a run that does, several times longer, and ask again.
+- Counts are not time. Before you change a row, time the function at the sizes
+  real use has, as [from a repeat to a faster program](make-it-faster.md) says.
+- A call a function makes of itself counts in the outer call too, where the story
+  shows the outer call going on after it; otherwise the two read as calls one
+  after the other. A callback written in the call with no name of its own, such
+  as `on('change', () => …)`, counts for that call while it runs, and for none
+  once it has returned.
+- It sees the longest array handed to the function, not a `Map`, a `Set` or a
+  string, and a list inside an object only where a guard of the function checks
+  it, so an empty answer does not say nothing grows. A called function's work is
+  in its own row, and so is a named callback's; a callback with no name is in the
+  row of the function it is written in.
+- The last lines count what was not read: functions seen at one length only,
+  files changed between stories (record the older tests again), files the
+  recording holds no functions for, calls handed more than the 240 characters a
+  note holds, and stories that lost some of what their test ran or said.
+- A test that builds its input from a number hands no list. Then the tests
+  that start on one line, such as those a loop or `it.each` writes, are one
+  family; across three of their stories or more, the growth that the regions no
+  growing region is around share most is the size, and a region rising at 1.5
+  powers of it or faster is a `slope` row: `slope 2.00  src/pairs.js:6  pairs
+  for#1/body/for#0/body`. The size is the smallest run's multiple, not an item
+  count. A family with fewer than three stories, sizes spanning less than four
+  times, stories that could not place the same files, or two unrelated growths
+  shared alike has no size, and is counted.
+
+To find a caller that calls one function once for each item, where that
+function goes over every item, ask over one test whose loop makes the call nine
+times or more, or one test recorded at three sizes or more, with the same flags
+as `--growth`:
+
+```bash
+variance story --file src/cart.test.ts --amplifiers   # the first 20 rows
+```
+
+```text
+  beyond 280  3-15 calls each run  4-16 visits each call  in 3 stories  quadratic  growing in 1 story
+      src/cart.ts:4-8 Cart/addAll
+        calls src/cart.ts:10-15 Cart/add
+      growing in src/cart.test.ts > adds 16 items
+      15 calls each run, 16 visits each call in src/cart.test.ts > adds 16 items
+```
+
+A row is a caller and a function it calls, marked rows first, then ordered by
+`beyond`, an estimate of the visits of every call past the first: the calls past
+one in each run of the caller that called it, times the mean visits each call
+made. A mark claims visits grow faster than calls. Two marks: `quadratic` where
+one test (its first line that ran, so one `it.each` is one test) runs the row at
+three call counts or more, the most at least four times the fewest, a call's
+median cost ranks with the count of calls (cases handing in different inputs
+jump, not climb), and its visits each run rise against its calls each run with a
+log-log slope of 1.5 or more, where linear work reads near 1; and `growing`
+where, within one run of the caller with eight calls or more on the row, the
+calls cost more the later they come, ranked with their order, the last quarter
+at least twice the first, and climbing as a ramp rather than one step (a branch
+or a flush that starts partway is a step); `growing in` names those stories. A
+`quadratic` row's work grows with the square of the size. A `growing` row's may
+not: later calls handed larger inputs grow too, as a caller run over larger
+tables one after another does. The other cases under a row are where it did the
+most: read those first.
+
+A row marked `unproven` is a lead, not a mark: across three stories or more of
+different tests, its calls each run span at least twice, a call's median cost
+ranks with them, and the visits rise with a slope of 1.5 or more, but no one
+test runs it at three sizes. Its `scale` lines name one or two tests, each of a
+different test, most calls first, with the first line of each that ran. To
+settle it, run one of them at three sizes or more, for example
+`it.each([n, 2 * n, 4 * n])` over the input that drives the calls, record only
+that test (under `VARIANCE_AUTHORITY_STORY=1`, with the runner's own filter as
+above), and read `--amplifiers` again: the row comes back `quadratic` or plain.
+The scaled test is an experiment: keep it only if it then guards the fix, and
+write it as the suite writes its tests. A row that is marked, or that ordinary
+runs already reach at three sizes of one test, has no `scale` line.
+
+- A test file the run did not instrument is not a caller: what it calls is
+  called by `the runner`, and a loop in the test is that row's calls. A test's
+  own loop over its own n items makes the square itself, so a row of the runner
+  is never `quadratic` or `unproven`; it can be `growing`, where a call costs
+  more for the calls before it.
+- A story records no returns. A function counts as returned once another
+  function runs and the story comes back neither to it nor, before its caller
+  goes on, to a callback written in it, so a call made as the last thing a
+  function does is counted for the caller below it, and the row
+  names that function: `through` it `or directly`, so read both. A callback
+  written inside its caller counts for that caller. A function called again
+  straight after its own call is a second call by the same caller, and a
+  recursion only where the story shows the outer call going on in its body
+  afterwards.
+- Two sizes are never `quadratic`, fewer than eight calls in one run of the
+  caller never `growing` (a loop whose last call ends its caller counts that
+  call below, so it needs nine items), and a story that lost some of what its
+  test ran, in which another test ran in the middle, or that ran a file at a
+  text the record holds no functions for, marks nothing, nor
+  does a run of the caller whose calls overlapped: where an await returned
+  into one call while another was still waiting, as under `Promise.all` or
+  `pLimit`. Calls awaited one after another keep their cost.
+  Different tests are not sizes: `quadratic` compares one test's sizes alone,
+  and `growing` reads one run. `--growth` reads a call's visits from the same
+  walk.
+  It gives counts, not times: [measure](make-it-faster.md) before you change it.
 
 The answer prints a key for its marks. What the key leaves out:
 
@@ -326,7 +521,8 @@ The recording keeps which code ran, not calls and returns, so no step names a
 parent; the step numbers are what join two parts you read.
 
 The route is a map. It does not give the order of every visit inside a step or
-how each pass of a loop differed; use a debugger for that. What the route could
+how each pass of a loop differed; use a debugger for that. `--repeats` says what
+the passes had in common. What the route could
 not show, it names in the header:
 
 - *drawn as the file alone* — the recording does not have that file's

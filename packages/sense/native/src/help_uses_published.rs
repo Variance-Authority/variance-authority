@@ -12,6 +12,7 @@
 
 use std::collections::BTreeSet;
 
+use crate::help_js_export::no_importer;
 use crate::help_key::Keys;
 use crate::help_name_scope::PackageScope;
 use crate::help_symbol_published::{joined_sites, Declaration};
@@ -70,19 +71,19 @@ pub(super) fn published_uses(asking: &Asking<'_>, keys: &Keys<'_>, paths: &[Path
     let mut namesakes = Vec::new();
     if file.is_none() {
         for (one, sites) in &answers {
-            namesakes.push(format!("{}:{}{}, published by {}{}", one.at, one.doors[0].line, spelled_as(&one.declared, name), publishers(one, name), imported(asking, sites)));
+            namesakes.push(format!("{}:{}{}, published by {}{}", one.at, one.doors[0].line, spelled_as(&one.declared, name), publishers(one, name), imported(asking, sites, None)));
         }
-        namesakes.extend(groups.iter().zip(apart).map(|((_, held), group)| exported_line(held, &imported(asking, &namesake_sites(held, paths, &landed, group)))));
+        namesakes.extend(groups.iter().zip(apart).map(|((_, held), group)| exported_line(asking, held, Some(namesake_sites(held, paths, &landed, group)))));
     }
     // Only the kept and member declarations left are answered below.
     let below = namesakes.is_empty();
-    let others = others_lines(name, namesakes, &beside.kept, &beside.members, below);
+    let others = others_lines(name, namesakes, &beside.kept, &beside.members, below, asking.layers);
     // An answer covering more than one declaration says which it counts first, and so does one a door or its file spells by another name.
     let renamed = lead.declared != name || lead.doors.iter().any(|entry| entry.name != name);
     let which = (!others.is_empty() || renamed).then(|| published_at(lead, name));
-    let mut lines = vec![headline(asking, &kinds, which.as_deref(), None, owner, &sites, false)];
+    let mut lines = vec![headline(asking, &kinds, which.as_deref(), None, owner, &sites, no_importer(None))];
     lines.extend(others);
-    primary_sites(&mut lines, asking, owner, &[lead.at], sites, Strays::default(), &read.in_file);
+    primary_sites(&mut lines, asking, owner, (&[lead.at], &lead.spellings), sites, Strays::default(), &read.in_file);
     // A file named answers each declaration it holds that no entry publishes after the published one.
     if file.is_some() {
         for ((_, held), group) in groups.iter().zip(apart) { namesake(&mut lines, asking, held, paths, &landed, group, &read.in_file) }

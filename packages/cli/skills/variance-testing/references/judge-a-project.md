@@ -92,13 +92,40 @@ case entered. A module is graded by the median of its functions, a folder by
 that of its modules, and the project by that of its folders: between two middle
 grades the lower counts, and each scope says how many functions sit at each
 grade, so a median does not hide the `F`s. `--target <grade>` lists only the
-scopes below that grade, worst first. A function's
+scopes below that grade, critical before standard, then by path within each colour. A function's
 length is the size of the place, not a measurement of how well it is tested.
+
+Set scope colours in `variance.config.json`. Add ordered rules to `grow.slices`,
+such as `{ "glob": "src/layout", "colour": "flexible" }`. A glob is
+relative to the repository root. Both `src/layout` and `src/layout/` apply
+to the directory and the paths below it. The last matching rule takes
+precedence. Flexible scopes
+keep their grades and stay out of below-target results. Their function rows
+omit the next grade requirement and per-break follow-up queries.
+
+Without a declaration, a module is critical when a root in the published
+code map reaches it and a conventional `fix` commit changed it since midnight
+UTC 14 days ago. A package is critical if it has such a module. Scopes with
+complete evidence and no such fix read as standard. Incomplete history or
+unavailable roles can leave the colour unknown. They do not cancel a declared
+colour or positive evidence of a recent fix with known root reach.
+
+`grow` reads file roles from the last published code map. Publish changes to
+the map and source index with `variance index`. The code map excludes tests
+from grades. Grade a file reached only by tests by naming its
+repository-relative glob in `grow.support`. Where a file's role is unavailable,
+its execution-based grade is provisional. That marker also applies to scopes
+whose counts include one of those files. A recorded file that git ignores,
+such as built output a run loaded, is in no grade, and the answer counts
+those it left out, or says that git did not answer.
 
 To judge an experience rather than a package, give `grow` the test or journey
 that walks it: `variance grow --entered-by e2e/checkout.spec.ts` lists the
 functions its cases entered in the same rows, and `:<name>` after the file
-narrows it to one case.
+narrows it to one case. Read the held, gap and unknown counts for its
+recorded steps. Use the suites and test files listed for a gap to choose
+which cases to read. A flow's wiring or order needs a break that changes
+that effect.
 
 **Go on when** every place carries the row that chose it and its number, such
 as `checkout.ts, 42 regions only one test file ran`. An entry point, a file

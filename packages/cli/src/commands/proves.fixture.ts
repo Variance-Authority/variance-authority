@@ -38,11 +38,11 @@ export function useProvesEnvironment(): void {
  * (declared in `file` when that is not the check): what a runner under
  * `variance` does. `exit` is the command's own exit code, `unbrokenOnly`
  * has it record only a run that read the files as they were committed,
- * `unfinished` records the file's run as one that did not finish, and each of
+ * `unfinished` records the file's run as one that did not finish, `stallsShared` exits the shared run under its first break, and each of
  * `also` is one more test of the file, by its name and its check.
  */
-export function records(name: string, check: string, { file, exit, unbrokenOnly = false, unfinished = false, args = [], also = [], suite }: { file?: string; exit?: number; unbrokenOnly?: boolean; unfinished?: boolean; args?: readonly string[]; also?: readonly (readonly [string, string])[]; suite?: string } = {}): string[] {
-  return [process.execPath, RECORDER, '--name', name, ...also.flatMap(([other, its]) => ['--also', other, its]), ...(file === undefined ? [] : ['--file', file]), ...(exit === undefined ? [] : ['--exit', String(exit)]), ...(unbrokenOnly ? ['--unbroken-only'] : []), ...(unfinished ? ['--unfinished'] : []), ...(suite === undefined ? [] : ['--suite', suite]), check, ...args];
+export function records(name: string, check: string, { file, exit, unbrokenOnly = false, unfinished = false, stallsShared = false, args = [], also = [], suite }: { file?: string; exit?: number; unbrokenOnly?: boolean; unfinished?: boolean; stallsShared?: boolean; args?: readonly string[]; also?: readonly (readonly [string, string])[]; suite?: string } = {}): string[] {
+  return [process.execPath, RECORDER, '--name', name, ...also.flatMap(([other, its]) => ['--also', other, its]), ...(file === undefined ? [] : ['--file', file]), ...(exit === undefined ? [] : ['--exit', String(exit)]), ...(unbrokenOnly ? ['--unbroken-only'] : []), ...(unfinished ? ['--unfinished'] : []), ...(stallsShared ? ['--stalls-shared'] : []), ...(suite === undefined ? [] : ['--suite', suite]), check, ...args];
 }
 
 const MANY = Array.from({ length: 21 }, (_, at) => `f${String(at).padStart(2, '0')}`);
@@ -191,7 +191,7 @@ export async function recorded(extra: Readonly<Record<string, string>> = {}, sui
     })),
   }, owners);
   writeFileSync(shard, withCaseSections(readFileSync(at), { index }));
-  const { sections } = await landCases(at, {}, root, [{ path: shard, coverage: { tests: files.map((file) => ({ file, complete: true })) } }]);
+  const { sections } = await landCases(at, {}, root, { path: shard, coverage: { tests: files.map((file) => ({ file, complete: true })) } });
   writeFileSync(at, withCaseSections(readFileSync(at), sections));
   for (const suite of suites.slice(1)) {
     const into = testCoverageFile(root, { suite });

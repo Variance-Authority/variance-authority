@@ -3,7 +3,6 @@ import { createRequire } from 'node:module';
 import { dirname, relative, resolve, sep } from 'node:path';
 import type { ViteUserConfig as UserConfig } from 'vitest/config';
 import type { Reporter } from 'vitest/node';
-import { probesRegions } from '../instrument/identity.js';
 import type { InstrumentMode } from '../instrument/index.js';
 import { captureAfter, type CapturedAfter, type ComposedMap } from './capture-after.js';
 import { placeModule, type Captured } from './captured-modules.js';
@@ -14,16 +13,16 @@ import { caseRunnerSource, setupSource } from './worker-source.js';
 import { foldRun } from './selection-fold.js';
 import { declareConfig } from './governing-config.js';
 import { refusal, selectionPlugin, type ConfigPlugin } from './vitest-plugin.js';
-import { runFor, seamModuleId, writeSeamModule, type SelectionRun } from './selection-run.js';
+import { prepareStoryRun, runFor, seamModuleId, writeSeamModule, type SelectionRun } from './selection-run.js';
 import { handedRecord, recordFileFor } from './record-location.js';
 import { takeReadFor } from './record-base.js';
 import { recordsAlone } from './mainline-layer.js';
 import { testFilesAt } from './test-files.js';
 import { selectionReporter } from './vitest-reporter.js';
 import { repositoryRoot } from './repository-root.js';
-import { askedForStories } from '../story/directory.js';
+import { changeHops } from './change-hops.js';
 import type { SuiteSelection } from './suite-selection.js';
-import { askedSelection, landingTimes } from './selection-environment.js';
+import { askedSelection, handedReadingFile, landingTimes, orderingTimes } from './selection-environment.js';
 import { readCommandLine, seedInBanner, selectingSequencer, type SequencerClass } from './vitest-sequencer.js';
 import { shardArgument } from './shard-placement.js';
 
@@ -189,7 +188,7 @@ export function withTestSelection(
   const request = { root, from: configRoot, ...(options.suite === undefined ? {} : { suite: options.suite }) };
   const own = askedSelection(options.selection, () => coverageFile, request);
   const handed = askedSelection(options.selection, () => coverageFile, { ...request, beneath: true });
-  const selection = own && handed && (() => (run.alone ? handed : own)());
+  const selection = own && handed && ((collected?: readonly string[]) => (run.alone ? handed : own)(collected));
   // Ahead of the project's reporters, so the banner the first of them prints
   // names the seed of a shuffled run, as Vitest's own does.
   const reporters = [{ onInit: seedInBanner }, ...(config.test?.reporters === undefined ? ['default'] : array(config.test.reporters))];
@@ -202,7 +201,7 @@ export function withTestSelection(
   });
   // Asked of the mode, not of `run.cases`: a page clears that on the run, and
   // Vitest loads the configuration again for its browser server, in this process.
-  const story = recording && probesRegions(mode) ? askedForStories(coverageFile) : undefined;
+  const story = recording ? run.story : undefined;
   // A landing takes the record the run's selection read; a run that lands
   // nothing takes it when it ends. Vitest 2 ends a run with `onFinished` alone,
   // and Vitest 4 with `onTestRunEnd` alone.
@@ -215,6 +214,8 @@ export function withTestSelection(
   // `projects` is Vitest 3 and 4's name; Vitest 2 called it `workspace`. Read
   // structurally: the seam runs against whichever the project installed.
   const describesProjects = (config.test as { projects?: unknown } | undefined)?.projects !== undefined;
+  // Each wrapped project publishes the shared stamp where it installs worker setup.
+  if (recording && !describesProjects) prepareStoryRun(run);
   // The realm's engine is decided once, by whichever of the two shims installs
   // it first, so both are handed the same answers.
   const continuations = run.cases && options.continuations === true;
@@ -285,7 +286,7 @@ export function withTestSelection(
 
 /**
  * The sequencer that drops what the selection skips and places a shard by
- * recorded time. Under `--shard` the run passes with no tests unless the
+ * recorded time, and orders what runs. Under `--shard` the run passes with no tests unless the
  * configuration says otherwise: Vitest 4 refuses a run with fewer files than
  * shards before any sequencer places one, and a shard left no file is a
  * placement, as it is under Jest.
@@ -305,7 +306,7 @@ function selecting(
   const asked = { root, from: configRoot, ...suite, byFile: options.coverageFile !== undefined };
   const times = () => landingTimes(coverageFile, { ...asked, ...(run.alone ? { beneath: true } : {}) })();
   const sequencer = selectingSequencer(own, {
-    root, configRoot, ...(selection === undefined ? {} : { selection }), times, shuffle: sequence?.shuffle,
+    root, configRoot, ...(selection === undefined ? {} : { selection }), times, ordering: orderingTimes(coverageFile, asked), hops: (times) => changeHops(root, times, configRoot, handedReadingFile()), shuffle: sequence?.shuffle,
     sharded: (asked) => { run.alone = recordsAlone(asked, selection !== undefined, handedRecord(root, coverageFile)); },
     // A run that records nothing installs no case runner to read a cut, so it writes none.
     ...(options.record === false ? {} : { cut: (cases: CaseCut) => {

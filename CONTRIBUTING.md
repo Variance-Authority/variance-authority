@@ -7,7 +7,7 @@ claims, and what a change owes a release.
 
 ## Set up
 
-You need Node 22.12 or newer and Yarn 4 through Corepack (`corepack enable`); the
+You need Node 22.22.2 or newer (24.15 on the 24 line) and Yarn 4 through Corepack (`corepack enable`); the
 exact Yarn version is pinned as `packageManager` in the root
 [`package.json`](package.json). **Every command on this page runs from the
 repository root.**
@@ -253,6 +253,12 @@ sends nothing to a registry. Publishing is the `release` workflow run by hand,
 from the Actions tab, on whatever `main` carries at that moment — it refuses to
 run while a changeset is still waiting to be versioned. The dist-tag is derived
 from the version rather than typed at release time.
+
+**A published version gets a page.** Ask the
+[`release-writer`](.agents/agents/release-writer.md) agent for it. It writes what
+the release lets a user do, in `docs/releases/`, and
+[release notes](.agents/references/release-notes.md) says how, and how the same
+version is put on GitHub releases. Nothing in CI does either.
 
 **A new package is created once by hand.** The workflow publishes through
 npm's trusted publisher, which npm adds only to a package that already exists,

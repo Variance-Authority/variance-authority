@@ -1,7 +1,8 @@
 // compass: variance-authority.reach
 import { describe, expect, it } from 'vitest';
 import { areaOf, growArea, growCounts, type GrowReading } from './grow-area.js';
-import { scopeBreakKey, scopeBreaks } from './grow-layers.js';
+import { scopeBreaks } from './grow-layers.js';
+import { scopeAnswer } from './grow-scope.js';
 import { regionKey } from './region-key.js';
 import type { CoveringRegion } from './covering-change.js';
 import type { ExecutionTest } from './reverse.js';
@@ -20,6 +21,10 @@ const FILES = ['a/pay.ts', 'a/fee.ts', 'a/pay.test.ts', 'a/area.test.ts', 'a/spl
 const packages = new Map(FILES.map((file) => [file, { home: file.split('/')[0]!, name: file.split('/')[0]! }]));
 const ask = { packages, limit: 3 };
 const reading = (file: string, regions: readonly CoveringRegion[]): GrowReading => ({ changes: [{ file, recorded: true, regions, cases: [] }] });
+const entered = (rows: Parameters<typeof scopeAnswer>[0]['rows']) => ({
+  rows, total: rows.length, empty: [], unstoried: 0, record: [], recordFiles: 0, unrun: 0, unjudged: 0, judge: [], unrunFiles: 0,
+  cases: 1, stopped: [], stoppedCases: 0, grades: { median: 'C', counts: [], scopes: [], below: 0 },
+});
 
 describe('the regions an area holds, and what guards each', () => {
   it('folds a part of a function the record says the same of into it, and counts it there once; a nested function stays a row', () => {
@@ -67,16 +72,139 @@ describe('the regions an area holds, and what guards each', () => {
       { ...reading(file, [region('pay', 1, 3, [])]), suite: 'e2e', suiteKind: 'e2e' },
     ] as const;
     const key = regionKey({ kind: 'function', name: 'pay', path: 'entry', source: true });
+    const step = { file, name: 'pay', path: 'entry', startLine: 1, endLine: 3 };
     const answer = scopeBreaks({
       readings, unread: false, limit: 3,
       breaks: [{ file, region: key, key, operator: 'empty', test: { ...charges, suite: 'unit' }, verdict: 'survived' }],
-    }, areaOf(readings, ask).rows, [{ file, name: 'pay', path: 'entry', startLine: 1, endLine: 3, grade: 'C', next: 'breaks', missing: [] }]);
+    }, areaOf(readings, ask).rows, [step]);
 
-    expect(answer.get(scopeBreakKey(file, key))).toEqual([
+    expect(answer.byStep.get(step)).toEqual([
       expect.objectContaining({ state: 'unknown', layers: [
         expect.objectContaining({ kind: 'unit', reachingFiles: 1, noticingFiles: 0, missing: [], complete: false }),
       ] }),
     ]);
+  });
+
+  it.each([
+    { path: 'elsewhere', kind: 'function', state: 'held' },
+    { path: 'first/condition', kind: 'branch', state: 'unknown' },
+    { path: 'first/late', kind: 'branch', state: 'unknown', later: true },
+  ] as const)('reads a proof of the entered function as $state with another kept break at $path', (scenario) => {
+    const { path, kind, state } = scenario;
+    const file = 'a/pay.ts';
+    const row = { file, name: 'pay', path: 'first', startLine: 1, endLine: 3, grade: 'C', next: 'breaks' as const, missing: [] };
+    const read = entered([row]);
+    const readings: GrowReading[] = [{
+      ...reading(file, [region('pay', 1, 3, [charges], { path: 'first' }), region('pay', 6, 9, [usesFee], { path: 'elsewhere' })]),
+      suite: 'unit', suiteKind: 'unit', cut: 'first',
+    }];
+    if ('later' in scenario) readings.push({
+      ...reading(file, [region('pay', 1, 7, [usesFee], { path: 'first' }), region('pay', 4, 6, [usesFee], { kind: 'branch', path })]),
+      suite: 'e2e', suiteKind: 'e2e', cut: 'later', toFrame: new Map([[file, [{ oldStart: 3, oldCount: 4, newStart: 2, newCount: 0 }]]]),
+    });
+    const first = regionKey({ kind: 'function', name: 'pay', path: 'first', source: true });
+    const other = regionKey({ kind, name: 'pay', path, source: true });
+    const answer = scopeAnswer(read, areaOf(readings, ask), [], new Map(), {
+      readings, unread: false, limit: 3,
+      breaks: [
+        { file, region: first, key: first, operator: 'bumped', change: { start: 1, end: 2, text: '1 → 2' }, test: { ...charges, suite: 'unit' }, verdict: 'proven' },
+        { file, region: other, key: other, operator: 'empty', test: { ...(kind === 'branch' && !('later' in scenario) ? charges : usesFee), suite: 'later' in scenario ? 'e2e' : 'unit' }, verdict: 'survived' },
+      ],
+    });
+    expect(answer.functions[0]?.breaks?.[0]?.layers[0]?.proven).toEqual([{ ...charges, suite: 'unit' }]);
+    expect(answer.functions[0]?.step?.state).toBe(state);
+    expect(answer.steps?.[state]).toBe(1);
+  });
+
+  it('leaves a step unknown when two recorded functions could own an asked branch', () => {
+    const file = 'a/pay.ts';
+    const readings = [{
+      ...reading(file, [
+        region('pay', 1, 7, [charges], { path: 'first' }),
+        region('pay', 2, 6, [charges], { path: 'second' }),
+        region('pay', 3, 4, [charges], { kind: 'branch', path: 'condition' }),
+      ]),
+      suite: 'unit', suiteKind: 'unit' as const,
+    }];
+    const first = { file, name: 'pay', path: 'first', startLine: 1, endLine: 7, grade: 'C', next: 'breaks' as const, missing: [] };
+    const second = { ...first, path: 'second', startLine: 2, endLine: 6 };
+    const key = regionKey({ kind: 'function', name: 'pay', path: 'first', source: true });
+    const branch = regionKey({ kind: 'branch', name: 'pay', path: 'condition', source: true });
+    const test = { ...charges, suite: 'unit' };
+    const answer = scopeAnswer(entered([first, second]), areaOf(readings, ask), [], new Map(), {
+      readings, unread: false, limit: 3,
+      breaks: [
+        { file, region: key, key, operator: 'bumped', change: { start: 1, end: 2, text: '1 → 2' }, test, verdict: 'proven' },
+        { file, region: branch, key: branch, operator: 'empty', test, verdict: 'survived' },
+      ],
+    });
+    expect(answer.functions[0]?.breaks?.[0]?.layers[0]?.proven).toEqual([test]);
+    expect(answer.steps).toEqual({ held: 0, gap: 0, unknown: 2 });
+  });
+
+  it('leaves a step unknown when its branch is placed but its same-line function entry is ambiguous', () => {
+    const file = 'a/pay.ts';
+    const readings = [{
+      ...reading(file, [
+        region('pay', 1, 3, [charges]),
+        region('pay', 1, 3, [charges], { address: 'pay\0entry\0' + '2' }),
+        region('pay', 2, 2, [charges], { kind: 'branch', path: 'condition' }),
+      ]),
+      suite: 'unit', suiteKind: 'unit' as const,
+    }];
+    // The scope combines same-name callbacks with the same lines; their recorded entries still have separate addresses.
+    const fn = { file, name: 'pay', path: 'entry', startLine: 1, endLine: 3, grade: 'C', next: 'breaks' as const, missing: [] };
+    const key = regionKey({ kind: 'branch', name: 'pay', path: 'condition', source: true });
+    const test = { ...charges, suite: 'unit' };
+    const answer = scopeAnswer(entered([fn]), areaOf(readings, ask), [], new Map(), {
+      readings, unread: false, limit: 3,
+      breaks: [{ file, region: key, key, operator: 'swapped', change: { start: 1, end: 2, text: '< → >' }, test, verdict: 'proven' }],
+    });
+    expect(answer.functions[0]?.breaks?.[0]?.layers[0]?.proven).toEqual([test]);
+    expect(answer.steps).toEqual({ held: 0, gap: 0, unknown: 1 });
+  });
+
+  it('excludes a case that only loaded a function from the candidates for a gap in its branch', () => {
+    const file = 'a/pay.ts';
+    const readings = [{
+      ...reading(file, [
+        region('pay', 1, 3, [charges], { passengers: [called(usesFee)] }),
+        region('pay', 2, 2, [charges], { kind: 'branch', path: 'condition' }),
+      ]),
+      suite: 'unit', suiteKind: 'unit' as const,
+    }];
+    const fn = { file, name: 'pay', path: 'entry', startLine: 1, endLine: 3, grade: 'C', next: 'breaks' as const, missing: [] };
+    const key = regionKey({ kind: 'branch', name: 'pay', path: 'condition', source: true });
+    const answer = scopeAnswer(entered([fn]), areaOf(readings, ask), [], new Map(), {
+      readings, unread: false, limit: 3,
+      breaks: [{ file, region: key, key, operator: 'empty', test: { ...charges, suite: 'unit' }, verdict: 'survived' }],
+    });
+    expect(answer.functions[0]?.step).toEqual({ state: 'gap', candidates: [{ suite: 'unit', file: charges.file }] });
+  });
+
+  it('keeps older break details in a folder and leaves an unpaired break unplaced in a journey', () => {
+    const file = 'a/pay.ts';
+    const readings = [
+      { ...reading(file, [region('pay', 1, 7, [charges])]), suite: 'unit', suiteKind: 'unit' as const, cut: 'first' },
+      {
+        ...reading(file, [region('pay', 1, 7, [usesFee]), region('pay', 4, 4, [usesFee], { kind: 'branch', path: 'condition' })]),
+        suite: 'e2e', suiteKind: 'e2e' as const, cut: 'later',
+        toFrame: new Map([[file, [{ oldStart: 4, oldCount: 1, newStart: 4, newCount: 1 }]]]),
+      },
+    ];
+    const fn = { file, name: 'pay', path: 'entry', startLine: 1, endLine: 7, grade: 'C', next: 'breaks' as const, missing: [] };
+    const key = regionKey({ kind: 'branch', name: 'pay', path: 'condition', source: true });
+    const read = entered([fn]);
+    const now = areaOf(readings, ask);
+    const evidence = {
+      readings, unread: false, limit: 3,
+      breaks: [{ file, region: key, key, operator: 'empty', test: { ...usesFee, suite: 'e2e' }, verdict: 'survived' as const }],
+    };
+    const { cases: _, ...folder } = read;
+    expect(scopeAnswer(folder, now, [], new Map(), evidence).functions[0]?.breaks)
+      .toEqual([expect.objectContaining({ operator: 'empty', lines: [4, 4] })]);
+    expect(scopeAnswer(read, now, [], new Map(), evidence).functions[0]).toMatchObject({ step: { state: 'unknown' } });
+    expect(scopeAnswer(read, now, [], new Map(), evidence).functions[0]).not.toHaveProperty('breaks');
   });
 
   it('joins a region by its address, not its order among same-named ones', () => {

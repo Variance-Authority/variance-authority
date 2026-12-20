@@ -1,9 +1,9 @@
 /**
  * Deterministic media/feature condition evaluation.
  *
- * `window.matchMedia` is not used, for two reasons. JSDOM stubs it to always
- * return `false`, which would drop every `@media` rule and silently produce a
- * snapshot of the wrong breakpoint. And relying on the host would mean the two
+ * `window.matchMedia` is not used, for two reasons. The host answers for its own
+ * window, not the declared viewport, so a snapshot would take the breakpoint of
+ * whatever window happened to run it. And relying on the host would mean the two
  * profiles evaluate conditions differently — exactly the divergence ADR-0001's
  * single-normalizer split exists to prevent.
  *

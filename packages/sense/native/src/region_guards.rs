@@ -54,10 +54,11 @@ use oxc_span::{GetSpan, Span};
 use oxc_syntax::symbol::SymbolId;
 use oxc_ast_visit::walk;
 use oxc_syntax::scope::ScopeFlags;
-use variance_sense_instrument::native::{bare, bounded, crossing, member_path, noted, parameters, passes, spelled_literal, Block, Kind, Noted, Passes, Sites, Subject, Tests};
+use variance_sense_instrument::native::{bare, bounded, member_path, noted, parameters, spelled_literal, Block, Kind, Noted, Passes, Sites, Subject, Tests, Unprobed};
 
 use crate::read::Lines;
-use crate::region_effects::{addresses, innermost_function, parsed};
+use crate::block_owner::innermost_function;
+use crate::region_effects::{addresses, parsed};
 
 /// What one function tests its parameters by.
 #[napi(object)]
@@ -127,7 +128,9 @@ fn guards(source: &str, blocks: &[Block], program: &Program, scoping: &Scoping, 
             out.push(FunctionGuards { address, parameters: Vec::new(), guards: Vec::new(), generator: false });
         }
     }
-    let own = |bound_at: u32| innermost_function(blocks, at16(bound_at)).and_then(|ordinal| at_ordinal.get(&ordinal).copied());
+    // A function a comment leaves out has no region: what it binds is not its neighbour's.
+    let unprobed = Unprobed::read(program);
+    let own = |bound_at: u32| (!unprobed.left_out(bound_at)).then(|| innermost_function(blocks, at16(bound_at))).flatten().and_then(|ordinal| at_ordinal.get(&ordinal).copied());
     for (bound_at, names) in visit.lists {
         if let Some(at) = own(bound_at) {
             out[at].parameters = names;
@@ -180,7 +183,7 @@ fn guards(source: &str, blocks: &[Block], program: &Program, scoping: &Scoping, 
     }
     // A value no parameter holds is read through the tap where the guard reads it, so a write before it changes
     // nothing the guard is said with; which, and under what key, the walk's own `noted` says.
-    let mut functions = Functions { scoping, crossing: crossing(program), out: Vec::new() };
+    let mut functions = Functions { scoping, unprobed: &unprobed, out: Vec::new() };
     functions.visit_program(program);
     for read in functions.out {
         let Some(at) = own(read.start) else { continue };
@@ -217,16 +220,16 @@ fn guards(source: &str, blocks: &[Block], program: &Program, scoping: &Scoping, 
 /// Each function's guards of values no parameter holds, as the walk's `noted` reads them.
 struct Functions<'s> {
     scoping: &'s Scoping,
-    /// Every function whose text leaves the realm: the walk passes nothing in it through.
-    crossing: HashSet<(u32, u32)>,
+    /// The walk passes nothing in these through.
+    unprobed: &'s Unprobed,
     out: Vec<Noted>,
 }
 
 impl Functions<'_> {
-    /// One function's guards, as the walk [`passes`] them; whether to read the functions inside it.
+    /// One function's guards, as the walk passes them; whether to read the functions inside it.
     fn function<'a>(&mut self, span: Span, generator: bool, params: &FormalParameters<'a>, body: Option<&FunctionBody<'a>>, expression: Option<&Expression<'a>>) -> bool {
-        match passes(&self.crossing, (span.start, span.end), generator) {
-            Passes::Own => self.out.extend(noted(self.scoping, params, body, expression)),
+        match self.unprobed.passes((span.start, span.end), generator) {
+            Passes::Own => self.out.extend(noted(self.scoping, params, body, expression).into_iter().filter(|read| !self.unprobed.left_out(read.start))),
             Passes::Nested => {}
             Passes::Nothing => return false,
         }

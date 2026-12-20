@@ -34,6 +34,18 @@ describe.runIf(nativeAvailable())('a module verdict', () => {
     expect(readers?.exported).toEqual([{ name: 'Store', origin: 'Store' }]);
   });
 
+  it('charges the module for an edit inside a function left out of the probes that no other function holds', () => {
+    const outer = '// variance-disable\nexport const twice = (value: number) => value * 2;\n// variance-enable\nexport const one = () => 1;\n';
+    expect(verdictOf(outer, outer.replace('* 2', '* 3'))?.kind).toBe('load');
+    expect(verdictOf(outer, outer.replace('=> 1', '=> 2'))?.kind).toBe('bodies');
+    expect(verdictOf(outer, outer.replace('// variance-disable\n', '').replace('* 2', '* 3'))?.kind).toBe('load');
+    const beside = `const LIMIT = 10;\n${outer.replace('=> 1', '=> LIMIT')}`;
+    expect(verdictOf(beside, beside.replace('* 2', '* 3').replace('= 10', '= 11'))?.kind).toBe('load');
+    expect(verdictOf(outer, `${outer.replace('* 2', '* 3')}export const two = () => 2;\n`)?.kind).toBe('load');
+    const within = 'export function sum(of: number[]) {\n  // variance-disable\n  const all = of.map((one) => one * 2);\n  // variance-enable\n  return all;\n}\n';
+    expect(verdictOf(within, within.replace('* 2', '* 3'))?.kind).toBe('bodies');
+  });
+
   it('reads an edit inside a method as a body', () => {
     const before = 'export class Store {\n  get(): number {\n    return 1;\n  }\n}\n';
     expect(verdictOf(before, before.replace('return 1', 'return 2'))).toMatchObject({ kind: 'bodies', names: [] });

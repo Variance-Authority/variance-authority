@@ -195,11 +195,19 @@ function joinText(runs: readonly (RegionRun | undefined)[], texts: readonly (Reg
   return unknown ?? 'older';
 }
 
-/** Count every suite's record over the regions any of them loaded. */
-export function countCoverage(suites: readonly CountedSuite[]): CoverageCount {
-  // file → address and kind → what each suite that holds the region did there.
+/** What each suite did at every region any of them loaded, joined by file and region. */
+interface Joined {
+  /** file → address and kind → what each suite that holds the region did there. */
+  readonly joined: Map<string, Map<string, (RegionRun | undefined)[]>>;
+  /** A region's runs → the text each suite that ran it ran it over, held only where that is not this text. */
+  readonly texts: Map<readonly (RegionRun | undefined)[], (RegionText | undefined)[]>;
+  readonly loadedBy: Map<string, Set<number>>;
+  readonly own: { run: number; load: number; regions: number; older: number; notKnown: number }[];
+  readonly parted: boolean;
+}
+
+function joinSuites(suites: readonly CountedSuite[]): Joined {
   const joined = new Map<string, Map<string, (RegionRun | undefined)[]>>();
-  // A region's runs → the text each suite that ran it ran it over, held only where that is not this text.
   const texts = new Map<readonly (RegionRun | undefined)[], (RegionText | undefined)[]>();
   const loadedBy = new Map<string, Set<number>>();
   const own = suites.map(() => ({ run: 0, load: 0, regions: 0, older: 0, notKnown: 0 }));
@@ -237,45 +245,74 @@ export function countCoverage(suites: readonly CountedSuite[]): CoverageCount {
     }
   });
 
+  return { joined, texts, loadedBy, own, parted };
+}
+
+/** One file's regions, as {@link countCoverage} counts them: how many, how many ran, and of those, over which text. */
+export interface FileCount {
+  readonly regions: number;
+  readonly run: number;
+  readonly older: number;
+  readonly notKnown: number;
+}
+
+/**
+ * {@link countCoverage}'s regions and runs, file by file: a region is one
+ * file's, so a count over any set of files is the sum of theirs.
+ */
+export function countCoverageByFile(suites: readonly CountedSuite[]): ReadonlyMap<string, FileCount> {
+  const { joined, texts } = joinSuites(suites);
+  const counts = new Map<string, FileCount>();
+  for (const [file, held] of joined) {
+    const count = { regions: 0, run: 0, older: 0, notKnown: 0 };
+    for (const runs of held.values()) tally(count, runs, texts);
+    counts.set(file, count);
+  }
+  return counts;
+}
+
+/**
+ * Add one joined region to `into`: a region, run when any suite ran it, and of
+ * those, over an older text or one no suite says. The text it ran over, or
+ * `undefined` when no suite ran it.
+ */
+function tally(into: { regions: number; run: number; older: number; notKnown: number }, runs: readonly (RegionRun | undefined)[], texts: Joined['texts']): RegionText | undefined {
+  into.regions += 1;
+  if (!runs.includes('run')) return undefined;
+  into.run += 1;
+  const text = joinText(runs, texts.get(runs));
+  if (text === 'older') into.older += 1;
+  else if (text !== 'this') into.notKnown += 1;
+  return text;
+}
+
+/** Count every suite's record over the regions any of them loaded. */
+export function countCoverage(suites: readonly CountedSuite[]): CoverageCount {
+  const { joined, texts, loadedBy, own, parted } = joinSuites(suites);
+
   const kinded = suites.every((suite) => suite.kind !== undefined);
   const alone: Partial<Record<SuiteKind, number>> = {};
   if (kinded) for (const kind of SUITE_KINDS) if (suites.some((suite) => suite.kind === kind)) alone[kind] = 0;
-  let regions = 0;
-  let run = 0;
+  const counted = { regions: 0, run: 0, older: 0, notKnown: 0 };
   let load = 0;
   let several = 0;
   let unjoined = 0;
-  let older = 0;
-  let notKnown = 0;
   const why = new Set<string>();
   for (const [file, held] of joined) {
     const holders = loadedBy.get(file)!;
     for (const runs of held.values()) {
-      regions += 1;
       if (holders.size > 1 && [...holders].some((at) => runs[at] === undefined)) unjoined += 1;
       const kinds = new Set<SuiteKind>();
-      let ran = false;
-      let loaded = false;
-      runs.forEach((one, at) => {
-        if (one === 'run') {
-          ran = true;
-          if (kinded) kinds.add(suites[at]!.kind!);
-        } else if (one === 'load') loaded = true;
-      });
-      if (ran) {
-        run += 1;
-        const text = joinText(runs, texts.get(runs));
-        if (text === 'older') older += 1;
-        else if (text !== 'this') {
-          notKnown += 1;
-          why.add(text.unknown);
-        }
-      } else if (loaded) load += 1;
+      if (kinded) runs.forEach((one, at) => one === 'run' && kinds.add(suites[at]!.kind!));
+      const text = tally(counted, runs, texts);
+      if (typeof text === 'object') why.add(text.unknown);
+      else if (text === undefined && runs.includes('load')) load += 1;
       if (kinds.size > 1) several += 1;
       else if (kinds.size === 1) alone[[...kinds][0]!]! += 1;
     }
   }
 
+  const { regions, run, older, notKnown } = counted;
   return {
     regions,
     files: joined.size,

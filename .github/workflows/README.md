@@ -27,7 +27,9 @@ Four other files here, [`check.yml`](check.yml),
 [`ci-image.yml`](ci-image.yml), are this repository's build, publish, end-to-end
 test and the image its containerized jobs run in.
 [`agent-label.yml`](agent-label.yml) takes `agent:debugging` off a pull request
-once its head's checks have passed and no agent has taken it up since.
+once its head's checks have passed and no agent has taken it up since, and
+`agent:done` off one with a failed check. [`alignment.yml`](alignment.yml) posts
+CodeRabbit's Alignment verdict as a status on the head it judged.
 `outer-loop.yml` has [its own section](#the-outer-loop). On a pull request,
 `check.yml` uses the recording `main` saved to select the tests the change
 reached, in as many shards as `variance shards` counts, one when one job fits,
@@ -143,6 +145,9 @@ what each one needs:
 The first run of any subject reports `new`, and the comment lists it as NEW,
 apart from anything that needs review. `new` does not turn the check red —
 nothing moved — but an image nobody has approved is not a pass either.
+
+The exception is baselines the base branch kept in the CI cache and
+[the cache no longer has](../../docs/placement.md#the-ci-cache): that check is red.
 
 With the CI cache, the push to `main` that lands a subject's config records its
 baseline: every push to `main` accepts what `main` renders, as [Accepting a

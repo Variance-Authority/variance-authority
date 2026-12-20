@@ -1,5 +1,25 @@
 # @variance-authority/core
 
+## 0.40.2
+
+No changes in this release.
+
+## 0.40.1
+
+No changes in this release.
+
+## 0.40.0
+
+### Minor Changes
+
+- 9226cf5: `ask concurrent` and `view --concurrent` read active work, not every unmerged change: the worktrees git wrote to and the remote branches a fetch moved within a window, two hours unless `--since` says (`1h`, `4h`, `3d`). A remote branch is dated by the fetch that moved it, never its commit date: a ref no fetch has logged is counted and not read. `core/span` reads hours (`2h`), and `spanWindow` replaces `spanMilliseconds`: it takes the units its caller allows; `view --since` and `--after` refuse them. A worktree whose git files are older than the window is asked only about the files asked, or for `view --concurrent` this checkout's diff and its packages, and `view --concurrent` reads nothing when this checkout changes nothing. An unmerged branch nobody moved is no longer read, and when the window leaves any work out, the answer counts it and says when the clone last fetched. No forge is asked any more: `gh` and `glab` are not run, and a pull request from a fork is not seen.
+- 55cc4b9: `variance layers` names the packages that import each other in a cycle. With `--against <index>` it names first each cycle the change closed or opened, and the imports added or removed between its packages. JSON carries them as `cycles`. `packageCycles` and `cycleMoves` in `@variance-authority/sense` give the same readings, and `cyclesOf` in `@variance-authority/core/relate` names the cycles of any graph of relations.
+
+### Patch Changes
+
+- 5023bd8: A Tribunal draws the project's code map at `/map`, with its commit and the time of that commit. The mainline's CI publishes the map beside its record, to an `http` share: run `variance index` before `variance share --publish`. The page opens on the mainline whose build published last, whatever its name. A branch's build does not replace it. `variance view` draws with the same code, which is now `@variance-authority/report/map`.
+- 98c75da: Finding which stories contain which no longer compares every two stories that share a rendering, such as one button. When each story also renders enough that few others do, the time grows with the number of stories and not with its square: a generated suite of 8,000 such stories took 59 ms instead of 3,266 ms on an Apple M4 Max. Stories made almost only of shared renderings are read faster too, but still with the square. The answer is the same.
+
 ## 0.39.0
 
 ### Minor Changes

@@ -159,7 +159,6 @@ fn read_held(root: &str, layers: &[Layer], entries: &[HelpEntry], targets: [&[St
     Held { exported: read.exported, deep: [read.deep, read.by_path, read.unfollowed], tree, uses: read.names, unreadable: read.unreadable, names }
 }
 
-#[cfg(feature = "standalone-cli")]
 pub(crate) fn publish_index(index: &str, options: HelpPublish, entries: &[HelpEntry], targets: [&[String]; 3], mocking: &Mocking) -> napi::Result<Option<HelpEncoded>> {
     let Some(chain) = OpenedChain::read(index).map_err(napi::Error::from_reason)? else { return Ok(None) };
     read_held(&options.graph_root, chain.layers(), entries, targets, Some(mocking)).publish(options).map(Some)

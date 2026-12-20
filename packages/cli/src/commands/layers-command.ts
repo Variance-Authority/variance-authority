@@ -24,11 +24,16 @@
 
 import { plural } from '@variance-authority/help/tools';
 import {
+  cycleMoves,
+  fileCycles,
   layerMoves,
+  packageCycles,
   packageLayers,
   tierLabel,
   tierMoves,
   tierOf,
+  type CycleMoves,
+  type FileCycles,
   type LayerCause,
   type LayerHeld,
   type LayerMoves,
@@ -41,7 +46,10 @@ import {
 import { readTiers } from '../config-declared.js';
 import { OperatorError } from '../exit.js';
 import type { ParsedLayers } from '../layers-args.js';
+import { cycleLines, fileCycleLines } from './layers-cycles.js';
 import { layersFrom, type LayerScope } from './layers-scope.js';
+import { movingLines, movingOf } from './layers-moving.js';
+import { withoutLines, withoutOf } from './layers-without.js';
 
 /** First line of the markdown answer, which the poster finds the previous comment by. */
 export const LAYERS_MARKER = '<!-- variance-authority:layers -->';
@@ -54,6 +62,11 @@ function read(root: string, index: string | undefined, what: string): readonly P
       : `it was folded into no code map, because ${layers.unmade}`;
     throw new OperatorError(`The ${what} source index${index === undefined ? '' : ` at ${index}`} holds no package layers: ${why}.`);
   }
+  if (!layers.current) {
+    throw new OperatorError(index === undefined
+      ? 'The code map was folded from an older source index; `variance index` folds it again.'
+      : `The code map of the ${what} source index at ${index} was folded from an older one, or was copied without its \`.map.head\`. Run \`variance index\` where it was made, then copy \`source-index.bin\`, \`.map\` and \`.map.head\` together.`);
+  }
   return layers.packages;
 }
 
@@ -64,16 +77,19 @@ function edges(cause: LayerCause | LayerHeld): string {
   ].join(', ');
 }
 
-function cascade(cause: LayerCause): string {
+function cascade(cause: LayerCause | LayerHeld): string {
   return cause.carried.length > 0 ? ` Carried ${plural(cause.carried.length, 'package')}.` : '';
+}
+
+/** How many packages moved with `by`, as a sentence to follow the one that counts them. */
+function others(by: readonly (LayerCause | LayerHeld)[]): string {
+  const carried = by.reduce((sum, entry) => sum + entry.carried.length, 0);
+  return carried > 0 ? ` ${plural(carried, 'other package')} moved with ${by.length === 1 ? 'it' : 'them'}.` : '';
 }
 
 function headline(moves: LayerMoves): string {
   const causes = moves.causes.length;
-  const rest = moves.carried > 0
-    ? ` ${plural(moves.carried, 'other package')} moved with ${causes === 1 ? 'it' : 'them'}.`
-    : '';
-  return `${plural(causes, 'package')} ${causes === 1 ? 'changed its layer' : 'changed layer'} by ${causes === 1 ? 'its' : 'their'} own dependencies.${rest}`;
+  return `${plural(causes, 'package')} ${causes === 1 ? 'changed its layer' : 'changed layer'} by ${causes === 1 ? 'its' : 'their'} own dependencies.${others(moves.causes)}`;
 }
 
 /** A package that came or went, with its layer and the edges it brought or took away. */
@@ -94,11 +110,11 @@ function quiet(moves: LayerMoves): boolean {
 
 function heldHeadline(moves: LayerMoves): string {
   const count = moves.held.length;
-  return `${plural(count, 'package')} changed ${count === 1 ? 'its' : 'their'} own dependencies and kept ${count === 1 ? 'its layer' : 'their layers'}.`;
+  return `${plural(count, 'package')} changed ${count === 1 ? 'its' : 'their'} own dependencies and kept ${count === 1 ? 'its layer' : 'their layers'}.${others(moves.held)}`;
 }
 
 function heldLine(held: LayerHeld): string {
-  return `${held.package} ${held.layer}: ${edges(held)}.`;
+  return `${held.package} ${held.layer}: ${edges(held)}.${cascade(held)}`;
 }
 
 
@@ -123,8 +139,8 @@ function tierHeadline(moves: TierMoves): string {
   return `${plural(causes, 'package')} changed tier.${rest}`;
 }
 
-function text(moves: LayerMoves, tiers: TierMoves | undefined): string {
-  const lines: string[] = [];
+function text(moves: LayerMoves, cycles: CycleMoves, tiers: TierMoves | undefined): string {
+  const lines = cycleLines(cycles).flat();
   if (quiet(moves)) lines.push('No package changed layer.');
   else {
     if (moves.causes.length > 0) lines.push(headline(moves));
@@ -139,12 +155,13 @@ function text(moves: LayerMoves, tiers: TierMoves | undefined): string {
   return `${lines.join('\n')}\n`;
 }
 
-function markdown(moves: LayerMoves, tiers: TierMoves | undefined): string {
+function markdown(moves: LayerMoves, cycles: CycleMoves, tiers: TierMoves | undefined): string {
   const tiersMoved = tiers !== undefined && tiers.causes.length > 0;
   const held = moves.held.length > 0;
   if (quiet(moves) && !held && !tiersMoved) return '';
   const lines = [LAYERS_MARKER];
   if (!quiet(moves) || held) lines.push('### Dependency layers', '');
+  for (const told of cycleLines(cycles, (name) => `\`${name}\``)) lines.push(told.join('  \n'), '');
   if (!quiet(moves)) {
     if (moves.causes.length > 0) lines.push(headline(moves), '');
     for (const cause of moves.causes) lines.push(`- \`${cause.package}\` ${cause.from} → ${cause.to}: ${edges(cause)}.${cascade(cause)}`);
@@ -169,6 +186,16 @@ function markdown(moves: LayerMoves, tiers: TierMoves | undefined): string {
 
 const UNCOUNTED = 'Installed packages are not in the code map, so no closure counts their lines.';
 
+const UNLISTED = 'Cycles of files are not listed: the code map here keeps no imports between files. `variance index` keeps them in a checkout git lists.';
+
+/** How many cycles of files the listing names. */
+const CYCLES_LISTED = 100;
+
+/** How many files of one cycle: enough to place it where it is read, and all but the largest where a program reads it. */
+function filesListed(format: ParsedLayers['format']): number {
+  return format === 'json' ? 1000 : 20;
+}
+
 /** The packages whose manifest names none of their files, which the listing says once, or nothing. */
 function undeclared(packages: readonly PackageLayer[]): string[] {
   const names = packages
@@ -187,35 +214,61 @@ function placed(entry: PackageLayer, tiers: Tiers | undefined): string {
 }
 
 /** Every package's layer, lowest first, then by name in code-unit order. */
-function listing(packages: readonly PackageLayer[], tiers: Tiers | undefined, format: ParsedLayers['format'], scope?: LayerScope): string {
+function listing(packages: readonly PackageLayer[], tiers: Tiers | undefined, files: FileCycles | undefined, format: ParsedLayers['format'], scope?: LayerScope): string {
   const sorted = [...packages].sort((a, b) => a.layer - b.layer || (a.package < b.package ? -1 : a.package > b.package ? 1 : 0));
+  const cycles = packageCycles(packages);
   if (format === 'json') {
     const entries = sorted.map((entry) => ({
       package: entry.package,
       layer: entry.layer,
       ...(tiers === undefined ? {} : { ...tierOf(tiers, entry), lines: entry.lines, files: entry.files, unsizedFiles: entry.unsizedFiles, undeclared: entry.undeclared }),
     }));
-    return `${JSON.stringify({ ...(scope === undefined ? {} : { scope }), packages: entries })}\n`;
+    return `${JSON.stringify({ ...(scope === undefined ? {} : { scope }), packages: entries, cycles, ...(files === undefined ? {} : { fileCycles: files }) })}\n`;
   }
   const lines = sorted.map((entry) => `${entry.layer} ${entry.package}${placed(entry, tiers)}`);
-  const note = tiers === undefined ? [] : ['', UNCOUNTED, ...undeclared(sorted)];
+  const note = [
+    ...cycles.flatMap((cycle) => ['', `${plural(cycle.length, 'package')} import each other in a cycle: ${cycle.join(', ')}.`]),
+    ...(files === undefined ? ['', UNLISTED] : fileCycleLines(files)),
+    ...(tiers === undefined ? [] : ['', UNCOUNTED, ...undeclared(sorted)]),
+  ];
   const heading = scope === undefined ? [] : [
     `${plural(scope.packageCount, 'repository package')} in ${plural(scope.layerCount, 'dependency layer')} from ${scope.roots.join(', ')} (dependencies included; installed packages excluded).`, '',
   ];
   return format === 'markdown' ? `${[...heading, ...lines.map((line) => `- ${line}`), ...note].join('\n')}\n` : `${[...heading, ...lines, ...note].join('\n')}\n`;
 }
 
+type Compared = readonly [moves: LayerMoves, cycles: CycleMoves, tiers: TierMoves | undefined];
+
+/** What changed from one list of packages to another. */
+function compared(base: readonly PackageLayer[], head: readonly PackageLayer[], tiers: Tiers | undefined): Compared {
+  return [layerMoves(base, head), cycleMoves(base, head), tiers === undefined ? undefined : tierMoves(base, head, tiers)];
+}
+
+function json([moves, cycles, tiers]: Compared, beside: object = {}): string {
+  return `${JSON.stringify({ ...beside, ...moves, cycles, ...(tiers === undefined ? {} : { tiers }) })}\n`;
+}
+
 export function layersOutput(request: ParsedLayers): string {
   const head = read(request.root, undefined, "checkout's");
   const tiers = readTiers(request.root);
+  const listed = { limit: CYCLES_LISTED, files: filesListed(request.format) };
   if (request.roots !== undefined) {
     const selected = layersFrom(head, request.roots);
-    return listing(selected.packages, tiers, request.format, selected.scope);
+    return listing(selected.packages, tiers, fileCycles(request.root, { ...listed, packages: selected.packages.map((entry) => entry.package) }), request.format, selected.scope);
   }
-  if (request.against === undefined) return listing(head, tiers, request.format);
+  if (request.without !== undefined) {
+    const asked = withoutOf(request.root, head, request.without, listed);
+    const moved = compared(head, asked.packages, tiers);
+    return request.format === 'json' ? json(moved, asked.answer) : withoutLines(asked.answer, text(...moved));
+  }
+  if (request.moving !== undefined) {
+    const asked = movingOf(request.root, request.moving);
+    const moved = compared(head, asked.packages, tiers);
+    return request.format === 'json' ? json(moved, asked.answer) : movingLines(asked.answer, text(...moved));
+  }
+  if (request.against === undefined) return listing(head, tiers, fileCycles(request.root, listed), request.format);
   const base = read(request.root, request.against, 'base');
-  const moves = layerMoves(base, head);
-  const tiered = tiers === undefined ? undefined : tierMoves(base, head, tiers);
-  if (request.format === 'json') return `${JSON.stringify(tiered === undefined ? moves : { ...moves, tiers: tiered })}\n`;
-  return request.format === 'markdown' ? markdown(moves, tiered) : text(moves, tiered);
+  const moved = compared(base, head, tiers);
+  if (request.format === 'json') return json(moved);
+  return request.format === 'markdown' ? markdown(...moved) : text(...moved);
 }

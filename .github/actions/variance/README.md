@@ -1,7 +1,9 @@
 # Variance Authority action
 
 This action runs the `variance` CLI your project already installed over a pull
-request. The CLI's exit code sets the check's colour. Around that run, the
+request. The CLI's exit code sets the check's colour, except that a pull request
+is red when the Actions cache has lost the baselines its base branch kept there
+([what to do then](https://variance-authority.dev/docs/placement#the-ci-cache)). Around that run, the
 action does the three things a command line cannot do for itself:
 
 - It posts the result to the pull request as one comment, updated in place.

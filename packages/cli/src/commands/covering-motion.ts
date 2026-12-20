@@ -16,11 +16,15 @@ import { OperatorError } from '../exit.js';
 import type { CoveringQuestion } from '../covering-args.js';
 import { keepCases, type CoveringScope } from './covering-scope.js';
 import { readExecutionIndex } from './execution-input.js';
+import { motionSides, type MotionSides } from './motion-sides.js';
 import { carriedOver, diffFromBase, movedOnBase, unnamedCommit } from './base-diff.js';
 import { cutElsewhere } from './before-texts.js';
 import { runsOnce, type RunsRead } from './record-runs.js';
 import { relationsFor } from './source-graph.js';
 import { functionOf, regionKind } from './review-scope.js';
+
+/** What motion reads of the record a caller already read: its cases. Its regions are read where they are compared. */
+type Cases = Pick<ExecutionIndex, 'tests'>;
 
 /** Which record the answer was compared with, and what of it was left out. */
 export interface MotionBase {
@@ -130,7 +134,7 @@ export async function motionFor(
   request: CoveringQuestion,
   from: string,
   scope: CoveringScope | undefined,
-  full: ExecutionIndex | undefined,
+  full: Cases | undefined,
   runs: RunsRead = runsOnce(from, request.root),
 ): Promise<CoveringMotion | undefined> {
   if (request.since !== undefined && request.against !== undefined) {
@@ -147,7 +151,7 @@ export async function motionFor(
  * record `--against` names.
  */
 export async function motionOfLast(
-  full: ExecutionIndex,
+  full: Cases,
   from: string,
   cases: readonly string[],
   root: string,
@@ -169,7 +173,7 @@ export async function motionOfLast(
  * file the runs at this commit ran; any other file's cases retain earlier ones.
  */
 async function againstBefore(
-  full: ExecutionIndex,
+  full: Cases,
   from: string,
   cases: readonly string[],
   root: string,
@@ -186,25 +190,24 @@ async function againstBefore(
   const sections = caseSectionsAt(from);
   const before = sections.before;
   if (before === undefined) return { base: unread }; // kept no before layer: nothing to compare, unlike one that does not read
-  let held: ExecutionIndex;
+  const asked = new Set(cases);
+  let sides: MotionSides;
   try {
-    held = decodeExecutionIndex(before);
+    sides = await motionSides({ file: from, section: 'before', ...(files === undefined ? {} : { files: [...files] }) }, { file: from, cases: [...asked] },
+      { base: () => decodeExecutionIndex(before), now: () => readExecutionIndex(from) });
   } catch (error) {
     throw new OperatorError(`the cases the last run retired in ${from} do not read (${error instanceof Error ? error.message : String(error)}), so what the run moved cannot be compared.`);
   }
   const { commit, diff, repository } = await diffFromBase(at, root, BEFORE_LAYER);
   const parting = since === undefined ? undefined : await movedOnBase(commit, since, root);
   const base: MotionBase = { ...unread, ...(parting === undefined ? {} : { mergeBase: parting.mergeBase, leftOut: parting.files }) };
-  if (files !== undefined) held = keepFiles(held, files);
-  const cased = held.modules
-    .filter((module) => (file === undefined || module.file === file) && module.blocks.some((block) => block.crossings.length > 0))
-    .map((module) => module.file);
+  const cased = sides.cased.filter((module) => file === undefined || module === file);
   const { elsewhere, unread: unreadText } = cutElsewhere(cased, lastCaseRunOf(sections)?.beforeTexts, commit, root);
-  const asked = new Set(cases);
-  const now = keepCases(full, asked);
+  const { held, now: current } = await sides.read(diff.keys(), file);
+  const now = keepCases(current, asked);
   // A case of a file no run here ran retains an earlier recording, which stands
   // at both ends. A case a run here recorded says nothing of what came before.
-  const retained = keepCases(full, new Set(full.tests.filter((test) => !asked.has(test.id) && !ran.has(test.file)).map((test) => test.id)));
+  const retained = keepCases(current, new Set(full.tests.filter((test) => !asked.has(test.id) && !ran.has(test.file)).map((test) => test.id)));
   const exclude = new Set([...(parting?.files ?? []), ...elsewhere, ...unreadText.keys()]);
   const moved = caseMotion(held, now, { ...(await graphFor(now, root)), ...carriedOver(await runs(), repository), exclude, retained, diff });
   return { base, moved: file === undefined ? moved : within(moved, file), ...(elsewhere.length === 0 ? {} : { unmeasured: elsewhere }),
@@ -218,18 +221,13 @@ const BEFORE_LAYER = {
     'which mixes this commit\'s cases into the ones it replaced. The first run after a commit compares with the last run at the commit before.',
 };
 
-/** An index narrowed to the cases of some test files. */
-export function keepFiles(index: ExecutionIndex, files: ReadonlySet<string>): ExecutionIndex {
-  return keepCases(index, new Set(index.tests.filter((test) => files.has(test.file)).map((test) => test.id)));
-}
-
 /**
  * The runs at one commit against the cases they replaced. Only a run that
  * wrote the case index laid a before layer in the record, so only the files
  * {@link runsWrote} found written are compared, and the rest are said.
  */
 export async function motionOfRuns(
-  full: ExecutionIndex,
+  full: Cases,
   from: string,
   wrote: RunsWrote,
   root: string,
@@ -266,9 +264,9 @@ export async function motionAgainst(
   root: string,
   runs: RunsRead = runsOnce(from, root),
 ): Promise<CoveringMotion> {
-  let held: ExecutionIndex;
+  let sides: MotionSides;
   try {
-    held = await readExecutionIndex(against);
+    sides = await motionSides({ file: against }, { file: from }, { base: () => readExecutionIndex(against), now: () => readExecutionIndex(from) });
   } catch (error) {
     throw new OperatorError(
       `\`--against ${against}\` could not be read (${error instanceof Error ? error.message : String(error)}). ` +
@@ -276,9 +274,9 @@ export async function motionAgainst(
         'the run keeps the cases it replaced beside its index, and `review` reads them.',
     );
   }
-  const now = await readExecutionIndex(from);
   const { commit, diff, repository } = await diffFromBase(await baseCommit(against), root, { name: `The base \`${against}\`` });
   const parting = await movedOnBase(commit, parted.since, root, parted.mergeBase);
+  const { held, now } = await sides.read(diff.keys());
   const base: MotionBase = { from: against, kind: 'record', at: commit, mergeBase: parting.mergeBase, leftOut: parting.files };
   const exclude = new Set(parting.files);
   return { base, moved: caseMotion(held, now, { ...(await graphFor(now, root)), ...carriedOver(await runs(), repository), exclude, diff }) };

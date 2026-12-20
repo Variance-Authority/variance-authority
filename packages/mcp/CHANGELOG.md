@@ -1,5 +1,23 @@
 # @variance-authority/mcp
 
+## 0.40.2
+
+Lockstep release — nothing in this package changed. Every `@variance-authority/*` package shares one version.
+
+## 0.40.1
+
+Lockstep release — nothing in this package changed. Every `@variance-authority/*` package shares one version.
+
+## 0.40.0
+
+### Patch Changes
+
+- bd0d887: `variance story` answers a case of any length. A route of 200,000 steps used to stop with `RangeError: Maximum call stack size exceeded`. Now the native addon reads the route, folds it, draws it, picks the level that fits, and writes the text or JSON. The same addon writes what `ran` prints for a told execution and what `variance grow --values` reads from a story. JavaScript only gets back the finished answer, never the route. Every answer is byte for byte what it was before. `@variance-authority/sense/story` no longer exports the route reader or its pieces: `readRoute`, `drawRoute`, `drawToldRoute`, `foldSteps`, `numbered`, `drawings`, `pick`, the text helpers, `toldSpan`, `pageChanges` and `readRepeats`. Use `answerStory`, `toldExecution` and `readHanded` instead.
+- a19a4ef: The Eyes tools name each journal from a record's case columns alone, not from every region and crossing. On a generated record of 200 thousand cases and 64 million crossings, that decode drops from 4.5 s and 4.6 GB to 0.1 s and 350 MB. `decodeExecutionTests` is exported from `@variance-authority/sense/test-selection`.
+- 02476f0: Open the Map from a file or directory with `variance view --from <path>`. The Map follows indexed file imports at every distance, draws the cross-package imports those files make, and says how many reached files have incomplete import data. Package layers follow the imports shown, and the Starting packages table lists the owners of the starting files from the highest layer down. A dashed line and a Type only label mark crossings made exclusively through type imports.
+
+  The source index now resolves package imports inside workspaces that declare their own members.
+
 ## 0.39.0
 
 ### Minor Changes

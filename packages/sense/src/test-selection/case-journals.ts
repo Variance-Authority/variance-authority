@@ -11,6 +11,7 @@ import { recordFileFor } from './record-location.js';
 import { foldRun } from './selection-fold.js';
 import { newRun } from './selection-run.js';
 import journalFormat from './journal-format.cjs';
+import { enteredCounters } from './journey-parts.js';
 
 interface ModuleRegions {
   readonly id: string;
@@ -39,23 +40,12 @@ export function writeJournals(
       modules.set(module.id, new Set(module.ordinals));
       include(module);
     }
-    return journalFormat.encodeJournal(caseOwner.packCase(testFile, test.name, String(at)), counters(modules));
+    return journalFormat.encodeJournal(caseOwner.packCase(testFile, test.name, String(at)), enteredCounters(modules));
   });
   mkdirSync(selection.runDirectory, { recursive: true });
-  writeFileSync(`${selection.runDirectory}/${stamp}.va`, journalFormat.encodeJournal(testFile, counters(union)));
+  writeFileSync(`${selection.runDirectory}/${stamp}.va`, journalFormat.encodeJournal(testFile, enteredCounters(union)));
   mkdirSync(selection.caseDirectory, { recursive: true });
   writeFileSync(`${selection.caseDirectory}/${stamp}.vac`, journalFormat.packFrames(frames));
-}
-
-/** Ordinals as the counters a journal reads: one at each entered region. */
-function counters(modules: ReadonlyMap<string, ReadonlySet<number>>): Map<string, Uint32Array> {
-  const out = new Map<string, Uint32Array>();
-  for (const [id, ordinals] of modules) {
-    const entered = new Uint32Array(Math.max(...ordinals) + 1);
-    for (const ordinal of ordinals) entered[ordinal] = 1;
-    out.set(id, entered);
-  }
-  return out;
 }
 
 /**
@@ -67,5 +57,5 @@ export function openRun(root: string, run: { cwd: string; suite?: string | undef
   const coverageFile = recordFileFor(root, run.cwd, { suite: run.suite, coverageFile: run.coverageFile });
   const selection = newRun(coverageFile, root, 'presence');
   const fold = foldRun(selection, { coverageFile, shims: [], derive: true, unreached });
-  return { selection, fold };
+  return { selection, fold, coverageFile };
 }

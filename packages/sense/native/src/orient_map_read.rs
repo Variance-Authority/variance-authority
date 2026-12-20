@@ -69,8 +69,17 @@ pub(crate) struct Read {
     pub undeclared: Vec<bool>,
 }
 
+/// The folders test tools own by name: what they hold is the tests' side
+/// whatever it is called, as Jest runs every script under `__tests__`.
+macro_rules! tool_folders {
+    () => {
+        r"__tests?__|__mocks__|__fixtures?__|__jest__|__stories__|\.storybook"
+    };
+}
+const TEST_TOOL_FOLDER: &str = concat!(r"(?i)(^|/)(", tool_folders!(), ")/");
+
 /// What a path says of a file: a test, its fixtures, or the harness's config.
-const TEST_BY_PATH: &str = r"(?i)\.(test|spec|stories|story|examples)\.[cm]?[jt]sx?$|(^|/)(__tests?__|__mocks__|__fixtures?__|__jest__|__stories__|\.storybook|fixtures|test|tests|test_helpers?|e2e|test-cases|[^/]*\.test)/|(^|/)[^/]*\.config\.[cm]?[jt]s$|(^|/)(vitest|jest|karma|playwright)[._-][^/]*$|(^|/)(setup[._-]?tests?|tests?[._-]?setup)\.[cm]?[jt]sx?$";
+const TEST_BY_PATH: &str = concat!(r"(?i)\.(test|spec|stories|story|examples)\.[cm]?[jt]sx?$|(^|/)(", tool_folders!(), r"|fixtures|test|tests|test_helpers?|e2e|test-cases|[^/]*\.test)/|(^|/)[^/]*\.config\.[cm]?[jt]s$|(^|/)(vitest|jest|karma|playwright)[._-][^/]*$|(^|/)(setup[._-]?tests?|tests?[._-]?setup)\.[cm]?[jt]sx?$");
 /// A `storybook/` directory inside a package holds its stories' decorators and
 /// mocks, as Kibana's plugins keep them; read against the path inside the
 /// package, so a package that is itself named `storybook` is not its own
@@ -84,11 +93,12 @@ const STORIES_INSIDE: &str = r"(?i)(^|/)storybook/";
 pub(crate) struct ByPath {
     by_path: Regex,
     stories_inside: Regex,
+    tool_folder: Regex,
 }
 
 impl ByPath {
     pub(crate) fn new() -> Self {
-        ByPath { by_path: Regex::new(TEST_BY_PATH).expect("the pattern is fixed"), stories_inside: Regex::new(STORIES_INSIDE).expect("the pattern is fixed") }
+        ByPath { by_path: Regex::new(TEST_BY_PATH).expect("the pattern is fixed"), stories_inside: Regex::new(STORIES_INSIDE).expect("the pattern is fixed"), tool_folder: Regex::new(TEST_TOOL_FOLDER).expect("the pattern is fixed") }
     }
 
     /// Whether the file at `path`, in the package at `directory`, is a test,
@@ -96,6 +106,14 @@ impl ByPath {
     pub(crate) fn named(&self, path: &str, directory: &str) -> bool {
         let inside = if directory.is_empty() { Some(path) } else { path.strip_prefix(directory).and_then(|rest| rest.strip_prefix('/')) };
         self.by_path.is_match(path) || inside.is_some_and(|inside| self.stories_inside.is_match(inside))
+    }
+
+    /// Whether the file at `path` is the tests' side even where `entrypoints`
+    /// declares it: its own name says so, or a folder a test tool owns does. A
+    /// folder merely called `test` or `e2e` may be a page's address.
+    pub(crate) fn surely(&self, path: &str) -> bool {
+        let name = path.rsplit_once('/').map_or(path, |(_, name)| name);
+        self.by_path.is_match(name) || self.tool_folder.is_match(path)
     }
 
     /// Whether the package at `directory` is a fixture: its manifest says what
@@ -228,7 +246,7 @@ pub(crate) fn finish<'a>(layers: &'a [Layer<'a>], start: Start<'a>, made: impl F
 }
 
 /// What a file's rows are read against: `owner` and `test` may be empty
-/// while only the counted files and the packages are asked.
+/// while no file's package is asked.
 pub(crate) fn context<'c>(paths: &'c [String], owner: &'c [u32], test: &'c [bool], manifests: &'c [Package]) -> Context<'c> {
     let directories = manifests.iter().enumerate().map(|(at, package)| (package.directory.as_str(), at as u32)).collect();
     // The shallowest manifest declaring a name answers a bare specifier of it.
@@ -264,6 +282,11 @@ impl Leaves {
     }
 }
 
+/// Whether `path` is a file of an installed package, not of the checkout.
+pub(crate) fn installed(path: &str) -> bool {
+    path.starts_with("node_modules/") || path.contains("/node_modules/")
+}
+
 /// What `file` loads at runtime, as the closure walks it. A target that is not
 /// a counted file, a relative request the index left unresolved, and a bare
 /// one naming a package of this checkout that it left unresolved are each a
@@ -272,7 +295,6 @@ impl Leaves {
 /// neither is a file of the checkout.
 pub(crate) fn loads_of(file: &File, context: &Context, leaves: &mut Leaves) -> Vec<u32> {
     let counted = context.paths.len();
-    let installed = |path: &str| path.starts_with("node_modules/") || path.contains("/node_modules/");
     let mut to: Vec<u32> = Vec::new();
     for request in file.requests.iter().filter(|request| request.kind != "type") {
         let node = match (request.to, request.value) {

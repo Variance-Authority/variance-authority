@@ -14,6 +14,8 @@ import { PAGE_PATTERNS, hrefOf, isPagePath, parseRoute, type Route } from './rou
 const AWKWARD: readonly Route[] = [
   { page: 'builds' },
   { page: 'changelog' },
+  { page: 'map' },
+  { page: 'map', line: 'release/2.0' },
   { page: 'catalog' },
   { page: 'catalog', query: 'a/b & c?d' },
   { page: 'notes' },
@@ -84,6 +86,7 @@ describe('the pages and the API never contend for a path', () => {
     '/review/builds/7/subjects/story%3Acard/after.png',
     '/review/changelog',
     '/review/catalog',
+    '/review/map',
     '/review/catalog/versions',
     '/review/sweep',
     '/baseline/find',

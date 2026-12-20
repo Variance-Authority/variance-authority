@@ -159,7 +159,9 @@ The process holds these rules:
 What a test asserts, and how it reads, comes from the requirement, not the
 code: the rules and examples, the invariants the code keeps, and the rung a
 claim stands on are in [writing](references/writing.md); the states it moves
-through are a [state chart](references/plan.md#draw-a-state-chart).
+through are a [state chart](references/plan.md#draw-a-state-chart). Use an
+[executable plan](references/plan.md#check-a-transition-with-an-executable-plan)
+when an ordered history can drop evidence or change a later decision.
 
 A change of behaviour then starts from the case you chose, before the code:
 
@@ -441,6 +443,28 @@ reads what the region produces or it does not. Break the region only when the
 reading leaves that open, and a `keep` that does not fail is `assert what it
 runs`.
 [orient](../variance-authority/references/orient.md#test-claims)
+
+## Find why a branch went red
+
+```bash
+variance culprit --run <run id or URL> --records '<artifact pattern>' --setup '<install and build>' -- <command> {files}
+```
+
+Give it the red run of a branch, not of a pull request, the records of the one
+suite the command runs, and a `--setup` that makes a bare checkout ready to test.
+It runs the files that run failed, on worktrees of its own, and prints one
+verdict for each reason:
+
+| Verdict | Do |
+|---|---|
+| `commit` | read the commit it names: fix the code, or the test if the change was right. An `escape:` line also says the commit changed no file the record holds that test file as having read |
+| `flake` | do not look for a commit in this run: compare a passing and a failing run with `story --compare outcome` |
+| `order` | find what the files it ran with leave behind: `story --compare alone,file` |
+| `environment` | look outside the repository: a service, a clock, an unpinned install |
+| `undecided` | read what it says is left; exit `1` |
+
+A run whose tests left no record, such as Cargo's, takes the whole command,
+without `--records` and `{files}`.
 
 ## Read a test file's cases as one plan
 

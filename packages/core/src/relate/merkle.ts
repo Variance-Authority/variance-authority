@@ -205,6 +205,17 @@ function named(keys: readonly string[], kind: 'file' | 'component'): readonly st
     .sort(byCodeUnit);
 }
 
+/**
+ * The nodes that reach each other, one group to a cycle of more than one node,
+ * over the edge kinds `through` names: every kind when none is.
+ *
+ * Nodes are in the graph's own order inside a group, and the groups in the order
+ * a closure folds them, each after everything it reaches.
+ */
+export function cyclesOf(relations: Relations, through?: Iterable<EdgeKind>): readonly (readonly NodeId[])[] {
+  return condense(relations, allowedKinds(through)).order.filter((members) => members.length > 1);
+}
+
 interface Condensation {
   /** Component index per node. */
   readonly component: Int32Array;

@@ -44,7 +44,6 @@ const PATH_COLUMNS: [(&str, u8); 9] = [
     ("use.at", 4), ("use.by", 4), ("use.line", 4), ("use.local", 4), ("use.flags", 1), ("use.throughLine", 4),
 ];
 
-#[cfg(feature = "standalone-cli")]
 const SEARCH_COLUMNS: [(&str, u8); 22] = [
     ("names.lower", 1), ("names.lowerOff", 4),
     ("pub.docLower", 1), ("pub.docLowerOff", 4),
@@ -133,6 +132,13 @@ pub(crate) struct Site<'a> {
     pub path: Option<(PathKind, &'a str)>,
 }
 
+impl Site<'_> {
+    /// Whether it imports the name, rather than may read it.
+    pub fn certain(&self) -> bool {
+        !self.off && !self.whole
+    }
+}
+
 impl Export<'_> {
     /// The row of the export list this export is on.
     pub(crate) fn row(&self) -> usize {
@@ -185,7 +191,6 @@ impl Rows {
         Some(doors)
     }
 
-    #[cfg(feature = "standalone-cli")]
     pub(crate) fn read_search(&mut self, file: &mut (impl Read + Seek)) -> Option<()> {
         self.add(file, SEARCH_COLUMNS)
     }

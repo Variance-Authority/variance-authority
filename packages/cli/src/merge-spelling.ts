@@ -25,7 +25,8 @@ export function gitIn(root: string, env: NodeJS.ProcessEnv): Git {
 
 /** The message, the identity and the date of the merge of `head` with `commit`: the later of their commit times. */
 export async function spelling(git: Git, commit: string, head: string): Promise<{ readonly message: string; readonly env: Readonly<Record<string, string>> }> {
-  const date = `@${Math.max(await committedAt(git, commit), await committedAt(git, head))} +0000`;
+  const seconds = async (one: string) => Date.parse(await committedAt(git, one)) / 1000;
+  const date = `@${Math.max(await seconds(commit), await seconds(head))} +0000`;
   // The environment, not `-c user.*`: a variable the job set would win over the config.
   const env = {
     GIT_AUTHOR_NAME: IDENTITY.name,
@@ -38,8 +39,9 @@ export async function spelling(git: Git, commit: string, head: string): Promise<
   return { message: `Merge ${head} with the record's commit ${commit}`, env };
 }
 
-async function committedAt(git: Git, commit: string): Promise<number> {
-  return Number((await git(['log', '-1', '--format=%ct', commit])).stdout.trim());
+/** When `commit` was committed, as git writes it (`2026-01-02T03:04:05+00:00`). */
+export async function committedAt(git: Git, commit: string): Promise<string> {
+  return (await git(['log', '-1', '--format=%cI', commit])).stdout.trim();
 }
 
 /** The first twelve characters of `sha`, as a line names a commit. */

@@ -20,6 +20,7 @@ use crate::case_lines;
 use crate::case_said;
 use crate::case_times;
 use crate::case_shard::{self, Inventory, Shard};
+use crate::case_visits::FoldedVisits;
 use crate::crossing_sets::{self, SetPool};
 use crate::journey_format::{self, CaseExtras, EncodedModule, Gaps};
 use crate::journey_journal::{self, Test};
@@ -138,7 +139,8 @@ pub(crate) fn fold(mut shards: Vec<Shard>, inventories: HashMap<String, Vec<Inve
         landings.push(lands);
     }
     let rows: HashMap<&str, usize> = modules.iter().enumerate().map(|(at, module)| (module.file.as_str(), at)).collect();
-    let mut extras = CaseExtras { durations: vec![None; tests.len()], limits: vec![None; tests.len()], times: vec![Vec::new(); tests.len()], lines: vec![Vec::new(); tests.len()], always_timed };
+    let mut extras = CaseExtras { durations: vec![None; tests.len()], limits: vec![None; tests.len()], times: vec![Vec::new(); tests.len()], lines: vec![Vec::new(); tests.len()], visits: Vec::new(), endpoints: Vec::new(), always_timed };
+    let mut visits = FoldedVisits::new(tests.len());
     // The parts of one case each hold the lines of the regions they crossed, so
     // a case two shards hold at different lines is joined over its crossings
     // once the sets are read: `joining` names each holding by shard and case.
@@ -169,15 +171,17 @@ pub(crate) fn fold(mut shards: Vec<Shard>, inventories: HashMap<String, Vec<Inve
             }
             let times = case_times::across(&extras.times[global], &shard.times[local])?.to_vec();
             extras.times[global] = times;
-            if shard.lines[local].is_empty() {
-                continue;
-            }
-            let lines = case_shard::remap_lines(&shard.lines[local], &row_of).map_err(|error| {
+            let moved = |error: String| {
                 format!(
                     "{}: case {:?}: {error}, so they name regions the combined record does not hold, and the shards are not combined. Shards combine when one build recorded every one, so each cuts the file the same way.",
                     shard.name, tests[global].id
                 )
-            })?;
+            };
+            visits.hold(global, (at, local as u32), &shard.visits[local], &shard.endpoints[local], &row_of).map_err(moved)?;
+            if shard.lines[local].is_empty() {
+                continue;
+            }
+            let lines = case_shard::remap_lines(&shard.lines[local], &row_of).map_err(moved)?;
             let held = &mut extras.lines[global];
             if held.is_empty() || *held == lines {
                 *held = lines;
@@ -193,6 +197,7 @@ pub(crate) fn fold(mut shards: Vec<Shard>, inventories: HashMap<String, Vec<Inve
         }
         shard.modules.sort_by(|left, right| order::code_unit(&left.file, &right.file));
     }
+    visits.share()?;
     let mut called_by_module = Vec::with_capacity(modules.len());
     let mut loaded_by_module = Vec::with_capacity(modules.len());
     let mut overwritten_by_module = Vec::with_capacity(modules.len());
@@ -214,6 +219,7 @@ pub(crate) fn fold(mut shards: Vec<Shard>, inventories: HashMap<String, Vec<Inve
                     if let Some(part) = joining.get(&(from, local)) {
                         parts[*part].2.push((row as u32, block as u32));
                     }
+                    visits.crossed(shard.local_to_global[local as usize], (from, local), row as u32, block as u32);
                 })?;
                 loaded[block] |= held.loaded[own];
                 if let Some(set) = held.overwritten.get(own) {
@@ -245,6 +251,7 @@ pub(crate) fn fold(mut shards: Vec<Shard>, inventories: HashMap<String, Vec<Inve
         overwritten_by_module.push(if held { overwritten_ids.iter().map(|overwritten| sets.intern(overwritten)).collect() } else { Vec::new() });
     }
     join_lines(&tests, parts, &mut extras.lines)?;
+    (extras.visits, extras.endpoints) = visits.finish()?;
     let encoded: Vec<EncodedModule<'_>> = modules
         .iter()
         .enumerate()

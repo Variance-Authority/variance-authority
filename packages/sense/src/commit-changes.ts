@@ -1,5 +1,5 @@
 /**
- * What each commit on a first-parent line touched, as git says it.
+ * Which paths Git shows for a commit, from the history its reader asks for.
  *
  * Git owns the history, so nothing here is stored: a question about what
  * changed together reads the log it asks about. A merge is one change, compared
@@ -52,10 +52,10 @@ function commitsIn(log: string): readonly CommitChange[] {
   return commits;
 }
 
-/** The first-parent line `revisions` name, newest first, each commit compared with its first parent and limited to `paths` when any are given, each read as the path it spells and never as a pattern. */
-function lineOf(root: string, revisions: readonly string[], paths: readonly string[] = []): readonly CommitChange[] {
+/** The commits the revisions name, with paths compared against each first parent. */
+function changesOf(root: string, revisions: readonly string[], paths: readonly string[] = []): readonly CommitChange[] {
   return commitsIn(git(root, [
-    '--literal-pathspecs', 'log', '-z', '--no-show-signature', '--first-parent', '--diff-merges=first-parent', '--no-renames', '--name-only', '--relative',
+    '--literal-pathspecs', 'log', '-z', '--no-show-signature', '--diff-merges=first-parent', '--no-renames', '--name-only', '--relative',
     `--format=${FIELD}%H${FIELD}%an${FIELD}%P${FIELD}%s${FIELD}`, ...revisions, '--', ...paths,
   ]));
 }
@@ -69,11 +69,21 @@ function lineOf(root: string, revisions: readonly string[], paths: readonly stri
  * that touched one of them, and each commit's files are those paths' alone.
  */
 export function firstParentChanges(root: string, after: string, line = 'HEAD', paths: readonly string[] = []): CommitChanges {
-  const commits = lineOf(root, [`--since-as-filter=${after}T00:00:00Z`, line], paths);
+  const commits = changesOf(root, ['--first-parent', `--since-as-filter=${after}T00:00:00Z`, line], paths);
   return { commits, shallow: git(root, ['rev-parse', '--is-shallow-repository']).trim() === 'true' };
 }
 
 /** The commits on `to`'s first-parent line that `from` does not hold, newest first: what landed between the two. */
 export function firstParentChangesBetween(root: string, from: string, to: string): readonly CommitChange[] {
-  return lineOf(root, [`${from}..${to}`]);
+  return changesOf(root, ['--first-parent', `${from}..${to}`]);
+}
+
+/** Paths changed by conventional fix commits at or after the window's UTC date. */
+export function recentFixes(root: string, after: string): { files: string[]; complete: boolean } {
+  const fixes = '^fix([(][^)]*[)])?!?:';
+  const commits = changesOf(root, [`--since-as-filter=${after}T00:00:00Z`, '--extended-regexp', '--grep=' + fixes, 'HEAD']);
+  const subject = new RegExp(fixes, 'u');
+  const complete = git(root, ['rev-parse', '--is-shallow-repository']).trim() === 'false';
+  const files = commits.filter((commit) => (complete || commit.compared) && subject.test(commit.subject)).flatMap((commit) => commit.files);
+  return { files: [...new Set(files)], complete };
 }

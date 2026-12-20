@@ -310,11 +310,6 @@
     "count": 1
   },
   {
-    "idiom": "commonjs-load",
-    "at": "packages/playwright-test/src/story.fixture.ts",
-    "count": 1
-  },
-  {
     "idiom": "timer",
     "at": "packages/playwright-test/src/vantage.ts",
     "count": 2
@@ -437,6 +432,11 @@
   {
     "idiom": "digest",
     "at": "packages/sense/src/story/format.cts",
+    "count": 1
+  },
+  {
+    "idiom": "commonjs-load",
+    "at": "packages/sense/src/test-selection/capture-after.ts",
     "count": 1
   },
   {
@@ -796,7 +796,27 @@
   },
   {
     "idiom": "fresh-page",
+    "at": "packages/cli/src/commands/view-map-levels.chromium.test.ts",
+    "count": 3
+  },
+  {
+    "idiom": "fresh-page",
+    "at": "packages/cli/src/commands/view-map.chromium.test.ts",
+    "count": 3
+  },
+  {
+    "idiom": "fresh-page",
+    "at": "packages/cli/src/commands/view-own.chromium.test.ts",
+    "count": 3
+  },
+  {
+    "idiom": "fresh-page",
     "at": "packages/cli/src/commands/view-page.chromium.test.ts",
+    "count": 3
+  },
+  {
+    "idiom": "fresh-page",
+    "at": "packages/cli/src/commands/view-tests.chromium.test.ts",
     "count": 3
   },
   {

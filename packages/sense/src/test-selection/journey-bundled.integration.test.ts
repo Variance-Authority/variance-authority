@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'vite';
 import { afterEach, expect, it } from 'vitest';
+const { decodeStory } = (await import('../../dist/story/decode.js')) as typeof import('../story/decode.js');
 
 const temporary: string[] = [];
 
@@ -27,9 +28,8 @@ it('tells a story from a head a bundler packed, with no file of the package besi
   });
   const { tapeJourneys } = (await import(pathToFileURL(join(out, 'head.mjs')).href)) as typeof import('./journey-story.js');
   const probeLog = (await import('../../dist/instrument/probe-log.cjs')).default as typeof import('../instrument/probe-log.cjs');
-  const storyFormat = (await import('../../dist/story/format.cjs')).default as typeof import('../story/format.cjs');
 
   const tape = tapeJourneys(probeLog.createEngine(true, (await import('../../dist/instrument/probe-set.cjs')).default.probeSet));
 
-  expect(storyFormat.decodeStory(Buffer.from(tape.storyOf('j-1', true), 'base64')).notes).toEqual([]);
+  expect(decodeStory(Buffer.from(tape.storyOf('j-1', true), 'base64')).notes).toEqual([]);
 });

@@ -1,6 +1,5 @@
 /**
- * GitHub, asked through `gh`, for the tools CI runs from a sparse checkout:
- * `tools/idea.mjs` and `tools/agent-label.mjs`.
+ * GitHub, asked through `gh`, for the tools CI runs from a sparse checkout.
  */
 
 import { execFileSync } from 'node:child_process';

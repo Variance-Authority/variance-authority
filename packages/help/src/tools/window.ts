@@ -38,7 +38,8 @@ function realDate(said: string): boolean {
  */
 function spanBefore(said: string, now: Date): string | undefined {
   const span = spanOf(said);
-  if (span === undefined) return undefined;
+  // The window starts on a day: an hour back names no other one.
+  if (span === undefined || span.unit === 'h') return undefined;
   const { count, unit } = span;
   if (unit !== 'm') {
     const then = new Date(now);

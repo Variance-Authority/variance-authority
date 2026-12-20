@@ -80,10 +80,18 @@ export interface NativeTestFileEntered {
   readonly packages: readonly string[];
   /** Packages past those listed. */
   readonly more: number;
-  /** Modules no named manifest sits above. */
+  /** Modules no package holds. */
   readonly unpackaged: number;
   /** Cases that entered exactly one module. */
   readonly oneModule: number;
   /** Cases that entered modules of more than one package. */
   readonly crossing: number;
+}
+
+/** How much code each case of a recording entered, by its row. */
+export interface NativeCasesReached {
+  /** Modules the case entered a function or inner region of. */
+  readonly modules: Uint32Array;
+  /** Packages those modules sit in; a module no package holds adds none. */
+  readonly packages: Uint32Array;
 }

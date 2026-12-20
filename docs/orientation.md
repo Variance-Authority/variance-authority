@@ -146,7 +146,7 @@ counts as two letters.
 | --- | --- | --- |
 | Nothing yet, in a repository you do not know | `variance ask orient` | The code map: the repository's packages in areas, each with its size, its dependency layers and the packages the rest of the repository imports most from it; `--area <id>` opens one area |
 | Text outside the source: YAML, JSON, Markdown, shell, workflows, logs | `rg -n <text> .` | Current files containing that text |
-| A string or a regular expression in code | `variance ask grep --query <pattern> --from <path>`, from the file or folder you are working in, or a top folder at the widest | The lines that match in the files that path reaches, nearest first, or, past 20 of them and with no `limit` or `offset` said, the first 10, then the folders and files they are all in with how many lines each holds, or, where one path not found or reaching no match is all that was asked from, those of the nearest folder around it with one; the query is a ripgrep regular expression: to match a literal, escape each metacharacter with a backslash, as `'a\(b'` matches `a(b` |
+| A string or a regular expression in code | `variance ask grep --query <pattern> --from <path>`, from the file or folder you are working in, or a top folder at the widest | The lines that match in the files that path reaches, nearest first, or, past 20 of them and with no `limit` or `offset` said, every line of the files that path names where those are 20 or fewer, and never fewer than the first 10, then the folders and files they are all in with how many lines each holds, or, where one path not found or reaching no match is all that was asked from, those of the nearest folder around it with one; the query is a ripgrep regular expression: to match a literal, escape each metacharacter with a backslash, as `'a\(b'` matches `a(b` |
 | A name you half remember, in another notation or a letter off | `variance ask grep --query <name> --from <path>` | Any line, not only a declaration, that holds the name with case and punctuation aside, or one letter off in a word of five letters or more, under a first line that says so; a plain name (letters, digits, `_`, `-`, spaces) is read so only [where no line holds it as written](agent-workspace-api.md#a-name-you-half-remember), and a pattern always as written |
 | An exact string in a committed tree | `git grep -n <text> <tree>` | Committed files containing that text |
 | Files from a stack trace, a ticket or a search | `variance ask orient --files <path>[:<line>][,...]` | What each file declares at its top level, with lines and a class's members, each file's package, the names crossing its package boundary, external packages requested along its local imports, the recorded tests that ran each file, the functions in other files that call into it and those it calls, and the package flows those tests take through it; a line names the declarations it is in, whether or not a test ran it, and narrows the calls to the function it is in |
@@ -178,12 +178,13 @@ variance ask orient
 variance ask orient --area 2
 ```
 
-The first page puts every package the manifests name into a few areas: each
-`package.json` with a `name`, and each Maven `pom.xml` that states an
+The first page puts every package into a few areas: each `package.json`,
+called by its folder where it gives no `name`, and each Maven `pom.xml` that states an
 `artifactId` of its own and builds code, so not an aggregator's or a parent's. It
 leaves out a manifest under a directory the [source index](source-index.md) skips, such
-as `node_modules` or `dist`, and a root package that has no name, holds no
-source or declares workspaces, or has no package nested in it. A package joins the packages that sit in the same
+as `node_modules` or `dist`, a nested `package.json` with no name, scripts,
+dependencies or workspaces, and a root package that holds no source, declares
+workspaces, or has no package nested in it. A package joins the packages that sit in the same
 directory, share words in their names, and import each other. An area of more
 than twelve packages is split again, into at most twelve areas of at least
 three packages, none starting larger than a third of it. A package no area

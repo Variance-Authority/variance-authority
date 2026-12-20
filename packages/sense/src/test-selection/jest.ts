@@ -38,7 +38,8 @@ import { placingPaths, selectingFilter } from './jest-selection.js';
 import { handedRecord, recordFileFor } from './record-location.js';
 import { recordsAlone } from './mainline-layer.js';
 import { repositoryRoot } from './repository-root.js';
-import { askedSelection, landingTimes } from './selection-environment.js';
+import { askedSelection, handedReadingFile, landingTimes, orderingTimes } from './selection-environment.js';
+import { changeHops } from './change-hops.js';
 import type { SuiteSelection } from './suite-selection.js';
 
 export interface JestTestSelectionOptions {
@@ -360,6 +361,7 @@ export function withTestSelection(
   // made with before anything asks for the selection.
   let alone = false;
   const request = { root, from: rootDir, ...(options.suite === undefined ? {} : { suite: options.suite }) };
+  // Jest filters one project at a time. The shared budget prices known tests without a partial collection.
   const own = askedSelection(options.selection, () => coverageFile, request);
   const handed = askedSelection(options.selection, () => coverageFile, { ...request, beneath: true });
   const selection = own && handed && (() => (alone ? handed : own)());
@@ -371,7 +373,7 @@ export function withTestSelection(
     rootDir: config.rootDir ?? rootDir,
     ...(projects === undefined ? {} : { projects }),
     ...placingSequencer(config, {
-      root, rootDir, times,
+      root, rootDir, times, ordering: orderingTimes(coverageFile, asked), hops: (read) => changeHops(root, read, rootDir, handedReadingFile()),
       ...(selection === undefined ? {} : { placing: placingPaths }),
       sharded: (asked) => { alone = recordsAlone(asked, selection !== undefined, handedRecord(root, coverageFile)); },
     }),

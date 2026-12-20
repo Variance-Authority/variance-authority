@@ -70,7 +70,7 @@ import { BLOCK_KINDS } from './format-layout.js';
 import type { TestCoverageView } from './format-view.js';
 import { chargeLine, rowsOf } from './blocks-around.js';
 import { askCoverageFile } from './coverage-file.js';
-import { distanceFromView, type DistanceOptions, type TestDistance } from './distance.js';
+import { distancesFromView, type DistanceOptions, type TestDistance } from './distance.js';
 import { findModules, testPathOf } from './lookup.js';
 import type { SelectionCause, SelectionReason } from './narrowing.js';
 import { NO_LINE } from './written-lines.js';
@@ -388,15 +388,29 @@ export async function distanceToSource(
   point: SourcePoint,
   options: DistanceOptions = {},
 ): Promise<{ readonly audience: SourceAudience; readonly distances: readonly TestDistance[] }> {
+  return (await distancesToSources(file, [point], options))[0]!;
+}
+
+/**
+ * {@link distanceToSource} for several points, answered in their order. The
+ * snapshot is opened once and its regions are passed over once, so a caller
+ * that holds many points asks for them here and not one at a time.
+ */
+export async function distancesToSources(
+  file: string,
+  points: readonly SourcePoint[],
+  options: DistanceOptions = {},
+): Promise<readonly { readonly audience: SourceAudience; readonly distances: readonly TestDistance[] }[]> {
+  if (points.length === 0) return [];
   return askCoverageFile(file, (coverage) => {
-    const audience = testsReachingFromView(coverage, point);
-    return {
-      audience,
-      distances: distanceFromView(
-        coverage,
-        { whole: [], entered: audience.tests.map((test) => test.test), unread: [], stale: [], because: audience.because },
-        options,
-      ),
-    };
+    const audiences = points.map((point) => testsReachingFromView(coverage, point));
+    const distances = distancesFromView(
+      coverage,
+      audiences.map((audience) => ({
+        whole: [], entered: audience.tests.map((test) => test.test), unread: [], stale: [], because: audience.because,
+      })),
+      options,
+    );
+    return audiences.map((audience, at) => ({ audience, distances: distances[at]! }));
   });
 }

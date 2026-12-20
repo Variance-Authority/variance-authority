@@ -25,6 +25,13 @@ pub(crate) struct Entrypoint {
     pub(crate) patterns: Vec<String>,
 }
 
+impl Entrypoint {
+    /// Whether `path` lies in the directory named, so its patterns say what starts there.
+    pub(crate) fn covers(&self, path: &str) -> bool {
+        self.directory.is_empty() || path.strip_prefix(self.directory.as_str()).is_some_and(|rest| rest.starts_with('/'))
+    }
+}
+
 /// `declared` in code-unit order of directory, so two readers of one config
 /// note the same setting whatever order its keys were written in.
 pub(crate) fn sorted(mut declared: Vec<Entrypoint>) -> Vec<Entrypoint> {
@@ -77,9 +84,9 @@ pub(crate) fn read<'a>(pairs: Option<impl IntoIterator<Item = (&'a str, &'a Valu
     Ok(declared)
 }
 
-/// An object's members in the order the text writes them, which `Value`'s map
-/// keeps only where the crate is built with `preserve_order`.
-struct Members(Vec<(String, Value)>);
+/// An object's members as the text writes them, a name written twice included:
+/// `Value`'s map keeps one of the two, and the second has to be refused.
+pub(crate) struct Members(pub(crate) Vec<(String, Value)>);
 
 impl<'de> Deserialize<'de> for Members {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {

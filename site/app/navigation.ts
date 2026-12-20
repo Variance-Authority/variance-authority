@@ -1,3 +1,5 @@
+import { listedSection } from "./content/listed-sections";
+
 export type DocumentPurpose = "Tutorial" | "How-to" | "Reference" | "Explanation" | "Index";
 
 export interface NavigationItem {
@@ -37,6 +39,8 @@ export const NAVIGATION = [
       { href: "/docs", label: "Overview", unlisted: true },
       { href: "/docs/how-to", label: "How-to guides", unlisted: true },
       ...DOCUMENTATION_INDEXES.map(({ href, label }) => ({ href, label, unlisted: true })),
+      { href: "/blog", label: "Blog", unlisted: true },
+      { href: "/releases", label: "Releases", unlisted: true },
     ],
   },
   {
@@ -290,14 +294,14 @@ export function navigationSection(href: string): string {
     navigationItem(href)?.section ??
     (href.startsWith("/reference/packages/")
       ? "Package reference"
-      : "Documentation")
+      : (listedSection(href)?.label ?? "Documentation"))
   );
 }
 
 /** Global entry routes remain direct even when an article's neighbours change. */
 export const DOCUMENTATION_ENTRY_POINTS: readonly LocatedNavigationItem[] = [
   '/docs', '/docs/tutorials', '/docs/how-to', '/docs/reference', '/docs/theory',
-  '/start', '/agents', '/docs/comparisons', '/docs/all',
+  '/start', '/agents', '/docs/comparisons', '/docs/all', '/blog', '/releases',
 ].map((href) => navigationItem(href)!);
 
 export interface DocumentationIndex {
@@ -314,6 +318,8 @@ const ENTRY_SECTIONS: Readonly<Record<string, readonly string[]>> = {
   '/docs/how-to': ['Golden paths', 'Code exploration', 'Your test suite', 'Investigate a run'],
   '/start': ['Visual review integrations'],
   '/agents': ['Agents'],
+  '/blog': [],
+  '/releases': [],
 };
 
 interface ReferenceTarget {
@@ -396,7 +402,8 @@ export interface NavigationContext {
  */
 export function navigationContext(href: string, selectedHref?: string): NavigationContext | undefined {
   const current = navigationItem(href) ??
-    (href.startsWith('/reference/packages/') ? navigationItem('/reference/packages') : undefined);
+    (href.startsWith('/reference/packages/') ? navigationItem('/reference/packages') : undefined) ??
+    (listedSection(href) ? navigationItem(listedSection(href)!.route) : undefined);
   if (!current) return undefined;
   const atEntry = DOCUMENTATION_ENTRY_POINTS.find((entry) => entry.href === current.href);
   const selected = selectedHref ? DOCUMENTATION_ENTRY_POINTS.find((entry) => entry.href === selectedHref) : undefined;

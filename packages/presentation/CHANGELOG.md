@@ -1,5 +1,17 @@
 # @variance-authority/presentation
 
+## 0.40.2
+
+Lockstep release — nothing in this package changed. Every `@variance-authority/*` package shares one version.
+
+## 0.40.1
+
+Lockstep release — nothing in this package changed. Every `@variance-authority/*` package shares one version.
+
+## 0.40.0
+
+Lockstep release — nothing in this package changed. Every `@variance-authority/*` package shares one version.
+
 ## 0.39.0
 
 Lockstep release — nothing in this package changed. Every `@variance-authority/*` package shares one version.

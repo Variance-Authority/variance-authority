@@ -3,10 +3,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { PageStory } from './page-story.js';
+const { decodeStory } = (await import('../../dist/story/decode.js')) as typeof import('./decode.js');
 
 /** Built, as `format.test.ts` reads it: the format `require`s its neighbours by the names the build gives them. */
 const { pageStories } = (await import('../../dist/story/page.js')) as typeof import('./page.js');
-const { decodeStory, EVALUATING } = (await import('../../dist/story/format.cjs')).default as typeof import('./format.cjs');
+const { EVALUATING, readingOf } = (await import('../../dist/story/format.cjs')).default as typeof import('./format.cjs');
 
 const directories: string[] = [];
 afterEach(() => {
@@ -22,6 +23,7 @@ function drained(story: Partial<PageStory> & Pick<PageStory, 'tape' | 'rows'>): 
 function written(directory: string) {
   const [only, ...more] = readdirSync(directory);
   expect(more).toEqual([]);
+  expect(readingOf(only!)?.storyRun).toBeUndefined();
   return decodeStory(readFileSync(join(directory, only!)));
 }
 

@@ -16,7 +16,7 @@ import { banded, coverageParts, files, grouped, leading, paired, ratio, short, s
 import { CHANGE_STYLE, changeSection } from './coverage-html-change.js';
 import { census, chip, section, text } from './report-html-elements.js';
 import { MARK, PAGE } from './report-html-style.js';
-import type { CoverageSource, Unloaded } from './coverage-source.js';
+import type { EntrySource, Unloaded } from './coverage-source.js';
 import type { Coverage } from './coverage.js';
 
 /** The answer as one self-contained page. */
@@ -188,7 +188,7 @@ function unrun(entry: NonNullable<Coverage['entries']>[number]): number {
   return 'missed' in entry ? -1 : entry.own.regions - entry.own.ran;
 }
 
-function figure(own: CoverageSource): string {
+function figure(own: EntrySource): string {
   return (
     `<span class="num">${meter(own.ran, own.regions)}<b>${text(ratio(own.ran, own.regions))}</b></span>` +
     `<span class="num px">${grouped(own.ran)} of ${grouped(own.regions)} regions</span>` +

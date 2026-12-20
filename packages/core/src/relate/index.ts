@@ -63,6 +63,7 @@ export {
 export {
   CLOSURE_EDGES,
   closureOf,
+  cyclesOf,
   driftedBetween,
   type Closure,
   type ClosureInput,

@@ -15,7 +15,12 @@
 import type { EdgeKind, FileRecord } from '@variance-authority/core/relate';
 import type { Parsed } from './cache.js';
 import type { ConditionDefinitions } from './condition-definitions.js';
+import type { NativeStory } from './story/native.js';
 import type { NativeRegionEffects } from './test-selection/region-effects.js';
+import type { NativeCaseAttempts } from './test-selection/attempts-kept.js';
+import type { NativeChangeNames } from './unmerged-reads.js';
+import type { NativeProductSources } from './test-selection/instrumented-modules.js';
+import type { NativeCargo } from './native-rust.js';
 import type { Digest } from '@variance-authority/core/format';
 import type { NativeInstrumented, NativePlaced } from './instrument/spliced.js';
 import { keyFor, parseWay } from './files.js';
@@ -26,7 +31,7 @@ import type {
   NativeJourneyGraph, NativeJourneySelection, NativeJourneyChange,
   NativeJourneyProjection, NativeJourneyFold, NativeJourneyFoldResult,
   NativeJourneyModule, NativeJourneyStitch, NativeJourneyStitchResult, NativeCaseJournals,
-  NativeCaseCut, NativeCaseEdit, NativeCaseLayers, NativeCaseRegion, NativeCaseRunFiles, NativeRustCoverage,
+  NativeCaseCut, NativeCaseEdit, NativeCaseLayers, NativeCaseRegion, NativeCaseRunFiles, NativeCaseMotion,
 } from './native-journey.js';
 import type { AskedLine, FileDeclarations, LineHeld } from './orient.js';
 import type { NativeCasesEntered, NativeDependencyLexicon, NativeExternalOrientation, NativeOrientation, NativeOrientMapListing, NativeOrientMaps } from './native-orient.js';
@@ -148,26 +153,7 @@ export interface NativeScanBatch extends Omit<NativeReadBatch, 'guessed'> {
   readonly records?: string;
 }
 
-/** How one attempt of one case ended, as the attempts section keeps it: `native/src/record_attempts_napi.rs`. */
-export interface NativeCaseAttempt {
-  attempt: number;
-  ended: string;
-  duration?: number | null;
-  message?: string | null;
-  frame?: string | null;
-  error?: string | null;
-  assertions?: number | null;
-}
-
-/** One run of an attempts lay: its section over its own index, and the cases it ran. */
-export interface NativeAttemptsRun {
-  attempts?: { case: string; attempts: NativeCaseAttempt[] }[] | undefined;
-  section?: Uint8Array | undefined;
-  index?: Uint8Array | undefined;
-  ran?: string[] | undefined;
-}
-
-export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon, NativeJourneys, NativeRecords, NativeDistill, NativeSaid, NativeRunCrossingsFold, NativeCommitTexts, NativeMainlineKept, NativeMemoryCeiling, NativeSourceIndexes, NativePaths, NativeCheckouts, NativeRegionEffects {
+export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon, NativeJourneys, NativeRecords, NativeDistill, NativeSaid, NativeRunCrossingsFold, NativeCommitTexts, NativeMainlineKept, NativeMemoryCeiling, NativeSourceIndexes, NativePaths, NativeCheckouts, NativeRegionEffects, NativeStory, NativeCargo, NativeCaseMotion, NativeProductSources, NativeCaseAttempts, NativeChangeNames {
   /** Same-file const source dependencies of conditions in the given line range. */
   conditionDefinitions?(file: string, source: string, first: number, last: number): ConditionDefinitions;
   /**
@@ -189,13 +175,6 @@ export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon
    * shifts they were made from, or `null`: `native/instrument/src/cadence.rs`.
    */
   cadence(source: string, file: string, awaited?: boolean): { code: string; mappings: string; shifts: number[] } | null;
-  /**
-   * Read Rust regions under `root` from each test's profiles, its own first,
-   * against the executables in `binaries`. Return the measured case regions
-   * and the compile inputs that keep their test file in selection
-   * (`native/src/rust_coverage.rs`).
-   */
-  rustCoverage(binaries: string[], profiles: string[][], root: string, compiled: string[], launched: string[]): NativeRustCoverage;
   /**
    * For each test, the lines of each Python file under `root` it ran, charged to
    * the functions around them: a module id and the ordinals of the Python
@@ -328,14 +307,8 @@ export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon
   caseRowIds?(index: Uint8Array, rows: number[]): (string | null)[];
   /** The cases the last-run layer `last` names, by test file in `index`'s order: `native/src/case_last_napi.rs`. */
   casesRanOf?(last: Uint8Array, index: Uint8Array): { file: string; cases: string[] }[];
-  /** Whether an attempts section reads against the case index `index`: `native/src/record_attempts_napi.rs`. */
-  attemptsKept?(section: Uint8Array, index: Uint8Array | undefined): boolean;
-  /** The cases of `index` with an attempt past their first, by row; `null` when the section does not read against it. */
-  retriedAttempts?(section: Uint8Array, index: Uint8Array | undefined): { row: number; attempts: NativeCaseAttempt[] }[] | null;
-  /** The attempts of each of `cases` the section holds rows of, in the order asked; `null` when it does not read against `index`. */
-  attemptsOf?(section: Uint8Array, index: Uint8Array | undefined, cases: string[]): { case: string; attempts: NativeCaseAttempt[] }[] | null;
-  /** The attempts section once `runs` are laid over `prior`, laid over `priorIndex`, beside `index`; none when attempts were not kept, and `past` says why when they took more than the record keeps. */
-  layAttempts?(prior: Uint8Array | undefined, priorIndex: Uint8Array | undefined, runs: NativeAttemptsRun[], index: Uint8Array): { section?: Buffer | null; past?: string | null };
+  /** Which of `directories` each path is under, by position, `-1` for none; `paths` are ids of the strings `blob` and `offsets` hold: `native/src/package_owners.rs`. */
+  nearestDirectories?(directories: readonly string[], blob: Uint8Array, offsets: Uint32Array, paths: Uint32Array): Int32Array;
   /** What the runs at one commit retired, as one before: `retired` laid over `kept`. */
   layerCaseBefore?(kept: Uint8Array | undefined, retired: Uint8Array | undefined, ran: string[]): Buffer | null;
   /** The case index with each module `cuts` names laid onto that cut; `null` when every one already stands at it. `edit` is asked only of a module laid onto another cut. */
@@ -347,7 +320,7 @@ export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon
   /** The functions under folders in journey files, longest first, cut at `rows`, and the counts of what was not read: `native/src/journey_scope.rs`. */
   scopeFunctions?(ask: NativeScopeAsk): NativeScopeRead;
   /** A journey file cut down to the changed modules, with cases only on the regions the change can ask about. */
-  projectJourneys?(file: string, changed: NativeJourneyChange[]): NativeJourneyProjection;
+  projectJourneys?(file: string, changed: NativeJourneyChange[], section?: 'before'): NativeJourneyProjection;
   /** The test files a change needs, read off a journey file and the file graph; unsorted. */
   selectJourneys?(
     file: string,

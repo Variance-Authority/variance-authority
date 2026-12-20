@@ -1,7 +1,9 @@
+import { BLOG_DOCUMENTS } from "../content/blog-docs";
 import { EXAMPLES, exampleUrl } from "../content/examples";
 import { MARKDOWN_TYPE } from "../content/llms-index";
 import { documentDescription } from "../content/markdown-text";
 import { PACKAGE_DOCUMENTS } from "../content/package-docs";
+import { RELEASE_DOCUMENTS } from "../content/release-docs";
 import { markdownPath, routedDocument } from "../content/routed-docs";
 import { GITHUB } from "../links";
 import { ROOT_DESCRIPTION, SITE, SITE_NAME } from "../metadata";
@@ -35,6 +37,16 @@ function index(): string {
       label: "Package reference",
       entries: PACKAGE_DOCUMENTS.map(({ name }) =>
         entry(`/reference/packages/${name}`, name),
+      ),
+    },
+    {
+      label: "Blog",
+      entries: BLOG_DOCUMENTS.map(({ slug, title }) => entry(`/blog/${slug}`, title)),
+    },
+    {
+      label: "Releases",
+      entries: RELEASE_DOCUMENTS.map(({ version, title }) =>
+        entry(`/releases/${version}`, title),
       ),
     },
   ];

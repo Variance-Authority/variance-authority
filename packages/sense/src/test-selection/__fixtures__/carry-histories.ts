@@ -19,7 +19,8 @@
  */
 
 import { rm } from 'node:fs/promises';
-import { commit, held, keepArtifacts, labelOf, noted, openWalk, owed, regionsOf, runElsewhere, runTests, selected, touching, type Walk } from './carry-contract.js';
+import { commit, held, keepArtifacts, noted, openWalk, owed, runElsewhere, runTests, selected, touching, type Walk } from './carry-contract.js';
+import { regionLabels, regionsOf } from './carry-regions.js';
 import { A, B, C, type Ask } from './carry-stories.js';
 
 const TESTS = [A, B, C] as const;
@@ -135,9 +136,10 @@ function reachedBetween(from: Shape, to: Shape): readonly Label[] {
 function textsOf(text: string): ReadonlyMap<Label, string> {
   const lines = text.split('\n');
   const regions = regionsOf(text);
+  const labels = regionLabels(regions);
   const out = new Map<Label, string>();
   for (const [at, region] of regions.entries()) {
-    const label = labelOf(regions, at) as Label | undefined;
+    const label = labels[at] as Label | undefined;
     if (label !== undefined && region.block.startLine !== undefined) {
       out.set(label, lines.slice(region.block.startLine - 1, region.block.endLine).join('\n'));
     }

@@ -43,11 +43,13 @@ export const COMMANDS = [
   'serve',
   'doctor',
   'prune',
+  'hook',
   'job',
   'cargo',
   'python',
   'janus',
   'proves',
+  'culprit',
   'share',
   'collect',
   'carry',
@@ -74,12 +76,12 @@ export const PER_COMMAND: Record<(typeof COMMANDS)[number], readonly string[]> =
     '--exit-zero-on-changes',
   ],
   collect: ['--subjects', '--shard', '--workers', '--out'],
-  index: ['--no-git', '--wait', '--follow-ups'],
+  index: ['--no-git', '--wait', '--follow-ups', '--fast-index'],
   select: ['--since', '--ran-at', '--execution', '--diff', '--suite', '--at-distance', '--local', '--format', '--no-git'],
-  shards: ['--setup', '--budget', '--max', '--workers', '--since', '--ran-at', '--collected', '--at-distance', '--suite', '--unrecorded', '--format'],
+  shards: ['--setup', '--budget', '--max', '--workers', '--since', '--ran-at', '--collected', '--hand', '--at-distance', '--suite', '--unrecorded', '--format'],
   reach: ['--since', '--format', '--whole-files', '--no-git'],
   trace: ['--format', '--suite'],
-  view: ['--suite', '--since'],
+  view: ['--suite', '--since', '--from', '--concurrent'],
   covering: [
     '--file',
     '--line',
@@ -115,6 +117,7 @@ export const PER_COMMAND: Record<(typeof COMMANDS)[number], readonly string[]> =
     '--file',
     '--consumer',
     '--files',
+    '--since',
     '--area',
     '--roles',
     '--declarations',
@@ -154,25 +157,27 @@ export const PER_COMMAND: Record<(typeof COMMANDS)[number], readonly string[]> =
     '--format',
   ],
   distill: ['--test', '--file', '--from', '--execution', '--suite', '--root', '--format'],
-  story: ['--file', '--name', '--project', '--label', '--in', '--package', '--around', '--whole', '--page', '--compare', '--root', '--format'],
+  story: ['--file', '--name', '--project', '--label', '--in', '--package', '--around', '--whole', '--page', '--repeats', '--growth', '--amplifiers', '--compare', '--root', '--format'],
   watch: [],
   adjudicate: ['--claims', '--exit-zero-on-changes'],
   accept: ['--all', '--shape', '--by', '--message-file', '--message'],
   changelog: ['--component', '--subject', '--limit', '--since'],
   journeys: ['--all', '--file', '--limit', '--into', '--suite', '--format'],
   coverage: ['--against', '--suite', '--from', '--packages', '--at-distance', '--fan-in', '--session', '--served', '--root', '--format'],
-  layers: ['--against', '--package', '--root', '--format'],
+  layers: ['--against', '--without', '--move', '--to', '--package', '--root', '--format'],
   restrictions: ['--root', '--format'],
   review: ['--coverage', '--fail-on-uncovered', '--fail-on-lost', '--since', '--against', '--suite', '--out', '--from-run', '--artifact', '--root', '--format'],
   push: ['--run', '--commit', '--branch'],
   serve: ['--just-answer'],
   doctor: ['--baselines'],
   prune: [],
+  hook: [],
   job: ['--suite', '--complete-on'],
   cargo: ['--suite'],
   python: ['--suite'],
   janus: ['--since', '--file'],
   proves: ['--file', '--name', '--source', '--function'],
+  culprit: ['--run', '--records', '--setup'],
   share: ['--mainline', '--publish', '--suite', '--collected', '--from-queue', '--format', '--purge-older-than'],
   // `--config` by name: `carry` reads a project only when one is named, so it
   // is configless for the table below and still takes the flag.
@@ -182,22 +187,22 @@ export const PER_COMMAND: Record<(typeof COMMANDS)[number], readonly string[]> =
 
 export const USAGE = [
   'variance run     [--config <path>] [--profile jsdom|chromium] [--subjects <glob>] [--shard <k>/<n>] [--intent <text>] [--run <id> --commit <sha>] [--since <ref>] [--against <ref>] [--suite <name>] [--flakes] [--exit-zero-on-changes]',
-  'variance index   [--no-git] [--wait | --follow-ups]',
+  'variance index   [--no-git] [--wait | --follow-ups | --fast-index]',
   'variance select  [--since <ref> [--ran-at <commit>]] [--execution <journey-file> [--diff <patch>|-] | --suite <name>] [--at-distance <hops>] [--local] [--format plain|json|vitest|jest|explain] [--no-git]',
-  'variance shards  [--setup <seconds>] [--budget <seconds>] [--max <n>] [--workers <n>] [--since <ref> [--ran-at <commit>] [--collected <file>]] [--at-distance <hops>] [--suite <name>] [--unrecorded <n>] [--format text|json]',
+  'variance shards  [--setup <seconds>] [--budget <seconds>] [--max <n>] [--workers <n>] [--since <ref> [--ran-at <commit>] [--collected <file>] [--hand <file>]] [--at-distance <hops>] [--suite <name>] [--unrecorded <n>] [--format text|json]',
   'variance reach   --since <ref> [--format plain|json] [--whole-files] [--no-git]',
   'variance trace   [--format otlp] [--suite <name>]',
-  'variance view    [--suite <name>] [--since <days>d|<weeks>w]',
+  'variance view    [live] [--suite <name>] [--since <days>d|<weeks>w] [--from <path>] [--concurrent]',
   'variance covering --file <path> [--line <n>|<a>-<b>] [--function <name>] [--at-distance <hops>] [--in-package] [--hops] [--text <path>|-] | --since <ref> [--against <record>] [--cases last|<test file>] [--where <name>[=<value>]]... [--read <name>[=<value>]]... [--execution <path> | --suite <name>] [--root <path>] [--format text|refs|json] [--limit <n>] [--offset <n>]',
   'variance grow    --file <path|folder>[,...]... [--function <name>]... | --since <ref> [--file <path>[,...]]... | --entered-by <test file>[:<name>] [--execution <path> | --suite <name>] [--root <path>] [--format text|json] [--limit <n>] [--target <grade>] [--closes <id> --test <file>:<name> [--cites <file>:<line>]]',
   'variance coverage [--suite <name> [--against <record>]] [--from <dir> | --packages] [--at-distance <hops>] [--fan-in] [--session <name>=<path>]... [--served <dir>] [--root <path>] [--format text|markdown|json|badge|html]',
-  'variance layers  [--against <index>] [--package <name>]... [--root <path>] [--format text|markdown|json]',
+  'variance layers  [--against <index>] [--without <importer>:<imported>]... [--move <path>... --to <package>] [--package <name>]... [--root <path>] [--format text|markdown|json]',
   'variance restrictions [--root <path>] [--format text|json]',
   'variance review  [--since <ref>] [--against <record>] [--suite <name>] [--coverage] [--fail-on-uncovered] [--fail-on-lost] [--out <dir>] | --from-run <run id or URL> [--artifact <name>] [--root <path>] [--format text|markdown|json|handover]',
   'variance report  [--config <path>] [--format text|json|html [--embed-images]] [--subject <id>] [--exit-zero-on-changes] [<report>...]',
-  'variance ask     [--config <path>] [<question>] [--subject <id>] [--subjects <id>[,...]] [--component <name>] [--rule <id>] [--shape <digest>] [--claims <path>] [--test <id>] [--state <state>] [--build <id>] [--file <path>] [--consumer <path>] [--files <path>[,...]] [--area <id>] [--roles <folder>] [--declarations] [--budget <tokens|none>] [--name <name>[,...]] [--line <file>:<line>] [--package <name>] [--subpath <subpath>] [--query <words>] [--map <id>] [--under|--above|--inside|--beside|--left-of|--right-of <words>] [--on <words>] [--from <path>] [--to <path>] [--imports <import>] [--declares <regex>] [--path <regex>] [--text <pattern>] [--except-from|--except-to|--except-imports|--except-declares|--except-path <value>] [--changed-file <path>] [--taint-file <path>] [--story] [--over <time>] [--after <date>|<span>] [--limit <n>] [--offset <n>] [--at <address>] [--format text|json] [<report>...]',
+  'variance ask     [--config <path>] [<question>] [--subject <id>] [--subjects <id>[,...]] [--component <name>] [--rule <id>] [--shape <digest>] [--claims <path>] [--test <id>] [--state <state>] [--build <id>] [--file <path>] [--consumer <path>] [--files <path>[,...]] [--since <span>] [--area <id>] [--roles <folder>] [--declarations] [--budget <tokens|none>] [--name <name>[,...]] [--line <file>:<line>] [--package <name>] [--subpath <subpath>] [--query <words>] [--map <id>] [--under|--above|--inside|--beside|--left-of|--right-of <words>] [--on <words>] [--from <path>] [--to <path>] [--imports <import>] [--declares <regex>] [--path <regex>] [--text <pattern>] [--except-from|--except-to|--except-imports|--except-declares|--except-path <value>] [--changed-file <path>] [--taint-file <path>] [--story] [--over <time>] [--after <date>|<span>] [--limit <n>] [--offset <n>] [--at <address>] [--format text|json] [<report>...]',
   'variance distill [--test <name>] [--file <path> | --from <dir>] [--execution <path> | --suite <name>] [--root <path>] [--format text|json|jsonl]',
-  'variance story   [--file <path>] [--name <name>]... [--project <name>] [--label <label>] [--in <file> | --package <name> | --around <step> | --whole | --page <text> | --compare last|outcome|<a>,<b>,…] [--root <path>] [--format text|json]',
+  'variance story   [--file <path>] [--name <name>]... [--project <name>] [--label <label>] [--in <file> | --package <name> | --around <step> | --whole | --page <text> | --repeats | --growth | --amplifiers | --compare last|outcome|<a>,<b>,…] [--root <path>] [--format text|json]',
   'variance watch',
   'variance adjudicate [--config <path>] --claims <path> [--exit-zero-on-changes] [<report>...]',
   'variance accept  [--config <path>] <subject>... | --all | --shape <fingerprint>[,...] [--by <name>] [--message-file <path> [--message <text>]]',
@@ -207,11 +212,13 @@ export const USAGE = [
   'variance serve   [--config <path>] [--just-answer] # MCP over stdio',
   'variance doctor  [--config <path>] [--baselines]',
   'variance prune',
+  'variance hook',
   'variance job     --suite <name> [--complete-on <exit>] -- <command>...',
   'variance cargo   [--suite <name>] [-- <cargo test argument>...]',
   'variance python  [--suite <name>] [-- <pytest argument>...]',
   'variance janus   --since <ref> --file <path>... -- <command>...',
   'variance proves  --file <path> [--name <name>] [--source <path>] [--function <name>] -- <command>...',
+  'variance culprit --run <run id or URL> [--records <artifact pattern>] [--setup <shell command>] -- <command>...',
   'variance share   [--config <path>] [--mainline <branch>] [--publish] [<report>...] | [--suite <name>] [--publish [--collected <path>] [--from-queue <artifact pattern>] | --format text|github] [<record>...] | --purge-older-than <days> [--mainline <branch>]',
   'variance collect [--config <path>] [--subjects <glob>] [--shard <k>/<n>] [--workers <n>] --out <part.json> | merge <part.json>... --out <suite.index>',
   'variance carry   restore [--transform jest [--shard <k>/<n>]] | save | take [<dir>] [--as-base] | keep [<dir>] | hand <dir> | receive <dir> | merge <commit> [--head <sha>] [--on-conflict stay|fail] [--expect <sha>] [--config <path>] [--format text|github]',
@@ -226,10 +233,10 @@ export const USAGE = [
  *
  * These read no project configuration: they hold a listener, read evidence a run
  * left behind, answer a repository whose tests another runner runs, or work from
- * the repository root, as `prune`, `job`, `cargo` and `carry` do. `carry` still names
+ * the repository root, as `prune`, `hook`, `job`, `cargo` and `carry` do. `carry` still names
  * `--config`, and reads a project only when one is named.
  */
-const CONFIGLESS: readonly string[] = ['watch', 'distill', 'covering', 'grow', 'coverage', 'layers', 'restrictions', 'review', 'story', 'index', 'select', 'shards', 'reach', 'trace', 'view', 'prune', 'job', 'cargo', 'python', 'janus', 'proves', 'carry'];
+const CONFIGLESS: readonly string[] = ['watch', 'distill', 'covering', 'grow', 'coverage', 'layers', 'restrictions', 'review', 'story', 'index', 'select', 'shards', 'reach', 'trace', 'view', 'prune', 'hook', 'job', 'cargo', 'python', 'janus', 'proves', 'culprit', 'carry'];
 
 export function flagsFor(command: (typeof COMMANDS)[number]): readonly string[] {
   return CONFIGLESS.includes(command)
@@ -284,6 +291,7 @@ export const OWN_EXIT: Partial<Record<(typeof COMMANDS)[number], string>> = {
   restrictions: `exit codes: 0 done, ${EXIT_REVIEW} a rule is broken, ${EXIT_OPERATOR} operator error.`,
   job: `exit codes: the command's own, ${EXIT_OPERATOR} operator error.`,
   janus: `exit codes: the command's own, ${EXIT_REVIEW} when it passed without reading a file it was served, ${EXIT_OPERATOR} operator error.`,
+  culprit: `exit codes: 0 every failure has a verdict, ${EXIT_REVIEW} one is undecided, ${EXIT_OPERATOR} operator error.`,
   cargo: `exit codes: 0 every test passed, ${CARGO_FAILED} a test or the build failed, ${EXIT_OPERATOR} operator error.`,
   python: `exit codes: 0 every test passed, ${PYTEST_FAILED} pytest did not pass, ${EXIT_OPERATOR} operator error.`,
 };
@@ -308,7 +316,10 @@ export function helpFor(command: (typeof COMMANDS)[number]): string {
     synopsisFor(command),
     '',
     ...(command === 'layers'
-      ? ['Repeat --package to select entry packages and all their repository dependencies (installed packages excluded). Omit it for all packages. Cannot combine with --against.']
+      ? ['Repeat --package to select entry packages and all their repository dependencies (installed packages excluded). Omit it for all packages. Cannot combine with --against.',
+         '--without: the layers and cycles there would be without that import, each end a package or a file; repeat it to leave out several.',
+         '--move with --to: the layers and cycles there would be with those files, or the files under those folders, in that package.',
+         '--against, --without, --move and --package are each asked alone.']
       : []),
     ...(flags.includes('--no-git')
       ? ['--no-git: read file contents from the working tree, not Git\'s object store; the index is the same.']
@@ -318,6 +329,9 @@ export function helpFor(command: (typeof COMMANDS)[number]): string {
       : []),
     ...(flags.includes('--follow-ups')
       ? ['--follow-ups: what that process runs; lets go of the lock the other commands wait on when it is done.']
+      : []),
+    ...(flags.includes('--fast-index')
+      ? ['--fast-index: write the index and stop, for a job that only selects or orders tests. Every other reader, `ask`, `layers` and the MCP server among them, needs a plain `variance index`.']
       : []),
     ...(flags.includes('--workers')
       ? ['--workers: browsers this job opens. Every shard opens its own, so 4 shards × 2 workers is 8 browser worlds.']

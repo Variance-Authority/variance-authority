@@ -277,6 +277,43 @@ describe('what a Rust file declares', () => {
     ]);
   });
 
+  it('records what napi and wasm-bindgen export to JavaScript, each under the name JavaScript reads it by', () => {
+    const items = {
+      'pub fn region_guards() {}': [
+        ['#[napi]', 'napi', 'regionGuards'],
+        ['#[napi(js_name = "guardMemory", catch_unwind)]', 'napi', 'guardMemory'],
+        ['#[napi(ts_args_type = "a: (js_name: string) => void")]', 'napi', 'regionGuards'],
+        ['#[napi_derive::napi]\n// Why.\n#[allow(dead_code)]', 'napi', 'regionGuards'],
+        ['#[wasm_bindgen]', 'wasm-bindgen', 'region_guards'],
+        ['#[wasm_bindgen(js_name = guards)]', 'wasm-bindgen', 'guards'],
+        ['#[napi(namespace = "guards", js_name = "memory")]', 'napi', 'guards.memory'],
+        ['#[napi(no_export)]'],
+        ['#[napi(module_exports)]'],
+        ['#[inline]'],
+      ],
+      'pub fn read_v8_at() {}': [['#[napi]', 'napi', 'readV8At']],
+      'pub fn hashed() {}': [['#[napi(js_name = r#"hashName"#)]', 'napi', 'hashName'], ['#[napi(js_name = /* y */ "inner")]', 'napi', 'inner']],
+      'pub fn add() {}': [
+        ['#[wasm_bindgen(js_namespace = math)]', 'wasm-bindgen', 'math.add'],
+        ['#[wasm_bindgen(js_name = plus, js_namespace = ["utils", "number"])]', 'wasm-bindgen', 'utils.number.plus'],
+      ],
+      'pub fn r#move() {}': [['#[wasm_bindgen]', 'wasm-bindgen', 'move']],
+      'pub fn f32x4() {}': [['#[napi]', 'napi', 'f32X4']],
+      'pub struct HTMLPage;': [['#[napi(object)]', 'napi', 'HtmlPage']],
+      'pub enum HTMLKind {}': [['#[napi]', 'napi', 'HTMLKind']],
+    };
+    for (const [item, written] of Object.entries(items)) {
+      for (const [attribute, through, name] of written) {
+        const [symbol] = readRust(`${attribute}\n${item}\n`).symbols ?? [];
+        expect(symbol?.jsExport, `${attribute} ${item}`).toEqual(through === undefined ? undefined : { through, name });
+      }
+    }
+    const inModule = readRust('#[napi(js_name = "Forms")]\nmod forms {\n    #[napi]\n    pub fn size_of() {}\n}\nmod plain {\n    #[napi]\n    pub fn size_of() {}\n}\n').symbols;
+    expect(inModule?.flatMap(({ jsExport }) => jsExport?.name ?? [])).toEqual(['Forms.sizeOf', 'sizeOf']);
+    expect(readRust('#[wasm_bindgen(start, private)]\nfn init() {}\n').symbols?.[0]?.jsExport).toBeUndefined();
+    expect(readRust('#[napi]\npub fn one() {}\npub fn two() {}\n').symbols?.[1]?.jsExport).toBeUndefined();
+  });
+
   it('says a file that declares nothing was read for declarations, which a file it could not read was not', () => {
     const { symbols, harvested } = readRust('use crate::a::B;\n');
     expect({ symbols, harvested }).toEqual({ symbols: undefined, harvested: true });

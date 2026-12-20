@@ -1,4 +1,5 @@
 import { GITHUB } from "../links";
+import { listedRoute } from "./listed-sections";
 import { routedDocument } from "./routed-docs";
 
 /**
@@ -61,6 +62,8 @@ export function siteHref(href: string, sourcePath: string): string {
     const route = DOCUMENT_ROUTES[name] ?? `/docs/${name}`;
     if (routedDocument(route)) return `${route}${suffix}`;
   }
+  const listed = listedRoute(resolved);
+  if (listed && routedDocument(listed)) return `${listed}${suffix}`;
   if (resolved === "packages") return `/reference/packages${suffix}`;
   const packageMatch = /^packages\/([^/]+)(?:\/README\.md)?$/.exec(resolved);
   if (packageMatch) {

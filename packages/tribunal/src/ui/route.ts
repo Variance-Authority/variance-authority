@@ -24,7 +24,7 @@
  *
  * The service answers `/review/…`, `/baseline/…`, `/cache/…`, `/history/…` and
  * `/share/…`.
- * Pages live at `/builds/…`, `/catalog`, `/compare`, `/notes` and `/changelog`, which share no first segment with
+ * Pages live at `/builds/…`, `/catalog`, `/compare`, `/map`, `/notes` and `/changelog`, which share no first segment with
  * any of them. `serve.test.ts` holds that apart rather than trusting the reading:
  * a page pattern that swallowed an API route would take the surface down and the
  * ingest with it.
@@ -72,6 +72,7 @@ export type Route =
   | { readonly page: 'catalog'; readonly query?: string }
   | { readonly page: 'compare'; readonly a: Compared; readonly b?: Compared }
   | { readonly page: 'notes'; readonly query?: string; readonly state?: ConcernState }
+  | { readonly page: 'map'; readonly line?: string }
   | { readonly page: 'changelog' };
 
 /** One row of the route table: a page, the paths it answers, and what they carry. */
@@ -94,6 +95,7 @@ export const PAGE_PATTERNS: readonly PagePattern[] = [
   { page: 'catalog', at: /^\/catalog$/, parts: [] },
   { page: 'compare', at: /^\/compare$/, parts: [] },
   { page: 'notes', at: /^\/notes$/, parts: [] },
+  { page: 'map', at: /^\/map$/, parts: [] },
   { page: 'changelog', at: /^\/changelog$/, parts: [] },
   { page: 'run', at: /^\/builds\/([^/]+)\/run$/, parts: ['build'] },
   { page: 'change', at: /^\/builds\/([^/]+)\/changes\/([^/]+)$/, parts: ['build', 'change'] },
@@ -135,6 +137,10 @@ export function parseRoute(href: string): Route | undefined {
     if (pattern.page === 'catalog') {
       const query = url.searchParams.get('query') ?? '';
       return { page: 'catalog', ...(query === '' ? {} : { query }) };
+    }
+    if (pattern.page === 'map') {
+      const line = url.searchParams.get('line') ?? '';
+      return { page: 'map', ...(line === '' ? {} : { line }) };
     }
     if (pattern.page === 'compare') {
       const a = comparedIn(url, 'a');
@@ -206,6 +212,8 @@ export function hrefOf(route: Route): string {
       ];
       return asked.length === 0 ? '/notes' : `/notes?${asked.join('&')}`;
     }
+    case 'map':
+      return route.line === undefined ? '/map' : `/map?line=${at(route.line)}`;
     case 'changelog':
       return '/changelog';
   }

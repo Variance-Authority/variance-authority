@@ -6,6 +6,7 @@
  * kept verdicts, and which of a run's verdicts are worth keeping.
  */
 
+import type { WalkMode } from '../instrument/spliced.js';
 import type { TestRead } from './extreme.js';
 import type { Stop, Verdict } from './extreme-policy.js';
 import type { RepeatedVerdict } from './repeated.js';
@@ -36,6 +37,8 @@ export interface Learnt {
   readonly seamless?: boolean;
   readonly alone?: boolean;
   readonly tests: ReadonlyMap<string, { readonly reads: TestRead | undefined; readonly left?: string; readonly cases: number }>;
+  /** The exact breaks asked of each test, including those without a judgment. */
+  readonly asked?: readonly { readonly key: string; readonly test: string; readonly mode: WalkMode }[];
   readonly verdicts: readonly { readonly key: string; readonly test: string; readonly verdict: Verdict; readonly stop?: Stop }[];
 }
 

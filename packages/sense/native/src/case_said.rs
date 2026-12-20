@@ -430,7 +430,7 @@ pub fn checkout_site(root: &Path, site: &str) -> String {
 }
 
 /// Percent-decoding, as `decodeURIComponent` and `fileURLToPath` read a path.
-fn decoded(text: &str) -> String {
+pub(crate) fn decoded(text: &str) -> String {
     let bytes = text.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut at = 0;

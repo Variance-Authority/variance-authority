@@ -31,11 +31,6 @@ export function storyDirectory(recordFile: string): string {
   return `${stem}${SUFFIX}`;
 }
 
-/** The record the stories in `directory` were taped beside, and are named through. */
-export function recordOfStories(directory: string): string {
-  return `${directory.slice(0, -SUFFIX.length)}.bin`;
-}
-
 /** This checkout's records: its one record, or each declared suite's. */
 export function checkoutRecords(root: string): string[] {
   const suites = declaredSuites(root);

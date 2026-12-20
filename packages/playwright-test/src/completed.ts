@@ -16,7 +16,7 @@ import type {
 } from '@playwright/test';
 import { enterCase } from './case-scope.js';
 import { enterDescribes } from './preconditions.js';
-import type { ExecutionRecorder } from './execution.js';
+import type { ExecutionRecorder } from './execution-recorder.js';
 import { testOf } from './test-coordinate.js';
 
 /** The worker fixture the recorder lives on, for the halves that report to it. */

@@ -4,8 +4,8 @@ Run `variance ask` from the checkout you are asking about. With no question
 it lists the arguments for each one. Source questions use the index
 published by `variance index`. To ask what a test ran, you also need a
 recording with the relevant case data. `containment` reads Git history and
-`concurrent` checks worktrees and, when a CLI here owns the mainline's host, open
-pull or merge requests.
+`concurrent` checks the worktrees and remote branches that moved within a
+window.
 The questions read existing evidence without starting a test run.
 
 | You have | Ask |
@@ -18,7 +18,7 @@ The questions read existing evidence without starting a test run.
 | one test, and the question of whether it does what its name says | `test-claims --file <test> --name <words>` |
 | one test, and a text it may have run, such as an error message | `grep --query <pattern> --test <file> --name <words>` |
 | a history, and the question of how far its commits reached | `containment`, with `--after` and a date or a span such as `1w` for another window than the last two weeks |
-| files you plan to change, or a change in progress, and the question of which other unmerged work touches them | `concurrent` |
+| files you plan to change, or a change in progress, and the question of which other active work touches them | `concurrent` |
 | an area you are about to change, and the question of what landed on it lately | `landed --files <path>[:<a>-<b>]`, with `--after` and a date or a span such as `1w` for another window than the last two weeks |
 | a place, and the question of what it may import | `stack --from <path>` |
 | a suite that is slow, or cases near their limit | `slowest-tests`, scoped with `--from` or `--to`, `--over 3s` for cases that ran at least 3s |
@@ -157,13 +157,19 @@ cuts, not the scope of the source query.
 ### `orient --roles <folder>`
 
 Each counted file under the folder (`.` for all) has one role. **Production**
-is what a root reaches. **Test** is a test by its path; a pattern in
-`entrypoints` that matches one leaves it a test. **Support** is what tests reach
+is what a root reaches. **Test** is a test by its path. A file a pattern in
+`entrypoints` matches is production, even in a folder called `e2e` or `test`,
+unless its own name says test (`page.test.tsx`, `playwright-auth.ts`) or a
+folder test tools own by name holds it (`__tests__`, `__mocks__`,
+`__fixtures__`, `__jest__`, `__stories__`, `.storybook`). **Support** is what tests reach
 and no root does. A **loose end** is what neither reaches. A root is declared,
 never guessed from a framework: a package manifest's entries (`manifest`), a
 pattern in the root config's `entrypoints` (`config`), or, in a package whose
 manifest offers nothing, the files its own code never imports outside the
-directories `entrypoints` names (`graph`). The answer counts the roles, names
+directories `entrypoints` names (`graph`). A root from a manifest or the graph
+is called by its package, and a package whose `package.json` gives no name by
+its folder, `./apps/web`, or `.` at the checkout's root. A root with no name
+that lists workspaces is no package, so files outside its members are not counted. The answer counts the roles, names
 the roots that reach the folder, and lists up to 30 loose ends, each with its
 folder and the files that import it. Settle a loose end by declaring its root
 in `entrypoints`, such as `"site": ["app/**/page.tsx"]` for an application's
@@ -171,6 +177,78 @@ pages, or by deleting it. Declaring a directory also stops its computed roots,
 so a dead file under it then shows as a loose end; a pattern that starts at no
 file, matching none or only tests, is named among the roots. With `--files`, each file's role and roots follow the
 counts. Roles are kept only for a checkout git lists.
+
+In a package whose own manifest depends on `next` or `vinext`, the answer also
+names each route read from the Next.js file convention, App Router and Pages
+Router: its address with dynamic segments as the folders spell them
+(`/search/[collection]`), whether it is a page or a handler, the parallel slot
+it fills, whether it intercepts, and the layouts that wrap it, outermost first.
+Up to 30 are listed and the rest counted. With `--files`, a page or a handler
+names its own route and a layout names the pages under it. A page or handler
+whose path does not follow the convention is listed as not read. A page in a
+folder called `test` or `e2e` is named, and a file whose own name says it is a
+test (`page.test.tsx`) is not. Where
+`entrypoints` covers a page, only one it makes production is a route. A page the
+package's manifest does not start from, as beside a `"main": "server.js"`, can
+be a loose end and a route at once: the answer marks it `loaded for a route` and
+asks for it in `entrypoints` before anything is deleted.
+
+The address is what the folders say, so a rewrite or middleware that changes it
+is not seen. `pageExtensions` is not read: under it a page may be missing, or a
+helper in `pages/` named as a page. Files such as `sitemap.ts` or an icon are not
+read. `"conventions": { "next": false }` in the root
+`variance.config.json` turns the convention off.
+
+A route declared in code is read from the code, in a package whose own manifest
+depends on the router, and is said with the `file:line` that declares it.
+
+- **React Router** (`react-router`, `react-router-dom`): the list given to
+  `createBrowserRouter`, `createHashRouter` or `createMemoryRouter`, written
+  there or in a `const` of the same file. A child's path joins its parents', so
+  `users/:id` under `/app` is `/app/users/:id`, and an index has its parent's
+  address. The page is the component that `Component` or `element` renders, or
+  that `lazy` takes from the module it imports. `lazy(() => import('./page'))`
+  in the same file is followed too.
+- **TanStack Router** (`@tanstack/react-router`): each
+  `createFileRoute('/_signed/posts/$id')` given a `component`, whose file is the
+  page at `/posts/$id`. A `_layout` or `(group)` segment is not in the address.
+
+A path may be a string or a constant, such as `paths.user.path`, declared in the
+same file or in the one file it is imported from. A component is followed
+through the files that pass it on to the one that declares it.
+
+A file is named as a page only where the code is in one of these shapes:
+
+- the component is a function or a class, or a call around one that draws in the
+  same file, such as `export default memo(Page)`;
+- an element renders one component of yours, alone or inside components of
+  installed packages, as in `<Suspense><Page /></Suspense>`. Every prop in it but
+  `fallback` is a string, a number, a boolean, or a list or an object of those;
+- a `createFileRoute` is given a `component`. Its own file is named, also where
+  the component is imported.
+
+Everything else is listed under `Not read from a route table` with its line and
+the reason. These are the common ones:
+
+- a path built by a call, a spread, `useRoutes`, a TanStack `createRoute`, and
+  each child of a path that did not read;
+- a guard of your own around a page, a prop such as `component={Page}` or
+  `store={store}`, and text or plain elements beside or inside a component;
+- a component that loads another file, such as `loadable(() => import('./page'))`,
+  or that only renames or wraps an imported one;
+- a use of the router that declares routes another way: `<Route>` elements, a
+  `createBrowserRouter` passed to another function, or one called through
+  `import * as`. Each way has one row for the module, at its first line.
+
+React Router's framework mode, which declares routes in `app/routes.ts`, is not
+read, and no row says so.
+
+Where the reason is that an import such as `@/paths` resolved to no file, name
+the `tsconfig` that maps it in `typescript.tsconfig` of the root config, then run
+`variance index`.
+
+An address is the table's own, without the router's `basename`. `"conventions": {
+"react-router": false, "tanstack-router": false }` turns them off.
 
 ## `journey-map`
 
@@ -263,22 +341,45 @@ there are no figures.
 
 ## `concurrent`
 
-Which other unmerged work touches the files you plan to change, or what the
-checkout's change touches: every other git worktree of the repository, committed and uncommitted, and every open
-pull request or merge request on the forge of the mainline's remote. Each change is its diff from its merge base with the
-mainline `covering --since` measures from — the share's, else the remote's head
-branch, the same for the `docs_concurrent` tool `variance serve` mounts — with
-untracked files read as additions. Where none is selected it refuses and says how
-to name one. A
-change that is both a worktree and a pull request is matched by branch for a
-pull request from this repository, else by head commit, and each place is read
-on its own: the worktree with its uncommitted edits, the pull request on its own
-commit. Places that share the same are listed once together; where they differ,
-each is listed with what it shares, so work the worktree has undone still counts
-for the pull request. For each it names the lines both changed or changed next to each
-other, as git's merge conflicts on, in the numbers of this change's merge base;
-and apart from them the files both changed. The changes that share nothing are
-counted, not listed.
+Which other active work touches the files you plan to change, or what the
+checkout's change touches. Active means moved within a window, two hours unless
+`--since` says otherwise in hours, days or weeks (`1h`, `4h`, `3d`), the units
+every window takes; `m` is a month there, so it is refused:
+
+- **A worktree** of the repository moves when git writes its index, its `HEAD`
+  or `HEAD`'s log, as a commit, a checkout or a stage does. It also moves when
+  it holds an edit, written within the window, to one of the files asked about,
+  one no git command has looked at included: git is asked about those files
+  alone, never the worktree's whole tree. `ask concurrent` asks about the files
+  named or this checkout's diff; `view --concurrent` about this checkout's diff
+  and the packages that hold it, and reads nothing when this checkout changes
+  nothing.
+- **A remote branch** moves when a fetch moves it: the time is the fetch's entry
+  in the ref's log, not the commit's date, so a branch rebased onto an old
+  commit and pushed ten minutes ago is active. A ref a clone wrote has no log
+  until a fetch moves it: when it moved is not known, so it is not read, and
+  the answer counts those.
+
+An unmerged branch nobody moved within the window is not somebody's work, and is
+not read. When the window leaves any out, the answer says how many worktrees
+and remote branches moved before it and when this clone last fetched, from whichever worktree did: a
+remote branch is as fresh as that fetch. A pull request from a fork has no branch in this clone, and is not seen.
+A clone that keeps its refs in reftable has its remote branches named as not
+read. No forge is asked.
+
+Each change is its diff from its merge base with the mainline
+`covering --since` measures from — the share's, else the remote's head branch,
+the same for the `docs_concurrent` tool `variance serve` mounts — with untracked
+files read as additions. Where none is selected it refuses and says how to name
+one. A remote branch git pushes a worktree's branch to, or one that points at
+its commit, is that worktree's change pushed, and each place is read on its own: the worktree
+with its uncommitted edits, the branch on its own commit. Places that share the
+same are listed once together; where they differ, each is listed with what it
+shares, so work the worktree has undone still counts for the branch. The
+checkout's own branch is not another change. For each it names the lines both
+changed or changed next to each other, as git's merge conflicts on, in the
+numbers of this change's merge base; and apart from them the files both
+changed. The changes that share nothing are counted, not listed.
 
 Ask before you edit with `--files <path>[:<first>-<last>],...` — git paths
 from the top level, lines as the checkout holds them, `:<line>` for one line.
@@ -289,54 +390,13 @@ nothing changed there is nothing to compare: the answer says so and how to name
 files, and reads no other change.
 
 ```bash
-variance ask concurrent --files <path>:<first>-<last>,<path>
+variance ask concurrent --files <path>:<first>-<last>,<path> --since 4h
 ```
 
 Sharing a line is where two changes meet, not a conflict, and sharing nothing
-is a finding within what was read. A pull request whose head this clone does not
-hold, or a merge request GitLab gives no head for, is compared by its files
-only, and says so; such a comparison also says when the files may be cut —
-`gh` lists at most 100 for one pull request, and GitLab may list fewer paths
-than a merge request changes — or were listed against another branch than the
-mainline. Without a merge base, or with an index git cannot read, a worktree is
-named as not read.
-
-The forge is read through its own CLI, which holds the login; variance stores
-no token and adds no setting. Only the proposals of the remote the mainline
-tracks are read: the remote the share names, else `origin`, which
-`docs_concurrent` always uses. Its host is that of its fetch URL, or of its push
-URL when it fetches from this machine, without case and with an HTTPS port kept.
-`gh` is asked first. It owns the host when it stores a token for it, or when
-the host is its own (`GH_HOST` when set, else github.com) and it holds a token
-there, as `GH_TOKEN` gives one; it lists up to 200 open pull requests, and
-`GH_REPO` does not change the repository read. Otherwise `glab` owns the host
-when it names it as its own (`GITLAB_HOST` when set, as a host or a URL, else
-its configured host, else gitlab.com) or stores a token for that host itself —
-its config's root token never counts. It lists up to 100 open merge requests,
-named `!<n>`, in one GraphQL query that asks only for each one's number,
-branches, head and paths. `glab` reads the host it names as its own without a
-login, so a public project there is read anonymously.
-
-The credential sent follows which host it is. On the CLI's own host it lists
-with its environment, so a token there — `GH_TOKEN`, or `GITLAB_TOKEN` for the
-host `GITLAB_HOST` names — is sent even when it also stores a login, as the CLI
-itself prefers. On any other host, owned by a token it stores for that host, it
-lists with its token variables left out, so it sends that token and never one
-the environment holds for another host — `GH_ENTERPRISE_TOKEN` or
-`GITLAB_TOKEN` included.
-
-When the CLI that owns the host fails, the worktrees still answer and its
-proposals are named as not read, with its exit and the first line it wrote to
-stderr, or that it timed out after 30 s. When no CLI here reads the host — each
-is not installed or stores no login for it — the answer names the host and says
-its open proposals are not read, with each CLI's reason; nothing failed. When
-the mainline's remote fetches from and pushes to a repository on this machine —
-a path, a Windows drive path or a `file://` URL — no CLI is asked: there are no
-open proposals to read. When this clone has no remote by that name, or no host
-can be read from its URL, as with a remote helper's `<transport>::<address>`,
-no CLI is asked either, and the open proposals are named as not read.
-Nothing is written: no index is refreshed, and no pull request's title or body
-is read.
+is a finding within what was read. Without a merge base, or with an index or
+commit git cannot read, a worktree or a remote branch is named as not read.
+Nothing is written: no index is refreshed, and no fetch is made.
 
 ## `landed`
 
@@ -374,7 +434,7 @@ replaced which is not known; a file git reads as binary, as a commit wrote it
 or as the checkout holds it, whose lines git does not place; lines a commit
 deleted where a later commit changed the lines around them, so whether they stood inside the asked lines is not known,
 and the commit is listed; or a shallow clone. It is evidence and no verdict: nothing is scored, and no test is asked
-for. Open proposals on the area are `concurrent`'s.
+for. Work in flight on the area is `concurrent`'s.
 
 ## `variance layers`: dependencies of entry packages
 
@@ -393,14 +453,70 @@ is refused. Installed packages are excluded.
 
 The heading names the roots and counts packages and dependency layers. A package
 with no dependencies is in layer 1; each dependent package is one layer above
-its deepest dependency. Packages in a dependency cycle share a layer. These
-are dependency layers, not the recursive areas `orient` groups packages into.
+its deepest dependency. Packages in a dependency cycle share a layer, and each
+cycle is named after the list (`cycles` in JSON). These are dependency layers,
+not the recursive areas `orient` groups packages into.
 Selecting roots keeps each package's layer number.
+
+The files that import each other in a cycle come last: the cycles that load
+first, then those only `import()` closes, then those only type imports close, then
+those of an unknown kind, the largest first in each. With `--package` they are the cycles that hold a file of a
+listed package. Files in no package are not searched. Read them
+before you split a package: files in one cycle cannot go to two packages without
+those packages importing each other. A cycle said to be closed only by
+`import()` or only by type imports needs one such import to close. A
+cycle said to be closed by nothing in particular loads together. `import type`, `export type` and `import('…')` in a type are type
+imports; `import { type X }` counts as one that loads. A smaller cycle inside a larger one that a weaker import closes
+is named too. Text names 20 files of a cycle and JSON 1000, always with the
+whole count, and at most 100 cycles are listed. In JSON they are `fileCycles`:
+`total` and `cycles`, each with `closedBy` (`import`, `dynamic`, `type`, or
+`unknown` where the index cannot tell),
+`count` and `files`. In a checkout git does not list, the map
+keeps no imports between files: text says so and JSON leaves `fileCycles` out. `--against` compares cycles
+of packages, not of files.
 
 `--root <path>` selects the checkout. `--format text|markdown|json` selects the
 output; JSON adds `scope` with roots, package and layer counts, and the
 `repository` boundary when roots are given. `--against <index>` compares the
 whole repository with a saved base index and cannot be combined with `--package`.
+It names first each cycle of packages the change closed or opened, with
+the imports added or removed between its packages (`cycles.now` and `cycles.gone` in JSON).
+
+`--without <importer>:<imported>` says what removing an import would do, with
+nothing edited: the cycles of packages and files it would open, the layers and
+tiers that would move, and how many files the importing package would stop
+loading. Each end is a package name or a file's path from the root; a package as
+the importer stands for all its files, tests included, and the first line counts
+those that hold the import. Repeat the flag to leave out several imports in one
+answer. Where the import was in a cycle and part of it would remain, each cycle
+left is named with what closes it. An end the
+code map does not hold, and an import that is not there, are refused. It takes
+neither `--against` nor `--package`, and answers in text or JSON. JSON has the
+keys of `--against` plus `without`, `closures`, `packageCyclesLeft`, `fileCycles`
+(each cycle with `left`, the cycles its files would still form, and `leftTotal`) and `behaviourChecked`, which is always
+`false`: only the imports were read, so run the tests once you make the cut.
+
+`--move <path> --to <package>` says what moving a file to another package would
+do, with nothing edited: the package imports that would appear and go, the
+cycles of packages it would close or open, and the layers and tiers that would
+move. A path is a source file or a folder, from the root; a folder stands for
+every source file under it, and a package inside the folder goes along with it and
+stays a package. The folder of a package itself moves that package's files and
+leaves it empty. Repeat `--move` to move several to the one package.
+The answer is the one `--against` gives once the files are moved and every import
+of them is rewritten, with two limits. Whether a file is a test or a declared
+entry is read from the folder it is in now, since the question names no new one.
+And the manifests you will write are not known. The moved files their old package
+offered count as offered by the new one, and so does any file that another package
+would import after the move, unless only a generated file imports it. A package
+that offers none of its files today still offers none. Only closures and tiers
+read that.
+
+A path or a package the code map does not hold is refused, and so is a move that
+moves nothing. It takes none of `--against`, `--without` and `--package`, and
+answers in text or JSON: the keys of `--against` plus `move`, `to`, `files` (how
+many change package) and `behaviourChecked`, always `false`. It proposes no other
+set of files.
 
 ## `stack`
 

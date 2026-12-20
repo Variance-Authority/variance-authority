@@ -4,7 +4,7 @@ The site at <https://variance-authority.dev> is how a person meets variance.
 It publishes the top-level `docs/*.md` pages that
 [`app/content/product-docs.ts`](app/content/product-docs.ts) imports, the
 package READMEs that [`app/content/package-docs.ts`](app/content/package-docs.ts)
-imports, and the copy in `app/`; the root README is the same reader's first page
+imports, the posts in `docs/blog/`, the release pages in `docs/releases/`, and the copy in `app/`; the root README is the same reader's first page
 on GitHub, and is held here too. This file adds to the root
 [`REVIEW.md`](../REVIEW.md) for every change: a page that still says the old
 thing is broken by that change, whichever file the diff edits. A finding on a
@@ -30,7 +30,10 @@ page quotes the sentence, and says what is true instead and how you know.
   [editorial direction](../docs/AGENTS.md#editorial-direction); held by review.
 - **A page is not a work log.** No dates, no narrated absence, no other page's
   story, no comparison with an earlier version. Written in
-  [`docs/AGENTS.md`](../docs/AGENTS.md#docs-is-not-a-work-log); internal
+  [`docs/AGENTS.md`](../docs/AGENTS.md#docs-is-not-a-work-log). A post in
+  `docs/blog/` is true of the runs it dates; what it may say is written there
+  too. A page in `docs/releases/` is true of the version it names, not of the
+  head, as [release notes](../.agents/references/release-notes.md) says. Internal
   links and history are pinned by `tools/docs-links.check.ts`, the rest is held
   by review.
 - **A name the project made up lands on its owner page first.** Written in

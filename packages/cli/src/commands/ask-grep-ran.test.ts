@@ -319,7 +319,7 @@ async function recorded(owned = true): Promise<string> {
     tests,
     modules: [{ file: 'src/order.ts', blocks: order }, { file: 'src/refund.ts', blocks: refund }, { file: 'src/ship.ts', blocks: ship }],
   }, owned ? owners : []) }));
-  const { sections } = await landCases(at, {}, root, [{ path: shard, coverage: { tests: files.map((file) => ({ file, complete: true })) } }]);
+  const { sections } = await landCases(at, {}, root, { path: shard, coverage: { tests: files.map((file) => ({ file, complete: true })) } });
   writeFileSync(at, withCaseSections(readFileSync(at), sections));
   return root;
 }

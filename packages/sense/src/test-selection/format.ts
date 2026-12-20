@@ -61,7 +61,12 @@ export function encodeTestCoverage(coverage: RunCoverage): Buffer {
  * one its seam read (`readMachine`), which the runs record names and the
  * snapshot does not hold.
  */
-export type RunCoverage = TestCoverage & { readonly crossed?: NativeRunCrossed; readonly machine?: Machine };
+export type RunCoverage = TestCoverage & {
+  readonly crossed?: NativeRunCrossed;
+  readonly machine?: Machine;
+  /** The recording cycle the run's stories belong to. Kept in the runs record. */
+  readonly storyRun?: string;
+};
 
 /** `coverage` as the columns the addon reads it from. */
 export function coverageRows(coverage: RunCoverage): NativeCoverageRows {

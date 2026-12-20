@@ -459,7 +459,8 @@ export function casesIndex(tests: readonly (typeof DISCOUNTS)[]): Uint8Array {
   return encodeAsSetExecutionIndex({ tests, modules: [{ file: 'src/total.ts', blocks: [block] }] });
 }
 
-async function reportAt(home: string, commit: string): Promise<string> {
+/** A visual run's report at `commit`, written under `home`. */
+export async function reportAt(home: string, commit: string): Promise<string> {
   const path = join(home, `run-${commit}.json`);
   const report = {
     runVersion: 1,

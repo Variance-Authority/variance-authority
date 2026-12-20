@@ -1,4 +1,4 @@
-import { mkdtemp } from 'node:fs/promises';
+import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createDurableStore } from '@variance-authority/store/durable';
@@ -77,6 +77,44 @@ it('reports a store that could not be asked, rather than ending the run', async 
   expect(report.observations).toHaveLength(2);
   expect(report.warnings?.join('\n')).toContain('could not be asked what it holds');
 });
+});
+
+/**
+ * Every subject is `new` when the store is empty and when the plan shares no
+ * name with it. The report says which, because only the run has the store open.
+ */
+describe('whether the store held nothing', () => {
+  const rooted = async (): Promise<string> => join(await mkdtemp(join(tmpdir(), 'va-empty-store-')), 'baselines');
+  const said = async (store: RasterStore) => (await runWith(configOf(), collectsBoth, store)).report.emptyStore;
+
+  it('is true of a directory nothing was ever written to', async () => {
+    expect(await said(createDurableStore(await rooted()))).toBe(true);
+  });
+
+  it('is false over a baseline of another engine or another path, though every subject is new', async () => {
+    const root = await rooted();
+    await mkdir(join(root, 'button'), { recursive: true });
+    await writeFile(join(root, 'button/primary-webkit.json'), '{}');
+
+    const run = await runWith(configOf(), collectsBoth, createDurableStore(root));
+    expect(run.report.observations.map(({ verdict }) => verdict)).toEqual(['new', 'new']);
+    expect(run.report.emptyStore).toBe(false);
+  });
+
+  it('is true over images already painted, which are nobody\'s baseline', async () => {
+    const root = await rooted();
+    await mkdir(join(root, 'by-document'), { recursive: true });
+    await writeFile(join(root, 'by-document/abc.json'), '{}');
+
+    expect(await said(createDurableStore(root))).toBe(true);
+  });
+
+  it('is absent when the store cannot say', async () => {
+    const failing = { ...storeAnswering(null), holdsAny: () => Promise.reject(new Error('EACCES')) };
+
+    expect(await said(storeAnswering(null))).toBeUndefined();
+    expect(await said(failing)).toBeUndefined();
+  });
 });
 
 /**

@@ -21,9 +21,10 @@ import { resolve } from 'node:path';
 import {
   coveringChange,
   coveringTestsInFile,
-  distanceToSource,
+  distancesToSources,
   hunksOf,
   caseHeard,
+  recordedCommit,
   type CoveringRegion,
   type ExecutionIndex,
   type LineRange,
@@ -32,6 +33,7 @@ import {
 import type { Relations } from '@variance-authority/core/relate';
 import { codeUnitOrder as order } from '@variance-authority/core/segment';
 import { unrunOf } from './covering-frame.js';
+import { leftOutFunctions } from './left-out.js';
 import { rowsCut } from './record-rows-text.js';
 import { caseOrder } from './review-json.js';
 import type { Reach, ReviewRegion } from './review.js';
@@ -184,8 +186,8 @@ export async function nearTests(
   relations: Relations,
 ): Promise<ReadonlyMap<string, Bearings>> {
   const bearings = new Map<string, Bearings>();
-  for (const file of files) {
-    const { distances } = await distanceToSource(coverageFile, { file }, { relations });
+  const placed = await distancesToSources(coverageFile, files.map((file) => ({ file })), { relations });
+  for (const { audience: { file }, distances } of placed) {
     const tests = (kept: (bearing: string) => boolean): ReadonlySet<string> =>
       new Set(distances.filter((distance) => kept(distance.bearing)).map((distance) => distance.test));
     bearings.set(file, {
@@ -218,7 +220,10 @@ export async function recordedRegions(
   root: string,
   removed: Removed,
 ): Promise<ReadonlyMap<string, RecordedRegions>> {
-  const covered = coveringChange(index, now, { relations });
+  const at = await recordedCommit(record);
+  const known = new Set(index.modules.map((module) => module.file));
+  const leftOut = leftOutFunctions(root, [...now.keys()].filter((file) => known.has(file)), { snapshot: record, ...(at === undefined ? {} : { cut: at }) });
+  const covered = coveringChange(index, now, { relations, leftOut });
   const near = await nearTests(record, covered.filter((file) => file.recorded).map((file) => file.file), relations);
   const answers = new Map<string, RecordedRegions>();
   for (const change of covered) {

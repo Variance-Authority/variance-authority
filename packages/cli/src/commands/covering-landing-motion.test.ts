@@ -91,9 +91,9 @@ describe('the before layer of a landing', () => {
     return { root, base, head: git(root, ['rev-parse', 'HEAD']) };
   }
 
-  it('reads nothing moved for test files a change left alone, when two shards landed at its commit', async () => {
-    // Each shard ran one untouched test file over the shifted module, and
-    // each case still calls what it called at the base.
+  it('reads nothing moved for test files a change left alone, when the shards of one run landed at its commit', async () => {
+    // The run ran two untouched test files over the shifted module, and each
+    // case still calls what it called at the base.
     const { root, base, head } = await changed();
     const dir = await records();
     const previous = {
@@ -103,21 +103,16 @@ describe('the before layer of a landing', () => {
       }),
       last: Buffer.from(JSON.stringify({ commit: base, at: '2026-09-25T00:00:00.000Z', files: [DISCOUNTS.file, CHECKS_OUT.file], cases: [] })),
     };
-    const shard = async (name: string, test: typeof DISCOUNTS, called: string) => {
-      const path = join(dir, name);
-      await keep(path, {
-        tests: [test],
-        modules: [{ file: 'src/total.ts', blocks: [
-          block('applyDiscount', 30, called === 'applyDiscount' ? [0] : []),
-          block('round', 50, called === 'round' ? [0] : []),
-        ] }],
-      });
-      const modules = [{ file: 'src/total.ts', sourceDigest: digestString(HEAD_TEXT) }];
-      return { path, coverage: { commit: head, tests: [{ file: test.file, complete: true }], modules } };
-    };
-    const shards = [await shard('shard-1.bin', DISCOUNTS, 'applyDiscount'), await shard('shard-2.bin', CHECKS_OUT, 'round')];
+    // The one record the combine folds the run's shards into.
+    const path = join(dir, 'combined.bin');
+    await keep(path, {
+      tests: [DISCOUNTS, CHECKS_OUT],
+      modules: [{ file: 'src/total.ts', blocks: [block('applyDiscount', 30, [0]), block('round', 50, [1])] }],
+    });
+    const modules = [{ file: 'src/total.ts', sourceDigest: digestString(HEAD_TEXT) }];
+    const tests = [DISCOUNTS, CHECKS_OUT].map((test) => ({ file: test.file, complete: true }));
     const execution = join(dir, 'coverage.bin');
-    const { sections } = await landCases(execution, previous, root, shards, new Map([['src/total.ts', digestString(BASE_TEXT)]]), base);
+    const { sections } = await landCases(execution, previous, root, { path, coverage: { commit: head, tests, modules } }, new Map([['src/total.ts', digestString(BASE_TEXT)]]), base);
     await writeTestCoverage(execution, { version: 3, instrumentation: 'fixture-instrumentation', tests: [], modules: [] }, sections);
 
     const full = decodeExecutionIndex(sections.index!);

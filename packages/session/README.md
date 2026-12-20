@@ -59,7 +59,7 @@ const { document } = dom.window;
 const session = createSession({
   document,
   viewport: { width: 1280, height: 720, deviceScaleFactor: 1, colorScheme: 'light' },
-  engine: 'jsdom@30',
+  engine: 'jsdom@31',
 });
 
 const card = (container) => {
@@ -254,7 +254,7 @@ which subjects are worth the second pass.
 |---|---|---|
 | `document` | required | the live DOM the container is appended to |
 | `viewport` | required | width, height, scale, colour scheme — media conditions are resolved against it |
-| `engine` | required | what read the DOM, e.g. `jsdom@30` |
+| `engine` | required | what read the DOM, e.g. `jsdom@31` |
 | `fonts` | none | the font stack this session is asserted to have |
 | `provenanceOf` | none | element to `Provenance`, so a finding can name the component that wrote a node rather than the node |
 | `portalsOf` | none | root to the elements it rendered outside itself. Without it a portal's content is somebody else's body child, which reads as pollution |

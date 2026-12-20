@@ -13,7 +13,7 @@ import type { WalkMode } from '../instrument/spliced.js';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { eachTestRan } from '../journeys.js';
 import type { NativeJourneyCase, NativeRanModule, NativeRanRegion, NativeTestRan } from '../native-journeys.js';
-import { failedAttempt } from '../recorded-attempts.js';
+import { failedCase } from '../recorded-attempts.js';
 import { keptAttemptsOf } from '../test-selection/attempts-kept.js';
 import { caseSectionsAt } from '../test-selection/case-record.js';
 import { sourceCut } from '../test-selection/coverage-rows.js';
@@ -88,7 +88,7 @@ export function judgedBy(root: string, file: string, asked: NativeJourneyCase, c
         // The last attempt is how a retried test ended; a Vitest test failed by an earlier repeat alone reads as passed.
         // A case without an attempt in a run that kept them is one its runner's report did not answer for, as it cannot for two of one name, so a body that ended says nothing of how it was judged. Two projects without names share one such row, so it stands for two: a run where one of them never started has an attempt, and one case.
         held += tried !== undefined && attempt === undefined ? 2 : 1;
-        const fails = attempt === undefined ? own.stopped === true || (tried === undefined ? own.stopped : undefined) : failedAttempt(attempt.ended) || (attempt.ended === 'passed' ? false : undefined);
+        const fails = failedCase(attempt, tried !== undefined, own.stopped);
         ends.push(fails);
         bodies.push(own.stopped);
         // How it stopped is read from a case that says it stopped.

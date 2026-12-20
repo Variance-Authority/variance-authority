@@ -8,7 +8,7 @@ import { scanRelations } from './test-support/scan.js';
 
 /**
  * `/// <depends path>`: the edge a module's author draws to a file it reads
- * without importing it, read by `native/src/depends.rs`.
+ * without importing it, read by `native/read/src/depends.rs`.
  */
 
 /** The paths a module's `/// <depends>` directives name, as the reader reads them. */

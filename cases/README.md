@@ -22,7 +22,7 @@ npx playwright install chromium
 `yarn build` is not optional. The cases load the compiled packages from
 `packages/*/dist`, including bundles built after `tsc` by the same script; on an
 unbuilt checkout a case fails with `the variance page agent bundle is missing`.
-Node 22.12 or newer, as the root `package.json` requires.
+Node 22.22.2 or newer (24.15 on the 24 line), as the root `package.json` requires.
 
 ## Choose a case
 
@@ -49,6 +49,7 @@ yarn vitest run cases/playwright-additive-case/src/workflow.chromium.test.js
 | A spec cut under the oldest Playwright this project takes, not the one this repository runs | [`playwright-oldest-case/src/cut.chromium.test.ts`](playwright-oldest-case/src/cut.chromium.test.ts) | The real Playwright 1.55 CLI over a one-spec fixture: `withTestSelection` cuts the spec through the Babel route, and each region of the page is recorded against the statement that first reached it, and a shard is refused. |
 | A recording under Vitest 5, its module cache warm, its cases concurrent | [`vitest-5-case/src/selection.integration.test.ts`](vitest-5-case/src/selection.integration.test.ts) | The real Vitest 5 CLI over a shared module graph with concurrent cases: both files recorded, each branch named for the case that took it across interleaved awaits, and a selection that runs only the file it kept. |
 | An action that says where it ended, on apps that announce nothing | [`page-broker-case/src/workflow.chromium.test.js`](page-broker-case/src/workflow.chromium.test.js) | `@variance-authority/page-broker` under the real Playwright CLI: a shop that says nothing to its tests, and the manager of a Storybook that Storybook built, its search told apart thirty runs in a row. |
+| Whether a story detector still marks every solved superlinear case, and nothing else | [`superlinear-case/README.md`](superlinear-case/README.md) | jsdom, Testing Library, Immer and this repository's own code, each recorded before its fix at four doubling sizes; every `variance story` mark judged against a label, with each detector's precision and recall, and the slope of each case's visits. |
 | One worker keeping its modules across files, and the state they hold reset per test | [`vitest-shared-modules-case/src/resets.integration.test.ts`](vitest-shared-modules-case/src/resets.integration.test.ts) | The real Vitest CLI under `isolate: false`: a module evaluated once, its state leaking into the next file, ioc resetting what registered a handler, the isolator's Vitest plugin giving every test the values the module loaded with, and the isolator README's split, where a file that calls `vi.mock` keeps its mock only in the isolated project. |
 
 Two cases build an external artifact first, through their own package script:

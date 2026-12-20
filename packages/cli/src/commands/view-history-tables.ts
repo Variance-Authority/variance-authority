@@ -7,9 +7,8 @@
  * and never sees a record of the series.
  */
 
+import { type Cell, listed, type Tab, type Table } from '@variance-authority/report/map';
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { listed, type Cell, type Table } from './view-rows.js';
-import type { Tab } from './view-panes.js';
 
 /** A retried case in one record, and what its earlier attempts cost. */
 export interface RetriedCase {

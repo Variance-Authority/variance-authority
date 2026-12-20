@@ -317,6 +317,10 @@ async function observeAll(
     if (outcome.kind === 'observed') observations.push(outcome.record);
     else notObserved.push(outcome.entry);
   }
+  // Every subject is `new` over an empty store, and `new` too when a plan renames
+  // them all over a full one, so the verdicts cannot say. Absent from a store that
+  // has no list or fails at it: `unplannedNotes` put that failure in the report.
+  const emptyStore = await deps.store.holdsAny?.().then((any) => !any, () => undefined);
 
   // Closed here rather than by the caller: a Storybook collector writes the
   // journal as it closes, and `journeys` below reads that journal. Closed after
@@ -415,6 +419,7 @@ async function observeAll(
       : {}),
     observations,
     notObserved,
+    ...(emptyStore === undefined ? {} : { emptyStore }),
     ...(workers === undefined ? {} : { workers }),
     ...(totals.length === 0 ? {} : { steps: totals }),
     ...(recorded.flakiness !== undefined ? { flakiness: recorded.flakiness } : {}),
