@@ -1,6 +1,6 @@
 {
   "name": "@variance-authority/cli",
-  "version": "0.40.1",
+  "version": "0.40.2",
   "description": "Query workspace source, investigate test runs, and review rendered changes from the shell.",
   "keywords": [
     "variance-authority",
