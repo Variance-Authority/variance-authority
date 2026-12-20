@@ -106,7 +106,6 @@ function watchPage(tap: Pick<Tap, 'note' | 'notePage' | 'drainWith'>, global: Re
   // every later insert in jsdom up to 26, and a sibling (`nextSibling`) costs its place among them in happy-dom: either
   // walk makes the page's own inserts cost more. It reads only what every page computes in one pass and keeps nothing
   // for: `textContent`, and `querySelectorAll`'s list, which no insert updates.
-  const FIELD_TEXT = 'option, select, textarea, [contenteditable]';
   // The text inside a node, leaving out what a field inside it holds. `textContent` says where no field stands, so
   // each outermost field's text is cut where it stands once in it; a field whose text stands twice, or partly in
   // the text around it, could be either, and the node gets no text rather than a field's.
@@ -116,7 +115,7 @@ function watchPage(tap: Pick<Tap, 'note' | 'notePage' | 'drainWith'>, global: Re
     const whole = node.textContent ?? '';
     let text = '';
     let at = 0;
-    fields: for (const inner of Array.from(node.querySelectorAll?.(FIELD_TEXT) ?? [])) {
+    fields: for (const inner of Array.from(node.querySelectorAll?.([...FIELDS, '[contenteditable]'].join(', ')) ?? [])) {
       if (!field(inner)) continue;
       // A field inside another field is cut with it.
       for (let above = inner.parentNode; above && above !== node; above = above.parentNode) if (field(above)) continue fields;
@@ -129,12 +128,6 @@ function watchPage(tap: Pick<Tap, 'note' | 'notePage' | 'drainWith'>, global: Re
       at = from + held.length;
     }
     return text + whole.slice(at);
-  };
-  // How many characters of a text are not white space.
-  const said = (text: string | null | undefined): number => {
-    let count = 0;
-    for (const letter of text ?? '') if (letter.trim()) count += 1;
-    return count;
   };
   const nameOf = (node: Seen): string | undefined => {
     const given = node.getAttribute?.('aria-label') ?? node.getAttribute?.('alt') ?? node.getAttribute?.('title');
@@ -189,7 +182,12 @@ function watchPage(tap: Pick<Tap, 'note' | 'notePage' | 'drainWith'>, global: Re
       const inners = Array.from(node.querySelectorAll?.('*') ?? []);
       // A node's own text says something where its text says more than its elements' texts together do.
       const below = new Map<Seen, number>();
-      const says = inners.map((inner) => said(inner.textContent));
+      // How many characters of each one's text are not white space.
+      const says = inners.map((inner) => {
+        let count = 0;
+        for (const letter of inner.textContent ?? '') if (letter.trim()) count += 1;
+        return count;
+      });
       inners.forEach((inner, at) => {
         if (inner.parentNode) below.set(inner.parentNode, (below.get(inner.parentNode) ?? 0) + says[at]!);
       });
