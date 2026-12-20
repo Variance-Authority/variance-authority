@@ -220,9 +220,7 @@ up. The answer stays one row per match however large the page; past 50 it says
 how many more to narrow. A search that finds nothing says how many changes it
 read, and that it may be incomplete when the page outgrew the story's share.
 What a field holds is never written, nor anything inside a `textarea`, a
-`select` or a `contenteditable` region. In a DOM that runs in Node, such as
-jsdom or happy-dom, a node's text is not read, so search there by role, id or
-label.
+`select` or a `contenteditable` region.
 
 To find work the code does again, ask for the loops whose every round made some
 of the same visits. A function written in a call, such as `map.arg0`, is read the
@@ -283,6 +281,11 @@ One call handed 6 items visited lines 12-16 36 times, 6 for each item. At that
 rate 12 items make 72 visits; the call made 144, so 72 are beyond the list.
 Functions past the twentieth are counted, in JSON too: narrow with `--file` to
 see them. `--growth` takes one `--name`, not several.
+
+Record the stories `--growth` reads with `VARIANCE_AUTHORITY_STORY_PAGE=off`
+beside `VARIANCE_AUTHORITY_STORY=1`: the page watch's reads of a document in
+Node, such as jsdom 26, can slow a test's own inserts, which `--growth` then
+reads as time the code spent. Off, the story keeps no `dom` or `page` lines.
 
 - A row is a place to read, not a defect. The longer list can hold bigger items:
   code that visits each row of each record is listed though its work is its

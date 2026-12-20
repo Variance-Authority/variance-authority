@@ -63,7 +63,7 @@ type Realm = {
  * settling close the watch until a test line opens. Self-contained: a page's
  * tape puts its source on the page.
  */
-function watchPage(tap: Pick<Tap, 'note' | 'notePage' | 'drainWith'>, global: Realm, readsText = true): void {
+function watchPage(tap: Pick<Tap, 'note' | 'notePage' | 'drainWith'>, global: Realm): void {
   const { document, MutationObserver: Watch } = global;
   if (document === undefined || typeof Watch !== 'function') return;
   // Where a document keeps the one watch a story put on it.
@@ -104,7 +104,7 @@ function watchPage(tap: Pick<Tap, 'note' | 'notePage' | 'drainWith'>, global: Re
   };
   // The text inside a node, leaving out what a field inside it holds.
   const textOf = (node: Seen): string =>
-    !readsText ? '' : node.nodeType === 3 ? node.nodeValue ?? '' : field(node) ? '' : Array.from(node.childNodes ?? [], textOf).join('');
+    node.nodeType === 3 ? node.nodeValue ?? '' : field(node) ? '' : Array.from(node.childNodes ?? [], textOf).join('');
   const nameOf = (node: Seen): string | undefined => {
     const given = node.getAttribute?.('aria-label') ?? node.getAttribute?.('alt') ?? node.getAttribute?.('title');
     if (given) return given;
@@ -132,7 +132,7 @@ function watchPage(tap: Pick<Tap, 'note' | 'notePage' | 'drainWith'>, global: Re
   // Whether a search could name the node: a role, an id or a label it says, or a text of its own outside a field.
   const findable = (node: Seen): boolean =>
     Boolean(node.getAttribute?.('role') || node.getAttribute?.('id') || node.getAttribute?.('aria-label')) ||
-    (readsText && Array.from(node.childNodes ?? []).some((inner) => inner.nodeType === 3 && Boolean(inner.nodeValue?.trim())) && !inField(node));
+    (Array.from(node.childNodes ?? []).some((inner) => inner.nodeType === 3 && Boolean(inner.nodeValue?.trim())) && !inField(node));
   const owner = (node: Seen): string => {
     const naming = (global as { [OWNER]?: unknown })[OWNER];
     const name = typeof naming === 'function' ? (naming as (node: Seen) => unknown)(node) : undefined;
@@ -237,6 +237,9 @@ function watchPage(tap: Pick<Tap, 'note' | 'notePage' | 'drainWith'>, global: Re
   });
 }
 
+/** Set to `off`, a story recorded in Node keeps no `dom` and `page` lines. */
+const PAGE_VARIABLE = 'VARIANCE_AUTHORITY_STORY_PAGE';
+
 /**
  * Have `scope`'s announcements, attention, console lines and page changes put
  * on `tap`, and its frameworks name the objects `tap` is handed.
@@ -249,10 +252,9 @@ function listen(tap: Pick<Tap, 'note' | 'notePage' | 'nameIn' | 'drainWith'>, sc
   const global = scope as Realm;
   global[NOTE] = (text: string): void => tap.note(String(text));
   tap.nameIn(scope);
-  // A DOM run in Node is not a browser, and reading its children can cost the
-  // subject: jsdom 26 rebuilds a child list it handed out on every later insert.
-  // Its watch names nodes by tag and attributes only, never by the text they hold.
-  watchPage(tap, global, false);
+  // A run that measures how cost grows turns the page watch off: its reads of
+  // the page can change the cost it measures, as jsdom 26's live child lists do.
+  if (process.env[PAGE_VARIABLE] !== 'off') watchPage(tap, global);
   const printer = global.console as (Console & { [NOTE]?: true }) | undefined;
   if (printer === undefined || printer[NOTE] === true) return;
   Object.defineProperty(printer, NOTE, { value: true });
