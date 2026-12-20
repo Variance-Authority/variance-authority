@@ -283,7 +283,7 @@ describe('what a test line did to the page', () => {
     const tap = openTap();
     const { window } = new JSDOM('<main></main>');
     const { document } = window;
-    // Every getter or method of the DOM standard that hands back a live collection, counted as the watch reads it.
+    // The live collections a node or a document hands out by tree position, counted as the watch reads them.
     const live: [object, string][] = [
       [window.Node.prototype, 'childNodes'],
       [window.Element.prototype, 'children'],

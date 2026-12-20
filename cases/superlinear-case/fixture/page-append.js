@@ -12,15 +12,13 @@ function appendRows(list, n) {
   for (let at = 0; at < n; at += 1) appendRow(list, at);
 }
 
-/** Puts a list on the page, lets the page's watchers see it, then times appending `n` rows to it, in ms per row. */
+/** Puts a list on the page, lets the page's watchers see it, then appends `n` rows to it. */
 export async function appendToPage(n) {
   const list = document.body.appendChild(document.createElement('ul'));
   list.appendChild(document.createElement('li')).textContent = 'first';
-  await new Promise((settled) => setTimeout(settled, 0));
-  const started = performance.now();
+  await Promise.resolve();
   appendRows(list, n);
-  const each = (performance.now() - started) / n;
   const rows = list.children.length;
   list.remove();
-  return { rows, each };
+  return rows;
 }

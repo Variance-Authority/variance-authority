@@ -1,10 +1,8 @@
 // A Vitest environment on jsdom 26, which `jest-environment-jsdom` 30 ships: up to that version, every insert
 // rebuilds each live list (`childNodes`, `children`) its parent has handed out. Laid out as the package
-// `vitest-environment-jsdom-26`, because a file's `@vitest-environment` names a package, never a path.
-import { createRequire } from 'node:module';
+// `vitest-environment-jsdom-26`: the `@vitest-environment` pragma reads word characters and hyphens, never a path.
+import { JSDOM } from 'jsdom-26';
 import { populateGlobal } from 'vitest/runtime';
-
-const { JSDOM } = createRequire(import.meta.url)('jsdom-26');
 
 export default {
   name: 'jsdom-26',

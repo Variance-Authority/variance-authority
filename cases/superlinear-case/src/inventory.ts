@@ -126,7 +126,7 @@ export const INVENTORY: readonly Case[] = [
     problem: 'Recorded with stories, appending rows to a list on a jsdom 26 page turned quadratic: 15 → 205 ms at 500 → 4,000 rows, where unrecorded it stays linear.',
     mechanism:
       'The story page watch read each added node\'s `childNodes` to name it. Up to jsdom 26, a node that has handed out that live list ' +
-      'rebuilds it on every later insert, so the recorder made each row cost the rows before it. The scenario\'s own clock asserts it stays linear.',
+      'rebuilds it on every later insert, so the recorder made each row cost the rows before it, which `--growth` reads as hidden cost.',
     before: 'The story page watch before #2905, on jsdom 26.1.0, the version `jest-environment-jsdom` 30 ships',
     measured:
       'Timed here, recorded, 500 → 4,000 rows: 15.3 → 205.2 ms before the fix; 2,000 → 16,000 rows: 33.6 → 176.7 ms after it, 13.8 → 77.9 ms unrecorded. ' +
