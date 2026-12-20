@@ -47,7 +47,7 @@ interface NativeSizedFamily {
 
 export interface NativeStorySized {
   /** Each family of two stories or more among `stories`, its sizes and its grown regions: `native/src/story_sized_napi.rs`. */
-  storySized?(stories: string[], sizing: boolean[]): NativeSizedFamily[];
+  storySized?(stories: string[], sizing: boolean[], process: string[], place: number[]): NativeSizedFamily[];
 }
 
 /** Why a family has no size: fewer than three stories, no growth more regions share than another, or sizes within four times of each other. */
@@ -103,7 +103,7 @@ export function readSized(root: string, entries: readonly StoryEntry[], sizing: 
   const grown: SizedRegion[] = [];
   const hidden: HiddenRegion[] = [];
   let sized = 0;
-  for (const family of read(entries.map((entry) => entry.path), [...sizing])) {
+  for (const family of read(entries.map((entry) => entry.path), [...sizing], entries.map((entry) => entry.process ?? ''), entries.map((entry) => entry.place ?? 0))) {
     for (const round of family.hidden) {
       hidden.push({
         file: inCheckout(root, round.function.file),

@@ -1054,8 +1054,8 @@ round stay flat, is listed beside the regions that outgrew the size:
 ```text
   1 round took longer the more rounds ran while its visits stayed flat, the steepest first;
   the cost is where no probe is, a builtin or code the recording left out, between one round's start and the next
-  slope 0.88  cases/superlinear-case/fixture/ours/spread-reducer.js:5  byKey/reduce.arg0  entry
-      0.011 ms a round at 200 rounds in n 200, 0.015 ms a round at 400 rounds in n 400, 0.024 ms a round at 800 rounds in n 800, 0.076 ms a round at 1,600 rounds in n 1600
+  slope 0.81  cases/superlinear-case/fixture/ours/spread-reducer.js:5  byKey/reduce.arg0  entry
+      0.068 ms a round at 800 rounds in n 800, 0.097 ms a round at 1,600 rounds in n 1600, 0.21 ms a round at 3,200 rounds in n 3200
 ```
 
 The rounds are the axis, so a family needs no size for this: its rounds must
@@ -1063,7 +1063,10 @@ reach three counts or more, the most at least four times the fewest. The most
 rounds must take 2 ms or more in every story, since a loop of microseconds is
 read in the clock's noise; where a test ran more than once at one count, the
 slowest run at the fewest rounds must stay under the fastest at the most. A
-round's time runs from its start to the next round's start, so the cost may be
+round's time is read between the first and the last tick the loop holds, since
+a tick before it or after it may hold work the loop did not do: a loop of fewer
+than about 512 visits holds too few ticks and is not read. A round's time runs
+from its start to the next round's start, so the cost may be
 under the round or after it in the loop that calls it: where listed rounds ran
 as many times as each other in every story, they are one loop seen from each
 region it visits once a round, and only the region the loop enters first is
@@ -1071,7 +1074,8 @@ listed. The story that ran a family's code first in its process ran it before
 the engine compiled it, and its rounds hold that cost; with sizes run smallest
 first it would slow the fewest rounds and hide a rise, so it is left out of the
 time reading, and a family must still reach three counts without it. A Rust
-story keeps no clock, so this reads JavaScript stories only.
+story keeps no clock, and a story a browser page hands over keeps none yet, so
+this reads JavaScript stories that ran in Node only.
 
 A cost a fixed per-round cost swamps is not read. A scan that reads a file in
 8 KiB chunks up to a 1 MiB cap and re-splits its text on each read is quadratic

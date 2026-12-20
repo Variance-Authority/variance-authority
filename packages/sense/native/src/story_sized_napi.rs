@@ -84,9 +84,11 @@ pub struct SizedFamily {
 
 /// The families of `stories`, each with its sizes and grown regions read from the stories `sizing` says, and the rounds
 /// of all of them whose time grew; a family of one story left out.
+/// Each story's `process`, empty where it is unknown, and its `place` among that process's readings say which ran its
+/// family's code cold.
 /// bound: out, one row a family of two stories or more and the regions grown in it; in, one path per case the flags match, the list `listStories` already holds in JS
 #[napi(catch_unwind)]
-pub fn story_sized(stories: Vec<String>, sizing: Vec<bool>) -> napi::Result<Vec<SizedFamily>> {
+pub fn story_sized(stories: Vec<String>, sizing: Vec<bool>, process: Vec<String>, place: Vec<u32>) -> napi::Result<Vec<SizedFamily>> {
     let (directories, records) = records_of(&stories).map_err(napi::Error::from_reason)?;
     let regions = Regions::each(&records).map_err(napi::Error::from_reason)?;
     // Each whole story's visits by region, and its family.
@@ -184,7 +186,11 @@ pub fn story_sized(stories: Vec<String>, sizing: Vec<bool>) -> napi::Result<Vec<
             let every: Vec<&Member> = family.iter().collect();
             // Every story's rounds are timed, a call handed a list or not: the clock does not read the list. A story that
             // ran the family's code first in its process ran it cold, and is left out.
-            let cold = cold(every.iter().map(|(story, _, _, _)| stories[*story as usize].as_str()));
+            let ran: Vec<Option<(&str, u32)>> = every
+                .iter()
+                .map(|(story, _, _, _)| Some((process.get(*story as usize).filter(|one| !one.is_empty())?.as_str(), *place.get(*story as usize)?)))
+                .collect();
+            let cold = cold(&ran);
             let warm: Vec<&Member> = every.iter().zip(cold).filter(|(_, cold)| !cold).map(|(member, _)| *member).collect();
             let hidden = if alike(&warm) {
                 let timed: Vec<FxHashMap<u32, Rounds>> = warm.iter().map(|(_, _, timed, _)| timed.clone()).collect();

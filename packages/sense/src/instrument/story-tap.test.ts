@@ -190,6 +190,24 @@ describe('a story tap', () => {
     expect(times).toEqual([...times].sort((a, b) => a - b));
   });
 
+  it('keeps one clock reading where cases switch on a full tape', () => {
+    const engine = probeLog.createEngine(false, probeSet.probeSet);
+    engine.use(engine.open('first'));
+    const tap = storyTap.createTap(engine, 8);
+    const { run } = load(tap.root);
+    tap.reset();
+
+    run(200); // fills the tape
+    for (let switched = 0; switched < 100; switched += 1) {
+      engine.use(engine.open(switched % 2 === 0 ? 'second' : 'first'));
+      run(0);
+    }
+
+    const places = tap.read().ticks!.filter((_, at) => at % 2 === 0);
+    // The full tape's place, once for the cases that switched on it and once for the read.
+    expect(places.filter((place) => place === 8)).toHaveLength(2);
+  });
+
   it('says which case each visit belonged to when the async context decides', async () => {
     const engine = probeLog.createEngine(true, probeSet.probeSet);
     const ambient = engine.open('');

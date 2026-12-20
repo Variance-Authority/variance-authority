@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 const { decodeStory } = (await import('../../dist/story/decode.js')) as typeof import('./decode.js');
 
 /** The format as it ships: built, because it `require`s its neighbours by the names the build gives them. */
-const { caseStem, encodeStory } = (await import('../../dist/story/format.cjs')).default as typeof import('./format.cjs');
+const { caseStem, encodeStory, readingOf } = (await import('../../dist/story/format.cjs')).default as typeof import('./format.cjs');
 
 const KEY = 'src/theme.test.ts\u0000shows the theme\u00001';
 
@@ -104,5 +104,17 @@ describe('the case a reading is of', () => {
     expect(caseStem('a.test.ts', 'adds')).toBe(caseStem('a.test.ts', 'adds', undefined));
     expect(caseStem('a.test.ts', 'adds', 'chromium')).not.toBe(caseStem('a.test.ts', 'adds'));
     expect(caseStem('a.test.ts', 'adds', 'chromium')).not.toBe(caseStem('a.test.ts', 'adds', 'firefox'));
+  });
+});
+
+describe('a reading\'s name', () => {
+  const stem = '0123456789abcdef0123456789abcdef';
+  it('says the process that wrote it, its cycle included, and how many readings that process wrote before it', () => {
+    expect(readingOf(`${stem}.1797721182494-1653-2~1650-a.story`)).toMatchObject({ process: '1653~1650-a', place: 2 });
+    expect(readingOf(`${stem}.1797721182494-1653-2.load.story`)).toMatchObject({ process: '1653~', place: 2, label: 'load' });
+  });
+  it('says no process where the name holds none', () => {
+    expect(readingOf(`${stem}.story`)).toEqual({ stem });
+    expect(readingOf(`${stem}.1797721182494.story`)).not.toHaveProperty('process');
   });
 });

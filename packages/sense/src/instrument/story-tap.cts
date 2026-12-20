@@ -276,8 +276,10 @@ function createTap(engine: Engine, limit: number, live = false): Tap {
       seen = activation;
       at.push(taped);
       keys.push(engine.current().key);
-      // A segment's start is the end of the one before it, so every segment's last visit has a clock after it.
-      ticks.push(taped, now());
+      // A segment's start is the end of the one before it, so every segment's last visit has a clock after it. Segments
+      // that start at one place, as cases switching on a full tape do, keep the latest.
+      if (ticks[ticks.length - 2] === taped) ticks[ticks.length - 1] = now();
+      else ticks.push(taped, now());
     }
     visits += 1;
     if (taped >= limit) return;

@@ -49,6 +49,9 @@ interface ReadingName {
   readonly written?: number;
   readonly label?: string;
   readonly storyRun?: string;
+  /** The process that wrote it, its id and its cycle, and how many readings that process wrote before it. */
+  readonly process?: string;
+  readonly place?: number;
 }
 
 /** A reading's file name read back, or `undefined` for a name no writer gives. */
@@ -59,7 +62,9 @@ function readingOf(fileName: string): ReadingName | undefined {
   const [stamp, storyRun] = parts[1]!.split('~');
   const written = Number(stamp!.split('-')[0]);
   if (!Number.isFinite(written) || parts.length > 4) return undefined;
-  return { stem: parts[0]!, written, ...(parts.length === 4 ? { label: parts[2]! } : {}), ...(storyRun ? { storyRun } : {}) };
+  const [, pid, place] = stamp!.split('-');
+  const ran = pid !== undefined && place !== undefined && /^\d+$/u.test(place) ? { process: `${pid}~${storyRun ?? ''}`, place: Number(place) } : {};
+  return { stem: parts[0]!, written, ...(parts.length === 4 ? { label: parts[2]! } : {}), ...(storyRun ? { storyRun } : {}), ...ran };
 }
 
 interface ReadingFile {

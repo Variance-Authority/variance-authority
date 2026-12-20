@@ -25,37 +25,53 @@ pub(crate) struct Rounds {
     pub span: f64,
 }
 
-/// When each visit of `story` was made, as the clock says: the stamp a live head kept of each, or between the ticks a
-/// test's tap kept, read on the line between the two around it. A visit outside them takes the nearest; `None` where
-/// the story holds no clock.
-pub(crate) fn clock(story: &Story) -> Option<impl Fn(usize) -> f64 + '_> {
+/// When the visits of a story were made, as the clock says: the stamp a live head kept of each, or the ticks a test's
+/// tap kept, in place order.
+pub(crate) struct Clock {
+    ticks: Vec<(usize, f64)>,
+}
+
+/// The clock of `story`; `None` where the story holds none.
+pub(crate) fn clock(story: &Story) -> Option<Clock> {
     let ticks: Vec<(usize, f64)> = match &story.stamps {
         Some(stamps) => stamps.iter().copied().enumerate().collect(),
         None => story.ticks.clone(),
     };
-    (!ticks.is_empty()).then_some({
-        move |at: usize| {
-            let after = ticks.partition_point(|(tick, _)| *tick <= at);
-            match (
-                after.checked_sub(1).map(|before| ticks[before]),
-                ticks.get(after),
-            ) {
-                (Some((from, then)), Some((to, next))) => {
-                    then + (next - then) * (at - from) as f64 / (to - from) as f64
-                }
-                (Some((_, then)), None) => then,
-                (None, Some((_, next))) => *next,
-                (None, None) => unreachable!("ticks is not empty"),
-            }
-        }
-    })
+    (!ticks.is_empty()).then_some(Clock { ticks })
 }
 
-/// The reading of a region visited `rounds` times, first at visit `first` and last at `last`, on `time`.
-pub(crate) fn rounds(rounds: u64, first: usize, last: usize, time: &impl Fn(usize) -> f64) -> Option<Rounds> {
+impl Clock {
+    /// When visit `at` was made, read on the line between the two ticks around it; a visit outside them takes the
+    /// nearest.
+    pub(crate) fn at(&self, at: usize) -> f64 {
+        let ticks = &self.ticks;
+        let after = ticks.partition_point(|(tick, _)| *tick <= at);
+        match (after.checked_sub(1).map(|before| ticks[before]), ticks.get(after)) {
+            (Some((from, then)), Some((to, next))) => then + (next - then) * (at - from) as f64 / (to - from) as f64,
+            (Some((_, then)), None) => then,
+            (None, Some((_, next))) => *next,
+            (None, None) => unreachable!("a clock has a tick"),
+        }
+    }
+
+    /// The first and the last tick from visit `first` to visit `last`, where they are two: what the clock read while a
+    /// loop ran. A tick outside them may hold what ran before or after the loop, its visits none of the loop's.
+    fn within(&self, first: usize, last: usize) -> Option<((usize, f64), (usize, f64))> {
+        let from = self.ticks.partition_point(|(tick, _)| *tick < first);
+        let to = self.ticks.partition_point(|(tick, _)| *tick <= last).checked_sub(1)?;
+        (to > from).then(|| (self.ticks[from], self.ticks[to]))
+    }
+}
+
+/// The reading of a region visited `rounds` times, first at visit `first` and last at `last`, on `clock`. Its time is
+/// read between the ticks the loop holds, its rounds there counted by its visits a round; none where it holds fewer
+/// than two ticks.
+pub(crate) fn rounds(rounds: u64, first: usize, last: usize, clock: &Clock) -> Option<Rounds> {
     let gaps = rounds.checked_sub(1).filter(|gaps| *gaps > 0)? as f64;
-    let span = time(last) - time(first);
-    Some(Rounds { first, rounds: rounds as f64, visits: (last - first) as f64 / gaps, time: span / gaps, span })
+    let visits = (last - first) as f64 / gaps;
+    let ((from, then), (to, next)) = clock.within(first, last)?;
+    let span = next - then;
+    Some(Rounds { first, rounds: rounds as f64, visits, time: span * visits / (to - from) as f64, span })
 }
 
 /// Whether one family's readings of a round, one a story, show hidden cost, and the log-log slope of its time against
@@ -110,23 +126,13 @@ pub(crate) fn hidden_in(stories: &[rustc_hash::FxHashMap<u32, Rounds>]) -> Vec<(
     marked
 }
 
-/// Of readings of one family, by their paths, those that ran its code first in their process: the first run of a function
-/// is read before the engine has compiled it, so its rounds hold the compile and run slower than every later one, and in a
-/// family whose sizes run smallest first that slowness lands on the fewest rounds and hides a rise. A process and a
-/// reading's place in it are read from its name, `<stem>.<written>-<pid>-<n>[~<cycle>][.<label>].story`; a name without
-/// them is never cold.
-pub(crate) fn cold<'a>(paths: impl IntoIterator<Item = &'a str>) -> Vec<bool> {
-    let ran: Vec<Option<(&str, &str, u64)>> = paths
-        .into_iter()
-        .map(|path| {
-            let name = std::path::Path::new(path).file_name()?.to_str()?;
-            let (stamp, run) = name.split('.').nth(1)?.split_once('~').unwrap_or((name.split('.').nth(1)?, ""));
-            let mut parts = stamp.split('-').skip(1);
-            Some((parts.next()?, run, parts.next()?.parse().ok()?))
-        })
-        .collect();
+/// Of readings of one family, by the process each ran in and its place among that process's readings, those that ran
+/// its code first in their process: the first run of a function is read before the engine has compiled it, so its
+/// rounds hold the compile and run slower than every later one, and in a family whose sizes run smallest first that
+/// slowness lands on the fewest rounds and hides a rise. A reading whose process is unknown is never cold.
+pub(crate) fn cold(ran: &[Option<(&str, u32)>]) -> Vec<bool> {
     ran.iter()
-        .map(|one| one.is_some_and(|(pid, run, at)| ran.iter().flatten().filter(|(other, again, _)| (other, again) == (&pid, &run)).all(|(_, _, other)| *other >= at)))
+        .map(|one| one.is_some_and(|(process, at)| ran.iter().flatten().filter(|(other, _)| *other == process).all(|(_, other)| *other >= at)))
         .collect()
 }
 

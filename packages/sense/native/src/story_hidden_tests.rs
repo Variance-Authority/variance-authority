@@ -74,17 +74,27 @@ fn a_test_story_tells_time_between_its_ticks_and_a_live_one_by_its_stamps() {
     told.ticks = vec![(0, 10.0), (256, 20.0), (512, 40.0)];
     let time = clock(&told).expect("ticked");
     assert_eq!(
-        (time(0), time(128), time(384), time(599)),
+        (time.at(0), time.at(128), time.at(384), time.at(599)),
         (10.0, 15.0, 30.0, 40.0)
     );
-    let reading = rounds(3, 128, 384, &time).expect("two gaps");
+    let reading = rounds(3, 0, 512, &time).expect("two ticks");
     assert_eq!(
         (reading.visits, reading.time, reading.span),
-        (128.0, 7.5, 15.0)
+        (256.0, 15.0, 30.0)
     );
     assert!(clock(&story(&[0; 3], &[])).is_none());
     let stamped = crate::story_route_fixtures::stamped(story(&[0; 3], &[]), &[1.0, 2.0, 4.0]);
-    assert_eq!(clock(&stamped).expect("stamped")(2), 4.0);
+    assert_eq!(clock(&stamped).expect("stamped").at(2), 4.0);
+    assert_eq!(rounds(3, 0, 2, &clock(&stamped).expect("stamped")).expect("stamped").time, 1.5);
+}
+
+#[test]
+fn a_loop_that_ends_between_two_ticks_takes_none_of_what_ran_after_it() {
+    // A cheap loop of 30 visits, then 1000 ms of work no region visits before the tape is read: the read's tick holds
+    // that work, and the loop holds no tick of its own.
+    let mut told = story(&[0; 40], &[]);
+    told.ticks = vec![(0, 0.0), (40, 1000.0)];
+    assert!(rounds(16, 5, 35, &clock(&told).expect("ticked")).is_none());
 }
 
 #[test]
@@ -100,9 +110,8 @@ fn of_a_loop_read_from_each_region_it_visits_once_a_round_only_its_head_is_named
 
 #[test]
 fn the_reading_that_ran_a_family_first_in_its_process_is_cold() {
-    let at = |pid: u32, n: u32, run: &str| format!("/s/0123456789abcdef0123456789abcdef.1797721182494-{pid}-{n}{run}.story");
-    let paths = [at(1653, 2, "~1650-a"), at(1653, 1, "~1650-a"), at(1653, 4, "~1650-a"), at(1570, 3, "~1560-b"), at(1570, 5, "~1560-b"), at(1653, 1, "~1651-c")];
-    assert_eq!(cold(paths.iter().map(String::as_str)), vec![false, true, false, true, false, true]);
-    // A name with no process, written before readings were kept, is never cold.
-    assert_eq!(cold(["/s/0123456789abcdef0123456789abcdef.story"]), vec![false]);
+    let ran = [Some(("1653~1650-a", 2)), Some(("1653~1650-a", 1)), Some(("1653~1650-a", 4)), Some(("1570~1560-b", 3)), Some(("1570~1560-b", 5)), Some(("1653~1651-c", 1))];
+    assert_eq!(cold(&ran), vec![false, true, false, true, false, true]);
+    // A reading with no process, written before readings were kept, is never cold.
+    assert_eq!(cold(&[None, Some(("1653~1650-a", 2))]), vec![false, true]);
 }

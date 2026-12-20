@@ -37,6 +37,9 @@ export interface StoryEntry {
   readonly written?: number;
   /** The recorded cycle that wrote this reading, where the writer named it. */
   readonly storyRun?: string;
+  /** The process that wrote this reading, and how many readings it wrote before: the first of a family's ran its code cold. */
+  readonly process?: string;
+  readonly place?: number;
   /** The writer may have discarded earlier readings of this case. */
   readonly retentionReached?: true;
   /** What the run called it: the value of `VARIANCE_AUTHORITY_STORY` when it was not `1`. */
@@ -62,6 +65,7 @@ export function listStories(root: string): StoryEntry[] {
           visits: story.visits,
           ...(reading.written === undefined ? {} : { written: reading.written }),
           ...(reading.storyRun === undefined ? {} : { storyRun: reading.storyRun }),
+          ...(reading.process === undefined ? {} : { process: reading.process, place: reading.place! }),
           ...(retentionReached ? { retentionReached: true } : {}),
           ...(reading.label === undefined ? {} : { label: reading.label }),
           ...(story.stopped === undefined ? {} : { stopped: story.stopped }),
