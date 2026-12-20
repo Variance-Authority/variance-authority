@@ -107,14 +107,13 @@ function watchPage(tap: Pick<Tap, 'note' | 'notePage' | 'drainWith'>, global: Re
   // keeps a handed-out child list up to date on every later insert, and happy-dom finds a sibling by its place.
   const textOf = (node: Seen): string => {
     if (node.nodeType === 3) return node.nodeValue ?? '';
-    if (field(node)) return '';
+    if (inField(node)) return '';
     const whole = node.textContent ?? '';
     let text = '';
     let at = 0;
-    fields: for (const inner of Array.from(node.querySelectorAll?.([...FIELDS, '[contenteditable]'].join(', ')) ?? [])) {
-      if (!field(inner)) continue;
-      // A field inside another field is cut with it.
-      for (let above = inner.parentNode; above && above !== node; above = above.parentNode) if (field(above)) continue fields;
+    for (const inner of Array.from(node.querySelectorAll?.([...FIELDS, '[contenteditable]'].join(', ')) ?? [])) {
+      // A field inside another field is cut with it; above `node`, none stands.
+      if (!field(inner) || (inner.parentNode && inField(inner.parentNode))) continue;
       const held = inner.textContent ?? '';
       if (!held) continue;
       // Cut where it stands once from here on, overlaps counted.
