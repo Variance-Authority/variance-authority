@@ -13,8 +13,9 @@ const FLAT: f64 = 0.25;
 /// The fewest milliseconds the most rounds must take, every story at that count: a loop of microseconds is read in the
 /// clock's noise and a test tap's ticks, a few hundred visits apart.
 const SPAN_MS: f64 = 2.0;
-/// The fewest visits a stretch of a loop holds, the spacing of a test tap's ticks: a live head stamps every visit, and a
-/// stretch of one round there reads a few microseconds, where the clock's own step is.
+/// The fewest visits a stretch of a loop holds, the spacing of a test tap's ticks (`TICK` in `story-tap.cts`): a live
+/// head stamps every visit, and a tap ticks at each change of activation too, so a stretch of one round there reads a
+/// few microseconds, where the clock's own step is.
 const STRETCH: f64 = 256.0;
 
 /// One story's reading of one round region: where its first round began, how many rounds it ran, the visits and the
@@ -71,7 +72,7 @@ impl Clock {
 /// place at most, where it would raise a mean over all of them; cost each round pays raises every stretch. Each cut is
 /// found by a search, so a region pays for its stretches, not for every visit its span holds.
 fn pace(ticks: &[(usize, f64)], wide: f64) -> f64 {
-    let (wide, end) = (wide.max(1.0).ceil() as usize, ticks.len() - 1);
+    let (wide, end) = (wide.ceil() as usize, ticks.len() - 1);
     let mut cuts = vec![0];
     loop {
         let from = cuts[cuts.len() - 1];
@@ -91,15 +92,14 @@ fn pace(ticks: &[(usize, f64)], wide: f64) -> f64 {
 }
 
 /// The reading of a region visited `rounds` times, first at visit `first` and last at `last`, on `clock`. Its time is
-/// read between the ticks the loop holds, a round's visits at their [`pace`] over stretches of a round and [`STRETCH`] or
-/// more; none
-/// where it holds fewer than two ticks.
+/// read between the ticks the loop holds, a round's visits at their [`pace`] over stretches of a round and [`STRETCH`]
+/// or more, and its time in all is that round's over every gap between rounds, so a stall carries neither past what
+/// the clock reads; none where it holds fewer than two ticks.
 pub(crate) fn rounds(rounds: u64, first: usize, last: usize, clock: &Clock) -> Option<Rounds> {
     let gaps = rounds.checked_sub(1).filter(|gaps| *gaps > 0)? as f64;
     let visits = (last - first) as f64 / gaps;
-    let ticks = clock.within(first, last)?;
-    let span = ticks[ticks.len() - 1].1 - ticks[0].1;
-    Some(Rounds { first, rounds: rounds as f64, visits, time: pace(ticks, visits.max(STRETCH)) * visits, span })
+    let time = pace(clock.within(first, last)?, visits.max(STRETCH)) * visits;
+    Some(Rounds { first, rounds: rounds as f64, visits, time, span: time * gaps })
 }
 
 /// Whether one family's readings of a round, one a story, show hidden cost, and the log-log slope of its time against

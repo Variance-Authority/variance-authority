@@ -144,11 +144,24 @@ fn a_round_that_pays_in_every_stretch_is_hidden_cost_read_from_its_ticks() {
 }
 
 #[test]
-fn a_stretch_shorter_than_a_round_joins_the_one_before_it() {
-    // Stretches of 256 visits: the last 44 visits join the second stretch, which then holds 100 ms over 300 visits.
+fn a_loop_too_short_to_time_is_not_read_because_a_stall_lengthened_its_largest_run() {
+    // Round `r` takes `r` tenths of a nanosecond, so the largest run holds half a millisecond of rounds; a 3 ms stall
+    // in one of its stretches would carry it past the least time the clock reads.
+    let read = |count: u64, stall: f64| {
+        let visits = 2 * count as usize;
+        let mut told = story(&vec![0; visits], &[]);
+        told.ticks = (0..visits).step_by(256).map(|at| (at, 1e-7 * ((at / 2) as f64).powi(2) / 2.0 + if at >= 1280 { stall } else { 0.0 })).collect();
+        rounds(count, 0, visits - 2, &clock(&told).expect("ticked")).expect("two ticks")
+    };
+    assert_eq!(hidden(&[read(400, 0.0), read(800, 0.0), read(1600, 0.0), read(3200, 3.0)]), None);
+}
+
+#[test]
+fn a_tail_shorter_than_a_stretch_joins_the_one_before_it() {
+    // Stretches of 256 visits: the last 44 visits join the second stretch, which then holds 356 ms over 300 visits.
     let ticks = [(0, 0.0), (256, 256.0), (512, 512.0), (556, 556.0 + 56.0)];
     assert_eq!(pace(&ticks, 256.0), (1.0 + 356.0 / 300.0) / 2.0);
-    // Ticks fewer visits apart than a round are one stretch.
+    // Ticks fewer visits apart than a stretch are one stretch.
     assert_eq!(pace(&ticks, 1000.0), 612.0 / 556.0);
 }
 
