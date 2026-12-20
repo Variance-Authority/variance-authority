@@ -196,20 +196,6 @@ describe('what a test line did to the page', () => {
     expect(said.join('\n')).not.toMatch(/draft|hunter/);
   });
 
-  it('writes no text for what holds a text box when the box\'s text could stand in more than one place', () => {
-    const tap = openTap();
-    const { window } = new JSDOM('<main><label>ab<textarea>aba</textarea></label></main>');
-    const { document } = window;
-    listen(tap, { console: { ...console }, document, MutationObserver: window.MutationObserver });
-
-    tap.root.c(10);
-    document.querySelector('label')!.remove();
-    tap.root.c(11);
-
-    // "ababa" holds the box's "aba" at the start and at the end, so no cut can say which part is the label's own.
-    expect(tap.read().notes.map(([, , text]) => text)).toEqual(['dom − label', 'page +0 −1 nodes, 0 attributes, 0 text']);
-  });
-
   it('never writes what a person typed into an editable region, or which option a list has chosen', () => {
     const tap = openTap();
     const { window } = new JSDOM(
@@ -293,62 +279,17 @@ describe('what a test line did to the page', () => {
     expect(Math.max(...said.map((text) => text.length))).toBeLessThanOrEqual(storyTap.NOTE_LENGTH);
   });
 
-  it('walks no node\'s children, so a page it described costs its next insert no more than before', () => {
+  it('starts no page watch under jsdom, whose child lists cost every later insert once read', () => {
     const tap = openTap();
     const { window } = new JSDOM('<main></main>');
     const { document } = window;
-    // Every way to walk a node's children: the live collections a node or a document hands out by tree position, which
-    // some pages keep up to date on every later insert, and the siblings, which some pages find by their place.
-    const live: [object, string][] = [
-      [window.Node.prototype, 'childNodes'],
-      [window.Node.prototype, 'firstChild'],
-      [window.Node.prototype, 'lastChild'],
-      [window.Node.prototype, 'nextSibling'],
-      [window.Node.prototype, 'previousSibling'],
-      [window.Element.prototype, 'firstElementChild'],
-      [window.Element.prototype, 'nextElementSibling'],
-      [window.Element.prototype, 'children'],
-      [window.Document.prototype, 'children'],
-      [window.DocumentFragment.prototype, 'children'],
-      [window.Element.prototype, 'getElementsByTagName'],
-      [window.Element.prototype, 'getElementsByTagNameNS'],
-      [window.Element.prototype, 'getElementsByClassName'],
-      [window.Document.prototype, 'getElementsByTagName'],
-      [window.Document.prototype, 'getElementsByTagNameNS'],
-      [window.Document.prototype, 'getElementsByClassName'],
-      [window.Document.prototype, 'getElementsByName'],
-    ];
-    let reads = 0;
-    for (const [owner, key] of live) {
-      const own = Object.getOwnPropertyDescriptor(owner, key)!;
-      const counted = (wrapped: (...values: unknown[]) => unknown) =>
-        function (this: unknown, ...values: unknown[]): unknown {
-          reads += 1;
-          return wrapped.apply(this, values);
-        };
-      Object.defineProperty(owner, key, own.get ? { ...own, get: counted(own.get) } : { ...own, value: counted(own.value) });
-    }
-    listen(tap, { console: { ...console }, document, MutationObserver: window.MutationObserver });
+    listen(tap, { console: { ...console }, document, MutationObserver: window.MutationObserver, navigator: window.navigator });
 
     tap.root.c(3);
-    const list = document.createElement('ul');
-    list.setAttribute('role', 'list');
-    const first = document.createElement('li');
-    first.append('first ', document.createElement('b'), document.createTextNode('row'));
-    list.append(first);
-    document.querySelector('main')!.append(list);
+    document.querySelector('main')!.append(document.createElement('ul'));
     tap.root.c(4);
-    list.append(document.createElement('li'));
-    tap.root.c(5);
 
-    // The watch named both nodes by their text, and walked the children of neither.
-    const { notes } = tap.read();
-    expect(notes.map(([, , text]) => text).filter((text) => text.startsWith('dom +'))).toEqual([
-      'dom + ul role="list" "first row"',
-      'dom + li "first row"',
-      'dom + li',
-    ]);
-    expect(reads).toBe(0);
+    expect(tap.read().notes.map(([, , text]) => text).filter((text) => /^(dom|page) /.test(text))).toEqual([]);
   });
 
   it('starts no page watch in a realm with no document', () => {

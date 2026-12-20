@@ -28,7 +28,7 @@ interface Seen {
   readonly nodeType: number;
   readonly nodeName: string;
   readonly nodeValue: string | null;
-  readonly textContent?: string | null;
+  readonly childNodes?: ArrayLike<Seen>;
   readonly parentNode: Seen | null;
   getAttribute?(name: string): string | null;
   querySelectorAll?(selector: string): ArrayLike<Seen>;
@@ -54,6 +54,7 @@ type Realm = {
   console?: Console;
   document?: object;
   MutationObserver?: new (seen: (changes: Change[]) => void) => Observer;
+  navigator?: { readonly userAgent?: string };
 };
 
 /**
@@ -62,10 +63,16 @@ type Realm = {
  * `page +N −M nodes, A attributes, T text`. A hook's line and a case's
  * settling close the watch until a test line opens. Self-contained: a page's
  * tape puts its source on the page.
+ *
+ * Off under jsdom: reading a node's `childNodes` there rebuilds the list on
+ * every later insert into it, so watching made a recorded test's inserts
+ * quadratic. On again once jsdom counts a stale list without rebuilding it
+ * (thearnica/jsdom#1).
  */
 function watchPage(tap: Pick<Tap, 'note' | 'notePage' | 'drainWith'>, global: Realm): void {
   const { document, MutationObserver: Watch } = global;
   if (document === undefined || typeof Watch !== 'function') return;
+  if (global.navigator?.userAgent?.includes('jsdom')) return;
   // Where a document keeps the one watch a story put on it.
   const PAGE = Symbol.for('variance-authority.story.page-watch');
   // Where a framework calls when it commits to the page, and where it names the component that owns a node.
@@ -102,28 +109,9 @@ function watchPage(tap: Pick<Tap, 'note' | 'notePage' | 'drainWith'>, global: Re
     for (let at = node.nodeType === 1 ? node : parent; at; at = at.parentNode) if (field(at)) return true;
     return false;
   };
-  // A node's text, without what a field inside it holds: each field's text is cut where it stands once in
-  // `textContent`, and a text that could stand in two places gives no text. The watch walks no children: jsdom 26
-  // keeps a handed-out child list up to date on every later insert, and happy-dom finds a sibling by its place.
-  const textOf = (node: Seen): string => {
-    if (node.nodeType === 3) return node.nodeValue ?? '';
-    if (inField(node)) return '';
-    const whole = node.textContent ?? '';
-    let text = '';
-    let at = 0;
-    for (const inner of Array.from(node.querySelectorAll?.([...FIELDS, '[contenteditable]'].join(', ')) ?? [])) {
-      // A field inside another field is cut with it; above `node`, none stands.
-      if (!field(inner) || (inner.parentNode && inField(inner.parentNode))) continue;
-      const held = inner.textContent ?? '';
-      if (!held) continue;
-      // Cut where it stands once from here on, overlaps counted.
-      const from = whole.indexOf(held, at);
-      if (from < 0 || whole.indexOf(held, from + 1) >= 0) return '';
-      text += whole.slice(at, from);
-      at = from + held.length;
-    }
-    return text + whole.slice(at);
-  };
+  // The text inside a node, leaving out what a field inside it holds.
+  const textOf = (node: Seen): string =>
+    node.nodeType === 3 ? node.nodeValue ?? '' : field(node) ? '' : Array.from(node.childNodes ?? [], textOf).join('');
   const nameOf = (node: Seen): string | undefined => {
     const given = node.getAttribute?.('aria-label') ?? node.getAttribute?.('alt') ?? node.getAttribute?.('title');
     if (given) return given;
@@ -149,9 +137,9 @@ function watchPage(tap: Pick<Tap, 'note' | 'notePage' | 'drainWith'>, global: Re
       .join(' ');
   };
   // Whether a search could name the node: a role, an id or a label it says, or a text of its own outside a field.
-  const findable = (node: Seen, ownText: boolean): boolean =>
+  const findable = (node: Seen): boolean =>
     Boolean(node.getAttribute?.('role') || node.getAttribute?.('id') || node.getAttribute?.('aria-label')) ||
-    (ownText && !inField(node));
+    (Array.from(node.childNodes ?? []).some((inner) => inner.nodeType === 3 && Boolean(inner.nodeValue?.trim())) && !inField(node));
   const owner = (node: Seen): string => {
     const naming = (global as { [OWNER]?: unknown })[OWNER];
     const name = typeof naming === 'function' ? (naming as (node: Seen) => unknown)(node) : undefined;
@@ -174,16 +162,8 @@ function watchPage(tap: Pick<Tap, 'note' | 'notePage' | 'drainWith'>, global: Re
       of.add(node);
       const it = described(node, true, parent);
       if (it !== undefined) told.push(`dom ${sign} ${it}${owner(node)}`);
-      const inners = Array.from(node.querySelectorAll?.('*') ?? []);
-      // A node's own text says something where its text says more than its elements' texts together do.
-      const below = new Map<Seen, number>();
-      // How many characters of each one's text are not white space.
-      const says = inners.map((inner) => (inner.textContent ?? '').replace(/\s+/g, '').length);
-      inners.forEach((inner, at) => {
-        if (inner.parentNode) below.set(inner.parentNode, (below.get(inner.parentNode) ?? 0) + says[at]!);
-      });
-      for (const [at, inner] of inners.entries()) {
-        if (of.has(inner) || !findable(inner, says[at]! > (below.get(inner) ?? 0))) continue;
+      for (const inner of Array.from(node.querySelectorAll?.('*') ?? [])) {
+        if (of.has(inner) || !findable(inner)) continue;
         of.add(inner);
         told.push(`dom ${sign} ${described(inner)!}${owner(inner)}`);
       }
