@@ -159,7 +159,9 @@ The process holds these rules:
 What a test asserts, and how it reads, comes from the requirement, not the
 code: the rules and examples, the invariants the code keeps, and the rung a
 claim stands on are in [writing](references/writing.md); the states it moves
-through are a [state chart](references/plan.md#draw-a-state-chart).
+through are a [state chart](references/plan.md#draw-a-state-chart). Use an
+[executable plan](references/plan.md#check-a-transition-with-an-executable-plan)
+when an ordered history can drop evidence or change a later decision.
 
 A change of behaviour then starts from the case you chose, before the code:
 

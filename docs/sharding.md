@@ -245,7 +245,7 @@ leaves out before any starts. Set at all, even empty, it selects, and the change
 is measured from the commit the record names. Each shard reads the record from
 the share, as above, and places only the files the change selects.
 
-`variance shards` counts the same way with two flags:
+`variance shards` takes these flags when it counts a selection:
 
 - **`--since <ref>`** leaves out of the count the files the change lets the run
   skip, as the shards themselves leave them out. As for the shards, the change is
@@ -263,8 +263,12 @@ the share, as above, and places only the files the change selects.
   siblings run the selection, so a file lands in two shards. A shard handed a
   file it cannot read stops, naming the file. Each shard also starts its files
   by the distances in that reading, so it builds no index and reads no git to
-  order them. Count with `--at-distance 0-` so the reading carries every hop:
-  a shard asked for a pass by distance refuses a reading that measured none.
+  order them. When shards of a pull request run several passes, count with
+  `--at-distance 0-` so the reading carries every hop.
+
+In a [merge queue](selecting.md#a-pull-request-in-the-merge-queue), a shard
+uses the planner's decision about what already ran. See “Hand a merge queue
+selection to its shards” in the `variance-authority` skill.
 
 With the list, a change that affects no test answers `0 shards`, and the build
 starts none. Without it, only recorded files are counted, the answer says so,
@@ -339,6 +343,13 @@ jobs:
           path: ${{ runner.temp }}/base
           retention-days: 30
           if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        if: github.event_name == 'pull_request'
+        with:
+          name: variance-reading
+          path: ${{ runner.temp }}/reading
+          retention-days: 30
+          if-no-files-found: error
 
   test:
     needs: plan
@@ -365,8 +376,8 @@ jobs:
           path: ${{ runner.temp }}/reading
       - run: |
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
-            npx --no-install variance index --fast-index
             export VARIANCE_AUTHORITY_SINCE=
+            export VARIANCE_AUTHORITY_AT_DISTANCE=0-
             export VARIANCE_AUTHORITY_READING="$RUNNER_TEMP/reading/unit.json"
           fi
           npx vitest run --shard ${{ matrix.shard }}
@@ -379,8 +390,9 @@ Playwright shards kept out of the share as [above](#start-only-what-the-change-n
 `VARIANCE_AUTHORITY_SINCE` is set only on a pull request, since setting it at
 all selects. The record comes from the share, so the suite needs
 `"carry": "share"`: with no record to read, every test file runs. `plan` hands every
-shard its one read, as in [a shard run again](#run-a-failed-shard-again). In CI a selection needs the
-[source index](source-index.md), so a pull request's shard builds one too.
+shard its one read, as in [a shard run again](#run-a-failed-shard-again).
+The planner builds the [source index](source-index.md) and hands every pull
+request shard the reading with the distances it measured.
 [`shards`: how many CI jobs a suite is worth](../packages/cli/README.md#shards-how-many-ci-jobs-a-suite-is-worth)
 lists every flag and the JSON.
 
@@ -393,7 +405,8 @@ it.
 
 - **The files**: what the runner collected, after the change's selection. Shards
   that check out the same commit collect the same files, and shards handed the
-  plan's reading (`--hand`) cut the same selection from it.
+  [plan's reading](#start-only-what-the-change-needs) cut the same selection
+  from it.
 - **The times**: the record `carry hand` read. Shards of one build read the same
   one. Each shard's record names the record it read, and combining the shards'
   records fails the build when two of them name different ones, since a file

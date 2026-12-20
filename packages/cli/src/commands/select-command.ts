@@ -56,7 +56,8 @@ import type { Leg } from './select-leg.js';
 import { localAnswer, type Held } from './select-local.js';
 import { leftToMainline, markdownOnly, readByNoTest, type MarkdownOnly } from './select-markdown.js';
 import { suiteOf, type SuiteReading, type SuiteRequest } from './select-suite.js';
-import { testedSuite } from './select-tested.js';
+import { selectionOf } from './select-tested-state.js';
+import { testedDecision } from './select-tested.js';
 import { probesGap, probesNote } from './probes-gap.js';
 import { fetchable } from './execution-input.js';
 import { indexUpToCheckout, relationsFor } from './source-graph.js';
@@ -138,14 +139,11 @@ function deprecated(format: SelectFormat): string {
  */
 export async function selectSuite(request: SuiteRequest): Promise<SuiteReading> {
   if (request.budget !== undefined) return await budgetedSuite({ ...request, budget: request.budget }, selectSuite);
-  const { ranAt, ...asked } = request;
-  const full = await untested(asked);
-  if (ranAt === undefined || asked.since === undefined) return full;
-  return await testedSuite({ root: asked.root, since: asked.since, ranAt, suite: asked.suite, noGit: asked.noGit }, full, selectSuite);
+  return await readSuite(request);
 }
 
-/** The selection of everything `since` and the working tree change, before `ranAt` narrows it. */
-async function untested(request: SuiteRequest): Promise<SuiteReading> {
+/** Read the change and its queue decision, or use the ones the planner handed on. */
+async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   const selection = await import('@variance-authority/sense/test-selection');
   // A snapshot handed in by path — the JVM agent's `coverage.va` — is read the
   // way this checkout's own is. Anything else `--execution` names is a journey
@@ -156,12 +154,21 @@ async function untested(request: SuiteRequest): Promise<SuiteReading> {
     ? { ...request.atDistance, partition: true as const, ...(request.placeAtDistance === undefined ? {} : { placing: request.placeAtDistance }) }
     : request.atDistance;
   if (request.reading !== undefined) {
-    const { input, read } = await handedReading(request.reading);
+    const { input, read, tested } = await handedReading(request.reading);
     // A leg is cut by distance, and a reading made without `--at-distance` measured none: every file would land unplaced.
     if (leg !== undefined && input.ground.kind === 'read' && input.ground.distances === undefined) {
       throw new OperatorError(`the reading this shard was handed, ${request.reading}, was made without \`--at-distance\`, so it cannot cut a leg by distance: hand one \`variance shards --since … --at-distance 0- --hand\` wrote`);
     }
-    const reading = suiteOf(input, leg, request.local);
+    if (tested === undefined && request.ranAt !== undefined) {
+      throw new OperatorError(`the reading this shard was handed, ${request.reading}, lacks the planner's merge queue decision`);
+    }
+    if (tested !== undefined &&
+      (tested.leg?.from !== leg?.from || tested.leg?.to !== leg?.to || leg?.placing !== undefined)) {
+      throw new OperatorError(`the merge queue reading ${request.reading} must use the single distance leg the planner priced`);
+    }
+    // A tested reading already names one standalone leg, including its overdue files.
+    const ordinary = suiteOf(input, tested === undefined ? leg : request.atDistance, request.local);
+    const reading = tested === undefined ? ordinary : selectionOf(tested.decision, ordinary);
     return read === undefined ? reading : { ...reading, read };
   }
   const fall = async (input: SelectInput, held?: Held, record?: string) => {
@@ -190,9 +197,16 @@ async function untested(request: SuiteRequest): Promise<SuiteReading> {
     const sourced = source === undefined ? input : { ...input, source };
     const held = input.edited === undefined ? undefined : { changed: input.edited, ...(relations === undefined ? {} : { relations }) };
     const resolved = await fall(sourced, held, at);
-    if (request.hand !== undefined) await handReading(request.hand, { input: resolved.input, ...(read === undefined ? {} : { read }) });
-    const { reading } = resolved;
-    return read === undefined ? reading : { ...reading, read };
+    const ordinary = read === undefined ? resolved.reading : { ...resolved.reading, read };
+    const { root, since, ranAt, suite, noGit } = request;
+    const decision = ranAt === undefined || since === undefined ? undefined
+      : await testedDecision({ root, since, ranAt, suite, noGit }, ordinary, selectSuite);
+    if (request.hand !== undefined) await handReading(request.hand, {
+      input: resolved.input,
+      ...(read === undefined ? {} : { read }),
+      ...(decision === undefined ? {} : { tested: { decision, ...(leg === undefined ? {} : { leg: { from: leg.from, to: leg.to } }) } }),
+    });
+    return decision === undefined ? ordinary : selectionOf(decision, ordinary);
   };
 
   // Asked of the file before anything is decoded, because *no recording here*

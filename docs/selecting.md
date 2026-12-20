@@ -287,6 +287,10 @@ variance shards --since "$BASE_SHA" --ran-at "$PR_HEAD_SHA" --collected collecte
 The same two variables go in front of any runner that
 [reads them itself](supported-frameworks.md#leave-out-the-tests-a-change-did-not-reach).
 
+In a [sharded queue](sharding.md#start-only-what-the-change-needs), every
+shard uses the selection the planner priced, even when a shard's checkout
+cannot read the tested commit.
+
 `VARIANCE_AUTHORITY_RAN_AT` beside an empty `VARIANCE_AUTHORITY_SINCE` is
 refused, as `--ran-at` is without `--since`: the base must be the commit the
 queue merged onto.

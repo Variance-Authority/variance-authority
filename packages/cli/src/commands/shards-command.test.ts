@@ -1,9 +1,10 @@
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { testCoverageFile, writeTestCoverage } from '@variance-authority/sense/test-selection';
+import { kept, testCoverageFile, writeTestCoverage } from '@variance-authority/sense/test-selection';
 import { parseArgs } from '../parse.js';
+import { selectSuite } from './select-command.js';
 import { shardsOutput } from './shards-command.js';
 
 describe('variance shards', () => {
@@ -57,6 +58,54 @@ describe('variance shards', () => {
     expect(await shardsOutput({ cwd: root, setup: 30_000, unrecorded: 2, format: 'text' }))
       .toBe(`2 shards, as --unrecorded says: nothing is recorded there (${testCoverageFile(root)}).\n`);
   });
+
+  it.each([{ from: 0, to: 2 }, { from: 3, to: Number.MAX_SAFE_INTEGER }])(
+    'hands a runnable reading of an unrecorded queue to shards with leg $from-$to',
+    async (atDistance) => {
+      const root = mkdtempSync(join(tmpdir(), 'va-shards-unrecorded-'));
+      const hand = join(root, 'reading.json');
+      const plan = JSON.parse(await shardsOutput({
+        cwd: root, since: 'main', ranAt: 'checked', hand, atDistance, unrecorded: 2, format: 'json',
+      }));
+
+      expect(plan).toMatchObject({ by: 'unrecorded', matrix: ['1/2', '2/2'] });
+      const selection = await selectSuite({ root, atDistance, reading: hand, beneath: true });
+      expect(kept(selection, ['unrecorded.test.ts'])).toEqual(['unrecorded.test.ts']);
+      expect(selection.reading.ground).toBe('no-journal');
+      expect(selection.read).toBeUndefined();
+    },
+  );
+  it('refuses an ordinary handoff when the shard asks for a merge queue decision', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'va-shards-ordinary-'));
+    const hand = join(root, 'reading.json');
+    await shardsOutput({ cwd: root, since: 'main', hand, format: 'json' });
+
+    await expect(selectSuite({ root, since: 'main', ranAt: 'checked', reading: hand }))
+      .rejects.toThrow("lacks the planner's merge queue decision");
+  });
+
+  it.each([
+    ['no decision', undefined],
+    ['an open decision', { kind: 'asked', tested: 'checked' }],
+    ['an unknown decision', { kind: 'unknown', tested: 'checked' }],
+    ['a refused read with no reason', { kind: 'widened', tested: 'checked' }],
+    ['a matching tree without its tested commit', { kind: 'ran', tested: 'checked' }],
+    ['a retained selection without a count', { kind: 'kept', tested: 'checked', merge: { mainline: 'main', tested: 'checked', fork: 'fork' } }],
+    ['a narrowed selection without its merge', { kind: 'narrowed', tested: 'checked', dropped: [] }],
+    ['a narrowed selection with an invalid entry', {
+      kind: 'narrowed', tested: 'checked', merge: { mainline: 'main', tested: 'checked', fork: 'fork' },
+      dropped: [{ test: 'file.test.ts' }],
+    }],
+  ])('refuses a queue handoff with %s', async (_title, decision) => {
+    const root = mkdtempSync(join(tmpdir(), 'va-shards-invalid-'));
+    const hand = join(root, 'reading.json');
+    await shardsOutput({ cwd: root, since: 'main', ranAt: 'checked', hand, format: 'json' });
+    const data = JSON.parse(readFileSync(hand, 'utf8'));
+    writeFileSync(hand, JSON.stringify({ ...data, tested: { decision } }));
+
+    await expect(selectSuite({ root, reading: hand })).rejects.toThrow(`${hand}, is not a reading this build writes`);
+  });
+
 });
 
 describe('parsing variance shards', () => {

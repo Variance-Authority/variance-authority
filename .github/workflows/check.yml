@@ -1181,7 +1181,6 @@ jobs:
       options: --ipc=host
     outputs:
       legs: ${{ steps.count.outputs.legs }}
-      ran-at: ${{ steps.count.outputs.ran-at }}
       native-key: ${{ steps.build.outputs.native-key }}
       toolchain: ${{ steps.build.outputs.toolchain }}
 
@@ -1254,7 +1253,16 @@ jobs:
           BASE: ${{ github.event.merge_group.base_sha }}
           SETUP: '100'
           BUDGET: '240'
+          READINGS: ${{ runner.temp }}/readings
         run: node tools/plan-suites.mjs
+
+      - name: hand the readings on
+        uses: actions/upload-artifact@v7
+        with:
+          name: variance-readings
+          path: ${{ runner.temp }}/readings
+          if-no-files-found: error
+          retention-days: 30
 
       - name: hand the native scanner on
         uses: actions/upload-artifact@v7
@@ -1280,7 +1288,7 @@ jobs:
     # job, which selects from it. The group's commit is `main` with the pull
     # requests laid on it, so the selection is what they changed together
     # since the record was published. A group of one is narrowed by the pull
-    # request head its checks passed on, `plan`'s `ran-at`: what only that side
+    # request head its checks passed on: what only that side
     # reaches already ran, and a group whose tree is that head's runs no test
     # (`select --ran-at`). A slice whose record is not read runs
     # whole and says why. In the CI image, for the reason written at
@@ -1377,6 +1385,12 @@ jobs:
         shell: bash
         run: node packages/cli/dist/bin.js carry receive "$RUNNER_TEMP/base"
 
+      - uses: actions/download-artifact@v8
+        if: matrix.part != 'rules'
+        with:
+          name: variance-readings
+          path: ${{ runner.temp }}/readings
+
       - name: near tests
         id: near
         if: matrix.part != 'rules'
@@ -1384,11 +1398,10 @@ jobs:
         env:
           SUITE: ${{ matrix.part }}
           SHARD: ${{ matrix.shard }}
-          BASE: ${{ github.event.merge_group.base_sha }}
-          RAN_AT: ${{ needs.plan.outputs.ran-at }}
-        run: |
-          yarn variance index --fast-index
-          VARIANCE_AUTHORITY_SINCE="$BASE" VARIANCE_AUTHORITY_RAN_AT="$RAN_AT" VARIANCE_AUTHORITY_AT_DISTANCE=0-2 yarn "test:$SUITE" --shard "$SHARD"
+          VARIANCE_AUTHORITY_READING: ${{ runner.temp }}/readings/${{ matrix.part }}.json
+          VARIANCE_AUTHORITY_SINCE: ''
+          VARIANCE_AUTHORITY_AT_DISTANCE: 0-2
+        run: yarn "test:$SUITE" --shard "$SHARD"
 
       # What this shard ran, for `publish-queue` to publish once the group's
       # commit lands on `main`: the part the near wave ran, as `suite` hands its
