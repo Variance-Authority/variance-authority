@@ -76,7 +76,7 @@ it('keeps observations through two top-ups, a partial shard fold and a rebase th
 
   async function record(root: string, cache: string, handed?: Handoff, only?: string, file?: string) {
     useCache(cache);
-    await run(process.execPath, [
+    const { stderr } = await run(process.execPath, [
       vitest, 'run', '--config', config, '--maxWorkers', '1',
       ...(handed === undefined ? [] : ['--shard', '1/1']),
       ...(only === undefined ? [] : ['-t', only]),
@@ -91,6 +91,7 @@ it('keeps observations through two top-ups, a partial shard fold and a rebase th
         }),
       },
     });
+    if (handed?.ranAt !== undefined) expect(stderr).toMatch(/shard 1\/1 by the times recorded .*1 of 1 file,/u);
     return testCoverageFile(root, SUITE);
   }
 

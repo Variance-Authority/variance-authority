@@ -19,37 +19,51 @@ CarryScenarios == {"after ordinary repin", "after rebase"}
 Prior == [A |-> "P1", B1 |-> "M2", B2 |-> "M2", main |-> "M2"]
 Completed == {"B1"}
 
+Unbound == "unbound"
 Init == \E scenario \in DOMAIN QueueInputs \cup CarryScenarios :
-  state = [scenario |-> scenario, phase |-> "new", admitted |-> {}, ran |-> {},
-           refused |-> FALSE, folded |-> Prior, base |-> Prior, selected |-> {}]
+  state = [scenario |-> scenario, phase |-> "new", admitted |-> {}, plannedRead |-> Unbound,
+           placement |-> [read |-> Unbound, refused |-> FALSE, ran |-> {}], foldRead |-> Unbound,
+           folded |-> Prior, base |-> Prior, selected |-> {}]
 
 Queue == state.scenario \in DOMAIN QueueInputs
+Input == IF Queue THEN QueueInputs[state.scenario] ELSE [plan |-> "restored", shard |-> "restored"]
+
 Ask == /\ state.phase = "new"
        /\ state' = [state EXCEPT !.phase = "asked"]
 
-\* A queue places one requested slice of the collected inventory. The other
-\* replay starts with an admitted file whose runner executes just one case.
-Place ==
+Admit ==
   /\ state.phase = "asked"
-  /\ LET input == IF Queue THEN QueueInputs[state.scenario] ELSE [plan |-> "restored", shard |-> "restored"]
-         refuse == input.plan # input.shard /\ Policy # "count-on-mismatch"
-         admitted == IF Queue THEN QueueCases ELSE {"B1", "B2"}
-         placed == CASE ~Queue -> Completed
-                      [] input.shard = "known" -> {"b", "c", "d"}
-                      [] OTHER -> {"b", "d"}
-     IN state' = [state EXCEPT !.phase = "placed", !.admitted = admitted,
-                  !.refused = refuse, !.ran = IF refuse THEN {} ELSE placed]
+  /\ state' = [state EXCEPT !.phase = "admitted", !.plannedRead = Input.plan,
+               !.admitted = IF Queue THEN QueueCases ELSE {"B1", "B2"}]
 
+\* Placement hands its actual read and observed cases to the fold. A
+\* successful placement of the admitted file can still run just one case.
+Place ==
+  /\ state.phase = "admitted"
+  /\ LET refuse == state.plannedRead # Input.shard /\ Policy # "count-on-mismatch"
+         placed == CASE ~Queue -> Completed
+                      [] Input.shard = "known" -> {"b", "c", "d"}
+                      [] OTHER -> {"b", "d"}
+     IN state' = [state EXCEPT !.phase = "placed",
+                  !.placement = [read |-> Input.shard, refused |-> refuse, ran |-> IF refuse THEN {} ELSE placed]]
+
+\* This fold check applies to both witness scopes. The queue witnesses stop
+\* at runner placement. The carry witnesses also supply a case record.
 Fold ==
-  /\ ~Queue /\ state.phase = "placed" /\ ~state.refused
-  /\ LET fresh == IF Policy = "promote-partial-file" THEN state.admitted ELSE state.ran
-     IN state' = [state EXCEPT !.phase = "folded",
+  /\ state.phase = "placed"
+  /\ LET placed == state.placement
+         accepts == (~placed.refused /\ placed.read = state.plannedRead) \/ Policy = "land-unbound-placement"
+         fresh == IF ~accepts \/ Queue THEN {}
+                  ELSE IF Policy = "promote-partial-file" THEN state.admitted ELSE placed.ran
+     IN state' = [state EXCEPT !.phase = "checked", !.foldRead = IF accepts THEN placed.read ELSE Unbound,
                   !.folded = [c \in CarryCases |-> IF c \in fresh THEN "P2" ELSE state.folded[c]]]
 
 UpdateBase ==
-  /\ ~Queue /\ state.phase = "folded"
-  /\ state' = [state EXCEPT !.phase = "ready", !.base = [state.folded EXCEPT !.main = "M3",
-                           !.A = IF Policy = "reset-carried-alpha" THEN "M3" ELSE @]]
+  /\ state.phase = "checked"
+  /\ state' = [state EXCEPT !.phase = "ready",
+               !.base = IF Queue \/ state.foldRead = Unbound THEN @
+                        ELSE [state.folded EXCEPT !.main = "M3",
+                              !.A = IF Policy = "reset-carried-alpha" THEN "M3" ELSE @]]
 
 \* Both replays remove the original alpha edit, locally before ordinary repin
 \* or when rebasing the branch. The whole-file observation remains at P1.
@@ -60,10 +74,10 @@ NextValue(c) == CASE c = "A" -> 0
                   [] c \in {"B1", "B2"} -> 1
                   [] OTHER -> 2
 Select ==
-  /\ IF Queue THEN state.phase = "placed" ELSE state.phase = "ready"
+  /\ state.phase = "ready"
   /\ state' = [state EXCEPT !.phase = "answered",
                !.selected = IF Queue THEN {} ELSE {c \in CarryCases : Value(c, state.base[c]) # NextValue(c)}]
-Next == Ask \/ Place \/ Fold \/ UpdateBase \/ Select
+Next == Ask \/ Admit \/ Place \/ Fold \/ UpdateBase \/ Select
 
 \* Independent observations for the replay. A shard's placement refusal is a
 \* known outcome. It supplies no measurements of the requested case outcomes.
@@ -99,23 +113,29 @@ readings ==
   ELSE BaseFindings(CarryEvidence, Needed)
 claims ==
   IF ~published THEN {}
-  ELSE IF Queue THEN RunFindings(state.ran, state.refused)
+  ELSE IF Queue THEN RunFindings(state.placement.ran, state.placement.refused)
   ELSE BaseFindings(state.base, state.selected)
-gaps == IF published /\ Queue /\ state.refused THEN QueueQuestions ELSE {}
+gaps == IF published /\ Queue /\ state.placement.refused THEN QueueQuestions ELSE {}
 
 Apex == INSTANCE EvidenceClaims
 Grounded == Apex!Grounded
 RefinesEvidence == Apex!Spec
 
+BoundFold ==
+  state.foldRead # Unbound =>
+    /\ ~state.placement.refused
+    /\ state.foldRead = state.plannedRead
+    /\ state.foldRead = state.placement.read
+
 PartialFold ==
-  ~Queue /\ state.phase \in {"folded", "ready", "answered"} =>
+  ~Queue /\ state.phase \in {"checked", "ready", "answered"} =>
     state.folded = [A |-> "P1", B1 |-> "P2", B2 |-> "M2", main |-> "M2"]
 FileOf(c) == IF c \in {"B1", "B2"} THEN "B" ELSE c
 
 Export == IF ~published THEN TRUE ELSE PrintT("VARIANCE_TEST_PLAN " \o ToJson(
   IF Queue THEN [scenario |-> state.scenario, admitted |-> state.admitted,
-                  placement |-> [ran |-> state.ran, refused |-> state.refused]]
+                  placement |-> [ran |-> state.placement.ran, refused |-> state.placement.refused]]
   ELSE [scenario |-> state.scenario,
-        admitted |-> state.admitted, ran |-> state.ran,
+        admitted |-> state.admitted, ran |-> state.placement.ran,
         standing |-> state.base, selected |-> {FileOf(c) : c \in state.selected}]))
 =============================================================================
