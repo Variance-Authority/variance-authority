@@ -5,8 +5,6 @@ import { recordDigest } from './record-digest.js';
 /** The base of a run that read no record and was laid over none. */
 export const NO_BASE = 'none';
 
-export { recordDigest, recordDigestAt } from './record-digest.js';
-
 const READS = Symbol.for('variance-authority.test-selection.reads');
 
 interface RunRead {
