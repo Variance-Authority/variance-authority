@@ -1,6 +1,6 @@
 import { createRequire } from 'node:module';
 import { JSDOM } from 'jsdom';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import probeLog from './probe-log.cjs';
 import probeSet from './probe-set.cjs';
 
@@ -17,6 +17,10 @@ function openTap() {
 }
 
 describe('what a test line did to the page', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it('says what a test line changed on the page, on that line, and nothing for a line that changed none', () => {
     const tap = openTap();
     const { window } = new JSDOM('<main><p>idle</p></main>');
@@ -280,6 +284,7 @@ describe('what a test line did to the page', () => {
   });
 
   it('names a node by its tag and attributes under jsdom, never by the text its child list holds', () => {
+    vi.stubEnv('VARIANCE_AUTHORITY_SUPPORT', '');
     const tap = openTap();
     const { window } = new JSDOM('<main></main>');
     const { document } = window;
@@ -293,6 +298,23 @@ describe('what a test line did to the page', () => {
       'dom + section role="alert"',
       'dom + button "Close"',
       'page +2 −0 nodes, 0 attributes, 0 text',
+    ]);
+  });
+
+  it('names a node by its text under jsdom too where the run supports `jsdom-node-count`', () => {
+    vi.stubEnv('VARIANCE_AUTHORITY_SUPPORT', 'jsdom-node-count');
+    const tap = openTap();
+    const { window } = new JSDOM('<main></main>');
+    const { document } = window;
+    listen(tap, { console: { ...console }, document, MutationObserver: window.MutationObserver, navigator: window.navigator });
+
+    tap.root.c(3);
+    document.querySelector('main')!.innerHTML = '<section role="alert">Saved</section>';
+    tap.root.c(4);
+
+    expect(tap.read().notes.map(([, , text]) => text).filter((text) => /^(dom|page) /.test(text))).toEqual([
+      'dom + section role="alert" "Saved"',
+      'page +1 −0 nodes, 0 attributes, 0 text',
     ]);
   });
 

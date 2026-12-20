@@ -8,6 +8,7 @@
 import util = require('node:util');
 import jestConsole = require('./jest-console.cjs');
 import probeCuts = require('./probe-cuts.cjs');
+import storySupport = require('./story-support.cjs');
 
 // A bare name, so `watchPage`'s source calls what a page tape defines beside it.
 const addedNodes = probeCuts.addedNodes;
@@ -64,16 +65,16 @@ type Realm = {
  * settling close the watch until a test line opens. Self-contained: a page's
  * tape puts its source on the page.
  *
- * Under jsdom a node is named by its tag and attributes, never its text: the
- * text is read through `childNodes`, which jsdom then rebuilds on every later
- * insert into the node, so reading it made a recorded test's inserts
- * quadratic. Text comes back once jsdom counts a stale list without
- * rebuilding it (thearnica/jsdom#1).
+ * Under jsdom a node is named by its tag and attributes, never its text, unless
+ * `jsdomTexts`: the text is read through `childNodes`, which jsdom then
+ * rebuilds on every later insert into the node, so reading it made a recorded
+ * test's inserts quadratic. `support` in `test-selection/support.ts` says who
+ * turns it on.
  */
-function watchPage(tap: Pick<Tap, 'note' | 'notePage' | 'drainWith'>, global: Realm): void {
+function watchPage(tap: Pick<Tap, 'note' | 'notePage' | 'drainWith'>, global: Realm, jsdomTexts = false): void {
   const { document, MutationObserver: Watch } = global;
   if (document === undefined || typeof Watch !== 'function') return;
-  const texts = !global.navigator?.userAgent?.includes('jsdom');
+  const texts = jsdomTexts || !global.navigator?.userAgent?.includes('jsdom');
   // Where a document keeps the one watch a story put on it.
   const PAGE = Symbol.for('variance-authority.story.page-watch');
   // Where a framework calls when it commits to the page, and where it names the component that owns a node.
@@ -257,7 +258,7 @@ function listen(tap: Pick<Tap, 'note' | 'notePage' | 'nameIn' | 'drainWith'>, sc
   const global = scope as Realm;
   global[NOTE] = (text: string): void => tap.note(String(text));
   tap.nameIn(scope);
-  watchPage(tap, global);
+  watchPage(tap, global, typeof process === 'object' && storySupport.supported(storySupport.JSDOM_NODE_COUNT, process.env));
   const printer = global.console as (Console & { [NOTE]?: true }) | undefined;
   if (printer === undefined || printer[NOTE] === true) return;
   Object.defineProperty(printer, NOTE, { value: true });

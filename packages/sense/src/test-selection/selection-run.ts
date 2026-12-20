@@ -21,6 +21,7 @@ import { askedForStories } from '../story/directory.js';
 import { defaultInclude, type CapturedModule, type ProbePlacement } from './instrumented-modules.js';
 import type { RunCoverage } from './format.js';
 import storyRuns from './story-run.cjs';
+import { shareSupport } from './support.js';
 
 export interface SelectionRun {
   readonly root: string;
@@ -179,9 +180,11 @@ export function newRun(coverageFile: string, root: string, mode: InstrumentMode)
   };
 }
 
-/** Hand the cycle to workers before the first file can open its story. */
+/** Hand the cycle, and what the repository supports, to workers before the first file can open its story. */
 export function prepareStoryRun(run: SelectionRun): void {
-  if (run.storyRun !== undefined) storyRuns.writeStoryRun(run.runDirectory, run.storyRun);
+  if (run.storyRun === undefined) return;
+  storyRuns.writeStoryRun(run.runDirectory, run.storyRun);
+  shareSupport(run.root);
 }
 
 /** Take the cycle the workers used, for the record this run lands. */

@@ -1,4 +1,4 @@
-import { EntrypointsError, parseEntrypoints } from '@variance-authority/sense/test-selection';
+import { EntrypointsError, parseEntrypoints, parseSupport, SupportError } from '@variance-authority/sense/test-selection';
 import { ConventionsError, declaredTiers, parseConventions, parseTiers, parseTypescript, TiersError, TypescriptError, type Tiers } from '@variance-authority/sense';
 import { parseViewLenses } from './config-view.js';
 import { parseGrowPolicy } from './config-grow.js';
@@ -10,8 +10,9 @@ import { fail, object, type ParseOptions } from './config-values.js';
  * through this config: `entrypoints`, where each part of the repository starts
  * for `variance coverage --from`; `tiers`, the budgets `variance layers` and a
  * `maxTier` rule place packages against; `typescript`, which `tsconfig`
- * every scan resolves imports under; and `conventions`, which frameworks' files
- * and routers' tables the code map reads routes from.
+ * every scan resolves imports under; `conventions`, which frameworks' files
+ * and routers' tables the code map reads routes from; and `support`, what a
+ * recording does only where a repository asks for it.
  *
  * Their rules live in sense and are carried here rather than written twice.
  * The config holds nothing parsed from them: this only refuses a value the
@@ -30,8 +31,10 @@ export function parseDeclaredAt(root: Record<string, unknown>, options: ParseOpt
     }
     // Closed for the same reason.
     if (root['conventions'] !== undefined) parseConventions(object(root['conventions'], 'conventions', ['next', 'react-router', 'tanstack-router'], options), options.source);
+    if (root['support'] !== undefined) parseSupport(root['support'], options.source);
   } catch (error) {
     if (error instanceof ConventionsError) fail(error.field, error.said, options);
+    if (error instanceof SupportError) fail(error.field, error.said, options);
     if (error instanceof EntrypointsError) fail(error.field, error.said, options);
     if (error instanceof TiersError) fail('tiers', error.said, options);
     if (error instanceof TypescriptError) fail(error.field, error.said, options);

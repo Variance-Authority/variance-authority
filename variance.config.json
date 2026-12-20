@@ -1,4 +1,5 @@
 {
+  "support": { "jsdom-node-count": true },
   "suites": {
     "unit": {
       "kind": "unit",

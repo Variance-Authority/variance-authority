@@ -240,6 +240,18 @@
         }
       }
     },
+    "support": {
+      "type": "object",
+      "description": "What a recording does only where the repository asks for it. Read at the repository root; `VARIANCE_AUTHORITY_SUPPORT`, a comma-separated list of names, wins over it.",
+      "additionalProperties": false,
+      "properties": {
+        "jsdom-node-count": {
+          "type": "boolean",
+          "default": false,
+          "description": "Whether a story's page watch names a node by its text under jsdom too. Reading the text reads `childNodes`, which jsdom 26 to 31 rebuild on every later insert, so a recorded test that appends rows grows quadratically."
+        }
+      }
+    },
     "conventions": {
       "type": "object",
       "additionalProperties": false,
