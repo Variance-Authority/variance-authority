@@ -164,10 +164,9 @@ export interface RunOptions {
    * today and disagrees with *itself*, which is the same defect one run earlier.
    *
    * It is a mode rather than a default because it doubles the collection cost of
-   * a green run, and a nightly sweep is the shape that pays for itself. The
-   * `alone.limit` budget does not apply to it: an operator who asked for the
-   * sweep asked for the whole suite, and a silently partial answer that looks
-   * complete is the failure this tool exists to refuse.
+   * a green run, and a nightly sweep is the shape that pays for itself. A
+   * positive `alone.limit` caps ordinary investigations. A run refuses
+   * an explicit sweep when `alone.limit: 0` disables second readings.
    */
   readonly flakes?: boolean;
 

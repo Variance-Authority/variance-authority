@@ -1,0 +1,49 @@
+{
+  "model": "tools/tla-test-plans/evidence/StabilitySweep.tla",
+  "replays": [
+    {
+      "file": "packages/cli/src/stability-sweep.test.ts",
+      "suite": "unit"
+    }
+  ],
+  "config": [
+    "INIT Init",
+    "NEXT Next",
+    "CHECK_DEADLOCK FALSE",
+    "INVARIANT Grounded"
+  ],
+  "checks": [
+    {
+      "name": "comparison and repeatability for one subject",
+      "config": [
+        "CONSTANT Policy = \"contract\"",
+        "PROPERTY RefinesEvidence",
+        "INVARIANTS Accounted CompletedSingleSubjectSweepWasRead Export"
+      ],
+      "cases": {
+        "file": "packages/cli/src/stability-sweep.cases.json",
+        "count": 5
+      }
+    },
+    {
+      "name": "pass-missing-capture",
+      "config": ["CONSTANT Policy = \"pass-missing-capture\""],
+      "violates": "Grounded"
+    },
+    {
+      "name": "hide-disagreement",
+      "config": ["CONSTANT Policy = \"hide-disagreement\""],
+      "violates": "Grounded"
+    },
+    {
+      "name": "hide-disabled-gap",
+      "config": ["CONSTANT Policy = \"hide-disabled-gap\"", "INVARIANT Accounted"],
+      "violates": "Accounted"
+    },
+    {
+      "name": "publish-request-as-sweep",
+      "config": ["CONSTANT Policy = \"publish-request-as-sweep\"", "INVARIANT CompletedSingleSubjectSweepWasRead"],
+      "violates": "CompletedSingleSubjectSweepWasRead"
+    }
+  ]
+}

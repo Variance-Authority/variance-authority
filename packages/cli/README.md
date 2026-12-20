@@ -2182,12 +2182,11 @@ kind of thing changed:
 ```
 
 It costs one collection per subject and never a render, so a sweep of 300
-subjects is 300 cheap collections — the shape that pays for itself nightly rather
-than on every pull request. The `alone.limit` budget does not apply: an operator
-who asked about the suite must not be handed the first twenty subjects under a
-whole-suite heading. `alone.limit: 0` still turns it off, because one number
-cannot mean *do not re-collect anything* on Tuesday and something else on
-Wednesday.
+subjects is 300 cheap collections — the shape that pays for itself nightly.
+A positive `alone.limit` caps ordinary investigations. A sweep re-collects
+every subject in its scope. With `alone.limit: 0`, `run --flakes` reports a
+configuration error (exit `2`) before collection. Set a positive limit to
+enable sweeps.
 
 Unstable subjects exit **1** even when every verdict is green — a sweep that
 found six and exited 0 would have given CI nothing it could act on.
@@ -3463,8 +3462,9 @@ browser, store, or wall clock.
 The executable assembles these objects for you. Import them when an integration
 owns its own collector, renderer, storage, or review surface:
 
-- `run` receives a `config` plus injected dependencies. Its `flakes` flag turns
-  on the whole-suite stability sweep; `identity` records a run in the optional
+- `run` receives a `config` plus injected dependencies. Its `flakes` flag requests
+  a stability sweep. When `alone.limit: 0` disables the second reading, the
+  request is refused before planning subjects. `identity` records a run in the optional
   history store; and library `since` is the already-computed `{ changed, ref }`
   selection that the executable's `--since` flag derives from Git. A missing
   `identity` or `since` means that concern is not requested, not that the run
@@ -3719,7 +3719,7 @@ The remaining top-level keys:
 | `typescript.tsconfig` | `"auto"` (default) resolves runtime imports through files and package manifests. An unresolved package can use `customConditions` from the checkout's root `tsconfig.json`, then an explicit matching `paths` entry if the package still has no target. Both settings can come from `extends`. Type requests use the project that owns the importing file. A project path from the repository root applies its mappings and conditions, including referenced projects, to both kinds of import. `false` disables project mappings and custom conditions. `variance doctor` lists configs with `paths`, `baseUrl` or `customConditions`. Read only from the root `variance.config.json` |
 | `conventions.next` | `true` (default) names routes in `variance ask orient --roles` by the Next.js file convention, in packages that depend on `next` or `vinext`; `false` names none. Read only from the file at the repository root |
 | `conventions.react-router`, `conventions.tanstack-router` | `true` (default) names routes in `variance ask orient --roles` by the table an application gives its router, in packages that depend on `react-router` or `react-router-dom`, and on `@tanstack/react-router`; `false` names none. Read only from the file at the repository root |
-| `alone.limit` | how many changed subjects a run re-collects in isolation to confirm the change reproduces — the same budget `run --flakes` ignores, above |
+| `alone.limit` | how many changed subjects a run re-collects to investigate a change. Zero disables second readings and conflicts with `run --flakes`. A positive value enables sweeps over their full scope. |
 
 `history.token`, and `baselines.token` on a remote store, take either a literal
 string or `{ "env": "NAME" }` naming the environment variable that supplies

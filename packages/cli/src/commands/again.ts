@@ -15,9 +15,18 @@ import {
 } from '@variance-authority/core/format';
 import { absorbsEntirely, type Level } from '@variance-authority/core/judge';
 import { DEFAULT_ALONE_LIMIT } from '../config-sections.js';
+import type { Config } from '../config.js';
+import { OperatorError } from '../exit.js';
 import { visited, type Collected, type PlannedSubject, type Visit } from './collector.js';
 import type { ObserveContext } from './run-context.js';
 import type { CliObservationRecord } from './run-report.js';
+
+/** Check the requested sweep before the caller opens collection or history. */
+export function requireSecondReading(config: Pick<Config, 'alone'>, flakes: boolean | undefined): void {
+  if (flakes === true && config.alone?.limit === 0) {
+    throw new OperatorError('--flakes needs a second reading, which alone.limit: 0 disables. Set alone.limit above zero to run a sweep.');
+  }
+}
 
 /**
  * Read the subject a second time, change nothing, and see whether it agrees with
@@ -100,19 +109,9 @@ export async function again(
 
   const limit = config.alone?.limit ?? DEFAULT_ALONE_LIMIT;
 
-  // `limit: 0` turns the pass off, and it turns this one off too — one number
-  // means "do not re-collect anything" or it means nothing. The *budget* is a
-  // different matter: it caps how much of a red build's investigation is worth
-  // paying for, and a sweep is not an investigation of a build. An operator who
-  // asked for the sweep asked about the suite, and a run that answered for the
-  // first twenty subjects while printing a whole-suite heading would be the
-  // silently-partial answer this tool refuses everywhere else.
-  //
-  // A subject the budget reaches spends one share of it, whichever of this pass
-  // and `alone` reaches a finding: `alone` asks the same share and gets the same
-  // answer. A sweep asks nothing here, so the clean-world pass keeps its budget.
-  if (limit === 0) return {};
-  if (!sweep && !(await budget.claim())) return {};
+  // The ordinary investigation spends the same budget share as the isolated
+  // pass. An explicit sweep was validated before the run and asks every subject.
+  if (!sweep && (limit === 0 || !(await budget.claim()))) return {};
 
   // Through the collector's one lane, for the reason every other collection goes
   // through it: the world is a single standing page and two collections at once

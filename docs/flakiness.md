@@ -256,15 +256,18 @@ two cannot drift: **entirely**, so a subject where any changed band *is* asserte
 is reported in full, including the bands that would have been absorbed. `strict`
 absorbs nothing and is how the exception inside a relaxed group is spelled.
 
-**The sweep, for the other half of the question.** The rule above fires only on a
-subject the run already called `changed`, which means the first time a flake is
-seen it has already cost a red build. `variance run --flakes` reads *every*
-subject twice instead, so a subject that agrees with its baseline and disagrees
-with itself is found one run earlier — and that is something no verdict can
-find, because a green suite settles on its digests and never builds a
-comparison at all. It costs one collection per subject and no render, which is
-the shape that pays for itself nightly rather than on every pull request, and it
-exits `1` even when every verdict is green.
+### Sweep for instability
+
+Ordinary runs take a second reading for subjects already called `changed`.
+`variance run --flakes` also asks when the first reading agrees with its
+baseline. A disagreement between the two readings exits `1` if the subject
+asserts on what moved, even when the initial verdict is `unchanged`. The
+sweep adds one collection per subject that reached a verdict, so it fits a
+nightly job.
+
+A sweep requires second readings to be enabled. With second readings disabled,
+the command reports a configuration error before collecting.
+[Sweep options](../packages/cli/README.md#detect-instability-with-run---flakes)
 
 On GitHub Actions the sweep is one step of
 [`Variance-Authority/action`](https://github.com/Variance-Authority/action) on a
@@ -790,10 +793,11 @@ pixels that moved back to the component that moved them.**
 The two instruments differ in what they need and in what they can show. Counting
 fingerprints needs a *window* — several runs, and a store to keep them in — and
 answers with a probability. Reading the subject twice needs one run and answers
-with a component and a band, because the evidence is two documents and not
-two images. The cost of ours is that it only ever fires on a subject the run
-already called `changed`; the cost of theirs is that the first several
-occurrences are red builds.
+with a component and a band, because the evidence is two documents. An ordinary
+run takes that second reading for a subject called `changed`. A
+[sweep](#sweep-for-instability) also asks when the first reading agrees with
+its baseline. The first several occurrences a fingerprint counts can each cost
+a red build.
 
 We run **both halves**, and the difference from their design is in the last step
 only. We count occurrences over a window, keyed on the

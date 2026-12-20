@@ -62,7 +62,8 @@ import { keepRecordedTexts, landedTree, ranOverTexts, type KeptTexts, type Lande
 import { landingsAfter, observedBy, whatLanded, type Landing, type RanTests } from './landings.js';
 import type { Machine } from './machine.js';
 import { recordOwnCases, recordOwnRun } from './own-layer.js';
-import { recordBase, recordDigest, takeReadFor } from './record-base.js';
+import { recordBase, takeReadFor } from './record-base.js';
+import { recordDigest } from './record-digest.js';
 import { standingAfter } from './standing-after.js';
 import { writeCoverageBytes } from './record-location.js';
 

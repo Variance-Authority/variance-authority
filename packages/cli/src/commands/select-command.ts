@@ -212,7 +212,7 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
       await handReading(request.hand, queue === undefined ? { input: resolved.input, ...evidence } : {
         queue: { identity: queue, reading, whole: [...whole] },
         ...evidence,
-      });
+      }, request.placementRead);
     }
     return answer;
   };

@@ -12,7 +12,7 @@ import { DURATION, NAMES } from './format-layout.js';
 import { openTestCoverage } from './format-view.js';
 import { RecordWithoutCoverage } from './format-validation.js';
 import { decodeTestCoverage } from './format.js';
-import { recordDigest } from './record-base.js';
+import { recordDigest } from './record-digest.js';
 import { testPlaces } from './test-places.js';
 import { narrowByExecution, writeTestCoverage, type TestCoverage } from './index.js';
 

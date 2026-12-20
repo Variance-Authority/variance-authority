@@ -11,7 +11,7 @@ import { keptInstallOf } from './kept-install.js';
 import { keptTextsOf } from './kept-texts.js';
 import { whatLanded, type Landing } from './landings.js';
 import { machineOf } from './machine.js';
-import { recordDigest } from './record-base.js';
+import { recordDigest } from './record-digest.js';
 
 type Fields = { readonly [field: string]: unknown };
 

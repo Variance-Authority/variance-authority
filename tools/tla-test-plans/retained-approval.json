@@ -1,0 +1,45 @@
+{
+  "model": "tools/tla-test-plans/evidence/RetainedApproval.tla",
+  "replays": [
+    {
+      "file": "packages/tribunal/src/review.retention.test.ts",
+      "suite": "unit"
+    }
+  ],
+  "config": [
+    "INIT Init",
+    "NEXT Next",
+    "CHECK_DEADLOCK FALSE",
+    "INVARIANT Grounded"
+  ],
+  "checks": [
+    {
+      "name": "retention preserves the approved scope",
+      "config": ["CONSTANT Policy = \"contract\"", "PROPERTY RefinesEvidence", "INVARIANTS AskedScopesAnswered Export"],
+      "cases": {
+        "file": "packages/tribunal/src/retained-approval.cases.json",
+        "count": 2
+      }
+    },
+    {
+      "name": "use-build-renderer",
+      "config": ["CONSTANT Policy = \"use-build-renderer\""],
+      "violates": "Grounded"
+    },
+    {
+      "name": "borrow-approval",
+      "config": ["CONSTANT Policy = \"borrow-approval\""],
+      "violates": "Grounded"
+    },
+    {
+      "name": "drop-promoted-image",
+      "config": ["CONSTANT Policy = \"drop-promoted-image\""],
+      "violates": "Grounded"
+    },
+    {
+      "name": "omit-neighbor",
+      "config": ["CONSTANT Policy = \"omit-neighbor\"", "INVARIANT AskedScopesAnswered"],
+      "violates": "AskedScopesAnswered"
+    }
+  ]
+}
