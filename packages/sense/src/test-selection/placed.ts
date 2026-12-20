@@ -36,6 +36,8 @@ export interface Placement {
   place(range: HeldLines): { readonly lines: HeldLines; readonly moved: boolean } | undefined;
   /** The recorded line a held line was, or absent when an edit wrote it. */
   recordedLine(line: number): number | undefined;
+  /** The lines an edit wrote in the held text, when both texts were available. */
+  unplacedLines?(): readonly number[];
 }
 
 /**
@@ -76,6 +78,7 @@ export function placeInTexts(snapshot: string, root: string, texts: ReadonlyMap<
       const hunks = hunksBetween(framed.text, text);
       placements.set(file, {
         frame: 'mapped', ...at, recorded: framed.text, place: (lines) => placeThrough(hunks, lines), recordedLine: (line) => backThrough(hunks, line),
+        unplacedLines: () => unplacedLines(hunks),
       });
     }
   }
@@ -320,13 +323,22 @@ function shiftBefore(hunks: readonly Hunk[], line: number): number {
   return shift;
 }
 
+function unplacedLines(hunks: readonly Hunk[]): readonly number[] {
+  const lines: number[] = [];
+  for (const hunk of hunks) {
+    const { start, end } = treeSpan(hunk);
+    for (let line = start + 1; line <= end; line += 1) lines.push(line);
+  }
+  return lines;
+}
+
 /** The recorded line a held line was, or absent when a hunk wrote it. */
 export function backThrough(hunks: readonly Hunk[], line: number): number | undefined {
   let shift = 0;
   for (const hunk of hunks) {
-    if (hunk.newCount > 0 && line >= hunk.newStart && line < hunk.newStart + hunk.newCount) return undefined;
-    const newEnd = hunk.newCount === 0 ? hunk.newStart : hunk.newStart + hunk.newCount - 1;
-    if (newEnd < line) shift += hunk.newCount - hunk.oldCount;
+    const { start, end } = treeSpan(hunk);
+    if (start < line && line <= end) return undefined;
+    if (end < line) shift += hunk.newCount - hunk.oldCount;
   }
   return line - shift;
 }

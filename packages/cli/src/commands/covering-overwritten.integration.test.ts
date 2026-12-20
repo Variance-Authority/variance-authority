@@ -80,6 +80,56 @@ const checkout = (files: Readonly<Record<string, string>>): Promise<string> =>
     ...files,
   });
 
+it('accounts for the same older module load when asked by file and by line', async () => {
+  const before = `export function before(): number {
+  return 3;
+}
+`;
+  const imports = `import { expect, test } from 'vitest';
+import { variancePrecondition } from '@variance-authority/sense/precondition';
+import { before } from './a.js';
+`;
+  const root = await checkout({
+    'src/a.ts': `${before}
+export function fresh(): number {
+  return 4;
+}
+`,
+    'src/a.test.ts': `${imports}test('calls before', () => {
+  variancePrecondition('flags', { active: true });
+  expect(before()).toBe(3);
+});
+`,
+    'src/b.test.ts': `${imports}test('loads before', () => {
+  variancePrecondition('flags', { active: false });
+  expect(typeof before).toBe('function');
+});
+`,
+  });
+  try {
+    await vitest(root);
+    await writeFile(join(root, 'src/a.ts'), before);
+    await vitest(root, 'src/a.test.ts');
+    git(root, ['checkout', '--quiet', 'src/a.ts']);
+    await updateSourceIndex(root);
+
+    const span = [{ startLine: 4, endLine: 7 }];
+    for (const target of [[], ['--line', '4-7'], ['--line', '3-7']]) {
+      for (const filter of [[], ['--where', 'flags:active=true']]) {
+        const { answer } = await ask(root, '--file', 'src/a.ts', ...target, ...filter);
+        expect(answer.overwritten, [...target, ...filter].join(' ') || 'whole file').toEqual(span);
+        expect(answer.written).toBeUndefined();
+        expect(answer.gap).toMatchObject({ reason: 'stale', remedy: 'record' });
+      }
+      const { answer } = await ask(root, '--file', 'src/a.ts', ...target, '--cases', 'src/a.test.ts');
+      expect(answer.written, `caller-only scope ${target.join(' ')}`).toEqual(span);
+      expect(answer.overwritten).toBeUndefined();
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+}, 120_000);
+
 describe('a region a run in part cut to another text, with a case that ran it at the commit', () => {
   const cwd = process.cwd();
   const previous = process.env['VARIANCE_AUTHORITY_CACHE'];
@@ -127,6 +177,9 @@ describe('a region a run in part cut to another text, with a case that ran it at
   it('never calls the region unwalked in the whole file, nor under --since', async () => {
     const file = await ask(root, '--file', 'src/a.ts');
     expect(file.text).not.toContain('unwalked');
+    expect(file.answer.overwritten).toEqual([{ startLine: 9, endLine: 9 }]);
+    expect(file.answer.written).toBeUndefined();
+    expect(file.answer.gap).toMatchObject({ reason: 'stale', remedy: 'record', scope: 'src/a.ts' });
     await writeFile(join(root, 'src/a.ts'), (await readFile(join(root, 'src/a.ts'), 'utf8')).replace('const again = more;', 'const again = more * 1;'));
     try {
       const since = await ask(root, '--since', 'HEAD');

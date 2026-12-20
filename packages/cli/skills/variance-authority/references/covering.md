@@ -82,6 +82,11 @@ three, the answer names no case and says, for each line, whether your edit
 wrote it, a case ran it in another text, whether a case ran it is not known, or
 no region holds it.
 
+For a whole-file question, text and JSON also account for lines an edit leaves
+outside the recording's line map. The answer keeps the recorded ranges and
+names a Record gap for those lines. JSON uses the same `written`,
+`overwritten` and `unknown` fields as an answer by line.
+
 - `--hops` puts each test file's import hops beside it and sorts nearest first.
   It needs `--line` or `--function`, and a run of lines or any `--function` is
   measured from the file. It is refused with `--since`, and costs a scan of the
