@@ -196,6 +196,20 @@ describe('what a test line did to the page', () => {
     expect(said.join('\n')).not.toMatch(/draft|hunter/);
   });
 
+  it('writes no text for what holds a text box when the box\'s text could stand in more than one place', () => {
+    const tap = openTap();
+    const { window } = new JSDOM('<main><label>ab<textarea>aba</textarea></label></main>');
+    const { document } = window;
+    listen(tap, { console: { ...console }, document, MutationObserver: window.MutationObserver });
+
+    tap.root.c(10);
+    document.querySelector('label')!.remove();
+    tap.root.c(11);
+
+    // "ababa" holds the box's "aba" at the start and at the end, so no cut can say which part is the label's own.
+    expect(tap.read().notes.map(([, , text]) => text)).toEqual(['dom − label', 'page +0 −1 nodes, 0 attributes, 0 text']);
+  });
+
   it('never writes what a person typed into an editable region, or which option a list has chosen', () => {
     const tap = openTap();
     const { window } = new JSDOM(

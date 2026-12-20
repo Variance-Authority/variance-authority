@@ -112,8 +112,14 @@ function watchPage(tap: Pick<Tap, 'note' | 'notePage' | 'drainWith'>, global: Re
     for (let at = node.parentNode; at && at !== outer; at = at.parentNode) if (field(at)) return true;
     return false;
   };
-  // The text inside a node, leaving out what a field inside it holds: each outermost field's text, taken from where
-  // it next stands. A text of the node's own that repeats the field's, just before it, is what is taken instead.
+  // Where `held` stands in `whole` at or after `at`, if it stands there once and only once, overlaps counted.
+  const onlyAt = (whole: string, held: string, at: number): number => {
+    const from = whole.indexOf(held, at);
+    return from >= 0 && whole.indexOf(held, from + 1) < 0 ? from : -1;
+  };
+  // The text inside a node, leaving out what a field inside it holds. `textContent` says where no field stands, so
+  // each outermost field's text is cut where it stands once in it; a field whose text stands twice, or partly in
+  // the text around it, could be either, and the node gets no text rather than a field's.
   // `fields` is false where the caller knows no field with text sits inside.
   const textOf = (node: Seen, fields = true): string => {
     if (node.nodeType === 3) return node.nodeValue ?? '';
@@ -124,8 +130,9 @@ function watchPage(tap: Pick<Tap, 'note' | 'notePage' | 'drainWith'>, global: Re
     let at = 0;
     for (const inner of Array.from(node.querySelectorAll?.(FIELD_TEXT) ?? [])) {
       const held = field(inner) && !fieldBelow(inner, node) ? inner.textContent ?? '' : '';
-      const from = held ? whole.indexOf(held, at) : -1;
-      if (from < 0) continue;
+      if (!held) continue;
+      const from = onlyAt(whole, held, at);
+      if (from < 0) return '';
       text += whole.slice(at, from);
       at = from + held.length;
     }
