@@ -7,14 +7,12 @@
  */
 
 import { readFile, writeFile } from 'node:fs/promises';
+import { decodeHandedSelection, encodeHandedSelection, type HandedSelection } from '@variance-authority/sense/test-selection';
 import { OperatorError } from '../exit.js';
 import { headOf } from '../share-lines.js';
 import { suiteAnswer, type SuiteReading, type SuiteRequest } from './select-suite.js';
 import type { SelectInput, TestSelection } from './select.js';
 import { namedSuite } from './suite-record.js';
-
-const ORDINARY = 1;
-const TESTED = 3;
 
 interface QueueIdentity {
   readonly head: string;
@@ -27,15 +25,12 @@ interface QueueReading {
   readonly identity: QueueIdentity;
   readonly reading: TestSelection;
   readonly whole: readonly string[];
-  readonly changed?: readonly string[];
 }
 
-type HandedReading = { readonly read?: string } &
-  ({ readonly input: SelectInput } | { readonly queue: QueueReading });
+type HandedReading = HandedSelection<SelectInput, QueueReading>;
 
 export async function handReading(file: string, reading: HandedReading): Promise<void> {
-  const version = 'queue' in reading ? TESTED : ORDINARY;
-  await writeFile(file, JSON.stringify({ version, ...reading }));
+  await writeFile(file, encodeHandedSelection(reading));
 }
 
 /** A shard refuses unreadable input rather than selecting apart from its siblings. */
@@ -46,29 +41,35 @@ export async function handedReading(file: string): Promise<HandedReading> {
   } catch (error) {
     throw new OperatorError(`the reading this shard was handed, ${file}, cannot be read (${(error as NodeJS.ErrnoException).code ?? String(error)}), so it would select apart from its siblings`);
   }
-  let parsed: { version?: unknown; input?: SelectInput; queue?: QueueReading; read?: string } | null;
+  let parsed: ReturnType<typeof decodeHandedSelection>;
   try {
-    parsed = JSON.parse(text) as typeof parsed;
+    parsed = decodeHandedSelection(text);
   } catch {
     throw new OperatorError(`the reading this shard was handed, ${file}, is not JSON, so it would select apart from its siblings`);
   }
-  const { version, input, queue, read } = parsed ?? {};
-  const record = read === undefined ? {} : { read };
-  if (version === ORDINARY && input?.ground !== undefined) return { input, ...record };
-  if (version === TESTED && (read === undefined || typeof read === 'string') && finished(queue)) return { queue, ...record };
+  const { version, selection } = parsed;
+  if (selection !== undefined) {
+    const record = selection.read === undefined ? {} : { read: selection.read };
+    if ('queue' in selection) {
+      const queue = selection.queue as QueueReading | undefined;
+      if (finished(queue)) return { queue, ...record };
+    } else {
+      const input = selection.input as SelectInput | undefined;
+      if (input?.ground !== undefined) return { input, ...record };
+    }
+  }
   throw new OperatorError(`the reading this shard was handed, ${file}, is not a reading this build writes (version ${String(version)})`);
 }
 
 /** Full IDs let the shard compare the merge inputs without opening either object. */
-export async function queueIdentity(file: string, request: SuiteRequest): Promise<QueueIdentity> {
+export async function queueIdentity(file: string, request: SuiteRequest, suite: string | null): Promise<QueueIdentity> {
   const { root, since: base, ranAt: tested } = request;
   if (!commitId(base) || !commitId(tested)) {
     throw new OperatorError(`the merge queue reading ${file} needs full Git commit IDs for the base and tested commit`);
   }
   const head = await headOf(root);
   if (head === undefined) throw new OperatorError(`the merge queue reading ${file} needs a checkout with a readable HEAD`);
-  const { name } = await namedSuite(root, request.suite);
-  return { head, suite: name ?? null, base, tested };
+  return { head, suite, base, tested };
 }
 
 export async function queueAnswer(
@@ -76,7 +77,8 @@ export async function queueAnswer(
   request: SuiteRequest,
   { queue, read }: Extract<HandedReading, { queue: QueueReading }>,
 ): Promise<SuiteReading> {
-  const actual = await queueIdentity(file, request);
+  const suite = request.suite ?? (await namedSuite(request.root)).name ?? null;
+  const actual = await queueIdentity(file, request, suite);
   for (const key of ['head', 'suite', 'base', 'tested'] as const) {
     if (actual[key] !== queue.identity[key]) {
       throw new OperatorError(`the merge queue reading ${file} names a different ${key === 'head' ? 'HEAD' : key}. It names ${queue.identity[key]}, but the shard names ${actual[key]}`);
@@ -87,7 +89,7 @@ export async function queueAnswer(
   if (leg?.from !== request.atDistance?.from || to !== request.atDistance?.to || request.placeAtDistance !== undefined) {
     throw new OperatorError(`the merge queue reading ${file} must use the single distance leg the planner priced`);
   }
-  const answer = suiteAnswer(queue.reading, queue.whole, queue.changed);
+  const answer = suiteAnswer(queue.reading, queue.whole);
   return read === undefined ? answer : { ...answer, read };
 }
 
@@ -109,6 +111,5 @@ function finished(queue: QueueReading | undefined): queue is QueueReading {
   if (leg !== undefined && (!Number.isSafeInteger(leg?.from) || leg.from < 0 ||
     (leg.to !== undefined && (!Number.isSafeInteger(leg.to) || leg.to < leg.from)))) return false;
   return names(queue?.whole) && names(reading.notes) && typeof reading.because === 'string' &&
-    (reading.only === undefined || names(reading.only)) && (reading.left === undefined || names(reading.left)) &&
-    (queue?.changed === undefined || names(queue.changed));
+    (reading.only === undefined || names(reading.only)) && (reading.left === undefined || names(reading.left));
 }

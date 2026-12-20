@@ -224,7 +224,8 @@ distance per test outside a leg, or a diff that is not a ref.
 
 ### Hand a merge queue selection to its shards
 
-On the planner, run `variance shards --suite "$SUITE" --since "$BASE_SHA"
+On the planner's clean checkout of the merge commit, run
+`variance shards --suite "$SUITE" --since "$BASE_SHA"
 --ran-at "$PR_HEAD_SHA" --at-distance 0-2 --collected collected.txt
 --hand "$READING"`.
 Use full Git commit IDs for `BASE_SHA` and `PR_HEAD_SHA`. Pass every shard
@@ -232,7 +233,9 @@ that same reading and the same base record. Set `VARIANCE_AUTHORITY_READING`
 to the file's path, `VARIANCE_AUTHORITY_SINCE` to `BASE_SHA`, and
 `VARIANCE_AUTHORITY_RAN_AT` to `PR_HEAD_SHA`. The shard checks its own HEAD
 and suite against the reading and compares both IDs before admitting files
-from the planner's selection. It can do this without opening either commit.
+from the planner's selection. Use the same clean checkout in every shard.
+A tested handoff prices the whole admission decision, so leave
+`VARIANCE_AUTHORITY_BUDGET` unset.
 
 Use `VARIANCE_AUTHORITY_AT_DISTANCE=0-2` when the planner counts `0-2`. When
 it counts a different standalone distance range, use that range. When it

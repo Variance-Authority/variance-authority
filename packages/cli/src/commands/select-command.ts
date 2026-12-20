@@ -62,7 +62,7 @@ import { probesGap, probesNote } from './probes-gap.js';
 import { fetchable } from './execution-input.js';
 import { indexUpToCheckout, relationsFor } from './source-graph.js';
 import { recordHeld } from './mainline-selected.js';
-import { recordedOrMainline } from './suite-base.js';
+import { recordedOrMainline, type FoundRecord } from './suite-base.js';
 import { oneRecord } from '../args.js';
 import { namedSuite, ownRecord } from './suite-record.js';
 import { headOf } from '../share-lines.js';
@@ -138,7 +138,12 @@ function deprecated(format: SelectFormat): string {
  * drops the files in `skip` inside its runner.
  */
 export async function selectSuite(request: SuiteRequest): Promise<SuiteReading> {
-  if (request.budget !== undefined) return await budgetedSuite({ ...request, budget: request.budget }, selectSuite);
+  if (request.budget !== undefined) {
+    if (request.reading !== undefined && request.ranAt !== undefined) {
+      throw new OperatorError(`the merge queue reading ${request.reading} cannot use a local test budget`);
+    }
+    return await budgetedSuite({ ...request, budget: request.budget }, selectSuite);
+  }
   return await readSuite(request);
 }
 
@@ -167,8 +172,6 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
     const reading = suiteOf(input, leg, request.local);
     return read === undefined ? reading : { ...reading, read };
   }
-  const queue = request.hand === undefined || request.ranAt === undefined
-    ? undefined : await queueIdentity(request.hand, request);
   const fall = async (input: SelectInput, held?: Held, record?: string) => {
     const reading = suiteOf(input, leg, request.local);
     if (request.local !== true || reading.declined === undefined || input.ground.kind === 'before') return { input, reading };
@@ -187,7 +190,10 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   // A snapshot named by path is the record, and so is the one `--suite` names.
   oneRecord(request.suite, request.execution, '--execution');
   const named = request.record ?? request.execution;
-  const found = named === undefined ? await recordedOrMainline(request) : { at: named, held: true };
+  const found: FoundRecord = named === undefined ? await recordedOrMainline(request)
+    : { at: named, held: true, ...(request.suite === undefined ? {} : { suite: request.suite }) };
+  const queue = request.hand === undefined || request.ranAt === undefined
+    ? undefined : await queueIdentity(request.hand, request, found.suite ?? null);
   const { at, source } = found;
   // The record the selection reads, which a shard's record names; a skip list alone does not say which.
   const read = found.held ? selection.recordDigestAt(at) : undefined;
@@ -202,9 +208,9 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
     const answer = decision === undefined ? ordinary : selectionOf(decision, ordinary);
     if (request.hand !== undefined) {
       const evidence = read === undefined ? {} : { read };
-      const { reading, whole, changed } = answer;
+      const { reading, whole } = answer;
       await handReading(request.hand, queue === undefined ? { input: resolved.input, ...evidence } : {
-        queue: { identity: queue, reading, whole: [...whole], ...(changed === undefined ? {} : { changed }) },
+        queue: { identity: queue, reading, whole: [...whole] },
         ...evidence,
       });
     }

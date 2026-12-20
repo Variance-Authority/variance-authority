@@ -3042,8 +3042,8 @@ once.
 
 `--since <ref>` leaves out the files the change lets the run skip, as the seam
 does under `VARIANCE_AUTHORITY_SINCE`, so a change that reaches no test answers
-`0 shards`. The change is measured from the commit the record names, so any ref
-turns it on. Pass `--collected <file>` with it, the runner's list of the suite's
+`0 shards`. The change is measured from the commit the record names. For an
+ordinary selection, a ref turns it on. Pass `--collected <file>` with it, the runner's list of the suite's
 test files, as `share --collected` reads it: the record holds only the files it
 has seen, and a file on the list it has not is priced at the median of the timed
 ones. Without the list, only recorded files are counted, the answer says so in
@@ -3055,7 +3055,9 @@ answer counts the whole suite and says so. `--hand <file>` writes the reading
 `--since` made to that file; a runner's seam handed it in
 `VARIANCE_AUTHORITY_READING` cuts every shard's selection and placement from it
 instead of reading the change from git, so the shards of one run place one
-selection, and a file it cannot read stops the shard. Without `--since`, only the recorded files
+selection, and a file it cannot read stops the shard. When `--hand` is used
+with `--ran-at`, pass full commit IDs to both `--since` and `--ran-at`.
+Without `--since`, only the recorded files
 are counted. With nothing recorded the answer is `1 shard` and says so, unless
 `--unrecorded <n>` names the count to start until it is, and starts one when it names none. `--format json` prints the count, a `matrix` of
 `k/n` strings, each shard's load, and why, with `notes` naming anything the
