@@ -4,40 +4,26 @@
       "B1",
       "B2"
     ],
+    "landed": [
+      "B1"
+    ],
     "ran": [
       "B1"
     ],
-    "scenario": "after ordinary repin",
-    "selected": [
-      "A",
-      "B"
-    ],
-    "standing": {
-      "A": "P1",
-      "B1": "P2",
-      "B2": "M2",
-      "main": "M3"
-    }
+    "scenario": "after ordinary repin"
   },
   {
     "admitted": [
       "B1",
       "B2"
     ],
+    "landed": [
+      "B1"
+    ],
     "ran": [
       "B1"
     ],
-    "scenario": "after rebase",
-    "selected": [
-      "A",
-      "B"
-    ],
-    "standing": {
-      "A": "P1",
-      "B1": "P2",
-      "B2": "M2",
-      "main": "M3"
-    }
+    "scenario": "after rebase"
   },
   {
     "admitted": [

@@ -117,7 +117,7 @@ it('alpha sibling', () => expect(alpha()).toBeGreaterThanOrEqual(0));
     const ordinary = plans.find((plan) => plan.scenario === 'after ordinary repin')!;
     const rebased = plans.find((plan) => plan.scenario === 'after rebase')!;
     expect(plans).toHaveLength(2);
-    const witnesses = queueCarry.filter((row) => row.standing !== undefined);
+    const witnesses = queueCarry.filter((row) => row.landed !== undefined);
     expect(witnesses).toHaveLength(2);
 
     async function publish(at: string) {
@@ -197,13 +197,17 @@ it('alpha sibling', () => expect(alpha()).toBeGreaterThanOrEqual(0));
     const partialNames = ordinary.ranOnSecondPush.map((id) => betaNames[id as keyof typeof betaNames]);
     const secondFold = await shardAndFold(two, 'two', [B], firstCarry, partialNames[0]);
     expect(names(secondFold.shard, B)).toEqual(partialNames);
-    const [executed] = casesIn(secondFold.shard, B);
-    const partial = expect.objectContaining({ partly: [B], cases: { [B]: [executed!.id] } });
-    expect((await readCommitRuns(secondFold.file))?.landings).toContainEqual(partial);
+    const foldedBeta = casesIn(secondFold.file, B);
+    const landings = (await readCommitRuns(secondFold.file))?.landings;
     expect(names(secondFold.file, A)).toEqual(['alpha observed', 'alpha sibling']);
+    const betaName = (id: string) => betaNames[id as keyof typeof betaNames];
     for (const witness of witnesses) {
-      expect(names(secondFold.file, B)).toEqual(witness.admitted.map((id) => betaNames[id as keyof typeof betaNames]).sort());
-      expect(names(secondFold.shard, B)).toEqual(witness.ran.map((id) => betaNames[id as keyof typeof betaNames]).sort());
+      expect(foldedBeta.map((row) => row.name).sort()).toEqual(witness.admitted.map(betaName).sort());
+      expect(names(secondFold.shard, B)).toEqual(witness.ran.map(betaName).sort());
+      const landed = new Set<string>(witness.landed.map(betaName));
+      expect(landings).toContainEqual(expect.objectContaining({
+        partly: [B], cases: { [B]: foldedBeta.filter((row) => landed.has(row.name)).map((row) => row.id) },
+      }));
     }
     const secondCarry = join(dir, 'second-carry');
     expect((await keepPushed(two, secondCarry, 'origin/main')).bundled).toContain(twoAt);
@@ -227,25 +231,22 @@ it('alpha sibling', () => expect(alpha()).toBeGreaterThanOrEqual(0));
     async function replay(root: string, plan: Plan, partialAlpha?: string) {
       const file = testCoverageFile(root, SUITE);
       const runs = await readCommitRuns(file);
-      const witness = witnesses.find((row) => row.scenario === plan.scenario)!;
+      const at = plan.observedAtThirdPush;
       const commit = (name: string) => commits[name as keyof typeof commits];
-      expect(runs?.over).toBe(commit(witness.standing.main));
+      expect(runs?.over).toBe(commit(at.main));
       const { places } = testPlaces({ commit: runs?.commit, runs, tests: FILES });
       const caseCommits = (test: string) => Object.fromEntries(lastRunsOf(places.get(test)!, test, casesIn(file, test))
         .flatMap((one) => (one.cases ?? []).map((name) => [name, one.runs.map((run) => run.commit)])));
       const beta = caseCommits(B);
       const standing = { A: places.get(A)?.commit, main: places.get(MAIN)?.commit, B1: beta['beta first'], B2: beta['beta second'] };
-      for (const at of [plan.observedAtThirdPush, witness.standing]) {
-        expect(standing).toEqual({ A: commit(at.A), main: commit(at.main), B1: [commit(at.B1)], B2: [commit(at.B2)] });
-      }
+      expect(standing).toEqual({ A: commit(at.A), main: commit(at.main), B1: [commit(at.B1)], B2: [commit(at.B2)] });
       if (partialAlpha !== undefined) {
-        expect(caseCommits(A)).toEqual({ 'alpha observed': [partialAlpha], 'alpha sibling': [commit(witness.standing.A)] });
+        expect(caseCommits(A)).toEqual({ 'alpha observed': [partialAlpha], 'alpha sibling': [commit(at.A)] });
       }
       const chosen = await selectSuite({ root, ...SUITE, atDistance: select });
       const expected = new Set<string>(plan.selectedFiles.map((name) => testFiles[name as keyof typeof testFiles]));
       const files = new Set(kept(chosen, FILES));
       expect(files).toEqual(expected);
-      expect(files).toEqual(new Set(witness.selected.map((name) => testFiles[name as keyof typeof testFiles])));
       const { stdout } = await run(process.execPath, [cli, 'select', '--suite', 'unit', '--at-distance', '0-', '--format', 'plain'], {
         cwd: root, env: { ...childEnv, VARIANCE_AUTHORITY_CACHE: process.env['VARIANCE_AUTHORITY_CACHE'] },
       });

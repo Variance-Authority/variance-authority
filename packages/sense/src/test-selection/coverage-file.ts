@@ -3,6 +3,7 @@ import { invalid } from './format-validation.js';
 import { readableFormat } from './format-layout.js';
 import { openTestCoverage, type TestCoverageView } from './format-view.js';
 import type { Bytes } from './columns.js';
+import { recordDigestOn } from './record-digest.js';
 
 /**
  * A snapshot read where it lies: `pread` against an open descriptor, through the
@@ -12,6 +13,8 @@ import type { Bytes } from './columns.js';
 export interface CoverageFile {
   /** The snapshot, with every column reading through the descriptor. */
   readonly view: TestCoverageView;
+  /** Digest the same snapshot in bounded reads. */
+  digest(): string;
   /**
    * Release the descriptor.
    *
@@ -33,7 +36,7 @@ export interface CoverageFile {
 export function openCoverageFile(file: string): CoverageFile {
   const fd = openSync(file, 'r');
   try {
-    return { view: openTestCoverage(descriptor(fd)), close: () => closeSync(fd) };
+    return { view: openTestCoverage(descriptor(fd)), digest: () => recordDigestOn(fd), close: () => closeSync(fd) };
   } catch (error) {
     closeSync(fd);
     throw error;

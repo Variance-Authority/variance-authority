@@ -14,7 +14,7 @@
   "checks": [
     {
       "name": "selection, queue placement and standing",
-      "config": ["CONSTANT Policy = \"contract\"", "INVARIANTS Grounded BoundFold PartialFold Export", "PROPERTY RefinesEvidence"],
+      "config": ["CONSTANT Policy = \"contract\"", "INVARIANTS Grounded AnswersRequested BoundFold PartialFold Export", "PROPERTY RefinesEvidence"],
       "cases": {
         "file": "packages/cli/src/commands/__fixtures__/queue-carry.cases.json",
         "count": 6
@@ -24,6 +24,11 @@
       "name": "count-on-mismatch",
       "config": ["CONSTANT Policy = \"count-on-mismatch\"", "INVARIANT Grounded"],
       "violates": "Grounded"
+    },
+    {
+      "name": "hide-refusal-gaps",
+      "config": ["CONSTANT Policy = \"hide-refusal-gaps\"", "INVARIANT AnswersRequested"],
+      "violates": "AnswersRequested"
     },
     {
       "name": "land-unbound-placement",

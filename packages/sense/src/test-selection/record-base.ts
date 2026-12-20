@@ -1,50 +1,11 @@
-import { createHash } from 'node:crypto';
-import { closeSync, openSync, readSync } from 'node:fs';
 import { lastCaseRunOf } from './case-last-run.js';
 import { caseSectionsOf } from './case-record.js';
+import { recordDigest } from './record-digest.js';
 
 /** The base of a run that read no record and was laid over none. */
 export const NO_BASE = 'none';
 
-/**
- * A record as a base names it: the `sha256:` digest of its bytes. Not
- * `digestBytes`: its `v1:` digest keeps 32 hex digits, and the base is the
- * whole SHA-256, as `record_start.rs` reads it.
- */
-export function recordDigest(bytes: Uint8Array): string {
-  return digestOfChunks([bytes]);
-}
-
-/**
- * The record at `file` as a base names it, read from disk a mebibyte at a time.
- * The readers that choose tests by a record ask it through a descriptor and
- * never hold it whole, so the digest does not either: on a 77 MB record it
- * costs ~25 ms and a mebibyte, where reading it whole costs ~28 ms and 74 MiB.
- */
-export function recordDigestAt(file: string): string {
-  return digestOfChunks(chunksAt(file));
-}
-
-/** {@link recordDigest} of the bytes `chunks` yields, in order. */
-function digestOfChunks(chunks: Iterable<Uint8Array>): string {
-  const hash = createHash('sha256');
-  for (const chunk of chunks) hash.update(chunk);
-  return `sha256:${hash.digest('hex')}`;
-}
-
-/** What {@link chunksAt} reads at a time: a mebibyte. */
-const READ_AT_ONCE = 1 << 20;
-
-/** The bytes of `file`, a mebibyte at a time, each chunk valid until the next. */
-function* chunksAt(file: string): Generator<Uint8Array> {
-  const chunk = Buffer.allocUnsafe(READ_AT_ONCE);
-  const fd = openSync(file, 'r');
-  try {
-    for (let got = readSync(fd, chunk); got > 0; got = readSync(fd, chunk)) yield chunk.subarray(0, got);
-  } finally {
-    closeSync(fd);
-  }
-}
+export { recordDigest, recordDigestAt } from './record-digest.js';
 
 const READS = Symbol.for('variance-authority.test-selection.reads');
 
@@ -54,8 +15,6 @@ interface RunRead {
   readonly missingPlacement: boolean;
 }
 
-type RecordReader = 'queue' | 'placement';
-
 /**
  * Notes the record used to choose tests against the record the run lands in.
  * Distinct known reads always disagree. For a queue handoff, the planner's
@@ -64,18 +23,18 @@ type RecordReader = 'queue' | 'placement';
 export function notingRead<T extends object, Args extends unknown[]>(
   landing: string,
   ask: (...args: Args) => Promise<T>,
-  reader?: RecordReader,
+  reader?: 'placement',
 ): (...args: Args) => Promise<T> {
   return async (...args) => {
     const got = await ask(...args);
-    const reported = (got as { readonly read?: unknown }).read;
-    const digest = typeof reported === 'string' ? reported : reader === 'queue' ? NO_BASE : undefined;
+    const { read: reported, queue: handed } = got as { readonly read?: unknown; readonly queue?: true };
+    const digest = typeof reported === 'string' ? reported : handed === true ? NO_BASE : undefined;
     const missing = reader === 'placement' && digest === undefined;
     if (digest === undefined && !missing) return got;
 
     const reads = ((globalThis as { [READS]?: Map<string, RunRead> })[READS] ??= new Map<string, RunRead>());
     const previous = reads.get(landing);
-    const queue = reader === 'queue' || previous?.queue === true;
+    const queue = handed === true || previous?.queue === true;
     const missingPlacement = missing || previous?.missingPlacement === true;
     const noted = previous?.digest ?? digest;
     const observed = queue && missingPlacement && noted !== NO_BASE ? NO_BASE : digest;

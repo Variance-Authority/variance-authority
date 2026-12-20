@@ -89,7 +89,7 @@ export async function queueAnswer(
     throw new OperatorError(`the merge queue reading ${file} must use the single distance leg the planner priced`);
   }
   const answer = suiteAnswer(queue.reading, queue.whole);
-  return read === undefined ? answer : { ...answer, read };
+  return { ...answer, queue: true, ...(read === undefined ? {} : { read }) };
 }
 
 function commitId(value: unknown): value is string {

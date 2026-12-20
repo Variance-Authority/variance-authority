@@ -115,7 +115,14 @@ claims ==
   IF ~published THEN {}
   ELSE IF Queue THEN RunFindings(state.placement.ran, state.placement.refused)
   ELSE BaseFindings(state.base, state.selected)
-gaps == IF published /\ Queue /\ state.placement.refused THEN QueueQuestions ELSE {}
+gaps == IF published /\ Queue /\ state.placement.refused /\ Policy # "hide-refusal-gaps" THEN QueueQuestions ELSE {}
+
+QuestionsOf(findings) == {<<finding.subject, finding.scope, finding.question>> : finding \in findings}
+AnswersRequested ==
+  published =>
+    /\ QuestionsOf(claims) \cup gaps = requested
+    /\ QuestionsOf(claims) \cap gaps = {}
+    /\ QuestionsOf(readings) \cap gaps = {}
 
 Apex == INSTANCE EvidenceClaims
 Grounded == Apex!Grounded
@@ -130,12 +137,11 @@ BoundFold ==
 PartialFold ==
   ~Queue /\ state.phase \in {"checked", "ready", "answered"} =>
     state.folded = [A |-> "P1", B1 |-> "P2", B2 |-> "M2", main |-> "M2"]
-FileOf(c) == IF c \in {"B1", "B2"} THEN "B" ELSE c
 
 Export == IF ~published THEN TRUE ELSE PrintT("VARIANCE_TEST_PLAN " \o ToJson(
   IF Queue THEN [scenario |-> state.scenario, admitted |-> state.admitted,
                   placement |-> [ran |-> state.placement.ran, refused |-> state.placement.refused]]
   ELSE [scenario |-> state.scenario,
         admitted |-> state.admitted, ran |-> state.placement.ran,
-        standing |-> state.base, selected |-> {FileOf(c) : c \in state.selected}]))
+        landed |-> {c \in CarryCases : state.folded[c] = "P2"}]))
 =============================================================================

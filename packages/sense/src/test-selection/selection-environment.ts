@@ -168,8 +168,7 @@ export function askedSelection(
   say?: (line: string) => void,
 ): ReadSelection | undefined {
   const asked = handed === undefined ? selectionFrom(env, request, say) : () => handed();
-  const queue = handed === undefined && Boolean(env['VARIANCE_AUTHORITY_RAN_AT']) && handedReadingFile(env) !== undefined;
-  return asked && notingRead(landing(), asked, queue ? 'queue' : undefined);
+  return asked && notingRead(landing(), asked);
 }
 
 /**
