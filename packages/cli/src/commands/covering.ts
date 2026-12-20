@@ -55,7 +55,7 @@ import { nothingChanged } from './covering-since.js';
 import { listedIn, whereCases, whereOver, type CoveringWhere } from './covering-where.js';
 import { heldText, placementFor, type recordOf, type CoveringRange } from './covering-frame.js';
 import { missedSaid, recordAt } from './covering-read.js';
-import { ranOf, type CoveringRan } from './covering-ran.js';
+import { ranOf, type CoveringRan, type RanQuestion } from './covering-ran.js';
 import { runsOnce } from './record-runs.js';
 import type { UnrunPart } from './covering-at.js';
 import { lineStatus, type AskedLines } from './covering-lines.js';
@@ -123,21 +123,21 @@ export interface Covering {
   /** Under a run of lines: the lines no recorded region holds, which no case can be said to have run. In the text as it is now. */
   readonly outside?: readonly HeldLines[];
   /**
-   * Under a line or a run of lines: the lines written since the recording,
+   * In the asked file or lines: the lines written since the recording,
    * which no case has run: neither the text the record's lines are numbered in
    * holds them, nor any text a case that crossed the file ran over. In the text
    * as it is now; never a line of `overwritten` or `unknown`.
    */
   readonly written?: readonly HeldLines[];
   /**
-   * Under a line or a run of lines: the lines the record has no place for
+   * In the asked file or lines: the lines the record has no place for
    * where whether a case ran them is not known, since the record cannot say
    * which text a case that crossed the file ran over, with why. In the text as
    * it is now; never a line of `written` or `overwritten`.
    */
   readonly unknown?: { readonly lines: readonly HeldLines[]; readonly why: string };
   /**
-   * Under a line, a run of lines or a function: the lines of a text a case ran
+   * In the asked file, lines or function: the lines of a text a case ran
    * over where a run over another text has landed since, so which case ran them
    * is not known. A line the record has no place for that a text a case ran over
    * holds is one; so is a line of a region a case is flagged on as having run it
@@ -293,6 +293,7 @@ export async function covering(request: CoveringQuestion, graph: Graph = graphOn
   let ranOther: ReadonlyMap<string, readonly string[]> | undefined;
   let lines: AskedLines | undefined;
   let entered: readonly ExecutionTest[] | undefined;
+  let unfiltered: RanQuestion['unfiltered'];
   // No record has anything to say of a change with no lines, so none is fetched for it.
   if (request.since !== undefined && request.listed.lines.size === 0) throw nothingChanged(request.since);
   // `--execution` names its record, so nothing is asked of the share. Every other question reads the record every
@@ -314,8 +315,9 @@ export async function covering(request: CoveringQuestion, graph: Graph = graphOn
       lines: (asked: AskedLines) => {
         lines = asked;
       },
-      entered: (tests: readonly ExecutionTest[]) => {
+      entered: (tests: readonly ExecutionTest[], all?: RanQuestion['unfiltered']) => {
         entered = tests;
+        unfiltered = all;
       },
     };
     answer = await ask(request, reader, graph, { from, at: record?.at, ...(record === undefined ? {} : { snapshot: record.snapshot }) }, held, (tests) => {
@@ -356,8 +358,12 @@ export async function covering(request: CoveringQuestion, graph: Graph = graphOn
   const probes = await gapOf(request, answer.from, whole);
   const at = record?.at;
   const framed = placed === undefined ? undefined : await placed;
+  const placement = framed === undefined || 'unheld' in framed ? undefined : framed;
+  // Whole-file ranges account for the record. The edit can also hold lines outside it.
+  const unplaced = answer.ranges === undefined || request.format === 'refs' ? undefined : placement?.unplacedLines?.();
+  const readLines = lines ?? (unplaced === undefined || unplaced.length === 0 ? undefined : { placed: [], unplaced });
   // Refs say no freshness, but whether a case ran over the text of a line the record has no place for is read off the same runs.
-  const read = request.format === 'refs' && (lines?.unplaced ?? []).length === 0
+  const read = request.format === 'refs' && (readLines?.unplaced ?? []).length === 0
     ? {}
     : await ranOf(answer, {
       root: request.root,
@@ -368,18 +374,19 @@ export async function covering(request: CoveringQuestion, graph: Graph = graphOn
       ...(text === undefined ? {} : { held: text }),
       // A text handed in is not the one on disk the source index names.
       ...(text !== undefined && handed ? { handed: true as const } : {}),
-      ...(framed === undefined || 'unheld' in framed ? {} : { placement: framed }),
+      ...(placement === undefined ? {} : { placement }),
       ...(asked === undefined ? {} : { index: asked }),
       ...(ranOther === undefined ? {} : { ranOther }),
-      ...(lines === undefined ? {} : { unplaced: lines.unplaced }),
+      ...(readLines === undefined ? {} : { unplaced: readLines.unplaced }),
       ...(entered === undefined ? {} : { entered }),
+      ...(unfiltered === undefined ? {} : { unfiltered }),
     });
   const ran = request.format === 'refs' ? undefined : read.ran;
-  const said: Covering = lines === undefined ? answer : { ...answer, ...lineStatus(lines, read.ranOver ?? (() => false)) };
+  const said: Covering = readLines === undefined ? answer : { ...answer, ...lineStatus(readLines, read.ranOver ?? (() => false)) };
   const source = { root: request.root, suite: request.suite, execution: request.execution, record: answer.from, graph };
   const leftOut = text === undefined || answer.file === undefined || answer.preconditionOf !== undefined
     ? undefined
-    : leftOutOfAsked(text, answer.file, lines, framed === undefined || 'unheld' in framed ? undefined : framed);
+    : leftOutOfAsked(text, answer.file, lines, placement);
   const gap = whole === undefined ? undefined : await answerGap({ ...said, ...(files === undefined ? {} : { files }) }, whole, source);
   return {
     ...said,

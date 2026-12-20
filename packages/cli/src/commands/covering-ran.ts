@@ -181,6 +181,8 @@ export interface RanQuestion {
    * they are folded from `index` once, when first needed.
    */
   readonly entered?: readonly ExecutionTest[];
+  /** The scoped file's crossings before filters that affect which cases are listed. */
+  readonly unfiltered?: { readonly index: ExecutionIndex; readonly tests: readonly ExecutionTest[] };
 }
 
 /**
@@ -236,13 +238,13 @@ function casesOf(tests: readonly ExecutionTest[]): ReadonlyMap<string, readonly 
 export async function ranOf(answer: RanNamed, question: RanQuestion): Promise<RanRead> {
   const entered = enteredOnce(answer, question);
   const { tests, named, cases } = namedTestFiles(answer, question.index, entered);
-  if (tests.length === 0) return {};
+  // Place crossings together with the named cases, even when a filter leaves none to list.
+  const writing = writersOf(answer, question, entered);
+  if (tests.length === 0 && (writing?.tests.length ?? 0) === 0) return {};
   const as = named === undefined ? {} : { named };
   const { snapshot, at } = question;
-  // The test files that crossed the file are placed in the same reading as the named ones, and only the named are said.
-  const writing = writersOf(answer, question, entered);
   const unread = (why: string): RanRead => ({
-    ran: { tests, unread: why, ...as },
+    ...(tests.length === 0 ? {} : { ran: { tests, unread: why, ...as } }),
     ...(writing === undefined || writing.tests.length === 0 ? {} : { ranOver: () => ({ unknown: why }) }),
   });
   if (snapshot === undefined) return unread('the record names no commit');
@@ -276,7 +278,7 @@ export async function ranOf(answer: RanNamed, question: RanQuestion): Promise<Ra
       snapshot,
       repository: read.repository,
       last: at === undefined ? read.runs?.latest : undefined,
-      region: region !== undefined,
+      readKept: region !== undefined || writers.length > 0,
       placement: question.placement,
       ranOther: question.ranOther ?? holding?.ranOther,
       ...(base === undefined ? {} : { at: [base] }),
@@ -292,7 +294,7 @@ export async function ranOf(answer: RanNamed, question: RanQuestion): Promise<Ra
   const ranOver = evidence === undefined || fileText === undefined || writers.length === 0
     ? undefined
     : textsHolding(writers, answer.file!, fileText, names.get(answer.file!)!, evidence);
-  return { ran, ...(ranOver === undefined ? {} : { ranOver }) };
+  return { ...(tests.length === 0 ? {} : { ran }), ...(ranOver === undefined ? {} : { ranOver }) };
 }
 
 /**
@@ -322,10 +324,10 @@ function writersOf(
   question: RanQuestion,
   entered: () => readonly ExecutionTest[],
 ): ReturnType<typeof filesOf> | undefined {
-  const { index } = question;
+  const index = question.unfiltered?.index ?? question.index;
   if ((question.unplaced ?? []).length === 0 || answer.file === undefined) return undefined;
   const blocks = index?.modules.find((module) => module.file === answer.file)?.blocks ?? [];
-  return filesOf([...entered(), ...((index === undefined ? undefined : overwrittenIn(index, blocks)) ?? [])]);
+  return filesOf([...(question.unfiltered?.tests ?? entered()), ...((index === undefined ? undefined : overwrittenIn(index, blocks)) ?? [])]);
 }
 
 /**

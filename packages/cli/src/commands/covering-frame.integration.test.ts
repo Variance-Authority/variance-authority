@@ -102,6 +102,29 @@ describe('a file answered in the text somebody holds', () => {
       `${tests} ran over another text of ${source}, in a run that landed under a minute ago.\n`);
   });
 
+  it('names the Record gap for code appended beyond the recorded ranges', async () => {
+    const held = join(cache, 'appended.ts');
+    const recorded = (await readFile(resolve(repository, source), 'utf8')).trimEnd();
+    const startLine = recorded.split('\n').length + 1;
+    const endLine = startLine + 2;
+    await writeFile(held, `${recorded}\nexport function fresh() {\n  return true;\n}\n`);
+    const asked = ['--file', source, '--root', repository, ...named, '--text', held];
+    const explicit = await covering(parse([...asked, '--line', `${startLine}-${endLine}`]));
+    expect(explicit.written).toEqual([{ startLine, endLine }]);
+    expect(explicit.gap?.reason).toBe('stale');
+
+    const answer = await covering(parse(asked));
+    expect(JSON.parse(formatCovering(answer, 'json', Date.now()))).toMatchObject({
+      frame: 'mapped',
+      ranges: expect.arrayContaining([expect.objectContaining({ startLine: 1, state: 'walked' })]),
+      written: explicit.written,
+      gap: { reason: 'stale', remedy: 'record', scope: source },
+    });
+    expect(formatCovering(answer, 'text', Date.now())).toContain(
+      `Gap (stale) on ${source}: which tests run it now. Known: lines ${startLine}-${endLine} were written since the recording.`,
+    );
+  });
+
   it('asks a held line as the line it was, answers that the edit wrote one, and names the run that answers it now', async () => {
     const held = await edited();
     const answer = await covering(parse(['--file', source, '--root', repository, ...named, '--text', held, '--line', '7']));

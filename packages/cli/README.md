@@ -830,7 +830,10 @@ so the run cannot place a region of it in its own. A line that a
 region a case called into also holds is answered with that case instead. The
 record lost which case ran the line, and a later run that numbers the record in
 your text again does not bring that back. Over the whole file, `--format json` names
-those cases under the range's own `overwritten`.
+those cases under the range's own `overwritten`. When the line map leaves
+edited lines without a recorded coordinate, the file answer also gives their
+Record gap. Its JSON names those lines in the top-level `written`,
+`overwritten` or `unknown` field, as a line query does.
 
 #### How fresh and how actual the answer is
 

@@ -4,10 +4,8 @@
  * file: which cases entered it, which stopped before it, and the one state it
  * is painted as.
  *
- * Split from the command because the question about a place inside a file has
- * its own readings — a line the edit wrote, a line no region holds, a name no
- * recorded function has — and the answer about the whole file and about a
- * diff has none of them.
+ * The narrower question resolves each asked line or name to its place before
+ * the command checks the texts that cases ran over.
  *
  * Which regions a place lands on is the record's reading in
  * `source-target.ts`, shared with selection's line rule. What this module adds
@@ -64,8 +62,8 @@ export interface ReadForTarget {
   readonly from: string;
   readonly placement?: Placement;
   readonly near: Narrowing;
-  /** The checkout's file graph, read at most once per invocation. */
-  readonly graph: Graph;
+  /** The module's loaders, shared with the whole-file reading. */
+  readonly loaders: ReturnType<typeof loadersOf>;
   /** The file's functions a comment leaves out of the recording, by their lines in the record's text. */
   readonly leftOut: LeftOutLines['functions'];
 }
@@ -129,7 +127,7 @@ export async function coveringAt(
     return undefined;
   }
 
-  const graph = await loadersOf(before ?? index, file, read.graph, from, target);
+  const graph = await read.loaders(target);
   const unknown = overwrittenOn(before ?? index, target, graph);
   // Each placed line is read on its own: a call into one of its regions outranks a flag there, whatever the rest of the target holds.
   const line = (recorded: number): SourceTestTarget => ({ file, line: recorded });
@@ -363,18 +361,20 @@ export function countOf(
  * test files whose run loaded it; where they name none, the graph's importers stand in. The graph alone says who
  * mocked it and which stopped case could have reached it.
  */
-export async function loadersOf(
+export function loadersOf(
   index: ExecutionIndex,
   file: string,
   graph: Graph,
   from: string,
-  target?: SourceTestTarget,
-): Promise<Pick<CoveringOptions, 'relations' | 'loadedBy' | 'loadedIn'>> {
+): (target?: SourceTestTarget) => Promise<Pick<CoveringOptions, 'relations' | 'loadedBy' | 'loadedIn'>> {
   const module = index.modules.find((candidate) => candidate.file === file);
-  const loads = module !== undefined && marksLoadTime(module.blocks, target);
-  if (!loads && !anyStopped(index)) return {};
-  const recorded = loads ? recordedLoaders(from, module) : undefined;
-  return { relations: await graph(), ...recorded };
+  let recorded: ReturnType<typeof recordedLoaders> | null;
+  return async (target) => {
+    const loads = module !== undefined && marksLoadTime(module.blocks, target);
+    if (!loads && !anyStopped(index)) return {};
+    if (loads && recorded === undefined) recorded = recordedLoaders(from, module) ?? null;
+    return { relations: await graph(), ...(loads ? recorded : undefined) };
+  };
 }
 
 /**

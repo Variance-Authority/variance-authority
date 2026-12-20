@@ -36,6 +36,8 @@ export interface Placement {
   place(range: HeldLines): { readonly lines: HeldLines; readonly moved: boolean } | undefined;
   /** The recorded line a held line was, or absent when an edit wrote it. */
   recordedLine(line: number): number | undefined;
+  /** The held lines an edit wrote, when both texts were available to compare. */
+  unplacedLines?(): readonly number[];
 }
 
 /**
@@ -76,6 +78,7 @@ export function placeInTexts(snapshot: string, root: string, texts: ReadonlyMap<
       const hunks = hunksBetween(framed.text, text);
       placements.set(file, {
         frame: 'mapped', ...at, recorded: framed.text, place: (lines) => placeThrough(hunks, lines), recordedLine: (line) => backThrough(hunks, line),
+        unplacedLines: () => hunks.flatMap(({ newStart, newCount }) => Array.from({ length: newCount }, (_, at) => newStart + at)),
       });
     }
   }
