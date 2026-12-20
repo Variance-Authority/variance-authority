@@ -64,15 +64,16 @@ type Realm = {
  * settling close the watch until a test line opens. Self-contained: a page's
  * tape puts its source on the page.
  *
- * Under jsdom it counts and writes no `dom` line: naming a node reads its
- * `childNodes`, which jsdom then rebuilds on every later insert into it, so
- * naming made a recorded test's inserts quadratic. It names again once jsdom
- * counts a stale list without rebuilding it (thearnica/jsdom#1).
+ * Under jsdom a node is named by its tag and attributes, never its text: the
+ * text is read through `childNodes`, which jsdom then rebuilds on every later
+ * insert into the node, so reading it made a recorded test's inserts
+ * quadratic. Text comes back once jsdom counts a stale list without
+ * rebuilding it (thearnica/jsdom#1).
  */
 function watchPage(tap: Pick<Tap, 'note' | 'notePage' | 'drainWith'>, global: Realm): void {
   const { document, MutationObserver: Watch } = global;
   if (document === undefined || typeof Watch !== 'function') return;
-  const naming = !global.navigator?.userAgent?.includes('jsdom');
+  const texts = !global.navigator?.userAgent?.includes('jsdom');
   // Where a document keeps the one watch a story put on it.
   const PAGE = Symbol.for('variance-authority.story.page-watch');
   // Where a framework calls when it commits to the page, and where it names the component that owns a node.
@@ -111,7 +112,7 @@ function watchPage(tap: Pick<Tap, 'note' | 'notePage' | 'drainWith'>, global: Re
   };
   // The text inside a node, leaving out what a field inside it holds.
   const textOf = (node: Seen): string =>
-    node.nodeType === 3 ? node.nodeValue ?? '' : field(node) ? '' : Array.from(node.childNodes ?? [], textOf).join('');
+    node.nodeType === 3 ? node.nodeValue ?? '' : field(node) || !texts ? '' : Array.from(node.childNodes ?? [], textOf).join('');
   const nameOf = (node: Seen): string | undefined => {
     const given = node.getAttribute?.('aria-label') ?? node.getAttribute?.('alt') ?? node.getAttribute?.('title');
     if (given) return given;
@@ -139,7 +140,7 @@ function watchPage(tap: Pick<Tap, 'note' | 'notePage' | 'drainWith'>, global: Re
   // Whether a search could name the node: a role, an id or a label it says, or a text of its own outside a field.
   const findable = (node: Seen): boolean =>
     Boolean(node.getAttribute?.('role') || node.getAttribute?.('id') || node.getAttribute?.('aria-label')) ||
-    (Array.from(node.childNodes ?? []).some((inner) => inner.nodeType === 3 && Boolean(inner.nodeValue?.trim())) && !inField(node));
+    (texts && Array.from(node.childNodes ?? []).some((inner) => inner.nodeType === 3 && Boolean(inner.nodeValue?.trim())) && !inField(node));
   const owner = (node: Seen): string => {
     const naming = (global as { [OWNER]?: unknown })[OWNER];
     const name = typeof naming === 'function' ? (naming as (node: Seen) => unknown)(node) : undefined;
@@ -175,14 +176,13 @@ function watchPage(tap: Pick<Tap, 'note' | 'notePage' | 'drainWith'>, global: Re
         counts[change.type === 'attributes' ? 2 : 3] += 1;
         const key = change.type === 'attributes' ? change.attributeName ?? '' : '';
         const of = was.get(change.target) ?? was.set(change.target, new Map()).get(change.target)!;
-        if (naming && !of.has(key)) {
+        if (!of.has(key)) {
           of.set(key, change.oldValue);
           told.push([change.target, key]);
         }
         continue;
       }
       counts[1] += change.removedNodes.length;
-      if (!naming) continue;
       for (const node of Array.from(change.removedNodes)) tell('−', node, change.target);
       for (const node of Array.from(change.addedNodes)) tell('+', node, change.target);
     }

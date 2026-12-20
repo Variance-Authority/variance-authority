@@ -279,18 +279,20 @@ describe('what a test line did to the page', () => {
     expect(Math.max(...said.map((text) => text.length))).toBeLessThanOrEqual(storyTap.NOTE_LENGTH);
   });
 
-  it('names no node under jsdom, whose child lists cost every later insert once read, and still counts what changed', () => {
+  it('names a node by its tag and attributes under jsdom, never by the text its child list holds', () => {
     const tap = openTap();
     const { window } = new JSDOM('<main></main>');
     const { document } = window;
     listen(tap, { console: { ...console }, document, MutationObserver: window.MutationObserver, navigator: window.navigator });
 
     tap.root.c(3);
-    document.querySelector('main')!.append(document.createElement('ul'));
+    document.querySelector('main')!.innerHTML = '<section role="alert">Saved<p>Sent</p></section><button aria-label="Close">x</button>';
     tap.root.c(4);
 
     expect(tap.read().notes.map(([, , text]) => text).filter((text) => /^(dom|page) /.test(text))).toEqual([
-      'page +1 −0 nodes, 0 attributes, 0 text',
+      'dom + section role="alert"',
+      'dom + button "Close"',
+      'page +2 −0 nodes, 0 attributes, 0 text',
     ]);
   });
 
