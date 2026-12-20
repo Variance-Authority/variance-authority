@@ -1,5 +1,31 @@
 # @variance-authority/package
 
+## 0.40.0
+
+### Minor Changes
+
+- fdd48be: `variance hook` gives a coding agent the skeleton of a large source file in place of its text: each declaration with its line range, its signature, what stands inside it and what it uses. The agent's host calls it after a tool call. The same read asked again is left alone, so the agent gets what its host gives: the text, or a note that the file is unchanged, when a range of every line gives it. It is off until you add it to your agent's settings, and it writes one line per call it can read to a log in the cache.
+
+  `@variance-authority/package/outline` exports `outlineOf`, which reads one file into those parts. `@variance-authority/sense/cache-root` also exports `primaryCacheRoot` and `repositoryRoot`. `@variance-authority/sense/read` exports `dialectOf`, and `@variance-authority/package` now reads JSX in a `.js` file.
+
+### Patch Changes
+
+- 042bec3: An application whose `package.json` has no `name` is a package of the code map
+
+  It is called by its folder, as `./apps/web`, or `.` at the checkout's root, so
+  `variance ask orient --roles` sorts its files where it counted none. A root with
+  no name that lists workspaces, npm's or pnpm's, is still no package. A nested
+  manifest that gives no name and has no scripts, dependencies or workspaces, such
+  as `{"type": "module"}`, still belongs to the package above it.
+
+  Stored answers are published again once, so `ask uses` names those folders too.
+
+  A `package.json` that writes a field twice, such as `dependencies`, is read as
+  npm reads it, by the last one, where it was no package before. The dependency
+  lexicon takes a workspace's name by the same rule, and the next `variance index`
+  makes it again once. `ownership` is removed from `@variance-authority/package/help`:
+  it was a second reading of which package a file belongs to, and nothing called it.
+
 ## 0.39.0
 
 ### Minor Changes

@@ -1,5 +1,11 @@
 # @variance-authority/distill
 
+## 0.40.0
+
+### Minor Changes
+
+- 52e6aba: `variance distill` over many test files now also says which packages load the most code no test enters from which other packages. Each pair names how many test files pay for it and the import that brings the most, also when that import stays inside one package and the crossing is behind it, and `--format json` lists every pair as `pairs`. In the API, `distillScope` takes the checkout's `root`, where it finds the packages.
+
 ## 0.39.0
 
 Lockstep release — nothing in this package changed. Every `@variance-authority/*` package shares one version.
