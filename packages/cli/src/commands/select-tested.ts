@@ -17,7 +17,7 @@
 import { affectedBy, EDGE_KINDS, idOf, nodeAt, RUNTIME_EDGES, type Relations } from '@variance-authority/core/relate';
 import { gitIn, topLevel } from './since.js';
 import type { SuiteReading, SuiteRequest } from './select-suite.js';
-import { initial, isOpen, selectionOf, transition, type MergeAnswer, type SideAnswer, type TestedInput, type TestedState } from './select-tested-state.js';
+import { initial, isOpen, transition, type MergeAnswer, type SideAnswer, type TestedDecision, type TestedInput, type TestedState } from './select-tested-state.js';
 import { indexUpToCheckout, relationsFor } from './source-graph.js';
 
 /** What `--ran-at` adds to a selection: the two commits the merge joined. */
@@ -33,16 +33,15 @@ type Read = (request: SuiteRequest) => Promise<SuiteReading>;
 type Git = (...args: string[]) => string;
 
 /**
- * `full`, the selection of the whole merge, as the machine's final state
- * answers it. `read` is `selectSuite`, handed in so this file does not import
- * the one that calls it.
+ * The machine's final decision for the ordinary selection `full`. The
+ * caller can hand that decision to shards before they read either side.
  */
-export async function testedSuite(asked: TestedRequest, full: SuiteReading, read: Read): Promise<SuiteReading> {
+export async function testedDecision(asked: TestedRequest, full: SuiteReading, read: Read): Promise<TestedDecision> {
   const here = (await topLevel(asked.root)) ?? asked.root;
   const git = gitIn(here);
   let state = initial(asked.ranAt);
   while (isOpen(state)) state = transition(state, await observe(state, { git, here, asked, full, read }));
-  return selectionOf(state, full);
+  return state;
 }
 
 /** The one input an open state asks for, read from git and the record. */

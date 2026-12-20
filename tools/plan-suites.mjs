@@ -24,7 +24,7 @@ run('yarn', ['variance', 'index', '--fast-index']);
 const budget = process.env.BUDGET ?? '240';
 // The reading each selected suite was priced from, handed to every shard of it
 // so none reads the change from git again and all place one selection (#2828).
-const readings = pull ? process.env.READINGS : undefined;
+const readings = process.env.READINGS;
 if (readings) mkdirSync(readings, { recursive: true });
 for (const [suite, config, unrecorded] of [
   ['unit', 'vitest.config.mts', 2],
@@ -40,15 +40,16 @@ for (const [suite, config, unrecorded] of [
     '--setup', process.env.SETUP ?? '100', '--budget', budget,
     '--workers', String(workers), '--unrecorded', String(unrecorded), '--collected', listed, '--format', 'json'];
   const answer = (extra) => JSON.parse(run('node', [...args, ...extra]));
+  const hand = readings ? ['--hand', join(readings, `${suite}.json`)] : [];
   if (near) {
-    const selected = answer(['--since', since, ...(ranAt === '' ? [] : ['--ran-at', ranAt]), '--at-distance', '0-2']);
+    const selected = answer(['--since', since, ...(ranAt === '' ? [] : ['--ran-at', ranAt]), '--at-distance', '0-2', ...hand]);
     // The rules leg keeps the queue gate running even when no test is selected.
     legs.push(...selected.matrix.map((shard) => ({ part: suite, shard })));
     summary.push(`| ${suite} | ${selected.files ?? 'unknown'} / ${total} | near | ${selected.shards} | ${selected.wall === undefined ? 'unrecorded' : `${Math.round(selected.wall / 1000)} s`} |`);
   } else {
     const full = answer([]);
     // Every hop, so the reading carries the distances each wave of a shard cuts by.
-    const selected = pull ? answer(['--since', since, '--at-distance', '0-', ...(readings ? ['--hand', join(readings, `${suite}.json`)] : [])]) : undefined;
+    const selected = pull ? answer(['--since', since, '--at-distance', '0-', ...hand]) : undefined;
     const planned = suitePlan(suite, full, selected, Number(budget) * 1000);
     legs.push(...planned);
     const chosen = planned[0].mode === 'selected' ? selected : full;
@@ -56,5 +57,5 @@ for (const [suite, config, unrecorded] of [
     console.log(`${suite}: ${planned[0].mode}, ${planned.length} job(s); selected prediction ${selected?.wall ?? 'unknown'} ms, whole prediction ${full.wall ?? 'unknown'} ms`);
   }
 }
-if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `legs=${JSON.stringify(legs)}\nran-at=${ranAt}\n`);
+if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `legs=${JSON.stringify(legs)}\n`);
 if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${summary.join('\n')}\n\nPredictions use recorded test durations and the configured setup estimate. Actual stage times appear in the required check's summary.\n`);

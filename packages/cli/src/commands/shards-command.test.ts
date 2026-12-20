@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { testCoverageFile, writeTestCoverage } from '@variance-authority/sense/test-selection';
 import { parseArgs } from '../parse.js';
+import { selectSuite } from './select-command.js';
 import { shardsOutput } from './shards-command.js';
 
 describe('variance shards', () => {
@@ -56,6 +57,21 @@ describe('variance shards', () => {
     );
     expect(await shardsOutput({ cwd: root, setup: 30_000, unrecorded: 2, format: 'text' }))
       .toBe(`2 shards, as --unrecorded says: nothing is recorded there (${testCoverageFile(root)}).\n`);
+  });
+
+  it('hands a runnable whole-suite reading to the shards of an unrecorded queue', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'va-shards-unrecorded-'));
+    const hand = join(root, 'reading.json');
+    const atDistance = { from: 0, to: 2 };
+    const plan = JSON.parse(await shardsOutput({
+      cwd: root, since: 'main', ranAt: 'checked', hand, atDistance, unrecorded: 2, format: 'json',
+    }));
+
+    expect(plan).toMatchObject({ by: 'unrecorded', matrix: ['1/2', '2/2'] });
+    const selection = await selectSuite({ root, atDistance, reading: hand });
+    expect(selection.skip.size).toBe(0);
+    expect(selection.reading.ground).toBe('no-journal');
+    expect(selection.read).toBeUndefined();
   });
 });
 

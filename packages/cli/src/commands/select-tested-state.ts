@@ -58,15 +58,18 @@ export interface Dropped {
   readonly side: 'mainline' | 'pull request';
 }
 
-export type TestedState =
-  | { readonly kind: 'asked'; readonly tested: string }
-  | { readonly kind: 'selecting'; readonly tested: string; readonly runs: readonly string[] }
-  | { readonly kind: 'merged'; readonly tested: string; readonly runs: readonly string[]; readonly merge: Merge }
+export type TestedDecision =
   | { readonly kind: 'declined'; readonly tested: string; readonly why: string }
   | { readonly kind: 'widened'; readonly tested: string; readonly why: string }
   | { readonly kind: 'kept'; readonly tested: string; readonly merge: Merge; readonly runs: number }
   | { readonly kind: 'ran'; readonly tested: string; readonly at: string }
   | { readonly kind: 'narrowed' | 'empty'; readonly tested: string; readonly merge: Merge; readonly dropped: readonly Dropped[] };
+
+export type TestedState =
+  | { readonly kind: 'asked'; readonly tested: string }
+  | { readonly kind: 'selecting'; readonly tested: string; readonly runs: readonly string[] }
+  | { readonly kind: 'merged'; readonly tested: string; readonly runs: readonly string[]; readonly merge: Merge }
+  | TestedDecision;
 
 /** The machine before anything is read: `tested` is the commit as asked. */
 export function initial(tested: string): TestedState {

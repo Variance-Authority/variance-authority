@@ -1,0 +1,66 @@
+[
+  {
+    "admitted": [
+      "other",
+      "extra"
+    ],
+    "first": [
+      "other"
+    ],
+    "plannerReads": true,
+    "scenario": "consumer-misses-reading",
+    "second": [],
+    "secondHasReading": false,
+    "secondReads": true
+  },
+  {
+    "admitted": [
+      "other",
+      "extra"
+    ],
+    "first": [
+      "other"
+    ],
+    "plannerReads": true,
+    "scenario": "consumer-misses-ref",
+    "second": [
+      "extra"
+    ],
+    "secondHasReading": true,
+    "secondReads": false
+  },
+  {
+    "admitted": [
+      "other",
+      "extra"
+    ],
+    "first": [
+      "other"
+    ],
+    "plannerReads": true,
+    "scenario": "healthy",
+    "second": [
+      "extra"
+    ],
+    "secondHasReading": true,
+    "secondReads": true
+  },
+  {
+    "admitted": [
+      "other",
+      "total",
+      "extra"
+    ],
+    "first": [
+      "other",
+      "extra"
+    ],
+    "plannerReads": false,
+    "scenario": "planner-misses-ref",
+    "second": [
+      "total"
+    ],
+    "secondHasReading": true,
+    "secondReads": true
+  }
+]

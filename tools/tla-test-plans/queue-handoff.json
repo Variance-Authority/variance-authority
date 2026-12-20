@@ -1,0 +1,35 @@
+{
+  "model": "packages/cli/src/commands/__fixtures__/QueueHandoff.tla",
+  "replays": [
+    {
+      "file": "packages/cli/src/commands/select-tested-hand.test.ts",
+      "suite": "unit"
+    }
+  ],
+  "config": [
+    "INIT Init",
+    "NEXT Next",
+    "CHECK_DEADLOCK FALSE",
+    "INVARIANTS RefusesWithoutReading OnePlacement Export"
+  ],
+  "checks": [
+    {
+      "name": "queue handoff",
+      "config": ["CONSTANT Policy = \"contract\""],
+      "cases": {
+        "file": "packages/cli/src/commands/__fixtures__/select-tested-hand.cases.json",
+        "count": 4
+      }
+    },
+    {
+      "name": "read-local-git",
+      "config": ["CONSTANT Policy = \"read-local-git\""],
+      "violates": "OnePlacement"
+    },
+    {
+      "name": "run-without-reading",
+      "config": ["CONSTANT Policy = \"run-without-reading\""],
+      "violates": "RefusesWithoutReading"
+    }
+  ]
+}

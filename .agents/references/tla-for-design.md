@@ -88,6 +88,16 @@ separately. Only real execution counts as runtime evidence.
 | Decision | Executable plan | Contract |
 | --- | --- | --- |
 | Merge queue selection and placement | [Queue reuse](../../tools/tla-test-plans/queue-reuse.json) | Reuse requires applicable evidence. Collected files still go to shards unless independently skipped. |
+| Merge queue handoff | [Queue handoff](../../tools/tla-test-plans/queue-handoff.json) | When one shard cannot read Git, it uses the planner's admission set. Without the reading it refuses. |
 | PR selection across pushes and rebases | [Top-up](../../tools/tla-test-plans/pr-top-up.json), [lifecycle](../../tools/tla-test-plans/pr-top-up-lifecycle.json) | Retained observations keep their original commit. A partial run never earns credit for an unrun sibling. |
 | Local test admission | [Budget admission](../../tools/tla-test-plans/budget-admission.json) | Added and edited tests run in the first wave. Their recorded time is charged before the budget admits other tests. |
 | Shard record landing | [Shard fold](../../tools/tla-test-plans/shard-fold.json) | Different known starting records refuse the fold. A refused fold leaves the destination intact. |
+
+The queue handoff plan's `Plan` action is `shardsOutput` writing the reading
+before the workflow uploads it. Each `Consume` action is `selectSuite`
+reading that artifact before `shardOf` assigns a part. The replay starts with
+three collected files, two recorded at equal durations, and varies whether
+the planner or a shard can read the tested ref. It reads a missing artifact
+in a separate case. The reuse decision and the later fold have their own
+plans. The handoff replay fails if the reader drops the tested decision:
+`test/total.test.ts` enters a shard when only its mainline run earned reuse.
