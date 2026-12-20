@@ -973,10 +973,10 @@ does, gives its lines as recorded and is said to name none. A missing index is r
 list here reads as *no test covers this line* — the sentence that gets a test
 deleted.
 
-When no run has recorded the project at all, `--format json` also prints
-`{"refused":"unrecorded"}` on standard output. A program asking on every edit
-can then stop asking without reading the sentence, which still goes to standard
-error for a person.
+With no recorded run, `--format json` writes `refused: "unrecorded"` to standard
+output. A refusal for a file, line, range or function includes a `gap` scoped
+to the question and names the recording it needs. The human-readable refusal goes
+to standard error.
 
 ### Covering a change: what a review needs before reading the diff
 

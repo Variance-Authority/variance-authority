@@ -162,14 +162,13 @@ refusal, with the count of those cases, and carries it as `disagrees` under
 
 ## Nothing recorded is refused, not empty
 
-An empty list reads as *no test covers this line*, so a missing index is
-refused: exit `2`, and under `--format json` stdout is
-`{"refused":"unrecorded","gap":{…}}`, which separates *nothing recorded* from a
-failed question without reading the sentence. The `gap` names the recorded run
-that answers it, [Record](fsd.md); asking again changes nothing until it has
-happened. With suites declared, the refusal is exit `2` only
-when no suite has a record; otherwise the answer exits `0`, and a suite with
-none has `refused` in its own entry.
+An empty list reads as *no test covers this line*. Without an execution record,
+a question about a file, line, range or function exits `2`. With `--format json`,
+stdout is `{"refused":"unrecorded","gap":{…}}`. The gap names the scope and the
+recording that can answer the question. [Record](fsd.md) explains how to make
+that run. With suites declared, the refusal is exit `2` only when no suite has
+a record. Otherwise the answer exits `0`, and a suite with none has `refused`
+in its own entry.
 
 ## Narrow to the tests nearby
 
