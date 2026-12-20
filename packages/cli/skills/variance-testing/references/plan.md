@@ -221,10 +221,9 @@ or loses access to evidence.
    With TLA+, require TLC to reject one plausible wrong policy for the invariant
    you named. Export a small set of witnesses that includes the disputed
    transition under the passing policy.
-3. Put the plan in a file-level or `describe`-level test comment. A linked
-   module can hold the executable text if your checker takes model files.
-   An external checker extracts or follows the plan, verifies it with a
-   pinned toolchain and checks that any committed witnesses are current.
+3. A file-level or `describe`-level test comment can hold a short plan or point
+   to an executable model file. Verify the declared plan outside the runner
+   with a pinned toolchain and check that any committed witnesses are current.
    Run the witness replays by path in CI. Tests consume the concrete inputs
    and assert real outputs through the entry points from step 1.
 4. Verify that a replay notices a real break. Run it before the production

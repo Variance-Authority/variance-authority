@@ -2742,10 +2742,10 @@ that commit's run already ran them there. Otherwise, anything but a HEAD
 whose tree is the clean merge of that one pull request, by a merge commit or a
 squash, selects as without `--ran-at`, with a note saying why.
 `variance shards --ran-at` counts shards from the same selection, and the
-runner reads it from `VARIANCE_AUTHORITY_RAN_AT` beside
-`VARIANCE_AUTHORITY_SINCE`;
-[a pull request in the merge queue](https://variance-authority.dev/docs/selecting#a-pull-request-in-the-merge-queue)
-walks through it.
+runner can read it from `VARIANCE_AUTHORITY_RAN_AT` beside
+`VARIANCE_AUTHORITY_SINCE`. A sharded queue takes its selection from the
+planner's `--hand` reading. See the
+[merge queue setup](https://variance-authority.dev/docs/selecting#a-pull-request-in-the-merge-queue).
 
 #### Selecting from a journey file
 

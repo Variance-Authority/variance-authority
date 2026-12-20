@@ -245,7 +245,7 @@ leaves out before any starts. Set at all, even empty, it selects, and the change
 is measured from the commit the record names. Each shard reads the record from
 the share, as above, and places only the files the change selects.
 
-`variance shards` counts the same way with two flags:
+`variance shards` takes these flags when it counts a selection:
 
 - **`--since <ref>`** leaves out of the count the files the change lets the run
   skip, as the shards themselves leave them out. As for the shards, the change is
@@ -263,8 +263,12 @@ the share, as above, and places only the files the change selects.
   siblings run the selection, so a file lands in two shards. A shard handed a
   file it cannot read stops, naming the file. Each shard also starts its files
   by the distances in that reading, so it builds no index and reads no git to
-  order them. Count with `--at-distance 0-` so the reading carries every hop:
-  a shard asked for a pass by distance refuses a reading that measured none.
+  order them. When shards of a pull request run several passes, count with
+  `--at-distance 0-` so the reading carries every hop.
+
+For a merge queue, hand every shard the planner's decision about what already
+ran, along with the distance range it priced. See the [merge queue
+setup](selecting.md#a-pull-request-in-the-merge-queue).
 
 With the list, a change that affects no test answers `0 shards`, and the build
 starts none. Without it, only recorded files are counted, the answer says so,
@@ -393,7 +397,8 @@ it.
 
 - **The files**: what the runner collected, after the change's selection. Shards
   that check out the same commit collect the same files, and shards handed the
-  plan's reading (`--hand`) cut the same selection from it.
+  [plan's reading](#start-only-what-the-change-needs) cut the same selection
+  from it.
 - **The times**: the record `carry hand` read. Shards of one build read the same
   one. Each shard's record names the record it read, and combining the shards'
   records fails the build when two of them name different ones, since a file

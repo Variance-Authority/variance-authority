@@ -163,10 +163,11 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
       throw new OperatorError(`the reading this shard was handed, ${request.reading}, lacks the planner's merge queue decision`);
     }
     if (tested !== undefined &&
-      (tested.leg?.from !== leg?.from || tested.leg?.to !== leg?.to || leg?.placing !== undefined || (leg?.partition === true && leg.from > 0))) {
+      (tested.leg?.from !== leg?.from || tested.leg?.to !== leg?.to || leg?.placing !== undefined)) {
       throw new OperatorError(`the merge queue reading ${request.reading} must use the single distance leg the planner priced`);
     }
-    const ordinary = suiteOf(input, leg, request.local);
+    // A tested reading already names one standalone leg, including its overdue files.
+    const ordinary = suiteOf(input, tested === undefined ? leg : request.atDistance, request.local);
     const reading = tested === undefined ? ordinary : selectionOf(tested.decision, ordinary);
     return read === undefined ? reading : { ...reading, read };
   }
