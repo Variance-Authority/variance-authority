@@ -197,10 +197,6 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   const { at, source } = found;
   // The record the selection reads, which a shard's record names; a skip list alone does not say which.
   const read = found.held ? selection.recordDigestAt(at) : undefined;
-  const placement = request.placementRead;
-  if (queue !== undefined && placement !== undefined && placement.read !== read) {
-    throw new OperatorError(`The merge queue's placement and selection must read the same record. Placement read ${placement.read ?? 'none'} and selection read ${read ?? 'none'}.`);
-  }
   const said = async (input: SelectInput, relations?: Held['relations']): Promise<SuiteReading> => {
     const sourced = source === undefined ? input : { ...input, source };
     const held = input.edited === undefined ? undefined : { changed: input.edited, ...(relations === undefined ? {} : { relations }) };
@@ -216,7 +212,7 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
       await handReading(request.hand, queue === undefined ? { input: resolved.input, ...evidence } : {
         queue: { identity: queue, reading, whole: [...whole] },
         ...evidence,
-      });
+      }, request.placementRead);
     }
     return answer;
   };

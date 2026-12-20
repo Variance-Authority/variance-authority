@@ -32,8 +32,11 @@ interface QueueReading {
 type HandedReading = { readonly read?: string } &
   ({ readonly input: SelectInput } | { readonly queue: QueueReading });
 
-export async function handReading(file: string, reading: HandedReading): Promise<void> {
+export async function handReading(file: string, reading: HandedReading, placement?: SuiteRequest['placementRead']): Promise<void> {
   const version = 'queue' in reading ? TESTED : ORDINARY;
+  if (version === TESTED && placement !== undefined && placement.read !== reading.read) {
+    throw new OperatorError(`The merge queue's placement and selection must read the same record. Placement read ${placement.read ?? 'none'} and selection read ${reading.read ?? 'none'}.`);
+  }
   await writeFile(file, JSON.stringify({ version, ...reading }));
 }
 
