@@ -1,6 +1,6 @@
 import { createRequire } from 'node:module';
 import { JSDOM } from 'jsdom';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import probeLog from './probe-log.cjs';
 import probeSet from './probe-set.cjs';
 
