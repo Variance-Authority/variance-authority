@@ -14,9 +14,21 @@
  * in two, and never beside a case the answer names as having run it.
  */
 
+import type { Placement } from '@variance-authority/sense/test-selection';
 import { runsOfLines } from './covering-at.js';
 import type { HoldsLine } from './covering-ran.js';
 import type { Covering } from './covering.js';
+
+/** A whole-file query asks placement about every line of the held text when it can map both versions. */
+export function unplacedLines(text: string | undefined, placement: Placement | undefined): readonly number[] {
+  if (text === undefined || placement?.frame !== 'mapped') return [];
+  const lines: number[] = [];
+  const count = text.split('\n').length;
+  for (let line = 1; line <= count; line += 1) {
+    if (placement.recordedLine(line) === undefined) lines.push(line);
+  }
+  return lines;
+}
 
 /** The lines a question asks, as the case index reads them, before the texts the cases ran over are read. */
 export interface AskedLines {
@@ -43,14 +55,14 @@ export interface PlacedLine {
  * that crossed the file ran over a text holding an unplaced line, or why that
  * is not known.
  */
-export function lineStatus(asked: AskedLines, ranOver: (held: number) => HoldsLine): Pick<Covering, 'written' | 'overwritten' | 'unknown'> {
+export function lineStatus(asked: AskedLines, ranOver?: (held: number) => HoldsLine): Pick<Covering, 'written' | 'overwritten' | 'unknown'> {
   const overwritten: number[] = [];
   const written: number[] = [];
   const unknown: number[] = [];
   const why = new Set<string>();
   for (const line of asked.placed) if (line.flagged() && !line.called()) overwritten.push(line.held);
   for (const held of asked.unplaced) {
-    const holds = asked.unread === undefined ? ranOver(held) : { unknown: asked.unread };
+    const holds = asked.unread === undefined ? (ranOver?.(held) ?? false) : { unknown: asked.unread };
     if (typeof holds === 'object') why.add(holds.unknown);
     (holds === true ? overwritten : holds === false ? written : unknown).push(held);
   }
