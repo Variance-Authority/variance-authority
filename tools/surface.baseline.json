@@ -4428,8 +4428,7 @@
         "lastChangedFrom": "function",
         "reachFrom": "function",
         "serveHistory": "function",
-        "sweepExaminations": "const",
-        "toSweepExamination": "function"
+        "sweepExaminations": "const"
       },
       "./sqlite": {
         "SCHEMA_VERSION": "const",

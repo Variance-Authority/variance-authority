@@ -17,6 +17,7 @@
       "name": "history counts actual examinations",
       "config": [
         "CONSTANT Policy = \"measured\"",
+        "INVARIANT CapKeepsDisagreement",
         "INVARIANT Export"
       ],
       "cases": {
@@ -44,6 +45,14 @@
         "CONSTANT Policy = \"assume-clean\""
       ],
       "violates": "GroundedExaminations"
+    },
+    {
+      "name": "cap-rows",
+      "config": [
+        "CONSTANT Policy = \"cap-rows\"",
+        "INVARIANT CapKeepsDisagreement"
+      ],
+      "violates": "CapKeepsDisagreement"
     },
     {
       "name": "first-scope-wins",

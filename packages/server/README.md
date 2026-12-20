@@ -403,7 +403,7 @@ The backend methods all return promises.
 | `observationsOf({ ...window, component })` | `Slice<Observation>` — every row for one component, approved or not |
 | `approvalsOf(window)` | `Slice<Approval>` — acceptances in the window, scoped by window rather than by component |
 | `instabilitiesOf({ ...window, subject })` | `Slice<Instability>` — every occurrence for one subject, absorbed ones included |
-| `examinationsOf({ ...window, subject })` (optional) | `Slice<SweepExamination>` — the subject’s recorded sweep outcomes, windowed by the time of each examination. Without this method the sweep rate is unknown and recorded occurrences remain available |
+| `examinationsOf({ ...window, subject })` (optional) | `Slice<SweepExamination>` — the subject’s recorded sweep outcomes in the window, capped by workflow. The slice retains the newest examination and the first and last disagreements for each workflow. Without this method the sweep rate is unknown and recorded occurrences remain available |
 | `valuesOf({ ...window, token })` | `Slice<TokenValue>` — one token's values, oldest first |
 | `reachOf({ ...window, component })` | `{ subjects, arrived, omittedSubjects }`, pre-reduced: `arrived` needs a lookup outside the window |
 | `close()` | release the store |

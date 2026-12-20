@@ -14,7 +14,8 @@ Runs == << [id |-> 1, scope |-> "examined", unstable |-> TRUE],
            [id |-> 4, scope |-> "legacy", unstable |-> FALSE],
            [id |-> 5, scope |-> "failed", unstable |-> FALSE],
            [id |-> 6, scope |-> "ordinary", unstable |-> FALSE],
-           [id |-> 7, scope |-> "unreported", unstable |-> FALSE] >>
+           [id |-> 7, scope |-> "unreported", unstable |-> FALSE],
+           [id |-> 2, scope |-> "examined", unstable |-> FALSE] >>
 
 Init == /\ logged = {}
         /\ examined = {}
@@ -32,11 +33,23 @@ RecordRun == \E i \in (1..Len(Runs)) \ logged :
 
 OccurrenceTimes == {i \in logged : Runs[i].unstable}
 Occurrences == {Runs[i].id : i \in OccurrenceTimes}
-LaterExaminations == {Runs[i].id : i \in {j \in logged : Counts(j) /\ \A k \in OccurrenceTimes : j > k}}
+LatestDisagreements == {Runs[i].id : i \in {j \in OccurrenceTimes : \A k \in OccurrenceTimes : j >= k}}
+Applicable == {i \in logged : Counts(i)}
+LaterExaminations ==
+  {Runs[i].id : i \in {j \in Applicable : \A k \in OccurrenceTimes : j > k}} \ LatestDisagreements
+
+Capped ==
+  LET newest == {i \in Applicable : \A j \in Applicable : i >= j}
+  IN IF Policy = "cap-rows" THEN newest
+     ELSE {i \in Applicable : \E j \in newest : Runs[i].id = Runs[j].id}
+
+\* Entry 9 is a clean re-examination of the same workflow that disagreed at entry 3.
+CapKeepsDisagreement == {3, 9} \subseteq logged => 3 \in Capped
 
 \* The scenario supplies the successful second readings independently of Counts.
-GroundedExaminations == examined = {Runs[i].id : i \in {1, 3, 4} \cap logged}
+GroundedExaminations == examined = {Runs[i].id : i \in {1, 3, 4, 9} \cap logged}
 Export == IF logged = 1..Len(Runs) THEN PrintT("VARIANCE_TEST_PLAN " \o ToJson(
   [ runs |-> Runs, sweeps |-> Cardinality(examined),
-    occurrences |-> Cardinality(Occurrences), sweepsSince |-> Cardinality(LaterExaminations) ])) ELSE TRUE
+    occurrences |-> Cardinality(Occurrences), sweepsSince |-> Cardinality(LaterExaminations),
+    capDisagrees |-> \E i \in Capped : Runs[i].unstable ])) ELSE TRUE
 =============================================================================

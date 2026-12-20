@@ -1,5 +1,6 @@
 [
   {
+    "capDisagrees": true,
     "occurrences": 2,
     "runs": [
       {
@@ -40,6 +41,11 @@
       {
         "id": 7,
         "scope": "unreported",
+        "unstable": false
+      },
+      {
+        "id": 2,
+        "scope": "examined",
         "unstable": false
       }
     ],

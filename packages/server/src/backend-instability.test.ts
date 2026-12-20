@@ -125,6 +125,25 @@ describe('instability', () => {
       .toMatchObject({ rows: [{ run: 'run-1', unstable: false }], omitted: 0 });
   });
 
+  it.each(['2026-03-01T10:00:00.000Z', '2026-03-02T10:00:00.000Z'])(
+    'keeps a disagreement when a later clean append belongs to the newest workflow (%s)',
+    async (at) => {
+      const backend = track(open());
+      const scoped = run({ swept: true, examinedSubjects: ['checkout'] });
+      await backend.append({ ...scoped, run: 'earlier', at: '2026-02-28T10:00:00.000Z' }, [], [], []);
+      await backend.append(scoped, [], [], [{ ...scoped, subject: 'checkout' }]);
+      await backend.append({ ...scoped, at }, [], [], []);
+
+      const answer = await flakinessFrom(backend, 'shop', 'checkout', { limit: 1 });
+      expect(answer).toMatchObject({
+        sweeps: 1, rate: 1, sweepsSince: 0, omittedExaminations: 1,
+        firstAt: scoped.at, lastAt: scoped.at,
+      });
+      expect(await backend.examinationsOf?.({ project: 'shop', subject: 'checkout', limit: 0 }))
+        .toEqual({ rows: [], omitted: 2 });
+    },
+  );
+
   it('keeps occurrences and leaves the rate unknown when a backend cannot read examination outcomes', async () => {
     const backend = track(open());
     const scoped = run({ swept: true, examinedSubjects: ['checkout'] });

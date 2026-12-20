@@ -33,7 +33,7 @@ export interface Window {
   readonly until?: string;
 
   /**
-   * Maximum rows the store may return.
+   * Maximum rows the store may include. A sweep outcome counts by workflow.
    *
    * Whatever a limit excludes is *counted and reported* by every result type
    * below. A capped answer that does not say it was capped reads as a complete
@@ -283,6 +283,7 @@ export interface Flakiness {
 
   readonly omittedRuns: number;
   readonly omittedOccurrences: number;
+  /** Workflow sweeps excluded by the examination limit. */
   readonly omittedExaminations?: number;
 }
 

@@ -34,7 +34,6 @@ import {
   toInstability,
   toObservation,
   toRunRecord,
-  toSweepExamination,
   toTokenValue,
 } from './sqlite-rows.js';
 import { prepareSchema } from './sqlite-schema.js';
@@ -275,7 +274,11 @@ export function createSqliteBackend(options: SqliteBackendOptions): HistoryBacke
     },
 
     async examinationsOf(query): Promise<Slice<SweepExamination>> {
-      return slice(prepare, 'sweep_examinations', subjectFilter(query), query.limit, toSweepExamination);
+      const filter = subjectFilter(query);
+      const rows = prepare(sweepExaminations.read(filter.sql, '$limit')).all({
+        ...filter.params, $limit: query.limit ?? -1,
+      });
+      return sweepExaminations.slice(rows, query.limit);
     },
 
     async valuesOf(query): Promise<Slice<TokenValue>> {

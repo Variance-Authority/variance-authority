@@ -100,7 +100,7 @@ describe('stability is drawn as three states, not as a percentage', () => {
       sweeps: 1, occurrences: 0, rate: 0, omittedExaminations: 2,
     })} />);
 
-    expect(markup).toContain('limit omitted 2 examination(s)');
+    expect(markup).toContain('limit omitted 2 sweep(s)');
     expect(markup).toContain('va-unknown');
   });
 

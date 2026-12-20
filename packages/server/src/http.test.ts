@@ -327,6 +327,10 @@ describe('the wire, spoken by the real client', () => {
     });
     expect(answer.rate).toBeCloseTo(plan.occurrences / plan.sweeps);
 
+    const capped = await store.flakiness('checkout', { limit: 1 });
+    expect(capped).toMatchObject({
+      sweeps: 1, rate: Number(plan.capDisagrees), sweepsSince: 0, omittedExaminations: plan.sweeps - 1,
+    });
     const later = await store.flakiness('checkout', { since: '2026-03-02T12:00:00.000Z' });
     expect(later).toMatchObject({ sweeps: 2, occurrences: 1, rate: 0.5, sweepsSince: 1 });
     const earlier = await store.flakiness('checkout', { until: '2026-03-02T12:00:00.000Z' });

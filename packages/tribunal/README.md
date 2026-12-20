@@ -118,6 +118,12 @@ under this prefix, as `VARIANCE_TRIBUNAL_GITHUB_REPOSITORY`.
 | `VARIANCE_TRIBUNAL_TRUST_NETWORK` | unset | confirms a non-loopback bind; what that costs is below |
 | `VARIANCE_TRIBUNAL_ORIGIN` | the request's `Host` | the address people reach this at, such as `https://review.example.com`. Set it behind a proxy that terminates TLS, because sign-in hands this address to GitHub, and behind any proxy in front of `loopback`, which recognizes no other name |
 
+Before upgrading the Node service, take a consistent copy of its SQLite
+database. Startup applies any schema migrations before opening the listener.
+If startup fails after migration, correct the startup error and restart
+with the upgraded version. Returning to an older version requires restoring
+the copy, which returns history to the time of the backup.
+
 **On loopback, a browser is a reviewer.** The bare URL serves the review page,
 and a caller with no bearer decides as `VARIANCE_TRIBUNAL_REVIEWER`: anything that
 can open `127.0.0.1:7789` is already running as the person who started it. That

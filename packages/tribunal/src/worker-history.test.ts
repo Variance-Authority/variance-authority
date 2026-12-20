@@ -222,6 +222,21 @@ describe('the whole history protocol, not the half a run happens to call first',
     expect(await (await read()).json()).toMatchObject({ runs: 1, sweeps: 1, rate: 0 });
   });
 
+  it('limits the number of workflows while retaining the outcome of each', async () => {
+    const scoped = run('r-1', { swept: true, examinedSubjects: ['story:card'] });
+    for (const [run, instabilities] of [
+      [scoped, [{ ...scoped, subject: 'story:card' }]],
+      [{ ...scoped, at: '2026-06-02T00:00:00.000Z' }, []],
+    ] as const) {
+      const response = await call('/v1/observations', {
+        token: INGEST, body: { run, observations: [], tokens: [], instabilities },
+      });
+      expect(response.status).toBe(204);
+    }
+    const response = await call('/v1/flakiness?project=todomvc&subject=story:card&limit=1', { token: REVIEW });
+    expect(await response.json()).toMatchObject({ sweeps: 1, rate: 1, lastAt: scoped.at });
+  });
+
   it('refuses an instability from another instant in a scoped sweep append', async () => {
     const scoped = run('r-1', { swept: true, examinedSubjects: ['story:card'] });
     const response = await call('/v1/observations', {

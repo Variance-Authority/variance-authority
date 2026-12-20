@@ -108,9 +108,9 @@ kept for the window bound itself, where a calendar is what an operator means by
 ## Amendment — count examinations per subject
 
 Scoped sweeps and capture gaps made a run flag insufficient to establish
-which subjects were examined. The record now appends a compact subject list
-per reported scope and takes their union for a logical run and profile. A
-rate and its recency count only applicable examinations of that subject.
-Older records with no scope preserve occurrences and leave the examination
-unknown. This keeps one scope row per distinct append instead of one row per
-subject. [Reproduction and decision](https://github.com/Variance-Authority/variance-authority/issues/2893)
+which subjects were examined. The record indexes each reported subject outcome
+by subject and examination time. A read filters by the requested window before
+limiting distinct project and workflow runs. The newest examination and the
+first and last disagreements keep the rate and recency tied to the same
+retained workflows. Older records with unknown scope still contribute
+occurrences. [Reproduction and decision](https://github.com/Variance-Authority/variance-authority/issues/2893)

@@ -180,7 +180,7 @@ function label(cause: FlakyCause): string {
 /** What the history supports about recorded occurrences and sweep outcomes. */
 export function describeFlakiness(flakiness: Flakiness): string {
   const { occurrences, absorbedRuns, sweeps, sweepsSince, rate } = flakiness;
-  const omitted = flakiness.omittedExaminations ? `. The limit omitted ${flakiness.omittedExaminations} examination(s)` : '';
+  const omitted = flakiness.omittedExaminations ? `. The limit omitted ${flakiness.omittedExaminations} sweep(s)` : '';
   const noOutcome = 'no sweep in this window has a recorded outcome for this subject';
 
   if (occurrences === 0 && absorbedRuns === 0 && !(rate !== undefined && rate > 0)) {

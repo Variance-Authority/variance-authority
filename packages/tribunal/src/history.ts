@@ -10,7 +10,6 @@ import {
 import {
   HistoryWriteConflict,
   sweepExaminations,
-  toSweepExamination,
   type HistoryBackend,
   type ReachRows,
   type Slice,
@@ -272,7 +271,11 @@ export function createD1Backend(db: D1Like): HistoryBackend {
     },
 
     async examinationsOf(query): Promise<Slice<SweepExamination>> {
-      return slice(db, 'sweep_examinations', subjectFilter(query), query.limit, toSweepExamination);
+      const filter = subjectFilter(query);
+      const rows = await db.prepare(sweepExaminations.read(filter.sql, '?'))
+        .bind(query.limit ?? -1, ...filter.params)
+        .all<Row>();
+      return sweepExaminations.slice(rows.results, query.limit);
     },
 
     async valuesOf(query): Promise<Slice<TokenValue>> {
