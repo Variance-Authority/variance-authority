@@ -130,7 +130,8 @@ and one that left no tape at all is named on stderr.
 reads these stories as it reads any other. Its `quadratic` mark needs one test
 run at three sizes or more: in Rust, the tests one macro or one parameterised
 body writes are one test, as one `it.each` body is, since the line tables give
-them the same line. Tests written out one by one are each their own:
+them the same line of the same file. Tests written out one by one, or at one line
+of different files, are each their own:
 
 ```rust
 macro_rules! sizes {
