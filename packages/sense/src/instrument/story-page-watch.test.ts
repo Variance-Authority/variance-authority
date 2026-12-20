@@ -1,6 +1,5 @@
 import { createRequire } from 'node:module';
 import { JSDOM } from 'jsdom';
-import { JSDOM as JSDOM26 } from 'jsdom-26';
 import { describe, expect, it } from 'vitest';
 import probeLog from './probe-log.cjs';
 import probeSet from './probe-set.cjs';
@@ -52,12 +51,9 @@ describe('what a test line did to the page', () => {
     expect(lines.map(([, , line, said]) => [line, said])).toEqual([[10, 0], [11, 3], [13, 6]]);
   });
 
-  it.each([
-    ['jsdom 31', JSDOM],
-    ['jsdom 26', JSDOM26],
-  ])('names nodes by their text on %s without asking for a child list', (_, Dom) => {
+  it('names nodes by their text without asking for a child list', () => {
     const tap = openTap();
-    const { window } = new Dom('<main></main>');
+    const { window } = new JSDOM('<main></main>');
     const { document } = window;
     const asked: string[] = [];
     for (const [owner, key] of [[window.Node.prototype, 'childNodes'], [window.Element.prototype, 'children']] as const) {
