@@ -183,11 +183,7 @@ function watchPage(tap: Pick<Tap, 'note' | 'notePage' | 'drainWith'>, global: Re
       // A node's own text says something where its text says more than its elements' texts together do.
       const below = new Map<Seen, number>();
       // How many characters of each one's text are not white space.
-      const says = inners.map((inner) => {
-        let count = 0;
-        for (const letter of inner.textContent ?? '') if (letter.trim()) count += 1;
-        return count;
-      });
+      const says = inners.map((inner) => (inner.textContent ?? '').replace(/\s+/g, '').length);
       inners.forEach((inner, at) => {
         if (inner.parentNode) below.set(inner.parentNode, (below.get(inner.parentNode) ?? 0) + says[at]!);
       });
