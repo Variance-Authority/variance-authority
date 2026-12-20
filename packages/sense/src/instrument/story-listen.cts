@@ -8,7 +8,6 @@
 import util = require('node:util');
 import jestConsole = require('./jest-console.cjs');
 import probeCuts = require('./probe-cuts.cjs');
-import storyFeatures = require('./story-features.cjs');
 
 // A bare name, so `watchPage`'s source calls what a page tape defines beside it.
 const addedNodes = probeCuts.addedNodes;
@@ -29,10 +28,13 @@ interface Seen {
   readonly nodeType: number;
   readonly nodeName: string;
   readonly nodeValue: string | null;
-  readonly childNodes?: ArrayLike<Seen>;
+  readonly textContent?: string | null;
   readonly parentNode: Seen | null;
   getAttribute?(name: string): string | null;
+  querySelector?(selector: string): Seen | null;
   querySelectorAll?(selector: string): ArrayLike<Seen>;
+  cloneNode?(deep: boolean): Seen;
+  remove?(): void;
 }
 
 /** The part of a DOM `MutationRecord` a page note reads. */
@@ -55,22 +57,16 @@ type Realm = {
   console?: Console;
   document?: object;
   MutationObserver?: new (seen: (changes: Change[]) => void) => Observer;
-  navigator?: { readonly userAgent?: string };
 };
 
 /**
  * Watch the realm's document, once, and have `tap` write each change a test
  * line made to it as a `dom` line, then what the line changed when it ends, as
- * `page +N −M nodes, A attributes, T text`, which says `; node text not read`
- * where `texts` left it out. A hook's line and a case's
+ * `page +N −M nodes, A attributes, T text`. A hook's line and a case's
  * settling close the watch until a test line opens. Self-contained: a page's
  * tape puts its source on the page.
- *
- * `texts` says whether a node is named by the text its children hold, as
- * `nodeTextFor` in `story-features.cts` decides; where not, by its tag and
- * attributes.
  */
-function watchPage(tap: Pick<Tap, 'note' | 'notePage' | 'drainWith'>, global: Realm, texts: boolean): void {
+function watchPage(tap: Pick<Tap, 'note' | 'notePage' | 'drainWith'>, global: Realm): void {
   const { document, MutationObserver: Watch } = global;
   if (document === undefined || typeof Watch !== 'function') return;
   // Where a document keeps the one watch a story put on it.
@@ -109,9 +105,24 @@ function watchPage(tap: Pick<Tap, 'note' | 'notePage' | 'drainWith'>, global: Re
     for (let at = node.nodeType === 1 ? node : parent; at; at = at.parentNode) if (field(at)) return true;
     return false;
   };
-  // The text inside a node, leaving out what a field inside it holds.
-  const textOf = (node: Seen): string =>
-    node.nodeType === 3 ? node.nodeValue ?? '' : field(node) || !texts ? '' : Array.from(node.childNodes ?? [], textOf).join('');
+  // Text is read through `textContent` and static queries alone, which cost the
+  // subtree read on every DOM and leave nothing behind: a child list is not.
+  // jsdom through 31 rebuilds a handed-out `childNodes` on every later insert,
+  // and happy-dom finds a `nextSibling` by searching its parent's children.
+  const FIELD = 'input, option, select, textarea, [contenteditable]:not([contenteditable="false"])';
+  // The text inside a node, leaving out what a field inside it holds: those are cut from a copy.
+  const textOf = (node: Seen): string => {
+    if (node.nodeType === 3) return node.nodeValue ?? '';
+    if (field(node)) return '';
+    if (!node.querySelector?.(FIELD)) return node.textContent ?? '';
+    const copy = node.cloneNode!(true);
+    for (const inner of Array.from(copy.querySelectorAll!(FIELD))) inner.remove!();
+    return copy.textContent ?? '';
+  };
+  const said = (text: string | null | undefined): number => (text ?? '').replace(/\s+/g, '').length;
+  // Whether a node holds text of its own, beside what its child elements hold.
+  const ownText = (node: Seen): boolean =>
+    said(node.textContent) > Array.from(node.querySelectorAll?.(':scope > *') ?? []).reduce((sum, child) => sum + said(child.textContent), 0);
   const nameOf = (node: Seen): string | undefined => {
     const given = node.getAttribute?.('aria-label') ?? node.getAttribute?.('alt') ?? node.getAttribute?.('title');
     if (given) return given;
@@ -139,7 +150,7 @@ function watchPage(tap: Pick<Tap, 'note' | 'notePage' | 'drainWith'>, global: Re
   // Whether a search could name the node: a role, an id or a label it says, or a text of its own outside a field.
   const findable = (node: Seen): boolean =>
     Boolean(node.getAttribute?.('role') || node.getAttribute?.('id') || node.getAttribute?.('aria-label')) ||
-    (texts && Array.from(node.childNodes ?? []).some((inner) => inner.nodeType === 3 && Boolean(inner.nodeValue?.trim())) && !inField(node));
+    (ownText(node) && !inField(node));
   const owner = (node: Seen): string => {
     const naming = (global as { [OWNER]?: unknown })[OWNER];
     const name = typeof naming === 'function' ? (naming as (node: Seen) => unknown)(node) : undefined;
@@ -229,7 +240,7 @@ function watchPage(tap: Pick<Tap, 'note' | 'notePage' | 'drainWith'>, global: Re
     if (held.observing) write(held, held.observer.takeRecords());
     const [added, removed, attributes, text] = held.counts;
     if (added + removed + attributes + text > 0) {
-      held.tap.note(`page +${added} −${removed} nodes, ${attributes} ${attributes === 1 ? 'attribute' : 'attributes'}, ${text} text${texts ? '' : '; node text not read'}`);
+      held.tap.note(`page +${added} −${removed} nodes, ${attributes} ${attributes === 1 ? 'attribute' : 'attributes'}, ${text} text`);
     }
     held.counts = [0, 0, 0, 0];
     held.quiet = !opens;
@@ -246,18 +257,17 @@ function watchPage(tap: Pick<Tap, 'note' | 'notePage' | 'drainWith'>, global: Re
 
 /**
  * Have `scope`'s announcements, attention, console lines and page changes put
- * on `tap`, and its frameworks name the objects `tap` is handed. `nodeText`
- * is the run's switch for naming a node by its text, as `story-run.cts` carries it.
+ * on `tap`, and its frameworks name the objects `tap` is handed.
  *
  * The channel is replaced on every call, so a realm that makes a second
  * collector notes onto the tap it uses now. The console is wrapped once: the
  * wrapper looks the channel up when a line is printed, never when it is made.
  */
-function listen(tap: Pick<Tap, 'note' | 'notePage' | 'nameIn' | 'drainWith'>, scope: object, nodeText?: boolean): void {
+function listen(tap: Pick<Tap, 'note' | 'notePage' | 'nameIn' | 'drainWith'>, scope: object): void {
   const global = scope as Realm;
   global[NOTE] = (text: string): void => tap.note(String(text));
   tap.nameIn(scope);
-  watchPage(tap, global, storyFeatures.nodeTextFor(global.navigator?.userAgent, nodeText));
+  watchPage(tap, global);
   const printer = global.console as (Console & { [NOTE]?: true }) | undefined;
   if (printer === undefined || printer[NOTE] === true) return;
   Object.defineProperty(printer, NOTE, { value: true });

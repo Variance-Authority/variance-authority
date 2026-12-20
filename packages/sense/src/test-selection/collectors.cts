@@ -125,12 +125,11 @@ function scoped(
   story?: StoryWriter,
   root?: string,
   siteNamed?: (site: string) => string,
-  nodeText?: boolean, // the run's node-text switch, from its story-run stamp
 ): Collector {
   const engine = attach(holder, continuations, story !== undefined);
   const tap = story === undefined ? undefined : storyTap.tapOf(holder.__VA__);
   const { cuts } = engine;
-  if (tap !== undefined) storyListen.listen(tap, holder, nodeText);
+  if (tap !== undefined) storyListen.listen(tap, holder);
   const buckets = new Map<string, Bucket>();
   const late = new Set<string>();
   // A bucket is written the moment its case settles and then dropped, so a

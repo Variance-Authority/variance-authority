@@ -237,20 +237,9 @@ export function beforeOf(root: string, suite: string | undefined): readonly stri
 export function beforeIn(config: RootConfig | undefined, suite: string | undefined): readonly string[] {
   if (config === undefined) return [];
   const shared = config.value['before'] === undefined ? [] : parseBefore(config.value['before'], 'before', config.file);
-  return [...shared, ...(suiteIn(config, suite)?.before ?? [])];
-}
-
-/**
- * The suite `config` declares by `suite`, or its only one when none is named;
- * undefined where it declares none, none matches, or several and none is named.
- * The lenient reading a setting takes: `declaredSuite` refuses those cases,
- * where a record path would be a guess.
- */
-export function suiteIn(config: RootConfig | undefined, suite: string | undefined): DeclaredSuite | undefined {
-  if (config?.value['suites'] === undefined) return undefined;
-  const suites = parseSuites(config.value['suites'], config.file);
-  const name = suite ?? onlySuite(suites);
-  return suites.find((one) => one.name === name);
+  const suites = config.value['suites'] === undefined ? undefined : parseSuites(config.value['suites'], config.file);
+  const own = suites?.find((one) => one.name === (suite ?? onlySuite(suites)))?.before;
+  return [...shared, ...(own ?? [])];
 }
 
 function quoted(values: readonly string[]): string {

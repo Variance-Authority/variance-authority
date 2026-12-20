@@ -170,7 +170,7 @@ class JestCoverageReporter {
     if (!('journeyFile' in this.#config) && results.numTotalTestSuites > 0) this.#refuseUnreadable(this.#config.declared ?? []);
     const startedAt = Date.now();
     const recordFile = 'journeyFile' in this.#config ? this.#config.journeyFile : this.#config.coverageFile;
-    const run = newRun(recordFile, this.#config.root, this.#config.mode ?? 'presence', 'suite' in this.#config ? this.#config.suite : undefined);
+    const run = newRun(recordFile, this.#config.root, this.#config.mode ?? 'presence');
     run.startedAt = startedAt;
     this.#run = run;
     process.env[RUN_DIRECTORY_VARIABLE] = run.runDirectory;

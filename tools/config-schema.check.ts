@@ -50,24 +50,28 @@ const PARSERS = join(ROOT, 'packages/cli/src');
 const SCHEMA = join(ROOT, 'packages/cli/schema/variance.config.schema.json');
 
 /**
- * Closed objects in the schema that no `object(...)` call produces: each is
- * read field by field by the reader named beside it, so the rule that every
- * schema object is claimed by a parser has exactly these exceptions.
+ * Closed objects in the schema that no `object(...)` call produces.
+ *
+ * Three readers, and each is named rather than exempted by shape. `{ "env": "NAME" }`
+ * and `{ "github-actions": { "audience" } }` are read by `secret` and `declaredSecret`
+ * in `config-values.ts`, field by field, because the alternative shape is a bare string
+ * and `object` answers one question about one value. `{ "kind", "carry", "before", "ignore", "relations", "precision" }` under `suites` is
+ * read by `parseSuites` in `@variance-authority/sense`, because every test runner seam
+ * reads the declaration itself and the CLI carries that reading rather than
+ * writing its rules a second time. `{ "axes" }` and `{ "axis", "values" }` under
+ * `names` are read by `parseNameGrammar` in `@variance-authority/sense`, for the
+ * same reason: the grammar is read beside the subject and case readings it
+ * serves. The schema still has to describe them all, so the rule that every
+ * schema object is claimed by a parser has exactly these exceptions and each has
+ * a reason attached.
  */
 const HAND_READ: readonly (readonly string[])[] = [
-  // `secret` and `declaredSecret` in `config-values.ts`: the other shape is a bare string.
   ['env'],
   ['github-actions'],
   ['audience'],
-  // `parseSuites` in sense: every runner seam reads the declaration itself.
   ['kind', 'carry', 'before', 'ignore', 'relations', 'precision'],
-  // `parseNameGrammar` in sense, read beside the subject and case readings it serves.
   ['axes'],
   ['axis', 'values'],
-  // `parseKindFeatures` in sense: the run that hands a suite's features to its workers reads them, as it reads `suites`.
-  ['unit', 'integration', 'e2e', 'visual', 'job'],
-  ['story'],
-  ['node-count'],
 ];
 
 type Node = Record<string, unknown> & { readonly type: string };

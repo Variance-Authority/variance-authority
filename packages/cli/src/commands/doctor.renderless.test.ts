@@ -118,14 +118,6 @@ describe('doctor on a config that renders nothing', () => {
     expect(err).toContain('is not valid JSON');
   });
 
-  it('refuses a `kind` feature it does not have', async () => {
-    const { code, err } = await doctorOn({ kind: { unit: { story: { 'happy-dom': true } } } });
-
-    expect(code).toBe(2);
-    expect(err).toContain('kind.unit.story.happy-dom');
-    expect(err).toContain('is not one of node-count');
-  });
-
   it('refuses a misspelled setting by name', async () => {
     const { code, err } = await doctorOn({ suits: {} });
 
@@ -137,7 +129,6 @@ describe('doctor on a config that renders nothing', () => {
     ['suites', { unit: { kind: 'unit' } }],
     ['cacheRoot', 'elsewhere'],
     ['tiers', [200000, 1000]],
-    ['kind', { unit: { story: { 'node-count': true } } }],
   ])('refuses `%s` in a member file, which only the root may declare', async (setting, value) => {
     const { code, err } = await doctorIn('packages/app', { [setting]: value });
 

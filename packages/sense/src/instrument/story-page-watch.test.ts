@@ -1,5 +1,6 @@
 import { createRequire } from 'node:module';
 import { JSDOM } from 'jsdom';
+import { JSDOM as JSDOM26 } from 'jsdom-26';
 import { describe, expect, it } from 'vitest';
 import probeLog from './probe-log.cjs';
 import probeSet from './probe-set.cjs';
@@ -17,7 +18,6 @@ function openTap() {
 }
 
 describe('what a test line did to the page', () => {
-
   it('says what a test line changed on the page, on that line, and nothing for a line that changed none', () => {
     const tap = openTap();
     const { window } = new JSDOM('<main><p>idle</p></main>');
@@ -50,6 +50,36 @@ describe('what a test line did to the page', () => {
       'page +0 −1 nodes, 0 attributes, 1 text',
     ]);
     expect(lines.map(([, , line, said]) => [line, said])).toEqual([[10, 0], [11, 3], [13, 6]]);
+  });
+
+  it.each([
+    ['jsdom 31', JSDOM],
+    ['jsdom 26', JSDOM26],
+  ])('names nodes by their text on %s without asking for a child list or a sibling', (_, Dom) => {
+    const tap = openTap();
+    const { window } = new Dom('<main></main>');
+    const { document } = window;
+    const asked: string[] = [];
+    for (const key of ['childNodes', 'nextSibling', 'previousSibling']) {
+      const real = Object.getOwnPropertyDescriptor(window.Node.prototype, key)!;
+      Object.defineProperty(window.Node.prototype, key, { ...real, get() { asked.push(key); return real.get!.call(this); } });
+    }
+    listen(tap, { console: { ...console }, document, MutationObserver: window.MutationObserver });
+
+    tap.root.c(3);
+    const dialog = document.createElement('dialog');
+    const form = document.createElement('form');
+    form.append('Name ', document.createElement('textarea'));
+    form.querySelector('textarea')!.textContent = 'typed';
+    dialog.append(document.createElement('h2'), 'Open', form);
+    document.body.append(dialog);
+    tap.root.c(4);
+
+    // jsdom through 31 rebuilds a child list it handed out on every later
+    // insert, and happy-dom finds a sibling by searching its parent's
+    // children: either made the subject's own work quadratic while a story watched.
+    expect(asked).toEqual([]);
+    expect(tap.read().notes.map(([, , text]) => text).slice(0, 2)).toEqual(['dom + dialog "OpenName"', 'dom + form "Name"']);
   });
 
   it('says what a line that awaits changed once, counted since it opened', async () => {
@@ -278,42 +308,6 @@ describe('what a test line did to the page', () => {
     expect(unnoted).toBe(2000 + 1 + storyTap.NOTE_LIMIT - storyTap.NOTE_LIMIT);
     expect(said).toContain('said after the flood');
     expect(Math.max(...said.map((text) => text.length))).toBeLessThanOrEqual(storyTap.NOTE_LENGTH);
-  });
-
-  it('names a node by its tag and attributes under jsdom 31, never by the text its child list holds', () => {
-    const tap = openTap();
-    const { window } = new JSDOM('<main></main>');
-    const { document } = window;
-    listen(tap, { console: { ...console }, document, MutationObserver: window.MutationObserver, navigator: window.navigator });
-
-    tap.root.c(3);
-    document.querySelector('main')!.innerHTML = '<section role="alert">Saved<p>Sent</p></section><button aria-label="Close">x</button>';
-    tap.root.c(4);
-
-    expect(tap.read().notes.map(([, , text]) => text).filter((text) => /^(dom|page) /.test(text))).toEqual([
-      'dom + section role="alert"',
-      'dom + button "Close"',
-      'page +2 −0 nodes, 0 attributes, 0 text; node text not read',
-    ]);
-  });
-
-  it.each([
-    ['under jsdom 31 where the run switches `story.node-count` on', true, undefined],
-    ['by default under a jsdom newer than 31', undefined, 'Mozilla/5.0 (darwin) AppleWebKit/537.36 (KHTML, like Gecko) jsdom/32.0.0'],
-  ])('names a node by its text %s', (_, nodeText, userAgent) => {
-    const tap = openTap();
-    const { window } = new JSDOM('<main></main>');
-    const { document } = window;
-    listen(tap, { console: { ...console }, document, MutationObserver: window.MutationObserver, navigator: userAgent === undefined ? window.navigator : { userAgent } }, nodeText);
-
-    tap.root.c(3);
-    document.querySelector('main')!.innerHTML = '<section role="alert">Saved</section>';
-    tap.root.c(4);
-
-    expect(tap.read().notes.map(([, , text]) => text).filter((text) => /^(dom|page) /.test(text))).toEqual([
-      'dom + section role="alert" "Saved"',
-      'page +1 −0 nodes, 0 attributes, 0 text',
-    ]);
   });
 
   it('starts no page watch in a realm with no document', () => {

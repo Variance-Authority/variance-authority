@@ -234,7 +234,7 @@ export function withTestSelection(
   const root = repositoryRoot(configRoot);
   const coverageFile = recordFileFor(root, configRoot, options);
   const mode = options.mode ?? 'presence';
-  const run = runFor(coverageFile, root, mode, options.suite);
+  const run = runFor(coverageFile, root, mode);
 
   const setupId = seamModuleId(configRoot, run, 'setup');
   run.shims.add(setupId);
@@ -454,7 +454,7 @@ function pagePlugin(setupId: string, run: SelectionRun, mode: InstrumentMode, ta
       if (exposed?.getRstestConfig().browser?.enabled !== true) return;
       for (const file of entries) own.add(file);
       noteBuilding(run);
-      writeSeamModule(run, setupId, browserSetupSource(mode, RSTEST_API, taping ? await pageTaping(run.nodeText) : undefined));
+      writeSeamModule(run, setupId, browserSetupSource(mode, RSTEST_API, taping ? await pageTaping() : undefined));
       // A test line reaches the record through a case's story alone in a page:
       // a page that does not tape cuts nothing.
       if (!taping) run.cadence = undefined;

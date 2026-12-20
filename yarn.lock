@@ -5188,7 +5188,6 @@ __metadata:
     esbuild: "npm:^0.28.2"
     immer: "npm:11.2.15"
     jsdom: "npm:31.3.0"
-    jsdom-26: "npm:jsdom@26.1.0"
     vitest: "npm:^5.1.0"
   languageName: unknown
   linkType: soft
@@ -5863,6 +5862,7 @@ __metadata:
     fast-check: "npm:^4.11.0"
     jest: "npm:^30.5.2"
     jsdom: "npm:^31.3.0"
+    jsdom-26: "npm:jsdom@26.1.0"
     magic-string: "npm:^1.4.5"
     oxc-parser: "npm:^0.157.0"
     oxc-resolver: "npm:^11.24.2"

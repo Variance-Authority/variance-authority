@@ -240,18 +240,6 @@
         }
       }
     },
-    "kind": {
-      "type": "object",
-      "description": "Features a recording turns off, or on, for the suites of one kind. Read at the repository root.",
-      "additionalProperties": false,
-      "properties": {
-        "unit": { "$ref": "#/$defs/kindFeatures" },
-        "integration": { "$ref": "#/$defs/kindFeatures" },
-        "e2e": { "$ref": "#/$defs/kindFeatures" },
-        "visual": { "$ref": "#/$defs/kindFeatures" },
-        "job": { "$ref": "#/$defs/kindFeatures" }
-      }
-    },
     "conventions": {
       "type": "object",
       "additionalProperties": false,
@@ -292,24 +280,6 @@
     }
   },
   "$defs": {
-    "kindFeatures": {
-      "type": "object",
-      "description": "The features of one suite kind, by group.",
-      "additionalProperties": false,
-      "properties": {
-        "story": {
-          "type": "object",
-          "description": "What a story records.",
-          "additionalProperties": false,
-          "properties": {
-            "node-count": {
-              "type": "boolean",
-              "description": "Whether a story's page watch names a node by the text its children hold. Off by default under jsdom 31 and older, which rebuild a child list on every later insert once it was read, so a recorded test that appends rows would grow quadratically; on everywhere else."
-            }
-          }
-        }
-      }
-    },
     "before": {
       "type": "array",
       "minItems": 1,

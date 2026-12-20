@@ -16,7 +16,6 @@
  */
 
 import { navigationNote } from '@variance-authority/core/format';
-import storyFeatures from '../instrument/story-features.cjs';
 import storyFrames from '../instrument/story-frames.cjs';
 import probeCuts from '../instrument/probe-cuts.cjs';
 import storyListen from '../instrument/story-listen.cjs';
@@ -42,7 +41,7 @@ import { PAGE_STORY, type PageStory } from './page-story.js';
  * its teller is `telling`, a drain leaves the part to it; otherwise, as when
  * a runner claims the page, the drain takes it.
  */
-export function storyPageSource(limit = storyTap.TAPE_LIMIT, part?: string, nodeText?: boolean): string {
+export function storyPageSource(limit = storyTap.TAPE_LIMIT, part?: string): string {
   return `(() => {
 const NOTE_LIMIT = ${storyTap.NOTE_LIMIT};
 const NOTE_LENGTH = ${storyTap.NOTE_LENGTH};
@@ -53,7 +52,6 @@ const storyHandOver = { createHandOver: (${storyHandOver.createHandOver.toString
 ${part === undefined ? PLACING : LIVE}const createTap = (${storyTap.createTap.toString()});
 const addedNodes = (${probeCuts.addedNodes.toString()});
 const watchPage = (${storyListen.watchPage.toString()});
-const nodeTextFor = (${storyFeatures.nodeTextFor.toString()});
 const watchFrames = (${storyFrames.watchFrames.toString()});
 const NOTE = Symbol.for('variance-authority.story.note');
 const realm = globalThis;
@@ -64,7 +62,7 @@ realm[Symbol.for(${JSON.stringify(PAGE_STORY)})] = (engine) => {
   // What has the page watch say a line's changes, kept so a runner whose test
   // lines run outside the page can open and close them.
   let turn = () => {};
-  watchPage({ note: (text) => tap.note(text), notePage: (text) => tap.notePage(text), drainWith: (given) => { tap.drainWith(given); turn = given; } }, realm, nodeTextFor(realm.navigator?.userAgent, ${nodeText === undefined ? 'undefined' : String(nodeText)}));
+  watchPage({ note: (text) => tap.note(text), notePage: (text) => tap.notePage(text), drainWith: (given) => { tap.drainWith(given); turn = given; } }, realm);
   realm[NOTE] = (text) => tap.note(String(text));
   const frames = watchFrames(tap, realm);
   // The engine's entry for the navigation that loaded this document, read once:

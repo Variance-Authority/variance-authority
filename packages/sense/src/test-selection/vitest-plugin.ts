@@ -176,7 +176,7 @@ export function selectionPlugin(
         // file's setup files, and the setup module written here is what installs
         // the page's root. A module that installs it, imported ahead of them,
         // would carry what they load to the file the way the case runner does.
-        writeSeamModule(run, setupId, browserSetupSource(mode, 'vitest', story === undefined ? undefined : await pageTaping(run.nodeText)));
+        writeSeamModule(run, setupId, browserSetupSource(mode, 'vitest', story === undefined ? undefined : await pageTaping()));
         if (config.test.runner === runnerId) delete config.test.runner;
         // An index with no case in it answers *which cases walk this line* with
         // none, so a run that recorded no case writes no index.

@@ -149,7 +149,7 @@ export function startRecording(options: RecordingOptions = {}): Recording {
   const root = repositoryRoot(resolve(options.root ?? '.'));
   const coverageFile = recordFileFor(root, process.cwd(), options);
   const mode = options.mode ?? 'presence';
-  const run = newRun(coverageFile, root, mode, options.suite);
+  const run = newRun(coverageFile, root, mode);
   prepareStoryRun(run);
   const { story } = run;
   for (const file of options.preconditions ?? []) run.preconditions.add(resolve(file));
@@ -366,7 +366,6 @@ export function observeTestFile(file: string): TestFileObserver | undefined {
       recording.story === undefined ? undefined : storyFormat.storyWriter(recording.story, undefined, storyRuns.storyRunOf(recording.runDirectory)),
       recording.root,
       (site) => saidSite(recording.root, site),
-      storyRuns.nodeTextOf(recording.runDirectory),
     )
     : collectors.flat(globalThis as { __VA__?: unknown });
   observing = testFile;

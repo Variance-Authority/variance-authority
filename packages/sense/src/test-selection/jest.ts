@@ -216,8 +216,6 @@ export interface SelectionTransformerConfig {
 export interface SelectionReporterConfig {
   readonly root: string;
   readonly coverageFile: string;
-  /** The suite the run records into, as the configuration named it. */
-  readonly suite?: string;
   /**
    * Absolute paths of every project's setup and environment files and every
    * declared precondition: what a test rests on when Jest did not say which
@@ -353,7 +351,6 @@ export function withTestSelection(
   const reporter: SelectionReporterConfig = {
     root,
     coverageFile,
-    ...(options.suite === undefined ? {} : { suite: options.suite }),
     preconditions: [...new Set(preconditions)],
     ...(declared.length === 0 ? {} : { declared }),
     ...(mode === undefined ? {} : { mode }),

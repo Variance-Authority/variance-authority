@@ -34,7 +34,6 @@ import {
   type PreconditionStanding,
 } from '@variance-authority/sense/journal';
 import { timedSubjects } from './file-timing.js';
-import { storyNodeText } from '@variance-authority/sense';
 import { stitchJourneys } from '@variance-authority/sense/journey';
 import { askedForStories, pageStories, storyPageSource, type StoryCase } from '@variance-authority/sense/story';
 import { limitAcross, recordFileFor, repositoryRoot, type CoveragePrecondition } from '@variance-authority/sense/test-selection';
@@ -119,7 +118,7 @@ export function createExecutionRecorder(
     ...(stories === undefined
       ? {}
       : {
-          storyPage: storyPageSource(undefined, undefined, storyNodeText(root, recording.suite)),
+          storyPage: storyPageSource(),
           cut: (owner: string, subject: ObservedTest, line: number, hook: boolean) => stories.line(storyCase(owner, subject), line, hook),
           say: (owner: string, subject: ObservedTest, text: string) => stories.note(storyCase(owner, subject), text),
           lose: (owner: string, subject: ObservedTest) => void lostCases.add(caseKey(owner, subject.id)),

@@ -147,7 +147,7 @@ export function withTestSelection(
   const root = repositoryRoot(configRoot);
   const coverageFile = recordFileFor(root, configRoot, options);
   const mode = options.mode ?? 'presence';
-  const run = runFor(coverageFile, root, mode, options.suite);
+  const run = runFor(coverageFile, root, mode);
   const setupId = seamModuleId(configRoot, run, 'setup');
   const runnerId = seamModuleId(configRoot, run, 'case-runner');
   // Global setup runs outside the worker's case record. Its declared entries,

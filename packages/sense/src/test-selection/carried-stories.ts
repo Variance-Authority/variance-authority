@@ -48,8 +48,8 @@ afterEach(function () {
  * What a page that tapes adds to its setup module, for either runner. Loaded
  * only where a page tapes: the tape's script reads the tap from the build.
  */
-export async function pageTaping(nodeText?: boolean): Promise<PageStorySource> {
-  return { tape: (await import('../story/page.js')).storyPageSource(undefined, undefined, nodeText), hooks: carryingHooks() };
+export async function pageTaping(): Promise<PageStorySource> {
+  return { tape: (await import('../story/page.js')).storyPageSource(), hooks: carryingHooks() };
 }
 
 /** One case's end as its runner reports it: the names its result gives it, and its `meta`. */
