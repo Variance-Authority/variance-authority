@@ -279,6 +279,55 @@ describe('what a test line did to the page', () => {
     expect(Math.max(...said.map((text) => text.length))).toBeLessThanOrEqual(storyTap.NOTE_LENGTH);
   });
 
+  it('reads the page through no live collection, so a page it described costs its next insert no more than before', () => {
+    const tap = openTap();
+    const { window } = new JSDOM('<main></main>');
+    const { document } = window;
+    // Every getter or method of the DOM standard that hands back a live collection, counted as the watch reads it.
+    const live: [object, string][] = [
+      [window.Node.prototype, 'childNodes'],
+      [window.Element.prototype, 'children'],
+      [window.Document.prototype, 'children'],
+      [window.DocumentFragment.prototype, 'children'],
+      [window.Element.prototype, 'getElementsByTagName'],
+      [window.Element.prototype, 'getElementsByClassName'],
+      [window.Document.prototype, 'getElementsByTagName'],
+      [window.Document.prototype, 'getElementsByClassName'],
+      [window.Document.prototype, 'getElementsByName'],
+    ];
+    let reads = 0;
+    for (const [owner, key] of live) {
+      const own = Object.getOwnPropertyDescriptor(owner, key)!;
+      const counted = (wrapped: (...values: unknown[]) => unknown) =>
+        function (this: unknown, ...values: unknown[]): unknown {
+          reads += 1;
+          return wrapped.apply(this, values);
+        };
+      Object.defineProperty(owner, key, own.get ? { ...own, get: counted(own.get) } : { ...own, value: counted(own.value) });
+    }
+    listen(tap, { console: { ...console }, document, MutationObserver: window.MutationObserver });
+
+    tap.root.c(3);
+    const list = document.createElement('ul');
+    list.setAttribute('role', 'list');
+    const first = document.createElement('li');
+    first.append('first ', document.createElement('b'), document.createTextNode('row'));
+    list.append(first);
+    document.querySelector('main')!.append(list);
+    tap.root.c(4);
+    list.append(document.createElement('li'));
+    tap.root.c(5);
+
+    // The watch named both nodes by their text, and read neither through a list the page then keeps up to date on every insert.
+    const { notes } = tap.read();
+    expect(notes.map(([, , text]) => text).filter((text) => text.startsWith('dom +'))).toEqual([
+      'dom + ul role="list" "first row"',
+      'dom + li "first row"',
+      'dom + li',
+    ]);
+    expect(reads).toBe(0);
+  });
+
   it('starts no page watch in a realm with no document', () => {
     const tap = openTap();
     listen(tap, { console: { ...console } });

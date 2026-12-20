@@ -2,6 +2,9 @@
 /// <depends path="../fixture/scenarios/dispatch-indexed.test.js" />
 /// <depends path="../fixture/scenarios/dispatches-only.test.js" />
 /// <depends path="../fixture/scenarios/mounted-rows-only.test.js" />
+/// <depends path="../fixture/scenarios/page-append-jsdom.test.js" />
+/// <depends path="../fixture/scenarios/page-append-jsdom-26.test.js" />
+/// <depends path="../fixture/environments/jsdom-26.js" />
 /// <depends path="../fixture/scenarios/react-placement.test.js" />
 
 import { execFileSync } from 'node:child_process';
@@ -37,6 +40,14 @@ export function layOut(root: string): void {
   mkdirSync(join(root, 'node_modules'));
   const modules = join(repository, 'node_modules');
   for (const entry of readdirSync(modules)) if (!entry.startsWith('.')) symlinkSync(join(modules, entry), join(root, 'node_modules', entry));
+  // A file's `@vitest-environment` names a package, never a path: each environment the fixture holds is laid out as one.
+  const environments = join(here, '../fixture/environments');
+  for (const file of readdirSync(environments)) {
+    const name = `vitest-environment-${file.replace(/\.js$/, '')}`;
+    mkdirSync(join(root, 'node_modules', name));
+    copyFileSync(join(environments, file), join(root, 'node_modules', name, 'index.js'));
+    writeFileSync(join(root, 'node_modules', name, 'package.json'), JSON.stringify({ name, type: 'module', main: 'index.js' }));
+  }
   writeFileSync(join(root, '.gitignore'), 'node_modules/\n');
   writeFileSync(join(root, 'package.json'), '{ "type": "module" }\n');
   writeFileSync(

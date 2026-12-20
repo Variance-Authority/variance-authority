@@ -120,6 +120,35 @@ export const INVENTORY: readonly Case[] = [
     marks: none,
   },
   {
+    id: 'page-append-jsdom-26',
+    scenario: 'page-append-jsdom-26',
+    slope: 'linear',
+    problem: 'Recorded with stories, appending rows to a list on a jsdom 26 page turned quadratic: 15 → 205 ms at 500 → 4,000 rows, where unrecorded it stays linear.',
+    mechanism:
+      'The story page watch read each added node\'s `childNodes` to name it. Up to jsdom 26, a node that has handed out that live list ' +
+      'rebuilds it on every later insert, so the recorder made each row cost the rows before it. The scenario\'s own clock asserts it stays linear.',
+    before: 'The story page watch before #2905, on jsdom 26.1.0, the version `jest-environment-jsdom` 30 ships',
+    measured:
+      'Timed here, recorded, 500 → 4,000 rows: 15.3 → 205.2 ms before the fix; 2,000 → 16,000 rows: 33.6 → 176.7 ms after it, 13.8 → 77.9 ms unrecorded. ' +
+      'The React create workload of aidenybai/react PR 1, on its fixed code, was marked `growth:hidden` three times for the same reason.',
+    fix: 'The watch walks a node\'s children by `firstChild` and `nextSibling`, and reads the page through no live collection.',
+    source: '#2905',
+    labels: [],
+    marks: none,
+  },
+  {
+    id: 'page-append-jsdom',
+    scenario: 'page-append-jsdom',
+    slope: 'linear',
+    problem: 'None: the same appends on the jsdom the inventory runs, which rebuilds a live list only when it is read.',
+    mechanism: 'The scenario of `page-append-jsdom-26` on jsdom 31, so each page environment the recorder runs under is held to the same clock.',
+    before: 'jsdom 31.3.0',
+    measured: 'Timed here, unrecorded, 2,000 → 16,000 rows: about 8 → 30 ms.',
+    source: '#2905',
+    labels: [],
+    marks: none,
+  },
+  {
     id: 'immer-integer-keys',
     scenario: 'immer-integer-keys',
     slope: 'linear',

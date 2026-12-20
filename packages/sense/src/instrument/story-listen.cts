@@ -28,7 +28,8 @@ interface Seen {
   readonly nodeType: number;
   readonly nodeName: string;
   readonly nodeValue: string | null;
-  readonly childNodes?: ArrayLike<Seen>;
+  readonly firstChild?: Seen | null;
+  readonly nextSibling?: Seen | null;
   readonly parentNode: Seen | null;
   getAttribute?(name: string): string | null;
   querySelectorAll?(selector: string): ArrayLike<Seen>;
@@ -102,9 +103,19 @@ function watchPage(tap: Pick<Tap, 'note' | 'notePage' | 'drainWith'>, global: Re
     for (let at = node.nodeType === 1 ? node : parent; at; at = at.parentNode) if (field(at)) return true;
     return false;
   };
+  // A node's children, walked by sibling: a page keeps a list it handed out (`childNodes`, `children`)
+  // up to date on every later insert, which some pages pay for in full, so the watch never asks for one.
+  const childrenOf = function* (node: Seen): Generator<Seen> {
+    for (let child = node.firstChild ?? null; child !== null; child = child.nextSibling ?? null) yield child;
+  };
   // The text inside a node, leaving out what a field inside it holds.
-  const textOf = (node: Seen): string =>
-    node.nodeType === 3 ? node.nodeValue ?? '' : field(node) ? '' : Array.from(node.childNodes ?? [], textOf).join('');
+  const textOf = (node: Seen): string => {
+    if (node.nodeType === 3) return node.nodeValue ?? '';
+    if (field(node)) return '';
+    let text = '';
+    for (const child of childrenOf(node)) text += textOf(child);
+    return text;
+  };
   const nameOf = (node: Seen): string | undefined => {
     const given = node.getAttribute?.('aria-label') ?? node.getAttribute?.('alt') ?? node.getAttribute?.('title');
     if (given) return given;
@@ -129,10 +140,15 @@ function watchPage(tap: Pick<Tap, 'note' | 'notePage' | 'drainWith'>, global: Re
       .filter(Boolean)
       .join(' ');
   };
+  // Whether a text of the node's own, not one inside an element under it, says something.
+  const ownText = (node: Seen): boolean => {
+    for (const inner of childrenOf(node)) if (inner.nodeType === 3 && inner.nodeValue?.trim()) return true;
+    return false;
+  };
   // Whether a search could name the node: a role, an id or a label it says, or a text of its own outside a field.
   const findable = (node: Seen): boolean =>
     Boolean(node.getAttribute?.('role') || node.getAttribute?.('id') || node.getAttribute?.('aria-label')) ||
-    (Array.from(node.childNodes ?? []).some((inner) => inner.nodeType === 3 && Boolean(inner.nodeValue?.trim())) && !inField(node));
+    (ownText(node) && !inField(node));
   const owner = (node: Seen): string => {
     const naming = (global as { [OWNER]?: unknown })[OWNER];
     const name = typeof naming === 'function' ? (naming as (node: Seen) => unknown)(node) : undefined;
