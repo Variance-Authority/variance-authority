@@ -109,6 +109,12 @@ it.each(cases as readonly Plan[])('places the merge queue plan for $scenario', a
     const hops = await changeHops(queue.dir, times, queue.dir, hand);
     if (typeof hops !== 'function') throw new Error(hops.unread);
     expect(hops(testFiles.other)).toBeTypeOf('number');
+    const implicit = { root: queue.dir, since: base, ranAt, atDistance };
+    const fromRecord = join(home(), 'from-record.json');
+    const written = await selectSuite({ ...implicit, record: priced.recording, hand: fromRecord });
+    const handed = await selectSuite({ ...implicit, reading: fromRecord });
+    expect(handed.reading).toEqual(written.reading);
+    expect(handed.read).toBe(written.read);
     await expect(selectSuite({ ...read, atDistance: { from: 0, to: 3 }, reading: hand })).rejects.toThrow('the single distance leg the planner priced');
     await expect(selectSuite({ ...read, reading: hand, budget: 1, collected: files }))
       .rejects.toThrow('cannot use a local test budget');

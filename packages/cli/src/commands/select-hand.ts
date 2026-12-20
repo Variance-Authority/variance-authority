@@ -61,14 +61,15 @@ export async function handedReading(file: string): Promise<HandedReading> {
 }
 
 /** Full IDs let the shard compare the merge inputs without opening either object. */
-export async function queueIdentity(file: string, request: SuiteRequest, suite: string | null): Promise<QueueIdentity> {
+export async function queueIdentity(file: string, request: SuiteRequest, suite?: string | null): Promise<QueueIdentity> {
   const { root, since: base, ranAt: tested } = request;
   if (!commitId(base) || !commitId(tested)) {
     throw new OperatorError(`the merge queue reading ${file} needs full Git commit IDs for the base and tested commit`);
   }
   const head = await headOf(root);
   if (head === undefined) throw new OperatorError(`the merge queue reading ${file} needs a checkout with a readable HEAD`);
-  return { head, suite, base, tested };
+  const name = suite === undefined ? request.suite ?? (await namedSuite(root)).name ?? null : suite;
+  return { head, suite: name, base, tested };
 }
 
 export async function queueAnswer(
@@ -76,8 +77,7 @@ export async function queueAnswer(
   request: SuiteRequest,
   { queue, read }: Extract<HandedReading, { queue: QueueReading }>,
 ): Promise<SuiteReading> {
-  const suite = request.suite ?? (await namedSuite(request.root)).name ?? null;
-  const actual = await queueIdentity(file, request, suite);
+  const actual = await queueIdentity(file, request);
   for (const key of ['head', 'suite', 'base', 'tested'] as const) {
     if (actual[key] !== queue.identity[key]) {
       throw new OperatorError(`the merge queue reading ${file} names a different ${key === 'head' ? 'HEAD' : key}. It names ${queue.identity[key]}, but the shard names ${actual[key]}`);
