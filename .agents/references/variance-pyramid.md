@@ -67,6 +67,15 @@ model rejects using matching pixels to fill an absent accessibility observation.
 signals through `observeRasters`. The [visual tutorial](../../docs/tutorial-ui-evidence.md)
 shows the larger workflow with collection, approval and a saved report.
 
+**Comparison, approval and retention.** The [retained approval plan](../../tools/tla-test-plans/retained-approval.json)
+requests the candidate under its painted renderer and the build renderer, and
+asks for the decision on the approved subject and a different subject from the
+same build. The [Tribunal replay](../../packages/tribunal/src/review.retention.test.ts)
+ingests a comparison, approves its candidate, reopens SQLite and the image
+directory, and reads those scopes again after the build expires. The exact
+renderer returns comparable bytes; the other renderer returns the baseline
+as incomparable. The approval history still names the original build and subject.
+
 Keep the plan at the test file or describe boundary. Verify the models outside
 the runner and read the measured replay separately from bounded model coverage.
 [TLA+ for design](tla-for-design.md)
