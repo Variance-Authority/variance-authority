@@ -1,0 +1,54 @@
+[
+  {
+    "added": [
+      {
+        "end": "failed",
+        "expected": false,
+        "input": {
+          "cheap": false,
+          "cut": 0
+        },
+        "name": "refuses zero cut without cheap"
+      },
+      {
+        "end": "failed",
+        "expected": false,
+        "input": {
+          "cheap": true,
+          "cut": 1
+        },
+        "name": "refuses cheap with a nonzero cut"
+      }
+    ],
+    "baseline": {
+      "end": "passed",
+      "reached": [
+        "admits zero and cheap"
+      ]
+    },
+    "beforeChangedRun": [],
+    "beforeGrowth": {
+      "end": "passed",
+      "reached": [
+        "admits zero and cheap"
+      ]
+    },
+    "restored": {
+      "reached": [
+        "refuses zero cut without cheap",
+        "refuses cheap with a nonzero cut",
+        "admits zero and cheap"
+      ],
+      "tests": [
+        {
+          "end": "passed",
+          "name": "refuses zero cut without cheap"
+        },
+        {
+          "end": "passed",
+          "name": "refuses cheap with a nonzero cut"
+        }
+      ]
+    }
+  }
+]
