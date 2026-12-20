@@ -1,5 +1,11 @@
 # @variance-authority/cli
 
+## 0.40.1
+
+### Patch Changes
+
+- 4673c59: Include the Record gap when `variance covering --function` has no execution recording. The refusal identifies the requested function and the step that can provide evidence.
+
 ## 0.40.0
 
 ### Minor Changes
