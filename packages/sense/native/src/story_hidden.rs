@@ -10,23 +10,22 @@ use crate::story_file::Story;
 
 /// The most a round's visits may rise against the rounds, in the same terms: below it, what grew is not a visit.
 const FLAT: f64 = 0.25;
-/// The fewest milliseconds the most rounds must take, every story at that count: a loop of microseconds is read in the
-/// clock's noise and a test tap's ticks, a few hundred visits apart.
+/// The fewest milliseconds the most rounds must take, a round's time over every gap between rounds in every story at
+/// that count: a loop of microseconds is read in the clock's noise and a test tap's ticks, a few hundred visits apart.
 const SPAN_MS: f64 = 2.0;
 /// The fewest visits a stretch of a loop holds, the spacing of a test tap's ticks (`TICK` in `story-tap.cts`): a live
 /// head stamps every visit, and a tap ticks at each change of activation too, so a stretch of one round there reads a
 /// few microseconds, where the clock's own step is.
 const STRETCH: f64 = 256.0;
 
-/// One story's reading of one round region: where its first round began, how many rounds it ran, the visits and the
-/// milliseconds from the start of one round to the start of the next, and those milliseconds in all.
+/// One story's reading of one round region: where its first round began, how many rounds it ran, and the visits and the
+/// milliseconds from the start of one round to the start of the next.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Rounds {
     pub first: usize,
     pub rounds: f64,
     pub visits: f64,
     pub time: f64,
-    pub span: f64,
 }
 
 /// When the visits of a story were made, as the clock says: the stamp a live head kept of each, or the ticks a test's
@@ -93,13 +92,11 @@ fn pace(ticks: &[(usize, f64)], wide: f64) -> f64 {
 
 /// The reading of a region visited `rounds` times, first at visit `first` and last at `last`, on `clock`. Its time is
 /// read between the ticks the loop holds, a round's visits at their [`pace`] over stretches of a round and [`STRETCH`]
-/// or more, and its time in all is that round's over every gap between rounds, so a stall carries neither past what
-/// the clock reads; none where it holds fewer than two ticks.
+/// or more, so a stall in one stretch does not raise it; none where it holds fewer than two ticks.
 pub(crate) fn rounds(rounds: u64, first: usize, last: usize, clock: &Clock) -> Option<Rounds> {
     let gaps = rounds.checked_sub(1).filter(|gaps| *gaps > 0)? as f64;
     let visits = (last - first) as f64 / gaps;
-    let time = pace(clock.within(first, last)?, visits.max(STRETCH)) * visits;
-    Some(Rounds { first, rounds: rounds as f64, visits, time, span: time * gaps })
+    Some(Rounds { first, rounds: rounds as f64, visits, time: pace(clock.within(first, last)?, visits.max(STRETCH)) * visits })
 }
 
 /// Whether one family's readings of a round, one a story, show hidden cost, and the log-log slope of its time against
@@ -112,7 +109,7 @@ pub(crate) fn hidden(readings: &[Rounds]) -> Option<f64> {
     }
     let (fewest, most) = readings.iter().fold((f64::INFINITY, 0.0f64), |(low, high), one| (low.min(one.rounds), high.max(one.rounds)));
     let at = |count: f64| readings.iter().filter(move |one| one.rounds == count);
-    if at(most).any(|one| one.span < SPAN_MS) || at(most).map(|one| one.time).fold(f64::INFINITY, f64::min) <= at(fewest).map(|one| one.time).fold(0.0, f64::max) {
+    if at(most).any(|one| one.time * (one.rounds - 1.0) < SPAN_MS) || at(most).map(|one| one.time).fold(f64::INFINITY, f64::min) <= at(fewest).map(|one| one.time).fold(0.0, f64::max) {
         return None;
     }
     // In microseconds: the square's slope reads a total under one as one.

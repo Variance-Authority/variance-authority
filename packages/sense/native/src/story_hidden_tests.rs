@@ -10,7 +10,6 @@ fn family(rounds: &[f64], visits: impl Fn(f64) -> f64, time: impl Fn(f64) -> f64
             rounds: count,
             visits: visits(count),
             time: time(count),
-            span: time(count) * (count - 1.0),
         })
         .collect()
 }
@@ -79,8 +78,8 @@ fn a_test_story_tells_time_between_its_ticks_and_a_live_one_by_its_stamps() {
     );
     let reading = rounds(3, 0, 512, &time).expect("two ticks");
     assert_eq!(
-        (reading.visits, reading.time, reading.span),
-        (256.0, 15.0, 30.0)
+        (reading.visits, reading.time),
+        (256.0, 15.0)
     );
     assert!(clock(&story(&[0; 3], &[])).is_none());
     let stamped = crate::story_route_fixtures::stamped(story(&[0; 3], &[]), &[1.0, 2.0, 4.0]);
