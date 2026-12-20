@@ -14,21 +14,9 @@
  * in two, and never beside a case the answer names as having run it.
  */
 
-import type { Placement } from '@variance-authority/sense/test-selection';
 import { runsOfLines } from './covering-at.js';
 import type { HoldsLine } from './covering-ran.js';
 import type { Covering } from './covering.js';
-
-/** A whole-file query asks placement about every line of the held text when it can map both versions. */
-export function unplacedLines(text: string | undefined, placement: Placement | undefined): readonly number[] {
-  if (text === undefined || placement?.frame !== 'mapped') return [];
-  const lines: number[] = [];
-  const count = text.split('\n').length;
-  for (let line = 1; line <= count; line += 1) {
-    if (placement.recordedLine(line) === undefined) lines.push(line);
-  }
-  return lines;
-}
 
 /** The lines a question asks, as the case index reads them, before the texts the cases ran over are read. */
 export interface AskedLines {

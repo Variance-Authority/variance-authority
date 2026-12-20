@@ -58,7 +58,7 @@ import { missedSaid, recordAt } from './covering-read.js';
 import { ranOf, type CoveringRan, type RanQuestion } from './covering-ran.js';
 import { runsOnce } from './record-runs.js';
 import type { UnrunPart } from './covering-at.js';
-import { lineStatus, unplacedLines, type AskedLines } from './covering-lines.js';
+import { lineStatus, type AskedLines } from './covering-lines.js';
 import { leftOutOfAsked, type LeftOutAsked } from './left-out.js';
 import { ask, readIndex, type IndexReader } from './covering-ask.js';
 import { graphOnce, type Graph } from './gap-selection.js';
@@ -360,8 +360,8 @@ export async function covering(request: CoveringQuestion, graph: Graph = graphOn
   const framed = placed === undefined ? undefined : await placed;
   const placement = framed === undefined || 'unheld' in framed ? undefined : framed;
   // Whole-file ranges account for the record. The edit can also hold lines outside it.
-  const unplaced = answer.ranges === undefined || request.format === 'refs' ? [] : unplacedLines(text, placement);
-  const readLines = lines ?? (unplaced.length === 0 ? undefined : { placed: [], unplaced });
+  const unplaced = answer.ranges === undefined || request.format === 'refs' ? undefined : placement?.unplacedLines?.();
+  const readLines = lines ?? (unplaced === undefined || unplaced.length === 0 ? undefined : { placed: [], unplaced });
   // Refs say no freshness, but whether a case ran over the text of a line the record has no place for is read off the same runs.
   const read = request.format === 'refs' && (readLines?.unplaced ?? []).length === 0
     ? {}
