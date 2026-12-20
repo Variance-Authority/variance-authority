@@ -29,15 +29,9 @@ export function parseDeclaredAt(root: Record<string, unknown>, options: ParseOpt
     if (root['typescript'] !== undefined) {
       parseTypescript(object(root['typescript'], 'typescript', ['tsconfig'], options), options.source);
     }
-    // Closed for the same reason, as is `kind`, level by level.
+    // Closed for the same reason. `kind` is closed in sense alone, as `suites` is.
     if (root['conventions'] !== undefined) parseConventions(object(root['conventions'], 'conventions', ['next', 'react-router', 'tanstack-router'], options), options.source);
-    if (root['kind'] !== undefined) {
-      for (const [kind, groups] of Object.entries(object(root['kind'], 'kind', ['unit', 'integration', 'e2e', 'visual', 'job'], options))) {
-        const story = object(groups, `kind.${kind}`, ['story'], options)['story'];
-        if (story !== undefined) object(story, `kind.${kind}.story`, ['node-count'], options);
-      }
-      parseKindFeatures(root['kind'], options.source);
-    }
+    if (root['kind'] !== undefined) parseKindFeatures(root['kind'], options.source);
   } catch (error) {
     if (error instanceof ConventionsError) fail(error.field, error.said, options);
     if (error instanceof FeaturesError) fail(error.field, error.said, options);

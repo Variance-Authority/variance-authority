@@ -61,7 +61,10 @@ const SCHEMA = join(ROOT, 'packages/cli/schema/variance.config.schema.json');
  * writing its rules a second time. `{ "axes" }` and `{ "axis", "values" }` under
  * `names` are read by `parseNameGrammar` in `@variance-authority/sense`, for the
  * same reason: the grammar is read beside the subject and case readings it
- * serves. The schema still has to describe them all, so the rule that every
+ * serves. `{ "unit", "integration", "e2e", "visual", "job" }` under `kind`, and
+ * `{ "story" }` and `{ "node-count" }` under each, are read by `parseKindFeatures`
+ * in `@variance-authority/sense`, because the run that hands a suite's features
+ * to its workers reads them itself, as it reads `suites`. The schema still has to describe them all, so the rule that every
  * schema object is claimed by a parser has exactly these exceptions and each has
  * a reason attached.
  */
@@ -72,6 +75,9 @@ const HAND_READ: readonly (readonly string[])[] = [
   ['kind', 'carry', 'before', 'ignore', 'relations', 'precision'],
   ['axes'],
   ['axis', 'values'],
+  ['unit', 'integration', 'e2e', 'visual', 'job'],
+  ['story'],
+  ['node-count'],
 ];
 
 type Node = Record<string, unknown> & { readonly type: string };

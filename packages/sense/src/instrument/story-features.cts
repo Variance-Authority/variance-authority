@@ -12,13 +12,4 @@ const FEATURES_VARIABLE = 'VARIANCE_AUTHORITY_FEATURES';
 /** A story's page watch names a node by the text its children hold. */
 const STORY_NODE_COUNT = 'story.node-count' as const;
 
-/** Whether `environment` switches `name` on, off, or leaves it to its default. */
-function switched(name: string, environment: Readonly<Record<string, string | undefined>>): boolean | undefined {
-  for (const one of (environment[FEATURES_VARIABLE] ?? '').split(',')) {
-    if (one === `${name}=on`) return true;
-    if (one === `${name}=off`) return false;
-  }
-  return undefined;
-}
-
-export = { FEATURES_VARIABLE, STORY_NODE_COUNT, switched };
+export = { FEATURES_VARIABLE, STORY_NODE_COUNT };

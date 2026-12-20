@@ -122,7 +122,8 @@ describe('doctor on a config that renders nothing', () => {
     const { code, err } = await doctorOn({ kind: { unit: { story: { 'happy-dom': true } } } });
 
     expect(code).toBe(2);
-    expect(err).toContain('`kind.unit.story.happy-dom` is not a setting this tool has; it accepts node-count');
+    expect(err).toContain('kind.unit.story.happy-dom');
+    expect(err).toContain('is not one of node-count');
   });
 
   it('refuses a misspelled setting by name', async () => {
