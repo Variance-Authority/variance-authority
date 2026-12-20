@@ -19,6 +19,7 @@ import { recordFileFor } from './record-location.js';
 import { driveJourneys, type JourneyCookie } from './journey-driver.js';
 import { joinObservations, type ObservedCase, type ObservedSubject } from './observed.js';
 import type { FilePhases } from './reported-time.js';
+import { storyNodeText } from './features.js';
 import { repositoryRoot } from './repository-root.js';
 import { stitchJourneys } from './stitch.js';
 
@@ -153,7 +154,7 @@ export function createSubjectRecorder(
 
   return {
     root,
-    ...(page === undefined ? {} : { storyPage: async () => (await page).storyPageSource() }),
+    ...(page === undefined ? {} : { storyPage: async () => (await page).storyPageSource(undefined, undefined, storyNodeText(root, options.suite)) }),
     join: async (subjectId, origin) => {
       if (journeys === undefined) return [];
       const { journey, cookies } = await journeys.mint(origin);

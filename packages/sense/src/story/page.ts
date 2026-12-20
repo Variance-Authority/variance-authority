@@ -41,7 +41,7 @@ import { PAGE_STORY, type PageStory } from './page-story.js';
  * its teller is `telling`, a drain leaves the part to it; otherwise, as when
  * a runner claims the page, the drain takes it.
  */
-export function storyPageSource(limit = storyTap.TAPE_LIMIT, part?: string): string {
+export function storyPageSource(limit = storyTap.TAPE_LIMIT, part?: string, nodeText?: boolean): string {
   return `(() => {
 const NOTE_LIMIT = ${storyTap.NOTE_LIMIT};
 const NOTE_LENGTH = ${storyTap.NOTE_LENGTH};
@@ -62,7 +62,7 @@ realm[Symbol.for(${JSON.stringify(PAGE_STORY)})] = (engine) => {
   // What has the page watch say a line's changes, kept so a runner whose test
   // lines run outside the page can open and close them.
   let turn = () => {};
-  watchPage({ note: (text) => tap.note(text), notePage: (text) => tap.notePage(text), drainWith: (given) => { tap.drainWith(given); turn = given; } }, realm);
+  watchPage({ note: (text) => tap.note(text), notePage: (text) => tap.notePage(text), drainWith: (given) => { tap.drainWith(given); turn = given; } }, realm, ${nodeText === undefined ? 'undefined' : String(nodeText)});
   realm[NOTE] = (text) => tap.note(String(text));
   const frames = watchFrames(tap, realm);
   // The engine's entry for the navigation that loaded this document, read once:

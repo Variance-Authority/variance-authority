@@ -3404,6 +3404,7 @@
         "sourceTreeOf": "function",
         "sourcesWithin": "function",
         "stepped": "function",
+        "storyNodeText": "function",
         "taintFile": "function",
         "taintRecords": "function",
         "taintTable": "function",

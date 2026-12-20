@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { FeaturesError, parseKindFeatures, shareFeatures } from './features.js';
+import { FeaturesError, parseKindFeatures, shareFeatures, storyNodeText } from './features.js';
 
 const VARIABLE = 'VARIANCE_AUTHORITY_FEATURES';
 const made: string[] = [];
@@ -70,5 +70,17 @@ describe('shareFeatures', () => {
     const environment: NodeJS.ProcessEnv = { [VARIABLE]: '' };
     shareFeatures(checkout(kind), 'fast', environment);
     expect(environment[VARIABLE]).toBe('');
+  });
+});
+
+describe('storyNodeText', () => {
+  it('answers the variable, else the config for the suite’s kind, else nothing', () => {
+    const root = checkout({ unit: { story: { 'node-count': false } } });
+
+    expect([
+      storyNodeText(root, 'fast', { VARIANCE_AUTHORITY_FEATURES: 'story.node-count=on' }),
+      storyNodeText(root, 'fast', {}),
+      storyNodeText(root, 'browser', {}),
+    ]).toEqual([true, false, undefined]);
   });
 });

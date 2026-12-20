@@ -54,6 +54,27 @@ export function parseKindFeatures(value: unknown, where: string): ReadonlyMap<Su
   return switches;
 }
 
+/**
+ * Whether a story page script built here names a node by its text: what
+ * `VARIANCE_AUTHORITY_FEATURES` says, else what the root config sets for
+ * `suite`'s kind, else undefined, which leaves the page its default. A page
+ * inherits no environment, so its script carries the answer.
+ */
+export function storyNodeText(root: string, suite: string | undefined, environment: NodeJS.ProcessEnv = process.env): boolean | undefined {
+  const asked = storyFeatures.nodeCount(environment[storyFeatures.FEATURES_VARIABLE]);
+  if (asked !== undefined) return asked;
+  return storyFeatures.nodeCount(kindSwitches(root, suite).join(','));
+}
+
+/** The switches the root config sets for `suite`'s kind, as `group.feature=on|off`. */
+function kindSwitches(root: string, suite: string | undefined): readonly string[] {
+  const config = rootConfig(root);
+  const declared = config?.value['suites'] === undefined ? undefined : parseSuites(config.value['suites'], config.file);
+  const name = suite ?? onlySuite(declared);
+  const kind = declared?.find((one) => one.name === name)?.kind;
+  return kind === undefined || config?.value['kind'] === undefined ? [] : (parseKindFeatures(config.value['kind'], config.file).get(kind) ?? []);
+}
+
 /** The value each environment last got from {@link shareFeatures}, so a later run tells its own hand-down from the caller's. */
 const handedDown = new WeakMap<NodeJS.ProcessEnv, string | undefined>();
 
@@ -67,11 +88,7 @@ export function shareFeatures(root: string, suite: string | undefined, environme
   const variable = storyFeatures.FEATURES_VARIABLE;
   const current = environment[variable];
   if (current !== undefined && !(handedDown.has(environment) && handedDown.get(environment) === current)) return;
-  const config = rootConfig(root);
-  const declared = config?.value['suites'] === undefined ? undefined : parseSuites(config.value['suites'], config.file);
-  const name = suite ?? onlySuite(declared);
-  const kind = declared?.find((one) => one.name === name)?.kind;
-  const set = kind === undefined || config?.value['kind'] === undefined ? [] : (parseKindFeatures(config.value['kind'], config.file).get(kind) ?? []);
+  const set = kindSwitches(root, suite);
   const value = set.length > 0 ? set.join(',') : undefined;
   if (value === undefined) delete environment[variable];
   else environment[variable] = value;

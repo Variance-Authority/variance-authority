@@ -260,11 +260,7 @@ function listen(tap: Pick<Tap, 'note' | 'notePage' | 'nameIn' | 'drainWith'>, sc
   const global = scope as Realm;
   global[NOTE] = (text: string): void => tap.note(String(text));
   tap.nameIn(scope);
-  // `story.node-count=on` or `=off` among the features the run handed down; neither leaves the default.
-  const features = typeof process === 'object' ? (process.env[storyFeatures.FEATURES_VARIABLE] ?? '').split(',') : [];
-  const nodeCount = `${storyFeatures.STORY_NODE_COUNT}=`;
-  const switched = features.find((one) => one === `${nodeCount}on` || one === `${nodeCount}off`);
-  watchPage(tap, global, switched === undefined ? undefined : switched === `${nodeCount}on`);
+  watchPage(tap, global, typeof process === 'object' ? storyFeatures.nodeCount(process.env[storyFeatures.FEATURES_VARIABLE]) : undefined);
   const printer = global.console as (Console & { [NOTE]?: true }) | undefined;
   if (printer === undefined || printer[NOTE] === true) return;
   Object.defineProperty(printer, NOTE, { value: true });
