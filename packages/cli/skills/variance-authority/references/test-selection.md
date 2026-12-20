@@ -228,6 +228,8 @@ On the planner's clean checkout of the merge commit, run
 `variance shards --suite "$SUITE" --since "$BASE_SHA"
 --ran-at "$PR_HEAD_SHA" --at-distance 0-2 --collected collected.txt
 --hand "$READING"`.
+Set `SUITE` to the configured suite name. For an unnamed suite, omit
+`--suite "$SUITE"`.
 Use full Git commit IDs for `BASE_SHA` and `PR_HEAD_SHA`. Pass every shard
 that same reading and the same base record. Set `VARIANCE_AUTHORITY_READING`
 to the file's path, `VARIANCE_AUTHORITY_SINCE` to `BASE_SHA`, and
