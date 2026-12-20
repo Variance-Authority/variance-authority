@@ -49,15 +49,21 @@ export function parseSupport(value: unknown, where: string): readonly Support[] 
   return on;
 }
 
+/** The value each environment last got from {@link shareSupport}, so a later run tells its own hand-down from the caller's. */
+const handedDown = new WeakMap<NodeJS.ProcessEnv, string | undefined>();
+
 /**
  * Hand the root config's `support` to the workers a run is about to start,
- * through {@link SUPPORT_VARIABLE}, which they inherit. A variable already set
- * is the caller's answer and stays.
+ * through {@link SUPPORT_VARIABLE}, which they inherit. A variable the caller
+ * set stays; one an earlier run handed down is derived again.
  */
 export function shareSupport(root: string, environment: NodeJS.ProcessEnv = process.env): void {
-  if (environment[SUPPORT_VARIABLE] !== undefined) return;
+  const current = environment[SUPPORT_VARIABLE];
+  if (current !== undefined && !(handedDown.has(environment) && handedDown.get(environment) === current)) return;
   const config = rootConfig(root);
-  if (config === undefined || config.value['support'] === undefined) return;
-  const on = parseSupport(config.value['support'], config.file);
-  if (on.length > 0) environment[SUPPORT_VARIABLE] = on.join(',');
+  const on = config?.value['support'] === undefined ? [] : parseSupport(config.value['support'], config.file);
+  const value = on.length > 0 ? on.join(',') : undefined;
+  if (value === undefined) delete environment[SUPPORT_VARIABLE];
+  else environment[SUPPORT_VARIABLE] = value;
+  handedDown.set(environment, value);
 }

@@ -50,6 +50,13 @@ describe('shareSupport', () => {
     expect([off, none]).toEqual([{}, {}]);
   });
 
+  it('derives each run again: what an earlier run handed down is not the caller’s answer', () => {
+    const environment: NodeJS.ProcessEnv = {};
+    shareSupport(checkout({ support: { 'jsdom-node-count': true } }), environment);
+    shareSupport(checkout({ support: { 'jsdom-node-count': false } }), environment);
+    expect(environment).toEqual({});
+  });
+
   it('keeps a variable the caller set, even an empty one', () => {
     const environment: NodeJS.ProcessEnv = { [SUPPORT_VARIABLE]: '' };
     shareSupport(checkout({ support: { 'jsdom-node-count': true } }), environment);
