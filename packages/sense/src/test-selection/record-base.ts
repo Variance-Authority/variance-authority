@@ -53,18 +53,23 @@ const READS = Symbol.for('variance-authority.test-selection.reads');
  * or the times a shard places its files by — noting the record it read, when
  * it read one, against the record the run lands in. The landing takes it and
  * names it in the base ({@link recordBase}), so a runner that watches names the
- * record each rerun read. Two readings of two records before one landing are
- * two starts inside one shard, and the second one throws, naming both.
+ * record each rerun read. `missing` lets a caller that knows it read no
+ * record participate in the same comparison. A second, different read throws.
  */
-export function notingRead<T extends object, Args extends unknown[]>(landing: string, ask: (...args: Args) => Promise<T>): (...args: Args) => Promise<T> {
+export function notingRead<T extends object, Args extends unknown[]>(
+  landing: string,
+  ask: (...args: Args) => Promise<T>,
+  missing?: typeof NO_BASE,
+): (...args: Args) => Promise<T> {
   return async (...args) => {
     const got = await ask(...args);
-    const read = (got as { readonly read?: unknown }).read;
-    if (typeof read === 'string') {
+    const recorded = (got as { readonly read?: unknown }).read;
+    const read = typeof recorded === 'string' ? recorded : missing;
+    if (read !== undefined) {
       const reads = ((globalThis as { [READS]?: Map<string, string> })[READS] ??= new Map<string, string>());
       const noted = reads.get(landing);
       if (noted !== undefined && noted !== read) {
-        throw new Error(`The run landing in ${landing} read two records: ${noted} and ${read}. A shard's selection and its times read one record; this one started from two.`);
+        throw new Error(`A shard's selection and placement must read the same record. The run landing in ${landing} started from ${noted} and ${read}.`);
       }
       reads.set(landing, read);
     }
