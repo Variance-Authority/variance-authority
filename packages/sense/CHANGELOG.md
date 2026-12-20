@@ -1,5 +1,11 @@
 # @variance-authority/sense
 
+## 0.40.2
+
+### Patch Changes
+
+- a25a9bb: `story --growth` no longer marks a linear loop as a round whose time grows while its visits stay flat when one stretch of its largest run was stalled, as a preemption or a collection on a loaded machine stalls it. A round's time is now the median pace over the loop's stretches. Before, it was the loop's whole span averaged over its rounds.
+
 ## 0.40.1
 
 Lockstep release — nothing in this package changed. Every `@variance-authority/*` package shares one version.
