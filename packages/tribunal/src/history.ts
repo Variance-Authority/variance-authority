@@ -78,7 +78,7 @@ export function createD1Backend(db: D1Like): HistoryBackend {
   requireD1(db);
 
   return {
-    async append(run, observations, tokens, instabilities = []): Promise<void> {
+    async append(run, observations, tokens, instabilities): Promise<void> {
       const registered = await registeredCommit(db, run);
       if (registered !== null && registered !== run.commit) throw conflict(run, registered);
 
@@ -176,7 +176,7 @@ export function createD1Backend(db: D1Like): HistoryBackend {
         );
       }
 
-      for (const row of instabilities) {
+      for (const row of instabilities ?? []) {
         statements.push(
           db
             .prepare(

@@ -91,7 +91,7 @@ describe('stability is drawn as three states, not as a percentage', () => {
       sweeps: 1, occurrences: 0, rate: 1,
     })} />);
 
-    expect(markup).toContain('read differently in 100%');
+    expect(markup).toContain('Read differently in 100%');
     expect(markup).not.toContain('never disagreed');
   });
 

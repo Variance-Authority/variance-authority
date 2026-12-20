@@ -218,7 +218,7 @@ export async function asRecordRequest(request: Request): Promise<{
   readonly run: RunRecord;
   readonly observations: readonly Observation[];
   readonly tokens: readonly TokenValue[];
-  readonly instabilities: readonly Instability[];
+  readonly instabilities?: readonly Instability[];
 }> {
   const body = await asRecordBody(request);
 
@@ -230,13 +230,11 @@ export async function asRecordRequest(request: Request): Promise<{
     tokens: array(body['tokens'], '`tokens`').map((row, index) =>
       asTokenValue(row, `tokens[${index}]`),
     ),
-    // Absent is an empty list here and nowhere else in this file, because the
-    // claim it makes is carried by a different field: `run.swept` says whether
-    // anything examined every subject, so "no instabilities" from a caller that
-    // never looked cannot be read as "nothing read differently".
-    instabilities: array(body['instabilities'] ?? [], '`instabilities`').map((row, index) =>
-      asInstability(row, `instabilities[${index}]`),
-    ),
+    ...(body['instabilities'] == null ? {} : {
+      instabilities: array(body['instabilities'], '`instabilities`').map((row, index) =>
+        asInstability(row, `instabilities[${index}]`),
+      ),
+    }),
   };
 }
 

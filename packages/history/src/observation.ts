@@ -147,10 +147,11 @@ function readSweepScope(swept: unknown, value: unknown): readonly string[] | und
 export const sweepScope = {
   from: readSweepScope,
   invalid: invalidSweepScope,
-  encode(run: RunRecord, instabilities: readonly Instability[]): string | null {
+  encode(run: RunRecord, instabilities: readonly Instability[] | undefined): string | null {
     const subjects = readSweepScope(run.swept, run.examinedSubjects);
     if (subjects === undefined) return null;
     if (subjects === null) throw new Error(invalidSweepScope);
+    if (instabilities === undefined) return null;
     const at = Date.parse(run.at);
     const disagreed = new Set(instabilities.filter((row) =>
       row.project === run.project && row.run === run.run && row.profile === run.profile &&

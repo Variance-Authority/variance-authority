@@ -192,7 +192,7 @@ describe('flakiness over a window', () => {
   it('says silence is silence when no sweep has ever run', () => {
     const answer = accumulateFlakiness({ subject: SUBJECT, runs: [run()], occurrences: [] });
 
-    expect(describeFlakiness(answer)).toContain('its stability is unknown');
+    expect(describeFlakiness(answer)).toContain('Stability is unknown');
   });
 
   it('counts later distinct runs and matches occurrences only within their project and profile', () => {
@@ -210,6 +210,9 @@ describe('flakiness over a window', () => {
       occurrences: [occurrence()],
     });
     expect(unmatched).toMatchObject({ runs: 2, occurrences: 1, sweeps: 1, rate: 0 });
+    expect(describeFlakiness(unmatched)).toBe(
+      'Instability was recorded in 1 run(s). Read differently in 0% of the 1 sweep(s) with recorded outcomes',
+    );
   });
 
   it('refuses rows belonging to another subject', () => {

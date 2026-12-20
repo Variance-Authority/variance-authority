@@ -176,36 +176,27 @@ function label(cause: FlakyCause): string {
   return `${cause.component ?? ''} ${cause.band ?? ''}`;
 }
 
-/**
- * The one sentence a report, a comment or an agent prints under a finding.
- *
- * Written here rather than at each surface because there are four of them and the
- * distinction they must not lose is subtle: an absent record, a record with
- * nothing in it, and a record that says this stopped happening are three
- * different instructions to whoever reads them.
- */
+/** What the history supports about recorded occurrences and sweep outcomes. */
 export function describeFlakiness(flakiness: Flakiness): string {
   const { occurrences, absorbedRuns, sweeps, sweepsSince, rate } = flakiness;
   const omitted = flakiness.omittedExaminations ? `. The limit omitted ${flakiness.omittedExaminations} examination(s)` : '';
+  const noOutcome = 'no sweep in this window has a recorded outcome for this subject';
 
   if (occurrences === 0 && absorbedRuns === 0 && !(rate !== undefined && rate > 0)) {
     return (sweeps === 0
-      ? 'no sweep in this window is recorded as having examined this subject, so its stability is unknown'
-      : `not seen to read differently in ${sweeps} sweep(s) of this window`) + omitted;
+      ? `Stability is unknown because ${noOutcome}`
+      : `The readings agreed in all ${sweeps} sweep(s) with recorded outcomes`) + omitted;
   }
 
-  const share =
-    rate === undefined
-      ? `${occurrences} run(s) — the rate is unknown because no sweep in this window is recorded as having examined this subject`
-      : `${occurrences > 0 ? `${occurrences} run(s), ` : ''}${Math.round(rate * 100)}% of the ${sweeps} sweep(s) that asked`;
+  const recorded = occurrences > 0 ? `Instability was recorded in ${occurrences} run(s). ` : '';
+  const share = rate === undefined
+    ? `The rate is unknown because ${noOutcome}`
+    : `Read differently in ${Math.round(rate * 100)}% of the ${sweeps} sweep(s) with recorded outcomes`;
 
-  const since = sweepsSince === 0 ? '' : `, and ${sweepsSince} sweep(s) have not seen it since`;
+  const since = sweepsSince === 0 ? '' : `. The last ${sweepsSince} sweep(s) have not seen it since`;
 
-  const declared =
-    absorbedRuns === 0
-      ? ''
-      : `. A further ${absorbedRuns} run(s) read differently entirely in bands this subject does ` +
-        'not assert on, which is working as declared and is counted separately';
+  const declared = absorbedRuns === 0 ? '' :
+    `. In ${absorbedRuns} run(s), every difference fell in a band this subject does not assert on, which is working as declared`;
 
-  return `read differently in ${share}${since}${declared}${omitted}`;
+  return `${recorded}${share}${since}${declared}${omitted}`;
 }

@@ -36,6 +36,11 @@
         "id": 6,
         "scope": "ordinary",
         "unstable": false
+      },
+      {
+        "id": 7,
+        "scope": "unreported",
+        "unstable": false
       }
     ],
     "sweeps": 3,

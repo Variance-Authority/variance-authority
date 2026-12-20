@@ -321,21 +321,22 @@ examined the subject were clean, check whether a fix already landed.
 A run records what it observed when a [history service](history.md) is
 configured, then queries the record for every subject it just called unstable.
 The answer travels in the report, so the summary, the pull-request comment and
-an agent all read one sentence:
+an agent all see the same explanation.
 
 ```
 UNSTABLE: 1 subject(s) read twice in a row, nothing changed between, …
     story:checkout--summary — Clock (content)
-      read differently in 6 run(s), 50% of the 12 sweep(s) that asked
+      Instability was recorded in 6 run(s). Read differently in 50% of the 12 sweep(s) with recorded outcomes
       — recurring, with no later sweep of this subject to check whether it stopped
 ```
 
-The rate counts only sweeps that examined this subject. An ordinary run reads
+The rate counts sweeps with a recorded outcome for this subject. An ordinary run reads
 it twice only after the comparison called it `changed`. A `variance run
 --flakes` sweep can also leave the subject unread when a filter excludes it or
 the first capture fails. Those runs contribute no examination of this subject.
-Older history may have recorded the sweep without its subject list. If the
-window contains no recorded examination of this subject, the rate is absent.
+Older history may have recorded the sweep without its subject list or its
+outcomes. If the window contains no recorded outcome for this subject, the
+rate is absent.
 
 Recency counts examinations of the same subject since the last occurrence. A
 suite that stopped examining it takes no step toward a longer clean streak.

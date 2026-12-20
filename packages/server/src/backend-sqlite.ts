@@ -126,7 +126,7 @@ export function createSqliteBackend(options: SqliteBackendOptions): HistoryBacke
   };
 
   return {
-    async append(run, observations, tokens, instabilities = []): Promise<void> {
+    async append(run, observations, tokens, instabilities): Promise<void> {
       // One transaction, because rows without their run leave a change with no
       // denominator and a run without its rows is a quiet run that was not quiet.
       // `IMMEDIATE` takes the write lock at the start rather than at the first
@@ -188,7 +188,7 @@ export function createSqliteBackend(options: SqliteBackendOptions): HistoryBacke
             '(project, subject, component, band, profile, "commit", run, at, at_ms, absorbed_by) ' +
             'VALUES ($project, $subject, $component, $band, $profile, $commit, $run, $at, $at_ms, $absorbed_by)',
         );
-        for (const row of instabilities) {
+        for (const row of instabilities ?? []) {
           insertInstability.run({
             $project: row.project,
             $subject: row.subject,

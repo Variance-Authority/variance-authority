@@ -39,6 +39,13 @@
       "violates": "GroundedExaminations"
     },
     {
+      "name": "assume-clean",
+      "config": [
+        "CONSTANT Policy = \"assume-clean\""
+      ],
+      "violates": "GroundedExaminations"
+    },
+    {
       "name": "first-scope-wins",
       "config": [
         "CONSTANT Policy = \"first-scope-wins\""

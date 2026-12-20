@@ -286,7 +286,9 @@ describe('the wire, spoken by the real client', () => {
     const { url } = await serve();
     const store = createHttpHistoryStore({ endpoint: url, token: TOKEN, project: 'shop' });
 
-    const subjectsByScope: Readonly<Record<string, readonly string[]>> = { examined: ['checkout'], other: ['settings'], failed: [] };
+    const subjectsByScope: Readonly<Record<string, readonly string[]>> = {
+      examined: ['checkout'], unreported: ['checkout'], other: ['settings'], failed: [],
+    };
     for (const [position, { id, scope, unstable }] of plan.runs.entries()) {
       const index = position + 1;
       const at = `2026-03-0${index}T10:00:00.000Z`;
@@ -295,7 +297,7 @@ describe('the wire, spoken by the real client', () => {
         run({ run: `r${id}`, commit: `c${id}`, at, swept: scope !== 'ordinary', ...(examinedSubjects === undefined ? {} : { examinedSubjects }) }),
         [],
         [],
-        !unstable
+        scope === 'unreported' ? undefined : !unstable
           ? []
           : [
               {

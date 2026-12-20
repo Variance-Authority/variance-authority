@@ -13,13 +13,15 @@ Runs == << [id |-> 1, scope |-> "examined", unstable |-> TRUE],
            [id |-> 3, scope |-> "examined", unstable |-> FALSE],
            [id |-> 4, scope |-> "legacy", unstable |-> FALSE],
            [id |-> 5, scope |-> "failed", unstable |-> FALSE],
-           [id |-> 6, scope |-> "ordinary", unstable |-> FALSE] >>
+           [id |-> 6, scope |-> "ordinary", unstable |-> FALSE],
+           [id |-> 7, scope |-> "unreported", unstable |-> FALSE] >>
 
 Init == /\ logged = {}
         /\ examined = {}
 
 Counts(i) == CASE Policy = "count-requests" -> Runs[i].scope # "ordinary"
                [] Policy = "trust-legacy" -> Runs[i].scope \in {"examined", "legacy"}
+               [] Policy = "assume-clean" -> Runs[i].scope \in {"examined", "unreported"}
                [] OTHER -> Runs[i].scope = "examined"
 
 RecordRun == \E i \in (1..Len(Runs)) \ logged :

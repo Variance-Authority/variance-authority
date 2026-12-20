@@ -129,10 +129,7 @@ export async function recordIfConfigured(input: {
       causes: answer.causes,
       ...(answer.firstAt !== undefined ? { firstAt: answer.firstAt } : {}),
       ...(answer.lastAt !== undefined ? { lastAt: answer.lastAt } : {}),
-      // The sentence comes from the package that owns the arithmetic, so the
-      // report, the comment and an agent all read one phrasing of a distinction
-      // — absent record, empty record, record that says this stopped — that three
-      // surfaces would otherwise each get subtly wrong.
+      // The history package supplies the explanation to every surface that uses it.
       because: describeFlakiness(answer),
     };
   }
