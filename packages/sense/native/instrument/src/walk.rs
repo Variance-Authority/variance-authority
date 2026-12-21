@@ -239,15 +239,15 @@ impl<'p> Walker<'p> {
         match statement {
             Statement::IfStatement(it) if !self.entries => Some(self.branch(it)),
             Statement::SwitchStatement(it) if !self.entries => Some(self.switched(it)),
-            Statement::TryStatement(it) if !self.entries => Some(self.guarded(it)),
+            Statement::TryStatement(it) => self.guarded(it),
+            Statement::ForOfStatement(_) => self.looped(statement),
             Statement::ForStatement(_)
             | Statement::ForInStatement(_)
-            | Statement::ForOfStatement(_)
             | Statement::WhileStatement(_)
             | Statement::DoWhileStatement(_)
                 if !self.entries =>
             {
-                Some(self.looped(statement))
+                self.looped(statement)
             }
             Statement::LabeledStatement(it) => self.statement(&it.body),
             _ => {
@@ -329,7 +329,17 @@ impl<'a> Visit<'a> for Walker<'_> {
     }
 
     fn visit_return_statement(&mut self, it: &ReturnStatement<'a>) {
-        self.result(it.argument.as_ref(), '<');
+        match &it.argument {
+            Some(argument) => self.result(Some(argument), '<'),
+            None => {
+                let scope = self.scope();
+                if let Some(region) = scope.result.filter(|_| !scope.unrecorded) {
+                    // Keep the marker and return together when the return is the sole statement of an arm.
+                    self.push(it.span.start, format_args!("{{{};", capture::exit(region)));
+                    self.push(it.span.end, format_args!("}}"));
+                }
+            }
+        }
     }
 
     fn visit_throw_statement(&mut self, it: &ThrowStatement<'a>) {
@@ -341,7 +351,7 @@ impl<'a> Visit<'a> for Walker<'_> {
             FunctionType::FunctionDeclaration | FunctionType::FunctionExpression => {
                 let own = it.id.as_ref().map(|id| id.name.to_string());
                 let body = it.body.as_deref().map_or(Body::None, Body::Block);
-                self.entered(it.span, own, &it.params, body, false, it.generator);
+                self.entered(it.span, own, &it.params, body, false, it.generator, it.r#async);
             }
             // An overload signature or an `abstract` method opens nothing.
             _ => {
@@ -356,7 +366,7 @@ impl<'a> Visit<'a> for Walker<'_> {
             ArrowFunctionBody::FunctionBody(body) => Body::Block(body),
             expression => Body::Expression(expression.to_expression()),
         };
-        self.entered(it.span, None, &it.params, body, true, false);
+        self.entered(it.span, None, &it.params, body, true, false, it.r#async);
     }
 
     fn visit_class(&mut self, it: &Class<'a>) {

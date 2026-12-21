@@ -77,6 +77,16 @@ describe('when a test\'s case ran', () => {
   });
 });
 
+it('distinguishes stories that append returns from the original tape format', () => {
+  const original = encodeStory(tape([]), KEY);
+  const withReturn = encodeStory({ ...tape([]), exits: [2, 1] }, KEY);
+  expect(Array.from(original.subarray(0, 8))).toEqual([86, 65, 83, 84, 82, 89, 0, 1]);
+  expect(Array.from(withReturn.subarray(0, 8))).toEqual([86, 65, 83, 84, 82, 89, 0, 2]);
+  expect(decodeStory(withReturn).visits).toEqual(decodeStory(original).visits);
+  withReturn[7] = 1;
+  expect(() => decodeStory(withReturn)).toThrow('not a story this build writes');
+});
+
 describe('a story whose bytes are damaged', () => {
   const stamped = { ...tape([]), stamps: Float64Array.from([5, 7]) };
   const refused = 'variance-authority: this is not a story this build writes';

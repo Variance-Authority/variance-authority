@@ -53,12 +53,21 @@ export function amplifiersText({ found, edges, stories, partial, unresolved, unr
 }
 
 function rowsText(rows: readonly Amplifier[]): string[] {
-  const cells = rows.map((row) => ({ row, beyond: amount(row.beyond), calls: span(row.callsPerEntry), visits: span(row.visitsPerCall) }));
+  const cells = rows.map((row) => ({
+    row,
+    beyond: amount(row.beyond),
+    calls: row.callsPerEntry === undefined ? '' : span(row.callsPerEntry),
+    visits: row.visitsPerCall === undefined ? '' : span(row.visitsPerCall),
+  }));
   const beyond = widthOf(cells, (cell) => cell.beyond);
   const calls = widthOf(cells, (cell) => cell.calls);
   const visits = widthOf(cells, (cell) => cell.visits);
+  const figures = (callsEach: string, visitsEach: string): string =>
+    callsEach === '' || visitsEach === ''
+      ? 'per-run figures unavailable'
+      : `${counted(callsEach.padStart(calls), 'call', true)} each run  ${counted(visitsEach.padStart(visits), 'visit', true)} each call`;
   return cells.flatMap(({ row, ...cell }) => [
-    `  beyond ${cell.beyond.padStart(beyond)}  ${counted(cell.calls.padStart(calls), 'call', true)} each run  ${counted(cell.visits.padStart(visits), 'visit', true)} each call  in ${some(row.stories, 'story', 'stories')}${row.quadratic ? '  quadratic' : ''}${row.growing > 0 ? `  growing in ${some(row.growing, 'story', 'stories')}` : ''}${row.scale.length > 0 ? '  unproven' : ''}`,
+    `  beyond ${cell.beyond.padStart(beyond)}  ${figures(cell.calls, cell.visits)}  in ${some(row.stories, 'story', 'stories')}${row.quadratic ? '  quadratic' : ''}${row.growing > 0 ? `  growing in ${some(row.growing, 'story', 'stories')}` : ''}${row.scale.length > 0 ? '  unproven' : ''}`,
     `      ${row.caller === undefined ? 'the runner' : where(row.caller)}${row.through === undefined ? '' : `, through ${where(row.through)} or directly`}`,
     `        calls ${where(row.callee)}`,
     ...row.growingIn.map((one) => `      growing in ${one.file} > ${one.name}${one.project === undefined ? '' : ` (${one.project})`}`),

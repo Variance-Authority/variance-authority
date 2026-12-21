@@ -33,7 +33,7 @@ pub(crate) struct Calls {
 /// region in the order first visited. The entry visit is the call itself, not work it did. A call of the same function
 /// made inside it, at any depth, is part of its work: its visits, its entry included, count in the outer call too. A
 /// call the tape ended before it returned is read only where `whole` says the tape kept everything.
-pub(crate) fn growth_calls(visits: &[i32], places: &[Option<Place>], shapes: &[Shape], opens: &[u32], whole: bool) -> Calls {
+pub(crate) fn growth_calls(visits: &[i32], returns: &[(usize, u32)], places: &[Option<Place>], shapes: &[Shape], opens: &[u32], whole: bool) -> Calls {
     let function_at = |at: u32| visits.get(at as usize).filter(|visit| *visit & EVALUATING == 0).and_then(|visit| places.get(*visit as u32 as usize).copied().flatten());
     let mut wanted = vec![false; shapes.len()];
     for place in opens.iter().filter_map(|at| function_at(*at)).filter(|place| place.entry) {
@@ -41,7 +41,7 @@ pub(crate) fn growth_calls(visits: &[i32], places: &[Option<Place>], shapes: &[S
     }
     // Each wanted call's regions: the region, its visits, and where it was first visited.
     let mut own: FxHashMap<usize, Vec<(u32, u32, usize)>> = FxHashMap::default();
-    let (_, calls) = walk_charging(visits, places, shapes, |calls, call, at| {
+    let (_, calls) = walk_charging(visits, returns, places, shapes, |calls, call, at| {
         let made = &calls[call];
         if !wanted[made.function as usize] || at == made.start {
             return;

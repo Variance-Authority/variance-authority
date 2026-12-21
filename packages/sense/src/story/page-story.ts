@@ -14,6 +14,8 @@ export interface PageStory {
   readonly tape: readonly number[];
   readonly taped: number;
   readonly visits: number;
+  /** Each return of a function, in pairs: the visits taped before it, and the function's region. */
+  readonly exits?: readonly number[];
   /** Each note: how many visits were taped before it, and the text. */
   readonly notes: readonly (readonly [at: number, text: string])[];
   /** Each test line a statement the page ran was cut at: how many visits were taped before it, the line, the notes before it, and 1 for a hook's. */

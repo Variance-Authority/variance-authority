@@ -43,8 +43,8 @@ export interface NativeAmplifierRow {
   readonly through?: NativeAmplifiedFunction | null;
   readonly stories: number;
   readonly beyond: number;
-  readonly callsPerEntry: readonly number[];
-  readonly visitsPerCall: readonly number[];
+  readonly callsPerEntry?: readonly number[] | null;
+  readonly visitsPerCall?: readonly number[] | null;
   readonly quadratic: boolean;
   readonly growing: number;
   readonly growingIn: readonly number[];
@@ -99,19 +99,19 @@ export interface Amplifier {
   readonly caller?: Amplified;
   readonly callee: Amplified;
   /**
-   * A function the walk took off the stack to reach the caller, the one it took most often: the story records no
-   * returns, so a call made as that function's last act reads the same as one the caller made after it returned, and
-   * the call may have come through it. Absent where no call along the edge passed one.
+   * A function the walk took off the stack to reach the caller, the one it took most often: where a call recorded no
+   * return, one made as that function's last act reads the same as one the caller made after it returned, and the call
+   * may have come through it. Absent where no call along the edge passed one.
    */
   readonly through?: Amplified;
   /** How many stories crossed the edge. */
   readonly stories: number;
   /** The callee's visits beyond one call in each run of the caller that called it, summed over those stories: the rank. */
   readonly beyond: number;
-  /** The fewest and the most calls a story made in each run of the caller that called the callee. */
-  readonly callsPerEntry: readonly [number, number];
-  /** The fewest and the most visits per call a story made. */
-  readonly visitsPerCall: readonly [number, number];
+  /** The range of calls across stories, preferring repeated runs and then the most visits. Absent without a clean run. */
+  readonly callsPerEntry?: readonly [number, number];
+  /** The fewest and the most visits per call across the same runs. Absent without a clean run. */
+  readonly visitsPerCall?: readonly [number, number];
   /** Whether, across at least three sizes of one test, each size makes more of both: the work grows with the square of what the calls are made for. */
   readonly quadratic: boolean;
   /** How many whole stories found each call along the edge, in call order, costing more than the calls before it: call `i` walking `i` items, read within one run of the caller. */
@@ -164,8 +164,8 @@ export function readAmplifiers(root: string, entries: readonly StoryEntry[], lim
       ...(row.through == null ? {} : { through: named(row.through) }),
       stories: row.stories,
       beyond: row.beyond,
-      callsPerEntry: [row.callsPerEntry[0]!, row.callsPerEntry[1]!],
-      visitsPerCall: [row.visitsPerCall[0]!, row.visitsPerCall[1]!],
+      ...(row.callsPerEntry == null ? {} : { callsPerEntry: [row.callsPerEntry[0]!, row.callsPerEntry[1]!] as const }),
+      ...(row.visitsPerCall == null ? {} : { visitsPerCall: [row.visitsPerCall[0]!, row.visitsPerCall[1]!] as const }),
       quadratic: row.quadratic,
       growing: row.growing,
       growingIn: row.growingIn.map((story) => namedCase(entries[story]!)),

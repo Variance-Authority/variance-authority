@@ -95,6 +95,7 @@ realm[Symbol.for(${JSON.stringify(PAGE_STORY)})] = (engine) => {
         tape: Array.from(read.tape.subarray(0, read.taped)),
         taped: read.taped,
         visits: read.visits,
+        exits: (read.exits ?? []).slice(),
         notes,
         lines,
         unnoted: read.unnoted,
@@ -159,6 +160,7 @@ if (printer !== undefined && printer[NOTE] !== true) {
 /** One case's story, assembled from the drains of every page it ran in. */
 interface CaseTape {
   readonly entries: number[];
+  readonly exits: number[];
   readonly notes: [number, string][];
   readonly lines: [number, number, number, 1?][];
   readonly held: Map<ModuleId, string>;
@@ -216,7 +218,7 @@ export function pageStories(directory: string): PageStories {
     const key = keyOf(subject);
     let tape = tapes.get(key);
     if (tape === undefined) {
-      tape = { entries: [], notes: [], lines: [], held: new Map(), parts: [], frames: new Map(), documents: 0, rows: new Map(), ids: [], counts: [], bases: [], visits: 0, unnoted: 0, total: 0 };
+      tape = { entries: [], exits: [], notes: [], lines: [], held: new Map(), parts: [], frames: new Map(), documents: 0, rows: new Map(), ids: [], counts: [], bases: [], visits: 0, unnoted: 0, total: 0 };
       tapes.set(key, tape);
     }
     return tape;
@@ -299,6 +301,11 @@ export function pageStories(directory: string): PageStories {
         const index = entry & 0x7fffffff;
         tape.entries.push((index + rebased[format.rowAt(bases, index)]!) | (entry & format.EVALUATING));
       }
+      const exits = story.exits ?? [];
+      for (let exit = 0; exit < exits.length; exit += 2) {
+        const index = exits[exit + 1]!;
+        tape.exits.push(offset + exits[exit]!, index + rebased[format.rowAt(bases, index)]!);
+      }
       const said = tape.notes.length;
       for (const [at, line, before, hook] of story.lines) tape.lines.push(hook === 1 ? [offset + at, line, said + before, 1] : [offset + at, line, said + before]);
       for (const [at, text] of story.notes) tape.notes.push([offset + at, text]);
@@ -323,6 +330,7 @@ export function pageStories(directory: string): PageStories {
           visits: tape.entries.length + tape.visits,
           at: [0],
           keys: [key],
+          exits: tape.exits,
           notes: tape.notes.map(([at, text]) => [at, key, text] as const),
           lines: tape.lines.map(([at, line, said, hook]) => (hook === 1 ? ([at, key, line, said, 1] as const) : ([at, key, line, said] as const))),
           unnoted: tape.unnoted,

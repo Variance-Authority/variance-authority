@@ -52,8 +52,8 @@ pub struct AmplifierRow {
     pub through: Option<AmplifiedFunction>,
     pub stories: u32,
     pub beyond: f64,
-    pub calls_per_entry: Vec<f64>,
-    pub visits_per_call: Vec<f64>,
+    pub calls_per_entry: Option<Vec<f64>>,
+    pub visits_per_call: Option<Vec<f64>>,
     pub quadratic: bool,
     /// How many whole stories found each call along the edge costing more than the calls before it.
     pub growing: u32,
@@ -101,7 +101,7 @@ pub fn story_amplifiers(stories: Vec<String>, limit: u32) -> napi::Result<Amplif
             let story = story_file::decode(&std::fs::read(path).ok()?).ok()?;
             let (places, shapes, functions, unresolved) = regions[directory].places(&story.rows);
             let function = |at: u32| (directory as u32, functions[at as usize].0, functions[at as usize].1);
-            let edges = story_amplifiers::walk(&story.visits, &places, &shapes)
+            let edges = story_amplifiers::walk(&story.visits, &story.returns, &places, &shapes)
                 .0
                 .into_iter()
                 .map(|edge| Edge {
@@ -148,8 +148,8 @@ pub fn story_amplifiers(stories: Vec<String>, limit: u32) -> napi::Result<Amplif
                 through: row.through.map(named),
                 stories: row.stories as u32,
                 beyond: row.beyond,
-                calls_per_entry: vec![row.calls_per_entry.0, row.calls_per_entry.1],
-                visits_per_call: vec![row.visits_per_call.0, row.visits_per_call.1],
+                calls_per_entry: row.calls_per_entry.map(|(low, high)| vec![low, high]),
+                visits_per_call: row.visits_per_call.map(|(low, high)| vec![low, high]),
                 quadratic: row.quadratic,
                 growing: row.growing as u32,
                 growing_in: row.growing_in.iter().map(|story| *story as u32).collect(),

@@ -47,17 +47,25 @@ function createHandOver(engine: Engine, parts: Parts | undefined, saying: Saying
   // package's is: that code runs for the tap and not for the case, and told, it would be asked about in turn, without end. The
   // engine still hears it: a probe marks its module logged before it writes.
   let asking = false;
+  let exits: number[] = [];
 
   // What a row's regions hand over: the names the walk wrote, and their values. A `return` or a `throw` (`<`, `!`)
-  // is answered with its value, which the code goes on with.
+  // is answered with its value, which the code goes on with. A function's end without a value of its own (`.`,
+  // which starts no name)
+  // says only that it returned, as a `return` does before it gives.
   const handing =
-    (module: ModuleId) =>
+    (module: ModuleId, base: number) =>
     (region: number, names: string, ...values: unknown[]): unknown => {
       if (asking) return values[0];
+      const mark = names.charCodeAt(0);
+      if (parts === undefined && (mark === 46 || mark === 60)) {
+        const at = saying.step();
+        if (at > 0) exits.push(at, base + region);
+      }
+      if (mark === 46) return values[0];
       asking = true;
       try {
-        const mark = names.charCodeAt(0);
-        if (mark === 60 || mark === 33) gave(module, region, names, values[0]);
+        if (mark === 60 || mark === 62 || mark === 33) gave(module, region, names, values[0]);
         else if (mark === 61) passed(module, region, names, values[0]);
         else hand(module, region, names, values);
       } finally {
@@ -152,11 +160,15 @@ function createHandOver(engine: Engine, parts: Parts | undefined, saying: Saying
     asking: (): boolean => asking,
     /** Where the last entry marked under `step` stood on the tape, 0 when the tape did not keep it. */
     stepAt: (step: string): number => steps.get(step) ?? 0,
+    get exits(): readonly number[] {
+      return exits;
+    },
     held: held as ReadonlyMap<ModuleId, string>,
     nameIn: (scope: object): void => handed.nameIn(scope),
     /** Start a case again: refs, and what each module held, outlive it. */
     reset(): void {
       steps = new Map();
+      exits = [];
       given = new Map();
       passing = new Set();
     },

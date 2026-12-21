@@ -3,70 +3,13 @@
  * read from.
  *
  * The engine in [`probe-log.cts`](probe-log.cts) answers *has this execution
- * been here*, and it is built so a probe that already answered costs two byte
- * reads. A story is a different question — *in what order* — and it is asked of
- * one case at a time, when somebody runs it with `VARIANCE_AUTHORITY_STORY=1`. So
- * it is not a mode of the engine. It is a second root in front of it, and the
- * emitted header does not change.
+ * been here*. A story asks *in what order*, of one case at a time, so the tap
+ * is a second root in front of the engine, not a mode of it: the engine reads
+ * out what it would have without the tap, and the tape is written beside it.
  *
- * ## How the probe is made to report every hit
- *
- * The probe is [`probe-set.cts`](probe-set.cts). It tests a region's gate byte
- * against the passing byte `p`, and skips when both are set. The tap makes
- * every module's probes with a `p` of zero, so no hit is ever skipped and every
- * one reaches the slow path. There the probe appends to `L` while `n < l`, and
- * calls the slow write `g` otherwise. The tap's `n` and `l` are zero, so
- * `g` receives every hit: the region's index across the realm, with the
- * evaluating bit. `g` puts it on the tape and hands it to the engine's own `g`,
- * which logs it as a first touch and compacts the repeats away.
- *
- * What the engine reads out is therefore the read-out it would have made
- * without the tap: the same regions, the same evaluating bits, the same rows.
- * A story run records the journey it would have recorded anyway, and the tape
- * is written beside it and never into it.
- *
- * ## Why these fields are accessors here
- *
- * `a`, `s` and `v` belong to the engine, which moves them when a case opens,
- * when a scope answers another bucket, and when a module starts evaluating. The
- * tap reads them through getters. [`index.ts`](index.ts) measures an accessor on
- * the root at ten times a data field, which is why the recording never has one;
- * a story is a run somebody asked to be slower in exchange for the order.
- *
- * ## Order, and nothing that looks like structure
- *
- * The tape is the order the probes fired in, in one realm. It holds no
- * entry-and-exit brackets, no depth and no stack: an `await` resumes a function
- * in the middle of somebody else's work, and the tape shows that as it
- * happened rather than nesting it under whoever was entered last.
- *
- * ## What the code said on the way
- *
- * A visit says where the case was, never with what. {@link Tap.note} puts a line
- * of text on the tape at the place it was said — a console line, an
- * announcement, a test's own Arrange/Act/Assert marker — so the reader of a
- * route sees the value next to the step that printed it. A note is not a
- * visit: it moves no bucket and the engine never sees it.
- *
- * [`story-listen.cts`](story-listen.cts) is how notes arrive. It installs one
- * function under `Symbol.for('variance-authority.story.note')` on the realm's global, which
- * `@variance-authority/event` and `@variance-authority/eyes` call when it is
- * there, and it wraps the realm's `console` so that every line the case prints
- * is also a note. The console still prints: the wrapper says the line to the
- * tape and hands it on unchanged. Both happen only in a realm that is recording
- * a story, which somebody asked for by name.
- *
- * ## What a region was handed
- *
- * What a function was bound to, a module declared, and a named function gave
- * back or threw are notes too, said by
- * [`story-hand-over.cts`](story-hand-over.cts).
- *
- * ## Written to be sent as text
- *
- * {@link createTap} closes over everything it uses but {@link NOTE_LIMIT},
- * {@link NOTE_LENGTH}, {@link TICK} and `story-hand-over.cts`' `createHandOver`, so a page that
- * carries stories is sent its source with those before it: see `story/page.ts`.
+ * The tape holds no depth and no stack: what an `await` resumes shows where it
+ * ran. Returns are kept beside it, as {@link Tape.exits}. {@link createTap} is
+ * also sent to a page as text, with what it closes over: see `story/page.ts`.
  */
 
 import probeLog = require('./probe-log.cjs');
@@ -92,6 +35,12 @@ interface Tape {
    * bounds them.
    */
   readonly lines: readonly (readonly [at: number, key: string, line: number, said: number, hook?: 1])[];
+  /**
+   * Each return of a function, in pairs: how many visits were taped before it,
+   * and the realm's index of the function's region. A throw is none, and a
+   * live head keeps none.
+   */
+  readonly exits?: readonly number[];
   /** Notes past any {@link NOTE_LIMIT}, counted and not kept. */
   readonly unnoted: number;
   /**
@@ -179,6 +128,9 @@ const NOTE_LENGTH = 240;
  * then bound each part, `limit` its visits, not uptime.
  */
 function createTap(engine: Engine, limit: number, live = false): Tap {
+  // A probe skips a region only when its gate byte and the passing byte are
+  // both set. The tap's passing byte is zero, and so are its `n` and `l`, so
+  // every hit reaches `g`, which tapes it and hands it to the engine's `g`.
   const inner = engine.root;
   const pass = new Uint8Array(1);
   const empty = new Int32Array(0);
@@ -294,6 +246,7 @@ function createTap(engine: Engine, limit: number, live = false): Tap {
   };
 
   const root = {
+    // The engine moves `a`, `s` and `v`, so they are read through getters: slower than fields, which only a story pays.
     get a(): number {
       return inner.a;
     },
@@ -318,7 +271,7 @@ function createTap(engine: Engine, limit: number, live = false): Tap {
       const registered = inner.r(id, count);
       let probes = known.get(registered.b);
       if (probes === undefined) {
-        probes = engine.probes(root, registered.f, registered.s, registered.b, pass, handOver.handing(id));
+        probes = engine.probes(root, registered.f, registered.s, registered.b, pass, handOver.handing(id, registered.b));
         known.set(registered.b, probes);
         rowIds.push(id);
         rowCounts.push(count);
@@ -364,7 +317,7 @@ function createTap(engine: Engine, limit: number, live = false): Tap {
     root,
     engine,
     read() {
-      return { tape, taped, visits, at, keys, notes, lines, unnoted, held: handOver.held, rows: { ids: rowIds, counts: rowCounts, bases: rowBases }, ticks: [...ticks, taped, now()] };
+      return { tape, taped, visits, at, keys, notes, lines, exits: handOver.exits, unnoted, held: handOver.held, rows: { ids: rowIds, counts: rowCounts, bases: rowBases }, ticks: [...ticks, taped, now()] };
     },
     note(text: string): void {
       if (parts !== undefined) {
