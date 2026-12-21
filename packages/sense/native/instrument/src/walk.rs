@@ -240,14 +240,14 @@ impl<'p> Walker<'p> {
             Statement::IfStatement(it) if !self.entries => Some(self.branch(it)),
             Statement::SwitchStatement(it) if !self.entries => Some(self.switched(it)),
             Statement::TryStatement(it) => self.guarded(it),
+            Statement::ForOfStatement(_) => self.looped(statement),
             Statement::ForStatement(_)
             | Statement::ForInStatement(_)
-            | Statement::ForOfStatement(_)
             | Statement::WhileStatement(_)
             | Statement::DoWhileStatement(_)
                 if !self.entries =>
             {
-                Some(self.looped(statement))
+                self.looped(statement)
             }
             Statement::LabeledStatement(it) => self.statement(&it.body),
             _ => {
@@ -340,12 +340,6 @@ impl<'a> Visit<'a> for Walker<'_> {
                 }
             }
         }
-    }
-
-    fn visit_for_of_statement(&mut self, it: &ForOfStatement<'a>) {
-        let outer = self.pending_cleanup(true);
-        walk::walk_for_of_statement(self, it);
-        self.scope().unrecorded = outer;
     }
 
     fn visit_throw_statement(&mut self, it: &ThrowStatement<'a>) {

@@ -119,16 +119,16 @@ impl Walker<'_> {
     }
 
     /// `init`, `test`, `update`, `left`, `right`, in that order, then the body.
-    pub(super) fn looped(&mut self, statement: &Statement) -> String {
-        let (word, body) = match statement {
-            Statement::ForStatement(it) => ("for", &it.body),
-            Statement::ForInStatement(it) => ("for", &it.body),
-            Statement::ForOfStatement(it) => ("for", &it.body),
-            Statement::WhileStatement(it) => ("while", &it.body),
-            Statement::DoWhileStatement(it) => ("while", &it.body),
+    pub(super) fn looped(&mut self, statement: &Statement) -> Option<String> {
+        let (word, body, cleanup) = match statement {
+            Statement::ForStatement(it) => ("for", &it.body, false),
+            Statement::ForInStatement(it) => ("for", &it.body, false),
+            Statement::ForOfStatement(it) => ("for", &it.body, true),
+            Statement::WhileStatement(it) => ("while", &it.body, false),
+            Statement::DoWhileStatement(it) => ("while", &it.body, false),
             _ => unreachable!("only loops reach here"),
         };
-        let label = self.step(word);
+        let label = (!self.entries).then(|| self.step(word));
 
         match statement {
             Statement::ForStatement(it) => {
@@ -155,8 +155,12 @@ impl Walker<'_> {
             _ => {}
         }
 
-        let outer = self.pending_cleanup(matches!(statement, Statement::ForOfStatement(_)));
-        self.region(body, Kind::Loop, &crate::naming::body(&label));
+        let outer = self.pending_cleanup(cleanup);
+        if let Some(label) = &label {
+            self.region(body, Kind::Loop, &crate::naming::body(label));
+        } else {
+            self.visit_statement(body);
+        }
         self.scope().unrecorded = outer;
         label
     }

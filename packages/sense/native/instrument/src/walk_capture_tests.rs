@@ -222,10 +222,13 @@ fn a_return_that_a_finally_follows_is_not_recorded() {
 
 #[test]
 fn a_return_from_an_active_iterator_waits_for_cleanup() {
-    let out = code("function f(xs) { for (const x of xs) { if (x) return; return use(x) } return 0 }\n", "f.js");
-    assert!(out.contains("\">f\",use(x)"), "{out}");
-    assert!(!out.contains("\".\");return"), "{out}");
-    assert_eq!(out.matches("\"<f\"").count(), 1, "only the return after exhaustion ends the call: {out}");
+    let source = "function f(xs) { for (const x of xs) { if (x) return; return use(x) } return 0 }\n";
+    for entries in [false, true] {
+        let out = cut(source, "f.js", entries).expect("it parses").code;
+        assert!(out.contains("\">f\",use(x)"), "{out}");
+        assert!(!out.contains("\".\");return"), "{out}");
+        assert_eq!(out.matches("\"<f\"").count(), 1, "only the return after exhaustion ends the call: {out}");
+    }
     let out = code("function f(xs) { for (const x in xs) return x }\n", "f.js");
     assert!(out.contains("\"<f\",x"), "for-in has no iterator to close: {out}");
 }
