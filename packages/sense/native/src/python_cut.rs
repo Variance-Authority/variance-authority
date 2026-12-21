@@ -40,6 +40,7 @@ fn scope(node: Node, source: &str, owner: u32, scope_name: &str, blocks: &mut Ve
         let ordinal = blocks.len() as u32;
         blocks.push(Block {
             kind: Kind::Function,
+            declaration_probe: false,
             owner: Some(owner),
             name: name.clone(),
             path: "entry".into(),

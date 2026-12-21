@@ -26,7 +26,7 @@ pub enum Kind {
 pub struct Block {
     pub kind: Kind,
     /// A declaration represented by a probe in the enclosing scope.
-    pub(crate) declaration_probe: bool,
+    pub declaration_probe: bool,
     pub owner: Option<u32>,
     pub name: String,
     pub path: String,
