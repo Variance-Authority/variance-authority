@@ -74,7 +74,10 @@ pub(crate) fn amplifiers<F: Copy + Eq + std::hash::Hash + Ord>(reads: &[Read<Edg
         .filter_map(|((caller, callee), crossed)| {
             // Per run of the caller that called along the edge: a run that called nothing says nothing of how often it calls.
             let runs = |edge: &Edge<F>| edge.calling as f64;
-            let ratio = |edge: &Edge<F>| (edge.calls as f64 / runs(edge), edge.visits as f64 / edge.calls.max(1) as f64);
+            // The calls each run, as the run an average call is made in holds: a recursion's many activations that call once
+            // or twice would otherwise hide the one that makes every call. A row prints it and its marks read it.
+            let size = |edge: &Edge<F>| edge.runs.iter().map(|run| (run.len() * run.len()) as f64).sum::<f64>() / edge.calls.max(1) as f64;
+            let ratio = |edge: &Edge<F>| (size(edge), edge.visits as f64 / edge.calls.max(1) as f64);
             let beyond: f64 = crossed.iter().map(|(_, _, _, edge)| (edge.calls as f64 - runs(edge)).max(0.0) * ratio(edge).1).sum();
             if beyond <= 0.0 {
                 return None;
@@ -82,18 +85,14 @@ pub(crate) fn amplifiers<F: Copy + Eq + std::hash::Hash + Ord>(reads: &[Read<Edg
             let ratios: Vec<(f64, f64)> = crossed.iter().map(|(_, _, _, edge)| ratio(edge)).collect();
             let range = |of: fn(&(f64, f64)) -> f64| ratios.iter().map(of).fold((f64::INFINITY, 0f64), |(low, high), value| (low.min(value), high.max(value)));
             let whole: Vec<&(usize, usize, bool, &Edge<F>)> = crossed.iter().filter(|(_, _, partial, _)| !partial).collect();
-            // Each story is one point: the calls and visits along the edge of the caller's activations that called it, on
-            // average. A test's parameter is the size it controls; the activations within one story differ by their data.
+            // Each story is one point: the calls and visits along the edge in the run of the caller an average call is made in.
+            // A test's parameter is the size it controls; the activations within one story differ by their data.
             let mut points: Vec<(usize, usize, (f64, f64))> = whole
                 .iter()
                 .filter(|(_, _, _, edge)| !edge.runs.is_empty())
                 .map(|(story, family, _, edge)| {
-                    // The run a call is made in, on average: a recursion's many activations that call once or twice would
-                    // otherwise hide the one that makes every call.
-                    let (calls, sized, visits) = edge.runs.iter().fold((0, 0, 0), |(calls, sized, visits), run| {
-                        (calls + run.len(), sized + run.len() * run.len(), visits + run.len() as u64 * run.iter().sum::<u64>())
-                    });
-                    (*story, *family, (sized as f64 / calls as f64, visits as f64 / calls as f64))
+                    let visits = edge.runs.iter().map(|run| (run.len() as u64 * run.iter().sum::<u64>()) as f64).sum::<f64>();
+                    (*story, *family, (size(edge), visits / edge.calls.max(1) as f64))
                 })
                 .collect();
             points.sort_by_key(|(_, family, _)| *family);

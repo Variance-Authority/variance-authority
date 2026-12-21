@@ -99,16 +99,16 @@ export interface Amplifier {
   readonly caller?: Amplified;
   readonly callee: Amplified;
   /**
-   * A function the walk took off the stack to reach the caller, the one it took most often: the story records no
-   * returns, so a call made as that function's last act reads the same as one the caller made after it returned, and
-   * the call may have come through it. Absent where no call along the edge passed one.
+   * A function the walk took off the stack to reach the caller, the one it took most often: where a call recorded no
+   * return, one made as that function's last act reads the same as one the caller made after it returned, and the call
+   * may have come through it. Absent where no call along the edge passed one.
    */
   readonly through?: Amplified;
   /** How many stories crossed the edge. */
   readonly stories: number;
   /** The callee's visits beyond one call in each run of the caller that called it, summed over those stories: the rank. */
   readonly beyond: number;
-  /** The fewest and the most calls a story made in each run of the caller that called the callee. */
+  /** The fewest and the most calls, across stories, in the run of the caller that an average call is made in. */
   readonly callsPerEntry: readonly [number, number];
   /** The fewest and the most visits per call a story made. */
   readonly visitsPerCall: readonly [number, number];

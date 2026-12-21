@@ -1125,7 +1125,10 @@ The test `adds %i items` runs at 4, 8 and 16 items. Each time `addAll` ran it ca
 each item, and each call of `add` went over the items added before it, about two
 visits an item, so the mean call made about as many visits as the test has
 items. The row counts one call fewer than the items, because the last call is the last thing
-`addAll` does and is counted for the caller below it. A row is one caller and
+`addAll` does and is counted for the caller below it. The `calls each run` a row
+prints is read the same way, in the run an average call is made in, so a
+recursion's many runs that call once or twice do not hide the one that makes
+every call. A row is one caller and
 one function it calls. `beyond` estimates the visits made by calls past the
 first each time the caller ran: in each story, the calls past one in each run
 that called the function, times the mean visits each call made, summed over the
@@ -1137,9 +1140,8 @@ that on the size it can control:
 - `quadratic` compares the sizes of one test: a test is its first line that
   ran, so the cases of one `it.each` are one test, and two tests are two
   however alike. Each story of the test is one point, its calls and its visits
-  in the run of the caller that an average call is made in, so a recursion's
-  many runs that call once or twice do not hide the one that makes every call.
-  The `calls each run` a row prints is the plain mean. The test needs three
+  in the run of the caller that an average call is made in.
+  The test needs three
   call counts or more, the most at least four times the fewest, a call's
   median cost that ranks with the count of calls, and visits that rise against
   calls with a log-log slope of 1.5 or more. Cases of one `it.each` that hand

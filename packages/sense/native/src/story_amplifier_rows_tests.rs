@@ -171,4 +171,6 @@ fn a_recursion_whose_one_run_makes_every_call_is_not_hidden_by_the_runs_that_mak
     };
     let rows = amplifiers(&[read(8), read(32), read(128)]);
     assert!(rows[0].quadratic, "{:?}", rows[0]);
+    // The row prints the calls each run that the mark reads.
+    assert_eq!(rows[0].calls_per_entry, (4.5, 64.5), "{:?}", rows[0]);
 }
