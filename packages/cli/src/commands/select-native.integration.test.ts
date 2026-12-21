@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { digestString } from '@variance-authority/core/format';
 import { INSTRUMENTATION_ID } from '@variance-authority/sense/instrument';
 import { encodeAsSetExecutionIndex } from '@variance-authority/sense/execution';
-import { landRun } from '@variance-authority/sense/commit-runs';
+import { landRun } from '@variance-authority/sense/landing';
 import { recordOfCases } from '@variance-authority/sense/cases';
 import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { writeTestCoverage, type TestCoverage } from '@variance-authority/sense/coverage';

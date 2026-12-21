@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { INSTRUMENTATION_ID } from '@variance-authority/sense/instrument';
-import { landRun } from '@variance-authority/sense/commit-runs';
+import { landRun } from '@variance-authority/sense/landing';
 import { sourceCut, type TestCoverage } from '@variance-authority/sense/coverage';
 import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { indexOutput } from './index-command.js';

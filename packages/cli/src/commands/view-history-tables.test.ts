@@ -1,7 +1,7 @@
 // compass: variance-authority.reach.crossings
 import type { Table } from '@variance-authority/report/map';
 import { encodeTestCoverage } from '@variance-authority/sense/coverage';
-import { rawRecord } from '@variance-authority/sense/raw-record';
+import { rawRecord } from '@variance-authority/sense/cases';
 import { describe, expect, it } from 'vitest';
 import { seriesOf, type Summarised } from './view-history.js';
 import { historyTab, movedOf } from './view-history-tables.js';

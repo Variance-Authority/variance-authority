@@ -25,7 +25,7 @@ import {
   type SessionsFile,
   type SessionSource,
   type SourceRead,
-} from '@variance-authority/sense/selection-run';
+} from '@variance-authority/sense/sessions';
 import { OperatorError } from '../exit.js';
 import { readSession } from './session-input.js';
 

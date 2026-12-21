@@ -3,7 +3,8 @@ import { readdir, readFile, mkdtemp, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { commitRunsFile, writeCommitRuns } from '@variance-authority/sense/commit-runs';
+import { commitRunsFile } from '@variance-authority/sense/commit-runs';
+import { writeCommitRuns } from '@variance-authority/sense/landing';
 import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { writeTestCoverage } from '@variance-authority/sense/coverage';
 import { landJourneys } from './land.js';
@@ -49,12 +50,6 @@ vi.mock('@variance-authority/sense/landing', async (original) => {
       if (full.combined) truncateSync(args[1], 64);
       return combined;
     },
-  };
-});
-vi.mock('@variance-authority/sense/commit-runs', async (original) => {
-  const actual = await original<typeof import('@variance-authority/sense/commit-runs')>();
-  return {
-    ...actual,
     writeCommitRuns: async (...args: Parameters<typeof actual.writeCommitRuns>) => {
       failing('runs record', args[0]);
       return actual.writeCommitRuns(...args);

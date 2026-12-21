@@ -9,7 +9,8 @@ import {
   sharedRecord,
   withoutCoverage,
 } from '@variance-authority/sense/cases';
-import { commitRunsFile, landRun } from '@variance-authority/sense/commit-runs';
+import { commitRunsFile } from '@variance-authority/sense/commit-runs';
+import { landRun } from '@variance-authority/sense/landing';
 import {
   encodeAsSetExecutionIndex,
   encodeExecutionIndex,

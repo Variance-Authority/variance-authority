@@ -9,15 +9,11 @@ import { writeCoverageBytes } from './record-bytes.js';
 import { NO_BASE } from './record-base.js';
 
 /**
- * Read one persisted coverage snapshot as the logical model above.
+ * Read one persisted coverage snapshot, every region of it.
  *
- * The other two readers here answer a question and decode only what the answer
- * needed. This one decodes the whole snapshot, because the caller is asking
- * about the regions themselves — which blocks a module has, which of them a run
- * entered, and which test files entered them — rather than about a selection or
- * a ratio derived from them. That is the only way to ask it: the snapshot is a
- * binary artifact, and a consumer who cannot decode it cannot see the evidence
- * its own runs produced, only the two summaries this module chose to compute.
+ * It decodes the whole file because its caller asks about the regions
+ * themselves: which blocks a module has, which a run entered, and which test
+ * files entered them. A selection or a ratio is read without decoding the rest.
  *
  * It is the counterpart to {@link writeTestCoverage}.
  */

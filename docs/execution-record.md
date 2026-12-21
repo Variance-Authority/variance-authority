@@ -200,12 +200,11 @@ they return are the ones this page describes.
 | `@variance-authority/sense/mainline` | `readableTestCoverage`, `seedTestCoverage`, `prepareRecord` |
 | `@variance-authority/sense/coverage` | `readTestCoverage`, `writeTestCoverage`, `openCoverageFile`, `askCoverageFile`, `recordedCommit`; types `CoverageFile`, `TestCoverage`, `CoverageModule`, `CoverageBlock`, `CoverageTest`, `CoveragePrecondition` |
 | `@variance-authority/sense/record` | `BLOCK_KINDS`, `openSetColumns`; types `SetColumns`, `TestColumns` |
-| `@variance-authority/sense/cases` | `caseSectionsAt` |
+| `@variance-authority/sense/cases` | `caseSectionsAt`; types `CombinedRecord`, `CombinedShard` |
 | `@variance-authority/sense/selection` | `selectTestFiles`, `narrowByExecution` |
 | `@variance-authority/sense/landing` | `landedCoverage`, `combineRecords` |
 | `@variance-authority/sense/change` | `changedLines` |
 | `@variance-authority/sense/execution` | `coveringTests`, `coveringTestsInFile`; types `ExecutionIndex`, `StringTable` |
-| `@variance-authority/sense/raw-record` | types `CombinedRecord`, `CombinedShard` |
 | `@variance-authority/sense/journal` | `testSelectionProbes`, `testSelectionRule`, `drainExecution`, `recordExecution`, `joinObservations`, `moduleId`, `afterHook`, `EXECUTION_GLOBAL`; types `AfterHook`, `ExecutedModule`, `ExecutionJournal`, `EvaluatingPage`, `HookedPlugin`, `ObservedSubject`, `ProbePlacement`, `TestSelectionProbeOptions`, `TestSelectionRuleOptions` |
 | `@variance-authority/sense/journey` | `collectJourneys`, `stitchJourneys`, `mintJourney`, `journeyOf`, `JOURNEY_COOKIE`, `JOURNEY_VARIABLE`, `JOURNEY_HEAD_VARIABLE`; types `JourneyAccount`, `JourneyReport`, `StitchedJourneys` |
 

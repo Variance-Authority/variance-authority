@@ -2,7 +2,7 @@ import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type ExecutionBlock, encodeAsSetExecutionIndex } from '@variance-authority/sense/execution';
-import { landRun } from '@variance-authority/sense/commit-runs';
+import { landRun } from '@variance-authority/sense/landing';
 import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { INSTRUMENTATION_ID } from '@variance-authority/sense/instrument';
 import { afterEach, describe, expect, it, vi } from 'vitest';

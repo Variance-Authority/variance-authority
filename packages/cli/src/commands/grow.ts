@@ -29,7 +29,7 @@ import {
   type GrowAsk,
   type ScopeAnswer,
 } from '@variance-authority/sense/grow-area';
-import { keptStrength, type KeptBreak } from '@variance-authority/sense/janus';
+import { keptStrength, type KeptBreak } from '@variance-authority/sense/protection';
 import { readGrowValues, type FunctionValues } from '@variance-authority/sense/grow';
 import { readScope } from '@variance-authority/sense/selection';
 import { growPolicy } from '../config-grow.js';

@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Protection } from '@variance-authority/sense/janus';
-import type { Stop } from '@variance-authority/sense/janus-policy';
+import type { Protection, Stop } from '@variance-authority/sense/protection';
 import { protectionText } from './proves-format.js';
 
 const region = { file: 'src/a.ts', line: 1, end: 3, kind: 'function', key: 'a', name: 'a', others: 0 } as unknown as Protection['regions'][number]['region'];

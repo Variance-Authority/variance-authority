@@ -2857,25 +2857,26 @@
         "./job-record": "./dist/entries/job-record.js",
         "./coverage": "./dist/entries/coverage.js",
         "./landing": "./dist/entries/landing.js",
-        "./raw-record": "./dist/entries/raw-record.js",
         "./execution": "./dist/entries/execution.js",
         "./covering": "./dist/entries/covering.js",
         "./change": "./dist/entries/change.js",
         "./narrowing": "./dist/entries/narrowing.js",
         "./selection": "./dist/entries/selection.js",
         "./selection-run": "./dist/entries/selection-run.js",
+        "./sessions": "./dist/entries/sessions.js",
         "./case-said": "./dist/entries/case-said.js",
         "./cases": "./dist/entries/cases.js",
         "./stands": "./dist/entries/stands.js",
         "./coverage-count": "./dist/entries/coverage-count.js",
         "./grow-area": "./dist/entries/grow-area.js",
         "./grow": "./dist/entries/grow.js",
-        "./janus-policy": "./dist/entries/janus-policy.js",
+        "./protection": "./dist/entries/protection.js",
         "./janus": "./dist/entries/janus.js",
         "./distill": "./dist/entries/distill.js",
         "./drift": "./dist/entries/drift.js",
-        "./recorders": "./dist/entries/recorders.js",
-        "./machine": "./dist/entries/machine.js",
+        "./cargo": "./dist/entries/cargo.js",
+        "./pytest": "./dist/entries/pytest.js",
+        "./jest-journeys": "./dist/entries/jest-journeys.js",
         "./source-index": "./dist/entries/source-index.js",
         "./checkout-path": "./dist/checkout-path.js",
         "./checkout": "./dist/entries/checkout.js",
@@ -3004,6 +3005,7 @@
       "./record-upkeep": {
         "IndexLock": "class",
         "KeptEntry": "interface",
+        "Machine": "interface",
         "PRUNE_EVERY_MS": "const",
         "PRUNE_REASONS": "const",
         "PruneEntry": "interface",
@@ -3020,12 +3022,14 @@
         "busyIndex": "function",
         "bytesUnder": "function",
         "counted": "function",
+        "describeMachine": "function",
         "machineOwners": "function",
         "mib": "function",
         "planPrune": "function",
         "pruneSelection": "function",
         "pruneWhenDue": "function",
         "prunedLine": "function",
+        "shardsMachines": "function",
         "whatLanded": "function",
         "withIndexLock": "function"
       },
@@ -3064,14 +3068,10 @@
         "CommitRuns": "interface",
         "RecordedTests": "type",
         "StandingEntry": "interface",
-        "commitRunsAfter": "function",
         "commitRunsFile": "function",
         "commitRunsIn": "function",
-        "heldCommitRuns": "function",
-        "landRun": "function",
         "namedCommits": "function",
-        "readCommitRuns": "function",
-        "writeCommitRuns": "function"
+        "readCommitRuns": "function"
       },
       "./job-record": {
         "JobRun": "interface",
@@ -3121,20 +3121,19 @@
         "RunsAsBefore": "type",
         "collectedRecord": "function",
         "combineRecords": "function",
+        "commitRunsAfter": "function",
         "deriveModules": "function",
         "foreignProbes": "function",
+        "heldCommitRuns": "function",
         "landCases": "function",
+        "landRun": "function",
         "landedCoverage": "function",
         "layeredCoverage": "function",
         "recordedRun": "function",
         "restateRecord": "function",
         "runsAsBefore": "function",
-        "textsOf": "function"
-      },
-      "./raw-record": {
-        "CombinedRecord": "interface",
-        "CombinedShard": "interface",
-        "rawRecord": "function"
+        "textsOf": "function",
+        "writeCommitRuns": "function"
       },
       "./execution": {
         "CoveringOptions": "interface",
@@ -3314,6 +3313,14 @@
       },
       "./selection-run": {
         "ChangeHops": "type",
+        "askedSelection": "function",
+        "changeHops": "function",
+        "handHops": "function",
+        "handedReadingFile": "function",
+        "landingTimes": "function",
+        "orderingTimes": "function"
+      },
+      "./sessions": {
         "NamedSession": "interface",
         "SessionFunction": "interface",
         "SessionMap": "interface",
@@ -3328,12 +3335,6 @@
         "SourceRead": "interface",
         "V8Function": "interface",
         "V8Range": "interface",
-        "askedSelection": "function",
-        "changeHops": "function",
-        "handHops": "function",
-        "handedReadingFile": "function",
-        "landingTimes": "function",
-        "orderingTimes": "function",
         "sessionSources": "function",
         "sessionsAgainst": "function"
       },
@@ -3375,6 +3376,8 @@
         "CaseMotion": "interface",
         "CaseMotionOptions": "interface",
         "CaseSections": "interface",
+        "CombinedRecord": "interface",
+        "CombinedShard": "interface",
         "EyesSection": "interface",
         "IndexedCut": "interface",
         "LastCaseRun": "interface",
@@ -3399,6 +3402,7 @@
         "keepsCases": "function",
         "keepsEyes": "function",
         "lastCaseRunOf": "function",
+        "rawRecord": "function",
         "recordOfCases": "function",
         "recordStorageAt": "function",
         "recordedAttemptsAt": "function",
@@ -3504,20 +3508,20 @@
         "readGrowValues": "function",
         "storySnapshotDigest": "function"
       },
-      "./janus-policy": {
+      "./protection": {
         "EXTREME": "const",
         "ExtremePolicy": "interface",
-        "Stop": "type"
-      },
-      "./janus": {
         "ExtremeRefusal": "interface",
         "ExtremeRegion": "interface",
         "KeptBreak": "interface",
         "KeptStrength": "interface",
         "Protection": "interface",
         "ProtectionAsk": "interface",
+        "Stop": "type",
         "keptStrength": "function",
-        "protectionOf": "function",
+        "protectionOf": "function"
+      },
+      "./janus": {
         "serveBase": "function"
       },
       "./distill": {
@@ -3544,20 +3548,19 @@
         "driftFromWalk": "function",
         "parseEntrypoints": "function"
       },
-      "./recorders": {
+      "./cargo": {
         "CargoRun": "interface",
-        "JourneyArtifactResult": "interface",
+        "recordCargo": "function"
+      },
+      "./pytest": {
         "PythonRun": "interface",
+        "recordPython": "function"
+      },
+      "./jest-journeys": {
+        "JourneyArtifactResult": "interface",
         "finalizeJestJourneys": "function",
         "pendingJourneyDirectory": "function",
-        "recordCargo": "function",
-        "recordPython": "function",
         "stitchJourneyArtifacts": "function"
-      },
-      "./machine": {
-        "Machine": "interface",
-        "describeMachine": "function",
-        "shardsMachines": "function"
       },
       "./source-index": {
         "AreaLines": "interface",

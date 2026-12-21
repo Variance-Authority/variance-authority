@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { digestString } from '@variance-authority/core/format';
 import { INSTRUMENTATION_ID } from '@variance-authority/sense/instrument';
-import { landRun } from '@variance-authority/sense/commit-runs';
+import { landRun } from '@variance-authority/sense/landing';
 import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { writeTestCoverage, type TestCoverage } from '@variance-authority/sense/coverage';
 import { selectOutput, selectSuite } from './select-command.js';

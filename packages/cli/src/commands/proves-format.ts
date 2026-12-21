@@ -6,8 +6,7 @@
 
 import { regionPlace } from '@variance-authority/help/tools';
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import type { ExtremeRegion, Protection } from '@variance-authority/sense/janus';
-import type { Stop } from '@variance-authority/sense/janus-policy';
+import type { ExtremeRegion, Protection, Stop } from '@variance-authority/sense/protection';
 
 /** What a survivor can mean, said under every answer. */
 const LIMIT = 'A survivor is an assertion that does not read the region or reads it and accepts what its break gives, or a break that changes nothing the test can observe, such as code its break is equivalent to: this run cannot tell which.';

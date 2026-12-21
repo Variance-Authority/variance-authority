@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { digestString } from '@variance-authority/core/format';
-import { EXTREME } from '@variance-authority/sense/janus-policy';
+import { EXTREME } from '@variance-authority/sense/protection';
 import { cacheRootFor } from '@variance-authority/sense/cache-root';
 import type { ScopeFunction } from '@variance-authority/sense/grow-area';
 import { prepareCodeMap } from '@variance-authority/sense/code-map';

@@ -1,8 +1,7 @@
 // compass: variance-authority.reach.crossings
 import type { DrawnMap, Table } from '@variance-authority/report/map';
-import { attemptsKept, withCaseSections } from '@variance-authority/sense/cases';
+import { attemptsKept, withCaseSections, rawRecord } from '@variance-authority/sense/cases';
 import { encodeTestCoverage } from '@variance-authority/sense/coverage';
-import { rawRecord } from '@variance-authority/sense/raw-record';
 import { describe, expect, it } from 'vitest';
 // Sense publishes the readers of attempts and of the case index and not their writers.
 import { attemptsSection } from '../../../sense/src/test-selection/__fixtures__/attempts.js';

@@ -2900,34 +2900,35 @@ same under every host:
 | `@variance-authority/sense/record-location` | where a suite keeps its record in this checkout, `testCoverageFile`, and the layers a run writes over it | a checkout |
 | `@variance-authority/sense/selection` | selecting test files for a change from a record: `selectTestFiles`, `narrowByExecution`, and each stage they compose. The options `sourceAt`, `keptDigests` and `keptText` hand it the texts a record was made from | the record a wrapped run wrote, and a diff |
 | `@variance-authority/sense/narrowing` | the reasons a selection narrows by: importers, routes, distance (`atDistance`) and references | a record or an import graph |
-| `@variance-authority/sense/selection-run` | what a selecting run is handed by its environment, and what its sessions reported | a wrapped run |
+| `@variance-authority/sense/selection-run` | what a selecting run is handed by its environment | a wrapped run |
+| `@variance-authority/sense/sessions` | a V8 session read against the sources it ran | a V8 coverage session |
 | `@variance-authority/sense/change` | a diff as lines and regions, `changedLines`, placed in the text a record was made from | a unified diff |
 | `@variance-authority/sense/suites` | the suites a repository declares, and how test files are placed: shard, order, precision step | a checkout |
 | `@variance-authority/sense/mainline` | the mainline's record: the nearest one, fetched, seeded or pinned, and the install it ran on | a checkout |
-| `@variance-authority/sense/commit-runs` | which commits a record holds a run of | a record |
+| `@variance-authority/sense/commit-runs` | reading which commits a record holds a run of | a record |
 | `@variance-authority/sense/stands` | one question asked of several commits a record stands on | a record that kept its commits |
 | `@variance-authority/sense/job-record` | the record one CI job writes, and moving a milestone onto it | a CI job's checkout |
-| `@variance-authority/sense/landing` | landing the shards of one run into one record | the shards' records |
-| `@variance-authority/sense/raw-record` | a record unpacked for a reader without zstd, and several records combined | a record |
-| `@variance-authority/sense/record-upkeep` | the writers' lock, pruning, and what has landed since a record was made | a checkout |
+| `@variance-authority/sense/landing` | landing the shards of one run into one record, and naming the commits it holds | the shards' records |
+| `@variance-authority/sense/record-upkeep` | the writers' lock, pruning, what has landed since a record was made, and the machine a run was timed on | a checkout |
 | `@variance-authority/sense/coverage` | the snapshot: its model, opening, reading and writing its file, and where two readings diverge | a record |
 | `@variance-authority/sense/coverage-count` | coverage counted by kind, distance, owner and fan-in, from an open record | a record |
 | `@variance-authority/sense/covering` | the tests that stand on a change or a place in the source, and the text that says so; `keptTexts` and `keptDigests` read the texts a run kept | a record |
 | `@variance-authority/sense/execution` | the execution index: which test entered which region, `coveringTests`, and a region's state | an execution index |
-| `@variance-authority/sense/cases` | the case index of a record: rows, times, attempts, eyes and motion | a record that kept its cases |
+| `@variance-authority/sense/cases` | the case index of a record: rows, times, attempts, eyes and motion, and its sections unpacked for a reader without zstd | a record that kept its cases |
 | `@variance-authority/sense/case-said` | what a case is named, and what it said while it ran | a record that kept its cases |
 | `@variance-authority/sense/journeys` | the routes recorded cases took | a record that kept its cases |
 | `@variance-authority/sense/story` | the stories recorded cases left: reading, listing and comparing them | a case recorded under `VARIANCE_AUTHORITY_STORY` |
 | `@variance-authority/sense/recorded` | what recorded runs reported: attempts, checks, durations, failures and traces | a record |
-| `@variance-authority/sense/recorders` | recording Cargo, pytest and Jest's journeys | the runner it records |
+| `@variance-authority/sense/cargo` | recording a Cargo test suite | Cargo |
+| `@variance-authority/sense/pytest` | recording a pytest suite | pytest |
+| `@variance-authority/sense/jest-journeys` | finishing the journey files a Jest run leaves, and stitching several into one | a Jest run that recorded journeys |
 | `@variance-authority/sense/jest-cache` | where Jest keeps its transform cache, for a host cache to carry | the project's own Jest |
-| `@variance-authority/sense/machine` | the machine a run was timed on | nothing |
 | `@variance-authority/sense/distill` | what a test file loads and never enters | a record |
 | `@variance-authority/sense/drift` | modules a run loaded that the import graph did not expect, and declared entry points | a record and an import graph |
 | `@variance-authority/sense/grow-area` | where a suite can grow | a record |
 | `@variance-authority/sense/grow` | whether a new case closes the gap it was written for | a record from before the case and one from after |
-| `@variance-authority/sense/janus` | serving the base beside the change, and how strongly a suite protects a region | a checkout with its history |
-| `@variance-authority/sense/janus-policy` | how far Janus goes before it stops, for a config that loads nothing else of it | nothing |
+| `@variance-authority/sense/janus` | serving the base beside the change | a checkout with its history |
+| `@variance-authority/sense/protection` | how strongly a suite protects a region, and how far that question goes before it stops | a record, and a checkout with its history |
 | `@variance-authority/sense/source-index` | reading a repository's files into records, and copying, sharing and locking them | a readable checkout and the native addon |
 | `@variance-authority/sense/published` | the sources an index publishes: `updateSourceIndex` brings them up to date and `readPublishedSources` reads them | a source index |
 | `@variance-authority/sense/checkout` | a checkout's texts, commits and working tree, as git holds them | git and a checkout |

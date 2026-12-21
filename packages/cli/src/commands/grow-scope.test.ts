@@ -4,7 +4,7 @@ import { appendFile, copyFile, mkdtemp, readFile, realpath, rm, symlink } from '
 import { digestString } from '@variance-authority/core/format';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { EXTREME } from '@variance-authority/sense/janus-policy';
+import { EXTREME } from '@variance-authority/sense/protection';
 import { cacheRootFor } from '@variance-authority/sense/cache-root';
 import { readScope } from '@variance-authority/sense/selection';
 import { scopeAnswer, type GrowAreaOf } from '@variance-authority/sense/grow-area';

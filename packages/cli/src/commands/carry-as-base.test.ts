@@ -3,7 +3,7 @@ import { mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { updateSourceIndex } from '@variance-authority/sense/published';
-import { landRun } from '@variance-authority/sense/commit-runs';
+import { landRun } from '@variance-authority/sense/landing';
 import { nearestRecord, seedTestCoverage } from '@variance-authority/sense/mainline';
 import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { withIndexLock } from '@variance-authority/sense/record-upkeep';

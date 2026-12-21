@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, it } from 'vitest';
 import { encodeAsSetExecutionIndex } from '@variance-authority/sense/execution';
-import { landRun } from '@variance-authority/sense/commit-runs';
+import { landRun } from '@variance-authority/sense/landing';
 import type { TestCoverage } from '@variance-authority/sense/coverage';
 import { readFlags } from '../args.js';
 import { parseCoveringArgs } from '../covering-args.js';

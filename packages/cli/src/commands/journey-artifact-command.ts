@@ -6,9 +6,8 @@ import {
   finalizeJestJourneys,
   stitchJourneyArtifacts,
   type JourneyArtifactResult,
-} from '@variance-authority/sense/recorders';
-import { recordStorageAt } from '@variance-authority/sense/cases';
-import type { CombinedRecord } from '@variance-authority/sense/raw-record';
+} from '@variance-authority/sense/jest-journeys';
+import { recordStorageAt, type CombinedRecord } from '@variance-authority/sense/cases';
 import { EXIT_CLEAN, OperatorError, type ExitCode } from '../exit.js';
 import type { Parsed } from '../parse.js';
 import { uncheckedReads } from './journeys.js';

@@ -1,8 +1,7 @@
 // compass: variance-authority.reach.crossings
 import type { Table } from '@variance-authority/report/map';
 import { encodeTestCoverage } from '@variance-authority/sense/coverage';
-import { rawRecord } from '@variance-authority/sense/raw-record';
-import { recordOfCases, withCaseSections } from '@variance-authority/sense/cases';
+import { rawRecord, recordOfCases, withCaseSections } from '@variance-authority/sense/cases';
 import { describe, expect, it } from 'vitest';
 // Sense publishes the case index's readers and not its writer, which only a
 // recording run calls, so this writes a record the way that run does.

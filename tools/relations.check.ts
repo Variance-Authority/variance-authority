@@ -29,7 +29,7 @@ describe('a runner integration', () => {
     expect(verdict(`${SELECTION}/vitest-reporter.ts`, `${SELECTION}/vitest.ts`)).toBe('allowed');
     expect(verdict(`${SELECTION}/probes-placement.test.ts`, `${SELECTION}/rstest.ts`)).toBe('allowed');
     expect(verdict(`${SELECTION}/view.test.tsx`, `${SELECTION}/vitest.ts`)).toBe('allowed');
-    expect(verdict('packages/sense/src/entries/recorders.ts', `${SELECTION}/jest-journey-artifact.ts`)).toBe('allowed');
+    expect(verdict('packages/sense/src/entries/jest-journeys.ts', `${SELECTION}/jest-journey-artifact.ts`)).toBe('allowed');
   });
 
   it('is closed to another runner', () => {
@@ -47,7 +47,7 @@ describe('a runner integration', () => {
   });
 
   it('is closed to the entries and the tests beside it, which reach only their own package', () => {
-    expect(verdict('packages/sense/src/entries/recorders.ts', 'packages/playwright-test/src/index.ts')).toBe('restricted');
+    expect(verdict('packages/sense/src/entries/jest-journeys.ts', 'packages/playwright-test/src/index.ts')).toBe('restricted');
     expect(verdict(`${SELECTION}/case-fold.test.ts`, 'packages/vitest-browser/src/index.ts')).toBe('restricted');
   });
 

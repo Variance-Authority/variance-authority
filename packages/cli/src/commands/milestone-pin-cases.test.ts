@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { encodeAsSetExecutionIndex } from '@variance-authority/sense/execution';
-import { landRun } from '@variance-authority/sense/commit-runs';
+import { landRun } from '@variance-authority/sense/landing';
 import { readOwnLayer } from '@variance-authority/sense/record-location';
 import { readTestCoverage, type TestCoverage } from '@variance-authority/sense/coverage';
 import { recordedEyesAt, withCaseSections } from '@variance-authority/sense/cases';

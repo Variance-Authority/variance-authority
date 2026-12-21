@@ -1,6 +1,6 @@
 // compass: variance-authority.reach
 import { digestString } from '@variance-authority/core/format';
-import { EXTREME } from '@variance-authority/sense/janus-policy';
+import { EXTREME } from '@variance-authority/sense/protection';
 import { cacheRootFor } from '@variance-authority/sense/cache-root';
 import { access, rm } from 'node:fs/promises';
 import { join } from 'node:path';

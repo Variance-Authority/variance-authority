@@ -1,10 +1,12 @@
 /**
  * `@variance-authority/sense/cases` — the case index of a record: each case's rows,
- * times, attempts, eyes and motion.
+ * times, attempts, eyes and motion, and the sections unpacked for a reader without
+ * zstd.
  */
 
 // compass: variance-authority.reach
 
+export type { NativeCombinedRecord as CombinedRecord, NativeCombinedShard as CombinedShard } from '../native-record.js';
 export { attemptsKept } from '../test-selection/attempts-kept.js';
 export type { RecordedAttempt } from '../test-selection/attempts-record.js';
 export { followRows, followRowsIn } from '../test-selection/case-cuts.js';
@@ -21,3 +23,4 @@ export {
 } from '../test-selection/case-record.js';
 export { aroundText } from '../test-selection/case-times.js';
 export type { EyesSection, RecordedEyes } from '../test-selection/eyes-record.js';
+export { rawRecord } from '../test-selection/raw-record.js';

@@ -60,16 +60,13 @@ async function landCombined(
     recordedRun,
     textsOf,
     landCases,
-  } = await import('@variance-authority/sense/landing');
-  const { shardsInstall, shardsTexts, prepareRecord } = await import('@variance-authority/sense/mainline');
-  const { shardsMachines } = await import('@variance-authority/sense/machine');
-  const {
-    commitRunsFile,
     heldCommitRuns,
     commitRunsAfter,
     writeCommitRuns,
-  } = await import('@variance-authority/sense/commit-runs');
-  const { withIndexLock } = await import('@variance-authority/sense/record-upkeep');
+  } = await import('@variance-authority/sense/landing');
+  const { shardsInstall, shardsTexts, prepareRecord } = await import('@variance-authority/sense/mainline');
+  const { commitRunsFile } = await import('@variance-authority/sense/commit-runs');
+  const { shardsMachines, withIndexLock } = await import('@variance-authority/sense/record-upkeep');
   const { RecordWithoutCoverage, openTestCoverage } = await import('@variance-authority/sense/record');
   const {
     caseSectionsAt,

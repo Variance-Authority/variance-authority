@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { sessionSources, type SessionScript } from '@variance-authority/sense/selection-run';
+import { sessionSources, type SessionScript } from '@variance-authority/sense/sessions';
 import { BUNDLE, BUNDLE_FUNCTIONS, BUNDLE_MAP, MAIN, MATH } from './session-input.fixture.js';
 import { OperatorError } from '../exit.js';
 import { readSession } from './session-input.js';
