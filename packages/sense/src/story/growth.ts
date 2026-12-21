@@ -49,7 +49,7 @@ export interface Grown {
 /** What the stories read hold between them about work and the length of the lists it was handed. */
 export interface Handed {
   readonly stories: number;
-  /** The stories that lost some of what their test ran or said, so a call or a list can be missing from them. */
+  /** The stories with missing execution, reporting, or array observations. */
   readonly partial: number;
   /** Files whose newest text the record beside the stories holds no functions for, for one story or more, so the calls those made there are not read. */
   readonly unresolved: number;
@@ -76,7 +76,7 @@ export interface StoryRead {
   readonly file: string;
   readonly name: string;
   /** `lostSome`: whether the story lost some of what ran, as the addon judges every story. */
-  readonly story: Pick<Story, 'rows' | 'notes' | 'arrayGrowth'> & { readonly lostSome: boolean };
+  readonly story: Pick<Story, 'rows' | 'notes' | 'arrayGrowth' | 'growthPartial'> & { readonly lostSome: boolean };
   /** When the story was written, in milliseconds since the epoch. */
   readonly written?: number;
   readonly files: readonly string[];
@@ -101,7 +101,7 @@ export function readGrowth(root: string, entries: readonly StoryEntry[]): Growth
       const { files, regions } = regionsOfStory(entry.path, story, known);
       const calls = (opens: Uint32Array) => reader('storyGrowth')(entry.path, opens);
       yield {
-        file: entry.file, name: entry.name, story: { ...story, lostSome: story.growthPartial ?? story.lostSome },
+        file: entry.file, name: entry.name, story,
         ...(entry.written === undefined ? {} : { written: entry.written }), files: files.map((file) => inCheckout(root, file)), regions, calls,
       };
     }
@@ -170,7 +170,7 @@ export function growthOf(reads: Iterable<StoryRead>): Handed {
   };
   for (const { file, name: test, written = 0, story, files, regions, calls } of reads) {
     read += 1;
-    if (story.lostSome) partial += 1;
+    if (story.lostSome || story.growthPartial === true) partial += 1;
     const ran = story.rows.map(([id], row) => {
       const [path, text] = [files[row]!, textOf(id)];
       const own = regions[row];

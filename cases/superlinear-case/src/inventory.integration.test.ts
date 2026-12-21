@@ -112,7 +112,7 @@ for (const n of [4, 8, 16, 32]) {
 `);
     record(root, scenario);
     expect(growthOf(root, scenario)).toMatchObject({
-      partial: 0,
+      partial: 4,
       found: expect.arrayContaining([expect.objectContaining({ name: 'walkPairs' })]),
     });
   } finally {

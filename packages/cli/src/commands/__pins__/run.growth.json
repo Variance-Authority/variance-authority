@@ -2,7 +2,7 @@ exit 0
 {
   "growth": {
     "stories": 12,
-    "partial": 0,
+    "partial": 2,
     "unresolved": 0,
     "older": 0,
     "clipped": 0,

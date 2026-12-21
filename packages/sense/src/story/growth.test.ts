@@ -107,10 +107,16 @@ describe('the work of a call against the length of the list it was handed', () =
     expect(growthOf([two(2), two(4)])).toMatchObject({ compared: 1, grown: [] });
   });
 
-  it('counts the stories that hold part of their test', () => {
-    const cut = pairwise(3);
-    // What counts as lost is the addon's `story_file::lost_some`, which every story reading shares.
-    expect(growthOf([{ ...cut, story: { ...cut.story, lostSome: true } }, pairwise(4)])).toMatchObject({ stories: 2, partial: 1 });
+  it('counts a story with recording loss or incomplete array observations once', () => {
+    const lost = pairwise(3);
+    const incomplete = pairwise(4);
+    const both = pairwise(6);
+    expect(growthOf([
+      { ...lost, story: { ...lost.story, lostSome: true, growthPartial: false } },
+      { ...incomplete, story: { ...incomplete.story, growthPartial: true } },
+      { ...both, story: { ...both.story, lostSome: true, growthPartial: true } },
+      pairwise(12),
+    ])).toMatchObject({ stories: 4, partial: 3 });
   });
 
   it('holds a longer list against no visits where a shorter one never went into the code', () => {
