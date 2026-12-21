@@ -46,7 +46,11 @@ const COVERAGE = {
       file: 'src/world.ts',
       sourceDigest: 'd',
       instrumented: true,
-      blocks: [{ ordinal: 0, kind: 'module' as const, digest: 'b', name: '', path: '', startLine: 1, endLine: 1, source: true, testFiles: ['src/slow.test.ts'] }],
+      blocks: [
+        { ordinal: 0, kind: 'module' as const, digest: 'b', name: '', path: '', startLine: 1, endLine: 3, source: true, testFiles: ['src/slow.test.ts'] },
+        { ordinal: 1, kind: 'function' as const, digest: 'one', name: 'one', path: 'one', startLine: 2, endLine: 2, source: true, testFiles: ['src/slow.test.ts'] },
+        { ordinal: 2, kind: 'function' as const, digest: 'two', name: 'two', path: 'two', startLine: 3, endLine: 3, source: true, testFiles: [] },
+      ],
     },
   ],
 };
@@ -88,7 +92,8 @@ describe.runIf(BROWSER_AVAILABLE)('the view page in a browser', () => {
     const links = page!.locator('nav.tabs a');
     expect(await links.allTextContents()).toEqual(['Overview', 'Map', 'Tests', 'History', 'Record']);
     expect(await page!.locator('nav.tabs a[aria-current="page"]').textContent()).toBe('Overview');
-    expect(await page!.locator('main').textContent()).toContain('1 of 1 recorded regions entered');
+    expect(await page!.locator('main').textContent()).toContain('2 of 3 recorded regions entered');
+    expect(await page!.locator('main').textContent()).toContain('66.6%');
     expect(await page!.locator('main').textContent()).toContain('10 ms before cases');
     await page!.getByRole('link', { name: 'src/slow.test.ts', exact: true }).click();
     await page!.locator('h1.title', { hasText: 'src/slow.test.ts' }).waitFor();
@@ -107,6 +112,9 @@ describe.runIf(BROWSER_AVAILABLE)('the view page in a browser', () => {
       await page!.getByRole('link', { name: label!, exact: true }).click();
       await chooser.waitFor();
       expect(await chooser.inputValue()).toBe(expected);
+      if (expected === 'coverage') {
+        await page!.getByRole('group', { name: 'Treemap' }).getByRole('button', { name: /66\.6% entered/u }).waitFor();
+      }
     }
   });
 

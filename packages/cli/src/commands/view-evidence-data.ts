@@ -22,15 +22,29 @@ export interface EvidenceGroup {
   readonly share: number | undefined;
 }
 
-/** Add recorded values. An entirely untimed selection has no cost. */
-export function sumEvidence(files: readonly EvidenceFile[]): number | undefined {
-  let total: number | undefined;
-  for (const { weight } of files) {
-    if (weight !== undefined) total = (total ?? 0) + weight;
-  }
-  return total;
+const SHARE = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 1 });
+
+/** The displayed percentage cannot round into a different band or up to 100%. */
+export function enteredPercent(share: number): number {
+  return Math.floor((share + Number.EPSILON) * 1000) / 10;
 }
 
+/** Write the same coverage percentage in the Overview and on the Map. */
+export function writtenEnteredShare(share: number): string {
+  return SHARE.format(enteredPercent(share) / 100);
+}
+
+/** Add recorded values. A selection without readings has no weight or share. */
+export function evidenceFigures(files: readonly EvidenceFile[]): Pick<EvidenceGroup, 'weight' | 'entered' | 'share'> {
+  let weight: number | undefined;
+  let entered: number | undefined;
+  for (const file of files) {
+    if (file.weight !== undefined) weight = (weight ?? 0) + file.weight;
+    if (file.entered !== undefined) entered = (entered ?? 0) + file.entered;
+  }
+  const share = entered === undefined || weight === undefined || weight === 0 ? undefined : entered / weight;
+  return { weight, entered, share };
+}
 /** Aggregate the immediate children of a folder while retaining exact recorded paths. */
 export function evidenceChildren(files: readonly EvidenceFile[], folder: string): EvidenceGroup[] {
   const offset = folder === '' ? 0 : folder.length + 1;
@@ -43,10 +57,6 @@ export function evidenceChildren(files: readonly EvidenceFile[], folder: string)
   }
   return [...byName].map(([name, held]) => {
     const path = folder === '' ? name : `${folder}/${name}`;
-    const weight = sumEvidence(held);
-    const entered = held.reduce<number | undefined>((total, file) =>
-      file.entered === undefined ? total : (total ?? 0) + file.entered, undefined);
-    const share = entered === undefined || weight === undefined || weight === 0 ? undefined : entered / weight;
-    return { name, path, folder: held[0]!.path !== path, weight, entered, share };
+    return { name, path, folder: held[0]!.path !== path, ...evidenceFigures(held) };
   }).sort((a, b) => (b.weight ?? -1) - (a.weight ?? -1) || codeUnitOrder(a.name, b.name));
 }

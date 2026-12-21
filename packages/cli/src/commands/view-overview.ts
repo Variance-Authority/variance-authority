@@ -1,7 +1,7 @@
 // compass: variance-authority.reach.crossings
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { address, html } from '@variance-authority/report/map';
-import { sumEvidence, type EvidenceFile, type EvidenceRows } from './view-evidence-data.js';
+import { evidenceFigures, writtenEnteredShare, type EvidenceFile, type EvidenceRows } from './view-evidence-data.js';
 
 const NUMBER = new Intl.NumberFormat('en-US');
 const SHARE = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 1 });
@@ -39,12 +39,11 @@ function ranking(title: string, rows: readonly EvidenceFile[], valueOf: (row: Ev
 /** Findings from the same recorded regions and file costs the evidence view uses. */
 export function runOverview(rows: EvidenceRows, evidenceAvailable: boolean): HTMLElement {
   const root = html('div', 'run-overview');
-  const regions = sumEvidence(rows.coverage) ?? 0;
-  const entered = rows.coverage.reduce((total, row) => total + (row.entered ?? 0), 0);
+  const { weight: regions = 0, entered = 0, share } = evidenceFigures(rows.coverage);
   const spend = rows.cost.filter(({ before, weight }) => before !== undefined && weight !== undefined);
-  const total = sumEvidence(spend);
+  const { weight: total } = evidenceFigures(spend);
   const before = spend.reduce((time, row) => time + row.before!, 0);
-  const coverage = finding('Recorded regions entered', regions > 0 ? SHARE.format(entered / regions) : 'Unavailable',
+  const coverage = finding('Recorded regions entered', share === undefined ? 'Unavailable' : writtenEnteredShare(share),
     regions > 0 ? `${NUMBER.format(entered)} of ${NUMBER.format(regions)} recorded regions entered. ${NUMBER.format(regions - entered)} unentered.`
       : 'The record has no regions to count.');
   const timing = finding('Share of file time before cases', total === undefined || total === 0 ? 'Unavailable' : SHARE.format(before / total),

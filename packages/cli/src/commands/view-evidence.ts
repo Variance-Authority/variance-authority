@@ -1,10 +1,9 @@
 // compass: variance-authority.reach.crossings
 import { hierarchy, treemap } from 'd3-hierarchy';
 import { address, html, tableOf, type Tab } from '@variance-authority/report/map';
-import { evidenceChildren, type EvidenceGroup, type EvidenceRows } from './view-evidence-data.js';
+import { enteredPercent, evidenceChildren, writtenEnteredShare, type EvidenceGroup, type EvidenceRows } from './view-evidence-data.js';
 
 const NUMBER = new Intl.NumberFormat('en-US');
-const SHARE = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 1 });
 const BANDS = [
   { below: 50, label: '<50%', paint: '#3b2b35' },
   { below: 75, label: '50–<75%', paint: '#603a3a' },
@@ -15,9 +14,6 @@ const BANDS = [
 ] as const;
 
 type Measure = keyof EvidenceRows;
-
-// A compact label must not round up into another color band or to 100%.
-const shareTenths = (share: number): number => Math.floor((share + Number.EPSILON) * 1000);
 
 function humanValue(weight: number | undefined, measure: Measure): string {
   if (weight === undefined) return 'Unavailable';
@@ -68,7 +64,7 @@ function table(groups: readonly EvidenceGroup[], measure: Measure): HTMLElement 
         { name: 'regions entered', at: (row: number) => groups[row]!.entered },
         { name: 'share entered, %', at: (row: number) => {
           const share = groups[row]!.share;
-          return share === undefined ? undefined : shareTenths(share) / 10;
+          return share === undefined ? undefined : enteredPercent(share);
         } },
       ] : []),
     ],
@@ -92,7 +88,7 @@ function tiles(canvas: HTMLElement, caption: HTMLElement, groups: readonly Evide
     if (!('path' in data)) continue;
     const target = data.folder ? button('', () => open(data.path)) : fileLink(data, measure);
     const value = humanValue(data.weight, measure);
-    const share = data.share === undefined ? undefined : SHARE.format(shareTenths(data.share) / 1000);
+    const share = data.share === undefined ? undefined : writtenEnteredShare(data.share);
     const text = `${data.path}${data.folder ? '/' : ''} · ${value}${share === undefined ? '' : ` · ${share} entered (${NUMBER.format(data.entered!)} of ${NUMBER.format(data.weight!)})`}`;
     const width = x1 - x0;
     const height = y1 - y0;
