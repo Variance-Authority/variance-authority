@@ -1120,7 +1120,8 @@ rises with a slope near 1.4, under the square this reading needs.
 `--growth` reads the lists a function was handed. Work also grows where nothing
 hands a list: a caller calls a function once for each item, and that function
 goes over every item it was given so far. Each call stays small, and the calls
-together are a loop inside a loop. Ask which callers call one function many
+together are a loop inside a loop, which is
+[quadratic work](quadratic-complexity.md). Ask which callers call one function many
 times each time they run, over one test whose loop makes the call eight times or
 more, or one test recorded at three sizes or more, such as an `it.each` over
 them:

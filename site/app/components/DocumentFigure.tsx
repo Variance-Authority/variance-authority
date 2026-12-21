@@ -11,6 +11,7 @@ import GreatData from "./GreatData";
 import Journeys from "./Journeys";
 import OwnFewerTests from "./OwnFewerTests";
 import PresentationPaint from "./PresentationPaint";
+import QuadraticWork from "./QuadraticWork";
 import ReasoningLoop from "./ReasoningLoop";
 import ReviewLoop from "./ReviewLoop";
 import RuntimeEvidence from "./RuntimeEvidence";
@@ -56,6 +57,8 @@ const CAPTIONS: Record<string, string> = {
     "Five tests load the module and one ran the changed branch. The import graph selects all five; the execution record selects the one. The dashed test loaded the module and ran none of it.",
   journeys:
     "One decision is one mark, however many regions the run records for it. An arm that entered is lit, and the line that fell through is dashed.",
+  "quadratic-complexity":
+    "Each row is one call, and each square is one comment it reads. Twice the comments make twice the rows and twice the squares in each. One pass reads each comment once, as the first row does.",
   "test-stories":
     "One test, drawn twice. File by file, with the code its journey says it ran marked, you still have to work out the order. As a test story, the same code is numbered in the order the test ran it: steps 3 to 5 run twice, and the branch at line 14 never runs.",
   "one-wrong-letter":
@@ -190,6 +193,12 @@ export default function DocumentFigure({ slug }: { slug: string }) {
       return (
         <Figure caption={CAPTIONS["test-stories"]!}>
           <TestStory />
+        </Figure>
+      );
+    case "quadratic-complexity":
+      return (
+        <Figure caption={CAPTIONS["quadratic-complexity"]!}>
+          <QuadraticWork />
         </Figure>
       );
     case "adjacent-possible":
