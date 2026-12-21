@@ -47,6 +47,22 @@ interface Frame {
   regions?: Map<number, number>;
 }
 
+interface Recording {
+  stack: Frame[];
+  spare: Frame[];
+  open: Map<number, Frame>;
+  growth: Map<number, Map<string, Growth | null> | null>;
+  counts: number[];
+  visits: number;
+  ambiguous: boolean;
+  growthPartial: boolean;
+  teardown: boolean;
+  runs: StoryRuns | undefined;
+  batch: Float64Array;
+  words: number;
+  rootCounted: boolean;
+}
+
 // A doubling series spans at most 32 non-empty JavaScript array lengths.
 const ARRAY_SAMPLES = 32;
 const ORDERED_CALLS = 256;
@@ -55,28 +71,19 @@ function frame(entry: number, began: number): Frame {
   return { entry, began, runs: new Map() };
 }
 
-function caseEvidence(runs: StoryRuns | undefined) {
-  return {
-    stack: [frame(0, 0)], spare: [] as Frame[],
-    open: new Map<number, Frame>(), growth: new Map<number, Map<string, Growth | null> | null>(),
-    counts: [] as number[], visits: 0, ambiguous: false, growthPartial: false, teardown: false,
-    runs, batch: new Float64Array(runs?.capacity ?? 0), words: 0, rootCounted: false,
-  };
-}
-
 /** Assigns visits to caller activations and submits completed runs to the detector's reducer. */
 function createEvidence() {
   const Runs = (addon.native() as { StoryRuns?: new () => StoryRuns } | undefined)?.StoryRuns;
   const owners: number[] = [];
-  const cases = new Map<string, ReturnType<typeof caseEvidence>>();
-  let active: ReturnType<typeof caseEvidence> | undefined;
+  const cases = new Map<string, Recording>();
+  let active: Recording | undefined;
 
-  const flush = (state: ReturnType<typeof caseEvidence>): void => {
+  const flush = (state: Recording): void => {
     if (state.words > 0) state.runs?.add(state.batch.subarray(0, state.words));
     state.words = 0;
   };
 
-  const count = (state: ReturnType<typeof caseEvidence>, caller: Frame): void => {
+  const count = (state: Recording, caller: Frame): void => {
     if (state.runs === undefined) return;
     for (const [callee, run] of caller.runs) {
       if (run.incomplete) continue;
@@ -93,7 +100,7 @@ function createEvidence() {
     }
   };
 
-  const close = (state: ReturnType<typeof caseEvidence>, returned: boolean): void => {
+  const close = (state: Recording, returned: boolean): void => {
     const finished = state.stack.pop()!;
     const caller = state.stack[state.stack.length - 1]!;
     const cost = state.visits - finished.began;
@@ -153,7 +160,7 @@ function createEvidence() {
     return 0;
   };
 
-  const endScope = (state: ReturnType<typeof caseEvidence>): void => {
+  const endScope = (state: Recording): void => {
     while (state.stack.length > 1) close(state, false);
   };
 
@@ -166,8 +173,18 @@ function createEvidence() {
     use(key: string) {
       // The writer assigns work after a case to its teardown. Before the
       // first case there is no active evidence and setup stays uncounted.
-      if (key !== '') active = cases.get(key) ?? cases.set(key, caseEvidence(Runs === undefined ? undefined : new Runs())).get(key);
-      else if (active !== undefined && !active.teardown) {
+      if (key !== '') {
+        active = cases.get(key);
+        if (active === undefined) {
+          const runs = Runs === undefined ? undefined : new Runs();
+          active = {
+            stack: [frame(0, 0)], spare: [], open: new Map(), growth: new Map(),
+            counts: [], visits: 0, ambiguous: false, growthPartial: false, teardown: false,
+            runs, batch: new Float64Array(runs?.capacity ?? 0), words: 0, rootCounted: false,
+          };
+          cases.set(key, active);
+        }
+      } else if (active !== undefined && !active.teardown) {
         active.teardown = true;
         endScope(active);
       }

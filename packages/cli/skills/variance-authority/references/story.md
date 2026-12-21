@@ -325,8 +325,8 @@ DOM's.
 - Synchronous JavaScript tests in Node record region counts and direct array
   observations as they run. The detectors can use those counts after the
   route or its notes fill. Keep each size in its own test when a single
-  function receives many array lengths. Work charged to callbacks and hidden
-  timing still use the ordered recording.
+  function receives many array lengths. Callback work uses the ordered
+  calls. Hidden timing needs the whole route for each size it reads.
 - A test that builds its input from a number hands no list. Then the tests
   that start on one line, such as those a loop or `it.each` writes, are one
   family; across three of their stories or more, the growth that the regions no
@@ -408,10 +408,10 @@ runs already reach at three sizes of one test, has no `scale` line.
   missing return can leave a run unmeasured. The recorder also keeps the
   order of up to 256 calls in a caller activation for the `growing` mark.
 - Two sizes are never `quadratic`, fewer than eight calls in one run of the
-  caller never `growing`, and a story that lost some of what its
-  test ran, in which another test ran in the middle, or that ran a file at a
-  text the record holds no functions for, marks nothing, nor
-  does a run of the caller whose calls overlapped: where an await returned
+  caller never `growing`. A story `--amplifiers` reports as incomplete,
+  a story with another test's work in the middle, and a story with
+  unresolved source supply no evidence for marks. Neither does a run of
+  the caller whose calls overlapped, where an await returned
   into one call while another was still waiting, as under `Promise.all` or
   `pLimit`. Calls awaited one after another keep their cost.
   Different tests are not sizes: `quadratic` compares one test's sizes alone,

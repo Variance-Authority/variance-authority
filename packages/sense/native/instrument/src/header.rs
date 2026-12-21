@@ -26,7 +26,7 @@ pub fn for_blocks(module: &str, blocks: &[Block]) -> String {
             if encoded < 0 { -encoded / 2 } else { encoded }
         });
         owners.push(match block.kind {
-            Kind::Function => ordinal as i64,
+            Kind::Function if !block.declaration_probe => ordinal as i64,
             Kind::Handler if parent > 0 => -2 * parent,
             Kind::Resume if parent > 0 => -2 * parent - 1,
             _ => parent,

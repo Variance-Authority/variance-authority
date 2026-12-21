@@ -1105,7 +1105,9 @@ the engine compiled it, and its rounds hold that cost; with sizes run smallest
 first it would slow the fewest rounds and hide a rise, so it is left out of the
 time reading, and a family must still reach three counts without it. A Rust
 story keeps no clock, and a story a browser page hands over keeps none yet, so
-this reads JavaScript stories that ran in Node only.
+this reads JavaScript stories that ran in Node only. A case whose route filled
+can still supply region counts, while hidden timing needs the whole route for
+each size it reads.
 
 A cost a fixed per-round cost swamps is not read. A scan that reads a file in
 8 KiB chunks up to a 1 MiB cap and re-splits its text on each read is quadratic

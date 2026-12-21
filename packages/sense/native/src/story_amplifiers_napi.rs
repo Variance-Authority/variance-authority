@@ -80,32 +80,6 @@ impl StoryRuns {
     }
 }
 
-fn read_edges(path: &Path, directory: usize, regions: &Regions<'_>) -> Option<Told> {
-    let (header, source) = story_file::observations::<Vec<Edge>>(path, "amplifierEdges")?;
-    let (partial, observations, functions, unresolved) = match source {
-        Observations::Recorded { rows, points } => {
-            let (places, _, functions, unresolved) = regions.places(&rows);
-            let edges = points.into_iter()
-                .filter_map(|edge| edge.map(|ordinal| places.get(ordinal as usize)?.filter(|place| place.entry).map(|place| place.function)))
-                .collect();
-            (false, edges, functions, unresolved)
-        }
-        Observations::Tape(story) => {
-            let (places, shapes, functions, unresolved) = regions.places(&story.rows);
-            let edges = story_amplifiers::walk(&story.visits, &story.returns, &places, &shapes).0;
-            (story.partial, edges, functions, unresolved)
-        }
-    };
-    let edges = observations
-        .into_iter()
-        .filter_map(|edge| edge.map(|function| {
-            let &(row, ordinal) = functions.get(function as usize)?;
-            Some((directory as u32, row, ordinal))
-        }))
-        .collect();
-    Some((partial, unresolved, edges, family(&header)))
-}
-
 /// A function as a row names it.
 #[napi(object)]
 pub struct AmplifiedFunction {
@@ -180,7 +154,30 @@ pub fn story_amplifiers(stories: Vec<String>, limit: u32) -> napi::Result<Amplif
         .map(|path| {
             let path = Path::new(path);
             let directory = directories.binary_search(&path.parent()?).ok()?;
-            read_edges(path, directory, &regions[directory])
+            let regions = &regions[directory];
+            let (header, source) = story_file::observations::<Vec<Edge>>(path, "amplifierEdges")?;
+            let (partial, observations, functions, unresolved) = match source {
+                Observations::Recorded { rows, points } => {
+                    let (places, _, functions, unresolved) = regions.places(&rows);
+                    let edges = points.into_iter()
+                        .filter_map(|edge| edge.map(|ordinal| places.get(ordinal as usize)?.filter(|place| place.entry).map(|place| place.function)))
+                        .collect();
+                    (false, edges, functions, unresolved)
+                }
+                Observations::Tape(story) => {
+                    let (places, shapes, functions, unresolved) = regions.places(&story.rows);
+                    let edges = story_amplifiers::walk(&story.visits, &story.returns, &places, &shapes).0;
+                    (story.partial, edges, functions, unresolved)
+                }
+            };
+            let edges = observations
+                .into_iter()
+                .filter_map(|edge| edge.map(|function| {
+                    let &(row, ordinal) = functions.get(function as usize)?;
+                    Some((directory as u32, row, ordinal))
+                }))
+                .collect();
+            Some((partial, unresolved, edges, family(&header)))
         })
         .collect();
     let unresolved = told.iter().flatten().flat_map(|(_, unresolved, _, _)| unresolved).collect::<rustc_hash::FxHashSet<_>>().len() as u32;
