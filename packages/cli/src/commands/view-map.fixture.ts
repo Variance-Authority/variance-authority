@@ -91,7 +91,7 @@ const region = (ordinal: number, testFiles: readonly string[]) => ({ ordinal, ki
 const TEST = 'packages/core/src/index.test.ts';
 
 /** A record in which every region of `core` was entered, one of `kit`'s two, none of `app`'s, and `lone` is not named. */
-export function recordWorkspace(root: string): void {
+export function recordWorkspace(root: string, emptyModules = false): void {
   const at = testCoverageFile(root, {});
   mkdirSync(dirname(at), { recursive: true });
   writeFileSync(at, Buffer.from(encodeTestCoverage({
@@ -105,8 +105,10 @@ export function recordWorkspace(root: string): void {
     ],
     modules: [
       { file: 'packages/app/src/index.ts', sourceDigest: 'a', instrumented: true, blocks: [region(0, [])] },
-      { file: 'packages/core/src/empty.ts', sourceDigest: 'z', instrumented: true, blocks: [] },
-      { file: 'packages/core/src/unknown.ts', sourceDigest: 'u', instrumented: false, blocks: [] },
+      ...(emptyModules ? [
+        { file: 'packages/core/src/empty.ts', sourceDigest: 'z', instrumented: true, blocks: [] },
+        { file: 'packages/core/src/unknown.ts', sourceDigest: 'u', instrumented: false, blocks: [] },
+      ] : []),
       { file: 'packages/core/src/index.ts', sourceDigest: 'c', instrumented: true, blocks: [region(0, [TEST, 'packages/kit/src/index.test.ts'])] },
       { file: 'packages/kit/src/index.ts', sourceDigest: 'k', instrumented: true, blocks: [region(0, [TEST]), region(1, [])] },
     ],

@@ -63,7 +63,7 @@ beforeAll(async () => {
   atMainline(root);
   writeFileSync(join(root, 'packages/kit/README.md'), 'kit\n');
   barePath = await documentOf(root);
-  recordWorkspace(root);
+  recordWorkspace(root, true);
   await opened(root, { command: 'view', concurrent: true });
   scopedRoot = await mappedWorkspace({
     'packages/lone/package.json': JSON.stringify({ name: '@t/lone', exports: './missing.scss' }),
