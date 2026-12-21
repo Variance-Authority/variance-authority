@@ -151,20 +151,34 @@ pub(crate) fn walk_charging(visits: &[i32], returns: &[(usize, u32)], places: &[
         }
         false
     };
-    // The return that ends the call each entry visit begins: the newest open entry of its function. A call that threw
-    // makes no return, and inside a recursion takes the outer call's, which then has none and is inferred.
+    // The return that ends the call each entry visit begins: the newest open entry of its function. A call opened after
+    // that one and still open ended without a return, one that threw among them, so it is closed with it and inferred.
+    // Calls made while their module evaluated are matched too, or their returns would end the calls on the tape.
     let mut leaves = vec![None; tape.len()];
-    let mut entered: Vec<Vec<usize>> = vec![Vec::new(); functions];
-    let mut came = 0;
+    let mut open: Vec<(u32, Option<usize>)> = Vec::new();
+    let mut opened = vec![0u32; functions];
+    let (mut came, mut at) = (0, 0);
     for (index, (after, region)) in returns.iter().enumerate() {
-        while came < tape.len() && origin[came] < *after {
-            if tape[came].entry {
-                entered[tape[came].function as usize].push(came);
+        while came < visits.len().min(*after) {
+            let entered = places.get((visits[came] & !EVALUATING) as usize).copied().flatten().filter(|place| place.entry);
+            if let Some(place) = entered {
+                open.push((place.function, (origin.get(at) == Some(&came)).then_some(at)));
+                opened[place.function as usize] += 1;
             }
+            at += usize::from(origin.get(at) == Some(&came));
             came += 1;
         }
-        if let Some(entry) = places.get(*region as usize).copied().flatten().and_then(|place| entered[place.function as usize].pop()) {
-            leaves[entry] = Some(index);
+        let Some(place) = places.get(*region as usize).copied().flatten().filter(|place| opened[place.function as usize] > 0) else {
+            continue;
+        };
+        while let Some((function, entry)) = open.pop() {
+            opened[function as usize] -= 1;
+            if function == place.function {
+                if let Some(entry) = entry {
+                    leaves[entry] = Some(index);
+                }
+                break;
+            }
         }
     }
     // Only a return some call was matched to is looked for on the stack.
@@ -313,7 +327,8 @@ pub(crate) fn walk_charging(visits: &[i32], returns: &[(usize, u32)], places: &[
         let function = place.function;
         let here = Some(origin[at]);
         let top = stack.last().unwrap().function;
-        let recursion = place.entry && top == function && !shapes[function as usize].callback && {
+        // A frame with a recorded return is not popped by inference, so whether the call recurses decides nothing there.
+        let recursion = place.entry && top == function && !shapes[function as usize].callback && stack.last().unwrap().leaves.is_none() && {
             // A recursion only where the outer call goes on before its caller visits its own body again.
             next[at] != usize::MAX && resumed[next[at]] < caller(&stack, function, &last).1
         };

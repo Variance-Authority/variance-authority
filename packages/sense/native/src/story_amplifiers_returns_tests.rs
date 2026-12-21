@@ -42,3 +42,16 @@ fn a_call_that_made_no_return_is_inferred_as_one_that_threw() {
     let edges = walk(&visits, &[(3, 3)], &places(), &plain(2)).0;
     assert_eq!(edges.iter().map(|edge| (edge.caller, edge.callee)).collect::<Vec<_>>(), vec![(None, F), (None, G)]);
 }
+
+#[test]
+fn a_call_that_threw_inside_a_recursion_does_not_take_the_outer_calls_return() {
+    // `f` calls `g`, which calls `f`, which throws; `g` catches, calls `h` and returns, then `f` returns.
+    let mut places = places();
+    places.push(Some(Place { function: 2, entry: true, owner: None, resume: false }));
+    let visits = [0, 3, 0, 5];
+    let returns = [(4, 5), (4, 3), (4, 0)];
+    let edges = walk(&visits, &returns, &places, &plain(3)).0;
+    let mut pairs: Vec<_> = edges.iter().map(|edge| (edge.caller, edge.callee)).collect();
+    pairs.sort();
+    assert_eq!(pairs, vec![(None, F), (Some(F), G), (Some(G), F), (Some(G), 2)]);
+}
