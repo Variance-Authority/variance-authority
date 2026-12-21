@@ -43,9 +43,8 @@ A rate divides by the occasions that could have produced an observation. A
 window with no such occasion has no rate
 ([absent is not empty](../../DOMAIN.md#identity-and-retention)). A normal run
 asks whether a subject agrees with itself only after the comparison already
-called it changed, so the denominator for recurrence is the **sweep** and not the
-run; a subject that never came out changed was never asked, and dividing by runs
-reports a **flake** that fires every time it is examined as a rare one.
+called it changed. Recurrence counts **sweeps** that examined the given subject.
+A filtered or unread subject cannot contribute an examination to the rate.
 
 Recency counts examinations, not days. *Unstable in six of twenty* says a
 fixture is bad and *six times, none in the last nine sweeps* says somebody

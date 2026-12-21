@@ -92,7 +92,13 @@ export async function alone(
   // collectors build each one as a browser of its own, so clean worlds from
   // several lanes run side by side without sharing a page.
   const collectAlone = deps.collector.collectAlone.bind(deps.collector);
-  const fresh = await collecting(async () => timeOn(context.steps, 'alone.collect', async () => collectAlone(planned)));
+  const fresh = await collecting(async () => timeOn(context.steps, 'alone.collect', async () => {
+    try {
+      return await collectAlone(planned);
+    } catch (error) {
+      return { ok: false as const, because: error instanceof Error ? error.message : String(error) };
+    }
+  }));
   if (!fresh.ok) {
     return {
       alone: {

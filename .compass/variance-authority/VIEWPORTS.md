@@ -414,9 +414,9 @@ sequenceDiagram
   does not alter it; `movedBetween` reuses the comparison path's own attribution
   rather than growing a second one. A collector that produced the subject once
   and then could not produce it again answers this pass in its loudest form.
-  Absence of the field means *this run's two readings agreed*, and may never be
-  presented as stability; the denominator of any rate is **sweep**s, which is
-  why the record half lives in `packages/history/src/flakiness.ts` and not here.
+  An absent finding needs an examination before it says the readings agreed.
+  Recurrence counts the **sweeps** that examined the subject, computed by the
+  record in `packages/history/src/flakiness.ts`.
 - The rebuilt-world second reading. `collectAlone?(subject)` is optional on
   `Collector`, and `undefined` is an answer the run states rather than reads as
   *nothing leaked*. `alone(planned, observation, key, context, collecting)` in

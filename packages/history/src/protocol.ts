@@ -41,9 +41,8 @@ export interface RecordRequest {
   /**
    * Optional on the wire so that an older client's write still parses. Absent
    * means *this caller does not report instability*, which is not the same claim
-   * as "no subject read differently" and must never be stored as one — the
-   * distinction survives because `RunRecord.swept` says whether anything was
-   * asked.
+   * as "no subject read differently". An explicit list, including an empty one,
+   * supplies the outcomes for the subjects in `RunRecord.examinedSubjects`.
    */
   readonly instabilities?: readonly Instability[];
 }

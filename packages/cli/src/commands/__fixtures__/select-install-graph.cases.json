@@ -1,0 +1,38 @@
+[
+  {
+    "admits": false,
+    "decision": "skip",
+    "fails": false,
+    "name": "current graph without an importer"
+  },
+  {
+    "admits": false,
+    "decision": "skip",
+    "fails": false,
+    "name": "old graph with no package bump"
+  },
+  {
+    "admits": true,
+    "decision": "gap",
+    "fails": false,
+    "name": "no recording"
+  },
+  {
+    "admits": true,
+    "decision": "gap",
+    "fails": true,
+    "name": "incomplete recording"
+  },
+  {
+    "admits": true,
+    "decision": "gap",
+    "fails": true,
+    "name": "old graph with a package bump"
+  },
+  {
+    "admits": true,
+    "decision": "keep",
+    "fails": true,
+    "name": "current graph with an importer"
+  }
+]

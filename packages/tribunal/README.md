@@ -118,6 +118,12 @@ under this prefix, as `VARIANCE_TRIBUNAL_GITHUB_REPOSITORY`.
 | `VARIANCE_TRIBUNAL_TRUST_NETWORK` | unset | confirms a non-loopback bind; what that costs is below |
 | `VARIANCE_TRIBUNAL_ORIGIN` | the request's `Host` | the address people reach this at, such as `https://review.example.com`. Set it behind a proxy that terminates TLS, because sign-in hands this address to GitHub, and behind any proxy in front of `loopback`, which recognizes no other name |
 
+Before upgrading the Node service, take a consistent copy of its SQLite
+database. Startup applies any schema migrations before opening the listener.
+If startup fails after migration, correct the startup error and restart
+with the upgraded version. Returning to an older version requires restoring
+the copy, which returns history to the time of the backup.
+
 **On loopback, a browser is a reviewer.** The bare URL serves the review page,
 and a caller with no bearer decides as `VARIANCE_TRIBUNAL_REVIEWER`: anything that
 can open `127.0.0.1:7789` is already running as the person who started it. That
@@ -255,7 +261,11 @@ App, and its two values come from [your company's SSO](#your-companys-sso).
 Wrangler records which steps it has applied — so run it again after you upgrade
 the package, as `npx wrangler d1 migrations apply todomvc-tribunal --remote`. A
 release that adds a step applies that step alone; one that adds none applies
-nothing. `GET /version` reports the schema version the deployed build expects.
+nothing. `GET /version` reports the schema version the deployed build expects. To retain
+subject-level sweep outcomes, apply migration `0023_sweep-examination-scope.sql`
+and deploy the matching Worker before recording scoped sweeps. An older Worker
+can accept a write and keep its occurrences while dropping its examination
+scope. Upgrading cannot recover scope from those earlier writes.
 
 `INGEST_TOKEN`, `SHARE_TOKEN`, `GITHUB_CLIENT_SECRET` and `GITHUB_SESSION_SECRET`
 are secrets rather than `vars`: they are the deployment's capabilities, and

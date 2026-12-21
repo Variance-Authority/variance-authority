@@ -279,7 +279,7 @@ describe('SubjectHistory', () => {
     });
 
     expect(calls).toBe(1);
-    expect(host.textContent).toContain('none in the last 9 sweeps');
+    expect(host.textContent).toContain('9 sweep(s) have not seen it since');
   });
 
   it('reports a record it could not read, rather than a subject with no history', async () => {

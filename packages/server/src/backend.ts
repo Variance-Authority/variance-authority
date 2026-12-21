@@ -4,6 +4,7 @@ import type {
   Instability,
   Observation,
   RunRecord,
+  SweepExamination,
   TokenValue,
 } from '@variance-authority/history';
 
@@ -80,7 +81,7 @@ export interface SubjectsQuery extends BackendQuery {
 export interface WindowQuery extends BackendQuery {
   readonly since?: string;
   readonly until?: string;
-  /** Maximum rows to return. Whatever it excludes must come back as a count. */
+  /** Maximum rows to return unless the method specifies another unit. The slice counts what was excluded. */
   readonly limit?: number;
 }
 
@@ -97,7 +98,7 @@ export interface TokenWindowQuery extends WindowQuery {
 }
 
 /**
- * Rows, and the number of rows there would have been.
+ * Rows and the count excluded under the method’s limit.
  *
  * `omitted` is a count and never a flag. "Some rows were left out" cannot be
  * subtracted from a total; `omitted: 37` tells a reader how wrong a lower bound
@@ -107,6 +108,13 @@ export interface TokenWindowQuery extends WindowQuery {
 export interface Slice<Row> {
   readonly rows: readonly Row[];
   readonly omitted: number;
+}
+
+/** Flakiness evidence and omission counts read from one database snapshot. */
+export interface FlakinessEvidence {
+  readonly runs: Slice<RunRecord>;
+  readonly occurrences: Slice<Instability>;
+  readonly examinations: Slice<SweepExamination>;
 }
 
 /**
@@ -222,6 +230,9 @@ export interface HistoryBackend {
    * govern.
    */
   instabilitiesOf(query: SubjectWindowQuery): Promise<Slice<Instability>>;
+
+  /** Read the window's runs, occurrences and examined workflows from one snapshot. */
+  flakinessEvidence?(query: SubjectWindowQuery): Promise<FlakinessEvidence>;
 
   /**
    * The values one token resolved to in the window, oldest first.

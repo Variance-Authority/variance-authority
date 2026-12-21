@@ -1,11 +1,12 @@
 import { createRequire } from 'node:module';
 import type { DatabaseSync } from 'node:sqlite';
-import type {
-  Approval,
-  Instability,
-  Observation,
-  RunRecord,
-  TokenValue,
+import {
+  sweepScope,
+  type Approval,
+  type Instability,
+  type Observation,
+  type RunRecord,
+  type TokenValue,
 } from '@variance-authority/history';
 import {
   HistoryWriteConflict,
@@ -35,6 +36,8 @@ import {
   toTokenValue,
 } from './sqlite-rows.js';
 import { prepareSchema } from './sqlite-schema.js';
+import { sweepExaminations } from './sweep-schema.js';
+import { historySnapshot } from './flakiness-snapshot.js';
 
 /**
  * SQLite, reached through exactly one door.
@@ -123,7 +126,7 @@ export function createSqliteBackend(options: SqliteBackendOptions): HistoryBacke
   };
 
   return {
-    async append(run, observations, tokens, instabilities = []): Promise<void> {
+    async append(run, observations, tokens, instabilities): Promise<void> {
       // One transaction, because rows without their run leave a change with no
       // denominator and a run without its rows is a quiet run that was not quiet.
       // `IMMEDIATE` takes the write lock at the start rather than at the first
@@ -132,6 +135,10 @@ export function createSqliteBackend(options: SqliteBackendOptions): HistoryBacke
       database.exec('BEGIN IMMEDIATE');
       try {
         registerRun(prepare, run);
+        const scope = sweepScope.encode(run, instabilities);
+        if (scope !== null) {
+          prepare(sweepExaminations.append).run(run.project, run.run, run.profile, run.at, instant(run.at, 'run'), scope);
+        }
 
         const insertObservation = prepare(
           'INSERT INTO observations ' +
@@ -178,7 +185,7 @@ export function createSqliteBackend(options: SqliteBackendOptions): HistoryBacke
             '(project, subject, component, band, profile, "commit", run, at, at_ms, absorbed_by) ' +
             'VALUES ($project, $subject, $component, $band, $profile, $commit, $run, $at, $at_ms, $absorbed_by)',
         );
-        for (const row of instabilities) {
+        for (const row of instabilities ?? []) {
           insertInstability.run({
             $project: row.project,
             $subject: row.subject,
@@ -264,6 +271,15 @@ export function createSqliteBackend(options: SqliteBackendOptions): HistoryBacke
 
     async instabilitiesOf(query): Promise<Slice<Instability>> {
       return slice(prepare, 'instabilities', subjectFilter(query), query.limit, toInstability);
+    },
+
+    async flakinessEvidence(query) {
+      const runs = windowFilter(query);
+      const subject = subjectFilter(query);
+      const rows = prepare(historySnapshot.sql(runs.sql, subject.sql, '$limit')).all({
+        ...subject.params, $limit: query.limit ?? -1,
+      });
+      return historySnapshot.from(rows);
     },
 
     async valuesOf(query): Promise<Slice<TokenValue>> {

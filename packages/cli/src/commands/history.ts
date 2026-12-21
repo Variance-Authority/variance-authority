@@ -146,6 +146,7 @@ export interface RecordRunInput {
   readonly at: string;
   /** Whether this run read **every** subject twice. The flake denominator. */
   readonly swept: boolean;
+  readonly examinedSubjects?: readonly string[];
   readonly subjects: readonly SubjectHistory[];
 
   /**
@@ -245,7 +246,7 @@ const MAX_DRIFT_QUESTIONS = 10;
  * direction.
  */
 export async function recordRun(input: RecordRunInput): Promise<RecordedRun> {
-  const { config, store, identity, at, swept } = input;
+  const { config, store, identity, at, swept, examinedSubjects } = input;
   const project = config.history?.project ?? config.project;
   const warnings: string[] = [];
 
@@ -256,6 +257,7 @@ export async function recordRun(input: RecordRunInput): Promise<RecordedRun> {
     profile: config.profile,
     at,
     swept,
+    ...(examinedSubjects === undefined ? {} : { examinedSubjects }),
   };
 
   const previous = await store.current(input.subjects.map((subject) => subject.subject));
