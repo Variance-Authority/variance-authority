@@ -52,7 +52,7 @@ export function layOut(root: string): void {
 /** Runs every scenario once under Vitest with stories on. */
 export function record(root: string): void {
   const vitest = join(packageOf('vitest'), 'vitest.mjs');
-  execFileSync(process.execPath, [vitest, 'run'], { cwd: root, stdio: 'pipe', env: { ...process.env, VARIANCE_AUTHORITY_STORY: '1' } });
+  execFileSync(process.execPath, [vitest, 'run'], { cwd: root, stdio: 'pipe', env: { ...process.env, VARIANCE_AUTHORITY_STORY: '1', VARIANCE_AUTHORITY_STORY_PAGE: 'off' } });
 }
 
 /** The command an adopter types, run as a process: `variance story`. */

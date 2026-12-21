@@ -1,6 +1,6 @@
 import { createRequire } from 'node:module';
 import { JSDOM } from 'jsdom';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import probeLog from './probe-log.cjs';
 import probeSet from './probe-set.cjs';
 
@@ -277,6 +277,26 @@ describe('what a test line did to the page', () => {
     expect(unnoted).toBe(2000 + 1 + storyTap.NOTE_LIMIT - storyTap.NOTE_LIMIT);
     expect(said).toContain('said after the flood');
     expect(Math.max(...said.map((text) => text.length))).toBeLessThanOrEqual(storyTap.NOTE_LENGTH);
+  });
+
+  it('starts no page watch when the run turns it off to measure growth, and reads none of the page', () => {
+    const tap = openTap();
+    const { window } = new JSDOM('<main></main>');
+    const { document } = window;
+    const asked: string[] = [];
+    const real = Object.getOwnPropertyDescriptor(window.Node.prototype, 'childNodes')!;
+    Object.defineProperty(window.Node.prototype, 'childNodes', { ...real, get() { asked.push('childNodes'); return real.get!.call(this); } });
+    vi.stubEnv('VARIANCE_AUTHORITY_STORY_PAGE', 'off');
+    listen(tap, { console: { ...console }, document, MutationObserver: window.MutationObserver });
+    vi.unstubAllEnvs();
+
+    tap.root.c(3);
+    const dialog = document.createElement('dialog');
+    dialog.append('Open');
+    document.body.append(dialog);
+    tap.root.c(4);
+
+    expect([asked, tap.read().notes.map(([, , text]) => text).filter((text) => /^(dom|page) /.test(text))]).toEqual([[], []]);
   });
 
   it('starts no page watch in a realm with no document', () => {

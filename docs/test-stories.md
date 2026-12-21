@@ -1049,7 +1049,12 @@ with the size while its time grows with the square. A test's story reads the
 clock every 256 visits it keeps and where each test starts and ends, and
 `--growth` reads each round of a family's stories against that clock: a round
 whose time rises at half a power of the rounds or faster, while its visits a
-round stay flat, is listed beside the regions that outgrew the size:
+round stay flat, is listed beside the regions that outgrew the size. Record
+such a run with `VARIANCE_AUTHORITY_STORY_PAGE=off` beside
+`VARIANCE_AUTHORITY_STORY=1`: the page watch reads the document a test changes,
+and in a DOM that runs in Node, such as jsdom 26, those reads can slow the
+test's own inserts and show as time the code never spent. Off, the story keeps
+no `dom` or `page` lines.
 
 ```text
   1 round took longer the more rounds ran while its visits stayed flat, the steepest first;
