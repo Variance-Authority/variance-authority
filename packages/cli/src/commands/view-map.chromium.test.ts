@@ -149,15 +149,21 @@ describe.runIf(BROWSER_AVAILABLE)('the Map tab in a browser', () => {
     await evidence.click();
     const tiles = page.getByRole('group', { name: 'Treemap' });
     const picker = page.getByRole('combobox', { name: 'Measure' });
-    const area = (box: NonNullable<Awaited<ReturnType<typeof picker.boundingBox>>>) => box.width * box.height;
+    // A resize redraws every tile, so both are measured in one read.
+    const areas = (large: string, small: string) => tiles.evaluate((node, names) => {
+      const [a, b] = names.map((name) => {
+        const box = node.querySelector(`[aria-label^="${name} "]`)?.getBoundingClientRect();
+        return box === undefined ? 0 : box.width * box.height;
+      });
+      return a! / b!;
+    }, [large, small]);
     await tiles.getByRole('button', { name: /^packages\/ · 4 regions · 50% entered \(2 of 4\)$/u }).waitFor();
     await picker.selectOption('cost');
     await tiles.getByRole('button', { name: /^packages\/core\/ · 20 ms$/u }).waitFor();
     await tiles.getByRole('button', { name: /^packages\/ · 25 ms$/u }).click({ position: { x: 5, y: 5 } });
-    const expensive = tiles.getByRole('button', { name: /^packages\/core\/ · 20 ms$/u });
     const inexpensive = tiles.getByRole('button', { name: /^packages\/kit\/ · 5 ms$/u });
     await inexpensive.waitFor();
-    expect(area((await expensive.boundingBox())!) / area((await inexpensive.boundingBox())!)).toBeCloseTo(4, 1);
+    await expect.poll(() => areas('packages/core/', 'packages/kit/')).toBeCloseTo(4, 1);
     await tiles.evaluate((node) => { node.setAttribute('style', 'width:26px;height:10px'); });
     await page.waitForFunction(() => Number.parseFloat(document.querySelector<HTMLElement>('.evidence-tile[aria-label*="kit/"]')?.style.width ?? '') < 6);
     const smallWidth = await inexpensive.evaluate((node) => Number.parseFloat((node as HTMLElement).style.width));
@@ -165,11 +171,11 @@ describe.runIf(BROWSER_AVAILABLE)('the Map tab in a browser', () => {
     await tiles.evaluate((node) => node.removeAttribute('style'));
     await picker.selectOption('coverage');
     const kit = tiles.getByRole('button', { name: /^packages\/kit\/ · 2 regions · 50%/u });
-    const core = tiles.getByRole('button', { name: /^packages\/core\/ · 1 region/u });
     await kit.waitFor();
+    await tiles.getByRole('button', { name: /^packages\/core\/ · 1 region/u }).waitFor();
     const app = page.locator('.evidence-data .body .row', { hasText: 'app/' });
     expect(await app.locator('.cell').nth(2).textContent()).toBe('0');
-    expect(area((await kit.boundingBox())!) / area((await core.boundingBox())!)).toBeCloseTo(2, 1);
+    await expect.poll(() => areas('packages/kit/', 'packages/core/')).toBeCloseTo(2, 1);
     await page.locator('.evidence-data').getByRole('link', { name: 'core/', exact: true }).click();
     await tiles.getByRole('button', { name: /^packages\/core\/src\/ · 1 region/u }).click({ position: { x: 5, y: 5 } });
     const recorded = page.locator('.evidence-data .body .row');
