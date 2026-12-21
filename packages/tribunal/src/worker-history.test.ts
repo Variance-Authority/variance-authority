@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import type { D1PreparedLike } from './bindings.js';
+import snapshotCases from './sweep-history-read.cases.json' with { type: 'json' };
 import { createTribunal, type Tribunal } from './worker.js';
 import { bearerPolicy, createMemoryR2, createSqliteD1, type MemoryR2, type SqliteD1 } from './testing.js';
 
@@ -149,7 +151,7 @@ describe('the whole history protocol, not the half a run happens to call first',
     const recorded = await call('/v1/observations', {
       token: INGEST,
       body: {
-        run: run('r-1', { swept: true }),
+        run: run('r-1', { swept: true, examinedSubjects: ['story:card'] }),
         observations: [observation('r-1', 'aaaa')],
         tokens: [],
         instabilities: [
@@ -169,11 +171,25 @@ describe('the whole history protocol, not the half a run happens to call first',
 
     expect(recorded.status).toBe(204);
 
+    const other = await call('/v1/observations', {
+      token: INGEST,
+      body: { run: run('r-2', { swept: true, examinedSubjects: ['story:other'] }), observations: [], tokens: [], instabilities: [] },
+    });
+    expect(other.status).toBe(204);
+
+    const sameRun = await call('/v1/observations', {
+      token: INGEST,
+      body: { run: run('r-1', { swept: true, examinedSubjects: ['story:other'] }), observations: [], tokens: [], instabilities: [] },
+    });
+    expect(sameRun.status).toBe(204);
+
     const flakiness = (await (
       await call('/v1/flakiness?project=todomvc&subject=story:card', { token: REVIEW })
     ).json()) as { occurrences: number; sweeps: number; rate?: number };
 
     expect(flakiness).toMatchObject({ occurrences: 1, sweeps: 1, rate: 1 });
+    const otherSubject = await call('/v1/flakiness?project=todomvc&subject=story:other', { token: REVIEW });
+    expect(await otherSubject.json()).toMatchObject({ occurrences: 0, sweeps: 2, rate: 0 });
   });
 
   it('reports no rate at all when nothing ever read the subject twice', async () => {
@@ -191,6 +207,111 @@ describe('the whole history protocol, not the half a run happens to call first',
     // somebody looked and found nothing.
     expect(flakiness.sweeps).toBe(0);
     expect(flakiness.rate).toBeUndefined();
+  });
+
+  it.each([undefined, null])('requires a reported outcome to count a scoped sweep (%s)', async (instabilities) => {
+    const scoped = run('r-1', { swept: true, examinedSubjects: ['story:card'] });
+    const body = { run: scoped, observations: [], tokens: [] };
+    const read = () => call('/v1/flakiness?project=todomvc&subject=story:card', { token: REVIEW });
+    const unreported = await call('/v1/observations', { token: INGEST, body: { ...body, instabilities } });
+    expect(unreported.status).toBe(204);
+    const unknown = await (await read()).json();
+    expect(unknown).toMatchObject({ runs: 1, sweeps: 0 });
+    expect(unknown).not.toHaveProperty('rate');
+
+    const reported = await call('/v1/observations', { token: INGEST, body: { ...body, instabilities: [] } });
+    expect(reported.status).toBe(204);
+    expect(await (await read()).json()).toMatchObject({ runs: 1, sweeps: 1, rate: 0 });
+  });
+
+  /** @spec TLA+ ../../../tools/tla-test-plans/evidence/SweepHistoryRead.tla */
+  it.each(snapshotCases)('reads one snapshot when the commit precedes the read: $appendBeforeRead', async (plan) => {
+    const scoped = run('concurrent', { swept: true, examinedSubjects: ['story:card'] });
+    const commit = async () => {
+      const result = await call('/v1/observations', {
+        token: INGEST,
+        body: { run: scoped, observations: [], tokens: [],
+          instabilities: [{ ...scoped, subject: 'story:card', component: 'Card' }] },
+      });
+      expect(result.status).toBe(204);
+    };
+    let committed = plan.appendBeforeRead;
+    if (committed) await commit();
+    const intercept = (statement: D1PreparedLike): D1PreparedLike => ({
+      ...statement,
+      bind: (...values) => intercept(statement.bind(...values)),
+      async all<Row>() {
+        const result = await statement.all<Row>();
+        if (!committed) {
+          committed = true;
+          await commit();
+        }
+        return result;
+      },
+    });
+    const reader = createTribunal({
+      db: {
+        ...db,
+        prepare(sql) {
+          const statement = db.prepare(sql);
+          return /FROM instabilities/.test(sql) ? intercept(statement) : statement;
+        },
+      },
+      bucket, project: 'todomvc', policy: bearerPolicy({ ingest: INGEST, review: REVIEW }),
+    });
+    const read = () => reader.fetch(new Request(
+      'https://variance.example.com/v1/flakiness?subject=story:card',
+      { headers: { authorization: `Bearer ${REVIEW}` } },
+    ));
+    const first = await (await read()).json();
+    expect(committed).toBe(true);
+    const causes = [{ component: 'Card', runs: 1 }];
+    expect(first).toMatchObject({
+      runs: plan.runs, sweeps: plan.sweeps, occurrences: plan.occurrences,
+      causes: plan.appendBeforeRead ? causes : [], omittedRuns: 0, omittedOccurrences: 0,
+    });
+    if (plan.appendBeforeRead) expect(first).toHaveProperty('rate', 1);
+    else expect(first).not.toHaveProperty('rate');
+    expect(await (await read()).json()).toMatchObject({
+      runs: 1, sweeps: 1, occurrences: 1, rate: 1, causes: [{ component: 'Card', runs: 1 }],
+    });
+  });
+
+  it('limits the number of workflows while retaining the outcome of each', async () => {
+    const scoped = run('r-1', { swept: true, examinedSubjects: ['story:card'] });
+    for (const [run, instabilities] of [
+      [scoped, [{ ...scoped, subject: 'story:card' }]],
+      [{ ...scoped, at: '2026-06-02T00:00:00.000Z' }, []],
+    ] as const) {
+      const response = await call('/v1/observations', {
+        token: INGEST, body: { run, observations: [], tokens: [], instabilities },
+      });
+      expect(response.status).toBe(204);
+    }
+    const response = await call('/v1/flakiness?project=todomvc&subject=story:card&limit=1', { token: REVIEW });
+    expect(await response.json()).toMatchObject({ sweeps: 1, rate: 1, lastAt: scoped.at });
+  });
+
+  it('refuses an instability from another instant in a scoped sweep append', async () => {
+    const scoped = run('r-1', { swept: true, examinedSubjects: ['story:card'] });
+    const response = await call('/v1/observations', {
+      token: INGEST,
+      body: {
+        run: scoped, observations: [], tokens: [],
+        instabilities: [{ ...scoped, subject: 'story:card', at: '2026-06-01T00:00:01.000Z' }],
+      },
+    });
+    expect(response.status).toBe(400);
+    expect(await response.text()).toContain('must have the same timestamp as the sweep');
+  });
+
+  it('refuses to record sweep scope on an ordinary run', async () => {
+    const response = await call('/v1/observations', {
+      token: INGEST,
+      body: { run: run('r-1', { swept: false, examinedSubjects: ['story:card'] }), observations: [], tokens: [] },
+    });
+    expect(response.status).toBe(400);
+    expect(await response.text()).toContain('examinedSubjects requires a sweep');
   });
 
   it('refuses an instability whose component is an empty string', async () => {

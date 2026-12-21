@@ -1277,6 +1277,7 @@
         "RecordRequest": "interface",
         "RunContext": "interface",
         "RunRecord": "interface",
+        "SweepExamination": "type",
         "TokenDrift": "interface",
         "TokenValue": "interface",
         "Unkept": "interface",
@@ -1292,8 +1293,10 @@
         "describeLastChanged": "function",
         "describeReach": "function",
         "detectDrift": "function",
+        "historyRunKey": "function",
         "isKept": "function",
         "observationsFrom": "function",
+        "sweepScope": "const",
         "unkept": "function"
       },
       "./client": {
@@ -4407,6 +4410,7 @@
         "AreaQuery": "interface",
         "BackendQuery": "interface",
         "ComponentWindowQuery": "interface",
+        "FlakinessEvidence": "interface",
         "HistoryBackend": "interface",
         "HistoryService": "interface",
         "HistoryServiceOptions": "interface",
@@ -4421,10 +4425,13 @@
         "createBackedStore": "function",
         "currentFrom": "function",
         "flakinessFrom": "function",
+        "historyPage": "const",
+        "historySnapshot": "const",
         "journeyFrom": "function",
         "lastChangedFrom": "function",
         "reachFrom": "function",
-        "serveHistory": "function"
+        "serveHistory": "function",
+        "sweepExaminations": "const"
       },
       "./sqlite": {
         "SCHEMA_VERSION": "const",

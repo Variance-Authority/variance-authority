@@ -6,6 +6,7 @@ import {
   FLAKINESS_PATH,
   LAST_CHANGED_PATH,
   OBSERVATIONS_PATH,
+  sweepScope,
   REACH_PATH,
   VALUE_JOURNEY_PATH,
 } from '@variance-authority/history';
@@ -207,7 +208,7 @@ export function createTribunal(options: TribunalOptions): Tribunal {
         }
         return await route(surfaces, principal, url, request);
       } catch (error) {
-        if (error instanceof BadRequest) return json(400, { error: error.message });
+        if (error instanceof BadRequest || error instanceof sweepScope.Invalid) return json(400, { error: error.message });
         if (error instanceof Forbidden) return json(403, { error: error.message });
         if (error instanceof MethodNotAllowed) return json(405, { error: error.message }, { allow: error.allow });
         if (error instanceof BaselineMoved) {

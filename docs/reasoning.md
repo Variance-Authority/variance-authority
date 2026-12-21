@@ -25,7 +25,7 @@ renders those subjects.
 | Where did two subjects take different paths through the same module? | Each subject's [journey](understand-execution.md#start-here-which-part-of-a-module-two-subjects-took-differently): the regions it covered while its state was painted | `variance journeys` |
 | Which subjects are worth rendering this run? | Source reach, what each subject was last seen rendering, and the [execution index](execution-record.md) | `variance run --since origin/main` |
 | What changed, and is it one cause or many? | The completed run report | `variance ask summary`, then `variance ask changes` |
-| Is this subject changing, or disagreeing with itself? | Every subject read twice in the same run | `variance run --flakes` |
+| Is this subject changing, or disagreeing with itself? | Two readings in the same run for each subject the sweep examined | `variance run --flakes` |
 | What is this test actually exercising? | Attention markers joined to the source that execution covered | `variance distill --test <id>` |
 | An answer ended with a gap: what runs next? | [The gap's reason and the run that closes it](#fast-smart-deep) | the commands the gap prints |
 
@@ -36,8 +36,8 @@ stays in the suite. No visual configuration is required. When the root config
 declares suites, `select` reads their settings and needs `--suite` if there is
 more than one. With no recording it skips nothing and prints that on stderr.
 
-`run --flakes` reads every subject twice instead of only the ones a comparison
-already called `changed`. Unabsorbed instability exits `1` even when the subject
+`run --flakes` asks for a second reading of every selected subject that could
+be captured. Unabsorbed instability exits `1` even when the subject
 verdicts are green.
 
 A first pass through the loop is three commands:

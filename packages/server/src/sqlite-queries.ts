@@ -10,6 +10,7 @@ import type {
   TokenWindowQuery,
   WindowQuery,
 } from './backend.js';
+import { historyPage } from './history-page.js';
 import { instant, number, text } from './sqlite-rows.js';
 
 /**
@@ -200,24 +201,20 @@ export function slice<Row>(
   limit: number | undefined,
   read: (row: Record<string, SQLOutputValue>) => Row,
 ): Slice<Row> {
-  const where = `WHERE 1 = 1${filter.sql}`;
-
   if (limit === undefined) {
-    const rows = prepare(`SELECT * FROM ${table} ${where} ORDER BY at_ms ASC, rowid ASC`).all(
+    const rows = prepare(historyPage.rows(table, filter.sql)).all(
       filter.params,
     );
     return { rows: rows.map(read), omitted: 0 };
   }
 
   const total = number(
-    prepare(`SELECT COUNT(*) AS total FROM ${table} ${where}`).get(filter.params) ?? {},
+    prepare(historyPage.count(table, filter.sql)).get(filter.params) ?? {},
     'total',
     `a count of ${table}`,
   );
 
-  const newest = prepare(
-    `SELECT * FROM ${table} ${where} ORDER BY at_ms DESC, rowid DESC LIMIT $limit`,
-  ).all({ ...filter.params, $limit: limit });
+  const newest = prepare(historyPage.rows(table, filter.sql, '$limit')).all({ ...filter.params, $limit: limit });
 
   return { rows: newest.reverse().map(read), omitted: Math.max(0, total - newest.length) };
 }

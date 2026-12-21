@@ -7,6 +7,7 @@ import {
   FLAKINESS_PATH,
   LAST_CHANGED_PATH,
   OBSERVATIONS_PATH,
+  sweepScope,
   REACH_PATH,
   VALUE_JOURNEY_PATH,
 } from '@variance-authority/history';
@@ -173,7 +174,7 @@ async function handle(
   try {
     await route(backend, maxBodyBytes, url, request, response);
   } catch (error) {
-    if (error instanceof BadRequest) {
+    if (error instanceof BadRequest || error instanceof sweepScope.Invalid) {
       send(response, 400, { error: error.message });
       return;
     }

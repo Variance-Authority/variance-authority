@@ -1,12 +1,15 @@
-import type {
-  Approval,
-  Instability,
-  Observation,
-  RunRecord,
-  TokenValue,
+import {
+  sweepScope,
+  type Approval,
+  type Instability,
+  type Observation,
+  type RunRecord,
+  type TokenValue,
 } from '@variance-authority/history';
 import {
   HistoryWriteConflict,
+  sweepExaminations,
+  historySnapshot,
   type HistoryBackend,
   type ReachRows,
   type Slice,
@@ -75,7 +78,7 @@ export function createD1Backend(db: D1Like): HistoryBackend {
   requireD1(db);
 
   return {
-    async append(run, observations, tokens, instabilities = []): Promise<void> {
+    async append(run, observations, tokens, instabilities): Promise<void> {
       const registered = await registeredCommit(db, run);
       if (registered !== null && registered !== run.commit) throw conflict(run, registered);
 
@@ -117,6 +120,12 @@ export function createD1Backend(db: D1Like): HistoryBackend {
             run.commit,
           ),
       ];
+      const scope = sweepScope.encode(run, instabilities);
+      if (scope !== null) {
+        statements.push(
+          db.prepare(sweepExaminations.append).bind(run.project, run.run, run.profile, run.at, instant(run.at, 'run'), scope),
+        );
+      }
 
       for (const row of observations) {
         statements.push(
@@ -164,7 +173,7 @@ export function createD1Backend(db: D1Like): HistoryBackend {
         );
       }
 
-      for (const row of instabilities) {
+      for (const row of instabilities ?? []) {
         statements.push(
           db
             .prepare(
@@ -259,6 +268,15 @@ export function createD1Backend(db: D1Like): HistoryBackend {
 
     async instabilitiesOf(query): Promise<Slice<Instability>> {
       return slice(db, 'instabilities', subjectFilter(query), query.limit, toInstability);
+    },
+
+    async flakinessEvidence(query) {
+      const runs = windowFilter(query);
+      const subject = subjectFilter(query);
+      const rows = await db.prepare(historySnapshot.sql(runs.sql, subject.sql, '?'))
+        .bind(query.limit ?? -1, ...runs.params, ...subject.params, ...subject.params)
+        .all<Row>();
+      return historySnapshot.from(rows.results);
     },
 
     async valuesOf(query): Promise<Slice<TokenValue>> {

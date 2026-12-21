@@ -2,6 +2,7 @@ import { BANDS as FREQUENCY_BANDS } from '@variance-authority/core/compare';
 import { isSubjectRef, profileById, type Digest, type ProfileId } from '@variance-authority/core/format';
 import {
   BANDS,
+  sweepScope,
   MAX_CURRENT_SUBJECTS,
   type Approval,
   type Band,
@@ -217,7 +218,7 @@ export async function asRecordRequest(request: Request): Promise<{
   readonly run: RunRecord;
   readonly observations: readonly Observation[];
   readonly tokens: readonly TokenValue[];
-  readonly instabilities: readonly Instability[];
+  readonly instabilities?: readonly Instability[];
 }> {
   const body = await asRecordBody(request);
 
@@ -229,13 +230,11 @@ export async function asRecordRequest(request: Request): Promise<{
     tokens: array(body['tokens'], '`tokens`').map((row, index) =>
       asTokenValue(row, `tokens[${index}]`),
     ),
-    // Absent is an empty list here and nowhere else in this file, because the
-    // claim it makes is carried by a different field: `run.swept` says whether
-    // anything examined every subject, so "no instabilities" from a caller that
-    // never looked cannot be read as "nothing read differently".
-    instabilities: array(body['instabilities'] ?? [], '`instabilities`').map((row, index) =>
-      asInstability(row, `instabilities[${index}]`),
-    ),
+    ...(body['instabilities'] == null ? {} : {
+      instabilities: array(body['instabilities'], '`instabilities`').map((row, index) =>
+        asInstability(row, `instabilities[${index}]`),
+      ),
+    }),
   };
 }
 
@@ -379,6 +378,8 @@ function asRunRecord(value: unknown): RunRecord {
   if (swept !== undefined && swept !== null && typeof swept !== 'boolean') {
     throw new BadRequest(`${what}.swept must be a boolean when present; received ${describe(swept)}`);
   }
+  const examinedSubjects = sweepScope.from(swept, source['examinedSubjects']);
+  if (examinedSubjects === null) throw new BadRequest(sweepScope.invalid);
 
   return {
     project: string(source, 'project', what),
@@ -390,6 +391,7 @@ function asRunRecord(value: unknown): RunRecord {
     // examined must not be stored as one that examined nothing, because that
     // number becomes the denominator of a flake rate.
     ...(typeof swept === 'boolean' ? { swept } : {}),
+    ...(examinedSubjects === undefined ? {} : { examinedSubjects }),
   };
 }
 

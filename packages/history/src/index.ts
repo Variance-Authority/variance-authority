@@ -19,8 +19,8 @@
  * numbers mean, and what to say when there is no store at all.
  */
 
-export type { Band, Observation, RunContext, RunRecord, TokenValue } from './observation.js';
-export { BANDS, observationsFrom } from './observation.js';
+export type { Band, Observation, RunContext, RunRecord, SweepExamination, TokenValue } from './observation.js';
+export { BANDS, historyRunKey, observationsFrom, sweepScope } from './observation.js';
 
 export type { FrequencyBand, Instability } from './instability.js';
 
