@@ -420,11 +420,11 @@ fn calls_whose_awaits_return_into_one_another_prove_no_cost_and_mark_nothing_gro
     let edge = |edges: &[Edge]| edges.iter().find(|edge| edge.caller == Some(F) && edge.callee == G).cloned().expect("f -> g");
     let awaited = overlapping(8, true);
     assert_eq!(edge(&awaited).calls, 8);
-    assert!(edge(&awaited).runs.is_empty(), "{:?}", edge(&awaited));
+    assert_eq!(edge(&awaited).evidence.sampled, None);
     assert!(amplifiers(&[read(awaited)]).iter().all(|row| row.growing == 0));
     // The same visits in a body that awaits nothing are one call's own work, and grow.
     let plain_body = overlapping(8, false);
-    assert_eq!(edge(&plain_body).runs, vec![(1..=8).collect::<Vec<u64>>()]);
+    assert_eq!(edge(&plain_body).evidence.sampled, Some((8, 36)));
     assert!(amplifiers(&[read(plain_body)]).iter().any(|row| row.growing == 1));
 }
 
@@ -442,7 +442,7 @@ fn calls_awaited_one_after_another_keep_their_cost_and_can_grow() {
     }
     let edges = walk(&visits, &[], &places, &plain(2)).0;
     let edge = edges.iter().find(|edge| edge.caller == Some(F) && edge.callee == G).expect("f -> g");
-    assert_eq!(edge.runs, vec![(2..=9).collect::<Vec<u64>>()]);
+    assert_eq!(edge.evidence.sampled, Some((8, 44)));
     assert!(amplifiers(&[Read { story: 0, family: 0, partial: false, edges }]).iter().any(|row| row.growing == 1));
 }
 
@@ -471,6 +471,6 @@ fn calls_the_runner_awaits_one_after_another_keep_their_cost_and_can_grow() {
     }
     let edges = walk(&visits, &[], &places, &plain(1)).0;
     let edge = edges.iter().find(|edge| edge.caller.is_none() && edge.callee == 0).expect("runner -> g");
-    assert_eq!(edge.runs, vec![(4..=19).collect::<Vec<u64>>()]);
+    assert_eq!(edge.evidence.sampled, Some((16, 184)));
     assert!(amplifiers(&[Read { story: 0, family: 0, partial: false, edges }]).iter().any(|row| row.growing == 1));
 }

@@ -83,6 +83,17 @@ function storyBytes(
   const dense = new Map<number, number>();
   const rows: [ModuleId, number][] = [];
   let total = 0;
+  const ordinal = (index: number): number => {
+    const row = rowAt(bases, index);
+    let base = dense.get(row);
+    if (base === undefined) {
+      base = total;
+      dense.set(row, base);
+      rows.push([tape.rows.ids[row]!, tape.rows.counts[row]!]);
+      total += tape.rows.counts[row]!;
+    }
+    return base + index - bases[row]!;
+  };
   const entries: number[] = [];
   const stamps: number[] = [];
   // The tape's ticks that fall in what is taken, its end included, at their place in `entries`; of two at one place,
@@ -118,16 +129,7 @@ function storyBytes(
     const offset = entries.length;
     for (let at = from; at < to; at += 1) {
       const entry = tape.tape[at]!;
-      const index = entry & INDEX;
-      const low = rowAt(bases, index);
-      let base = dense.get(low);
-      if (base === undefined) {
-        base = total;
-        dense.set(low, base);
-        rows.push([tape.rows.ids[low]!, tape.rows.counts[low]!]);
-        total += tape.rows.counts[low]!;
-      }
-      entries.push((base + index - bases[low]!) | (entry & EVALUATING));
+      entries.push(ordinal(entry & INDEX) | (entry & EVALUATING));
       if (tape.stamps !== undefined) stamps.push(tape.stamps[at]!);
     }
     leave(from, to, offset);
@@ -198,6 +200,17 @@ function storyBytes(
   }
 
   const { file, name, project } = owner;
+  const evidence = (tape.visits > tape.taped || tape.unnoted > 0) && own.length === after && crossings.size === 0 && !left && !page.lost && !stopped
+    ? tape.evidence?.(key)
+    : undefined;
+  const amplifiers = tape.visits > tape.taped ? evidence?.amplifiers?.map(edge => ({
+    ...edge, caller: edge.caller === 0 ? null : ordinal(edge.caller), callee: ordinal(edge.callee),
+  })) : undefined;
+  const growth = evidence?.growth?.map(point => ({
+    entry: ordinal(point.entry), ...point.list,
+    regions: [...point.regions].map(([region, visits]) => [ordinal(region), visits]),
+  }));
+  const counts = tape.visits > tape.taped ? evidence?.counts.map(([region, visits]) => [ordinal(region), visits]) : undefined;
   const header = utf8(
     JSON.stringify({
       file, name, ...(project === undefined ? {} : { project }), rows, before, untaped: tape.visits - tape.taped, interleaved: crossings.size, stopped,
@@ -210,6 +223,9 @@ function storyBytes(
       ...(page.parts === undefined || page.parts.length === 0 ? {} : { parts: page.parts }),
       ...(ticks.length === 0 ? {} : { ticks }),
       ...(returns.length === 0 ? {} : { returns: returns.length / 2 }),
+      ...(amplifiers === undefined ? {} : { amplifiers }),
+      ...(growth === undefined ? {} : { growth }),
+      ...(counts === undefined ? {} : { counts }),
       ...(tape.stamps === undefined ? {} : { stamped: true, ...(page.end === undefined ? {} : { end: page.end }), ...(crossed.length === 0 ? {} : { crossed }) }),
     }),
   );

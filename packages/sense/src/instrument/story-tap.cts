@@ -15,9 +15,11 @@
 import probeLog = require('./probe-log.cjs');
 import storyHandOver = require('./story-hand-over.cjs');
 import storyParts = require('./story-parts.cjs');
+import type storyEvidence = require('./story-evidence.cjs');
 import type { ModuleId } from './index.js';
 
 type Engine = ReturnType<typeof probeLog.createEngine>;
+type Evidence = ReturnType<typeof storyEvidence.createEvidence>;
 
 /** What a tape holds since its last reset; see {@link Tap.read}. */
 interface Tape {
@@ -41,6 +43,8 @@ interface Tape {
    * live head keeps none.
    */
   readonly exits?: readonly number[];
+  /** Call evidence taken as functions finish, even after the route has filled. */
+  readonly evidence?: Evidence['read'] | undefined;
   /** Notes past any {@link NOTE_LIMIT}, counted and not kept. */
   readonly unnoted: number;
   /**
@@ -127,7 +131,7 @@ const NOTE_LENGTH = 240;
  * nothing it already told: see [`story-parts.cts`](story-parts.cts). Its limits
  * then bound each part, `limit` its visits, not uptime.
  */
-function createTap(engine: Engine, limit: number, live = false): Tap {
+function createTap(engine: Engine, limit: number, live = false, evidence?: Evidence): Tap {
   // A probe skips a region only when its gate byte and the passing byte are
   // both set. The tap's passing byte is zero, and so are its `n` and `l`, so
   // every hit reaches `g`, which tapes it and hands it to the engine's `g`.
@@ -214,6 +218,10 @@ function createTap(engine: Engine, limit: number, live = false): Tap {
     unnote: () => void (unnoted += 1),
     // Every visit is kept until the tape fills, so one was dropped exactly when the counts part.
     step: () => (taped === visits ? taped : 0),
+    returned: evidence === undefined ? undefined : (entry) => {
+      if (inner.v === 0) evidence.returned(entry);
+    },
+    handed: evidence?.handed,
   });
 
   const record = (entry: number): void => {
@@ -227,12 +235,15 @@ function createTap(engine: Engine, limit: number, live = false): Tap {
     if (activation !== seen) {
       seen = activation;
       at.push(taped);
-      keys.push(engine.current().key);
+      const key = engine.current().key;
+      keys.push(key);
+      evidence?.use(key);
       // A segment's start is the end of the one before it, so every segment's last visit has a clock after it. Segments
       // that start at one place, as cases switching on a full tape do, keep the latest.
       if (ticks[ticks.length - 2] === taped) ticks[ticks.length - 1] = now();
       else ticks.push(taped, now());
     }
+    evidence?.visit(entry);
     visits += 1;
     if (taped >= limit) return;
     if (taped === tape.length) {
@@ -259,6 +270,7 @@ function createTap(engine: Engine, limit: number, live = false): Tap {
     n: 0,
     l: 0,
     L: empty,
+    storyShapes: evidence !== undefined,
     g(entry: number): void {
       // A row's base is a visit only from the module's own probe, which writes
       // it just after raising the depth. Any other is a probe logging its
@@ -267,10 +279,11 @@ function createTap(engine: Engine, limit: number, live = false): Tap {
       rooting = false;
       inner.g(entry);
     },
-    r(id: ModuleId, count: number) {
+    r(id: ModuleId, count: number, owners?: readonly number[]) {
       const registered = inner.r(id, count);
       let probes = known.get(registered.b);
       if (probes === undefined) {
+        if (owners !== undefined) evidence?.register(registered.b, owners);
         probes = engine.probes(root, registered.f, registered.s, registered.b, pass, handOver.handing(id, registered.b));
         known.set(registered.b, probes);
         rowIds.push(id);
@@ -317,7 +330,7 @@ function createTap(engine: Engine, limit: number, live = false): Tap {
     root,
     engine,
     read() {
-      return { tape, taped, visits, at, keys, notes, lines, exits: handOver.exits, unnoted, held: handOver.held, rows: { ids: rowIds, counts: rowCounts, bases: rowBases }, ticks: [...ticks, taped, now()] };
+      return { tape, taped, visits, at, keys, notes, lines, exits: handOver.exits, evidence: evidence?.read, unnoted, held: handOver.held, rows: { ids: rowIds, counts: rowCounts, bases: rowBases }, ticks: [...ticks, taped, now()] };
     },
     note(text: string): void {
       if (parts !== undefined) {
@@ -362,6 +375,7 @@ function createTap(engine: Engine, limit: number, live = false): Tap {
     reset(): void {
       notes = [];
       handOver.reset();
+      evidence?.reset();
       lines = [];
       unnoted = 0;
       kept = { spoken: 0, handed: 0, framed: 0, paged: 0, gave: 0 };

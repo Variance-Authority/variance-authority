@@ -34,6 +34,8 @@
 
 use rustc_hash::FxHashMap;
 
+use crate::story_amplifiers_marks::RunEvidence;
+
 /// A tape region's function, by its index in the story, and whether the region is its entry.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Place {
@@ -67,9 +69,8 @@ pub(crate) struct Edge<F = u32> {
     pub calling: u64,
     pub calls: u64,
     pub visits: u64,
-    /// Each activation of the caller that called along the edge: its calls' inclusive visits, in call order. An activation
-    /// one of whose calls took work of an activation resumed from before it, as concurrent async calls do, is left out.
-    pub runs: Vec<Vec<u64>>,
+    /// Marks and counts from activations whose calls did only their own work.
+    pub evidence: RunEvidence,
     /// The function most of the edge's uncertain calls may have come through, and how many did: a frame the call popped
     /// on its entry, since a call made as a function's last act looks like one made after it returned.
     pub through: Option<(F, u64)>,
@@ -392,7 +393,7 @@ pub(crate) fn walk_charging(visits: &[i32], returns: &[(usize, u32)], places: &[
                 let caller = stack.last().unwrap();
                 let key = ((caller.function != u32::MAX).then_some(caller.function), function);
                 let edge = *edge_of.entry(key).or_insert_with(|| {
-                    edges.push(Edge { caller: key.0, callee: function, calling: 0, calls: 0, visits: 0, runs: Vec::new(), through: None });
+                    edges.push(Edge { caller: key.0, callee: function, calling: 0, calls: 0, visits: 0, evidence: RunEvidence::default(), through: None });
                     costs.push(Vec::new());
                     through.push(FxHashMap::default());
                     edges.len() - 1
@@ -443,7 +444,7 @@ pub(crate) fn walk_charging(visits: &[i32], returns: &[(usize, u32)], places: &[
         // took another activation's work proves nothing, as a story that lost part of its test proves nothing.
         costs.sort_by_key(|(activation, _, _)| *activation);
         edge.calling = costs.chunk_by(|one, other| one.0 == other.0).count() as u64;
-        edge.runs = costs
+        edge.evidence = costs
             .chunk_by(|one, other| one.0 == other.0)
             .filter(|run| run.iter().all(|(_, _, foreign)| !foreign))
             .map(|run| run.iter().map(|(_, cost, _)| *cost).collect())

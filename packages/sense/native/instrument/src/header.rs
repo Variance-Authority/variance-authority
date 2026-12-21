@@ -7,14 +7,48 @@
 //! a depth on the bucket for a module evaluating inside another — is in
 //! that file's documentation, beside the collectors that read it.
 
+use crate::walk::{Block, Kind};
+
 /// The header for one module: `module` is the id its probes report, `count` its
 /// number of regions.
 pub fn header(module: &str, count: usize) -> String {
+    with_layout(module, count, &[])
+}
+
+/// The same header with each region's function entry available to a story
+/// tap. Module work has owner zero. Negative entries encode a resume (odd)
+/// or handler (even), with the owner's ordinal in the remaining bits.
+pub fn for_blocks(module: &str, blocks: &[Block]) -> String {
+    let mut owners: Vec<i64> = Vec::with_capacity(blocks.len());
+    for (ordinal, block) in blocks.iter().enumerate() {
+        let parent = block.owner.map_or(0, |owner| {
+            let encoded = owners[owner as usize];
+            if encoded < 0 { -encoded / 2 } else { encoded }
+        });
+        owners.push(match block.kind {
+            Kind::Function => ordinal as i64,
+            Kind::Handler if parent > 0 => -2 * parent,
+            Kind::Resume if parent > 0 => -2 * parent - 1,
+            _ => parent,
+        });
+    }
+    with_layout(module, blocks.len(), &owners)
+}
+
+fn with_layout(module: &str, count: usize, owners: &[i64]) -> String {
     let mut out = String::with_capacity(HEAD.len() + module.len() + 2 + TAIL.len() + 16);
     out.push_str(HEAD);
     json_string(&mut out, module);
     out.push(',');
     out.push_str(&count.to_string());
+    if !owners.is_empty() {
+        out.push_str(",globalThis.__VA__.storyShapes?[");
+        for owner in owners {
+            use std::fmt::Write as _;
+            write!(&mut out, "{owner},").unwrap();
+        }
+        out.push_str("]:void 0");
+    }
     out.push_str(TAIL);
     out
 }

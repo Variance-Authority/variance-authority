@@ -26,6 +26,29 @@ const LEAD: f64 = 2.0;
 pub(crate) const SIZES: usize = 3;
 pub(crate) const SPAN: f64 = 4.0;
 
+/// What the reader needs from an edge's clean caller activations. The point
+/// comes from one activation, while any activation can witness growing work.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct RunEvidence {
+    pub sampled: Option<(u64, u64)>,
+    pub growing: bool,
+}
+
+impl FromIterator<Vec<u64>> for RunEvidence {
+    fn from_iter<T: IntoIterator<Item = Vec<u64>>>(runs: T) -> Self {
+        let mut evidence = Self::default();
+        let rank = |(calls, visits)| (calls > 1, visits, calls);
+        for costs in runs {
+            let point = (costs.len() as u64, costs.iter().sum());
+            if evidence.sampled.is_none_or(|previous| rank(point) >= rank(previous)) {
+                evidence.sampled = Some(point);
+            }
+            evidence.growing = evidence.growing || growing(&costs);
+        }
+        evidence
+    }
+}
+
 /// Whether the calls of one activation, their inclusive visits `costs` in call order, cost more the later they come.
 pub(crate) fn growing(costs: &[u64]) -> bool {
     if costs.len() < GROWING_CALLS {

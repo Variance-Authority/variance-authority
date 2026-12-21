@@ -50,9 +50,11 @@ export function layOut(root: string): void {
 }
 
 /** Runs every scenario once under Vitest with stories on. */
-export function record(root: string): void {
+export function record(root: string, ...scenarios: string[]): void {
   const vitest = join(packageOf('vitest'), 'vitest.mjs');
-  execFileSync(process.execPath, [vitest, 'run'], { cwd: root, stdio: 'pipe', env: { ...process.env, VARIANCE_AUTHORITY_STORY: '1', VARIANCE_AUTHORITY_STORY_PAGE: 'off' } });
+  execFileSync(process.execPath, [vitest, 'run', ...scenarios.map(scenarioFile)], {
+    cwd: root, stdio: 'pipe', env: { ...process.env, VARIANCE_AUTHORITY_STORY: '1', VARIANCE_AUTHORITY_STORY_PAGE: 'off' },
+  });
 }
 
 /** The command an adopter types, run as a process: `variance story`. */
@@ -67,6 +69,26 @@ interface Named {
   name: string;
 }
 const spelled = ({ file, name }: Named) => `${file}#${name}`;
+const scenarioFile = (scenario: string): string => `src/scenarios/${scenario}.test.js`;
+
+export function growthOf(root: string, scenario: string) {
+  return asked(root, ['--file', scenarioFile(scenario), '--growth']).growth as {
+    found: Named[];
+    more?: number;
+    partial: number;
+    sized?: { hidden: Named[] };
+  };
+}
+
+export function amplifiersOf(root: string, scenario: string) {
+  return asked(root, ['--file', scenarioFile(scenario), '--amplifiers']).amplifiers as {
+    found: { caller?: Named; callee: Named; quadratic: boolean; growing?: number }[];
+    more?: number;
+    partial: number;
+    stories: number;
+    unresolved: number;
+  };
+}
 
 /** What one scenario file's stories read: each detector's marks, and the visits of each story by its name. */
 export interface Read {
@@ -76,15 +98,12 @@ export interface Read {
 
 /** Asks `--growth`, `--amplifiers` and `--repeats` of one scenario file. `--repeats` marks the top loop of its largest story, by the size in the name `n <size>`. */
 export function read(root: string, scenario: string): Read {
-  const file = `src/scenarios/${scenario}.test.js`;
+  const file = scenarioFile(scenario);
   const marks: Mark[] = [];
-  const growth = asked(root, ['--file', file, '--growth']).growth as { found: Named[]; more?: number; sized?: { hidden: Named[] } };
+  const growth = growthOf(root, scenario);
   for (const row of foundAll(growth, '--growth', () => true)) marks.push({ signal: 'growth', callee: spelled(row) });
   for (const row of growth.sized?.hidden ?? []) marks.push({ signal: 'growth:hidden', callee: spelled(row) });
-  const amplifiers = asked(root, ['--file', file, '--amplifiers']).amplifiers as {
-    found: { caller?: Named; callee: Named; quadratic: boolean; growing?: number }[];
-    more?: number;
-  };
+  const amplifiers = amplifiersOf(root, scenario);
   for (const row of foundAll(amplifiers, '--amplifiers', (row) => row.quadratic || (row.growing ?? 0) > 0)) {
     const caller = row.caller === undefined ? undefined : spelled(row.caller);
     if (row.quadratic) marks.push({ signal: 'amplifiers:quadratic', caller, callee: spelled(row.callee) });

@@ -90,6 +90,13 @@ describe('the work of a call against the length of the list it was handed', () =
     expect(growthOf([heard(2), heard(5)]).grown).toMatchObject([{ name: 'on.arg1', beyond: 15 }]);
   });
 
+  it('does not use a direct observation as a zero for work charged from a callback', () => {
+    const short = test('4 items');
+    const recorded = [{ entry: ORDERED!, name: 'items', length: 4, regions: [] }];
+    const long = test('32 items', [ORDERED!, 'handed items=ref1 Array(32)', once(MAPPED!, 96)]);
+    expect(growthOf([{ ...short, story: { ...short.story, growth: recorded } }, long]).grown).toEqual([]);
+  });
+
   it('counts a function handed lists of one length, and compares nothing for it', () => {
     expect(growthOf([pairwise(3), test('again', [PAIR!, 'handed items=ref4 Array(3)', once(OUTER!, 90)])])).toMatchObject({ handed: 1, compared: 0, grown: [] });
     expect(growthOf([test('none', [PAIR!, 'handed items=ref4 Map', once(OUTER!, 90)], [PAIR!, "handed said='Array(9)'", []])])).toMatchObject({ handed: 0, compared: 0 });

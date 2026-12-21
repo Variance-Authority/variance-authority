@@ -322,6 +322,11 @@ DOM's.
   files changed between stories (record the older tests again), files the
   recording holds no functions for, calls handed more than the 240 characters a
   note holds, and stories that lost some of what their test ran or said.
+- Synchronous JavaScript tests in Node record region counts and direct array
+  observations as they run. The detectors can use those counts after the
+  route or its notes fill. Keep each size in its own test when a single
+  function receives many array lengths. Work charged to callbacks and hidden
+  timing still use the ordered recording.
 - A test that builds its input from a number hands no list. Then the tests
   that start on one line, such as those a loop or `it.each` writes, are one
   family; across three of their stories or more, the growth that the regions no
@@ -398,6 +403,10 @@ runs already reach at three sizes of one test, has no `scale` line.
   a call made after it may be counted for it or for a caller below, and the row
   names that function: `through` it `or directly`, so read both. The reader also
   infers where a recursion went on when a return could belong to either call.
+- When a synchronous JavaScript test in Node fills its route, the amplifier
+  reads the caller runs the recorder completed for size comparisons. A
+  missing return can leave a run unmeasured. The `growing` mark needs the
+  calls in their recorded order.
 - Two sizes are never `quadratic`, fewer than eight calls in one run of the
   caller never `growing`, and a story that lost some of what its
   test ran, in which another test ran in the middle, or that ran a file at a

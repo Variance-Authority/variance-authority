@@ -57,7 +57,7 @@ fn a_text_no_transform_changed_is_placed_as_it_is_cut() {
     let source = "export function f(x) {\n  if (x) return 1;\n  return 0;\n}\n";
     let placed = place(source, source, "f.js", &identity(source), 0, "f.js@00", false, false).expect("it parses");
     let mut cut = cut::cut(source, "f.js", false).expect("it parses");
-    cut.code.insert_str(cut.header_byte, &header("f.js@00", cut.blocks.len()));
+    cut.code.insert_str(cut.header_byte, &header::for_blocks("f.js@00", &cut.blocks));
     assert_eq!(placed.cut.code, cut.code);
 }
 
@@ -76,7 +76,7 @@ fn a_type_the_transform_erased_keeps_its_regions_on_the_authored_text() {
     assert_eq!(placed.cut.blocks.len(), cut.blocks.len());
     assert_eq!(placed.cut.source_digest, cut.source_digest);
     let mut expected = cut::cut(transformed, "f.js", false).expect("it parses");
-    expected.code.insert_str(expected.header_byte, &header("f.ts@00", cut.blocks.len()));
+    expected.code.insert_str(expected.header_byte, &header::for_blocks("f.ts@00", &cut.blocks));
     assert_eq!(placed.cut.code, expected.code);
 }
 
