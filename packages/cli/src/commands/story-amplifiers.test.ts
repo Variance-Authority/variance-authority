@@ -96,6 +96,12 @@ describe('the callers that multiply work across the stories the flags name', () 
     expect(JSON.parse(formatStory({ amplifiers: AMPLIFIERS }, 'json'))).toEqual({ amplifiers: { ...counts, found, more: 1, limit: CALL_LIMIT } });
   });
 
+  it('discloses omitted runs while showing the marks from complete runs', () => {
+    const text = formatStory({ amplifiers: { ...AMPLIFIERS, storiesWithOmittedRuns: 2 } }, 'text');
+    expect(text).toContain('caller runs with missing returns were omitted in 2 stories');
+    expect(text).toContain('quadratic  growing in 1 story');
+  });
+
   it('keeps an edge whose overlapping calls leave no per-run figures', () => {
     const row = { callee: { file: 'src/list.ts', name: 'List/size' }, stories: 1, beyond: 2, quadratic: false, growing: 0, growingIn: [], worst: [], scale: [] };
     const amplifiers: Amplifiers = { stories: 1, edges: 1, partial: 0, unresolved: 0, unreadable: 0, found: [row] };

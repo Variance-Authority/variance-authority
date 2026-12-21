@@ -56,6 +56,7 @@ interface Recording {
   visits: number;
   ambiguous: boolean;
   growthPartial: boolean;
+  amplifierRunsOmitted: boolean;
   teardown: boolean;
   runs: StoryRuns | undefined;
   batch: Float64Array;
@@ -66,6 +67,10 @@ interface Recording {
 // A doubling series spans at most 32 non-empty JavaScript array lengths.
 const ARRAY_SAMPLES = 32;
 const ORDERED_CALLS = 256;
+// An entry without an observed return can look like recursion even at a
+// constant call depth. Bound unresolved frames, including recycled ones.
+const OPEN_FRAMES = 1024;
+const isArray = Array.isArray;
 
 function frame(entry: number, began: number): Frame {
   return { entry, began, runs: new Map() };
@@ -86,7 +91,10 @@ function createEvidence() {
   const count = (state: Recording, caller: Frame): void => {
     if (state.runs === undefined) return;
     for (const [callee, run] of caller.runs) {
-      if (run.incomplete) continue;
+      if (run.incomplete) {
+        state.amplifierRunsOmitted = true;
+        continue;
+      }
       const costs = run.ordered;
       const kept = costs?.length ?? 0;
       if (state.words + 5 + kept > state.batch.length) flush(state);
@@ -179,7 +187,7 @@ function createEvidence() {
           const runs = Runs === undefined ? undefined : new Runs();
           active = {
             stack: [frame(0, 0)], spare: [], open: new Map(), growth: new Map(),
-            counts: [], visits: 0, ambiguous: false, growthPartial: false, teardown: false,
+            counts: [], visits: 0, ambiguous: false, growthPartial: false, amplifierRunsOmitted: false, teardown: false,
             runs, batch: new Float64Array(runs?.capacity ?? 0), words: 0, rootCounted: false,
           };
           cases.set(key, active);
@@ -206,6 +214,15 @@ function createEvidence() {
         return;
       }
       if (owner === region) {
+        if (stack.length > OPEN_FRAMES) {
+          active.ambiguous = true;
+          stack.length = 1;
+          active.open.clear();
+          active.spare.length = 0;
+          active.growth.clear();
+          active.runs = undefined;
+          return;
+        }
         const opened = active.spare.pop() ?? frame(owner, active.visits);
         opened.entry = owner;
         opened.began = active.visits;
@@ -242,7 +259,7 @@ function createEvidence() {
       let longest = current.list?.length ?? 0;
       for (let at = 0; at < values.length; at += 1) {
         const value = values[at];
-        const length = !util.types.isProxy(value) && Array.isArray(value) ? value.length : 0;
+        const length = !util.types.isProxy(value) && isArray(value) ? value.length : 0;
         if (length <= longest) continue;
         const name = names.split(',')[at];
         if (name === undefined) continue;
@@ -276,6 +293,7 @@ function createEvidence() {
         amplifiers: state.runs === undefined ? undefined : JSON.parse(state.runs.report()) as Edge[],
         growth: [...state.growth.values()].flatMap(points => [...(points?.values() ?? [])].filter(point => point !== null)),
         growthPartial: state.growthPartial,
+        amplifierRunsOmitted: state.amplifierRunsOmitted,
       };
     },
     reset() {

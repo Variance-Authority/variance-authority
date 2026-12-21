@@ -221,7 +221,9 @@ function createTap(engine: Engine, limit: number, live = false, evidence?: Evide
     returned: evidence === undefined ? undefined : (entry) => {
       if (inner.v === 0) evidence.returned(entry);
     },
-    handed: evidence?.handed,
+    handed: evidence === undefined ? undefined : (entry, names, values) => {
+      if (inner.v === 0) evidence.handed(entry, names, values);
+    },
   });
 
   const record = (entry: number): void => {

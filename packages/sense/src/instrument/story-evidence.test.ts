@@ -1,7 +1,8 @@
-import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vitest';
 
-const storyEvidence = createRequire(import.meta.url)('../../dist/instrument/story-evidence.cjs') as typeof import('./story-evidence.cjs');
+const { default: storyEvidence } = (await import('../../dist/instrument/story-evidence.cjs')) as {
+  default: typeof import('./story-evidence.cjs');
+};
 
 describe('the evidence after a story fills', () => {
   function recording() {
@@ -84,6 +85,38 @@ describe('the evidence after a story fills', () => {
     evidence.returned(13);
     expect(evidence.read('case')).toEqual({
       counts: [[11, 1], [13, 1]], amplifiers: undefined, growth: undefined, growthPartial: false,
+    });
+  });
+
+  it('keeps counting after too many callback entries without matching returns', () => {
+    const evidence = recording();
+    evidence.visit(11);
+    for (let call = 0; call < 2048; call += 1) evidence.visit(13);
+    evidence.returned(11);
+    expect(evidence.read('case')).toMatchObject({
+      counts: [[11, 1], [13, 2048]], amplifiers: undefined, growth: undefined,
+    });
+
+    evidence.use('next case');
+    evidence.visit(11);
+    evidence.returned(11);
+    expect(evidence.read('next case')?.amplifiers).toMatchObject([{ callee: 11, calls: 1 }]);
+  });
+
+  it('reports incomplete call evidence when one call in a run unwinds', () => {
+    const evidence = recording();
+    evidence.visit(11);
+    evidence.visit(13);
+    evidence.visit(12);
+    for (let call = 0; call < 32; call += 1) {
+      evidence.visit(13);
+      evidence.returned(13);
+    }
+    evidence.returned(11);
+    expect(evidence.read('case')).toMatchObject({
+      counts: [[11, 1], [12, 1], [13, 33]],
+      amplifiers: [{ callee: 11, calls: 1 }],
+      amplifierRunsOmitted: true,
     });
   });
 

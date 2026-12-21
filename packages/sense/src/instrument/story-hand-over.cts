@@ -147,9 +147,9 @@ function createHandOver(engine: Engine, parts: Parts | undefined, saying: Saying
       if (names === '@') return;
     }
     if (at === 1) names = names.slice(1);
-    if (region !== 0 && saying.handed !== undefined) saying.handed(base + region, names, own ? values.slice(1) : values);
-    if (!room(region)) return;
     try {
+      if (region !== 0 && saying.handed !== undefined) saying.handed(base + region, names, own ? values.slice(1) : values);
+      if (!room(region)) return;
       if (region !== 0) saying.put(`handed ${rendering}${handed.said(names.split(','), own ? values.slice(1) : values).join(', ')}`, lead === 126 ? `${module}\0${region}` : undefined);
       else held.set(module, saying.put(`holds ${handed.said(names.split(','), values).join(', ')}`));
     } catch {

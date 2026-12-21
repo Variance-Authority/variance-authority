@@ -119,3 +119,47 @@ for (const n of [4, 8, 16, 32]) {
     rmSync(root, { recursive: true, force: true });
   }
 }, 120_000);
+
+it('reports an omitted run and keeps complete runs after story overflow', () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'superlinear-unwind-')));
+  const scenario = 'unwind-after-overflow';
+  try {
+    layOut(root);
+    writeFileSync(join(root, 'src/scan.js'), `
+export function scan(length) {
+  if (length === 0) throw new RangeError('zero length');
+  let visits = 0;
+  for (let at = 0; at < length; at++) visits += at;
+  return visits;
+}
+function step(value) { return value + 1; }
+export function caller(calls) {
+  try { scan(0); } catch {}
+  let visits = 0;
+  for (let at = 1; at <= calls; at++) visits += scan(at) + step(at);
+  return visits;
+}
+`);
+    writeFileSync(join(root, 'src/scenarios', scenario + '.test.js'), `
+import { expect, test } from 'vitest';
+import { scan, caller } from '../scan.js';
+test('catch then continue', () => {
+  expect(scan(17_000_000)).toBeGreaterThan(0);
+  expect(caller(32)).toBeGreaterThan(0);
+});
+`);
+    record(root, scenario);
+    const amplifiers = amplifiersOf(root, scenario);
+    expect(amplifiers).toMatchObject({
+      stories: 1, partial: 0, storiesWithOmittedRuns: 1, unresolved: 0,
+      found: expect.arrayContaining([expect.objectContaining({
+        caller: expect.objectContaining({ name: 'caller' }),
+        callee: expect.objectContaining({ name: 'step' }),
+        callsPerEntry: [32, 32],
+      })]),
+    });
+    expect(amplifiers.found.some((row) => row.caller?.name === 'caller' && row.callee.name === 'scan')).toBe(false);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}, 120_000);

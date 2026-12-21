@@ -228,6 +228,7 @@ function storyBytes(
       ...(ticks.length === 0 ? {} : { ticks }),
       ...(returns.length === 0 ? {} : { returns: returns.length / 2 }),
       ...(amplifiers === undefined ? {} : { amplifierEdges: amplifiers }),
+      ...(amplifiers !== undefined && evidence?.amplifierRunsOmitted === true ? { amplifierRunsOmitted: true } : {}),
       ...(growth === undefined ? {} : { arrayGrowth: growth, growthPartial: evidence!.growthPartial }),
       ...(counts === undefined ? {} : { counts }),
       ...(tape.stamps === undefined ? {} : { stamped: true, ...(page.end === undefined ? {} : { end: page.end }), ...(crossed.length === 0 ? {} : { crossed }) }),

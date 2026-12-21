@@ -23,8 +23,14 @@ use crate::story_regions::{family, records_of, Family, Regions, Within};
 /// entry's ordinal. Rows are keyed by [`Regions::identity`] instead, so two records' sightings of one function merge.
 type Function = (u32, u32, u32);
 
-/// One story's edges, whether it lost some of what its test ran, the files of it the record holds no regions for, and its family.
-type Told = (bool, Vec<String>, Vec<Edge<Function>>, Option<Family>);
+/// The resolved edges and the gaps in one story's amplifier evidence.
+struct Told {
+    partial: bool,
+    runs_omitted: bool,
+    unresolved: Vec<String>,
+    edges: Vec<Edge<Function>>,
+    family: Option<Family>,
+}
 
 const BATCH_WORDS: usize = 4096;
 
@@ -134,6 +140,8 @@ pub struct Amplifiers {
     /// Stories that lost some of what their test ran, or hold another test's work run in the middle: read, but no
     /// evidence for either mark.
     pub partial: u32,
+    /// Stories with saved amplifier evidence that omitted at least one caller run.
+    pub stories_with_omitted_runs: Option<u32>,
     /// Files a story ran at a text the record beside it holds no regions for, whose visits are not read.
     pub unresolved: u32,
     /// Story files that could not be read as stories.
@@ -156,18 +164,19 @@ pub fn story_amplifiers(stories: Vec<String>, limit: u32) -> napi::Result<Amplif
             let directory = directories.binary_search(&path.parent()?).ok()?;
             let regions = &regions[directory];
             let (header, source) = story_file::observations::<Vec<Edge>>(path, "amplifierEdges")?;
-            let (partial, observations, functions, unresolved) = match source {
+            let (partial, runs_omitted, observations, functions, unresolved) = match source {
                 Observations::Recorded { rows, points } => {
                     let (places, _, functions, unresolved) = regions.places(&rows);
                     let edges = points.into_iter()
                         .filter_map(|edge| edge.map(|ordinal| places.get(ordinal as usize)?.filter(|place| place.entry).map(|place| place.function)))
                         .collect();
-                    (false, edges, functions, unresolved)
+                    let runs_omitted = header.get("amplifierRunsOmitted").and_then(serde_json::Value::as_bool) == Some(true);
+                    (false, runs_omitted, edges, functions, unresolved)
                 }
                 Observations::Tape(story) => {
                     let (places, shapes, functions, unresolved) = regions.places(&story.rows);
                     let edges = story_amplifiers::walk(&story.visits, &story.returns, &places, &shapes).0;
-                    (story.partial, edges, functions, unresolved)
+                    (story.partial, false, edges, functions, unresolved)
                 }
             };
             let edges = observations
@@ -177,19 +186,20 @@ pub fn story_amplifiers(stories: Vec<String>, limit: u32) -> napi::Result<Amplif
                     Some((directory as u32, row, ordinal))
                 }))
                 .collect();
-            Some((partial, unresolved, edges, family(&header)))
+            Some(Told { partial, runs_omitted, unresolved, edges, family: family(&header) })
         })
         .collect();
-    let unresolved = told.iter().flatten().flat_map(|(_, unresolved, _, _)| unresolved).collect::<rustc_hash::FxHashSet<_>>().len() as u32;
-    let partial = told.iter().flatten().filter(|(partial, _, _, _)| *partial).count() as u32;
+    let unresolved = told.iter().flatten().flat_map(|one| &one.unresolved).collect::<rustc_hash::FxHashSet<_>>().len() as u32;
+    let partial = told.iter().flatten().filter(|one| one.partial).count() as u32;
+    let omitted = told.iter().flatten().filter(|one| one.runs_omitted).count() as u32;
     let unreadable = told.iter().filter(|one| one.is_none()).count() as u32;
-    let lines: Vec<Option<u32>> = told.iter().map(|one| one.as_ref().and_then(|(_, _, _, key)| key.as_ref()).map(|key| key.2 as u32)).collect();
-    let families = story_amplifier_rows::families(told.iter().map(|one| one.as_ref().map(|(_, _, _, key)| key.as_ref())));
+    let lines: Vec<Option<u32>> = told.iter().map(|one| one.as_ref().and_then(|one| one.family.as_ref()).map(|key| key.2 as u32)).collect();
+    let families = story_amplifier_rows::families(told.iter().map(|one| one.as_ref().map(|one| one.family.as_ref())));
     let reads: Vec<Read<Edge<Function>>> = told
         .into_iter()
         .zip(families)
         .enumerate()
-        .filter_map(|(story, (one, family))| one.map(|(partial, unresolved, edges, _)| Read { story, family, partial: story_amplifier_rows::marks_nothing(partial, &unresolved), edges }))
+        .filter_map(|(story, (one, family))| one.map(|one| Read { story, family, partial: story_amplifier_rows::marks_nothing(one.partial, &one.unresolved), edges: one.edges }))
         .collect();
     let (reads, functions) = story_amplifier_rows::merged(reads, |(directory, row, ordinal): Function| (regions[directory as usize].identity(row), ordinal));
     let rows = story_amplifier_rows::amplifiers(&reads);
@@ -199,6 +209,7 @@ pub fn story_amplifiers(stories: Vec<String>, limit: u32) -> napi::Result<Amplif
     };
     Ok(Amplifiers {
         partial,
+        stories_with_omitted_runs: (omitted > 0).then_some(omitted),
         unresolved,
         unreadable,
         edges: rows.len() as u32,

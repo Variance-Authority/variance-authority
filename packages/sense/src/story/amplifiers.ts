@@ -56,6 +56,7 @@ export interface NativeAmplifierRow {
 /** What the addon read across the stories asked about. */
 export interface NativeAmplifiers {
   readonly partial: number;
+  readonly storiesWithOmittedRuns?: number | null;
   readonly unresolved: number;
   readonly unreadable: number;
   readonly edges: number;
@@ -136,6 +137,8 @@ export interface Amplifiers {
   readonly stories: number;
   /** Stories whose tape lost some of what the case ran, or holds another case's work run in the middle of it: they mark nothing. */
   readonly partial: number;
+  /** Stories whose saved evidence omitted a caller run with a missing return. Their complete runs are still read. */
+  readonly storiesWithOmittedRuns?: number;
   /** Files a story ran at a text the record beside it holds no regions for, whose visits are not read. */
   readonly unresolved: number;
   readonly unreadable: number;
@@ -177,6 +180,7 @@ export function readAmplifiers(root: string, entries: readonly StoryEntry[], lim
     edges: answer.edges,
     stories: entries.length,
     partial: answer.partial,
+    ...(answer.storiesWithOmittedRuns == null ? {} : { storiesWithOmittedRuns: answer.storiesWithOmittedRuns }),
     unresolved: answer.unresolved,
     unreadable: answer.unreadable,
   };
