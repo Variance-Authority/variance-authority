@@ -66,7 +66,10 @@ export function panesOf(record: ViewRecord | undefined, suite: string, { history
     ]);
   tabs.push({
     ...tab('overview', 'Overview', () => []),
-    element: () => runOverview(coverage?.evidence() ?? { coverage: [], cost: [] }, evidence !== undefined),
+    element: () => runOverview(coverage?.evidence() ?? { coverage: [], cost: [] }, evidence !== undefined, {
+      suite, commit: coverage?.commit, testFiles: coverage?.tests.count, cases: cases?.count,
+      others: (tests?.suites ?? []).flatMap(({ name, cases: held }) => name === undefined || name === suite || held === 0 ? [] : [{ name, cases: held }]),
+    }),
   });
   if (mapped !== undefined) tabs.push(mapped.tab);
   if (evidence !== undefined) tabs.push(evidence.tab);

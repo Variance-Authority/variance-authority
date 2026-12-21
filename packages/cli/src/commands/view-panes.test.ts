@@ -1,7 +1,8 @@
 // compass: variance-authority.reach.crossings
 import type { DrawnMap, Table } from '@variance-authority/report/map';
 import { attemptsKept, encodeTestCoverage, rawRecord, withCaseSections } from '@variance-authority/sense/test-selection';
-import { describe, expect, it } from 'vitest';
+import { JSDOM } from 'jsdom';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 // Sense publishes the readers of attempts and of the case index and not their writers.
 import { attemptsSection } from '../../../sense/src/test-selection/__fixtures__/attempts.js';
 import { encodeAsSetExecutionIndex } from '../../../sense/src/test-selection/execution-set-format.js';
@@ -47,6 +48,22 @@ const column = (table: Table, name: string): unknown[] => {
 const tab = (id: string) => panes.tabs.find((held) => held.id === id)!;
 
 describe('the panes of a record', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('names on the Overview every other suite with recorded cases, and not its own or an empty one', () => {
+    vi.stubGlobal('document', new JSDOM().window.document);
+    const tests = {
+      suites: [{ name: 'unit', cases: 1 }, { name: 'chromium', cases: 2 }, { name: 'site', cases: 0 }],
+      files: ['a.test.ts'], filePackage: [-1], packages: [], suite: [0, 1, 1], file: [0, 0, 0], name: ['a', 'b', 'c'],
+      took: [1, 1, 1], modules: [1, 1, 1], reached: [0, 0, 0],
+    };
+    const { tabs } = panesOf(openRecord(rawRecord(encodeTestCoverage(COVERAGE))), 'unit', { tests });
+    const overview = tabs.find(({ id }) => id === 'overview')!.element!();
+    expect(overview.textContent).toContain('leave out chromium (2 cases).');
+  });
+
   it('uses the scoped Map as its home and honours explicit addresses', () => {
     const whole: DrawnMap = { current: true, areas: [], roles: [], packages: [] };
     const scoped: DrawnMap = {

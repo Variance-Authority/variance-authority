@@ -1,18 +1,22 @@
 # View: the execution record as one page you open from disk
 
 `variance view` turns the [execution record](execution-record.md), the file a
-recorded test run leaves, into one HTML file and prints its path. The page holds
-the whole record of one suite and reads it in your browser: every test file,
-case, source file and region the run recorded, with nothing cut. Beside the
-record it draws two pictures. The [Tests tab](#the-tests-tab) shows how large
-and how slow your tests are, across every recorded suite. The [Map](#the-map)
-shows what the repository's packages import and where recorded regions and test
-cost are concentrated. Start at **Overview** to find coverage gaps and the
-highest-cost test files. Start it [from a source path](#start-the-map-from-a-path) to see what that part of the
-repository reaches. In the [live Map](#switch-starts-in-the-live-map), you can
-switch paths and choose saved lenses. The dependency map needs no recorded run. You can
-open the HTML export from disk, attach it to a CI run as an artifact, or link
-it from a pull request. The export is self-contained.
+recorded test run leaves, into one HTML file and prints its path. Open the page
+from disk to find:
+
+- which source files and directories your tests leave unentered, and which test
+  files cost the most time, on the [Overview](#overview) and in
+  [Run evidence](#run-evidence);
+- what the repository's packages import and which of them your edit affects, on
+  the [Map](#the-map);
+- how large and how slow your tests are, across every recorded suite, in the
+  [distribution of cases](#the-distribution-of-cases);
+- every test file, case, source file and region the run recorded, with nothing
+  cut, under [Tests, History and Record](#what-each-section-shows).
+
+The page needs no network and no server, so you can attach it to a CI run as an
+artifact or link it from a pull request. The Map of imports needs no recorded
+run.
 
 ## Open it
 
@@ -31,60 +35,141 @@ With no recorded run yet, the page holds [the Map](#the-map) alone.
 everything about your tests. Where the repository declares several suites,
 `--suite <name>` picks the one whose record the page holds.
 
-### Start the Map from a path
+## Overview
 
-```bash
-npx variance view --from apps/storefront/src/entry/
-```
+With a record, the page opens on **Overview**. Each card links to the rows
+behind its figure:
 
-The Map starts with every indexed file under that directory, including tests and
-support files. It follows their imports into packages anywhere in the checkout. You can also
-start from one file. Package layers follow the imports shown. Open a package to
-find its dependencies and consumers in the scope. A dashed line and **Type only**
-mark crossings where every reached import is type-only. File roles and test
-counts describe the whole package. The **Starting packages** table lists the
-owners of the starting files, highest layer first. The scoped report is written
-to `variance-view-from.html`.
+- **Recorded suite**: the suite the page reports, its test files and cases, and
+  the commit it was recorded at. Where your repository recorded other suites,
+  the card names them, because the figures on this page leave them out. Run
+  `variance view --suite <name>` to report another one.
+- **Recorded regions entered**: the share of recorded regions at least one test
+  entered. A region is a function, a branch or a module body. An entered region
+  ran; no test need have checked it.
+- **Share of file time before cases**: the part of the test files' time spent
+  before their first case, on starting the worker, the environment, the setup
+  files and the imports. It counts only files whose runner timed these phases.
+- **Highest-cost test files** and **Source files with the most unentered
+  regions**: the first three of each.
 
-### Switch starts in the live Map
+A figure the record does not have reads **Unavailable**, never zero.
 
-Run `variance view live` after indexing, then open the local address it
-prints. Enter a file or directory in **Start from** and choose **Show Map**.
-The drawing updates in place.
+## Run evidence
 
-Choose **Workspace** to start with indexed files owned by members declared by
-the root workspace. The drawing follows their imports throughout the checkout.
-To see the whole checkout, clear **Start from** and choose **Show Map**.
+Choose **Map → Run evidence** to find the directories where unentered regions or
+test time add up. **Measure** chooses what the tiles show:
 
-For paths you come back to, name them in the root `variance.config.json`:
+- **Coverage**: a tile's area is its number of recorded regions, and its colour
+  is the share of them at least one test entered.
+- **Test cost**: a tile's area is the summed cost of its test files. A file's
+  cost is the larger of the duration its runner reported and the sum of its
+  phases, such as setup, import and cases. The sum is not the time you waited:
+  files that ran side by side each count in full.
 
-```json
-{
-  "view": {
-    "lenses": {
-      "Storefront entry": "apps/storefront/src/entry/",
-      "Developer tools": "tools/"
-    }
-  }
-}
-```
+The drawing shows each directory with what is directly inside it. Open a tile to
+go into that directory, or open a file to see its record. **Repository** returns
+to the top.
 
-Choose one from **Saved lenses**. The session keeps the [source index](source-index.md)
-open until you stop the command.
+The table below the drawing lists the same directories and files with their
+exact figures. It includes those too small to label and those the drawing leaves
+out: a file with no regions or no cost, and a file whose runner gave no time,
+which reads as blank and not as zero.
+
+## What each section shows
+
+Each table has a filter box that keeps the rows with a cell containing what you
+type. Each column header sorts the table, the first click largest first.
+
+**Tests** has four views:
+
+- **Distribution** draws the cases of every suite the repository records, as
+  rows: see [the distribution of cases](#the-distribution-of-cases).
+- **Files** lists every test file with its time and its cost, when it started
+  and on which worker where the runner gave them, the machine it ran on where
+  the runs name one, how many cases and regions it reached, and whether its
+  recording finished.
+- **Cases** lists every case the runner reported, with its time, its limit, how
+  it ended, how many regions it entered, and the highest load average and
+  resident memory its timed lines ended at. It is there when the record has a
+  case index. Opening a case lists the time each of its lines took, with the
+  machine's 1-minute load average, the test process's resident memory, the
+  machine's free memory and the page nodes the line added, each read as the line
+  ended and blank where it was not read.
+- **Timeline** places each test file by worker, on the run's clock. A file whose
+  runner gave no start is counted and not placed. Only Playwright records a
+  start today. The view is there when the record has a file to place.
+
+**History** lists every record the [share](sharing.md) keeps of the mainline in
+the last two weeks, one row per commit and suite: when it ran, how long it took,
+its test files, the source files its tests reached, its cases, the highest load
+and resident memory any line of its cases ended at, the machines its runs record
+names with how many test files each ran, the cases it retried and the time their
+earlier attempts cost. A figure the run did not keep is blank. It adds each test
+file's mean time over the window, each retried case with the commits it was
+retried on, and the commits whose suite time moved most from the one kept
+before, over the test files both runs timed, with the files that moved it. A
+record it does not draw, such as a partial run or one the share could not hand
+over, is named with why. `--since <n>d` or `--since <n>w` widens or narrows the
+window, here and for the Map's count of commits. Where there is no series to
+draw, because no share is configured or it keeps nothing in the window, the
+section says why.
+
+**Record** has the readings behind the other sections. Choose one from
+**Inspect**:
+
+- **Source files** lists every source file with its regions, those no test
+  entered, and how many test files reached it.
+- **Regions** lists every function, branch and module body, with its lines and
+  how many test files entered it.
+- **Preconditions** lists what each test file was recorded under.
+- **Before the last run** lists the cases and regions the record kept from the
+  run before, where it kept them.
+- **Attempts**, **Line readings** and any other part the record has are listed
+  as they are stored.
+- **Run metadata** gives the suite, the commit, how the run was recorded, the
+  counts, and the machines the runs name.
+- **Raw sections** lists every section of the file with its size. Open one to
+  see its rows.
+
+Every name in a table is a link. A test file opens what it holds: its cases, the
+regions it entered and its preconditions. A source file opens its regions and
+the test files that entered it; a region opens the test files that entered it.
+
+## The distribution of cases
+
+**Tests → Distribution** draws every recorded case once, in rows, so you see how
+many of your tests are small and where their time goes. Two buttons choose the
+rows:
+
+- **code entered**: how much of the repository the case ran, from one source
+  file, through one package and 2–3 packages, to 4 or more.
+- **time taken**: how long the case took, from under 10 ms to over 10 s.
+
+Two more choose what makes a row wide: the number of its cases, or their total
+time. Each colour is a suite, and the legend counts its cases. The five largest
+suites have a colour of their own and the rest share a grey one. A row opens its
+cases, the slowest first. A package's page on the Map draws the same picture of
+the cases whose test file is in that package.
+
+Rows by code entered count the files a case ran, not what its name or its suite
+calls it: a test in a suite named `unit` that runs five packages stands in the
+top row. A line below the picture counts what is missing from it: cases that
+entered no recorded function, cases that ran several files and none in a
+package, and cases that carry no time.
 
 ## The Map
 
-With a report that holds test files and source regions, choose **Map → Run evidence** to find directories with
-unentered regions or see where test cost adds up. In **Coverage**, tile area
-shows recorded region count and color shows the share entered by at least one
-test. In **Test cost**, tile area shows summed file cost, including runner
-phases. Open a directory to see its files, or a file to open its record. The
-table includes zero and unavailable readings.
+**Map** has two views. **Dependencies** draws packages and their imports, and is
+what the rest of this section describes. [**Run evidence**](#run-evidence) draws
+directories by what the recorded run measured. It is there when the record has
+test files and source regions.
 
-Choose **Dependencies** to see how a repository fits together, which packages stand on the change
-in your checkout, which packages change most often, where the tests do and do
-not reach and, with `--concurrent`, where
-[unmerged work](#see-where-unmerged-work-is) is going on. Every box is a package, and a line runs from a package to one it imports.
+Dependencies shows how a repository fits together, which packages stand on the
+change in your checkout, which packages change most often, where the tests do
+and do not reach and, with `--concurrent`, where
+[unmerged work](#see-where-unmerged-work-is) is going on. Every box is a
+package, and a line runs from a package to one it imports.
 Height is the dependency layer: layer 1 imports no other package, and every
 other package stands one above the highest it imports. Packages that import each
 other share a layer.
@@ -122,9 +207,11 @@ the nine need no recorded run:
   change is every file that differs from the commit where your checkout left the
   mainline, committed or not, except files git ignores, and the page names that
   commit. Run `variance view` again after an edit to see it. This colouring uses
-  the scoped crossings when you start from a path. The whole-repository Map
-  omits imports made only by tests when it colours packages by this change. The colouring does not say
-  whether the change is right. Folders are not coloured by it.
+  the scoped crossings when you
+[start from a path](#start-the-map-from-a-path). The whole-repository Map
+  omits imports made only by tests when it colours packages by this change. The
+  colouring does not say whether the change is right. Folders are not coloured
+  by it.
 - **how often it changes**: how many commits that landed on the mainline changed
   each package's source in the last two weeks, or in the window `--since` sets.
   They are read from the mainline as you last fetched it, so your branch's own
@@ -135,8 +222,9 @@ the nine need no recorded run:
   brighter the blue, the more commits. The colours divide the counts your
   repository has, so none marks a limit we chose. Folders are not coloured by
   it. In a shallow clone the page says that older commits may be missing.
-- **unmerged work**: how many worktrees and branches active in the last two hours edit each package.
-  It is there only [with `--concurrent`](#see-where-unmerged-work-is).
+- **unmerged work**: how many worktrees and branches active in the last two
+  hours edit each package. It is there only
+  [with `--concurrent`](#see-where-unmerged-work-is).
 
 The other three read what your recorded runs hold:
 
@@ -172,17 +260,59 @@ importing package's did of theirs. The wider the gap, the stronger the line. The
 importing package's tests may pass while what it stands on is barely tested. The
 list under the picture names every such import, the widest gap first, and a
 package's page lists the less-tested packages it imports and the better-tested
-ones that import it. A package with nothing recorded is in no comparison, nor is one that
-`package.json` does not name among its workspaces, whose page says so. When the
-Map groups packages into area boxes, the list supplies their gap comparisons.
+ones that import it. A package with nothing recorded is in no comparison, nor is
+one that `package.json` does not name among its workspaces, whose page says so.
+When the Map groups packages into area boxes, the list supplies their gap
+comparisons.
 [`variance coverage --packages`](own-fewer-tests.md#ask-which-code-only-distant-tests-run)
 counts the same way in a terminal.
 
-The dependency map is drawn from the [source index](source-index.md) that `variance index`
-keeps, not from the record, so an edit to an import shows once you run
-`variance index` again. Which files you changed, and how often each
-package changed, is read from git when the page is written. The dependency diagram draws no files: a
-folder's page lists the ones the record holds.
+The dependency map is drawn from the [source index](source-index.md) that
+`variance index` keeps, not from the record, so an edit to an import shows once
+you run `variance index` again. Which files you changed, and how often each
+package changed, is read from git when the page is written. Dependencies draws
+no files: a folder's page lists the ones the record holds.
+
+### Start the Map from a path
+
+```bash
+npx variance view --from apps/storefront/src/entry/
+```
+
+The Map starts with every indexed file under that directory, including tests and
+support files. It follows their imports into packages anywhere in the checkout.
+You can also start from one file. Package layers follow the imports shown. Open
+a package to find its dependencies and consumers in the scope. A dashed line and
+**Type only** mark crossings where every reached import is type-only. File roles
+and test counts describe the whole package. The **Starting packages** table
+lists the owners of the starting files, highest layer first. The scoped report
+is written to `variance-view-from.html`.
+
+### Switch starts in the live Map
+
+Run `variance view live` after indexing, then open the local address it
+prints. Enter a file or directory in **Start from** and choose **Show Map**.
+The drawing updates in place.
+
+Choose **Workspace** to start with indexed files owned by members declared by
+the root workspace. The drawing follows their imports throughout the checkout.
+To see the whole checkout, clear **Start from** and choose **Show Map**.
+
+For paths you come back to, name them in the root `variance.config.json`:
+
+```json
+{
+  "view": {
+    "lenses": {
+      "Storefront entry": "apps/storefront/src/entry/",
+      "Developer tools": "tools/"
+    }
+  }
+}
+```
+
+Choose one from **Saved lenses**. The session keeps the
+[source index](source-index.md) open until you stop the command.
 
 ### See where unmerged work is
 
@@ -241,106 +371,27 @@ covers the install and the wrap for these four, and
 [Record a run](trace.md#record-a-run) says how to keep the record at a path you
 name in CI.
 
-## What you see with a record
-
-With a record, **Overview** opens first. It shows the share of recorded regions
-entered, time spent before cases where it was measured, and the files with the
-highest cost or the most unentered regions. Open a file to see its evidence.
-Use **Record → Run metadata** for the suite, commit, recording details and
-machines named by the run.
-
-## What each section shows
-
-- **Overview**: findings from the recorded suite, with links to their evidence.
-- **Map**: the repository's packages and what they import, as a picture: see
-  [the Map](#the-map).
-- **Tests**: the cases of every suite the repository records, as a picture of
-  rows: see [the Tests tab](#the-tests-tab).
-- Under **Tests**, **Files** lists every test file with its time, when it started and on which
-  worker where the runner gave them, the machine it ran on where the runs name
-  one, how many cases and regions it reached, and whether its recording
-  finished.
-- Under **Tests**, **Cases** lists every case the runner reported, with its time, its limit, how it
-  ended, how many regions it entered, and the highest load average and resident
-  memory its timed lines ended at. Present when the record has a case index.
-  Opening a case lists the time each of its lines took, with the machine's
-  1-minute load average, the test process's resident memory, the machine's free
-  memory and the page nodes the line added, each read as the line ended and blank where it was
-  not read.
-- Under **Tests**, **Timeline** places each test file by worker, placed on the run's clock. A file
-  whose runner gave no start is counted and not placed. Only Playwright records
-  a start today. The view appears in Tests when the record has a file to place.
-- **Record → Source files**: every source file, with its regions, those no test entered, and
-  how many test files reached it.
-- **Record → Regions**: every function, branch and module body, with its lines and how
-  many test files entered it.
-- **Record → Preconditions**: what each test file was recorded under.
-- **Record → Before the last run**: the cases and regions the record kept from the run
-  before, where it kept them.
-- **Record** also offers sections the record carries, such as **Attempts** and
-  **Line readings**.
-- **History**: every record the [share](sharing.md) keeps of the mainline in
-  the last two weeks, one row per commit and suite: when it ran, how long it
-  took, its test files, the source files its tests reached, its cases, the
-  highest load and resident memory any line of its cases ended at, the
-  machines its runs record names with how many test files each ran, the
-  cases it retried and the time their earlier attempts cost. A figure the run
-  did not keep is blank. It adds each test file's mean time over the window,
-  each retried case with the commits it was retried on, and the commits whose
-  suite time moved most from the one kept before, over the test files both
-  runs timed, with the files that moved it. A record it does not draw, such as
-  a partial run or one the share could not hand over, is named with why.
-  `--since <n>d` or `--since <n>w` widens or narrows the window, here and
-  for the Map's count of commits. Where there is
-  no series to draw, because no share is configured or it keeps nothing in the
-  window, the tab says why.
-- **Record → Raw sections**: every section of the file with its size. Open one to see its
-  rows.
-
-Every name in a table is a link. A test file opens what it holds: its cases, the
-regions it entered and its preconditions. A source file opens its regions and
-the test files that entered it; a region opens the test files that entered it.
-
-## The Tests tab
-
-The Tests tab draws every recorded case once, in rows, so you see how many of
-your tests are small and where their time goes. Two buttons choose the rows:
-
-- **code entered**: how much of the repository the case ran, from one source
-  file, through one package and 2–3 packages, to 4 or more.
-- **time taken**: how long the case took, from under 10 ms to over 10 s.
-
-Two more choose what makes a row wide: the number of its cases, or their total
-time. Each colour is a suite, and the legend counts its cases. The five largest
-suites have a colour of their own and the rest share a grey one. A row opens its
-cases, the slowest first. A package's page on the Map draws the same picture of
-the cases whose test file is in that package.
-
-Rows by code entered count the files a case ran, not what its name or its suite
-calls it: a test in a suite named `unit` that runs five packages stands in the
-top row. A line below the picture counts what is missing from it: cases that
-entered no recorded function, cases that ran several files and none in a
-package, and cases that carry no time.
-
 ## Limits
 
-- One page holds the record of one suite, and the [Tests tab](#the-tests-tab)
-  alone draws the cases of the others. A case of another suite is listed there,
+- One page holds the record of one suite, and the
+  [distribution of cases](#the-distribution-of-cases) alone draws the cases of
+  the others. A case of another suite is listed there,
   and does not open. `--suite <name>` picks it when the repository declares
   more than one; without it, the first declared suite that has a record is read.
 - The **Machines** table on **Record → Run metadata** comes from
   [`coverage.runs.json`](information.md#sense-runtime-information), which the same
   run writes. A file whose runs name no one machine is counted as `(none named)`.
   Where that file names no machine, cannot be read or stands at another commit,
-  the Overview says which instead.
+  **Run metadata** says which instead.
 - The page is as large as the record, compressed: a record of a few thousand
   test files makes a page of a few megabytes.
 - The page decompresses the record itself, with `DecompressionStream`, which
   every current Chrome, Edge, Firefox and Safari has.
 - With no record on disk, the page holds the Map alone, and the command names on
   stderr where it looked. It writes no page when `--suite` names the suite with
-  no record, or when the Map has nothing to draw either: no source index, or no package in it.
-- The History tab reads every kept record in the window whole, once: the first
+  no record, or when the Map has nothing to draw either: no source index, or no
+  package in it.
+- **History** reads every kept record in the window whole, once: the first
   open of a wide window fetches each one and says on stderr how far it has
   got. What it learnt from each commit and each record is kept in the cache,
   so the next open asks the share only which commits it keeps, and reads the
@@ -351,7 +402,20 @@ package, and cases that carry no time.
 
 Read this to share a link to one row.
 
-The address is the page's position: `#<tab>` opens a tab, such as `#files` or
-`#modules`. `#evidence` opens Run evidence, and `#<kind>/<name>` opens one row: `#test/<file>`, `#module/<file>`,
-`#case/<id>`, `#tier/<size|time>/<row>`, `#area/<id>`, `#package/<name>`, `#folder/<package>#<path>` or
-`#section/<name>`, the part after the slash percent-encoded. An address that names nothing the page holds says so.
+The address is the page's position. `#<tab>` opens a view:
+
+- `#overview`, `#map`, `#evidence`, `#tests`, `#files`, `#cases`, `#timeline`
+  and `#history`;
+- `#modules` for the source files, `#regions`, `#preconditions`, `#before`,
+  `#run-metadata`, and `#record` for the raw sections.
+
+`#<kind>/<name>` opens one row, the part after the slash percent-encoded:
+
+- `#test/<file>`, `#case/<id>` and `#tier/<size|time>/<row>`;
+- `#module/<file>` and `#region/<row>`;
+- `#area/<id>`, `#package/<name>` and `#folder/<package>#<path>`;
+- `#evidence-measure/<coverage|cost>` and
+  `#evidence-folder/<coverage|cost>/<directory>`;
+- `#section/<name>`.
+
+An address that names nothing the page holds says so.

@@ -113,7 +113,7 @@ describe.runIf(BROWSER_AVAILABLE)('the view page in a browser', () => {
       await chooser.waitFor();
       expect(await chooser.inputValue()).toBe(expected);
       if (expected === 'coverage') {
-        await page!.getByRole('group', { name: 'Treemap' }).getByRole('button', { name: /66\.6% entered/u }).waitFor();
+        await page!.getByRole('group', { name: 'Treemap' }).getByRole('button', { name: /^src\/ · .*66\.6% entered/u }).waitFor();
       }
     }
   });

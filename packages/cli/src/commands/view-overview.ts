@@ -1,11 +1,21 @@
 // compass: variance-authority.reach.crossings
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { address, html } from '@variance-authority/report/map';
-import { evidenceFigures, writtenEnteredShare, type EvidenceFile, type EvidenceRows } from './view-evidence-data.js';
+import { evidenceFigures, writtenEnteredShare, writtenShare, type EvidenceFile, type EvidenceRows } from './view-evidence-data.js';
 
 const NUMBER = new Intl.NumberFormat('en-US');
-const SHARE = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 1 });
+const counted = (count: number, noun: string): string => `${NUMBER.format(count)} ${noun}${count === 1 ? '' : 's'}`;
 const milliseconds = (value: number): string => value < 1000 ? `${NUMBER.format(value)} ms` : `${NUMBER.format(Math.round(value / 10) / 100)} s`;
+
+/** What the figures were recorded from, and what they say nothing about. */
+export interface OverviewScope {
+  readonly suite: string;
+  readonly commit?: string | undefined;
+  readonly testFiles?: number | undefined;
+  readonly cases?: number | undefined;
+  /** The other suites with recorded cases; no figure here counts them. */
+  readonly others: readonly { readonly name: string; readonly cases: number }[];
+}
 
 function link(text: string, to: string): HTMLAnchorElement {
   const item = html('a', 'go', text) as HTMLAnchorElement;
@@ -16,6 +26,21 @@ function link(text: string, to: string): HTMLAnchorElement {
 function finding(label: string, figure: string, reading: string): HTMLElement {
   const card = html('section', 'overview-card');
   card.append(html('h2', '', label), html('strong', 'overview-figure', figure), html('p', '', reading));
+  return card;
+}
+
+function scopeCard({ suite, commit, testFiles, cases, others }: OverviewScope): HTMLElement {
+  const counts = [...(testFiles === undefined ? [] : [counted(testFiles, 'test file')]), ...(cases === undefined ? [] : [counted(cases, 'case')])];
+  const recorded = [counts.join(', '), ...(commit === undefined ? [] : [`recorded at commit ${commit}`])].filter((part) => part !== '').join(', ');
+  const card = finding('Recorded suite', suite, recorded === '' ? '' : `${recorded}.`);
+  card.classList.add('overview-scope');
+  if (others.length > 0) {
+    const left = new Intl.ListFormat('en-US').format(others.map(({ name, cases: held }) => `${name} (${counted(held, 'case')})`));
+    const note = html('p', '', `The figures on this page leave out ${left}. To report another suite, run `);
+    note.append(html('code', '', `variance view --suite ${others[0]!.name}`), '.');
+    card.append(note);
+  }
+  card.append(link('Run metadata', '#run-metadata'));
   return card;
 }
 
@@ -37,7 +62,7 @@ function ranking(title: string, rows: readonly EvidenceFile[], valueOf: (row: Ev
 }
 
 /** Findings from the same recorded regions and file costs the evidence view uses. */
-export function runOverview(rows: EvidenceRows, evidenceAvailable: boolean): HTMLElement {
+export function runOverview(rows: EvidenceRows, evidenceAvailable: boolean, scope: OverviewScope): HTMLElement {
   const root = html('div', 'run-overview');
   const { weight: regions = 0, entered = 0, share } = evidenceFigures(rows.coverage);
   const spend = rows.cost.filter(({ before, weight }) => before !== undefined && weight !== undefined);
@@ -46,7 +71,7 @@ export function runOverview(rows: EvidenceRows, evidenceAvailable: boolean): HTM
   const coverage = finding('Recorded regions entered', share === undefined ? 'Unavailable' : writtenEnteredShare(share),
     regions > 0 ? `${NUMBER.format(entered)} of ${NUMBER.format(regions)} recorded regions entered. ${NUMBER.format(regions - entered)} unentered.`
       : 'The record has no regions to count.');
-  const timing = finding('Share of file time before cases', total === undefined || total === 0 ? 'Unavailable' : SHARE.format(before / total),
+  const timing = finding('Share of file time before cases', total === undefined || total === 0 ? 'Unavailable' : writtenShare(before / total),
     total === undefined ? 'The record has no measured phases before cases.'
       : `${milliseconds(before)} before cases out of ${milliseconds(total)} summed across files with phase timings. Longer files contribute more to this share.`);
   if (evidenceAvailable) {
@@ -55,13 +80,15 @@ export function runOverview(rows: EvidenceRows, evidenceAvailable: boolean): HTM
   }
   const slow = ranking('Highest-cost test files', rows.cost, ({ weight }) => weight ?? 0, milliseconds, 'test');
   const gaps = ranking('Source files with the most unentered regions', rows.coverage, ({ weight, entered }) => (weight ?? 0) - (entered ?? 0), NUMBER.format, 'module');
-  root.append(coverage, timing, ...[slow, gaps].filter((card) => card !== undefined));
+  root.append(scopeCard(scope), coverage, timing, ...[slow, gaps].filter((card) => card !== undefined));
   return root;
 }
 
 export const OVERVIEW_STYLE = `
 .run-overview{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}
 .overview-card{padding:1.15rem 1.25rem;background:var(--panel);border:1px solid var(--hairline);border-radius:6px;min-width:0}
+.overview-scope{grid-column:1/-1}
+.overview-scope .overview-figure{font-size:1.35rem}
 .overview-card h2{color:var(--ivory);font-size:.92rem;letter-spacing:normal;text-transform:none;margin:0 0 .45rem}
 .overview-card p{margin:.5rem 0 .7rem}
 .overview-figure{display:block;color:var(--ivory);font-size:clamp(1.7rem,4vw,2.7rem);line-height:1.15}

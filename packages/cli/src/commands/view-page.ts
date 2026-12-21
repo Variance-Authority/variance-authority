@@ -118,6 +118,8 @@ export const EVIDENCE_STYLE = `
 .evidence-canvas{position:relative;overflow:hidden;height:clamp(280px,52vh,520px);border:1px solid var(--hairline);background:var(--deep)}
 .evidence-tile{box-sizing:border-box;position:absolute;display:flex;flex-direction:column;justify-content:center;text-align:left;overflow:hidden;white-space:nowrap;border:0;border-radius:0;padding:0;box-shadow:inset 0 0 0 1px var(--deep);color:var(--ink,#f3f4f6);background:var(--fill,#3d536c);font:inherit;font-size:10px;line-height:1.3;cursor:pointer}
 .evidence-tile span,.evidence-tile strong{box-sizing:border-box;display:block;max-width:100%;padding-inline:3px;overflow:hidden;text-overflow:ellipsis}
+.evidence-tile.outer{flex-direction:row;justify-content:flex-start;align-items:flex-start;line-height:20px}
+.evidence-tile.outer strong{flex:none}
 .evidence-tile:hover{box-shadow:inset 0 0 0 2px var(--ivory);color:var(--ink,#f3f4f6)}
 .evidence-legend{padding:0;list-style:none;font-size:12px}
 .evidence-legend[hidden]{display:none}

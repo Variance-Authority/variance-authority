@@ -3,9 +3,9 @@
  * `coverage.bin` as tables: what the page `variance view` writes lists.
  *
  * Every row of every table is a row of the record, read when it is drawn, and
- * none is left out. Nothing is computed that the record does not hold, except
- * one relation read both ways: which test files and cases entered a region, and
- * which regions a test file or a case entered.
+ * none is left out. Three things are computed from what the record holds: which
+ * test files and cases entered a region and which regions each entered, how many
+ * regions of a source file any test entered, and what a test file cost.
  */
 
 import { address, type Detail, gathered, listed, once, rowsOf, type Table } from '@variance-authority/report/map';
@@ -342,7 +342,7 @@ export function machineCounts(on: Readonly<Record<string, string>>, count: numbe
   return [...named, ...(files.has(NONE_NAMED) ? [NONE_NAMED] : [])].map((machine) => [machine, files.get(machine)!] as const);
 }
 
-/** The Overview's table of {@link machineCounts}. */
+/** The Run metadata view's table of {@link machineCounts}. */
 function machinesTable(on: Readonly<Record<string, string>>, count: number, testPath: (row: number) => string): Table {
   const rows = machineCounts(on, count, testPath);
   return listed({ id: 'machines', label: 'Machines', hint: 'the machine each test file ran on, as the runs beside the record name it' }, ['machine', 'test files'], rows);

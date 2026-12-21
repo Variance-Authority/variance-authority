@@ -96,9 +96,10 @@ with the active orange path. Blue, purple, cyan and rainbow gradients are
 outside the palette.
 
 One surface carries hues beyond the eight: the page `variance view` writes
-colours the boxes of its Map by category and the rows of its Tests tab by suite,
-and each needs a hue of its own. The colours are flat, stand only on a box, a
-row and their legend, and are never the only sign of a category. Orange keeps its meaning there, as the lines of the
+colours the boxes of its Map by category, the tiles of its coverage treemap by
+band and the rows of its distribution of cases by suite, and each needs a hue of
+its own. The colours are flat, stand only on a box, a tile, a row and their
+legend, and are never the only sign of a category. Orange keeps its meaning there, as the lines of the
 box that is open.
 
 These eight values are declared twice, and both declarations must keep matching

@@ -71,20 +71,26 @@ function table(groups: readonly EvidenceGroup[], measure: Measure): HTMLElement 
   });
 }
 
-type Tile = { readonly children: readonly EvidenceGroup[] } | EvidenceGroup;
+type Tile = { readonly children: readonly EvidenceTile[] } | EvidenceTile;
+/** A folder or a file, and what is directly inside a folder. */
+interface EvidenceTile extends EvidenceGroup { readonly children: readonly EvidenceGroup[] }
 
-function rectangles(groups: readonly EvidenceGroup[], width: number, height: number) {
-  const root = hierarchy<Tile>({ children: groups.filter(({ weight }) => weight !== undefined && weight > 0) },
-    (node) => 'children' in node ? [...node.children] : undefined)
-    .sum((node) => 'weight' in node ? node.weight ?? 0 : 0);
-  return treemap<Tile>().size([width, height])(root).leaves();
+const HEADER = 20;
+const drawable = (groups: readonly EvidenceGroup[]) => groups.filter(({ weight }) => weight !== undefined && weight > 0);
+
+/** Each group and what is directly inside it, outer before inner; a part with no room is left out. */
+function rectangles(groups: readonly EvidenceTile[], width: number, height: number) {
+  const root = hierarchy<Tile | EvidenceGroup>({ children: groups }, (node) => 'children' in node ? [...node.children] : undefined)
+    .sum((node) => 'weight' in node && !('children' in node && node.children.length > 0) ? node.weight ?? 0 : 0);
+  return treemap<Tile | EvidenceGroup>().size([width, height]).paddingTop(({ depth }) => depth === 1 ? HEADER : 0)(root).descendants()
+    .filter(({ depth, x0, x1, y0, y1 }) => depth === 1 || (depth === 2 && x1 > x0 && y1 > y0));
 }
 
-function tiles(canvas: HTMLElement, caption: HTMLElement, groups: readonly EvidenceGroup[], measure: Measure, open: (path: string) => void): void {
+function tiles(canvas: HTMLElement, caption: HTMLElement, groups: readonly EvidenceTile[], measure: Measure, open: (path: string) => void): void {
   if (!canvas.isConnected) return;
   const { clientWidth, clientHeight } = canvas;
   const parts: HTMLElement[] = [];
-  for (const { data, x0, x1, y0, y1 } of rectangles(groups, clientWidth, clientHeight)) {
+  for (const { data, children, x0, x1, y0, y1 } of rectangles(groups, clientWidth, clientHeight)) {
     if (!('path' in data)) continue;
     const target = data.folder ? button('', () => open(data.path)) : fileLink(data, measure);
     const value = humanValue(data.weight, measure);
@@ -92,7 +98,8 @@ function tiles(canvas: HTMLElement, caption: HTMLElement, groups: readonly Evide
     const text = `${data.path}${data.folder ? '/' : ''} · ${value}${share === undefined ? '' : ` · ${share} entered (${NUMBER.format(data.entered!)} of ${NUMBER.format(data.weight!)})`}`;
     const width = x1 - x0;
     const height = y1 - y0;
-    target.className = 'evidence-tile';
+    const outer = children !== undefined && height > HEADER;
+    target.className = outer ? 'evidence-tile outer' : 'evidence-tile';
     target.style.cssText = `left:${x0}px;top:${y0}px;width:${width}px;height:${height}px`;
     const band = data.share === undefined ? undefined : BANDS.find(({ below }) => data.share! * 100 < below);
     if (band !== undefined) {
@@ -104,7 +111,7 @@ function tiles(canvas: HTMLElement, caption: HTMLElement, groups: readonly Evide
     target.tabIndex = -1;
     target.replaceChildren();
     if (width >= 32 && height >= 18) target.append(html('span', '', data.name));
-    if (width >= 76 && height >= 44) target.append(html('strong', '', share ?? value));
+    if (width >= 76 && (outer || height >= 44)) target.append(html('strong', '', share ?? value));
     target.addEventListener('pointerenter', () => { caption.textContent = text; });
     target.addEventListener('pointerleave', () => { caption.textContent = ''; });
     parts.push(target);
@@ -162,7 +169,8 @@ function evidenceElement(rows: EvidenceRows) {
   let measure: Measure = 'coverage';
   let folder = '';
   let groups: EvidenceGroup[] = [];
-  const draw = () => tiles(canvas, caption, groups, measure, open);
+  let drawn: EvidenceTile[] = [];
+  const draw = () => tiles(canvas, caption, drawn, measure, open);
   const resize = new ResizeObserver(draw);
   resize.observe(canvas);
 
@@ -178,6 +186,10 @@ function evidenceElement(rows: EvidenceRows) {
   function render() {
     const files = rows[measure].filter(({ path }) => folder === '' || path.startsWith(`${folder}/`));
     groups = evidenceChildren(files, folder);
+    drawn = drawable(groups).map((group) => ({
+      ...group,
+      children: group.folder ? drawable(evidenceChildren(group.files, group.path)) : [],
+    }));
     const segments = folder === '' ? [] : folder.split('/');
     folders.replaceChildren(button('Repository', () => open('')), ...segments.map((name, at) => button(name, () => open(segments.slice(0, at + 1).join('/')))));
     folders.lastElementChild!.setAttribute('aria-current', 'location');
