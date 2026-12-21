@@ -388,7 +388,8 @@ runs already reach at three sizes of one test, has no `scale` line.
   is never `quadratic` or `unproven`; it can be `growing`, where a call costs
   more for the calls before it.
 - A call whose return is recorded is nested as it ran, recursion included. A
-  call that threw, or of an async function or a generator that waits, has none:
+  call that threw, or of an unnamed, async or generator function, or one that
+  returned under a `finally`, has none:
   it counts as returned once another function runs and the story comes back
   neither to it nor, before its caller goes on, to a callback written in it, so
   a call made after it may be counted for it or for a caller below, and the row

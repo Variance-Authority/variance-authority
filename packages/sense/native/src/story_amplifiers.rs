@@ -5,7 +5,7 @@
 //! instrumented functions made. A call whose return is among them is on the
 //! stack from its entry to that return, whatever it looks like in between, so a
 //! recursion is nested as it ran. The rest is inferred, for the calls no return
-//! names: one that threw, one of a function an await resumes, one the recording
+//! names: one that threw, one of an unnamed, async or generator function, one the recording
 //! keeps no returns of. A callee that returned is seen to have returned only when its caller visits a region of
 //! its own again, and a caller nothing instrumented (a test file, a runner)
 //! visits nothing. So a frame is kept only while it is shown live: its
@@ -151,19 +151,14 @@ pub(crate) fn walk_charging(visits: &[i32], returns: &[(usize, u32)], places: &[
         }
         false
     };
-    // The return that ends the call each entry visit begins: the newest open entry of its function. An await lets two
-    // activations of a function end in either order, so a function it resumes is matched to none. A call that threw
+    // The return that ends the call each entry visit begins: the newest open entry of its function. A call that threw
     // makes no return, and inside a recursion takes the outer call's, which then has none and is inferred.
-    let mut awaits = vec![false; functions];
-    for place in places.iter().flatten().filter(|place| place.resume) {
-        awaits[place.function as usize] = true;
-    }
     let mut leaves = vec![None; tape.len()];
     let mut entered: Vec<Vec<usize>> = vec![Vec::new(); functions];
     let mut came = 0;
     for (index, (after, region)) in returns.iter().enumerate() {
         while came < tape.len() && origin[came] < *after {
-            if tape[came].entry && !awaits[tape[came].function as usize] {
+            if tape[came].entry {
                 entered[tape[came].function as usize].push(came);
             }
             came += 1;
@@ -171,6 +166,11 @@ pub(crate) fn walk_charging(visits: &[i32], returns: &[(usize, u32)], places: &[
         if let Some(entry) = places.get(*region as usize).copied().flatten().and_then(|place| entered[place.function as usize].pop()) {
             leaves[entry] = Some(index);
         }
+    }
+    // Only a return some call was matched to is looked for on the stack.
+    let mut matched = vec![false; returns.len()];
+    for index in leaves.iter().flatten() {
+        matched[*index] = true;
     }
     // Where each visit's function is visited next, and where each function was visited last.
     let mut next = vec![usize::MAX; tape.len()];
@@ -295,7 +295,7 @@ pub(crate) fn walk_charging(visits: &[i32], returns: &[(usize, u32)], places: &[
     let mut left_by = 0;
     let mut give_back = |before: usize, stack: &mut Vec<Frame>, edges: &mut Vec<Edge>, calls: &mut Vec<Call>, costs: &mut Vec<Vec<(u32, u64, bool)>>, on_stack: &mut Vec<u32>, newest: &mut Vec<usize>, waiting: &mut Vec<u32>| {
         while let Some(&(after, _)) = returns.get(left_by).filter(|(after, _)| *after <= before) {
-            if let Some(at) = stack.iter().rposition(|frame| frame.leaves == Some(left_by)) {
+            if let Some(at) = matched[left_by].then(|| stack.iter().rposition(|frame| frame.leaves == Some(left_by))).flatten() {
                 while stack.len() > at + 1 {
                     let gone = pop(stack, edges, calls, costs, on_stack, newest, Some(after));
                     if !gone.1 {

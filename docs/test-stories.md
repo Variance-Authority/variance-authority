@@ -950,7 +950,7 @@ variance story --file src/cart.test.ts --growth
 growth  read from 2 stories
   1 of 1 function handed lists of different lengths visited some code more times than the longer list explains, the furthest beyond it first;
   a longer list is not the only thing that differs between two calls, so read one before you change it
-  a call is nested as it ran where its return is recorded; one that threw, or of an async function or a generator that waits, counts as returned once another function runs and the story never comes back to it, so a call made after it may be charged to it or to a caller below it, which a row names as through that function or directly; and a function nothing instrumented called, such as a test in a file the run did not instrument, is called by the runner; a call a function makes of itself counts in the outer call, and of the lists a call is handed, only the longest array is read
+  a call is nested as it ran where its return is recorded; one that threw, or of an unnamed, async or generator function or one under a finally, counts as returned once another function runs and the story never comes back to it, so a call made after it may be charged to it or to a caller below it, which a row names as through that function or directly; and a function nothing instrumented called, such as a test in a file the run did not instrument, is called by the runner; a call a function makes of itself counts in the outer call, and of the lists a call is handed, only the longest array is read
   beyond 72  12 items 144 visits,  6 items 36 visits  src/cart.ts:12-16  clashes
       `offers` of 12 items in src/cart.test.ts > checks twelve offers
       `offers` of 6 items in src/cart.test.ts > checks six offers
@@ -1111,7 +1111,7 @@ amplifiers  read from 3 stories
   1 caller called a function more than once in one run, marked rows first, then the most visits beyond one call;
   quadratic, 1 of those shown: across three sizes or more of one test, each size makes more calls each time the caller runs and more visits each call
   growing, 1 of those shown: within one run of the caller, over eight calls or more, each call makes more visits the later it comes
-  a call is nested as it ran where its return is recorded; one that threw, or of an async function or a generator that waits, counts as returned once another function runs and the story never comes back to it, so a call made after it may be charged to it or to a caller below it, which a row names as through that function or directly; and a function nothing instrumented called, such as a test in a file the run did not instrument, is called by the runner
+  a call is nested as it ran where its return is recorded; one that threw, or of an unnamed, async or generator function or one under a finally, counts as returned once another function runs and the story never comes back to it, so a call made after it may be charged to it or to a caller below it, which a row names as through that function or directly; and a function nothing instrumented called, such as a test in a file the run did not instrument, is called by the runner
   beyond 280  3-15 calls each run  4-16 visits each call  in 3 stories  quadratic  growing in 1 story
       src/cart.ts:4-8 Cart/addAll
         calls src/cart.ts:10-15 Cart/add
@@ -1136,14 +1136,16 @@ that on the size it can control:
 
 - `quadratic` compares the sizes of one test: a test is its first line that
   ran, so the cases of one `it.each` are one test, and two tests are two
-  however alike. Each story of the test is one point, its calls each run and
-  its visits each run. The test needs three call counts or more, the most at
-  least four times the fewest, a call's median cost that ranks with the count
-  of calls, and visits that rise against calls with a log-log slope of 1.5 or
-  more. Cases of one `it.each` that hand in different inputs, rather than one
-  input at several sizes, jump between costs instead of climbing, and fail the
-  rank. Here 3, 7 and 15 calls make 12, 56 and 240
-  visits a run: a slope of 1.9.
+  however alike. Each story of the test is one point, its calls and its visits
+  in the run of the caller that an average call is made in, so a recursion's
+  many runs that call once or twice do not hide the one that makes every call.
+  The `calls each run` a row prints is the plain mean. The test needs three
+  call counts or more, the most at least four times the fewest, a call's
+  median cost that ranks with the count of calls, and visits that rise against
+  calls with a log-log slope of 1.5 or more. Cases of one `it.each` that hand
+  in different inputs, rather than one input at several sizes, jump between
+  costs instead of climbing, and fail the rank. Here 3, 7 and 15 calls make
+  12, 56 and 240 visits a run: a slope of 1.9.
 - `growing` reads one run of the caller: eight calls or more along the row,
   taken in the order they were made, cost more the later they come. Their costs
   rank with their order, the last quarter costs at least twice the first, and
@@ -1217,12 +1219,13 @@ place to read, not a defect:
   over n items makes the square itself, so a row of the runner is never
   `quadratic` or `unproven`. It can be `growing`: a call costing more for the
   calls before it is work the code under test carried.
-- **Some returns are not recorded.** A call that threw, or of an async function
-  or a generator that waits, counts as returned once another function runs and
-  the story comes back neither to it nor, before its caller goes on, to a
-  callback written in it, so a call made after it may be counted for it or for a
-  caller below. The row then names that function, `through` it `or directly`:
-  open both.
+- **Some returns are not recorded.** A call that threw, or of an unnamed, async
+  or generator function, or of a `return` under a `finally`, counts as returned
+  once another function runs and the story comes back neither to it nor, before
+  its caller goes on, to a callback written in it, so a call made after it may be
+  counted for it or for a caller below. The row then names that function,
+  `through` it `or directly`: open both. A throw caught inside a recursion can
+  also move the row one caller up.
 - **It has counts, not times.** [Measure the time](#is-the-change-faster) before
   you change a row.
 

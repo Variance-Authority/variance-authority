@@ -10,6 +10,6 @@ exit 0
     "compared": 1,
     "grown": 0,
     "found": [],
-    "limit": "a call is nested as it ran where its return is recorded; one that threw, or of an async function or a generator that waits, counts as returned once another function runs and the story never comes back to it, so a call made after it may be charged to it or to a caller below it, which a row names as through that function or directly; and a function nothing instrumented called, such as a test in a file the run did not instrument, is called by the runner; a call a function makes of itself counts in the outer call, and of the lists a call is handed, only the longest array is read"
+    "limit": "a call is nested as it ran where its return is recorded; one that threw, or of an unnamed, async or generator function or one under a finally, counts as returned once another function runs and the story never comes back to it, so a call made after it may be charged to it or to a caller below it, which a row names as through that function or directly; and a function nothing instrumented called, such as a test in a file the run did not instrument, is called by the runner; a call a function makes of itself counts in the outer call, and of the lists a call is handed, only the longest array is read"
   }
 }

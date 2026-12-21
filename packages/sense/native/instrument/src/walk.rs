@@ -335,6 +335,18 @@ impl<'a> Visit<'a> for Walker<'_> {
         }
     }
 
+    fn visit_try_statement(&mut self, it: &TryStatement<'a>) {
+        let outer = self.finally_follows(it);
+        self.visit_block_statement(&it.block);
+        if let Some(handler) = &it.handler {
+            self.visit_catch_clause(handler);
+        }
+        self.scope().unrecorded = outer;
+        if let Some(finalizer) = &it.finalizer {
+            self.visit_block_statement(finalizer);
+        }
+    }
+
     fn visit_throw_statement(&mut self, it: &ThrowStatement<'a>) {
         self.result(Some(&it.argument), '!');
     }
@@ -344,7 +356,7 @@ impl<'a> Visit<'a> for Walker<'_> {
             FunctionType::FunctionDeclaration | FunctionType::FunctionExpression => {
                 let own = it.id.as_ref().map(|id| id.name.to_string());
                 let body = it.body.as_deref().map_or(Body::None, Body::Block);
-                self.entered(it.span, own, &it.params, body, false, it.generator);
+                self.entered(it.span, own, &it.params, body, false, it.generator, it.r#async);
             }
             // An overload signature or an `abstract` method opens nothing.
             _ => {
@@ -359,7 +371,7 @@ impl<'a> Visit<'a> for Walker<'_> {
             ArrowFunctionBody::FunctionBody(body) => Body::Block(body),
             expression => Body::Expression(expression.to_expression()),
         };
-        self.entered(it.span, None, &it.params, body, true, false);
+        self.entered(it.span, None, &it.params, body, true, false, it.r#async);
     }
 
     fn visit_class(&mut self, it: &Class<'a>) {

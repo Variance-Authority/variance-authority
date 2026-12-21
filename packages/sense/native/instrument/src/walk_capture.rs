@@ -19,9 +19,9 @@
 //!
 //! A named function also says where it ends, so a story knows who is still
 //! running: its `return` and `throw` values do it on the way through, and where
-//! none passes, the dormant `__vaL&&__vaL(region,"$")` stands in front of a
+//! none passes, the dormant `__vaL&&__vaL(region,".")` stands in front of a
 //! bare `return` and before the closing brace, and an expression body's value
-//! passes through `(__vaL||__vaT)(region,"$",value)`.
+//! passes through `(__vaL||__vaT)(region,".",value)`.
 //!
 //! The call stands in the body, after the region's probe, because that is the
 //! first point every parameter has bound: a probe moved in front of the
@@ -138,7 +138,7 @@ pub fn call(region: u32, names: &[String], paths: &[String], stands: Stands, own
 
 /// The dormant call that says `region`'s function ends here, where no `return` or `throw` value passes.
 pub fn exit(region: u32) -> String {
-    format!("__vaL&&__vaL({region},\"$\")")
+    format!("__vaL&&__vaL({region},\".\")")
 }
 
 /// The dormant call that marks `region`'s entry where a probe moved in front of its parameters stands:
@@ -169,6 +169,8 @@ impl super::Walker<'_> {
         let Some(argument) = argument else { return };
         let scope = self.scopes.last().expect("the module scope is never popped");
         let Some(region) = scope.result else { return self.visit_expression(argument) };
+        // `>` is a `<` that ends no call.
+        let mark = if scope.unrecorded && mark == '<' { '>' } else { mark };
         let said = format!("{mark}{}", scope.names.name);
         self.through_tap(region, &said, argument);
     }
@@ -190,7 +192,8 @@ impl super::Walker<'_> {
 
     /// A bare `return` of a named function says it ends, in a block of its own, so `if (a) return; else b` still reads.
     pub(super) fn returns(&mut self, statement: oxc_span::Span) {
-        let Some(region) = self.scopes.last().expect("the module scope is never popped").result else { return };
+        let scope = self.scopes.last().expect("the module scope is never popped");
+        let Some(region) = scope.result.filter(|_| !scope.unrecorded) else { return };
         self.push(statement.start, format_args!("{{{};", exit(region)));
         self.push(statement.end, format_args!("}}"));
     }

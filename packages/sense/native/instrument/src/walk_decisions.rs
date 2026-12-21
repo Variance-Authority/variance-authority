@@ -75,9 +75,18 @@ impl Walker<'_> {
         label
     }
 
+    /// Inside a `try` with a `finally`, a `return` is not where the call ends as it runs: none is recorded there.
+    /// Answers what to restore once the block and its `catch` are walked.
+    pub(super) fn finally_follows(&mut self, it: &TryStatement) -> bool {
+        let outer = self.scope().unrecorded;
+        self.scope().unrecorded = outer || it.finalizer.is_some();
+        outer
+    }
+
     pub(super) fn guarded(&mut self, it: &TryStatement) -> String {
         let label = self.step("try");
         let owner = self.owner;
+        let outer = self.finally_follows(it);
 
         self.list(&it.block.body, &format!("{label}/try"), owner);
 
@@ -89,6 +98,7 @@ impl Walker<'_> {
             let (caught, _) = self.enter((handler.body.span.start, handler.body.span.end), true, Kind::Handler, &path);
             self.list(&handler.body.body, &path, caught);
         }
+        self.scope().unrecorded = outer;
 
         if let Some(finalizer) = &it.finalizer {
             let path = format!("{label}/finally");

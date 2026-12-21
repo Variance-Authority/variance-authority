@@ -11,7 +11,7 @@ export function shownOf<Row>(rows: readonly Row[]): { readonly shown: readonly R
 
 /** How a call is read, said in the `--growth` and `--amplifiers` answers: both walk the same stack of frames over a tape and the returns recorded beside it. */
 export const CALL_LIMIT =
-  'a call is nested as it ran where its return is recorded; one that threw, or of an async function or a generator that waits, counts as returned once another function runs and the story never comes back to it, so a call made after it may be charged to it or to a caller below it, which a row names as through that function or directly; and a function nothing instrumented called, such as a test in a file the run did not instrument, is called by the runner';
+  'a call is nested as it ran where its return is recorded; one that threw, or of an unnamed, async or generator function or one under a finally, counts as returned once another function runs and the story never comes back to it, so a call made after it may be charged to it or to a caller below it, which a row names as through that function or directly; and a function nothing instrumented called, such as a test in a file the run did not instrument, is called by the runner';
 
 /** A count and its noun, singular where the count is one. */
 export const some = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
