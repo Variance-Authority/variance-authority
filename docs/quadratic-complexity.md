@@ -81,17 +81,18 @@ it.each([100, 200, 400])('counts the replies in a thread of %i', (size) => {
 });
 ```
 
-With [the recording set up for your runner](test-stories.md#record-one), here
-Vitest, one variable makes the run keep its stories:
+A [test story](test-stories.md) records every function call, branch and loop
+round of one test, in order. Each one is a *visit*. Stories need
+[the recording set up for your runner](test-stories.md#record-one), which is a
+change to the runner's configuration. Then one variable makes a run keep them,
+here with Vitest:
 
 ```bash
 VARIANCE_AUTHORITY_STORY=1 yarn vitest run src/thread.test.ts
 ```
 
-A [test story](test-stories.md) records every function call, branch and loop
-round of one test, in order. Each one is a *visit*. A visit count does not
-depend on the machine or on what else it was running, so small inputs are enough
-to compare:
+A visit count does not depend on the machine or on what else it was running, so
+small inputs are enough to compare:
 
 | Comments | Visits, a loop inside a loop | Visits, one pass |
 | ---: | ---: | ---: |
@@ -117,41 +118,36 @@ beyond 419994  100-400 calls each run  202-802 visits each call  in 3 stories  q
 ```
 
 The calls grow with the thread, and so do the visits in each call. Multiplied,
-they are the square. The first number, `beyond`, estimates the visits made by
-every call after the first one in each run. The one-pass version gets no
-`quadratic` mark. When both loops are in one function there is no call to count,
-and [`variance story --growth`](test-stories.md#which-work-outgrows-its-list)
-looks for them.
+they are the square. The first number, `beyond`, estimates the visits that
+calling the function once would save, and the largest is the place to start. The
+one-pass version gets no `quadratic` mark. When both loops are in one function
+there is no call to count, and
+[`variance story --growth`](test-stories.md#which-work-outgrows-its-list) looks
+for them.
 
-## The same loops in React, jsdom and Yarn
+## The same loops in jsdom and Yarn
 
 Careful code has this problem too, and one of the two loops can be yours while
 the other is in a dependency:
 
-- **React.** A comment on
-  [an experimental branch of React](https://github.com/aidenybai/react/pull/1#issuecomment-7885823659)
-  counts the search for the place of each row when a list is reversed and every
-  row has a layout effect to run. 1,000 rows took 499,501 steps. An experiment
-  that keeps the place found for the previous row took 1,000.
 - **jsdom.** Reading `childNodes.length` after each `append` rebuilds the list
   of children on every read. In jsdom 31.3.0, 6,400 appended nodes take 428 ms.
-  With [a proposed change](https://github.com/thearnica/jsdom/pull/1) that
-  answers from the count the node already keeps, they take 3.6 ms. Both times
-  are from Node 26 on an Apple M4 Max.
+  With [a change on a fork of jsdom](https://github.com/thearnica/jsdom/pull/1)
+  that answers from the count the node already keeps, they take 3.6 ms. Both
+  times are from Node 26 on an Apple M4 Max.
 - **Yarn.** To find the few dependencies of one package, the package map checks
   every package in the same `node_modules`. With 16,000 packages in one folder,
-  that is 256 million checks.
+  all of them together need 256 million checks.
   [A change on a fork of Yarn](https://github.com/atlassian-forks/berry/commit/958ed39567dc8b340edae4c11ad04d350023e3d9)
   looks each dependency up by name instead.
 
-## Four ways to remove the second loop
+## Three ways to remove the second loop
 
 - **Index once.** Build a `Map` before the loop and look up inside it, as the
-  one-pass `countReplies` does. The Yarn change does the same.
+  one-pass `countReplies` does. The Yarn change looks up in a `Map` it already
+  had.
 - **Keep the running answer.** Store the count or the total and update it when an
   item is added. The jsdom change does this.
-- **Remember the last position.** When the next item is beside the previous one,
-  start the search there. The React experiment does this.
 - **Compute after the loop.** A total, a sort or a render that only the last
   round needs runs once, after it.
 
@@ -169,8 +165,8 @@ with every other has *n* × *n* cells. Only a smaller output makes it cheaper.
 - **Work inside the engine has no visits.** `queue.shift()` is one step in the
   source, and V8 can copy the rest of the array to do it. In a
   [benchmark of Yarn](https://github.com/Variance-Authority/variance-authority/issues/2759),
-  twice the packages made twice the visits and took 2.7 times as long. For
-  JavaScript in Node, `variance story --growth` also reads
+  going from 20,000 packages to 40,000 made twice the visits and took 2.7 times
+  as long. For JavaScript in Node, `variance story --growth` also reads
   [the time of each loop round](test-stories.md#time-no-visit-shows), which can
   show some of this work.
 
@@ -183,5 +179,5 @@ with every other has *n* × *n* cells. Only a smaller output makes it cheaper.
 - [Why does a test get slower faster than it grows?](blog/slower-than-it-grows.md)
   investigates real projects from start to end, with a test that keeps the fix.
 
-The `variance-authority` skill shipped with the CLI gives a coding agent the
-same steps, with the marks that are often false and the fixes that worked.
+The `variance-authority` skill shipped with the CLI gives a coding agent the full
+procedure, with the marks that are often false and the fixes that worked.
