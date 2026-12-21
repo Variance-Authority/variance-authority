@@ -135,7 +135,10 @@ function coverageTables(view: TestCoverageView, cases: Cases | undefined, ran: M
     return {
       coverage: Array.from({ length: view.modulePath.length }, (_, row) => {
         const regions = moduleRegions(row);
-        return { path: modulePath(row), weight: regions, entered: regions - unentered(row) };
+        const path = modulePath(row);
+        return regions === 0 && !view.moduleInstrumented.at(row)
+          ? { path, weight: undefined }
+          : { path, weight: regions, entered: regions - unentered(row) };
       }),
       cost: Array.from({ length: testCount }, (_, row) => ({
         path: testPath(row), weight: cost(row), before: timeBeforeCases(phases()?.subarray(row * PHASE_NAMES.length, (row + 1) * PHASE_NAMES.length)),

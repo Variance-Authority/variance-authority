@@ -16,6 +16,9 @@ const BANDS = [
 
 type Measure = keyof EvidenceRows;
 
+// A compact label must not round up into another color band or to 100%.
+const shareTenths = (share: number): number => Math.floor((share + Number.EPSILON) * 1000);
+
 function humanValue(weight: number | undefined, measure: Measure): string {
   if (weight === undefined) return 'Unavailable';
   if (measure === 'cost') return `${NUMBER.format(weight)} ms`;
@@ -61,12 +64,13 @@ function table(groups: readonly EvidenceGroup[], measure: Measure): HTMLElement 
     columns: [
       { name: 'path', at: (row) => groups[row]!.folder ? groups[row]!.name + '/' : groups[row]!.path, link: (row) => groupAddress(groups[row]!, measure) },
       { name: measure === 'coverage' ? 'recorded regions' : 'test cost, ms', at: (row) => groups[row]!.weight },
-      ...(measure === 'coverage' ? [{
-        name: 'share entered, %', at: (row: number) => {
+      ...(measure === 'coverage' ? [
+        { name: 'regions entered', at: (row: number) => groups[row]!.entered },
+        { name: 'share entered, %', at: (row: number) => {
           const share = groups[row]!.share;
-          return share === undefined ? undefined : Math.round(share * 1000) / 10;
-        },
-      }] : []),
+          return share === undefined ? undefined : shareTenths(share) / 10;
+        } },
+      ] : []),
     ],
   });
 }
@@ -88,13 +92,13 @@ function tiles(canvas: HTMLElement, caption: HTMLElement, groups: readonly Evide
     if (!('path' in data)) continue;
     const target = data.folder ? button('', () => open(data.path)) : fileLink(data, measure);
     const value = humanValue(data.weight, measure);
-    const share = data.share === undefined ? undefined : SHARE.format(data.share);
-    const text = `${data.path}${data.folder ? '/' : ''} · ${value}${share === undefined ? '' : ` · ${share} entered`}`;
+    const share = data.share === undefined ? undefined : SHARE.format(shareTenths(data.share) / 1000);
+    const text = `${data.path}${data.folder ? '/' : ''} · ${value}${share === undefined ? '' : ` · ${share} entered (${NUMBER.format(data.entered!)} of ${NUMBER.format(data.weight!)})`}`;
     const width = x1 - x0;
     const height = y1 - y0;
     target.className = 'evidence-tile';
     target.style.cssText = `left:${x0}px;top:${y0}px;width:${width}px;height:${height}px`;
-    const band = data.share === undefined ? undefined : BANDS.find(({ below }) => Math.round(data.share! * 1000) / 10 < below);
+    const band = data.share === undefined ? undefined : BANDS.find(({ below }) => data.share! * 100 < below);
     if (band !== undefined) {
       target.style.setProperty('--fill', band.paint);
       if ('ink' in band) target.style.setProperty('--ink', band.ink);
@@ -116,7 +120,14 @@ function tiles(canvas: HTMLElement, caption: HTMLElement, groups: readonly Evide
 export function evidencePane(read: () => EvidenceRows) {
   let view: ReturnType<typeof evidenceElement> | undefined;
   const opened = () => (view ??= evidenceElement(read()));
-  const tab: Tab = { id: 'evidence', label: 'Run evidence', facts: () => [], tables: () => [], element: () => opened().root };
+  const tab: Tab = {
+    id: 'evidence', label: 'Run evidence', facts: () => [], tables: () => [],
+    element: () => {
+      const current = opened();
+      history.replaceState(null, '', '#' + current.folderAddress());
+      return current.root;
+    },
+  };
   return {
     tab,
     showMeasure(measure: Measure): HTMLElement {
@@ -197,5 +208,5 @@ function evidenceElement(rows: EvidenceRows) {
   };
   picker.addEventListener('change', () => setMeasure(picker.value === 'cost' ? 'cost' : 'coverage'));
   render();
-  return { root, showFolder };
+  return { root, showFolder, folderAddress: () => folderAddress(measure, folder) };
 }

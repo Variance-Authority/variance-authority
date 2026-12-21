@@ -105,6 +105,8 @@ export function recordWorkspace(root: string): void {
     ],
     modules: [
       { file: 'packages/app/src/index.ts', sourceDigest: 'a', instrumented: true, blocks: [region(0, [])] },
+      { file: 'packages/core/src/empty.ts', sourceDigest: 'z', instrumented: true, blocks: [] },
+      { file: 'packages/core/src/unknown.ts', sourceDigest: 'u', instrumented: false, blocks: [] },
       { file: 'packages/core/src/index.ts', sourceDigest: 'c', instrumented: true, blocks: [region(0, [TEST, 'packages/kit/src/index.test.ts'])] },
       { file: 'packages/kit/src/index.ts', sourceDigest: 'k', instrumented: true, blocks: [region(0, [TEST]), region(1, [])] },
     ],

@@ -18,6 +18,7 @@ export interface EvidenceGroup {
   readonly name: string;
   readonly folder: boolean;
   readonly weight: number | undefined;
+  readonly entered: number | undefined;
   readonly share: number | undefined;
 }
 
@@ -28,11 +29,6 @@ export function sumEvidence(files: readonly EvidenceFile[]): number | undefined 
     if (weight !== undefined) total = (total ?? 0) + weight;
   }
   return total;
-}
-
-function shareEntered(files: readonly EvidenceFile[], weight: number | undefined): number | undefined {
-  if (weight === undefined || weight === 0 || !files.some(({ entered }) => entered !== undefined)) return undefined;
-  return files.reduce((total, { entered }) => total + (entered ?? 0), 0) / weight;
 }
 
 /** Aggregate the immediate children of a folder while retaining exact recorded paths. */
@@ -48,6 +44,9 @@ export function evidenceChildren(files: readonly EvidenceFile[], folder: string)
   return [...byName].map(([name, held]) => {
     const path = folder === '' ? name : `${folder}/${name}`;
     const weight = sumEvidence(held);
-    return { name, path, folder: held[0]!.path !== path, weight, share: shareEntered(held, weight) };
+    const entered = held.reduce<number | undefined>((total, file) =>
+      file.entered === undefined ? total : (total ?? 0) + file.entered, undefined);
+    const share = entered === undefined || weight === undefined || weight === 0 ? undefined : entered / weight;
+    return { name, path, folder: held[0]!.path !== path, weight, entered, share };
   }).sort((a, b) => (b.weight ?? -1) - (a.weight ?? -1) || codeUnitOrder(a.name, b.name));
 }
