@@ -157,6 +157,7 @@ export const NAVIGATION = [
       { href: "/docs/vantage", label: "Watch a run that has not finished", cluster: "Understand an execution"  , purpose: "How-to" },
       { href: "/docs/eyes", label: "See what a test addressed", cluster: "Understand an execution" },
       { href: "/docs/journeys", label: "Read the path an execution took", cluster: "Understand an execution" },
+      { href: "/docs/quadratic-complexity", label: "Quadratic complexity", cluster: "Understand an execution" },
       { href: "/docs/across-dimensions", label: "Follow a test into other services", cluster: "Understand an execution" },
       { href: "/docs/scenarios", label: "Compare state transitions", cluster: "Understand an execution" },
       { href: "/docs/understand-interface", label: "Understand an interface", cluster: "Understand an interface" },

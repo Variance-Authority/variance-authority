@@ -54,6 +54,7 @@ import index from "../../../docs/README.md?raw";
 import information from "../../../docs/information.md?raw";
 import instruments from "../../../docs/instruments.md?raw";
 import journeys from "../../../docs/journeys.md?raw";
+import quadraticComplexity from "../../../docs/quadratic-complexity.md?raw";
 import jvm from "../../../docs/jvm.md?raw";
 import python from "../../../docs/python.md?raw";
 import rust from "../../../docs/rust.md?raw";
@@ -245,6 +246,7 @@ const documents = [
   ["isolation", isolation, "docs/isolation.md"],
   ["observability", observability, "docs/observability.md"],
   ["journeys", journeys, "docs/journeys.md"],
+  ["quadratic-complexity", quadraticComplexity, "docs/quadratic-complexity.md"],
   ["jvm", jvm, "docs/jvm.md"],
   ["python", python, "docs/python.md"],
   ["rust", rust, "docs/rust.md"],
