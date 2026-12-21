@@ -16,7 +16,9 @@
 
 // compass: variance-authority.reach
 
-import type { ExecutionBlock, ExecutionIndex, ExecutionNarrowing, LineRange, SelectionReason } from '@variance-authority/sense/test-selection';
+import type { ExecutionBlock, ExecutionIndex } from '@variance-authority/sense/execution';
+import type { ExecutionNarrowing, SelectionReason } from '@variance-authority/sense/narrowing';
+import type { LineRange } from '@variance-authority/sense/change';
 import { readExecutionFor } from './execution-input.js';
 import type { SuiteReading } from './select-suite.js';
 
@@ -32,7 +34,7 @@ export async function withCases(
   narrowing: Pick<ExecutionNarrowing, 'whole' | 'because'>,
   changed: ReadonlyMap<string, readonly LineRange[]>,
 ): Promise<SuiteReading> {
-  const { keepsCases } = await import('@variance-authority/sense/test-selection');
+  const { keepsCases } = await import('@variance-authority/sense/cases');
   if (!keepsCases(at)) return { ...reading, cases: new Map() };
   const { index } = await readExecutionFor(at, changed);
   const cases = new Map([...casesToSkip(index, narrowing)].filter(([file]) => !reading.skip.has(file)));

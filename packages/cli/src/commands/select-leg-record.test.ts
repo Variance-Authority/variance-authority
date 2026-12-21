@@ -1,14 +1,17 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { digestString } from '@variance-authority/core/format';
-import { changeHops, testCoverageFile, writeTestCoverage, type TestCoverage } from '@variance-authority/sense/test-selection';
+import { changeHops } from '@variance-authority/sense/selection-run';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
+import { writeTestCoverage } from '@variance-authority/sense/coverage';
 import { parseArgs } from '../parse.js';
 import { answerConfigless, withoutConfig } from './configless.js';
 import { indexOutput } from './index-command.js';
 import { selectOutput, selectSuite } from './select-command.js';
+import { CALLER, checkout, FAR, GHOST, IDLE, MID, moduleOf, NEAR, OUTER, PARTIAL, snapshot, SPARE, spareModule, WHOLE, WIDGET } from './select-leg-record.fixture.js';
 import { shardsOutput } from './shards-command.js';
 
 // These cases are a workstation's: there a selection brings the index up to
@@ -20,8 +23,8 @@ vi.mock('ci-info', () => ({ isCI: false }));
 // directory does not refuse root, who runs CI. One case sets this, and the
 // writer answers with it instead of writing.
 const refusal = vi.hoisted(() => ({ reason: undefined as string | undefined }));
-vi.mock('@variance-authority/sense', async (original) => {
-  const sense = await original<typeof import('@variance-authority/sense')>();
+vi.mock('@variance-authority/sense/published', async (original) => {
+  const sense = await original<typeof import('@variance-authority/sense/published')>();
   return {
     ...sense,
     updateSourceIndex: (...args: Parameters<typeof sense.updateSourceIndex>) =>
@@ -37,13 +40,6 @@ vi.mock('@variance-authority/sense', async (original) => {
  * reading; these cases hold the same legs to what `index` and `select` measure
  * from a widget, a caller of it and a caller of that.
  */
-
-const NEAR = 'test/near.test.ts';
-const MID = 'test/mid.test.ts';
-const FAR = 'test/far.test.ts';
-const GHOST = 'test/ghost.test.ts';
-const IDLE = 'test/idle.test.ts';
-const WHOLE = [FAR, GHOST, IDLE, MID, NEAR];
 
 describe('a leg read from a real record and a real graph', () => {
   const cwd = process.cwd();
@@ -417,83 +413,3 @@ describe('shards of one run handed the reading `plan` made', () => {
     await expect(selectSuite({ root, atDistance: { from: 0, to: 2 }, reading })).rejects.toThrow(reading);
   });
 });
-
-const WIDGET = ['export function widget(): string {', "  return 'a';", '}', ''].join('\n');
-const CALLER = ["import { widget } from './widget';", 'export const caller = (): string => widget();', ''].join('\n');
-/** Two functions: a test that did not run whole entered the first, and nothing entered the second. */
-const SPARE = ['export function untouched(): string {', "  return 'a';", '}', 'export function spare(): string {', "  return 'b';", '}', ''].join('\n');
-const PARTIAL = 'test/partial.test.ts';
-const OUTER = ["import { caller } from './caller';", 'export const outer = (): string => caller();', ''].join('\n');
-
-/** A widget, a caller of it and a caller of that, with one test at each distance and two more. */
-function checkout(extra: Readonly<Record<string, string>> = {}): { root: string; head: string } {
-  const root = mkdtempSync(join(tmpdir(), 'va-select-leg-'));
-  const git = (args: readonly string[]): string => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
-  git(['init', '--quiet', '--initial-branch', 'main']);
-  git(['config', 'user.email', 'fixture@example.test']);
-  git(['config', 'user.name', 'Fixture']);
-  const files: Record<string, string> = {
-    'src/widget.ts': WIDGET,
-    'src/caller.ts': CALLER,
-    'src/outer.ts': OUTER,
-    [NEAR]: "import { widget } from '../src/widget';\nwidget();\n",
-    [MID]: "import { caller } from '../src/caller';\ncaller();\n",
-    [FAR]: "import { outer } from '../src/outer';\nouter();\n",
-    // Loads the widget by a path no import names, so no executed path is measured.
-    [GHOST]: "await import(['..', 'src', 'widget'].join('/'));\n",
-    [IDLE]: 'export {};\n',
-    ...extra,
-  };
-  for (const [file, text] of Object.entries(files)) {
-    mkdirSync(join(root, file, '..'), { recursive: true });
-    writeFileSync(join(root, file), text);
-  }
-  git(['add', '-A']);
-  git(['commit', '--quiet', '-m', 'the text these line numbers are coordinates in']);
-  return { root, head: git(['rev-parse', 'HEAD']) };
-}
-
-/** One module whose every region ran under `testFiles`; `named` is a function spanning the whole text. */
-function moduleOf(file: string, text: string, lines: number, testFiles: readonly string[], named?: string): TestCoverage['modules'][number] {
-  const region = { source: true, startLine: 1, endLine: lines, testFiles: [...testFiles] };
-  return {
-    file,
-    sourceDigest: digestString(text),
-    instrumented: true,
-    blocks: [
-      { ...region, ordinal: 0, kind: 'module', digest: digestString(file), name: file, path: 'module' },
-      ...(named === undefined
-        ? []
-        : [{ ...region, ordinal: 1, kind: 'function' as const, owner: 0, digest: digestString(named), name: named, path: named }]),
-    ],
-  };
-}
-
-function snapshot(commit: string): TestCoverage {
-  return {
-    version: 3,
-    instrumentation: 'fixture',
-    commit,
-    tests: WHOLE.map((file) => ({ file, complete: true, preconditions: [] })),
-    modules: [
-      moduleOf('src/widget.ts', WIDGET, 3, [FAR, GHOST, MID, NEAR], 'widget'),
-      moduleOf('src/caller.ts', CALLER, 2, [FAR, MID]),
-      moduleOf('src/outer.ts', OUTER, 2, [FAR]),
-    ],
-  };
-}
-
-/** `src/spare.ts`, as a run that skipped some of `PARTIAL`'s cases recorded it. */
-function spareModule(): TestCoverage['modules'][number] {
-  const block = { source: true, testFiles: [PARTIAL] };
-  return {
-    file: 'src/spare.ts',
-    sourceDigest: digestString(SPARE),
-    instrumented: true,
-    blocks: [
-      { ...block, ordinal: 0, kind: 'module', digest: digestString('src/spare.ts'), name: 'src/spare.ts', path: 'module', startLine: 1, endLine: 6 },
-      { ...block, ordinal: 1, kind: 'function', owner: 0, digest: digestString('untouched'), name: 'untouched', path: 'untouched', startLine: 1, endLine: 3 },
-      { ...block, ordinal: 2, kind: 'function', owner: 0, digest: digestString('spare'), name: 'spare', path: 'spare', startLine: 4, endLine: 6, testFiles: [] },
-    ],
-  };
-}

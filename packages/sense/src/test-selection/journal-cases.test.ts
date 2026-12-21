@@ -17,7 +17,8 @@ import {
   type ExecutionJournal,
   type ObservedCase,
 } from './journal.js';
-import { readTestCoverage, selectTestFiles } from './index.js';
+import { readTestCoverage } from './coverage-snapshot.js';
+import { selectTestFiles } from './file-readers.js';
 import { coveringChange } from './covering-change.js';
 import { coveringTests, ranWhileLoading, type ExecutionIndex } from './reverse.js';
 import { decodeExecutionIndex } from './execution-format.js';

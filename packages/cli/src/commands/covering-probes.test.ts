@@ -4,15 +4,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { INSTRUMENTATION_ID } from '@variance-authority/sense/instrument';
-import {
-  cacheRootFor,
-  encodeExecutionIndex,
-  mainlineReadRoot,
-  sourceCut,
-  testCoverageFile,
-  writeFetchedMainline,
-  writeTestCoverage,
-} from '@variance-authority/sense/test-selection';
+import { cacheRootFor } from '@variance-authority/sense/cache-root';
+import { encodeExecutionIndex } from '@variance-authority/sense/execution';
+import { mainlineReadRoot, writeFetchedMainline } from '@variance-authority/sense/mainline';
+import { sourceCut, writeTestCoverage } from '@variance-authority/sense/coverage';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
 import '../bin.fixture.js';
 import { main } from '../bin.js';
 import { readFlags } from '../args.js';

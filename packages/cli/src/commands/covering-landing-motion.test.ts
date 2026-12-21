@@ -8,12 +8,13 @@ import {
   decodeExecutionIndex,
   encodeAsSetExecutionIndex,
   encodeExecutionIndex,
-  landCases,
-  writeTestCoverage,
   type ExecutionBlock,
   type ExecutionIndex,
-} from '@variance-authority/sense/test-selection';
-import { motionOfRuns, motionText, runsWrote } from './covering-motion.js';
+} from '@variance-authority/sense/execution';
+import { landCases } from '@variance-authority/sense/landing';
+import { writeTestCoverage } from '@variance-authority/sense/coverage';
+import { motionOfRuns, runsWrote } from './covering-motion.js';
+import { motionText } from './covering-motion-text.js';
 
 const DISCOUNTS = { id: 'total.test.ts > discounts', file: 'total.test.ts', name: 'discounts', stopped: false };
 

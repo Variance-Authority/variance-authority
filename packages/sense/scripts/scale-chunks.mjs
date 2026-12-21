@@ -37,7 +37,8 @@
 
 import { writeFileSync, openSync, writeSync, readSync, closeSync, statSync, mkdirSync, rmSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { readTestCoverage, testCoverageFile } from '../dist/test-selection/index.js';
+import { readTestCoverage } from '../dist/test-selection/coverage-snapshot.js';
+import { testCoverageFile } from '../dist/test-selection/record-location.js';
 
 const SNAPSHOT = process.argv[2] ?? testCoverageFile(process.cwd());
 const MODULES = Number(process.argv[3] ?? 200_000);

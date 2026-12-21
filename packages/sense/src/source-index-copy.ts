@@ -30,7 +30,7 @@ import { decodeManifest, segmentDirectory, segmentPath, type SegmentReference } 
 import { processAlive } from './process-alive.js';
 import { SOURCE_INDEX_VERSION } from './source-index-format.js';
 import { segmentVersionAt } from './source-index-reader.js';
-import { writeCoverageBytes } from './test-selection/record-location.js';
+import { writeCoverageBytes } from './test-selection/record-bytes.js';
 
 /**
  * The most bytes one piece holds: Node reads no file past 2 GiB whole, a git

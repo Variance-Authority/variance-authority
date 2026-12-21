@@ -1,10 +1,10 @@
 import { realpathSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import * as selection from '@variance-authority/sense/test-selection';
+import * as selection from '@variance-authority/sense/execution';
 import { readFlags } from '../args.js';
 import { parseReviewArgs } from '../review-args.js';
 import { flagsFor, synopsisFor } from '../usage.js';
-import { testCoverageFile } from '@variance-authority/sense/test-selection';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { AFTER, DISCOUNTS, LEAD_LINES, ROUNDS, block, changed, recordTotal } from './review-fixture.js';
 import { formatReview } from './review-text.js';
 import { review } from './review.js';
@@ -12,7 +12,7 @@ import { review } from './review.js';
 // `ci-info` decides CI once, when it loads, so the module is cut: these questions are asked outside CI.
 vi.mock('ci-info', () => ({ isCI: false }));
 // Stood in for to count the whole decodes a review asks for; every answer is the real one.
-vi.mock('@variance-authority/sense/test-selection', async (original) => {
+vi.mock('@variance-authority/sense/execution', async (original) => {
   const actual = await original<typeof selection>();
   return { ...actual, decodeExecutionIndex: vi.fn(actual.decodeExecutionIndex) };
 });

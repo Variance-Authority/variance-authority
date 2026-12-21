@@ -3,7 +3,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Documented, Entry, Help } from '@variance-authority/package/help';
-import * as sense from '@variance-authority/sense';
+import * as senseCheckoutPath from '@variance-authority/sense/checkout-path';
+import * as senseCodeMap from '@variance-authority/sense/code-map';
+import * as senseNames from '@variance-authority/sense/names';
 import { HELP_TOOLS } from '../tools.js';
 import { classify } from './classify.js';
 import { classifyWords, formatClassified, formatNamedFiles, identifier, namedFiles, placedAreas, unshownFiles, type CodeMapPlaces, type Named } from './classify-words.js';
@@ -53,18 +55,18 @@ const MAPPED = [...PLACED.packages.keys()];
 
 const ASKED = 'hey can you check if sense can see eyes via vantage';
 
-beforeEach(() => { vi.spyOn(sense, 'classifyNames').mockReturnValue({ named: [], declared: [] }); });
+beforeEach(() => { vi.spyOn(senseNames, 'classifyNames').mockReturnValue({ named: [], declared: [] }); });
 afterEach(() => vi.restoreAllMocks());
 
 describe('docs_classify', () => {
   it('reads identifier filenames and declarations from the snapshot the host supplied', () => {
-    vi.spyOn(sense, 'packageLayers').mockReturnValue({ current: true, packages: [] });
-    const names = vi.spyOn(sense, 'classifyNames').mockReturnValue({
+    vi.spyOn(senseCodeMap, 'packageLayers').mockReturnValue({ current: true, packages: [] });
+    const names = vi.spyOn(senseNames, 'classifyNames').mockReturnValue({
       named: [{ name: 'ModuleLoader', files: ['lib/ModuleLoader.ts'], count: 1 }],
       declared: [{ name: 'ModuleLoader', at: 'lib/ModuleLoader.ts', line: 3 }],
     });
-    const liveFiles = vi.spyOn(sense, 'filesNamed').mockImplementation(() => { throw new Error('live Git is forbidden'); });
-    vi.spyOn(sense, 'declarationsOf').mockReturnValue([]);
+    const liveFiles = vi.spyOn(senseCheckoutPath, 'filesNamed').mockImplementation(() => { throw new Error('live Git is forbidden'); });
+    vi.spyOn(senseNames, 'declarationsOf').mockReturnValue([]);
 
     const text = classify.run(HELP, { query: 'ModuleLoader' }, { root: '/unused', sourceIndex: { index: '/scoped/source-index.bin', within: 'app' } });
 
@@ -75,8 +77,8 @@ describe('docs_classify', () => {
   });
 
   it.each(['checkoutPath', 'sense/test-selection'])('answers a fully recognized unscoped query without requesting area ranking (%s)', (query) => {
-    vi.spyOn(sense, 'packageLayers').mockReturnValue({ current: true, packages: [] });
-    const rank = vi.spyOn(sense, 'classifiedAreas').mockReturnValue({ areas: [], reached: 0, unresolved: 0 });
+    vi.spyOn(senseCodeMap, 'packageLayers').mockReturnValue({ current: true, packages: [] });
+    const rank = vi.spyOn(senseNames, 'classifiedAreas').mockReturnValue({ areas: [], reached: 0, unresolved: 0 });
 
     const text = classify.run(HELP, { query }, { root: '/unused' });
 
@@ -85,8 +87,8 @@ describe('docs_classify', () => {
   });
 
   it('reports an unavailable snapshot as the reason no area was ranked', () => {
-    vi.spyOn(sense, 'packageLayers').mockReturnValue({ current: true, packages: [] });
-    vi.spyOn(sense, 'classifiedAreas').mockReturnValue({ areas: [], reached: 0, unresolved: 0, refused: 'no source index was published' });
+    vi.spyOn(senseCodeMap, 'packageLayers').mockReturnValue({ current: true, packages: [] });
+    vi.spyOn(senseNames, 'classifiedAreas').mockReturnValue({ areas: [], reached: 0, unresolved: 0, refused: 'no source index was published' });
 
     const text = classify.run(HELP, { query: 'defaults' }, { root: '/unused' });
 
@@ -94,9 +96,9 @@ describe('docs_classify', () => {
   });
 
   it('says why identifiers could not be looked up when no snapshot was published', () => {
-    vi.spyOn(sense, 'packageLayers').mockReturnValue({ current: true, packages: [] });
-    vi.spyOn(sense, 'classifyNames').mockReturnValue({ named: [], declared: [], refused: 'no source index was published' });
-    vi.spyOn(sense, 'classifiedAreas').mockReturnValue({ areas: [], reached: 0, unresolved: 0, refused: 'no source index was published' });
+    vi.spyOn(senseCodeMap, 'packageLayers').mockReturnValue({ current: true, packages: [] });
+    vi.spyOn(senseNames, 'classifyNames').mockReturnValue({ named: [], declared: [], refused: 'no source index was published' });
+    vi.spyOn(senseNames, 'classifiedAreas').mockReturnValue({ areas: [], reached: 0, unresolved: 0, refused: 'no source index was published' });
 
     const text = classify.run(HELP, { query: 'ModuleLoader' }, { root: '/unused' });
 
@@ -107,9 +109,9 @@ describe('docs_classify', () => {
   });
 
   it('keeps known exports beside unknown identifiers when their source lookup was refused', () => {
-    vi.spyOn(sense, 'packageLayers').mockReturnValue({ current: true, packages: [] });
-    vi.spyOn(sense, 'classifyNames').mockReturnValue({ named: [], declared: [], refused: 'no source index was published' });
-    vi.spyOn(sense, 'classifiedAreas').mockReturnValue({ areas: [], reached: 0, unresolved: 0, refused: 'no source index was published' });
+    vi.spyOn(senseCodeMap, 'packageLayers').mockReturnValue({ current: true, packages: [] });
+    vi.spyOn(senseNames, 'classifyNames').mockReturnValue({ named: [], declared: [], refused: 'no source index was published' });
+    vi.spyOn(senseNames, 'classifiedAreas').mockReturnValue({ areas: [], reached: 0, unresolved: 0, refused: 'no source index was published' });
 
     const text = classify.run(HELP, { query: 'checkoutPath ModuleLoader' }, { root: '/unused' });
 
@@ -119,8 +121,8 @@ describe('docs_classify', () => {
   });
 
   it('fails with what failed when the snapshot cannot answer an identifier', () => {
-    vi.spyOn(sense, 'packageLayers').mockReturnValue({ current: true, packages: [] });
-    vi.spyOn(sense, 'classifyNames').mockImplementationOnce(() => {
+    vi.spyOn(senseCodeMap, 'packageLayers').mockReturnValue({ current: true, packages: [] });
+    vi.spyOn(senseNames, 'classifyNames').mockImplementationOnce(() => {
       throw new Error('the source index could not be read');
     });
 
@@ -128,8 +130,8 @@ describe('docs_classify', () => {
   });
 
   it.each(['checkoutPath defaults', 'defaults'])('still requests area ranking for unresolved words (%s)', (query) => {
-    vi.spyOn(sense, 'packageLayers').mockReturnValue({ current: true, packages: [] });
-    const rank = vi.spyOn(sense, 'classifiedAreas').mockReturnValue({ areas: [], reached: 0, unresolved: 0 });
+    vi.spyOn(senseCodeMap, 'packageLayers').mockReturnValue({ current: true, packages: [] });
+    const rank = vi.spyOn(senseNames, 'classifiedAreas').mockReturnValue({ areas: [], reached: 0, unresolved: 0 });
 
     classify.run(HELP, { query }, { root: '/unused' });
 
@@ -302,13 +304,13 @@ describe('docs_classify', () => {
   });
 
   it('ends with what each named file declares, functions and classes only, exported first, eight at most, and says they are the answer', () => {
-    vi.spyOn(sense, 'packageLayers').mockReturnValue({ current: true, packages: [] });
-    vi.spyOn(sense, 'classifyNames').mockReturnValue({
+    vi.spyOn(senseCodeMap, 'packageLayers').mockReturnValue({ current: true, packages: [] });
+    vi.spyOn(senseNames, 'classifyNames').mockReturnValue({
       named: [{ name: 'run_main', files: ['lib/run_main.js'], count: 1 }],
       declared: [{ name: 'ModuleLoader', at: 'lib/loader.js', line: 3 }],
     });
     const declaration = (name: string, line: number, kind = 'function', exported = false) => ({ name, kind, line, exported, members: [] });
-    const orient = vi.spyOn(sense, 'declarationsOf').mockReturnValue([
+    const orient = vi.spyOn(senseNames, 'declarationsOf').mockReturnValue([
         { file: 'lib/loader.js', read: true, more: 0, moreMembers: 0, bound: 0, exportsKept: true, declarations: [
           declaration('helper', 1), declaration('CACHE', 2, 'const', true), declaration('ModuleLoader', 3, 'class', true),
           ...['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map((name, at) => declaration(name, 10 + at)),
@@ -328,11 +330,11 @@ describe('docs_classify', () => {
   });
 
   it('names the file that declares an exported word, and reads every named file from the index the host read, spelled from its workspace', () => {
-    vi.spyOn(sense, 'packageLayers').mockReturnValue({ current: true, packages: [] });
-    const names = vi.spyOn(sense, 'classifyNames').mockReturnValue({
+    vi.spyOn(senseCodeMap, 'packageLayers').mockReturnValue({ current: true, packages: [] });
+    const names = vi.spyOn(senseNames, 'classifyNames').mockReturnValue({
       named: [], declared: [{ name: 'ModuleLoader', at: 'lib/loader.js', line: 3 }],
     });
-    const read = vi.spyOn(sense, 'declarationsOf').mockReturnValue([
+    const read = vi.spyOn(senseNames, 'declarationsOf').mockReturnValue([
       { file: 'app/packages/sense/src/checkoutPath.ts', read: true, more: 0, moreMembers: 0, bound: 0, exportsKept: true, declarations: [{ name: 'checkoutPath', kind: 'function', line: 1, exported: true, members: [] }] },
       { file: 'app/lib/loader.js', read: true, more: 0, moreMembers: 0, bound: 0, exportsKept: true, declarations: [{ name: 'ModuleLoader', kind: 'class', line: 3, exported: true, members: [] }] },
     ]);

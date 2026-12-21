@@ -25,7 +25,7 @@
  */
 
 import { INSTRUMENTATION_ID, instrumentModeOf } from '@variance-authority/sense/instrument';
-import type { ExecutionBlock } from '@variance-authority/sense/test-selection';
+import type { ExecutionBlock } from '@variance-authority/sense/execution';
 import { selectedMainline } from './mainline-selected.js';
 import { namedSuite } from './suite-record.js';
 
@@ -53,18 +53,19 @@ export type CutGap =
  * or holds no coverage of ours to name one (an index a foreign tool wrote).
  */
 export async function probesGap(record: string, root: string, suite?: string): Promise<ProbesGap | undefined> {
-  const selection = await import('@variance-authority/sense/test-selection');
-  const under = identityOf(selection.askCoverageFile, record);
+  const { askCoverageFile } = await import('@variance-authority/sense/coverage-count');
+  const { lastFetchedMainline } = await import('@variance-authority/sense/mainline');
+  const under = identityOf(askCoverageFile, record);
   if (under === undefined || instrumentModeOf(under) !== undefined) return undefined;
-  let fetched: ReturnType<typeof selection.lastFetchedMainline>;
+  let fetched: ReturnType<typeof lastFetchedMainline>;
   try {
     const { name, declared } = await namedSuite(root, suite);
-    fetched = selection.lastFetchedMainline(root, name, undefined, await selectedMainline(root, declared));
+    fetched = lastFetchedMainline(root, name, undefined, await selectedMainline(root, declared));
   } catch {
     fetched = undefined;
   }
   const current = fetched !== undefined && fetched.coverage !== record &&
-      instrumentModeOf(identityOf(selection.askCoverageFile, fetched.coverage) ?? '') !== undefined
+      instrumentModeOf(identityOf(askCoverageFile, fetched.coverage) ?? '') !== undefined
     ? { commit: fetched.commit, coverage: fetched.coverage }
     : undefined;
   return { record, recordedUnder: under, places: INSTRUMENTATION_ID, ...(current === undefined ? {} : { current }) };
@@ -94,7 +95,8 @@ function identityOf(ask: (file: string, question: (view: { readonly instrumentat
  */
 export async function cutGap(root: string, commit: string | undefined, file: string, blocks: readonly ExecutionBlock[]): Promise<CutGap> {
   if (commit === undefined) return { file, unread: 'the record names no commit, so the text it was made over is not known' };
-  const { sourceCut, textAtRecording } = await import('@variance-authority/sense/test-selection');
+  const { sourceCut } = await import('@variance-authority/sense/coverage');
+  const { textAtRecording } = await import('@variance-authority/sense/change');
   let text: string | undefined;
   try {
     text = textAtRecording(root, [file])(file, commit);

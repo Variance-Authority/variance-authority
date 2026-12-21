@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { decodeTestCoverage } from './format.js';
-import type { CoverageModule } from './index.js';
+import type { CoverageModule } from './coverage.js';
 
 /**
  * The probes go in before Vitest lifts `vi.mock` and `vi.hoisted` above a

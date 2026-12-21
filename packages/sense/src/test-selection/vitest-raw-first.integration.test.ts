@@ -7,7 +7,7 @@ import { promisify } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { digestString } from '../digest.js';
 import { decodeTestCoverage } from './format.js';
-import type { CoverageModule } from './index.js';
+import type { CoverageModule } from './coverage.js';
 
 /**
  * The probes go into the text the author wrote, ahead of every compiler. In

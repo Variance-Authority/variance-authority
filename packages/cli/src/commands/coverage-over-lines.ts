@@ -9,7 +9,7 @@
  * the checkout.
  */
 
-import type { RunOver } from '@variance-authority/sense/test-selection';
+import type { RunOver } from '@variance-authority/sense/coverage-count';
 import { grouped, ratio } from './coverage-summary.js';
 import type { Coverage } from './coverage.js';
 

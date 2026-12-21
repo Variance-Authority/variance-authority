@@ -11,7 +11,7 @@ import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { digestString } from '../digest.js';
 import { openTestCoverage } from './format-view.js';
-import type { TestCoverage } from './index.js';
+import type { TestCoverage } from './coverage.js';
 
 /**
  * The text the carried rows will be re-cut from, named off the columns.

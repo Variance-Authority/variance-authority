@@ -6,13 +6,10 @@
  * which edits lie between the rows and the checkout; both ask here.
  */
 
-import {
-  askCoverageFile,
-  casesCutApart,
-  findModules,
-  NO_BLOB,
-  type ExecutionIndex,
-} from '@variance-authority/sense/test-selection';
+import { askCoverageFile } from '@variance-authority/sense/coverage-count';
+import { casesCutApart } from '@variance-authority/sense/cases';
+import { findModules, type ExecutionIndex } from '@variance-authority/sense/execution';
+import { NO_BLOB } from '@variance-authority/sense/record';
 
 /**
  * The text a file's rows were cut from: its digest, and the git blob name of

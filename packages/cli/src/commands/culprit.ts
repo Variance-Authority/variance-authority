@@ -11,7 +11,7 @@
  * is still named, and said to have escaped. Nothing is reverted.
  */
 
-import { repositoryRoot } from '@variance-authority/sense/test-selection';
+import { repositoryRoot } from '@variance-authority/sense/cache-root';
 import type { ParsedCulprit } from '../culprit-args.js';
 import { WHOLE, ranText, verdictsOf, type Answers, type Question } from '../culprit-verdict.js';
 import { EXIT_CLEAN, EXIT_REVIEW, type ExitCode } from '../exit.js';

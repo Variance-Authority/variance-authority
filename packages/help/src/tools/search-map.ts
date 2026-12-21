@@ -1,7 +1,9 @@
 // compass: variance-authority.report.agent-surface
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import type { FileSet } from '@variance-authority/mcp/tools';
-import { codeMapPage, commonDirectory, packageLayers, sourceIndexPath } from '@variance-authority/sense';
+import { codeMapPage, packageLayers } from '@variance-authority/sense/code-map';
+import { commonDirectory } from '@variance-authority/sense/checkout-path';
+import { sourceIndexPath } from '@variance-authority/sense/source-index';
 import { ownerOf } from './classify-words.js';
 import { noCodeMap, STALE_MAP, unfoldedCodeMap } from './code-map-format.js';
 

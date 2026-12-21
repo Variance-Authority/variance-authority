@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { appendFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import * as sense from '@variance-authority/sense';
+import { updateSourceIndex, type SourceUpdate } from '@variance-authority/sense/published';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readWorkspace } from './read.js';
 import { symbol } from './tools/symbol.js';
@@ -13,8 +13,8 @@ import { symbol } from './tools/symbol.js';
  * read costs the edit, not the repository.
  */
 
-vi.mock('@variance-authority/sense', async (original) => {
-  const actual = await original<typeof import('@variance-authority/sense')>();
+vi.mock('@variance-authority/sense/published', async (original) => {
+  const actual = await original<typeof import('@variance-authority/sense/published')>();
   return { ...actual, updateSourceIndex: vi.fn(actual.updateSourceIndex) };
 });
 
@@ -63,11 +63,11 @@ describe('a question after a one-file edit', () => {
     const root = checkout();
     await readWorkspace(root);
     appendFileSync(join(root, 'packages/kit/src/tax.ts'), '/** A tenth of it. */\nexport const tithe = (amount: number): number => amount / 10;\n');
-    vi.mocked(sense.updateSourceIndex).mockClear();
+    vi.mocked(updateSourceIndex).mockClear();
 
     const help = await readWorkspace(root);
 
-    const updates = await Promise.all(vi.mocked(sense.updateSourceIndex).mock.results.map((result) => result.value as Promise<sense.SourceUpdate>));
+    const updates = await Promise.all(vi.mocked(updateSourceIndex).mock.results.map((result) => result.value as Promise<SourceUpdate>));
     expect(updates.map((update) => update.reread), 'what each update read again').toEqual([1]);
     expect(JSON.stringify(symbol.run(help, { name: 'tithe' }, { root }))).toContain('A tenth of it.');
   });

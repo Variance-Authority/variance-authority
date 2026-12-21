@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { CaseLinesBuilder, lineValue } from '../test-selection/case-lines.js';
 import { encodeAsSetExecutionIndex } from '../test-selection/execution-set-format.js';
-import { writeTestCoverage } from '../test-selection/index.js';
+import { writeTestCoverage } from '../test-selection/coverage-snapshot.js';
 import { testCoverageFile } from '../test-selection/record-location.js';
 import type { ReadRegion } from '../test-selection/readings-bytes.js';
 import { recordedStatements, statementsOf } from './explain.js';

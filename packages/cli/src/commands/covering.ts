@@ -30,17 +30,10 @@
  * on demand, off the file graph, in [`covering-reach.ts`](./covering-reach.ts).
  */
 
-import {
-  recordedCommit,
-  type ChangingCommit,
-  type CoveringChange,
-  type CoveringRegion,
-  type CoveringTest,
-  type ExecutionTest,
-  type HeldLines,
-  type ExecutionIndex,
-  type RangeState,
-} from '@variance-authority/sense/test-selection';
+import { recordedCommit } from '@variance-authority/sense/coverage-count';
+import type { ChangingCommit, CoveringChange, CoveringRegion } from '@variance-authority/sense/covering';
+import type { CoveringTest, ExecutionTest, ExecutionIndex, RangeState } from '@variance-authority/sense/execution';
+import type { HeldLines } from '@variance-authority/sense/change';
 import { OperatorError } from '../exit.js';
 import { answerGap, GapRefusal, type EvidenceGap } from './evidence-gap.js';
 import { refusalGap } from './refusal-gap.js';

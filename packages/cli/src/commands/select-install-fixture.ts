@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { digestString } from '@variance-authority/core/format';
-import type { TestCoverage } from '@variance-authority/sense/test-selection';
+import type { TestCoverage } from '@variance-authority/sense/coverage';
 
 /**
  * One checkout whose lockfile pins `left-pad`, one module importing it, and a

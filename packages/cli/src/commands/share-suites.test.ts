@@ -6,15 +6,10 @@ import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { digestString } from '@variance-authority/core/format';
 import { instrumentationId } from '@variance-authority/sense/instrument';
-import {
-  caseSectionsOf,
-  commitRunsFile,
-  readCommitRuns,
-  readTestCoverage,
-  testCoverageFile,
-  writeCommitRuns,
-  writeTestCoverage,
-} from '@variance-authority/sense/test-selection';
+import { caseSectionsOf } from '@variance-authority/sense/cases';
+import { commitRunsFile, readCommitRuns, writeCommitRuns } from '@variance-authority/sense/commit-runs';
+import { readTestCoverage, writeTestCoverage } from '@variance-authority/sense/coverage';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { parseArgs } from '../parse.js';
 import { EXIT_CLEAN, EXIT_OPERATOR } from '../exit.js';
 import { DISCOUNTS, PUSH, casesIndex, gitPublished, totalCoverage, totalModule } from './mainline-fixture.js';

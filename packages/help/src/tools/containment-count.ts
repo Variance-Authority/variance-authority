@@ -13,7 +13,9 @@
 
 // compass: variance-authority.report.agent-surface
 
-import { CODE_EXTENSIONS, type CommitChange, type PathKind, type PathKinds } from '@variance-authority/sense';
+import { CODE_EXTENSIONS } from '@variance-authority/sense/names';
+import type { CommitChange } from '@variance-authority/sense/checkout';
+import type { PathKind, PathKinds } from '@variance-authority/sense/packages';
 
 const BOT = /\[bot\]|[-_ ]bot$|^(renovate|dependabot|github-actions)$/iu;
 

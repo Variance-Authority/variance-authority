@@ -28,7 +28,7 @@ import { newestRegions, ranBothWays, readingsOf } from './test-selection/case-re
 import { compareOutcomes, type OutcomeComparison } from './story/outcomes.js';
 import { askCoverageFile } from './test-selection/coverage-file.js';
 import { decodeExecutionTests } from './test-selection/execution-format.js';
-import { nearestRecord, type RecordOrigin } from './test-selection/record-location.js';
+import { nearestRecord, type RecordOrigin } from './test-selection/nearest-record.js';
 import { declaredSuites } from './test-selection/suites.js';
 import { takenAt } from './recorded-durations.js';
 

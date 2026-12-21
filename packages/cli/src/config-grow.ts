@@ -1,6 +1,7 @@
 // compass: variance-authority.reach
-import { recentFixes, sourceIndexPath } from '@variance-authority/sense';
-import { rootConfig } from '@variance-authority/sense/test-selection';
+import { recentFixes } from '@variance-authority/sense/checkout';
+import { sourceIndexPath } from '@variance-authority/sense/source-index';
+import { rootConfig } from '@variance-authority/sense/record-location';
 import { fail, object, type ParseOptions } from './config-values.js';
 
 const COLOURS = ['critical', 'standard', 'flexible'] as const;

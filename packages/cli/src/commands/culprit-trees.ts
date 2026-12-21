@@ -12,7 +12,7 @@ import { existsSync, rmSync } from 'node:fs';
 import { mkdtemp, realpath, rm } from 'node:fs/promises';
 import { constants, tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { started } from '@variance-authority/sense/test-selection';
+import { started } from '@variance-authority/sense/job-record';
 import { FILES, type ParsedCulprit } from '../culprit-args.js';
 import type { Tally } from '../culprit-search.js';
 import { OperatorError } from '../exit.js';

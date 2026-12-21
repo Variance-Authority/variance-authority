@@ -4,15 +4,13 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   fetchedSourceIndexPath,
-  readPublishedSources,
-  type SourceFetch,
   SOURCE_INDEX_PIECE,
   SOURCE_INDEX_VERSION,
   sourceIndexChain,
   sourceIndexPath,
   sourceIndexWrittenIn,
-  updateSourceIndex,
-} from '@variance-authority/sense';
+} from '@variance-authority/sense/source-index';
+import { readPublishedSources, type SourceFetch, updateSourceIndex } from '@variance-authority/sense/published';
 import { indexOutput } from './index-command.js';
 import { cloneOf, git } from './mainline-fixture.js';
 import { suiteBase } from './suite-base.js';
@@ -25,8 +23,8 @@ import { fetchFromMainline } from './source-index-share.js';
  */
 
 const asked = vi.hoisted(() => ({ names: [] as string[], fails: undefined as Error | undefined, carryFails: undefined as Error | undefined, stalls: false }));
-vi.mock('@variance-authority/sense', async (actual) => {
-  const real = await actual<typeof import('@variance-authority/sense')>();
+vi.mock('@variance-authority/sense/source-index', async (actual) => {
+  const real = await actual<typeof import('@variance-authority/sense/source-index')>();
   return {
     ...real,
     // The index as it is carried; or a disk that fails under it once its headers have read, once `carryFails` is set.

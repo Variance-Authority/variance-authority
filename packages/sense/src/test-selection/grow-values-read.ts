@@ -17,7 +17,7 @@ import { storyDirectory } from '../story/directory.js';
 import type { Handed } from '../story/handed.js';
 import type { StoryEntry } from '../story/entries.js';
 import { unrendered } from '../story/rendered.js';
-import { readCommitRuns } from './commit-runs.js';
+import { readCommitRuns } from './commit-runs-read.js';
 import { storyRunsOver } from './commit-runs-text.js';
 import type { StateMoves } from './grow-moves.js';
 import { statesOf, type StateAxis, type StateOutcomes } from './grow-states.js';

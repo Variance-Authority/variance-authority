@@ -125,7 +125,7 @@ Recording the reason would be a second probe recipe under its own
    reference binds at the lowest node holding both ends, and the strict closure
    is the key under which the props-aware one is `held` or `parted`.
 1. **A closure per journey region, per observer.** Over
-   [`CoverageModule.blocks`](../../packages/sense/src/test-selection/index.ts),
+   [`CoverageModule.blocks`](../../packages/sense/src/test-selection/coverage.ts),
    rebuilt into a tree by `owner`, restricted to the regions this observer
    entered, hashed over `kind`, `name` and `path` — the static identity, so
    that an edit inside a body moves the diff and not the journey. *Whole* is

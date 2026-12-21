@@ -10,13 +10,13 @@ const candidateFileMap: typeof placedFileMap = (root, membership, selector, expe
 import type { CandidateMap } from './search-map.js';
 import { formatCandidateMap } from './search-map-format.js';
 import { noCodeMap, STALE_MAP, unfoldedCodeMap } from './code-map-format.js';
-import { sourceIndexPath } from '@variance-authority/sense';
+import { sourceIndexPath } from '@variance-authority/sense/source-index';
 
 const state = vi.hoisted(() => ({ current: true, present: true, pageCurrent: true, digest: 'map-generation', joined: false, rooted: false, unfolded: false }));
 beforeEach(() => Object.assign(state, { current: true, present: true, pageCurrent: true, digest: 'map-generation', joined: false, rooted: false, unfolded: false }));
 
-vi.mock('@variance-authority/sense', async (original) => ({
-  ...await original<typeof import('@variance-authority/sense')>(),
+vi.mock('@variance-authority/sense/code-map', async (original) => ({
+  ...await original<typeof import('@variance-authority/sense/code-map')>(),
   packageLayers: () => !state.present ? undefined : state.unfolded ? { indexDigest: state.digest, current: state.current, unmade: 'no manifest names a package' } : ({ indexDigest: state.digest, current: state.current, packages: [
     { package: 'alpha', directory: 'packages/alpha', layer: 1, takes: [], area: { id: '1', name: 'Foundation' } },
     { package: 'beta', directory: 'packages/beta', layer: 2, takes: ['alpha'], area: state.joined ? { id: '1', name: 'Foundation' } : { id: '2', name: 'Application' } },

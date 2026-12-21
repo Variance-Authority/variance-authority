@@ -8,7 +8,7 @@
 
 import { instrument } from '../../instrument/index.js';
 import { coverageBlocks } from '../coverage-rows.js';
-import type { CoverageBlock } from '../index.js';
+import type { CoverageBlock } from '../coverage.js';
 import { sourceLines } from '../source-lines.js';
 
 /** The file every walk edits. */

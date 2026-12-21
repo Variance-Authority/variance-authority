@@ -1,6 +1,6 @@
 import { candidateFileMap } from './search-map.js';
 import type { FileSet, Tree } from '@variance-authority/mcp/tools';
-import { describedWordsNative, wordStemsNative } from '@variance-authority/sense';
+import { describedWordsNative, wordStemsNative } from '@variance-authority/sense/names';
 import type { SearchIndex } from '../search-index.js';
 import { tokensOf } from '../search-index.js';
 import type { Area } from './area.js';

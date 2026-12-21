@@ -38,14 +38,10 @@ import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
-import {
-  declaredSuites,
-  keepsEyes,
-  repositoryLayers,
-  testCoverageFile,
-  repositoryRoot,
-  type DeclaredSuite,
-} from '@variance-authority/sense/test-selection';
+import { declaredSuites, type DeclaredSuite } from '@variance-authority/sense/suites';
+import { keepsEyes } from '@variance-authority/sense/cases';
+import { repositoryLayers, testCoverageFile } from '@variance-authority/sense/record-location';
+import { repositoryRoot } from '@variance-authority/sense/cache-root';
 import type { ParsedCarry } from '../carry-args.js';
 import { moveBase } from './carry-handed.js';
 import { mergeHead } from './carry-merge.js';

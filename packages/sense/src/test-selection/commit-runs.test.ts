@@ -2,9 +2,13 @@ import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { commitRunsAfter, commitRunsFile, landRun, readCommitRuns, type CommitRuns } from './commit-runs.js';
+import { commitRunsAfter, landRun, type CommitRuns } from './commit-runs.js';
+import { commitRunsFile, readCommitRuns } from './commit-runs-read.js';
 import { decodeExecutionTests } from './execution-format.js';
-import { caseSectionsAt, encodeAsSetExecutionIndex, writeTestCoverage, type TestCoverage } from './index.js';
+import { caseSectionsAt } from './case-record.js';
+import { encodeAsSetExecutionIndex } from './execution-set-format.js';
+import { writeTestCoverage } from './coverage-snapshot.js';
+import type { TestCoverage } from './coverage.js';
 import { whatLanded } from './landings.js';
 
 /** A run of `files` that instrumented one module: a run that instrumented none records no runs at all. */

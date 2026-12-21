@@ -11,7 +11,7 @@
  * diff and the graph, never the recording.
  */
 
-import type { TestCoverage } from '../index.js';
+import type { TestCoverage } from '../coverage.js';
 
 export const testFiles = ['test/aaa.test.ts', 'test/alpha.test.ts', 'test/beta.test.ts'];
 export const coverage: TestCoverage = {

@@ -14,7 +14,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import type { LayerCap, RelationRule, RuleFile, TierCap, Tiers } from '@variance-authority/sense';
+import type { LayerCap, RelationRule, RuleFile, TierCap, Tiers } from '@variance-authority/sense/packages';
 import { OperatorError } from '../exit.js';
 
 /** The file a folder's rules are written in. */

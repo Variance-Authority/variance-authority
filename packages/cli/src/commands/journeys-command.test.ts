@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { INSTRUMENTATION_ID } from '@variance-authority/sense/instrument';
-import { testCoverageFile, writeTestCoverage } from '@variance-authority/sense/test-selection';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
+import { writeTestCoverage } from '@variance-authority/sense/coverage';
 import { journeysOutput } from './journeys-command.js';
 import { probedModule } from './mainline-fixture.js';
 

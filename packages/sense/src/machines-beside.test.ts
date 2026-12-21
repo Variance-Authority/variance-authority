@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { machinesBeside } from './recorded-durations.js';
-import { commitRunsFile } from './test-selection/commit-runs.js';
+import { commitRunsFile } from './test-selection/commit-runs-read.js';
 import { commitRunsText } from './test-selection/commit-runs-text.js';
 
 /** The machine each test file ran on, as the runs record beside a record names it, or why it names none: what `view` shows. */

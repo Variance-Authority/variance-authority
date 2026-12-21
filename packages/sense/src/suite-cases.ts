@@ -6,7 +6,7 @@
 // compass: variance-authority.reach
 
 import { keepsCases } from './test-selection/case-record.js';
-import { nearestTestCoverage } from './test-selection/record-location.js';
+import { nearestTestCoverage } from './test-selection/nearest-record.js';
 import { declaredSuites } from './test-selection/suites.js';
 
 /** What one suite's record answered, or why it holds no answer. */

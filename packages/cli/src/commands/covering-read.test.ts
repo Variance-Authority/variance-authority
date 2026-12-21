@@ -5,11 +5,8 @@ import { describe, expect, it } from 'vitest';
 import { readFlags } from '../args.js';
 import { parseCoveringArgs } from '../covering-args.js';
 import { flagsFor, synopsisFor } from '../usage.js';
-import {
-  encodeAsSetExecutionIndex,
-  writeTestCoverage,
-  type ExecutionTest,
-} from '@variance-authority/sense/test-selection';
+import { encodeAsSetExecutionIndex, type ExecutionTest } from '@variance-authority/sense/execution';
+import { writeTestCoverage } from '@variance-authority/sense/coverage';
 import { covering } from './covering.js';
 import { formatCovering } from './covering-text.js';
 

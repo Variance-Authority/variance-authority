@@ -3,15 +3,9 @@ import { mkdtemp, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  commitRunsFile,
-  landRun,
-  readCommitRuns,
-  readTestCoverage,
-  whatLanded,
-  writeTestCoverage,
-  type TestCoverage,
-} from '@variance-authority/sense/test-selection';
+import { commitRunsFile, landRun, readCommitRuns } from '@variance-authority/sense/commit-runs';
+import { readTestCoverage, writeTestCoverage, type TestCoverage } from '@variance-authority/sense/coverage';
+import { whatLanded } from '@variance-authority/sense/record-upkeep';
 import { landJourneys } from './land.js';
 import { probedModule } from './mainline-fixture.js';
 

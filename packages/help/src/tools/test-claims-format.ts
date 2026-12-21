@@ -12,7 +12,14 @@
 
 import type { RecordedSteps } from '@variance-authority/mcp/recorded-steps';
 import { cappedRows } from '@variance-authority/mcp/tools';
-import type { JourneyCase, JourneyPiece, RanModule, RanRegion, TestComposition, TestRan } from '@variance-authority/sense';
+import type {
+  JourneyCase,
+  JourneyPiece,
+  RanModule,
+  RanRegion,
+  TestComposition,
+  TestRan,
+} from '@variance-authority/sense/journeys';
 import { regionPlace, spanOf, namedTest } from './test-composition-format.js';
 
 /** Rows listed per part when the part is longer. */

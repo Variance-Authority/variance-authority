@@ -12,7 +12,8 @@
 
 import { dirname, relative, sep } from 'node:path';
 import type { Tool } from '@variance-authority/mcp/tools';
-import { firstParentChanges, openWorkspace, pathKinds } from '@variance-authority/sense';
+import { firstParentChanges, openWorkspace } from '@variance-authority/sense/checkout';
+import { pathKinds } from '@variance-authority/sense/packages';
 import { operatorError } from '../operator.js';
 import { WINDOW_SCHEMA, windowStart } from './window.js';
 import { SOURCE_EXTENSIONS, countContainment, countPackageChanges, type ContainmentCount, type PackageChanges, type Share } from './containment-count.js';

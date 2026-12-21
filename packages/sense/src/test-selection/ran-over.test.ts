@@ -8,7 +8,11 @@ import { relationsOfFiles } from '@variance-authority/core/relate';
 import { digestString } from '../digest.js';
 import { scanRelations } from '../test-support/scan.js';
 import { landRun } from './commit-runs.js';
-import { changedLines, keptDigests, keptTexts, narrowByExecution, testCoverageFile, type TestCoverage } from './index.js';
+import { changedLines } from './diff-lines.js';
+import { keptDigests, keptTexts } from './kept-texts.js';
+import { narrowByExecution } from './file-readers.js';
+import { testCoverageFile } from './record-location.js';
+import type { TestCoverage } from './coverage.js';
 import { withRanOver } from './ran-over.js';
 import { textAtRecording } from './recorded-text.js';
 

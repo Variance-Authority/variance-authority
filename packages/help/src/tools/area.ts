@@ -1,5 +1,5 @@
 import { entryPoints, pathsOf, refusalFor, spellingOf, type EntryPoints, type ToolInvocation, type Tree } from '@variance-authority/mcp/tools';
-import type { SourceWalk } from '@variance-authority/sense';
+import type { SourceWalk } from '@variance-authority/sense/source-index';
 
 /**
  * Which part of the repository an answer is allowed to come from.

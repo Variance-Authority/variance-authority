@@ -15,7 +15,13 @@
  */
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { NEAR_HOPS, SUITE_KINDS, type EarnedCount, type EarnedCoverage, type OwnedFile } from '@variance-authority/sense/test-selection';
+import {
+  NEAR_HOPS,
+  type EarnedCount,
+  type EarnedCoverage,
+  type OwnedFile,
+} from '@variance-authority/sense/coverage-count';
+import { SUITE_KINDS } from '@variance-authority/sense/suites';
 import { grouped, ratio, table } from './coverage-summary.js';
 import type { Coverage } from './coverage.js';
 import { add, packageRows, summedRow, type PackageRow } from './coverage-packages.js';

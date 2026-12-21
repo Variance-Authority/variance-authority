@@ -11,7 +11,7 @@ import { codeUnitOrder } from '@variance-authority/core/segment';
 import { digestString } from '../digest.js';
 import type { WalkMode } from '../instrument/spliced.js';
 import { sourceCut } from './coverage-rows.js';
-import type { CoverageBlock, CoverageModule } from './index.js';
+import type { CoverageBlock, CoverageModule } from './coverage.js';
 import { decode } from './map-segments.js';
 import { lineStarts } from './line-starts.js';
 import { regionKey } from './region-key.js';

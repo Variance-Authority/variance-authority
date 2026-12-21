@@ -10,7 +10,8 @@
 
 // compass: variance-authority.report.agent-surface
 
-import { checkoutListing, checkoutPath, journeyMaps } from '@variance-authority/sense';
+import { checkoutListing, checkoutPath } from '@variance-authority/sense/checkout-path';
+import { journeyMaps } from '@variance-authority/sense/journeys';
 import type { Tool } from '@variance-authority/mcp/tools';
 import { formatJourneyMap } from './journey-map-format.js';
 import { RECORDING } from './format.js';

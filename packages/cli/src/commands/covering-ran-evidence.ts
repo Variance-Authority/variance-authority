@@ -11,10 +11,9 @@
 
 import { realpath } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
+import { blocksOfTarget, type ExecutionIndex } from '@variance-authority/sense/execution';
 import {
-  blocksOfTarget,
   editsBetween,
-  keptTexts,
   placeAcross,
   placeInTexts,
   readsTheSnapshot,
@@ -22,14 +21,14 @@ import {
   readTextsAt,
   regionTouched,
   type Edit,
-  type ExecutionIndex,
   type HeldNames,
   type HeldLines,
   type NotHeld,
   type Placement,
   type RanOverEvidence,
-  type TestPlace,
-} from '@variance-authority/sense/test-selection';
+} from '@variance-authority/sense/change';
+import { keptTexts } from '@variance-authority/sense/covering';
+import type { TestPlace } from '@variance-authority/sense/suites';
 
 /**
  * The asked region of the held text, in its lines, each range with the kind of

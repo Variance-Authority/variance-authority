@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { JourneysAround, JourneysFile, JourneysFlows } from '@variance-authority/sense';
+import type { JourneysAround, JourneysFile, JourneysFlows } from '@variance-authority/sense/journeys';
 import { formatOrientation } from './orient-format.js';
 import { formatJourneys } from './orient-journeys-format.js';
 import { asksOf } from './orient.js';

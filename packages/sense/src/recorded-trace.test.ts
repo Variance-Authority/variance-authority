@@ -8,7 +8,8 @@ import { withCaseSections } from './test-selection/case-record.js';
 import { encodeExecutionIndex } from './test-selection/execution-format.js';
 import { encodeTestCoverage } from './test-selection/format.js';
 import { testCoverageFile } from './test-selection/record-location.js';
-import type { ExecutionIndex, TestCoverage } from './test-selection/index.js';
+import type { ExecutionIndex } from './test-selection/reverse.js';
+import type { TestCoverage } from './test-selection/coverage.js';
 
 /** What a timeline reads from a recording: a start where the runner gave one, and nothing where it did not. */
 

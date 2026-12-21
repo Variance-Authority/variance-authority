@@ -12,7 +12,7 @@ import { codeUnitOrder } from '@variance-authority/core/segment';
 import { failedCase } from './recorded-attempts.js';
 import { keptAttemptsOf } from './test-selection/attempts-kept.js';
 import { caseSectionsOf } from './test-selection/case-record.js';
-import { readCommitRuns } from './test-selection/commit-runs.js';
+import { readCommitRuns } from './test-selection/commit-runs-read.js';
 import { askCoverageFile } from './test-selection/coverage-file.js';
 import { decodeExecutionTests } from './test-selection/execution-format.js';
 import type { Landing } from './test-selection/landings.js';

@@ -7,7 +7,9 @@
  */
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { lastRunsOf, ranOver, type CasesLastRan, type ExecutionTest, type HeldNames, type NotHeld, type RanOver, type TestPlace } from '@variance-authority/sense/test-selection';
+import { lastRunsOf, type CasesLastRan, type TestPlace } from '@variance-authority/sense/suites';
+import { ranOver, type HeldNames, type NotHeld, type RanOver } from '@variance-authority/sense/change';
+import type { ExecutionTest } from '@variance-authority/sense/execution';
 import { regionVerdict, type Evidence, type Region } from './covering-ran-evidence.js';
 import type { Names } from './covering-ran-names.js';
 import type { Landed, RanStand } from './covering-ran.js';

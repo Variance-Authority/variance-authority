@@ -4,18 +4,17 @@ import { parseExecutionIndex } from '@variance-authority/distill';
 import { OperatorError } from '../exit.js';
 import { shareFetchCommand } from './mainline-selected.js';
 import { suiteRecord } from './suite-record.js';
+import { caseSectionsAt, keepsCases } from '@variance-authority/sense/cases';
 import {
-  caseSectionsAt,
   decodeExecutionIndex,
   decodeExecutionTests,
   isEncodedExecutionIndex,
-  keepsCases,
-  projectJourneyFile,
-  type DeclaredSuite,
   type ExecutionIndex,
   type ExecutionTest,
-  type LineRange,
-} from '@variance-authority/sense/test-selection';
+} from '@variance-authority/sense/execution';
+import { projectJourneyFile } from '@variance-authority/sense/selection';
+import type { DeclaredSuite } from '@variance-authority/sense/suites';
+import type { LineRange } from '@variance-authority/sense/change';
 
 /**
  * Read an execution index, whichever of its two spellings the file holds.
@@ -154,7 +153,7 @@ async function shareCommand(root: string, suite: string | undefined): Promise<st
  * that asked is then not one suite's.
  */
 export async function declaredSuite(root: string, suite: string | undefined): Promise<DeclaredSuite | undefined> {
-  const { declaredSuites, onlySuite } = await import('@variance-authority/sense/test-selection');
+  const { declaredSuites, onlySuite } = await import('@variance-authority/sense/suites');
   let declared: ReturnType<typeof declaredSuites>;
   try {
     declared = declaredSuites(root);

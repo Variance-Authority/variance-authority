@@ -8,7 +8,7 @@
 
 // compass: variance-authority.report.agent-surface
 
-import type { JourneyPart, TestGroup, TestGroups } from '@variance-authority/sense';
+import type { JourneyPart, TestGroup, TestGroups } from '@variance-authority/sense/journeys';
 import { plural } from './format.js';
 import { regionPlace } from './test-composition-format.js';
 

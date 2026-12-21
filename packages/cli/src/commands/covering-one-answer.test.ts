@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { INSTRUMENTATION_ID } from '@variance-authority/sense/instrument';
-import { readableTestCoverage, testCoverageFile } from '@variance-authority/sense/test-selection';
+import { readableTestCoverage } from '@variance-authority/sense/mainline';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
 import '../bin.fixture.js';
 import { main } from '../bin.js';
 import { readFlags } from '../args.js';
@@ -22,8 +23,8 @@ vi.mock('./mainline-base.js', async (original) => {
   const actual = await original<typeof import('./mainline-base.js')>();
   return { ...actual, mainlineReading: vi.fn(actual.mainlineReading) };
 });
-vi.mock('@variance-authority/sense/test-selection', async (original) => {
-  const actual = await original<typeof import('@variance-authority/sense/test-selection')>();
+vi.mock('@variance-authority/sense/mainline', async (original) => {
+  const actual = await original<typeof import('@variance-authority/sense/mainline')>();
   return { ...actual, readableTestCoverage: vi.fn(actual.readableTestCoverage) };
 });
 // Spied, not replaced: whether a read worked out a selection at all is what is under test.

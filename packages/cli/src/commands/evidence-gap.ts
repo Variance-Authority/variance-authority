@@ -32,7 +32,9 @@
  */
 
 import { resolve } from 'node:path';
-import { lostText, type CoveringTest, type ExecutionIndex, type HeldLines } from '@variance-authority/sense/test-selection';
+import { lostText } from '@variance-authority/sense/covering';
+import type { CoveringTest, ExecutionIndex } from '@variance-authority/sense/execution';
+import type { HeldLines } from '@variance-authority/sense/change';
 import { OperatorError, type RefusalKind } from '../exit.js';
 import { runsText, targetText } from './covering-at.js';
 import { casesByFile, type CoveringFile } from './covering-files.js';

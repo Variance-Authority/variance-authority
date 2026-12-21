@@ -349,6 +349,6 @@ function selectionOf(parsed: Extract<Parsed, { command: 'accept' }>): ChangelogS
 
 /** The repository a config file is in: where doctor reads the suites its root config declares. */
 async function configRepository(config: string): Promise<string> {
-  const { repositoryRoot } = await import('@variance-authority/sense/test-selection');
+  const { repositoryRoot } = await import('@variance-authority/sense/cache-root');
   return repositoryRoot(dirname(resolve(config)));
 }

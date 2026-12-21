@@ -19,7 +19,7 @@ import type { Block, WalkMode } from '../instrument/spliced.js';
 import { cacheRootFor } from '../test-selection/cache-layers.js';
 import { sourceCut } from '../test-selection/coverage-rows.js';
 import { regionKey } from '../test-selection/region-key.js';
-import { writeCoverageBytes } from '../test-selection/record-location.js';
+import { writeCoverageBytes } from '../test-selection/record-bytes.js';
 import { recordedConditionOwner } from './asked-tests.js';
 import { cutOf, matchingCutRows, type Cut, type TestRead } from './extreme.js';
 import { noticedBy, type ExtremePolicy, type Verdict } from './extreme-policy.js';

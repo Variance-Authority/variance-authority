@@ -2,8 +2,11 @@
 import { execFileSync } from 'node:child_process';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { encodeAsSetExecutionIndex, encodeExecutionIndex, repositoryLayers, testCoverageFile, writeTestCoverage, commitRunsFile } from '@variance-authority/sense/test-selection';
-import { updateSourceIndex } from '@variance-authority/sense';
+import { encodeAsSetExecutionIndex, encodeExecutionIndex } from '@variance-authority/sense/execution';
+import { repositoryLayers, testCoverageFile } from '@variance-authority/sense/record-location';
+import { writeTestCoverage } from '@variance-authority/sense/coverage';
+import { commitRunsFile } from '@variance-authority/sense/commit-runs';
+import { updateSourceIndex } from '@variance-authority/sense/published';
 import { INSTRUMENTATION_ID } from '@variance-authority/sense/instrument';
 import { digestString } from '@variance-authority/core/format';
 import '../bin.fixture.js';

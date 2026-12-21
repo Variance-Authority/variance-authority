@@ -6,14 +6,14 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   FETCHED_MAINLINE,
-  cacheRootFor,
-  declaredSuites,
   lastFetchedMainline,
   mainlineReadRoot,
   pinnedMainlines,
   readFetchedMainline,
-  writeTestCoverage,
-} from '@variance-authority/sense/test-selection';
+} from '@variance-authority/sense/mainline';
+import { cacheRootFor } from '@variance-authority/sense/cache-root';
+import { declaredSuites } from '@variance-authority/sense/suites';
+import { writeTestCoverage } from '@variance-authority/sense/coverage';
 import type { Env } from '../share-lines.js';
 import { handBase } from './carry-handed.js';
 import { mainlineBase, standOnHanded } from './mainline-base.js';

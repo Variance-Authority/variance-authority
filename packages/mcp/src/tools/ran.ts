@@ -1,4 +1,4 @@
-import { loadedUnprobed, modulePath } from '@variance-authority/sense';
+import { loadedUnprobed, modulePath } from '@variance-authority/sense/packages';
 import type { HeadRan, VantageState, WatchedExecution } from '@variance-authority/vantage';
 import { STORY_VARIABLE } from '@variance-authority/sense/story';
 import { cappedRows } from './capped.js';

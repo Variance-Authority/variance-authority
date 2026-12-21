@@ -8,7 +8,7 @@ import { promisify } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { relationsOfFiles, type Relations } from '@variance-authority/core/relate';
 import { scanRelations } from '../test-support/scan.js';
-import { narrowByExecution } from './index.js';
+import { narrowByExecution } from './file-readers.js';
 
 /**
  * A change is charged by what it does, read from both texts, not by the lines

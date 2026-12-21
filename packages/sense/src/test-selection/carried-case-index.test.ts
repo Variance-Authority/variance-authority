@@ -15,7 +15,9 @@ import { decodeExecutionIndex } from './execution-format.js';
 import { NO_OWNER } from './format-layout.js';
 import { encodeSetExecutionIndex } from './execution-set-format.js';
 import { coveringTests } from './reverse.js';
-import { readTestCoverage, testCoverageFile, type CoverageModule, type TestCoverage } from './index.js';
+import { readTestCoverage } from './coverage-snapshot.js';
+import { testCoverageFile } from './record-location.js';
+import type { CoverageModule, TestCoverage } from './coverage.js';
 
 /**
  * A record whose case index holds a module, landed again by a run that did not

@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { mergeSourceIndexes, type SourceIndex } from '@variance-authority/core/attribute';
-import { indexDeclarations } from '@variance-authority/sense';
+import { indexDeclarations } from '@variance-authority/sense/declarations';
 
 /**
  * This example's own source, indexed by component name.

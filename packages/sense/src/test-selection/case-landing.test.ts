@@ -18,7 +18,7 @@ import {
   openSetExecutionIndex,
   type SetExecutionModule,
 } from './execution-set-format.js';
-import { writeTestCoverage } from './index.js';
+import { writeTestCoverage } from './coverage-snapshot.js';
 import { sectionOf, type ReadingsShape } from './__fixtures__/readings.js';
 
 /** The regions of `src/shared.ts`, which every run here loads whole. */

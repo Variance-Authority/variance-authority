@@ -35,11 +35,8 @@
  * not a rounding: `at-source.ts` says the same thing from the other end.
  */
 
-import {
-  type CoveringTest,
-  type SourcePoint,
-  type SourceTestRange,
-} from '@variance-authority/sense/test-selection';
+import type { CoveringTest, SourceTestRange } from '@variance-authority/sense/execution';
+import type { SourcePoint } from '@variance-authority/sense/covering';
 import { OperatorError } from '../exit.js';
 import { packageOf } from '../package-home.js';
 import { snapshotHops } from '../snapshot-hops.js';

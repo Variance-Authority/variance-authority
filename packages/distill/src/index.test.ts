@@ -1,5 +1,5 @@
 import type { TargetSnapshot } from '@variance-authority/eyes';
-import type { ExecutionIndex } from '@variance-authority/sense/test-selection';
+import type { ExecutionIndex } from '@variance-authority/sense/execution';
 import { describe, expect, it } from 'vitest';
 import { distill, formatDistillation, parseExecutionIndex, type EyesAttempt } from './index.js';
 

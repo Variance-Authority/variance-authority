@@ -3,10 +3,13 @@ import { execFileSync } from 'node:child_process';
 import { rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { digestString } from '@variance-authority/core/format';
-import { updateSourceIndex } from '@variance-authority/sense';
+import { updateSourceIndex } from '@variance-authority/sense/published';
 import { recordChecks } from '@variance-authority/sense/journal';
 import { readHanded, storyDirectory, type Handed, type StoryEntry } from '@variance-authority/sense/story';
-import { commitRunsFile, distanceToSource, encodeAsSetExecutionIndex, landRun, testCoverageFile } from '@variance-authority/sense/test-selection';
+import { commitRunsFile, landRun } from '@variance-authority/sense/commit-runs';
+import { distanceToSource } from '@variance-authority/sense/covering';
+import { encodeAsSetExecutionIndex } from '@variance-authority/sense/execution';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { describe, expect, it, vi } from 'vitest';
 import { readFlags } from '../args.js';
 import { parseCoveringArgs } from '../covering-args.js';
@@ -52,8 +55,8 @@ vi.mock('@variance-authority/sense/story', async (importActual) => ({
   readHanded: vi.fn((_root: string, path: string) => told.routes.get(path)!),
 }));
 
-vi.mock('@variance-authority/sense/test-selection', async (importActual) => {
-  const actual = await importActual<typeof import('@variance-authority/sense/test-selection')>();
+vi.mock('@variance-authority/sense/covering', async (importActual) => {
+  const actual = await importActual<typeof import('@variance-authority/sense/covering')>();
   return { ...actual, distanceToSource: vi.fn(actual.distanceToSource) };
 });
 

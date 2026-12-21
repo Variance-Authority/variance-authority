@@ -4,22 +4,21 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   caseSectionsAt,
-  commitRunsFile,
+  lastCaseRunOf,
+  recordOfCases,
+  sharedRecord,
+  withoutCoverage,
+} from '@variance-authority/sense/cases';
+import { commitRunsFile, landRun } from '@variance-authority/sense/commit-runs';
+import {
   encodeAsSetExecutionIndex,
   encodeExecutionIndex,
-  landRun,
-  lastCaseRunOf,
-  readTestCoverage,
-  RecordWithoutCoverage,
-  recordOfCases,
-  readOwnLayer,
-  rowOf,
-  sharedRecord,
-  testCoverageFile,
-  withoutCoverage,
-  writeTestCoverage,
   type ExecutionTest,
-} from '@variance-authority/sense/test-selection';
+} from '@variance-authority/sense/execution';
+import { readTestCoverage, writeTestCoverage } from '@variance-authority/sense/coverage';
+import { RecordWithoutCoverage } from '@variance-authority/sense/record';
+import { readOwnLayer, testCoverageFile } from '@variance-authority/sense/record-location';
+import { rowOf } from '@variance-authority/sense/case-said';
 import { readExecutionIndex, recordedExecutionFile } from './execution-input.js';
 import { landJourneys } from './land.js';
 import { probedModule, published, ranWhole, wholeRecord } from './mainline-fixture.js';

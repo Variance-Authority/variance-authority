@@ -28,7 +28,14 @@ export async function journeyReading(
   request: SuiteRequest & { readonly execution: string },
   fall: (input: SelectInput, held?: Held) => Promise<SuiteReading> = async (input) => suiteOf(input, request.atDistance),
 ): Promise<SuiteReading> {
-  const selection = await import('@variance-authority/sense/test-selection');
+  const { changedLines, withEveryReading } = await import('@variance-authority/sense/change');
+  const { declaredSuites } = await import('@variance-authority/sense/suites');
+  const {
+    readJourneyChange,
+    selectJourneyFile,
+    narrowByJourneys,
+  } = await import('@variance-authority/sense/selection');
+  const { unmeasuredOf } = await import('@variance-authority/sense/narrowing');
   const given = isHanded(request);
   if (!given && request.since === undefined) {
     throw new OperatorError(
@@ -60,37 +67,37 @@ export async function journeyReading(
   }
   const installed = given
     ? await installDiffOfPatch(text, here)
-    : await installDiff(await diffPoint(from, [], here), [...selection.changedLines(text).keys()]);
+    : await installDiff(await diffPoint(from, [], here), [...changedLines(text).keys()]);
   if (installed !== undefined && 'whole' in installed) {
-    return fall({ at: request.execution, given: true, ground: { kind: 'no-install', whole: installed.whole } }, { changed: [...selection.changedLines(text).keys()] });
+    return fall({ at: request.execution, given: true, ground: { kind: 'no-install', whole: installed.whole } }, { changed: [...changedLines(text).keys()] });
   }
   if (request.relations === undefined) await indexUpToCheckout(request.root, undefined, !request.noGit);
   const relations = request.relations ?? await relationsFor(request.root, ['.'], [], [], request.noGit);
   // A bump or a moved manifest is the files it changed, changed whole.
   const beyond = beyondOf(relations, installed);
-  const changed = selection.changedLines(withWhole(text, beyond.files));
+  const changed = changedLines(withWhole(text, beyond.files));
   // What the suite rests on, moved by the patch or the install, runs the whole suite.
   const suite = await journeySuite(here, request.suite);
-  const declared = selection.declaredSuites(here)?.find((one) => one.name === suite);
+  const declared = declaredSuites(here)?.find((one) => one.name === suite);
   const { whole, ...rest } = await restingOf(here, suite, [...changed.keys()], declared?.ignore);
   const base = { at: request.execution, given: true, ...rest };
   if (whole !== undefined) return fall(withEdits({ ...base, ground: { kind: 'before', whole: whole.says, rests: whole.rests } }, [...changed.keys()]));
   const preimages = await patchPreimages(text, request.root);
-  const { read, readings } = selection.readJourneyChange(text, (file) => preimages.get(file), {
+  const { read, readings } = readJourneyChange(text, (file) => preimages.get(file), {
     root: request.root,
     relations,
   });
-  const unmeasured = selection.unmeasuredOf(declared);
+  const unmeasured = unmeasuredOf(declared);
   const options = {
     relations,
     read,
     ...(unmeasured === undefined ? {} : { unmeasured }),
     ...(declared?.ignore === undefined ? {} : { ignore: declared.ignore }),
   };
-  const narrowing = await selection.selectJourneyFile(request.execution, changed, options)
-    ?? selection.narrowByJourneys((await readExecutionFor(request.execution, changed)).index, changed, options);
+  const narrowing = await selectJourneyFile(request.execution, changed, options)
+    ?? narrowByJourneys((await readExecutionFor(request.execution, changed)).index, changed, options);
   const unread = [...withoutManifests(narrowing.unread, installed?.manifests ?? []), ...beyond.unplaced].sort();
-  const every = selection.withEveryReading({ ...narrowing, unread, readings }, changed.keys());
+  const every = withEveryReading({ ...narrowing, unread, readings }, changed.keys());
   return fall({ ...base, ground: { kind: 'read', narrowing: every } }, { changed: [...changed.keys()], relations });
 }
 

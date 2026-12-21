@@ -1,12 +1,9 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { afterEach, describe, expect, it } from 'vitest';
-import {
-  caseSectionsAt,
-  commitRunsFile,
-  encodeExecutionIndex,
-  testCoverageFile,
-  withCaseSections,
-} from '@variance-authority/sense/test-selection';
+import { caseSectionsAt, withCaseSections } from '@variance-authority/sense/cases';
+import { commitRunsFile } from '@variance-authority/sense/commit-runs';
+import { encodeExecutionIndex } from '@variance-authority/sense/execution';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { readFlags } from '../args.js';
 import { parseReviewArgs } from '../review-args.js';
 import { flagsFor, synopsisFor } from '../usage.js';

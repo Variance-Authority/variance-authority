@@ -14,7 +14,7 @@
  */
 
 import { MATRIX_LIMIT, durationText, priced, shardCount, type ShardCountReason } from '@variance-authority/core/shard';
-import type { SuiteTimes } from '@variance-authority/sense/test-selection';
+import type { SuiteTimes } from '@variance-authority/sense/suites';
 import { many } from './prose-counts.js';
 
 export type ShardsFormat = 'text' | 'json';

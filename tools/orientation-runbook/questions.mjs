@@ -2,7 +2,8 @@ import { QUESTIONS, invocationOf } from '@variance-authority/cli';
 import { foundNothingAnswer, generationSourceIndex, readWorkspaceForAnswer, snapshotLine, workspaceGeneration } from '@variance-authority/help';
 import { RECORDED, containment } from '@variance-authority/help/tools';
 import { verbOf } from '@variance-authority/mcp/tools';
-import { asOneQuestion, sourceIndexPath } from '@variance-authority/sense';
+import { asOneQuestion } from '@variance-authority/sense/help-question';
+import { sourceIndexPath } from '@variance-authority/sense/source-index';
 
 // Source eligibility and optional file membership are separate capabilities.
 const tools = new Map(QUESTIONS.filter(row => row.source).map(row => [verbOf(row.tool), row.source]));

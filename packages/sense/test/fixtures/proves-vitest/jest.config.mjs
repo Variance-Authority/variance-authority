@@ -2,7 +2,7 @@ import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { withTestSelection } from '@variance-authority/sense/jest';
-import { declaredSuites } from '@variance-authority/sense/test-selection';
+import { declaredSuites } from '@variance-authority/sense/suites';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 // As in `vitest.config.ts`: the fixture records as the repository's first suite, into the cache the run is given.

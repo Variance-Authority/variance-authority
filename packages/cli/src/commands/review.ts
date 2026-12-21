@@ -21,18 +21,12 @@
 
 import { existsSync, realpathSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
-import {
-  changedLines,
-  readCommitRuns,
-  readJourneyChange,
-  whatLanded,
-  type CasePrecondition,
-  type CommitRuns,
-  type FileReading,
-  type LineRange,
-  type Misuse,
-  type WhatLanded,
-} from '@variance-authority/sense/test-selection';
+import { changedLines, type FileReading, type LineRange } from '@variance-authority/sense/change';
+import { readCommitRuns, type CommitRuns } from '@variance-authority/sense/commit-runs';
+import { readJourneyChange } from '@variance-authority/sense/selection';
+import { whatLanded, type WhatLanded } from '@variance-authority/sense/record-upkeep';
+import type { CasePrecondition } from '@variance-authority/sense/journal';
+import type { Misuse } from '@variance-authority/sense/case-said';
 import { affectedBy, type EdgeKind } from '@variance-authority/core/relate';
 import { ask } from '../clone-cut.js';
 import { OperatorError } from '../exit.js';
@@ -71,7 +65,7 @@ const IMPORT_EDGES: readonly EdgeKind[] = ['imports', 'reexports', 'dynamic', 't
  * test file importing the file, or whose source it is, called into it, `far`
  * when every one came through another module, and `unplaced` when one came
  * from a test the import graph does not hold. The rest are the record's own
- * `Reach` (`@variance-authority/sense/test-selection`) of a region no case
+ * `Reach` (`@variance-authority/sense/execution`) of a region no case
  * called into.
  */
 export type Reach = 'near' | 'far' | 'unplaced' | 'loaded' | 'overwritten' | 'left-out' | 'hole' | 'unwalked' | 'unknown';

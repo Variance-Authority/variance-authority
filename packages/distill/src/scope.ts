@@ -1,6 +1,6 @@
 // compass: variance-authority/runtime/attention
 import type { Relations } from '@variance-authority/core/relate';
-import { readDistillRecords, type DistillRecords, type NativeDistillScope } from '@variance-authority/sense/test-selection';
+import { readDistillRecords, type DistillRecords, type NativeDistillScope } from '@variance-authority/sense/distill';
 import { withheldOf } from './file.js';
 import { importOf, SHARED, UNSEEN } from './own.js';
 import { formatPairs, pairOf, type PackagePair } from './pairs.js';

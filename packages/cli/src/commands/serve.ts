@@ -14,7 +14,7 @@ import type { RunReport } from '@variance-authority/report';
 import { readRunReport } from '@variance-authority/report/file';
 import { caughtUp, foundNothingAnswer, generationSourceIndex, madeBefore, outlived, readAgain, readWorkspaceForAnswer, workspaceGeneration } from '@variance-authority/help';
 import { FROM_MAINLINE, HELP, HELP_TOOLS, UNCOMPARED_HELP, type Help } from '@variance-authority/help/tools';
-import { sourceIndexPath } from '@variance-authority/sense';
+import { sourceIndexPath } from '@variance-authority/sense/source-index';
 import type { Config } from '../config.js';
 import { costsSubject } from './ask-costs.js';
 import { measuredMainline } from './mainline-selected.js';

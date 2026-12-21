@@ -2,7 +2,7 @@
 
 import { limitOf, spellingOf, startPointArg, stringArg, type FileSet, type ToolInvocation } from '@variance-authority/mcp/tools';
 import type { Help } from '@variance-authority/package/help';
-import { answerSymbol, answerUses, type NameAnswer, type NameAsked } from '@variance-authority/sense';
+import { answerSymbol, answerUses, type NameAnswer, type NameAsked } from '@variance-authority/sense/names';
 import { storeRowsOf, type StoreRows } from '../snapshot.js';
 import { askedOnce } from './asked-once.js';
 import { FoundNothing } from './find.js';

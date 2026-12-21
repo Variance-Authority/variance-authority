@@ -17,7 +17,7 @@
  */
 
 import type { FileRecord } from '@variance-authority/core/relate';
-import type { TestCoverage } from '../index.js';
+import type { TestCoverage } from '../coverage.js';
 
 const BASE = 'src/button/abstract-button.tsx';
 const FACE = 'src/button/index.ts';

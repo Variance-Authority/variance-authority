@@ -104,10 +104,6 @@ export interface Node {
   readonly [key: string]: unknown;
 }
 
-export { moduleCallsTaint, type ModuleCallsTaintOptions } from './calls.js';
-export { mayMock, mockTaint } from './mocks.js';
-export { shadowReach, type ShadowReach } from './reach.js';
-
 /** What one file imports beyond, or short of, what its text says. */
 export interface ImportDiff {
   /** Specifiers the file writes and never reaches, at any depth of its run. */

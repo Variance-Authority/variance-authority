@@ -80,6 +80,7 @@ export type { DriverState, DriverTarget, MotionPreference } from './intervention
 
 export type { Provenance, OwnerFrame, SourceLocation, StackFrame } from './provenance.js';
 export { propsDigest, heldDigest, jsxSourceOf, relativizeSource, JSX_SOURCE } from './provenance.js';
+export { isVendorPath, parseStackFrames } from './stack-frames.js';
 export type { Holding, HeldCell, HeldValue } from './holding.js';
 export type { Wiring } from './wiring.js';
 export { keyedByPosition } from './wiring.js';

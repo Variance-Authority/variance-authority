@@ -42,9 +42,8 @@ recording is seen by nothing that reacts to it. `XDG_CACHE_HOME` is not read:
 agent harnesses set it for their own reasons, and a repository whose
 recording follows it has as many recordings as it has harnesses.
 
-`cacheRootFor(root)` from `@variance-authority/sense/test-selection`, or from
-`@variance-authority/sense/cache-root` when you want it without the parser and
-resolver loaded, returns the answer for a checkout. `variance index` prints the path of the source index it
+`cacheRootFor(root)` from `@variance-authority/sense/cache-root` returns the
+answer for a checkout. `variance index` prints the path of the source index it
 wrote, which is inside it.
 
 ## Name it yourself

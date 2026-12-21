@@ -3,7 +3,9 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSy
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { readJobWrites, readTestCoverage, testCoverageFile } from '@variance-authority/sense/test-selection';
+import { readJobWrites } from '@variance-authority/sense/job-record';
+import { readTestCoverage } from '@variance-authority/sense/coverage';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { runJob } from './job.js';
 import { selectSuite } from './select-command.js';
 

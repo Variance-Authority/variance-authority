@@ -1,4 +1,4 @@
-import { NameGrammarError, parseNameGrammar, type NameGrammar } from '@variance-authority/sense/test-selection';
+import { NameGrammarError, parseNameGrammar, type NameGrammar } from '@variance-authority/sense/case-said';
 import { fail, type ParseOptions } from './config-values.js';
 
 /**

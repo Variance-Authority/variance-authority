@@ -1,5 +1,5 @@
 import { resolve } from 'node:path';
-import { readTestCoverage } from '@variance-authority/sense/test-selection';
+import { readTestCoverage } from '@variance-authority/sense/coverage';
 import { describe, expect, it, vi } from 'vitest';
 import { createExecutionRecorder } from './execution.js';
 import { ended, INSTRUMENTATION, inRoot, instrumented, pageReporting } from './execution.fixture.js';

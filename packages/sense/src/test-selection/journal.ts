@@ -75,10 +75,7 @@ import { recordFileFor } from './record-location.js';
 import { prepareRecord } from './replaced-record.js';
 import { readMachine } from './machine-read.js';
 import type { RunCoverage } from './format.js';
-import {
-  type CoveragePrecondition,
-  type CoverageTest,
-} from './index.js';
+import type { CoveragePrecondition, CoverageTest } from './coverage.js';
 
 export { EXECUTION_GLOBAL } from './execution-global.js';
 export {

@@ -3,7 +3,8 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, write
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, expect, it } from 'vitest';
-import { sourceIndexPath, updateSourceIndex } from '@variance-authority/sense';
+import { sourceIndexPath } from '@variance-authority/sense/source-index';
+import { updateSourceIndex } from '@variance-authority/sense/published';
 import { dependencyStack, queryDependencyLexicon, refreshDependencyLexicon } from './dependency-lexicon.js';
 
 /**

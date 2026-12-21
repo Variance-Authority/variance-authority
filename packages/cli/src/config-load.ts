@@ -10,7 +10,9 @@
 import { realpathSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
-import { beforeOf, cacheRootFor, declaredSuites, repositoryRoot, rootConfig } from '@variance-authority/sense/test-selection';
+import { beforeOf, declaredSuites } from '@variance-authority/sense/suites';
+import { cacheRootFor, repositoryRoot } from '@variance-authority/sense/cache-root';
+import { rootConfig } from '@variance-authority/sense/record-location';
 import { ConfigError, messageOf, type ParseOptions } from './config-values.js';
 import { OperatorError } from './exit.js';
 import { said } from './here.js';

@@ -1,4 +1,5 @@
-import { EXTREME, keptStrength, protectionOf, type KeptBreak } from '@variance-authority/sense/test-selection';
+import { EXTREME } from '@variance-authority/sense/janus-policy';
+import { keptStrength, protectionOf, type KeptBreak } from '@variance-authority/sense/janus';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

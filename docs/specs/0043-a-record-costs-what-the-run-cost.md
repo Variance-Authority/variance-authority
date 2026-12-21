@@ -56,7 +56,7 @@ the interning.
 ## What would discharge it
 
 **1. A region's audience is an id, not a list.** `CoverageBlock.testFiles` at
-`packages/sense/src/test-selection/index.ts:96` is `readonly string[]` and
+`packages/sense/src/test-selection/coverage.ts:42` is `readonly string[]` and
 becomes a `SetId` into a `CrossingSets` pool carried beside the modules. This is
 the one change, and it is not local: `journal.ts`, `vitest.ts`,
 `jest-reporter.ts` and `format-layer.ts` all construct that field, so

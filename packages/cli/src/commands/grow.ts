@@ -16,7 +16,22 @@
  */
 
 import { readHanded, listStories } from '@variance-authority/sense/story';
-import { areaOf, framesOf, keptStrength, leftOutIn, type LeftOutLines, type KeptBreak, readGrowValues, readScope, regionEffects, scopeAnswer, scopePlan, type FunctionValues, type GrowArea, type GrowAreaOf, type GrowAsk, type ScopeAnswer } from '@variance-authority/sense/test-selection';
+import {
+  areaOf,
+  framesOf,
+  leftOutIn,
+  type LeftOutLines,
+  regionEffects,
+  scopeAnswer,
+  scopePlan,
+  type GrowArea,
+  type GrowAreaOf,
+  type GrowAsk,
+  type ScopeAnswer,
+} from '@variance-authority/sense/grow-area';
+import { keptStrength, type KeptBreak } from '@variance-authority/sense/janus';
+import { readGrowValues, type FunctionValues } from '@variance-authority/sense/grow';
+import { readScope } from '@variance-authority/sense/selection';
 import { growPolicy } from '../config-grow.js';
 import { OperatorError } from '../exit.js';
 import { SCOPE_ROWS, type ParsedGrow } from '../grow-args.js';

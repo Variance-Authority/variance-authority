@@ -10,7 +10,7 @@ import { INSTRUMENTATION_ID, instrumentationId } from '../instrument/index.js';
 import { countCrossings } from './cases.js';
 import { decodeTestCoverage } from './format.js';
 import { coveringTests, type ExecutionIndex } from './reverse.js';
-import { deviationOfTests, narrowByExecution, selectTestFiles } from './index.js';
+import { deviationOfTests, narrowByExecution, selectTestFiles } from './file-readers.js';
 import { withTestSelection } from './vitest.js';
 import { decodeExecutionIndex } from './execution-format.js';
 import { caseIndexOf } from './case-record.js';

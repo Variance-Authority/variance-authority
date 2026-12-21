@@ -10,7 +10,7 @@
  */
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import type { CoverageBlock, CoverageModule } from './index.js';
+import type { CoverageBlock, CoverageModule } from './coverage.js';
 
 /**
  * A row with both crossing lists replaced, each distinct and in code-unit

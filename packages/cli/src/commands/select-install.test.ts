@@ -4,14 +4,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { digestString } from '@variance-authority/core/format';
-import {
-  commitRunsFile,
-  landRun,
-  readCommitRuns,
-  testCoverageFile,
-  whatLanded,
-  writeTestCoverage,
-} from '@variance-authority/sense/test-selection';
+import { commitRunsFile, landRun, readCommitRuns } from '@variance-authority/sense/commit-runs';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
+import { whatLanded } from '@variance-authority/sense/record-upkeep';
+import { writeTestCoverage } from '@variance-authority/sense/coverage';
 import { selectOutput } from './select-command.js';
 import { indexOutput } from './index-command.js';
 import { checkout, npmLock, snapshot } from './select-install-fixture.js';

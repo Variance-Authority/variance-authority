@@ -80,8 +80,9 @@ plausible position.
   ways it is installed
 - `packages/core/src/format/provenance.ts` — `JSX_SOURCE`, `jsxSourceOf`,
   `SourceLocation`
-- `packages/core/src/attribute/stack.ts` — `parseStackFrames`,
-  `writerLocationOf`, `isVendorPath`
+- `packages/core/src/format/stack-frames.ts` — `parseStackFrames`,
+  `isVendorPath`
+- `packages/core/src/attribute/stack.ts` — `writerLocationOf`
 - `packages/core/src/attribute/source-map.ts` — the decoder
 - `packages/core/src/attribute/call-site.ts` — `createCallSiteResolver`,
   `locateSites`, `FetchModule`

@@ -3,7 +3,9 @@
 import { START_POINT_SCHEMA, saysStartPoint, startPointArg, type Tool, type ToolInvocation } from '@variance-authority/mcp/tools';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { kindOf, type Help } from '@variance-authority/package/help';
-import { classifiedAreas, describedWordsNative, classifyNames, declarationsOf, packageLayers, sourceIndexPath } from '@variance-authority/sense';
+import { classifiedAreas, describedWordsNative, classifyNames, declarationsOf } from '@variance-authority/sense/names';
+import { packageLayers } from '@variance-authority/sense/code-map';
+import { sourceIndexPath } from '@variance-authority/sense/source-index';
 import { searchIndexOf, storeBytesOf } from '../snapshot.js';
 import { reachLine, reachOf, type Reach } from './area.js';
 import { asksOrder, classifyWords, formatClassified, formatNamedFiles, namedFiles, unshownFiles, ownerOf, placedAreas, type CodeMapPlaces, type Locate, type Named, type StartPoint } from './classify-words.js';

@@ -12,7 +12,7 @@
 // compass: variance-authority.report.agent-surface
 
 import { cappedRows } from '@variance-authority/mcp/tools';
-import type { JourneyBlock, JourneyPiece, TestComposition } from '@variance-authority/sense';
+import type { JourneyBlock, JourneyPiece, TestComposition } from '@variance-authority/sense/journeys';
 
 /** Rows listed per part when the part is longer. */
 const ROWS = 12;

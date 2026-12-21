@@ -3,14 +3,10 @@ import { cp, mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import {
-  commitRunsFile,
-  encodeAsSetExecutionIndex,
-  testCoverageFile,
-  writeCommitRuns,
-  writeTestCoverage,
-  type TestCoverage,
-} from '@variance-authority/sense/test-selection';
+import { commitRunsFile, writeCommitRuns } from '@variance-authority/sense/commit-runs';
+import { encodeAsSetExecutionIndex } from '@variance-authority/sense/execution';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
+import { writeTestCoverage, type TestCoverage } from '@variance-authority/sense/coverage';
 import '../bin.fixture.js';
 import { main } from '../bin.js';
 import type { Coverage } from './coverage.js';

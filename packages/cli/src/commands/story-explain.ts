@@ -7,7 +7,8 @@
 
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { aroundText, recordedCommit } from '@variance-authority/sense/test-selection';
+import { aroundText } from '@variance-authority/sense/cases';
+import { recordedCommit } from '@variance-authority/sense/coverage-count';
 import { recordedStatements, regionText, STORY_VARIABLE, type Declaration, type RecordedExplanation, type Statement, type StoryEntry } from '@variance-authority/sense/story';
 import { packageName, packageOf } from '../package-home.js';
 import { caseRanOver } from './case-ran-over.js';

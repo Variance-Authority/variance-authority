@@ -5,7 +5,7 @@
  *
  * The bytes go into a read layer of their own, `share/read/<suite>/<commit>/` in
  * the cache, beneath every layer a run writes, and each commit's `fetched.json`
- * names its fetch. The runner seams in `@variance-authority/sense/test-selection`
+ * names its fetch. The runner seams in `@variance-authority/sense`
  * lay the kept record a checkout's `HEAD` holds under its first run. A record its
  * run handed on stands without asking; when any other stands is
  * {@link reuseOf}'s to say.
@@ -13,14 +13,14 @@
 
 import { rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { cacheRootFor } from '@variance-authority/sense/cache-root';
 import {
-  cacheRootFor,
   lastFetchedMainline,
   writeFetchedMainline,
-  type DeclaredSuite,
   type FetchedMainline,
   type LastFetched,
-} from '@variance-authority/sense/test-selection';
+} from '@variance-authority/sense/mainline';
+import type { DeclaredSuite } from '@variance-authority/sense/suites';
 import { messageOf } from '../config-values.js';
 import { OperatorError } from '../exit.js';
 import { distanceFrom, keepsByCommit, type Env } from '../share-lines.js';
@@ -164,27 +164,42 @@ export async function mainlineReading(
 
 /** {@link mainlineBase} once the mainline is selected. */
 async function readMainline(root: string, suite: string, chosen: MainlineSelection, here: MainlineAsk): Promise<MainlineBase> {
-  const selection = await import('@variance-authority/sense/test-selection');
+  const {
+    mainlineReadRoot,
+    readFetchedMainline,
+    mainlineHanded,
+    fetchStores,
+  } = await import('@variance-authority/sense/mainline');
+  const {
+    caseSectionsOf,
+    sharedRecord,
+    withCaseSections,
+    withoutCoverage,
+  } = await import('@variance-authority/sense/cases');
+  const { writeCoverageBytes } = await import('@variance-authority/sense/record-location');
+  const { askCoverageFile } = await import('@variance-authority/sense/coverage-count');
+  const { commitRunsFile } = await import('@variance-authority/sense/commit-runs');
+  const { prunedLine } = await import('@variance-authority/sense/record-upkeep');
   const { share, cacheRoot, named } = chosen;
   const place = { ...(share === undefined ? {} : { share }), cacheRoot };
   const env = here.env ?? process.env;
   const now = here.now ?? Date.now();
-  const readRoot = selection.mainlineReadRoot(cacheRoot, suite);
+  const readRoot = mainlineReadRoot(cacheRoot, suite);
   const baseOf = (mainline: string) => (named?.name === mainline ? named.base : undefined);
   // With no mainline named nothing says it is another's, and it stands, though only a named one, or one handed on, is reused unasked.
   // Both caches when the caller named none, as a runner seam reads them.
-  const held = selection.lastFetchedMainline(root, suite, here.cacheRoot, named?.name);
+  const held = lastFetchedMainline(root, suite, here.cacheRoot, named?.name);
   if (here.fetch !== 'always') {
     if (held?.handed === true) return measured(place, root, held, { reused: 'handed' }, named?.base);
     const noted = readMissedMainline(readRoot);
     if (noted?.handed === true) return { suite, ...missedAs(noted), asked: noted.at, handed: true };
     // A handed record no reader here can stand on is this run's gap: asking the line would read what the run did not.
-    const lost = selection.readFetchedMainline(readRoot);
+    const lost = readFetchedMainline(readRoot);
     if (lost?.handed === true) {
       const miss: MainlineMiss = { kind: 'unreadable', detail: `the record this run handed on, ${lost.mainline}'s at ${lost.commit}, is gone, does not read, or is not the mainline this reader selects` };
       return { suite, mainline: lost.mainline, miss };
     }
-    if (selection.mainlineHanded(root, suite, cacheRoot)) {
+    if (mainlineHanded(root, suite, cacheRoot)) {
       return { suite, miss: { kind: 'unreadable', detail: "the line's answer this run handed on is gone" } };
     }
     const mainline = named?.name;
@@ -228,27 +243,27 @@ async function readMainline(root: string, suite: string, chosen: MainlineSelecti
   // from it, so no reader of the kept record meets it.
   let index: Uint8Array | undefined;
   try {
-    index = selection.caseSectionsOf(found.coverage).index;
+    index = caseSectionsOf(found.coverage).index;
   } catch (error) {
     return await unread(`the record published at ${found.commit} does not read: ${messageOf(error)}`);
   }
   const casesUnread = index === undefined ? undefined : decodes(index);
-  const record = casesUnread === undefined ? selection.sharedRecord(found.coverage) : selection.withCaseSections(found.coverage, {});
+  const record = casesUnread === undefined ? sharedRecord(found.coverage) : withCaseSections(found.coverage, {});
   // Kept where every checkout of the repository reads it, or in this
   // checkout's own cache where it may not write that one.
   let store = cacheRoot;
   let coverage = '';
   let kept: string | undefined;
   let unshared: string | undefined;
-  for (store of selection.fetchStores(root, suite, here.cacheRoot)) {
-    const handed = store === cacheRoot ? undefined : selection.readFetchedMainline(selection.mainlineReadRoot(store, suite));
+  for (store of fetchStores(root, suite, here.cacheRoot)) {
+    const handed = store === cacheRoot ? undefined : readFetchedMainline(mainlineReadRoot(store, suite));
     if (handed?.handed === true && handed.commit === found.commit) {
       // Those bytes are the read a run handed the primary checkout, which it stands on as handed.
       unshared ??= `kept in this checkout's own cache, as the shared one holds the record at ${found.commit} a run handed the primary checkout`;
       continue;
     }
-    coverage = join(selection.mainlineReadRoot(store, suite), found.commit, 'coverage.bin');
-    kept = await keep(selection.writeCoverageBytes, coverage, record);
+    coverage = join(mainlineReadRoot(store, suite), found.commit, 'coverage.bin');
+    kept = await keep(writeCoverageBytes, coverage, record);
     if (kept === undefined) break;
     unshared ??= `kept in this checkout's own cache, which no other checkout reads, as ${coverage} could not be written: ${kept}`;
   }
@@ -258,7 +273,7 @@ async function readMainline(root: string, suite: string, chosen: MainlineSelecti
   // The share kept the run that names its commit off the line, and the publisher
   // checked that commit against the entry's, so the entry's stands for it. No
   // reader measures a diff from it: each says it holds no coverage.
-  const refused = selection.withoutCoverage(coverage) ? undefined : refusal(selection.askCoverageFile, coverage, found.commit);
+  const refused = withoutCoverage(coverage) ? undefined : refusal(askCoverageFile, coverage, found.commit);
   if (refused !== undefined) {
     // In the shared cache these are the published bytes another build may read and name.
     if (store === cacheRoot) await rm(layer, { recursive: true, force: true });
@@ -270,17 +285,17 @@ async function readMainline(root: string, suite: string, chosen: MainlineSelecti
   // it. An entry without one leaves none there. A reader says what it read in
   // place of an answer the runs could not give, carried or not: when there are
   // none, when they are another commit's, and when they do not list a test.
-  const runsFile = selection.commitRunsFile(coverage);
+  const runsFile = commitRunsFile(coverage);
   let runs: string | undefined;
   if (found.runs === undefined) await rm(runsFile, { force: true });
-  else if ((await keep(selection.writeCoverageBytes, runsFile, found.runs)) === undefined) runs = runsFile;
+  else if ((await keep(writeCoverageBytes, runsFile, found.runs)) === undefined) runs = runsFile;
 
   // Named last, once every file it names is in place, so a seam that reads the
   // name finds them.
   const fetched = asked;
   const base = baseOf(found.mainline);
   const pointer: FetchedMainline = { mainline: found.mainline, commit: found.commit, fetched, ...(base === undefined ? {} : { base }), ...(found.partial === true ? { partial: true as const } : {}), ...(keepsByCommit(share) ? {} : { latest: true as const }) };
-  await selection.writeFetchedMainline(store, suite, pointer, store !== cacheRoot);
+  await writeFetchedMainline(store, suite, pointer, store !== cacheRoot);
   await rm(join(readRoot, MISSED), { force: true });
   // Each fetch of a new commit adds a directory here, and a fetch is where
   // they are made, so it is where they are taken back: once a day, by the rule
@@ -289,7 +304,7 @@ async function readMainline(root: string, suite: string, chosen: MainlineSelecti
   const owners = checkoutOwners(root, now);
   const sharedPrune = store === cacheRoot ? undefined : await pruneCacheWhenDue({ cacheRoot: store }, owners, { reads: true });
   const pruned = [await pruneCacheWhenDue({ cacheRoot }, owners), sharedPrune]
-    .map((one) => selection.prunedLine(one, CACHE_PRUNE_REASONS))
+    .map((one) => prunedLine(one, CACHE_PRUNE_REASONS))
     .filter((line) => line !== '')
     .join('\n');
   return {
@@ -325,7 +340,7 @@ async function earlier(
   why: NonNullable<MainlineRecord['earlier']>,
   distance: number | undefined,
 ): Promise<MainlineRecord> {
-  const { keepsCases } = await import('@variance-authority/sense/test-selection');
+  const { keepsCases } = await import('@variance-authority/sense/cases');
   return {
     suite: last.suite,
     mainline: last.mainline,

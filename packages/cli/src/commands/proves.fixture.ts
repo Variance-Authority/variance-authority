@@ -5,7 +5,11 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { instrumentationId } from '@variance-authority/sense/instrument';
-import { encodeAsSetExecutionIndex, landCases, sourceCut, testCoverageFile, withCaseSections, writeTestCoverage } from '@variance-authority/sense/test-selection';
+import { encodeAsSetExecutionIndex } from '@variance-authority/sense/execution';
+import { landCases } from '@variance-authority/sense/landing';
+import { sourceCut, writeTestCoverage } from '@variance-authority/sense/coverage';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
+import { withCaseSections } from '@variance-authority/sense/cases';
 import { afterEach, beforeEach, vi } from 'vitest';
 import '../bin.fixture.js';
 
@@ -17,13 +21,15 @@ const cwd = process.cwd();
 const RECORDER = fileURLToPath(new URL('./proves-recorder.fixture.mjs', import.meta.url));
 const requireSense = createRequire(import.meta.url);
 
+/** The entries of `@variance-authority/sense` the recorder lands a run with. */
+const RECORDER_ENTRIES = ['cases', 'coverage', 'execution', 'instrument', 'landing', 'record-location'];
+
 /** Registers the environment each case of `variance proves` runs in: its own cache, and the recorder's build of the packages. */
 export function useProvesEnvironment(): void {
   beforeEach(() => {
     vi.stubEnv('VARIANCE_AUTHORITY_CACHE', mkdtempSync(join(tmpdir(), 'va-proves-cache-')));
     // The recorder is a process of its own, and loads the build of the packages this one does.
-    vi.stubEnv('PROVES_SENSE_INSTRUMENT', pathToFileURL(requireSense.resolve('@variance-authority/sense/instrument')).href);
-    vi.stubEnv('PROVES_SENSE_TEST_SELECTION', pathToFileURL(requireSense.resolve('@variance-authority/sense/test-selection')).href);
+    vi.stubEnv('PROVES_SENSE', JSON.stringify(Object.fromEntries(RECORDER_ENTRIES.map((entry) => [entry, pathToFileURL(requireSense.resolve(`@variance-authority/sense/${entry}`)).href]))));
     vi.stubEnv('PROVES_REGIONS', JSON.stringify(Object.fromEntries(Object.entries(ENTERED).map(([file, entered]) => [file, Object.keys(entered)]))));
   });
 

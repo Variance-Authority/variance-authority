@@ -17,7 +17,15 @@ import { isAbsolute, join } from 'node:path';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { checkoutPath } from '@variance-authority/sense/checkout-path';
 import { instrumentModeOf, type WalkMode } from '@variance-authority/sense/instrument';
-import { readTestCoverage, sessionsAgainst, sessionSources, type CoverageModule, type NamedSession, type SessionsFile, type SessionSource, type SourceRead } from '@variance-authority/sense/test-selection';
+import { readTestCoverage, type CoverageModule } from '@variance-authority/sense/coverage';
+import {
+  sessionsAgainst,
+  sessionSources,
+  type NamedSession,
+  type SessionsFile,
+  type SessionSource,
+  type SourceRead,
+} from '@variance-authority/sense/selection-run';
 import { OperatorError } from '../exit.js';
 import { readSession } from './session-input.js';
 

@@ -4,9 +4,9 @@ import { parseArgs } from './parse.js';
 import './bin.fixture.js';
 import { main } from './bin.js';
 import { EXIT_CLEAN } from './exit.js';
-import { finalizeJestJourneys, stitchJourneyArtifacts } from '@variance-authority/sense/test-selection';
+import { finalizeJestJourneys, stitchJourneyArtifacts } from '@variance-authority/sense/recorders';
 
-vi.mock('@variance-authority/sense/test-selection', () => ({
+vi.mock('@variance-authority/sense/recorders', () => ({
   finalizeJestJourneys: vi.fn(),
   stitchJourneyArtifacts: vi.fn(),
 }));

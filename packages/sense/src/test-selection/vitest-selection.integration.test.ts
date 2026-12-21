@@ -8,13 +8,10 @@ import { promisify } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { instrumentationId } from '../instrument/index.js';
 import { decodeTestCoverage } from './format.js';
-import {
-  mainlineReadRoot,
-  readOwnLayer,
-  testCoverageFile,
-  writeFetchedMainline,
-  writeTestCoverage,
-} from './index.js';
+import { mainlineReadRoot, writeFetchedMainline } from './mainline-layer.js';
+import { readOwnLayer } from './own-layer.js';
+import { testCoverageFile } from './record-location.js';
+import { writeTestCoverage } from './coverage-snapshot.js';
 
 const execute = promisify(execFile);
 const here = dirname(fileURLToPath(import.meta.url));

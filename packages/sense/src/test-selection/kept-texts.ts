@@ -36,10 +36,10 @@ import { namesOnDisk } from '../tree.js';
 import { workingTreeChanges, type WorkingTreeChanges } from '../working-tree-changes.js';
 import { layeredFiles, repositoryLayers } from './cache-layers.js';
 import type { TestCoverageView } from './format-view.js';
-import type { CoverageModule, CoverageTest, TestCoverage } from './index.js';
+import type { CoverageModule, CoverageTest, TestCoverage } from './coverage.js';
 import { findModules, findString } from './lookup.js';
 import { blobsAt } from './recorded-text.js';
-import { writeCoverageBytes } from './record-location.js';
+import { writeCoverageBytes } from './record-bytes.js';
 import { repositoryRoot } from './repository-root.js';
 
 /** The directory inside a layer the kept texts are written to. */

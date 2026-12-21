@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { decodeTestCoverage, encodeTestCoverage } from './format.js';
 import { openTestCoverage } from './format-view.js';
-import type { BlockKind, TestCoverage } from './index.js';
+import type { BlockKind } from '../instrument/spliced.js';
+import type { TestCoverage } from './coverage.js';
 
 describe('the persisted coverage format', () => {
   it('round-trips without storing repeated test paths in every block', async () => {

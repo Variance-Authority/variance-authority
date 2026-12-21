@@ -1,7 +1,7 @@
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import type { FileSet, Tool, ToolInvocation, Tree } from '@variance-authority/mcp/tools';
 import { entryPoints, nextPage, OFFSET_SCHEMA, pageAt, pageOf, paged, refusalFor, spellingOf } from '@variance-authority/mcp/tools';
-import { dispatchNotes, routesReached, type NameHit } from '@variance-authority/sense';
+import { dispatchNotes, routesReached, type NameHit } from '@variance-authority/sense/names';
 import { startPointNeeded } from './area.js';
 import { atLine, chainsEnd, chainSteps, ownSteps } from './format.js';
 import { foundOf, type Found } from './discover-names.js';

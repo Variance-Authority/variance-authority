@@ -3,7 +3,9 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { digestString } from '@variance-authority/core/format';
-import { commitRunsFile, coveringTestsInFile, testCoverageFile, type ExecutionIndex } from '@variance-authority/sense/test-selection';
+import { commitRunsFile } from '@variance-authority/sense/commit-runs';
+import { coveringTestsInFile, type ExecutionIndex } from '@variance-authority/sense/execution';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { namedTestFiles } from './covering-ran.js';
 import { ASSUMED, DAY, HELD_NOT, HOUR, MINUTE, PAY, UNREAD, iso, oneRun, recordFixture, unplaced } from './covering-record.fixture.js';
 

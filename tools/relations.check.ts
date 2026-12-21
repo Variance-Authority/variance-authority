@@ -25,11 +25,11 @@ describe('a runner integration', () => {
     expect(verdict(`${SELECTION}/case-fold.ts`, `${SELECTION}/rstest-loader.ts`)).toBe('restricted');
   });
 
-  it('is open to its own files, a test and the package index', () => {
+  it('is open to its own files, a test and the package entries', () => {
     expect(verdict(`${SELECTION}/vitest-reporter.ts`, `${SELECTION}/vitest.ts`)).toBe('allowed');
     expect(verdict(`${SELECTION}/probes-placement.test.ts`, `${SELECTION}/rstest.ts`)).toBe('allowed');
     expect(verdict(`${SELECTION}/view.test.tsx`, `${SELECTION}/vitest.ts`)).toBe('allowed');
-    expect(verdict(`${SELECTION}/index.ts`, `${SELECTION}/jest-journey-artifact.ts`)).toBe('allowed');
+    expect(verdict('packages/sense/src/entries/recorders.ts', `${SELECTION}/jest-journey-artifact.ts`)).toBe('allowed');
   });
 
   it('is closed to another runner', () => {
@@ -46,8 +46,8 @@ describe('a runner integration', () => {
     expect(verdict('packages/mcp/src/a.ts', `${SELECTION}/rstest.ts`)).toBe('restricted');
   });
 
-  it('is closed to the index and the tests beside it, which reach only their own directory', () => {
-    expect(verdict(`${SELECTION}/index.ts`, 'packages/playwright-test/src/index.ts')).toBe('restricted');
+  it('is closed to the entries and the tests beside it, which reach only their own package', () => {
+    expect(verdict('packages/sense/src/entries/recorders.ts', 'packages/playwright-test/src/index.ts')).toBe('restricted');
     expect(verdict(`${SELECTION}/case-fold.test.ts`, 'packages/vitest-browser/src/index.ts')).toBe('restricted');
   });
 

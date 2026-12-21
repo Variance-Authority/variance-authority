@@ -11,7 +11,13 @@
 // compass: variance-authority.report.agent-surface
 
 import type { Tool } from '@variance-authority/mcp/tools';
-import { landedChanges, orientAround, type LandedChanges, type LandedRegion, type LandedRemoval } from '@variance-authority/sense';
+import {
+  landedChanges,
+  type LandedChanges,
+  type LandedRegion,
+  type LandedRemoval,
+} from '@variance-authority/sense/branches';
+import { orientAround } from '@variance-authority/sense/orient';
 import { checkoutPath } from '@variance-authority/sense/checkout-path';
 import { operatorError } from '../operator.js';
 import { selectedMainline } from './concurrent.js';

@@ -4,11 +4,11 @@ import {
   rankDistillCauses,
   readDistillRecords,
   type DistillRecords,
-  type ExecutionTest,
-  type FileReferences,
   type NativeDistillCause,
   type NativeDistillFile,
-} from '@variance-authority/sense/test-selection';
+} from '@variance-authority/sense/distill';
+import type { ExecutionTest } from '@variance-authority/sense/execution';
+import type { FileReferences } from '@variance-authority/sense/narrowing';
 import type { ShadowReach } from '@variance-authority/sense/taint';
 import { chargeLine, chargesOf, reachLine } from './charge.js';
 import { misplacedLines, misplacedOf, type MisplacedMock } from './mocks.js';

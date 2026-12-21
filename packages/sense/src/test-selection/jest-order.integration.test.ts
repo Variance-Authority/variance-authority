@@ -2,7 +2,7 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { at, jestSelection } from './__fixtures__/jest-selection.js';
 import { INSTRUMENTATION_ID } from '../instrument/identity.js';
-import { writeTestCoverage } from './index.js';
+import { writeTestCoverage } from './coverage-snapshot.js';
 
 // The order a real Jest starts the files in, over a record that times them and
 // a cache that remembers nothing.

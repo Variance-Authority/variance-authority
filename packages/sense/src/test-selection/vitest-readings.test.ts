@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { decodeTestCoverage } from './format.js';
 import { defaultInclude } from './instrumented-modules.js';
 import { withTestSelection } from './vitest.js';
-import type { TestCoverage } from './index.js';
+import type { TestCoverage } from './coverage.js';
 
 /**
  * A monorepo's own tests load `src/cart.ts`, and another package's tests reach

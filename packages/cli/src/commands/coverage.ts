@@ -22,22 +22,20 @@ import {
   countCoverage,
   coverageChange,
   coverageFanIn,
-  declaredSuites,
   earnedCoverage,
-  keepsCases,
   recordedCommit,
-  testCoverageFile,
   testHops,
   type CountedSuite,
   type CoverageCount,
-  type DeclaredSuite,
   type EarnedCoverage,
   type FanIn,
   type OwnedFile,
   type SuiteChange,
-  type SuiteKind,
   type TestHops,
-} from '@variance-authority/sense/test-selection';
+} from '@variance-authority/sense/coverage-count';
+import { declaredSuites, type DeclaredSuite, type SuiteKind } from '@variance-authority/sense/suites';
+import { keepsCases } from '@variance-authority/sense/cases';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
 import type { ParsedCoverage } from '../coverage-args.js';
 import { OperatorError } from '../exit.js';
 import { selectedRecordOf } from './mainline-selected.js';

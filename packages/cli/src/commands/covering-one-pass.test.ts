@@ -2,7 +2,8 @@
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { coveringTestsInFile, testPlaces } from '@variance-authority/sense/test-selection';
+import { coveringTestsInFile } from '@variance-authority/sense/execution';
+import { testPlaces } from '@variance-authority/sense/suites';
 import { HOUR, PAY, iso, oneRun, recordFixture } from './covering-record.fixture.js';
 
 /**
@@ -13,9 +14,13 @@ import { HOUR, PAY, iso, oneRun, recordFixture } from './covering-record.fixture
  * count.
  */
 
-vi.mock('@variance-authority/sense/test-selection', async (importOriginal) => {
-  const original = await importOriginal<typeof import('@variance-authority/sense/test-selection')>();
-  return { ...original, coveringTestsInFile: vi.fn(original.coveringTestsInFile), testPlaces: vi.fn(original.testPlaces) };
+vi.mock('@variance-authority/sense/execution', async (original) => {
+  const actual = await original<typeof import('@variance-authority/sense/execution')>();
+  return { ...actual, coveringTestsInFile: vi.fn(actual.coveringTestsInFile) };
+});
+vi.mock('@variance-authority/sense/suites', async (original) => {
+  const actual = await original<typeof import('@variance-authority/sense/suites')>();
+  return { ...actual, testPlaces: vi.fn(actual.testPlaces) };
 });
 
 const { checkout, ask } = recordFixture();

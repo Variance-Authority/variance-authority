@@ -154,7 +154,8 @@ sequenceDiagram
 
 - Element → line. `JSX_SOURCE` and `jsxSourceOf` recover a `SourceLocation`
   written onto the element by `packages/jsx-source/src/record.ts`. Where nothing
-  was installed, `parseStackFrames` and `writerLocationOf`
+  was installed, `parseStackFrames`
+  (`packages/core/src/format/stack-frames.ts`) and `writerLocationOf`
   (`packages/core/src/attribute/stack.ts`) pick the first frame that maps back
   to project code, and `createCallSiteResolver(fetchModule)` / `locateSites` in
   `packages/core/src/attribute/call-site.ts` decode it through the build's map.

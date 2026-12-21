@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { encodeExecutionIndex, type ExecutionIndex } from '@variance-authority/sense/test-selection';
+import { encodeExecutionIndex, type ExecutionIndex } from '@variance-authority/sense/execution';
 import { executionIndexOf } from './execution-input.js';
 
 const INDEX: ExecutionIndex = {

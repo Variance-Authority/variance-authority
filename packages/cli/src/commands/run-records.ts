@@ -29,7 +29,7 @@ export async function recordsOfRun({ root, id, repo, pattern, flag }: RunArtifac
       await rm(dir, { recursive: true, force: true });
       return { none: `run ${id} kept no artifact named ${pattern}: ${ghFailed(error, `gh run download ${id}`, flag)}` };
     }
-    const { cachedSuite } = await import('@variance-authority/sense/test-selection');
+    const { cachedSuite } = await import('@variance-authority/sense/record-location');
     // bound: the files of the artifacts one run uploaded, downloaded into this directory alone.
     const files = (await readdir(dir, { recursive: true })).map((path) => join(dir, path)).filter((path) => cachedSuite(path) !== undefined);
     if (files.length > 0) return { dir, files };

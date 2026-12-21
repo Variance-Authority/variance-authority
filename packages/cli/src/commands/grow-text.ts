@@ -10,7 +10,15 @@
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { plural } from '@variance-authority/help/tools';
-import { GROW_KINDS, growCounts, type GrowArea, type GrowCounts, type GrowReading, type GrowRegion, type Unobserved } from '@variance-authority/sense/test-selection';
+import {
+  GROW_KINDS,
+  growCounts,
+  type GrowArea,
+  type GrowCounts,
+  type GrowReading,
+  type GrowRegion,
+  type Unobserved,
+} from '@variance-authority/sense/grow-area';
 import { OperatorError } from '../exit.js';
 import { addedSince, testFile, unloadedFile } from './covering-unloaded.js';
 import type { Grow, ScopedGrow } from './grow.js';

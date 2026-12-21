@@ -12,7 +12,7 @@ import { codeUnitOrder } from '@variance-authority/core/segment';
 import { digestString } from '../digest.js';
 import type { Block, ModuleId } from '../instrument/index.js';
 import { spliced, type WalkMode } from '../instrument/spliced.js';
-import type { CoverageBlock, CoverageModule } from './index.js';
+import type { CoverageBlock, CoverageModule } from './coverage.js';
 import type { CapturedModule } from './instrumented-modules.js';
 import type { RunCoverage } from './format.js';
 import type { RunCrossings } from './run-crossings.js';

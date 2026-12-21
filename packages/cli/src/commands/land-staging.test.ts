@@ -1,8 +1,11 @@
+import { truncateSync } from 'node:fs';
 import { readdir, readFile, mkdtemp, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { commitRunsFile, testCoverageFile, writeCommitRuns, writeTestCoverage } from '@variance-authority/sense/test-selection';
+import { commitRunsFile, writeCommitRuns } from '@variance-authority/sense/commit-runs';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
+import { writeTestCoverage } from '@variance-authority/sense/coverage';
 import { landJourneys } from './land.js';
 import { published, wholeRecord } from './mainline-fixture.js';
 
@@ -22,25 +25,36 @@ const full = vi.hoisted(() => ({
   combined: false,
 }));
 
-vi.mock('@variance-authority/sense/test-selection', async (original) => {
-  const actual = await original<typeof import('@variance-authority/sense/test-selection')>();
-  const { truncateSync } = await import('node:fs');
-  const failing = (file: typeof full.file, to: string) => {
-    if (full.file === file && full.directory !== undefined && dirname(to) === full.directory) {
-      throw Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' });
-    }
-  };
+const failing = vi.hoisted(() => (file: 'snapshot' | 'runs record', to: string) => {
+  if (full.file === file && full.directory !== undefined && dirname(to) === full.directory) {
+    throw Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' });
+  }
+});
+vi.mock('@variance-authority/sense/record-location', async (original) => {
+  const actual = await original<typeof import('@variance-authority/sense/record-location')>();
   return {
     ...actual,
     writeCoverageBytes: async (...args: Parameters<typeof actual.writeCoverageBytes>) => {
       failing('snapshot', args[0]);
       return actual.writeCoverageBytes(...args);
     },
+  };
+});
+vi.mock('@variance-authority/sense/landing', async (original) => {
+  const actual = await original<typeof import('@variance-authority/sense/landing')>();
+  return {
+    ...actual,
     combineRecords: (...args: Parameters<typeof actual.combineRecords>) => {
       const combined = actual.combineRecords(...args);
       if (full.combined) truncateSync(args[1], 64);
       return combined;
     },
+  };
+});
+vi.mock('@variance-authority/sense/commit-runs', async (original) => {
+  const actual = await original<typeof import('@variance-authority/sense/commit-runs')>();
+  return {
+    ...actual,
     writeCommitRuns: async (...args: Parameters<typeof actual.writeCommitRuns>) => {
       failing('runs record', args[0]);
       return actual.writeCommitRuns(...args);

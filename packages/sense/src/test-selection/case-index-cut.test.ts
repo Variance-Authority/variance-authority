@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { casesCutApart } from './case-index-cut.js';
 import { encodeTestCoverage } from './format.js';
-import type { TestCoverage } from './index.js';
+import type { TestCoverage } from './coverage.js';
 
 /** One module, cut with its two functions at `lines`. */
 function module(file: string, lines: { readonly applyDiscount: readonly [number, number]; readonly round: readonly [number, number] }): TestCoverage['modules'][number] {

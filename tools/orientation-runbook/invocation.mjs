@@ -1,5 +1,5 @@
 import { digestString } from '@variance-authority/core/format';
-import { checkoutPath } from '@variance-authority/sense';
+import { checkoutPath } from '@variance-authority/sense/checkout-path';
 import { closeSync, openSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
 import { parse, stringify } from 'yaml';

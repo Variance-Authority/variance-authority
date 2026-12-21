@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { sessionSources } from '@variance-authority/sense/test-selection';
+import { sessionSources } from '@variance-authority/sense/selection-run';
 import { BUNDLE, BUNDLE_MAP, MAIN, MATH } from './session-input.fixture.js';
 import { readSession } from './session-input.js';
 

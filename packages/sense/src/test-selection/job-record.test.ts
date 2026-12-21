@@ -2,7 +2,9 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { readCommitRuns, readTestCoverage, testCoverageFile } from './index.js';
+import { readCommitRuns } from './commit-runs-read.js';
+import { readTestCoverage } from './coverage-snapshot.js';
+import { testCoverageFile } from './record-location.js';
 import { landJob, readJobWrites, type JobStep } from './job-record.js';
 
 const trace = (parts: { reads?: string[]; writes?: string[] }) => ({

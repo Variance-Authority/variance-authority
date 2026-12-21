@@ -1,5 +1,5 @@
 import { dirname, join, posix, resolve } from 'node:path';
-import { type WorkspaceCheckout, openWorkspace } from '@variance-authority/sense';
+import { type WorkspaceCheckout, openWorkspace } from '@variance-authority/sense/checkout';
 import { type ImportTargets, declaresEntry, entrySubpaths, importTargets, isPublished } from './entry.js';
 import { parsed } from './manifest-read.js';
 

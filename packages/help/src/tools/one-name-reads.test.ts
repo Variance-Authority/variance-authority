@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Help } from '@variance-authority/package/help';
 import { everyEntry } from '@variance-authority/package/help';
 import { spellingOf } from '@variance-authority/mcp/tools';
-import { updateSourceIndex } from '@variance-authority/sense';
+import { updateSourceIndex } from '@variance-authority/sense/published';
 import { publishWorkspaceFromIndex } from '../refresh-native.js';
 import { heldStore, readWorkspaceSnapshot, searchIndexOf, storeBytesOf } from '../snapshot.js';
 import { answering, answers } from './declaration-key.js';

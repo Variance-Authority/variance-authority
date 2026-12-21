@@ -39,7 +39,7 @@ which participant was speaking.
 ## Run it
 
 You need a checkout, `yarn install`, a built workspace (`yarn build` — the outer
-file imports `@variance-authority/sense/test-selection` through the package
+file imports `@variance-authority/sense/selection` through the package
 manifest, which resolves to `dist/`), and a Chromium binary
 (`npx playwright install chromium`). Without the browser the case skips and
 prints the install command; it does not fail.

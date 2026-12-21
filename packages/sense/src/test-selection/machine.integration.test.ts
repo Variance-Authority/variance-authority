@@ -5,7 +5,8 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { readCommitRuns, type CommitRuns } from './commit-runs.js';
+import { readCommitRuns } from './commit-runs-read.js';
+import type { CommitRuns } from './commit-runs.js';
 
 // Each runner that says how many workers it ran its files in names them, and
 // its landing names the machine with them.

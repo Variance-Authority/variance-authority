@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { afterEach, describe, expect, it } from 'vitest';
 import { decodeTestCoverage } from './format.js';
-import { selectTestFiles } from './index.js';
+import { selectTestFiles } from './file-readers.js';
 import { decodeExecutionIndex } from './execution-format.js';
 import { lineAt, linesOf } from './case-lines.js';
 import { caseSectionsOf, recordedCases } from './case-record.js';

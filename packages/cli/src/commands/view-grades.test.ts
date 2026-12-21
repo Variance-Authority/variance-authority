@@ -3,8 +3,9 @@ import { listedDirectories, type DrawnMap } from '@variance-authority/report/map
 import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { prepareCodeMap, updateSourceIndex } from '@variance-authority/sense';
-import { testCoverageFile } from '@variance-authority/sense/test-selection';
+import { prepareCodeMap } from '@variance-authority/sense/code-map';
+import { updateSourceIndex } from '@variance-authority/sense/published';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { GRADES } from '../grades.js';
 import { growFixture, INDEX } from './grow.fixture.js';

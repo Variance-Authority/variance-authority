@@ -8,7 +8,7 @@ import { promisify } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { relationsOfFiles, type Relations } from '@variance-authority/core/relate';
 import { scanRelations } from '../test-support/scan.js';
-import { narrowByExecution } from './index.js';
+import { narrowByExecution } from './file-readers.js';
 
 /**
  * A module whose functions run in the page is loaded, never probed: a probe in

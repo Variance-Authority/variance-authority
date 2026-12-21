@@ -15,7 +15,7 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { inlineSourceMapOf, sourceMappingUrlOf } from '@variance-authority/core/attribute';
-import type { SessionMap, SessionScript, V8Function } from '@variance-authority/sense/test-selection';
+import type { SessionMap, SessionScript, V8Function } from '@variance-authority/sense/selection-run';
 import { OperatorError } from '../exit.js';
 
 /** One script of an export, as V8 reported it: its URL, its text when the export kept it, and its functions. */

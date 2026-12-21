@@ -4,17 +4,17 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { publishLine } from '@variance-authority/core/share';
+import { cacheRootFor } from '@variance-authority/sense/cache-root';
+import { commitRunsFile } from '@variance-authority/sense/commit-runs';
+import { declaredSuites } from '@variance-authority/sense/suites';
 import {
-  cacheRootFor,
-  commitRunsFile,
-  declaredSuites,
   lastFetchedMainline,
   mainlineReadRoot,
   readFetchedMainline,
-  testCoverageFile,
-  withCaseSections,
   writeFetchedMainline,
-} from '@variance-authority/sense/test-selection';
+} from '@variance-authority/sense/mainline';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
+import { withCaseSections } from '@variance-authority/sense/cases';
 import type { Config } from '../config.js';
 import { EXIT_CLEAN, EXIT_OPERATOR } from '../exit.js';
 import { frame, suiteEntry } from '../share-entries.js';

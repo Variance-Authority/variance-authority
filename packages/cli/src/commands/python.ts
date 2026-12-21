@@ -1,7 +1,7 @@
 // compass: variance-authority.reach
 /** `variance python`: run a pytest suite and record which functions each test ran, which `recordPython` owns. */
 
-import { recordPython } from '@variance-authority/sense/test-selection';
+import { recordPython } from '@variance-authority/sense/recorders';
 import type { ParsedPython } from '../python-args.js';
 import { PYTEST_FAILED } from '../exit.js';
 

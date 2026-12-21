@@ -101,8 +101,13 @@ const declared = JSON.parse(process.env.PROVES_REGIONS ?? '{}');
 const committed = (file) => spawnSync('git', ['show', `HEAD:${file}`], { cwd: root, encoding: 'utf8' }).stdout;
 const asCommitted = () => Object.keys(declared).filter(seenBy).every((file) => readFileSync(join(root, file), 'utf8') === committed(file));
 if (unbrokenOnly && !asCommitted()) process.exit(exit === undefined ? status ?? 1 : Number(exit));
-const { instrumentationId } = await import(process.env.PROVES_SENSE_INSTRUMENT);
-const { encodeAsSetExecutionIndex, landCases, recordOfCases, sourceCut, testCoverageFile, withCaseSections, writeTestCoverage } = await import(process.env.PROVES_SENSE_TEST_SELECTION);
+const sense = JSON.parse(process.env.PROVES_SENSE);
+const { instrumentationId } = await import(sense.instrument);
+const { encodeAsSetExecutionIndex } = await import(sense.execution);
+const { landCases } = await import(sense.landing);
+const { recordOfCases, withCaseSections } = await import(sense.cases);
+const { sourceCut, writeTestCoverage } = await import(sense.coverage);
+const { testCoverageFile } = await import(sense['record-location']);
 const tests = cases.map(({ id, name, stopped }) => ({ id, file: testFile, name, stopped }));
 const modules = Object.entries(declared).filter(([file]) => seenBy(file)).map(([file, regions]) => {
   const cut = sourceCut(readFileSync(join(root, file), 'utf8'), join(root, file), 'presence');

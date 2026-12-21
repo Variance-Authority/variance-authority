@@ -107,7 +107,7 @@ export async function reachOutput(request: ReachRequest): Promise<ReachOutput> {
   }
 
   const relations = await relationsFor(request.cwd, ['.'], [], [], request.noGit);
-  const { READABLE } = await import('@variance-authority/sense');
+  const { READABLE } = await import('@variance-authority/sense/names');
 
   const point = await diffPoint(request.since);
   const deleted = point === undefined ? [] : await deletedAt(point);

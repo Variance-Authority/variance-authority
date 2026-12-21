@@ -17,7 +17,7 @@
 // compass: variance-authority.report.agent-surface
 
 import type { Help, Named } from '@variance-authority/package/help';
-import { aliasesOf, declarationExported, importersOf, type ExportedDeclaration } from '@variance-authority/sense';
+import { aliasesOf, declarationExported, importersOf, type ExportedDeclaration } from '@variance-authority/sense/names';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { exportedAmong, exportedIn } from './rows.js';
 import type { DeclarationLookups } from './exported-matches.js';

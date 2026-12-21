@@ -12,7 +12,9 @@
  * why.
  */
 
-import { EXTREME, protectionOf, repositoryRoot } from '@variance-authority/sense/test-selection';
+import { EXTREME } from '@variance-authority/sense/janus-policy';
+import { protectionOf } from '@variance-authority/sense/janus';
+import { repositoryRoot } from '@variance-authority/sense/cache-root';
 import { EXIT_CLEAN, OperatorError, type ExitCode } from '../exit.js';
 import type { ParsedProves } from '../proves-args.js';
 import type { Streams } from './configless.js';

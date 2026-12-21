@@ -5,9 +5,11 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { digestString } from '@variance-authority/core/format';
-import { sourceIndexPath } from '@variance-authority/sense';
+import { sourceIndexPath } from '@variance-authority/sense/source-index';
 import { INSTRUMENTATION_ID } from '@variance-authority/sense/instrument';
-import { combineRecords, encodeAsSetExecutionIndex, readTestCoverage, sourceCut, writeTestCoverage } from '@variance-authority/sense/test-selection';
+import { combineRecords } from '@variance-authority/sense/landing';
+import { encodeAsSetExecutionIndex } from '@variance-authority/sense/execution';
+import { readTestCoverage, sourceCut, writeTestCoverage } from '@variance-authority/sense/coverage';
 import { parseArgs } from '../parse.js';
 import '../bin.fixture.js';
 import { main } from '../bin.js';
@@ -21,8 +23,8 @@ vi.mock('./resources.js', async (original) => ({
   recordedJourneys: vi.fn(() => { throw new Error('combine must not compute a journey comparison'); }),
 }));
 
-vi.mock('@variance-authority/sense/test-selection', async (original) => {
-  const actual = await original<typeof import('@variance-authority/sense/test-selection')>();
+vi.mock('@variance-authority/sense/landing', async (original) => {
+  const actual = await original<typeof import('@variance-authority/sense/landing')>();
   return { ...actual, combineRecords: vi.fn(actual.combineRecords) };
 });
 

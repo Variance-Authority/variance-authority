@@ -4,15 +4,15 @@ import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { digestString } from '@variance-authority/core/format';
-import { updateSourceIndex } from '@variance-authority/sense';
+import { updateSourceIndex } from '@variance-authority/sense/published';
 import {
   encodeAsSetExecutionIndex,
-  testCoverageFile,
-  withCaseSections,
-  writeTestCoverage,
   type ExecutionBlock,
   type ExecutionIndex,
-} from '@variance-authority/sense/test-selection';
+} from '@variance-authority/sense/execution';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
+import { withCaseSections } from '@variance-authority/sense/cases';
+import { writeTestCoverage } from '@variance-authority/sense/coverage';
 import { INSTRUMENTATION_ID } from '@variance-authority/sense/instrument';
 
 /** The name `git hash-object` gives `text`, as a landing names the text a record's rows were cut from and the source index names a file. */

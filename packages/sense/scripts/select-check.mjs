@@ -23,7 +23,8 @@
 import { readFileSync, writeFileSync, rmSync, existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { resolve, relative } from 'node:path';
-import { narrowByExecution, openCoverageFile } from '../dist/test-selection/index.js';
+import { openCoverageFile } from '../dist/test-selection/coverage-file.js';
+import { narrowByExecution } from '../dist/test-selection/file-readers.js';
 
 const SNAPSHOT = process.argv[2];
 const REPO = resolve(process.argv[3]);

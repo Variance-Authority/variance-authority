@@ -10,7 +10,7 @@
  * opened from a browser with nothing beside it.
  */
 
-import type { FanInFile, OwnedFile } from '@variance-authority/sense/test-selection';
+import type { FanInFile, OwnedFile } from '@variance-authority/sense/coverage-count';
 import { kindRows } from './coverage-fan-in-text.js';
 import { banded, coverageParts, files, grouped, leading, paired, ratio, short, sourceWhere, unparsed } from './coverage-summary.js';
 import { CHANGE_STYLE, changeSection } from './coverage-html-change.js';

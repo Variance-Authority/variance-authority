@@ -7,7 +7,7 @@ import { promisify } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { decodeTestCoverage } from './format.js';
 import { decodeExecutionIndex } from './execution-format.js';
-import type { TestCoverage } from './index.js';
+import type { TestCoverage } from './coverage.js';
 import { coveringTests, type ExecutionIndex } from './reverse.js';
 
 const execute = promisify(execFile);

@@ -2,8 +2,9 @@
 /** The code map kept beside the source index, as `variance view` puts it in its page. */
 
 import { listedDirectories, type DrawnMap, type PlacedModules, type ViewMap } from '@variance-authority/report/map';
-import { nearestDirectories, packageFolders, packageLayers, packageOwner } from '@variance-authority/sense';
-import { openTestCoverage, RecordWithoutCoverage } from '@variance-authority/sense/test-selection';
+import { nearestDirectories, packageFolders, packageLayers } from '@variance-authority/sense/code-map';
+import { packageOwner } from '@variance-authority/sense/packages';
+import { openTestCoverage, RecordWithoutCoverage } from '@variance-authority/sense/record';
 
 /** The map of the checkout at `root`, or why there is none: the record is drawn either way. */
 export function viewMap(root: string): ViewMap {

@@ -18,13 +18,12 @@ import type { FileRecord, Relations } from '@variance-authority/core/relate';
 import {
   publishedNames,
   publishedSources,
-  runGraphOf,
   SourceIndexUnpublished,
-  sourceIndexPath,
   sourcesWithin,
-  taintFile,
   updateSourceIndex,
-} from '@variance-authority/sense';
+} from '@variance-authority/sense/published';
+import { runGraphOf, taintFile } from '@variance-authority/sense/taint';
+import { sourceIndexPath } from '@variance-authority/sense/source-index';
 import { isCI } from 'ci-info';
 import { messageOf } from '../config-values.js';
 import { OperatorError } from '../exit.js';

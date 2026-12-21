@@ -9,7 +9,9 @@
 
 import { stat } from 'node:fs/promises';
 import { dirname } from 'node:path';
-import type { DeclaredSuite, RecordOrigin, RootConfig } from '@variance-authority/sense/test-selection';
+import type { DeclaredSuite } from '@variance-authority/sense/suites';
+import type { RecordOrigin } from '@variance-authority/sense/mainline';
+import type { RootConfig } from '@variance-authority/sense/record-location';
 import { parseShare } from '../config-share.js';
 import { ConfigError } from '../config-values.js';
 import { OperatorError } from '../exit.js';
@@ -44,15 +46,16 @@ export async function selectMainline(
   root: string,
   here: { readonly env?: Env; readonly cacheRoot?: string } = {},
 ): Promise<MainlineSelection | { readonly unconfigured: string }> {
-  const selection = await import('@variance-authority/sense/test-selection');
+  const { rootConfig } = await import('@variance-authority/sense/record-location');
+  const { cacheRootFor } = await import('@variance-authority/sense/cache-root');
   let share: ReturnType<typeof rootShare>;
   try {
-    share = rootShare(selection.rootConfig(root));
+    share = rootShare(rootConfig(root));
   } catch (error) {
     if (!(error instanceof ConfigError)) throw error;
     return { unconfigured: error.message };
   }
-  const cacheRoot = here.cacheRoot ?? selection.cacheRootFor(root);
+  const cacheRoot = here.cacheRoot ?? cacheRootFor(root);
   const chosen = await readerMainline(share === undefined ? {} : { share }, here.env ?? process.env, root);
   const named = 'missing' in chosen ? undefined : chosen;
   return { share, cacheRoot, ...(named === undefined ? {} : { named }) };
@@ -167,12 +170,13 @@ export async function selectedRecordOf(
   declared: DeclaredSuite | undefined,
   options: { readonly beneath?: boolean } = {},
 ): Promise<{ readonly file: string; readonly origin?: RecordOrigin; readonly fetchCommand?: string }> {
-  const selection = await import('@variance-authority/sense/test-selection');
-  const own = selection.testCoverageFile(root, { suite });
-  const beneath = options.beneath === true && selection.mainlineHanded(root, suite);
+  const { testCoverageFile } = await import('@variance-authority/sense/record-location');
+  const { mainlineHanded, nearestRecord } = await import('@variance-authority/sense/mainline');
+  const own = testCoverageFile(root, { suite });
+  const beneath = options.beneath === true && mainlineHanded(root, suite);
   if (!beneath && (await recordHeld(own))) return { file: own, origin: 'own' };
   const { selected, fetchCommand } = await mainlineForRecord(root, declared);
-  const nearest = selection.nearestRecord(root, { suite, selected, beneath: options.beneath });
+  const nearest = nearestRecord(root, { suite, selected, beneath: options.beneath });
   const held = nearest.origin === 'own' ? { file: nearest.file } : nearest;
   return fetchCommand === undefined ? held : { ...held, fetchCommand };
 }
