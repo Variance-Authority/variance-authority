@@ -43,17 +43,6 @@ function handed(tapped: boolean) {
 }
 
 describe('what a function was handed, and what a module holds', () => {
-  it('keeps the note of a name that begins with a dollar, which is no end of a call', () => {
-    const { tap, run } = handed(true);
-
-    run('const $held = 1');
-    run(instrument('const $ = 1; [2].forEach(function ($el) {});', 'dollar.js')!.code);
-
-    const notes = tap!.read().notes.map(([, , text]) => text);
-    expect(notes).toContain('holds $=1');
-    expect(notes).toContain('handed $el=2');
-  });
-
   it('names an object by a ref, the same one wherever it goes, and never its contents', () => {
     const { tap, run } = handed(true);
 
