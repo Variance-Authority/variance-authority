@@ -37,13 +37,9 @@ everything about your tests. Where the repository declares several suites,
 
 ## Overview
 
-With a record, the page opens on **Overview**. Each card links to the rows
-behind its figure:
+With a record, the page opens on **Overview**. Each figure the record
+holds links to the rows behind it:
 
-- **Recorded suite**: the suite the page reports, its test files and cases, and
-  the commit it was recorded at. Where your repository recorded other suites,
-  the card names them, because the figures on this page leave them out. Run
-  `variance view --suite <name>` to report another one.
 - **Recorded regions entered**: the share of recorded regions at least one test
   entered. A region is a function, a branch or a module body. An entered region
   ran; no test need have checked it.
@@ -52,6 +48,10 @@ behind its figure:
   files and the imports. It counts only files whose runner timed these phases.
 - **Highest-cost test files** and **Source files with the most unentered
   regions**: the first three of each.
+- **Recorded suite**: the suite the page reports, its test files and cases, and
+  the commit it was recorded at. Where your repository recorded other suites,
+  the card names them, because the figures on this page leave them out. Run
+  `variance view --suite <name>` to report another one.
 
 A figure the record does not have reads **Unavailable**, never zero.
 

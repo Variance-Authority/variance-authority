@@ -137,6 +137,7 @@ function coverageTables(view: TestCoverageView, cases: Cases | undefined, ran: M
       coverage: Array.from({ length: view.modulePath.length }, (_, row) => {
         const regions = moduleRegions(row);
         const path = modulePath(row);
+        // A module without regions was read but not instrumented: what ran in it is unknown, not zero.
         return regions === 0
           ? { path, weight: undefined }
           : { path, weight: regions, entered: regions - unentered(row) };
@@ -315,7 +316,7 @@ function timeline(
         };
       },
     },
-    { name: 'took', as: 'ms', at: cost },
+    { name: 'file cost', as: 'ms', at: cost },
   ];
   return {
     ...rowsOf({ id: 'timeline', label: 'Timeline', hint: '', count, columns }, order, { id: 'timeline', label: 'Timeline', hint: '' }),

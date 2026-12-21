@@ -1,9 +1,12 @@
 // compass: variance-authority.reach.crossings
 import { hierarchy, treemap } from 'd3-hierarchy';
-import { address, html, tableOf, written, type Tab } from '@variance-authority/report/map';
+import { address, html, REST, tableOf, written, type Tab } from '@variance-authority/report/map';
 import { evidenceChildren, type EvidenceGroup, type EvidenceRows } from './view-evidence-data.js';
 
 const NUMBER = new Intl.NumberFormat('en-US');
+/** The paint the Map gives a package no test entered. */
+const NONE = { label: 'none entered', paint: REST, ink: '#181b1d' } as const;
+/** Finer near the top than the Map's quarters: well-entered directories would otherwise share one paint. */
 const BANDS = [
   { below: 50, label: '<50%', paint: '#3b2b35' },
   { below: 75, label: '50–<75%', paint: '#603a3a' },
@@ -45,7 +48,7 @@ function fileLink(group: EvidenceGroup, measure: Measure): HTMLAnchorElement {
 function legend(): HTMLElement {
   const list = html('ul', 'evidence-legend');
   list.setAttribute('aria-label', 'Share entered');
-  for (const { label, paint } of BANDS) {
+  for (const { label, paint } of [NONE, ...BANDS]) {
     const item = html('li', '', label);
     item.style.setProperty('--swatch', paint);
     list.append(item);
@@ -98,7 +101,7 @@ function tiles(canvas: HTMLElement, groups: readonly EvidenceTile[], measure: Me
     const outer = children !== undefined && height > HEADER;
     target.className = outer ? 'evidence-tile outer' : 'evidence-tile';
     target.style.cssText = `left:${x0}px;top:${y0}px;width:${width}px;height:${height}px`;
-    const band = data.share === undefined ? undefined : BANDS.find(({ below }) => data.share! < below);
+    const band = data.share === undefined ? undefined : data.entered === 0 ? NONE : BANDS.find(({ below }) => data.share! < below);
     if (band !== undefined) {
       target.style.setProperty('--fill', band.paint);
       if ('ink' in band) target.style.setProperty('--ink', band.ink);

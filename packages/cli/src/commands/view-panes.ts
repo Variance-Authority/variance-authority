@@ -66,7 +66,7 @@ export function panesOf(record: ViewRecord | undefined, suite: string, { history
     ]);
   tabs.push({
     ...tab('overview', 'Overview', () => []),
-    element: () => runOverview(coverage?.evidence() ?? { coverage: [], cost: [] }, evidence !== undefined, {
+    element: () => runOverview(coverage?.evidence(), {
       suite, commit: coverage?.commit, testFiles: coverage?.tests.count, cases: cases?.count,
       suites: tests?.suites ?? [],
     }),

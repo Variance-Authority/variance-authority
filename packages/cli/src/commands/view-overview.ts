@@ -64,10 +64,10 @@ function ranking(title: string, rows: readonly EvidenceFile[], valueOf: (row: Ev
 }
 
 /** Findings from the same recorded regions and file costs the evidence view uses. */
-export function runOverview(rows: EvidenceRows, evidenceAvailable: boolean, scope: OverviewScope): HTMLElement {
+export function runOverview(rows: EvidenceRows | undefined, scope: OverviewScope): HTMLElement {
   const root = html('div', 'run-overview');
-  const { weight: regions = 0, entered = 0, share } = evidenceFigures(rows.coverage);
-  const spend = rows.cost.filter(({ before, weight }) => before !== undefined && weight !== undefined);
+  const { weight: regions = 0, entered = 0, share } = evidenceFigures(rows?.coverage ?? []);
+  const spend = (rows?.cost ?? []).filter(({ before, weight }) => before !== undefined && weight !== undefined);
   const { weight: total } = evidenceFigures(spend);
   const before = spend.reduce((time, row) => time + row.before!, 0);
   const coverage = finding('Recorded regions entered', share === undefined ? 'Unavailable' : `${share}%`,
@@ -76,13 +76,13 @@ export function runOverview(rows: EvidenceRows, evidenceAvailable: boolean, scop
   const timing = finding('Share of file time before cases', total === undefined || total === 0 ? 'Unavailable' : `${percentOf(before, total)}%`,
     total === undefined ? 'The record has no measured phases before cases.'
       : `${milliseconds(before)} before cases out of ${milliseconds(total)} summed across files with phase timings. Longer files contribute more to this share.`);
-  if (evidenceAvailable) {
+  if (rows !== undefined) {
     coverage.append(link('Explore coverage', `#${address('evidence-folder', 'coverage/')}`));
     timing.append(link('Explore test cost', `#${address('evidence-folder', 'cost/')}`));
   }
-  const slow = ranking('Highest-cost test files', rows.cost, ({ weight }) => weight ?? 0, milliseconds, 'test');
-  const gaps = ranking('Source files with the most unentered regions', rows.coverage, ({ weight, entered }) => (weight ?? 0) - (entered ?? 0), NUMBER.format, 'module');
-  root.append(scopeCard(scope), coverage, timing, ...[slow, gaps].filter((card) => card !== undefined));
+  const slow = ranking('Highest-cost test files', rows?.cost ?? [], ({ weight }) => weight ?? 0, milliseconds, 'test');
+  const gaps = ranking('Source files with the most unentered regions', rows?.coverage ?? [], ({ weight, entered }) => (weight ?? 0) - (entered ?? 0), NUMBER.format, 'module');
+  root.append(coverage, timing, ...[slow, gaps].filter((card) => card !== undefined), scopeCard(scope));
   return root;
 }
 

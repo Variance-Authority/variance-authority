@@ -52,6 +52,16 @@ describe('Run evidence', () => {
     expect(core!.width).toBeLessThan(outer!.width);
   });
 
+  it('paints a folder no test entered apart from one that few entered', () => {
+    const root = shown(evidencePane(() => ({ cost: [], coverage: [
+      { path: 'few/a.ts', weight: 10000, entered: 1 },
+      { path: 'none/a.ts', weight: 10000, entered: 0 },
+    ] })).showFolder('', 'coverage'));
+    const fills = Object.fromEntries(tiles(root).map((tile) => [tile.title.split(' ')[0], tile.style.getPropertyValue('--fill')]));
+    expect(fills['none/']).not.toBe(fills['few/']);
+    expect([...root.querySelectorAll('.evidence-legend li')].map((item) => item.textContent)).toContain('none entered');
+  });
+
   it('opens a folder from the outer or the inner tile, and a file at its record', () => {
     const pane = evidencePane(() => ROWS);
     const root = shown(pane.showFolder('', 'coverage'));
