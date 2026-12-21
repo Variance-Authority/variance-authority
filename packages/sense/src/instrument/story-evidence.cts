@@ -58,7 +58,7 @@ function frame(entry: number, began: number): Frame {
 function caseEvidence(runs: StoryRuns | undefined) {
   return {
     stack: [frame(0, 0)], spare: [] as Frame[],
-    open: new Map<number, Frame>(), growth: new Map<number, Map<string, Growth> | null>(),
+    open: new Map<number, Frame>(), growth: new Map<number, Map<string, Growth | null> | null>(),
     counts: [] as number[], visits: 0, ambiguous: false, growthPartial: false, teardown: false,
     runs, batch: new Float64Array(BATCH_WORDS), words: 0, rootCounted: false,
   };
@@ -120,28 +120,29 @@ function createEvidence() {
       }
     }
     state.spare.push(finished);
-    if (!returned) {
-      // The tape may still place the visits of a call we could not finish.
-      // Leave this function's array observations to that reader.
-      if (finished.list !== undefined) {
-        state.growth.set(finished.entry, null);
-        state.growthPartial = true;
-      }
-      return;
-    }
-    count(state, finished);
+    if (returned) count(state, finished);
     if (finished.list === undefined || finished.regions === undefined) return;
     const recorded = state.growth.get(finished.entry);
     if (recorded === null) return;
-    const points = recorded ?? new Map<string, Growth>();
+    const points = recorded ?? new Map<string, Growth | null>();
     if (recorded === undefined) state.growth.set(finished.entry, points);
     const point = `${finished.list.length}:${finished.list.name}`;
     const seen = points.get(point);
+    if (seen === null) return;
+    if (seen === undefined && points.size === ARRAY_SAMPLES) {
+      state.growth.set(finished.entry, null);
+      state.growthPartial = true;
+      return;
+    }
+    if (!returned) {
+      // The tape may still place this call. Let it answer for this
+      // parameter and length, keeping other completed measurements.
+      points.set(point, null);
+      state.growthPartial = true;
+      return;
+    }
     if (seen === undefined) {
-      if (points.size === ARRAY_SAMPLES) {
-        state.growth.set(finished.entry, null);
-        state.growthPartial = true;
-      } else points.set(point, { entry: finished.entry, list: finished.list, regions: finished.regions });
+      points.set(point, { entry: finished.entry, list: finished.list, regions: finished.regions });
     } else for (const [region, visits] of finished.regions) {
       if (visits > (seen.regions.get(region) ?? 0)) seen.regions.set(region, visits);
     }
@@ -256,7 +257,7 @@ function createEvidence() {
       return {
         counts,
         amplifiers: state.runs === undefined ? undefined : JSON.parse(state.runs.report()) as Edge[],
-        growth: [...state.growth.values()].flatMap(points => points === null ? [] : [...points.values()]),
+        growth: [...state.growth.values()].flatMap(points => [...(points?.values() ?? [])].filter(point => point !== null)),
         growthPartial: state.growthPartial,
       };
     },

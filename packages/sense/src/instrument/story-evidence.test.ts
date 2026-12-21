@@ -114,6 +114,22 @@ describe('the evidence after a story fills', () => {
     expect(evidence.read('case')).toMatchObject({ growth: [], growthPartial: true });
   });
 
+  it('keeps completed measurements at other lengths when one call threw', () => {
+    const evidence = recording();
+    evidence.visit(11);
+    evidence.handed(11, 'list', [[1, 2, 3]]);
+    evidence.visit(12);
+    evidence.returned(11);
+    evidence.visit(11);
+    evidence.handed(11, 'list', [[1, 2]]);
+    evidence.visit(12);
+    evidence.use('');
+    expect(evidence.read('case')).toMatchObject({
+      growth: [{ entry: 11, list: { name: 'list', length: 3 }, regions: new Map([[12, 1]]) }],
+      growthPartial: true,
+    });
+  });
+
   it('charges nested calls of the same function to the measured outer call', () => {
     const evidence = recording();
     evidence.visit(11);

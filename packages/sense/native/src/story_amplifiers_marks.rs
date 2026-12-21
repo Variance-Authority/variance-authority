@@ -40,7 +40,7 @@ impl RunEvidence {
         if self.sampled.is_none_or(|prior| score((calls, visits)) > score(prior)) {
             self.sampled = Some((calls, visits));
         }
-        self.growing |= growing(ordered);
+        self.growing = self.growing || growing(ordered);
     }
 }
 
