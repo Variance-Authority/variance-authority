@@ -86,7 +86,7 @@ describe('Run evidence', () => {
   });
 
   it('opens from its tab where it was left, and from the address of a folder', () => {
-// The encoder of a record loads Node's own files, which jsdom refuses; the panes read no more of it here.
+    // The encoder of a record loads Node's own files, which jsdom refuses; the panes read no more of it here.
     const record = { bytes: new Uint8Array(), parts: { parts: [], ofCase: () => [] } } as unknown as ViewRecord;
     const panes = panesOf(record, 'unit', { evidence: evidencePane(() => ROWS) });
     expect(labels(shown(panes.detail('evidence-folder', 'cost/packages/core')!.element!()))).toEqual(['packages/core/a.test.ts · 30 ms']);
@@ -96,7 +96,9 @@ describe('Run evidence', () => {
     expect(location.hash).toBe('#evidence-folder/cost%2Fpackages%2Fcore');
     expect([tab.facts(), tab.tables()]).toEqual([[], []]);
     expect(panes.detail('evidence-folder', 'time/packages')).toBeUndefined();
-    expect(panes.tabs.find(({ id }) => id === 'overview')!.element!().textContent).toContain('Recorded suite');
+    const overview = panes.tabs.find(({ id }) => id === 'overview')!;
+    expect(overview.element!().textContent).toContain('Recorded suite');
+    expect([overview.facts(), overview.tables()]).toEqual([[], []]);
   });
 
   it('leaves out the parts of a tile too small to show them', () => {

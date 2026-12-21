@@ -42,7 +42,7 @@ async function open(): Promise<void> {
   const shared = {
     evidence: coverage === undefined ? undefined : evidencePane(coverage.evidence),
     recording: document.body.dataset['recordPath'],
-    recordSize: document.body.dataset['recordSize'],
+    recordSize: record === undefined ? undefined : Number(document.body.dataset['recordSize']),
     history: carriedJson<History>('history'),
     tests,
     own: carriedJson<ViewOwn>('own'),

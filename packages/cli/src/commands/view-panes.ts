@@ -20,7 +20,8 @@ export interface PageRead extends Pick<Beside, 'own' | 'grades' | 'change' | 'la
   /** The drill-down over the record's regions and test cost; every redraw shares it, so it keeps its place. */
   readonly evidence?: ReturnType<typeof evidencePane> | undefined;
   readonly recording?: string | undefined;
-  readonly recordSize?: string | undefined;
+  /** The size of the recording on disk; the copy in the page is unpacked and differs. */
+  readonly recordSize?: number | undefined;
   /** The checkout's packages, and where in them each recorded file is. */
   readonly map?: ViewMap | undefined;
   readonly under?: PlacedModules['under'] | undefined;
@@ -61,7 +62,7 @@ export function panesOf(record: ViewRecord | undefined, suite: string, { history
       ['cases', cases?.count],
       ['machines', coverage?.machinesUnread ?? record.machinesUnread],
       ['recording', recording],
-      ['bytes', recordSize === undefined ? record.bytes.length : Number(recordSize)],
+      ['bytes', recordSize],
       ...parts.parts.filter((part) => part.name !== 'cases.last').flatMap((part) => part.facts),
     ]);
   tabs.push({

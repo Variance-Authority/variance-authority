@@ -73,6 +73,12 @@ describe('the panes of a record', () => {
     expect(facts.get('regions')).toBe(4);
   });
 
+  it('gives the size of the recording on disk, and none where the page was not told it', () => {
+    const record = openRecord(rawRecord(encodeTestCoverage(COVERAGE)));
+    const size = (read: Parameters<typeof panesOf>[2]) => new Map(panesOf(record, 'unit', read).tabs.find(({ id }) => id === 'run-metadata')!.facts()).get('bytes');
+    expect([size({ recordSize: 1234 }), size({})]).toEqual([1234, undefined]);
+  });
+
   it('reads every test file with its duration and the regions it entered', () => {
     const [files] = tab('files').tables();
     expect(column(files!, 'test file')).toEqual(['src/a.test.ts', 'src/b.test.ts']);
