@@ -41,6 +41,7 @@ if (args[1]==='shards') {
     return {
       root,
       legs: JSON.parse(outputs.legs),
+      sharedLegs: JSON.parse(outputs['shared-legs']!),
       ranAt: outputs['ran-at'],
       calls: readFileSync(calls, 'utf8').trim().split('\n').map((line) => JSON.parse(line)),
     };
@@ -50,9 +51,10 @@ if (args[1]==='shards') {
 it('prices the whole suite and the selection from the one record every leg selects from', () => {
   // The whole suite is priced faster in two jobs, and the selection fits the
   // budget in one: the selection holds fewer runners, so it runs.
-  const { root, legs, calls } = plan('pull_request',
+  const { root, legs, sharedLegs, calls } = plan('pull_request',
     "(whole) => ({by:'recorded',shards:whole?2:1,matrix:whole?['1/2','2/2']:['1/1'],wall:whole?20000:30000,files:2})");
   expect(legs).toEqual(['unit', 'integration', 'chromium'].map((suite) => ({ suite, mode: 'selected', shard: '1/1' })));
+  expect(sharedLegs).toEqual([{ mode: 'selected', shard: '1/1' }]);
   expect(calls.filter((call) => call.args[1] === 'carry')).toEqual([]);
   for (const call of calls.filter((call) => call.args[1] === 'shards')) expect(call.cache).toBe(join(root, 'carried'));
   // A pull request's selection is sized like a whole run: no one-job cap.

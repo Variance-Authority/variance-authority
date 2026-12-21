@@ -1,0 +1,722 @@
+[
+  {
+    "defect": "broken-by-leftover",
+    "fate": "cancelled",
+    "mergeable": false,
+    "passShards": [
+      [
+        1,
+        1
+      ]
+    ],
+    "results": {
+      "record": "success",
+      "shared": "cancelled",
+      "suite": "failure"
+    },
+    "units": 1
+  },
+  {
+    "defect": "broken-by-leftover",
+    "fate": "cancelled",
+    "mergeable": false,
+    "passShards": [
+      [
+        1,
+        2
+      ],
+      [
+        2,
+        2
+      ]
+    ],
+    "results": {
+      "record": "success",
+      "shared": "cancelled",
+      "suite": "failure"
+    },
+    "units": 2
+  },
+  {
+    "defect": "broken-by-leftover",
+    "fate": "cancelled",
+    "mergeable": false,
+    "passShards": [
+      [
+        1,
+        2
+      ],
+      [
+        2,
+        2
+      ]
+    ],
+    "results": {
+      "record": "success",
+      "shared": "cancelled",
+      "suite": "failure"
+    },
+    "units": 3
+  },
+  {
+    "defect": "broken-by-leftover",
+    "fate": "cancelled",
+    "mergeable": false,
+    "passShards": [
+      [
+        1,
+        2
+      ],
+      [
+        2,
+        2
+      ]
+    ],
+    "results": {
+      "record": "success",
+      "shared": "cancelled",
+      "suite": "failure"
+    },
+    "units": 4
+  },
+  {
+    "defect": "broken-by-leftover",
+    "fate": "runs",
+    "mergeable": false,
+    "passShards": [
+      [
+        1,
+        1
+      ]
+    ],
+    "results": {
+      "record": "success",
+      "shared": "success",
+      "suite": "failure"
+    },
+    "units": 1
+  },
+  {
+    "defect": "broken-by-leftover",
+    "fate": "runs",
+    "mergeable": false,
+    "passShards": [
+      [
+        1,
+        2
+      ],
+      [
+        2,
+        2
+      ]
+    ],
+    "results": {
+      "record": "success",
+      "shared": "success",
+      "suite": "failure"
+    },
+    "units": 2
+  },
+  {
+    "defect": "broken-by-leftover",
+    "fate": "runs",
+    "mergeable": false,
+    "passShards": [
+      [
+        1,
+        2
+      ],
+      [
+        2,
+        2
+      ]
+    ],
+    "results": {
+      "record": "success",
+      "shared": "success",
+      "suite": "failure"
+    },
+    "units": 3
+  },
+  {
+    "defect": "broken-by-leftover",
+    "fate": "runs",
+    "mergeable": false,
+    "passShards": [
+      [
+        1,
+        2
+      ],
+      [
+        2,
+        2
+      ]
+    ],
+    "results": {
+      "record": "success",
+      "shared": "success",
+      "suite": "failure"
+    },
+    "units": 4
+  },
+  {
+    "defect": "broken-by-leftover",
+    "fate": "skipped",
+    "mergeable": false,
+    "passShards": [
+      [
+        1,
+        1
+      ]
+    ],
+    "results": {
+      "record": "success",
+      "shared": "skipped",
+      "suite": "failure"
+    },
+    "units": 1
+  },
+  {
+    "defect": "broken-by-leftover",
+    "fate": "skipped",
+    "mergeable": false,
+    "passShards": [
+      [
+        1,
+        2
+      ],
+      [
+        2,
+        2
+      ]
+    ],
+    "results": {
+      "record": "success",
+      "shared": "skipped",
+      "suite": "failure"
+    },
+    "units": 2
+  },
+  {
+    "defect": "broken-by-leftover",
+    "fate": "skipped",
+    "mergeable": false,
+    "passShards": [
+      [
+        1,
+        2
+      ],
+      [
+        2,
+        2
+      ]
+    ],
+    "results": {
+      "record": "success",
+      "shared": "skipped",
+      "suite": "failure"
+    },
+    "units": 3
+  },
+  {
+    "defect": "broken-by-leftover",
+    "fate": "skipped",
+    "mergeable": false,
+    "passShards": [
+      [
+        1,
+        2
+      ],
+      [
+        2,
+        2
+      ]
+    ],
+    "results": {
+      "record": "success",
+      "shared": "skipped",
+      "suite": "failure"
+    },
+    "units": 4
+  },
+  {
+    "defect": "needs-leftover",
+    "fate": "cancelled",
+    "mergeable": false,
+    "passShards": [
+      [
+        1,
+        1
+      ]
+    ],
+    "results": {
+      "record": "success",
+      "shared": "cancelled",
+      "suite": "success"
+    },
+    "units": 1
+  },
+  {
+    "defect": "needs-leftover",
+    "fate": "cancelled",
+    "mergeable": false,
+    "passShards": [
+      [
+        1,
+        2
+      ],
+      [
+        2,
+        2
+      ]
+    ],
+    "results": {
+      "record": "success",
+      "shared": "cancelled",
+      "suite": "success"
+    },
+    "units": 2
+  },
+  {
+    "defect": "needs-leftover",
+    "fate": "cancelled",
+    "mergeable": false,
+    "passShards": [
+      [
+        1,
+        2
+      ],
+      [
+        2,
+        2
+      ]
+    ],
+    "results": {
+      "record": "success",
+      "shared": "cancelled",
+      "suite": "success"
+    },
+    "units": 3
+  },
+  {
+    "defect": "needs-leftover",
+    "fate": "cancelled",
+    "mergeable": false,
+    "passShards": [
+      [
+        1,
+        2
+      ],
+      [
+        2,
+        2
+      ]
+    ],
+    "results": {
+      "record": "success",
+      "shared": "cancelled",
+      "suite": "success"
+    },
+    "units": 4
+  },
+  {
+    "defect": "needs-leftover",
+    "fate": "runs",
+    "mergeable": false,
+    "passShards": [
+      [
+        1,
+        1
+      ]
+    ],
+    "results": {
+      "record": "success",
+      "shared": "failure",
+      "suite": "success"
+    },
+    "units": 1
+  },
+  {
+    "defect": "needs-leftover",
+    "fate": "runs",
+    "mergeable": false,
+    "passShards": [
+      [
+        1,
+        2
+      ],
+      [
+        2,
+        2
+      ]
+    ],
+    "results": {
+      "record": "success",
+      "shared": "failure",
+      "suite": "success"
+    },
+    "units": 2
+  },
+  {
+    "defect": "needs-leftover",
+    "fate": "runs",
+    "mergeable": false,
+    "passShards": [
+      [
+        1,
+        2
+      ],
+      [
+        2,
+        2
+      ]
+    ],
+    "results": {
+      "record": "success",
+      "shared": "failure",
+      "suite": "success"
+    },
+    "units": 3
+  },
+  {
+    "defect": "needs-leftover",
+    "fate": "runs",
+    "mergeable": false,
+    "passShards": [
+      [
+        1,
+        2
+      ],
+      [
+        2,
+        2
+      ]
+    ],
+    "results": {
+      "record": "success",
+      "shared": "failure",
+      "suite": "success"
+    },
+    "units": 4
+  },
+  {
+    "defect": "needs-leftover",
+    "fate": "skipped",
+    "mergeable": false,
+    "passShards": [
+      [
+        1,
+        1
+      ]
+    ],
+    "results": {
+      "record": "success",
+      "shared": "skipped",
+      "suite": "success"
+    },
+    "units": 1
+  },
+  {
+    "defect": "needs-leftover",
+    "fate": "skipped",
+    "mergeable": false,
+    "passShards": [
+      [
+        1,
+        2
+      ],
+      [
+        2,
+        2
+      ]
+    ],
+    "results": {
+      "record": "success",
+      "shared": "skipped",
+      "suite": "success"
+    },
+    "units": 2
+  },
+  {
+    "defect": "needs-leftover",
+    "fate": "skipped",
+    "mergeable": false,
+    "passShards": [
+      [
+        1,
+        2
+      ],
+      [
+        2,
+        2
+      ]
+    ],
+    "results": {
+      "record": "success",
+      "shared": "skipped",
+      "suite": "success"
+    },
+    "units": 3
+  },
+  {
+    "defect": "needs-leftover",
+    "fate": "skipped",
+    "mergeable": false,
+    "passShards": [
+      [
+        1,
+        2
+      ],
+      [
+        2,
+        2
+      ]
+    ],
+    "results": {
+      "record": "success",
+      "shared": "skipped",
+      "suite": "success"
+    },
+    "units": 4
+  },
+  {
+    "defect": "none",
+    "fate": "cancelled",
+    "mergeable": false,
+    "passShards": [
+      [
+        1,
+        1
+      ]
+    ],
+    "results": {
+      "record": "success",
+      "shared": "cancelled",
+      "suite": "success"
+    },
+    "units": 1
+  },
+  {
+    "defect": "none",
+    "fate": "cancelled",
+    "mergeable": false,
+    "passShards": [
+      [
+        1,
+        2
+      ],
+      [
+        2,
+        2
+      ]
+    ],
+    "results": {
+      "record": "success",
+      "shared": "cancelled",
+      "suite": "success"
+    },
+    "units": 2
+  },
+  {
+    "defect": "none",
+    "fate": "cancelled",
+    "mergeable": false,
+    "passShards": [
+      [
+        1,
+        2
+      ],
+      [
+        2,
+        2
+      ]
+    ],
+    "results": {
+      "record": "success",
+      "shared": "cancelled",
+      "suite": "success"
+    },
+    "units": 3
+  },
+  {
+    "defect": "none",
+    "fate": "cancelled",
+    "mergeable": false,
+    "passShards": [
+      [
+        1,
+        2
+      ],
+      [
+        2,
+        2
+      ]
+    ],
+    "results": {
+      "record": "success",
+      "shared": "cancelled",
+      "suite": "success"
+    },
+    "units": 4
+  },
+  {
+    "defect": "none",
+    "fate": "runs",
+    "mergeable": true,
+    "passShards": [
+      [
+        1,
+        1
+      ]
+    ],
+    "results": {
+      "record": "success",
+      "shared": "success",
+      "suite": "success"
+    },
+    "units": 1
+  },
+  {
+    "defect": "none",
+    "fate": "runs",
+    "mergeable": true,
+    "passShards": [
+      [
+        1,
+        2
+      ],
+      [
+        2,
+        2
+      ]
+    ],
+    "results": {
+      "record": "success",
+      "shared": "success",
+      "suite": "success"
+    },
+    "units": 2
+  },
+  {
+    "defect": "none",
+    "fate": "runs",
+    "mergeable": true,
+    "passShards": [
+      [
+        1,
+        2
+      ],
+      [
+        2,
+        2
+      ]
+    ],
+    "results": {
+      "record": "success",
+      "shared": "success",
+      "suite": "success"
+    },
+    "units": 3
+  },
+  {
+    "defect": "none",
+    "fate": "runs",
+    "mergeable": true,
+    "passShards": [
+      [
+        1,
+        2
+      ],
+      [
+        2,
+        2
+      ]
+    ],
+    "results": {
+      "record": "success",
+      "shared": "success",
+      "suite": "success"
+    },
+    "units": 4
+  },
+  {
+    "defect": "none",
+    "fate": "skipped",
+    "mergeable": false,
+    "passShards": [
+      [
+        1,
+        1
+      ]
+    ],
+    "results": {
+      "record": "success",
+      "shared": "skipped",
+      "suite": "success"
+    },
+    "units": 1
+  },
+  {
+    "defect": "none",
+    "fate": "skipped",
+    "mergeable": false,
+    "passShards": [
+      [
+        1,
+        2
+      ],
+      [
+        2,
+        2
+      ]
+    ],
+    "results": {
+      "record": "success",
+      "shared": "skipped",
+      "suite": "success"
+    },
+    "units": 2
+  },
+  {
+    "defect": "none",
+    "fate": "skipped",
+    "mergeable": false,
+    "passShards": [
+      [
+        1,
+        2
+      ],
+      [
+        2,
+        2
+      ]
+    ],
+    "results": {
+      "record": "success",
+      "shared": "skipped",
+      "suite": "success"
+    },
+    "units": 3
+  },
+  {
+    "defect": "none",
+    "fate": "skipped",
+    "mergeable": false,
+    "passShards": [
+      [
+        1,
+        2
+      ],
+      [
+        2,
+        2
+      ]
+    ],
+    "results": {
+      "record": "success",
+      "shared": "skipped",
+      "suite": "success"
+    },
+    "units": 4
+  }
+]

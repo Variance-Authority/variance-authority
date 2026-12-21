@@ -18,8 +18,8 @@ import { selection, slice } from '../vitest.config.mjs';
  *
  * Wrapped to select and record nothing: with `VARIANCE_AUTHORITY_SINCE` set,
  * even empty as CI sets it, it runs the files the unit slice's own run would
- * select from the same record, so a pull request's unit leg runs its selection
- * here too; unset, every file runs, as on `main`.
+ * select from the same record, so a pull request's `shared-pass` runs its
+ * selection here; unset, every file runs, as on `main`.
  */
 
 const ROOT = import.meta.dirname.replace(/[/\\]tools$/, '');

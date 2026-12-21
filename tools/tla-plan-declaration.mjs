@@ -4,6 +4,7 @@ import { extname, isAbsolute, relative, resolve, sep } from 'node:path';
 export const replayScripts = {
   unit: 'test:unit',
   integration: 'test:integration',
+  rules: 'check',
 };
 
 const tlaName = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -31,7 +32,7 @@ export function declaration(file) {
   if (extname(model) !== '.tla' || !statSync(model).isFile()) throw new Error(`${file}: expected a .tla model file`);
   const replays = plan.replays.map((replay) => {
     if (!replay || typeof replay.suite !== 'string' || !Object.hasOwn(replayScripts, replay.suite)) {
-      throw new Error(`${file}: each replay needs a file and a unit or integration suite`);
+      throw new Error(`${file}: each replay needs a file and a unit, integration or rules suite`);
     }
     const path = planPath(replay.file);
     if (!statSync(path).isFile()) throw new Error(`${file}: expected a replay file at ${replay.file}`);
