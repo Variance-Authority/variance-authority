@@ -34,6 +34,20 @@ describe('the evidence after a story fills', () => {
     });
   });
 
+  it('starts teardown with a fresh stack if a case call had no return marker', () => {
+    const evidence = recording();
+    evidence.visit(11);
+    evidence.visit(13);
+    evidence.returned(13);
+    evidence.use('');
+    evidence.visit(13);
+    evidence.returned(13);
+    expect(evidence.read('case')?.amplifiers).toMatchObject([
+      { caller: 0, callee: 11 },
+      { caller: 0, callee: 13, single: 1 },
+    ]);
+  });
+
   it('keeps region counts when an unfinished call prevents a complete call summary', () => {
     const evidence = recording();
     evidence.visit(11);

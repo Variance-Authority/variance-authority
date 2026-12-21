@@ -48,7 +48,7 @@ function caseEvidence() {
   return {
     stack: [frame(0, 0)], spare: [] as Frame[], edges: new Map<number, Map<number, Crossing>>(),
     open: new Map<number, Frame>(), growth: new Map<number, Map<string, Growth> | null>(),
-    counts: [] as number[], visits: 0, ambiguous: false, growthCapped: false,
+    counts: [] as number[], visits: 0, ambiguous: false, growthCapped: false, teardown: false,
   };
 }
 
@@ -120,6 +120,10 @@ function createEvidence(lengthOf: (value: unknown) => number) {
     return 0;
   };
 
+  const endScope = (state: ReturnType<typeof caseEvidence>): void => {
+    while (state.stack.length > 1) close(state, false);
+  };
+
   return {
     register(base: number, local: readonly number[]) {
       for (const [ordinal, owner] of local.entries()) {
@@ -130,6 +134,10 @@ function createEvidence(lengthOf: (value: unknown) => number) {
       // The writer assigns work after a case to its teardown. Before the
       // first case there is no active evidence and setup stays uncounted.
       if (key !== '') active = cases.get(key) ?? cases.set(key, caseEvidence()).get(key);
+      else if (active !== undefined && !active.teardown) {
+        active.teardown = true;
+        endScope(active);
+      }
     },
     visit(region: number) {
       if (active === undefined || region < 0) return;
@@ -203,6 +211,8 @@ function createEvidence(lengthOf: (value: unknown) => number) {
       if (state === undefined) return undefined;
       const counts: [number, number][] = [];
       state.counts.forEach((visits, region) => counts.push([region, visits]));
+      // The writer reads once the attempt and its hooks have settled.
+      if (state.teardown) endScope(state);
       if (state.ambiguous || state.stack.length !== 1) return { counts, amplifiers: undefined, growth: undefined, growthCapped: false };
       const root = new Map<number, Crossing>();
       count(state.stack[0]!, root);
