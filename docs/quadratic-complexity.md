@@ -6,9 +6,9 @@ the result is right and a test holds a few items. The delay appears in
 production, on the account with the most data. Your tests can still show it:
 one checks a single item, another checks four, another checks a long list, and
 the work grows faster than the list does. [Variance Authority](README.md) counts
-that work while the tests you have run, and one command lists the code that grew.
-You wrap your test runner's configuration once. There is no benchmark to write,
-no separate suite and no extra code.
+that work while the tests you have run, and two commands list the code that grew.
+You set up your test runner once. There is no benchmark to write, no separate
+suite and no extra code.
 
 ## A loop inside a loop
 
@@ -90,12 +90,23 @@ That is the square, and it is there in tests that finish in milliseconds.
 
 ## Read it from the run
 
-Set the recording up once, by installing the package for your runner and wrapping
-its configuration. The steps are listed for
-[Vitest, Jest, Rstest, Playwright, Storybook and other JavaScript runners](test-stories.md#record-one).
-Rust tests can be recorded too, but
-[a Rust story](rust-reference.md#record-a-story-of-each-test) does not hold the
-lengths of lists, so the command below has nothing to compare there.
+Set the recording up once: install two packages, and wrap the configuration your
+runner already has in `withTestSelection`.
+
+```bash
+npm install --save-dev @variance-authority/sense @variance-authority/cli
+```
+
+| Runner | Import `withTestSelection` from | The whole configuration file |
+| --- | --- | --- |
+| Vitest | `@variance-authority/sense/vitest` | [Vitest](vitest.md#try-it) |
+| Jest | `@variance-authority/sense/jest` | [Jest](jest.md#try-it) |
+| Rstest | `@variance-authority/sense/rstest` | [Rstest](rstest.md#try-it) |
+| Playwright | `@variance-authority/playwright-test`, a third package to install | [Playwright](playwright.md#try-it) |
+
+Playwright tests drive a page, so its guide also adds the recording to the build
+of your application. [Storybook and other runners](test-stories.md#record-one)
+have their own steps.
 
 Then run a few test files with one variable set, whichever runner you use:
 
@@ -129,16 +140,18 @@ showed it. At 4 visits for each item, 25 items would make 100 visits. The code
 made 625, which is 525 beyond that. The one-pass version, under the same three
 tests, is not listed.
 
-The tests can be in different files: `--growth` compares every call that has a
-story, whichever test made it. A visit count does not depend on the machine or on
-what else it was running, so small lists are enough to compare.
+The tests can be in different files: `--growth` compares the calls of a function
+whichever test made them. A visit count does not depend on the machine or on what
+else it was running, so lists far too short to time can still be compared.
 
 ### When the two loops are in two functions
 
 The inner loop is often in a function of its own, and each function looks fine
 alone. Here `countReplies` calls `repliesTo` once for each comment, and
-`repliesTo` goes over all of them. Record the same three tests again, and ask
-a second command, which reads calls instead of lists:
+`repliesTo` goes over all of them. `--growth` lists neither, because each call
+does no more than its list explains. So after `--growth`, ask a second command,
+which reads how often one function calls another. Recorded again with this code,
+the same three tests give:
 
 ```bash
 npx variance story --amplifiers
@@ -157,13 +170,15 @@ beyond 1278  1-25 calls each run  4-52 visits each call  in 3 stories  unproven
 
 Read the last three lines first. With more comments, `countReplies` makes more
 calls, and each call does more work: 4 calls of 10 visits, then 25 calls of 52.
-That is a loop inside a loop. `beyond` adds up the visits of every call after the
-first in each test: 24 × 52 and 3 × 10 make 1,278.
+That is a loop inside a loop. Each call makes two visits for each comment and two
+more. `beyond` counts differently here: it adds up the visits of every call after
+the first in each test, and 24 × 52 and 3 × 10 make 1,278.
 
 The mark is `unproven` because different tests can rise together by chance. Read
 the two functions named, and you usually know. To have it proven, run one of the
 tests named under `scale` at three sizes, such as `it.each([100, 200, 400])` over
-the number of comments, and ask again: the mark becomes `quadratic`.
+the number of comments, and ask again. If the calls and the visits of each call
+rise at every size, as they do here, the mark becomes `quadratic`.
 
 ## Found this way: a loop in our own code
 
@@ -194,16 +209,25 @@ with every other has *n* × *n* cells. Only a smaller output makes it cheaper.
 
 - **A row is a place to read.** The counts show how the work grew across the
   sizes your tests used. If the list can never be long, the code may be fine as
-  it is.
+  it is. A small `beyond` can be chance, or a longer list whose items are also
+  bigger.
+- **An empty answer is not a pass.** `--growth` reads the lengths of arrays, not
+  of a `Map`, a `Set` or a string. It reads a list inside an object, such as a
+  component's props, only where
+  [the function checks it](test-stories.md#which-work-outgrows-its-list).
 - **It sees the sizes your tests use.** Code that every test hands one item, or
   lists of one length, has nothing to compare, and `--growth` counts such
   functions in its last lines. One more case in a test you have, with a longer
   list, is enough.
+- **A Rust story holds no list lengths.** `--amplifiers` reads
+  [Rust stories](rust-reference.md#record-a-story-of-each-test) as it reads
+  others. `--growth` needs
+  [one test at three sizes or more](test-stories.md#a-size-no-list-says) there.
 - **Work inside the engine has no visits.** `queue.shift()` is one step in the
   source, and V8 can copy the rest of the array to do it. For JavaScript in
-  Node, `variance story --growth` also reads
-  [the time of each loop round](test-stories.md#time-no-visit-shows), which can
-  show some of this work.
+  Node, `--growth` can show some of this work from
+  [the time of each loop round](test-stories.md#time-no-visit-shows), when one test
+  runs at three sizes or more.
 
 ## Where next
 
