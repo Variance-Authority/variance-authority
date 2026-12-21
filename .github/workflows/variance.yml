@@ -120,7 +120,9 @@ on:
 # share's lines, which hold the latest report of each mainline and each branch.
 # Only the `variance` job's committed store writes to a branch, with the push
 # token, and only on a dispatch with `accept` ticked.
+# `actions: read` lets the build take a native scanner an earlier run compiled.
 permissions:
+  actions: read
   contents: write
   pull-requests: write
 
@@ -475,8 +477,9 @@ jobs:
     # The workflow's, spelled out: `contents: write` pushes this project's
     # images ref under `VARIANCE_IMAGES`, and `pull-requests: write` writes its
     # comment. The checkout keeps no credentials, since
-    # the action pushes with the token it is handed.
+    # the action pushes with the token it is handed. `actions: read` is the build's.
     permissions:
+      actions: read
       contents: write
       pull-requests: write
 

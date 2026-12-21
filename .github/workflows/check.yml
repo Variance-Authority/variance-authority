@@ -496,7 +496,7 @@ jobs:
       - name: hand the native scanner on
         uses: actions/upload-artifact@v7
         with:
-          name: variance-native
+          name: ${{ steps.scanner.outputs.native-artifact || steps.initial.outputs.native-artifact }}
           path: |
             packages/sense/npm/*/scan.node
             packages/sense/npm/*/scan.node.tree
@@ -1268,7 +1268,7 @@ jobs:
       - name: hand the native scanner on
         uses: actions/upload-artifact@v7
         with:
-          name: variance-native
+          name: ${{ steps.build.outputs.native-artifact }}
           path: |
             packages/sense/npm/*/scan.node
             packages/sense/npm/*/scan.node.tree

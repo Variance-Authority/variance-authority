@@ -75,6 +75,12 @@ and a `check` job that turns their results into the one check a branch rule
 names. In a merge group `plan` and `queue`
 replace the harness jobs, and `check` still runs, reading only their results.
 
+A pull request or a merge group takes the native scanner from the newest earlier
+run that compiled the same crate, and compiles only when there is none. The
+binary travels as an artifact named for the crate's inputs, found by
+`tools/native-run.mjs`; a run from a fork is never taken from. A push to `main`
+compiles what it saves to the cache.
+
 ## How the CLI reaches the runner
 
 By `yarn install` — it is a dependency of the project being observed, not
