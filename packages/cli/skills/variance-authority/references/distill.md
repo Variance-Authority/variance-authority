@@ -84,7 +84,7 @@ If decoding a large record exceeds the available heap, read the columns you
 need directly from the record.
 `recordedExecutionFile(root, suite)` from `@variance-authority/cli` names the
 record the CLI reads. `openCoverageFile` is in
-`@variance-authority/sense/coverage-count`, `BLOCK_KINDS` and `openSetColumns`
+`@variance-authority/sense/coverage`, `BLOCK_KINDS` and `openSetColumns`
 in `@variance-authority/sense/record`, and `caseSectionsAt` in
 `@variance-authority/sense/cases`:
 
