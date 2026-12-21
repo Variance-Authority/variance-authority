@@ -162,8 +162,8 @@ package, and cases that carry no time.
 
 **Map** has two views. **Dependencies** draws packages and their imports, and is
 what the rest of this section describes. [**Run evidence**](#run-evidence) draws
-directories by what the recorded run measured. It is there when the record has
-test files and source regions.
+directories by what the recorded run measured. It is there when the record says
+which regions the tests entered.
 
 Dependencies shows how a repository fits together, which packages stand on the
 change in your checkout, which packages change most often, where the tests do
