@@ -283,12 +283,9 @@ costs](#what-a-selection-costs) gives the times of the line alone.
 
 ## Run it on a pull request
 
-A pull request selects from the record your main branch saved, so its CI job
-runs the tests the change needs and leaves the rest out. Your main branch runs
-the whole suite and saves the record to the CI cache, and the pull request
-restores it and sets the variable. [The workflow](cache.md#in-ci) is one file,
-and the page lists what declared suites and a package per configuration change
-in it.
+By default, the review action runs the whole suite on your main branch and
+saves the record. On a pull request it restores the record, runs the test files
+the change needs, and prints how many it kept. [Set up the CI workflow](cache.md#in-ci).
 
 ## When it runs everything
 

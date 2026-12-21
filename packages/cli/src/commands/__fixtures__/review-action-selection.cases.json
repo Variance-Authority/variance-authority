@@ -1,0 +1,28 @@
+[
+  {
+    "event": "pull_request",
+    "files": [
+      "affected",
+      "other"
+    ],
+    "outcome": "full",
+    "restored": "none"
+  },
+  {
+    "event": "pull_request",
+    "files": [
+      "affected"
+    ],
+    "outcome": "selected",
+    "restored": "mainline"
+  },
+  {
+    "event": "push",
+    "files": [
+      "affected",
+      "other"
+    ],
+    "outcome": "full",
+    "restored": "mainline"
+  }
+]
