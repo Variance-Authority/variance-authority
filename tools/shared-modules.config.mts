@@ -1,8 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { isolator } from '@variance-authority/isolator/vite';
-import { withTestSelection } from '@variance-authority/sense/vitest';
 import picomatch from 'picomatch';
-import { selection, slice } from '../vitest.config.mjs';
+import { slice } from '../vitest.config.mjs';
 
 /**
  * `yarn test:shared`: the isolator README's Vitest setup over the unit slice,
@@ -16,9 +15,7 @@ import { selection, slice } from '../vitest.config.mjs';
  * after it, React binds the DOM it finds as it loads, and Playwright's loader
  * hooks `require` and ESM for the process with no way back.
  *
- * Wrapped to select and record nothing: with `VARIANCE_AUTHORITY_SINCE` set,
- * it runs the files the unit slice's own run would select from the same
- * record; unset, every file runs, as on `main`. No pull request runs it.
+ * It records nothing and selects nothing: every file runs, on `main` only.
  */
 
 const ROOT = import.meta.dirname.replace(/[/\\]tools$/, '');
@@ -49,4 +46,4 @@ config.test.projects = [
   },
 ];
 
-export default withTestSelection(config, { ...selection, record: false });
+export default config;
