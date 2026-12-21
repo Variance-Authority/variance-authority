@@ -18,10 +18,7 @@ impl<T: ToNapiValue + TypeName + Send + 'static> Task for OffThread<T> {
 
     fn compute(&mut self) -> napi::Result<T> {
         let job = self.0.take().ok_or_else(|| napi::Error::from_reason("the work already ran"))?;
-        // Run on rayon's pool rather than on libuv's thread, so every job a
-        // step hands over shares the one pool sized to the machine, and two at
-        // once divide its cores instead of each taking all of them.
-        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| rayon::scope(|_| job()))).unwrap_or_else(|panic| {
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(job)).unwrap_or_else(|panic| {
             let said = panic.downcast_ref::<String>().cloned().or_else(|| panic.downcast_ref::<&str>().map(|said| (*said).to_owned()));
             Err(napi::Error::from_reason(said.unwrap_or_else(|| "the addon panicked".to_owned())))
         })
@@ -32,7 +29,13 @@ impl<T: ToNapiValue + TypeName + Send + 'static> Task for OffThread<T> {
     }
 }
 
-/// `job`, run on libuv's pool and resolved as a promise.
+/// `job`, run on the shared Rayon pool and resolved as a promise.
 pub fn off_thread<T: ToNapiValue + TypeName + Send + 'static>(job: impl FnOnce() -> napi::Result<T> + Send + 'static) -> AsyncTask<OffThread<T>> {
+    off_thread_on_libuv(move || rayon::scope(|_| job()))
+}
+
+/// `job` stays on the libuv worker while it coordinates helper threads that
+/// submit work to Rayon. Holding a Rayon worker while joining them can deadlock.
+pub(crate) fn off_thread_on_libuv<T: ToNapiValue + TypeName + Send + 'static>(job: impl FnOnce() -> napi::Result<T> + Send + 'static) -> AsyncTask<OffThread<T>> {
     AsyncTask::new(OffThread(Some(Box::new(job))))
 }
