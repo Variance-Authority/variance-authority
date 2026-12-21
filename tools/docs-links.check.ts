@@ -83,6 +83,7 @@ const FOREIGN: Readonly<Record<string, string>> = {
   'panel.tsx': "a reader's own component, quoted from a sample test story",
   'src/cart.ts': "a reader's own module, quoted from a sample comparison of readings",
   'src/thread.ts': "a reader's own module, quoted from the quadratic complexity example",
+  'src/thread.test.ts': "a reader's own test file, quoted from the quadratic complexity example",
   'src/pairs.js': "a reader's own module, quoted from a sample answer of --growth",
   'src/shop.js': "the page script of the recorder's visited-paths fixture, quoted from its answer",
   'checkout.ts': "a reader's own module, quoted from a sample test story",

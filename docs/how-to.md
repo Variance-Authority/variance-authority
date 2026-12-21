@@ -42,7 +42,8 @@ application, or a rendered interface, depending on your task.
 - [Watch an application by hand](vantage.md#watch-an-application-you-use-by-hand)
   while you reproduce a problem in the browser.
 - [Read what one test ran](test-stories.md) from its recorded execution.
-- [See quadratic complexity](quadratic-complexity.md) while the data is small.
+- [Find quadratic complexity](quadratic-complexity.md) in the tests you already
+  have.
 
 ## Compare or approve an interface change
 
