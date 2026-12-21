@@ -3,4 +3,4 @@
 '@variance-authority/cli': patch
 ---
 
-`variance story --amplifiers` nests a recursion as it ran: a story records where each call returned, so a scan under a recursive walk is named on the function that called it, not on the frame above. A recorded story is larger.
+`variance story --amplifiers` uses recorded returns to keep recursive calls with the function that made them. It compares runs with repeated calls when they are available and leaves per-run figures absent when overlapping calls prevent measurement. A recorded story is larger.

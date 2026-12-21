@@ -41,7 +41,7 @@ fn a_call_per_item_that_walks_every_item_so_far_is_the_first_row_and_quadratic()
     assert_eq!((first.caller, first.callee), (Some(F), G));
     assert!(first.quadratic, "f → g grows both ways: {first:?}");
     assert_eq!(first.stories, 3);
-    assert_eq!(first.calls_per_entry, (4.0, 16.0));
+    assert_eq!(first.calls_per_entry, Some((4.0, 16.0)));
     assert_eq!(first.worst.iter().map(|worst| worst.story).collect::<Vec<_>>(), vec![16, 8, 4]);
 }
 
@@ -177,7 +177,7 @@ fn a_caller_that_loops_in_one_of_its_runs_is_a_row_though_its_other_runs_call_no
     assert_eq!((call.calling, call.calls, call.visits), (1, 4, 8));
     let rows = amplifiers(&[Read { story: 0, family: 0, partial: false, edges }]);
     let row = rows.iter().find(|row| row.caller == Some(F)).expect("f → g is a row");
-    assert_eq!((row.beyond, row.calls_per_entry), (6.0, (4.0, 4.0)), "three calls past the one, of two visits each: {row:?}");
+    assert_eq!((row.beyond, row.calls_per_entry), (6.0, Some((4.0, 4.0))), "three calls past the one, of two visits each: {row:?}");
 }
 
 /// `f` calls a named `g` once per item, nothing visited between the calls, and `g` walks `walked(i)` items on the `i`th.

@@ -950,7 +950,7 @@ variance story --file src/cart.test.ts --growth
 growth  read from 2 stories
   1 of 1 function handed lists of different lengths visited some code more times than the longer list explains, the furthest beyond it first;
   a longer list is not the only thing that differs between two calls, so read one before you change it
-  a call is nested as it ran where its return is recorded; one that threw, or of an unnamed, async or generator function or one under a finally, counts as returned once another function runs and the story never comes back to it, so a call made after it may be charged to it or to a caller below it, which a row names as through that function or directly; and a function nothing instrumented called, such as a test in a file the run did not instrument, is called by the runner; a call a function makes of itself counts in the outer call, and of the lists a call is handed, only the longest array is read
+  a return matched to a function entry keeps that call on the stack until it returns. Where the story cannot match a return, it infers when the call ended from later visits. An inferred call may be charged to a caller below it, which a row names as through that function or directly. A function nothing instrumented called is called by the runner; a call a function makes of itself counts in the outer call, and of the lists a call is handed, only the longest array is read
   beyond 72  12 items 144 visits,  6 items 36 visits  src/cart.ts:12-16  clashes
       `offers` of 12 items in src/cart.test.ts > checks twelve offers
       `offers` of 6 items in src/cart.test.ts > checks six offers
@@ -1098,7 +1098,7 @@ rises with a slope near 1.4, under the square this reading needs.
 hands a list: a caller calls a function once for each item, and that function
 goes over every item it was given so far. Each call stays small, and the calls
 together are a loop inside a loop. Ask which callers call one function many
-times each time they run, over one test whose loop makes the call nine times or
+times each time they run, over one test whose loop makes the call eight times or
 more, or one test recorded at three sizes or more, such as an `it.each` over
 them:
 
@@ -1111,44 +1111,44 @@ amplifiers  read from 3 stories
   1 caller called a function more than once in one run, marked rows first, then the most visits beyond one call;
   quadratic, 1 of those shown: across three sizes or more of one test, each size makes more calls each time the caller runs and more visits each call
   growing, 1 of those shown: within one run of the caller, over eight calls or more, each call makes more visits the later it comes
-  a call is nested as it ran where its return is recorded; one that threw, or of an unnamed, async or generator function or one under a finally, counts as returned once another function runs and the story never comes back to it, so a call made after it may be charged to it or to a caller below it, which a row names as through that function or directly; and a function nothing instrumented called, such as a test in a file the run did not instrument, is called by the runner
-  beyond 280  3-15 calls each run  4-16 visits each call  in 3 stories  quadratic  growing in 1 story
+  a return matched to a function entry keeps that call on the stack until it returns. Where the story cannot match a return, it infers when the call ended from later visits. An inferred call may be charged to a caller below it, which a row names as through that function or directly. A function nothing instrumented called is called by the runner
+  beyond 308  4-16 calls each run  4-16 visits each call  in 3 stories  quadratic  growing in 2 stories
       src/cart.ts:4-8 Cart/addAll
         calls src/cart.ts:10-15 Cart/add
       growing in src/cart.test.ts > adds 16 items
-      15 calls each run, 16 visits each call in src/cart.test.ts > adds 16 items
-      7 calls each run, 8 visits each call in src/cart.test.ts > adds 8 items
-      3 calls each run, 4 visits each call in src/cart.test.ts > adds 4 items
+      growing in src/cart.test.ts > adds 8 items
+      16 calls each run, 16 visits each call in src/cart.test.ts > adds 16 items
+      8 calls each run, 8 visits each call in src/cart.test.ts > adds 8 items
+      4 calls each run, 4 visits each call in src/cart.test.ts > adds 4 items
 ```
 
 The test `adds %i items` runs at 4, 8 and 16 items. Each time `addAll` ran it called `add` once for
 each item, and each call of `add` went over the items added before it, about two
 visits an item, so the mean call made about as many visits as the test has
-items. The row counts one call fewer than the items, because the last call is the last thing
-`addAll` does and is counted for the caller below it. `calls each run` and `visits
-each call` are read in one run of the caller, the one that did the most visits
-along the row, so a recursion's many runs that call once or twice do not hide
-the one that makes every call, and runs of different kinds are not averaged
-into one that never ran. A row is one caller and
+items. The recorded return of `addAll` keeps the final call with the others.
+`calls each run` and `visits each call` come from one run of the caller in each
+story. The reader takes the run that made the most visits among those that
+called more than once. If they all called once, it takes the one that made
+the most visits. A row is one caller and
 one function it calls. `beyond` estimates the visits made by calls past the
 first each time the caller ran: in each story, the calls past one in each run
 that called the function, times the mean visits each call made, summed over the
 stories:
-2 × 4 + 6 × 8 + 14 × 16 = 280. It orders the rows after the marked ones. A
+3 × 4 + 7 × 8 + 15 × 16 = 308. It orders the rows after the marked ones. A
 mark claims that the visits grow faster than the calls, and each mark reads
 that on the size it can control:
 
 - `quadratic` compares the sizes of one test: a test is its first line that
   ran, so the cases of one `it.each` are one test, and two tests are two
-  however alike. Each story of the test is one point, the calls and visits of the
-  run of the caller that did the most.
+  however alike. Each story of the test is one point, the calls and visits
+  from the run the row uses for that story's figures.
   The test needs three
   call counts or more, the most at least four times the fewest, a call's
   median cost that ranks with the count of calls, and visits that rise against
   calls with a log-log slope of 1.5 or more. Cases of one `it.each` that hand
   in different inputs, rather than one input at several sizes, jump between
-  costs instead of climbing, and fail the rank. Here 3, 7 and 15 calls make
-  12, 56 and 240 visits a run: a slope of 1.9.
+  costs instead of climbing, and fail the rank. Here 4, 8 and 16 calls make
+  16, 64 and 256 visits a run, a slope of 2.
 - `growing` reads one run of the caller: eight calls or more along the row,
   taken in the order they were made, cost more the later they come. Their costs
   rank with their order, the last quarter costs at least twice the first, and
@@ -1156,8 +1156,8 @@ that on the size it can control:
   less unexplained than the best split into a cheap part and a dear part. A
   step is a branch that starts running, or a buffer that starts flushing, not
   state that builds up. The tests named under `growing in` are where it did,
-  one test being enough: here only `adds 16 items` put eight calls or more on
-  the row.
+  here `adds 8 items` and `adds 16 items` both put eight calls or more on the
+  row.
 
 The last lines name the tests where the row did the most work: open those
 first.
@@ -1193,9 +1193,7 @@ place to read, not a defect:
 - **A mark needs enough points.** Two sizes always rise together, so a row
   seen at fewer than three sizes of one test is never `quadratic`, and a row
   with fewer than eight calls in one run of its caller is never `growing`
-  there. Those are the calls the row counts: a loop whose last call is the
-  last thing its caller does needs nine items, since that call is counted for
-  the caller below. A story that lost some of what its test ran, in which
+  there. A story that lost some of what its test ran, in which
   another test ran in the middle, or that ran a file at a text the record
   holds no functions for, marks nothing: the walk cannot place that file's
   visits, so every call's cost would leave them out.

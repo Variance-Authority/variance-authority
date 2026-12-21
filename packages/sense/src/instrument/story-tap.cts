@@ -153,7 +153,6 @@ function createTap(engine: Engine, limit: number, live = false): Tap {
   let keys: string[] = [];
   let seen = -1;
   let notes: [number, string, string][] = [];
-  let exits: number[] = [];
   let unnoted = 0;
   // How many notes each kind put on the tape: what a region was handed, the
   // browser reported of its frames, or changed on the page, never crowds out
@@ -215,10 +214,6 @@ function createTap(engine: Engine, limit: number, live = false): Tap {
     unnote: () => void (unnoted += 1),
     // Every visit is kept until the tape fills, so one was dropped exactly when the counts part.
     step: () => (taped === visits ? taped : 0),
-    // A tape that stopped keeps no return of what it did not tape.
-    left: (region) => {
-      if (parts === undefined && taped === visits) exits.push(taped, region);
-    },
   });
 
   const record = (entry: number): void => {
@@ -322,7 +317,7 @@ function createTap(engine: Engine, limit: number, live = false): Tap {
     root,
     engine,
     read() {
-      return { tape, taped, visits, at, keys, notes, lines, exits, unnoted, held: handOver.held, rows: { ids: rowIds, counts: rowCounts, bases: rowBases }, ticks: [...ticks, taped, now()] };
+      return { tape, taped, visits, at, keys, notes, lines, exits: handOver.exits, unnoted, held: handOver.held, rows: { ids: rowIds, counts: rowCounts, bases: rowBases }, ticks: [...ticks, taped, now()] };
     },
     note(text: string): void {
       if (parts !== undefined) {
@@ -366,7 +361,6 @@ function createTap(engine: Engine, limit: number, live = false): Tap {
     },
     reset(): void {
       notes = [];
-      exits = [];
       handOver.reset();
       lines = [];
       unnoted = 0;

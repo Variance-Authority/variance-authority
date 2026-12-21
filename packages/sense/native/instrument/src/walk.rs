@@ -331,7 +331,14 @@ impl<'a> Visit<'a> for Walker<'_> {
     fn visit_return_statement(&mut self, it: &ReturnStatement<'a>) {
         match &it.argument {
             Some(argument) => self.result(Some(argument), '<'),
-            None => self.returns(it.span),
+            None => {
+                let scope = self.scope();
+                if let Some(region) = scope.result.filter(|_| !scope.unrecorded) {
+                    // Keep the marker and return together when the return is the sole statement of an arm.
+                    self.push(it.span.start, format_args!("{{{};", capture::exit(region)));
+                    self.push(it.span.end, format_args!("}}"));
+                }
+            }
         }
     }
 

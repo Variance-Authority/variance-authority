@@ -333,7 +333,7 @@ DOM's.
   shared alike has no size, and is counted.
 
 To find a caller that calls one function once for each item, where that
-function goes over every item, ask over one test whose loop makes the call nine
+function goes over every item, ask over one test whose loop makes the call eight
 times or more, or one test recorded at three sizes or more, with the same flags
 as `--growth`:
 
@@ -342,19 +342,22 @@ variance story --file src/cart.test.ts --amplifiers   # the first 20 rows
 ```
 
 ```text
-  beyond 280  3-15 calls each run  4-16 visits each call  in 3 stories  quadratic  growing in 1 story
+  beyond 308  4-16 calls each run  4-16 visits each call  in 3 stories  quadratic  growing in 2 stories
       src/cart.ts:4-8 Cart/addAll
         calls src/cart.ts:10-15 Cart/add
       growing in src/cart.test.ts > adds 16 items
-      15 calls each run, 16 visits each call in src/cart.test.ts > adds 16 items
+      growing in src/cart.test.ts > adds 8 items
+      16 calls each run, 16 visits each call in src/cart.test.ts > adds 16 items
 ```
 
 A row is a caller and a function it calls, marked rows first, then ordered by
 `beyond`, an estimate of the visits of every call past the first: the calls past
 one in each run of the caller that called it, times the mean visits each call
-made. `calls each run` and `visits each call` are read in one run of the
-caller, the one that did the most visits along the row, so a recursion's many
-runs that call once or twice do not hide the one that makes every call. A mark claims visits grow faster than calls. Two marks: `quadratic` where
+made. `calls each run` and `visits each call` come from one run in each story.
+Among runs that called more than once, the reader takes the one that made the
+most visits. If every run called once, it takes the dearest one. When
+overlapping calls leave no usable run, these figures are unavailable.
+A mark claims visits grow faster than calls. Two marks: `quadratic` where
 one test (its first line that ran, so one `it.each` is one test) runs the row at
 three call counts or more, the most at least four times the fewest, a call's
 median cost ranks with the count of calls (cases handing in different inputs
@@ -387,16 +390,16 @@ runs already reach at three sizes of one test, has no `scale` line.
   own loop over its own n items makes the square itself, so a row of the runner
   is never `quadratic` or `unproven`; it can be `growing`, where a call costs
   more for the calls before it.
-- A call whose return is recorded is nested as it ran, recursion included. A
+- A call whose recorded return can be matched to its entry is nested as it ran. A
   call that threw, or of an unnamed, async or generator function, or one that
   returned under a `finally`, has none:
   it counts as returned once another function runs and the story comes back
   neither to it nor, before its caller goes on, to a callback written in it, so
   a call made after it may be counted for it or for a caller below, and the row
-  names that function: `through` it `or directly`, so read both.
+  names that function: `through` it `or directly`, so read both. The reader also
+  infers where a recursion went on when a return could belong to either call.
 - Two sizes are never `quadratic`, fewer than eight calls in one run of the
-  caller never `growing` (a loop whose last call ends its caller counts that
-  call below, so it needs nine items), and a story that lost some of what its
+  caller never `growing`, and a story that lost some of what its
   test ran, in which another test ran in the middle, or that ran a file at a
   text the record holds no functions for, marks nothing, nor
   does a run of the caller whose calls overlapped: where an await returned

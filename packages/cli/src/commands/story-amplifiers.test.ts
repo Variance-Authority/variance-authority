@@ -96,6 +96,13 @@ describe('the callers that multiply work across the stories the flags name', () 
     expect(JSON.parse(formatStory({ amplifiers: AMPLIFIERS }, 'json'))).toEqual({ amplifiers: { ...counts, found, more: 1, limit: CALL_LIMIT } });
   });
 
+  it('keeps an edge whose overlapping calls leave no per-run figures', () => {
+    const row = { callee: { file: 'src/list.ts', name: 'List/size' }, stories: 1, beyond: 2, quadratic: false, growing: 0, growingIn: [], worst: [], scale: [] };
+    const amplifiers: Amplifiers = { stories: 1, edges: 1, partial: 0, unresolved: 0, unreadable: 0, found: [row] };
+    expect(formatStory({ amplifiers }, 'text')).toContain('beyond 2  per-run figures unavailable  in 1 story');
+    expect(JSON.parse(formatStory({ amplifiers }, 'json')).amplifiers.found).toEqual([row]);
+  });
+
   it('says no caller called anything twice rather than printing no rows', () => {
     const none = { ...AMPLIFIERS, edges: 0, partial: 0, unresolved: 0, found: [] };
     expect(formatStory({ amplifiers: none }, 'text')).toBe('amplifiers  read from 4 stories\n  no caller called a function more than once in one run\n');

@@ -151,41 +151,6 @@ pub(crate) fn walk_charging(visits: &[i32], returns: &[(usize, u32)], places: &[
         }
         false
     };
-    // The return that ends the call each entry visit begins: the newest open entry of its function. A call opened after
-    // that one and still open ended without a return, one that threw among them, so it is closed with it and inferred.
-    // Calls made while their module evaluated are matched too, or their returns would end the calls on the tape.
-    let mut leaves = vec![None; tape.len()];
-    let mut open: Vec<(u32, Option<usize>)> = Vec::new();
-    let mut opened = vec![0u32; functions];
-    let (mut came, mut at) = (0, 0);
-    for (index, (after, region)) in returns.iter().enumerate() {
-        while came < visits.len().min(*after) {
-            let entered = places.get((visits[came] & !EVALUATING) as usize).copied().flatten().filter(|place| place.entry);
-            if let Some(place) = entered {
-                open.push((place.function, (origin.get(at) == Some(&came)).then_some(at)));
-                opened[place.function as usize] += 1;
-            }
-            at += usize::from(origin.get(at) == Some(&came));
-            came += 1;
-        }
-        let Some(place) = places.get(*region as usize).copied().flatten().filter(|place| opened[place.function as usize] > 0) else {
-            continue;
-        };
-        while let Some((function, entry)) = open.pop() {
-            opened[function as usize] -= 1;
-            if function == place.function {
-                if let Some(entry) = entry {
-                    leaves[entry] = Some(index);
-                }
-                break;
-            }
-        }
-    }
-    // Only a return some call was matched to is looked for on the stack.
-    let mut matched = vec![false; returns.len()];
-    for index in leaves.iter().flatten() {
-        matched[*index] = true;
-    }
     // Where each visit's function is visited next, and where each function was visited last.
     let mut next = vec![usize::MAX; tape.len()];
     let mut ahead = vec![usize::MAX; functions];
@@ -223,6 +188,62 @@ pub(crate) fn walk_charging(visits: &[i32], returns: &[(usize, u32)], places: &[
         } else if next[at] != usize::MAX {
             resumed[at] = resumed[next[at]];
         }
+    }
+    // The return that ends the call each entry visit begins: the newest open entry of its function. A call opened after
+    // that one and still open ended without a return, one that threw among them, so it is closed with it and inferred.
+    // Calls made while their module evaluated are matched too, or their returns would end the calls on the tape.
+    let mut leaves = vec![None; tape.len()];
+    let mut open: Vec<(u32, Option<usize>, Option<usize>)> = Vec::new();
+    let mut newest_open = vec![None; functions];
+    let mut last_on_tape = vec![None; functions];
+    let mut contested = Vec::new();
+    let (mut came, mut at) = (0, 0);
+    for (index, (after, region)) in returns.iter().enumerate() {
+        while came < visits.len().min(*after) {
+            let on_tape = (origin.get(at) == Some(&came)).then_some(at);
+            if let Some(place) = places.get((visits[came] & !EVALUATING) as usize).copied().flatten() {
+                if on_tape.is_some() {
+                    last_on_tape[place.function as usize] = on_tape;
+                }
+                if place.entry {
+                    let older = newest_open[place.function as usize].replace(open.len());
+                    open.push((place.function, on_tape, older));
+                }
+            }
+            at += usize::from(on_tape.is_some());
+            came += 1;
+        }
+        let Some(place) = places.get(*region as usize).copied().flatten().filter(|place| newest_open[place.function as usize].is_some()) else {
+            continue;
+        };
+        while let Some((function, entry, older)) = open.pop() {
+            newest_open[function as usize] = older;
+            if function == place.function {
+                if let Some(entry) = entry {
+                    leaves[entry] = Some(index);
+                    if let Some(outer) = older.and_then(|older| open[older].1) {
+                        let continues_after = last_on_tape[function as usize].and_then(|last| tape.get(next[last])).is_some_and(|place| !place.entry);
+                        if !continues_after && origin.get(resumed[entry]).is_some_and(|visit| visit < after) {
+                            contested.push((entry, outer));
+                        }
+                    }
+                }
+                break;
+            }
+        }
+    }
+    // A recursive activation can leave without a return, for example through a finally. If its body looks like
+    // the outer activation went on before that return, and neither a later body visit nor a separate return
+    // keeps the mark on the inner activation, let the same inference put the return on the outer activation.
+    for (inner, outer) in contested.into_iter().rev() {
+        if leaves[outer].is_none() {
+            leaves[outer] = leaves[inner].take();
+        }
+    }
+    // Only a return some call was matched to is looked for on the stack.
+    let mut matched = vec![false; returns.len()];
+    for index in leaves.iter().flatten() {
+        matched[*index] = true;
     }
     // The function each function's visits are charged to: its own, the one a callback is written in, or none.
     let home: Vec<Option<u32>> = (0..functions as u32)
