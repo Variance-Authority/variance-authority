@@ -98,6 +98,7 @@ describe('what reaches the site', () => {
     ['the scanner the run loads to name components', 'packages/sense/native/read/src/read.rs'],
     ['the workflow that runs it', '.github/workflows/variance.yml'],
     ['the action that photographs it', '.github/actions/variance/action.yml'],
+    ['what finds the scanner its build takes', 'tools/native-run.mjs'],
     ['what counts as a change of a package', '.changeset/config.json'],
     ['the install', 'yarn.lock'],
     ['a step of the root build', 'tools/page-agents.mjs'],
