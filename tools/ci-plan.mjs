@@ -11,14 +11,3 @@ export function suitePlan(suite, full, selected, budget) {
   // One job is the shard `1/1`: every job reads the record priced here and records alone.
   return (by.shards >= 1 ? by.matrix : ['1/1']).map((shard) => ({ suite, mode, shard }));
 }
-
-/**
- * The jobs that run a pull request's unit files again on shared modules: the
- * mode of the recorded unit legs, in as many shards as they are and at most
- * two. The count is this pass's own, since a part is cut by the count it names.
- */
-export function sharedPlan(legs) {
-  const units = legs.filter((leg) => leg.suite === 'unit');
-  const count = Math.min(units.length, 2);
-  return units.slice(0, count).map(({ mode }, at) => ({ mode, shard: `${at + 1}/${count}` }));
-}

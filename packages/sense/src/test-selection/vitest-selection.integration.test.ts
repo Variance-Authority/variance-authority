@@ -282,8 +282,8 @@ describe('a Vitest run under --shard, in a cache holding a fetched mainline', ()
     expect(far.read).toBe(true);
   });
 
-  // A second run of the same selection under another configuration, as the
-  // shared-modules run repeats a pull request's unit files: its part stays what the waves ran.
+  // A second run of the same selection under another configuration: its part
+  // stays what the waves ran.
   it('runs what its selection kept and leaves its part as the waves landed it, when it records nothing', async () => {
     await shard(1, true, [], { skip: [at('dom/dom.case.ts')] }, 'quiet');
     const coverageFile = testCoverageFile(repository, { cacheRoot: resolve(directory, 'quiet'), suite: 'unit' });

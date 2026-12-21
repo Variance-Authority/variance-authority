@@ -72,9 +72,7 @@ That one needs the `CLOUDFLARE_API_TOKEN` secret and fails without it.
 `check.yml` runs one job per harness — the repository's rules, with the carry
 contract as one of their steps, the timed measurements, and the vitest suite —
 and a `check` job that turns their results into the one check a branch rule
-names. On a pull request `shared-pass` runs the selected unit files again with
-module state reset before every test, beside the recorded run and in at most
-two jobs, and `check` reads it too. In a merge group `plan` and `queue`
+names. In a merge group `plan` and `queue`
 replace the harness jobs, and `check` still runs, reading only their results.
 
 ## How the CLI reaches the runner

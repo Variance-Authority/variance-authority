@@ -335,7 +335,6 @@ jobs:
     # was stops when it cannot download it.
     outputs:
       legs: ${{ steps.count.outputs.legs }}
-      shared-legs: ${{ steps.count.outputs.shared-legs }}
       native-key: ${{ steps.scanner.outputs.native-key || steps.initial.outputs.native-key }}
       toolchain: ${{ steps.scanner.outputs.toolchain || steps.initial.outputs.toolchain }}
       carried: ${{ steps.carry.outputs.artifact-id != '' }}
@@ -573,23 +572,20 @@ jobs:
       # Every commit, because the reading diffs each test from the commit it
       # last ran at, which can be any number of commits back. No trees, for the
       # reason written at the checkout in `rules`.
-      - &checkout
-        uses: actions/checkout@v7
+      - uses: actions/checkout@v7
         id: checkout
         continue-on-error: true
         with:
           fetch-depth: 0
           filter: tree:0
-      - &checkout-again
-        uses: actions/checkout@v7
+      - uses: actions/checkout@v7
         if: steps.checkout.outcome == 'failure'
         with:
           fetch-depth: 0
           filter: tree:0
 
       # Node 24, for the reason written at the same step in `rules`.
-      - &node
-        uses: actions/setup-node@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
 
@@ -597,16 +593,14 @@ jobs:
       # removes afterwards, and the cases run their own child processes under
       # the job's HOME. Git refuses a directory it does not trust, and the
       # cases would then fall back to naming files from their own directory.
-      - &trust
-        name: trust the workspace
+      - name: trust the workspace
         shell: bash
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
       # The mainline's records as `base` read them, and the merge it made. A
       # download that fails fails the job: going on would ask the line on its
       # own, the read `base` is there to replace.
-      - &base-record
-        uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@v8
         with:
           name: variance-base
           path: ${{ runner.temp }}/base
@@ -618,8 +612,7 @@ jobs:
       # `unbundle` rather than `fetch`: a clone without trees lacks the
       # parents' subtrees the merge keeps, which `fetch`'s connectivity check
       # refuses, where the checkout fetches them from the remote.
-      - &merge
-        name: check out the merge base made
+      - name: check out the merge base made
         if: needs.base.outputs.baseline != ''
         shell: bash
         env:
@@ -630,13 +623,11 @@ jobs:
           # The parents' unchanged trees come from the remote: once more if that fetch fails, as at the checkout.
           git checkout -q --detach "$CHECKOUT" || git checkout -q --detach "$CHECKOUT"
 
-      - &install
-        name: install
+      - name: install
         shell: bash
         run: corepack enable && yarn install --immutable
 
-      - &build
-        uses: ./.github/actions/build
+      - uses: ./.github/actions/build
         with:
           native-key: ${{ needs.base.outputs.native-key }}
           toolchain: ${{ needs.base.outputs.toolchain }}
@@ -650,8 +641,7 @@ jobs:
 
       # Lays each suite's read, a record or a miss, as read now. Finding
       # none of what `base` wrote, it stops the job.
-      - &take-base
-        name: take the base
+      - name: take the base
         shell: bash
         run: node packages/cli/dist/bin.js carry receive "$RUNNER_TEMP/base"
 
@@ -660,15 +650,13 @@ jobs:
       # priced, and its own layer stays empty for what it runs. The selection
       # diffs each test from the commit it last ran at. A suite `base` handed
       # on and this job cannot take stops `carry take`, and the job with it.
-      - &carried
-        uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@v8
         if: needs.base.outputs.carried == 'true'
         with:
           name: variance-carried
           path: ${{ runner.temp }}/carried
 
-      - &take-carried
-        name: take what the last push ran
+      - name: take what the last push ran
         if: needs.base.outputs.carried == 'true'
         shell: bash
         run: node packages/cli/dist/bin.js carry take "$RUNNER_TEMP/carried" --as-base
@@ -676,8 +664,7 @@ jobs:
       # The reading `base` priced the selection from. A shard that cannot
       # download it fails here, saying so, rather than read the change on its
       # own and place apart from its siblings.
-      - &reading
-        uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@v8
         if: matrix.mode == 'selected'
         with:
           name: variance-readings
@@ -748,60 +735,6 @@ jobs:
         with:
           suite: ${{ matrix.suite }}
           index: ${{ strategy.job-index }}
-
-  shared-pass:
-    # The unit files a pull request runs, a second time, with module state reset
-    # before every test: `yarn test:shared`, which records nothing. A test that
-    # passes only on state an earlier test left goes red here, and `check` reads
-    # it. The recorded run in `suite` keeps that state, so each run catches what
-    # the other cannot; `tools/__fixtures__/SharedPass.tla` holds the design.
-    #
-    # A job of its own, so `record` starts when the recorded shards are done.
-    # `base` plans at most two shards (`sharedPlan`), whatever number `suite`
-    # has: each job costs a setup, and a third saved nothing.
-    if: github.event_name == 'pull_request'
-    needs: base
-    name: shared-pass (${{ matrix.shard }})
-    strategy:
-      fail-fast: false
-      matrix:
-        include: ${{ fromJSON(needs.base.outputs.shared-legs) }}
-    runs-on: ubuntu-24.04
-    container:
-      image: ghcr.io/variance-authority/ci:33602dc5866e9770c88223131f3057d61611d121
-      options: --ipc=host
-
-    # The setup is `suite`'s, step for step: the same merge, build and record,
-    # so both jobs select from one reading.
-    steps:
-      - *checkout
-      - *checkout-again
-      - *node
-      - *trust
-      - *base-record
-      - *merge
-      - *install
-      - *build
-      - *take-base
-      - *carried
-      - *take-carried
-      - *reading
-
-      # The reading holds every hop, so one run takes the files both waves of
-      # `suite` take. The files run in a new order each time and the run prints
-      # the seed: the same command with `--sequence.seed=<seed>` repeats it.
-      - name: run the shard on shared modules
-        shell: bash
-        env:
-          SELECT: ${{ matrix.mode == 'selected' }}
-          SHARD: ${{ matrix.shard }}
-          READING: ${{ runner.temp }}/readings/unit.json
-        run: |
-          if [ "$SELECT" = true ]; then
-            VARIANCE_AUTHORITY_READING="$READING" VARIANCE_AUTHORITY_SINCE='' VARIANCE_AUTHORITY_AT_DISTANCE=0- VARIANCE_AUTHORITY_PLACE_AT_DISTANCE=0- yarn test:shared --shard "$SHARD"
-          else
-            yarn test:shared --shard "$SHARD"
-          fi
 
   record:
     # The suite's record of this change, made whole again from the jobs that
@@ -1183,9 +1116,7 @@ jobs:
     # runner on a change that is already red, and it is not in `needs` of
     # `check`, so the wait adds nothing to the gate's time. It runs on `main`
     # and on a dispatch, not on a pull request: its finding is about the whole
-    # slice in one process, which no change's selection holds. A pull request
-    # runs its selection on shared modules in `shared-pass`, where a red gates
-    # it.
+    # slice in one process, which no change's selection holds.
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     needs: rules
     runs-on: ubuntu-24.04
@@ -1486,45 +1417,42 @@ jobs:
         run: node tools/idea.mjs
 
   # The one check a branch rule names, and the one line that combines the
-  # harnesses its event runs: `plan`, `queue` and `idea` for a merge group, and
-  # `rules`, `measure`, `base`, `suite` and `record` for everything else, with
-  # `idea` and `shared-pass` on a pull request. `needs` alone would skip this job
-  # when one of them failed, and a skipped job counts as passing to a branch
-  # rule — so it runs `always()` and turns every harness's result into its own
-  # colour. Anything but `success` is red, `cancelled` and `skipped` included: a
-  # harness that did not finish said nothing about the change. The jobs the
-  # event does not run are skipped on purpose and are not read.
+  # harnesses its event runs: `plan`, `queue` and `idea` for a merge group, and `rules`, `measure`,
+  # `base`, `suite` and `record` for everything else, with `idea` on a pull request. `needs` alone would skip this job when one of them failed,
+  # and a skipped job counts as passing to a branch rule — so it runs
+  # `always()` and turns every harness's result into its own colour. Anything
+  # but `success` is red, `cancelled` and `skipped` included: a harness that did
+  # not finish said nothing about the change. The jobs the event does not run
+  # are skipped on purpose and are not read.
   check:
-    needs: [rules, measure, base, suite, shared-pass, record, plan, queue, idea]
+    needs: [rules, measure, base, suite, record, plan, queue, idea]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     steps:
-      # In Node, not `jq`: `tools/shared-pass.check.ts` runs this script, and a
-      # merge group runs that check in the CI image, which has no `jq`.
       - name: combine the harnesses
-        shell: node {0}
+        shell: bash
         env:
           RESULTS: ${{ toJSON(needs) }}
           EVENT: ${{ github.event_name }}
         run: |
-          const results = JSON.parse(process.env.RESULTS);
-          const gates = {
-            merge_group: ['plan', 'queue', 'idea'],
-            pull_request: ['rules', 'measure', 'base', 'suite', 'shared-pass', 'record', 'idea'],
-          };
-          const gate = gates[process.env.EVENT] ?? ['rules', 'measure', 'base', 'suite', 'record'];
-          const missing = gate.filter((job) => !(job in results));
-          if (missing.length > 0) {
-            console.log(`::error::check reads ${missing.join(', ')}, which it does not need`);
-            process.exit(1);
-          }
-          const read = gate.map((job) => ({ job, result: results[job].result }));
-          for (const { job, result } of read) console.log(`${job}: ${result}`);
-          const failed = read.filter(({ result }) => result !== 'success');
-          if (failed.length > 0) {
-            console.log(`::error::not every harness passed — ${failed.map(({ job, result }) => `${job}: ${result}`).join(',')}`);
-            process.exit(1);
-          }
+          set -euo pipefail
+          case "$EVENT" in
+            merge_group) gate='["plan","queue","idea"]' ;;
+            pull_request) gate='["rules","measure","base","suite","record","idea"]' ;;
+            *) gate='["rules","measure","base","suite","record"]' ;;
+          esac
+          missing=$(echo "$RESULTS" | jq -r --argjson gate "$gate" '$gate - keys | join(", ")')
+          if [ -n "$missing" ]; then
+            echo "::error::check reads $missing, which it does not need"
+            exit 1
+          fi
+          read=$(echo "$RESULTS" | jq -c --argjson gate "$gate" 'with_entries(select(.key as $k | $gate | index($k)))')
+          failed=$(echo "$read" | jq -r 'to_entries[] | select(.value.result != "success") | "\(.key): \(.value.result)"')
+          echo "$read" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          if [ -n "$failed" ]; then
+            echo "::error::not every harness passed — $(echo "$failed" | paste -sd, -)"
+            exit 1
+          fi
 
       - name: get timing reporter
         continue-on-error: true

@@ -17,9 +17,8 @@ import { selection, slice } from '../vitest.config.mjs';
  * hooks `require` and ESM for the process with no way back.
  *
  * Wrapped to select and record nothing: with `VARIANCE_AUTHORITY_SINCE` set,
- * even empty as CI sets it, it runs the files the unit slice's own run would
- * select from the same record, so a pull request's `shared-pass` runs its
- * selection here; unset, every file runs, as on `main`.
+ * it runs the files the unit slice's own run would select from the same
+ * record; unset, every file runs, as on `main`. No pull request runs it.
  */
 
 const ROOT = import.meta.dirname.replace(/[/\\]tools$/, '');
