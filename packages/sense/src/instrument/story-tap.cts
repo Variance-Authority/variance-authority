@@ -270,7 +270,6 @@ function createTap(engine: Engine, limit: number, live = false, evidence?: Evide
     n: 0,
     l: 0,
     L: empty,
-    storyShapes: evidence !== undefined,
     g(entry: number): void {
       // A row's base is a visit only from the module's own probe, which writes
       // it just after raising the depth. Any other is a probe logging its

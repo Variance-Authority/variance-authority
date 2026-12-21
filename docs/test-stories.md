@@ -1012,7 +1012,8 @@ The story header reports gaps in the ordered recording. Synchronous JavaScript
 tests in Node also keep region visit counts, direct array measurements, and
 work per caller and callee. Those measurements can still supply size
 comparisons after the ordered recording fills. Work charged to a callback
-needs the ordered recording, as does the `growing` amplifier mark.
+needs the ordered recording. The `growing` amplifier mark can also use calls
+kept in order by the detector, up to 256 calls in one caller activation.
 
 When `--growth` says a story “lost some of what its test ran or said”,
 comparisons can still use the calls and lists it read. A size estimated from

@@ -207,7 +207,8 @@ function storyBytes(
     ? tape.evidence?.(key)
     : undefined;
   const amplifiers = tape.visits > tape.taped ? evidence?.amplifiers?.map(edge => ({
-    ...edge, caller: edge.caller === 0 ? null : ordinal(edge.caller), callee: ordinal(edge.callee),
+    ...edge, caller: edge.caller === null ? null : ordinal(edge.caller), callee: ordinal(edge.callee),
+    through: edge.through === null ? null : [ordinal(edge.through[0]), edge.through[1]],
   })) : undefined;
   const growth = evidence?.growth?.map(point => ({
     entry: ordinal(point.entry), ...point.list,
@@ -226,9 +227,8 @@ function storyBytes(
       ...(page.parts === undefined || page.parts.length === 0 ? {} : { parts: page.parts }),
       ...(ticks.length === 0 ? {} : { ticks }),
       ...(returns.length === 0 ? {} : { returns: returns.length / 2 }),
-      ...(amplifiers === undefined ? {} : { amplifiers }),
-      ...(growth === undefined ? {} : { growth }),
-      ...(evidence?.growthCapped ? { growthCapped: true } : {}),
+      ...(amplifiers === undefined ? {} : { amplifierEdges: amplifiers }),
+      ...(growth === undefined ? {} : { arrayGrowth: growth, growthPartial: evidence!.growthPartial }),
       ...(counts === undefined ? {} : { counts }),
       ...(tape.stamps === undefined ? {} : { stamped: true, ...(page.end === undefined ? {} : { end: page.end }), ...(crossed.length === 0 ? {} : { crossed }) }),
     }),

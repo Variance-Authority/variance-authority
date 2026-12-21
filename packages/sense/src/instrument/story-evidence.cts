@@ -1,20 +1,28 @@
 // compass: variance-authority.reach.story
 
-/** Counts of one edge, in the coordinates of the realm that ran it. */
-interface Crossing {
-  caller: number;
-  callee: number;
-  calling: number;
-  calls: number;
-  visits: number;
-  single?: number;
-  repeated?: [calls: number, visits: number];
+import util = require('node:util');
+import addon = require('../addon.cjs');
+
+interface Edge {
+  readonly caller: number | null;
+  readonly callee: number;
+  readonly calling: number;
+  readonly calls: number;
+  readonly visits: number;
+  readonly evidence: { readonly sampled: readonly [number, number] | null; readonly growing: boolean };
+  readonly through: readonly [number, number] | null;
+}
+
+interface StoryRuns {
+  add(batch: Float64Array): void;
+  report(): string;
 }
 
 interface Run {
   calls: number;
   visits: number;
   incomplete: boolean;
+  ordered?: number[];
 }
 
 interface List {
@@ -40,37 +48,48 @@ interface Frame {
 
 // A doubling series spans at most 32 non-empty JavaScript array lengths.
 const ARRAY_SAMPLES = 32;
+const ORDERED_CALLS = 256;
+const BATCH_WORDS = 4096;
 
 function frame(entry: number, began: number): Frame {
   return { entry, began, runs: new Map() };
 }
 
-function caseEvidence() {
+function caseEvidence(runs: StoryRuns | undefined) {
   return {
-    stack: [frame(0, 0)], spare: [] as Frame[], edges: new Map<number, Map<number, Crossing>>(),
+    stack: [frame(0, 0)], spare: [] as Frame[],
     open: new Map<number, Frame>(), growth: new Map<number, Map<string, Growth> | null>(),
-    counts: [] as number[], visits: 0, ambiguous: false, growthCapped: false, teardown: false,
+    counts: [] as number[], visits: 0, ambiguous: false, growthPartial: false, teardown: false,
+    runs, batch: new Float64Array(BATCH_WORDS), words: 0, rootCounted: false,
   };
 }
 
-/** Counts calls as they finish. A closed run is reduced to one sample per edge. */
-function createEvidence(lengthOf: (value: unknown) => number) {
+/** Assigns visits to caller activations and submits completed runs to the detector's reducer. */
+function createEvidence() {
+  const Runs = (addon.native() as { StoryRuns?: new () => StoryRuns } | undefined)?.StoryRuns;
   const owners: number[] = [];
   const cases = new Map<string, ReturnType<typeof caseEvidence>>();
   let active: ReturnType<typeof caseEvidence> | undefined;
 
-  const count = (caller: Frame, edges: Map<number, Crossing>): void => {
+  const flush = (state: ReturnType<typeof caseEvidence>): void => {
+    if (state.words > 0) state.runs?.add(state.batch.subarray(0, state.words));
+    state.words = 0;
+  };
+
+  const count = (state: ReturnType<typeof caseEvidence>, caller: Frame): void => {
+    if (state.runs === undefined) return;
     for (const [callee, run] of caller.runs) {
       if (run.incomplete) continue;
-      const edge = edges.get(callee) ?? edges.set(callee, { caller: caller.entry, callee, calling: 0, calls: 0, visits: 0 }).get(callee)!;
-      edge.calling += 1;
-      edge.calls += run.calls;
-      edge.visits += run.visits;
-      if (run.calls === 1) edge.single = Math.max(run.visits, edge.single ?? 0);
-      else if (edge.repeated === undefined || run.visits > edge.repeated[1] ||
-        (run.visits === edge.repeated[1] && run.calls > edge.repeated[0])) {
-        edge.repeated = [run.calls, run.visits];
-      }
+      const costs = run.ordered;
+      const kept = costs?.length ?? 0;
+      if (state.words + 5 + kept > state.batch.length) flush(state);
+      state.batch[state.words++] = caller.entry;
+      state.batch[state.words++] = callee;
+      state.batch[state.words++] = run.calls;
+      state.batch[state.words++] = run.visits;
+      state.batch[state.words++] = kept;
+      if (costs !== undefined) state.batch.set(costs, state.words);
+      state.words += kept;
     }
   };
 
@@ -79,6 +98,9 @@ function createEvidence(lengthOf: (value: unknown) => number) {
     const caller = state.stack[state.stack.length - 1]!;
     const cost = state.visits - finished.began;
     const run = caller.runs.get(finished.entry) ?? caller.runs.set(finished.entry, { calls: 0, visits: 0, incomplete: false }).get(finished.entry)!;
+    if (run.calls === 1) run.ordered = [run.visits, cost];
+    else if (run.calls < ORDERED_CALLS) run.ordered?.push(cost);
+    else if (run.calls === ORDERED_CALLS) delete run.ordered;
     run.calls += 1;
     run.visits += cost;
     run.incomplete ||= !returned;
@@ -98,11 +120,16 @@ function createEvidence(lengthOf: (value: unknown) => number) {
       }
     }
     state.spare.push(finished);
-    if (!returned) return;
-    if (finished.runs.size > 0) {
-      const edges = state.edges.get(finished.entry) ?? state.edges.set(finished.entry, new Map()).get(finished.entry)!;
-      count(finished, edges);
+    if (!returned) {
+      // The tape may still place the visits of a call we could not finish.
+      // Leave this function's array observations to that reader.
+      if (finished.list !== undefined) {
+        state.growth.set(finished.entry, null);
+        state.growthPartial = true;
+      }
+      return;
     }
+    count(state, finished);
     if (finished.list === undefined || finished.regions === undefined) return;
     const recorded = state.growth.get(finished.entry);
     if (recorded === null) return;
@@ -113,7 +140,7 @@ function createEvidence(lengthOf: (value: unknown) => number) {
     if (seen === undefined) {
       if (points.size === ARRAY_SAMPLES) {
         state.growth.set(finished.entry, null);
-        state.growthCapped = true;
+        state.growthPartial = true;
       } else points.set(point, { entry: finished.entry, list: finished.list, regions: finished.regions });
     } else for (const [region, visits] of finished.regions) {
       if (visits > (seen.regions.get(region) ?? 0)) seen.regions.set(region, visits);
@@ -138,7 +165,7 @@ function createEvidence(lengthOf: (value: unknown) => number) {
     use(key: string) {
       // The writer assigns work after a case to its teardown. Before the
       // first case there is no active evidence and setup stays uncounted.
-      if (key !== '') active = cases.get(key) ?? cases.set(key, caseEvidence()).get(key);
+      if (key !== '') active = cases.get(key) ?? cases.set(key, caseEvidence(Runs === undefined ? undefined : new Runs())).get(key);
       else if (active !== undefined && !active.teardown) {
         active.teardown = true;
         endScope(active);
@@ -196,7 +223,8 @@ function createEvidence(lengthOf: (value: unknown) => number) {
       if (current === undefined) return;
       let longest = current.list?.length ?? 0;
       for (let at = 0; at < values.length; at += 1) {
-        const length = lengthOf(values[at]);
+        const value = values[at];
+        const length = !util.types.isProxy(value) && Array.isArray(value) ? value.length : 0;
         if (length <= longest) continue;
         const name = names.split(',')[at];
         if (name === undefined) continue;
@@ -219,14 +247,17 @@ function createEvidence(lengthOf: (value: unknown) => number) {
       state.counts.forEach((visits, region) => counts.push([region, visits]));
       // The writer reads once the attempt and its hooks have settled.
       if (state.teardown) endScope(state);
-      if (state.ambiguous || state.stack.length !== 1) return { counts, amplifiers: undefined, growth: undefined, growthCapped: false };
-      const root = new Map<number, Crossing>();
-      count(state.stack[0]!, root);
+      if (state.ambiguous || state.stack.length !== 1) return { counts, amplifiers: undefined, growth: undefined, growthPartial: false };
+      if (!state.rootCounted) {
+        count(state, state.stack[0]!);
+        flush(state);
+        state.rootCounted = true;
+      }
       return {
         counts,
-        amplifiers: [...root.values(), ...[...state.edges.values()].flatMap(edges => [...edges.values()])],
+        amplifiers: state.runs === undefined ? undefined : JSON.parse(state.runs.report()) as Edge[],
         growth: [...state.growth.values()].flatMap(points => points === null ? [] : [...points.values()]),
-        growthCapped: state.growthCapped,
+        growthPartial: state.growthPartial,
       };
     },
     reset() {

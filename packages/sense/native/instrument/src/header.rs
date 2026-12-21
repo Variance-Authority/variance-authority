@@ -42,12 +42,12 @@ fn with_layout(module: &str, count: usize, owners: &[i64]) -> String {
     out.push(',');
     out.push_str(&count.to_string());
     if !owners.is_empty() {
-        out.push_str(",globalThis.__VA__.storyShapes?[");
+        out.push_str(",[");
         for owner in owners {
             use std::fmt::Write as _;
             write!(&mut out, "{owner},").unwrap();
         }
-        out.push_str("]:void 0");
+        out.push(']');
     }
     out.push_str(TAIL);
     out

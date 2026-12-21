@@ -405,8 +405,8 @@ runs already reach at three sizes of one test, has no `scale` line.
   infers where a recursion went on when a return could belong to either call.
 - When a synchronous JavaScript test in Node fills its route, the amplifier
   reads the caller runs the recorder completed for size comparisons. A
-  missing return can leave a run unmeasured. The `growing` mark needs the
-  calls in their recorded order.
+  missing return can leave a run unmeasured. The recorder also keeps the
+  order of up to 256 calls in a caller activation for the `growing` mark.
 - Two sizes are never `quadratic`, fewer than eight calls in one run of the
   caller never `growing`, and a story that lost some of what its
   test ran, in which another test ran in the middle, or that ran a file at a

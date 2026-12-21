@@ -6,10 +6,10 @@ import { selection } from '../vitest.config.mjs';
 import { NATIVE, NATIVE_EXTRA_INPUTS } from '../packages/sense/native/build-inputs.mjs';
 import { ROOT } from './workspaces.js';
 
-const ADDON = 'packages/sense/src/addon.ts';
+const ADDON = 'packages/sense/src/addon.cts';
 
 /**
- * `addon.ts` declares the crate it loads (its docblock says why), held here to
+ * `addon.cts` declares the crate it loads (its docblock says why), held here to
  * what git lists, so the directives cannot agree with themselves; a
  * precondition would charge every test file instead.
  */

@@ -132,17 +132,17 @@ pub fn story_sized(stories: Vec<String>, sizing: Vec<bool>, process: Vec<String>
         .map(|path| {
             let path = Path::new(path);
             let directory = directories.binary_search(&path.parent()?).ok()?;
-            let (header, _) = story_file::header_of(path).ok()?;
+            let (header, source) = story_file::observations::<Vec<(usize, u64)>>(path, "counts")?;
             let key = family(&header)?;
-            if let Some(counts) = header.get("counts") {
-                let rows: Vec<(String, u32)> = serde_json::from_value(header.get("rows")?.clone()).ok()?;
-                let counts: Vec<(usize, u64)> = serde_json::from_value(counts.clone()).ok()?;
-                let counts: FxHashMap<_, _> = counts.into_iter().collect();
-                return Some(place_counts(directory as u32, &regions[directory], &rows, key, |at| {
-                    (counts.get(&at).copied().unwrap_or(0), None)
-                }));
-            }
-            let story = story_file::decode(&std::fs::read(path).ok()?).ok()?;
+            let story = match source {
+                story_file::Observations::Recorded { rows, points } => {
+                    let counts: FxHashMap<_, _> = points.into_iter().collect();
+                    return Some(place_counts(directory as u32, &regions[directory], &rows, key, |at| {
+                        (counts.get(&at).copied().unwrap_or(0), None)
+                    }));
+                }
+                story_file::Observations::Tape(story) => story,
+            };
             // A tape cut short is not its test's whole work. A file the record holds no functions for, such as a
             // dependency's, loses its own regions; where every story of the family lost the same ones, the walks
             // elsewhere still say the size, which the family checks.

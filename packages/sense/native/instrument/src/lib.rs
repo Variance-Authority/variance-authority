@@ -166,7 +166,7 @@ mod tests {
         let out = instrument(source, "f.js", "src/f.js@00", Mode::Presence).expect("it parses");
         assert_eq!(out.code.lines().count(), source.lines().count());
         assert!(out.code.starts_with("import a from './a';\nvar __vaL,__vaM;"));
-        assert!(out.code.contains(".r(\"src/f.js@00\",5,globalThis.__VA__.storyShapes?"));
+        assert!(out.code.contains(".r(\"src/f.js@00\",5,[0,1,1,1,1,])"));
         assert_eq!(out.regions, 5);
         assert_eq!(out.instrumentation, "sense:instrument/presence-v6");
     }

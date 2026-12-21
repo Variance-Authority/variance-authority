@@ -76,7 +76,7 @@ export interface StoryRead {
   readonly file: string;
   readonly name: string;
   /** `lostSome`: whether the story lost some of what ran, as the addon judges every story. */
-  readonly story: Pick<Story, 'rows' | 'notes' | 'growth' | 'growthCapped'> & { readonly lostSome: boolean };
+  readonly story: Pick<Story, 'rows' | 'notes' | 'arrayGrowth'> & { readonly lostSome: boolean };
   /** When the story was written, in milliseconds since the epoch. */
   readonly written?: number;
   readonly files: readonly string[];
@@ -97,10 +97,13 @@ export function readGrowth(root: string, entries: readonly StoryEntry[]): Growth
     for (const entry of entries) {
       const story = readStoryHeader(entry.path);
       const { handed, clipped } = listsHanded(story.notes);
-      unhanded.push(handed.size === 0 && clipped === 0 && (story.growth?.length ?? 0) === 0);
+      unhanded.push(handed.size === 0 && clipped === 0 && (story.arrayGrowth?.length ?? 0) === 0);
       const { files, regions } = regionsOfStory(entry.path, story, known);
       const calls = (opens: Uint32Array) => reader('storyGrowth')(entry.path, opens);
-      yield { file: entry.file, name: entry.name, story, ...(entry.written === undefined ? {} : { written: entry.written }), files: files.map((file) => inCheckout(root, file)), regions, calls };
+      yield {
+        file: entry.file, name: entry.name, story: { ...story, lostSome: story.growthPartial ?? story.lostSome },
+        ...(entry.written === undefined ? {} : { written: entry.written }), files: files.map((file) => inCheckout(root, file)), regions, calls,
+      };
     }
   };
   const handed = growthOf(reads());
@@ -147,42 +150,7 @@ interface Sample {
   readonly entry: number;
   readonly recorded?: true;
   readonly handed: Pick<CallAtLength, 'list' | 'length'>;
-  readonly regions: readonly (readonly [row: number, ordinal: number, visits: number])[];
-}
-
-function* recordedSamples(story: StoryRead['story']): Generator<Sample> {
-  let total = 0;
-  const bases = story.rows.map(([, count]) => {
-    const base = total;
-    total += count;
-    return base;
-  });
-  const position = (region: number): readonly [number, number] => {
-    const row = storyBytes.rowAt(bases, region);
-    return [row, region - bases[row]!];
-  };
-  for (const point of story.growth ?? []) {
-    const [row, entry] = position(point.entry);
-    yield { row, entry, recorded: true, handed: { list: point.name, length: point.length }, regions: point.regions.map(([region, visits]) => [...position(region), visits]) };
-  }
-}
-
-function* tapedSamples(calls: StoryRead['calls'], handed: Map<number, Sample['handed']>): Generator<Sample> {
-  if (handed.size === 0) return;
-  const opens = Uint32Array.from(handed.keys()).sort();
-  const walked = calls(opens);
-  let from = 0;
-  for (const [call, open] of walked.open.entries()) {
-    const regions: [number, number, number][] = [];
-    for (let at = from; at < walked.ends[call]!; at += 1) regions.push([walked.row[at]!, walked.ordinal[at]!, walked.visits[at]!]);
-    yield { row: walked.entryRow[call]!, entry: walked.entry[call]!, handed: handed.get(opens[open]!)!, regions };
-    from = walked.ends[call]!;
-  }
-}
-
-function* samplesOf(story: StoryRead['story'], calls: StoryRead['calls'], handed: Map<number, Sample['handed']>): Generator<Sample> {
-  yield* tapedSamples(calls, handed);
-  if (story.growth !== undefined) yield* recordedSamples(story);
+  readonly regions: Iterable<readonly [row: number, ordinal: number, visits: number]>;
 }
 
 /** The growth between the calls `reads` hold. */
@@ -202,7 +170,7 @@ export function growthOf(reads: Iterable<StoryRead>): Handed {
   };
   for (const { file, name: test, written = 0, story, files, regions, calls } of reads) {
     read += 1;
-    if (story.growthCapped || (story.lostSome && story.growth === undefined)) partial += 1;
+    if (story.lostSome) partial += 1;
     const ran = story.rows.map(([id], row) => {
       const [path, text] = [files[row]!, textOf(id)];
       const own = regions[row];
@@ -219,22 +187,55 @@ export function growthOf(reads: Iterable<StoryRead>): Handed {
     };
     const { handed, clipped: cut } = listsHanded(story.notes);
     clipped += cut;
-    for (const sample of samplesOf(story, calls, handed)) {
+    const directReads = new Set<string>();
+    const arrayKey = (row: number, entry: number, { list, length }: Sample['handed']) => `${row}:${entry}:${length}:${list}`;
+    const observe = (sample: Sample): void => {
       const { row, entry } = sample;
-      if (regions[row]?.[entry] === undefined || sample.handed.length <= 0) continue;
+      if (regions[row]?.[entry] === undefined || sample.handed.length <= 0) return;
       const known = functionAt(moduleOf(row).at[entry]!, files[row]!, ran[row]!);
       const list = { ...sample.handed, visits: 0, file, test };
       if (!known.lengths.has(list.length)) known.lengths.set(list.length, list);
       if (!sample.recorded) known.taped.add(list.length);
-      for (const [row, own, visits] of sample.regions) {
-        if (regions[row]?.[own] === undefined) continue;
-        const module = moduleOf(row);
+      const recordedDirect = directReads.has(arrayKey(row, entry, sample.handed));
+      for (const [ownRow, own, visits] of sample.regions) {
+        if (regions[ownRow]?.[own] === undefined) continue;
+        const module = moduleOf(ownRow);
+        const direct = ownRow === row && (module.drawers ??= drawersOf(module.regions))[own] === entry;
+        if (!sample.recorded && recordedDirect && direct) continue;
         let seen = known.regions.get(module.at[own]!);
         if (seen === undefined) {
-          const direct = row === sample.row && (module.drawers ??= drawersOf(module.regions))[own] === entry;
           known.regions.set(module.at[own]!, seen = { region: module.regions[own]!, direct, calls: new Map() });
         }
         if ((seen.calls.get(list.length)?.visits ?? 0) < visits) seen.calls.set(list.length, { ...list, visits });
+      }
+    };
+    if (story.arrayGrowth !== undefined) {
+      let total = 0;
+      const bases = story.rows.map(([, count]) => {
+        const base = total;
+        total += count;
+        return base;
+      });
+      const position = (region: number): readonly [number, number] => {
+        const row = storyBytes.rowAt(bases, region);
+        return [row, region - bases[row]!];
+      };
+      for (const point of story.arrayGrowth) {
+        const [row, entry] = position(point.entry);
+        const list = { list: point.name, length: point.length };
+        directReads.add(arrayKey(row, entry, list));
+        observe({ row, entry, recorded: true, handed: list, regions: point.regions.map(([region, visits]) => [...position(region), visits]) });
+      }
+    }
+    if (handed.size > 0) {
+      const opens = Uint32Array.from(handed.keys()).sort();
+      const walked = calls(opens);
+      let from = 0;
+      for (const [call, open] of walked.open.entries()) {
+        const observations: [number, number, number][] = [];
+        for (let at = from; at < walked.ends[call]!; at += 1) observations.push([walked.row[at]!, walked.ordinal[at]!, walked.visits[at]!]);
+        observe({ row: walked.entryRow[call]!, entry: walked.entry[call]!, handed: handed.get(opens[open]!)!, regions: observations });
+        from = walked.ends[call]!;
       }
     }
   }

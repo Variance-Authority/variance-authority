@@ -94,7 +94,7 @@ describe('the work of a call against the length of the list it was handed', () =
     const short = test('4 items');
     const recorded = [{ entry: ORDERED!, name: 'items', length: 4, regions: [] }];
     const long = test('32 items', [ORDERED!, 'handed items=ref1 Array(32)', once(MAPPED!, 96)]);
-    expect(growthOf([{ ...short, story: { ...short.story, growth: recorded } }, long]).grown).toEqual([]);
+    expect(growthOf([{ ...short, story: { ...short.story, arrayGrowth: recorded } }, long]).grown).toEqual([]);
   });
 
   it('counts a function handed lists of one length, and compares nothing for it', () => {

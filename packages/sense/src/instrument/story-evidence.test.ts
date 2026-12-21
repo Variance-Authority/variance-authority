@@ -1,9 +1,11 @@
+import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vitest';
-import storyEvidence from './story-evidence.cjs';
+
+const storyEvidence = createRequire(import.meta.url)('../../dist/instrument/story-evidence.cjs') as typeof import('./story-evidence.cjs');
 
 describe('the evidence after a story fills', () => {
   function recording() {
-    const evidence = storyEvidence.createEvidence(value => Array.isArray(value) ? value.length : 0);
+    const evidence = storyEvidence.createEvidence();
     evidence.register(10, [0, 1, 1, 3]);
     evidence.use('case');
     return evidence;
@@ -16,9 +18,21 @@ describe('the evidence after a story fills', () => {
       evidence.visit(12);
       evidence.returned(11);
     }
-    const edge = { caller: 0, callee: 11, calling: 1, calls: 2, visits: 4, repeated: [2, 4] };
+    const edge = { caller: null, callee: 11, calling: 1, calls: 2, visits: 4, evidence: { sampled: [2, 4], growing: false }, through: null };
     expect(evidence.read('case')?.amplifiers).toEqual([edge]);
     expect(evidence.read('case')?.amplifiers).toEqual([edge]);
+  });
+
+  it('uses the amplifier ramp detector for an uneven rising run', () => {
+    const evidence = recording();
+    for (const cost of [1, 2, 3, 4, 6, 7, 8, 9]) {
+      evidence.visit(11);
+      for (let at = 1; at < cost; at += 1) evidence.visit(12);
+      evidence.returned(11);
+    }
+    expect(evidence.read('case')?.amplifiers).toMatchObject([
+      { callee: 11, evidence: { sampled: [8, 40], growing: true } },
+    ]);
   });
 
   it('includes the unscoped teardown immediately following a case', () => {
@@ -45,7 +59,7 @@ describe('the evidence after a story fills', () => {
     evidence.visit(13);
     evidence.returned(13);
     expect(evidence.read('case')?.amplifiers).toMatchObject([
-      { caller: 0, callee: 13, single: 1 },
+      { caller: null, callee: 13, evidence: { sampled: [1, 1] } },
     ]);
   });
 
@@ -59,7 +73,7 @@ describe('the evidence after a story fills', () => {
     evidence.returned(11);
     evidence.use('');
     expect(evidence.read('case')).toEqual({
-      counts: [[11, 2], [12, 1]], amplifiers: undefined, growth: undefined, growthCapped: false,
+      counts: [[11, 2], [12, 1]], amplifiers: undefined, growth: undefined, growthPartial: false,
     });
   });
 
@@ -69,7 +83,7 @@ describe('the evidence after a story fills', () => {
     evidence.visit(13);
     evidence.returned(13);
     expect(evidence.read('case')).toEqual({
-      counts: [[11, 1], [13, 1]], amplifiers: undefined, growth: undefined, growthCapped: false,
+      counts: [[11, 1], [13, 1]], amplifiers: undefined, growth: undefined, growthPartial: false,
     });
   });
 
@@ -85,6 +99,19 @@ describe('the evidence after a story fills', () => {
       { entry: 11, list: { name: 'left', length: 1 }, regions: new Map([[12, 1]]) },
       { entry: 11, list: { name: 'right', length: 1 }, regions: new Map([[12, 3]]) },
     ]);
+  });
+
+  it('leaves a function to the ordered reader when a later call at the same length threw', () => {
+    const evidence = recording();
+    evidence.visit(11);
+    evidence.handed(11, 'list', [[1, 2]]);
+    evidence.visit(12);
+    evidence.returned(11);
+    evidence.visit(11);
+    evidence.handed(11, 'list', [[1, 2]]);
+    evidence.visit(12);
+    evidence.use('');
+    expect(evidence.read('case')).toMatchObject({ growth: [], growthPartial: true });
   });
 
   it('charges nested calls of the same function to the measured outer call', () => {
@@ -119,7 +146,7 @@ describe('the evidence after a story fills', () => {
       counts: [[11, 33], [12, 33], [13, 1]],
       amplifiers: [{ callee: 11, calls: 33 }, { callee: 13, calls: 1 }],
       growth: [{ entry: 13, list: { name: 'items', length: 2 } }],
-      growthCapped: true,
+      growthPartial: true,
     });
   });
 });

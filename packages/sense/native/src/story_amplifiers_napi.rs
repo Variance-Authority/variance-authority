@@ -8,15 +8,15 @@
 
 use std::path::Path;
 
+use napi::bindgen_prelude::Float64Array;
 use napi_derive::napi;
 use rayon::prelude::*;
-use serde::Deserialize;
+use rustc_hash::FxHashMap;
 
 use crate::record_layout::LAYOUT;
 use crate::story_amplifier_rows::{self, Amplifier, Read};
 use crate::story_amplifiers::{self, Edge};
-use crate::story_amplifiers_marks::{self, RunEvidence};
-use crate::story_file;
+use crate::story_file::{self, Observations};
 use crate::story_regions::{family, records_of, Family, Regions, Within};
 
 /// A function as one record holds it: by its record among those beside the stories, the record's module row and its
@@ -26,66 +26,73 @@ type Function = (u32, u32, u32);
 /// One story's edges, whether it lost some of what its test ran, the files of it the record holds no regions for, and its family.
 type Told = (bool, Vec<String>, Vec<Edge<Function>>, Option<Family>);
 
-#[derive(Deserialize)]
-struct RecordedEdge {
-    caller: Option<u32>,
-    callee: u32,
-    calling: u64,
-    calls: u64,
-    visits: u64,
-    single: Option<u64>,
-    repeated: Option<(u64, u64)>,
+/// Live recordings submit measured caller activations in batches to the
+/// same edge reducer that consumes activations reconstructed from a tape.
+#[napi]
+pub struct StoryRuns {
+    edges: FxHashMap<(u32, u32), Edge>,
+}
+
+#[napi]
+impl StoryRuns {
+    #[napi(constructor)]
+    pub fn new() -> Self {
+        Self { edges: FxHashMap::default() }
+    }
+
+    #[napi]
+    pub fn add(&mut self, batch: Float64Array) -> napi::Result<()> {
+        let mut words = batch.as_ref();
+        let mut ordered = Vec::new();
+        while !words.is_empty() {
+            let Some(([caller, callee, calls, visits, kept], rest)) = words.split_first_chunk::<5>() else {
+                return Err(napi::Error::from_reason("incomplete story activation"));
+            };
+            let Some((costs, rest)) = rest.split_at_checked(*kept as usize) else {
+                return Err(napi::Error::from_reason("incomplete story call costs"));
+            };
+            let key = (*caller as u32, *callee as u32);
+            ordered.clear();
+            ordered.extend(costs.iter().map(|visits| *visits as u64));
+            self.edges.entry(key).or_insert_with(|| Edge::new((key.0 != 0).then_some(key.0), key.1))
+                .observe(*calls as u64, *visits as u64, true, &ordered);
+            words = rest;
+        }
+        Ok(())
+    }
+
+    #[napi]
+    pub fn report(&self) -> napi::Result<String> {
+        let mut edges: Vec<_> = self.edges.values().collect();
+        edges.sort_unstable_by_key(|edge| (edge.caller, edge.callee));
+        serde_json::to_string(&edges).map_err(|error| napi::Error::from_reason(error.to_string()))
+    }
 }
 
 fn read_edges(path: &Path, directory: usize, regions: &Regions<'_>) -> Option<Told> {
-    let (header, _) = story_file::header_of(path).ok()?;
-    if let Some(recorded) = header.get("amplifiers") {
-        let rows: Vec<(String, u32)> = serde_json::from_value(header.get("rows")?.clone()).ok()?;
-        let (places, _, functions, unresolved) = regions.places(&rows);
-        let function = |region: u32| {
-            let place = places.get(region as usize)?.filter(|place| place.entry)?;
-            let (row, ordinal) = functions[place.function as usize];
-            Some((directory as u32, row, ordinal))
-        };
-        let recorded: Vec<RecordedEdge> = serde_json::from_value(recorded.clone()).ok()?;
-        let edges = recorded.into_iter().filter_map(|edge| {
-            let caller = match edge.caller {
-                Some(caller) => Some(function(caller)?),
-                None => None,
-            };
-            let single = edge.single.filter(|&visits| edge.calls > 0 && visits <= edge.visits);
-            let repeated = edge.repeated.filter(|&(calls, visits)| calls > 1 && calls <= edge.calls && visits <= edge.visits);
-            let sampled = story_amplifiers_marks::sample(single, repeated);
-            Some(Edge {
-                caller,
-                callee: function(edge.callee)?,
-                calling: edge.calling,
-                calls: edge.calls,
-                visits: edge.visits,
-                evidence: RunEvidence { sampled, growing: false },
-                through: None,
-            })
-        }).collect();
-        return Some((false, unresolved, edges, family(&header)));
-    }
-
-    let story = story_file::decode(&std::fs::read(path).ok()?).ok()?;
-    let (places, shapes, functions, unresolved) = regions.places(&story.rows);
-    let function = |at: u32| (directory as u32, functions[at as usize].0, functions[at as usize].1);
-    let edges = story_amplifiers::walk(&story.visits, &story.returns, &places, &shapes)
-        .0
+    let (header, source) = story_file::observations::<Vec<Edge>>(path, "amplifierEdges")?;
+    let (partial, observations, functions, unresolved) = match source {
+        Observations::Recorded { rows, points } => {
+            let (places, _, functions, unresolved) = regions.places(&rows);
+            let edges = points.into_iter()
+                .filter_map(|edge| edge.map(|ordinal| places.get(ordinal as usize)?.filter(|place| place.entry).map(|place| place.function)))
+                .collect();
+            (false, edges, functions, unresolved)
+        }
+        Observations::Tape(story) => {
+            let (places, shapes, functions, unresolved) = regions.places(&story.rows);
+            let edges = story_amplifiers::walk(&story.visits, &story.returns, &places, &shapes).0;
+            (story.partial, edges, functions, unresolved)
+        }
+    };
+    let edges = observations
         .into_iter()
-        .map(|edge| Edge {
-            caller: edge.caller.map(function),
-            callee: function(edge.callee),
-            calling: edge.calling,
-            calls: edge.calls,
-            visits: edge.visits,
-            evidence: edge.evidence,
-            through: edge.through.map(|(through, count)| (function(through), count)),
-        })
+        .filter_map(|edge| edge.map(|function| {
+            let &(row, ordinal) = functions.get(function as usize)?;
+            Some((directory as u32, row, ordinal))
+        }))
         .collect();
-    Some((story.partial, unresolved, edges, family(&story.header)))
+    Some((partial, unresolved, edges, family(&header)))
 }
 
 /// A function as a row names it.
