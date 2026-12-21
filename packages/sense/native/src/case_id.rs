@@ -51,7 +51,7 @@ impl CaseIds {
         let prefix = prefix(file, project);
         let named = format!("{prefix}{name}");
         let repeat = self.repeated.entry(named.clone()).or_default();
-        let id = if *repeat == 0 { named } else { format!("{named}#{repeat}") };
+        let id = if *repeat == 0 { named } else { further(&named, *repeat) };
         *repeat += 1;
         if let Some(holder) = self.held.get(&id) {
             let literal = &id[prefix.len()..];
@@ -63,6 +63,18 @@ impl CaseIds {
         self.held.insert(id.clone(), name.to_owned());
         Ok(id)
     }
+}
+
+/// The id of the `repeat`-th further case sharing the prefix and name `first` spells.
+fn further(first: &str, repeat: u32) -> String {
+    format!("{first}#{repeat}")
+}
+
+/// Whether a case of `file` named `name` is the only one its id can mean, among
+/// the ids `held` knows. A shard numbers only the cases it saw, so where two
+/// share a name, the first one's id may be either.
+pub fn names_one_case(id: &str, file: &str, name: &str, held: impl Fn(&str) -> bool) -> bool {
+    numbered_name(id, file) == Some(name) && !held(&further(id, 1))
 }
 
 /// What a case's id holds before its name: its project, when one ran it, and its file.

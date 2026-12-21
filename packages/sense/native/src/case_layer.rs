@@ -27,7 +27,7 @@ use std::path::PathBuf;
 
 use rustc_hash::{FxHashMap, FxHashSet};
 
-use crate::case_id::numbered_name;
+use crate::case_id::names_one_case;
 use crate::case_shard::{read_held, Inventory, Shard};
 use crate::journey_format::{self, CaseExtras, EncodedModule};
 use crate::journey_journal::{Test, FINISHED};
@@ -161,10 +161,8 @@ pub(crate) fn layered_cases(held: &Shard, run: &[Test], ran_case: impl Fn(&str) 
         }
     }
     let run_by_id: FxHashMap<&str, usize> = run.iter().enumerate().map(|(at, test)| (test.id.as_str(), at)).collect();
-    let alone = |test: &Test| {
-        let second = format!("{}#1", test.id);
-        numbered_name(&test.id, &test.file) == Some(&test.name) && !by_id.contains_key(second.as_str()) && !run_by_id.contains_key(second.as_str())
-    };
+    let known = |id: &str| by_id.contains_key(id) || run_by_id.contains_key(id);
+    let alone = |test: &Test| names_one_case(&test.id, &test.file, &test.name, known);
     let finished: FxHashSet<&str> = run_by_id.values().map(|at| &run[*at]).filter(|test| test.settled == FINISHED && ran_case(&test.id) && alone(test)).map(|test| test.id.as_str()).collect();
     for id in run_by_id.keys() {
         by_id.remove(id);
