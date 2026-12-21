@@ -31,7 +31,7 @@ import {
 } from '@variance-authority/sense/execution';
 import { placeInText, type Placement } from '@variance-authority/sense/change';
 import { readableTestCoverage } from '@variance-authority/sense/mainline';
-import { recordedCommit } from '@variance-authority/sense/coverage-count';
+import { recordedCommit } from '@variance-authority/sense/coverage';
 import type { CoveringRegion } from '@variance-authority/sense/covering';
 import type { LeftOutLines } from '@variance-authority/sense/grow-area';
 import { OperatorError } from '../exit.js';

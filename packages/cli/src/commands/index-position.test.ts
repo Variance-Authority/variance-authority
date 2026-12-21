@@ -23,7 +23,7 @@ vi.mock('@variance-authority/sense/mainline', () => ({
   mainlineHanded: () => false,
   nearestRecord: () => ({ file: '/nowhere/coverage.bin', origin: 'own' }),
 }));
-vi.mock('@variance-authority/sense/coverage-count', () => ({ recordedCommit: commitOfIndex }));
+vi.mock('@variance-authority/sense/coverage', () => ({ recordedCommit: commitOfIndex }));
 vi.mock('@variance-authority/sense/record-location', () => ({ testCoverageFile: () => '/nowhere/own/coverage.bin' }));
 
 const cwd = process.cwd();

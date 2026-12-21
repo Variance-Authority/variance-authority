@@ -13,7 +13,7 @@
  */
 
 import { digestString } from '@variance-authority/core/format';
-import { askCoverageFile } from '@variance-authority/sense/coverage-count';
+import { askCoverageFile } from '@variance-authority/sense/coverage';
 import { findModules, testsGovernedBy } from '@variance-authority/sense/execution';
 
 /** What the record says about the asked files as preconditions. */

@@ -19,7 +19,7 @@
 
 // compass: variance-authority.retention
 
-import { jestCacheDirectory } from '@variance-authority/sense/record-upkeep';
+import { jestCacheDirectory } from '@variance-authority/sense/jest-cache';
 import type { DeclaredSuite } from '@variance-authority/sense/suites';
 import type { Shard } from '../shard-args.js';
 import type { Cached } from './carry.js';

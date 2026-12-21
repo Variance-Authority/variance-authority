@@ -17,7 +17,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isCI } from 'ci-info';
-import { askCoverageFile, type RunOver } from '@variance-authority/sense/coverage-count';
+import type { RunOver } from '@variance-authority/sense/coverage-count';
+import { askCoverageFile } from '@variance-authority/sense/coverage';
 import { declaredEntrypoints } from '@variance-authority/sense/drift';
 import { sharedPreconditions, type ExecutionIndex } from '@variance-authority/sense/execution';
 import type { FileSize, ListedScope, SizeSum, SourceTree } from '@variance-authority/sense/source-index';
@@ -110,7 +111,7 @@ export type SourceReading = (Scoped & Exclude<TreeReading, { readonly missed: st
  */
 export async function readTree(root: string, packages: boolean, from?: string): Promise<TreeReading> {
   const { publishedTree, SourceIndexUnpublished } = await import('@variance-authority/sense/published');
-  const { matchesGlob } = await import('@variance-authority/sense/names');
+  const { matchesGlob } = await import('@variance-authority/sense/packages');
   const { packageOwner } = await import('@variance-authority/sense/packages');
   let published;
   try {
@@ -149,7 +150,7 @@ export async function readTree(root: string, packages: boolean, from?: string): 
  * every file. Each product source file in scope is listed with its size.
  */
 export async function readSource(root: string, from: string | undefined, packages = false): Promise<SourceReading> {
-  const { scopeDirectory } = await import('@variance-authority/sense/names');
+  const { scopeDirectory } = await import('@variance-authority/sense/packages');
   let dir: string | undefined;
   try {
     dir = from === undefined ? undefined : scopeDirectory(from);

@@ -22,7 +22,7 @@ import { coveringChange, distancesToSources, type CoveringRegion } from '@varian
 import { coveringTestsInFile, type ExecutionIndex, type SourceTestRange } from '@variance-authority/sense/execution';
 import { hunksOf, type LineRange } from '@variance-authority/sense/change';
 import { caseHeard } from '@variance-authority/sense/case-said';
-import { recordedCommit } from '@variance-authority/sense/coverage-count';
+import { recordedCommit } from '@variance-authority/sense/coverage';
 import type { Relations } from '@variance-authority/core/relate';
 import { codeUnitOrder as order } from '@variance-authority/core/segment';
 import { unrunOf } from './covering-frame.js';

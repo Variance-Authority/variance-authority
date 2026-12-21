@@ -15,7 +15,4 @@ export {
 } from '../test-selection/coverage-distance.js';
 export { earnedCoverage, type EarnedCount, type EarnedCoverage } from '../test-selection/coverage-earned.js';
 export { coverageFanIn, type FanIn, type FanInFile, type FanInKind } from '../test-selection/coverage-fan-in.js';
-export {
-  askCoverageFile, isTestCoverageFile, openCoverageFile, recordedCommit, type CoverageFile,
-} from '../test-selection/coverage-file.js';
 export { NEAR_HOPS, coverageByOwner, withoutTests, type OwnedFile } from '../test-selection/coverage-owner.js';

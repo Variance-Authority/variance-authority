@@ -41,4 +41,3 @@ export {
   joinedQuestionsRows, layerHelpStore, mergedQuestionsRows, openQuestionsStore, publishHelpStore, restampHelpStore,
   type JoinedQuestionsRows, type QuestionsStoreFile, type QuestionsStoreFiles,
 } from '../questions-store-files.js';
-export { matchesGlob, scopeDirectory } from '../source-scope.js';

@@ -1,3 +1,4 @@
+// compass: variance-authority.reach
 /**
  * The model of a suite's recording: its modules, the regions each was cut into,
  * and the test files that entered them. Types only, so a reader that names the

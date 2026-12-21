@@ -53,7 +53,7 @@ export type CutGap =
  * or holds no coverage of ours to name one (an index a foreign tool wrote).
  */
 export async function probesGap(record: string, root: string, suite?: string): Promise<ProbesGap | undefined> {
-  const { askCoverageFile } = await import('@variance-authority/sense/coverage-count');
+  const { askCoverageFile } = await import('@variance-authority/sense/coverage');
   const { lastFetchedMainline } = await import('@variance-authority/sense/mainline');
   const under = identityOf(askCoverageFile, record);
   if (under === undefined || instrumentModeOf(under) !== undefined) return undefined;

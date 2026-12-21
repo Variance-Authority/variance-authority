@@ -17,22 +17,8 @@
 
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import {
-  coverageAtDistance,
-  countCoverage,
-  coverageChange,
-  coverageFanIn,
-  earnedCoverage,
-  recordedCommit,
-  testHops,
-  type CountedSuite,
-  type CoverageCount,
-  type EarnedCoverage,
-  type FanIn,
-  type OwnedFile,
-  type SuiteChange,
-  type TestHops,
-} from '@variance-authority/sense/coverage-count';
+import { coverageAtDistance, countCoverage, coverageChange, coverageFanIn, earnedCoverage, testHops, type CountedSuite, type CoverageCount, type EarnedCoverage, type FanIn, type OwnedFile, type SuiteChange, type TestHops } from '@variance-authority/sense/coverage-count';
+import { recordedCommit } from '@variance-authority/sense/coverage';
 import { declaredSuites, type DeclaredSuite, type SuiteKind } from '@variance-authority/sense/suites';
 import { keepsCases } from '@variance-authority/sense/cases';
 import { testCoverageFile } from '@variance-authority/sense/record-location';

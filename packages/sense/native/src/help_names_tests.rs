@@ -199,6 +199,15 @@ fn an_import_from_no_file_of_the_checkout_is_a_foreign_row() {
 }
 
 #[test]
+fn a_key_of_the_object_a_module_hands_out_is_a_const_where_its_value_names_no_binding() {
+    let files: &[File] = &[("entry.cts", "import held = require('./held.cjs');\nfunction own() {}\nexport = {\n  own,\n  /** Reads it. */\n  read: held.read,\n};\n", &[])];
+    assert_eq!(names_of("entry.cts", files), ["own: function entry.cts:2", "read: const entry.cts:6"]);
+    let names = published(&[entry("example .", "entry.cts")], files).unwrap();
+    assert_eq!(names[0][1].kinds[0].signature.as_deref(), Some("read: held.read"));
+    assert_eq!(names[0][1].kinds[0].doc.as_deref(), Some("Reads it."));
+}
+
+#[test]
 fn a_name_bound_to_nothing_stops_the_reading() {
     let refused = published(&[entry("example .", "entry.ts")], &[("entry.ts", "export { nothing };\n", &[])]);
     assert_eq!(refused, Err("entry.ts exports `nothing`, and no declaration there says what it is".to_owned()));

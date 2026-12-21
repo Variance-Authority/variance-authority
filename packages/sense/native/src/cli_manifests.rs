@@ -251,21 +251,31 @@ fn under_output<'a>(target: &'a Path, output: &str) -> Option<&'a Path> {
     target.strip_prefix(out).ok().filter(|rest| !rest.as_os_str().is_empty())
 }
 
+/// The source a bare path to JavaScript opens: the declaration or source beside
+/// it, or, under the package's `outDir`, the source under `rootDir` it is
+/// compiled from. What the build emitted beside it is never read, so the answer
+/// does not change with whether somebody had built.
 fn beside(dir: &Path, condition: &Value, configs: &Configs) -> Result<Option<PathBuf>, String> {
     let Some((stem, suffix)) = condition.as_str().and_then(|target| target.rsplit_once('.')) else { return Ok(None) };
-    let extensions: &[&str] = match suffix {
-        "js" => &["d.ts", "ts", "tsx"],
-        "mjs" => &["d.mts", "mts"],
-        "cjs" => &["d.cts", "cts"],
+    let (declaration, sources): (&str, &[&str]) = match suffix {
+        "js" => ("d.ts", &["ts", "tsx"]),
+        "mjs" => ("d.mts", &["mts"]),
+        "cjs" => ("d.cts", &["cts"]),
         _ => return Ok(None),
     };
-    let target = condition.as_str().unwrap_or_default();
-    if own_setting(configs, &dir.join("tsconfig.json"), "outDir")?
-        .is_some_and(|out| under_output(&normalize(Path::new(target)), &out).is_some())
-    {
-        return Ok(None);
+    let held = |stem: &Path, extensions: &[&str]| {
+        extensions.iter().map(|ext| PathBuf::from(format!("{}.{ext}", stem.display()))).find(|path| configs.is_file(path))
+    };
+    let config = dir.join("tsconfig.json");
+    let written = normalize(Path::new(stem));
+    if let Some(out) = own_setting(configs, &config, "outDir")? {
+        if let Some(relative) = under_output(&written, &out) {
+            let source = own_setting(configs, &config, "rootDir")?;
+            return Ok(source.and_then(|source| held(&dir.join(source).join(relative), sources)));
+        }
     }
-    Ok(extensions.iter().map(|ext| dir.join(format!("{stem}.{ext}"))).find(|path| configs.is_file(path)))
+    let authored = dir.join(stem);
+    Ok(held(&authored, &[declaration]).or_else(|| held(&authored, sources)))
 }
 
 fn source_of(dir: &Path, types: &str, configs: &Configs) -> Result<PathBuf, String> {

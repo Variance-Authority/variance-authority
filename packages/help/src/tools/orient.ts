@@ -13,7 +13,7 @@ import { basename } from 'node:path';
 import { codeMapPage, codeRoles } from '@variance-authority/sense/code-map';
 import { journeysAround, type JourneysAsk } from '@variance-authority/sense/journeys';
 import { orientAround, recordedCases } from '@variance-authority/sense/orient';
-import { scopeDirectory } from '@variance-authority/sense/names';
+import { scopeDirectory } from '@variance-authority/sense/packages';
 import { formatCodeMapPage, noCodeMap, unfoldedCodeMap } from './code-map-format.js';
 import { formatRoles } from './roles-format.js';
 import { packWithin } from './orient-budget.js';

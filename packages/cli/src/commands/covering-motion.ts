@@ -23,7 +23,7 @@ import {
   type CaseMotion,
   type LastCaseRun,
 } from '@variance-authority/sense/cases';
-import { recordedCommit } from '@variance-authority/sense/coverage-count';
+import { recordedCommit } from '@variance-authority/sense/coverage';
 import { whatLanded } from '@variance-authority/sense/record-upkeep';
 import type { CommitRuns } from '@variance-authority/sense/commit-runs';
 import { OperatorError } from '../exit.js';

@@ -23,7 +23,7 @@ import { distanceByExecution } from '@variance-authority/sense/selection';
 import { groupByDistance } from '@variance-authority/sense/narrowing';
 import { indexFaces } from '@variance-authority/sense/case-said';
 import { readableTestCoverage } from '@variance-authority/sense/mainline';
-import { recordedCommit } from '@variance-authority/sense/coverage-count';
+import { recordedCommit } from '@variance-authority/sense/coverage';
 
 const root = process.cwd();
 // Name the suite when the root variance.config.json declares several `suites`;

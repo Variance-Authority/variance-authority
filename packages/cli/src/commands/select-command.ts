@@ -149,7 +149,7 @@ export async function selectSuite(request: SuiteRequest): Promise<SuiteReading> 
 
 /** Read the change and its queue decision, or use the ones the planner handed on. */
 async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
-  const { isTestCoverageFile, recordedCommit } = await import('@variance-authority/sense/coverage-count');
+  const { isTestCoverageFile, recordedCommit } = await import('@variance-authority/sense/coverage');
   const { recordDigestAt } = await import('@variance-authority/sense/coverage');
   const { withoutCoverage } = await import('@variance-authority/sense/cases');
   const { snapshotTree } = await import('@variance-authority/sense/record-location');

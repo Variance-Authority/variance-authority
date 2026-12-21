@@ -30,7 +30,7 @@
  * on demand, off the file graph, in [`covering-reach.ts`](./covering-reach.ts).
  */
 
-import { recordedCommit } from '@variance-authority/sense/coverage-count';
+import { recordedCommit } from '@variance-authority/sense/coverage';
 import type { ChangingCommit, CoveringChange, CoveringRegion } from '@variance-authority/sense/covering';
 import type { CoveringTest, ExecutionTest, ExecutionIndex, RangeState } from '@variance-authority/sense/execution';
 import type { HeldLines } from '@variance-authority/sense/change';

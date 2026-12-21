@@ -177,7 +177,7 @@ async function readMainline(root: string, suite: string, chosen: MainlineSelecti
     withoutCoverage,
   } = await import('@variance-authority/sense/cases');
   const { writeCoverageBytes } = await import('@variance-authority/sense/record-location');
-  const { askCoverageFile } = await import('@variance-authority/sense/coverage-count');
+  const { askCoverageFile } = await import('@variance-authority/sense/coverage');
   const { commitRunsFile } = await import('@variance-authority/sense/commit-runs');
   const { prunedLine } = await import('@variance-authority/sense/record-upkeep');
   const { share, cacheRoot, named } = chosen;

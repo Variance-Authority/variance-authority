@@ -17,7 +17,7 @@ import { codeUnitOrder } from '@variance-authority/core/segment';
 import { durationText } from '@variance-authority/core/shard';
 import { recordedTimes } from '@variance-authority/sense/recorded';
 import { atDistance, groupByDistance, type TestDistance } from '@variance-authority/sense/narrowing';
-import { isTestCoverageFile } from '@variance-authority/sense/coverage-count';
+import { isTestCoverageFile } from '@variance-authority/sense/coverage';
 import type { SuiteTimes } from '@variance-authority/sense/suites';
 import { quoted } from '../direct-call.js';
 import { recordHeld } from './mainline-selected.js';

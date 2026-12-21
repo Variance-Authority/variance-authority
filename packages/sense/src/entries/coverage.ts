@@ -5,6 +5,9 @@
 
 // compass: variance-authority.reach
 
+export {
+  askCoverageFile, isTestCoverageFile, openCoverageFile, recordedCommit, type CoverageFile,
+} from '../test-selection/coverage-file.js';
 export { sourceCut } from '../test-selection/coverage-rows.js';
 export { readTestCoverage, writeTestCoverage } from '../test-selection/coverage-snapshot.js';
 export type {

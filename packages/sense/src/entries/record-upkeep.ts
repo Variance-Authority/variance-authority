@@ -6,7 +6,6 @@
 // compass: variance-authority.reach
 
 export { IndexLock, busyIndex, withIndexLock } from '../test-selection/index-lock.js';
-export { jestCacheDirectory } from '../test-selection/jest-cache-directory.js';
 export { ago, whatLanded, type WhatLanded } from '../test-selection/landings.js';
 export {
   PRUNE_EVERY_MS, PRUNE_REASONS, STORY_AGE_MS, UNMARKED_AGE_MS, applyPrune, bytesUnder, counted, machineOwners, mib,

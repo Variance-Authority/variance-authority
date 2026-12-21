@@ -12,7 +12,6 @@ export {
 export { collectedRecord } from '../test-selection/collected-record.js';
 export { landedCoverage, recordedRun, type RecordedRun } from '../test-selection/fold-landing.js';
 export { foreignProbes, layeredCoverage } from '../test-selection/format-layer.js';
-export { defaultInclude } from '../test-selection/instrumented-modules.js';
 export { combineRecords } from '../test-selection/record-combine.js';
 export { restateRecord } from '../test-selection/record-restate.js';
 export type { FilePhases } from '../test-selection/reported-time.js';

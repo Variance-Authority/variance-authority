@@ -2914,6 +2914,7 @@
         "./jest-reporter": "./dist/test-selection/jest-reporter.js",
         "./runner": "./dist/test-selection/runner.js",
         "./node-test": "./dist/test-selection/node-test.js",
+        "./jest-cache": "./dist/entries/jest-cache.js",
         "./jest-setup": "./dist/test-selection/jest-setup.cjs",
         "./jest-globals": "./dist/test-selection/jest-globals.cjs",
         "./case-journey": "./dist/test-selection/case-journey.cjs"
@@ -3019,7 +3020,6 @@
         "busyIndex": "function",
         "bytesUnder": "function",
         "counted": "function",
-        "jestCacheDirectory": "function",
         "machineOwners": "function",
         "mib": "function",
         "planPrune": "function",
@@ -3086,6 +3086,7 @@
       "./coverage": {
         "CodeExtent": "interface",
         "CoverageBlock": "type",
+        "CoverageFile": "interface",
         "CoverageModule": "interface",
         "CoveragePrecondition": "interface",
         "CoverageTest": "interface",
@@ -3097,12 +3098,16 @@
         "TestDeviation": "interface",
         "VariationDeviation": "interface",
         "WrittenLines": "type",
+        "askCoverageFile": "function",
         "decodeTestCoverage": "function",
         "encodeTestCoverage": "function",
+        "isTestCoverageFile": "function",
         "journeyDivergences": "function",
+        "openCoverageFile": "function",
         "readTestCoverage": "function",
         "recordBase": "function",
         "recordDigestAt": "function",
+        "recordedCommit": "function",
         "sourceCut": "function",
         "writeTestCoverage": "function"
       },
@@ -3116,7 +3121,6 @@
         "RunsAsBefore": "type",
         "collectedRecord": "function",
         "combineRecords": "function",
-        "defaultInclude": "function",
         "deriveModules": "function",
         "foreignProbes": "function",
         "landCases": "function",
@@ -3423,7 +3427,6 @@
         "CountedSuite": "interface",
         "CoverageAtDistance": "interface",
         "CoverageCount": "interface",
-        "CoverageFile": "interface",
         "EarnedCount": "interface",
         "EarnedCoverage": "interface",
         "FanIn": "interface",
@@ -3440,7 +3443,6 @@
         "SuiteChange": "interface",
         "SuiteCount": "interface",
         "TestHops": "interface",
-        "askCoverageFile": "function",
         "countCoverage": "function",
         "countCoverageByFile": "function",
         "coverageAtDistance": "function",
@@ -3448,9 +3450,6 @@
         "coverageChange": "function",
         "coverageFanIn": "function",
         "earnedCoverage": "function",
-        "isTestCoverageFile": "function",
-        "openCoverageFile": "function",
-        "recordedCommit": "function",
         "testHops": "function",
         "textAsks": "function",
         "withoutTests": "function"
@@ -3735,7 +3734,6 @@
         "joinedQuestionsRows": "function",
         "languageOf": "function",
         "layerHelpStore": "function",
-        "matchesGlob": "function",
         "memberDeclarationsOf": "function",
         "membersOn": "function",
         "membersReadOf": "function",
@@ -3755,7 +3753,6 @@
         "reusableHelpPublication": "function",
         "ripgrepNative": "function",
         "routesReached": "function",
-        "scopeDirectory": "function",
         "sourcePublicationIdentity": "function",
         "wordStemsNative": "function"
       },
@@ -3823,6 +3820,7 @@
         "declaredTiers": "function",
         "layerMoves": "function",
         "loadedUnprobed": "const",
+        "matchesGlob": "function",
         "modulePath": "const",
         "packageCycles": "function",
         "packageOwner": "function",
@@ -3832,6 +3830,7 @@
         "relationBetween": "function",
         "restrictedChains": "function",
         "restrictedImports": "function",
+        "scopeDirectory": "function",
         "tierLabel": "function",
         "tierMoves": "function",
         "tierOf": "function"
@@ -4354,6 +4353,9 @@
       "./node-test": {
         "RunNodeTestOptions": "interface",
         "runNodeTest": "function"
+      },
+      "./jest-cache": {
+        "jestCacheDirectory": "function"
       },
       "./jest-setup": {},
       "./jest-globals": {},

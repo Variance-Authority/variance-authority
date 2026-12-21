@@ -291,7 +291,7 @@ export async function indexPosition(
   roots: readonly string[] = [],
   suite?: string,
 ): Promise<{ readonly commit: string; readonly changed: number } | undefined> {
-  const { recordedCommit } = await import('@variance-authority/sense/coverage-count');
+  const { recordedCommit } = await import('@variance-authority/sense/coverage');
 
   try {
     const repository = await topLevel(roots[0] === undefined ? root : join(root, roots[0]));

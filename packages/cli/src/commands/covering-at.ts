@@ -35,7 +35,7 @@ import {
   type RangeState,
   type SourceTestTarget,
 } from '@variance-authority/sense/execution';
-import { askCoverageFile, isTestCoverageFile } from '@variance-authority/sense/coverage-count';
+import { askCoverageFile, isTestCoverageFile } from '@variance-authority/sense/coverage';
 import {
   coveringChange,
   testFilesLoadingFromView,

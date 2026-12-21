@@ -10,7 +10,7 @@ import { attemptsKept, caseSectionsOf } from '@variance-authority/sense/cases';
 import { declaredSuites } from '@variance-authority/sense/suites';
 import { nearestRecord } from '@variance-authority/sense/mainline';
 import { rawRecord } from '@variance-authority/sense/raw-record';
-import { recordedCommit } from '@variance-authority/sense/coverage-count';
+import { recordedCommit } from '@variance-authority/sense/coverage';
 import { OperatorError } from '../exit.js';
 import { keptInOrder, lineCellOf, READ_REUSE_MS } from '../share-lines.js';
 import { VIEW_SINCE_DEFAULT, type ParsedView } from '../view-args.js';

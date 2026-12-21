@@ -6,7 +6,7 @@
  * which edits lie between the rows and the checkout; both ask here.
  */
 
-import { askCoverageFile } from '@variance-authority/sense/coverage-count';
+import { askCoverageFile } from '@variance-authority/sense/coverage';
 import { casesCutApart } from '@variance-authority/sense/cases';
 import { findModules, type ExecutionIndex } from '@variance-authority/sense/execution';
 import { NO_BLOB } from '@variance-authority/sense/record';

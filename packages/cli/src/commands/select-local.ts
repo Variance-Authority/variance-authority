@@ -18,7 +18,7 @@
  */
 
 import { existsSync } from 'node:fs';
-import { askCoverageFile, isTestCoverageFile } from '@variance-authority/sense/coverage-count';
+import { askCoverageFile, isTestCoverageFile } from '@variance-authority/sense/coverage';
 import { changedLines } from '@variance-authority/sense/change';
 import { affectedBy, nodesOfKind, RUNTIME_EDGES, type Relations } from '@variance-authority/core/relate';
 import { codeUnitOrder } from '@variance-authority/core/segment';

@@ -1,3 +1,4 @@
+// compass: variance-authority.reach
 /** One coverage snapshot, read whole from its file and written whole to it. */
 
 import { readFile } from 'node:fs/promises';

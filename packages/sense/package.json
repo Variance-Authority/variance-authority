@@ -90,6 +90,7 @@
     "./jest-reporter": "./dist/test-selection/jest-reporter.js",
     "./runner": "./dist/test-selection/runner.js",
     "./node-test": "./dist/test-selection/node-test.js",
+    "./jest-cache": "./dist/entries/jest-cache.js",
     "./jest-setup": "./dist/test-selection/jest-setup.cjs",
     "./jest-globals": "./dist/test-selection/jest-globals.cjs",
     "./case-journey": "./dist/test-selection/case-journey.cjs"

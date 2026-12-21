@@ -29,7 +29,7 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import type { ShareEntry } from '@variance-authority/core/share';
-import { askCoverageFile } from '@variance-authority/sense/coverage-count';
+import { askCoverageFile } from '@variance-authority/sense/coverage';
 import {
   caseSectionsAt,
   caseSectionsOf,

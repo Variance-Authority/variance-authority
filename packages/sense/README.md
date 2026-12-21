@@ -226,7 +226,7 @@ through `root` when you pass it. The composition calls the same stages, so a
 stage asked alone answers as it does inside the whole:
 
 ```ts
-import { askCoverageFile } from '@variance-authority/sense/coverage-count';
+import { askCoverageFile } from '@variance-authority/sense/coverage';
 import { changeOfFiles } from '@variance-authority/sense/change';
 import { testsEnteringFromView, testsLoadingFromView } from '@variance-authority/sense/selection';
 import { testCoverageFile } from '@variance-authority/sense/record-location';
@@ -2893,7 +2893,9 @@ same under every host:
 | `@variance-authority/sense/precondition` | `variancePrecondition`, to record the state the running case ran under | nothing; a call outside a recording does nothing |
 | `@variance-authority/sense/case-journey` | the running case's journey id, to put on a request to a service | a case recorded by `withJourneyCoverage` |
 | `@variance-authority/sense/rstest` | the same as an Rspack loader and a reporter, for a suite Rstest bundles | Rstest `^0.12.0` and product tests |
+| `@variance-authority/sense/probes-loader` | the loader that places the probes in a build Rspack or webpack bundles; `testSelectionRule` names it by path | Rspack or webpack |
 | `@variance-authority/sense/rstest-loader`, `/rstest-after-loader` | the two loaders `withTestSelection` names by path, for a configuration assembled by hand | Rstest `^0.12.0` |
+| `@variance-authority/sense/node-test` | `runNodeTest`, recording and selecting for a `node:test` suite in place of `node --test` | Node 22.15 or newer |
 | `@variance-authority/sense/runner` | recording from a runner with no seam: opening and folding the run, instrumenting what it loads, and bracketing each test file and case | Node 22.15 or newer, and one test file at a time per process |
 | `@variance-authority/sense/record-location` | where a suite keeps its record in this checkout, `testCoverageFile`, and the layers a run writes over it | a checkout |
 | `@variance-authority/sense/selection` | selecting test files for a change from a record: `selectTestFiles`, `narrowByExecution`, and each stage they compose. The options `sourceAt`, `keptDigests` and `keptText` hand it the texts a record was made from | the record a wrapped run wrote, and a diff |
@@ -2908,15 +2910,17 @@ same under every host:
 | `@variance-authority/sense/landing` | landing the shards of one run into one record | the shards' records |
 | `@variance-authority/sense/raw-record` | a record unpacked for a reader without zstd, and several records combined | a record |
 | `@variance-authority/sense/record-upkeep` | the writers' lock, pruning, and what has landed since a record was made | a checkout |
-| `@variance-authority/sense/coverage` | the snapshot: its model, reading and writing its file, and where two readings diverge | a record |
+| `@variance-authority/sense/coverage` | the snapshot: its model, opening, reading and writing its file, and where two readings diverge | a record |
 | `@variance-authority/sense/coverage-count` | coverage counted by kind, distance, owner and fan-in, from an open record | a record |
 | `@variance-authority/sense/covering` | the tests that stand on a change or a place in the source, and the text that says so; `keptTexts` and `keptDigests` read the texts a run kept | a record |
 | `@variance-authority/sense/execution` | the execution index: which test entered which region, `coveringTests`, and a region's state | an execution index |
 | `@variance-authority/sense/cases` | the case index of a record: rows, times, attempts, eyes and motion | a record that kept its cases |
 | `@variance-authority/sense/case-said` | what a case is named, and what it said while it ran | a record that kept its cases |
 | `@variance-authority/sense/journeys` | the routes recorded cases took | a record that kept its cases |
+| `@variance-authority/sense/story` | the stories recorded cases left: reading, listing and comparing them | a case recorded under `VARIANCE_AUTHORITY_STORY` |
 | `@variance-authority/sense/recorded` | what recorded runs reported: attempts, checks, durations, failures and traces | a record |
 | `@variance-authority/sense/recorders` | recording Cargo, pytest and Jest's journeys | the runner it records |
+| `@variance-authority/sense/jest-cache` | where Jest keeps its transform cache, for a host cache to carry | the project's own Jest |
 | `@variance-authority/sense/machine` | the machine a run was timed on | nothing |
 | `@variance-authority/sense/distill` | what a test file loads and never enters | a record |
 | `@variance-authority/sense/drift` | modules a run loaded that the import graph did not expect, and declared entry points | a record and an import graph |
@@ -2928,7 +2932,7 @@ same under every host:
 | `@variance-authority/sense/published` | the sources an index publishes: `updateSourceIndex` brings them up to date and `readPublishedSources` reads them | a source index |
 | `@variance-authority/sense/checkout` | a checkout's texts, commits and working tree, as git holds them | git and a checkout |
 | `@variance-authority/sense/branches` | what landed on the mainline, and what other branches have not merged yet | git and a checkout with its history |
-| `@variance-authority/sense/packages` | package boundaries: owners, cycles, tiers, layers and import rules | a source index |
+| `@variance-authority/sense/packages` | package boundaries: owners, cycles, tiers, layers, import rules and the globs they are written in | a source index |
 | `@variance-authority/sense/code-map` | packages, layers, roles and file cycles in one map | a source index |
 | `@variance-authority/sense/names` | the names a repository declares, classified, and who uses them | a source index |
 | `@variance-authority/sense/declarations` | where each component a module declares is declared, for attribution | a source index |

@@ -18,5 +18,6 @@ export {
   type LayerCap, type RelationRule, type RuleFile, type TierCap, type TierCapFinding, type TierCapReport,
   type Violation,
 } from '../restrictions.js';
+export { matchesGlob, scopeDirectory } from '../source-scope.js';
 export { tierMoves, type TierCause, type TierMoves } from '../tier-moves.js';
 export { TiersError, declaredTiers, parseTiers, tierLabel, tierOf, type TierPlace, type Tiers } from '../tiers.js';
