@@ -96,8 +96,9 @@ type. Each column header sorts the table, the first click largest first.
   machine's 1-minute load average, the test process's resident memory, the
   machine's free memory and the page nodes the line added, each read as the line
   ended and blank where it was not read.
-- **Timeline** places each test file by worker, on the run's clock. A file whose
-  runner gave no start is counted and not placed. Only Playwright records a
+- **Timeline** places each test file by worker, on the run's clock, and draws it
+  as long as its file cost. A file whose runner gave no start is counted and not
+  placed. Only Playwright records a
   start today. The view is there when the record has a file to place.
 
 **History** lists every record the [share](sharing.md) keeps of the mainline in

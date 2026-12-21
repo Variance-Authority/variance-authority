@@ -81,6 +81,24 @@ describe('the panes of a record', () => {
     expect(column(files!, 'regions entered')).toEqual([2, 3]);
   });
 
+  it('places each started test file on the timeline by its file cost, phases included', () => {
+    const began = 1_800_000_000_000;
+    const timed = openRecord(rawRecord(encodeTestCoverage({
+      ...COVERAGE,
+      tests: [
+        { ...COVERAGE.tests[0]!, start: began, lane: 0, phases: { collect: 60, cases: 40 } },
+        { ...COVERAGE.tests[1]!, duration: 100, start: began + 100, lane: 1 },
+      ],
+    })));
+    const [timeline] = panesOf(timed, 'unit').tabs.find(({ id }) => id === 'timeline')!.tables();
+    expect(column(timeline!, 'file cost')).toEqual([100, 100]);
+    const bar = timeline!.columns.find(({ name }) => name === 'on the clock')!.bar!;
+    expect([0, 1].map((row) => bar(row))).toMatchObject([
+      { left: 0, width: 50, parts: [{ name: 'collect', share: 60 }, { name: 'cases', share: 40 }] },
+      { left: 50, width: 50, parts: [] },
+    ]);
+  });
+
   it('counts the test files of a module across all its regions, not its first', () => {
     const [modules] = tab('modules').tables();
     expect(column(modules!, 'module')).toEqual(['src/split.ts', 'src/world.ts']);

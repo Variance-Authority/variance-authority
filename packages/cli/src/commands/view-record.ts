@@ -218,7 +218,7 @@ function coverageTables(view: TestCoverageView, cases: Cases | undefined, ran: M
     instrumentation: view.instrumentation,
     tests,
     evidence,
-    timeline: timeline(testCount, testPath, start, duration, lane, phase),
+    timeline: timeline(testCount, testPath, start, (row) => cost()(row), lane, phase),
     modules,
     regions,
     preconditions: preconditionTable,
@@ -307,7 +307,8 @@ function timeline(
           const ms = phase(row, at);
           return ms === undefined ? [] : [{ name, ms }];
         });
-        const total = Math.max(timed.reduce((sum, part) => sum + part.ms, 0), cost(row)!, 1);
+        // The cost is never less than the phases summed.
+        const total = Math.max(cost(row)!, 1);
         return {
           left: share(start(row)! - from, whole),
           width: share(cost(row)!, whole),
