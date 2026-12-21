@@ -150,6 +150,7 @@ describe.runIf(BROWSER_AVAILABLE)('the Map tab in a browser', () => {
     const tiles = page.getByRole('group', { name: 'Treemap' });
     const picker = page.getByRole('combobox', { name: 'Measure' });
     const area = (box: NonNullable<Awaited<ReturnType<typeof picker.boundingBox>>>) => box.width * box.height;
+    await tiles.getByRole('button', { name: /^packages\/ · 4 regions · 50% entered$/u }).waitFor();
     await picker.selectOption('cost');
     await tiles.getByRole('button', { name: /^packages\/.*25 ms/u }).click();
     const expensive = tiles.getByRole('button', { name: /packages\/core\/.*20 ms/u });
