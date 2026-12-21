@@ -1,6 +1,8 @@
 //! A story file read back, as `story/format.cts` documents its bytes: the magic,
 //! a `u32` length and that much JSON padded to 4, then an `i32` a visit, those
-//! before the case first, then an `f64` a visit where the header says `stamped`.
+//! before the case first, then an `f64` a visit where the header says `stamped`,
+//! then two `i32` a return, as many pairs as `returns` says: how many visits
+//! came before it, and the region of the function that returned.
 //! A test's story says `ticks` instead: the clock every few hundred visits, read
 //! back as [`Story::ticks`].
 
@@ -27,6 +29,8 @@ struct Header {
     stamped: Option<bool>,
     #[serde(default)]
     ticks: Vec<f64>,
+    #[serde(default)]
+    returns: usize,
 }
 
 /// A story as it was written: its header, what ran before the case, the visits the case made, and when each was made.
@@ -41,6 +45,8 @@ pub(crate) struct Story {
     pub visits: Vec<i32>,
     /// When each of `visits` was made, where a live head stamped them.
     pub stamps: Option<Vec<f64>>,
+    /// Each return of a function in the case: how many of `visits` came before it, and the function's region.
+    pub returns: Vec<(usize, u32)>,
     /// Where a test's tap read the clock, by the visit of the case it read it before, and when: in the order taped.
     pub ticks: Vec<(usize, f64)>,
     /// Whether the tape is not the case's whole work: it lost visits (the recording filled up, or a page was lost), or
@@ -70,18 +76,28 @@ pub(crate) fn decode(bytes: &[u8]) -> Result<Story, String> {
     let mut header = parsed(text).ok_or_else(damaged)?;
     let fields: Header = serde_json::from_value(serde_json::Value::Object(header.clone())).map_err(|_| damaged())?;
     let width = if fields.stamped == Some(true) { 12 } else { 4 };
-    let count = (bytes.len() - body) / width;
-    if !(bytes.len() - body).is_multiple_of(width) || fields.before > count {
+    let visited = fields.returns.checked_mul(8).and_then(|returns| (bytes.len() - body).checked_sub(returns)).ok_or_else(damaged)?;
+    let count = visited / width;
+    if !visited.is_multiple_of(width) || fields.before > count {
         return Err(damaged());
     }
     let mut visits: Vec<i32> = bytes[body..body + count * 4].as_chunks::<4>().0.iter().map(|word| i32::from_le_bytes(*word)).collect();
-    let stamps = (width == 12).then(|| bytes[body + count * 4..].as_chunks::<8>().0[fields.before..].iter().map(|word| f64::from_le_bytes(*word)).collect());
+    let stamps = (width == 12).then(|| bytes[body + count * 4..body + visited].as_chunks::<8>().0[fields.before..].iter().map(|word| f64::from_le_bytes(*word)).collect());
     let before = visits.drain(..fields.before).collect();
+    let returns = bytes[body + visited..]
+        .as_chunks::<8>()
+        .0
+        .iter()
+        .map(|pair| (u32::from_le_bytes(pair[..4].try_into().unwrap()) as usize, u32::from_le_bytes(pair[4..].try_into().unwrap())))
+        .filter(|(at, _)| *at > fields.before)
+        .map(|(at, region)| (at - fields.before, region))
+        .collect();
     header.remove("before");
     header.remove("stamped");
     header.remove("ticks");
+    header.remove("returns");
     let ticks = fields.ticks.as_chunks::<2>().0.iter().filter(|[at, _]| *at >= fields.before as f64).map(|[at, time]| (*at as usize - fields.before, *time)).collect();
-    Ok(Story { rows: fields.rows, header, before, visits, stamps, ticks, partial: fields.untaped > 0 || fields.lost == Some(true) || fields.interleaved > 0 })
+    Ok(Story { rows: fields.rows, header, before, visits, stamps, returns, ticks, partial: fields.untaped > 0 || fields.lost == Some(true) || fields.interleaved > 0 })
 }
 
 /// A story's file, case and project, how many visits the case made, and how it ended, from its header and its size alone:
@@ -103,9 +119,10 @@ pub(crate) fn header_of(path: &Path) -> Result<(serde_json::Map<String, serde_js
     file.read_exact(&mut text).map_err(|_| damaged())?;
     let mut header = parsed(&text).ok_or_else(damaged)?;
     let before = header.get("before").and_then(serde_json::Value::as_u64).ok_or_else(damaged)?;
+    let returns = header.remove("returns").and_then(|returns| returns.as_u64()).unwrap_or(0);
     // A listing never reads the clock, and a long tape's ticks are many.
     header.remove("ticks");
-    Ok((header, ((size - body) / 4).saturating_sub(before)))
+    Ok((header, ((size - body) / 4).saturating_sub(returns.saturating_mul(2)).saturating_sub(before)))
 }
 
 /// A header's JSON as `JSON.parse` reads it. `JSON.stringify` writes half a surrogate pair, as a string a test generated
@@ -195,6 +212,26 @@ mod tests {
         assert_eq!((story.before, story.visits, story.stamps), (vec![2], vec![0], Some(vec![5.5])));
         assert!(!story.header.contains_key("before") && !story.header.contains_key("stamped"));
         assert_eq!(decode(&bytes[..bytes.len() - 4]).err().as_deref(), Some(DAMAGED));
+    }
+
+    #[test]
+    fn a_story_reads_back_the_returns_of_its_case_and_counts_no_visit_for_them() {
+        let header = br#"{"file":"a.test.ts","name":"adds","rows":[["src/a.ts@ab",3]],"before":1,"untaped":0,"returns":2}"#;
+        let mut bytes = MAGIC.to_vec();
+        bytes.extend((header.len() as u32).to_le_bytes());
+        bytes.extend(header);
+        bytes.resize(bytes.len().next_multiple_of(4), b' ');
+        for word in [2i32, 0, 1, 1, 2, 3, 1] {
+            bytes.extend(word.to_le_bytes());
+        }
+        let story = decode(&bytes).unwrap();
+        assert_eq!((story.before, story.visits, story.returns), (vec![2], vec![0, 1], vec![(2, 1)]));
+        assert!(!story.header.contains_key("returns"));
+        let path = std::env::temp_dir().join(format!("returns-{}.story", std::process::id()));
+        std::fs::write(&path, &bytes).unwrap();
+        let read = header_of(&path);
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(read.unwrap().1, 2);
     }
 
     #[test]

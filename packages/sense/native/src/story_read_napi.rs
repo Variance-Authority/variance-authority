@@ -158,7 +158,7 @@ pub fn story_growth(path: String, opens: Uint32Array) -> napi::Result<GrowthCall
     placed(&path, |regions, Placed { story, .. }| {
         let (places, shapes, _, _) = regions.places(&story.rows);
         let at: Vec<(u32, u32)> = story.rows.iter().enumerate().flat_map(|(row, (_, count))| (0..*count).map(move |ordinal| (row as u32, ordinal))).collect();
-        let calls = story_walks::growth_calls(&story.visits, &places, &shapes, &opens, !story.partial);
+        let calls = story_walks::growth_calls(&story.visits, &story.returns, &places, &shapes, &opens, !story.partial);
         GrowthCalls {
             open: calls.open.into(),
             entry_row: calls.entry.iter().map(|region| at[*region as usize].0).collect::<Vec<u32>>().into(),

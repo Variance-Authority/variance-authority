@@ -352,7 +352,9 @@ variance story --file src/cart.test.ts --amplifiers   # the first 20 rows
 A row is a caller and a function it calls, marked rows first, then ordered by
 `beyond`, an estimate of the visits of every call past the first: the calls past
 one in each run of the caller that called it, times the mean visits each call
-made. A mark claims visits grow faster than calls. Two marks: `quadratic` where
+made. A mark claims visits grow faster than calls, read in the run of the caller that an average call is made in, so a
+recursion's many runs that call once or twice do not hide the one that makes
+every call. Two marks: `quadratic` where
 one test (its first line that ran, so one `it.each` is one test) runs the row at
 three call counts or more, the most at least four times the fewest, a call's
 median cost ranks with the count of calls (cases handing in different inputs
@@ -385,15 +387,12 @@ runs already reach at three sizes of one test, has no `scale` line.
   own loop over its own n items makes the square itself, so a row of the runner
   is never `quadratic` or `unproven`; it can be `growing`, where a call costs
   more for the calls before it.
-- A story records no returns. A function counts as returned once another
-  function runs and the story comes back neither to it nor, before its caller
-  goes on, to a callback written in it, so a call made as the last thing a
-  function does is counted for the caller below it, and the row
-  names that function: `through` it `or directly`, so read both. A callback
-  written inside its caller counts for that caller. A function called again
-  straight after its own call is a second call by the same caller, and a
-  recursion only where the story shows the outer call going on in its body
-  afterwards.
+- A call whose return is recorded is nested as it ran, recursion included. A
+  call that threw, or of an async function or a generator that waits, has none:
+  it counts as returned once another function runs and the story comes back
+  neither to it nor, before its caller goes on, to a callback written in it, so
+  a call made after it may be counted for it or for a caller below, and the row
+  names that function: `through` it `or directly`, so read both.
 - Two sizes are never `quadratic`, fewer than eight calls in one run of the
   caller never `growing` (a loop whose last call ends its caller counts that
   call below, so it needs nine items), and a story that lost some of what its

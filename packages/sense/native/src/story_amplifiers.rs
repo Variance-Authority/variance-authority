@@ -1,8 +1,12 @@
 //! Who entered whom across stories, and which callers multiply the work.
 //!
 //! A story is a flat tape of region visits, and each function has an entry
-//! region, so an entry visit is a call. The tape has no exits: a callee that
-//! returned is seen to have returned only when its caller visits a region of
+//! region, so an entry visit is a call. Beside the tape are the returns the
+//! instrumented functions made. A call whose return is among them is on the
+//! stack from its entry to that return, whatever it looks like in between, so a
+//! recursion is nested as it ran. The rest is inferred, for the calls no return
+//! names: one that threw, one of a function an await resumes, one the recording
+//! keeps no returns of. A callee that returned is seen to have returned only when its caller visits a region of
 //! its own again, and a caller nothing instrumented (a test file, a runner)
 //! visits nothing. So a frame is kept only while it is shown live: its
 //! function's next visit is in its body, not another entry, or a callback
@@ -107,14 +111,16 @@ struct Frame {
     /// The frame its visits are charged to, by its place on the stack: its own, or where it is a callback, the newest
     /// frame of the function it is written in; `None` for a comparator's.
     charge: Option<usize>,
+    /// The return that ends it, by its place among the story's returns, where one is recorded.
+    leaves: Option<usize>,
     /// The newest frame of its function below it, `usize::MAX` for none.
     shadowed: usize,
 }
 
 /// The enter graph of one story whose tape is `visits`, each naming a region of `places`, whose functions are
 /// `shapes`: its edges, and every call made along them.
-pub(crate) fn walk(visits: &[i32], places: &[Option<Place>], shapes: &[Shape]) -> (Vec<Edge>, Vec<Call>) {
-    walk_charging(visits, places, shapes, |_, _, _| {})
+pub(crate) fn walk(visits: &[i32], returns: &[(usize, u32)], places: &[Option<Place>], shapes: &[Shape]) -> (Vec<Edge>, Vec<Call>) {
+    walk_charging(visits, returns, places, shapes, |_, _, _| {})
 }
 
 /// [`walk`], handing `charge` each visit made inside a call, with the call it is charged to by its index and the
@@ -122,7 +128,7 @@ pub(crate) fn walk(visits: &[i32], places: &[Option<Place>], shapes: &[Shape]) -
 /// newest open call of the function the callback is written in, since the call handed the callback pays for what it
 /// does. A comparator's visits are charged to no call. Calls are handed as they stand when the visit is made: one
 /// still open has not ended.
-pub(crate) fn walk_charging(visits: &[i32], places: &[Option<Place>], shapes: &[Shape], mut charge: impl FnMut(&[Call], usize, usize)) -> (Vec<Edge>, Vec<Call>) {
+pub(crate) fn walk_charging(visits: &[i32], returns: &[(usize, u32)], places: &[Option<Place>], shapes: &[Shape], mut charge: impl FnMut(&[Call], usize, usize)) -> (Vec<Edge>, Vec<Call>) {
     // Module evaluation is loading, not the case's work, and a region no record holds names no function.
     let mut regions: Vec<u32> = Vec::new();
     let mut origin: Vec<usize> = Vec::new();
@@ -145,6 +151,27 @@ pub(crate) fn walk_charging(visits: &[i32], places: &[Option<Place>], shapes: &[
         }
         false
     };
+    // The return that ends the call each entry visit begins: the newest open entry of its function. An await lets two
+    // activations of a function end in either order, so a function it resumes is matched to none. A call that threw
+    // makes no return, and inside a recursion takes the outer call's, which then has none and is inferred.
+    let mut awaits = vec![false; functions];
+    for place in places.iter().flatten().filter(|place| place.resume) {
+        awaits[place.function as usize] = true;
+    }
+    let mut leaves = vec![None; tape.len()];
+    let mut entered: Vec<Vec<usize>> = vec![Vec::new(); functions];
+    let mut came = 0;
+    for (index, (after, region)) in returns.iter().enumerate() {
+        while came < tape.len() && origin[came] < *after {
+            if tape[came].entry && !awaits[tape[came].function as usize] {
+                entered[tape[came].function as usize].push(came);
+            }
+            came += 1;
+        }
+        if let Some(entry) = places.get(*region as usize).copied().flatten().and_then(|place| entered[place.function as usize].pop()) {
+            leaves[entry] = Some(index);
+        }
+    }
     // Where each visit's function is visited next, and where each function was visited last.
     let mut next = vec![usize::MAX; tape.len()];
     let mut ahead = vec![usize::MAX; functions];
@@ -241,7 +268,7 @@ pub(crate) fn walk_charging(visits: &[i32], places: &[Option<Place>], shapes: &[
     // Each function's newest frame, by its place on the stack.
     let mut newest = vec![usize::MAX; functions];
     let mut stack: Vec<Frame> =
-        vec![Frame { activation: 0, function: u32::MAX, call: None, visits: 0, begun: 0, oldest: usize::MAX, awaited: false, resumed: false, pending: Vec::new(), charge: None, shadowed: usize::MAX }];
+        vec![Frame { activation: 0, function: u32::MAX, call: None, visits: 0, begun: 0, oldest: usize::MAX, awaited: false, resumed: false, pending: Vec::new(), charge: None, leaves: None, shadowed: usize::MAX }];
     let pop = |stack: &mut Vec<Frame>, edges: &mut Vec<Edge>, calls: &mut [Call], costs: &mut [Vec<(u32, u64, bool)>], on_stack: &mut [u32], newest: &mut [usize], end: Option<usize>| {
         let frame = stack.pop().unwrap();
         on_stack[frame.function as usize] -= 1;
@@ -264,7 +291,25 @@ pub(crate) fn walk_charging(visits: &[i32], places: &[Option<Place>], shapes: &[
     // below it. An activation an await already returned into went on to where the next one began: under sequential
     // awaits it has ended, and where it awaits again, the calls still waiting say so.
     let mut waiting = vec![0u32; functions];
+    // Ends each call whose return is among those made before `before` visits, and whatever still stands above it.
+    let mut left_by = 0;
+    let mut give_back = |before: usize, stack: &mut Vec<Frame>, edges: &mut Vec<Edge>, calls: &mut Vec<Call>, costs: &mut Vec<Vec<(u32, u64, bool)>>, on_stack: &mut Vec<u32>, newest: &mut Vec<usize>, waiting: &mut Vec<u32>| {
+        while let Some(&(after, _)) = returns.get(left_by).filter(|(after, _)| *after <= before) {
+            if let Some(at) = stack.iter().rposition(|frame| frame.leaves == Some(left_by)) {
+                while stack.len() > at + 1 {
+                    let gone = pop(stack, edges, calls, costs, on_stack, newest, Some(after));
+                    if !gone.1 {
+                        waiting[gone.0 as usize] += 1;
+                        stack.last_mut().unwrap().pending.push(gone.0);
+                    }
+                }
+                pop(stack, edges, calls, costs, on_stack, newest, Some(after));
+            }
+            left_by += 1;
+        }
+    };
     for (at, place) in tape.iter().enumerate() {
+        give_back(origin[at], &mut stack, &mut edges, &mut calls, &mut costs, &mut on_stack, &mut newest, &mut waiting);
         let function = place.function;
         let here = Some(origin[at]);
         let top = stack.last().unwrap().function;
@@ -272,7 +317,7 @@ pub(crate) fn walk_charging(visits: &[i32], places: &[Option<Place>], shapes: &[
             // A recursion only where the outer call goes on before its caller visits its own body again.
             next[at] != usize::MAX && resumed[next[at]] < caller(&stack, function, &last).1
         };
-        if resumes[at] && top == function && on_stack[function as usize] > 1 {
+        if resumes[at] && top == function && on_stack[function as usize] > 1 && stack.last().unwrap().leaves.is_none() {
             // The outer call goes on: the inner one has ended.
             let gone = pop(&mut stack, &mut edges, &mut calls, &mut costs, &mut on_stack, &mut newest, here);
             if !place.resume && !gone.1 {
@@ -292,7 +337,7 @@ pub(crate) fn walk_charging(visits: &[i32], places: &[Option<Place>], shapes: &[
                 }
             }
         } else if !recursion {
-            while stack.len() > 1 && {
+            while stack.len() > 1 && stack.last().unwrap().leaves.is_none() && {
                 let frame = stack.last().unwrap().function;
                 frame == function || !(live(&stack, frame, &last, &latest) || place.entry && inside(function, frame))
             } {
@@ -335,7 +380,7 @@ pub(crate) fn walk_charging(visits: &[i32], places: &[Option<Place>], shapes: &[
                 Some(_) => Some(stack.len()),
             };
             let shadowed = std::mem::replace(&mut newest[function as usize], stack.len());
-            stack.push(Frame { activation: activations, function, call, visits: 0, begun: at, oldest, awaited: false, resumed: !place.entry, pending: Vec::new(), charge, shadowed });
+            stack.push(Frame { activation: activations, function, call, visits: 0, begun: at, oldest, awaited: false, resumed: !place.entry, pending: Vec::new(), charge, leaves: leaves[at], shadowed });
         } else if place.resume {
             let frame = stack.last_mut().unwrap();
             for settled in frame.pending.drain(..) {
@@ -353,6 +398,7 @@ pub(crate) fn walk_charging(visits: &[i32], places: &[Option<Place>], shapes: &[
             latest[home as usize] = at;
         }
     }
+    give_back(visits.len(), &mut stack, &mut edges, &mut calls, &mut costs, &mut on_stack, &mut newest, &mut waiting);
     while stack.len() > 1 {
         pop(&mut stack, &mut edges, &mut calls, &mut costs, &mut on_stack, &mut newest, None);
     }
@@ -374,3 +420,7 @@ pub(crate) fn walk_charging(visits: &[i32], places: &[Option<Place>], shapes: &[
 #[cfg(test)]
 #[path = "story_amplifiers_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "story_amplifiers_returns_tests.rs"]
+mod returns_tests;

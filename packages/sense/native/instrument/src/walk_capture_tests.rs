@@ -15,13 +15,13 @@ fn a_function_whose_probe_moved_in_front_of_its_parameters_hands_them_in_its_bod
     let out = code("function f(a, { b, c: [d] }, ...e) { return b }\n", "f.js");
     assert!(out.contains("{__vaL&&__vaL(1,\"~^a,b,d,e\",f,a,b,d,e); return (__vaL||__vaT)(1,\"<f\",b) }"), "{out}");
     let out = code("const g = (a, { b }) => a + b;\n", "f.js");
-    assert!(out.contains("=> (__vaL&&__vaL(1,\"~^a,b\",g,a,b),a + b)"), "{out}");
+    assert!(out.contains("=> (__vaL&&__vaL(1,\"~^a,b\",g,a,b),(__vaL||__vaT)(1,\"$\",a + b))"), "{out}");
 }
 
 #[test]
 fn an_expression_arrow_hands_its_parameters_inside_the_expression() {
     let out = code("const g = (n) => n * 2;\n", "f.js");
-    assert!(out.contains("(n) => (__va(1),__vaL&&__vaL(1,\"^n\",g,n),n * 2)"), "{out}");
+    assert!(out.contains("(n) => (__va(1),__vaL&&__vaL(1,\"^n\",g,n),(__vaL||__vaT)(1,\"$\",n * 2))"), "{out}");
 }
 
 #[test]
@@ -186,7 +186,19 @@ fn a_function_whose_probe_moves_in_front_of_its_parameters_marks_its_entry_there
 fn a_generator_and_a_function_with_no_parameters_hand_nothing() {
     let out = code("function* f(a) { yield a }\nfunction g() {}\n", "f.js");
     assert!(!out.contains("__vaL&&__vaL(1,"), "{out}");
-    assert!(!out.contains("__vaL&&__vaL(2,"), "{out}");
+    assert!(!out.contains("__vaL&&__vaL(2,\"^"), "{out}");
+}
+
+#[test]
+fn a_named_function_says_where_it_ends_when_no_value_of_its_own_does() {
+    let out = code("function f(a) { if (a) return; g() }\n", "f.js");
+    assert!(out.contains("{__vaL&&__vaL(1,\"$\");return;}"), "{out}");
+    assert!(out.contains("g() ;__vaL&&__vaL(1,\"$\")}"), "{out}");
+    // What ends in a `return` or a `throw` has no end to fall off, and no name, none to say.
+    for source in ["function f() { return 1 }\n", "function f() { throw 1 }\n", "function* f() { yield 1 }\n"] {
+        let out = code(source, "f.js");
+        assert!(!out.contains("\"$\""), "{source}: {out}");
+    }
 }
 
 #[test]

@@ -82,6 +82,7 @@ impl Walker<'_> {
         let scope = self.scope();
         // A callback named by a hint, `f/map.arg0`, hands its value back under that name; one with no name, nothing.
         scope.result = hands.filter(|_| !scope.anonymous);
+        let ends = scope.result;
         // Each value no parameter holds is noted where a guard reads it, on the step the entry marks.
         let mut marks = false;
         let passes = self.unprobed.passes((span.start, span.end), generator) == Passes::Own;
@@ -133,15 +134,26 @@ impl Walker<'_> {
                         (None, _) => {}
                     }
                     w.list(&body.statements, "", entry);
+                    // Where the body falls off its end, unless its last statement already left.
+                    let left = matches!(body.statements.last(), Some(Statement::ReturnStatement(_) | Statement::ThrowStatement(_)));
+                    if let Some(region) = ends.filter(|_| !left) {
+                        w.push(body.span.end - 1, format_args!(";{}", capture::exit(region)));
+                    }
                 }
-                Body::Expression(expression) if !body_probe && handed.is_none() => w.visit_expression(expression),
+                Body::Expression(expression) if !body_probe && handed.is_none() => match ends {
+                    Some(region) => w.through_tap(region, "$", expression),
+                    None => w.visit_expression(expression),
+                },
                 Body::Expression(expression) => {
                     // `(n) => n * 2` becomes `(n) => (probe, handed, n * 2)`.
                     let span = expression.span();
                     let probe = if body_probe { format!("{},", w.probe(entry)) } else { String::new() };
                     let handed = handed.as_ref().map_or(String::new(), |handed| format!("{handed},"));
                     w.push(span.start, format_args!("({probe}{handed}"));
-                    w.visit_expression(expression);
+                    match ends {
+                        Some(region) => w.through_tap(region, "$", expression),
+                        None => w.visit_expression(expression),
+                    }
                     w.push(span.end, format_args!(")"));
                 }
             }

@@ -950,7 +950,7 @@ variance story --file src/cart.test.ts --growth
 growth  read from 2 stories
   1 of 1 function handed lists of different lengths visited some code more times than the longer list explains, the furthest beyond it first;
   a longer list is not the only thing that differs between two calls, so read one before you change it
-  a story records no returns, so a function counts as returned once another function runs and the story never comes back to it; a call made as the last thing a function does is charged to the caller below it, which a row names as through that function or directly, and a function nothing instrumented called, such as a test in a file the run did not instrument, is called by the runner; a call a function makes of itself counts in the outer call, and of the lists a call is handed, only the longest array is read
+  a call is nested as it ran where its return is recorded; one that threw, or of an async function or a generator that waits, counts as returned once another function runs and the story never comes back to it, so a call made after it may be charged to it or to a caller below it, which a row names as through that function or directly; and a function nothing instrumented called, such as a test in a file the run did not instrument, is called by the runner; a call a function makes of itself counts in the outer call, and of the lists a call is handed, only the longest array is read
   beyond 72  12 items 144 visits,  6 items 36 visits  src/cart.ts:12-16  clashes
       `offers` of 12 items in src/cart.test.ts > checks twelve offers
       `offers` of 6 items in src/cart.test.ts > checks six offers
@@ -1111,7 +1111,7 @@ amplifiers  read from 3 stories
   1 caller called a function more than once in one run, marked rows first, then the most visits beyond one call;
   quadratic, 1 of those shown: across three sizes or more of one test, each size makes more calls each time the caller runs and more visits each call
   growing, 1 of those shown: within one run of the caller, over eight calls or more, each call makes more visits the later it comes
-  a story records no returns, so a function counts as returned once another function runs and the story never comes back to it; a call made as the last thing a function does is charged to the caller below it, which a row names as through that function or directly, and a function nothing instrumented called, such as a test in a file the run did not instrument, is called by the runner
+  a call is nested as it ran where its return is recorded; one that threw, or of an async function or a generator that waits, counts as returned once another function runs and the story never comes back to it, so a call made after it may be charged to it or to a caller below it, which a row names as through that function or directly; and a function nothing instrumented called, such as a test in a file the run did not instrument, is called by the runner
   beyond 280  3-15 calls each run  4-16 visits each call  in 3 stories  quadratic  growing in 1 story
       src/cart.ts:4-8 Cart/addAll
         calls src/cart.ts:10-15 Cart/add
@@ -1217,12 +1217,12 @@ place to read, not a defect:
   over n items makes the square itself, so a row of the runner is never
   `quadratic` or `unproven`. It can be `growing`: a call costing more for the
   calls before it is work the code under test carried.
-- **A story records no returns.** A function counts as returned once another
-  function runs and the story comes back neither to it nor, before its caller
-  goes on, to a callback written in it, so a call made as the last thing a
-  function does is counted for the caller below it. The row then names
-  that function, `through` it `or directly`: open both. A callback written
-  inside its caller counts for that caller.
+- **Some returns are not recorded.** A call that threw, or of an async function
+  or a generator that waits, counts as returned once another function runs and
+  the story comes back neither to it nor, before its caller goes on, to a
+  callback written in it, so a call made after it may be counted for it or for a
+  caller below. The row then names that function, `through` it `or directly`:
+  open both.
 - **It has counts, not times.** [Measure the time](#is-the-change-faster) before
   you change a row.
 

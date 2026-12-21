@@ -27,6 +27,8 @@ interface Saying {
   unnote(): void;
   /** The step the last visit stands on: how many visits were taped before it, 0 when the tape dropped one. */
   step(): number;
+  /** The call that entered `region`, the realm's index of a function's own, has returned. */
+  left(region: number): void;
 }
 
 /** The notes `engine`'s rows hand over, said through `saying`; `parts` where the tap is a live head's. */
@@ -49,14 +51,17 @@ function createHandOver(engine: Engine, parts: Parts | undefined, saying: Saying
   let asking = false;
 
   // What a row's regions hand over: the names the walk wrote, and their values. A `return` or a `throw` (`<`, `!`)
-  // is answered with its value, which the code goes on with.
+  // is answered with its value, which the code goes on with. A function's end without a value of its own (`$`)
+  // says only that it returned, as a `return` does before it gives.
   const handing =
-    (module: ModuleId) =>
+    (module: ModuleId, base: number) =>
     (region: number, names: string, ...values: unknown[]): unknown => {
       if (asking) return values[0];
+      const mark = names.charCodeAt(0);
+      if (mark === 36 || mark === 60) saying.left(base + region);
+      if (mark === 36) return values[0];
       asking = true;
       try {
-        const mark = names.charCodeAt(0);
         if (mark === 60 || mark === 33) gave(module, region, names, values[0]);
         else if (mark === 61) passed(module, region, names, values[0]);
         else hand(module, region, names, values);

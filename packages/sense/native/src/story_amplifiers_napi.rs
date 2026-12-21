@@ -101,7 +101,7 @@ pub fn story_amplifiers(stories: Vec<String>, limit: u32) -> napi::Result<Amplif
             let story = story_file::decode(&std::fs::read(path).ok()?).ok()?;
             let (places, shapes, functions, unresolved) = regions[directory].places(&story.rows);
             let function = |at: u32| (directory as u32, functions[at as usize].0, functions[at as usize].1);
-            let edges = story_amplifiers::walk(&story.visits, &places, &shapes)
+            let edges = story_amplifiers::walk(&story.visits, &story.returns, &places, &shapes)
                 .0
                 .into_iter()
                 .map(|edge| Edge {

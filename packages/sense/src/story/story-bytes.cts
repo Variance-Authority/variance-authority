@@ -89,6 +89,23 @@ function storyBytes(
   // the later.
   const ticks: number[] = [];
   const tapeTicks = tape.ticks ?? [];
+  // The tape's returns in what is taken, each at its place in `entries`: one made after the last visit taken is in it.
+  const returns: number[] = [];
+  const tapeExits = tape.exits ?? [];
+  const leave = (from: number, to: number, offset: number): void => {
+    let exit = 0;
+    for (let high = tapeExits.length / 2; exit < high; ) {
+      const middle = (exit + high) >> 1;
+      if (tapeExits[middle * 2]! <= from) exit = middle + 1;
+      else high = middle;
+    }
+    for (; exit * 2 < tapeExits.length && tapeExits[exit * 2]! <= to; exit += 1) {
+      const index = tapeExits[exit * 2 + 1]!;
+      const low = rowAt(bases, index);
+      const base = dense.get(low);
+      if (base !== undefined) returns.push(offset + tapeExits[exit * 2]! - from, base + index - bases[low]!);
+    }
+  };
   const take = (from: number, to: number): void => {
     let tick = 0;
     for (let high = tapeTicks.length / 2; tick < high; ) {
@@ -101,6 +118,7 @@ function storyBytes(
       if (ticks[ticks.length - 2] === place) ticks.length -= 2;
       ticks.push(place, Math.round(tapeTicks[tick * 2 + 1]! * 1000) / 1000);
     }
+    const offset = entries.length;
     for (let at = from; at < to; at += 1) {
       const entry = tape.tape[at]!;
       const index = entry & INDEX;
@@ -115,6 +133,7 @@ function storyBytes(
       entries.push((base + index - bases[low]!) | (entry & EVALUATING));
       if (tape.stamps !== undefined) stamps.push(tape.stamps[at]!);
     }
+    leave(from, to, offset);
   };
   // Where each taken segment starts on the tape and in `entries`, so a note
   // said at a tape position lands at the visit it came after.
@@ -193,21 +212,24 @@ function storyBytes(
       ...(page.lost === undefined ? {} : { lost: page.lost }),
       ...(page.parts === undefined || page.parts.length === 0 ? {} : { parts: page.parts }),
       ...(ticks.length === 0 ? {} : { ticks }),
+      ...(returns.length === 0 ? {} : { returns: returns.length / 2 }),
       ...(tape.stamps === undefined ? {} : { stamped: true, ...(page.end === undefined ? {} : { end: page.end }), ...(crossed.length === 0 ? {} : { crossed }) }),
     }),
   );
-  return laid(header, entries, tape.stamps === undefined ? undefined : stamps);
+  return laid(header, entries, tape.stamps === undefined ? undefined : stamps, returns);
 }
 
 /**
  * A story's bytes from its header's text and its visits, with each visit's
  * stamp where it has them, as `decode.ts` documents them. Every writer of a
- * story lays it out here, a Rust test's included. It refers to {@link MAGIC},
- * which a page defines beside its text.
+ * story lays it out here, a Rust test's included. `returns` follow the visits
+ * and their stamps, two `i32` each, as many pairs as the header's `returns`
+ * says. It refers to {@link MAGIC}, which a page defines beside its text.
  */
-function laid(header: Uint8Array, entries: ArrayLike<number>, stamps?: ArrayLike<number>): Uint8Array {
+function laid(header: Uint8Array, entries: ArrayLike<number>, stamps?: ArrayLike<number>, returns?: ArrayLike<number>): Uint8Array {
   const padded = (header.length + 3) & ~3;
-  const out = new Uint8Array(MAGIC.length + 4 + padded + entries.length * (stamps === undefined ? 4 : 12)).fill(0x20);
+  const visited = entries.length * (stamps === undefined ? 4 : 12);
+  const out = new Uint8Array(MAGIC.length + 4 + padded + visited + (returns?.length ?? 0) * 4).fill(0x20);
   const view = new DataView(out.buffer);
   out.set(MAGIC, 0);
   view.setUint32(MAGIC.length, header.length, true);
@@ -215,6 +237,7 @@ function laid(header: Uint8Array, entries: ArrayLike<number>, stamps?: ArrayLike
   const body = MAGIC.length + 4 + padded;
   for (let at = 0; at < entries.length; at += 1) view.setInt32(body + at * 4, entries[at]!, true);
   for (let at = 0; at < (stamps?.length ?? 0); at += 1) view.setFloat64(body + entries.length * 4 + at * 8, stamps![at]!, true);
+  for (let at = 0; at < (returns?.length ?? 0); at += 1) view.setInt32(body + visited + at * 4, returns![at]!, true);
   return out;
 }
 

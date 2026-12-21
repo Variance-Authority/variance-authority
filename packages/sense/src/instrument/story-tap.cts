@@ -35,10 +35,11 @@
  *
  * ## Order, and nothing that looks like structure
  *
- * The tape is the order the probes fired in, in one realm. It holds no
- * entry-and-exit brackets, no depth and no stack: an `await` resumes a function
- * in the middle of somebody else's work, and the tape shows that as it
- * happened rather than nesting it under whoever was entered last.
+ * The tape is the order the probes fired in, in one realm. It holds no depth
+ * and no stack: an `await` resumes a function in the middle of somebody else's
+ * work, and the tape shows that as it happened rather than nesting it under
+ * whoever was entered last. Where each function returned is kept beside the
+ * tape, see {@link Tape.exits}: it is not a visit.
  *
  * ## What the code said on the way
  *
@@ -92,6 +93,12 @@ interface Tape {
    * bounds them.
    */
   readonly lines: readonly (readonly [at: number, key: string, line: number, said: number, hook?: 1])[];
+  /**
+   * Each return of a function, in pairs: how many visits were taped before it,
+   * and the realm's index of the function's region. A throw is none, and a
+   * live head keeps none.
+   */
+  readonly exits?: readonly number[];
   /** Notes past any {@link NOTE_LIMIT}, counted and not kept. */
   readonly unnoted: number;
   /**
@@ -201,6 +208,7 @@ function createTap(engine: Engine, limit: number, live = false): Tap {
   let keys: string[] = [];
   let seen = -1;
   let notes: [number, string, string][] = [];
+  let exits: number[] = [];
   let unnoted = 0;
   // How many notes each kind put on the tape: what a region was handed, the
   // browser reported of its frames, or changed on the page, never crowds out
@@ -262,6 +270,10 @@ function createTap(engine: Engine, limit: number, live = false): Tap {
     unnote: () => void (unnoted += 1),
     // Every visit is kept until the tape fills, so one was dropped exactly when the counts part.
     step: () => (taped === visits ? taped : 0),
+    // A tape that stopped keeps no return of what it did not tape.
+    left: (region) => {
+      if (parts === undefined && taped === visits) exits.push(taped, region);
+    },
   });
 
   const record = (entry: number): void => {
@@ -318,7 +330,7 @@ function createTap(engine: Engine, limit: number, live = false): Tap {
       const registered = inner.r(id, count);
       let probes = known.get(registered.b);
       if (probes === undefined) {
-        probes = engine.probes(root, registered.f, registered.s, registered.b, pass, handOver.handing(id));
+        probes = engine.probes(root, registered.f, registered.s, registered.b, pass, handOver.handing(id, registered.b));
         known.set(registered.b, probes);
         rowIds.push(id);
         rowCounts.push(count);
@@ -364,7 +376,7 @@ function createTap(engine: Engine, limit: number, live = false): Tap {
     root,
     engine,
     read() {
-      return { tape, taped, visits, at, keys, notes, lines, unnoted, held: handOver.held, rows: { ids: rowIds, counts: rowCounts, bases: rowBases }, ticks: [...ticks, taped, now()] };
+      return { tape, taped, visits, at, keys, notes, lines, exits, unnoted, held: handOver.held, rows: { ids: rowIds, counts: rowCounts, bases: rowBases }, ticks: [...ticks, taped, now()] };
     },
     note(text: string): void {
       if (parts !== undefined) {
@@ -408,6 +420,7 @@ function createTap(engine: Engine, limit: number, live = false): Tap {
     },
     reset(): void {
       notes = [];
+      exits = [];
       handOver.reset();
       lines = [];
       unnoted = 0;

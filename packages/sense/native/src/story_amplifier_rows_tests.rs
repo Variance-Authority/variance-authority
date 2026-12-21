@@ -157,3 +157,18 @@ fn a_story_that_ran_a_file_at_a_text_the_record_holds_no_functions_for_marks_not
 fn stories_of_one_key_share_a_family_and_a_story_without_one_is_alone() {
     assert_eq!(families([Some(Some("a")), Some(None), Some(Some("b")), Some(Some("a")), None].into_iter()), vec![0, 6, 1, 0, 9]);
 }
+
+#[test]
+fn a_recursion_whose_one_run_makes_every_call_is_not_hidden_by_the_runs_that_make_one() {
+    // A tree walk over `n` siblings: one run calls once a sibling, each later call walking less, and every sibling's own
+    // run calls once more. The mean run makes two calls at every size.
+    let read = |n: u64| {
+        let mut runs = vec![(1..=n).rev().map(|walked| walked + 1).collect::<Vec<u64>>()];
+        runs.extend((0..n).map(|_| vec![1]));
+        let (calls, visits) = runs.iter().fold((0, 0), |(calls, visits), run| (calls + run.len() as u64, visits + run.iter().sum::<u64>()));
+        let edge = Edge { caller: Some(F), callee: G, calling: n + 1, calls, visits, runs, through: None };
+        Read { story: n as usize, family: 0, partial: false, edges: vec![edge] }
+    };
+    let rows = amplifiers(&[read(8), read(32), read(128)]);
+    assert!(rows[0].quadratic, "{:?}", rows[0]);
+}

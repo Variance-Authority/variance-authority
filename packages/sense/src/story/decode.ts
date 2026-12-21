@@ -3,7 +3,7 @@
  * A story read back. The addon is the one reader (`native/src/story_file.rs`):
  * the magic, a `u32` length and that much JSON padded to 4, then an `i32` a
  * visit, those before the case first, then an `f64` a visit where the header
- * says `stamped`; a test's story says `ticks` instead, the clock every few
+ * says `stamped`, then two `i32` a return, as many pairs as `returns` says; a test's story says `ticks` instead, the clock every few
  * hundred visits, which the addon reads and this module leaves out. A visit is an index in the story's own row table, as the
  * realm's are the order its modules registered in, with the evaluating bit as
  * its sign bit. `format.cts` writes it.
@@ -183,8 +183,8 @@ export function decodeStory(bytes: Uint8Array): Story {
 /** What a story's header says, its lists defaulted where the writer left them out. */
 function toldIn(header: string): Omit<Story, 'before' | 'visits' | 'stamps'> {
   const told = JSON.parse(header) as Omit<Story, 'before' | 'visits' | 'stamps' | 'notes' | 'beforeNotes' | 'unnoted' | 'lines' | 'beforeLines'> &
-    Partial<Pick<Story, 'notes' | 'beforeNotes' | 'unnoted' | 'lines' | 'beforeLines'>> & { before?: unknown; stamped?: unknown };
-  const { before: _before, stamped: _stamped, ...rest } = told;
+    Partial<Pick<Story, 'notes' | 'beforeNotes' | 'unnoted' | 'lines' | 'beforeLines'>> & { before?: unknown; stamped?: unknown; returns?: unknown };
+  const { before: _before, stamped: _stamped, returns: _returns, ...rest } = told;
   return {
     ...rest,
     notes: told.notes ?? [],

@@ -1,0 +1,44 @@
+// compass: variance-authority.reach.story
+
+//! Frames read from the returns a story records.
+
+use super::{walk, Place, Shape};
+
+const F: u32 = 0;
+const G: u32 = 1;
+
+fn places() -> Vec<Option<Place>> {
+    let at = |function, owner: Option<u32>| Some(Place { function, entry: owner.is_none(), owner, resume: false });
+    vec![at(F, None), at(F, Some(0)), at(F, Some(0)), at(G, None), at(G, Some(3))]
+}
+
+fn plain(count: usize) -> Vec<Shape> {
+    vec![Shape { callback: false, enclosing: None, compares: false }; count]
+}
+
+#[test]
+fn a_recursion_whose_calls_return_is_nested_and_its_walk_belongs_to_the_call_that_made_it() {
+    // `f` calls `f` calls `f`, and only the innermost calls `g` after nothing of its own: no body visit tells.
+    let visits = [0, 0, 0, 3, 4];
+    let returns = [(5, 3), (5, 0), (5, 0), (5, 0)];
+    let edges = walk(&visits, &returns, &places(), &plain(2)).0;
+    let edge = |caller, callee| edges.iter().find(|edge| (edge.caller, edge.callee) == (caller, callee)).map(|edge| edge.calls);
+    assert_eq!((edge(None, F), edge(Some(F), F), edge(Some(F), G)), (Some(1), Some(2), Some(1)));
+}
+
+#[test]
+fn a_call_after_a_return_is_not_charged_to_the_call_that_returned() {
+    let visits = [0, 3, 0, 3];
+    let returns = [(2, 3), (2, 0), (4, 3), (4, 0)];
+    let edges = walk(&visits, &returns, &places(), &plain(2)).0;
+    let roots: Vec<_> = edges.iter().filter(|edge| edge.caller.is_none()).map(|edge| (edge.callee, edge.calls)).collect();
+    assert_eq!(roots, vec![(F, 2)]);
+}
+
+#[test]
+fn a_call_that_made_no_return_is_inferred_as_one_that_threw() {
+    // `f` threw out to the runner, which calls `g`: nothing keeps `f` on the stack.
+    let visits = [0, 1, 3];
+    let edges = walk(&visits, &[(3, 3)], &places(), &plain(2)).0;
+    assert_eq!(edges.iter().map(|edge| (edge.caller, edge.callee)).collect::<Vec<_>>(), vec![(None, F), (None, G)]);
+}

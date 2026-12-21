@@ -329,7 +329,10 @@ impl<'a> Visit<'a> for Walker<'_> {
     }
 
     fn visit_return_statement(&mut self, it: &ReturnStatement<'a>) {
-        self.result(it.argument.as_ref(), '<');
+        match &it.argument {
+            Some(argument) => self.result(Some(argument), '<'),
+            None => self.returns(it.span),
+        }
     }
 
     fn visit_throw_statement(&mut self, it: &ThrowStatement<'a>) {

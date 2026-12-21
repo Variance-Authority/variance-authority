@@ -969,6 +969,6 @@ exit 0
       }
     ],
     "more": 56,
-    "limit": "a story records no returns, so a function counts as returned once another function runs and the story never comes back to it; a call made as the last thing a function does is charged to the caller below it, which a row names as through that function or directly, and a function nothing instrumented called, such as a test in a file the run did not instrument, is called by the runner"
+    "limit": "a call is nested as it ran where its return is recorded; one that threw, or of an async function or a generator that waits, counts as returned once another function runs and the story never comes back to it, so a call made after it may be charged to it or to a caller below it, which a row names as through that function or directly; and a function nothing instrumented called, such as a test in a file the run did not instrument, is called by the runner"
   }
 }

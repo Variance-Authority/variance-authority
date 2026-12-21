@@ -88,9 +88,12 @@ pub(crate) fn amplifiers<F: Copy + Eq + std::hash::Hash + Ord>(reads: &[Read<Edg
                 .iter()
                 .filter(|(_, _, _, edge)| !edge.runs.is_empty())
                 .map(|(story, family, _, edge)| {
-                    let runs = edge.runs.len() as f64;
-                    let (calls, visits) = edge.runs.iter().fold((0, 0), |(calls, visits), run| (calls + run.len(), visits + run.iter().sum::<u64>()));
-                    (*story, *family, (calls as f64 / runs, visits as f64 / runs))
+                    // The run a call is made in, on average: a recursion's many activations that call once or twice would
+                    // otherwise hide the one that makes every call.
+                    let (calls, sized, visits) = edge.runs.iter().fold((0, 0, 0), |(calls, sized, visits), run| {
+                        (calls + run.len(), sized + run.len() * run.len(), visits + run.len() as u64 * run.iter().sum::<u64>())
+                    });
+                    (*story, *family, (sized as f64 / calls as f64, visits as f64 / calls as f64))
                 })
                 .collect();
             points.sort_by_key(|(_, family, _)| *family);
