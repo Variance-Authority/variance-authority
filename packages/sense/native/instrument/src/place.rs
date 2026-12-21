@@ -53,7 +53,7 @@ use oxc_span::GetSpan;
 use crate::cut::{self, Cut, Utf16};
 use crate::dialect::dialect;
 use crate::fires::Fires;
-use crate::header::header;
+use crate::header;
 use crate::lines::Lines;
 use crate::walk::{Block, Kind};
 
@@ -125,7 +125,7 @@ pub fn place(
 
     // The module's own probe is the header's: an authored region the module's
     // code carries fires once the header has run.
-    let mut head = header(module, cut.blocks.len());
+    let mut head = header::for_blocks(module, &cut.blocks);
     for ordinal in fires.regions.first().into_iter().flatten().filter(|it| **it != 0) {
         head.push_str(&format!("__va({ordinal});"));
     }

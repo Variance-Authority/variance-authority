@@ -59,7 +59,7 @@ pub fn cut_with(grammar: Grammar, source: &str, walk: impl FnOnce(Node, &str, &m
         return None;
     }
     let mut blocks =
-        vec![Block { kind: Kind::Module, owner: None, name: String::new(), path: "module".into(), start: 0, end: source.len() as u32, guard: None }];
+        vec![Block { kind: Kind::Module, declaration_probe: false, owner: None, name: String::new(), path: "module".into(), start: 0, end: source.len() as u32, guard: None }];
     walk(root, source, &mut blocks);
     let digests = own_digests(source, &blocks);
     if !source.is_ascii() {

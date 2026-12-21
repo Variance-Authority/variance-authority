@@ -1004,8 +1004,29 @@ The last lines of the answer count what was not read:
 - files the recording holds no functions for, such as a built `dist/`;
 - calls handed more than a note holds, 240 characters: a longer list may be past
   the cut;
-- stories that lost some of what their test ran or said: give the test fewer
-  items.
+- [stories that lost some of what their tests ran or said](#when-the-detectors-report-incomplete-stories).
+
+### When the detectors report incomplete stories
+
+The story header reports gaps in the ordered recording. Synchronous JavaScript
+tests in Node also keep region visit counts, direct array measurements, and
+work per caller and callee. Those measurements can still supply size
+comparisons after the ordered recording fills. Work charged to a callback
+needs the ordered recording. The `growing` amplifier mark can also use calls
+kept in order by the detector, up to 256 calls in one caller activation.
+
+When `--growth` says a story “lost some of what its test ran or said”,
+comparisons can still use the calls and lists it read. A size estimated from
+region visits needs counts for the whole case. When `--amplifiers` says a story
+“lost some of what its test ran, or another test ran in the middle of it”, that
+story supplies no evidence for a mark. Other sizes in the same family can
+still supply evidence.
+
+If a detector needs evidence that exceeded the recording limit, rerun with
+fewer items. If one function was handed arrays at many lengths within one
+test, record each input size as its own test. If the tests interleaved, record
+the affected test on its own. If the detector reports unresolved files,
+record against the source you want to compare.
 
 ### A size no list says
 
@@ -1084,7 +1105,9 @@ the engine compiled it, and its rounds hold that cost; with sizes run smallest
 first it would slow the fewest rounds and hide a rise, so it is left out of the
 time reading, and a family must still reach three counts without it. A Rust
 story keeps no clock, and a story a browser page hands over keeps none yet, so
-this reads JavaScript stories that ran in Node only.
+this reads JavaScript stories that ran in Node only. A case whose route filled
+can still supply region counts, while hidden timing needs the whole route for
+each size it reads.
 
 A cost a fixed per-round cost swamps is not read. A scan that reads a file in
 8 KiB chunks up to a 1 MiB cap and re-splits its text on each read is quadratic
@@ -1193,10 +1216,8 @@ place to read, not a defect:
 - **A mark needs enough points.** Two sizes always rise together, so a row
   seen at fewer than three sizes of one test is never `quadratic`, and a row
   with fewer than eight calls in one run of its caller is never `growing`
-  there. A story that lost some of what its test ran, in which
-  another test ran in the middle, or that ran a file at a text the record
-  holds no functions for, marks nothing: the walk cannot place that file's
-  visits, so every call's cost would leave them out.
+  there. [Incomplete stories](#when-the-detectors-report-incomplete-stories)
+  and stories with unresolved source supply no evidence for marks.
 - **Calls that run at once prove nothing.** Code after an `await` runs when the
   promise settles, amid whatever else started meanwhile, and the story cannot
   say which call it belongs to. A run of the caller in which a call took work

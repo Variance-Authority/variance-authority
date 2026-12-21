@@ -7,7 +7,7 @@
 use rustc_hash::FxHashMap;
 
 use crate::story_amplifiers::Edge;
-use crate::story_amplifiers_marks::{growing, quadratic, sized, unproven};
+use crate::story_amplifiers_marks::{quadratic, sized, unproven};
 
 /// One story's edges, by the story's index among those read.
 pub(crate) struct Read<E = Edge> {
@@ -84,7 +84,7 @@ pub(crate) fn amplifiers<F: Copy + Eq + std::hash::Hash + Ord>(reads: &[Read<Edg
             let sampled: Vec<_> = crossed
                 .iter()
                 .filter_map(|(story, family, partial, edge)| {
-                    let (visits, calls) = edge.runs.iter().map(|run| (run.iter().sum::<u64>(), run.len())).max_by_key(|&(visits, calls)| (calls > 1, visits, calls))?;
+                    let (calls, visits) = edge.evidence.sampled?;
                     Some((*story, *family, *partial, (calls as f64, visits as f64)))
                 })
                 .collect();
@@ -93,7 +93,7 @@ pub(crate) fn amplifiers<F: Copy + Eq + std::hash::Hash + Ord>(reads: &[Read<Edg
             let families: Vec<Vec<(f64, f64)>> = points.chunk_by(|one, other| one.1 == other.1).map(|family| family.iter().map(|(_, _, point)| *point).collect()).collect();
             let quadratic = caller.is_some() && families.iter().any(|family| quadratic(family));
             let mut grew: Vec<(usize, u64)> =
-                crossed.iter().filter(|(_, _, partial, edge)| !partial && edge.runs.iter().any(|run| growing(run))).map(|(story, _, _, edge)| (*story, edge.calls)).collect();
+                crossed.iter().filter(|(_, _, partial, edge)| !partial && edge.evidence.growing).map(|(story, _, _, edge)| (*story, edge.calls)).collect();
             grew.sort_by(|one, other| other.1.cmp(&one.1).then(one.0.cmp(&other.0)));
             // A family at enough sizes has answered for itself, so pooled tests only lead where no family could.
             let answered = families.iter().any(|family| sized(family));
@@ -174,7 +174,7 @@ pub(crate) fn merged<K: Copy, I: Eq + std::hash::Hash>(reads: Vec<Read<Edge<K>>>
                     calling: edge.calling,
                     calls: edge.calls,
                     visits: edge.visits,
-                    runs: edge.runs,
+                    evidence: edge.evidence,
                     through: edge.through.map(|(function, count)| (name(function), count)),
                 })
                 .collect(),

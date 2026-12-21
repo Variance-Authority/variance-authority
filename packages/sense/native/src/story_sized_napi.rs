@@ -33,6 +33,41 @@ type Counted = (FxHashMap<Held, u64>, FxHashMap<Held, Rounds>, Family, Vec<(u32,
 /// the files it could not place.
 type Member = (u32, FxHashMap<u32, u64>, FxHashMap<u32, Rounds>, Vec<String>);
 
+fn place_counts(
+    directory: u32,
+    regions: &Regions<'_>,
+    rows: &[(String, u32)],
+    key: Family,
+    read: impl Fn(usize) -> (u64, Option<Rounds>),
+) -> Counted {
+    let mut timed = FxHashMap::default();
+    let mut visits = FxHashMap::default();
+    let mut modules = Vec::new();
+    let mut unplaced = Vec::new();
+    let mut base = 0;
+    for (id, count) in rows {
+        if let Some(module) = regions.module(id, *count) {
+            for ordinal in 0..*count {
+                let (seen, timing) = read(base + ordinal as usize);
+                if seen == 0 {
+                    continue;
+                }
+                let held = (directory, module.row, ordinal, module.around[ordinal as usize]);
+                visits.insert(held, seen);
+                if let Some(rounds) = timing {
+                    timed.insert(held, rounds);
+                }
+            }
+            modules.push((directory, module));
+        } else {
+            unplaced.push(id.clone());
+        }
+        base += *count as usize;
+    }
+    unplaced.sort_unstable();
+    (visits, timed, key, modules, unplaced)
+}
+
 /// A region whose visits grew faster than the family's size.
 #[napi(object)]
 pub struct SizedRegion {
@@ -97,8 +132,17 @@ pub fn story_sized(stories: Vec<String>, sizing: Vec<bool>, process: Vec<String>
         .map(|path| {
             let path = Path::new(path);
             let directory = directories.binary_search(&path.parent()?).ok()?;
-            let story = story_file::decode(&std::fs::read(path).ok()?).ok()?;
-            let key = family(&story.header)?;
+            let (header, source) = story_file::observations::<Vec<(usize, u64)>>(path, "counts")?;
+            let key = family(&header)?;
+            let story = match source {
+                story_file::Observations::Recorded { rows, points } => {
+                    let counts: FxHashMap<_, _> = points.into_iter().collect();
+                    return Some(place_counts(directory as u32, &regions[directory], &rows, key, |at| {
+                        (counts.get(&at).copied().unwrap_or(0), None)
+                    }));
+                }
+                story_file::Observations::Tape(story) => story,
+            };
             // A tape cut short is not its test's whole work. A file the record holds no functions for, such as a
             // dependency's, loses its own regions; where every story of the family lost the same ones, the walks
             // elsewhere still say the size, which the family checks.
@@ -119,33 +163,12 @@ pub fn story_sized(stories: Vec<String>, sizing: Vec<bool>, process: Vec<String>
                 }
             }
             let time = clock(&story);
-            let mut timed: FxHashMap<Held, Rounds> = FxHashMap::default();
-            let mut visits: FxHashMap<Held, u64> = FxHashMap::default();
-            let mut modules = Vec::new();
-            let mut unplaced = Vec::new();
-            let mut base = 0;
-            for (id, count) in &story.rows {
-                let Some(module) = regions[directory].module(id, *count) else {
-                    unplaced.push(id.clone());
-                    base += *count as usize;
-                    continue;
-                };
-                for ordinal in 0..*count {
-                    let seen = tape[base + ordinal as usize];
-                    if seen > 0 {
-                        let held = (directory as u32, module.row, ordinal, module.around[ordinal as usize]);
-                        visits.insert(held, seen);
-                        let (first, last) = ends[base + ordinal as usize];
-                        if let Some(read) = time.as_ref().and_then(|time| rounds(seen, first as usize, last as usize, time)) {
-                            timed.insert(held, read);
-                        }
-                    }
-                }
-                base += *count as usize;
-                modules.push((directory as u32, module));
-            }
-            unplaced.sort_unstable();
-            Some((visits, timed, key, modules, unplaced))
+            Some(place_counts(directory as u32, &regions[directory], &story.rows, key, |at| {
+                let seen = tape[at];
+                let (first, last) = ends[at];
+                let timing = (seen > 0).then(|| time.as_ref().and_then(|time| rounds(seen, first as usize, last as usize, time))).flatten();
+                (seen, timing)
+            }))
         })
         .collect();
     // One region two records hold is one region: keyed by its file, its text and its ordinal.

@@ -105,7 +105,7 @@ describe('what the program loads before it answers', () => {
       'sense/dist/checkout-path.js',
       'core/dist/span.js',
       'sense/dist/memory-ceiling.js',
-      'sense/dist/addon.js',
+      'sense/dist/addon.cjs',
     ]);
   });
 

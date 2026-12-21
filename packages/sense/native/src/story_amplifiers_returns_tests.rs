@@ -64,7 +64,7 @@ fn the_outer_calls_stay_together_when_an_inner_return_is_unrecorded() {
         let returns = [(2, 3), (7, 3), (visits.len(), 0)];
         let edges = walk(visits, &returns, &places(), &plain(2)).0;
         let calls_of_f = edges.iter().find(|edge| (edge.caller, edge.callee) == (Some(F), G)).unwrap();
-        assert_eq!(calls_of_f.runs, vec![vec![1, 1]]);
+        assert_eq!((calls_of_f.calling, calls_of_f.evidence.sampled), (1, Some((2, 2))));
     }
 }
 
@@ -75,7 +75,7 @@ fn recorded_recursive_returns_still_win_over_a_backward_visit() {
     let returns = [(2, 3), (7, 3), (7, 0), (8, 0)];
     let edges = walk(&visits, &returns, &places(), &plain(2)).0;
     let calls_of_f = edges.iter().find(|edge| (edge.caller, edge.callee) == (Some(F), G)).unwrap();
-    assert_eq!(calls_of_f.runs, vec![vec![1], vec![1]]);
+    assert_eq!((calls_of_f.calling, calls_of_f.evidence.sampled), (2, Some((1, 1))));
 }
 
 #[test]
@@ -85,5 +85,5 @@ fn a_body_visit_after_the_inner_return_preserves_the_inner_match() {
     let returns = [(2, 3), (7, 3), (7, 0)];
     let edges = walk(&visits, &returns, &places(), &plain(2)).0;
     let calls_of_f = edges.iter().find(|edge| (edge.caller, edge.callee) == (Some(F), G)).unwrap();
-    assert_eq!(calls_of_f.runs, vec![vec![1], vec![1]]);
+    assert_eq!((calls_of_f.calling, calls_of_f.evidence.sampled), (2, Some((1, 1))));
 }

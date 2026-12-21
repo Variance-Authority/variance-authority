@@ -2,6 +2,7 @@
 
 use super::{amplifiers, families, marks_nothing, merged, Read};
 use crate::story_amplifiers::Edge;
+use crate::story_amplifiers_marks::RunEvidence;
 
 const F: u32 = 0;
 const G: u32 = 1;
@@ -25,10 +26,18 @@ fn even(entries: u64, calls: u64, visits: u64) -> Vec<Vec<u64>> {
         .collect()
 }
 
+fn run_evidence(runs: Vec<Vec<u64>>) -> RunEvidence {
+    let mut evidence = RunEvidence::default();
+    for costs in runs.into_iter().filter(|costs| !costs.is_empty()) {
+        evidence.observe(costs.len() as u64, costs.iter().sum(), &costs);
+    }
+    evidence
+}
+
 #[test]
 fn one_function_two_records_hold_is_one_function_in_a_row() {
     // The same caller and callee, by their path, text and entry, under another record's rows in each story.
-    let edge = |caller, callee| Edge { caller: Some(caller), callee, calling: 1, calls: 3, visits: 9, runs: even(1, 3, 9), through: None };
+    let edge = |caller, callee| Edge { caller: Some(caller), callee, calling: 1, calls: 3, visits: 9, evidence: run_evidence(even(1, 3, 9)), through: None };
     let reads = vec![
         Read { story: 0, family: 0, partial: false, edges: vec![edge((0, 5, 0), (0, 5, 2))] },
         Read { story: 1, family: 1, partial: false, edges: vec![edge((1, 7, 0), (1, 7, 2))] },
@@ -49,7 +58,7 @@ fn a_family_whose_calls_and_costs_rise_together_only_by_rank_is_not_quadratic() 
         story,
         family: 0,
         partial: false,
-        edges: vec![Edge { caller: Some(F), callee: G, calling, calls, visits, runs: even(calling, calls, visits), through: None }],
+        edges: vec![Edge { caller: Some(F), callee: G, calling, calls, visits, evidence: run_evidence(even(calling, calls, visits)), through: None }],
     };
     let rows = amplifiers(&[point(0, 25, 12, 90), point(1, 4, 2, 33), point(2, 7, 4, 30), point(3, 1, 2, 60), point(4, 1, 2, 60)]);
     assert!(!rows[0].quadratic, "{:?}", rows[0]);
@@ -62,7 +71,7 @@ fn a_family_at_two_sizes_is_not_quadratic() {
         story,
         family: 0,
         partial: false,
-        edges: vec![Edge { caller: Some(F), callee: G, calling: 1, calls, visits, runs: even(1, calls, visits), through: None }],
+        edges: vec![Edge { caller: Some(F), callee: G, calling: 1, calls, visits, evidence: run_evidence(even(1, calls, visits)), through: None }],
     };
     let rows = amplifiers(&[point(0, 5, 35), point(1, 5, 34), point(2, 4, 16)]);
     assert!(!rows[0].quadratic, "{:?}", rows[0]);
@@ -70,7 +79,7 @@ fn a_family_at_two_sizes_is_not_quadratic() {
 
 /// One story crossing `caller` → `callee` once, in its own family unless `family` says otherwise.
 fn crossing(story: usize, family: usize, (caller, callee): (Option<u32>, u32), calls: u64, visits_per_call: u64) -> Read {
-    let edge = Edge { caller, callee, calling: 1, calls, visits: calls * visits_per_call, runs: even(1, calls, calls * visits_per_call), through: None };
+    let edge = Edge { caller, callee, calling: 1, calls, visits: calls * visits_per_call, evidence: run_evidence(even(1, calls, calls * visits_per_call)), through: None };
     Read { story, family, partial: false, edges: vec![edge] }
 }
 
@@ -131,7 +140,7 @@ fn a_family_whose_calls_each_run_barely_differ_is_not_quadratic() {
         story,
         family: 0,
         partial: false,
-        edges: vec![Edge { caller: Some(F), callee: G, calling, calls, visits: calls * visits_per_call, runs: even(calling, calls, calls * visits_per_call), through: None }],
+        edges: vec![Edge { caller: Some(F), callee: G, calling, calls, visits: calls * visits_per_call, evidence: run_evidence(even(calling, calls, calls * visits_per_call)), through: None }],
     };
     let rows = amplifiers(&[point(0, 3, 173, 33), point(1, 10, 577, 90), point(2, 7, 404, 212)]);
     assert!(!rows[0].quadratic, "{:?}", rows[0]);
@@ -166,7 +175,7 @@ fn a_recursion_whose_one_run_makes_every_call_is_not_hidden_by_the_runs_that_mak
         let mut runs = vec![(1..=n).rev().map(|walked| walked + 1).collect::<Vec<u64>>()];
         runs.extend((0..n).map(|_| vec![1]));
         let (calls, visits) = runs.iter().fold((0, 0), |(calls, visits), run| (calls + run.len() as u64, visits + run.iter().sum::<u64>()));
-        let edge = Edge { caller: Some(F), callee: G, calling: n + 1, calls, visits, runs, through: None };
+        let edge = Edge { caller: Some(F), callee: G, calling: n + 1, calls, visits, evidence: run_evidence(runs), through: None };
         Read { story: n as usize, family: 0, partial: false, edges: vec![edge] }
     };
     let rows = amplifiers(&[read(8), read(32), read(128)]);
@@ -177,7 +186,7 @@ fn a_recursion_whose_one_run_makes_every_call_is_not_hidden_by_the_runs_that_mak
 
 /// One story of the edge whose caller's runs made the calls of `runs`, each the visits its call made.
 fn story_of(story: usize, calling: u64, runs: Vec<Vec<u64>>, calls: u64, visits: u64) -> Read<Edge<u32>> {
-    let edge = Edge { caller: Some(F), callee: G, calling, calls, visits, runs, through: None };
+    let edge = Edge { caller: Some(F), callee: G, calling, calls, visits, evidence: run_evidence(runs), through: None };
     Read { story, family: 0, partial: false, edges: vec![edge] }
 }
 
@@ -197,7 +206,7 @@ fn dear_calls_in_one_run_among_cheap_runs_that_call_once_are_linear() {
 
 #[test]
 fn the_figures_of_a_row_come_from_a_run_it_kept() {
-    // One run of two calls is kept; a run of eight that took another activation's work is left out of `runs`.
+    // One run of two calls is kept; a run of eight that took another activation's work is left out of the evidence.
     let rows = amplifiers(&[story_of(0, 2, vec![vec![3, 3]], 10, 30)]);
     assert_eq!((rows[0].calls_per_entry, rows[0].visits_per_call), (Some((2.0, 2.0)), Some((3.0, 3.0))), "{:?}", rows[0]);
 }

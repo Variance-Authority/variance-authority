@@ -155,7 +155,7 @@ impl<'p> Walker<'p> {
     pub fn open(&mut self, kind: Kind, path: &str, start: u32, end: u32, owner: Option<u32>) -> u32 {
         let ordinal = self.blocks.len() as u32;
         let name = self.scope().names.name.clone();
-        self.blocks.push(Block { kind, owner, name, path: path.to_string(), start, end, guard: None });
+        self.blocks.push(Block { kind, declaration_probe: false, owner, name, path: path.to_string(), start, end, guard: None });
         ordinal
     }
 
