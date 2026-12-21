@@ -373,6 +373,20 @@ jobs:
       - uses: ./.github/actions/build
         id: initial
 
+      # Uploaded before the merge below replaces it: a later run of this pull
+      # request and its merge group build this crate, not the merge's.
+      - name: hand the native scanner on
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.initial.outputs.native-artifact }}
+          path: |
+            packages/sense/npm/*/scan.node
+            packages/sense/npm/*/scan.node.tree
+            packages/sense/npm/*/variance.exe
+            packages/sense/npm/*/variance.exe.tree
+          if-no-files-found: error
+          retention-days: 30
+
       # What the line answers, read once and written where the jobs below are
       # handed it: the record, or the line's answer that it gave none. A miss is
       # the run's answer as much as a record is; a job that asked again could
@@ -493,13 +507,15 @@ jobs:
         id: scanner
         if: steps.merge.outputs.merged == 'true'
 
-      # The merge's own build action names the artifact, since the jobs below
-      # download it with that action. One that gives no name predates the
-      # naming and downloads `variance-native`.
-      - name: hand the native scanner on
+      # Only when the merge's crate is another one. The merge's own build
+      # action names the artifact, since the jobs below download it with that
+      # action; one that gives no name predates the naming and downloads
+      # `variance-native`.
+      - name: hand the merge's native scanner on
+        if: steps.merge.outputs.merged == 'true' && steps.scanner.outputs.native-artifact != steps.initial.outputs.native-artifact
         uses: actions/upload-artifact@v7
         with:
-          name: ${{ steps.merge.outputs.merged != 'true' && steps.initial.outputs.native-artifact || steps.scanner.outputs.native-artifact || 'variance-native' }}
+          name: ${{ steps.scanner.outputs.native-artifact || 'variance-native' }}
           path: |
             packages/sense/npm/*/scan.node
             packages/sense/npm/*/scan.node.tree
