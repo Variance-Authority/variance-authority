@@ -5,7 +5,7 @@
  */
 
 import { mapPane, type Beside, type Detail, type Panes, type PlacedModules, type Tab, type Table, type ViewMap } from '@variance-authority/report/map';
-import { evidencePane } from './view-evidence.js';
+import type { evidencePane } from './view-evidence.js';
 import { runOverview } from './view-overview.js';
 import { testsPane } from './view-tests-pane.js';
 import type { ViewTests } from './view-tests.js';
@@ -17,6 +17,7 @@ import { openSections, type Sections } from './view-raw.js';
 export interface PageRead extends Pick<Beside, 'own' | 'grades' | 'change' | 'landed' | 'concurrent'> {
   /** The mainline series. */
   readonly history?: History | undefined;
+  /** The drill-down over the record's regions and test cost; every redraw shares it, so it keeps its place. */
   readonly evidence?: ReturnType<typeof evidencePane> | undefined;
   readonly recording?: string | undefined;
   readonly recordSize?: string | undefined;
@@ -35,7 +36,7 @@ export function viewAddress(hash: string, map: ViewMap | undefined): string {
 }
 
 /** The panes of `record`, recorded for `suite`, with what else the page read. */
-export function panesOf(record: ViewRecord | undefined, suite: string, { history, map, under, tests, own, grades, change, landed, concurrent, evidence: sharedEvidence, recording, recordSize }: PageRead = {}): Panes {
+export function panesOf(record: ViewRecord | undefined, suite: string, { history, map, under, tests, own, grades, change, landed, concurrent, evidence, recording, recordSize }: PageRead = {}): Panes {
   const scope = scopedMap(map);
   const shaped = tests === undefined ? undefined : testsPane(tests, suite, record?.cases,
     scope === undefined ? undefined : new Set(scope.packages.map((one) => one.package)));
@@ -50,7 +51,6 @@ export function panesOf(record: ViewRecord | undefined, suite: string, { history
   const add = (id: string, label: string, table: Table | undefined, more: () => readonly Table[] = () => []): void => {
     if (table !== undefined) tabs.push(tab(id, label, () => [table, ...more()]));
   };
-  const evidence = coverage === undefined ? undefined : sharedEvidence ?? evidencePane(coverage.evidence);
   const metadata = tab('run-metadata', 'Run metadata', () => [...(coverage?.machines === undefined ? [] : [coverage.machines]), ...parts.parts.flatMap((part) => (part.name === 'cases.last' ? part.tables : []))], () => [
       ['suite', suite],
       ['commit', coverage?.commit],

@@ -2,6 +2,8 @@
 // compass: variance-authority.reach.crossings
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { evidencePane } from './view-evidence.js';
+import { panesOf } from './view-panes.js';
+import type { ViewRecord } from './view-record.js';
 import { evidenceChildren, type EvidenceRows } from './view-evidence-data.js';
 
 const ROWS: EvidenceRows = {
@@ -71,6 +73,30 @@ describe('Run evidence', () => {
     expect(location.hash).toBe('#evidence-folder/coverage%2Fpackages%2Fcore');
     shown(pane.showFolder('packages/core', 'coverage'));
     expect(tiles(root).map((tile) => tile.getAttribute('href'))).toEqual(['#module/packages%2Fcore%2Fa.ts', '#module/packages%2Fcore%2Fb.ts']);
+  });
+
+  it('climbs to any folder on its path', () => {
+    const root = shown(evidencePane(() => ROWS).showFolder('packages/core', 'coverage'));
+    const path = [...root.querySelectorAll<HTMLElement>('.evidence-path button')];
+    expect(path.map((step) => step.textContent)).toEqual(['Repository', 'packages', 'core']);
+    path[1]!.click();
+    expect(location.hash).toBe('#evidence-folder/coverage%2Fpackages');
+    path[0]!.click();
+    expect(location.hash).toBe('#evidence-folder/coverage%2F');
+  });
+
+  it('opens from its tab where it was left, and from the address of a folder', () => {
+// The encoder of a record loads Node's own files, which jsdom refuses; the panes read no more of it here.
+    const record = { bytes: new Uint8Array(), parts: { parts: [], ofCase: () => [] } } as unknown as ViewRecord;
+    const panes = panesOf(record, 'unit', { evidence: evidencePane(() => ROWS) });
+    expect(labels(shown(panes.detail('evidence-folder', 'cost/packages/core')!.element!()))).toEqual(['packages/core/a.test.ts · 30 ms']);
+    location.hash = '';
+    const tab = panes.tabs.find(({ id }) => id === 'evidence')!;
+    expect(labels(shown(tab.element!()))).toEqual(['packages/core/a.test.ts · 30 ms']);
+    expect(location.hash).toBe('#evidence-folder/cost%2Fpackages%2Fcore');
+    expect([tab.facts(), tab.tables()]).toEqual([[], []]);
+    expect(panes.detail('evidence-folder', 'time/packages')).toBeUndefined();
+    expect(panes.tabs.find(({ id }) => id === 'overview')!.element!().textContent).toContain('Recorded suite');
   });
 
   it('leaves out the parts of a tile too small to show them', () => {

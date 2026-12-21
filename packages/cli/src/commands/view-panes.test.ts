@@ -99,6 +99,21 @@ describe('the panes of a record', () => {
     ]);
   });
 
+  it('reads what each source file holds and what each test file cost, and leaves a file without regions unread', () => {
+    const { coverage } = openRecord(rawRecord(encodeTestCoverage({
+      ...COVERAGE,
+      tests: [{ ...COVERAGE.tests[0]!, phases: { collect: 60, cases: 40 } }, COVERAGE.tests[1]!],
+      modules: [
+        { ...COVERAGE.modules[0]!, blocks: [COVERAGE.modules[0]!.blocks[0]!, { ...COVERAGE.modules[0]!.blocks[1]!, testFiles: [] }] },
+        { file: 'src/unread.ts', sourceDigest: 'u', instrumented: false, blocks: [] },
+      ],
+    })));
+    expect(coverage!.evidence()).toEqual({
+      coverage: [{ path: 'src/unread.ts', weight: undefined }, { path: 'src/world.ts', weight: 2, entered: 1 }],
+      cost: [{ path: 'src/a.test.ts', weight: 100, before: 60 }, { path: 'src/b.test.ts', weight: 900, before: undefined }],
+    });
+  });
+
   it('counts the test files of a module across all its regions, not its first', () => {
     const [modules] = tab('modules').tables();
     expect(column(modules!, 'module')).toEqual(['src/split.ts', 'src/world.ts']);

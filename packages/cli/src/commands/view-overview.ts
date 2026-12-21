@@ -1,11 +1,11 @@
 // compass: variance-authority.reach.crossings
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { address, html, percentOf, written } from '@variance-authority/report/map';
+import { many } from './prose-counts.js';
 import { evidenceFigures, type EvidenceFile, type EvidenceRows } from './view-evidence-data.js';
 import type { TestSuite } from './view-tests.js';
 
 const NUMBER = new Intl.NumberFormat('en-US');
-const counted = (count: number, noun: string): string => `${NUMBER.format(count)} ${noun}${count === 1 ? '' : 's'}`;
 const milliseconds = (value: number): string => written(value, 'ms');
 
 /** What the figures were recorded from, and what they say nothing about. */
@@ -32,12 +32,12 @@ function finding(label: string, figure: string, reading: string): HTMLElement {
 
 function scopeCard({ suite, commit, testFiles, cases, suites }: OverviewScope): HTMLElement {
   const others = suites.flatMap(({ name, cases: held }) => name === undefined || name === suite || held === 0 ? [] : [{ name, held }]);
-  const counts = [...(testFiles === undefined ? [] : [counted(testFiles, 'test file')]), ...(cases === undefined ? [] : [counted(cases, 'case')])];
+  const counts = [...(testFiles === undefined ? [] : [many(testFiles, 'test file', NUMBER.format)]), ...(cases === undefined ? [] : [many(cases, 'case', NUMBER.format)])];
   const recorded = [counts.join(', '), ...(commit === undefined ? [] : [`recorded at commit ${commit}`])].filter((part) => part !== '').join(', ');
   const card = finding('Recorded suite', suite, recorded === '' ? '' : `${recorded}.`);
   card.classList.add('overview-scope');
   if (others.length > 0) {
-    const left = new Intl.ListFormat('en-US').format(others.map(({ name, held }) => `${name} (${counted(held, 'case')})`));
+    const left = new Intl.ListFormat('en-US').format(others.map(({ name, held }) => `${name} (${many(held, 'case', NUMBER.format)})`));
     const note = html('p', '', `The figures on this page leave out ${left}. To report another suite, run `);
     note.append(html('code', '', `variance view --suite ${others[0]!.name}`), '.');
     card.append(note);

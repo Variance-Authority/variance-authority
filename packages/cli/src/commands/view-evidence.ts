@@ -1,6 +1,7 @@
 // compass: variance-authority.reach.crossings
 import { hierarchy, treemap } from 'd3-hierarchy';
 import { address, html, REST, tableOf, written, type Tab } from '@variance-authority/report/map';
+import { many } from './prose-counts.js';
 import { evidenceChildren, type EvidenceGroup, type EvidenceRows } from './view-evidence-data.js';
 
 const NUMBER = new Intl.NumberFormat('en-US');
@@ -18,10 +19,8 @@ const BANDS = [
 
 type Measure = keyof EvidenceRows;
 
-function humanValue(weight: number | undefined, measure: Measure): string {
-  if (weight === undefined) return 'Unavailable';
-  if (measure === 'cost') return written(weight, 'ms');
-  return `${NUMBER.format(weight)} ${weight === 1 ? 'region' : 'regions'}`;
+function humanValue(weight: number, measure: Measure): string {
+  return measure === 'cost' ? written(weight, 'ms') : many(weight, 'region', NUMBER.format);
 }
 
 function button(text: string, action: () => void): HTMLButtonElement {
@@ -83,7 +82,7 @@ function rectangles(groups: readonly EvidenceTile[], width: number, height: numb
   const root = hierarchy<Tile | EvidenceGroup>({ children: groups }, (node) => 'children' in node ? [...node.children] : undefined)
     .sum((node) => 'weight' in node && !('children' in node && node.children.length > 0) ? node.weight ?? 0 : 0);
   return treemap<Tile | EvidenceGroup>().size([width, height]).paddingTop(({ depth }) => depth === 1 ? HEADER : 0)(root).descendants()
-    .filter(({ depth, x0, x1, y0, y1 }) => depth === 1 || (depth === 2 && x1 > x0 && y1 > y0));
+    .flatMap(({ data, depth, children, x0, x1, y0, y1 }) => 'path' in data && (depth === 1 || (x1 > x0 && y1 > y0)) ? [{ data, children, x0, x1, y0, y1 }] : []);
 }
 
 function tiles(canvas: HTMLElement, groups: readonly EvidenceTile[], measure: Measure, open: (path: string) => void): void {
@@ -91,9 +90,8 @@ function tiles(canvas: HTMLElement, groups: readonly EvidenceTile[], measure: Me
   const { clientWidth, clientHeight } = canvas;
   const parts: HTMLElement[] = [];
   for (const { data, children, x0, x1, y0, y1 } of rectangles(groups, clientWidth, clientHeight)) {
-    if (!('path' in data)) continue;
     const target = data.folder ? button('', () => open(data.path)) : fileLink(data, measure);
-    const value = humanValue(data.weight, measure);
+    const value = humanValue(data.weight!, measure);
     const share = data.share === undefined ? undefined : `${data.share}%`;
     const text = `${data.path}${data.folder ? '/' : ''} · ${value}${share === undefined ? '' : ` · ${share} entered (${NUMBER.format(data.entered!)} of ${NUMBER.format(data.weight!)})`}`;
     const width = x1 - x0;
