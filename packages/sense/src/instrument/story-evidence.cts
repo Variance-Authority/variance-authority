@@ -33,6 +33,7 @@ interface Frame {
   began: number;
   runs: Map<number, Run>;
   outer?: Frame;
+  innerReturned?: true;
   list?: List;
   regions?: Map<number, number>;
 }
@@ -60,11 +61,11 @@ function createEvidence(lengthOf: (value: unknown) => number) {
 
   const count = (caller: Frame, edges: Map<number, Crossing>): void => {
     for (const [callee, run] of caller.runs) {
+      if (run.incomplete) continue;
       const edge = edges.get(callee) ?? edges.set(callee, { caller: caller.entry, callee, calling: 0, calls: 0, visits: 0 }).get(callee)!;
       edge.calling += 1;
       edge.calls += run.calls;
       edge.visits += run.visits;
-      if (run.incomplete) continue;
       if (run.calls === 1) edge.single = Math.max(run.visits, edge.single ?? 0);
       else if (edge.repeated === undefined || run.visits > edge.repeated[1] ||
         (run.visits === edge.repeated[1] && run.calls > edge.repeated[0])) {
@@ -81,10 +82,14 @@ function createEvidence(lengthOf: (value: unknown) => number) {
     run.calls += 1;
     run.visits += cost;
     run.incomplete ||= !returned;
+    // If a recursive ancestor ends without its own marker, a return
+    // matched to an inner frame could have belonged to that ancestor.
+    if (!returned && finished.innerReturned) state.ambiguous = true;
     const outer = finished.outer;
     if (outer === undefined) state.open.delete(finished.entry);
     else {
       state.open.set(finished.entry, outer);
+      if (returned) outer.innerReturned = true;
       if (outer.regions !== undefined) {
         outer.regions.set(finished.entry, (outer.regions.get(finished.entry) ?? 0) + 1);
         for (const [region, visits] of finished.regions ?? []) {
@@ -162,6 +167,7 @@ function createEvidence(lengthOf: (value: unknown) => number) {
         opened.runs.clear();
         delete opened.list;
         delete opened.regions;
+        delete opened.innerReturned;
         const outer = active.open.get(owner);
         if (outer === undefined) delete opened.outer;
         else {
