@@ -10,7 +10,7 @@ use napi_derive::napi;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::case_readings_lay::{self, Announced, Run};
-use crate::off_thread::{off_thread, OffThread};
+use crate::off_thread::{off_thread_on_libuv, OffThread};
 
 use crate::journey_record::Block;
 
@@ -157,7 +157,7 @@ pub fn lay_case_run(previous: Option<Buffer>, fresh: Buffer, files: CaseRunFiles
     let same: Vec<String> = files.same_text.unwrap_or_default();
     let (ran, finished, present, same_before_text) = (files.ran, files.finished, present_of(files.present_under, files.present_among), files.same_before_text);
     let before = files.before;
-    Ok(off_thread(move || {
+    Ok(off_thread_on_libuv(move || {
         let laid = Files {
             ran: ran.into_iter().collect(),
             finished: finished.into_iter().collect(),

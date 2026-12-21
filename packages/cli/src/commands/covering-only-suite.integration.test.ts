@@ -1,8 +1,10 @@
 import { execFile } from 'node:child_process';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
+import { storyDirectory } from '@variance-authority/sense/story';
+import { readTestCoverage, testCoverageFile } from '@variance-authority/sense/test-selection';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { EXIT_CLEAN } from '../exit.js';
 import { run } from './ask-packages.fixture.js';
@@ -29,12 +31,12 @@ const checkout = (suites: Readonly<Record<string, { readonly kind: string }>>): 
   });
 
 /** `vitest run` in `root`, its exit code and both streams. */
-async function vitest(root: string): Promise<{ readonly code: number; readonly output: string }> {
+async function vitest(root: string, env = process.env, timeout?: number): Promise<{ readonly code: number | null; readonly output: string }> {
   try {
-    const { stdout, stderr } = await promisify(execFile)(process.execPath, [resolve(repository, 'node_modules/vitest/vitest.mjs'), 'run'], { cwd: root });
+    const { stdout, stderr } = await promisify(execFile)(process.execPath, [resolve(repository, 'node_modules/vitest/vitest.mjs'), 'run'], { cwd: root, env, timeout, killSignal: 'SIGKILL' });
     return { code: 0, output: stdout + stderr };
   } catch (error) {
-    const failed = error as { code: number; stdout: string; stderr: string };
+    const failed = error as { code: number | null; stdout: string; stderr: string };
     return { code: failed.code, output: failed.stdout + failed.stderr };
   }
 }
@@ -70,6 +72,18 @@ describe('a wrapped run that names no suite', () => {
     expect(out).toContain('src/total.test.ts');
     expect(out).toContain('totals');
   }, 120_000);
+
+  it.each([['without stories', ''], ['with stories', '1']] as const)('publishes the record %s with one Rayon worker', async (_title, stories) => {
+    const root = await checkout({ unit: { kind: 'unit' } });
+    roots.push(root);
+    const { code, output } = await vitest(root, { ...process.env, RAYON_NUM_THREADS: '1', VARIANCE_AUTHORITY_STORY: stories }, 20_000);
+    expect({ code, output }).toEqual({ code: EXIT_CLEAN, output: expect.stringContaining('1 passed') });
+
+    const coverageFile = testCoverageFile(root, { suite: 'unit' });
+    expect((await readTestCoverage(coverageFile)).tests).toMatchObject([{ file: 'src/total.test.ts', complete: true }]);
+    await expect(stat(`${coverageFile}.lock`)).rejects.toMatchObject({ code: 'ENOENT' });
+    if (stories) expect((await readdir(storyDirectory(coverageFile))).filter((file) => file.endsWith('.story'))).toHaveLength(1);
+  }, 60_000);
 
   it('stops among two declared suites, naming both', async () => {
     const root = await checkout({ unit: { kind: 'unit' }, stories: { kind: 'visual' } });
