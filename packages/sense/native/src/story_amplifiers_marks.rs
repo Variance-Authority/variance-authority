@@ -34,17 +34,28 @@ pub(crate) struct RunEvidence {
     pub growing: bool,
 }
 
+pub(crate) fn sample(single: Option<u64>, repeated: Option<(u64, u64)>) -> Option<(u64, u64)> {
+    repeated.or_else(|| single.map(|visits| (1, visits)))
+}
+
 impl FromIterator<Vec<u64>> for RunEvidence {
     fn from_iter<T: IntoIterator<Item = Vec<u64>>>(runs: T) -> Self {
         let mut evidence = Self::default();
-        let rank = |(calls, visits)| (calls > 1, visits, calls);
+        let (mut single, mut repeated) = (None, None);
         for costs in runs {
-            let point = (costs.len() as u64, costs.iter().sum());
-            if evidence.sampled.is_none_or(|previous| rank(point) >= rank(previous)) {
-                evidence.sampled = Some(point);
+            let calls = costs.len() as u64;
+            let visits: u64 = costs.iter().sum();
+            if calls == 1 {
+                single = Some(visits.max(single.unwrap_or(0)));
+            } else if calls > 1 {
+                let best = repeated.get_or_insert((calls, visits));
+                if (visits, calls) > (best.1, best.0) {
+                    *best = (calls, visits);
+                }
             }
             evidence.growing = evidence.growing || growing(&costs);
         }
+        evidence.sampled = sample(single, repeated);
         evidence
     }
 }

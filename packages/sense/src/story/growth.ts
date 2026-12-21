@@ -76,7 +76,7 @@ export interface StoryRead {
   readonly file: string;
   readonly name: string;
   /** `lostSome`: whether the story lost some of what ran, as the addon judges every story. */
-  readonly story: Pick<Story, 'rows' | 'notes' | 'growth'> & { readonly lostSome: boolean };
+  readonly story: Pick<Story, 'rows' | 'notes' | 'growth' | 'growthCapped'> & { readonly lostSome: boolean };
   /** When the story was written, in milliseconds since the epoch. */
   readonly written?: number;
   readonly files: readonly string[];
@@ -202,7 +202,7 @@ export function growthOf(reads: Iterable<StoryRead>): Handed {
   };
   for (const { file, name: test, written = 0, story, files, regions, calls } of reads) {
     read += 1;
-    if (story.lostSome && story.growth === undefined) partial += 1;
+    if (story.growthCapped || (story.lostSome && story.growth === undefined)) partial += 1;
     const ran = story.rows.map(([id], row) => {
       const [path, text] = [files[row]!, textOf(id)];
       const own = regions[row];

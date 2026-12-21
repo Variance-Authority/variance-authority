@@ -56,6 +56,8 @@ export interface Story {
     readonly length: number;
     readonly regions: readonly (readonly [ordinal: number, visits: number])[];
   }[];
+  /** One or more functions exceeded the recorder's array observation budget. */
+  readonly growthCapped?: true;
   /** Each test line a statement of the case ran at, placed as {@link notes} are; `1` marks a hook's. */
   readonly lines: readonly TestLine[];
   /** Each test line run before the case began, placed as {@link beforeNotes} are. */

@@ -7,7 +7,8 @@ interface Crossing {
   calling: number;
   calls: number;
   visits: number;
-  sampled?: [calls: number, visits: number];
+  single?: number;
+  repeated?: [calls: number, visits: number];
 }
 
 interface Run {
@@ -46,8 +47,8 @@ function frame(entry: number, began: number): Frame {
 function caseEvidence() {
   return {
     stack: [frame(0, 0)], spare: [] as Frame[], edges: new Map<number, Map<number, Crossing>>(),
-    open: new Map<number, Frame>(), growth: new Map<number, Map<string, Growth>>() as Map<number, Map<string, Growth>> | undefined,
-    counts: [] as number[], visits: 0, ambiguous: false,
+    open: new Map<number, Frame>(), growth: new Map<number, Map<string, Growth> | null>(),
+    counts: [] as number[], visits: 0, ambiguous: false, growthCapped: false,
   };
 }
 
@@ -57,13 +58,6 @@ function createEvidence(lengthOf: (value: unknown) => number) {
   const cases = new Map<string, ReturnType<typeof caseEvidence>>();
   let active: ReturnType<typeof caseEvidence> | undefined;
 
-  const better = (calls: number, visits: number, prior: Crossing['sampled']): boolean => {
-    if (prior === undefined) return true;
-    const [oldCalls, oldVisits] = prior;
-    if ((calls > 1) !== (oldCalls > 1)) return calls > 1;
-    return visits > oldVisits || (visits === oldVisits && calls > oldCalls);
-  };
-
   const count = (caller: Frame, edges: Map<number, Crossing>): void => {
     for (const [callee, run] of caller.runs) {
       const edge = edges.get(callee) ?? edges.set(callee, { caller: caller.entry, callee, calling: 0, calls: 0, visits: 0 }).get(callee)!;
@@ -71,7 +65,11 @@ function createEvidence(lengthOf: (value: unknown) => number) {
       edge.calls += run.calls;
       edge.visits += run.visits;
       if (run.incomplete) continue;
-      if (better(run.calls, run.visits, edge.sampled)) edge.sampled = [run.calls, run.visits];
+      if (run.calls === 1) edge.single = Math.max(run.visits, edge.single ?? 0);
+      else if (edge.repeated === undefined || run.visits > edge.repeated[1] ||
+        (run.visits === edge.repeated[1] && run.calls > edge.repeated[0])) {
+        edge.repeated = [run.calls, run.visits];
+      }
     }
   };
 
@@ -100,13 +98,18 @@ function createEvidence(lengthOf: (value: unknown) => number) {
       const edges = state.edges.get(finished.entry) ?? state.edges.set(finished.entry, new Map()).get(finished.entry)!;
       count(finished, edges);
     }
-    if (state.growth === undefined || finished.list === undefined || finished.regions === undefined) return;
-    const points = state.growth.get(finished.entry) ?? state.growth.set(finished.entry, new Map()).get(finished.entry)!;
+    if (finished.list === undefined || finished.regions === undefined) return;
+    const recorded = state.growth.get(finished.entry);
+    if (recorded === null) return;
+    const points = recorded ?? new Map<string, Growth>();
+    if (recorded === undefined) state.growth.set(finished.entry, points);
     const point = `${finished.list.length}:${finished.list.name}`;
     const seen = points.get(point);
     if (seen === undefined) {
-      if (points.size === ARRAY_SAMPLES) state.growth = undefined;
-      else points.set(point, { entry: finished.entry, list: finished.list, regions: finished.regions });
+      if (points.size === ARRAY_SAMPLES) {
+        state.growth.set(finished.entry, null);
+        state.growthCapped = true;
+      } else points.set(point, { entry: finished.entry, list: finished.list, regions: finished.regions });
     } else for (const [region, visits] of finished.regions) {
       if (visits > (seen.regions.get(region) ?? 0)) seen.regions.set(region, visits);
     }
@@ -172,7 +175,7 @@ function createEvidence(lengthOf: (value: unknown) => number) {
       if (regions !== undefined && region !== owner) regions.set(region, (regions.get(region) ?? 0) + 1);
     },
     handed(entry: number, names: string, values: readonly unknown[]) {
-      if (active === undefined || active.ambiguous || active.growth === undefined) return;
+      if (active === undefined || active.ambiguous || active.growth.get(entry) === null) return;
       const current = active.open.get(entry);
       if (current === undefined) return;
       let longest = current.list?.length ?? 0;
@@ -198,13 +201,14 @@ function createEvidence(lengthOf: (value: unknown) => number) {
       if (state === undefined) return undefined;
       const counts: [number, number][] = [];
       state.counts.forEach((visits, region) => counts.push([region, visits]));
-      if (state.ambiguous || state.stack.length !== 1) return { counts, amplifiers: undefined, growth: undefined };
+      if (state.ambiguous || state.stack.length !== 1) return { counts, amplifiers: undefined, growth: undefined, growthCapped: false };
       const root = new Map<number, Crossing>();
       count(state.stack[0]!, root);
       return {
         counts,
         amplifiers: [...root.values(), ...[...state.edges.values()].flatMap(edges => [...edges.values()])],
-        growth: state.growth === undefined ? undefined : [...state.growth.values()].flatMap(points => [...points.values()]),
+        growth: [...state.growth.values()].flatMap(points => points === null ? [] : [...points.values()]),
+        growthCapped: state.growthCapped,
       };
     },
     reset() {

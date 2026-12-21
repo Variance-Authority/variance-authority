@@ -225,6 +225,7 @@ function storyBytes(
       ...(returns.length === 0 ? {} : { returns: returns.length / 2 }),
       ...(amplifiers === undefined ? {} : { amplifiers }),
       ...(growth === undefined ? {} : { growth }),
+      ...(evidence?.growthCapped ? { growthCapped: true } : {}),
       ...(counts === undefined ? {} : { counts }),
       ...(tape.stamps === undefined ? {} : { stamped: true, ...(page.end === undefined ? {} : { end: page.end }), ...(crossed.length === 0 ? {} : { crossed }) }),
     }),

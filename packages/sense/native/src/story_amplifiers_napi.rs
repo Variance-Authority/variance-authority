@@ -15,7 +15,7 @@ use serde::Deserialize;
 use crate::record_layout::LAYOUT;
 use crate::story_amplifier_rows::{self, Amplifier, Read};
 use crate::story_amplifiers::{self, Edge};
-use crate::story_amplifiers_marks::RunEvidence;
+use crate::story_amplifiers_marks::{self, RunEvidence};
 use crate::story_file;
 use crate::story_regions::{family, records_of, Family, Regions, Within};
 
@@ -33,7 +33,8 @@ struct RecordedEdge {
     calling: u64,
     calls: u64,
     visits: u64,
-    sampled: Option<(u64, u64)>,
+    single: Option<u64>,
+    repeated: Option<(u64, u64)>,
 }
 
 fn read_edges(path: &Path, directory: usize, regions: &Regions<'_>) -> Option<Told> {
@@ -52,7 +53,9 @@ fn read_edges(path: &Path, directory: usize, regions: &Regions<'_>) -> Option<To
                 Some(caller) => Some(function(caller)?),
                 None => None,
             };
-            let sampled = edge.sampled.filter(|&(calls, visits)| calls > 0 && calls <= edge.calls && visits <= edge.visits);
+            let single = edge.single.filter(|&visits| edge.calls > 0 && visits <= edge.visits);
+            let repeated = edge.repeated.filter(|&(calls, visits)| calls > 1 && calls <= edge.calls && visits <= edge.visits);
+            let sampled = story_amplifiers_marks::sample(single, repeated);
             Some(Edge {
                 caller,
                 callee: function(edge.callee)?,

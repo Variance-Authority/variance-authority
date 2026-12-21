@@ -16,7 +16,7 @@ describe('the evidence after a story fills', () => {
       evidence.visit(12);
       evidence.returned(11);
     }
-    const edge = { caller: 0, callee: 11, calling: 1, calls: 2, visits: 4, sampled: [2, 4] };
+    const edge = { caller: 0, callee: 11, calling: 1, calls: 2, visits: 4, repeated: [2, 4] };
     expect(evidence.read('case')?.amplifiers).toEqual([edge]);
     expect(evidence.read('case')?.amplifiers).toEqual([edge]);
   });
@@ -27,7 +27,7 @@ describe('the evidence after a story fills', () => {
     evidence.visit(13);
     evidence.returned(13);
     expect(evidence.read('case')).toEqual({
-      counts: [[11, 1], [13, 1]], amplifiers: undefined, growth: undefined,
+      counts: [[11, 1], [13, 1]], amplifiers: undefined, growth: undefined, growthCapped: false,
     });
   });
 
@@ -70,10 +70,14 @@ describe('the evidence after a story fills', () => {
       evidence.visit(12);
       evidence.returned(11);
     }
+    evidence.visit(13);
+    evidence.handed(13, 'items', [[1, 2]]);
+    evidence.returned(13);
     expect(evidence.read('case')).toMatchObject({
-      counts: [[11, 33], [12, 33]],
-      amplifiers: [{ callee: 11, calls: 33 }],
-      growth: undefined,
+      counts: [[11, 33], [12, 33], [13, 1]],
+      amplifiers: [{ callee: 11, calls: 33 }, { callee: 13, calls: 1 }],
+      growth: [{ entry: 13, list: { name: 'items', length: 2 } }],
+      growthCapped: true,
     });
   });
 });

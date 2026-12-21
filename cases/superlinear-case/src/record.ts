@@ -75,6 +75,8 @@ export function growthOf(root: string, scenario: string) {
   return asked(root, ['--file', scenarioFile(scenario), '--growth']).growth as {
     found: Named[];
     more?: number;
+    stories: number;
+    compared: number;
     partial: number;
     sized?: { hidden: Named[] };
   };
