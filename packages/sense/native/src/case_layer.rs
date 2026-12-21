@@ -6,10 +6,10 @@
 //! stays as it was held. One it ran to its end is replaced, because the run saw
 //! every region it enters. One that stopped, or that no runner says finished,
 //! adds what it entered to what it was held with: what it did not reach this
-//! time is not known to be gone. A file the checkout no longer
-//! holds is retired, because nothing can run it again to retire it. Every other
-//! case is carried untouched, so a run of one file leaves the rest of the
-//! suite's answer where it was.
+//! time is not known to be gone. A file the checkout no longer holds is retired,
+//! because nothing can run it again to retire it. Every other case is carried
+//! untouched, so a run of one file leaves the rest of the suite's answer where
+//! it was.
 //!
 //! A region names a set, and a set is translated to the new numbering of cases
 //! once however many regions share it, so the work is regions plus distinct
