@@ -127,7 +127,9 @@ function createEvidence(lengthOf: (value: unknown) => number) {
       }
     },
     use(key: string) {
-      active = key === '' ? undefined : cases.get(key) ?? cases.set(key, caseEvidence()).get(key);
+      // The writer assigns work after a case to its teardown. Before the
+      // first case there is no active evidence and setup stays uncounted.
+      if (key !== '') active = cases.get(key) ?? cases.set(key, caseEvidence()).get(key);
     },
     visit(region: number) {
       if (active === undefined || region < 0) return;

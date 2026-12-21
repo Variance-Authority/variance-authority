@@ -21,6 +21,19 @@ describe('the evidence after a story fills', () => {
     expect(evidence.read('case')?.amplifiers).toEqual([edge]);
   });
 
+  it('includes the unscoped teardown immediately following a case', () => {
+    const evidence = recording();
+    evidence.visit(11);
+    evidence.returned(11);
+    evidence.use('');
+    evidence.visit(13);
+    evidence.returned(13);
+    expect(evidence.read('case')).toMatchObject({
+      counts: [[11, 1], [13, 1]],
+      amplifiers: [{ callee: 11, calls: 1 }, { callee: 13, calls: 1 }],
+    });
+  });
+
   it('keeps region counts when an unfinished call prevents a complete call summary', () => {
     const evidence = recording();
     evidence.visit(11);

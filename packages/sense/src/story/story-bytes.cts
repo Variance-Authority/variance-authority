@@ -200,7 +200,10 @@ function storyBytes(
   }
 
   const { file, name, project } = owner;
-  const evidence = (tape.visits > tape.taped || tape.unnoted > 0) && own.length === after && crossings.size === 0 && !left && !page.lost && !stopped
+  // The recorder includes subsequent unscoped work as teardown. If the
+  // case itself ran again after a gap, some of that work is outside its route.
+  const continuous = after > 0 && own[after - 1]! - own[0]! + 1 === after;
+  const evidence = (tape.visits > tape.taped || tape.unnoted > 0) && continuous && !left && !page.lost && !stopped
     ? tape.evidence?.(key)
     : undefined;
   const amplifiers = tape.visits > tape.taped ? evidence?.amplifiers?.map(edge => ({
