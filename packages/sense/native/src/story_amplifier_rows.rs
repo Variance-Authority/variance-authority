@@ -91,8 +91,8 @@ pub(crate) fn amplifiers<F: Copy + Eq + std::hash::Hash + Ord>(reads: &[Read<Edg
                 .iter()
                 .filter(|(_, _, _, edge)| !edge.runs.is_empty())
                 .map(|(story, family, _, edge)| {
-                    let visits = edge.runs.iter().map(|run| (run.len() as u64 * run.iter().sum::<u64>()) as f64).sum::<f64>();
-                    (*story, *family, (size(edge), visits / edge.calls.max(1) as f64))
+                    let (calls, visits_per_call) = ratio(edge);
+                    (*story, *family, (calls, calls * visits_per_call))
                 })
                 .collect();
             points.sort_by_key(|(_, family, _)| *family);
