@@ -1,0 +1,51 @@
+{
+  "model": "packages/cli/src/commands/__fixtures__/ReviewActionSelection.tla",
+  "replays": [
+    {
+      "file": "packages/cli/src/commands/review-action-selection.integration.test.ts",
+      "suite": "integration"
+    }
+  ],
+  "config": [
+    "INIT Init",
+    "NEXT Next",
+    "CHECK_DEADLOCK FALSE"
+  ],
+  "checks": [
+    {
+      "name": "selection at the test step",
+      "config": [
+        "CONSTANT Policy = \"contract\"",
+        "INVARIANTS WarmPullRequestSelects ColdPullRequestRunsAll MainlineRunsAll Export"
+      ],
+      "cases": {
+        "file": "packages/cli/src/commands/__fixtures__/review-action-selection.cases.json",
+        "count": 3
+      }
+    },
+    {
+      "name": "current-action",
+      "config": [
+        "CONSTANT Policy = \"current-action\"",
+        "INVARIANT WarmPullRequestSelects"
+      ],
+      "violates": "WarmPullRequestSelects"
+    },
+    {
+      "name": "flag-only",
+      "config": [
+        "CONSTANT Policy = \"flag-only\"",
+        "INVARIANT WarmPullRequestSelects"
+      ],
+      "violates": "WarmPullRequestSelects"
+    },
+    {
+      "name": "select-on-push",
+      "config": [
+        "CONSTANT Policy = \"select-on-push\"",
+        "INVARIANT MainlineRunsAll"
+      ],
+      "violates": "MainlineRunsAll"
+    }
+  ]
+}

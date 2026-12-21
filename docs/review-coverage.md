@@ -137,11 +137,11 @@ jobs:
           from: variance-review
 ```
 
-The action runs `test`, reviews what it ran, and saves the record: which
-functions each test ran. A push to the default branch saves the record every
-pull request compares with. A pull request's push saves what the next push of
-the same pull request reads. A failing test still gets its comment, then fails
-the job with the test's exit code.
+The action runs the full suite on a push to the default branch and saves the
+record every pull request compares with. On a pull request it
+[selects the affected test files](cache.md#in-ci) and saves what ran for the
+next push of the same pull request. A failing test still gets its comment,
+then fails the job with the test's exit code.
 
 Two jobs, because the first runs the pull request's code: a test, or a package
 it installs, can read whatever token its job holds, and GitHub stops what a
