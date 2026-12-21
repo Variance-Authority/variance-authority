@@ -10,7 +10,7 @@
 
 import { keepCases } from './covering-scope.js';
 import { heldValues, readsOf, rowOf } from '@variance-authority/sense/case-said';
-import type { CasePrecondition } from '@variance-authority/sense/journal';
+import type { CasePrecondition } from '@variance-authority/sense/case-said';
 import type { ExecutionIndex, ExecutionTest } from '@variance-authority/sense/execution';
 import type { WhereCondition } from '../covering-args.js';
 import { targetText } from './covering-at.js';

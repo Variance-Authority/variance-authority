@@ -6,8 +6,8 @@
 // compass: variance-authority.reach
 
 export {
-  caseHeard, heardSplit, heldText, heldValues, readSplit, readsOf, rowOf, saidRow, valued, type CaseHeard,
-  type Misuse,
+  caseHeard, heardSplit, heldText, heldValues, preconditionText, readSplit, readsOf, rowOf, saidAcross, saidRow,
+  valued, type CaseHeard, type CasePrecondition, type Misuse, type Said,
 } from '../test-selection/case-said.js';
 export { eitherFace, indexFaces, type Face, type Faces, type ReachThrough } from '../test-selection/faces.js';
 export {

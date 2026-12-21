@@ -8,4 +8,3 @@ export type {
   NativeDistillCause, NativeDistillFile, NativeDistillRegion, NativeDistillScope,
 } from '../native-distill.js';
 export { rankDistillCauses, readDistillRecords, type DistillRecords } from '../test-selection/distill-native.js';
-export { timeBeforeCases } from '../test-selection/file-cost.js';

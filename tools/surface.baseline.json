@@ -2962,8 +2962,8 @@
           "default": "./dist/entries/source-index.js"
         },
         "./checkout-path": {
-          "types": "./dist/entries/checkout-path.d.ts",
-          "default": "./dist/entries/checkout-path.js"
+          "types": "./dist/checkout-path.d.ts",
+          "default": "./dist/checkout-path.js"
         },
         "./checkout": {
           "types": "./dist/entries/checkout.d.ts",
@@ -3531,6 +3531,7 @@
       "./case-said": {
         "AxisStep": "interface",
         "CaseHeard": "interface",
+        "CasePrecondition": "interface",
         "Face": "interface",
         "Faces": "type",
         "GrammarAxis": "interface",
@@ -3541,6 +3542,7 @@
         "NameIndex": "interface",
         "NamedAxis": "interface",
         "ReachThrough": "interface",
+        "Said": "type",
         "StructuralLink": "type",
         "StructuralName": "interface",
         "caseHeard": "function",
@@ -3551,9 +3553,11 @@
         "indexFaces": "function",
         "nameIndex": "function",
         "parseNameGrammar": "function",
+        "preconditionText": "function",
         "readSplit": "function",
         "readsOf": "function",
         "rowOf": "function",
+        "saidAcross": "function",
         "saidRow": "function",
         "structuralParent": "function",
         "valued": "function"
@@ -3719,8 +3723,7 @@
         "NativeDistillRegion": "interface",
         "NativeDistillScope": "interface",
         "rankDistillCauses": "function",
-        "readDistillRecords": "function",
-        "timeBeforeCases": "function"
+        "readDistillRecords": "function"
       },
       "./drift": {
         "Drift": "interface",
@@ -3804,8 +3807,7 @@
         "commonDirectory": "function",
         "existedAt": "function",
         "existingAt": "function",
-        "filesNamed": "function",
-        "physical": "function"
+        "filesNamed": "function"
       },
       "./checkout": {
         "CheckoutLook": "interface",
@@ -3827,6 +3829,7 @@
         "newFileDiff": "const",
         "newFileShown": "function",
         "openWorkspace": "function",
+        "physical": "function",
         "readTexts": "function",
         "recentFixes": "function",
         "untrackedFiles": "function",
@@ -4281,7 +4284,6 @@
       },
       "./journal": {
         "AfterHook": "type",
-        "CasePrecondition": "interface",
         "CheckedAttempt": "interface",
         "ChecksScope": "interface",
         "EXECUTION_GLOBAL": "const",
@@ -4292,12 +4294,10 @@
         "ExecutionJournal": "interface",
         "ExecutionRecord": "interface",
         "HookedPlugin": "interface",
-        "InstrumentMode": "type",
         "InstrumentingPlugin": "interface",
         "JourneyCookie": "interface",
         "JourneyDriver": "interface",
         "MintedJourney": "interface",
-        "ModuleId": "type",
         "ObservedAttempt": "interface",
         "ObservedCase": "interface",
         "ObservedEyes": "interface",
@@ -4309,7 +4309,6 @@
         "RecordExecutionOptions": "interface",
         "SETTLING_MS": "const",
         "STAGE_VARIABLE": "const",
-        "Said": "type",
         "StagedExecution": "interface",
         "SubjectNote": "interface",
         "SubjectRecorder": "interface",
@@ -4334,10 +4333,8 @@
         "modulesEntered": "function",
         "openStage": "function",
         "preconditionOf": "function",
-        "preconditionText": "function",
         "recordChecks": "function",
         "recordExecution": "function",
-        "saidAcross": "function",
         "stageExecution": "function",
         "stagingDirectory": "function",
         "testSelectionProbes": "function",

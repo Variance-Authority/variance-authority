@@ -114,7 +114,7 @@ export function readFetchedMainline(readRoot: string): FetchedMainline | undefin
 /**
  * The mainline record of `suite` for `root`'s `HEAD`: the first of
  * {@link keptMainlines} this build reads. A checkout a run handed its read
- * takes that read alone. Synchronous, as {@link nearestTestCoverage} cannot
+ * takes that read alone. Synchronous, as `nearestTestCoverage` cannot
  * wait.
  */
 export function lastFetchedMainline(root: string, suite: string | undefined, cacheRoot?: string, selected?: string | null): LastFetched | undefined {

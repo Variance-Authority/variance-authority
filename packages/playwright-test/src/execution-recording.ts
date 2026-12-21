@@ -4,7 +4,7 @@
  * which `withTestSelection` hands to both.
  */
 
-import type { InstrumentMode } from '@variance-authority/sense/journal';
+import type { InstrumentMode } from '@variance-authority/sense/instrument';
 
 /** Where the index and the block records live, when the defaults are wrong. */
 export interface ExecutionRecording {

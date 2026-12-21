@@ -25,8 +25,7 @@ import { changedLines, type FileReading, type LineRange } from '@variance-author
 import { readCommitRuns, type CommitRuns } from '@variance-authority/sense/commit-runs';
 import { readJourneyChange } from '@variance-authority/sense/selection';
 import { whatLanded, type WhatLanded } from '@variance-authority/sense/record-upkeep';
-import type { CasePrecondition } from '@variance-authority/sense/journal';
-import type { Misuse } from '@variance-authority/sense/case-said';
+import type { CasePrecondition, Misuse } from '@variance-authority/sense/case-said';
 import { affectedBy, type EdgeKind } from '@variance-authority/core/relate';
 import { ask } from '../clone-cut.js';
 import { OperatorError } from '../exit.js';

@@ -26,8 +26,8 @@ import {
   stagingDirectory,
   type CheckedAttempt,
   type ChecksScope,
-  type InstrumentMode,
 } from '@variance-authority/sense/journal';
+import type { InstrumentMode } from '@variance-authority/sense/instrument';
 import { changeHops, handedReadingFile, landingTimes, orderingTimes } from '@variance-authority/sense/selection-run';
 import { recordFileFor } from '@variance-authority/sense/record-location';
 import { repositoryRoot } from '@variance-authority/sense/cache-root';

@@ -138,8 +138,8 @@
       "default": "./dist/entries/source-index.js"
     },
     "./checkout-path": {
-      "types": "./dist/entries/checkout-path.d.ts",
-      "default": "./dist/entries/checkout-path.js"
+      "types": "./dist/checkout-path.d.ts",
+      "default": "./dist/checkout-path.js"
     },
     "./checkout": {
       "types": "./dist/entries/checkout.d.ts",

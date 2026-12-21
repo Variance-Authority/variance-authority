@@ -1,5 +1,5 @@
 // compass: variance-authority/runtime/attention
-import { saidAcross } from '@variance-authority/sense/journal';
+import { saidAcross } from '@variance-authority/sense/case-said';
 import type { ExecutionIndex, ExecutionTest } from '@variance-authority/sense/execution';
 
 /** Validate the runner-independent execution JSON accepted by the CLI. */

@@ -14,7 +14,7 @@
  */
 
 import type { TestInfo } from '@playwright/test';
-import { preconditionText, type CasePrecondition } from '@variance-authority/sense/journal';
+import { preconditionText, type CasePrecondition } from '@variance-authority/sense/case-said';
 import { repositoryRoot } from '@variance-authority/sense/cache-root';
 import type { ExecutionRecorder } from './execution-recorder.js';
 import { ownerOf, testOf } from './test-coordinate.js';

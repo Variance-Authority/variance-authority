@@ -1,7 +1,7 @@
 // compass: variance-authority/runtime/attention
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { NO_DURATION, openTestCoverage, PHASE_NAMES } from '@variance-authority/sense/record';
-import { timeBeforeCases } from '@variance-authority/sense/distill';
+import { timeBeforeCases } from '@variance-authority/sense/record';
 
 /**
  * Where a scope's worker time went, as the runner timed each test file, phase

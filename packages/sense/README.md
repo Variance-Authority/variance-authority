@@ -2896,7 +2896,7 @@ same under every host:
 | `@variance-authority/sense/rstest-loader`, `/rstest-after-loader` | the two loaders `withTestSelection` names by path, for a configuration assembled by hand | Rstest `^0.12.0` |
 | `@variance-authority/sense/runner` | recording from a runner with no seam: opening and folding the run, instrumenting what it loads, and bracketing each test file and case | Node 22.15 or newer, and one test file at a time per process |
 | `@variance-authority/sense/record-location` | where a suite keeps its record in this checkout, `testCoverageFile`, and the layers a run writes over it | a checkout |
-| `@variance-authority/sense/selection` | selecting test files for a change from a record: `selectTestFiles`, `narrowByExecution`, and each stage they compose. `sourceAt` hands it the texts a record was made from; `keptText` and `keptDigests`, the texts a run kept because no commit holds them | the record a wrapped run wrote, and a diff |
+| `@variance-authority/sense/selection` | selecting test files for a change from a record: `selectTestFiles`, `narrowByExecution`, and each stage they compose. `sourceAt` hands it the texts a record was made from | the record a wrapped run wrote, and a diff |
 | `@variance-authority/sense/narrowing` | the reasons a selection narrows by: importers, routes, distance (`atDistance`) and references | a record or an import graph |
 | `@variance-authority/sense/selection-run` | what a selecting run is handed by its environment, and what its sessions reported | a wrapped run |
 | `@variance-authority/sense/change` | a diff as lines and regions, `changedLines`, placed in the text a record was made from | a unified diff |
@@ -2924,8 +2924,8 @@ same under every host:
 | `@variance-authority/sense/grow` | whether a new case closes the gap it was written for | a record from before the case and one from after |
 | `@variance-authority/sense/janus` | serving the base beside the change, and how strongly a suite protects a region | a checkout with its history |
 | `@variance-authority/sense/janus-policy` | how far Janus goes before it stops, for a config that loads nothing else of it | nothing |
-| `@variance-authority/sense/source-index` | reading a repository's files into records, `updateSourceIndex`, and copying, sharing and locking them | a readable checkout and the native addon |
-| `@variance-authority/sense/published` | the sources an index publishes, `readPublishedSources`, brought up to date | a source index |
+| `@variance-authority/sense/source-index` | reading a repository's files into records, and copying, sharing and locking them | a readable checkout and the native addon |
+| `@variance-authority/sense/published` | the sources an index publishes: `updateSourceIndex` brings them up to date and `readPublishedSources` reads them | a source index |
 | `@variance-authority/sense/checkout` | a checkout's texts, commits and working tree, as git holds them | git and a checkout |
 | `@variance-authority/sense/branches` | what landed on the mainline, and what other branches have not merged yet | git and a checkout with its history |
 | `@variance-authority/sense/packages` | package boundaries: owners, cycles, tiers, layers and import rules | a source index |
