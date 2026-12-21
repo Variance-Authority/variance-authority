@@ -66,8 +66,8 @@ passes and is not among the slow ones.
 - **A profile is one size too.** It names the function that took the most time
   in this run. It does not show which function takes the most at ten times the
   data.
-- **Classic coverage records whether a line ran.** The inner line is covered
-  after one round, and after ten thousand.
+- **Classic coverage reports whether a line ran.** The inner line counts as
+  covered after one round, and after ten thousand.
 
 ## Count the work at three sizes
 
@@ -118,37 +118,40 @@ beyond 419994  100-400 calls each run  202-802 visits each call  in 3 stories  q
 
 The calls grow with the thread, and so do the visits in each call. Multiplied,
 they are the square. The first number, `beyond`, estimates the visits made by
-every call after the first one in each run. The one-pass version gets no `quadratic` mark. When
-both loops are in one function there is no call to count, and
-[`variance story --growth`](test-stories.md#which-work-outgrows-its-list) finds
-them.
+every call after the first one in each run. The one-pass version gets no
+`quadratic` mark. When both loops are in one function there is no call to count,
+and [`variance story --growth`](test-stories.md#which-work-outgrows-its-list)
+looks for them.
 
 ## The same loops in React, jsdom and Yarn
 
 Careful code has this problem too, and one of the two loops can be yours while
 the other is in a dependency:
 
-- **React.** In [an experimental branch](https://github.com/aidenybai/react/pull/1#issuecomment-7885823659),
-  reversing a keyed list searched the siblings again for each row it placed.
-  1,000 rows took 499,500 steps of that search. With the place of the last row
-  kept for the next one, they take 999.
+- **React.** A comment on
+  [an experimental branch of React](https://github.com/aidenybai/react/pull/1#issuecomment-7885823659)
+  counts the search for the place of each row when a list is reversed and every
+  row has a layout effect to run. 1,000 rows took 499,501 steps. An experiment
+  that keeps the place found for the previous row took 1,000.
 - **jsdom.** Reading `childNodes.length` after each `append` rebuilds the list
   of children on every read. In jsdom 31.3.0, 6,400 appended nodes take 428 ms.
-  [Answering from the count the node already keeps](https://github.com/thearnica/jsdom/pull/1)
-  takes 3.6 ms.
-- **Yarn.** To find the few dependencies of one package, the package map
-  [checked every package in the same `node_modules`](https://github.com/atlassian-forks/berry/commit/958ed39567dc8b340edae4c11ad04d350023e3d9).
-  16,000 packages in one folder are 256 million checks. A lookup by name costs
-  one check for each dependency.
+  With [a proposed change](https://github.com/thearnica/jsdom/pull/1) that
+  answers from the count the node already keeps, they take 3.6 ms. Both times
+  are from Node 26 on an Apple M4 Max.
+- **Yarn.** To find the few dependencies of one package, the package map checks
+  every package in the same `node_modules`. With 16,000 packages in one folder,
+  that is 256 million checks.
+  [A change on a fork of Yarn](https://github.com/atlassian-forks/berry/commit/958ed39567dc8b340edae4c11ad04d350023e3d9)
+  looks each dependency up by name instead.
 
 ## Four ways to remove the second loop
 
-- **Index once.** Build a `Map` before the loop and look up inside it, as
-  `countReplies` does. Yarn's package map has the same fix.
+- **Index once.** Build a `Map` before the loop and look up inside it, as the
+  one-pass `countReplies` does. The Yarn change does the same.
 - **Keep the running answer.** Store the count or the total and update it when an
-  item is added. jsdom's `length` has this fix.
+  item is added. The jsdom change does this.
 - **Remember the last position.** When the next item is beside the previous one,
-  start the search there. React's reversal has this fix.
+  start the search there. The React experiment does this.
 - **Compute after the loop.** A total, a sort or a render that only the last
   round needs runs once, after it.
 
@@ -158,17 +161,18 @@ with every other has *n* × *n* cells. Only a smaller output makes it cheaper.
 ## What the count does not prove
 
 - **A mark is a place to read.** Three sizes show how the work grew across those
-  sizes, for that input. A test that does its own loop is marked too, and it is
-  not a defect in the code it tests.
+  sizes, for that input. If the list can never be long, the code may be fine as
+  it is.
 - **The size you did not change is not measured.** Reply counts grow with
   comments. Other work grows with open tabs, selected rows or installed
   packages, and you choose which one to double.
 - **Work inside the engine has no visits.** `queue.shift()` is one step in the
   source, and V8 can copy the rest of the array to do it. In a
   [benchmark of Yarn](https://github.com/Variance-Authority/variance-authority/issues/2759),
-  20,000 to 40,000 packages doubled the visits, and the time went from 491 ms to
-  1,326 ms. For JavaScript in Node, `variance story --growth` also reads
-  [the time of each loop round](test-stories.md#time-no-visit-shows).
+  twice the packages made twice the visits and took 2.7 times as long. For
+  JavaScript in Node, `variance story --growth` also reads
+  [the time of each loop round](test-stories.md#time-no-visit-shows), which can
+  show some of this work.
 
 ## Where next
 
@@ -177,7 +181,7 @@ with every other has *n* × *n* cells. Only a smaller output makes it cheaper.
 - [Is the change faster?](test-stories.md#is-the-change-faster) compares the
   code before and after your fix.
 - [Why does a test get slower faster than it grows?](blog/slower-than-it-grows.md)
-  is one investigation from start to end, with a test that keeps the fix.
+  investigates real projects from start to end, with a test that keeps the fix.
 
 The `variance-authority` skill shipped with the CLI gives a coding agent the
 same steps, with the marks that are often false and the fixes that worked.
