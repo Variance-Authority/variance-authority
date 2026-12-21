@@ -63,10 +63,11 @@ runs:
         inputs=$(node --input-type=module -e '
           import { appendFileSync } from "node:fs";
           import { nativeBuildInputs } from "./build-inputs.mjs";
-          import { nativeArtifact } from "../../../tools/native-run.mjs";
           const inputs = nativeBuildInputs("../../..");
           if (!inputs?.clean) throw new Error("CI native inputs have no clean git identity");
-          appendFileSync(process.env.GITHUB_OUTPUT, `tree=${inputs.tree}\ninputs=${inputs.identity}\nartifact=${nativeArtifact(inputs.identity)}\n`);
+          // An artifact name may not hold the colon of the identity.
+          const artifact = `variance-native-${inputs.identity.replaceAll(":", "-")}`;
+          appendFileSync(process.env.GITHUB_OUTPUT, `tree=${inputs.tree}\ninputs=${inputs.identity}\nartifact=${artifact}\n`);
           process.stdout.write(inputs.identity);
         ')
         libc=$(ldd --version 2>/dev/null | awk 'NR == 1 { print $NF }' || true)
@@ -116,7 +117,8 @@ runs:
     # named for the compiled inputs, so an earlier run that compiled them is
     # found by name. Any run of a branch in this repository can supply one;
     # a fork's cannot. A push to `main` does not look unless its caller asks:
-    # it compiles what it caches for every later run.
+    # it compiles what it caches for every later run. A lookup that fails costs
+    # a compile, never the job.
     - name: find an earlier run's native scanner
       id: earlier
       if: steps.download.outcome != 'success' && steps.cache.outputs.cache-hit != 'true' && (inputs.borrow == 'true' || github.event_name == 'pull_request' || github.event_name == 'merge_group')
@@ -124,7 +126,12 @@ runs:
       env:
         GITHUB_TOKEN: ${{ github.token }}
         ARTIFACT: ${{ steps.native.outputs.artifact }}
-      run: node tools/native-run.mjs "$ARTIFACT"
+      run: |
+        uploads=$(curl -sSf --max-time 20 -H "Authorization: Bearer $GITHUB_TOKEN" \
+          "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100&name=$ARTIFACT") \
+          && run=$(node tools/native-run.mjs <<< "$uploads") || run=
+        echo "$ARTIFACT: ${run:-no earlier run}"
+        echo "run=$run" >> "$GITHUB_OUTPUT"
 
     # The key cannot be compared across runs, since each resolves its own
     # compiler, so the binary is laid down and build.mjs, which owns the stamp,
