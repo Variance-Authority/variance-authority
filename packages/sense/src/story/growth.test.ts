@@ -90,6 +90,31 @@ describe('the work of a call against the length of the list it was handed', () =
     expect(growthOf([heard(2), heard(5)]).grown).toMatchObject([{ name: 'on.arg1', beyond: 15 }]);
   });
 
+  it('does not use a direct observation as a zero for work charged from a callback', () => {
+    const short = test('4 items');
+    const recorded = [{ entry: ORDERED!, name: 'items', length: 4, regions: [] }];
+    const long = test('32 items', [ORDERED!, 'handed items=ref1 Array(32)', once(MAPPED!, 96)]);
+    expect(growthOf([{ ...short, story: { ...short.story, arrayGrowth: recorded } }, long]).grown).toEqual([]);
+  });
+
+  it('uses the recorded direct visits at a taped length and skips unresolvable observations', () => {
+    const at = (length: number) => {
+      const reading = test(`${length} items`, [PAIR!, `handed items=ref1 Array(${length})`, once(INNER!, 100)]);
+      const missing = PAIRS.length;
+      const arrayGrowth = [
+        { entry: PAIR!, name: 'items', length, regions: [[INNER!, length ** 2], [missing, 1000]] },
+        { entry: missing, name: 'items', length, regions: once(INNER!, 1000) },
+        { entry: PAIR!, name: 'items', length: 0, regions: once(INNER!, 1000) },
+      ] as const;
+      return { ...reading, story: { ...reading.story, arrayGrowth } };
+    };
+
+    expect(growthOf([at(2), at(8)])).toMatchObject({
+      handed: 1,
+      grown: [{ name: 'pairs', beyond: 48, less: { visits: 4 }, more: { visits: 64 } }],
+    });
+  });
+
   it('counts a function handed lists of one length, and compares nothing for it', () => {
     expect(growthOf([pairwise(3), test('again', [PAIR!, 'handed items=ref4 Array(3)', once(OUTER!, 90)])])).toMatchObject({ handed: 1, compared: 0, grown: [] });
     expect(growthOf([test('none', [PAIR!, 'handed items=ref4 Map', once(OUTER!, 90)], [PAIR!, "handed said='Array(9)'", []])])).toMatchObject({ handed: 0, compared: 0 });
@@ -100,10 +125,16 @@ describe('the work of a call against the length of the list it was handed', () =
     expect(growthOf([two(2), two(4)])).toMatchObject({ compared: 1, grown: [] });
   });
 
-  it('counts the stories that hold part of their test', () => {
-    const cut = pairwise(3);
-    // What counts as lost is the addon's `story_file::lost_some`, which every story reading shares.
-    expect(growthOf([{ ...cut, story: { ...cut.story, lostSome: true } }, pairwise(4)])).toMatchObject({ stories: 2, partial: 1 });
+  it('counts a story with recording loss or incomplete array observations once', () => {
+    const lost = pairwise(3);
+    const incomplete = pairwise(4);
+    const both = pairwise(6);
+    expect(growthOf([
+      { ...lost, story: { ...lost.story, lostSome: true, growthPartial: false } },
+      { ...incomplete, story: { ...incomplete.story, growthPartial: true } },
+      { ...both, story: { ...both.story, lostSome: true, growthPartial: true } },
+      pairwise(12),
+    ])).toMatchObject({ stories: 4, partial: 3 });
   });
 
   it('holds a longer list against no visits where a shorter one never went into the code', () => {

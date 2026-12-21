@@ -67,6 +67,9 @@ fn a_declaration_left_out_behind_a_branch_is_charged_where_its_block_is_entered(
     let at = paths(&out).iter().position(|it| it == "f/g:entry").expect("it has a region");
     assert_eq!(out.blocks[at].owner, Some(1));
     assert!(out.code.contains(&format!("__va({at});if (a)")), "{}", out.code);
+    let header = crate::header::for_blocks("f.js@00", &out.blocks);
+    let owners = header.split_once(",[").unwrap().1.split_once(']').unwrap().0;
+    assert_eq!(owners.split(',').nth(at), Some("1"), "{header}");
 }
 
 #[test]

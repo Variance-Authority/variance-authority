@@ -27,6 +27,8 @@ interface Saying {
   unnote(): void;
   /** The step the last visit stands on: how many visits were taped before it, 0 when the tape dropped one. */
   step(): number;
+  returned?: ((entry: number) => void) | undefined;
+  handed?: ((entry: number, names: string, values: readonly unknown[]) => void) | undefined;
 }
 
 /** The notes `engine`'s rows hand over, said through `saying`; `parts` where the tap is a live head's. */
@@ -59,6 +61,7 @@ function createHandOver(engine: Engine, parts: Parts | undefined, saying: Saying
       if (asking) return values[0];
       const mark = names.charCodeAt(0);
       if (parts === undefined && (mark === 46 || mark === 60)) {
+        saying.returned?.(base + region);
         const at = saying.step();
         if (at > 0) exits.push(at, base + region);
       }
@@ -67,7 +70,7 @@ function createHandOver(engine: Engine, parts: Parts | undefined, saying: Saying
       try {
         if (mark === 60 || mark === 62 || mark === 33) gave(module, region, names, values[0]);
         else if (mark === 61) passed(module, region, names, values[0]);
-        else hand(module, region, names, values);
+        else hand(module, base, region, names, values);
       } finally {
         asking = false;
       }
@@ -129,7 +132,7 @@ function createHandOver(engine: Engine, parts: Parts | undefined, saying: Saying
     return region !== 0 && into !== undefined && parts.open(into, 'handed');
   };
 
-  const hand = (module: ModuleId, region: number, names: string, values: readonly unknown[]): void => {
+  const hand = (module: ModuleId, base: number, region: number, names: string, values: readonly unknown[]): void => {
     // `^` hands the function itself first: asked before the room is, so a render the tape has no room for is still counted.
     // `~` says a default ran before this: the note goes back on the step the entry marked, not on the last.
     const lead = names.charCodeAt(0);
@@ -144,8 +147,9 @@ function createHandOver(engine: Engine, parts: Parts | undefined, saying: Saying
       if (names === '@') return;
     }
     if (at === 1) names = names.slice(1);
-    if (!room(region)) return;
     try {
+      if (region !== 0 && saying.handed !== undefined) saying.handed(base + region, names, own ? values.slice(1) : values);
+      if (!room(region)) return;
       if (region !== 0) saying.put(`handed ${rendering}${handed.said(names.split(','), own ? values.slice(1) : values).join(', ')}`, lead === 126 ? `${module}\0${region}` : undefined);
       else held.set(module, saying.put(`holds ${handed.said(names.split(','), values).join(', ')}`));
     } catch {

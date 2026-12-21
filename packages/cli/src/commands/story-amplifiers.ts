@@ -23,7 +23,7 @@ const counted = (text: string, one: string, pad = false) => `${text} ${text.trim
 
 const where = (one: Amplified) => `${one.file}${one.startLine === undefined ? '' : `:${lines(one.startLine, one.endLine)}`} ${one.name}`;
 
-export function amplifiersText({ found, edges, stories, partial, unresolved, unreadable }: Amplifiers): string[] {
+export function amplifiersText({ found, edges, stories, partial, storiesWithOmittedRuns = 0, unresolved, unreadable }: Amplifiers): string[] {
   const text = [`amplifiers  read from ${some(stories, 'story', 'stories')}`];
   if (edges === 0) text.push('  no caller called a function more than once in one run');
   else {
@@ -47,6 +47,9 @@ export function amplifiersText({ found, edges, stories, partial, unresolved, unr
   if (unresolved > 0) text.push(`  ${some(unresolved, 'file')} ran in one story or more at a text the recording holds no functions for, so the calls made there are not read, and a story that ran one marks nothing`);
   if (partial > 0) {
     text.push(`  ${some(partial, 'story', 'stories')} lost some of what ${partial === 1 ? 'its' : 'their'} test ran, or another test ran in the middle of ${partial === 1 ? 'it, so it marks' : 'them, so they mark'} nothing`);
+  }
+  if (storiesWithOmittedRuns > 0) {
+    text.push(`  caller runs with missing returns were omitted in ${some(storiesWithOmittedRuns, 'story', 'stories')}`);
   }
   if (unreadable > 0) text.push(`  ${some(unreadable, 'story file')} could not be read as ${unreadable === 1 ? 'a story' : 'stories'} this build writes`);
   return text;

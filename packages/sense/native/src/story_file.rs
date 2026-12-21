@@ -150,6 +150,27 @@ pub(crate) fn header_of(path: &Path) -> Result<(serde_json::Map<String, serde_js
     Ok((header, visits.saturating_sub(before)))
 }
 
+/// A detector's recorded observations, or the route older stories and other
+/// producers carry in their place.
+pub(crate) enum Observations<T> {
+    Recorded { rows: Vec<(String, u32)>, points: T },
+    Tape(Story),
+}
+
+pub(crate) fn observations<T: serde::de::DeserializeOwned>(
+    path: &Path,
+    field: &str,
+) -> Option<(serde_json::Map<String, serde_json::Value>, Observations<T>)> {
+    let (mut header, _) = header_of(path).ok()?;
+    let observations = if let Some(points) = header.remove(field) {
+        let rows = serde_json::from_value(header.get("rows")?.clone()).ok()?;
+        Observations::Recorded { rows, points: serde_json::from_value(points).ok()? }
+    } else {
+        Observations::Tape(decode(&std::fs::read(path).ok()?).ok()?)
+    };
+    Some((header, observations))
+}
+
 /// A header's JSON as `JSON.parse` reads it. `JSON.stringify` writes half a surrogate pair, as a string a test generated
 /// can hold, as its escape, which JSON allows and Rust's strings cannot hold: it reads as U+FFFD.
 fn parsed(text: &[u8]) -> Option<serde_json::Map<String, serde_json::Value>> {

@@ -2302,10 +2302,6 @@
   "packages/sense/scripts/variance-store.mjs overview": [
     19
   ],
-  "packages/sense/src/addon.ts docblock": [
-    12,
-    11
-  ],
   "packages/sense/src/cache.ts docblock": [
     19
   ],

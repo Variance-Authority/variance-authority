@@ -49,6 +49,15 @@ export interface Story {
   readonly beforeNotes: readonly (readonly [at: number, text: string])[];
   /** Lines the tape did not keep. */
   readonly unnoted: number;
+  /** The most visits at each length handed to a function, by region. */
+  readonly arrayGrowth?: readonly {
+    readonly entry: number;
+    readonly name: string;
+    readonly length: number;
+    readonly regions: readonly (readonly [ordinal: number, visits: number])[];
+  }[];
+  /** The completeness of the recorded array observations, where present. */
+  readonly growthPartial?: boolean;
   /** Each test line a statement of the case ran at, placed as {@link notes} are; `1` marks a hook's. */
   readonly lines: readonly TestLine[];
   /** Each test line run before the case began, placed as {@link beforeNotes} are. */
