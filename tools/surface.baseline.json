@@ -4211,6 +4211,7 @@
         "columnBlob": "function",
         "columnBytes": "function",
         "columnWords": "function",
+        "costs": "function",
         "decodeAttempts": "function",
         "decodeCase": "function",
         "decodeReadings": "function",
@@ -4224,7 +4225,8 @@
         "sectionsOf": "function",
         "shareOf": "function",
         "stringTable": "function",
-        "testAt": "function"
+        "testAt": "function",
+        "timeBeforeCases": "function"
       },
       "./page": {
         "reportPage": "function"

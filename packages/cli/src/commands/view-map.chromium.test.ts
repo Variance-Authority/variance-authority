@@ -175,7 +175,9 @@ describe.runIf(BROWSER_AVAILABLE)('the Map tab in a browser', () => {
     expect(await zero.locator('.cell').last().textContent()).toBe('0');
     expect(await untimed.locator('.cell').last().textContent()).toBe('');
     expect(await page.locator('.evidence-data .hint').textContent()).toContain('no recorded reading');
-    await page.reload();
+    const costFolder = new URL(page.url()).hash;
+    await picker.selectOption('coverage');
+    await page.evaluate((hash) => (location.hash = hash), costFolder);
     await timed.click();
     await page.locator('h1.title', { hasText: 'packages/core/src/index.test.ts' }).waitFor();
     await page.evaluate(() => (location.hash = '#evidence-folder/coverage%2Fmissing'));

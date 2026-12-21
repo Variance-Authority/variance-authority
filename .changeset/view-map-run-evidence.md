@@ -1,6 +1,6 @@
 ---
 "@variance-authority/cli": minor
-"@variance-authority/sense": patch
+"@variance-authority/sense": minor
 ---
 
 Open a saved run at an Overview that links coverage gaps and test cost to their
