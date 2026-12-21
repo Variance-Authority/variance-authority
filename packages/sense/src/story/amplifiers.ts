@@ -108,9 +108,9 @@ export interface Amplifier {
   readonly stories: number;
   /** The callee's visits beyond one call in each run of the caller that called it, summed over those stories: the rank. */
   readonly beyond: number;
-  /** The fewest and the most calls, across stories, in the run of the caller that an average call is made in. */
+  /** The fewest and the most calls, across stories, in the run of the caller that did the most visits along the edge. */
   readonly callsPerEntry: readonly [number, number];
-  /** The fewest and the most visits per call a story made. */
+  /** The fewest and the most visits per call, across stories, in that same run. */
   readonly visitsPerCall: readonly [number, number];
   /** Whether, across at least three sizes of one test, each size makes more of both: the work grows with the square of what the calls are made for. */
   readonly quadratic: boolean;

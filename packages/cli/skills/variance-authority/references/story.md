@@ -352,9 +352,9 @@ variance story --file src/cart.test.ts --amplifiers   # the first 20 rows
 A row is a caller and a function it calls, marked rows first, then ordered by
 `beyond`, an estimate of the visits of every call past the first: the calls past
 one in each run of the caller that called it, times the mean visits each call
-made. `calls each run` is the count in the run of the caller that an average
-call is made in, so a recursion's many runs that call once or twice do not hide
-the one that makes every call. A mark claims visits grow faster than calls. Two marks: `quadratic` where
+made. `calls each run` and `visits each call` are read in one run of the
+caller, the one that did the most visits along the row, so a recursion's many
+runs that call once or twice do not hide the one that makes every call. A mark claims visits grow faster than calls. Two marks: `quadratic` where
 one test (its first line that ran, so one `it.each` is one test) runs the row at
 three call counts or more, the most at least four times the fewest, a call's
 median cost ranks with the count of calls (cases handing in different inputs

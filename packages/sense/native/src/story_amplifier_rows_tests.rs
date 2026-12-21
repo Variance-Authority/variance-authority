@@ -172,5 +172,32 @@ fn a_recursion_whose_one_run_makes_every_call_is_not_hidden_by_the_runs_that_mak
     let rows = amplifiers(&[read(8), read(32), read(128)]);
     assert!(rows[0].quadratic, "{:?}", rows[0]);
     // The row prints the calls each run that the mark reads.
-    assert_eq!(rows[0].calls_per_entry, (4.5, 64.5), "{:?}", rows[0]);
+    assert_eq!(rows[0].calls_per_entry, (8.0, 128.0), "{:?}", rows[0]);
+}
+
+/// One story of the edge whose caller's runs made the calls of `runs`, each the visits its call made.
+fn story_of(story: usize, calling: u64, runs: Vec<Vec<u64>>, calls: u64, visits: u64) -> Read<Edge<u32>> {
+    let edge = Edge { caller: Some(F), callee: G, calling, calls, visits, runs, through: None };
+    Read { story, family: 0, partial: false, edges: vec![edge] }
+}
+
+#[test]
+fn dear_calls_in_one_run_among_cheap_runs_that_call_once_are_linear() {
+    // A hundred runs call once, each call cheap, and one run calls `n` times, each call as dear as the last: the work is
+    // linear in `n`, and no run's calls and costs rise together.
+    let read = |n: u64| {
+        let mut runs = vec![vec![1]; 100];
+        runs.push(vec![1000; n as usize]);
+        story_of(n as usize, 101, runs, 100 + n, 100 + 1000 * n)
+    };
+    let rows = amplifiers(&[read(4), read(16), read(64)]);
+    assert!(!rows[0].quadratic, "{:?}", rows[0]);
+    assert_eq!((rows[0].calls_per_entry, rows[0].visits_per_call), ((4.0, 64.0), (1000.0, 1000.0)), "{:?}", rows[0]);
+}
+
+#[test]
+fn the_figures_of_a_row_come_from_a_run_it_kept() {
+    // One run of two calls is kept; a run of eight that took another activation's work is left out of `runs`.
+    let rows = amplifiers(&[story_of(0, 2, vec![vec![3, 3]], 10, 30)]);
+    assert_eq!((rows[0].calls_per_entry, rows[0].visits_per_call), ((2.0, 2.0), (3.0, 3.0)), "{:?}", rows[0]);
 }

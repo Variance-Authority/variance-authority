@@ -74,18 +74,22 @@ pub(crate) fn amplifiers<F: Copy + Eq + std::hash::Hash + Ord>(reads: &[Read<Edg
         .filter_map(|((caller, callee), crossed)| {
             // Per run of the caller that called along the edge: a run that called nothing says nothing of how often it calls.
             let runs = |edge: &Edge<F>| edge.calling as f64;
-            // The calls each run, as the run an average call is made in holds: a recursion's many activations that call once
-            // or twice would otherwise hide the one that makes every call. A row prints it and its marks read it.
-            let size = |edge: &Edge<F>| edge.runs.iter().map(|run| (run.len() * run.len()) as f64).sum::<f64>() / edge.calls.max(1) as f64;
-            let ratio = |edge: &Edge<F>| (size(edge), edge.visits as f64 / edge.calls.max(1) as f64);
-            let beyond: f64 = crossed.iter().map(|(_, _, _, edge)| (edge.calls as f64 - runs(edge)).max(0.0) * ratio(edge).1).sum();
+            // The calls of the run that did the most work along the edge, and the visits each of them made: both of one run,
+            // since runs of different kinds averaged together make a run nobody had, whose two figures rise on their own.
+            // A recursion's many runs that call once or twice do not hide the one that makes every call. A row prints
+            // this and its marks read it. A story that kept no run has only its means.
+            let ratio = |edge: &Edge<F>| match edge.runs.iter().map(|run| (run.iter().sum::<u64>(), run.len())).max() {
+                Some((visits, calls)) => (calls as f64, visits as f64 / calls as f64),
+                None => (edge.calls as f64 / runs(edge), edge.visits as f64 / edge.calls.max(1) as f64),
+            };
+            let beyond: f64 = crossed.iter().map(|(_, _, _, edge)| (edge.calls as f64 - runs(edge)).max(0.0) * edge.visits as f64 / edge.calls.max(1) as f64).sum();
             if beyond <= 0.0 {
                 return None;
             }
             let ratios: Vec<(f64, f64)> = crossed.iter().map(|(_, _, _, edge)| ratio(edge)).collect();
             let range = |of: fn(&(f64, f64)) -> f64| ratios.iter().map(of).fold((f64::INFINITY, 0f64), |(low, high), value| (low.min(value), high.max(value)));
             let whole: Vec<&(usize, usize, bool, &Edge<F>)> = crossed.iter().filter(|(_, _, partial, _)| !partial).collect();
-            // Each story is one point: the calls and visits along the edge in the run of the caller an average call is made in.
+            // Each story is one point: the calls and visits along the edge in the run of the caller that did the most.
             // A test's parameter is the size it controls; the activations within one story differ by their data.
             let mut points: Vec<(usize, usize, (f64, f64))> = whole
                 .iter()
