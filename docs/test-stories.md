@@ -938,7 +938,8 @@ cover only the part before that: give the test fewer items.
 ## Which work outgrows its list
 
 Code that is slow on real data is often fast in its tests, because the tests hand
-it three items. What shows earlier is how its work changes with its input. Give
+it three items. What shows earlier is how its work changes with its input, and
+[ordinary tests often hold enough sizes](quadratic-complexity.md) to see it. Give
 the code a short list in one test and a longer one in another,
 [record both](#record-one), and ask for what grew:
 

@@ -90,34 +90,26 @@ That is the square, and it is there in tests that finish in milliseconds.
 
 ## Read it from the run
 
-Set the recording up once. For Vitest, install two packages and wrap the
-configuration:
+Set the recording up once, by installing the package for your runner and wrapping
+its configuration. The steps are listed for
+[Vitest, Jest, Rstest, Playwright, Storybook and other JavaScript runners](test-stories.md#record-one).
+Rust tests can be recorded too, but
+[a Rust story](rust-reference.md#record-a-story-of-each-test) does not hold the
+lengths of lists, so the command below has nothing to compare there.
 
-```bash
-npm install --save-dev @variance-authority/sense @variance-authority/cli
-```
-
-```ts
-// vitest.config.ts
-import { defineConfig } from 'vitest/config';
-import { withTestSelection } from '@variance-authority/sense/vitest';
-
-export default withTestSelection(defineConfig({ test: { include: ['src/**/*.test.ts'] } }));
-```
-
-Jest, Rstest, Playwright, Storybook and other runners have
-[a setup of their own](test-stories.md#record-one), and the rest of this page is
-the same for them.
-
-Run a few test files with one variable set. With no suspect, start with the code
-that handles what your users add to: rows, messages, files. Name those test files
-and not the whole suite, because recording every call makes a run slower. Each
-test then keeps a [story](test-stories.md): every function call, branch and loop
-round it ran, in order. Each of those is a *visit*.
+Then run a few test files with one variable set, whichever runner you use:
 
 ```bash
 VARIANCE_AUTHORITY_STORY=1 npx vitest run src/thread.test.ts
+VARIANCE_AUTHORITY_STORY=1 npx jest src/thread.test.ts
+VARIANCE_AUTHORITY_STORY=1 npx playwright test tests/thread.spec.ts
 ```
+
+Each test now keeps a [story](test-stories.md): every function call, branch and
+loop round it ran, in order. Each of those is a *visit*. With no suspect, start
+with the code that handles what your users add to: rows, messages, files. Name
+those test files and not the whole suite, because recording every call makes a
+run slower.
 
 Then ask which work grew faster than the list it was handed. The answer opens
 with how to read it, and then lists the code:
@@ -145,8 +137,8 @@ what else it was running, so small lists are enough to compare.
 
 The inner loop is often in a function of its own, and each function looks fine
 alone. Here `countReplies` calls `repliesTo` once for each comment, and
-`repliesTo` goes over all of them. A second command reads calls instead of
-lists, from the same three stories:
+`repliesTo` goes over all of them. Record the same three tests again, and ask
+a second command, which reads calls instead of lists:
 
 ```bash
 npx variance story --amplifiers
@@ -173,29 +165,25 @@ the two functions named, and you usually know. To have it proven, run one of the
 tests named under `scale` at three sizes, such as `it.each([100, 200, 400])` over
 the number of comments, and ask again: the mark becomes `quadratic`.
 
-## The same loops in jsdom and Yarn
+## Found this way: a loop in our own code
 
-Careful code has this problem too, and one of the two loops can be yours while
-the other is in a dependency:
+Variance Authority compares the pages and stories of a UI suite with each other,
+and the function that does it had this problem. Its tests were fast, because each
+one handed it a few subjects to compare. We recorded about a thousand of the
+tests we already had and ran `variance story --growth`. It put that function
+first: a call handed 10 subjects made 39 visits, and a call handed 12 made 111.
 
-- **jsdom.** Reading `childNodes.length` after each `append` rebuilds the list
-  of children on every read. In jsdom 31.3.0, 6,400 appended nodes take 428 ms.
-  With [a change on a fork of jsdom](https://github.com/thearnica/jsdom/pull/1)
-  that answers from the count the node already keeps, they take 3.6 ms. Both
-  times are from Node 26 on an Apple M4 Max.
-- **Yarn.** To find the few dependencies of one package, the package map checks
-  every package in the same `node_modules`. With 16,000 packages in one folder,
-  all of them together need 256 million checks.
-  [A change on a fork of Yarn](https://github.com/atlassian-forks/berry/commit/958ed39567dc8b340edae4c11ad04d350023e3d9)
-  looks each dependency up by name instead.
+The three-times jump for two more subjects was enough to go and read it. On a
+generated suite of 8,000 subjects it took 3,266 ms before the fix and 59 ms after.
+[The full investigation](blog/slower-than-it-grows.md#our-own-square-which-subjects-hold-each-other)
+has the timings between and how the fix works.
 
 ## Three ways to remove the second loop
 
 - **Index once.** Build a `Map` before the loop and look up inside it, as the
-  one-pass `countReplies` does. The Yarn change looks up in a `Map` it already
-  had.
+  one-pass `countReplies` does.
 - **Keep the running answer.** Store the count or the total and update it when an
-  item is added. The jsdom change does this.
+  item is added.
 - **Compute after the loop.** A total, a sort or a render that only the last
   round needs runs once, after it.
 
@@ -212,10 +200,8 @@ with every other has *n* × *n* cells. Only a smaller output makes it cheaper.
   functions in its last lines. One more case in a test you have, with a longer
   list, is enough.
 - **Work inside the engine has no visits.** `queue.shift()` is one step in the
-  source, and V8 can copy the rest of the array to do it. In a
-  [benchmark of Yarn](https://github.com/Variance-Authority/variance-authority/issues/2759),
-  going from 20,000 packages to 40,000 made twice the visits and took 2.7 times
-  as long. For JavaScript in Node, `variance story --growth` also reads
+  source, and V8 can copy the rest of the array to do it. For JavaScript in
+  Node, `variance story --growth` also reads
   [the time of each loop round](test-stories.md#time-no-visit-shows), which can
   show some of this work.
 
