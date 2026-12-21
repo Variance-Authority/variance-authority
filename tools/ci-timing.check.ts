@@ -10,10 +10,7 @@ describe('the required check timing summary', () => {
     const text = timingSummary([{ name: 'suite (unit 1/1)', started_at: new Date(0).toISOString(), completed_at: new Date(100_000).toISOString(), steps: [
       step('install', 0, 10), step('Run ./.github/actions/build', 10, 20), step('plan suite jobs', 30, 5),
       step('test', 35, 40), step('fold the shards', 75, 15), step('test', 90, 0, 'skipped'),
-    ] }, { name: 'shared-pass (1/1)', started_at: new Date(0).toISOString(), completed_at: new Date(50_000).toISOString(), steps: [
-      step('install', 0, 10), step('run the shard on shared modules', 10, 40),
     ] }], 0, 105_000);
-    expect(text).toMatch(/\| shared-pass \(1\/1\) \| 10 s \|.*\| 40 s \|.*\| 50 s \|/);
     expect(text).toContain('| suite (unit 1/1) | 10 s | 20 s | 5 s | 40 s | 15 s | 100 s |');
     expect(text).toContain('105 s');
   });

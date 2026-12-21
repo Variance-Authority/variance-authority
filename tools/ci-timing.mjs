@@ -10,7 +10,7 @@ function seconds(start, end) {
 function stage(name) {
   if (/build|native scanner|Cargo compilation|compiler|native unit tests/i.test(name)) return 'build';
   if (/plan suite jobs|count the shards|mainline|keep the base record|take the base|last push/i.test(name)) return 'selection';
-  if (/^test$|near tests|on shared modules|carry contract|^measure$|^lint$|^check$|^restrictions$/i.test(name)) return 'execution';
+  if (/^test$|near tests|carry contract|^measure$|^lint$|^check$|^restrictions$/i.test(name)) return 'execution';
   if (/fold|review|publish|hand the record|keep the record/i.test(name)) return 'reporting';
   return 'setup';
 }

@@ -13,7 +13,7 @@
       "config": ["CONSTANT Policy = \"contract\""],
       "cases": { "file": "tools/__fixtures__/shared-pass.cases.json", "count": 36 }
     },
-    { "name": "today", "config": ["CONSTANT Policy = \"today\""], "violates": "RecordNeverWaits" },
+    { "name": "last-step-of-suite", "config": ["CONSTANT Policy = \"last-step-of-suite\""], "violates": "RecordNeverWaits" },
     { "name": "one-reset-run", "config": ["CONSTANT Policy = \"one-reset-run\""], "violates": "RecordKeepsState" },
     { "name": "ungated", "config": ["CONSTANT Policy = \"ungated\""], "violates": "GateIsRight" },
     { "name": "skipped-is-green", "config": ["CONSTANT Policy = \"skipped-is-green\""], "violates": "GateIsRight" },

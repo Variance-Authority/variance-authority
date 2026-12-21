@@ -17,7 +17,7 @@ interface Case {
   readonly mergeable: boolean;
 }
 interface Job {
-  readonly needs: string | readonly string[];
+  readonly needs?: string | readonly string[];
   readonly steps: readonly { readonly name?: string; readonly run?: string }[];
 }
 
@@ -26,13 +26,25 @@ const cases = JSON.parse(readFileSync(join(ROOT, 'tools/__fixtures__/shared-pass
 const { jobs } = parse(readFileSync(join(ROOT, '.github/workflows/check.yml'), 'utf8')) as { jobs: Record<string, Job> };
 const gate = jobs['check']!.steps.find((step) => step.name === 'combine the harnesses')!.run!;
 
-/** What the gate says of a pull request whose jobs ended as `results`, every other job green. */
-function verdict(results: Case['results']): { readonly status: number | null; readonly said: string } {
-  const ended = { suite: results.suite, 'shared-pass': results.shared, record: results.record };
-  const needs = Object.fromEntries([jobs['check']!.needs].flat().map((job) =>
-    [job, { result: (ended as Record<string, string>)[job] ?? 'success' }]));
-  const ran = spawnSync(process.execPath, ['-e', gate], { env: { ...process.env, EVENT: 'pull_request', RESULTS: JSON.stringify(needs) }, encoding: 'utf8' });
+const needsOf = (job: string): readonly string[] => [jobs[job]!.needs ?? []].flat();
+
+/** What the gate says of `event` when its jobs ended as `ended`, every other job green. */
+function verdict(event: string, ended: Readonly<Record<string, string>>, needed = needsOf('check')): { readonly status: number | null; readonly said: string } {
+  const needs = Object.fromEntries(needed.map((job) => [job, { result: ended[job] ?? 'success' }]));
+  const ran = spawnSync(process.execPath, ['-e', gate], { env: { ...process.env, EVENT: event, RESULTS: JSON.stringify(needs) }, encoding: 'utf8' });
   return { status: ran.status, said: ran.stdout };
+}
+
+/** Every job `job` waits for, through the jobs between them. */
+function waitsFor(job: string): ReadonlySet<string> {
+  const found = new Set<string>();
+  const queue = [...needsOf(job)];
+  for (let next = queue.pop(); next !== undefined; next = queue.pop()) {
+    if (found.has(next)) continue;
+    found.add(next);
+    queue.push(...needsOf(next));
+  }
+  return found;
 }
 
 /** One case for each way the jobs end: the gate reads nothing else, the shard count included. */
@@ -40,9 +52,25 @@ const endings = [...new Map(cases.map((each) => [JSON.stringify([each.results, e
 
 describe('a pull request runs its unit files again on shared modules', () => {
   it.each(endings)('merges only what both runs passed: suite $results.suite, shared-pass $results.shared', ({ results, mergeable }) => {
-    const { status, said } = verdict(results);
+    const { status, said } = verdict('pull_request', { suite: results.suite, 'shared-pass': results.shared, record: results.record });
     expect(status).toBe(mergeable ? 0 : 1);
     expect(said.includes('::error::not every harness passed')).toBe(!mergeable);
+  });
+
+  // A pull request's own jobs are skipped in a merge group, and a merge group's on a push.
+  it.each([
+    ['merge_group', ['plan', 'queue', 'idea']],
+    ['push', ['rules', 'measure', 'base', 'suite', 'record']],
+  ])('reads only the jobs %s runs, and each of them', (event, read) => {
+    const skipped = Object.fromEntries(needsOf('check').filter((job) => !read.includes(job)).map((job) => [job, 'skipped']));
+    expect(verdict(event, skipped).status).toBe(0);
+    for (const job of read) expect(verdict(event, { ...skipped, [job]: 'failure' }).said).toContain(`::error::not every harness passed — ${job}: failure`);
+  });
+
+  it('refuses a job it reads and does not need', () => {
+    const { status, said } = verdict('pull_request', {}, needsOf('check').filter((job) => job !== 'shared-pass'));
+    expect(status).toBe(1);
+    expect(said).toContain('::error::check reads shared-pass, which it does not need');
   });
 
   it.each([1, 2, 3, 4])('takes every file once beside %i recorded unit shard(s)', (units) => {
@@ -61,7 +89,8 @@ describe('a pull request runs its unit files again on shared modules', () => {
   });
 
   it('starts the record without waiting for the pass', () => {
-    expect([jobs['record']!.needs].flat()).not.toContain('shared-pass');
+    expect([...waitsFor('record')]).toContain('suite');
+    expect([...waitsFor('record')]).not.toContain('shared-pass');
     expect(jobs['suite']!.steps.some((step) => step.run?.includes('test:shared'))).toBe(false);
     expect(jobs['shared-pass']!.steps.some((step) => step.run?.includes('test:shared'))).toBe(true);
   });

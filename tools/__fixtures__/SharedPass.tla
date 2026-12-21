@@ -7,7 +7,7 @@ VARIABLE state
 \* A pull request's unit files run twice. The recorded run keeps module state
 \* between the tests of a file. The shared pass resets it before every test.
 \* Each run is the only witness of one defect, so a merge needs both.
-\* "today" is the pass as a last step of each recorded shard.
+\* "last-step-of-suite" is the pass as a last step of each recorded shard.
 Files == 1..4
 UnitCounts == 1..4
 Most == 2
@@ -44,7 +44,7 @@ RunShared ==
 
 MayRecord ==
   /\ state.suite # "pending"
-  /\ Policy = "today" => state.shared # "pending"
+  /\ Policy = "last-step-of-suite" => state.shared # "pending"
 
 Record ==
   /\ state.record = "pending"
@@ -75,6 +75,7 @@ EveryFileShared ==
 
 RecordKeepsState == state.record = "success" => state.observed = "kept"
 
+\* The record alone: the gate does wait for the pass, since a red pass stops the merge.
 RecordNeverWaits ==
   (state.suite # "pending" /\ state.record = "pending") => ENABLED Record
 
