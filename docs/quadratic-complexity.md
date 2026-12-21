@@ -6,9 +6,9 @@ the result is right and a test holds a few items. The delay appears in
 production, on the account with the most data. Your tests can still show it:
 one checks a single item, another checks four, another checks a long list, and
 the work grows faster than the list does. [Variance Authority](README.md) counts
-that work while the tests you have run. You wrap your test runner's
-configuration once. There is no benchmark to write, no separate suite and no
-extra code.
+that work while the tests you have run, and one command lists the code that grew.
+You wrap your test runner's configuration once. There is no benchmark to write,
+no separate suite and no extra code.
 
 ## A loop inside a loop
 
@@ -109,9 +109,11 @@ Jest, Rstest, Playwright, Storybook and other runners have
 [a setup of their own](test-stories.md#record-one), and the rest of this page is
 the same for them.
 
-Run the test files that use the code, with one variable set. Each test then
-keeps a [story](test-stories.md): every function call, branch and loop round it
-ran, in order. Each of those is a *visit*.
+Run a few test files with one variable set. With no suspect, start with the code
+that handles what your users add to: rows, messages, files. Name those test files
+and not the whole suite, because recording every call makes a run slower. Each
+test then keeps a [story](test-stories.md): every function call, branch and loop
+round it ran, in order. Each of those is a *visit*.
 
 ```bash
 VARIANCE_AUTHORITY_STORY=1 npx vitest run src/thread.test.ts
