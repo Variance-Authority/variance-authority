@@ -64,6 +64,7 @@ const MACHINERY = [
   '.github/actions/variance/**',
   '.changeset/config.json',
   'variance.config.json',
+  'tools/native-run.mjs',
   'tools/site-reach.mjs',
 ];
 
