@@ -210,6 +210,8 @@ export interface NativeCaseEdit {
 export interface NativeCaseRunFiles {
   readonly ran: readonly string[];
   readonly finished: readonly string[];
+  /** The cases the run ran, where its index may also hold ones it only carried; absent when it holds only its own. */
+  readonly cases?: readonly string[];
   /** A held test file is present when it is on disk under this root. */
   readonly presentUnder?: string;
   /** A held test file is present when it is one of these; wins over `presentUnder`. With neither, every one is. */

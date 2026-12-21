@@ -75,6 +75,9 @@ pub(crate) struct Files<'a> {
     pub ran: FxHashSet<String>,
     /// The files that ran to the end: their cases replace every case the index held for them.
     pub finished: FxHashSet<String>,
+    /// The cases the run ran, where its index also holds ones it only carried:
+    /// one of those replaces nothing. Absent when the index holds only its own.
+    pub cases: Option<FxHashSet<String>>,
     pub present: Present,
     pub edits: Edits<'a>,
     /// The modules the run recorded from the text the index names them at.
@@ -87,7 +90,7 @@ pub(crate) struct Files<'a> {
 impl Files<'_> {
     /// Every file is kept: the caller already decided which cases stay.
     pub(crate) fn keeping(ran: FxHashSet<String>) -> Self {
-        Files { finished: ran.clone(), ran, present: Present::All, edits: Edits::One, same_text: None, same_before_text: None }
+        Files { finished: ran.clone(), ran, cases: None, present: Present::All, edits: Edits::One, same_text: None, same_before_text: None }
     }
 
     pub(crate) fn edit(&self, file: &str) -> Result<Option<Cow<'_, Edit>>, String> {
@@ -146,9 +149,9 @@ pub(crate) struct Cases {
 /// The output's cases: each held case whose file stays and that did not run
 /// again, and each case of the run, a case run twice as its last run. Ordered
 /// by file, name and id. A held case is retired with its file, or by a run of
-/// it that finished. An id numbers the cases sharing a name among those one run
+/// it, as `ran_case` tells, that finished. An id numbers the cases sharing a name among those one run
 /// saw, so a run of one of them may name another, and retires none.
-pub(crate) fn layered_cases(held: &Shard, run: &[Test], mut gone: impl FnMut(&str) -> bool) -> Result<Cases, String> {
+pub(crate) fn layered_cases(held: &Shard, run: &[Test], ran_case: impl Fn(&str) -> bool, mut gone: impl FnMut(&str) -> bool) -> Result<Cases, String> {
     let mut dropped: FxHashMap<&str, bool> = FxHashMap::default();
     let gone_rows: Vec<bool> = held.tests.iter().map(|test| *dropped.entry(test.file.as_str()).or_insert_with(|| gone(&test.file))).collect();
     let mut by_id: FxHashMap<&str, usize> = FxHashMap::default();
@@ -162,7 +165,7 @@ pub(crate) fn layered_cases(held: &Shard, run: &[Test], mut gone: impl FnMut(&st
         let second = format!("{}#1", test.id);
         numbered_name(&test.id, &test.file) == Some(&test.name) && !by_id.contains_key(second.as_str()) && !run_by_id.contains_key(second.as_str())
     };
-    let finished: FxHashSet<&str> = run_by_id.values().map(|at| &run[*at]).filter(|test| test.settled == FINISHED && alone(test)).map(|test| test.id.as_str()).collect();
+    let finished: FxHashSet<&str> = run_by_id.values().map(|at| &run[*at]).filter(|test| test.settled == FINISHED && ran_case(&test.id) && alone(test)).map(|test| test.id.as_str()).collect();
     for id in run_by_id.keys() {
         by_id.remove(id);
     }
@@ -227,7 +230,8 @@ pub(crate) fn layer(previous: Option<&[u8]>, fresh: &[u8], files: &Files, base: 
     let Some((held, held_cuts)) = previous_opened else {
         return Ok(Layers { merged: fresh.to_vec(), cases: last.clone(), last, announced, before: None, before_modules: Vec::new(), unlined: Vec::new() });
     };
-    let cases = layered_cases(&held, &run.tests, |file| files.finished.contains(file) || !files.present(file))?;
+    let ran_case = |id: &str| files.cases.as_ref().is_none_or(|cases| cases.contains(id));
+    let cases = layered_cases(&held, &run.tests, ran_case, |file| files.finished.contains(file) || !files.present(file))?;
     let count = cases.order.len();
     let mut sets = Translation::new(count);
     // Every case this run ran crossed the recorded text or was seen not to.
@@ -401,7 +405,7 @@ pub(crate) fn follow_cuts(bytes: &[u8], cuts: &[RowCut], edit: &dyn Fn(&str) -> 
     if onto.is_empty() {
         return Ok(None);
     }
-    let cases = layered_cases(&held, &[], |_| false)?;
+    let cases = layered_cases(&held, &[], |_| false, |_| false)?;
     let count = cases.order.len();
     let lines = LaidCases::open(&held, None, &cases.held_at, &[], count)?;
     let mut layer = Layer { sets: Translation::new(count), from_held: Translation::from(pool_of(&held), cases.held_at.clone()), lines, ran: EMPTY };

@@ -54,7 +54,7 @@ fn set(files: &[&str]) -> FxHashSet<String> {
 }
 
 fn ran(files: &[&str], present: &[&str]) -> Files<'static> {
-    Files { ran: set(files), finished: set(files), present: Present::Among(set(present)), edits: Edits::One, same_text: None, same_before_text: None }
+    Files { ran: set(files), finished: set(files), cases: None, present: Present::Among(set(present)), edits: Edits::One, same_text: None, same_before_text: None }
 }
 
 #[test]
@@ -83,8 +83,8 @@ fn replaces_a_finished_file_carries_the_rest_and_retires_a_file_the_checkout_los
 #[test]
 fn replaces_a_case_that_finished_in_a_file_the_run_left_unfinished_and_lays_any_other_over() {
     let held = index(&[case("a.test.ts", "one"), case("a.test.ts", "two")], &[("m.ts", &[1, 2], vec![vec![0], vec![0, 1]]), ("n.ts", &[1], vec![vec![0]])]);
-    let files = Files { finished: set(&[]), ..ran(&["a.test.ts"], &["a.test.ts"]) };
-    let laid_when = |settled: u8| {
+    let laid_when = |settled: u8, cases: Option<&[&str]>| {
+        let files = Files { finished: set(&[]), cases: cases.map(set), ..ran(&["a.test.ts"], &["a.test.ts"]) };
         let fresh = index(&[Test { settled, ..case("a.test.ts", "one") }], &[("m.ts", &[1, 2], vec![vec![0], vec![]])]);
         read(&layer(Some(&held), &fresh, &files, None, false).unwrap().merged)
     };
@@ -94,9 +94,11 @@ fn replaces_a_case_that_finished_in_a_file_the_run_left_unfinished_and_lays_any_
         ("m.ts".to_owned(), vec![1, 2], vec![named(&["one"]), named(&["one", "two"])]),
         ("n.ts".to_owned(), vec![1], vec![named(&["one"])]),
     ];
-    assert_eq!(laid_when(FINISHED), replaced);
-    assert_eq!(laid_when(STOPPED), laid_over);
-    assert_eq!(laid_when(UNSETTLED), laid_over);
+    assert_eq!(laid_when(FINISHED, None), replaced);
+    assert_eq!(laid_when(FINISHED, Some(&["a.test.ts > one"])), replaced);
+    assert_eq!(laid_when(FINISHED, Some(&["a.test.ts > two"])), laid_over);
+    assert_eq!(laid_when(STOPPED, None), laid_over);
+    assert_eq!(laid_when(UNSETTLED, None), laid_over);
 }
 
 /// Who calls each region of `m.ts` once a run that finished `ran` alone, calling the second region, is laid over `held`, each case calling the region of its place.

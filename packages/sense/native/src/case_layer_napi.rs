@@ -38,6 +38,8 @@ pub struct CaseRunFiles {
     pub ran: Vec<String>,
     /// The files that ran to the end.
     pub finished: Vec<String>,
+    /// The cases the run ran; absent when its index holds only its own.
+    pub cases: Option<Vec<String>>,
     /// The test files the checkout holds are the ones on disk under this root.
     pub present_under: Option<String>,
     /// The test files the checkout holds are these.
@@ -111,6 +113,7 @@ pub fn layer_case_index(previous: Option<Buffer>, fresh: Buffer, files: CaseRunF
     let laid = Files {
         ran: files.ran.into_iter().collect(),
         finished: files.finished.into_iter().collect(),
+        cases: files.cases.map(|cases| cases.into_iter().collect()),
         present: present_of(files.present_under, files.present_among),
         edits: if edit.is_some() { Edits::Asked(&ask) } else { Edits::One },
         same_text: files.same_text.map(|files| files.into_iter().collect::<FxHashSet<_>>()),
@@ -155,12 +158,13 @@ pub fn lay_case_run(previous: Option<Buffer>, fresh: Buffer, files: CaseRunFiles
     let (previous, fresh, base, kept) = (previous.map(|bytes| bytes.to_vec()), fresh.to_vec(), files.base.map(|bytes| bytes.to_vec()), kept.map(|bytes| bytes.to_vec()));
     let attempts = attempts.map(|bytes| bytes.to_vec());
     let same: Vec<String> = files.same_text.unwrap_or_default();
-    let (ran, finished, present, same_before_text) = (files.ran, files.finished, present_of(files.present_under, files.present_among), files.same_before_text);
+    let (ran, finished, cases, present, same_before_text) = (files.ran, files.finished, files.cases, present_of(files.present_under, files.present_among), files.same_before_text);
     let before = files.before;
     Ok(off_thread_on_libuv(move || {
         let laid = Files {
             ran: ran.into_iter().collect(),
             finished: finished.into_iter().collect(),
+            cases: cases.map(|cases| cases.into_iter().collect()),
             present,
             edits: Edits::Given(edits),
             same_text: Some(same.iter().cloned().collect()),

@@ -30,6 +30,8 @@ import type { ExecutionTest } from './reverse.js';
 export interface LaidRun {
   /** Every test file the run was handed, and whether it ran to the end. */
   readonly tests: readonly Pick<CoverageTest, 'file' | 'complete'>[];
+  /** The cases the run ran, where its index may also hold ones it only carried; absent when it holds only its own. */
+  readonly cases?: readonly string[];
   /** The commit the run was made at, as the snapshot carries it. */
   readonly commit?: string;
   /** The text each module the run recorded was cut from, as its coverage names it; absent when the run measured nothing. */
@@ -135,6 +137,7 @@ export async function layCases(
   const laying = layCaseRun(previous.index, fresh, {
     ran: [...ran],
     finished: [...new Set(run.tests.filter((test) => test.complete).map((test) => test.file))],
+    ...(run.cases === undefined ? {} : { cases: run.cases }),
     presentUnder: root,
     sameText,
     before: true,
@@ -320,7 +323,8 @@ export async function landCases(
   if (named === undefined) return { landing: { laid: record, shards: 0 }, sections: previous };
   // The shard's own landing named what each of its files ran over, off the coverage it measured.
   const inputs = named.modules === undefined ? undefined : inputsIn(kept.readings);
-  const run = { ...named, ...(inputs === undefined || named.inputs !== undefined ? {} : { inputs }) };
+  const ran = casesRanBy(kept);
+  const run = { ...named, cases: ran, ...(inputs === undefined || named.inputs !== undefined ? {} : { inputs }) };
   if (fresh === undefined) {
     // It finished a file and kept no cases, as a seam not asked for them does.
     // One that finished none is not laid: laying it would change nothing.
@@ -337,7 +341,6 @@ export async function landCases(
   // `previous` names no last run, and is where a text not kept is looked for.
   const laid = await layCases(previous, fresh.bytes, root, run, readableEyes(kept.eyes), held, stands, cacheRoot);
   // The last-run layer and the attempts are laid over the cases the run ran.
-  const ran = casesRanBy(kept);
   const whole = lastOfTheRun(laid, new Set(ran));
   const attempts = layAttempts(previous.attempts, previous.index, [{ section: kept.attempts, index: fresh.bytes, ran }], whole.index!);
   return { landing: { laid: record, shards: 1 }, sections: attempts === undefined ? whole : { ...whole, attempts } };
