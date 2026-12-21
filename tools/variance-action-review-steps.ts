@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -39,6 +39,16 @@ export function stepNamed(name: string): Step {
   return step;
 }
 
+/** Run a composite action's Bash body after GitHub has supplied its expressions. */
+export function runReviewShell(run: string, env: NodeJS.ProcessEnv, cwd?: string) {
+  const { status, signal, error, stdout, stderr } = spawnSync(
+    'bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', run], { cwd, env, encoding: 'utf8' },
+  );
+  if (error !== undefined) throw error;
+  if (status === null) throw new Error(`The review shell ended with ${signal}`);
+  return { status, printed: stdout, stderr };
+}
+
 /**
  * What the step named `step` asked the CLI, wrote and exited with, under a CLI that exits `exit` on `review`
  * and `coverage`. With `reviewed`, the review step has already written its file, as it has for every step after it.
@@ -62,27 +72,16 @@ export async function ran(step: string, env: Readonly<Record<string, string>> = 
     const run = stepNamed(step).run
       .replaceAll('${{ github.action_path }}', join(ROOT, dirname(ACTION)))
       .replaceAll('${{ github.workspace }}', WORKSPACE);
-    let status = 0;
-    let printed = '';
-    try {
-      // The shell GitHub runs a `shell: bash` step under, errexit and all.
-      printed = execFileSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', run], {
-        env: {
-          ...process.env,
-          VARIANCE_COMMAND: fake,
-          REVIEW: join(at, 'review'),
-          GITHUB_OUTPUT: join(at, 'output'),
-          GITHUB_STEP_SUMMARY: join(at, 'summary'),
-          GITHUB_WORKSPACE: WORKSPACE,
-          RUNNER_TEMP: at,
-          ...env,
-        },
-        stdio: 'pipe',
-        encoding: 'utf8',
-      });
-    } catch (error) {
-      ({ status, stdout: printed } = error as { status: number; stdout: string });
-    }
+    const { status, printed } = runReviewShell(run, {
+      ...process.env,
+      VARIANCE_COMMAND: fake,
+      REVIEW: join(at, 'review'),
+      GITHUB_OUTPUT: join(at, 'output'),
+      GITHUB_STEP_SUMMARY: join(at, 'summary'),
+      GITHUB_WORKSPACE: WORKSPACE,
+      RUNNER_TEMP: at,
+      ...env,
+    });
     const read = (name: string): Promise<string> => readFile(join(at, name), 'utf8').catch(() => '');
     return {
       status,

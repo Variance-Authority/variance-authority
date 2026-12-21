@@ -1319,12 +1319,14 @@ evidence without reading the laptop’s recordings.
 
 In CI the review runs after the suite, over the recording your base branch saved
 to the runner cache (the directory [the cache](https://variance-authority.dev/docs/cache)
-describes). On GitHub, `Variance-Authority/action/review` is that job: it runs
-your command between the carry that restores the mainline's record and the carry
-that saves what it ran, runs `variance index` and `variance review --coverage`
-after it, writes the review to the step summary and to the pull request as one
-comment updated in place, and marks each changed function no case covered on the
-diff.
+describes). On GitHub, `Variance-Authority/action/review` restores the
+mainline's record before running your test command. On a pull request it
+builds the source index and runs the test files the change needs. A mainline
+push runs the whole suite by default. A pull request runs the whole suite by
+default when selection has no recording to read. The action reviews and saves what
+ran, writes the review to the step summary and to the pull request as one
+comment updated in place, and marks each changed function no case covered on
+the diff.
 [Review coverage on every pull request](https://variance-authority.dev/docs/review-coverage)
 has the whole job:
 
