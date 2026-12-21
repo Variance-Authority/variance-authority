@@ -129,7 +129,11 @@ runs:
       run: |
         uploads=$(curl -sSf --max-time 20 -H "Authorization: Bearer $GITHUB_TOKEN" \
           "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100&name=$ARTIFACT") \
-          && run=$(node tools/native-run.mjs <<< "$uploads") || run=
+          && run=$(node --input-type=module -e "
+            import { readFileSync } from 'node:fs';
+            import { nativeRun } from './tools/native-run.mjs';
+            console.log(nativeRun(JSON.parse(readFileSync(0, 'utf8')).artifacts) ?? '');
+          " <<< "$uploads") || run=
         echo "$ARTIFACT: ${run:-no earlier run}"
         echo "run=$run" >> "$GITHUB_OUTPUT"
 
