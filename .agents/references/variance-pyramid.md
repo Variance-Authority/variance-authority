@@ -115,3 +115,19 @@ file. Removing the first edit reschedules the earlier file after either base upd
 Keep the plan at the test file or describe boundary. Verify the models outside
 the runner and read the measured replay separately from bounded model coverage.
 [TLA+ for design](tla-for-design.md)
+
+## Selection at the gate
+
+The [source graph plan](../../tools/tla-test-plans/source-graph-selection.json)
+asks about a discovered test before reading the graph and its recording.
+Whole applicable recording supplies evidence for a skip when the relevant
+change was read and reached nothing. An incomplete recording leaves the
+test eligible. When an install moves, a stale graph leaves its reach open
+even if every test finished in the previous recording.
+
+The [real selector replay](../../packages/cli/src/commands/select-install-graph.integration.test.ts)
+records a test with Vitest, changes its dependency and blocks the source
+index update. The full run exhibits the failure the old graph would have
+let the gate skip. With a current graph the package reaches its importer,
+and with an install comparison that finds no move the existing record can
+still support a skip.
