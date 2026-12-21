@@ -121,13 +121,14 @@ Next == Keep1 \/ Main2 \/ Take2 \/ Select2 \/ Shard2 \/ Fold2 \/ Keep2 \/
         Select3 \/ Done
 
 \* What is true by the time each answer is published, written down as plain facts, without
-\* ReadAt, MainObservation, Source or Dependency. The pull request ran A at P1 and `ran` at P2.
+\* ReadAt, MainObservation, Ledger, Source or Dependency. The pull request ran A at P1 and `ran` at P2.
 \* Main ran the rest. A file kept for one case keeps its unrun sibling at main's M2.
 Third == phase \in {"kept-2", "taken-3-early", "repeated-a", "published-3", "ready-3", "selected-3"}
 Folding == phase \in {"sharded-2", "folded-2"}
 RanByNow == {"A"} \cup (IF Third \/ Folding THEN ran ELSE {})
 SeenAt == [c \in Cases |-> CASE c = "A" -> "P1" [] c \in RanByNow -> "P2"
                               [] c = "main" /\ Third -> "M3" [] OTHER -> "M2"]
+OwnRun == [c \in Cases |-> CASE c = "A" -> "P1" [] c \in RanByNow -> "P2" [] OTHER -> ""]
 Moved == IF Third THEN (B \ ran) \cup (IF undo THEN {"A"} ELSE {}) ELSE B
 
 \* The record is asked three times: by push 2, by the fold of its shards, and by push 3. Each
@@ -149,14 +150,14 @@ requested == IF pending \/ published
                       \cup (Judged \X {Push} \X {"as it was"})
              ELSE {}
 readings == IF requested = {} THEN {}
-            ELSE Findings(SeenAt, Ledger(SeenAt, RanByNow), Judged \ Moved)
+            ELSE Findings(SeenAt, OwnRun, Judged \ Moved)
 claims == IF published THEN Findings(obs, ownedAt, Judged \ selected) ELSE {}
 gaps == IF published THEN (selected \cap Judged) \X {Push} \X {"as it was"} ELSE {}
 
-Upper == INSTANCE EvidenceClaims
-Grounded == Upper!Grounded
-Accounted == Upper!Accounted
-Refines == Upper!Spec
+Apex == INSTANCE EvidenceClaims
+Grounded == Apex!Grounded
+Accounted == Apex!Accounted
+RefinesEvidence == Apex!Spec
 
 ReplayProfile == phase = "selected-3" /\ ran = {"B1"} /\ undo
 Export ==

@@ -67,6 +67,8 @@ Painted == BaselineAt(PaintedScale)
 BuildRenderer == BaselineAt(BuildScale)
 pending == state.stage = "asked"
 published == state.stage = "answered"
+\* Each of these scoped queries has a definite answer, including a lookup
+\* that finds no baseline or decision for the other subject.
 gaps == {}
 
 claims ==
@@ -79,13 +81,8 @@ claims ==
 
 Apex == INSTANCE EvidenceClaims
 Grounded == Apex!Grounded
+Accounted == Apex!Accounted
 RefinesEvidence == Apex!Spec
-
-\* Each of these scoped queries has a definite answer, including a lookup
-\* that finds no baseline or decision for the other subject.
-AskedScopesAnswered ==
-  published => requested = {Question(claim.subject, claim.question) : claim \in claims}
-
 
 Export == IF ~published THEN TRUE ELSE PrintT("VARIANCE_TEST_PLAN " \o ToJson(
   [name |-> Scope.read, build |-> Build, approvedSubject |-> Subject, otherSubject |-> Neighbor,

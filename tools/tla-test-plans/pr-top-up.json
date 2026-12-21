@@ -1,5 +1,5 @@
 {
-  "model": "packages/cli/src/commands/__fixtures__/TopUp.tla",
+  "model": "tools/tla-test-plans/evidence/TopUp.tla",
   "replays": [
     {
       "file": "packages/cli/src/commands/carry-top-up.integration.test.ts",
@@ -16,7 +16,7 @@
       "name": "retain-held",
       "config": [
         "CONSTANT Policy = \"retain-held\"",
-        "PROPERTY Refines",
+        "PROPERTY RefinesEvidence",
         "INVARIANT Export"
       ],
       "cases": {

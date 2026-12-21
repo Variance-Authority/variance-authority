@@ -10,7 +10,7 @@ import { DEV, TOTAL, queued, scratch } from './select-tested.fixture.js';
 import { shardsOutput } from './shards-command.js';
 import { suiteTimes } from './suite-times.js';
 
-/** @spec TLA+ ./__fixtures__/QueueHandoff.tla */
+/** @spec TLA+ ../../../../tools/tla-test-plans/evidence/QueueHandoff.tla */
 
 const home = scratch();
 const testFiles = {

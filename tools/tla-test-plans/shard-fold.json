@@ -1,5 +1,5 @@
 {
-  "model": "packages/cli/src/commands/__fixtures__/ShardFold.tla",
+  "model": "tools/tla-test-plans/evidence/ShardFold.tla",
   "replays": [
     {
       "file": "packages/cli/src/commands/land-shards.test.ts",
@@ -17,7 +17,7 @@
       "name": "shard-fold",
       "config": [
         "CONSTANT Policy = \"contract\"",
-        "PROPERTY Refines"
+        "PROPERTY RefinesEvidence"
       ],
       "cases": {
         "file": "packages/cli/src/commands/__fixtures__/shard-fold.cases.json",

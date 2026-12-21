@@ -5,7 +5,7 @@ import { withinBudget } from './select-budget.js';
 import { suiteOf } from './select-suite.js';
 import type { SelectInput } from './select.js';
 
-/** @spec TLA+ ./__fixtures__/BudgetAdmission.tla */
+/** @spec TLA+ ../../../../tools/tla-test-plans/evidence/BudgetAdmission.tla */
 
 type Edit = 'none' | 'new' | 'fast' | 'slow';
 type File = 'edited' | 'far' | 'near' | 'stranger';

@@ -67,6 +67,10 @@ Placement ==
     THEN [other |-> First, total |-> Second, extra |-> First]
     ELSE [other |-> First, extra |-> Second]
 
+\* The shards that hold the planner's reading of the commit they stand on.
+Supplied == IF state.scenario \in {"healthy", "consumer-misses-ref", "planner-misses-ref"}
+              THEN Shards ELSE {First}
+
 \* The queue lands the commit on what both shards did, so it has its answer when the last one
 \* is in. A shard that refuses is red, and the files placed on it are gaps.
 Question(file) == <<file, "queued commit", "which shard ran it">>
@@ -77,18 +81,17 @@ pending == state.phase = "planned" /\ ~published
 requested == IF state.phase = "new" THEN {} ELSE {Question(file) : file \in DOMAIN Placement}
 readings == IF state.phase = "new" THEN {}
             ELSE {Ran(file, Placement[file]) : file \in {one \in DOMAIN Placement :
-                    HasReading(state.scenario, Placement[one])
-                    /\ SameCheckout(state.scenario, Placement[one])}}
+                    Placement[one] \in Supplied}}
 claims == IF ~published THEN {}
           ELSE UNION {{Ran(file, i) : file \in state.shards[i].files} : i \in Shards}
 gaps == IF ~published THEN {}
         ELSE {Question(file) : file \in {one \in DOMAIN Placement :
                 state.shards[Placement[one]].result = "refused"}}
 
-Upper == INSTANCE EvidenceClaims
-Grounded == Upper!Grounded
-Accounted == Upper!Accounted
-Refines == Upper!Spec
+Apex == INSTANCE EvidenceClaims
+Grounded == Apex!Grounded
+Accounted == Apex!Accounted
+RefinesEvidence == Apex!Spec
 
 Export ==
   IF ~published THEN TRUE

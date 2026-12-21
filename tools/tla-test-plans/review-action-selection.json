@@ -1,5 +1,5 @@
 {
-  "model": "packages/cli/src/commands/__fixtures__/ReviewActionSelection.tla",
+  "model": "tools/tla-test-plans/evidence/ReviewActionSelection.tla",
   "replays": [
     {
       "file": "packages/cli/src/commands/review-action-selection.integration.test.ts",
@@ -17,7 +17,7 @@
       "name": "selection at the test step",
       "config": [
         "CONSTANT Policy = \"contract\"",
-        "PROPERTY Refines"
+        "PROPERTY RefinesEvidence"
       ],
       "cases": {
         "file": "packages/cli/src/commands/__fixtures__/review-action-selection.cases.json",

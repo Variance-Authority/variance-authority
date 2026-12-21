@@ -1,5 +1,5 @@
 {
-  "model": "packages/cli/src/commands/__fixtures__/BudgetAdmission.tla",
+  "model": "tools/tla-test-plans/evidence/BudgetAdmission.tla",
   "replays": [
     {
       "file": "packages/cli/src/commands/select-budget-contract.test.ts",
@@ -16,7 +16,7 @@
       "name": "budget admission",
       "config": [
         "CONSTANT Policy = \"edits-outside\"",
-        "PROPERTY Refines",
+        "PROPERTY RefinesEvidence",
         "INVARIANTS EditsRun WithinBudget FillsBudget Export"
       ],
       "cases": {

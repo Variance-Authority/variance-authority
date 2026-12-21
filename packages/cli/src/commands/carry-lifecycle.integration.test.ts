@@ -19,7 +19,7 @@ import { shardsOutput } from './shards-command.js';
 import { suiteBase } from './suite-base.js';
 
 /**
- * @spec TLA+ ./__fixtures__/TopUpLifecycle.tla
+ * @spec TLA+ ../../../../tools/tla-test-plans/evidence/TopUpLifecycle.tla
  * @spec TLA+ ../../../../tools/tla-test-plans/evidence/QueueCarry.tla
  */
 

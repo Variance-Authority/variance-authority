@@ -79,24 +79,24 @@ Spoken == state.runs \cup state.left
 claims == IF published THEN {Finding(file) : file \in Spoken} ELSE {}
 gaps == IF published THEN {Question(file) : file \in Collected(state.edit) \ Spoken} ELSE {}
 
-Upper == INSTANCE EvidenceClaims
-Grounded == Upper!Grounded
-Accounted == Upper!Accounted
-Refines == Upper!Spec
+Apex == INSTANCE EvidenceClaims
+Grounded == Apex!Grounded
+Accounted == Apex!Accounted
+RefinesEvidence == Apex!Spec
 
 \* An edit left for CI by name is accounted for, and the change still owes its own test a run here.
 EditsRun == published => Edited(state.edit) \subseteq state.runs
 
 \* A price bounds what is run beside the edit. No reading shows it, so the contract cannot say it.
-\* Both laws add up the scenario's prices, and use none of the arithmetic that made the plan.
+\* Both laws add up the prices as the scenario states them, apart from the plan's arithmetic.
+Own == CASE state.edit = "fast" -> 1 [] state.edit = "slow" -> 3 [] OTHER -> 0
 Beside == state.runs \cap {"near", "far"}
-Spent(files) == (IF "near" \in files THEN Cost("near") ELSE 0)
-              + (IF "far" \in files THEN Cost("far") ELSE 0)
-WithinBudget == published => Beside = {} \/ Recorded(state.edit) + Spent(Beside) <= Budget
+Spent(files) == (IF "near" \in files THEN 1 ELSE 0) + (IF "far" \in files THEN 2 ELSE 0)
+WithinBudget == published => Beside = {} \/ Own + Spent(Beside) <= Budget
 \* A file is left only when it, and everything nearer than it, would not have fitted.
 UpTo(file) == IF file = "near" THEN {"near"} ELSE {"near", "far"}
 FillsBudget == published =>
-  \A file \in {"near", "far"} \ state.runs : Recorded(state.edit) + Spent(UpTo(file)) > Budget
+  \A file \in {"near", "far"} \ state.runs : Own + Spent(UpTo(file)) > Budget
 
 Export ==
   IF ~published THEN TRUE

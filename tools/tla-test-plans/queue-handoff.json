@@ -1,5 +1,5 @@
 {
-  "model": "packages/cli/src/commands/__fixtures__/QueueHandoff.tla",
+  "model": "tools/tla-test-plans/evidence/QueueHandoff.tla",
   "replays": [
     {
       "file": "packages/cli/src/commands/select-tested-hand.test.ts",
@@ -15,7 +15,7 @@
   "checks": [
     {
       "name": "queue handoff",
-      "config": ["CONSTANT Policy = \"contract\"", "PROPERTY Refines"],
+      "config": ["CONSTANT Policy = \"contract\"", "PROPERTY RefinesEvidence"],
       "cases": {
         "file": "packages/cli/src/commands/__fixtures__/select-tested-hand.cases.json",
         "count": 8

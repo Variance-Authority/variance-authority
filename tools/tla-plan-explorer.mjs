@@ -9,8 +9,6 @@ import { sha256HexBytes } from '../packages/core/src/format/sha256.ts';
 import { declaration, planPath } from './tla-plan-declaration.mjs';
 
 const prefix = 'VARIANCE_TEST_PLAN ';
-/** Where a model beside its replay finds the contract it refines. */
-const contracts = 'tools/tla-test-plans/evidence';
 
 function verifiedJar(file) {
   const lock = JSON.parse(readFileSync(planPath('tools/tla-toolchain.json'), 'utf8'));
@@ -44,7 +42,7 @@ function runCheck(java, jar, directory, plan, check, index) {
   const config = join(directory, `${index}.cfg`);
   writeFileSync(config, `${[...plan.config, ...check.config].join('\n')}\n`);
   const run = spawnSync(java, [
-    '-XX:+UseParallelGC', '-Xmx512m', `-DTLA-Library=${planPath(contracts)}`, '-cp', jar, 'tlc2.TLC', '-workers', '1',
+    '-XX:+UseParallelGC', '-Xmx512m', '-cp', jar, 'tlc2.TLC', '-workers', '1',
     '-noGenerateSpecTE', '-metadir', join(directory, `states-${index}`), '-config', config, basename(plan.model),
   ], {
     cwd: dirname(plan.model),
@@ -64,7 +62,7 @@ function runCheck(java, jar, directory, plan, check, index) {
   const states = /\b([\d,]+) distinct states found, 0 states left on queue\b/.exec(run.stdout)?.[1];
   if (!states || !run.stdout.includes('Model checking completed. No error has been found.')) throw fail('TLC did not complete exploration');
   if (Number(states.replaceAll(',', '')) === 0) throw fail('TLC found no reachable states');
-  console.log(`${label}: TLC explored ${states} distinct states, all of them refining ${plan.refines}`);
+  console.log(`${label}: TLC explored ${states} distinct states, all of them refining EvidenceClaims`);
   if (check.cases !== undefined) {
     const expected = check.cases.count ?? Number(states.replaceAll(',', '')) - check.cases.statesWithoutCases;
     return casesFrom(run.stdout, label, expected);

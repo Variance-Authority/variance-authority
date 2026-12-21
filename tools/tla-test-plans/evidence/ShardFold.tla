@@ -81,10 +81,10 @@ gaps ==
     [] state.status = "refused" -> AboutParts
     [] OTHER -> {}
 
-Upper == INSTANCE EvidenceClaims
-Grounded == Upper!Grounded
-Accounted == Upper!Accounted
-Refines == Upper!Spec
+Apex == INSTANCE EvidenceClaims
+Grounded == Apex!Grounded
+Accounted == Apex!Accounted
+RefinesEvidence == Apex!Spec
 
 Export ==
   IF ~published THEN TRUE

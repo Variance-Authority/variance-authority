@@ -17,7 +17,7 @@
       "name": "a history read sees one record version",
       "config": [
         "CONSTANT Policy = \"snapshot\"",
-        "PROPERTY Refines",
+        "PROPERTY RefinesEvidence",
         "INVARIANT Export"
       ],
       "cases": {

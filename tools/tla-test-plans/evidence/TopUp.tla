@@ -66,26 +66,33 @@ Next == Publish \/ Carry \/ Select
 \* The commits in each commit's history. S merged the pull request over M1, D over M2.
 History == [M1 |-> {"M1"}, M2 |-> {"M1", "M2"}, S |-> {"M1", "S"}, D |-> {"M1", "M2", "D"}]
 
+\* The commit the prior push's row for a test stands on.
+Row(test) == IF test = "older" THEN "M1" ELSE origin
+
 \* The commit where this pull request last saw a test. The prior push's row counts when it can
 \* be read and main has not moved past it. A commit that lacks main can be placed only from the
 \* last push, with the history between them.
 LastSeen(test) ==
     IF /\ usable = "available" /\ test \in previous
-       /\ Stand(test) = main \/ Stand(test) \notin History[main]
-       /\ main \in History[Stand(test)] \/ mode = "last-push"
-    THEN Stand(test) ELSE main
+       /\ Row(test) = main \/ Row(test) \notin History[main]
+       /\ main \in History[Row(test)] \/ mode = "last-push"
+    THEN Row(test) ELSE main
 \* With overlap, main-advance and main's own readers entered one module. While the record holds
 \* it as S had it, beside main's M2, nobody can say which version older and untouched read.
 Unversioned == IF overlap /\ main = "M2" /\ LastSeen("main-advance") = "S"
                THEN {"older", "untouched"} ELSE {}
-\* The head reads what the test read then, and the record knows which version that was.
-Settled == {test \in Tests : Content(LastSeen(test), test) = Content(NextHead, test)}
-               \ Unversioned
+\* The commits at which a test read what it reads at the head.
+AsAtHead(test) ==
+    CASE test = "pull-request" -> IF rebased THEN {"M1", "M2"} ELSE {"S", "D"}
+      [] test = "new-push" -> {}
+      [] OTHER -> {"M2", "D"}
+\* The test was last seen at such a commit, and the record knows which version it read there.
+Settled == {test \in Tests : LastSeen(test) \in AsAtHead(test)} \ Unversioned
 
 \* Two questions a test: which commit its row stands on, which later pushes trust, and whether
 \* the head leaves it as it was, which lets this push skip it. A test left to run is a gap.
 Rows == Tests \X {"record"} \X {"last seen at"}
-Same(tests) == tests \X {NextHead} \X {"as it was"}
+Same(tests) == tests \X {"this push"} \X {"as it was"}
 Finding(q, outcome) == [subject |-> q[1], scope |-> q[2], question |-> q[3], outcome |-> outcome]
 Findings(seen, unmoved) ==
     {Finding(q, seen[q[1]]) : q \in Rows} \cup {Finding(q, "yes") : q \in Same(unmoved)}
@@ -97,10 +104,10 @@ readings == IF requested = {} THEN {} ELSE Findings([test \in Tests |-> LastSeen
 claims == IF published THEN Findings(baseOf, Tests \ selected) ELSE {}
 gaps == IF published THEN Same(selected) ELSE {}
 
-Upper == INSTANCE EvidenceClaims
-Grounded == Upper!Grounded
-Accounted == Upper!Accounted
-Refines == Upper!Spec
+Apex == INSTANCE EvidenceClaims
+Grounded == Apex!Grounded
+Accounted == Apex!Accounted
+RefinesEvidence == Apex!Spec
 
 Replay ==
     /\ phase = "selected" /\ main = "M2"

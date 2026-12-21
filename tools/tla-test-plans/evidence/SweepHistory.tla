@@ -71,12 +71,14 @@ Questions(ids) == {<<"checkout", id, question>> : id \in ids, question \in Asked
 \* One job that disagreed makes its run a disagreement, whatever the other jobs of the run saw.
 SecondReadings == {1, 3, 4, 5, 10} \cap logged
 Of(id) == {i \in SecondReadings : Runs[i].id = id}
-Held(id) == ~Unstable(Of(id))
+\* The entries whose two readings differed, listed for the same reason.
+Disagreeing == {1, 4}
+Held(id) == Of(id) \cap Disagreeing = {}
 After(i, others) == \A j \in others : i >= j
 readings == UNION {
   { Finding(id, "disagreed", ~Held(id)),
     Finding(id, "held since",
-      Held(id) /\ \E i \in Of(id) : After(i, {j \in SecondReadings : Runs[j].unstable})),
+      Held(id) /\ \E i \in Of(id) : After(i, SecondReadings \cap Disagreeing)),
     Finding(id, "swept last", \E i \in Of(id) : After(i, SecondReadings)) } :
   id \in Ids(SecondReadings)}
 pending == phase = "asked"
@@ -92,10 +94,10 @@ claims == IF ~published THEN {} ELSE
 \* A run that did not examine the test is counted among the runs and not among the sweeps.
 gaps == IF published THEN Questions(Ids(logged) \ Examined) ELSE {}
 
-Upper == INSTANCE EvidenceClaims
-Grounded == Upper!Grounded
-Accounted == Upper!Accounted
-Refines == Upper!Spec
+Apex == INSTANCE EvidenceClaims
+Grounded == Apex!Grounded
+Accounted == Apex!Accounted
+RefinesEvidence == Apex!Spec
 
 Replayed(run) == run.id # 8
 Export == IF published /\ logged = {i \in 1..Len(Runs) : Replayed(Runs[i])}

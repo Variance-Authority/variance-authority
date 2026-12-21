@@ -5,55 +5,15 @@ A model checks a decision against a promise. It earns its place during
 evidence that one step leaves and another reads: a second restore can erase what
 the first preserved, and a fold can accept two valid records that never belonged
 to one run. The [`tla-design` skill](../skills/tla-design/SKILL.md) is the
-method. This page holds its reasons, the commands and the plans that exist.
+method. This page holds what a replay has to show, the commands and one plan
+read step by step.
 
-## Why the framing comes first
-
-TLC explores what it is given. A model written from the code proves that the
-code does what it does, and the usual ways to end up there are quiet:
-
-- **The expectation repeats the decision.** When the invariant and the policy
-  share one eligibility predicate, a mistake in the predicate is in both, and
-  every state passes. What the world supports is written from the scenario, and
-  the policy never appears in it.
-- **An unknown is given a value.** A reading that could not be taken, one that
-  found nothing and an old one are three states. A model that has two of them
-  cannot show the third being mistaken for either.
-- **The claim is wider than its evidence.** "The file passed" is about a tree, a
-  base, a configuration and an inventory. Name the ones that change the answer
-  and leave out the runner's internals.
-- **Asking and answering happen at once.** With no state in between, no other
-  process can act there, and the race that was the reason for the model is
-  outside it.
-- **Nothing can go wrong.** A model whose wrong policies were never refuted has
-  shown only that it can finish.
-
-Start from a scenario in the task or a recorded case; for a recorded test,
-`yarn variance story --file ... --name ...` gives the inputs and steps that
-occurred. The requirement decides what should happen on the paths that were not
-recorded. For the local budget it says what the edit loop owes: the tests the
-developer just wrote run first and are charged first. A checker that only
-measured use of the ceiling would approve a run that misses them.
-[#2862](https://github.com/Variance-Authority/variance-authority/issues/2862)
-
-## Why every model refines the contract
-
-A model with laws of its own is only as right as the person who wrote the laws.
-Mapping its state onto
-[`EvidenceClaims`](../../tools/tla-test-plans/evidence/EvidenceClaims.tla) asks
-the same two questions of every decision in the product: is each claim backed by
-an applicable reading, and is each question answered or named as a gap. A model
-that cannot be mapped is telling you which of the two its frame left open.
-
-The checker reads the edge from the model and holds it. It refuses a plan whose
-model has no `INSTANCE` of a contract, whose passing policy does not check
-`Refines`, or whose wrong policies are refuted only by laws of the model's own.
-The last one is the test of the mapping: a mapping can satisfy the contract by
-claiming nothing, and then no wrong policy breaks it.
-
-Where the contract itself is too weak to refuse a wrong belief, strengthen the
-contract. The same check then runs over every model below it, and one that no
-longer refines has a decision to look at.
+A recorded test is a good place to start a frame: `yarn variance story --file ...
+--name ...` gives the inputs and steps that occurred. The requirement decides
+what should happen on the paths that were not recorded. For the local budget it
+says that the tests the developer just wrote run first and are charged first; a
+model that only measured use of the ceiling would approve a run that misses
+them. [#2862](https://github.com/Variance-Authority/variance-authority/issues/2862)
 
 ## Replay the disputed transition
 
@@ -72,11 +32,17 @@ the loss of the older sibling's evidence. [PR #2849](https://github.com/Variance
 ## Run the plan
 
 Use the shared declarations in [tools/tla-test-plans](../../tools/tla-test-plans).
-A module sits beside its replay's fixtures or beside the contract; TLC finds the
-contract from both. A file-level or `describe`-level test comment can name the
-plan. The declaration is what the verifier discovers and passes to TLC, and the
-test runner reads the concrete fixtures and checks the implementation during the
-replay step.
+A file-level or `describe`-level test comment can name the plan. The declaration
+is what the verifier discovers and passes to TLC, and the test runner reads the
+concrete fixtures and checks the implementation during the replay step.
+
+The verifier refuses a plan whose model does not map onto
+[`EvidenceClaims`](../../tools/tla-test-plans/evidence/EvidenceClaims.tla), whose
+passing policy does not check `RefinesEvidence`, or whose wrong policies are
+refuted only by laws of the model's own: a mapping can satisfy the contract by
+claiming nothing, and then no wrong policy breaks it. Where the contract is too
+weak to refuse a wrong belief, strengthen the contract. The same check then runs
+over every model below it.
 
 From the repository root, put Java 21 on your PATH and download the TLC
 artifact pinned in [tools/tla-toolchain.json](../../tools/tla-toolchain.json).

@@ -97,11 +97,8 @@ gaps == IF ~published THEN {}
 
 Apex == INSTANCE EvidenceClaims
 Grounded == Apex!Grounded
+Accounted == Apex!Accounted
 RefinesEvidence == Apex!Spec
-QuestionsOf(findings) == {Question(finding.question) : finding \in findings}
-Accounted == published => /\ QuestionsOf(claims) \cup gaps = requested
-                         /\ QuestionsOf(claims) \cap gaps = {}
-                         /\ QuestionsOf(readings) \cap gaps = {}
 CompletedSingleSubjectSweepWasRead == published /\ state.reply.swept = TRUE => state.second # "unread"
 
 Export == IF ~published THEN TRUE ELSE PrintT("VARIANCE_TEST_PLAN " \o ToJson(

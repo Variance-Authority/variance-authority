@@ -76,10 +76,10 @@ readings == IF state.phase = "new" THEN {}
 claims == IF published THEN {Pass(file) : file \in state.skip} ELSE {}
 gaps == IF published THEN {Question(file) : file \in state.run} ELSE {}
 
-Upper == INSTANCE EvidenceClaims
-Grounded == Upper!Grounded
-Accounted == Upper!Accounted
-Refines == Upper!Spec
+Apex == INSTANCE EvidenceClaims
+Grounded == Apex!Grounded
+Accounted == Apex!Accounted
+RefinesEvidence == Apex!Spec
 
 Export ==
   IF ~published THEN TRUE

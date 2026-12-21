@@ -78,8 +78,7 @@ them, stated beside it.
 
 ## The edges
 
-`node tools/tla-plan.mjs` prints each edge it holds, and refuses a plan that has
-none. [TLA+ for design](tla-for-design.md) has the commands.
+[Verifying a plan](tla-for-design.md#run-the-plan) refuses one that has no edge.
 
 Each row is one step of the product and the plan that proves it refines the
 promise. The gap column is what the step says when it does not know.
@@ -91,14 +90,14 @@ promise. The gap column is what the step says when it does not know.
 | [review-action-selection](../../tools/tla-test-plans/review-action-selection.json) | running only the files the action selected | this file has to run here, or does not | with no record that answers, every file runs |
 | [pr-top-up](../../tools/tla-test-plans/pr-top-up.json) | leaving unselected tests unrun on a later push | this test was last seen at this commit, and is as it was | the test runs |
 | [pr-top-up-lifecycle](../../tools/tla-test-plans/pr-top-up-lifecycle.json) | trusting a record folded from the last push's shards | each case's row stands at the commit it names | the case runs |
-| [shard-fold](../../tools/tla-test-plans/shard-fold.json) | selecting from the folded record | this shard observed this file, from this start | a shard with an unknown start fails the fold, and the held record stays |
+| [shard-fold](../../tools/tla-test-plans/shard-fold.json) | selecting from the folded record | this shard observed this file, from this start | the fold lands and names a shard whose start is unknown as unchecked; parts that do not belong together are refused, and the held record stays |
 | [queue-reuse](../../tools/tla-test-plans/queue-reuse.json) | starting no shard for a file | this file passes on this merged tree | the file goes into a shard |
 | [queue-handoff](../../tools/tla-test-plans/queue-handoff.json) | landing the queued commit | this shard ran this file on this commit | a shard with no reading, or a foreign one, is red |
 | [queue-carry](../../tools/tla-test-plans/queue-carry.json) | landing a shard's results, and choosing the next run from them | this shard ran this file; this case last ran at this commit | a shard whose recording is not the planner's refuses, and its files have no result |
 | [test-growth](../../tools/tla-test-plans/test-growth.json) | writing the test that is missing | this case entered this version, and failed when the code was broken | an edited function no case has run since is named |
 | [coverage-report](../../tools/tla-test-plans/coverage-report.json) | reading which lines no test entered | this line was, or was not, entered | an overwritten line is unknown |
 | [stability-sweep](../../tools/tla-test-plans/stability-sweep.json) | trusting a subject as stable | the first pair is unchanged; two captures agree, or disagree | a missing first capture fails the run, and a disabled sweep is refused |
-| [sweep-history](../../tools/tla-test-plans/sweep-history.json) | putting a subject in quarantine | this sweep disagreed, and these since held | a logged run nobody examined |
+| [sweep-history](../../tools/tla-test-plans/sweep-history.json) | deciding whether an unstable subject still is | this sweep disagreed, and these since held | a logged run nobody examined |
 | [sweep-history-read](../../tools/tla-test-plans/sweep-history-read.json) | comparing figures on one page | every count is from one version of the record | none: a read answers whole |
 | [visual-evidence](../../tools/tla-test-plans/visual-evidence.json) | approving a change from its signals | the document changed, and the pixels did not | none: it asks only about the signals it was given |
 | [retained-approval](../../tools/tla-test-plans/retained-approval.json) | passing a build on an earlier approval | this image was approved for this subject and renderer | none: another renderer is answered as incomparable |

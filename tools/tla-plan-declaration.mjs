@@ -23,27 +23,25 @@ function configLines(lines) {
 }
 
 /**
- * The edge from a model to the contract it refines, read from the model.
+ * Holds the edge from a model to the evidence contract, read from the model.
  *
- * `Upper == INSTANCE Contract` maps the model's state onto the contract's, and
- * `Refines == Upper!Spec` says every behaviour of the model is one of the
- * contract's. A mapping can satisfy that and still mean nothing, so the
- * contract itself has to refute one of the plan's wrong policies.
+ * `Apex == INSTANCE EvidenceClaims` maps the model's state onto the contract's,
+ * and `RefinesEvidence == Apex!Spec` says every behaviour of the model is one of
+ * the contract's. A mapping can satisfy that by claiming nothing, so a law of
+ * the contract has to refute one of the plan's wrong policies.
  */
-function refinement(source, checks) {
-  const instance = /^(\w+) == INSTANCE (\w+)\b/m.exec(source);
-  if (!instance) throw new Error('the model refines no contract; map its state with `Upper == INSTANCE <Contract>`');
-  const [, alias, contract] = instance;
+export function refinement(source, checks) {
+  const alias = /^(\w+) == INSTANCE EvidenceClaims\b/m.exec(source)?.[1];
+  if (!alias) throw new Error('the model does not map its state onto the contract; add `Apex == INSTANCE EvidenceClaims`');
   const property = new RegExp(`^(\\w+) == ${alias}!Spec$`, 'm').exec(source)?.[1];
-  if (!property) throw new Error(`the model maps ${contract} but defines no \`Refines == ${alias}!Spec\``);
+  if (!property) throw new Error(`the model maps EvidenceClaims but defines no \`RefinesEvidence == ${alias}!Spec\``);
   const checked = (check) => check.config.some((line) => /^PROPERT(Y|IES)\b/.test(line) && line.split(/\s+/).includes(property));
   const unchecked = checks.find((check) => check.violates === undefined && !checked(check));
   if (unchecked) throw new Error(`${unchecked.name}: a passing policy has to check PROPERTY ${property}`);
   const laws = new Set([...source.matchAll(new RegExp(`^(\\w+) == ${alias}!(?!Spec$)\\w+$`, 'gm'))].map(([, law]) => law));
   if (!checks.some((check) => laws.has(check.violates))) {
-    throw new Error(`no wrong policy is refuted by a law of ${contract}, so the mapping to it is untested`);
+    throw new Error('no wrong policy is refuted by a law of EvidenceClaims, so the mapping to it is untested');
   }
-  return contract;
 }
 
 export function declaration(file) {
@@ -83,11 +81,10 @@ export function declaration(file) {
   if (!plan.checks.some((check) => check.violates === undefined)) {
     throw new Error(`${file}: expected at least one full exploration`);
   }
-  let refines;
   try {
-    refines = refinement(readFileSync(model, 'utf8'), plan.checks);
+    refinement(readFileSync(model, 'utf8'), plan.checks);
   } catch (error) {
     throw new Error(`${file}: ${error.message}`, { cause: error });
   }
-  return { ...plan, path: file, model, replays, refines };
+  return { ...plan, path: file, model, replays };
 }

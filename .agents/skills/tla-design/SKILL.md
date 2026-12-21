@@ -7,8 +7,8 @@ description: Frame what correct behaviour is, then prove it. Use before designin
 
 A model proves the behaviour somebody framed, so the framing is the work. Do it
 with the code closed: what the code does today is one of the policies on trial.
-[TLA+ for design](../../references/tla-for-design.md) holds the reasons, the
-commands and the examples.
+[TLA+ for design](../../references/tla-for-design.md) holds the commands and an
+example.
 
 ## 1. Frame the correct behaviour
 
@@ -59,30 +59,31 @@ readings answer, and names the rest as gaps. The frame is the mapping onto it:
 | `pending`, `published` | the step was asked; the step answered |
 
 ```tla
-Upper == INSTANCE EvidenceClaims
-Grounded == Upper!Grounded
-Accounted == Upper!Accounted
-Refines == Upper!Spec
+Apex == INSTANCE EvidenceClaims
+Grounded == Apex!Grounded
+Accounted == Apex!Accounted
+RefinesEvidence == Apex!Spec
 ```
 
 Give the model a `Policy`. `"contract"` follows row 5 and checks
-`PROPERTY Refines`; each wrong belief from row 6 is another policy, and TLC has
+`PROPERTY RefinesEvidence`; each wrong belief from row 6 is another policy, and TLC has
 to refute it. Asking and answering are separate steps, so that what happens in
 between has somewhere to happen.
 
 **Tell the truth from the world, never from the answer.** `readings`,
 `requested` and the scope of a question come from the scenario and the history
 of what happened. A model that computes any of them from what the policy just
-wrote agrees with the policy whatever it does: when nine existing models were
-first mapped, a planner that dropped every file still passed. Write the right
-answer as a literal table by world, and share no operator between the policy
-and a law.
+wrote agrees with the policy whatever it does, down to a planner that drops
+every file. Write the right answer as a literal table by world, and share no
+operator between the policy and a law: a mistake in a shared one is on both
+sides, and every state passes.
 
 **Then break the decision, not only the beliefs.** With the good policy in
 place, change its step by hand and run TLC on each change: answer nothing, drop
 a file, lose the record, act on something nobody asked about, answer from
-another scope. Each has to be refuted. One that passes is a hole in the mapping,
-and its fix is usually a table that ranged over the answer.
+another scope. Break each operator the step calls the same way. Each change has
+to be refuted. One that passes is a hole in the mapping: a table that ranged
+over the answer, or an operator the law shares.
 
 Read a counterexample as a sentence about the world before you touch the model.
 When the good policy fails, the frame is missing a row. When a wrong belief
@@ -102,12 +103,8 @@ Give the witness the detail that tells two answers apart: which regions a case
 entered, not only that it ran. A replay that finds a defect no listed policy
 expresses adds that policy to the model.
 
+The fix is the passing policy, in one place that every caller asks: `yarn variance
+ask uses --name <name>` lists who else takes the decision.
+
 A replay is the last refinement, and the only one that is sampled: it shows the
 code obeying the model on those paths and no others.
-
-## 4. Fix the decision, once
-
-The fix is the passing policy, in one place that every caller asks. List who
-else takes the same decision (`yarn variance ask uses --name <name>`), and put
-them through it or say why they differ. A condition added at the site that was
-reported leaves the belief alive everywhere else.
