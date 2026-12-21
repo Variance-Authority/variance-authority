@@ -153,7 +153,8 @@ impl Cuts {
 
     fn statements(&mut self, statements: &[Statement]) {
         for statement in statements {
-            if is_probe(statement) {
+            // An empty statement is no line of a test: the probes put one before the call that ends a body.
+            if is_probe(statement) || matches!(statement, Statement::EmptyStatement(_)) {
                 continue;
             }
             self.cut(statement.span().start);
