@@ -1490,11 +1490,11 @@ jobs:
   # harnesses its event runs: `plan`, `queue` and `idea` for a merge group, and
   # `rules`, `measure`, `base`, `suite` and `record` for everything else, with
   # `idea` and `shared-pass` on a pull request. `needs` alone would skip this job
-  # when one of them failed, and a skipped job counts as passing to a branch rule — so it runs
-  # `always()` and turns every harness's result into its own colour. Anything
-  # but `success` is red, `cancelled` and `skipped` included: a harness that did
-  # not finish said nothing about the change. The jobs the event does not run
-  # are skipped on purpose and are not read.
+  # when one of them failed, and a skipped job counts as passing to a branch
+  # rule — so it runs `always()` and turns every harness's result into its own
+  # colour. Anything but `success` is red, `cancelled` and `skipped` included: a
+  # harness that did not finish said nothing about the change. The jobs the
+  # event does not run are skipped on purpose and are not read.
   check:
     needs: [rules, measure, base, suite, shared-pass, record, plan, queue, idea]
     if: ${{ always() }}
