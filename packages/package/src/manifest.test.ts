@@ -188,6 +188,21 @@ describe('reading a workspace', () => {
       ]);
     }
   });
+
+  it('opens no bare path to emitted JavaScript when the tsconfig names no rootDir, built or not', () => {
+    const files = {
+      'package.json': { name: 'unrooted', exports: { '.': './dist/index.js', './source': './source.js' } },
+      'tsconfig.json': { compilerOptions: { outDir: './dist' } },
+      'source.ts': 'export const source = 1;\n',
+      'src/index.ts': 'export const value = 1;\n',
+    };
+    const built = { ...files, 'dist/index.js': '', 'dist/index.d.ts': '' };
+    for (const root of [workspace(files), workspace(built)]) {
+      expect(readOfferings(root)[0]?.entrypoints.map((entry) => [entry.subpath, entry.source.slice(root.length)])).toEqual([
+        ['./source', '/source.ts'],
+      ]);
+    }
+  });
 });
 
 describe('what it refuses rather than guesses', () => {
