@@ -1,5 +1,5 @@
 -------------------- MODULE SharedPass --------------------
-EXTENDS Naturals, FiniteSets, TLC, Json
+EXTENDS Naturals, Sequences, FiniteSets, TLC, Json
 
 CONSTANT Policy
 VARIABLE state
@@ -75,7 +75,8 @@ EveryFileShared ==
 
 RecordKeepsState == state.record = "success" => state.observed = "kept"
 
-RecordNeverWaits == state.suite # "pending" => MayRecord
+RecordNeverWaits ==
+  (state.suite # "pending" /\ state.record = "pending") => ENABLED Record
 
 Export ==
   IF state.check = "pending" THEN TRUE

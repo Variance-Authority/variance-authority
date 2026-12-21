@@ -798,8 +798,7 @@ jobs:
           READING: ${{ runner.temp }}/readings/unit.json
         run: |
           if [ "$SELECT" = true ]; then
-            export VARIANCE_AUTHORITY_READING="$READING"
-            VARIANCE_AUTHORITY_SINCE='' VARIANCE_AUTHORITY_AT_DISTANCE=0- VARIANCE_AUTHORITY_PLACE_AT_DISTANCE=0- yarn test:shared --shard "$SHARD"
+            VARIANCE_AUTHORITY_READING="$READING" VARIANCE_AUTHORITY_SINCE='' VARIANCE_AUTHORITY_AT_DISTANCE=0- VARIANCE_AUTHORITY_PLACE_AT_DISTANCE=0- yarn test:shared --shard "$SHARD"
           else
             yarn test:shared --shard "$SHARD"
           fi
@@ -1500,30 +1499,32 @@ jobs:
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     steps:
+      # In Node, not `jq`: `tools/shared-pass.check.ts` runs this script, and a
+      # merge group runs that check in the CI image, which has no `jq`.
       - name: combine the harnesses
-        shell: bash
+        shell: node {0}
         env:
           RESULTS: ${{ toJSON(needs) }}
           EVENT: ${{ github.event_name }}
         run: |
-          set -euo pipefail
-          case "$EVENT" in
-            merge_group) gate='["plan","queue","idea"]' ;;
-            pull_request) gate='["rules","measure","base","suite","shared-pass","record","idea"]' ;;
-            *) gate='["rules","measure","base","suite","record"]' ;;
-          esac
-          missing=$(echo "$RESULTS" | jq -r --argjson gate "$gate" '$gate - keys | join(", ")')
-          if [ -n "$missing" ]; then
-            echo "::error::check reads $missing, which it does not need"
-            exit 1
-          fi
-          read=$(echo "$RESULTS" | jq -c --argjson gate "$gate" 'with_entries(select(.key as $k | $gate | index($k)))')
-          failed=$(echo "$read" | jq -r 'to_entries[] | select(.value.result != "success") | "\(.key): \(.value.result)"')
-          echo "$read" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
-          if [ -n "$failed" ]; then
-            echo "::error::not every harness passed — $(echo "$failed" | paste -sd, -)"
-            exit 1
-          fi
+          const results = JSON.parse(process.env.RESULTS);
+          const gates = {
+            merge_group: ['plan', 'queue', 'idea'],
+            pull_request: ['rules', 'measure', 'base', 'suite', 'shared-pass', 'record', 'idea'],
+          };
+          const gate = gates[process.env.EVENT] ?? ['rules', 'measure', 'base', 'suite', 'record'];
+          const missing = gate.filter((job) => !(job in results));
+          if (missing.length > 0) {
+            console.log(`::error::check reads ${missing.join(', ')}, which it does not need`);
+            process.exit(1);
+          }
+          const read = gate.map((job) => ({ job, result: results[job].result }));
+          for (const { job, result } of read) console.log(`${job}: ${result}`);
+          const failed = read.filter(({ result }) => result !== 'success');
+          if (failed.length > 0) {
+            console.log(`::error::not every harness passed — ${failed.map(({ job, result }) => `${job}: ${result}`).join(',')}`);
+            process.exit(1);
+          }
 
       - name: get timing reporter
         continue-on-error: true

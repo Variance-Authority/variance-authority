@@ -26,19 +26,23 @@ const cases = JSON.parse(readFileSync(join(ROOT, 'tools/__fixtures__/shared-pass
 const { jobs } = parse(readFileSync(join(ROOT, '.github/workflows/check.yml'), 'utf8')) as { jobs: Record<string, Job> };
 const gate = jobs['check']!.steps.find((step) => step.name === 'combine the harnesses')!.run!;
 
-/** Whether the gate is green on a pull request whose jobs ended as `results`, every other job green. */
-function green(results: Case['results']): boolean {
+/** What the gate says of a pull request whose jobs ended as `results`, every other job green. */
+function verdict(results: Case['results']): { readonly status: number | null; readonly said: string } {
   const ended = { suite: results.suite, 'shared-pass': results.shared, record: results.record };
   const needs = Object.fromEntries([jobs['check']!.needs].flat().map((job) =>
     [job, { result: (ended as Record<string, string>)[job] ?? 'success' }]));
-  const ran = spawnSync('bash', ['-c', gate], { env: { ...process.env, EVENT: 'pull_request', RESULTS: JSON.stringify(needs) }, encoding: 'utf8' });
-  expect(ran.error).toBeUndefined();
-  return ran.status === 0;
+  const ran = spawnSync(process.execPath, ['-e', gate], { env: { ...process.env, EVENT: 'pull_request', RESULTS: JSON.stringify(needs) }, encoding: 'utf8' });
+  return { status: ran.status, said: ran.stdout };
 }
 
+/** One case for each way the jobs end: the gate reads nothing else, the shard count included. */
+const endings = [...new Map(cases.map((each) => [JSON.stringify([each.results, each.mergeable]), each])).values()];
+
 describe('a pull request runs its unit files again on shared modules', () => {
-  it.each(cases)('merges only what both runs passed: $units unit shard(s), defect $defect, the pass $fate', ({ results, mergeable }) => {
-    expect(green(results)).toBe(mergeable);
+  it.each(endings)('merges only what both runs passed: suite $results.suite, shared-pass $results.shared', ({ results, mergeable }) => {
+    const { status, said } = verdict(results);
+    expect(status).toBe(mergeable ? 0 : 1);
+    expect(said.includes('::error::not every harness passed')).toBe(!mergeable);
   });
 
   it.each([1, 2, 3, 4])('takes every file once beside %i recorded unit shard(s)', (units) => {
