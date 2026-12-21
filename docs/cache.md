@@ -141,9 +141,9 @@ directory.
 
 ## In CI
 
-Use `Variance-Authority/action/review` to run the whole suite on your main
-branch and select the test files a pull request needs. The action restores the
-saved test recording and publishes the review in the job summary.
+By default, `Variance-Authority/action/review` runs the whole suite on your
+main branch and selects the test files a pull request needs. The action
+restores the saved test recording and publishes the review in the job summary.
 
 [Wrap your runner configuration](test-an-edit.md#wrap-once-then-set-one-variable)
 and declare the suite in `variance.config.json`:
@@ -204,10 +204,10 @@ files it kept before tests start:
 variance-authority: selected 1 of 2
 ```
 
-Until the first recording is saved or after the cache drops it, a pull request
-runs the whole suite. The action keeps the mainline record for the review and
-[uses the pull request's last run](selecting.md#a-pull-requests-next-push) to
-select on the next push. The separate [posting job](review-coverage.md#add-the-job)
+When neither the mainline cache nor the previous pull request run supplies a
+recording, the pull request runs the whole suite. The action keeps the mainline
+record for the review and [uses the pull request's last
+run](selecting.md#a-pull-requests-next-push) to select on the next push. The separate [posting job](review-coverage.md#add-the-job)
 adds the review to the pull request.
 
 With `cacheRoot` set, the action restores the cache from that location. Keep

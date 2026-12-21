@@ -137,8 +137,8 @@ jobs:
           from: variance-review
 ```
 
-The action runs the full suite on a push to the default branch and saves the
-record every pull request compares with. On a pull request it
+By default, the action runs the full suite on a push to the default branch
+and saves the record every pull request compares with. On a pull request it
 [selects the affected test files](cache.md#in-ci) and saves what ran for the
 next push of the same pull request. A failing test still gets its comment,
 then fails the job with the test's exit code.

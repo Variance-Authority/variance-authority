@@ -283,9 +283,9 @@ costs](#what-a-selection-costs) gives the times of the line alone.
 
 ## Run it on a pull request
 
-The review action runs the whole suite on your main branch and saves the
-record. On a pull request it restores the record, runs the test files the
-change needs, and prints how many it kept. [Set up the CI workflow](cache.md#in-ci).
+By default, the review action runs the whole suite on your main branch and
+saves the record. On a pull request it restores the record, runs the test files
+the change needs, and prints how many it kept. [Set up the CI workflow](cache.md#in-ci).
 
 ## When it runs everything
 

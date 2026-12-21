@@ -1322,7 +1322,8 @@ to the runner cache (the directory [the cache](https://variance-authority.dev/do
 describes). On GitHub, `Variance-Authority/action/review` restores the
 mainline's record before running your test command. On a pull request it
 builds the source index and runs the test files the change needs. A mainline
-push or a cache miss runs the whole suite. The action reviews and saves what
+push runs the whole suite by default. A pull request runs the whole suite by
+default when selection has no recording to read. The action reviews and saves what
 ran, writes the review to the step summary and to the pull request as one
 comment updated in place, and marks each changed function no case covered on
 the diff.
