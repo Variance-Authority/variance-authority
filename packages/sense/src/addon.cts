@@ -31,19 +31,9 @@ import nodeModule = require('node:module');
 import type { NativeScanner } from './native.js';
 
 /**
- * The package holding the prebuilt addon, per platform we publish one for.
- *
- * Written out rather than composed from `process.platform` and `process.arch`,
- * because a bundler reads this file statically and a computed specifier is a
- * specifier it cannot follow. It is also the list: `optionalDependencies` in
- * this package's manifest, the directories under `npm/`, and these names are
- * one decision held in three places, and `tools/native-packages.check.ts`
- * is what keeps them the same decision.
- *
- * Keyed without a libc, because only one build per platform is published. On
- * musl the manifest's `libc` field is what keeps the glibc binary from being
- * unpacked, and a package manager that ignores it hands `require` a binary that
- * will not load — which lands in the same `catch` as a missing one.
+ * One optional binary package per platform. The manifest's `libc` field
+ * keeps glibc binaries off musl. The native package check holds the table,
+ * the optional dependencies and published package directories together.
  */
 const PLATFORMS: Readonly<Record<string, string>> = {
   'darwin-arm64': '@variance-authority/sense-darwin-arm64',
@@ -59,21 +49,9 @@ let refusals: readonly string[] = [];
 const LOCAL_BUILD = '../dist/native/scan.node';
 
 /**
- * The addon, or nothing when no binary reached this machine.
- *
- * Two candidates: the package published for this platform, then a local
- * `cargo build`. The second is what lets a platform outside the matrix
- * accelerate when somebody compiles for it — `native/build.mjs` writes there
- * precisely when it has nowhere else to write.
- *
- * One binary per platform, built for the floor of it. What a newer machine
- * wants is not a narrower instruction set but a different number of workers,
- * and that is chosen at runtime where it can see the machine it is on.
- *
- * A failed load is kept rather than swallowed, because every command that
- * scans needs the addon and has nothing to answer with instead: "requires the
- * addon" without the `dlopen` message sends somebody to their package manager
- * when the loader already knew the answer was a glibc symbol.
+ * Load the platform package, then the local Cargo build when it exists.
+ * Keep the load refusal so callers can distinguish an absent binary from an
+ * incompatible one.
  */
 function native(): NativeScanner | undefined {
   if (loaded !== undefined) return loaded ?? undefined;

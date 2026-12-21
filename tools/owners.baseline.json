@@ -401,7 +401,7 @@
   },
   {
     "idiom": "commonjs-load",
-    "at": "packages/sense/src/addon.ts",
+    "at": "packages/sense/src/addon.cts",
     "count": 1
   },
   {

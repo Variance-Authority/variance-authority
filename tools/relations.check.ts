@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ruleFiles } from '../packages/cli/src/commands/relations-file.js';
-import { relationBetween } from '../packages/sense/src/restrictions.js';
+import { relationBetween } from '../packages/sense/dist/restrictions.js';
 
 /**
  * The repository's fences, read through the engine `variance restrictions` runs.

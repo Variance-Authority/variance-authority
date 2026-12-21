@@ -14,6 +14,7 @@ interface Edge {
 }
 
 interface StoryRuns {
+  readonly capacity: number;
   add(batch: Float64Array): void;
   report(): string;
 }
@@ -49,7 +50,6 @@ interface Frame {
 // A doubling series spans at most 32 non-empty JavaScript array lengths.
 const ARRAY_SAMPLES = 32;
 const ORDERED_CALLS = 256;
-const BATCH_WORDS = 4096;
 
 function frame(entry: number, began: number): Frame {
   return { entry, began, runs: new Map() };
@@ -60,7 +60,7 @@ function caseEvidence(runs: StoryRuns | undefined) {
     stack: [frame(0, 0)], spare: [] as Frame[],
     open: new Map<number, Frame>(), growth: new Map<number, Map<string, Growth | null> | null>(),
     counts: [] as number[], visits: 0, ambiguous: false, growthPartial: false, teardown: false,
-    runs, batch: new Float64Array(BATCH_WORDS), words: 0, rootCounted: false,
+    runs, batch: new Float64Array(runs?.capacity ?? 0), words: 0, rootCounted: false,
   };
 }
 

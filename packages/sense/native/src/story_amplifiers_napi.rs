@@ -26,6 +26,8 @@ type Function = (u32, u32, u32);
 /// One story's edges, whether it lost some of what its test ran, the files of it the record holds no regions for, and its family.
 type Told = (bool, Vec<String>, Vec<Edge<Function>>, Option<Family>);
 
+const BATCH_WORDS: usize = 4096;
+
 /// Live recordings submit measured caller activations in batches to the
 /// same edge reducer that consumes activations reconstructed from a tape.
 #[napi]
@@ -40,8 +42,17 @@ impl StoryRuns {
         Self { edges: FxHashMap::default() }
     }
 
+    #[napi(getter)]
+    pub fn capacity(&self) -> u32 {
+        BATCH_WORDS as u32
+    }
+
+    /// bound: in, at most 4096 words, the capacity of the recorder's fixed batch.
     #[napi]
     pub fn add(&mut self, batch: Float64Array) -> napi::Result<()> {
+        if batch.len() > BATCH_WORDS {
+            return Err(napi::Error::from_reason("story activation batch exceeds its capacity"));
+        }
         let mut words = batch.as_ref();
         let mut ordered = Vec::new();
         while !words.is_empty() {
