@@ -28,7 +28,7 @@ Prefix(ceiling) ==
   ELSE {"near", "far"}
 
 Admitted(edit, collection) ==
-  CASE Policy = "edits-outside" -> Edited(edit) \cup Prefix(Left(edit))
+  CASE Policy \in {"edits-outside", "cut-unnamed"} -> Edited(edit) \cup Prefix(Left(edit))
     \* #2839: an edit joins the queue only when the record or collection names it, and must fit.
     [] Policy = "edits-priced" ->
          (IF edit = "none" \/ (edit = "new" /\ ~collection) THEN Prefix(Budget)
@@ -39,27 +39,67 @@ Admitted(edit, collection) ==
     \* Whatever the record does not know counts as new.
     [] Policy = "unknown-is-new" -> Edited(edit) \cup {"stranger"} \cup Prefix(Left(edit))
 
+\* The files the budget prices and takes in order.
+\* #2839 priced an edit beside the others, and never mentioned one it could not price.
+Ranked(edit, collection) == {"near", "far"} \cup
+  (IF Policy = "edits-priced" /\ (edit # "new" \/ collection) THEN Edited(edit) ELSE {})
+\* What the plan names as left for CI: every ranked file that did not fit.
+Named(edit, collection, runs) ==
+  IF Policy = "cut-unnamed" THEN {} ELSE Ranked(edit, collection) \ runs
+
 Init == state = [phase |-> "start"]
 
-Plan ==
+Ask ==
   /\ state.phase = "start"
   /\ \E edit \in Edits, collection \in BOOLEAN:
-       LET runs == Admitted(edit, collection) \cap Collected(edit)
-       IN state' = [phase |-> "planned", edit |-> edit, collection |-> collection, runs |-> runs]
+       state' = [phase |-> "asked", edit |-> edit, collection |-> collection,
+                 runs |-> {}, left |-> {}]
 
-EditsRun == state.phase = "planned" => Edited(state.edit) \subseteq state.runs
+Plan ==
+  /\ state.phase = "asked"
+  /\ LET runs == Admitted(state.edit, state.collection) \cap Collected(state.edit)
+     IN state' = [state EXCEPT !.phase = "planned", !.runs = runs,
+          !.left = Named(state.edit, state.collection, runs)]
 
-NoStranger == state.phase = "planned" => "stranger" \notin state.runs
+Next == Ask \/ Plan
 
-Beside(runs) == runs \ {"edited", "stranger"}
-Spent(runs) == IF "near" \in runs THEN (IF "far" \in runs THEN 3 ELSE 1) ELSE (IF "far" \in runs THEN 2 ELSE 0)
+\* Of every file the runner collects: does this change, named by its edit, concern the file?
+Question(file) == <<file, state.edit, "concerned">>
+Finding(file) ==
+  [subject |-> file, scope |-> state.edit, question |-> "concerned", outcome |-> "yes"]
+pending == state.phase = "asked"
+published == state.phase = "planned"
+requested == IF state.phase = "start" THEN {} ELSE {Question(file) : file \in Collected(state.edit)}
+\* The change edited one test, and the record reaches two others. Nothing speaks of the stranger.
+readings == IF state.phase = "start" THEN {}
+            ELSE {Finding(file) : file \in Edited(state.edit) \cup {"near", "far"}}
+\* To run a file or to leave it for CI by name is to say that the change concerns it. What the
+\* plan does neither with is a gap, which the runner tells as a count: it selected 2 of 4 files.
+Spoken == state.runs \cup state.left
+claims == IF published THEN {Finding(file) : file \in Spoken} ELSE {}
+gaps == IF published THEN {Question(file) : file \in Collected(state.edit) \ Spoken} ELSE {}
 
-WithinBudget == state.phase = "planned" => Spent(Beside(state.runs)) <= Left(state.edit)
+Upper == INSTANCE EvidenceClaims
+Grounded == Upper!Grounded
+Accounted == Upper!Accounted
+Refines == Upper!Spec
 
-FillsBudget == state.phase = "planned" => Beside(state.runs) = Prefix(Left(state.edit))
+\* An edit left for CI by name is accounted for, and the change still owes its own test a run here.
+EditsRun == published => Edited(state.edit) \subseteq state.runs
+
+\* A price bounds what is run beside the edit. No reading shows it, so the contract cannot say it.
+\* Both laws add up the scenario's prices, and use none of the arithmetic that made the plan.
+Beside == state.runs \cap {"near", "far"}
+Spent(files) == (IF "near" \in files THEN Cost("near") ELSE 0)
+              + (IF "far" \in files THEN Cost("far") ELSE 0)
+WithinBudget == published => Beside = {} \/ Recorded(state.edit) + Spent(Beside) <= Budget
+\* A file is left only when it, and everything nearer than it, would not have fitted.
+UpTo(file) == IF file = "near" THEN {"near"} ELSE {"near", "far"}
+FillsBudget == published =>
+  \A file \in {"near", "far"} \ state.runs : Recorded(state.edit) + Spent(UpTo(file)) > Budget
 
 Export ==
-  IF state.phase = "start" THEN TRUE
+  IF ~published THEN TRUE
   ELSE PrintT("VARIANCE_TEST_PLAN " \o ToJson([
     edit |-> state.edit,
     collection |-> state.collection,

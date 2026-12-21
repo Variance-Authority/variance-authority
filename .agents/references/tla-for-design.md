@@ -1,41 +1,59 @@
 # TLA+ for design
 
-Consider TLA+ during [refine](refine.md) for a disputed transition involving
-action order or evidence crossing a boundary. A second restore can erase proof
-that the first one preserved. A fold can accept two individually valid records
-that never belonged to one run. Model the decisions that could produce those
-outcomes.
+A model checks a decision against a promise. It earns its place during
+[refine](refine.md) when the right answer depends on the order of steps, or on
+evidence that one step leaves and another reads: a second restore can erase what
+the first preserved, and a fold can accept two valid records that never belonged
+to one run. The [`tla-design` skill](../skills/tla-design/SKILL.md) is the
+method. This page holds its reasons, the commands and the plans that exist.
 
-Start from the product promise and place the model in the
-[Variance pyramid](variance-pyramid.md).
+## Why the framing comes first
 
-## Model the contract
+TLC explores what it is given. A model written from the code proves that the
+code does what it does, and the usual ways to end up there are quiet:
 
-Start with a scenario from the task or a named recorded case. Read the story
-to establish the inputs and transitions that occurred. For a test with a
-recording, use `yarn variance story --file ... --name ...` and keep the case
-name and revision with the evidence. Use the requirement to decide what
-should happen on a different path, including when evidence is unavailable.
+- **The expectation repeats the decision.** When the invariant and the policy
+  share one eligibility predicate, a mistake in the predicate is in both, and
+  every state passes. What the world supports is written from the scenario, and
+  the policy never appears in it.
+- **An unknown is given a value.** A reading that could not be taken, one that
+  found nothing and an old one are three states. A model that has two of them
+  cannot show the third being mistaken for either.
+- **The claim is wider than its evidence.** "The file passed" is about a tree, a
+  base, a configuration and an inventory. Name the ones that change the answer
+  and leave out the runner's internals.
+- **Asking and answering happen at once.** With no state in between, no other
+  process can act there, and the race that was the reason for the model is
+  outside it.
+- **Nothing can go wrong.** A model whose wrong policies were never refuted has
+  shown only that it can finish.
 
-Draw the actions by what each step can read and write. Keep identities that
-change the answer, such as the checked tree, observed commit, suite inventory
-or shard input record. Abstract away runner and library internals. Compose a
-larger process through the facts each step hands to the next. Preserve an
-unknown value separately from an observed empty set.
-
-Write expected outcomes independently of the transition's decision rule. If
-both use the same eligibility predicate, the invariant can repeat the mistake
-in the model. Bound the domain around the decision, then make TLC reject a
-plausible wrong policy for the invariant you intended. Check that the normal
-policy reaches the disputed transition and that the export contains its witness.
-Keep interactive exploration small and measure it separately from Java startup
-and the real runner.
-
-For the local budget, start with the result the edit loop owes. The first
-wave runs added and edited tests, and their recorded time comes out of the
-budget for further tests. A checker that only measures use of the ceiling
-can approve a run that misses the very test its developer just wrote.
+Start from a scenario in the task or a recorded case; for a recorded test,
+`yarn variance story --file ... --name ...` gives the inputs and steps that
+occurred. The requirement decides what should happen on the paths that were not
+recorded. For the local budget it says what the edit loop owes: the tests the
+developer just wrote run first and are charged first. A checker that only
+measured use of the ceiling would approve a run that misses them.
 [#2862](https://github.com/Variance-Authority/variance-authority/issues/2862)
+
+## Why every model refines the contract
+
+A model with laws of its own is only as right as the person who wrote the laws.
+Mapping its state onto
+[`EvidenceClaims`](../../tools/tla-test-plans/evidence/EvidenceClaims.tla) asks
+the same two questions of every decision in the product: is each claim backed by
+an applicable reading, and is each question answered or named as a gap. A model
+that cannot be mapped is telling you which of the two its frame left open.
+
+The checker reads the edge from the model and holds it. It refuses a plan whose
+model has no `INSTANCE` of a contract, whose passing policy does not check
+`Refines`, or whose wrong policies are refuted only by laws of the model's own.
+The last one is the test of the mapping: a mapping can satisfy the contract by
+claiming nothing, and then no wrong policy breaks it.
+
+Where the contract itself is too weak to refuse a wrong belief, strengthen the
+contract. The same check then runs over every model below it, and one that no
+longer refines has a decision to look at.
 
 ## Replay the disputed transition
 
@@ -54,11 +72,11 @@ the loss of the older sibling's evidence. [PR #2849](https://github.com/Variance
 ## Run the plan
 
 Use the shared declarations in [tools/tla-test-plans](../../tools/tla-test-plans).
-Keep a standalone module beside the replay fixtures. When several refinements
-share one contract, keep the modules together beside the declarations. A file-level or
-`describe`-level test comment can identify the contract. The declaration is
-what the current verifier discovers and passes to TLC. The test runner reads
-concrete fixtures and checks the implementation during the replay step.
+A module sits beside its replay's fixtures or beside the contract; TLC finds the
+contract from both. A file-level or `describe`-level test comment can name the
+plan. The declaration is what the verifier discovers and passes to TLC, and the
+test runner reads the concrete fixtures and checks the implementation during the
+replay step.
 
 From the repository root, put Java 21 on your PATH and download the TLC
 artifact pinned in [tools/tla-toolchain.json](../../tools/tla-toolchain.json).
@@ -87,21 +105,14 @@ node tools/tla-plan-regenerate.mjs --java java --jar "$tla_jar" tools/tla-test-p
 Report model states, counterexamples and actual implementation replays
 separately. Only real execution counts as runtime evidence.
 
-## Repository examples
+## One plan, step by step
 
-| Decision | Executable plan | Contract |
-| --- | --- | --- |
-| Merge queue selection and placement | [Queue reuse](../../tools/tla-test-plans/queue-reuse.json) | Reuse requires applicable evidence. Collected files still go to shards unless independently skipped. |
-| Merge queue handoff | [Queue handoff](../../tools/tla-test-plans/queue-handoff.json) | When one shard cannot read Git, it uses the planner's admission set. Without the reading it refuses. |
-| PR selection across pushes and rebases | [Top-up](../../tools/tla-test-plans/pr-top-up.json), [lifecycle](../../tools/tla-test-plans/pr-top-up-lifecycle.json) | Retained observations keep their original commit. A partial run never earns credit for an unrun sibling. |
-| Local test admission | [Budget admission](../../tools/tla-test-plans/budget-admission.json) | Added and edited tests run in the first wave. Their recorded time is charged before the budget admits other tests. |
-| Shard record landing | [Shard fold](../../tools/tla-test-plans/shard-fold.json) | Different known starting records refuse the fold. A refused fold leaves the destination intact. |
-
-The queue handoff plan's `Plan` action is `shardsOutput` writing the reading
-before the workflow uploads it. Each `Consume` action is `selectSuite`
+[The edges](variance-pyramid.md#the-edges) lists every plan with what its step is
+asked. The [queue handoff](../../tools/tla-test-plans/queue-handoff.json) shows how
+an action in a model names a step in the code. `Plan` is `shardsOutput` writing
+the reading before the workflow uploads it. Each `Consume` is `selectSuite`
 reading that artifact before `shardOf` assigns a part. The replay starts with
-three collected files, two recorded at equal durations, and varies whether
-the planner or a shard can read the tested ref. It reads a missing artifact
-in a separate case. The reuse decision and the later fold have their own
-plans. The handoff replay fails if the reader drops the tested decision:
+three collected files, two recorded at equal durations, and varies whether the
+planner or a shard can read the tested ref. It reads a missing artifact in a
+separate case. It fails if the reader drops the tested decision:
 `test/total.test.ts` enters a shard when only its mainline run earned reuse.

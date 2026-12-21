@@ -28,10 +28,10 @@ Take ==
 \* The carry output identifies a PR even when the cache missed.
 Prepare ==
   /\ state.phase = "taken"
-  /\ LET requested == Policy # "current-action" /\
+  /\ LET selecting == Policy # "current-action" /\
                        (state.scenario.event = "pull_request" \/ Policy = "select-on-push")
-         indexed == requested /\ Policy # "flag-only"
-     IN state' = [state EXCEPT !.phase = "prepared", !.selection = requested,
+         indexed == selecting /\ Policy # "flag-only"
+     IN state' = [state EXCEPT !.phase = "prepared", !.selection = selecting,
                               !.index = IF indexed THEN "checkout" ELSE "none"]
 
 \* The wrapper sees the flag, the checkout's index and the carried record
@@ -44,7 +44,7 @@ Run ==
      IN state' = [state EXCEPT !.phase = "tested", !.outcome = outcome,
                               !.files = CASE outcome = "selected" -> {"affected"}
                                            [] outcome = "full" -> Suite
-                                           [] OTHER -> "unknown"]
+                                           [] OTHER -> {}]
 
 Review ==
   /\ state.phase = "tested"
@@ -52,19 +52,30 @@ Review ==
 
 Next == Take \/ Prepare \/ Run \/ Review
 
-\* The task gives three observable outcomes independently of the flag or
-\* index policy. Missing evidence permits the full run.
-WarmPullRequestSelects ==
-  state.phase = "tested" /\ state.scenario = [event |-> "pull_request", restored |-> "mainline"]
-  => state.outcome = "selected" /\ state.files = {"affected"}
+\* The question is posed when the test step begins: does this file have to run here? A selected
+\* run answers it for every file, the ones left out too. A full run answers none and runs them
+\* all as gaps. A command that stops on the missing index does neither.
+Question(file) == <<file, "this run", "has to run">>
+Needed(file, answer) == [subject |-> file, scope |-> "this run",
+                         question |-> "has to run", outcome |-> answer]
+pending == state.phase = "prepared"
+published == state.phase \in {"tested", "reviewed"}
+requested == IF pending \/ published THEN {Question(file) : file \in Suite} ELSE {}
 
-ColdPullRequestRunsAll ==
-  state.phase = "tested" /\ state.scenario = [event |-> "pull_request", restored |-> "none"]
-  => state.outcome = "full" /\ state.files = {"affected", "other"}
+\* The restored mainline record answers for a pull request cut from it, and still does when a
+\* later step mislays it. It answers nothing for a push, whose own run writes the record that
+\* later pull requests read.
+readings == IF state.phase # "restore"
+               /\ state.scenario = [event |-> "pull_request", restored |-> "mainline"]
+            THEN {Needed("affected", TRUE), Needed("other", FALSE)} ELSE {}
+claims == IF state.outcome = "selected"
+          THEN {Needed(file, file \in state.files) : file \in Suite \cup state.files} ELSE {}
+gaps == IF state.outcome = "full" THEN {Question(file) : file \in state.files} ELSE {}
 
-MainlineRunsAll ==
-  state.phase = "tested" /\ state.scenario.event = "push"
-  => state.outcome = "full" /\ state.files = {"affected", "other"}
+Upper == INSTANCE EvidenceClaims
+Grounded == Upper!Grounded
+Accounted == Upper!Accounted
+Refines == Upper!Spec
 
 Export ==
   IF state.phase # "tested" THEN TRUE

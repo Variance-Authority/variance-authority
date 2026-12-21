@@ -8,68 +8,86 @@ Files == {"other", "total"}
 Scenarios == {"checked-tree", "disjoint", "historical-revert", "wrong-mainline",
               "superseded-head", "dirty-tree", "two-prs", "unrecorded-file"}
 
+EqualTree(scenario) ==
+  scenario \in {"checked-tree", "wrong-mainline", "dirty-tree", "unrecorded-file"}
+PassedBaseIncluded(scenario) == scenario \in {"checked-tree", "dirty-tree", "unrecorded-file"}
+WholeTreeProof(scenario) ==
+  EqualTree(scenario) /\ PassedBaseIncluded(scenario) /\ scenario # "dirty-tree"
+
 ExactlyOneCurrentPR(scenario) ==
   scenario \notin {"superseded-head", "dirty-tree", "two-prs"}
 
-EqualTree(scenario) == scenario \in {"checked-tree", "wrong-mainline", "dirty-tree", "unrecorded-file"}
-PassedBaseIncluded(scenario) == scenario \in {"checked-tree", "dirty-tree", "unrecorded-file"}
-Clean(scenario) == scenario # "dirty-tree"
-
+\* What the policy sees mainline reach. "endpoint-only" compares the two tips, so it misses a
+\* change that was reverted in between.
 MainAtSomePoint(scenario) ==
-  CASE scenario = "historical-revert" -> Files
+  CASE scenario = "historical-revert" -> IF Policy = "endpoint-only" THEN {"total"} ELSE Files
     [] scenario = "wrong-mainline" -> {"other"}
     [] OTHER -> {"total"}
 
-OnlyOneSide(main) ==
-  {file \in Files : (file = "other" /\ file \notin main)
-                   \/ (file # "other" /\ file \in main)}
-
-WholeTreeProof(scenario) ==
-  EqualTree(scenario) /\ PassedBaseIncluded(scenario) /\ Clean(scenario)
-
-EligibleReuse(scenario) ==
-  IF WholeTreeProof(scenario) THEN Files
-  ELSE IF ExactlyOneCurrentPR(scenario) THEN OnlyOneSide(MainAtSomePoint(scenario))
-  ELSE {}
+\* The pull request reaches "other" alone.
+OnlyOneSide(main) == {file \in Files : (file = "other") # (file \in main)}
 
 Reuse(scenario) ==
-  IF Policy = "trust-matching-tree" /\ EqualTree(scenario) THEN Files
-  ELSE IF Policy = "endpoint-only" /\ scenario = "historical-revert" THEN OnlyOneSide({"total"})
-  ELSE EligibleReuse(scenario)
+  IF WholeTreeProof(scenario) \/ (Policy = "trust-matching-tree" /\ EqualTree(scenario)) THEN Files
+  ELSE IF ExactlyOneCurrentPR(scenario) THEN OnlyOneSide(MainAtSomePoint(scenario))
+  ELSE {}
 
 Collected(scenario) ==
   IF scenario = "unrecorded-file" THEN Files \cup {"unrecorded"} ELSE Files
 
-ShardFiles(scenario, skip) ==
-  LET inventory == IF Policy = "trust-recorded-inventory" THEN Files ELSE Collected(scenario)
-  IN Cardinality(inventory \ skip)
+Init == state = [phase |-> "new"]
 
-Init == state = [phase |-> "start"]
-
-Plan ==
-  /\ state.phase = "start"
+\* The queue is asked about a suite some of which the ordinary selection already skips.
+Ask ==
+  /\ state.phase = "new"
   /\ \E scenario \in Scenarios, ordinary \in SUBSET Files:
-       LET skip == ordinary \cup Reuse(scenario)
-       IN state' = [phase |-> "planned", scenario |-> scenario, ordinary |-> ordinary,
-                    skip |-> skip, shardFiles |-> ShardFiles(scenario, skip),
-                    wholeTreeProof |-> WholeTreeProof(scenario)]
+       state' = [phase |-> "asked", scenario |-> scenario, ordinary |-> ordinary]
 
-NoUnearnedReuse ==
-  state.phase = "planned" => (state.skip \ state.ordinary) \subseteq EligibleReuse(state.scenario)
+\* The files it does not skip are counted into the shards.
+Plan ==
+  /\ state.phase = "asked"
+  /\ LET inventory == IF Policy = "trust-recorded-inventory" THEN Files
+                      ELSE Collected(state.scenario)
+         skip == state.ordinary \cup Reuse(state.scenario)
+     IN state' = [phase |-> "planned", scenario |-> state.scenario, ordinary |-> state.ordinary,
+                  skip |-> skip, run |-> inventory \ skip]
 
-NoLostOrdinarySkips ==
-  state.phase = "planned" => state.ordinary \subseteq state.skip
+Next == Ask \/ Plan
 
-NoLostCollectedFile ==
-  state.phase = "planned" => state.shardFiles = Cardinality(Collected(state.scenario) \ state.skip)
+\* The files whose earlier pass still answers for the merged tree, world by world. In
+\* "historical-revert" both sides reached "other", though the two tips do not show it. In
+\* "wrong-mainline" the equal tree was tested on another base, both sides reached "other", and
+\* neither reached "total", so only the ordinary selection may skip it. In the remaining worlds
+\* the tested commit is not what merged: a newer head, a second pull request, uncommitted edits.
+StillPasses(scenario) ==
+  CASE scenario \in {"checked-tree", "disjoint", "unrecorded-file"} -> Files
+    [] scenario = "historical-revert" -> {"total"}
+    [] OTHER -> {}
+
+\* A skipped file claims that it passes on the merged tree. A file left to a shard is a gap.
+Question(file) == <<file, "merged tree", "passes">>
+Pass(file) == [subject |-> file, scope |-> "merged tree", question |-> "passes", outcome |-> "yes"]
+pending == state.phase = "asked"
+published == state.phase = "planned"
+requested == IF state.phase = "new" THEN {}
+             ELSE {Question(file) : file \in Collected(state.scenario)}
+readings == IF state.phase = "new" THEN {}
+            ELSE {Pass(file) : file \in state.ordinary \cup StillPasses(state.scenario)}
+claims == IF published THEN {Pass(file) : file \in state.skip} ELSE {}
+gaps == IF published THEN {Question(file) : file \in state.run} ELSE {}
+
+Upper == INSTANCE EvidenceClaims
+Grounded == Upper!Grounded
+Accounted == Upper!Accounted
+Refines == Upper!Spec
 
 Export ==
-  IF state.phase = "start" THEN TRUE
+  IF ~published THEN TRUE
   ELSE PrintT("VARIANCE_TEST_PLAN " \o ToJson([
     scenario |-> state.scenario,
     ordinary |-> state.ordinary,
     skip |-> state.skip,
-    wholeTreeProof |-> state.wholeTreeProof,
-    shardFiles |-> state.shardFiles
+    wholeTreeProof |-> WholeTreeProof(state.scenario),
+    shardFiles |-> Cardinality(state.run)
   ]))
 ============================================================

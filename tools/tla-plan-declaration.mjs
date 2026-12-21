@@ -22,6 +22,30 @@ function configLines(lines) {
   return Array.isArray(lines) && lines.every((line) => typeof line === 'string' && !/[\r\n]/.test(line));
 }
 
+/**
+ * The edge from a model to the contract it refines, read from the model.
+ *
+ * `Upper == INSTANCE Contract` maps the model's state onto the contract's, and
+ * `Refines == Upper!Spec` says every behaviour of the model is one of the
+ * contract's. A mapping can satisfy that and still mean nothing, so the
+ * contract itself has to refute one of the plan's wrong policies.
+ */
+function refinement(source, checks) {
+  const instance = /^(\w+) == INSTANCE (\w+)\b/m.exec(source);
+  if (!instance) throw new Error('the model refines no contract; map its state with `Upper == INSTANCE <Contract>`');
+  const [, alias, contract] = instance;
+  const property = new RegExp(`^(\\w+) == ${alias}!Spec$`, 'm').exec(source)?.[1];
+  if (!property) throw new Error(`the model maps ${contract} but defines no \`Refines == ${alias}!Spec\``);
+  const checked = (check) => check.config.some((line) => /^PROPERT(Y|IES)\b/.test(line) && line.split(/\s+/).includes(property));
+  const unchecked = checks.find((check) => check.violates === undefined && !checked(check));
+  if (unchecked) throw new Error(`${unchecked.name}: a passing policy has to check PROPERTY ${property}`);
+  const laws = new Set([...source.matchAll(new RegExp(`^(\\w+) == ${alias}!(?!Spec$)\\w+$`, 'gm'))].map(([, law]) => law));
+  if (!checks.some((check) => laws.has(check.violates))) {
+    throw new Error(`no wrong policy is refuted by a law of ${contract}, so the mapping to it is untested`);
+  }
+  return contract;
+}
+
 export function declaration(file) {
   const plan = JSON.parse(readFileSync(planPath(file), 'utf8'));
   if (!plan || !Array.isArray(plan.replays) || plan.replays.length === 0 || !configLines(plan.config) || !Array.isArray(plan.checks)) {
@@ -59,5 +83,11 @@ export function declaration(file) {
   if (!plan.checks.some((check) => check.violates === undefined)) {
     throw new Error(`${file}: expected at least one full exploration`);
   }
-  return { ...plan, path: file, model, replays };
+  let refines;
+  try {
+    refines = refinement(readFileSync(model, 'utf8'), plan.checks);
+  } catch (error) {
+    throw new Error(`${file}: ${error.message}`, { cause: error });
+  }
+  return { ...plan, path: file, model, replays, refines };
 }

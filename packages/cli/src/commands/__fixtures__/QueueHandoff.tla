@@ -10,20 +10,11 @@ VARIABLE state
 Files == <<"other", "total", "extra">>
 Inventory == {Files[i] : i \in DOMAIN Files}
 Coordinates == {"head", "suite", "base", "tested"}
-Identity == [key \in Coordinates |-> "same"]
-Scenarios == {"healthy", "consumer-misses-ref", "planner-misses-ref", "consumer-misses-reading"} \cup Coordinates
+Scenarios == {"healthy", "consumer-misses-ref", "planner-misses-ref", "consumer-misses-reading"}
+             \cup Coordinates
 First == 1
 Second == 2
-
-Init == state = [phase |-> "new"]
-
-Plan ==
-  /\ state.phase = "new"
-  /\ \E scenario \in Scenarios:
-       LET skip == IF scenario = "planner-misses-ref" THEN {} ELSE {"total"}
-       IN state' = [phase |-> "planned", scenario |-> scenario,
-                    admitted |-> Inventory \ skip, identity |-> Identity,
-                    shards |-> [i \in {First, Second} |-> [result |-> "pending", files |-> {}]]]
+Shards == {First, Second}
 
 HasReading(scenario, shard) ==
   scenario # "consumer-misses-reading" \/ shard = First
@@ -31,10 +22,18 @@ HasReading(scenario, shard) ==
 LocalGitReads(scenario, shard) ==
   scenario # "consumer-misses-ref" \/ shard = First
 
-LocalIdentity(scenario, shard) ==
-  IF scenario \in Coordinates /\ shard = Second
-  THEN [Identity EXCEPT ![scenario] = "different"]
-  ELSE Identity
+\* The second shard may stand at another head, suite, base or tested commit than the planner.
+SameCheckout(scenario, shard) ==
+  scenario \notin Coordinates \/ shard = First
+
+Init == state = [phase |-> "new"]
+
+Plan ==
+  /\ state.phase = "new"
+  /\ \E scenario \in Scenarios:
+       LET skip == IF scenario = "planner-misses-ref" THEN {} ELSE {"total"}
+       IN state' = [phase |-> "planned", scenario |-> scenario, admitted |-> Inventory \ skip,
+                    shards |-> [i \in Shards |-> [result |-> "pending", files |-> {}]]]
 
 Admission(shard) ==
   IF Policy = "read-local-git" THEN
@@ -48,36 +47,51 @@ Part(admitted, shard) ==
 
 Take(shard) ==
   IF /\ HasReading(state.scenario, shard) \/ Policy = "run-without-reading"
-     /\ LocalIdentity(state.scenario, shard) = state.identity \/ Policy = "accept-foreign-reading"
+     /\ SameCheckout(state.scenario, shard) \/ Policy = "accept-foreign-reading"
     THEN [result |-> "runs", files |-> Part(Admission(shard), shard)]
     ELSE [result |-> "refused", files |-> {}]
 
 Consume ==
   /\ state.phase = "planned"
-  /\ \E shard \in {First, Second}:
+  /\ \E shard \in Shards:
        /\ state.shards[shard].result = "pending"
        /\ state' = [state EXCEPT !.shards[shard] = Take(shard)]
 
 Next == Plan \/ Consume
 
-BothRead == state.phase = "planned" /\ \A i \in {First, Second}: state.shards[i].result # "pending"
+\* The files the queued commit still needs run, and the shard each belongs to. Files of equal
+\* time are placed in turn, in path order. "total" is reused unless the planner misses the ref.
+\* A shard can know all this only from the planner's reading.
+Placement ==
+  IF state.scenario = "planner-misses-ref"
+    THEN [other |-> First, total |-> Second, extra |-> First]
+    ELSE [other |-> First, extra |-> Second]
 
-RefusesWithoutReading ==
-  state.phase = "planned" =>
-    \A i \in {First, Second}: ~HasReading(state.scenario, i) => state.shards[i].result # "runs"
+\* The queue lands the commit on what both shards did, so it has its answer when the last one
+\* is in. A shard that refuses is red, and the files placed on it are gaps.
+Question(file) == <<file, "queued commit", "which shard ran it">>
+Ran(file, shard) == [subject |-> file, scope |-> "queued commit",
+                     question |-> "which shard ran it", outcome |-> shard]
+published == state.phase = "planned" /\ \A i \in Shards: state.shards[i].result # "pending"
+pending == state.phase = "planned" /\ ~published
+requested == IF state.phase = "new" THEN {} ELSE {Question(file) : file \in DOMAIN Placement}
+readings == IF state.phase = "new" THEN {}
+            ELSE {Ran(file, Placement[file]) : file \in {one \in DOMAIN Placement :
+                    HasReading(state.scenario, Placement[one])
+                    /\ SameCheckout(state.scenario, Placement[one])}}
+claims == IF ~published THEN {}
+          ELSE UNION {{Ran(file, i) : file \in state.shards[i].files} : i \in Shards}
+gaps == IF ~published THEN {}
+        ELSE {Question(file) : file \in {one \in DOMAIN Placement :
+                state.shards[Placement[one]].result = "refused"}}
 
-RefusesForeignReading ==
-  state.phase = "planned" =>
-    \A i \in {First, Second}: LocalIdentity(state.scenario, i) # state.identity => state.shards[i].result # "runs"
-
-OnePlacement ==
-  (BothRead /\ (\A i \in {First, Second}: state.shards[i].result = "runs")) =>
-    LET first == state.shards[First].files
-        second == state.shards[Second].files
-    IN first \cup second = state.admitted /\ first \cap second = {}
+Upper == INSTANCE EvidenceClaims
+Grounded == Upper!Grounded
+Accounted == Upper!Accounted
+Refines == Upper!Spec
 
 Export ==
-  IF ~BothRead THEN TRUE
+  IF ~published THEN TRUE
   ELSE PrintT("VARIANCE_TEST_PLAN " \o ToJson([
     scenario |-> state.scenario,
     plannerReads |-> state.scenario # "planner-misses-ref",

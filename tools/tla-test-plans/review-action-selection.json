@@ -9,14 +9,15 @@
   "config": [
     "INIT Init",
     "NEXT Next",
-    "CHECK_DEADLOCK FALSE"
+    "CHECK_DEADLOCK FALSE",
+    "INVARIANTS Grounded Accounted Export"
   ],
   "checks": [
     {
       "name": "selection at the test step",
       "config": [
         "CONSTANT Policy = \"contract\"",
-        "INVARIANTS WarmPullRequestSelects ColdPullRequestRunsAll MainlineRunsAll Export"
+        "PROPERTY Refines"
       ],
       "cases": {
         "file": "packages/cli/src/commands/__fixtures__/review-action-selection.cases.json",
@@ -26,26 +27,23 @@
     {
       "name": "current-action",
       "config": [
-        "CONSTANT Policy = \"current-action\"",
-        "INVARIANT WarmPullRequestSelects"
+        "CONSTANT Policy = \"current-action\""
       ],
-      "violates": "WarmPullRequestSelects"
+      "violates": "Accounted"
     },
     {
       "name": "flag-only",
       "config": [
-        "CONSTANT Policy = \"flag-only\"",
-        "INVARIANT WarmPullRequestSelects"
+        "CONSTANT Policy = \"flag-only\""
       ],
-      "violates": "WarmPullRequestSelects"
+      "violates": "Accounted"
     },
     {
       "name": "select-on-push",
       "config": [
-        "CONSTANT Policy = \"select-on-push\"",
-        "INVARIANT MainlineRunsAll"
+        "CONSTANT Policy = \"select-on-push\""
       ],
-      "violates": "MainlineRunsAll"
+      "violates": "Grounded"
     }
   ]
 }
