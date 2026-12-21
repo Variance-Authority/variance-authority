@@ -44,18 +44,6 @@ impl RunEvidence {
     }
 }
 
-impl FromIterator<Vec<u64>> for RunEvidence {
-    fn from_iter<T: IntoIterator<Item = Vec<u64>>>(runs: T) -> Self {
-        let mut evidence = Self::default();
-        for costs in runs {
-            if !costs.is_empty() {
-                evidence.observe(costs.len() as u64, costs.iter().sum(), &costs);
-            }
-        }
-        evidence
-    }
-}
-
 /// Whether the calls of one activation, their inclusive visits `costs` in call order, cost more the later they come.
 pub(crate) fn growing(costs: &[u64]) -> bool {
     if costs.len() < GROWING_CALLS {
