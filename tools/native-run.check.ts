@@ -2,15 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { nativeArtifact, runWithScanner } from './native-run.mjs';
 
 const OURS = 7;
-const artifact = (id: number, run: number, over: Record<string, unknown> = {}) => ({
-  id, expired: false, workflow_run: { id: run, repository_id: OURS, head_repository_id: OURS }, ...over,
+const artifact = (minute: number, run: number, over: Record<string, unknown> = {}) => ({
+  created_at: `2026-12-21T11:0${minute}:00Z`, expired: false, workflow_run: { id: run, repository_id: OURS, head_repository_id: OURS }, ...over,
 });
 
 describe('the run whose native scanner a build takes', () => {
   it('names the artifact by the compiled inputs, in characters an artifact name may hold', () => {
     expect(nativeArtifact('3c67:2df3')).toBe('variance-native-3c67-2df3');
   });
-  it('takes the newest upload whatever order the API lists them in', () => {
+  it('takes the newest upload, not the first one listed', () => {
     expect(runWithScanner([artifact(1, 10), artifact(3, 30), artifact(2, 20)])).toBe(30);
   });
   it('never takes a binary a fork uploaded, nor one whose fork is gone', () => {

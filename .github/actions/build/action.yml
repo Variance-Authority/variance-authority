@@ -11,9 +11,9 @@ inputs:
   native-tests:
     description: Restore Cargo dependencies even on a binary hit, for native tests.
     default: 'false'
-  native-run:
-    description: Another run of this tree whose native scanner the build takes when build.mjs's stamp says it is current. A pull request and a merge group find theirs without it.
-    default: ''
+  borrow:
+    description: Take the native scanner an earlier run compiled, when `main`'s cache has none. A pull request and a merge group always do.
+    default: 'false'
 
 outputs:
   native-artifact:
@@ -92,40 +92,54 @@ runs:
         name: ${{ steps.native.outputs.artifact }}
         path: packages/sense/npm
 
-    # Only a push to `main` writes the cache below, so a crate a pull request
-    # changed was compiled again by its next push and by its merge group. The
-    # artifact is named for the compiled inputs, so any earlier run that
-    # compiled them is found by name. A push to `main` does not look: it
-    # compiles what it caches for every later run, unless its caller names a run.
+    # Read on every run, written by a push to `main` alone (the last step):
+    # a pull request, a merge group or a dispatch restores what `main` built
+    # and leaves nothing in the cache for another run. Asked first, because its
+    # key names the compiler too.
+    - name: restore the native scanner
+      id: cache
+      if: steps.download.outcome != 'success'
+      uses: actions/cache/restore@v6
+      with:
+        path: |
+          packages/sense/npm/*/scan.node
+          packages/sense/npm/*/scan.node.tree
+          packages/sense/npm/*/variance.exe
+          packages/sense/npm/*/variance.exe.tree
+        key: ${{ steps.native.outputs.key }}
+
+    # A crate `main` has not built yet is not in the cache, and a pull request
+    # compiled it again on each push, then its merge group did. The artifact is
+    # named for the compiled inputs, so an earlier run that compiled them is
+    # found by name. Any run of a branch in this repository can supply one;
+    # a fork's cannot. A push to `main` does not look unless its caller asks:
+    # it compiles what it caches for every later run.
     - name: find an earlier run's native scanner
       id: earlier
-      if: inputs.native-run == '' && steps.download.outcome != 'success' && (github.event_name == 'pull_request' || github.event_name == 'merge_group')
+      if: steps.download.outcome != 'success' && steps.cache.outputs.cache-hit != 'true' && (inputs.borrow == 'true' || github.event_name == 'pull_request' || github.event_name == 'merge_group')
       shell: bash
       env:
         GITHUB_TOKEN: ${{ github.token }}
         ARTIFACT: ${{ steps.native.outputs.artifact }}
       run: node tools/native-run.mjs "$ARTIFACT"
 
-    # A run of another event on the same tree, such as the merge-queue run of
-    # the commit a push landed: its cache is scoped to a ref this run cannot
-    # read, so its artifact is the only way to its binary. The key cannot be
-    # compared across runs, since each resolves its own compiler, so the
-    # binary is laid down and build.mjs, which owns the stamp, says below
-    # whether it is current: the compiled inputs' tree, the glibc floor and the
-    # pinned linker, not the compiler.
+    # The key cannot be compared across runs, since each resolves its own
+    # compiler, so the binary is laid down and build.mjs, which owns the stamp,
+    # says below whether it is current: the compiled inputs' tree, the glibc
+    # floor and the pinned linker, not the compiler.
     - name: take another run's native scanner
       id: borrowed
-      if: (inputs.native-run != '' || steps.earlier.outputs.run != '') && steps.download.outcome != 'success'
+      if: steps.earlier.outputs.run != ''
       continue-on-error: true
       uses: actions/download-artifact@v8
       with:
         name: ${{ steps.native.outputs.artifact }}
         path: packages/sense/npm
-        run-id: ${{ inputs.native-run || steps.earlier.outputs.run }}
+        run-id: ${{ steps.earlier.outputs.run }}
         github-token: ${{ github.token }}
 
-    # Asked before either cache, so a borrowed binary that is not current
-    # falls through to the cache and Cargo's dependencies as any miss does.
+    # A borrowed binary that is not current falls through to Cargo's
+    # dependencies as any miss does.
     - name: is the borrowed scanner current
       id: current
       if: steps.borrowed.outcome == 'success'
@@ -137,21 +151,6 @@ runs:
         if [ "$scanner" = false ] && [ "$cli" = false ]; then
           echo "current=true" >> "$GITHUB_OUTPUT"
         fi
-
-    # Read on every run, written by a push to `main` alone (the last step):
-    # a pull request, a merge group or a dispatch restores what `main` built
-    # and leaves nothing for another run to restore.
-    - name: restore the native scanner
-      id: cache
-      if: steps.download.outcome != 'success' && steps.current.outputs.current != 'true'
-      uses: actions/cache/restore@v6
-      with:
-        path: |
-          packages/sense/npm/*/scan.node
-          packages/sense/npm/*/scan.node.tree
-          packages/sense/npm/*/variance.exe
-          packages/sense/npm/*/variance.exe.tree
-        key: ${{ steps.native.outputs.key }}
 
     # Cache compiled dependencies across source edits, rather than starting
     # Cargo from nothing on every binary miss. rust-cache keys the resolved
@@ -196,11 +195,11 @@ runs:
       run: yarn build
 
     # The binary `yarn build` compiled, saved under the key restored above.
-    # Only a push to `main` writes it, and only when nothing was restored or
-    # downloaded: the key names the compiled inputs, so an entry is never
-    # replaced, and a pull request's binary never reaches another ref.
+    # Only a push to `main` writes it, and only what it compiled itself: the
+    # key names the compiled inputs, so an entry is never replaced, and a
+    # borrowed binary never enters the cache.
     - name: save the native scanner
-      if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.cache.outcome == 'success' && steps.cache.outputs.cache-hit != 'true'
+      if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.cache.outcome == 'success' && steps.cache.outputs.cache-hit != 'true' && steps.current.outputs.current != 'true'
       uses: actions/cache/save@v6
       with:
         path: |

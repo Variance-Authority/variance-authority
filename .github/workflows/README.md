@@ -75,11 +75,12 @@ and a `check` job that turns their results into the one check a branch rule
 names. In a merge group `plan` and `queue`
 replace the harness jobs, and `check` still runs, reading only their results.
 
-A pull request or a merge group takes the native scanner from the newest earlier
-run that compiled the same crate, and compiles only when there is none. The
+A pull request or a merge group whose native scanner is not in `main`'s cache
+takes it from the newest earlier run that compiled the same crate, and compiles
+only when there is none. So does `publish-queue`, whose group compiled it. The
 binary travels as an artifact named for the crate's inputs, found by
-`tools/native-run.mjs`; a run from a fork is never taken from. A push to `main`
-compiles what it saves to the cache.
+`tools/native-run.mjs`; a run from a fork is never taken from. Every other
+push job compiles what it saves to the cache.
 
 ## How the CLI reaches the runner
 

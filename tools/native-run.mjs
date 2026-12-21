@@ -15,7 +15,7 @@ export function nativeArtifact(identity) {
 export function runWithScanner(artifacts) {
   return artifacts
     .filter(({ expired, workflow_run: run }) => !expired && run?.repository_id != null && run.head_repository_id === run.repository_id)
-    .sort((a, b) => b.id - a.id)[0]?.workflow_run.id;
+    .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0]?.workflow_run.id;
 }
 
 async function lookup(name) {
