@@ -101,6 +101,9 @@ function withoutNode(stand) {
  * @returns {string[]} the sources it was emitted from
  */
 function sourcesOf(file) {
+  // Selection charges a changed lockfile resolution to its importer. Installed
+  // files themselves are outside the checkout and never appear in a git diff.
+  if (file.split('/').includes('node_modules')) return [];
   const map = join(ROOT, `${file}.map`);
   if (!existsSync(map)) return [file];
   const { sources } = JSON.parse(readFileSync(map, 'utf8'));

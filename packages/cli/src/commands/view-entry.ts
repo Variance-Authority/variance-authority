@@ -6,10 +6,12 @@
 
 import './view-buffer.js';
 import './view-no-node.js';
-import { drawAddress, html, type Panes, type PlacedModules, type ViewChange, type ViewConcurrent, type ViewGrades, type ViewLanded, type ViewMap, type ViewOwn } from '@variance-authority/report/map';
+import { drawAddress, html, type PlacedModules, type ViewChange, type ViewConcurrent, type ViewGrades, type ViewLanded, type ViewMap, type ViewOwn } from '@variance-authority/report/map';
 import type { History } from './view-history-tables.js';
 import type { MachinesBeside } from '@variance-authority/sense';
 import { openRecord } from './view-record.js';
+import { evidencePane } from './view-evidence.js';
+import { viewNavigation } from './view-nav.js';
 import { panesOf, viewAddress } from './view-panes.js';
 import { liveMapPicker, type LiveMapControls } from './view-live-picker.js';
 import type { ViewTests } from './view-tests.js';
@@ -29,12 +31,6 @@ function carriedJson<T>(id: string): T | undefined {
   return held === undefined || held === null ? undefined : (JSON.parse(held) as T);
 }
 
-function draw(panes: Panes, main: HTMLElement, hash: string): void {
-  const shown = drawAddress(panes, hash, main);
-  document.querySelectorAll('.tabs a').forEach((link) => link.setAttribute('aria-current', link.getAttribute('href') === `#${shown?.id}` ? 'page' : 'false'));
-  scrollTo(0, 0);
-}
-
 async function open(): Promise<void> {
   const main = document.querySelector('main')!;
   const suite = document.body.dataset['suite'] ?? '';
@@ -42,7 +38,11 @@ async function open(): Promise<void> {
   const tests = cases === undefined ? undefined : (JSON.parse(new TextDecoder().decode(cases)) as ViewTests);
   const record = bytes === undefined ? undefined : openRecord(bytes, carriedJson<MachinesBeside>('ran'), document.body.dataset['attempts'] === 'kept');
   let map = carriedJson<ViewMap>('map');
+  const coverage = record?.coverage;
   const shared = {
+    evidence: coverage === undefined ? undefined : evidencePane(coverage.evidence),
+    recording: document.body.dataset['recordPath'],
+    recordSize: record === undefined ? undefined : Number(document.body.dataset['recordSize']),
     history: carriedJson<History>('history'),
     tests,
     own: carriedJson<ViewOwn>('own'),
@@ -54,14 +54,13 @@ async function open(): Promise<void> {
   const makePanes = (map: ViewMap | undefined, under: PlacedModules['under'] | undefined) => panesOf(record, suite, { ...shared, map, under });
   let panes = makePanes(map, carriedJson<PlacedModules['under']>('under'));
   const live = carriedJson<LiveMapControls>('live-map');
-  document.querySelector('.tabs')!.replaceChildren(
-    ...panes.tabs.map(({ id, label }) => {
-      const link = html('a', '', label) as HTMLAnchorElement;
-      link.href = `#${id}`;
-      return link;
-    }),
-  );
-  const show = () => draw(panes, main, viewAddress(location.hash || (live === undefined ? '' : '#map'), map));
+  const navigate = viewNavigation(main, document.querySelector('.tabs')!);
+  const show = () => {
+    const hash = viewAddress(location.hash || (live === undefined ? '' : '#map'), map);
+    const shown = drawAddress(panes, hash, main);
+    navigate(panes, shown?.id ?? hash.slice(1).split('/', 1)[0]!, (record?.coverage?.timeline.count ?? 0) > 0);
+    scrollTo(0, 0);
+  };
   if (live !== undefined) {
     main.before(liveMapPicker(live, map !== undefined && 'scope' in map ? map.scope?.from ?? '' : '', (next) => {
       map = next.map;

@@ -66,7 +66,7 @@ describe('variance view', () => {
     expect(err).toBe('');
     const html = readFileSync(path, 'utf8');
     expect(decodeTestCoverage(carried(html))).toEqual(decodeTestCoverage(bytes));
-    expect(html).toContain(`${bytes.length.toLocaleString('en-US')} bytes`);
+    expect(html).toContain(`data-record-size="${bytes.length}"`);
   });
 
   it('refuses, naming where it looked, when nothing is recorded', async () => {

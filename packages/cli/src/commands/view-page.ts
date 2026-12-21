@@ -10,6 +10,8 @@
 import { MAP_STYLE, PANE_STYLE, type PlacedModules, type ViewChange, type ViewConcurrent, type ViewGrades, type ViewLanded, type ViewMap, type ViewOwn } from '@variance-authority/report/map';
 import { chip, text } from './report-html-elements.js';
 import { MARK, PAGE } from './report-html-style.js';
+import { VIEW_NAV_STYLE } from './view-nav.js';
+import { OVERVIEW_STYLE } from './view-overview.js';
 import { TESTS_STYLE } from './view-tests-draw.js';
 import type { History } from './view-history-tables.js';
 import { LIVE_MAP_STYLE, type LiveMapControls } from './view-live-picker.js';
@@ -58,19 +60,16 @@ export interface Carried {
 /** The record and the map as one self-contained page. */
 export function viewPage(carried: Carried): string {
   const { record } = carried;
-  const chips = [
-    ...(carried.suite === undefined ? [] : [chip('suite', carried.suite)]),
-    ...(record === undefined ? [] : [chip('record', record.recording.split('/').slice(-2).join('/'), record.recording), chip('size', `${record.size.toLocaleString('en-US')} bytes`)]),
-  ];
+  const suite = carried.suite === undefined ? '' : chip('suite', carried.suite);
   return [
     '<!doctype html>',
     '<html lang="en"><head><meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width,initial-scale=1">',
     '<title>variance view</title>',
-    `<style>${PAGE}${STYLE}${PANE_STYLE}${MAP_STYLE}${TESTS_STYLE}${carried.live === undefined ? '' : LIVE_MAP_STYLE}</style>`,
-    `</head><body data-suite="${text(carried.suite ?? '')}"${record?.attempts === true ? ' data-attempts="kept"' : ''}>`,
+    `<style>${PAGE}${STYLE}${PANE_STYLE}${MAP_STYLE}${EVIDENCE_STYLE}${VIEW_NAV_STYLE}${OVERVIEW_STYLE}${TESTS_STYLE}${carried.live === undefined ? '' : LIVE_MAP_STYLE}</style>`,
+    `</head><body data-suite="${text(carried.suite ?? '')}"${record === undefined ? '' : ` data-record-path="${text(record.recording)}" data-record-size="${record.size}"`}${record?.attempts === true ? ' data-attempts="kept"' : ''}>`,
     `<header><div class="brand">${MARK}<span>variance</span></div>` +
-      `<h1>view<span class="more">${record === undefined ? 'the checkout’s packages' : 'the recording, as it was written'}</span></h1><div class="chips">${chips.join('')}</div></header>`,
+      `<h1>${record === undefined ? 'Map' : 'Run report'}</h1><div class="chips">${suite}</div></header>`,
     '<nav class="tabs" aria-label="views"></nav>',
     '<main><p class="empty">Opening the page…</p></main>',
     ...(record === undefined ? [] : [packed('recording', record.packed)]),
@@ -99,8 +98,8 @@ const json = (value: unknown): string => JSON.stringify(value).replaceAll('<', '
 const STYLE = `
 main{max-width:96rem;margin:0 auto;padding:1.5rem 1.25rem 4rem}
 header{position:static;padding-inline:max(1.25rem,calc((100% - 96rem) / 2 + 1.25rem))}
-.tabs{display:flex;flex-wrap:wrap;gap:.25rem;padding:0 max(.45rem,calc((100% - 96rem) / 2 + .45rem));border-bottom:1px solid var(--hairline);background:var(--deep);position:sticky;top:0;z-index:15}
-.tabs a{padding:.5rem .8rem;font-size:12px;color:var(--quiet);border-bottom:2px solid transparent}
+.tabs{display:flex;flex-wrap:nowrap;overflow-x:auto;white-space:nowrap;gap:.25rem;padding:0 max(.45rem,calc((100% - 96rem) / 2 + .45rem));border-bottom:1px solid var(--hairline);background:var(--deep);position:sticky;top:0;z-index:15}
+.tabs a{flex:none;padding:.5rem .8rem;font-size:12px;color:var(--quiet);border-bottom:2px solid transparent}
 .tabs a:hover{color:var(--ivory)}
 .tabs a[aria-current=page]{color:var(--ivory);border-bottom-color:var(--orange)}
 .ph.prepare{background:var(--warm)}
@@ -108,4 +107,21 @@ header{position:static;padding-inline:max(1.25rem,calc((100% - 96rem) / 2 + 1.25
 .ph.setup{background:#b7923a}
 .ph.collect{background:#5f8aa6}
 .ph.cases{background:var(--green)}
+`;
+
+export const EVIDENCE_STYLE = `
+.evidence-controls,.evidence-path,.evidence-legend{display:flex;flex-wrap:wrap;gap:.45rem .8rem;align-items:center}
+.evidence-controls{justify-content:space-between}
+.evidence select,.evidence-path button{font:inherit;background:var(--panel);color:var(--ivory);border:1px solid var(--hairline);border-radius:4px;padding:.3rem .5rem}
+.evidence-note{color:var(--quiet);margin:.7rem 0}
+.evidence-canvas{position:relative;overflow:hidden;height:clamp(280px,52vh,520px);border:1px solid var(--hairline);background:var(--deep)}
+.evidence-tile{box-sizing:border-box;position:absolute;display:flex;flex-direction:column;justify-content:center;text-align:left;overflow:hidden;white-space:nowrap;border:0;border-radius:0;padding:0;box-shadow:inset 0 0 0 1px var(--deep);color:var(--ink,#f3f4f6);background:var(--fill,#3d536c);font:inherit;font-size:10px;line-height:1.3;cursor:pointer}
+.evidence-tile span,.evidence-tile strong{box-sizing:border-box;display:block;max-width:100%;padding-inline:3px;overflow:hidden;text-overflow:ellipsis}
+.evidence-tile.outer{flex-direction:row;justify-content:flex-start;align-items:flex-start;line-height:20px}
+.evidence-tile.outer strong{flex:none}
+.evidence-tile:hover{box-shadow:inset 0 0 0 2px var(--ivory);color:var(--ink,#f3f4f6)}
+.evidence-legend{padding:0;list-style:none;font-size:12px}
+.evidence-legend[hidden]{display:none}
+.evidence-legend li::before{content:'';display:inline-block;width:.65em;height:.65em;margin-right:.35em;border-radius:2px;background:var(--swatch);border:1px solid #fff4}
+.evidence-data{margin-top:1rem}
 `;

@@ -78,18 +78,18 @@ describe('the machine each test file ran on', () => {
     expect(column(files!, 'machine')).toEqual(['x64, 2 cores', 'arm64, 12 cores', undefined]);
   });
 
-  it('lists the run\'s machines on the overview, with how many test files each ran', () => {
-    const machines = tab(panes(ran), 'overview').tables().find(({ id }) => id === 'machines')!;
+  it('lists the run\'s machines in the run metadata, with how many test files each ran', () => {
+    const machines = tab(panes(ran), 'run-metadata').tables().find(({ id }) => id === 'machines')!;
 
     expect(column(machines, 'machine')).toEqual(['arm64, 12 cores', 'x64, 2 cores', '(none named)']);
     expect(column(machines, 'test files')).toEqual([1, 1, 1]);
   });
 
-  it('puts the machines ahead of what the last run named on the overview', () => {
+  it('puts the machines ahead of what the last run named in the run metadata', () => {
     const last = new TextEncoder().encode(JSON.stringify({ files: ['src/a.test.ts'] }));
     const record = rawRecord(withCaseSections(encodeTestCoverage(COVERAGE), { index: encodeAsSetExecutionIndex(CASES), last }));
 
-    expect(tab(panesOf(openRecord(record, ran), 'unit'), 'overview').tables().map(({ id }) => id)).toEqual(['machines', 'cases.last-files']);
+    expect(tab(panesOf(openRecord(record, ran), 'unit'), 'run-metadata').tables().map(({ id }) => id)).toEqual(['machines', 'cases.last-files']);
   });
 
   it('names no machine where none were read, and says why where the runs gave a reason', () => {
@@ -99,14 +99,14 @@ describe('the machine each test file ran on', () => {
     ] as const) {
       const shown = panes(other);
       expect(column(tab(shown, 'files').tables()[0]!, 'machine')).toBeUndefined();
-      expect(tab(shown, 'overview').tables().find(({ id }) => id === 'machines')).toBeUndefined();
-      expect(new Map(tab(shown, 'overview').facts()).get('machines')).toBe(why);
+      expect(tab(shown, 'run-metadata').tables().find(({ id }) => id === 'machines')).toBeUndefined();
+      expect(new Map(tab(shown, 'run-metadata').facts()).get('machines')).toBe(why);
     }
   });
 
   it('says why no machine is counted on a record that holds cases and no test files', () => {
     const facts = (ran: MachinesBeside) =>
-      new Map(tab(panesOf(openRecord(recordOfCases({ index: encodeAsSetExecutionIndex(CASES) }), ran), 'unit'), 'overview').facts()).get('machines');
+      new Map(tab(panesOf(openRecord(recordOfCases({ index: encodeAsSetExecutionIndex(CASES) }), ran), 'unit'), 'run-metadata').facts()).get('machines');
 
     expect(facts(ran)).toBe('the record holds no test files to count the machines against');
     expect(facts({ unread: 'the runs record beside it names no machine' })).toBe('the runs record beside it names no machine');
