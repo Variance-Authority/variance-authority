@@ -75,37 +75,47 @@ impl Walker<'_> {
         label
     }
 
-    /// Inside a `try` with a `finally`, a `return` is not where the call ends as it runs: none is recorded there.
-    /// Answers what to restore once the block and its `catch` are walked.
-    pub(super) fn finally_follows(&mut self, it: &TryStatement) -> bool {
+    /// Cleanup still runs after a return from this region, so the return cannot end the recorded call.
+    /// Returns the flag to restore when the region has been walked.
+    pub(super) fn pending_cleanup(&mut self, pending: bool) -> bool {
         let outer = self.scope().unrecorded;
-        self.scope().unrecorded = outer || it.finalizer.is_some();
+        self.scope().unrecorded = outer || pending;
         outer
     }
 
-    pub(super) fn guarded(&mut self, it: &TryStatement) -> String {
-        let label = self.step("try");
+    pub(super) fn guarded(&mut self, it: &TryStatement) -> Option<String> {
+        let label = (!self.entries).then(|| self.step("try"));
         let owner = self.owner;
-        let outer = self.finally_follows(it);
+        let outer = self.pending_cleanup(it.finalizer.is_some());
 
-        self.list(&it.block.body, &format!("{label}/try"), owner);
+        if let Some(label) = &label {
+            self.list(&it.block.body, &format!("{label}/try"), owner);
+        } else {
+            self.visit_block_statement(&it.block);
+        }
 
         if let Some(handler) = &it.handler {
             if let Some(param) = &handler.param {
                 self.visit_catch_parameter(param);
             }
-            let path = format!("{label}/catch");
-            let (caught, _) = self.enter((handler.body.span.start, handler.body.span.end), true, Kind::Handler, &path);
-            self.list(&handler.body.body, &path, caught);
+            self.handler_block(&handler.body, label.as_deref(), "catch");
         }
         self.scope().unrecorded = outer;
 
         if let Some(finalizer) = &it.finalizer {
-            let path = format!("{label}/finally");
-            let (finished, _) = self.enter((finalizer.span.start, finalizer.span.end), true, Kind::Handler, &path);
-            self.list(&finalizer.body, &path, finished);
+            self.handler_block(finalizer, label.as_deref(), "finally");
         }
         label
+    }
+
+    fn handler_block(&mut self, block: &BlockStatement, label: Option<&str>, kind: &str) {
+        if let Some(label) = label {
+            let path = format!("{label}/{kind}");
+            let (region, _) = self.enter((block.span.start, block.span.end), true, Kind::Handler, &path);
+            self.list(&block.body, &path, region);
+        } else {
+            self.visit_block_statement(block);
+        }
     }
 
     /// `init`, `test`, `update`, `left`, `right`, in that order, then the body.
@@ -145,7 +155,9 @@ impl Walker<'_> {
             _ => {}
         }
 
+        let outer = self.pending_cleanup(matches!(statement, Statement::ForOfStatement(_)));
         self.region(body, Kind::Loop, &crate::naming::body(&label));
+        self.scope().unrecorded = outer;
         label
     }
 }

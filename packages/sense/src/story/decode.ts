@@ -1,7 +1,8 @@
 // compass: variance-authority.reach.story
 /**
  * A story read back. The addon is the one reader (`native/src/story_file.rs`):
- * the magic, a `u32` length and that much JSON padded to 4, then an `i32` a
+ * the magic (`VASTRY\0\1` for visits alone, `VASTRY\0\2` with returns),
+ * a `u32` length and that much JSON padded to 4, then an `i32` a
  * visit, those before the case first, then an `f64` a visit where the header
  * says `stamped`, then two `i32` a return, as many pairs as `returns` says; a test's story says `ticks` instead, the clock every few
  * hundred visits, which the addon reads and this module leaves out. A visit is an index in the story's own row table, as the

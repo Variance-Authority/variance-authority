@@ -326,6 +326,12 @@ pub(crate) fn walk_charging(visits: &[i32], returns: &[(usize, u32)], places: &[
     // below it. An activation an await already returned into went on to where the next one began: under sequential
     // awaits it has ended, and where it awaits again, the calls still waiting say so.
     let mut waiting = vec![0u32; functions];
+    let pend = |stack: &mut [Frame], waiting: &mut [u32], (function, resumed): (u32, bool)| {
+        if !resumed {
+            waiting[function as usize] += 1;
+            stack.last_mut().unwrap().pending.push(function);
+        }
+    };
     // Ends each call whose return is among those made before `before` visits, and whatever still stands above it.
     let mut left_by = 0;
     let mut give_back = |before: usize, stack: &mut Vec<Frame>, edges: &mut Vec<Edge>, calls: &mut Vec<Call>, costs: &mut Vec<Vec<(u32, u64, bool)>>, on_stack: &mut Vec<u32>, newest: &mut Vec<usize>, waiting: &mut Vec<u32>| {
@@ -333,10 +339,7 @@ pub(crate) fn walk_charging(visits: &[i32], returns: &[(usize, u32)], places: &[
             if let Some(at) = matched[left_by].then(|| stack.iter().rposition(|frame| frame.leaves == Some(left_by))).flatten() {
                 while stack.len() > at + 1 {
                     let gone = pop(stack, edges, calls, costs, on_stack, newest, Some(after));
-                    if !gone.1 {
-                        waiting[gone.0 as usize] += 1;
-                        stack.last_mut().unwrap().pending.push(gone.0);
-                    }
+                    pend(stack, waiting, gone);
                 }
                 pop(stack, edges, calls, costs, on_stack, newest, Some(after));
             }
@@ -356,9 +359,8 @@ pub(crate) fn walk_charging(visits: &[i32], returns: &[(usize, u32)], places: &[
         if resumes[at] && top == function && on_stack[function as usize] > 1 && stack.last().unwrap().leaves.is_none() {
             // The outer call goes on: the inner one has ended.
             let gone = pop(&mut stack, &mut edges, &mut calls, &mut costs, &mut on_stack, &mut newest, here);
-            if !place.resume && !gone.1 {
-                waiting[gone.0 as usize] += 1;
-                stack.last_mut().unwrap().pending.push(gone.0);
+            if !place.resume {
+                pend(&mut stack, &mut waiting, gone);
             }
         }
         let returned = !place.entry && on_stack[function as usize] > 0;
@@ -367,9 +369,8 @@ pub(crate) fn walk_charging(visits: &[i32], returns: &[(usize, u32)], places: &[
         if returned {
             while stack.last().unwrap().function != function {
                 let gone = pop(&mut stack, &mut edges, &mut calls, &mut costs, &mut on_stack, &mut newest, here);
-                if !place.resume && !gone.1 {
-                    waiting[gone.0 as usize] += 1;
-                    stack.last_mut().unwrap().pending.push(gone.0);
+                if !place.resume {
+                    pend(&mut stack, &mut waiting, gone);
                 }
             }
         } else if !recursion {
@@ -380,9 +381,8 @@ pub(crate) fn walk_charging(visits: &[i32], returns: &[(usize, u32)], places: &[
                 let frame = stack.last().unwrap().function;
                 popped = (frame != function).then_some(frame);
                 let gone = pop(&mut stack, &mut edges, &mut calls, &mut costs, &mut on_stack, &mut newest, here);
-                if !place.resume && !gone.1 {
-                    waiting[gone.0 as usize] += 1;
-                    stack.last_mut().unwrap().pending.push(gone.0);
+                if !place.resume {
+                    pend(&mut stack, &mut waiting, gone);
                 }
             }
         }

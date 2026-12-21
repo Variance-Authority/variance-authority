@@ -239,7 +239,7 @@ impl<'p> Walker<'p> {
         match statement {
             Statement::IfStatement(it) if !self.entries => Some(self.branch(it)),
             Statement::SwitchStatement(it) if !self.entries => Some(self.switched(it)),
-            Statement::TryStatement(it) if !self.entries => Some(self.guarded(it)),
+            Statement::TryStatement(it) => self.guarded(it),
             Statement::ForStatement(_)
             | Statement::ForInStatement(_)
             | Statement::ForOfStatement(_)
@@ -342,16 +342,10 @@ impl<'a> Visit<'a> for Walker<'_> {
         }
     }
 
-    fn visit_try_statement(&mut self, it: &TryStatement<'a>) {
-        let outer = self.finally_follows(it);
-        self.visit_block_statement(&it.block);
-        if let Some(handler) = &it.handler {
-            self.visit_catch_clause(handler);
-        }
+    fn visit_for_of_statement(&mut self, it: &ForOfStatement<'a>) {
+        let outer = self.pending_cleanup(true);
+        walk::walk_for_of_statement(self, it);
         self.scope().unrecorded = outer;
-        if let Some(finalizer) = &it.finalizer {
-            self.visit_block_statement(finalizer);
-        }
     }
 
     fn visit_throw_statement(&mut self, it: &ThrowStatement<'a>) {

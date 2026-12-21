@@ -392,7 +392,7 @@ runs already reach at three sizes of one test, has no `scale` line.
   more for the calls before it.
 - A call whose recorded return can be matched to its entry is nested as it ran. A
   call that threw, or of an unnamed, async or generator function, or one that
-  returned under a `finally`, has none:
+  returned with a `finally` block or iterator cleanup still to run, has none:
   it counts as returned once another function runs and the story comes back
   neither to it nor, before its caller goes on, to a callback written in it, so
   a call made after it may be counted for it or for a caller below, and the row

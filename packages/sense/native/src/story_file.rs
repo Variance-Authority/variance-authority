@@ -13,8 +13,27 @@ use std::path::Path;
 
 use serde::Deserialize;
 
-/// A story file's first eight bytes: `MAGIC` in `story-bytes.cts`.
-const MAGIC: [u8; 8] = [0x56, 0x41, 0x53, 0x54, 0x52, 0x59, 0x00, 0x01];
+/// Version 1 has only visits and optional stamps. Version 2 has a return trailer.
+const MAGIC: [u8; 8] = *b"VASTRY\0\x01";
+const MAGIC_WITH_RETURNS: [u8; 8] = *b"VASTRY\0\x02";
+
+fn has_return_trailer(lead: &[u8]) -> Option<bool> {
+    let magic = lead.get(..MAGIC.len())?;
+    if magic == MAGIC {
+        Some(false)
+    } else if magic == MAGIC_WITH_RETURNS {
+        Some(true)
+    } else {
+        None
+    }
+}
+
+fn bytes_before_returns(body: u64, returns: u64, with_returns: bool) -> Option<u64> {
+    if (returns > 0) != with_returns {
+        return None;
+    }
+    body.checked_sub(returns.checked_mul(8)?)
+}
 
 /// The header fields a reader of visits needs; the rest are carried as written.
 #[derive(Deserialize)]
@@ -30,7 +49,7 @@ struct Header {
     #[serde(default)]
     ticks: Vec<f64>,
     #[serde(default)]
-    returns: usize,
+    returns: u64,
 }
 
 /// A story as it was written: its header, what ran before the case, the visits the case made, and when each was made.
@@ -58,25 +77,26 @@ pub(crate) struct Story {
 /// What every refusal says: the bytes are not a story this build writes.
 pub(crate) const DAMAGED: &str = "variance-authority: this is not a story this build writes";
 
-/// Where the visits start, and the header's text, of `bytes`, or `None` where they hold no story.
-fn framed(bytes: &[u8]) -> Option<(usize, &[u8])> {
-    if bytes.len() < MAGIC.len() + 4 || bytes[..MAGIC.len()] != MAGIC {
+/// Where the visits start, the header's text, and whether the file has a return trailer.
+fn framed(bytes: &[u8]) -> Option<(usize, &[u8], bool)> {
+    if bytes.len() < MAGIC.len() + 4 {
         return None;
     }
+    let with_returns = has_return_trailer(bytes)?;
     let length = u32::from_le_bytes(bytes[MAGIC.len()..MAGIC.len() + 4].try_into().unwrap()) as usize;
     let text = MAGIC.len() + 4;
     let body = text + ((length + 3) & !3);
-    (body <= bytes.len()).then(|| (body, &bytes[text..text + length]))
+    (body <= bytes.len()).then(|| (body, &bytes[text..text + length], with_returns))
 }
 
 /// `bytes` read as a story, or why they are not one.
 pub(crate) fn decode(bytes: &[u8]) -> Result<Story, String> {
     let damaged = || DAMAGED.to_owned();
-    let (body, text) = framed(bytes).ok_or_else(damaged)?;
+    let (body, text, with_returns) = framed(bytes).ok_or_else(damaged)?;
     let mut header = parsed(text).ok_or_else(damaged)?;
     let fields: Header = serde_json::from_value(serde_json::Value::Object(header.clone())).map_err(|_| damaged())?;
     let width = if fields.stamped == Some(true) { 12 } else { 4 };
-    let visited = fields.returns.checked_mul(8).and_then(|returns| (bytes.len() - body).checked_sub(returns)).ok_or_else(damaged)?;
+    let visited = bytes_before_returns((bytes.len() - body) as u64, fields.returns, with_returns).ok_or_else(damaged)? as usize;
     let count = visited / width;
     if !visited.is_multiple_of(width) || fields.before > count {
         return Err(damaged());
@@ -107,9 +127,10 @@ pub(crate) fn header_of(path: &Path) -> Result<(serde_json::Map<String, serde_js
     let mut file = std::fs::File::open(path).map_err(|error| format!("{}: {error}", path.display()))?;
     let size = file.metadata().map_err(|error| format!("{}: {error}", path.display()))?.len();
     let mut lead = [0u8; MAGIC.len() + 4];
-    if size < lead.len() as u64 || file.read_exact(&mut lead).is_err() || lead[..MAGIC.len()] != MAGIC {
+    if size < lead.len() as u64 || file.read_exact(&mut lead).is_err() {
         return Err(damaged());
     }
+    let with_returns = has_return_trailer(&lead).ok_or_else(damaged)?;
     let length = u32::from_le_bytes(lead[MAGIC.len()..].try_into().unwrap()) as u64;
     let body = lead.len() as u64 + ((length + 3) & !3);
     if body > size || !(size - body).is_multiple_of(4) {
@@ -119,10 +140,14 @@ pub(crate) fn header_of(path: &Path) -> Result<(serde_json::Map<String, serde_js
     file.read_exact(&mut text).map_err(|_| damaged())?;
     let mut header = parsed(&text).ok_or_else(damaged)?;
     let before = header.get("before").and_then(serde_json::Value::as_u64).ok_or_else(damaged)?;
-    let returns = header.remove("returns").and_then(|returns| returns.as_u64()).unwrap_or(0);
+    let returns = match header.remove("returns") {
+        Some(returns) => returns.as_u64().ok_or_else(damaged)?,
+        None => 0,
+    };
+    let visits = bytes_before_returns(size - body, returns, with_returns).ok_or_else(damaged)? / 4;
     // A listing never reads the clock, and a long tape's ticks are many.
     header.remove("ticks");
-    Ok((header, ((size - body) / 4).saturating_sub(returns.saturating_mul(2)).saturating_sub(before)))
+    Ok((header, visits.saturating_sub(before)))
 }
 
 /// A header's JSON as `JSON.parse` reads it. `JSON.stringify` writes half a surrogate pair, as a string a test generated
@@ -217,7 +242,7 @@ mod tests {
     #[test]
     fn a_story_reads_back_the_returns_of_its_case_and_counts_no_visit_for_them() {
         let header = br#"{"file":"a.test.ts","name":"adds","rows":[["src/a.ts@ab",3]],"before":1,"untaped":0,"returns":2}"#;
-        let mut bytes = MAGIC.to_vec();
+        let mut bytes = MAGIC_WITH_RETURNS.to_vec();
         bytes.extend((header.len() as u32).to_le_bytes());
         bytes.extend(header);
         bytes.resize(bytes.len().next_multiple_of(4), b' ');
@@ -229,9 +254,13 @@ mod tests {
         assert!(!story.header.contains_key("returns"));
         let path = std::env::temp_dir().join(format!("returns-{}.story", std::process::id()));
         std::fs::write(&path, &bytes).unwrap();
+        assert_eq!(header_of(&path).unwrap().1, 2);
+        bytes[..MAGIC.len()].copy_from_slice(&MAGIC);
+        assert_eq!(decode(&bytes).err().as_deref(), Some(DAMAGED));
+        std::fs::write(&path, &bytes).unwrap();
         let read = header_of(&path);
         std::fs::remove_file(&path).unwrap();
-        assert_eq!(read.unwrap().1, 2);
+        assert!(read.is_err(), "a version 1 reader must see only a visit tape");
     }
 
     #[test]

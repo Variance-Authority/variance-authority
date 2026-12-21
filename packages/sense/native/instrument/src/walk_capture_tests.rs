@@ -221,6 +221,16 @@ fn a_return_that_a_finally_follows_is_not_recorded() {
 }
 
 #[test]
+fn a_return_from_an_active_iterator_waits_for_cleanup() {
+    let out = code("function f(xs) { for (const x of xs) { if (x) return; return use(x) } return 0 }\n", "f.js");
+    assert!(out.contains("\">f\",use(x)"), "{out}");
+    assert!(!out.contains("\".\");return"), "{out}");
+    assert_eq!(out.matches("\"<f\"").count(), 1, "only the return after exhaustion ends the call: {out}");
+    let out = code("function f(xs) { for (const x in xs) return x }\n", "f.js");
+    assert!(out.contains("\"<f\",x"), "for-in has no iterator to close: {out}");
+}
+
+#[test]
 fn a_module_hands_what_it_declares_and_not_what_it_imports_or_erases() {
     let source = "import y from 'y';\nconst { a } = y, b = 1;\nexport function F() {}\nexport default class C {}\nclass D {}\ndeclare const z: number;\nenum E { A }\nexport type T = 1;\nfunction o(x: string): void;\nfunction o(x) {}\n";
     let out = code(source, "f.ts");

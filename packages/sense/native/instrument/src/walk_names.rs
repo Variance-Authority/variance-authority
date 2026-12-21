@@ -21,7 +21,7 @@ pub(super) struct Scope {
     pub(super) anonymous: bool,
     /// The region a function's own `return` and `throw` hand their value back under: `walk_capture.rs`' `result`.
     pub(super) result: Option<u32>,
-    /// Whether a `return` here would not be the call's end as it runs: in an async function, or under a `finally`.
+    /// Whether a `return` here can be followed by execution in this call, such as a `finally` or iterator cleanup.
     pub(super) unrecorded: bool,
 }
 

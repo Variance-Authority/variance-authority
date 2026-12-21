@@ -980,9 +980,9 @@ A row is a place to read, not a defect:
   grows.
 - **A call that calls itself holds the inner calls' work.** The outer call is
   handed the longest list and counts every visit of the function inside it, so a
-  recursion is listed by its whole work. A story does not record where a call
-  ends: where nothing shows the outer call going on after the inner one, the two
-  read as calls one after the other, each under its own list.
+  recursion is listed by its whole work. When the reader cannot match a return
+  and never sees the outer call continue, it may read the two calls in sequence,
+  each under its own list.
 - **A listener written in the call counts for it only while the call runs.** An
   arrow that `listen(items, () => refresh())` registered and that fires after the
   call returned is no part of that call. A listener with a name of its own is its
@@ -1221,7 +1221,8 @@ place to read, not a defect:
   `quadratic` or `unproven`. It can be `growing`: a call costing more for the
   calls before it is work the code under test carried.
 - **Some returns are not recorded.** A call that threw, or of an unnamed, async
-  or generator function, or of a `return` under a `finally`, counts as returned
+  or generator function, or of a `return` with a `finally` block or iterator
+  cleanup still to run, counts as returned
   once another function runs and the story comes back neither to it nor, before
   its caller goes on, to a callback written in it, so a call made after it may be
   counted for it or for a caller below. The row then names that function,

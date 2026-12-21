@@ -19,7 +19,7 @@ type Tape = ReturnType<ReturnType<typeof storyTap.createTap>['take']>;
 type Part = readonly [at: number, said: number, frame: number, document: number];
 type TestLine = readonly [at: number, line: number, said: number, hook?: 1];
 
-/** A story file's first eight bytes: `VASTRY\0\1`. */
+/** The original tape opens with `VASTRY\0\1`. A tape with a return trailer uses version 2. */
 const MAGIC = [0x56, 0x41, 0x53, 0x54, 0x52, 0x59, 0x00, 0x01];
 /** The bit a visit made while its module evaluated carries, as the probe wrote it. */
 const EVALUATING = -2147483648;
@@ -92,14 +92,17 @@ function storyBytes(
   // The tape's returns in what is taken, each at its place in `entries`: one made after the last visit taken is in it.
   const returns: number[] = [];
   const tapeExits = tape.exits ?? [];
-  const leave = (from: number, to: number, offset: number): void => {
-    let exit = 0;
-    for (let high = tapeExits.length / 2; exit < high; ) {
-      const middle = (exit + high) >> 1;
-      if (tapeExits[middle * 2]! <= from) exit = middle + 1;
+  const firstAt = (pairs: readonly number[], from: number): number => {
+    let low = 0;
+    for (let high = pairs.length / 2; low < high; ) {
+      const middle = (low + high) >> 1;
+      if (pairs[middle * 2]! < from) low = middle + 1;
       else high = middle;
     }
-    for (; exit * 2 < tapeExits.length && tapeExits[exit * 2]! <= to; exit += 1) {
+    return low;
+  };
+  const leave = (from: number, to: number, offset: number): void => {
+    for (let exit = firstAt(tapeExits, from + 1); exit * 2 < tapeExits.length && tapeExits[exit * 2]! <= to; exit += 1) {
       const index = tapeExits[exit * 2 + 1]!;
       const low = rowAt(bases, index);
       const base = dense.get(low);
@@ -107,13 +110,7 @@ function storyBytes(
     }
   };
   const take = (from: number, to: number): void => {
-    let tick = 0;
-    for (let high = tapeTicks.length / 2; tick < high; ) {
-      const middle = (tick + high) >> 1;
-      if (tapeTicks[middle * 2]! < from) tick = middle + 1;
-      else high = middle;
-    }
-    for (; tick * 2 < tapeTicks.length && tapeTicks[tick * 2]! <= to; tick += 1) {
+    for (let tick = firstAt(tapeTicks, from); tick * 2 < tapeTicks.length && tapeTicks[tick * 2]! <= to; tick += 1) {
       const place = entries.length + tapeTicks[tick * 2]! - from;
       if (ticks[ticks.length - 2] === place) ticks.length -= 2;
       ticks.push(place, Math.round(tapeTicks[tick * 2 + 1]! * 1000) / 1000);
@@ -229,15 +226,17 @@ function storyBytes(
 function laid(header: Uint8Array, entries: ArrayLike<number>, stamps?: ArrayLike<number>, returns?: ArrayLike<number>): Uint8Array {
   const padded = (header.length + 3) & ~3;
   const visited = entries.length * (stamps === undefined ? 4 : 12);
-  const out = new Uint8Array(MAGIC.length + 4 + padded + visited + (returns?.length ?? 0) * 4).fill(0x20);
+  const trailer = returns?.length ?? 0;
+  const out = new Uint8Array(MAGIC.length + 4 + padded + visited + trailer * 4).fill(0x20);
   const view = new DataView(out.buffer);
   out.set(MAGIC, 0);
+  if (trailer > 0) out[MAGIC.length - 1] = 2;
   view.setUint32(MAGIC.length, header.length, true);
   out.set(header, MAGIC.length + 4);
   const body = MAGIC.length + 4 + padded;
   for (let at = 0; at < entries.length; at += 1) view.setInt32(body + at * 4, entries[at]!, true);
   for (let at = 0; at < (stamps?.length ?? 0); at += 1) view.setFloat64(body + entries.length * 4 + at * 8, stamps![at]!, true);
-  for (let at = 0; at < (returns?.length ?? 0); at += 1) view.setInt32(body + visited + at * 4, returns![at]!, true);
+  for (let at = 0; at < trailer; at += 1) view.setInt32(body + visited + at * 4, returns![at]!, true);
   return out;
 }
 
