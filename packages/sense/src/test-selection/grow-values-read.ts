@@ -28,7 +28,7 @@ import { regionGuards, type RecordOfRows } from './region-effects.js';
 import type { GrowAreaOf, GrowJoined, GrowReading, GrowRegion } from './grow-area.js';
 import { backThrough } from './placed.js';
 import { declaredCaseKey } from './range-state.js';
-import { recordDigestAt } from './record-base.js';
+import { recordDigestAt } from './record-digest.js';
 import type { CoveringTest } from './reverse.js';
 import { blocksOfTarget, lineGrain } from './source-target.js';
 import { storyRunFor, testPlaces, type TestPlace as RecordedPlace } from './test-places.js';

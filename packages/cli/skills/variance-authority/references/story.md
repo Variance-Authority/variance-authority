@@ -282,6 +282,25 @@ rate 12 items make 72 visits; the call made 144, so 72 are beyond the list.
 Functions past the twentieth are counted, in JSON too: narrow with `--file` to
 see them. `--growth` takes one `--name`, not several.
 
+Record the stories `--growth` reads with `VARIANCE_AUTHORITY_STORY_PAGE=off`
+beside `VARIANCE_AUTHORITY_STORY=1`: the page watch's reads of a document in
+Node, such as jsdom 26, can slow a test's own inserts, which `--growth` then
+reads as time the code spent. Off, the story keeps no `dom` or `page` lines.
+
+A slope measured in a DOM that runs in Node can be the DOM's own cost, not
+the code's. Known ones:
+
+- jsdom 26 and older rebuild a `childNodes` or `children` list on every insert
+  into its node once anything has read that list; a test that appends rows to
+  such a node is quadratic, recorded or not. jsdom 31 does not.
+- happy-dom finds `nextSibling` and `previousSibling` by searching the parent's
+  children, so walking a wide parent's children by sibling, or with a
+  `TreeWalker`, is quadratic.
+
+Before a row from such a run becomes a change, time the same work in a browser
+or on a jsdom without the cost; where only the DOM is slow, the fix is the
+DOM's.
+
 - A row is a place to read, not a defect. The longer list can hold bigger items:
   code that visits each row of each record is listed though its work is its
   input. Open the line and ask what it goes over.

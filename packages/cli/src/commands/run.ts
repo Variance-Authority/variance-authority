@@ -5,6 +5,7 @@ import { OperatorError } from '../exit.js';
 import type { Plan, PlannedSubject } from './collector.js';
 import { keyFor } from './plan.js';
 import { observeOne } from './observe-one.js';
+import { requireSecondReading } from './again.js';
 import type { SubjectHistory } from './history.js';
 import { customProperties } from './history-rows.js';
 import { recordIfConfigured } from './history-report.js';
@@ -72,6 +73,7 @@ import { suitePartOf } from './suite-part.js';
  */
 export async function run(options: RunOptions): Promise<CliRunReport> {
   const { config, deps } = options;
+  requireSecondReading(config, options.flakes);
   const profile = profileById(config.profile);
 
   const plan = await deps.collector.plan();

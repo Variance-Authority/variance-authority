@@ -78,8 +78,8 @@ shard asks for itself here; to hold a build and its re-runs to one record, have
 
 ## When nothing is recorded
 
-The first build of a suite has no times, and neither has a build whose share
-holds no record of it. A record that is not there never fails a build:
+The first build of a suite and a build whose share holds no record of it
+both start without timings. Shards that agree there is no record use file count.
 
 - **The shard places by file count.** It prices every file the same, places
   them by the same rule, and prints why on its line:
@@ -100,7 +100,10 @@ holds no record of it. A record that is not there never fails a build:
 - **A shard that cannot read the record fails.** A share that does not answer,
   or a record that is there and does not read, stops the shard before any test
   runs, and the error names what failed. Another shard may have read it, and
-  the two would place different files. Run the job again.
+  the two would place different files. A queue shard with a handed selection
+  also stops if its placement record differs from the planner's, including
+  when the planner read a record the shard cannot find. Retry with the record
+  the planner used.
 - **`variance shards` answers one shard.** [Choose how many shards](#choose-how-many-shards)
   counts by the times, so with none it answers one and says so. Pass
   `--unrecorded <n>` to start `n` shards until there are times.

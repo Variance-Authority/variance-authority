@@ -18,7 +18,8 @@
       "config": [
         "CONSTANT Policy = \"contract\"",
         "PROPERTY RefinesEvidence",
-        "INVARIANT Export"
+        "INVARIANT Export",
+        "INVARIANT Accounted"
       ],
       "cases": {
         "file": "packages/cli/src/commands/__fixtures__/test-growth.cases.json",
@@ -38,6 +39,22 @@
         "CONSTANT Policy = \"borrow-reach\""
       ],
       "violates": "Grounded"
+    },
+    {
+      "name": "empty-answer",
+      "config": [
+        "CONSTANT Policy = \"empty-answer\"",
+        "INVARIANT Accounted"
+      ],
+      "violates": "Accounted"
+    },
+    {
+      "name": "omit-probes",
+      "config": [
+        "CONSTANT Policy = \"omit-probes\"",
+        "INVARIANT Accounted"
+      ],
+      "violates": "Accounted"
     }
   ]
 }

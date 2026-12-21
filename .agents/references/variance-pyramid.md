@@ -31,6 +31,17 @@ its own question and keeps the scope of its inputs.
 [Compass blocks](../../.compass/variance-authority/CONTAINERS.md) ·
 [Composition](../../docs/composition.md) · [Retained evidence](../../docs/sharing.md)
 
+### Comparison, approval and retention
+
+The [retained approval plan](../../tools/tla-test-plans/retained-approval.json)
+requests the candidate under its painted renderer and the build renderer, and
+asks for the decision on the approved subject and a different subject from the
+same build. The [Tribunal replay](../../packages/tribunal/src/review.retention.test.ts)
+ingests a comparison, approves its candidate, reopens SQLite and the image
+directory, and reads those scopes again after the build expires. The exact
+renderer returns comparable bytes; the other renderer returns the baseline
+as incomparable. The approval history still names the original build and subject.
+
 ## Refine the promise
 
 Map concrete state and actions to what the upper contract observes. An internal
@@ -40,12 +51,14 @@ a reading that could not be taken, and an older one that can still explain the
 past. A narrower reading may still be useful, provided its claim stays narrow.
 
 The executable [evidence rule](../../tools/tla-test-plans/evidence/EvidenceClaims.tla)
-checks the support for definite claims. Each refinement supplies the observations
-it can actually make and projects the answer it emits. The product map above
+checks the support for definite claims. An answer accounts for the scope accepted
+when its request started. Each requested item with applicable evidence has a supported claim. Each item
+without applicable evidence has an explicit gap. A measured absence is a claim. A historical reading can support a statement
+about its own version and leave a gap in the current one. The product map above
 also describes obligations about stability, coverage of the planned subject set,
 approval and retention. Those obligations have their own boundaries and checks.
 
-## Check two kinds of evidence against the same rule
+## Check three paths against the same rule
 
 **Execution and test growth.** In the [admission example](../../docs/own-fewer-tests.md#turn-a-reported-bug-into-a-regression-test),
 a zero cut and a cheap option must both hold. The original case supplies both,
@@ -59,13 +72,45 @@ the changed function has its own visit. Both model-derived inputs catch the
 wrong operator. Restoring the original operator leaves all three cases passing
 and recorded.
 
+**Acquisition, stability and comparison.** The
+[sweep plan](../../tools/tla-test-plans/stability-sweep.json) asks for the first
+comparison and, for an explicit sweep, also asks whether the subject agreed
+with its second reading. The
+[replay](../../packages/cli/src/stability-sweep.test.ts) checks an ordinary run
+whose first capture is missing, a disabled sweep refused before acquisition
+or history, and enabled sweeps of one subject with a successful first capture.
+An unchanged first pair can coexist with a disagreement that holds the run
+open. The replay checks what these runs send to history.
+
 **Visual comparison.** The [visual plan](../../tools/tla-test-plans/visual-evidence.json)
 models a pair of supplied rasters under one identity. Equal pixels support the
 image verdict, while the changed document supports a separate finding. The
 model rejects using matching pixels to fill an absent accessibility observation. The
 [comparison replay](../../packages/observe/src/signals.test.ts) checks these
 signals through `observeRasters`. The [visual tutorial](../../docs/tutorial-ui-evidence.md)
-shows the larger workflow with collection, approval and a saved report.
+shows the larger workflow with collection, approval and a saved report. The
+comparison requests document and pixels. An explicit question about accessibility
+would add an item to the answer scope.
+
+**Evidence reporting.** The [coverage report plan](../../tools/tla-test-plans/coverage-report.json)
+asks about three regions in one file. It rejects both dropping the gap and
+reporting unknown reach as confirmed absence. The [CLI replay](../../packages/cli/src/commands/covering-overwritten.integration.test.ts)
+reads a real whole run followed by an edit and a partial run. The same answer
+names a current visit, a region that no finished case reached, and a historical
+visit that leaves the edited line unknown.
+
+**Queue placement, fold and next base.** The
+[queue and carry plan](../../tools/tla-test-plans/queue-carry.json) asks about
+runner-discovered tests under the planner's placement and about case standing
+after the next base advances. The
+[queue replay](../../packages/cli/src/commands/queue-placement.integration.test.ts)
+runs both timed shards on a real tested merge. The same admission would miss
+the only failing file if one shard fell back to count, so that shard refuses
+before placing any files. The
+[carry replay](../../packages/cli/src/commands/carry-lifecycle.integration.test.ts)
+checks the queue reading's identity on the recorded shard before folding.
+It checks the partial run's case commits after repin and rebase. The unrun sibling keeps its older standing and still schedules its
+file. Removing the first edit reschedules the earlier file after either base update.
 
 Keep the plan at the test file or describe boundary. Verify the models outside
 the runner and read the measured replay separately from bounded model coverage.

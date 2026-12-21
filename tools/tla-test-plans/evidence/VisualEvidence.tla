@@ -29,8 +29,16 @@ Compare == /\ state.stage = "read"
 
 Next == Read \/ Compare
 
-Apex == INSTANCE EvidenceClaims WITH readings <- state.readings, claims <- state.claims
+\* This comparator asks about the two supplied signals. A caller that also
+\* asks about accessibility has a larger scope and must account for its gap.
+Published == state.stage = "compared"
+Pending == state.stage = "read"
+Requested == IF state.stage # "new" THEN {<<Subject, "baseline and candidate", signal>> : signal \in {"document", "pixels"}}
+             ELSE {}
+Apex == INSTANCE EvidenceClaims WITH readings <- state.readings, claims <- state.claims,
+          requested <- Requested, gaps <- {}, pending <- Pending, published <- Published
 Grounded == Apex!Grounded
+Accounted == Apex!Accounted
 RefinesEvidence == Apex!Spec
 
 Export == IF state.stage # "compared" THEN TRUE ELSE PrintT("VARIANCE_TEST_PLAN " \o ToJson([

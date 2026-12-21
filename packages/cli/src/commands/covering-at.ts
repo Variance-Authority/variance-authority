@@ -4,10 +4,8 @@
  * file: which cases entered it, which stopped before it, and the one state it
  * is painted as.
  *
- * Split from the command because the question about a place inside a file has
- * its own readings — a line the edit wrote, a line no region holds, a name no
- * recorded function has — and the answer about the whole file and about a
- * diff has none of them.
+ * The narrower question resolves each asked line or name to its place before
+ * the command checks the texts that cases ran over.
  *
  * Which regions a place lands on is the record's reading in
  * `source-target.ts`, shared with selection's line rule. What this module adds
@@ -64,27 +62,24 @@ export interface ReadForTarget {
   readonly from: string;
   readonly placement?: Placement;
   readonly near: Narrowing;
-  /** The checkout's file graph, read at most once per invocation. */
-  readonly graph: Graph;
+  /** The module's loaders, shared with the whole-file reading. */
+  readonly loaders: ReturnType<typeof loadersOf>;
   /** The file's functions a comment leaves out of the recording, by their lines in the record's text. */
   readonly leftOut: LeftOutLines['functions'];
 }
 
 /**
- * The answer about `--line` or `--function`, or undefined when the question
- * named neither.
+ * The answer and the lines it reads for `--line` or `--function`, or undefined
+ * when the question named neither.
  *
  * @param reach Handed the cases the question reached before `--where`
  * narrowed them, when it narrowed them.
- * @param reading Handed the asked lines as the case index reads them, for the
- * status of each to be decided once the texts the cases ran over are read.
  */
 export async function coveringAt(
   request: CoveringAt,
   read: ReadForTarget,
   reach?: (tests: readonly ExecutionTest[]) => void,
-  reading?: (lines: AskedLines) => void,
-): Promise<Covering | undefined> {
+): Promise<{ readonly answer: Covering; readonly lines: AskedLines } | undefined> {
   const { index, before, module, from, placement, near, leftOut } = read;
   const file = request.file;
   let target: SourceTestTarget;
@@ -99,8 +94,7 @@ export async function coveringAt(
     if (lines.lines.length === 0) {
       // No asked line is in a recorded region: each is new, or has none to be covered, and saying which is the answer.
       // No line is placed, so the case index is asked of none of them.
-      reading?.({ placed: [], unplaced: lines.unplaced });
-      return {
+      const answer: Covering = {
         file,
         target: asked,
         tests: [],
@@ -109,6 +103,7 @@ export async function coveringAt(
         from,
         ...countOf(near, 0, 0),
       };
+      return { answer, lines: { placed: [], unplaced: lines.unplaced } };
     }
     target = request.lines === undefined ? { file, line: lines.lines[0]! } : { file, lines: lines.lines };
     onRecord = lines.held.map((line, at) => ({ held: line, recorded: lines.lines[at]! }));
@@ -129,18 +124,18 @@ export async function coveringAt(
     return undefined;
   }
 
-  const graph = await loadersOf(before ?? index, file, read.graph, from, target);
+  const graph = await read.loaders(target);
   const unknown = overwrittenOn(before ?? index, target, graph);
   // Each placed line is read on its own: a call into one of its regions outranks a flag there, whatever the rest of the target holds.
   const line = (recorded: number): SourceTestTarget => ({ file, line: recorded });
-  reading?.({
+  const lines: AskedLines = {
     placed: onRecord.map(({ held, recorded }) => ({
       held,
       called: () => coveringTests(before ?? index, line(recorded), graph).length > 0,
       flagged: () => overwrittenOn(before ?? index, line(recorded), graph) !== undefined,
     })),
     unplaced,
-  });
+  };
   const found = coveringTests(index, target, graph);
   const kept = near.whole ? found : found.filter(near.keep);
   const reached = before === undefined ? kept : coveringTests(before, target, graph).filter(near.keep);
@@ -157,7 +152,7 @@ export async function coveringAt(
   // Only a mapped frame tells an edit apart from none: a recorded one holds no edit, and under a stale one no line is placed.
   const moved = 'function' in asked && placement?.frame === 'mapped' &&
     functionsUnder(module.blocks, asked.function).some((block) => placement.place(block)?.moved !== false);
-  return {
+  const answer: Covering = {
     file,
     target: asked,
     tests: kept,
@@ -170,6 +165,7 @@ export async function coveringAt(
     from,
     ...countOf(near, kept.length, found.length),
   };
+  return { answer, lines };
 }
 
 /**
@@ -363,18 +359,20 @@ export function countOf(
  * test files whose run loaded it; where they name none, the graph's importers stand in. The graph alone says who
  * mocked it and which stopped case could have reached it.
  */
-export async function loadersOf(
+export function loadersOf(
   index: ExecutionIndex,
   file: string,
   graph: Graph,
   from: string,
-  target?: SourceTestTarget,
-): Promise<Pick<CoveringOptions, 'relations' | 'loadedBy' | 'loadedIn'>> {
+): (target?: SourceTestTarget) => Promise<Pick<CoveringOptions, 'relations' | 'loadedBy' | 'loadedIn'>> {
   const module = index.modules.find((candidate) => candidate.file === file);
-  const loads = module !== undefined && marksLoadTime(module.blocks, target);
-  if (!loads && !anyStopped(index)) return {};
-  const recorded = loads ? recordedLoaders(from, module) : undefined;
-  return { relations: await graph(), ...recorded };
+  let recorded: ReturnType<typeof recordedLoaders> | null;
+  return async (target) => {
+    const loads = module !== undefined && marksLoadTime(module.blocks, target);
+    if (!loads && !anyStopped(index)) return {};
+    if (loads && recorded === undefined) recorded = recordedLoaders(from, module) ?? null;
+    return { relations: await graph(), ...(loads ? recorded : undefined) };
+  };
 }
 
 /**

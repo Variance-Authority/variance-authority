@@ -1,0 +1,49 @@
+{
+  "model": "tools/tla-test-plans/evidence/QueueCarry.tla",
+  "replays": [
+    {
+      "file": "packages/cli/src/commands/queue-placement.integration.test.ts",
+      "suite": "integration"
+    },
+    {
+      "file": "packages/cli/src/commands/carry-lifecycle.integration.test.ts",
+      "suite": "integration"
+    }
+  ],
+  "config": ["INIT Init", "NEXT Next", "CHECK_DEADLOCK FALSE"],
+  "checks": [
+    {
+      "name": "selection, queue placement and standing",
+      "config": ["CONSTANT Policy = \"contract\"", "INVARIANTS Grounded AnswersRequested BoundFold PartialFold Export", "PROPERTY RefinesEvidence"],
+      "cases": {
+        "file": "packages/cli/src/commands/__fixtures__/queue-carry.cases.json",
+        "count": 6
+      }
+    },
+    {
+      "name": "count-on-mismatch",
+      "config": ["CONSTANT Policy = \"count-on-mismatch\"", "INVARIANT Grounded"],
+      "violates": "Grounded"
+    },
+    {
+      "name": "hide-refusal-gaps",
+      "config": ["CONSTANT Policy = \"hide-refusal-gaps\"", "INVARIANT AnswersRequested"],
+      "violates": "AnswersRequested"
+    },
+    {
+      "name": "land-unbound-placement",
+      "config": ["CONSTANT Policy = \"land-unbound-placement\"", "INVARIANT BoundFold"],
+      "violates": "BoundFold"
+    },
+    {
+      "name": "promote-partial-file",
+      "config": ["CONSTANT Policy = \"promote-partial-file\"", "INVARIANT PartialFold"],
+      "violates": "PartialFold"
+    },
+    {
+      "name": "reset-carried-alpha",
+      "config": ["CONSTANT Policy = \"reset-carried-alpha\"", "INVARIANT Grounded"],
+      "violates": "Grounded"
+    }
+  ]
+}

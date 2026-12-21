@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { closeSync, mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -12,6 +12,11 @@ import { encodeExecutionIndex } from './test-selection/execution-format.js';
 import { encodeTestCoverage } from './test-selection/format.js';
 import { testCoverageFile } from './test-selection/record-location.js';
 import type { CoverageModule, ExecutionIndex, FilePhases, TestCoverage } from './test-selection/index.js';
+
+vi.mock('node:fs', async (original) => {
+  const fs = await original<typeof import('node:fs')>();
+  return { ...fs, closeSync: vi.fn(fs.closeSync) };
+});
 
 /**
  * The reading `variance ask slowest-tests` is made of: the durations a
@@ -429,6 +434,24 @@ describe('the times a shard places its files by', () => {
 
     const read = `sha256:${createHash('sha256').update(readFileSync(at)).digest('hex')}`;
     expect(times).toEqual({ recording: at, read, commit: 'c'.repeat(40), times: new Map([['test/a.test.ts', 40], ['test/c.test.ts', 0]]), untimed: ['test/b.test.ts'] });
+  });
+
+  it('names the open record even when publication replaces its path before the call returns', async () => {
+    const at = record(coverage([['test/a.test.ts', 40]]));
+    const read = `sha256:${createHash('sha256').update(readFileSync(at)).digest('hex')}`;
+    const replacement = `${at}.next`;
+    const next = encodeTestCoverage(coverage([['test/b.test.ts', 900]]));
+    writeFileSync(replacement, next);
+    const fs = await vi.importActual<typeof import('node:fs')>('node:fs');
+    vi.mocked(closeSync).mockImplementationOnce((fd) => {
+      fs.closeSync(fd);
+      renameSync(replacement, at);
+    });
+
+    const times = recordedTimes(at);
+
+    expect(readFileSync(at)).toEqual(Buffer.from(next));
+    expect(times).toMatchObject({ read, times: new Map([['test/a.test.ts', 40]]) });
   });
 
   it('places a file by what running it cost, the phases before its first case included', () => {

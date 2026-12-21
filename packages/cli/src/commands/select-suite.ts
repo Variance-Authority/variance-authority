@@ -41,6 +41,8 @@ export interface SuiteRequest {
   readonly reading?: string;
   /** Where to write the reading made here, for the shards of the run (`select-hand.ts`). */
   readonly hand?: string;
+  /** The planner's timing read, including when it found no snapshot. */
+  readonly placementRead?: { readonly read: string | undefined };
   /**
    * The snapshot a caller in this process already answered from, by path:
    * read as the record of `suite`, whose declared configuration still selects,
