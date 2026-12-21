@@ -65,8 +65,8 @@ describe('the panes of a record', () => {
     expect(ids).toEqual(expect.arrayContaining(['files', 'modules', 'regions']));
   });
 
-  it('counts what the record holds on the overview', () => {
-    const facts = new Map(tab('overview').facts());
+  it('counts what the record holds in its run metadata', () => {
+    const facts = new Map(tab('run-metadata').facts());
     expect(facts.get('suite')).toBe('unit');
     expect(facts.get('test files')).toBe(2);
     expect(facts.get('modules')).toBe(2);
@@ -119,7 +119,7 @@ describe('the attempts of a record whose run retried a case', () => {
 
   it('opens the rest of a record whose attempts the addon says are not kept, and says so', () => {
     const older = opened(Buffer.from('{"version":1,"attempts":[]}'));
-    expect(new Map(older.tabs[0]!.facts()).get('cases.attempts')).toBe('not kept: they do not read against the cases beside them');
+    expect(new Map(older.tabs.find(({ id }) => id === 'run-metadata')!.facts()).get('cases.attempts')).toBe('not kept: they do not read against the cases beside them');
     expect(older.tabs.some(({ id }) => id === 'files')).toBe(true);
   });
 });

@@ -38,7 +38,9 @@ const TESTS = [
 const COVERAGE = {
   version: 3,
   instrumentation: 'fixture',
-  tests: TESTS.map(({ file, duration }) => ({ file, duration, complete: true, preconditions: [] })),
+  tests: TESTS.map(({ file, duration }, index) => ({
+    file, duration, ...(index === 0 ? { phases: { collect: 10, cases: duration } } : {}), complete: true, preconditions: [],
+  })),
   modules: [
     {
       file: 'src/world.ts',
@@ -82,22 +84,48 @@ afterAll(async () => {
 });
 
 describe.runIf(BROWSER_AVAILABLE)('the view page in a browser', () => {
-  it('opens on the overview, counting what the record holds', async () => {
+  it('opens on the overview with findings and keeps one primary navigation row', async () => {
+    const links = page!.locator('nav.tabs a');
+    expect(await links.allTextContents()).toEqual(['Overview', 'Map', 'Tests', 'History', 'Record']);
     expect(await page!.locator('nav.tabs a[aria-current="page"]').textContent()).toBe('Overview');
-    const facts = await page!.locator('dl.facts').textContent();
-    expect(facts).toContain('test files3');
-    expect(facts).toContain('modules1');
+    expect(await page!.locator('main').textContent()).toContain('1 of 1 recorded regions entered');
+    expect(await page!.locator('main').textContent()).toContain('10 ms before cases');
+    await page!.getByRole('link', { name: 'src/slow.test.ts', exact: true }).click();
+    await page!.locator('h1.title', { hasText: 'src/slow.test.ts' }).waitFor();
+    await page!.setViewportSize({ width: 375, height: 800 });
+    try {
+      expect(await links.evaluateAll((nodes) => new Set(nodes.map((node) => node.getBoundingClientRect().top)).size)).toBe(1);
+    } finally {
+      await page!.setViewportSize({ width: 1280, height: 800 });
+    }
+  });
+
+  it('opens the requested evidence measure from the overview', async () => {
+    const chooser = page!.getByRole('combobox', { name: 'Measure' });
+    for (const [label, expected] of [['Explore test cost', 'cost'], ['Explore coverage', 'coverage']]) {
+      await go('#overview');
+      await page!.getByRole('link', { name: label!, exact: true }).click();
+      await chooser.waitFor();
+      expect(await chooser.inputValue()).toBe(expected);
+    }
+  });
+
+  it('keeps the timeline address informative when no timeline is available in Tests', async () => {
+    await go('#timeline');
+    await page!.locator('nav.tabs a[href="#tests"][aria-current="page"]').waitFor();
+    expect(await page!.getByRole('link', { name: 'Timeline', exact: true }).count()).toBe(0);
+    expect(await page!.locator('main').textContent()).toContain('no start');
   });
 
   it('lists the machines the runs beside the record name, with how many test files each ran', async () => {
-    await go('#overview');
-    await page!.locator('nav.tabs a[href="#overview"][aria-current="page"]').waitFor();
+    await go('#run-metadata');
+    await page!.locator('nav.tabs a[href="#record"][aria-current="page"]').waitFor();
     expect(await firstCells()).toEqual(['x64, 2 cores', '(none named)']);
   });
 
   it('routes a tab by its address', async () => {
     await go('#files');
-    await page!.locator('nav.tabs a[href="#files"][aria-current="page"]').waitFor();
+    await page!.locator('nav.tabs a[href="#tests"][aria-current="page"]').waitFor();
     // In the record's order, which is by path.
     expect(await firstCells()).toEqual(['src/fast.test.ts', 'src/mid.test.ts', 'src/slow.test.ts']);
   });

@@ -97,6 +97,11 @@ Without it, the command prints a short diagnostic and exits `2`. Explicit
 | `hook` | none | a host's `PostToolUse` payload on stdin ([hook](references/hook.md)) |
 | `journeys inspect` | none | the record whose storage directory is read |
 
+In a saved report for a recorded suite, start at **Overview** for coverage gaps
+and test cost. Choose **Map → Run evidence** for the directory treemap and
+**Map → Dependencies** for imports and grades. Use **Record → Run metadata**
+for the recording details and machines.
+
 For one entry's Map, run `variance view --from <path>` after `variance index`.
 The start can be a file, a folder, or a folder's own files (`src/*`). Quote
 a path containing spaces or `*`. The Map follows indexed file imports as far

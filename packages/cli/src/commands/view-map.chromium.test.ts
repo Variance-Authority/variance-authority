@@ -142,6 +142,45 @@ describe.runIf(BROWSER_AVAILABLE)('the Map tab in a browser', () => {
     expect(await Promise.all(['@t/core', '@t/kit', '@t/app', '@t/lone'].map(bucket))).toEqual(['over 75%', '26–50%', 'no test entered', 'nothing recorded']);
   });
 
+  it('weights the run evidence by regions or recorded file cost and opens the underlying records', async () => {
+    await open('#map');
+    const evidence = page.getByRole('link', { name: 'Run evidence', exact: true });
+    expect(await evidence.count()).toBe(1);
+    await evidence.click();
+    const tiles = page.getByRole('group', { name: 'Treemap' });
+    const picker = page.getByRole('combobox', { name: 'Measure' });
+    const area = (box: NonNullable<Awaited<ReturnType<typeof picker.boundingBox>>>) => box.width * box.height;
+    await picker.selectOption('cost');
+    await tiles.getByRole('button', { name: /^packages\/.*25 ms/u }).click();
+    const expensive = tiles.getByRole('button', { name: /packages\/core\/.*20 ms/u });
+    const inexpensive = tiles.getByRole('button', { name: /packages\/kit\/.*5 ms/u });
+    await inexpensive.waitFor();
+    expect(area((await expensive.boundingBox())!) / area((await inexpensive.boundingBox())!)).toBeCloseTo(4, 1);
+    await picker.selectOption('coverage');
+    const kit = tiles.getByRole('button', { name: /packages\/kit\/.*2 regions.*50%/u });
+    const core = tiles.getByRole('button', { name: /packages\/core\/.*1 region/u });
+    await kit.waitFor();
+    expect(area((await kit.boundingBox())!) / area((await core.boundingBox())!)).toBeCloseTo(2, 1);
+    await page.locator('.evidence-data').getByRole('link', { name: 'core/', exact: true }).click();
+    await tiles.getByRole('button', { name: /packages\/core\/src\/.*1 region/u }).click();
+    await page.getByRole('link', { name: 'packages/core/src/index.ts', exact: true }).click();
+    await page.locator('h1.title', { hasText: 'packages/core/src/index.ts' }).waitFor();
+    await page.goBack();
+    await page.getByRole('combobox', { name: 'Measure' }).selectOption('cost');
+    const timed = tiles.getByRole('link', { name: /packages\/core\/src\/index.test.ts.*20 ms/u });
+    await timed.waitFor();
+    const zero = page.locator('.evidence-data .body .row', { hasText: 'zero.test.ts' });
+    const untimed = page.locator('.evidence-data .body .row', { hasText: 'untimed.test.ts' });
+    expect(await zero.locator('.cell').last().textContent()).toBe('0');
+    expect(await untimed.locator('.cell').last().textContent()).toBe('');
+    expect(await page.locator('.evidence-data .hint').textContent()).toContain('no recorded reading');
+    await page.reload();
+    await timed.click();
+    await page.locator('h1.title', { hasText: 'packages/core/src/index.test.ts' }).waitFor();
+    await page.evaluate(() => (location.hash = '#evidence-folder/coverage%2Fmissing'));
+    await page.getByText('No recorded files in this folder.').waitFor();
+  });
+
   it('colours by what the files are for, one package holding several', async () => {
     await open('#map');
     await colour('role');

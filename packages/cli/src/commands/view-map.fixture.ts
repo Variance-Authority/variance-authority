@@ -97,10 +97,15 @@ export function recordWorkspace(root: string): void {
   writeFileSync(at, Buffer.from(encodeTestCoverage({
     version: 3,
     instrumentation: 'fixture',
-    tests: [{ file: TEST, duration: 5, complete: true, preconditions: [] }],
+    tests: [
+      { file: TEST, duration: 5, phases: { collect: 15, cases: 5 }, complete: true, preconditions: [] },
+      { file: 'packages/core/src/zero.test.ts', duration: 0, complete: true, preconditions: [] },
+      { file: 'packages/core/src/untimed.test.ts', complete: true, preconditions: [] },
+      { file: 'packages/kit/src/index.test.ts', duration: 5, complete: true, preconditions: [] },
+    ],
     modules: [
       { file: 'packages/app/src/index.ts', sourceDigest: 'a', instrumented: true, blocks: [region(0, [])] },
-      { file: 'packages/core/src/index.ts', sourceDigest: 'c', instrumented: true, blocks: [region(0, [TEST])] },
+      { file: 'packages/core/src/index.ts', sourceDigest: 'c', instrumented: true, blocks: [region(0, [TEST, 'packages/kit/src/index.test.ts'])] },
       { file: 'packages/kit/src/index.ts', sourceDigest: 'k', instrumented: true, blocks: [region(0, [TEST]), region(1, [])] },
     ],
   })));
