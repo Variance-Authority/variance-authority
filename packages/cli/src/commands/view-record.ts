@@ -96,6 +96,7 @@ function coverageTables(view: TestCoverageView, cases: Cases | undefined, ran: M
     members: (set) => view.crossings.members(set),
   };
   const perTest = once(() => enteredCounts(sets, blockSet(), testCount));
+  const cost = once(() => costs(view));
   const duration = (row: number) => unless(durations()?.[row], NO_DURATION);
   const lane = (row: number) => unless(lanes()?.[row], NO_DURATION);
   const phase = (row: number, at: number) => unless(phases()?.[row * PHASE_NAMES.length + at], NO_DURATION);
@@ -107,11 +108,12 @@ function coverageTables(view: TestCoverageView, cases: Cases | undefined, ran: M
   const tests: Table = {
     id: 'tests',
     label: 'Test files',
-    hint: 'each test file the record holds',
+    hint: 'Runner duration is what the runner reported. For Vitest it covers cases and hooks. Prepare readies the worker, environment initializes the test environment, setup runs setup files, and collect loads the file and registers its tests. File cost is the larger of runner duration and the sum of its phases.',
     count: testCount,
     columns: [
       { name: 'test file', at: testPath, link: (row) => address('test', testPath(row)) },
-      { name: 'took', as: 'ms', at: duration },
+      { name: 'runner duration', as: 'ms', at: duration },
+      { name: 'file cost', as: 'ms', at: (row) => cost()(row) },
       ...PHASE_NAMES.map((name, at) => ({ name, as: 'ms' as const, at: (row: number) => phase(row, at) })),
       ...(view.testStart === undefined ? [] : [{ name: 'started', as: 'time' as const, at: start }]),
       ...(view.testLane === undefined ? [] : [{ name: 'worker', at: lane }]),
@@ -131,17 +133,16 @@ function coverageTables(view: TestCoverageView, cases: Cases | undefined, ran: M
   });
   const unentered = (row: number) => span(moduleBlocks()[row]!, moduleBlocks()[row + 1]!).filter((block) => sets.count(blockSet()[block]!) === 0).length;
   const evidence = once((): EvidenceRows => {
-    const cost = costs(view);
     return {
       coverage: Array.from({ length: view.modulePath.length }, (_, row) => {
         const regions = moduleRegions(row);
         const path = modulePath(row);
-        return regions === 0 && !view.moduleInstrumented.at(row)
+        return regions === 0
           ? { path, weight: undefined }
           : { path, weight: regions, entered: regions - unentered(row) };
       }),
       cost: Array.from({ length: testCount }, (_, row) => ({
-        path: testPath(row), weight: cost(row), before: timeBeforeCases(phases()?.subarray(row * PHASE_NAMES.length, (row + 1) * PHASE_NAMES.length)),
+        path: testPath(row), weight: cost()(row), before: timeBeforeCases(phases()?.subarray(row * PHASE_NAMES.length, (row + 1) * PHASE_NAMES.length)),
       })),
     };
   });

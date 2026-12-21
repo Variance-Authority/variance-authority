@@ -47,9 +47,9 @@ export function runOverview(rows: EvidenceRows, evidenceAvailable: boolean): HTM
   const coverage = finding('Recorded regions entered', regions > 0 ? SHARE.format(entered / regions) : 'Unavailable',
     regions > 0 ? `${NUMBER.format(entered)} of ${NUMBER.format(regions)} recorded regions entered. ${NUMBER.format(regions - entered)} unentered.`
       : 'The record has no regions to count.');
-  const timing = finding('Test cost before cases', total === undefined || total === 0 ? 'Unavailable' : SHARE.format(before / total),
+  const timing = finding('Share of file time before cases', total === undefined || total === 0 ? 'Unavailable' : SHARE.format(before / total),
     total === undefined ? 'The record has no measured phases before cases.'
-      : `${milliseconds(before)} before cases out of ${milliseconds(total)} summed across files with phase timings.`);
+      : `${milliseconds(before)} before cases out of ${milliseconds(total)} summed across files with phase timings. Longer files contribute more to this share.`);
   if (evidenceAvailable) {
     coverage.append(link('Explore coverage', '#evidence-measure/coverage'));
     timing.append(link('Explore test cost', '#evidence-measure/cost'));

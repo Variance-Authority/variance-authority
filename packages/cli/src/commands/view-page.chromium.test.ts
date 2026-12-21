@@ -141,7 +141,7 @@ describe.runIf(BROWSER_AVAILABLE)('the view page in a browser', () => {
 
   it('sorts a number column slowest first, then fastest first', async () => {
     await go('#files');
-    const took = page!.locator('.row.head button.col', { hasText: /^took$/u });
+    const took = page!.locator('.row.head button.col', { hasText: /^runner duration$/u });
     await took.click();
     expect(await firstCells()).toEqual(['src/slow.test.ts', 'src/mid.test.ts', 'src/fast.test.ts']);
     await took.click();

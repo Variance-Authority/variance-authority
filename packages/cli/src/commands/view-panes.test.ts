@@ -76,7 +76,8 @@ describe('the panes of a record', () => {
   it('reads every test file with its duration and the regions it entered', () => {
     const [files] = tab('files').tables();
     expect(column(files!, 'test file')).toEqual(['src/a.test.ts', 'src/b.test.ts']);
-    expect(column(files!, 'took')).toEqual([40, 900]);
+    expect(column(files!, 'runner duration')).toEqual([40, 900]);
+    expect(column(files!, 'file cost')).toEqual([40, 900]);
     expect(column(files!, 'regions entered')).toEqual([2, 3]);
   });
 

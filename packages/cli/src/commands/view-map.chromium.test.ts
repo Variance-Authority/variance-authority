@@ -166,11 +166,12 @@ describe.runIf(BROWSER_AVAILABLE)('the Map tab in a browser', () => {
     const kit = tiles.getByRole('button', { name: /packages\/kit\/.*2 regions.*50%/u });
     const core = tiles.getByRole('button', { name: /packages\/core\/.*1 region/u });
     await kit.waitFor();
+    const app = page.locator('.evidence-data .body .row', { hasText: 'app/' });
+    expect(await app.locator('.cell').nth(2).textContent()).toBe('0');
     expect(area((await kit.boundingBox())!) / area((await core.boundingBox())!)).toBeCloseTo(2, 1);
     await page.locator('.evidence-data').getByRole('link', { name: 'core/', exact: true }).click();
     await tiles.getByRole('button', { name: /packages\/core\/src\/.*1 region/u }).click();
     const recorded = page.locator('.evidence-data .body .row');
-    expect(await recorded.filter({ hasText: 'empty.ts' }).locator('.cell').nth(1).textContent()).toBe('0');
     expect(await recorded.filter({ hasText: 'unknown.ts' }).locator('.cell').nth(1).textContent()).toBe('');
     await page.getByRole('link', { name: 'packages/core/src/index.ts', exact: true }).click();
     await page.locator('h1.title', { hasText: 'packages/core/src/index.ts' }).waitFor();
