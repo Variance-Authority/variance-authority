@@ -14,7 +14,7 @@ const ROWS: EvidenceRows = {
     { path: 'src/b.test.ts', weight: 20 },
   ],
 };
-const UNIT = { suite: 'unit', commit: 'abc123', testFiles: 2, cases: 7, others: [] };
+const UNIT = { suite: 'unit', commit: 'abc123', testFiles: 2, cases: 7, suites: [] };
 
 /** Each card, by its heading. */
 function cards(root: HTMLElement): Record<string, HTMLElement> {
@@ -23,8 +23,8 @@ function cards(root: HTMLElement): Record<string, HTMLElement> {
 const links = (card: HTMLElement) => [...card.querySelectorAll('a')].map((link) => [link.textContent, link.getAttribute('href')]);
 
 describe('the Overview', () => {
-  it('names the recorded suite its figures come from, and the recorded suites they leave out', () => {
-    const { 'Recorded suite': card } = cards(runOverview(ROWS, true, { ...UNIT, others: [{ name: 'integration', cases: 1468 }, { name: 'chromium', cases: 1 }] }));
+  it('names the recorded suite its figures come from, and the other suites with cases they leave out', () => {
+    const { 'Recorded suite': card } = cards(runOverview(ROWS, true, { ...UNIT, suites: [{ name: 'unit', cases: 7 }, { name: 'integration', cases: 1468 }, { name: 'site', cases: 0 }, { name: 'chromium', cases: 1 }] }));
     expect(card!.textContent).toContain('unit');
     expect(card!.textContent).toContain('2 test files, 7 cases, recorded at commit abc123');
     expect(card!.textContent).toContain('leave out integration (1,468 cases) and chromium (1 case)');
@@ -33,7 +33,7 @@ describe('the Overview', () => {
   });
 
   it('claims no left-out suite, commit or cases the page does not know of', () => {
-    const { 'Recorded suite': card } = cards(runOverview(ROWS, true, { suite: 'unit', testFiles: 1, others: [] }));
+    const { 'Recorded suite': card } = cards(runOverview(ROWS, true, { suite: 'unit', testFiles: 1, suites: [] }));
     expect(card!.textContent).toContain('1 test file.');
     expect(card!.textContent).not.toMatch(/leave out|--suite|commit|case/u);
   });
@@ -43,8 +43,8 @@ describe('the Overview', () => {
     expect(coverage!.textContent).toContain('70%');
     expect(coverage!.textContent).toContain('7 of 10 recorded regions entered. 3 unentered.');
     expect(timing!.textContent).toContain('20%');
-    expect(timing!.textContent).toContain('300 ms before cases out of 1.5 s');
-    expect([...links(coverage!), ...links(timing!)]).toEqual([['Explore coverage', '#evidence-measure/coverage'], ['Explore test cost', '#evidence-measure/cost']]);
+    expect(timing!.textContent).toContain('300 ms before cases out of 1.50 s');
+    expect([...links(coverage!), ...links(timing!)]).toEqual([['Explore coverage', '#evidence-folder/coverage%2F'], ['Explore test cost', '#evidence-folder/cost%2F']]);
   });
 
   it('ranks the costliest test files and the least entered source files, each opening its record', () => {

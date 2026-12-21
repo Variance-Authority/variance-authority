@@ -93,7 +93,7 @@ describe.runIf(BROWSER_AVAILABLE)('the view page in a browser', () => {
     expect(await links.allTextContents()).toEqual(['Overview', 'Map', 'Tests', 'History', 'Record']);
     expect(await page!.locator('nav.tabs a[aria-current="page"]').textContent()).toBe('Overview');
     expect(await page!.locator('main').textContent()).toContain('2 of 3 recorded regions entered');
-    expect(await page!.locator('main').textContent()).toContain('66.6%');
+    expect(await page!.locator('main').textContent()).toContain('66.7%');
     expect(await page!.locator('main').textContent()).toContain('10 ms before cases');
     await page!.getByRole('link', { name: 'src/slow.test.ts', exact: true }).click();
     await page!.locator('h1.title', { hasText: 'src/slow.test.ts' }).waitFor();
@@ -113,7 +113,7 @@ describe.runIf(BROWSER_AVAILABLE)('the view page in a browser', () => {
       await chooser.waitFor();
       expect(await chooser.inputValue()).toBe(expected);
       if (expected === 'coverage') {
-        await page!.getByRole('group', { name: 'Treemap' }).getByRole('button', { name: /^src\/ · .*66\.6% entered/u }).waitFor();
+        await page!.getByRole('group', { name: 'Treemap' }).getByRole('button', { name: /^src\/ · .*66\.7% entered/u }).waitFor();
       }
     }
   });

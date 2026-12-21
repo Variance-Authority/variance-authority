@@ -114,7 +114,6 @@ export const EVIDENCE_STYLE = `
 .evidence-controls{justify-content:space-between}
 .evidence select,.evidence-path button{font:inherit;background:var(--panel);color:var(--ivory);border:1px solid var(--hairline);border-radius:4px;padding:.3rem .5rem}
 .evidence-note{color:var(--quiet);margin:.7rem 0}
-.evidence-caption{min-height:1.6em;margin:0;font:12px/1.6 var(--mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .evidence-canvas{position:relative;overflow:hidden;height:clamp(280px,52vh,520px);border:1px solid var(--hairline);background:var(--deep)}
 .evidence-tile{box-sizing:border-box;position:absolute;display:flex;flex-direction:column;justify-content:center;text-align:left;overflow:hidden;white-space:nowrap;border:0;border-radius:0;padding:0;box-shadow:inset 0 0 0 1px var(--deep);color:var(--ink,#f3f4f6);background:var(--fill,#3d536c);font:inherit;font-size:10px;line-height:1.3;cursor:pointer}
 .evidence-tile span,.evidence-tile strong{box-sizing:border-box;display:block;max-width:100%;padding-inline:3px;overflow:hidden;text-overflow:ellipsis}

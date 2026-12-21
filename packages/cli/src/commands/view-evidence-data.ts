@@ -1,5 +1,6 @@
 // compass: variance-authority.reach.crossings
 import { codeUnitOrder } from '@variance-authority/core/segment';
+import { percentOf } from '@variance-authority/report/map';
 
 export interface EvidenceFile {
   readonly path: string;
@@ -21,24 +22,8 @@ export interface EvidenceGroup {
   readonly files: readonly EvidenceFile[];
   readonly weight: number | undefined;
   readonly entered: number | undefined;
+  /** Regions entered, in percent of those recorded. */
   readonly share: number | undefined;
-}
-
-const PERCENT = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 1 });
-
-/** Write a share of recorded time or regions, to one decimal. */
-export function writtenShare(share: number): string {
-  return PERCENT.format(share);
-}
-
-/** The displayed percentage cannot round into a different band or up to 100%. */
-export function enteredPercent(share: number): number {
-  return Math.floor((share + Number.EPSILON) * 1000) / 10;
-}
-
-/** Write the same coverage percentage in the Overview and on the Map. */
-export function writtenEnteredShare(share: number): string {
-  return writtenShare(enteredPercent(share) / 100);
 }
 
 /** Add recorded values. A selection without readings has no weight or share. */
@@ -49,7 +34,7 @@ export function evidenceFigures(files: readonly EvidenceFile[]): Pick<EvidenceGr
     if (file.weight !== undefined) weight = (weight ?? 0) + file.weight;
     if (file.entered !== undefined) entered = (entered ?? 0) + file.entered;
   }
-  const share = entered === undefined || weight === undefined || weight === 0 ? undefined : entered / weight;
+  const share = entered === undefined || weight === undefined || weight === 0 ? undefined : percentOf(entered, weight);
   return { weight, entered, share };
 }
 

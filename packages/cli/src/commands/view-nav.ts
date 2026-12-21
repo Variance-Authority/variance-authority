@@ -10,7 +10,7 @@ const SECTIONS: readonly (readonly [Destination, string])[] = [
 const MAP_VIEWS = ['map', 'evidence'];
 const TEST_VIEWS = ['tests', 'files', 'cases', 'timeline'];
 const DETAIL_PARENT: Readonly<Record<string, string>> = {
-  area: 'map', package: 'map', folder: 'map', 'evidence-measure': 'evidence', 'evidence-folder': 'evidence',
+  area: 'map', package: 'map', folder: 'map', 'evidence-folder': 'evidence',
   tier: 'tests', test: 'files', case: 'cases', 'case-region': 'cases',
   module: 'modules', region: 'regions', 'before-case': 'before', 'before-case-region': 'before', section: 'record',
 };

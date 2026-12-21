@@ -97,14 +97,10 @@ Without it, the command prints a short diagnostic and exits `2`. Explicit
 | `hook` | none | a host's `PostToolUse` payload on stdin ([hook](references/hook.md)) |
 | `journeys inspect` | none | the record whose storage directory is read |
 
-In a saved report for a recorded suite, start at **Overview** for coverage gaps
-and test cost. Its first card names the suite the figures describe and the
-recorded suites they leave out; `variance view --suite <name>` reports another.
-Choose **Map → Run evidence** for the directory treemap and **Map →
-Dependencies** for imports and grades. In **Test cost**, a file counts the
-larger of its runner's duration and its summed phases, so the total is not the
-time the run took. Use **Record → Run metadata** for the recording details and
-machines.
+The Overview's first card names the suite the figures describe and the recorded
+suites they leave out; `variance view --suite <name>` reports another. In **Map →
+Run evidence → Test cost**, a file counts the larger of its runner's duration
+and its summed phases, so the total is not the time the run took.
 
 For one entry's Map, run `variance view --from <path>` after `variance index`.
 The start can be a file, a folder, or a folder's own files (`src/*`). Quote

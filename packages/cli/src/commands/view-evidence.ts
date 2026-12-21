@@ -1,7 +1,7 @@
 // compass: variance-authority.reach.crossings
 import { hierarchy, treemap } from 'd3-hierarchy';
-import { address, html, tableOf, type Tab } from '@variance-authority/report/map';
-import { enteredPercent, evidenceChildren, writtenEnteredShare, type EvidenceGroup, type EvidenceRows } from './view-evidence-data.js';
+import { address, html, tableOf, written, type Tab } from '@variance-authority/report/map';
+import { evidenceChildren, type EvidenceGroup, type EvidenceRows } from './view-evidence-data.js';
 
 const NUMBER = new Intl.NumberFormat('en-US');
 const BANDS = [
@@ -17,7 +17,7 @@ type Measure = keyof EvidenceRows;
 
 function humanValue(weight: number | undefined, measure: Measure): string {
   if (weight === undefined) return 'Unavailable';
-  if (measure === 'cost') return `${NUMBER.format(weight)} ms`;
+  if (measure === 'cost') return written(weight, 'ms');
   return `${NUMBER.format(weight)} ${weight === 1 ? 'region' : 'regions'}`;
 }
 
@@ -62,10 +62,7 @@ function table(groups: readonly EvidenceGroup[], measure: Measure): HTMLElement 
       { name: measure === 'coverage' ? 'recorded regions' : 'test cost, ms', at: (row) => groups[row]!.weight },
       ...(measure === 'coverage' ? [
         { name: 'regions entered', at: (row: number) => groups[row]!.entered },
-        { name: 'share entered, %', at: (row: number) => {
-          const share = groups[row]!.share;
-          return share === undefined ? undefined : enteredPercent(share);
-        } },
+        { name: 'share entered, %', at: (row: number) => groups[row]!.share },
       ] : []),
     ],
   });
@@ -86,7 +83,7 @@ function rectangles(groups: readonly EvidenceTile[], width: number, height: numb
     .filter(({ depth, x0, x1, y0, y1 }) => depth === 1 || (depth === 2 && x1 > x0 && y1 > y0));
 }
 
-function tiles(canvas: HTMLElement, caption: HTMLElement, groups: readonly EvidenceTile[], measure: Measure, open: (path: string) => void): void {
+function tiles(canvas: HTMLElement, groups: readonly EvidenceTile[], measure: Measure, open: (path: string) => void): void {
   if (!canvas.isConnected) return;
   const { clientWidth, clientHeight } = canvas;
   const parts: HTMLElement[] = [];
@@ -94,14 +91,14 @@ function tiles(canvas: HTMLElement, caption: HTMLElement, groups: readonly Evide
     if (!('path' in data)) continue;
     const target = data.folder ? button('', () => open(data.path)) : fileLink(data, measure);
     const value = humanValue(data.weight, measure);
-    const share = data.share === undefined ? undefined : writtenEnteredShare(data.share);
+    const share = data.share === undefined ? undefined : `${data.share}%`;
     const text = `${data.path}${data.folder ? '/' : ''} · ${value}${share === undefined ? '' : ` · ${share} entered (${NUMBER.format(data.entered!)} of ${NUMBER.format(data.weight!)})`}`;
     const width = x1 - x0;
     const height = y1 - y0;
     const outer = children !== undefined && height > HEADER;
     target.className = outer ? 'evidence-tile outer' : 'evidence-tile';
     target.style.cssText = `left:${x0}px;top:${y0}px;width:${width}px;height:${height}px`;
-    const band = data.share === undefined ? undefined : BANDS.find(({ below }) => data.share! * 100 < below);
+    const band = data.share === undefined ? undefined : BANDS.find(({ below }) => data.share! < below);
     if (band !== undefined) {
       target.style.setProperty('--fill', band.paint);
       if ('ink' in band) target.style.setProperty('--ink', band.ink);
@@ -112,8 +109,6 @@ function tiles(canvas: HTMLElement, caption: HTMLElement, groups: readonly Evide
     target.replaceChildren();
     if (width >= 32 && height >= 18) target.append(html('span', '', data.name));
     if (width >= 76 && (outer || height >= 44)) target.append(html('strong', '', share ?? value));
-    target.addEventListener('pointerenter', () => { caption.textContent = text; });
-    target.addEventListener('pointerleave', () => { caption.textContent = ''; });
     parts.push(target);
   }
   canvas.replaceChildren(...(parts.length > 0 ? parts : [html('p', 'empty', 'No positive values to draw here. The table shows zero and unavailable readings.')]));
@@ -133,10 +128,6 @@ export function evidencePane(read: () => EvidenceRows) {
   };
   return {
     tab,
-    showMeasure(measure: Measure): HTMLElement {
-      opened().showFolder('', measure);
-      return opened().root;
-    },
     showFolder(folder: string, measure: Measure): HTMLElement {
       opened().showFolder(folder, measure);
       return opened().root;
@@ -161,16 +152,15 @@ function evidenceElement(rows: EvidenceRows) {
   const canvas = html('div', 'evidence-canvas');
   canvas.setAttribute('role', 'group');
   canvas.setAttribute('aria-label', 'Treemap');
-  const caption = html('p', 'evidence-caption');
   const key = legend();
   const data = html('div', 'evidence-data');
-  root.append(controls, note, caption, canvas, key, data);
+  root.append(controls, note, canvas, key, data);
 
   let measure: Measure = 'coverage';
   let folder = '';
   let groups: EvidenceGroup[] = [];
   let drawn: EvidenceTile[] = [];
-  const draw = () => tiles(canvas, caption, drawn, measure, open);
+  const draw = () => tiles(canvas, drawn, measure, open);
   const resize = new ResizeObserver(draw);
   resize.observe(canvas);
 
@@ -197,7 +187,6 @@ function evidenceElement(rows: EvidenceRows) {
       ? 'For the recorded suite, tile area shows recorded regions. Color shows the share entered by at least one test.'
       : 'For the recorded suite, tile area shows summed test-file cost, including runner phases. Parallel files can add up to more than elapsed time.';
     key.hidden = measure !== 'coverage';
-    caption.textContent = '';
     data.replaceChildren(groups.length === 0 ? html('p', 'empty', 'No recorded files in this folder.') : table(groups, measure));
     draw();
   }

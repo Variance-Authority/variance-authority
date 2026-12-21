@@ -68,7 +68,7 @@ export function panesOf(record: ViewRecord | undefined, suite: string, { history
     ...tab('overview', 'Overview', () => []),
     element: () => runOverview(coverage?.evidence() ?? { coverage: [], cost: [] }, evidence !== undefined, {
       suite, commit: coverage?.commit, testFiles: coverage?.tests.count, cases: cases?.count,
-      others: (tests?.suites ?? []).flatMap(({ name, cases: held }) => name === undefined || name === suite || held === 0 ? [] : [{ name, cases: held }]),
+      suites: tests?.suites ?? [],
     }),
   });
   if (mapped !== undefined) tabs.push(mapped.tab);
@@ -76,9 +76,7 @@ export function panesOf(record: ViewRecord | undefined, suite: string, { history
   if (shaped !== undefined) tabs.push(shaped.tab);
   add('files', 'Test files', coverage?.tests);
   add('cases', 'Cases', cases?.tests);
-  add('timeline', 'Timeline', coverage?.timeline ?? {
-    id: 'timeline', label: 'Timeline', hint: 'the record gives no file starts', count: 0, columns: [],
-  });
+  add('timeline', 'Timeline', coverage?.timeline);
   add('modules', 'Modules', coverage?.modules);
   add('regions', 'Regions', coverage?.regions);
   add('preconditions', 'Preconditions', coverage?.preconditions);
@@ -93,10 +91,6 @@ export function panesOf(record: ViewRecord | undefined, suite: string, { history
     detail: (kind, key) => {
       const row = Number(key);
       switch (kind) {
-        case 'evidence-measure':
-          return evidence === undefined || (key !== 'cost' && key !== 'coverage') ? undefined : {
-            title: evidence.tab.label, facts: [], tables: [], element: () => evidence.showMeasure(key),
-          };
         case 'evidence-folder': {
           const separator = key.indexOf('/');
           const measure = key.slice(0, separator);

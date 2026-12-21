@@ -208,7 +208,7 @@ the nine need no recorded run:
   mainline, committed or not, except files git ignores, and the page names that
   commit. Run `variance view` again after an edit to see it. This colouring uses
   the scoped crossings when you
-[start from a path](#start-the-map-from-a-path). The whole-repository Map
+  [start from a path](#start-the-map-from-a-path). The whole-repository Map
   omits imports made only by tests when it colours packages by this change. The
   colouring does not say whether the change is right. Folders are not coloured
   by it.
@@ -414,8 +414,8 @@ The address is the page's position. `#<tab>` opens a view:
 - `#test/<file>`, `#case/<id>` and `#tier/<size|time>/<row>`;
 - `#module/<file>` and `#region/<row>`;
 - `#area/<id>`, `#package/<name>` and `#folder/<package>#<path>`;
-- `#evidence-measure/<coverage|cost>` and
-  `#evidence-folder/<coverage|cost>/<directory>`;
+- `#evidence-folder/<coverage|cost>/<directory>`, with nothing after the last
+  slash for the whole repository;
 - `#section/<name>`.
 
 An address that names nothing the page holds says so.

@@ -1,11 +1,12 @@
 // compass: variance-authority.reach.crossings
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { address, html } from '@variance-authority/report/map';
-import { evidenceFigures, writtenEnteredShare, writtenShare, type EvidenceFile, type EvidenceRows } from './view-evidence-data.js';
+import { address, html, percentOf, written } from '@variance-authority/report/map';
+import { evidenceFigures, type EvidenceFile, type EvidenceRows } from './view-evidence-data.js';
+import type { TestSuite } from './view-tests.js';
 
 const NUMBER = new Intl.NumberFormat('en-US');
 const counted = (count: number, noun: string): string => `${NUMBER.format(count)} ${noun}${count === 1 ? '' : 's'}`;
-const milliseconds = (value: number): string => value < 1000 ? `${NUMBER.format(value)} ms` : `${NUMBER.format(Math.round(value / 10) / 100)} s`;
+const milliseconds = (value: number): string => written(value, 'ms');
 
 /** What the figures were recorded from, and what they say nothing about. */
 export interface OverviewScope {
@@ -13,8 +14,8 @@ export interface OverviewScope {
   readonly commit?: string | undefined;
   readonly testFiles?: number | undefined;
   readonly cases?: number | undefined;
-  /** The other suites with recorded cases; no figure here counts them. */
-  readonly others: readonly { readonly name: string; readonly cases: number }[];
+  /** Every recorded suite; no figure here counts any but `suite`. */
+  readonly suites: readonly TestSuite[];
 }
 
 function link(text: string, to: string): HTMLAnchorElement {
@@ -29,13 +30,14 @@ function finding(label: string, figure: string, reading: string): HTMLElement {
   return card;
 }
 
-function scopeCard({ suite, commit, testFiles, cases, others }: OverviewScope): HTMLElement {
+function scopeCard({ suite, commit, testFiles, cases, suites }: OverviewScope): HTMLElement {
+  const others = suites.flatMap(({ name, cases: held }) => name === undefined || name === suite || held === 0 ? [] : [{ name, held }]);
   const counts = [...(testFiles === undefined ? [] : [counted(testFiles, 'test file')]), ...(cases === undefined ? [] : [counted(cases, 'case')])];
   const recorded = [counts.join(', '), ...(commit === undefined ? [] : [`recorded at commit ${commit}`])].filter((part) => part !== '').join(', ');
   const card = finding('Recorded suite', suite, recorded === '' ? '' : `${recorded}.`);
   card.classList.add('overview-scope');
   if (others.length > 0) {
-    const left = new Intl.ListFormat('en-US').format(others.map(({ name, cases: held }) => `${name} (${counted(held, 'case')})`));
+    const left = new Intl.ListFormat('en-US').format(others.map(({ name, held }) => `${name} (${counted(held, 'case')})`));
     const note = html('p', '', `The figures on this page leave out ${left}. To report another suite, run `);
     note.append(html('code', '', `variance view --suite ${others[0]!.name}`), '.');
     card.append(note);
@@ -68,15 +70,15 @@ export function runOverview(rows: EvidenceRows, evidenceAvailable: boolean, scop
   const spend = rows.cost.filter(({ before, weight }) => before !== undefined && weight !== undefined);
   const { weight: total } = evidenceFigures(spend);
   const before = spend.reduce((time, row) => time + row.before!, 0);
-  const coverage = finding('Recorded regions entered', share === undefined ? 'Unavailable' : writtenEnteredShare(share),
+  const coverage = finding('Recorded regions entered', share === undefined ? 'Unavailable' : `${share}%`,
     regions > 0 ? `${NUMBER.format(entered)} of ${NUMBER.format(regions)} recorded regions entered. ${NUMBER.format(regions - entered)} unentered.`
       : 'The record has no regions to count.');
-  const timing = finding('Share of file time before cases', total === undefined || total === 0 ? 'Unavailable' : writtenShare(before / total),
+  const timing = finding('Share of file time before cases', total === undefined || total === 0 ? 'Unavailable' : `${percentOf(before, total)}%`,
     total === undefined ? 'The record has no measured phases before cases.'
       : `${milliseconds(before)} before cases out of ${milliseconds(total)} summed across files with phase timings. Longer files contribute more to this share.`);
   if (evidenceAvailable) {
-    coverage.append(link('Explore coverage', '#evidence-measure/coverage'));
-    timing.append(link('Explore test cost', '#evidence-measure/cost'));
+    coverage.append(link('Explore coverage', `#${address('evidence-folder', 'coverage/')}`));
+    timing.append(link('Explore test cost', `#${address('evidence-folder', 'cost/')}`));
   }
   const slow = ranking('Highest-cost test files', rows.cost, ({ weight }) => weight ?? 0, milliseconds, 'test');
   const gaps = ranking('Source files with the most unentered regions', rows.coverage, ({ weight, entered }) => (weight ?? 0) - (entered ?? 0), NUMBER.format, 'module');
