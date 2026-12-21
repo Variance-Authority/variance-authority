@@ -37,8 +37,10 @@ export interface CaseLayers {
 /**
  * Lay one run's case index over the one it replaces, the way the snapshot lays
  * a run over its rows: a file the run finished is replaced, a file the
- * checkout no longer holds is retired, and every other case is carried. The
- * addon lays it whole (`native/src/case_layer.rs`), so no row crosses into V8.
+ * checkout no longer holds is retired, and every other case is carried. Of a
+ * file the run left unfinished, a case that ran to its end is replaced, and one
+ * that stopped, or did not say, adds what it entered to what it held. The addon
+ * lays it whole (`native/src/case_layer.rs`), so no row crosses into V8.
  *
  * `edit` answers, for a module the run recorded, the edit between the text the
  * index's regions of it were cut from and the text the run recorded it from:

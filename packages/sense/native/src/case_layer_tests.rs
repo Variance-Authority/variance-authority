@@ -1,5 +1,6 @@
 use super::*;
 use crate::crossing_sets::{self, SetPool};
+use crate::journey_journal::{FINISHED, STOPPED, UNSETTLED};
 use crate::journey_record::Module;
 use super::super::case_layer_landing::Hunk;
 
@@ -77,6 +78,46 @@ fn replaces_a_finished_file_carries_the_rest_and_retires_a_file_the_checkout_los
     assert_eq!(read(&layers.merged), [("m.ts".to_owned(), vec![1, 2], vec![vec!["kept".to_owned()], vec!["new".to_owned()]])]);
     let before = layers.before.unwrap();
     assert_eq!(read(&before), [("m.ts".to_owned(), vec![1, 2], vec![vec!["old".to_owned()], vec![]])]);
+}
+
+#[test]
+fn replaces_a_case_that_finished_in_a_file_the_run_left_unfinished_and_lays_any_other_over() {
+    let held = index(&[case("a.test.ts", "one"), case("a.test.ts", "two")], &[("m.ts", &[1, 2], vec![vec![0], vec![0, 1]]), ("n.ts", &[1], vec![vec![0]])]);
+    let files = Files { finished: set(&[]), ..ran(&["a.test.ts"], &["a.test.ts"]) };
+    let laid_when = |settled: u8| {
+        let fresh = index(&[Test { settled, ..case("a.test.ts", "one") }], &[("m.ts", &[1, 2], vec![vec![0], vec![]])]);
+        read(&layer(Some(&held), &fresh, &files, None, false).unwrap().merged)
+    };
+    let named = |names: &[&str]| names.iter().map(|name| (*name).to_owned()).collect::<Vec<_>>();
+    let replaced = vec![("m.ts".to_owned(), vec![1, 2], vec![named(&["one"]), named(&["two"])])];
+    let laid_over = vec![
+        ("m.ts".to_owned(), vec![1, 2], vec![named(&["one"]), named(&["one", "two"])]),
+        ("n.ts".to_owned(), vec![1], vec![named(&["one"])]),
+    ];
+    assert_eq!(laid_when(FINISHED), replaced);
+    assert_eq!(laid_when(STOPPED), laid_over);
+    assert_eq!(laid_when(UNSETTLED), laid_over);
+}
+
+#[test]
+fn replaces_one_of_two_cases_sharing_a_name_only_where_their_runner_names_the_same_one() {
+    let numbered = |id: &str, runner: Option<&str>| Test { id: id.to_owned(), runner: runner.map(str::to_owned), ..case("a.test.ts", "one") };
+    let held = index(&[numbered("a.test.ts > one", Some("0")), numbered("a.test.ts > one#1", Some("1"))], &[("m.ts", &[1, 2], vec![vec![0], vec![1]])]);
+    let files = Files { finished: set(&[]), ..ran(&["a.test.ts"], &["a.test.ts"]) };
+    // A run of one of the two calls it by the first one's id, whichever it was.
+    let laid_of = |runner: Option<&str>| {
+        let fresh = index(&[Test { settled: FINISHED, ..numbered("a.test.ts > one", runner) }], &[("m.ts", &[1, 2], vec![vec![], vec![0]])]);
+        let shard = read_held(&layer(Some(&held), &fresh, &files, None, false).unwrap().merged).unwrap().unwrap().0;
+        let ids_of = |set: &u32| {
+            let held = crossing_sets::set_slice(&shard.set_bytes, &shard.set_offsets, *set).unwrap();
+            crossing_sets::decode_set(held, shard.tests.len()).unwrap().into_iter().map(|at| shard.tests[at as usize].id.clone()).collect::<Vec<_>>()
+        };
+        shard.modules[0].called.iter().map(ids_of).collect::<Vec<_>>()
+    };
+    let named = |ids: &[&str]| ids.iter().map(|id| format!("a.test.ts > {id}")).collect::<Vec<_>>();
+    assert_eq!(laid_of(Some("0")), [named(&[]), named(&["one", "one#1"])]);
+    assert_eq!(laid_of(Some("1")), [named(&["one"]), named(&["one", "one#1"])]);
+    assert_eq!(laid_of(None), [named(&["one"]), named(&["one", "one#1"])]);
 }
 
 #[test]

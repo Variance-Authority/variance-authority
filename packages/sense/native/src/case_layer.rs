@@ -2,8 +2,11 @@
 //! lays a run over its rows (spec 0100).
 //!
 //! A file the run finished is replaced, every case and every crossing of it. A
-//! file it did not finish is laid over: its old cases stay, and the ones that
-//! ran again say how they settled this time. A file the checkout no longer
+//! file it did not finish is laid over case by case. A case the run did not run
+//! stays as it was held. One it ran to its end is replaced, because the run saw
+//! every region it enters. One that stopped, or that no runner says finished,
+//! adds what it entered to what it was held with: what it did not reach this
+//! time is not known to be gone. A file the checkout no longer
 //! holds is retired, because nothing can run it again to retire it. Every other
 //! case is carried untouched, so a run of one file leaves the rest of the
 //! suite's answer where it was.
@@ -26,7 +29,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::case_shard::{read_held, Inventory, Shard};
 use crate::journey_format::{self, CaseExtras, EncodedModule};
-use crate::journey_journal::Test;
+use crate::journey_journal::{Test, FINISHED};
 use crate::journey_record::{Block, NO_OWNER};
 use crate::order::code_unit;
 
@@ -133,7 +136,7 @@ pub(crate) enum Case {
 /// The output's cases in their order, and where each input case stands among them.
 pub(crate) struct Cases {
     pub order: Vec<Case>,
-    /// Each held row's output case, -1 for a dropped one.
+    /// The output case each held row's crossings are laid onto, -1 where they are retired.
     pub held_at: Vec<i64>,
     /// Each run case's output case.
     pub run_at: Vec<usize>,
@@ -141,7 +144,9 @@ pub(crate) struct Cases {
 
 /// The output's cases: each held case whose file stays and that did not run
 /// again, and each case of the run, a case run twice as its last run. Ordered
-/// by file, name and id.
+/// by file, name and id. A held case is retired with its file, or by a run of
+/// it that finished. An id numbers the cases sharing a name among those one run
+/// saw, so of those the runner's own id says whether the run's is the one held.
 pub(crate) fn layered_cases(held: &Shard, run: &[Test], mut gone: impl FnMut(&str) -> bool) -> Result<Cases, String> {
     let mut dropped: FxHashMap<&str, bool> = FxHashMap::default();
     let gone_rows: Vec<bool> = held.tests.iter().map(|test| *dropped.entry(test.file.as_str()).or_insert_with(|| gone(&test.file))).collect();
@@ -160,13 +165,22 @@ pub(crate) fn layered_cases(held: &Shard, run: &[Test], mut gone: impl FnMut(&st
         Case::Held(row) => &held.tests[*row],
         Case::Run(at) => &run[*at],
     };
-    let mut order: Vec<Case> = by_id.into_values().map(Case::Held).chain(run_by_id.into_values().map(Case::Run)).collect();
+    let mut order: Vec<Case> = by_id.into_values().map(Case::Held).chain(run_by_id.values().copied().map(Case::Run)).collect();
     order.sort_unstable_by(|left, right| {
         let (left, right) = (test_of(left), test_of(right));
         code_unit(&left.file, &right.file).then_with(|| code_unit(&left.name, &right.name)).then_with(|| code_unit(&left.id, &right.id))
     });
     let at: FxHashMap<&str, usize> = order.iter().enumerate().map(|(at, case)| (test_of(case).id.as_str(), at)).collect();
-    let held_at = placed(held, &at, |row| gone_rows[row])?;
+    fn named(test: &Test) -> (&str, &str, Option<&str>) {
+        (&test.file, &test.name, test.project.as_deref())
+    }
+    let mut sharing: FxHashMap<(&str, &str, Option<&str>), usize> = FxHashMap::default();
+    for test in &held.tests {
+        *sharing.entry(named(test)).or_default() += 1;
+    }
+    let same = |test: &Test, again: &Test| sharing[&named(test)] == 1 || (test.runner.is_some() && test.runner == again.runner);
+    let finished = |test: &Test| run_by_id.get(test.id.as_str()).is_some_and(|at| run[*at].settled == FINISHED && same(test, &run[*at]));
+    let held_at = placed(held, &at, |row| gone_rows[row] || finished(&held.tests[row]))?;
     let run_at = run.iter().map(|test| at[test.id.as_str()]).collect();
     Ok(Cases { order, held_at, run_at })
 }
