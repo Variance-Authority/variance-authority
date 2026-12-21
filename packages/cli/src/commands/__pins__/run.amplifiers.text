@@ -1,6 +1,6 @@
 exit 0
 amplifiers  read from 12 stories
-  76 callers called a function more than once in one run, marked rows first, then the most visits beyond one call;
+  73 callers called a function more than once in one run, marked rows first, then the most visits beyond one call;
   quadratic, 0 of those shown: across three sizes or more of one test, each size makes more calls each time the caller runs and more visits each call
   growing, 0 of those shown: within one run of the caller, over eight calls or more, each call makes more visits the later it comes
   a call is nested as it ran where its return is recorded; one that threw, or of an unnamed, async or generator function or one under a finally, counts as returned once another function runs and the story never comes back to it, so a call made after it may be charged to it or to a caller below it, which a row names as through that function or directly; and a function nothing instrumented called, such as a test in a file the run did not instrument, is called by the runner
@@ -124,4 +124,4 @@ amplifiers  read from 12 stories
       1429 calls each run, 1 visit each call in packages/app/src/cart.test.js > walks farthest
       22 calls each run, 1 visit each call in packages/app/src/cart.test.js > walks far
       6 calls each run, 1 visit each call in packages/app/src/cart.test.js > walks
-  and 56 more, ranked lower
+  and 53 more, ranked lower

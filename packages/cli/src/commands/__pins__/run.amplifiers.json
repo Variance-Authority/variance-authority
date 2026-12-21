@@ -1,7 +1,7 @@
 exit 0
 {
   "amplifiers": {
-    "edges": 76,
+    "edges": 73,
     "stories": 12,
     "partial": 0,
     "unresolved": 0,
@@ -968,7 +968,7 @@ exit 0
         "scale": []
       }
     ],
-    "more": 56,
+    "more": 53,
     "limit": "a call is nested as it ran where its return is recorded; one that threw, or of an unnamed, async or generator function or one under a finally, counts as returned once another function runs and the story never comes back to it, so a call made after it may be charged to it or to a caller below it, which a row names as through that function or directly; and a function nothing instrumented called, such as a test in a file the run did not instrument, is called by the runner"
   }
 }
