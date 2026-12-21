@@ -1,9 +1,6 @@
-import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { digestString } from '@variance-authority/core/format';
 import type { TestCoverage } from '@variance-authority/sense/coverage';
+import { committed } from './select-install-fixture.js';
 
 export const NEAR = 'test/near.test.ts';
 export const MID = 'test/mid.test.ts';
@@ -21,12 +18,7 @@ export const OUTER = ["import { caller } from './caller';", 'export const outer 
 
 /** A widget, a caller of it and a caller of that, with one test at each distance and two more. */
 export function checkout(extra: Readonly<Record<string, string>> = {}): { root: string; head: string } {
-  const root = mkdtempSync(join(tmpdir(), 'va-select-leg-'));
-  const git = (args: readonly string[]): string => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
-  git(['init', '--quiet', '--initial-branch', 'main']);
-  git(['config', 'user.email', 'fixture@example.test']);
-  git(['config', 'user.name', 'Fixture']);
-  const files: Record<string, string> = {
+  return committed('va-select-leg-', {
     'src/widget.ts': WIDGET,
     'src/caller.ts': CALLER,
     'src/outer.ts': OUTER,
@@ -37,14 +29,7 @@ export function checkout(extra: Readonly<Record<string, string>> = {}): { root: 
     [GHOST]: "await import(['..', 'src', 'widget'].join('/'));\n",
     [IDLE]: 'export {};\n',
     ...extra,
-  };
-  for (const [file, text] of Object.entries(files)) {
-    mkdirSync(join(root, file, '..'), { recursive: true });
-    writeFileSync(join(root, file), text);
-  }
-  git(['add', '-A']);
-  git(['commit', '--quiet', '-m', 'the text these line numbers are coordinates in']);
-  return { root, head: git(['rev-parse', 'HEAD']) };
+  });
 }
 
 /** One module whose every region ran under `testFiles`; `named` is a function spanning the whole text. */

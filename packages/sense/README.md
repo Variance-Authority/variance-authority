@@ -2896,7 +2896,7 @@ same under every host:
 | `@variance-authority/sense/rstest-loader`, `/rstest-after-loader` | the two loaders `withTestSelection` names by path, for a configuration assembled by hand | Rstest `^0.12.0` |
 | `@variance-authority/sense/runner` | recording from a runner with no seam: opening and folding the run, instrumenting what it loads, and bracketing each test file and case | Node 22.15 or newer, and one test file at a time per process |
 | `@variance-authority/sense/record-location` | where a suite keeps its record in this checkout, `testCoverageFile`, and the layers a run writes over it | a checkout |
-| `@variance-authority/sense/selection` | selecting test files for a change from a record: `selectTestFiles`, `narrowByExecution`, and each stage they compose. `sourceAt` hands it the texts a record was made from | the record a wrapped run wrote, and a diff |
+| `@variance-authority/sense/selection` | selecting test files for a change from a record: `selectTestFiles`, `narrowByExecution`, and each stage they compose. The options `sourceAt`, `keptDigests` and `keptText` hand it the texts a record was made from | the record a wrapped run wrote, and a diff |
 | `@variance-authority/sense/narrowing` | the reasons a selection narrows by: importers, routes, distance (`atDistance`) and references | a record or an import graph |
 | `@variance-authority/sense/selection-run` | what a selecting run is handed by its environment, and what its sessions reported | a wrapped run |
 | `@variance-authority/sense/change` | a diff as lines and regions, `changedLines`, placed in the text a record was made from | a unified diff |

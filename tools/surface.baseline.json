@@ -4201,6 +4201,7 @@
         "ImportDiff": "interface",
         "MockTaintOptions": "interface",
         "ModuleCallsTaintOptions": "interface",
+        "Node": "interface",
         "RunGraphOptions": "interface",
         "ShadowReach": "interface",
         "Taint": "interface",

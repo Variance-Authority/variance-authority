@@ -15,7 +15,8 @@ import { ask, type AskRequest } from './ask.js';
 import { reportsFor } from './report-read.js';
 import { sharedReport } from './report-source.js';
 import { mainlineIndex, mainlineSuite, publishedLine, publishRun, shareLines } from './share.js';
-import { git, reportOf } from './share.fixture.js';
+import { git } from './mainline-fixture.js';
+import { reportOf } from './share.fixture.js';
 import { publishSuite } from './suite-share.js';
 
 /**

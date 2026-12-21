@@ -1,20 +1,10 @@
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 import type { RunReport } from '@variance-authority/report';
-
-const run = promisify(execFile);
-
-export async function git(cwd: string, ...args: string[]): Promise<string> {
-  return (await run('git', args, { cwd })).stdout.trim();
-}
+import { emptyReport } from './mainline-fixture.js';
 
 /** A run at `commit` that drew one component in one subject. */
 export function reportOf(commit: string): RunReport {
   return {
-    runVersion: 1,
-    identity: { renderer: 'playwright-chromium', engine: 'chromium@131', platform: 'linux/x64', deviceScaleFactor: 1, fonts: [] },
-    observations: [],
-    run: { id: 'run-1', commit },
+    ...emptyReport(commit),
     composition: {
       subjects: ['page/footer'],
       components: [{

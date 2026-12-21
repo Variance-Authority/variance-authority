@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { digestString } from '@variance-authority/core/format';
 import type { TestCoverage } from '@variance-authority/sense/coverage';
 
@@ -51,22 +51,29 @@ export function npmLock(version: string, core?: string): string {
   );
 }
 
-/** A checkout holding exactly the text the snapshot below is recorded against. */
-export function checkout(files: Readonly<Record<string, string>> = {}): { root: string; head: string } {
-  const root = mkdtempSync(join(tmpdir(), 'va-select-install-'));
+/** A repository of its own under a temporary directory named `prefix`, holding `files` in one commit. */
+export function committed(prefix: string, files: Readonly<Record<string, string>>): { root: string; head: string } {
+  const root = mkdtempSync(join(tmpdir(), prefix));
   const git = (args: readonly string[]): string =>
     execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
   git(['init', '--quiet', '--initial-branch', 'main']);
   git(['config', 'user.email', 'fixture@example.test']);
   git(['config', 'user.name', 'Fixture']);
-  mkdirSync(join(root, 'src'), { recursive: true });
-  mkdirSync(join(root, 'test'), { recursive: true });
-  writeFileSync(join(root, 'src/pad.ts'), PAD);
-  for (const [file, text] of Object.entries(files)) writeFileSync(join(root, file), text);
+  for (const [file, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, file)), { recursive: true });
+    writeFileSync(join(root, file), text);
+  }
   git(['add', '-A']);
   git(['commit', '--quiet', '-m', 'the text these line numbers are coordinates in']);
 
   return { root, head: git(['rev-parse', 'HEAD']) };
+}
+
+/** A checkout holding exactly the text the snapshot below is recorded against. */
+export function checkout(files: Readonly<Record<string, string>> = {}): { root: string; head: string } {
+  const made = committed('va-select-install-', { 'src/pad.ts': PAD, ...files });
+  mkdirSync(join(made.root, 'test'), { recursive: true });
+  return made;
 }
 
 /** One module importing one package, entered by one of three tests. */
