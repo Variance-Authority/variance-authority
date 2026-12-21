@@ -27,6 +27,7 @@ use std::path::PathBuf;
 
 use rustc_hash::{FxHashMap, FxHashSet};
 
+use crate::case_id::numbered_name;
 use crate::case_shard::{read_held, Inventory, Shard};
 use crate::journey_format::{self, CaseExtras, EncodedModule};
 use crate::journey_journal::{Test, FINISHED};
@@ -146,7 +147,7 @@ pub(crate) struct Cases {
 /// again, and each case of the run, a case run twice as its last run. Ordered
 /// by file, name and id. A held case is retired with its file, or by a run of
 /// it that finished. An id numbers the cases sharing a name among those one run
-/// saw, so of those the runner's own id says whether the run's is the one held.
+/// saw, so a run of one of them may name another, and retires none.
 pub(crate) fn layered_cases(held: &Shard, run: &[Test], mut gone: impl FnMut(&str) -> bool) -> Result<Cases, String> {
     let mut dropped: FxHashMap<&str, bool> = FxHashMap::default();
     let gone_rows: Vec<bool> = held.tests.iter().map(|test| *dropped.entry(test.file.as_str()).or_insert_with(|| gone(&test.file))).collect();
@@ -156,10 +157,14 @@ pub(crate) fn layered_cases(held: &Shard, run: &[Test], mut gone: impl FnMut(&st
             by_id.insert(&test.id, row);
         }
     }
-    let mut run_by_id: FxHashMap<&str, usize> = FxHashMap::default();
-    for (at, test) in run.iter().enumerate() {
-        by_id.remove(test.id.as_str());
-        run_by_id.insert(&test.id, at);
+    let run_by_id: FxHashMap<&str, usize> = run.iter().enumerate().map(|(at, test)| (test.id.as_str(), at)).collect();
+    let alone = |test: &Test| {
+        let second = format!("{}#1", test.id);
+        numbered_name(&test.id, &test.file) == Some(&test.name) && !by_id.contains_key(second.as_str()) && !run_by_id.contains_key(second.as_str())
+    };
+    let finished: FxHashSet<&str> = run_by_id.values().map(|at| &run[*at]).filter(|test| test.settled == FINISHED && alone(test)).map(|test| test.id.as_str()).collect();
+    for id in run_by_id.keys() {
+        by_id.remove(id);
     }
     let test_of = |case: &Case| match case {
         Case::Held(row) => &held.tests[*row],
@@ -171,16 +176,7 @@ pub(crate) fn layered_cases(held: &Shard, run: &[Test], mut gone: impl FnMut(&st
         code_unit(&left.file, &right.file).then_with(|| code_unit(&left.name, &right.name)).then_with(|| code_unit(&left.id, &right.id))
     });
     let at: FxHashMap<&str, usize> = order.iter().enumerate().map(|(at, case)| (test_of(case).id.as_str(), at)).collect();
-    fn named(test: &Test) -> (&str, &str, Option<&str>) {
-        (&test.file, &test.name, test.project.as_deref())
-    }
-    let mut sharing: FxHashMap<(&str, &str, Option<&str>), usize> = FxHashMap::default();
-    for test in &held.tests {
-        *sharing.entry(named(test)).or_default() += 1;
-    }
-    let same = |test: &Test, again: &Test| sharing[&named(test)] == 1 || (test.runner.is_some() && test.runner == again.runner);
-    let finished = |test: &Test| run_by_id.get(test.id.as_str()).is_some_and(|at| run[*at].settled == FINISHED && same(test, &run[*at]));
-    let held_at = placed(held, &at, |row| gone_rows[row] || finished(&held.tests[row]))?;
+    let held_at = placed(held, &at, |row| gone_rows[row] || finished.contains(held.tests[row].id.as_str()))?;
     let run_at = run.iter().map(|test| at[test.id.as_str()]).collect();
     Ok(Cases { order, held_at, run_at })
 }

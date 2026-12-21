@@ -79,8 +79,8 @@ export interface FreshCases {
  * sections of the record it lands in.
  *
  * `fresh` is the run's own index: the cases it recorded and the regions they
- * called. The files the run finished are replaced, every other case is carried
- * — see {@link layCaseRun}. A run at the commit the last one was made at is
+ * called. The files and the cases the run finished are replaced, every other
+ * case is carried — see {@link layCaseRun}. A run at the commit the last one was made at is
  * one more invocation of the same suite, not a new change, so what the runs
  * before it retired stays under what this one retired.
  *

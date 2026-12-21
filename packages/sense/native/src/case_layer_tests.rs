@@ -99,25 +99,31 @@ fn replaces_a_case_that_finished_in_a_file_the_run_left_unfinished_and_lays_any_
     assert_eq!(laid_when(UNSETTLED), laid_over);
 }
 
-#[test]
-fn replaces_one_of_two_cases_sharing_a_name_only_where_their_runner_names_the_same_one() {
-    let numbered = |id: &str, runner: Option<&str>| Test { id: id.to_owned(), runner: runner.map(str::to_owned), ..case("a.test.ts", "one") };
-    let held = index(&[numbered("a.test.ts > one", Some("0")), numbered("a.test.ts > one#1", Some("1"))], &[("m.ts", &[1, 2], vec![vec![0], vec![1]])]);
+/// Who calls each region of `m.ts` once a run that finished `ran` alone, calling the second region, is laid over `held`, each case calling the region of its place.
+fn laid_when_one_of(held: &[&str], ran_id: &str) -> Vec<Vec<String>> {
+    let named = |id: &&str| Test { id: (*id).to_owned(), runner: None, settled: FINISHED, ..case("a.test.ts", "pays") };
+    let held = index(&held.iter().map(named).collect::<Vec<_>>(), &[("m.ts", &[1, 2], vec![vec![0], vec![1]])]);
+    let fresh = index(&[named(&ran_id)], &[("m.ts", &[1, 2], vec![vec![], vec![0]])]);
     let files = Files { finished: set(&[]), ..ran(&["a.test.ts"], &["a.test.ts"]) };
-    // A run of one of the two calls it by the first one's id, whichever it was.
-    let laid_of = |runner: Option<&str>| {
-        let fresh = index(&[Test { settled: FINISHED, ..numbered("a.test.ts > one", runner) }], &[("m.ts", &[1, 2], vec![vec![], vec![0]])]);
-        let shard = read_held(&layer(Some(&held), &fresh, &files, None, false).unwrap().merged).unwrap().unwrap().0;
-        let ids_of = |set: &u32| {
-            let held = crossing_sets::set_slice(&shard.set_bytes, &shard.set_offsets, *set).unwrap();
-            crossing_sets::decode_set(held, shard.tests.len()).unwrap().into_iter().map(|at| shard.tests[at as usize].id.clone()).collect::<Vec<_>>()
-        };
-        shard.modules[0].called.iter().map(ids_of).collect::<Vec<_>>()
+    let shard = read_held(&layer(Some(&held), &fresh, &files, None, false).unwrap().merged).unwrap().unwrap().0;
+    let ids_of = |set: &u32| {
+        let held = crossing_sets::set_slice(&shard.set_bytes, &shard.set_offsets, *set).unwrap();
+        crossing_sets::decode_set(held, shard.tests.len()).unwrap().into_iter().map(|at| shard.tests[at as usize].id.clone()).collect()
     };
-    let named = |ids: &[&str]| ids.iter().map(|id| format!("a.test.ts > {id}")).collect::<Vec<_>>();
-    assert_eq!(laid_of(Some("0")), [named(&[]), named(&["one", "one#1"])]);
-    assert_eq!(laid_of(Some("1")), [named(&["one"]), named(&["one", "one#1"])]);
-    assert_eq!(laid_of(None), [named(&["one"]), named(&["one", "one#1"])]);
+    shard.modules[0].called.iter().map(ids_of).collect()
+}
+
+#[test]
+fn replaces_the_copy_of_a_case_one_project_finished_and_keeps_the_other_projects() {
+    let (dom, node) = ("|dom| a.test.ts > pays", "|node| a.test.ts > pays");
+    assert_eq!(laid_when_one_of(&[dom, node], dom), [vec![], vec![dom.to_owned(), node.to_owned()]]);
+}
+
+#[test]
+fn lays_a_run_of_one_of_two_cases_sharing_a_name_over_the_one_its_id_names() {
+    // A run of either of the two calls it by the first one's id.
+    let (first, second) = ("a.test.ts > pays", "a.test.ts > pays#1");
+    assert_eq!(laid_when_one_of(&[first, second], first), [vec![first.to_owned()], vec![first.to_owned(), second.to_owned()]]);
 }
 
 #[test]
