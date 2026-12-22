@@ -19,6 +19,7 @@
       ],
       "cases": {
         "file": "packages/cli/src/commands/__fixtures__/carry-top-up-lifecycle.cases.json",
+        "answers": ["ranOnSecondPush", "observedAtThirdPush", "selectedFiles"],
         "count": 2
       }
     },

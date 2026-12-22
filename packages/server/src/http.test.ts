@@ -280,8 +280,8 @@ describe('the wire, spoken by the real client', () => {
   });
 
   /** @spec TLA+ ../../../tools/tla-test-plans/evidence/SweepHistory.tla */
-  it.each(sweepHistory)('carries sweep scope across the wire and answers how often it has happened', async (plan) => {
-    replaying(plan);
+  it.each(sweepHistory)('carries sweep scope across the wire and answers how often it has happened', async (exported) => {
+    const plan = replaying(exported);
     // The whole longitudinal half in one round trip: a run reports that a subject
     // did not read the same way twice, and a later question gets a rate whose
     // denominator is the sweeps that actually asked.

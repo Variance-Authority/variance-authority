@@ -17,6 +17,7 @@
       "config": ["CONSTANT Policy = \"contract\"", "INVARIANTS Grounded Accounted BoundFold PartialFold Export"],
       "cases": {
         "file": "packages/cli/src/commands/__fixtures__/queue-carry.cases.json",
+        "answers": ["admitted", "placement", "ran", "landed"],
         "count": 6
       }
     },

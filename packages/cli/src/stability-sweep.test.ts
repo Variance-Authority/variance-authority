@@ -1,5 +1,6 @@
 import { once } from 'node:events';
-import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -21,7 +22,7 @@ import cases from './stability-sweep.cases.json' with { type: 'json' };
 const disabledSweeps = cases.filter(({ sweep, limit }) => sweep && limit === 0);
 
 it.each(disabledSweeps)('refuses $name before opening acquisition or history', async (testCase) => {
-  const { expected, limit, name, subject } = replaying(testCase);
+  const { captures, expected, limit, name, subject } = replaying(testCase);
   const root = await mkdtemp(join(tmpdir(), 'variance-disabled-sweep-'));
   const requests: string[] = [];
   const server = createServer((request, response) => {
@@ -65,12 +66,15 @@ it.each(disabledSweeps)('refuses $name before opening acquisition or history', a
       err: (line) => { stderr += line; },
     });
 
-    expect(stderr).toContain('--flakes needs a second reading, which alone.limit: 0 disables');
-    expect(code).toBe(expected.exit);
+    const told = stderr.includes('--flakes needs a second reading, which alone.limit: 0 disables');
+    expect({
+      captures: existsSync(acquired) ? 1 : 0,
+      exit: code,
+      stability: told ? 'gap' : 'silent',
+      swept: requests.length > 0,
+      verdict: existsSync(report) ? 'reported' : 'gap',
+    }).toEqual({ captures, ...expected });
     expect(historyFor).not.toHaveBeenCalled();
-    expect(requests).toEqual([]);
-    await expect(stat(acquired)).rejects.toMatchObject({ code: 'ENOENT' });
-    await expect(stat(report)).rejects.toMatchObject({ code: 'ENOENT' });
   } finally {
     historyFor.mockRestore();
     if (server.listening) await new Promise<void>((done) => server.close(() => done()));

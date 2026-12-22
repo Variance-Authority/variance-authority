@@ -77,6 +77,9 @@ export function declaration(file) {
         || (cases.statesWithoutCases !== undefined && (!Number.isSafeInteger(cases.statesWithoutCases) || cases.statesWithoutCases < 0))) {
         throw new Error(`${file}/${check.name}: cases need a file and either count or statesWithoutCases`);
       }
+      if (!Array.isArray(cases.answers) || cases.answers.length === 0 || !cases.answers.every((field) => typeof field === 'string')) {
+        throw new Error(`${file}/${check.name}: cases need "answers", the fields of a case the model decides`);
+      }
       if (extname(planPath(cases.file)) !== '.json') throw new Error(`${file}/${check.name}: cases must be a JSON file`);
     }
   }

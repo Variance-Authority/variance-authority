@@ -146,5 +146,5 @@ it.each(replays)('$name runs $files for $event with $restored recording', async 
   const report: { readonly testResults: readonly { readonly name: string }[] } = JSON.parse(await readFile(reportFile, 'utf8'));
   expect(report.testResults.map(({ name }) => relative(root, name)).sort())
     .toEqual(expected.map((name) => `test/${name}.test.${runner.extension}`).sort());
-  if (outcome === 'selected') expect(stderr).toContain('selected 1 of 2');
+  expect(stderr.includes('selected 1 of 2') ? 'selected' : 'full').toBe(outcome);
 });

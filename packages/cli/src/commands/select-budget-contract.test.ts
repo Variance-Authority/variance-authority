@@ -45,9 +45,9 @@ function times(edit: Edit): SuiteTimes {
   };
 }
 
-for (const plan of cases as readonly Plan[]) {
-  it(`matches the generated budget admission case for a ${plan.edit} edit, collected first: ${plan.collection}`, () => {
-    replaying(plan);
+for (const exported of cases as readonly Plan[]) {
+  it(`matches the generated budget admission case for a ${exported.edit} edit, collected first: ${exported.collection}`, () => {
+    const plan = replaying(exported);
     const discovered = [paths.far, paths.near, paths.stranger, ...(plan.edit === 'none' ? [] : [paths.edited])];
     const budget = { seconds: 2, asked: true, ...(plan.collection ? { collected: new Set(discovered) } : {}) };
     const cut = withinBudget(selection(plan.edit), times(plan.edit), budget, home);

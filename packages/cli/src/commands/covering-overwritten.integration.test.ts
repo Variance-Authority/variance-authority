@@ -381,8 +381,8 @@ describe('a branch a run in part cut to another text, inside a function a case c
     await Promise.all([root, cache].map((path) => rm(path, { recursive: true, force: true })));
   });
 
-  it.each(coverageReports)('reports current reach, measured absence and a historical visit in one answer', async (plan) => {
-    replaying(plan);
+  it.each(coverageReports)('reports current reach, measured absence and a historical visit in one answer', async (exported) => {
+    const plan = replaying(exported);
     const covering = (format: 'json' | 'text') => cli('covering', '--file', 'src/a.ts', '--format', format);
     const answer = JSON.parse(await covering('json')) as Covering;
     const regions = plan.regions.map(({ line }) => {

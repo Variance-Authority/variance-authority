@@ -116,9 +116,9 @@ it.each(replays)('takes a divergent last-push record with $cuts', async ({ cuts,
   const directory = await mkdtemp(join(tmpdir(), 'variance-carry-top-up-'));
   onTestFinished(() => rm(directory, { recursive: true, force: true }));
   home = await realpath(directory);
-  const plan = plansByCut.get(cuts);
-  if (plan === undefined) throw new Error('Expected a TLC TopUp plan for ' + cuts + '.');
-  replaying(plan);
+  const exported = plansByCut.get(cuts);
+  if (exported === undefined) throw new Error('Expected a TLC TopUp plan for ' + cuts + '.');
+  const plan = replaying(exported);
   const selected = new Set(filesInPlan(plan.selected));
   const kept = filesInPlan(plan.kept);
   const skipped = TESTS.filter((file) => !selected.has(file)).sort(codeUnitOrder);

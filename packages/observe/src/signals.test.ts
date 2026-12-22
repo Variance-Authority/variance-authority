@@ -45,8 +45,8 @@ function raster(
 }
 
 /** @spec TLA+ ../../../tools/tla-test-plans/evidence/VisualEvidence.tla */
-it.each(visualEvidence)('keeps the measured signals separate on $subject', async (plan) => {
-  replaying(plan);
+it.each(visualEvidence)('keeps the measured signals separate on $subject', async (exported) => {
+  const plan = replaying(exported);
   const result = await observeRasters(
     plan.subject,
     raster(plan.before.document, image(plan.before.red)),

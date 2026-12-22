@@ -20,6 +20,7 @@
       ],
       "cases": {
         "file": "packages/cli/src/commands/__fixtures__/shard-fold.cases.json",
+        "answers": ["status", "files", "unchecked", "read"],
         "count": 6
       }
     },

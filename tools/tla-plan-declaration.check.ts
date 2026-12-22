@@ -20,7 +20,7 @@ describe('what a plan has to declare', () => {
     rmSync(root, { recursive: true });
   });
 
-  const cases = { file: '__fixtures__/budget.cases.json', count: 1 };
+  const cases = { file: '__fixtures__/budget.cases.json', answers: ['runs'], count: 1 };
 
   function declare({ violated = ['Grounded'], contract = { cases }, replays = ['budget.test.ts'], also = [] }: {
     violated?: string[]; contract?: object; replays?: string[]; also?: object[];
@@ -50,8 +50,12 @@ describe('what a plan has to declare', () => {
     expect(() => declare({ contract: {} })).toThrow('plan.json: no check writes cases');
   });
 
+  it.each([undefined, [], [1]])('is which fields of a case the model decides, not %j', (answers) => {
+    expect(() => declare({ contract: { cases: { ...cases, answers } } })).toThrow('plan.json/contract: cases need "answers"');
+  });
+
   it('is a replay for every case file', () => {
-    const unread = { name: 'other world', config: [], cases: { file: '__fixtures__/unread.cases.json', count: 1 } };
+    const unread = { name: 'other world', config: [], cases: { file: '__fixtures__/unread.cases.json', answers: ['runs'], count: 1 } };
     expect(() => declare({ also: [unread] })).toThrow('plan.json: no replay imports __fixtures__/unread.cases.json');
   });
 

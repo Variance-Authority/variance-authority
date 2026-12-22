@@ -1,15 +1,17 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { relative } from 'node:path';
 import { explore } from './tla-plan-explorer.mjs';
 
 try {
-  for (const [file, expected] of explore('tla-plan.mjs', process.argv.slice(2))) {
+  const { snapshots, policies, wrongCases } = explore('tla-plan.mjs', process.argv.slice(2));
+  for (const [file, expected] of snapshots) {
     const name = relative(process.cwd(), file);
     if (!readFileSync(file).equals(expected)) {
       throw new Error(`${name}: cases differ from TLC output; run tools/tla-plan-regenerate.mjs`);
     }
     console.log(`Verified ${name}`);
   }
+  if (wrongCases !== undefined) writeFileSync(wrongCases, JSON.stringify(policies));
 } catch (error) {
   console.error(error.message);
   process.exitCode = 1;

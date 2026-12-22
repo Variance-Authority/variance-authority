@@ -20,6 +20,7 @@
       ],
       "cases": {
         "file": "packages/cli/src/commands/__fixtures__/select-tested-contract.cases.json",
+        "answers": ["skip", "shardFiles"],
         "count": 8
       }
     },

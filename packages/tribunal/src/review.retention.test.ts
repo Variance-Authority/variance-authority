@@ -10,6 +10,11 @@ import { createReviewStore } from './review.js';
 import { createBucketStore } from './store.js';
 import cases from './retained-approval.cases.json' with { type: 'json' };
 
+function answerOf(found: { readonly comparable: boolean } | null) {
+  if (found === null) return 'absent';
+  return found.comparable ? 'comparable' : 'incomparable';
+}
+
 /**
  * TLA+ contract: tools/tla-test-plans/evidence/RetainedApproval.tla
  * Reopen the real stores and ask for the approved render and its neighbors.
@@ -60,15 +65,14 @@ it.each(cases)('keeps approval and its candidate $name', async (plan) => {
     const baselines = createBucketStore(options);
     const key = { subject: approvedSubject };
     const found = await baselines.find(key, painted);
+    expect(answerOf(found)).toBe(expected.painted);
     expect(found).toMatchObject({
-      comparable: expected.painted === 'comparable',
       storedUnder: painted,
       raster: { identity: painted, documentDigest: image.documentDigest, bytes: CANDIDATE },
     });
-    expect(await baselines.find(key, machine)).toMatchObject({
-      comparable: expected.buildRenderer === 'comparable',
-      storedUnder: painted,
-    });
+    const onBuildRenderer = await baselines.find(key, machine);
+    expect(answerOf(onBuildRenderer)).toBe(expected.buildRenderer);
+    expect(onBuildRenderer).toMatchObject({ storedUnder: painted });
     expect(await baselines.find({ subject: otherSubject }, painted)).toBeNull();
 
     expect(await review.decisions({ build, subject: approvedSubject })).toEqual([

@@ -22,8 +22,8 @@ import { admit } from './admit.js';
 it('${existing}', () => expect(admit(0, true)).toBe(true));
 `;
 
-it.each(cases)('grows checks for an admission decision that the recorded case reached', async (plan) => {
-  replaying(plan);
+it.each(cases)('grows checks for an admission decision that the recorded case reached', async (exported) => {
+  const plan = replaying(exported);
   const root = await committedCheckout('variance-test-growth-', {
     'package.json': '{"name":"admission","private":true,"type":"module"}\n',
     'vitest.config.ts': `import { withTestSelection } from '@variance-authority/sense/vitest';

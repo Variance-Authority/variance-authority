@@ -21,6 +21,7 @@
       ],
       "cases": {
         "file": "packages/cli/src/stability-sweep.cases.json",
+        "answers": ["captures", "expected"],
         "count": 5
       }
     },

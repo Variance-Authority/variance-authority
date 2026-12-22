@@ -20,6 +20,7 @@
       ],
       "cases": {
         "file": "packages/cli/src/commands/__fixtures__/select-budget-contract.cases.json",
+        "answers": ["runs", "left"],
         "statesWithoutCases": 9
       }
     },

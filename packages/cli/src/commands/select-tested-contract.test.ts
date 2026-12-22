@@ -60,10 +60,10 @@ function paths(kinds: readonly FileKind[]): string[] {
   return kinds.map((kind) => testFiles[kind]).sort(codeUnitOrder);
 }
 
-for (const plan of cases as readonly Plan[]) {
-  const { scenario } = plan;
+for (const exported of cases as readonly Plan[]) {
+  const { scenario } = exported;
   it(`matches the generated merge queue case for ${scenario}`, async () => {
-    replaying(plan);
+    const plan = replaying(exported);
     const fixture = fixtures[scenario];
     if (fixture === undefined) throw new Error(`No checkout is built for the exported scenario ${scenario}`);
     const checkout = await queued(home(), fixture.queue);

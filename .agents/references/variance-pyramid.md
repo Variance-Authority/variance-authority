@@ -15,9 +15,10 @@ top, and every level below says only how its own state is read as that promise.
 CI proves the decision level and samples the execution level. TLC checks every
 state of a model inside its bounds. The code is run only on the cases the model
 exports: the plan job fails when a case has no passing replay that says it ran
-it, and names the case. It does not check that a replay compares every answer
-in its case, so a wrong answer the replay never asserts passes. A model that is
-wrong in the same way as the code passes too. Two decisions in a row are proved
+it, and names the case. It then runs the replays again with one answer of a case
+replaced by what a wrong policy of the plan answers there, and fails when they
+still pass. An answer that no wrong policy changes is not tried, and a model
+that is wrong in the same way as the code still passes. Two decisions in a row are proved
 apart: nothing yet proves that what `queue-reuse` claims is what `queue-handoff`
 reads.
 
@@ -25,7 +26,7 @@ reads.
 | --- | --- | --- |
 | Promise | What a person can rely on when they decide about a change: [`EvidenceClaims`](../../tools/tla-test-plans/evidence/EvidenceClaims.tla). | — |
 | Decision | What one step may answer from the evidence it can reach, with every stale, partial, foreign and missing case. | A mapping to the promise. TLC checks it for every reachable state inside the model's bounds. |
-| Execution | A real command, runner and record on one path. | A replay of a case the model exported. CI fails when an exported case is not replayed. A replay holds for the answers it asserts on that case and shows nothing about the paths between. |
+| Execution | A real command, runner and record on one path. | A replay of a case the model exported. CI fails when an exported case is not replayed, or when no replay compares an answer a wrong policy changes. A replay holds for the answers it asserts on that case and shows nothing about the paths between. |
 
 Two things follow. A bug is a broken edge, and the level it broke at says what
 to do: when the decision contradicts the promise, the design is wrong and every

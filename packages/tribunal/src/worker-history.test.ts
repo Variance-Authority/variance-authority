@@ -226,8 +226,8 @@ describe('the whole history protocol, not the half a run happens to call first',
   });
 
   /** @spec TLA+ ../../../tools/tla-test-plans/evidence/SweepHistoryRead.tla */
-  it.each(snapshotCases)('reads one snapshot when the commit precedes the read: $appendBeforeRead', async (plan) => {
-    replaying(plan);
+  it.each(snapshotCases)('reads one snapshot when the commit precedes the read: $appendBeforeRead', async (exported) => {
+    const plan = replaying(exported);
     const scoped = run('concurrent', { swept: true, examinedSubjects: ['story:card'] });
     const commit = async () => {
       const result = await call('/v1/observations', {

@@ -119,8 +119,8 @@ it('alpha sibling', () => expect(alpha()).toBeGreaterThanOrEqual(0));
     await writeFile(join(main, MAIN), "import { main } from '../src/main';\nit('main observed', () => expect(main()).toBeGreaterThanOrEqual(0));\n");
     await git(main, 'remote', 'add', 'origin', origin);
     const first = await commit(main, 'main one');
-    const ordinary = plans.find((plan) => plan.scenario === 'after ordinary repin')!;
-    const rebased = plans.find((plan) => plan.scenario === 'after rebase')!;
+    const ordinary = replaying(plans.find((plan) => plan.scenario === 'after ordinary repin')!);
+    const rebased = replaying(plans.find((plan) => plan.scenario === 'after rebase')!);
     expect(plans).toHaveLength(2);
     const witnesses = queueCarry.filter((row) => row.landed !== undefined);
     expect(witnesses).toHaveLength(2);
@@ -206,8 +206,8 @@ it('alpha sibling', () => expect(alpha()).toBeGreaterThanOrEqual(0));
     const landings = (await readCommitRuns(secondFold.file))?.landings;
     expect(names(secondFold.file, A)).toEqual(['alpha observed', 'alpha sibling']);
     const betaName = (id: string) => betaNames[id as keyof typeof betaNames];
-    for (const witness of witnesses) {
-      replaying(witness);
+    for (const exported of witnesses) {
+      const witness = replaying(exported);
       expect(foldedBeta.map((row) => row.name).sort()).toEqual(witness.admitted.map(betaName).sort());
       expect(names(secondFold.shard, B)).toEqual(witness.ran.map(betaName).sort());
       const landed = new Set<string>(witness.landed.map(betaName));
@@ -235,7 +235,6 @@ it('alpha sibling', () => expect(alpha()).toBeGreaterThanOrEqual(0));
     await publish(third);
     const commits = { M2: second, M3: third, P1: oneAt, P2: twoAt } as const;
     async function replay(root: string, plan: Plan, partialAlpha?: string) {
-      replaying(plan);
       const file = testCoverageFile(root, SUITE);
       const runs = await readCommitRuns(file);
       const at = plan.observedAtThirdPush;

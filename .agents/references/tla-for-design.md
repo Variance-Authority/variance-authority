@@ -22,9 +22,9 @@ when the implementation ran. Translate a witness into the smallest real
 scenario that crosses the boundary. Assert the exact output plus any evidence
 identity that must survive it. Pass the case, as it was imported, to `replaying`
 from [tools/tla-plan-replaying.ts](../../tools/tla-plan-replaying.ts) in the test
-that runs it: the plan job counts
-a case as run when a passing test names it this way, and does not check what the
-test asserts. When a production fix is needed, reproduce the
+that runs it, and read the case from what `replaying` returns: the plan job counts
+a case as run when a passing test names it this way, and hands the test a wrong
+answer in the returned case to see that it fails. When a production fix is needed, reproduce the
 failure at that assertion before editing production code. When adding a pin for
 existing behavior, briefly substitute the wrong decision and check that the
 replay catches it.
@@ -61,15 +61,26 @@ tla_jar="$PWD/node_modules/.cache/variance-authority/tla2tools.jar"
 mkdir -p "$(dirname "$tla_jar")"
 tla_url=$(node -p "require('./tools/tla-toolchain.json').url")
 curl --fail --silent --show-error --location "$tla_url" --output "$tla_jar"
-node tools/tla-plan.mjs --java java --jar "$tla_jar" tools/tla-test-plans/shard-fold.json
-node tools/tla-plan-replays.mjs tools/tla-test-plans/shard-fold.json
+node tools/tla-plan.mjs --java java --jar "$tla_jar" --wrong-cases "$PWD/node_modules/.cache/variance-authority/wrong-cases.json" tools/tla-test-plans/shard-fold.json
+node tools/tla-plan-replays.mjs --wrong-cases "$PWD/node_modules/.cache/variance-authority/wrong-cases.json" tools/tla-test-plans/shard-fold.json
 ```
 
 Verification reads the committed witnesses and compares them byte for byte
 with the model output. The replay step runs by path so selection cannot skip
 a test of selection itself. It fails on an exported case that no passing replay
-of the plan named, and prints the case. Nothing checks that a replay
-asserts every answer in its case, so read that in review.
+of the plan named, and prints the case.
+
+Then it checks that the replays compare the answers. A plan lists under `answers`
+the fields of a case its model decides; the rest is the question the model was
+asked. TLC also exports the cases of each wrong policy, and the step pairs them
+with the right ones by question, puts one wrong field at a time into a case and
+runs its replays again. A replay that still passes does not compare that field,
+and the step names it. One field at a time, because a policy often changes
+several together, and a replay that compares one of them would hide the others.
+A wrong answer the replay notices says only that: it does not show that wrong
+code would be caught. Three things are left to review: an answer no wrong policy
+changes, a comparison that accepts more than the model's answer, and a model
+that is wrong in the same way as the code.
 
 After a deliberate contract change, regenerate the affected witnesses in the
 same shell, inspect the fixture diff, then verify and replay again.

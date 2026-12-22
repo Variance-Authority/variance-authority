@@ -212,13 +212,16 @@ describe('shards must be observations of one run', () => {
   const digest = new Map([
     ['one', `sha256:${'1'.repeat(64)}`],
     ['two', `sha256:${'2'.repeat(64)}`],
+    ['held', `sha256:${'3'.repeat(64)}`],
   ]);
   const record = (name: string) => digest.get(name) ?? name;
   const file = (id: string) => `story:${id}`;
 
-  it.each(foldPlans)('keeps the expected observations after $scenario', async (plan) => {
-    replaying(plan);
-    await landJourneys(home, await written(shardOf(file('held'), '0dd')), into);
+  it.each(foldPlans)('keeps the expected observations after $scenario', async (exported) => {
+    const plan = replaying(exported);
+    const earlier = join(home, 'earlier.bin');
+    await writeTestCoverage(earlier, shardOf(file('held'), '0dd'), { base: Buffer.from(`${record('held')} over none`) });
+    await landJourneys(home, [earlier], into);
     const runsAt = commitRunsFile(into);
     const destination = recordDigestAt(into);
     const [before, runsBefore] = await Promise.all([readFile(into), readFile(runsAt)]);
@@ -238,9 +241,11 @@ describe('shards must be observations of one run', () => {
     } else {
       const landed = await landing;
       expect(landed.commit).toBe('c0ffee');
-      expect(Buffer.from(caseSectionsAt(into).base ?? []).toString()).toBe(`${record(plan.read)} over ${destination}`);
       expect(landed.unchecked ?? []).toEqual(plan.unchecked.map((shard) => shards[shard - 1]));
     }
+    const [read, over] = Buffer.from(caseSectionsAt(into).base ?? []).toString().split(' over ');
+    expect(read).toBe(record(plan.read));
+    if (plan.status !== 'refused') expect(over).toBe(destination);
     const coverage = await readTestCoverage(into);
     expect(new Set(coverage.tests.map((test) => test.file))).toEqual(new Set(plan.files.map(file)));
   });

@@ -15,10 +15,10 @@ runs:
         url=$(node -p "require('./tools/tla-toolchain.json').url")
         curl --fail --silent --show-error --location --retry 3 "$url" --output "$jar"
         shopt -s failglob
-        node tools/tla-plan.mjs --java java --jar "$jar" tools/tla-test-plans/*.json
+        node tools/tla-plan.mjs --java java --jar "$jar" --wrong-cases "$RUNNER_TEMP/tla-wrong-cases.json" tools/tla-test-plans/*.json
 
     - name: Run declared replays directly
       shell: bash
       run: |
         shopt -s failglob
-        node tools/tla-plan-replays.mjs tools/tla-test-plans/*.json
+        node tools/tla-plan-replays.mjs --wrong-cases "$RUNNER_TEMP/tla-wrong-cases.json" tools/tla-test-plans/*.json
