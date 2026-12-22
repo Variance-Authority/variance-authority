@@ -19,7 +19,7 @@ import {
 } from '@variance-authority/sense/execution';
 import { placeRegions, ranOver, readsTheSnapshot, type Placement } from '@variance-authority/sense/change';
 import type { RunsRead } from './record-runs.js';
-import { evidenceOf, kindsAt, type Evidence, type Region } from './covering-ran-evidence.js';
+import { evidenceOf, kindsAt, type Evidence, type HeldRegion, type Region } from './covering-ran-evidence.js';
 import { standsOf, unitsOf, verdictOf, type Bases, type Judged, type Unit } from './covering-ran-stands.js';
 import { listedIn } from './covering-where.js';
 import type { CoveringTarget } from './covering.js';
@@ -397,10 +397,13 @@ function regionOf(answer: RanNamed, question: RanQuestion): Region {
   // `covering` answers a function only of a module the record holds a block of it in.
   const module = question.index!.modules.find((candidate) => candidate.file === answer.file)!;
   const placed = placeRegions(module, placement);
-  const regions = functionsUnder(module.blocks, target.function).map((block) => ({ kind: block.kind, now: placed.get(block) }));
-  const held = regions.flatMap(({ kind, now }) => (now?.lines === undefined ? [] : [{ ...now.lines, kind }]));
-  if (held.length === 0 && regions.some(({ now }) => now !== undefined)) {
-    return { unknown: `the record does not say which ${target.function} of ${answer.file!} as it is now is the recorded one` };
+  const held: HeldRegion[] = [];
+  for (const block of functionsUnder(module.blocks, target.function)) {
+    const now = placed.get(block);
+    if (now === undefined) continue;
+    // One function of the name with no known lines leaves the name unknown: those placed do not answer for it.
+    if (now.lines === undefined) return { unknown: `the record does not say which ${target.function} of ${answer.file!} as it is now is the recorded one` };
+    held.push({ ...now.lines, kind: block.kind });
   }
   return { held };
 }
