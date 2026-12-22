@@ -268,6 +268,26 @@ describe('the runs record under a repinned checkout', () => {
     ]);
   });
 
+  it('moves over a runs record that named another commit than the snapshot when the run landed', async () => {
+    const { ci, first, worktree, own } = await laidWorktree(home);
+    const next = await publishedNext(home, ci);
+    await git(worktree, 'fetch', '--quiet', 'origin');
+    await git(worktree, 'checkout', '--quiet', '--detach', next);
+    // A run over a snapshot whose runs record names another commit says where it started, not where its tests stand.
+    const runs = commitRunsFile(own);
+    await writeFile(runs, JSON.stringify({ ...JSON.parse(await readFile(runs, 'utf8')), commit: 'f'.repeat(40) }));
+    await landRun(own, inPart(next), worktree);
+    const held = (await readCommitRuns(own))!;
+    expect([held.commit, held.over, held.standing]).toEqual([next, first, undefined]);
+    await refetch(home, worktree, next);
+
+    expect(await suiteBase(worktree, { env: LOCAL })).toMatchObject({ repin: { repinned: true, to: next, kept: ['test/other.test.ts'], cased: [] } });
+    expect(await readCommitRuns(own)).toMatchObject({
+      commit: next, over: next, landings: held.landings,
+      standing: [{ commit: next, files: ['test/other.test.ts', 'test/total.test.ts'], first: '2026-01-01T00:00:00.000Z', latest: '2026-01-01T00:00:00.000Z', runs: 1 }],
+    });
+  });
+
   it('says nothing of where its tests stand when the runs record places a kept test nowhere and names no start', async () => {
     const { ci, worktree, own } = await laidWorktree(home);
     const next = await publishedNext(home, ci);

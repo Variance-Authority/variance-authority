@@ -41,7 +41,7 @@ import { openTestCoverage, wholeCoverage } from './format-view.js';
 import { editsBetween, type EditOf } from './region-edit.js';
 import { withIndexLock } from './index-lock.js';
 import type { TestCoverage } from './coverage.js';
-import { keptByMove, type Kept, type RepinDrop, type ToMilestone } from './kept-by-a-move.js';
+import { commitsBehind, keptByMove, type Kept, type RepinDrop, type ToMilestone } from './kept-by-a-move.js';
 import { partlyIn, partOf, whatLanded, type Landing } from './landings.js';
 import { landedOf, ranOn, standKey } from './standing-after.js';
 import { opensFetched, type LastFetched } from './mainline-layer.js';
@@ -155,8 +155,7 @@ async function repin(coverageFile: string, record: LastFetched, root: string, la
   const keeps = keptByMove({
     layer, commit: own.commit, runs: runsBefore, tests: [...new Set(own.tests.map((test) => test.file))],
     sameProbes: instrumentation === own.instrumentation,
-    toMilestone: (at) => toMilestone(root, at, record.commit, isAncestor),
-    sincePin: (at) => isAncestor(layer.pinned!.commit, at) === true,
+    ...placedByGit(root, commitsBehind({ layer, commit: own.commit, runs: runsBefore }), record.commit, layer.pinned!.commit, isAncestor),
   });
   const { whole, partly, ran, cased, dropped } = keeps;
   const kept = new Set(ran.flatMap((state) => state.files));
@@ -331,7 +330,7 @@ function repinnedRuns(
   record: LastFetched,
   published: CommitRuns | undefined,
   milestoneTests: readonly string[],
-  { whole, partly, counts }: Kept,
+  { rows, whole, partly, counts }: Kept,
 ): CommitRuns | undefined {
   if (held === undefined) return undefined;
   // What the checkout keeps of a run of its own at `at`.
@@ -342,7 +341,7 @@ function repinnedRuns(
       if (whole.has(file)) part.set(file, run.cases?.[file]);
       else if (named !== undefined && counts(at, file)) part.set(file, (run.cases?.[file] ?? []).filter((id) => named.has(id)));
     }
-    return { files: run.files.filter((file) => whole.has(file)), ...partOf(part) };
+    return { files: run.files.filter((file) => rows.has(file)), ...partOf(part) };
   };
   // The install and texts the record kept were measured at the commit it
   // named; moved to another, which repairs a runs record a crash left naming
@@ -370,7 +369,7 @@ function repinnedRuns(
     for (const file of part ?? []) group.partly.set(file, cases?.[file]);
     groups.set(standKey(stand), group);
   };
-  const others = new Set(milestoneTests.filter((file) => !whole.has(file)));
+  const others = new Set(milestoneTests.filter((file) => !rows.has(file)));
   const milestone = new Set(others);
   // A test the record landed stands at its commit, whatever its standing says;
   // the landings are laid after the standing all the same, being later runs, so
@@ -425,14 +424,18 @@ function ancestor(root: string, older: string, newer: string): boolean | undefin
   }
 }
 
-/** Where `commit` stands to `milestone`. */
-function toMilestone(root: string, commit: string, milestone: string, isAncestor: IsAncestor): ToMilestone {
-  const follows = isAncestor(milestone, commit);
-  if (follows !== false) return follows === true ? 'since' : 'unknown';
-  const precedes = isAncestor(commit, milestone);
-  if (precedes !== false) return precedes === true ? 'before' : 'unknown';
+/** Where each of `commits` stands to `milestone`, and which of those on another line descend from `pinned`. */
+function placedByGit(root: string, commits: ReadonlySet<string>, milestone: string, pinned: string, isAncestor: IsAncestor) {
+  const toMilestone = new Map<string, ToMilestone>();
+  for (const commit of commits) {
+    const follows = isAncestor(milestone, commit);
+    const precedes = follows === false ? isAncestor(commit, milestone) : undefined;
+    toMilestone.set(commit, follows === true ? 'since' : precedes === undefined ? 'unknown' : precedes ? 'before' : 'apart');
+  }
+  const apart = [...toMilestone].flatMap(([commit, stands]) => (stands === 'apart' ? [commit] : []));
   // A negative ancestry check in a shallow clone can hide an older ancestor.
-  return shallow(root) ? 'unknown' : 'apart';
+  if (apart.length > 0 && shallow(root)) for (const commit of apart) toMilestone.set(commit, 'unknown');
+  return { toMilestone, sincePin: new Set(apart.filter((commit) => isAncestor(pinned, commit) === true)) };
 }
 
 /** Whether the clone at `root` may hold only the end of its history. */

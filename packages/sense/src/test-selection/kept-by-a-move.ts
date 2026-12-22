@@ -34,14 +34,26 @@ interface Moving {
   readonly tests: readonly string[];
   /** Whether the milestone was recorded under the record's probes: rows and cases move only with them. */
   readonly sameProbes: boolean;
-  readonly toMilestone: (commit: string) => ToMilestone;
-  /** Whether `commit` descends from the milestone the record stands on now. */
-  readonly sincePin: (commit: string) => boolean;
+  /** Where each of {@link commitsBehind} stands to the milestone. */
+  readonly toMilestone: ReadonlyMap<string, ToMilestone>;
+  /** Of those on another line, the ones that descend from the milestone the record stands on now. */
+  readonly sincePin: ReadonlySet<string>;
+}
+
+/** The commits the files `layer` names were run at, by the ledger and by the runs record: all the decision asks Git about. */
+export function commitsBehind({ layer, commit, runs }: Pick<Moving, 'layer' | 'commit' | 'runs'>): ReadonlySet<string> {
+  const states = [...layer.ran, ...(layer.cased ?? [])];
+  const ours = new Set(states.flatMap((state) => state.files));
+  const stands = (runs?.standing ?? []).filter((entry) => [...entry.files, ...(entry.partly ?? [])].some((file) => ours.has(file)));
+  return new Set([commit, runs?.commit, runs?.over, ...states.flatMap((state) => [state.commit, ...(state.carriedFrom ?? [])]), ...stands.map((entry) => entry.commit)]
+    .filter((at) => at !== undefined));
 }
 
 /** What the record keeps of the checkout's runs, and what the milestone answers for instead. */
 export interface Kept {
-  /** The files kept whole. */
+  /** The files whose row stands where the checkout's own run finished them. */
+  readonly rows: ReadonlySet<string>;
+  /** Those of them kept with every case. */
   readonly whole: ReadonlySet<string>;
   /** Of each other file kept, the cases whose last run counts. */
   readonly partly: ReadonlyMap<string, ReadonlySet<string>>;
@@ -67,6 +79,7 @@ export function keptByMove(moving: Moving): Kept {
   // The runs record says which run each case last ran in, for its evidence as
   // for its date.
   const { places } = testPlaces({ commit, runs, tests });
+  const rows = new Set<string>();
   const whole = new Set<string>();
   const partly = new Map<string, ReadonlySet<string>>();
   const ran = splitLedger(layer.ran, (at, file) => {
@@ -78,13 +91,14 @@ export function keptByMove(moving: Moving): Kept {
     // Of a file the runs record says nothing of, the ledger alone answers.
     const finished = place.assumed === true ? place.partly === undefined && why === undefined : counts(place.commit, file);
     if (why !== undefined && !finished && named.size === 0) return why;
-    // Cases refused above are not this checkout's to keep, whosever row their file stands on.
+    if (finished) rows.add(file);
+    // Cases refused above are not this checkout's to keep, though the row of their file is.
     if (finished && !cased.refused.has(file)) whole.add(file);
     else partly.set(file, named);
     return undefined;
   });
-  const states = ran.stands.map((state) => withKeptRuns(state, places, (at, file) => counts(at, file) && moving.toMilestone(at) === 'apart'));
-  return { whole, partly, counts, ran: states, cased: cased.stands, dropped: ran.refused };
+  const states = ran.stands.map((state) => withKeptRuns(state, places, (at, file) => counts(at, file) && moving.toMilestone.get(at) === 'apart'));
+  return { rows, whole, partly, counts, ran: states, cased: cased.stands, dropped: ran.refused };
 }
 
 /** Which runs count for the files of `ledger`, one list of the checkout's ledger. */
@@ -92,15 +106,15 @@ function refusalIn(ledger: readonly OwnState[], { layer, sameProbes, toMilestone
   if (!sameProbes) return () => 'probes';
   const verified = new Set([...layer.ran, ...(layer.cased ?? [])]
     .flatMap((state) => state.carriedFrom ?? [])
-    .filter((commit) => ['since', 'apart'].includes(toMilestone(commit))));
+    .filter((commit) => ['since', 'apart'].includes(toMilestone.get(commit) ?? 'unknown')));
   const vouched = new Set(ledger.flatMap((state) => (state.carriedFrom?.some((commit) => verified.has(commit)) === true ? state.files : [])));
   // The checkout ran at the commits its ledger names, and at others since its pin.
   const listed = new Set(ledger.map((state) => state.commit));
   return (commit, file) => {
-    const stands = toMilestone(commit);
+    const stands = toMilestone.get(commit);
     if (stands === 'since') return undefined;
     if (stands === 'before') return 'newer-record';
-    const carried = stands === 'apart' && vouched.has(file) && (verified.has(commit) || listed.has(commit) || sincePin(commit));
+    const carried = stands === 'apart' && vouched.has(file) && (verified.has(commit) || listed.has(commit) || sincePin.has(commit));
     return carried ? undefined : 'unplaceable';
   };
 }

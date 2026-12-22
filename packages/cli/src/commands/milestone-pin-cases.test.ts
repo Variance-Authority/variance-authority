@@ -378,6 +378,26 @@ export function refund(price: number) {
     expect(await dated(own)).toEqual({ discounts: [part] });
   });
 
+  it('keeps the stand of a whole run a rebase carried, though the cases a later run landed alone are the mainline\'s again', async () => {
+    const { ci, first, worktree, own } = await laidWorktree(home);
+    const second = await publishedSource(ci);
+    const whole = await ranHere(own, worktree, first, { ran: WHOLE, finished: true, named: true }, 'whole');
+    await markCarriedOwnStates(own, new Set([whole]));
+    await checkedOut(worktree, first);
+    await git(worktree, 'commit', '--quiet', '--allow-empty', '-m', 'alone');
+    const alone = await git(worktree, 'rev-parse', 'HEAD');
+    const run = { tests: [{ file: FILE, complete: true }], commit: alone };
+    const { index, eyes } = sections(PART.ran, 'alone');
+    await landRun(own, { version: 3, instrumentation: 'fixture', commit: alone, tests: [{ ...run.tests[0]!, preconditions: [] }], modules: [] }, worktree, undefined, { fresh: index, run, eyes });
+    expect(await readOwnLayer(own)).toMatchObject({ ran: [{ commit: whole, files: [FILE] }], cased: [{ commit: alone, files: [FILE] }] });
+    await movedTo(worktree, second);
+
+    const runs = await readCommitRuns(own);
+    expect((await readOwnLayer(own))?.ran).toMatchObject([{ commit: whole, files: [FILE] }]);
+    expect(testPlaces({ commit: runs?.commit, runs, tests: [FILE] }).places.get(FILE)?.commit).toBe(whole);
+    expect(Object.values(seenBy(own))).not.toContain('alone');
+  });
+
   it('reads a case from the newer mainline where a later run may have run it too and does not say', async () => {
     const { ci, worktree, own } = await laidWorktree(home);
     const next = await publishedSource(ci);
