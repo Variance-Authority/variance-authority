@@ -36,12 +36,14 @@ const INDEX = {
 };
 
 /** A record keeping the index as a run leaves it, with the last run named in it when given. */
-async function recorded(last?: { readonly cases: readonly string[]; readonly commit?: string }): Promise<string> {
+async function recorded(last?: { readonly cases: readonly string[]; readonly commit?: string } | 'unreadable'): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), 'variance-covering-scope-'));
   const file = join(dir, 'coverage.bin');
   await writeTestCoverage(file, { version: 3, instrumentation: INSTRUMENTATION_ID, tests: [], modules: [] }, {
     index: encodeExecutionIndex(INDEX),
-    ...(last === undefined ? {} : { last: Buffer.from(JSON.stringify({ at: '2026-09-25T00:00:00.000Z', files: [], ...last })) }),
+    ...(last === undefined ? {} : {
+      last: Buffer.from(last === 'unreadable' ? '{' : JSON.stringify({ at: '2026-09-25T00:00:00.000Z', files: [], ...last })),
+    }),
   });
   return file;
 }
@@ -103,6 +105,16 @@ describe('a test read alone', () => {
     await expect(asked).rejects.toThrow(OperatorError);
     await expect(asked).rejects.toThrow(`from the record \`${execution}\`, and it names none, so which of its cases the last run wrote is not recorded. Without \`--cases\`, the answer reads every case the record holds.`);
     await expect(asked).rejects.not.toThrow(/run a test file|ask again/);
+  });
+
+  it('refuses `last` when what the record says of the last run does not read, and never calls it unnamed', async () => {
+    const execution = await recorded('unreadable');
+
+    const asked = covering(parse(['--file', 'src/total.ts', '--cases', 'last', '--execution', execution]));
+
+    await expect(asked).rejects.toThrow(OperatorError);
+    await expect(asked).rejects.toThrow(`from the record \`${execution}\`, and what the record says of that run could not be read.`);
+    await expect(asked).rejects.not.toThrow(/names none/);
   });
 
   it('renumbers the crossings of the cases it keeps', () => {
