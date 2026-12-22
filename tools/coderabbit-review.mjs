@@ -3,15 +3,15 @@
  * as text an agent reads whole (validate and correct, "CodeRabbit"). It posts
  * nothing.
  *
- * Its check is no summary of what it said: a review it skipped or was rate
- * limited on still leaves a summary comment carrying the pre-merge checks
- * `.coderabbit.yaml` declares, and the merge-risk note of any push it reviewed. The
- * Alignment check among them is the one that fails a change, and it lands minutes
- * after the skip, so the report opens with it. Every place it writes is then
+ * It answers twice. Its check says whether it did the code review, which it may
+ * skip for many reasons. Alignment is a gate `.coderabbit.yaml` declares, owed on
+ * every head whether or not the code was reviewed: it lands in the summary
+ * comment minutes after a skip, so the report opens with it, and one not there
+ * yet is due. Every place it writes is then
  * printed as it wrote it: the summary comment, each review's body, where
- * comments outside the diff and nitpicks go, and each inline comment. A skip, a
- * rate limit or a failed review is named from its check's own title and exits
- * 0: none of them is waited for.
+ * comments outside the diff and nitpicks go, and each inline comment. A code
+ * review skipped, rate limited or failed is named from its check's own title and
+ * exits 0: it is not waited for.
  */
 
 import { execFileSync } from 'node:child_process';
@@ -87,8 +87,8 @@ const judged = (commit, head) => (commit && commit !== head ? ` — judged ${com
  */
 export const report = ({ number, head, check, comments, reviews, inline }) => {
   const state = alignmentOf({ check, comments })?.state;
-  const alignment = state ? (ALIGNMENT[state] ?? `${state} on the head, which is no pass`) : "no verdict on the head yet. Any table below is an older push's: read again";
-  const parts = [`Alignment on #${number}: ${alignment}.`, `CodeRabbit on #${number}: ${verdict(check)}.`];
+  const alignment = state ? (ALIGNMENT[state] ?? `${state} on the head, which is no pass`) : "no verdict on the head yet: it is due, whatever the code review did, until `DRY_RUN=1 yarn handover <n>` says it is missing. Any table below is an older push's, so read again";
+  const parts = [`Alignment on #${number}: ${alignment}.`, `Code review on #${number}: ${verdict(check)}.`];
   for (const comment of comments) parts.push(`== comment, last written ${comment.at}\n${unfurnished(comment.body)}`);
   for (const review of reviews) {
     const body = unfurnished(review.body);
