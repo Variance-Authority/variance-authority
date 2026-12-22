@@ -29,6 +29,7 @@ import { unrunOf } from './covering-frame.js';
 import { leftOutFunctions } from './left-out.js';
 import { rowsCut } from './record-rows-text.js';
 import { caseOrder } from './review-json.js';
+import { placedIndex, placedLeftOut, type Drifted } from './review-placed.js';
 import type { Reach, ReviewRegion } from './review.js';
 import type { IndexNames } from './source-graph.js';
 
@@ -200,10 +201,11 @@ export interface RecordedRegions {
 }
 
 /**
- * Each changed file's regions as one record names them. `now` is the tree's
- * changed lines in the record's names, `record` the coverage record whose
- * tests the distances are measured for, and `index` the case index read from
- * it for `now`, which the cases are read from.
+ * Each changed file's regions as one record names them, at the tree's lines.
+ * `now` is the tree's changed lines in the record's names, `record` the
+ * coverage record whose tests the distances are measured for, `index` the case
+ * index read from it, and `drifted` the files it ran as another text, whose
+ * regions are carried to the tree's lines before `now` is laid over them.
  */
 export async function recordedRegions(
   record: string,
@@ -212,18 +214,20 @@ export async function recordedRegions(
   relations: Relations,
   root: string,
   removed: Removed,
+  drifted: Drifted = new Map(),
 ): Promise<ReadonlyMap<string, RecordedRegions>> {
   const at = await recordedCommit(record);
+  const placed = placedIndex(index, drifted);
   const known = new Set(index.modules.map((module) => module.file));
   const leftOut = leftOutFunctions(root, [...now.keys()].filter((file) => known.has(file)), { snapshot: record, ...(at === undefined ? {} : { cut: at }) });
-  const covered = coveringChange(index, now, { relations, leftOut });
+  const covered = coveringChange(placed, now, { relations, leftOut: placedLeftOut(leftOut, drifted) });
   const near = await nearTests(record, covered.filter((file) => file.recorded).map((file) => file.file), relations);
   const answers = new Map<string, RecordedRegions>();
   for (const change of covered) {
     const lines = await treeLines(root, change.file);
     answers.set(change.file, {
       recorded: change.recorded,
-      regions: regionsOf(change.regions, near.get(change.file), now.get(change.file) ?? [], lines, change.file, removed, coveringTestsInFile(index, change.file)),
+      regions: regionsOf(change.regions, near.get(change.file), now.get(change.file) ?? [], lines, change.file, removed, coveringTestsInFile(placed, change.file)),
     });
   }
   return answers;

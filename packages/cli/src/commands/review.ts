@@ -13,10 +13,11 @@
  * It runs after the suite, so the record it reads already describes the change.
  * That fixes two coordinates. The change starts where the recording stood
  * before the first run at this commit, when git says it is an ancestor: the
- * runs record keeps that commit, since the snapshot names this one. And the line
- * numbers the record holds are the working tree's, so coverage reads the diff
- * reversed, while the reading of each edit reads it forward, against the text
- * it replaced.
+ * runs record keeps that commit, since the snapshot names this one. And what
+ * the change wrote is told in the working tree's lines, so coverage reads the
+ * diff reversed, and a record cut from another text is carried to those lines
+ * first, while the reading of each edit reads it forward, against the text it
+ * replaced.
  */
 
 import { existsSync, realpathSync } from 'node:fs';
@@ -42,6 +43,7 @@ import { baseCases, casesMoved, namesByFile } from './review-base-cases.js';
 import { everySuiteRegions } from './review-suites.js';
 import { rowBlobs } from './record-rows-text.js';
 import { ranAsTree, recordedRegions, removedText } from './review-region.js';
+import { askedOf, driftedIn, unplacedNote } from './review-placed.js';
 import { packagesReachedIn, type PackageReach } from './review-install.js';
 import { changedPackagesOf } from './review-changed-packages.js';
 import { diffPoint, diffSince } from './since.js';
@@ -243,6 +245,8 @@ export interface Review {
   readonly runsUnread?: string;
   /** Why which text the record ran over is not known, when the source index could not be brought up to the checkout to name the tree's. */
   readonly notUpdated?: string;
+  /** Which changed files have no region named, when the text the record ran over could not be found. */
+  readonly unplaced?: string;
   /** Where the run's loads drifted from the walk against the mainline's, or why that was not checked (spec 0105). */
   readonly drift?: ReviewDrift;
 }
@@ -324,8 +328,9 @@ export async function review(request: ParsedReview, { motion: moves = true } = {
   const from = await recordedExecutionFile(root, request.suite, recorded.file);
   const now = inTreeLines(changedLines(backward), root, readings);
   const removed = removedText(forward);
-  const { index: changedCases } = await readExecutionFor(from, now);
-  const suiteRegions = await recordedRegions(from, changedCases, now, relations, root, removed);
+  const drifted = await driftedIn(from, root, now);
+  const { index: changedCases } = await readExecutionFor(from, askedOf(now, drifted));
+  const suiteRegions = await recordedRegions(from, changedCases, now, relations, root, removed, drifted);
   const covered = request.coverage === true
     ? await everySuiteRegions(root, { ...(recorded.declared === undefined ? {} : { suite: recorded.declared.name }), record: from, index: changedCases }, suiteRegions, now, relations, removed, names)
     : suiteRegions;
@@ -375,6 +380,7 @@ export async function review(request: ParsedReview, { motion: moves = true } = {
   // A change with no recorded module ran nothing yet.
   const record = measured.length > 0 && fresh.size === measured.length ? 'ran' : 'before';
   const head = await reviewedCommit(point.repository, root);
+  const unplaced = unplacedNote(drifted);
   const gap = await probesGap(from, root, request.suite);
   // The baseline is the mainline's record whatever base the cases were read from, fetched here when nothing asked for it yet.
   const drift: ReviewDrift = runs === undefined ? { unchecked: 'no runs record stands beside this record, so which test files this change observed whole is not known' } : await readReviewDrift({
@@ -401,6 +407,7 @@ export async function review(request: ParsedReview, { motion: moves = true } = {
     ...(gap === undefined ? {} : { probes: probesNote(gap) }),
     ...(unread === undefined ? {} : { runsUnread: runsUnreadNote(unread, against !== undefined) }),
     ...(notUpdated === undefined ? {} : { notUpdated: notUpdatedNote(notUpdated) }),
+    ...(unplaced === undefined ? {} : { unplaced }),
     drift,
   };
 }

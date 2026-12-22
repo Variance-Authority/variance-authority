@@ -57,9 +57,8 @@ export interface SuitePart {
 /**
  * Each changed region once, answered for by the suite whose cases came nearest,
  * and between two as near by the one with more cases. A file a suite ran on the
- * change is answered by the runs on the change alone: a record from before the
- * change places the edit by its old lines, counts what the edit moved as
- * written, and its cases reached the old code.
+ * change is answered by the runs on the change alone: the cases of a record from
+ * before the change reached the old code.
  */
 export function nearestOfEach<P extends SuitePart>(parts: readonly P[], rank: (part: P) => number = (part) => NEAREST.indexOf(part.region.reach)): P[] {
   const keyOf = (part: P) => `${part.file}\0${part.region.startLine}\0${part.region.endLine}\0${part.region.name}`;
@@ -80,8 +79,8 @@ export function nearestOfEach<P extends SuitePart>(parts: readonly P[], rank: (p
  *
  * `own` is the named suite's answer, read from `named.index`. Another suite
  * answers for a changed file only when it ran the file as the tree holds it
- * ({@link ranAsTree}): its rows are then in the tree's lines, and a row
- * recorded over other text would name lines the change moved. The suites are joined as the handover joins them, by
+ * ({@link ranAsTree}): its cases then
+ * ran the change, and a row recorded over other text holds those of the old code. The suites are joined as the handover joins them, by
  * {@link nearestOfEach}: each region is the part of the suite that came
  * nearest, and a named suite that ran the file as other text gives way to the
  * suites that ran it as the tree. When no other suite did, the named suite's
