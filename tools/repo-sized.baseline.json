@@ -84,10 +84,6 @@
     "count": 1
   },
   {
-    "at": "packages/sense/native/src/case_layer_napi.rs case_cut_apart",
-    "count": 1
-  },
-  {
     "at": "packages/sense/native/src/case_layer_napi.rs follow_case_cuts",
     "count": 1
   },

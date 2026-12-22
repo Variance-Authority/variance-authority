@@ -10,15 +10,10 @@
  * were never cut from.
  */
 
-import { BLOCK_KINDS } from './format-layout.js';
-import type { TestCoverageView } from './format-view.js';
-import { askCoverageFile } from './coverage-file.js';
-import { findModules } from './lookup.js';
 import { native } from '../addon.js';
 import { whyAbsent } from './native-modules.js';
 import { placeInTexts, type Placement } from './placed.js';
 import type { Cut } from './region-landing.js';
-import { NO_LINE } from './written-lines.js';
 
 /** A case index's module, as {@link casesCutApart} reads it. */
 export interface IndexedCut extends Cut {
@@ -44,17 +39,9 @@ export interface IndexedCut extends Cut {
  */
 export function casesCutApart(coverageFile: string, modules: readonly IndexedCut[]): ReadonlySet<string> {
   if (modules.length === 0) return new Set();
-  const cutApart = native()?.caseCutApart;
-  if (cutApart === undefined) throw new Error(`comparing the case index with its snapshot requires the Sense native addon: ${whyAbsent('caseCutApart')}`);
-  return askCoverageFile(coverageFile, (coverage) => {
-    const rows = new Map<string, readonly Cut[]>();
-    const apart = new Set<string>();
-    for (const module of modules) {
-      if (!rows.has(module.file)) rows.set(module.file, findModules(coverage, module.file).map((row) => snapshotCut(coverage, row)));
-      if (rows.get(module.file)!.some((cut) => cutApart(module.blocks, cut.blocks))) apart.add(module.file);
-    }
-    return apart;
-  });
+  const cutApart = native()?.casesCutApart;
+  if (cutApart === undefined) throw new Error(`comparing the case index with its snapshot requires the Sense native addon: ${whyAbsent('casesCutApart')}`);
+  return new Set(cutApart(coverageFile, modules));
 }
 
 /**
@@ -73,21 +60,4 @@ export function placeCases(
   return new Map([...placeInTexts(coverageFile, root, texts)].map(([file, placement]) => [file, apart.has(file)
     ? { frame: 'stale', ...(placement.at === undefined ? {} : { at: placement.at }), cutApart: true, place: () => undefined, recordedLine: () => undefined }
     : placement]));
-}
-
-/** The regions one snapshot row holds lines for, as a cut. */
-function snapshotCut(coverage: TestCoverageView, module: number): Cut {
-  const blocks: Cut['blocks'][number][] = [];
-  for (let block = coverage.moduleBlocks.at(module); block < coverage.moduleBlocks.at(module + 1); block += 1) {
-    const startLine = coverage.blockStart.at(block);
-    if (startLine === NO_LINE) continue;
-    blocks.push({
-      kind: BLOCK_KINDS[coverage.blockKind.at(block)]!,
-      name: coverage.string(coverage.blockName.at(block)),
-      path: coverage.string(coverage.blockPath.at(block)),
-      startLine,
-      endLine: coverage.blockEnd.at(block),
-    });
-  }
-  return { blocks };
 }

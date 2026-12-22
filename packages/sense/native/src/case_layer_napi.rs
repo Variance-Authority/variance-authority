@@ -1,7 +1,7 @@
 //! The case layering, as the Node side calls it: whole indexes in, whole
 //! indexes out, so no row crosses into V8 (spec 0100).
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use std::collections::{HashMap, HashSet};
 
@@ -12,10 +12,11 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use crate::case_readings_lay::{self, Announced, Run};
 use crate::off_thread::{off_thread_on_libuv, OffThread};
 
+use crate::journey_columns::FileFrame;
 use crate::journey_record::Block;
 
 use super::case_layer::{follow_cuts, layer, layer_before, Edits, Files, Present, RowCut};
-use super::case_layer_landing::{cut_apart, Edit, Hunk};
+use super::case_layer_landing::{Edit, Hunk};
 
 #[napi(object)]
 pub struct CaseHunk {
@@ -218,8 +219,22 @@ fn blocks_of(regions: Vec<CaseRegion>) -> Vec<Block> {
     regions.into_iter().map(|region| Block { kind: region.kind, name: region.name, path: region.path, start_line: region.start_line, end_line: region.end_line, source: false }).collect()
 }
 
-/// Whether a case index's cut of a module stands at other text than a snapshot row's cut of it.
-#[napi]
-pub fn case_cut_apart(index: Vec<CaseRegion>, snapshot: Vec<CaseRegion>) -> bool {
-    cut_apart(&blocks_of(index), &blocks_of(snapshot))
+/// One module of a case index: its file, and the regions it was cut into.
+#[napi(object)]
+pub struct IndexedModule {
+    pub file: String,
+    pub blocks: Vec<CaseRegion>,
+}
+
+/// The files of `modules` whose cut stands at other text than the snapshot's rows of them in the record at `coverage`.
+///
+/// bound: the files the caller asked about
+#[napi(catch_unwind)]
+pub fn cases_cut_apart(coverage: String, modules: Vec<IndexedModule>) -> napi::Result<Vec<String>> {
+    let modules: Vec<(String, Vec<Block>)> = modules.into_iter().map(|module| (module.file, blocks_of(module.blocks))).collect();
+    let mut record = FileFrame::open(Path::new(&coverage))
+        .and_then(|record| record.ok_or_else(|| format!("no test coverage record at {coverage}")))
+        .map_err(napi::Error::from_reason)?;
+    let apart = crate::coverage_rows::cases_cut_apart(&mut record, &modules).map_err(napi::Error::from_reason)?;
+    Ok(modules.into_iter().zip(apart).filter_map(|((file, _), apart)| apart.then_some(file)).collect())
 }

@@ -313,8 +313,8 @@ export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon
   layerCaseBefore?(kept: Uint8Array | undefined, retired: Uint8Array | undefined, ran: string[]): Buffer | null;
   /** The case index with each module `cuts` names laid onto that cut; `null` when every one already stands at it. `edit` is asked only of a module laid onto another cut. */
   followCaseCuts?(index: Uint8Array, cuts: NativeCaseCut[], edit: (file: string) => NativeCaseEdit | undefined): Buffer | null;
-  /** Whether a case index's cut of a module stands at other text than a snapshot row's cut of it: `native/src/case_layer_landing.rs`. */
-  caseCutApart?(index: readonly NativeCaseRegion[], snapshot: readonly NativeCaseRegion[]): boolean;
+  /** The files of `modules` whose cut stands at other text than the snapshot's rows of them in the record at `coverage`: `native/src/coverage_rows.rs`. */
+  casesCutApart?(coverage: string, modules: readonly { readonly file: string; readonly blocks: readonly NativeCaseRegion[] }[]): string[];
   /** Read a run's case journals for the case index a reporter lays. */
   openCaseJournals?(directory: string, root: string): NativeCaseJournals;
   /** The functions under folders in journey files, longest first, cut at `rows`, and the counts of what was not read: `native/src/journey_scope.rs`. */

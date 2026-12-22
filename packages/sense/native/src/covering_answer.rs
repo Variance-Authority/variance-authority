@@ -7,7 +7,6 @@ use std::path::{Component, Path, PathBuf};
 
 use serde::Serialize;
 
-use crate::journey::case_layer_landing::cut_apart;
 use crate::journey_columns::FileFrame;
 use crate::journey_journal::{FINISHED, STOPPED};
 use crate::journey_read::Journey;
@@ -195,7 +194,7 @@ pub(crate) fn answer(request: Request<'_>) -> Option<(i32, String)> {
             Ok(Block { kind: (*kind).to_owned(), name: journey.text(region.name)?.to_owned(), path: journey.text(region.path)?.to_owned(), start_line: region.start, end_line: region.end, source: region.source })
         });
         let held = held.collect::<Result<Vec<_>, String>>().ok()?;
-        if crate::coverage_rows::cuts_of(coverage, &request.file).ok()?.iter().any(|cut| cut_apart(&held, cut)) {
+        if crate::coverage_rows::cases_cut_apart(coverage, &[(request.file.clone(), held)]).ok()? != [false] {
             return None;
         }
     }
