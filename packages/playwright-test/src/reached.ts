@@ -11,43 +11,72 @@
 
 import type { ObservedSubject } from '@variance-authority/sense/journal';
 import type { FullProject, Suite, TestCase } from '@playwright/test/reporter';
+import { playwrightMatchers } from './file-selection.js';
 import { attemptKey, fileOwner, testCaseOf } from './test-coordinate.js';
 
+/** One test one project was to run, as whoever watched it end saw it. */
+export interface WatchedTest<Project> {
+  readonly owner: string;
+  readonly name: string;
+  readonly project: Project;
+  /** Every title below the project's name, then the tags: what a `grep` reads after that name. */
+  readonly title: string;
+  /** Whether the run holds evidence of the whole test. */
+  readonly settled: boolean;
+}
+
 /**
- * How many tests of each spec a finished run reached, by the spec's owner. A
- * spec with a test the run planned and did not reach has no entry.
+ * How many tests of each spec a run reached, by the spec's owner. A spec with
+ * a test that did not settle has no entry.
  *
  * Every project runs the tests the one text declares, except those its own
  * `grep` never takes, so a spec is reached as far as the project that missed
- * the most of them. `attempts` are the ones a worker handed evidence of.
+ * the most of them.
  */
-export function reachedOf(root: string, suite: Suite | undefined, attempts: ReadonlySet<string>): ReadonlyMap<string, number> {
-  const specs = new Map<string, { readonly seen: Map<string, TestCase>; readonly ran: Map<FullProject | undefined, Set<string>> }>();
+export function reachedOf<Project>(
+  tests: Iterable<WatchedTest<Project>>,
+  takes: (project: Project, title: string) => boolean,
+): ReadonlyMap<string, number> {
+  const specs = new Map<string, { readonly titles: Map<string, string>; readonly ran: Map<Project, Set<string>> }>();
   const missed = new Set<string>();
-  for (const test of suite?.allTests() ?? []) {
-    const owner = fileOwner(root, test.location.file);
-    if (!settled(test, attempts)) missed.add(owner);
-    const spec = specs.get(owner) ?? { seen: new Map(), ran: new Map() };
+  for (const { owner, name, project, title, settled } of tests) {
+    if (!settled) missed.add(owner);
+    const spec = specs.get(owner) ?? { titles: new Map(), ran: new Map() };
     specs.set(owner, spec);
-    const { name } = testCaseOf(test);
-    spec.seen.set(name, test);
-    const project = test.parent.project();
+    spec.titles.set(name, title);
     spec.ran.set(project, (spec.ran.get(project) ?? new Set()).add(name));
   }
   return new Map(
-    [...specs].flatMap(([owner, { seen, ran }]) => missed.has(owner) ? [] : [[
+    [...specs].flatMap(([owner, { titles, ran }]) => missed.has(owner) ? [] : [[
       owner,
       Math.min(...[...ran].map(([project, names]) =>
-        [...seen].filter(([name, test]) => names.has(name) || (project !== undefined && !takes(project, test))).length)),
+        [...titles].filter(([name, title]) => names.has(name) || !takes(project, title)).length)),
     ] as const]),
   );
 }
 
-/** Whether a project's own `grep` takes a test, matched as Playwright does: every title from the project's name down, then the tags. */
-export function takes({ name, grep, grepInvert }: FullProject, test: TestCase): boolean {
-  const title = [name, ...test.titlePath().slice(2), ...test.tags].join(' ');
-  const matches = (patterns: RegExp | readonly RegExp[]) => [patterns].flat().some((pattern) => title.search(pattern) !== -1);
-  return matches(grep) && !(grepInvert !== null && matches(grepInvert));
+/** The tests of a finished run as Playwright reports them. `attempts` are the ones a worker handed evidence of. */
+export function reportedTests(root: string, suite: Suite | undefined, attempts: ReadonlySet<string>): readonly WatchedTest<FullProject | undefined>[] {
+  return (suite?.allTests() ?? []).map((test) => ({
+    owner: fileOwner(root, test.location.file),
+    name: testCaseOf(test).name,
+    project: test.parent.project(),
+    title: titleOf(test),
+    settled: settled(test, attempts),
+  }));
+}
+
+/** What a project's `grep` reads of a test after the project's name. */
+export function titleOf(test: TestCase): string {
+  return [...test.titlePath().slice(2), ...test.tags].join(' ');
+}
+
+/** Whether a project's own `grep` takes the test of `title`, by Playwright's own matcher. */
+export function takes(project: FullProject | undefined, title: string): boolean {
+  if (project === undefined) return true;
+  const { titles } = playwrightMatchers();
+  const read = `${project.name} ${title}`;
+  return titles(project.grep)(read) && !(project.grepInvert !== null && titles(project.grepInvert)(read));
 }
 
 /** The subjects, each left complete only where the run reached every test its owner declares. */

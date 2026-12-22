@@ -1,6 +1,6 @@
 import type { FullProject, Suite, TestCase } from '@playwright/test/reporter';
 import { describe, expect, it } from 'vitest';
-import { reachedOf } from './reached.js';
+import { reachedOf, reportedTests, takes } from './reached.js';
 
 const desktop = { name: 'desktop', grep: /.*/, grepInvert: null } as FullProject;
 const mobile = { ...desktop, name: 'mobile' };
@@ -15,11 +15,11 @@ const passed = (name: string, project: FullProject, tags: readonly string[] = []
 }) as unknown as TestCase;
 
 /** How many tests of the spec a run of `tests` reached, with evidence of all but `lost`. */
-const reached = (tests: readonly TestCase[], lost?: string) => reachedOf(
+const reached = (tests: readonly TestCase[], lost?: string) => reachedOf(reportedTests(
   '/repository',
   { allTests: () => tests } as unknown as Suite,
   new Set(tests.filter((test) => test.id !== lost).map((test) => `${test.id}#0`)),
-).get('tests/cart.spec.ts');
+), takes).get('tests/cart.spec.ts');
 
 describe('how many tests of a spec a run reached', () => {
   it('counts a test two projects ran once', () => {
@@ -41,6 +41,13 @@ describe('how many tests of a spec a run reached', () => {
 
     // `--last-failed` ran one test of each: a filter both projects share hides neither gap.
     expect(reached([passed('adds', one), passed('removes', other)])).toBe(1);
+  });
+
+  it('asks of a `grep` what Playwright does, from the project name to the tags, however often it asks', () => {
+    // A `g` pattern remembers where it last matched, and would miss every other time.
+    const named = { ...desktop, name: 'named', grep: /^named cart\.spec\.ts (adds|removes) @fast$/g };
+
+    expect(reached([passed('adds', desktop, ['@fast']), passed('removes', desktop, ['@fast']), passed('adds', named, ['@fast'])])).toBe(1);
   });
 
   it('has no count when a test that passed was never handed over', () => {

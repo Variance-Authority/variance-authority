@@ -61,8 +61,7 @@ import {
 } from './observed.js';
 import { commitOf } from './commit.js';
 import { noteAnEmptyRecord } from './finished-files.js';
-import { laidProbes, landRun } from './commit-runs.js';
-import { unlessLeftOut } from './left-out.js';
+import { laidProbes, landable, landRun } from './commit-runs.js';
 import { markCheckout } from './cache-layers.js';
 import { repositoryRoot } from './repository-root.js';
 import { busyIndex, withIndexLock } from './index-lock.js';
@@ -446,7 +445,7 @@ export async function recordExecution(
     // onto nothing. A no-op here and after the first run.
     await prepareRecord(lock, root, laidProbes(current), { cacheRoot: options.cacheRoot });
     // Read here, because the record this lands on is certain only once it is prepared.
-    const held = unlessLeftOut(coverageFile, { current, cases }, options.leftOut);
+    const held = landable(coverageFile, { current, cases }, options.leftOut);
     await landRun(coverageFile, held.current, root, options.cacheRoot, held.cases, options.checks === undefined ? undefined : landedChecks(options.checks, commit));
     markCheckout(repositoryRoot(root), options.cacheRoot);
   });

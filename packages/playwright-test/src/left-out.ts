@@ -7,16 +7,16 @@
  * before it collects, and only the configuration still says it has the spec.
  */
 
-import type { FullProject, TestCase } from '@playwright/test/reporter';
+import type { FullProject } from '@playwright/test/reporter';
 import { sep } from 'node:path';
-import { fileMatcher } from './file-selection.js';
+import { playwrightMatchers } from './file-selection.js';
 import { takes } from './reached.js';
 
-/** Where a spec ran: its absolute path, the projects by name, and its tests where the whole run was seen. */
+/** Where a spec ran: its absolute path, the projects by name, and its tests' titles (`titleOf`) where the whole run was seen. */
 export interface Ran {
   readonly file: string;
   readonly projects: ReadonlySet<string>;
-  readonly tests?: readonly TestCase[];
+  readonly titles?: readonly string[];
 }
 
 /**
@@ -30,13 +30,13 @@ export function leftOut(
 ): ReadonlyMap<string, readonly string[]> {
   // One project has no other to leave out, and asks Playwright for no matcher.
   if (configured.length < 2) return new Map();
-  const matcher = fileMatcher();
+  const { files: matcher } = playwrightMatchers();
   const projects = configured.map((project) => ({ project, matches: matcher(project.testMatch), ignores: matcher(project.testIgnore) }));
   return new Map(
-    [...ran].flatMap(([owner, { file, projects: here, tests }]) => {
+    [...ran].flatMap(([owner, { file, projects: here, titles }]) => {
       const missing = projects.filter(({ project, matches, ignores }) =>
         !here.has(project.name) &&
-        tests?.some((test) => takes(project, test)) !== false &&
+        titles?.some((title) => takes(project, title)) !== false &&
         file.startsWith(project.testDir.endsWith(sep) ? project.testDir : `${project.testDir}${sep}`) &&
         matches(file) && !ignores(file));
       return missing.length === 0 ? [] : [[owner, missing.map(({ project }) => project.name)] as const];

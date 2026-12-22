@@ -13,35 +13,26 @@
 // TODO: only Playwright's reporter names the projects a run left out. Jest's
 // `--selectProjects` and the `--project` of Vitest and Rstest still land whole.
 
-import { existsSync } from 'node:fs';
-import type { FreshCases } from './case-landing.js';
-import { casesRecordedOver } from './case-record.js';
-import { idPrefix } from './cases.js';
-import { laidProbes } from './commit-runs.js';
+import { idPrefix, type CaseCoordinate } from './cases.js';
 import type { CoverageTest } from './coverage.js';
-import { decodeExecutionTests } from './execution-format.js';
-import type { RunCoverage } from './format.js';
 
-/** The run as it may land on the record at `coverageFile`, which the caller holds. */
-export function unlessLeftOut<Cases extends FreshCases | undefined>(
-  coverageFile: string,
-  run: { readonly current: RunCoverage; readonly cases: Cases },
-  leftOut: ReadonlyMap<string, readonly string[]> | undefined,
-): { readonly current: RunCoverage; readonly cases: Cases } {
-  if (leftOut === undefined || leftOut.size === 0 || !existsSync(coverageFile)) return run;
-  const index = casesRecordedOver(coverageFile).index;
-  const left = new Set([...leftOut.values()].flat());
-  const held = index === undefined ? undefined : new Set(decodeExecutionTests(index).flatMap(({ id, file }) =>
-    [...left].filter((project) => id.startsWith(idPrefix(file, project === '' ? undefined : project)))));
-  const named = new Set(run.cases === undefined ? [] : decodeExecutionTests(run.cases.fresh).map(({ file }) => file));
+/**
+ * The run's rows, each incomplete where the record may hold a project of its
+ * file that `leftOut` names. `named` are the files the run named a case for,
+ * and `held` the record's cases, absent when it names none.
+ */
+export function unlessLeftOut(
+  tests: readonly CoverageTest[],
+  leftOut: ReadonlyMap<string, readonly string[]>,
+  named: ReadonlySet<string>,
+  held: readonly Pick<CaseCoordinate, 'id' | 'file'>[] | undefined,
+): readonly CoverageTest[] {
+  const left = [...new Set([...leftOut.values()].flat())];
+  const projects = held === undefined ? undefined : new Set(held.flatMap(({ id, file }) =>
+    left.filter((project) => id.startsWith(idPrefix(file, project === '' ? undefined : project)))));
   // Crossings no case is named for, in the record or in this run's file, may be a left-out project's.
-  const spoiled = ({ file }: CoverageTest) =>
-    leftOut.get(file)?.some((project) => held === undefined || !named.has(file) || held.has(project)) === true;
-  if (!run.current.tests.some((test) => test.complete && spoiled(test))) return run;
-  const tests = run.current.tests.map((test) => (spoiled(test) ? { ...test, complete: false } : test));
-  return {
-    // A run that laid no module lands its cases alone and retires no row.
-    current: laidProbes(run.current) === undefined ? run.current : { ...run.current, tests },
-    cases: run.cases === undefined ? run.cases : { ...run.cases, run: { ...run.cases.run, tests } },
-  };
+  return tests.map((test) =>
+    leftOut.get(test.file)?.some((project) => projects === undefined || !named.has(test.file) || projects.has(project)) === true
+      ? { ...test, complete: false }
+      : test);
 }

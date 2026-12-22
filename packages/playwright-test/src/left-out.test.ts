@@ -1,4 +1,4 @@
-import type { FullProject, TestCase } from '@playwright/test/reporter';
+import type { FullProject } from '@playwright/test/reporter';
 import { describe, expect, it } from 'vitest';
 import { leftOut } from './left-out.js';
 
@@ -6,13 +6,13 @@ const project = (name: string, own: Partial<FullProject> = {}) =>
   ({ name, testDir: '/repository/tests', testMatch: '**/*.spec.ts', testIgnore: [], grep: /.*/, grepInvert: null, ...own }) as FullProject;
 
 /** Which projects a run of `cart.spec.ts` in `ran` left out, of `configured`, where the run saw its tests or could not. */
-function missing(configured: readonly FullProject[], ran: readonly string[], tests?: readonly TestCase[]) {
+function missing(configured: readonly FullProject[], ran: readonly string[], titles?: readonly string[]) {
   return leftOut(configured, new Map([
-    ['tests/cart.spec.ts', { file: '/repository/tests/cart.spec.ts', projects: new Set(ran), ...(tests === undefined ? {} : { tests }) }],
+    ['tests/cart.spec.ts', { file: '/repository/tests/cart.spec.ts', projects: new Set(ran), ...(titles === undefined ? {} : { titles }) }],
   ])).get('tests/cart.spec.ts');
 }
 
-const tagged = (...tags: readonly string[]) => ({ titlePath: () => ['', 'desktop', 'cart.spec.ts', 'adds'], tags }) as unknown as TestCase;
+const tagged = (...tags: readonly string[]) => ['cart.spec.ts', 'adds', ...tags].join(' ');
 
 describe('the projects a run left out of a file', () => {
   it.each([

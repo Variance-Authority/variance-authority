@@ -78,15 +78,18 @@ export class SkippedFiles extends RegExp {
   }
 }
 
-/** Playwright's own reading of a project's `testMatch` or `testIgnore`. */
-export function fileMatcher(): (patterns: unknown) => (file: string) => boolean {
+type Matcher = (patterns: unknown) => (text: string) => boolean;
+
+/** Playwright's own readings of a project's patterns: `files` of `testMatch` and `testIgnore`, `titles` of `grep` and `grepInvert`. */
+export function playwrightMatchers(): { readonly files: Matcher; readonly titles: Matcher } {
   // The `playwright` installed beside the adopter's `@playwright/test`, not
   // ours, and an internal no export of it opens: only a load from there reaches it.
   const playwright = createRequire(createRequire(import.meta.url).resolve('@playwright/test/package.json'));
-  const { createFileMatcher } = playwright('playwright/lib/util') as {
-    createFileMatcher: (patterns: unknown) => (file: string) => boolean;
+  const { createFileMatcher, createTitleMatcher } = playwright('playwright/lib/util') as {
+    readonly createFileMatcher: Matcher;
+    readonly createTitleMatcher: Matcher;
   };
-  return (patterns) => createFileMatcher(patterns);
+  return { files: (patterns) => createFileMatcher(patterns), titles: (patterns) => createTitleMatcher(patterns) };
 }
 
 /**
@@ -94,6 +97,6 @@ export function fileMatcher(): (patterns: unknown) => (file: string) => boolean 
  * through and a project's `testMatch` takes, matched as Playwright matches it.
  */
 export function keptFiles(asked: FileSelection, testMatches: readonly unknown[]): readonly string[] {
-  const matchers = testMatches.map(fileMatcher());
+  const matchers = testMatches.map(playwrightMatchers().files);
   return [...asked.passed].filter((file) => matchers.some((matches) => matches(file))).map((file) => fileOwner(asked.root, resolve(file)));
 }

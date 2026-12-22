@@ -43,6 +43,7 @@
 
 // compass: variance-authority.reach
 
+import { existsSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { followRowsIn } from './case-cuts.js';
 import { editsBetween } from './region-edit.js';
@@ -53,10 +54,12 @@ import { casesRecordedOver, recordOfCases, withCaseSections, withoutChecks } fro
 import { commitRunsFile, readCommitRuns } from './commit-runs-read.js';
 import { commitRunsText, storyRunsOver, withoutStoryRuns } from './commit-runs-text.js';
 import { askCoverageFile } from './coverage-file.js';
+import { decodeExecutionTests } from './execution-format.js';
 import { anotherBuilds, layeredOver, recordBytes } from './format-layer.js';
 import type { RunCoverage } from './format.js';
 import { RecordWithoutCoverage } from './format-validation.js';
 import { openTestCoverage } from './format-view.js';
+import { unlessLeftOut } from './left-out.js';
 import type { TestCoverage } from './coverage.js';
 import { keepRecordedInstall, type KeptInstall } from './kept-install.js';
 import { keepRecordedTexts, landedTree, ranOverTexts, type KeptTexts, type LandedTree } from './kept-texts.js';
@@ -192,6 +195,23 @@ export type RecordedTests = Pick<TestCoverage, 'instrumentation' | 'commit'> & {
  */
 export function laidProbes(current: Pick<TestCoverage, 'instrumentation' | 'modules' | 'tests'>): string | undefined {
   return current.modules.length === 0 && current.tests.every((test) => test.complete) ? undefined : current.instrumentation;
+}
+
+/** The run as it may land on the record at `coverageFile`, whose lock the caller holds, given the projects it left out (`left-out.ts`). */
+export function landable<Cases extends FreshCases | undefined>(
+  coverageFile: string,
+  run: { readonly current: RunCoverage; readonly cases: Cases },
+  leftOut: ReadonlyMap<string, readonly string[]> = new Map(),
+): { readonly current: RunCoverage; readonly cases: Cases } {
+  if (leftOut.size === 0 || !existsSync(coverageFile)) return run;
+  const { index } = casesRecordedOver(coverageFile);
+  const named = new Set(run.cases === undefined ? [] : decodeExecutionTests(run.cases.fresh).map(({ file }) => file));
+  const tests = unlessLeftOut(run.current.tests, leftOut, named, index === undefined ? undefined : decodeExecutionTests(index));
+  return {
+    // A run that laid no module lands its cases alone and retires no row.
+    current: laidProbes(run.current) === undefined ? run.current : { ...run.current, tests },
+    cases: run.cases === undefined ? run.cases : { ...run.cases, run: { ...run.cases.run, tests } },
+  };
 }
 
 /**

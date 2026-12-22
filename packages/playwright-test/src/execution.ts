@@ -48,7 +48,7 @@ import type { ExecutionRecorder } from './execution-recorder.js';
 import type { ExecutionRecording } from './execution-recording.js';
 import { quietly } from './quiet.js';
 import { leftOut, type Ran } from './left-out.js';
-import { onlyWhole } from './reached.js';
+import { onlyWhole, reachedOf, takes, type WatchedTest } from './reached.js';
 import { reachedLines } from './reached-lines.js';
 import { attemptKey, caseKey, ownerOf, type ObservedTest } from './test-coordinate.js';
 import { visitedPaths } from './visited-paths.js';
@@ -298,13 +298,9 @@ export function createExecutionRecorder(
     });
   }
 
-  /** How many of each owner's tests this process saw finish, by name; a direct session marks none, so it reaches none. */
-  function reachedHere(): ReadonlyMap<string, number> {
-    const names = new Map<string, Set<string>>();
-    for (const [key, { of }] of cases) {
-      if (stopped.get(key) === false) names.set(of.file, (names.get(of.file) ?? new Set()).add(of.name));
-    }
-    return new Map([...names].map(([owner, { size }]) => [owner, size]));
+  /** The tests this process ran, all of the one project a worker runs, so no `grep` of another's is asked. */
+  function watchedHere(): readonly WatchedTest<undefined>[] {
+    return [...cases].map(([key, { of }]) => ({ owner: of.file, name: of.name, title: of.name, project: undefined, settled: stopped.get(key) === false }));
   }
 
   async function contribute(): Promise<void> {
@@ -406,7 +402,7 @@ export function createExecutionRecorder(
     }
     const record = await recordExecution({
       root,
-      subjects: inWorker ? onlyWhole(joined, Object.fromEntries(declared), reachedHere()) : joined,
+      subjects: inWorker ? onlyWhole(joined, Object.fromEntries(declared), reachedOf(watchedHere(), takes)) : joined,
       leftOut: leftOut(configured, ran),
       ...(recording.cacheRoot === undefined ? {} : { cacheRoot: recording.cacheRoot }),
       ...(recording.coverageFile === undefined ? {} : { coverageFile: resolve(start, recording.coverageFile) }),

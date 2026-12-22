@@ -34,7 +34,7 @@ import { repositoryRoot } from '@variance-authority/sense/cache-root';
 import { runOrder, selectedLines, type SuiteTimes } from '@variance-authority/sense/suites';
 import { fileSelection, keptFiles } from './file-selection.js';
 import { leftOut, type Ran } from './left-out.js';
-import { onlyWhole, reachedOf } from './reached.js';
+import { onlyWhole, reachedOf, reportedTests, takes, titleOf } from './reached.js';
 import { commandLineGrep, flagged, grepOf, runMode } from './run-scope.js';
 import { fileOf, fileOwner, testCaseOf } from './test-coordinate.js';
 import { dirname, resolve } from 'node:path';
@@ -307,14 +307,14 @@ export default class implements Reporter {
 
   /** Where each spec of the run was collected. */
   #ran(): ReadonlyMap<string, Ran> {
-    const ran = new Map<string, { readonly file: string; readonly projects: Set<string>; readonly tests: TestCase[] }>();
+    const ran = new Map<string, { readonly file: string; readonly projects: Set<string>; readonly titles: string[] }>();
     for (const test of this.#suite?.allTests() ?? []) {
       const { file } = test.location;
       const owner = fileOwner(this.#root, file);
-      const here = ran.get(owner) ?? { file, projects: new Set(), tests: [] };
+      const here = ran.get(owner) ?? { file, projects: new Set(), titles: [] };
       ran.set(owner, here);
       here.projects.add(test.parent.project()?.name ?? '');
-      here.tests.push(test);
+      here.titles.push(titleOf(test));
     }
     return ran;
   }
@@ -330,7 +330,7 @@ export default class implements Reporter {
       // A run that staged nothing — a grep or a selection that left no case —
       // still replaces the checks, or the run before it would answer for it.
       if (staged.subjects.length === 0) return await recordChecks(where, checks);
-      const reached = reachedOf(this.#root, this.#suite, new Set(staged.attempts));
+      const reached = reachedOf(reportedTests(this.#root, this.#suite, new Set(staged.attempts)), takes);
       const record = await recordExecution({
         root: this.#root,
         subjects: onlyWhole(staged.subjects, staged.declared ?? {}, reached),
