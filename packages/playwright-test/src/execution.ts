@@ -123,7 +123,7 @@ export function createExecutionRecorder(
     if (accumulated !== undefined) accumulated.complete = false;
   };
   // The calls no journey was on, each with how many reports were in once it was answered.
-  const uncarried: { readonly owner: string; after: number }[] = [];
+  const uncarried: { readonly owner: string | undefined; after: number }[] = [];
   // The cases whose story is missing a document, until it is written.
   const lostCases = new Set<string>();
   let seen = false;
@@ -246,7 +246,8 @@ export function createExecutionRecorder(
           // A scope opened since, and not one that settled since: it may have
           // taken what the head held before the call was answered.
           const served = new Set(reports.slice(after).filter(({ opened }) => opened !== undefined).map(({ head }) => head));
-          if (!heads.every((head) => served.has(head))) retire(owner);
+          if (heads.every((head) => served.has(head))) continue;
+          for (const each of owner === undefined ? declared.keys() : [owner]) retire(each);
         }
         await contribute();
       } finally {

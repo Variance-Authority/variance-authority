@@ -40,6 +40,8 @@ interface LoadedSuite {
 
 interface LoadedTest {
   readonly location: Location;
+  /** The `test` it was declared with: one layer of fixtures for each `extend` behind it. */
+  readonly _testType?: { readonly fixtures?: readonly { readonly fixtures: Readonly<Record<string, unknown>> }[] };
 }
 
 interface LoadedHook {
@@ -47,11 +49,17 @@ interface LoadedHook {
   readonly location: Location;
 }
 
+/** The fixture Playwright sets up or tears down now, by the title its reports give it. */
+interface RunningFixture {
+  readonly title: string;
+  readonly phase: 'setup' | 'teardown';
+}
+
 /** The parts of a worker's `TestInfo` that Playwright keeps to itself. */
 interface WorkerTestInfo {
   readonly _currentHookType?: unknown;
   readonly _requireFile?: unknown;
-  readonly _timeoutManager?: { readonly _running?: { readonly runnable?: { readonly location?: Location } } };
+  readonly _timeoutManager?: { readonly _running?: { readonly runnable?: { readonly location?: Location; readonly fixture?: RunningFixture } } };
 }
 
 /** How many `describe`s enclose each `beforeEach` read so far, by its declared location. */
@@ -59,6 +67,9 @@ const depths = new WeakMap<Location, number>();
 
 /** The test files read so far, each with how many tests every file it loaded declares: a helper may declare some. */
 const read = new Map<string, Map<string, number>>();
+
+/** The `test`s the files read so far declare tests with. */
+const testTypes = new Set<NonNullable<LoadedTest['_testType']>>();
 
 /** Why this worker cannot say a hook's `describe`, once found. */
 let unread: Error | undefined;
@@ -81,6 +92,29 @@ export async function enterDescribes(testInfo: TestInfo): Promise<number> {
     unread = error as Error;
     throw unread;
   }
+}
+
+/**
+ * Whether what runs now is the setup of a fixture the whole worker shares. A
+ * fixture whose scope cannot be read counts as one: what it asks for is then
+ * kept for every spec, and none is skipped over it.
+ */
+export function setsUpWorker(testInfo: TestInfo): boolean {
+  const fixture = (testInfo as unknown as WorkerTestInfo)._timeoutManager?._running?.runnable?.fixture;
+  if (fixture?.phase !== 'setup') return false;
+  let known = false;
+  for (const { fixtures: layers = [] } of testTypes) {
+    for (const { fixtures } of layers) {
+      for (const [name, value] of Object.entries(fixtures)) {
+        const options = (Array.isArray(value) ? value[1] : undefined) as { scope?: string; title?: string } | undefined;
+        if ((options?.title ?? name) !== fixture.title) continue;
+        // An override may leave the scope out, and has the one it overrides.
+        if (options?.scope === 'worker') return true;
+        known = true;
+      }
+    }
+  }
+  return !known;
 }
 
 async function readDescribes(worker: WorkerTestInfo): Promise<ReadonlyMap<string, number>> {
@@ -120,7 +154,8 @@ function readSuite(suite: LoadedSuite, enclosing: number, tests: Map<string, num
     if ('_entries' in entry) {
       readSuite(entry, depth, tests);
     } else {
-      const { file } = (entry as LoadedTest).location;
+      const { location: { file }, _testType: testType } = entry as LoadedTest;
+      if (testType !== undefined) testTypes.add(testType);
       tests.set(file, (tests.get(file) ?? 0) + 1);
     }
   }

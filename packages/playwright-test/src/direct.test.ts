@@ -59,6 +59,17 @@ describe('a `createVariance` session in a spec whose tests cannot be counted', (
     });
   });
 
+  it('starts and closes for a run that names its spec and records nothing', async () => {
+    await inRoot(async (root) => {
+      const variance = await createVariance(page, { owner: 'tests/checkout.spec.ts' }, {
+        bundle: '',
+        baselines: resolve(root, 'baselines'),
+        materialization: { kind: 'in-place' },
+      });
+      await variance.close();
+    });
+  });
+
   it('says so of a spec that hands over a description of its run', async () => {
     vi.resetModules();
     const { createVariance: fresh } = await import('./direct.js');

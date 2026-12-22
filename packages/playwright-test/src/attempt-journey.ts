@@ -42,6 +42,8 @@ interface Instrumented {
 export interface AttemptJourney {
   /** The journey, minted once, for whoever it takes over from. */
   readonly mint: () => Promise<MintedJourney | undefined>;
+  /** The journey, where it was minted. */
+  readonly held: () => MintedJourney | undefined;
   /** Put the journey on `context`, once, minting it for the first; resolves to its id, or nothing where no head is recorded. */
   readonly carry: (context: BrowserContext) => Promise<string | undefined>;
   /** Look, before `context` closes, whether it still holds the journey. */
@@ -70,10 +72,27 @@ interface Carried {
   readonly gone: () => void;
 }
 
-/** `lose` is told of a request that left without the journey, or that nobody can say carried it by the time the attempt ends. */
-export function attemptJourney(mint: () => Promise<MintedJourney | undefined>, lose: () => void): AttemptJourney {
+/** Who else asks for something while the attempt runs: when, by which journey, and who to tell of a request that left without it. */
+export interface Asker extends Pick<AttemptJourney, 'mint' | 'held'> {
+  readonly asks: () => boolean;
+  readonly lose: () => void;
+}
+
+/**
+ * `lose` is told of a request that left without the journey, or that nobody can
+ * say carried it by the time the attempt ends. `other` is asked at each of
+ * Playwright's API calls whether the call is its own: a fixture the worker
+ * shares is set up while the first test to need it runs, and what it asks for is
+ * no more that test's than the next one's.
+ */
+export function attemptJourney(mint: Asker['mint'], lose: Asker['lose'], other?: Asker): AttemptJourney {
   let minting: Promise<MintedJourney | undefined> | undefined;
   let minted: MintedJourney | undefined;
+  // The journey on the contexts now, and who loses with it.
+  let on: MintedJourney | undefined;
+  let losing = lose;
+  const losers = new Set([lose]);
+  const loseAll = (): void => losers.forEach((told) => told());
   const carrying = new Map<BrowserContext, Carried>();
   const open = new Set<object>();
   const fetching = new Set<object>();
@@ -87,7 +106,7 @@ export function attemptJourney(mint: () => Promise<MintedJourney | undefined>, l
     carrying.delete(context);
     carried?.gone();
     // Nobody can say any more what its last requests carried.
-    if (carried?.on === true && !carried.seen) lose();
+    if (carried?.on === true && !carried.seen) loseAll();
   };
 
   const missed = (request: Request): void => {
@@ -99,9 +118,9 @@ export function attemptJourney(mint: () => Promise<MintedJourney | undefined>, l
     unjudged.add(request);
     void quietly(request, () => request.allHeaders()).then(
       ({ cookie = '' }) => {
-        if (unjudged.delete(request) && !cookies.every(({ name }) => cookie.includes(`${name}=`))) lose();
+        if (unjudged.delete(request) && !cookies.every(({ name }) => cookie.includes(`${name}=`))) loseAll();
       },
-      () => unjudged.delete(request) && lose(),
+      () => unjudged.delete(request) && loseAll(),
     );
   };
   const hearOn = (context: BrowserContext): void => {
@@ -124,7 +143,7 @@ export function attemptJourney(mint: () => Promise<MintedJourney | undefined>, l
   // Expired together, not cleared by name: in Playwright 1.55
   // `clearCookies({ name })` empties the jar and puts the rest back, so two at
   // once restore each other's cookie and the spec's own go missing.
-  const put = async (expired: boolean, journey = minted): Promise<void> => {
+  const put = async (expired: boolean, journey = on): Promise<void> => {
     const cookies = (journey?.cookies ?? []).map((cookie) => (expired ? { ...cookie, expires: 0 } : cookie));
     // A browser that went away took the cookies with it.
     await Promise.all([...carrying].map(([context, carried]) => write(context, carried, cookies).catch(() => {})));
@@ -138,30 +157,45 @@ export function attemptJourney(mint: () => Promise<MintedJourney | undefined>, l
    */
   const look = async (context: BrowserContext, last: boolean): Promise<void> => {
     const carried = carrying.get(context);
-    if (carried === undefined || minted === undefined) return;
+    if (carried === undefined || on === undefined) return;
     if (heard.has(context)) {
       carried.seen ||= last;
       return;
     }
-    const { cookies } = minted;
+    const { cookies } = on;
+    const loses = losing;
     const jar = await Promise.race([carried.closed, quietly(context, () => context.cookies(cookies.map(({ url }) => url)))]).catch(() => {});
     if (jar === undefined) return;
     carried.seen ||= last;
-    if (!cookies.every(({ name, value }) => jar.some((held) => held.name === name && held.value === value))) lose();
+    if (!cookies.every(({ name, value }) => jar.some((held) => held.name === name && held.value === value))) loses();
   };
 
   const lookAll = (last: boolean): void => void looks.push(...[...carrying.keys()].map((context) => look(context, last)));
 
+  /** Have every context carry the journey of whoever asks from here on. */
+  const turn = (): void => {
+    // One that holds no journey opened no context, and none of these is its own.
+    const asker = other?.asks() === true && other.held() !== undefined ? other : undefined;
+    const journey = asker === undefined ? minted : asker.held();
+    if (over || journey === undefined || journey === on) return;
+    lookAll(false);
+    on = journey;
+    losing = asker?.lose ?? lose;
+    losers.add(losing);
+    if (open.size === 0) void put(false);
+  };
+
   const calls: ApiCallListener = {
     // One connection keeps its order: what is sent here is done before the call.
     onApiCallBegin: (call, { type, method }) => {
+      turn();
       // Its contexts go with it, and none of them is said to close first.
       if (type === 'Browser' && method === 'close') lookAll(true);
       if (method === 'fetch') fetching.add(call);
       const reads = JAR_CALLS.has(method);
       if (reads) open.add(call);
       // `context.request` sends what the jar holds, and no page announces it.
-      if ((reads || method === 'fetch') && open.size > 0 && fetching.size > 0) lose();
+      if ((reads || method === 'fetch') && open.size > 0 && fetching.size > 0) losing();
       if (!reads) return;
       lookAll(false);
       hear();
@@ -176,14 +210,18 @@ export function attemptJourney(mint: () => Promise<MintedJourney | undefined>, l
     },
   };
 
-  const mintOnce = () => (minting ??= mint());
+  const mintOnce = () => (minting ??= mint().then((journey) => (minted = journey)));
   return {
     mint: mintOnce,
+    held: () => minted,
     leave: (context) => look(context, true),
     carry: async (context) => {
-      minted = await mintOnce();
+      await mintOnce();
       if (minted === undefined || over) return undefined;
-      const { cookies, journey } = minted;
+      // Both in hand before a call needs either: one about to be sent waits for nothing.
+      if (other?.asks() === true) await other.mint();
+      if (over) return undefined;
+      turn();
       if (heardBy === undefined) {
         heardBy = (context as Instrumented)._instrumentation;
         heardBy?.addListener(calls);
@@ -195,7 +233,7 @@ export function attemptJourney(mint: () => Promise<MintedJourney | undefined>, l
         const entry: Carried = { closed, gone: announce, put: closed, on: false, seen: false };
         carrying.set(context, (carried = entry));
         // One that refused it and still asks for something is heard asking.
-        entry.put = write(context, entry, cookies).then(
+        entry.put = write(context, entry, on!.cookies).then(
           () => void (entry.on = carrying.has(context)),
           () => hearOn(context),
         );
@@ -203,7 +241,7 @@ export function attemptJourney(mint: () => Promise<MintedJourney | undefined>, l
         context.on('close', gone);
       }
       await carried.put;
-      return journey;
+      return minted.journey;
     },
     end: async (next) => {
       // A call the test did not wait for may end after this, and puts nothing
@@ -217,7 +255,7 @@ export function attemptJourney(mint: () => Promise<MintedJourney | undefined>, l
       unhear();
       heardBy?.removeListener(calls);
       heardBy = undefined;
-      if (unjudged.size > 0) lose();
+      if (unjudged.size > 0) loseAll();
       unjudged.clear();
       for (const context of carrying.keys()) context.off('close', gone);
       return [...carrying.keys()];

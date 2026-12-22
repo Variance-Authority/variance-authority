@@ -203,6 +203,23 @@ live('a journey that crosses into a service', () => {
     });
   }, 120_000);
 
+  it('keeps every spec for what a worker fixture asked for while the first test to need it ran', async () => {
+    await inFreshWork(async (work) => {
+      const run = await playwright(work, { VA_CASES: '1', VA_WORKERS: '1', VA_SPECS: 'shared-setup/*.spec.mjs' });
+      expect(run, run.output).toMatchObject({ code: 0 });
+      expect(run.output).toContain('2 passed');
+
+      const coverage = join(work, 'coverage.bin');
+      const index = decodeExecutionIndex(await readFile(coverage));
+      const dollars = coveringTests(index, { file: at('src/pricing.mjs'), line: await lineOf("'1200 USD'") });
+      const euros = await selectTestFiles(coverage, diffAt(at('src/pricing.mjs'), await lineOf("'1200 EUR'")));
+      expect({ dollars: dollars.map((test) => test.name), euros }).toEqual({
+        dollars: ['is the first to read the rate', 'is the second to read the rate'],
+        euros: [at('src/shared-setup/first.spec.mjs'), at('src/shared-setup/second.spec.mjs')],
+      });
+    });
+  }, 120_000);
+
   it('keeps a spec for what its `afterAll` asked for, when no test runs after it', async () => {
     await inFreshWork(async (work) => {
       const run = await playwright(work, { VA_CASES: '1', VA_WORKERS: '1', VA_SPECS: 'after-last/*.spec.mjs' });

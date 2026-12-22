@@ -1004,10 +1004,9 @@ about the environment. `origin` overrides the origin the cookies are scoped to
 and defaults to the project's `baseURL`. A path in either is ignored.
 
 While no test runs, a context carries a journey that names no test, whether your
-worker shares it or a hook opened it. What a `beforeAll`, an `afterAll` or an
-automatic worker fixture asks for through it counts for every spec that worker ran.
-A worker fixture that a test is the first to ask for is set up during that test, and
-what it asks for then counts for that test's spec alone.
+worker shares it or a hook opened it. So does a context that a worker fixture opens or
+uses while it is set up, even during a test. What a `beforeAll`, an `afterAll` or a worker
+fixture asks for through it counts for every spec that worker ran.
 The `request` fixture carries no journey, because a state you save from it would
 hold one. What the service ran for it arrives with the next journey the service
 serves. When none follows in that worker, the spec is recorded as incomplete and

@@ -135,6 +135,19 @@ describe('enterDescribes', () => {
     expect(await enterDescribes(worker({ _requireFile: flags, file: '/repo/tests/helper.ts' }))).toBe(0);
   });
 
+  // Ours are the fixtures here: the file extends its `test` with them.
+  it.each([
+    ['a worker fixture', { title: 'varianceRecorder', phase: 'setup' }, true],
+    ['a worker fixture torn down', { title: 'varianceRecorder', phase: 'teardown' }, false],
+    ['a fixture of the test', { title: 'varianceDocuments', phase: 'setup' }, false],
+    ['one the file does not declare', { title: 'unheard of', phase: 'setup' }, true],
+    ['no fixture', undefined, false],
+  ])('says whether the worker shares what is set up now: %s', async (_, fixture, shared) => {
+    const { enterDescribes, setsUpWorker } = await fresh();
+    await enterDescribes(worker({ _requireFile: flags }));
+    expect(setsUpWorker(worker({ _timeoutManager: { _running: { runnable: { fixture } } } }))).toBe(shared);
+  });
+
   it.each(['_type', '_hooks', '_entries'] as const)(
     'throws at setup for a suite tree whose suites carry no %s',
     async (field) => {

@@ -34,7 +34,7 @@ import type { RecorderFixture } from './completed.js';
 import type { VarianceEventWorkerFixtures } from './events.js';
 import { heardRequests } from './requests.js';
 import { testOf } from './test-coordinate.js';
-import { endAttempt, endBetweenTests } from './worker-journey.js';
+import { endAttempt, endBetweenTests, workerDuring } from './worker-journey.js';
 
 export interface VarianceDocumentFixtures {
   /**
@@ -130,7 +130,7 @@ export const varianceDocumentFixtures: Fixtures<
       } finally {
         instrumentation?.removeListener(listener);
         byTest.delete(testInfo);
-        await documents.close().finally(() => endAttempt(documents.journey, varianceRecorder, varianceRecorder.owner(testInfo), origin));
+        await documents.close().finally(() => endAttempt(documents.journey, varianceRecorder, origin));
       }
     },
     { auto: true },
@@ -240,7 +240,7 @@ function testDocuments(
   let opened: Statement | undefined;
   let late = false;
   let lost = false;
-  const journey = attemptJourney(() => recorder.join(owner, origin, subject), () => recorder.mark(owner, false));
+  const journey = attemptJourney(() => recorder.join(owner, origin, subject), () => recorder.mark(owner, false), workerDuring(recorder, testInfo));
   let closed = false;
   let draining: Promise<void> = Promise.resolve();
   // What the pages sent, told only where a story is written.

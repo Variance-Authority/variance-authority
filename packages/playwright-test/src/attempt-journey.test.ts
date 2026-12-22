@@ -55,6 +55,14 @@ function contextWithJar() {
 const attempt = (lose = () => {}) =>
   attemptJourney(async () => ({ journey: 'j1', cookies: [{ name: 'journey', value: 'j1', url: 'http://shop.test' }] }), lose);
 
+const cookie = (value: string) => async () => ({ journey: value, cookies: [{ name: 'journey', value, url: 'http://shop.test' }] });
+
+/** The worker, which asks for something while `asks` says so. */
+const asker = (asks: () => boolean, lose = () => {}) => {
+  const { mint, held } = attemptJourney(cookie('worker'), () => {});
+  return { asks, mint, held, lose };
+};
+
 describe('an attempt\'s journey', () => {
   it('is off a context while its cookies are read, and back after the last read', async () => {
     const { context, jar, call } = contextWithJar();
@@ -69,6 +77,52 @@ describe('an attempt\'s journey', () => {
     expect(jar.has('journey')).toBe(false);
     second();
     expect(jar.has('journey')).toBe(true);
+  });
+
+  it('gives way to the worker\'s while a fixture the worker shares is set up, and is back for the first call after it', async () => {
+    const first = contextWithJar();
+    const lost: string[] = [];
+    let shared = true;
+    const journey = attemptJourney(cookie('mine'), () => void lost.push('mine'), asker(() => shared, () => void lost.push('worker')));
+    await journey.carry(first.context);
+    first.call('goto')();
+    expect(first.written).toEqual(['journey=worker on http://shop.test']);
+
+    shared = false;
+    first.call('goto');
+    // Before the call is sent, so what the call asks for is the test's.
+    expect(first.written.at(-1)).toBe('journey=mine on http://shop.test');
+
+    // Another is set up later in the same test, and drives the page that was open.
+    shared = true;
+    first.call('goto');
+    expect(first.written.at(-1)).toBe('journey=worker on http://shop.test');
+    first.jar.clear();
+    await journey.leave(first.context);
+    expect(lost).toEqual(['worker']);
+  });
+
+  it('gives way on a page that was open before such a fixture is set up', async () => {
+    const { context, call, written } = contextWithJar();
+    let shared = false;
+    const worker = asker(() => shared);
+    // As it is once a page outlived the test before.
+    await worker.mint();
+    await attemptJourney(cookie('mine'), () => {}, worker).carry(context);
+    shared = true;
+    call('goto');
+    expect(written).toEqual(['journey=mine on http://shop.test', 'journey=worker on http://shop.test']);
+  });
+
+  it('is off while the first call after such a fixture reads the cookies', async () => {
+    const { context, jar, call, written } = contextWithJar();
+    let shared = true;
+    await attemptJourney(cookie('mine'), () => {}, asker(() => shared)).carry(context);
+    shared = false;
+    const read = call('storageState');
+    expect([...jar]).toEqual([]);
+    read();
+    expect(written.at(-1)).toBe('journey=mine on http://shop.test');
   });
 
   it.each(['clearCookies', 'setStorageState'])('is back after the test empties the jar with `%s`', async (method) => {
@@ -207,11 +261,11 @@ describe('an attempt\'s journey', () => {
     const marked: unknown[] = [];
     const recorder = {
       join: async () => ({ journey: 'w1', cookies: [{ name: 'journey', value: 'w1', url: 'http://shop.test' }] }),
-      uncarried: (owner: string) => marked.push(owner),
+      uncarried: (owner = 'the worker') => marked.push(owner),
     } as unknown as ExecutionRecorder;
     const journey = attempt();
     await journey.carry(context);
-    await endAttempt(journey, recorder, 'tests/shop.spec.ts', 'http://shop.test');
+    await endAttempt(journey, recorder, 'http://shop.test');
     expect([...jar]).toEqual(['journey']);
 
     const read = call('storageState');
@@ -219,7 +273,7 @@ describe('an attempt\'s journey', () => {
     await request('http://cdn.test/logo.png');
     expect(marked).toEqual([]);
     await request('http://shop.test/api/price');
-    expect(marked).toEqual(['tests/shop.spec.ts']);
+    expect(marked).toEqual(['the worker']);
     read();
     expect([...jar]).toEqual(['journey']);
   });
@@ -231,7 +285,7 @@ describe('an attempt\'s journey', () => {
     } as unknown as ExecutionRecorder;
     const first = attempt();
     await first.carry(context);
-    await endAttempt(first, recorder, 'tests/shop.spec.ts', 'http://shop.test');
+    await endAttempt(first, recorder, 'http://shop.test');
     const second = attempt();
     await endBetweenTests(recorder, second.mint);
     await second.carry(context);
@@ -246,7 +300,7 @@ describe('an attempt\'s journey', () => {
     const journey = attempt();
     await journey.carry(context);
     close();
-    await endAttempt(journey, recorder, 'tests/shop.spec.ts', 'http://shop.test');
+    await endAttempt(journey, recorder, 'http://shop.test');
     expect(minted).toBe(0);
   });
 

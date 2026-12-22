@@ -721,6 +721,16 @@
   },
   {
     "idiom": "fresh-page",
+    "at": "cases/journey-tracing-case/src/shared-setup/first.spec.mjs",
+    "count": 1
+  },
+  {
+    "idiom": "fresh-page",
+    "at": "cases/journey-tracing-case/src/shared-setup/second.spec.mjs",
+    "count": 1
+  },
+  {
+    "idiom": "fresh-page",
     "at": "cases/journey-tracing-case/src/spec/dollars.spec.mjs",
     "count": 1
   },

@@ -36,7 +36,7 @@ describe('a worker whose run names heads', () => {
       const coverageFile = resolve(root, 'coverage.bin');
       const { cacheRoot, id } = await instrumented(root);
       const owner = 'tests/checkout.spec.ts';
-      const recorder = createExecutionRecorder({ root, cacheRoot, coverageFile, heads });
+      const recorder = createExecutionRecorder({ root, cacheRoot, coverageFile, heads }, asSeen);
       const { cookies, journey } = (await recorder.join(owner, 'http://localhost:3000'))!;
       const service = channelTo(new URL(cookies[1]!.value).origin, journey)!;
       const serve = (head: string): Promise<void> =>

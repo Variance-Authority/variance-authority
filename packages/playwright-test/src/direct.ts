@@ -118,9 +118,9 @@ export async function createVariance(
   // head sees this execution from here on rather than from the first request.
   // Callers who want the whole journey call `createVariance` before navigating.
   const attempt =
-    owner === undefined
+    recorder === undefined || owner === undefined
       ? undefined
-      : attemptJourney(() => recorder!.join(owner, run.baseURL), () => recorder!.mark(owner, false));
+      : attemptJourney(() => recorder.join(owner, run.baseURL), () => recorder.mark(owner, false));
   if (recorder !== undefined && owner !== undefined) {
     if (info !== undefined) await enterDescribes(info).then((tests) => recorder.declares(info, tests), uncounted);
     else uncounted(new Error("it was not given Playwright's `testInfo`, the only place that says how many tests the spec declares"));

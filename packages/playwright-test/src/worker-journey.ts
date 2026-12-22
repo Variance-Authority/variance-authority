@@ -12,11 +12,15 @@
  * Playwright offers no moment to take a cookie off before it is read. What the
  * service ran for it comes home with the next journey the service serves, so
  * the recorder is told of the call, and believes the spec whole only if one was.
+ *
+ * A fixture the worker shares is the worker's while a test runs too: the first
+ * test to need it has it set up, and the next one finds it made.
  */
 
-import { chromium, test, type BrowserContext } from '@playwright/test';
-import { attemptJourney, type AttemptJourney } from './attempt-journey.js';
+import { chromium, test, type BrowserContext, type TestInfo } from '@playwright/test';
+import { attemptJourney, type Asker, type AttemptJourney } from './attempt-journey.js';
 import type { ExecutionRecorder } from './execution-recorder.js';
+import { setsUpWorker } from './preconditions.js';
 
 interface WorkerListener {
   readonly runAfterCreateBrowserContext: (context: BrowserContext) => Promise<void>;
@@ -35,13 +39,10 @@ interface Instrumented {
   };
 }
 
-/** What a recorder's worker carries now, unless a test runs, and the files its tests were in. */
+/** What a recorder's worker carries: its journey while no test runs, and its latest one, for what it asks while one does. */
 interface Worker {
   between?: AttemptJourney;
-  last?: string;
-  readonly owners: Set<string>;
-  /** Whether it asked for something no journey was on and no one spec answers for. */
-  lost: boolean;
+  latest?: AttemptJourney;
 }
 
 /** The clients heard since this module loaded, and what tells whether one opened a context. */
@@ -73,31 +74,40 @@ const workers = new WeakMap<ExecutionRecorder, Worker>();
 
 function workerOf(recorder: ExecutionRecorder): Worker {
   let worker = workers.get(recorder);
-  if (worker === undefined) workers.set(recorder, (worker = { owners: new Set(), lost: false }));
+  if (worker === undefined) workers.set(recorder, (worker = {}));
   return worker;
 }
 
-/** The file whose test or hook runs now; once the worker is torn down, that of its last test. */
+/** The file whose test or hook runs now, or none while it is the worker's own fixture that does. */
 function ownerNow(recorder: ExecutionRecorder): string | undefined {
+  let testInfo: TestInfo;
   try {
-    return recorder.owner(test.info());
+    testInfo = test.info();
   } catch {
-    return workerOf(recorder).last;
+    return undefined;
   }
+  return setsUpWorker(testInfo) ? undefined : recorder.owner(testInfo);
 }
 
-/** No spec of the worker is whole, one still to run included: what it asked for counts for them all. */
+/** No spec of the worker is whole: a call never answered, which no journey served since can bring home. */
 function loseWorker(recorder: ExecutionRecorder): void {
-  const worker = workerOf(recorder);
-  if (worker.lost) return;
-  worker.lost = true;
-  // A call never answered, which no journey served since can bring home.
-  for (const owner of worker.owners) recorder.uncarried(owner);
+  recorder.uncarried();
+}
+
+/** The worker, as it asks for something while the test of `testInfo` runs. */
+export function workerDuring(recorder: ExecutionRecorder, testInfo: TestInfo): Asker {
+  return {
+    asks: () => setsUpWorker(testInfo),
+    mint: async () => workerOf(recorder).latest?.mint(),
+    held: () => workerOf(recorder).latest?.held(),
+    lose: () => loseWorker(recorder),
+  };
 }
 
 /** Mint `recorder`'s journey for no test, once and only for a context to carry. */
 function betweenTests(recorder: ExecutionRecorder, minting: () => ReturnType<ExecutionRecorder['join']>): AttemptJourney {
-  return (workerOf(recorder).between = attemptJourney(minting, () => loseWorker(recorder)));
+  const between = attemptJourney(minting, () => loseWorker(recorder));
+  return Object.assign(workerOf(recorder), { between, latest: between }).between;
 }
 
 /** Carry the worker's journey, and hear what cannot, until the function returned is called. */
@@ -114,8 +124,7 @@ export function startWorker(recorder: ExecutionRecorder, playwright: object, ori
       // `context.request` makes the same call and is not told apart: with none
       // of the other kind open it is the only one there is.
       if (type !== 'APIRequestContext' || method !== 'fetch' || bare.size === 0) return;
-      const owner = ownerNow(recorder);
-      if (owner !== undefined) calls.set(call, recorder.uncarried(owner));
+      calls.set(call, recorder.uncarried(ownerNow(recorder)));
     },
     onApiCallEnd: (call) => {
       calls.get(call)?.();
@@ -132,11 +141,7 @@ export function startWorker(recorder: ExecutionRecorder, playwright: object, ori
 }
 
 /** End `attempt`, and give the contexts it left open the worker's journey until {@link endBetweenTests}. */
-export async function endAttempt(attempt: AttemptJourney, recorder: ExecutionRecorder, owner: string, origin: string | undefined): Promise<void> {
-  const worker = workerOf(recorder);
-  worker.last = owner;
-  if (!worker.owners.has(owner) && worker.lost) recorder.uncarried(owner);
-  worker.owners.add(owner);
+export async function endAttempt(attempt: AttemptJourney, recorder: ExecutionRecorder, origin: string | undefined): Promise<void> {
   let minted: ReturnType<ExecutionRecorder['join']> | undefined;
   const minting = () => (minted ??= recorder.join(undefined, origin));
   const left = await attempt.end(minting);

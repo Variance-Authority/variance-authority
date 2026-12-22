@@ -1,5 +1,5 @@
-import type { BrowserContext } from '@playwright/test';
-import { afterEach, describe, expect, it } from 'vitest';
+import { test, type BrowserContext, type TestInfo } from '@playwright/test';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ExecutionRecorder } from './execution-recorder.js';
 import { endAttempt, hearWorker, startWorker } from './worker-journey.js';
 import { attemptJourney } from './attempt-journey.js';
@@ -16,7 +16,7 @@ function worker() {
   const recorder = {
     owner: () => OWNER,
     join: async () => ({ journey: `j${(minted += 1)}`, cookies: [{ name: 'journey', value: `j${minted}`, url: 'http://shop.test' }] }),
-    uncarried: (owner: string) => {
+    uncarried: (owner = 'the worker') => {
       told.push(`${owner} called`);
       return () => told.push(`${owner} answered`);
     },
@@ -54,16 +54,16 @@ describe('a worker, while no test runs', () => {
   it('puts its journey on a context a hook opens after the last test', async () => {
     const { recorder, playwright, tell } = worker();
     stops.push(startWorker(recorder, playwright, 'http://shop.test'));
-    await endAttempt(attemptJourney(async () => undefined, () => {}), recorder, OWNER, 'http://shop.test');
+    await endAttempt(attemptJourney(async () => undefined, () => {}), recorder, 'http://shop.test');
     const { context, carries } = contextWithJar();
     await tell('runAfterCreateBrowserContext', context);
     expect(carries()).toEqual(['j1']);
   });
 
-  it('tells the recorder of a call a `request` context makes, charged to the last test once none runs', async () => {
+  it('tells the recorder of a call a `request` context makes, charged to every spec of the worker once no test runs', async () => {
     const { recorder, playwright, tell, told } = worker();
     stops.push(startWorker(recorder, playwright, 'http://shop.test'));
-    await endAttempt(attemptJourney(async () => undefined, () => {}), recorder, OWNER, 'http://shop.test');
+    await endAttempt(attemptJourney(async () => undefined, () => {}), recorder, 'http://shop.test');
     const call = {};
     const fetch = { type: 'APIRequestContext', method: 'fetch' };
     await tell('onApiCallBegin', call, fetch);
@@ -74,11 +74,25 @@ describe('a worker, while no test runs', () => {
     const request = {};
     await tell('runAfterCreateRequestContext', request);
     await tell('onApiCallBegin', call, fetch);
-    expect(told).toEqual([`${OWNER} called`]);
+    expect(told).toEqual(['the worker called']);
     await tell('onApiCallEnd', call);
     await tell('runBeforeCloseRequestContext', request);
     await tell('onApiCallBegin', call, fetch);
-    expect(told).toEqual([`${OWNER} called`, `${OWNER} answered`]);
+    expect(told).toEqual(['the worker called', 'the worker answered']);
+  });
+
+  it.each([
+    ['the spec of the test that runs', undefined, OWNER],
+    // No suite tree is loaded here to say its scope, so it counts as the worker's.
+    ['the worker, by a fixture it sets up while a test runs', { title: 'rate', phase: 'setup' }, 'the worker'],
+  ])('charges a call a `request` context makes to %s', async (_, fixture, owner) => {
+    const { recorder, playwright, tell, told } = worker();
+    stops.push(startWorker(recorder, playwright, 'http://shop.test'));
+    const info = vi.spyOn(test, 'info').mockReturnValue({ _timeoutManager: { _running: { runnable: { fixture } } } } as unknown as TestInfo);
+    await tell('runAfterCreateRequestContext', {});
+    await tell('onApiCallBegin', {}, { type: 'APIRequestContext', method: 'fetch' });
+    info.mockRestore();
+    expect(told).toEqual([`${owner} called`]);
   });
 
   it.each(['runAfterCreateBrowserContext', 'runAfterCreateRequestContext'])('counts no spec of the worker whole once one was opened before it started: %s', async (event) => {
@@ -88,31 +102,26 @@ describe('a worker, while no test runs', () => {
     stops.push(startWorker(recorder, playwright, 'http://shop.test'));
     // Only the worker's own listener is left.
     expect(listeners.size).toBe(1);
-    await endAttempt(attemptJourney(async () => undefined, () => {}), recorder, OWNER, 'http://shop.test');
+    await endAttempt(attemptJourney(async () => undefined, () => {}), recorder, 'http://shop.test');
     // Never answered: what it asks for at the worker's end comes after everything else.
-    expect(told).toEqual([`${OWNER} called`]);
+    expect(told).toEqual(['the worker called']);
   });
 
   it('counts a spec whole when nothing was opened before the worker started', async () => {
     const { recorder, playwright, told } = worker();
     hearWorker(playwright);
     stops.push(startWorker(recorder, playwright, 'http://shop.test'));
-    await endAttempt(attemptJourney(async () => undefined, () => {}), recorder, OWNER, 'http://shop.test');
+    await endAttempt(attemptJourney(async () => undefined, () => {}), recorder, 'http://shop.test');
     expect(told).toEqual([]);
   });
 
-  it('counts no spec of the worker whole, before or after, once what it asked for between two was lost', async () => {
+  it('counts no spec of the worker whole once what it asked for between two was lost', async () => {
     const { recorder, playwright, tell, told } = worker();
     stops.push(startWorker(recorder, playwright, 'http://shop.test'));
-    const ends = (owner: string) => endAttempt(attemptJourney(async () => undefined, () => {}), recorder, owner, 'http://shop.test');
-    await ends('tests/first.spec.ts');
-    await ends('tests/second.spec.ts');
     const { context } = contextWithJar();
     await tell('runAfterCreateBrowserContext', context);
     context.cookies = async () => [];
     await tell('runBeforeCloseBrowserContext', context);
-    await ends('tests/third.spec.ts');
-    await ends('tests/third.spec.ts');
-    expect(told).toEqual(['tests/first.spec.ts called', 'tests/second.spec.ts called', 'tests/third.spec.ts called']);
+    expect(told).toEqual(['the worker called']);
   });
 });
