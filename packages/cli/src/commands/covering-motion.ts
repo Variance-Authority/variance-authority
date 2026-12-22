@@ -208,7 +208,7 @@ async function againstBefore(
   // ends. A case a run here recorded says nothing of what came before.
   const retained = keepCases(current, new Set(full.tests.filter((test) => caseLeftOut(inPart, test) || (!asked.has(test.id) && !ran.has(test.file))).map((test) => test.id)));
   const exclude = new Set([...(parting?.files ?? []), ...elsewhere, ...unreadText.keys()]);
-  const moved = caseMotion(held, now, { ...(await graphFor(now, root)), ...carriedOver(await runs(), repository), exclude, retained, inPart, diff });
+  const moved = caseMotion(held, now, { ...(await graphFor(now, root)), ...carriedOver(await runs(), repository, inPart), exclude, retained, diff });
   return { base, moved: file === undefined ? moved : within(moved, file), ...(elsewhere.length === 0 ? {} : { unmeasured: elsewhere }),
     ...(unreadText.size === 0 ? {} : { unreadText: [...unreadText].map(([path, why]) => ({ file: path, why })) }) };
 }

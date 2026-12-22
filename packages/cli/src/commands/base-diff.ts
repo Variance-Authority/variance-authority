@@ -129,9 +129,10 @@ export async function filesBetween(from: string, to: string, root: string, top?:
  * not read as gone and one that ran is. A runs record that is there and
  * cannot be read is refused, naming it: read as absent, it would place every
  * test at the record's commit, and a case no test ran would be called no
- * longer run.
+ * longer run. A caller that knows which cases the runs it compares ran hands
+ * them in as `inPart`; the landings are read for a caller that does not.
  */
-export function carriedOver(read: RecordRuns, repository: string): { readonly stands?: readonly Stand[]; readonly inPart?: RanInPart } {
+export function carriedOver(read: RecordRuns, repository: string, inPart?: RanInPart): { readonly stands?: readonly Stand[]; readonly inPart?: RanInPart } {
   if (read.unread !== undefined) {
     throw new OperatorError(
       `${read.unread.message}. It says where each test in the record last ran, and ` +
@@ -140,7 +141,8 @@ export function carriedOver(read: RecordRuns, repository: string): { readonly st
     );
   }
   const reading = standsAt(read.record, read.runs, gitIn(repository), (test) => existsSync(join(repository, test)));
-  if (reading === undefined) return {};
+  if (reading === undefined) return inPart === undefined ? {} : { inPart };
   // The landings are of the runs record's commit, which may not be the one the cases were recorded at.
-  return { stands: reading.stands, ...(read.runs !== undefined && read.runs.commit === reading.base ? { inPart: ranInPart(read.runs.landings) } : {}) };
+  const ran = inPart ?? (read.runs !== undefined && read.runs.commit === reading.base ? ranInPart(read.runs.landings) : undefined);
+  return { stands: reading.stands, ...(ran === undefined ? {} : { inPart: ran }) };
 }
