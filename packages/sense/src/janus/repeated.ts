@@ -69,7 +69,7 @@ export interface Repeating {
   seamed(): boolean | undefined;
 }
 
-/** The text of an attempt the seam saw reach the break: the run's own, in the test's own process. */
+/** The text of an attempt the seam saw reach the break: the run's own, in the test's own process. The seam does not see a text another run served, so `other` is assumed. */
 const HIT: Served = { own: true, other: false, entered: true, ran: true };
 
 /** The seam, required first in every Node process a shared run starts: one that opens no attempt, as a process the case starts, says each break it reaches was reached outside any. */

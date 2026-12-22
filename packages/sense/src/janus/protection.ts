@@ -327,10 +327,10 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
     if (wide.asksAlone) {
       // The run alone goes with nothing beside it: the run that repeats cases would take the same port or folder.
       await repeating.stop();
-      const { unbroken: alone } = await baselineOf(ran, root, file, tests, command, policy, 1);
-      if (leftOut(alone) < leftOut(unbroken)) {
+      const { unbroken: byItself } = await baselineOf(ran, root, file, tests, command, policy, 1);
+      if (leftOut(byItself) < leftOut(unbroken)) {
         width = 1;
-        unbroken = alone;
+        unbroken = byItself;
       }
       if (!('refused' in unbroken)) repeating = repeatedRun(ran, join(scratch, 'alone'), root, file, repeats, judging, width);
     }
@@ -347,9 +347,9 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
     // The seam of one project can decline a test the other's repeats, so the shared runs do not answer for a name the command runs more than one test of.
     const inRun = await repeating.judged(judged, new Set([...judged].filter((each) => unbroken.cases.get(each)! > 1)));
     const unsaidIn = repeating.unsaid();
-    const [alone, seamed, hits] = [repeating.alone(), repeating.seamed(), repeating.hits()];
+    const [quiet, seamed, hits] = [repeating.alone(), repeating.seamed(), repeating.hits()];
     // A break the shared runs could not judge gets one run however many tests entered it, where asking each test apart costs one per break per test.
-    const stalled = new Set(toRun.filter((_, at) => alone.has(at)).map(({ id }) => id));
+    const stalled = new Set(toRun.filter((_, at) => quiet.has(at)).map(({ id }) => id));
     const own = ({ plan: { row }, id }: (typeof toRun)[number]): boolean => row.site === undefined || stalled.has(id);
     // A break a run of its own follows waits for every judged test, which that run judges; any other answers with what the shared runs said, and each judged test they could not judge is not judged, as one a run of its own could not.
     const concluded = toRun.map((item, at) => {
