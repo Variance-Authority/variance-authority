@@ -57,7 +57,7 @@ fine breaks not tried. A run of its own serves the break under the same command
 and reads what happened to that break's candidate tests. Up to four such runs go
 at once, and the run with nothing broken goes as wide. Runs at once that collide, as a Playwright
 `webServer` on a fixed port or one build folder does, leave a test stopped, or
-with no record, in some of its copies. The run with nothing broken then goes once more, alone, and
+with no record, in some of its copies, or every test in all of them. The run with nothing broken then goes once more, alone, and
 when that run keeps more tests, every run of the ask goes one at a time, and so
 does a later ask that reuses its answer: it costs time and asks nothing of the
 configuration. When it keeps no more, a test that stops in only some of its

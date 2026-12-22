@@ -31,35 +31,33 @@ export function refusedBeforeRuns(root: string): ExtremeRefusal | undefined {
 /**
  * `width` runs with nothing broken, at once as the breaks run, whether each
  * test stopped in each of them, undefined where a run's record does not say,
- * and what each test read; `collided` when a test stopped in some of the runs
- * and not in the others, or no test can be judged by any of them, so that a
- * run alone may say more.
+ * and what each test read; `asksAlone` when the policy says from those ends
+ * that a run alone may say more.
  * Refused when the command cannot start or is still running after the
  * unbroken deadline. `deadline` is what a break may take.
  */
-export async function baselineOf(ran: ReturnType<typeof runIn>, root: string, file: string, tests: readonly NativeJourneyCase[], command: readonly [string, ...string[]], policy: ExtremePolicy, width: number): Promise<{ readonly unbroken: Unbroken | ExtremeRefusal; readonly collided: boolean }> {
+export async function baselineOf(ran: ReturnType<typeof runIn>, root: string, file: string, tests: readonly NativeJourneyCase[], command: readonly [string, ...string[]], policy: ExtremePolicy, width: number): Promise<{ readonly unbroken: Unbroken | ExtremeRefusal; readonly asksAlone: boolean }> {
   const begun = performance.now();
   const runs = await Promise.all(Array.from({ length: width }, () => ran({}, policy.unbrokenDeadline)));
   const elapsed = performance.now() - begun;
   try {
-    if (runs.some(({ served }) => served === undefined)) return { unbroken: { refused: `\`${command[0]}\` could not be started: no such command` }, collided: false };
-    if (runs.some(({ served }) => served!.late)) return { unbroken: { refused: 'the command was still running with nothing broken after ten minutes, so it was stopped: ask with a command that runs the one test' }, collided: false };
+    if (runs.some(({ served }) => served === undefined)) return { unbroken: { refused: `\`${command[0]}\` could not be started: no such command` }, asksAlone: false };
+    if (runs.some(({ served }) => served!.late)) return { unbroken: { refused: 'the command was still running with nothing broken after ten minutes, so it was stopped: ask with a command that runs the one test' }, asksAlone: false };
     const exit = runs.find(({ served }) => served!.exit !== 0)?.served!.exit ?? runs[0]!.served!.exit;
     const ends = tests.map((test) => runs.map(({ served, cache }) => ({ ...judgedBy(root, file, test, cache), exit: served!.exit })));
     const left = ends.map((each) => policy.leftOut(each, exit));
-    const collided = ends.some((each) => policy.collides(each));
+    const asksAlone = policy.asksAlone(ends);
     const cases = new Map(tests.map((test, at) => [test.name, Math.max(1, ...ends[at]!.map((end) => end.cases ?? 0))]));
     if (left.every((why) => why !== undefined)) {
       const why = tests.map((test, at) => `${test.name}: ${left[at]}`).join('; ');
-      // The run that repeats cases starts beside these, so a place it held stops every one of them, and only a run alone may say that no test ends.
-      return { collided: true, unbroken: { refused: `no test of ${file} ends with nothing broken in a record the command leaves (exit ${exit}), so no break can be judged: ${why}. Run the tests with a command that records them, such as the runner under \`variance\`, and alone to see why one stops` } };
+      return { asksAlone, unbroken: { refused: `no test of ${file} ends with nothing broken in a record the command leaves (exit ${exit}), so no break can be judged: ${why}. Run the tests with a command that records them, such as the runner under \`variance\`, and alone to see why one stops` } };
     }
     // What each test read, from the first run whose record says.
     const learnt = new Map(tests.map((test, at) => {
       const reads = runs.reduce<TestRead | undefined>((found, { cache }) => found ?? readBy(root, file, test, cache, cases.get(test.name)! > 1), undefined);
       return [test.name, { reads, cases: cases.get(test.name)!, ...(left[at] === undefined ? {} : { left: left[at] }) }] as const;
     }));
-    return { unbroken: { deadline: caseBreaks.deadlineAfter(policy.deadline, elapsed), left, cases, learnt }, collided };
+    return { unbroken: { deadline: caseBreaks.deadlineAfter(policy.deadline, elapsed), left, cases, learnt }, asksAlone };
   } finally {
     await Promise.all(runs.map(({ cache }) => rm(cache, { recursive: true, force: true })));
   }

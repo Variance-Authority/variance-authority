@@ -19,13 +19,18 @@ describe('EXTREME.leftOut', () => {
   });
 });
 
-describe('EXTREME.collides', () => {
-  it('reads a collision only where a test ended clean in some unbroken runs and stopped, or left no record, in the others', () => {
-    const collides = (...stopped: (boolean | undefined)[]) => EXTREME.collides(stopped.map((each) => ({ stopped: each, exit: 1 })));
+describe('EXTREME.asksAlone', () => {
+  // Each row is one test: whether it stopped in each unbroken run.
+  const asksAlone = (...tests: (boolean | undefined)[][]) => EXTREME.asksAlone(tests.map((ends) => ends.map((stopped) => ({ stopped, exit: 1 }))));
 
+  it('asks a run alone where a test ended clean in some unbroken runs and stopped, or left no record, in the others', () => {
     // A copy that could not start, as a server whose port a copy beside it holds, leaves no record of the test.
-    expect([collides(false, true, true, true), collides(false, undefined), collides(false, true, undefined)]).toEqual([true, true, true]);
-    expect([collides(false, false), collides(true, true), collides(true), collides(undefined, undefined), collides(true, undefined)]).toEqual([false, false, false, false, false]);
+    expect([asksAlone([false, true, true, true]), asksAlone([false, undefined]), asksAlone([false, true, undefined]), asksAlone([false, false], [false, true])]).toEqual([true, true, true, true]);
+    expect([asksAlone([false, false]), asksAlone([false]), asksAlone([false, false], [true, true])]).toEqual([false, false, false]);
+  });
+
+  it('asks a run alone where no test ended clean in any unbroken run, since the run that repeats cases went beside them all', () => {
+    expect([asksAlone([true]), asksAlone([true, true]), asksAlone([undefined, undefined]), asksAlone([true, undefined], [true, true])]).toEqual([true, true, true, true]);
   });
 });
 
