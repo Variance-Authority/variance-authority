@@ -1,13 +1,15 @@
 /**
  * What a checkout's record keeps of its own runs when it moves onto a newer
- * milestone, decided over values: the ledger, the runs record, and what git
- * says of the commits. `milestone-repin.ts` reads those and applies the answer.
+ * milestone, decided from the ledger, the runs record, and what git says of the
+ * commits, which the caller passes in as functions. It reads nothing itself:
+ * `milestone-repin.ts` does, and applies the answer.
  */
 
 // compass: variance-authority.reach
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import type { CommitRuns } from './commit-runs.js';
+import type { CommitRuns, StandingEntry } from './commit-runs.js';
+import { partOf, type Landing } from './landings.js';
 import type { OwnLayer, OwnState } from './own-layer.js';
 import { lastRunsOf, testPlaces } from './test-places.js';
 
@@ -40,8 +42,9 @@ export interface Kept {
   readonly whole: ReadonlySet<string>;
   /** Of each other file kept, the cases whose last run counts. */
   readonly partly: ReadonlyMap<string, ReadonlySet<string>>;
-  /** Whether a run at `commit` counts for `file`. */
-  readonly counts: (commit: string | undefined, file: string) => boolean;
+  /** The runs record's landings and stands with only what is kept of each, and none of which nothing is. */
+  readonly landings: readonly Landing[];
+  readonly standing: readonly StandingEntry[];
   /** The ledger of what is kept: rows, and the cases landed without one. */
   readonly ran: readonly OwnState[];
   readonly cased: readonly OwnState[];
@@ -105,7 +108,20 @@ export function keptByMove(moving: Moving): Kept {
     });
     return { ...state, carriedFrom: [...new Set([...state.carriedFrom, ...from])].sort(codeUnitOrder) };
   });
-  return { rows, whole, partly, counts, ran: states, cased: cased.stands, dropped: ran.refused };
+  // What is kept of one run at `at`: the files it finished whose rows stand, and of those it ran in part the cases kept.
+  const keptOf = <Run extends Landing | StandingEntry>({ partly: part, cases, ...run }: Run, at: string | undefined) => {
+    const its = new Map<string, readonly string[] | undefined>();
+    for (const file of part ?? []) {
+      const named = partly.get(file);
+      if (whole.has(file)) its.set(file, cases?.[file]);
+      else if (named !== undefined && counts(at, file)) its.set(file, (cases?.[file] ?? []).filter((id) => named.has(id)));
+    }
+    const files = run.files.filter((file) => rows.has(file));
+    return files.length === 0 && its.size === 0 ? [] : [{ ...run, files, ...partOf(its) }];
+  };
+  const landings = (runs?.landings ?? []).flatMap((landing) => keptOf(landing, runs?.commit));
+  const standing = (runs?.standing ?? []).flatMap((entry) => keptOf(entry, entry.commit));
+  return { rows, whole, partly, landings, standing, ran: states, cased: cased.stands, dropped: ran.refused };
 }
 
 /** Which runs count for the files of `ledger`, one list of the checkout's ledger. */

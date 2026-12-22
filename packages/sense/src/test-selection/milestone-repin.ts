@@ -7,7 +7,8 @@
  * that snapshot's bytes with this checkout's tests laid over it, the way a
  * run's are. A file a run that still counts finished is this checkout's whole;
  * of any other it ran, only the cases whose last run counts are. Every other
- * case is the milestone's, and evidence and date come from that one answer.
+ * case is the milestone's. Evidence and date come from that one answer, except
+ * where a run recorded results only: its date is the milestone's.
  *
  * Only forward along HEAD's history. The new snapshot must be an ancestor of
  * HEAD and descend from the pinned one; a snapshot of a commit this branch
@@ -269,35 +270,19 @@ function repinnedRuns(
   record: LastFetched,
   published: CommitRuns | undefined,
   milestoneTests: readonly string[],
-  { rows, whole, partly, counts }: Kept,
+  { rows, whole, partly, landings: own, standing: stood }: Kept,
 ): CommitRuns | undefined {
   if (held === undefined) return undefined;
-  // What the checkout keeps of a run of its own at `at`.
-  const mine = (run: Pick<StandingEntry, 'files' | 'partly' | 'cases'>, at: string | undefined) => {
-    const part = new Map<string, readonly string[] | undefined>();
-    for (const file of run.partly ?? []) {
-      const named = partly.get(file);
-      if (whole.has(file)) part.set(file, run.cases?.[file]);
-      else if (named !== undefined && counts(at, file)) part.set(file, (run.cases?.[file] ?? []).filter((id) => named.has(id)));
-    }
-    return { files: run.files.filter((file) => rows.has(file)), ...partOf(part) };
-  };
   // The install and texts the record kept were measured at the commit it
   // named; moved to another, which repairs a runs record a crash left naming
   // another, they would be compared from the wrong one, so they are dropped
   // and compared from the new commit.
   const moved = commit !== held.commit;
-  const landings = held.landings.flatMap((landing): Landing[] => {
-    const its = mine(landing, held.commit);
-    if (its.files.length === 0 && its.partly === undefined) return [];
-    const { partly: _part, cases: _cases, installed, texts, ...rest } = landing;
-    return [{
-      ...rest,
-      ...its,
-      ...(moved || installed === undefined ? {} : { installed }),
-      ...(moved || texts === undefined ? {} : { texts }),
-    }];
-  });
+  const landings = own.map(({ installed, texts, ...landing }): Landing => ({
+    ...landing,
+    ...(moved || installed === undefined ? {} : { installed }),
+    ...(moved || texts === undefined ? {} : { texts }),
+  }));
   // One entry per stand; a stand's time is the one run's that put it there.
   // Two records may hold a stand of one run: its files and what it ran in part are both kept.
   type Group = { readonly stand: StandingEntry; readonly files: string[]; readonly partly: Map<string, readonly string[] | undefined> };
@@ -328,10 +313,8 @@ function repinnedRuns(
   standAt({ commit: record.commit, files: [] }, [...milestone]);
   // The checkout's runs come after the milestone's, whose cases theirs replaced.
   const placed = new Set([...others, ...whatLanded(landings).files]);
-  for (const entry of held.standing ?? []) {
-    const { partly: _part, cases: _cases, ...stand } = entry;
-    const { files, ...part } = mine(entry, entry.commit);
-    standAt({ ...stand, files: [], ...part }, files);
+  for (const { files, ...entry } of stood) {
+    standAt({ ...entry, files: [] }, files);
     for (const file of files) placed.add(file);
   }
   // Where the record cannot place a kept test, it stands where the runs started,

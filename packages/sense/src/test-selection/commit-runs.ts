@@ -121,6 +121,8 @@ export interface CommitRuns {
    * files in code-unit order. A test a landing lists is not listed. The commits are
    * in the order their runs landed, earliest first, which is oldest first only
    * along one line of history: a run may land at a commit older than the last.
+   * After a move onto a newer milestone (`milestone-repin.ts`) the milestone's
+   * runs come first, then this checkout's, each in that order.
    *
    * An entry is observed, or `assumed`: a record that could not place those
    * tests listed them at its own `over`, and a reader says it read them there
