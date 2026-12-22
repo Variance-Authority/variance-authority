@@ -1,0 +1,101 @@
+[
+  {
+    "answer": {
+      "applyDiscount": "kept",
+      "refund": "kept"
+    },
+    "base": 0,
+    "history": [
+      {
+        "committed": true,
+        "edited": "applyDiscount",
+        "run": "part"
+      }
+    ]
+  },
+  {
+    "answer": {
+      "applyDiscount": "kept",
+      "refund": "thinned"
+    },
+    "base": 1,
+    "history": [
+      {
+        "committed": true,
+        "edited": "none",
+        "run": "partBoth"
+      },
+      {
+        "committed": true,
+        "edited": "none",
+        "run": "part"
+      }
+    ]
+  },
+  {
+    "answer": {
+      "applyDiscount": "kept",
+      "refund": "unknown"
+    },
+    "base": 0,
+    "history": [
+      {
+        "committed": true,
+        "edited": "none",
+        "run": "whole"
+      },
+      {
+        "committed": false,
+        "edited": "refund",
+        "run": "part"
+      }
+    ]
+  },
+  {
+    "answer": {
+      "applyDiscount": "kept",
+      "refund": "unknown"
+    },
+    "base": 1,
+    "history": [
+      {
+        "committed": true,
+        "edited": "refund",
+        "run": "partBoth"
+      },
+      {
+        "committed": true,
+        "edited": "none",
+        "run": "part"
+      }
+    ]
+  },
+  {
+    "answer": {
+      "applyDiscount": "lost",
+      "refund": "lost"
+    },
+    "base": 0,
+    "history": [
+      {
+        "committed": true,
+        "edited": "refund",
+        "run": "shorter"
+      }
+    ]
+  },
+  {
+    "answer": {
+      "applyDiscount": "lost",
+      "refund": "unknown"
+    },
+    "base": 0,
+    "history": [
+      {
+        "committed": true,
+        "edited": "refund",
+        "run": "partStopped"
+      }
+    ]
+  }
+]

@@ -6,6 +6,7 @@ import { promisify } from 'node:util';
 import { describe, expect, it } from 'vitest';
 import { INSTRUMENTATION_ID, instrument } from '../instrument/index.js';
 import { caseSectionsAt } from './case-record.js';
+import { caseMotion } from './case-motion.js';
 import { landRun } from './commit-runs.js';
 import { repinOwnLayer } from './milestone-repin.js';
 import { markCarriedOwnStates, readOwnLayer, recordOwnCases, recordOwnRun, writeOwnLayer } from './own-layer.js';
@@ -16,6 +17,7 @@ import { NO_OWNER } from './format-layout.js';
 import { encodeSetExecutionIndex } from './execution-set-format.js';
 import { coveringTests } from './reverse.js';
 import { readTestCoverage } from './coverage-snapshot.js';
+import { hunksByFile } from './placed.js';
 import { testCoverageFile } from './record-location.js';
 import type { CoverageModule, TestCoverage } from './coverage.js';
 
@@ -44,6 +46,11 @@ const MOVED = `// one\n// two\n${TEXT}`;
 // address carries the rows onto the text on disk.
 const SEATED = 'export default [\n  (n) => {\n    return n + 1;\n  },\n  (n) => {\n    return n * 2;\n  },\n];\n';
 const RESEATED = '// one\n// two\nexport default [\n  (n) => {\n    return n - 1;\n  },\n  (n) => {\n    return n + 1;\n  },\n  (n) => {\n    return n * 2;\n  },\n];\n';
+// Two methods of one name, each as long as the other: swapped, they move no line.
+const method = (name: string, body: string): string => `export const ${name} = { render(n) {\n  const ${name} = ${body};\n  return ${name};\n} };\n`;
+const [PLUS, TIMES] = [method('plus', 'n + 1'), method('times', 'n * 2')];
+// The same two callbacks with a third written in front of them, then moved behind them.
+const callbacks = (...bodies: string[]): string => `export default [\n${bodies.map((body) => `  (n) => {\n    const said = ${body};\n    return said;\n  },\n`).join('')}];\n`;
 const OTHER_TEXT = 'export const other = 1;\n';
 
 type Row = Omit<CoverageModule['blocks'][number], 'testFiles'>;
@@ -77,7 +84,11 @@ function recording(file: string, text: string, tests: readonly string[], commit:
 
 const caseOf = (file: string): string => `${file} > runs`;
 
-/** The run's own case index: one case per test file, calling the regions of `file` its test ran. */
+/**
+ * The run's own case index: one case per test file, calling the functions of
+ * `file` its test ran. The top level ran as the test file was imported, before
+ * any case, so no case holds it.
+ */
 function casesOf(file: string, text: string, tests: readonly string[]): Uint8Array {
   const regions = regionsOf(file, text, tests);
   const sets = new CrossingSets(tests.length);
@@ -89,7 +100,7 @@ function casesOf(file: string, text: string, tests: readonly string[]): Uint8Arr
       blocks: regions.map(({ block }) => ({
         kind: block.kind, name: block.name, path: block.path, startLine: block.startLine, endLine: block.endLine, source: block.source,
       })),
-      called: Uint32Array.from(regions, ({ ran }) => sets.intern(ran.map((test) => tests.indexOf(test)))),
+      called: Uint32Array.from(regions, ({ block, ran }) => sets.intern(block.kind === 'module' ? [] : ran.map((test) => tests.indexOf(test)))),
       loaded: new Uint8Array(regions.length),
       owner: Uint32Array.from(regions, ({ block }) =>
         (block.owner === undefined ? NO_OWNER : regions.findIndex((region) => region.block.ordinal === block.owner))),
@@ -109,6 +120,8 @@ interface Landed {
   readonly index: readonly string[] | undefined;
   /** The path each case asked, by its test file. */
   readonly asked: Readonly<Record<string, readonly string[] | undefined>>;
+  /** What the index says moved in `FILE` since `ONE` and `TWO` ran the first text, by region. */
+  readonly moved: { readonly regions: readonly string[]; readonly unmeasured: readonly string[]; readonly testFiles: readonly string[] };
 }
 
 interface Repository {
@@ -140,6 +153,10 @@ async function inRepository(text: string, moved: string, body: (at: Repository) 
     const rows = (await readTestCoverage(coverageFile)).modules.find((module) => module.file === FILE)!;
     const index = decodeExecutionIndex(caseSectionsAt(coverageFile).index!);
     const held = index.modules.find((module) => module.file === FILE);
+    const [first] = (await git('rev-list', '--max-parents=0', 'HEAD')).split('\n');
+    const motion = caseMotion(decodeExecutionIndex(casesOf(FILE, text, [ONE, TWO])), index, {
+      diff: hunksByFile(await git('diff', '-U0', '--no-renames', first!, '--', FILE)),
+    });
     const functions = (blocks: readonly { readonly kind: string; readonly name: string; readonly startLine?: number; readonly endLine?: number }[]) =>
       blocks.filter((block) => block.kind === 'function').map((block) => `${block.name} ${block.startLine}-${block.endLine}`);
     return {
@@ -150,6 +167,11 @@ async function inRepository(text: string, moved: string, body: (at: Repository) 
       rows: functions(rows.blocks),
       index: held === undefined ? undefined : functions(held.blocks),
       asked: Object.fromEntries(index.tests.map(({ file, endpoints }) => [file, endpoints?.map(({ path }) => path)])),
+      moved: {
+        regions: motion.regions.map((region) => `${region.name} ${region.startLine} ${region.motion}`),
+        unmeasured: (motion.unmeasured ?? []).map((region) => `${region.name} ${region.startLine}`),
+        testFiles: motion.testFiles.map((test) => test.file),
+      },
     };
   } finally {
     await rm(scratch, { recursive: true, force: true });
@@ -165,19 +187,28 @@ const whole = (file: string) => ({ file, complete: true });
  * kept no cases leaves no case index to carry.
  */
 function landOver(text: string, moved: string, keeps: boolean, recorded = OTHER): Promise<Landed> {
-  return inRepository(text, moved, async ({ root, cacheRoot, git }) => {
-    const commit = await git('rev-parse', 'HEAD');
+  return landThrough(text, [{ moved, recorded }], keeps);
+}
+
+/** {@link landOver} through several edits, each with a run of `THREE` landed over it. */
+function landThrough(text: string, edits: readonly { readonly moved: string; readonly recorded: string }[], keeps = true): Promise<Landed> {
+  return inRepository(text, edits.at(-1)!.moved, async ({ root, cacheRoot, git }) => {
+    const first = await git('rev-parse', 'HEAD');
     const coverageFile = testCoverageFile(root, { cacheRoot });
-    await landRun(coverageFile, recording(FILE, text, [ONE, TWO], commit), root, cacheRoot, {
+    await landRun(coverageFile, recording(FILE, text, [ONE, TWO], first), root, cacheRoot, {
       fresh: casesOf(FILE, text, [ONE, TWO]),
-      run: { tests: [whole(ONE), whole(TWO)], commit },
+      run: { tests: [whole(ONE), whole(TWO)], commit: first },
     });
-    await writeFile(resolve(root, FILE), moved, 'utf8');
-    const over = recorded === FILE ? moved : OTHER_TEXT;
-    const run = recording(recorded, over, [THREE], commit);
-    await landRun(coverageFile, keeps ? run : { ...run, tests: run.tests.map((test) => ({ ...test, complete: false })) }, root, cacheRoot, keeps
-      ? { fresh: casesOf(recorded, over, [THREE]), run: { tests: [whole(THREE)], commit } }
-      : undefined);
+    for (const { moved, recorded } of edits) {
+      await writeFile(resolve(root, FILE), moved, 'utf8');
+      if (edits.length > 1) await git('commit', '--quiet', '--all', '--message', 'an edit');
+      const commit = await git('rev-parse', 'HEAD');
+      const over = recorded === FILE ? moved : OTHER_TEXT;
+      const run = recording(recorded, over, [THREE], commit);
+      await landRun(coverageFile, keeps ? run : { ...run, tests: run.tests.map((test) => ({ ...test, complete: false })) }, root, cacheRoot, keeps
+        ? { fresh: casesOf(recorded, over, [THREE]), run: { tests: [whole(THREE)], commit } }
+        : undefined);
+    }
     return coverageFile;
   });
 }
@@ -332,6 +363,40 @@ describe('a case index carried over a module whose text moved on disk', () => {
     const landed = await landOver(TEXT, MOVED, true);
 
     expect(landed.index).toEqual(landed.rows);
+    expect(landed.covering).toEqual({ 'n + 1': [caseOf(ONE)], 'n * 2': [caseOf(TWO)] });
+  });
+
+  it.each([
+    ['kept no cases', () => landOver(TEXT, EDITED, false)],
+    ['kept cases of another module', () => landOver(TEXT, EDITED, true)],
+    ['is repinned onto a newer milestone', () => repinOver(TEXT, EDITED)],
+  ])('names no case on a region written over in place, though no line moved, when the run or record %s', async (_, land) => {
+    expect((await land()).covering).toEqual({ 'n + 1': [caseOf(ONE)], 'n * 2': [] });
+  });
+
+  it.each([
+    { apart: 'first', before: [PLUS, TIMES], after: [TIMES, PLUS] },
+    { apart: 'second', before: [TIMES, PLUS], after: [PLUS, TIMES] },
+  ])('says nothing moved when two methods of one name swapped places and the run loaded neither, the sum written $apart', async ({ before, after }) => {
+    const landed = await landOver(before.join('\n'), after.join('\n'), true);
+
+    expect(landed.moved).toEqual({ regions: [], unmeasured: [], testFiles: [] });
+  });
+
+  it('calls no region lost when its case was left out, though the record flagged the case only on a region beside it', async () => {
+    const landed = await landThrough(callbacks('n + 1', 'n * 2'), [
+      { moved: callbacks('n - 1', 'n + 1', 'n * 2'), recorded: FILE },
+      { moved: callbacks('n + 1', 'n * 2', 'n - 1'), recorded: OTHER },
+    ]);
+
+    expect(landed.moved.regions).toEqual([]);
+    expect(landed.moved.testFiles).toEqual([]);
+    expect(landed.moved.unmeasured).toContain('anon#1 6');
+  });
+
+  it('keeps every case when the edit in place wrote a comment alone', async () => {
+    const landed = await landOver(TEXT, TEXT.replace('n * 2;', 'n * 2; // twice'), true);
+
     expect(landed.covering).toEqual({ 'n + 1': [caseOf(ONE)], 'n * 2': [caseOf(TWO)] });
   });
 

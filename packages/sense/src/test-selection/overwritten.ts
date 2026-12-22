@@ -12,7 +12,7 @@
  */
 
 import type { Relations } from '@variance-authority/core/relate';
-import type { ExecutionBlock, ExecutionCrossing, ExecutionIndex, ExecutionTest } from './reverse.js';
+import type { ExecutionBlock, ExecutionCrossing, ExecutionIndex, ExecutionModule, ExecutionTest } from './reverse.js';
 import { ownedBlocks } from './shadowed.js';
 import { blocksOfTarget, type SourceTestTarget } from './source-target.js';
 
@@ -46,6 +46,25 @@ function flaggedIn(blocks: readonly ExecutionBlock[]): readonly number[] {
     }
   }
   return [...flagged].filter((test) => !called.has(test)).sort((left, right) => left - right);
+}
+
+/**
+ * By id, every case flagged on some region of a module, also one that
+ * called into another of its regions: none has run since the module's code
+ * changed. A comparison reads the flag for the whole module, because the
+ * region a case left can be one the record had no place to flag: the edit
+ * renumbered it, or deleted and rewrote it. A case that ran again is flagged
+ * nowhere in the module.
+ */
+export function markedIn(index: ExecutionIndex, module: ExecutionModule | undefined): Map<string, ExecutionTest> {
+  const marked = new Map<string, ExecutionTest>();
+  for (const block of module?.blocks ?? []) {
+    for (const crossing of block.crossings) {
+      const test = index.tests[crossing.test]!;
+      if (crossing.overwritten === true) marked.set(test.id, test);
+    }
+  }
+  return marked;
 }
 
 /**

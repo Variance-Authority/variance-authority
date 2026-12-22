@@ -341,9 +341,8 @@ export async function covering(request: CoveringQuestion, graph: Graph = graphOn
     const listed = listedIn(answer);
     where = whereOver(where, listed, reached ?? listed);
   }
-  // The comparison and the freshness stand on one read of where each test last ran.
   const runs = runsOnce(answer.from, request.root);
-  const motion = await motionFor(request, answer.from, scope, full, runs);
+  const motion = await motionFor(request, answer.from, scope, full);
   const hops = answer.tests !== undefined && request.since === undefined && request.hops === true ? await hopsToTests(request) : undefined;
   // A whole file ranks its test files as a line does, over every case that called into one of its ranges.
   const called = answer.tests ?? (answer.ranges === undefined ? undefined : calledInto(answer.ranges));

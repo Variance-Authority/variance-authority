@@ -2589,10 +2589,15 @@ gained. `diff` is the `-U0` diff from the text `base` was recorded over to the
 text `now` was, by file, and it is the only way a region is paired: it carries
 each region at the base to the lines it stands on now. `relations` lets it name the stopped case behind a hidden region, and
 `exclude` leaves out modules whose motion belongs to another change.
-`stands` names the test files the newer record carried rather than ran, with
-the files changed since each last ran: a region of a changed file that lost
-one of their cases is listed as `unmeasured`, not lost, because nothing ran to
-measure it.
+A region is listed as `unmeasured`, not lost, when a case that ran it at the
+base is marked `overwritten` anywhere in the region's module: code there changed
+after that case last ran, so nothing measured whether it still runs the region.
+So is one the base names other cases of, while a case marked anywhere in the
+module now may run it: `base` marks that case in the module too, or does not
+hold it. Its `unknown` lists that case. A region cases run now is
+`unmeasured` too, not gained, when the base names no case of it and marks one
+that may have run it, listed as its `unknown`. A case of a deleted test
+file is dropped by the next recording, so its region is lost.
 When you
 compare only the cases that ran, pass the rest of the record as `retained`: a
 region one of those cases reaches keeps it at both ends, so it is not lost

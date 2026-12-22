@@ -285,6 +285,7 @@ describe('coverage of what `--from` reaches, against a base', () => {
                   },
                 ],
                 "thinned": 0,
+                "unknownBefore": 0,
                 "unmeasured": 0,
                 "written": {
                   "regions": 0,
