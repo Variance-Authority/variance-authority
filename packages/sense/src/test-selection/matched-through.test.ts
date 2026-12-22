@@ -152,7 +152,9 @@ describe('the hunks of a diff over many files', () => {
       ['src/new.ts', [{ oldStart: 0, oldCount: 0, newStart: 1, newCount: 1 }]],
     ]);
   });
+});
 
+describe('regions that repeat a name, and modules of many regions', () => {
   it('pairs regions that share a name and a path each with its own, in the order the module lists them', () => {
     const rows = [block('map.arg0', 5, 7), block('map.arg0', 5, 7), block('map.arg0', 8, 9)];
     const now = [block('map.arg0', 2, 4), block('map.arg0', 2, 4), block('map.arg0', 5, 6)];

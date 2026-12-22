@@ -3,7 +3,7 @@ import type { CoveringRegion } from './covering-change.js';
 import { merged, type LineRange } from './diff-lines.js';
 import { firstAt, rowsOver } from './first-at.js';
 
-/** Regions of one kind and name on the same lines, which a change lands in together, and the functions written directly inside them. */
+/** Regions of one kind and name on the same lines, which a change lands in together, and the lines of the functions nested in them. */
 interface Seat {
   readonly region: CoveringRegion;
   readonly nested: LineRange[];
@@ -25,7 +25,7 @@ export function touchedRegions(regions: readonly CoveringRegion[], changed: read
   return new Set(regions.filter((region) => touched.get(seatOf(region))));
 }
 
-/** Gives each function to the module, and to the nearest function around it: a nested one carries its outer function's name. */
+/** Gives each function's lines to the module and to every region around it: a nested one carries its outer function's name. */
 function nest(seats: readonly Seat[]): void {
   const modules = seats.filter(({ region }) => region.kind === 'module');
   const named = new Map<string, Seat[]>();
@@ -40,11 +40,11 @@ function nest(seats: readonly Seat[]): void {
     if (inner.kind !== 'function') continue;
     const { startLine, endLine, name } = inner;
     const around = (one: Seat): boolean => one.region.startLine <= startLine && one.region.endLine >= endLine;
-    let holding: readonly Seat[] = [];
-    for (let cut = name.lastIndexOf('/'); cut >= 0 && holding.length === 0; cut = cut === 0 ? -1 : name.lastIndexOf('/', cut - 1)) {
-      holding = over.get(name.slice(0, cut))?.(startLine, endLine).filter(around) ?? [];
+    const holding = modules.filter(around);
+    for (let cut = name.indexOf('/'); cut >= 0; cut = name.indexOf('/', cut + 1)) {
+      holding.push(...over.get(name.slice(0, cut))?.(startLine, endLine).filter(around) ?? []);
     }
-    for (const seat of [...modules.filter(around), ...holding]) seat.nested.push({ start: startLine, end: endLine });
+    for (const seat of holding) seat.nested.push({ start: startLine, end: endLine });
   }
 }
 
