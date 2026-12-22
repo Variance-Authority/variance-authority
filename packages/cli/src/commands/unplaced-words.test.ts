@@ -35,7 +35,7 @@ describe('a region an edit leaves more than one place for, in words', () => {
     expect(motionText({ base: { from: 'base.json', kind: 'record' }, moved })).toEqual([
       '',
       'Against base.json, no region moved.',
-      'Not compared, 1 base region the edit left more than one region it may be now:',
+      'Not compared, 1 base region edited where the diff does not say which region it is now:',
       '  src/panel.ts 2-4 function panel/when.arg0 — was panel.spec.ts > opens',
     ]);
   });

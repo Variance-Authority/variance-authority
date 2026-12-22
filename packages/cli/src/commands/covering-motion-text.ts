@@ -92,7 +92,7 @@ export function motionText(
   }
   const unplaced = moved.unplaced ?? [];
   if (unplaced.length > 0) {
-    lines.push(`Not compared, ${unplaced.length} base region${unplaced.length === 1 ? '' : 's'} the edit left more than one region ${unplaced.length === 1 ? 'it' : 'each'} may be now:`);
+    lines.push(`Not compared, ${unplaced.length} base region${unplaced.length === 1 ? '' : 's'} edited where the diff does not say which region ${unplaced.length === 1 ? 'it is' : 'each is'} now:`);
     for (const row of unplaced.slice(0, listed)) lines.push(`  ${place(row)} — was ${named(row.before)}`);
     lines.push(...notListed(unplaced.length - listed, 'region'));
   }

@@ -464,8 +464,8 @@ is run now, and the base marks a case that may have run it before: do not
 report it as newly tested.
 
 A region under `Not compared` ran at the base, and the diff does not say which
-region it is now: an edit left more than one it may be, or moved it onto a region of
-another path. Report it as unknown, never as lost, and read the regions of its
+region it is now: an edit wrote or removed another of its name on the same lines, or
+moved it onto a region of another path. Report it as unknown, never as lost, and read the regions of its
 name in the file to see which one its cases run.
 
 Regions the base branch changed after the base was recorded are left out and
@@ -516,8 +516,8 @@ have reached stopped before. While a suite asked about was not read, loaded
 the file without instrumenting it, or was recorded before the file existed,
 its cases may run any of these, so each is
 `unknown`: its `unread` names the suites and what the records read say of it. `--suite <name>` asks about that suite
-alone. The same holds when a suite's case ran an older text of the file and an
-edit left more than one region that may be the one it ran: `unsettled` names that
+alone. The same holds when a suite's case ran an older text of the file and the
+diff does not say which region is the one it ran: `unsettled` names that
 region at its recorded lines, and each region it may be now is `unknown` unless
 another suite's record ran it. Run that suite again to place it.
 

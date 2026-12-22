@@ -13,17 +13,17 @@ export interface Carried {
 
 /** Which region of the text after an edit each region before it is. */
 export interface OwnRegions<Row, Held> {
-  /** The regions that are certain, each with its own. */
+  /** The regions the edit says the place of, each with its own. */
   readonly own: ReadonlyMap<Row, Held>;
   /**
-   * The regions an edit touched whose own nothing says, with every region that
-   * may be one of them. A touched region in neither is gone: no region of its
-   * kind, name and branch is left for it.
+   * The touched regions whose own the edit does not say, with those on their
+   * lines that may be one of them. A touched region in neither is gone: no
+   * region of its kind, name and branch stands on its lines.
    */
   readonly unplaced: readonly Unplaced<Row, Held>[];
 }
 
-/** Regions of one kind, name and branch the edit left without a certain place, and those they may stand on. */
+/** Regions of one kind, name and branch whose place the edit does not say, and those on their lines. */
 export interface Unplaced<Row, Held> {
   readonly rows: readonly Row[];
   readonly candidates: readonly Held[];
@@ -31,10 +31,9 @@ export interface Unplaced<Row, Held> {
 
 /**
  * Which of the regions `held` each of `rows` is: `rows` are those before an
- * edit, where it carried them, and `held` those after it, both of source. Only regions of one kind,
- * name and branch are compared ({@link leafOf}), and only a certain one is
- * given ({@link standing}): one edit can join a function's last line and a
- * function written under it, so the lines it carries a region to may hold two.
+ * edit, where it carried them, and `held` those after it, both of source. Only
+ * regions of one kind, name and branch are compared ({@link leafOf}), and
+ * {@link standing} says which is which.
  */
 export function ownRegions<Row extends RegionAt, Held extends RegionAt>(
   rows: ReadonlyMap<Row, Carried>,
@@ -56,14 +55,7 @@ export function ownRegions<Row extends RegionAt, Held extends RegionAt>(
   }
   const own = new Map<Row, Held>();
   const unplaced: Unplaced<Row, Held>[] = [];
-  for (const regions of alike.values()) {
-    const certain = standing(regions);
-    for (const [row, region] of certain) own.set(row, region);
-    const claimed = new Set(certain.values());
-    const candidates = regions.held.filter((region) => !claimed.has(region));
-    const unsaid = regions.recorded.filter(({ row, moved }) => moved && !certain.has(row)).map(({ row }) => row);
-    if (unsaid.length > 0 && candidates.length > 0) unplaced.push({ rows: unsaid, candidates });
-  }
+  for (const regions of alike.values()) standing(regions, own, unplaced);
   return { own, unplaced };
 }
 
@@ -74,16 +66,17 @@ interface Recorded<Row> extends Carried {
 }
 
 /**
- * The region of each recorded one that is certain to be its own. A region
- * whose first and last lines the edit left stands between them. The rest are
- * read in runs of overlapping lines: in a run that has as many held regions as
- * recorded ones each stands at its turn, and in any other an edit wrote or
+ * Reads the regions of one kind, name and branch into `own` and `unplaced`. A
+ * region whose first and last lines the edit left stands between them. The rest
+ * are read in runs of overlapping lines: in a run that has as many held regions
+ * as recorded ones each stands at its turn, and in any other an edit wrote or
  * removed one of them, and nothing says which.
  */
 function standing<Row extends RegionAt, Held extends RegionAt>(
   { recorded, held }: { readonly recorded: readonly Recorded<Row>[]; readonly held: readonly Held[] },
-): ReadonlyMap<Row, Held> {
-  const own = new Map<Row, Held>();
+  own: Map<Row, Held>,
+  unplaced: Unplaced<Row, Held>[],
+): void {
   const free = [...held];
   for (const { row, lines, kept } of recorded) {
     const at = kept ? free.findIndex((one) => one.startLine === lines.startLine && one.endLine === lines.endLine) : -1;
@@ -100,6 +93,7 @@ function standing<Row extends RegionAt, Held extends RegionAt>(
     // The edit can carry two regions to one first line, so their turn is the recorded one.
     rows.sort((left, right) => left.startLine - right.startLine || right.endLine - left.endLine);
     if (rows.length === theirs.length) rows.forEach((row, turn) => own.set(row, theirs[turn]!));
+    else if (rows.length > 0 && theirs.length > 0) unplaced.push({ rows, candidates: theirs });
     rows = [];
     theirs = [];
   };
@@ -110,7 +104,6 @@ function standing<Row extends RegionAt, Held extends RegionAt>(
     if (region !== undefined) theirs.push(region);
   }
   close();
-  return own;
 }
 
 /**

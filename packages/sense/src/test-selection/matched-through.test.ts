@@ -87,7 +87,7 @@ describe('regions paired through the diff between two texts', () => {
     });
   });
 
-  it('pairs nothing with a row the edit removed, and says one unplaced whose name stands only on other lines', () => {
+  it('pairs nothing with a row the edit removed, nor with one whose name stands only on other lines', () => {
     const gone = block('gone', 1, 3);
     const stray = block('stray', 5, 5);
     const edited = block('edited', 9, 11);
@@ -95,8 +95,27 @@ describe('regions paired through the diff between two texts', () => {
     const now = module([block('gone', 1, 3), block('stray', 30, 30), block('edited', 40, 42)]);
 
     expect(matchedThrough(module([gone, stray, edited]), now, HUNKS)).toEqual({
-      pairs: [], mismatched: [], unplaced: [{ rows: [edited], candidates: [now.blocks[2]] }],
+      pairs: [], mismatched: [], unplaced: [],
     });
+  });
+
+  it('pairs an edited row with the region on its lines when another edit writes one of its name elsewhere', () => {
+    const recorded = block('panel/when.arg0', 5, 5);
+    const now = [block('panel/when.arg0', 5, 5), block('panel/when.arg0', 7, 7)];
+    const hunks = [{ oldStart: 5, oldCount: 1, newStart: 5, newCount: 1 }, { oldStart: 6, oldCount: 0, newStart: 7, newCount: 1 }];
+
+    expect(matchedThrough(module([recorded]), module(now), hunks)).toEqual({
+      pairs: [[recorded, now[0]]], mismatched: [], unplaced: [],
+    });
+  });
+
+  it('says two rows unplaced where the edit left one region for them, and offers none from other lines', () => {
+    const rows = [block('panel/when.arg0', 5, 5), block('panel/when.arg0', 6, 6)];
+    const now = [block('panel/when.arg0', 5, 5), block('panel/when.arg0', 20, 20)];
+
+    expect(matchedThrough(module(rows), module(now), [
+      { oldStart: 5, oldCount: 2, newStart: 5, newCount: 1 }, { oldStart: 20, oldCount: 0, newStart: 20, newCount: 1 },
+    ])).toEqual({ pairs: [], mismatched: [], unplaced: [{ rows, candidates: [now[0]] }] });
   });
 });
 

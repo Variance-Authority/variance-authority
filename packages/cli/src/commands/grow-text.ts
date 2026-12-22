@@ -67,7 +67,7 @@ function growText(answer: Grow, limit: number): readonly string[] {
       lines.push(`  ${file}: changed since the record; no region of the record holds line${ranges.length === 1 && ranges[0]!.start === ranges[0]!.end ? '' : 's'} ${said}`);
     }
     for (const { suite, ...one } of answer.unsettled) {
-      lines.push(`  ${suite}: a case ran ${place(one)} ${one.region}${one.name === '' ? '' : ` ${one.name}`} as recorded; an edit left more than one region it may be now`);
+      lines.push(`  ${suite}: a case ran ${place(one)} ${one.region}${one.name === '' ? '' : ` ${one.name}`} as recorded; the diff does not say which region it is now`);
     }
   }
   if (leftOut.length > 0) {

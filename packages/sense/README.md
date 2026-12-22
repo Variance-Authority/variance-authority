@@ -2602,9 +2602,9 @@ When you
 compare only the cases that ran, pass the rest of the record as `retained`: a
 region one of those cases reaches keeps it at both ends, so it is not lost
 because the cases that ran stopped reaching it.
-A region is listed as `unplaced` when an edit touched it and left more than one
-region of its kind and name that it may be now, such as a callback edited while
-another was written beside it. It is not said to be lost, and none of those
+A region is listed as `unplaced` when an edit touched it and the diff does not
+say which region of its kind and name on those lines it is now, such as a
+callback edited while another was written beside it. It is not said to be lost, and none of those
 regions is said to be gained.
 `decodeExecutionIndex` reads the index out of the record:
 
