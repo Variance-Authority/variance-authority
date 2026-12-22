@@ -517,9 +517,9 @@ the file without instrumenting it, or was recorded before the file existed,
 its cases may run any of these, so each is
 `unknown`: its `unread` names the suites and what the records read say of it. `--suite <name>` asks about that suite
 alone. The same holds when a suite's case ran an older text of the file and the
-diff does not say which region is the one it ran: `unsettled` names that
-region at its recorded lines, and each region it may be now is `unknown` unless
-another suite's record ran it. Run that suite again to place it.
+diff does not say which region is the one it ran: the answer's `unsettled` names
+that region at its recorded lines, and each region it may be now is `unknown`,
+its own `unsettled` naming the suites, unless another suite's record ran it. Run that suite again to place it.
 
 ```bash
 variance grow --file src/checkout/total.ts --function applyDiscount

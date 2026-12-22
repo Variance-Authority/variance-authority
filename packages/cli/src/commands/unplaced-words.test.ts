@@ -40,6 +40,17 @@ describe('a region an edit leaves more than one place for, in words', () => {
     ]);
   });
 
+  it('is said to have had no case at the base, when one now runs a region that may be it', () => {
+    const moved = {
+      regions: [], counts: { lost: 0, hidden: 0, thinned: 0, gained: 0 }, testFiles: [], unread: [], renumbered: [],
+      unplaced: [{ file: 'src/panel.ts', kind: 'function', name: 'panel/when.arg0', startLine: 2, endLine: 4, before: [] }],
+    };
+
+    expect(motionText({ base: { from: 'base.json', kind: 'record' }, moved }).at(-1)).toBe(
+      '  src/panel.ts 2-4 function panel/when.arg0 — no case ran it; one runs a region it may be now',
+    );
+  });
+
   it('is its own part of the coverage change, on both sides, and the parts add up', () => {
     const text = formatCoverage(ANSWER, 'text');
     const markdown = formatCoverage(ANSWER, 'markdown');

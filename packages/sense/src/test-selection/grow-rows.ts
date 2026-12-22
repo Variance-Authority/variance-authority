@@ -42,8 +42,8 @@ export interface Row {
  * Every suite's reading of each region joined into one row in the reading {@link framesOf} gives its file: by address in
  * one cut, through the diff (`toFrame`) across two. Rows are made of `readings` alone; `framing`, read first, only frames
  * them, so another record's regions are said in its lines and named by its ids. A row's {@link Row.readings} count
- * from the first of `readings`, and `frames` from the first of `framing`. `unsaid` holds, by a frame region's file and
- * key, each of `readings` with a region that may be it, by its index, and whether a case ran one of those.
+ * from the first of `readings`, and `frames` from the first of `framing`. `unsaid` holds, by a frame region's
+ * {@link growId}, each of `readings` with a region that may be it, by its index, and whether a case ran one of those.
  */
 export function joinedRows(readings: readonly GrowReading[], framing: readonly GrowReading[] = []): { readonly all: readonly Row[]; readonly recorded: ReadonlySet<string>; readonly files: readonly string[]; readonly measured: ReadonlySet<string>; readonly frames: ReadonlyMap<string, number>; readonly unsaid: ReadonlyMap<string, ReadonlyMap<number, boolean>> } {
   const rows = new Map<string, Row>();
@@ -66,7 +66,7 @@ export function joinedRows(readings: readonly GrowReading[], framing: readonly G
       const hunks = framed === undefined || framed === placed ? undefined : toFrame?.get(change.file);
       const { keys: keyOf, candidates } = hunks === undefined ? { keys: undefined, candidates: [] } : framedKeys(change.regions, frame!, hunks, cut ?? `${placed}`);
       for (const { key, ran } of candidates) {
-        const of = `${change.file}\0${key}`;
+        const of = growId(change.file, key);
         unsaid.set(of, (unsaid.get(of) ?? new Map<number, boolean>()).set(at, ran));
       }
       // A framing record's region a row is keyed to says the row: its lines and name are the ones its ids are read in.

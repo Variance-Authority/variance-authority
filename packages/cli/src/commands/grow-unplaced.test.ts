@@ -47,6 +47,8 @@ describe('variance grow over a branch an edit left two of', () => {
     expect(answer.unguarded.filter((row) => row.region === 'branch' && row.startLine > 5).map((row) => [row.startLine, row.kind])).toEqual([[6, 'unknown'], [9, 'unknown']]);
     expect(answer.unsettled).toEqual([{ suite: 'integration', file: PAY, region: 'branch', name: 'fee', startLine: 6, endLine: 8 }]);
     expect(out).toContain(`\n  integration: a case ran ${PAY}:6-8 branch fee as recorded; the diff does not say which region it is now\n`);
+    expect(out).toContain(' in the records read; a case of integration ran a region that may be it\n');
+    expect(out).not.toMatch(/no line of/iu);
   });
 
   it.each([

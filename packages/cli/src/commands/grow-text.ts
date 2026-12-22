@@ -202,10 +202,12 @@ function branchesOf(region: GrowRegion): string {
 
 /** What the record says of an unguarded region, in words. */
 function said(region: GrowRegion): string {
-  if (region.unread !== undefined) {
-    const { unread: { suites, kind }, ...rest } = region;
+  const { unread, unsettled, ...rest } = region;
+  const kind = unread?.kind ?? unsettled?.kind;
+  if (kind !== undefined) {
     const read = said({ ...rest, kind }).replace(/(; \d+ parts? inside)?$/u, ' in the records read$1');
-    return `${read}; no line of it was read from ${suites.join(', ')}, whose cases may run it`;
+    return `${read}${unsettled === undefined ? '' : `; a case of ${unsettled.suites.join(', ')} ran a region that may be it`}${
+      unread === undefined ? '' : `; no line of it was read from ${unread.suites.join(', ')}, whose cases may run it`}`;
   }
   const branches = region.branches === 0 ? '' : `; ${plural(region.branches, 'part')} inside`;
   switch (region.kind) {

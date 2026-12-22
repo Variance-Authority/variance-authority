@@ -1115,9 +1115,10 @@ another path stands, with no edit in its function before it to explain the new
 path, is not compared: the answer lists it as not compared, with where it
 landed. The diff cannot always say which region an edited one is. When an edit
 writes a second callback beside one of the same name and changes the first,
-either may be the callback the base has. The answer then names the base region
-and its cases as one that may be more than one region now, and calls no region
-lost or gained for it. Each region whose cases changed is one of four:
+either may be the callback the base has. When an edit leaves one of two such
+callbacks, it may be either. The answer then lists each base region that a
+case ran, or that may be a region a case runs now, as not compared, and calls
+no region lost or gained for it. Each region whose cases changed is one of four:
 
 - **lost**: cases walked it at the base, none do now, and every case that could
   have reached it finished. The region is no longer run.

@@ -90,10 +90,10 @@ export function motionText(
     }
     lines.push(...notListed(mismatched.length - listed, 'row'));
   }
-  const unplaced = moved.unplaced ?? [];
+  const { unplaced } = moved;
   if (unplaced.length > 0) {
     lines.push(`Not compared, ${unplaced.length} base region${unplaced.length === 1 ? '' : 's'} edited where the diff does not say which region ${unplaced.length === 1 ? 'it is' : 'each is'} now:`);
-    for (const row of unplaced.slice(0, listed)) lines.push(`  ${place(row)} — was ${named(row.before)}`);
+    for (const row of unplaced.slice(0, listed)) lines.push(`  ${place(row)} — ${row.before.length === 0 ? 'no case ran it; one runs a region it may be now' : `was ${named(row.before)}`}`);
     lines.push(...notListed(unplaced.length - listed, 'region'));
   }
   const carried = (moved.unmeasured ?? []).filter((region) => region.before.length > 0);

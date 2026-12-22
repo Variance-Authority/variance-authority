@@ -55,9 +55,19 @@ describe('what a change moved', () => {
     });
   });
 
-  it('names no unplaced region that no case ran at the base', () => {
+  it('names an unplaced region no case ran when a case now runs one that may be it, and calls neither gained', () => {
     const base = index([A], [block('when.arg0', 5, [])]);
     const now = index([A], [{ ...block('when.arg0', 5, []), endLine: 7 }, block('when.arg0', 8, [0])]);
+    const diff = new Map([['src/total.ts', [{ oldStart: 6, oldCount: 1, newStart: 6, newCount: 4 }]]]);
+
+    expect(caseMotion(base, now, { diff })).toMatchObject({
+      regions: [], testFiles: [], unplaced: [{ name: 'when.arg0', startLine: 5, endLine: 8, before: [] }],
+    });
+  });
+
+  it('names no unplaced region that no case ran at either end', () => {
+    const base = index([A], [block('when.arg0', 5, [])]);
+    const now = index([A], [{ ...block('when.arg0', 5, []), endLine: 7 }, block('when.arg0', 8, [])]);
     const diff = new Map([['src/total.ts', [{ oldStart: 6, oldCount: 1, newStart: 6, newCount: 4 }]]]);
 
     expect(caseMotion(base, now, { diff })).toMatchObject({ regions: [], testFiles: [], unplaced: [] });

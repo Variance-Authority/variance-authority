@@ -6,7 +6,7 @@ import type { ExecutionBlock, ExecutionModule } from './reverse.js';
 type Carried = NonNullable<ReturnType<typeof placeThrough>>;
 
 /** Rows of one kind, name and branch whose own region the edit does not say, and the regions on their lines that may be one of them. */
-export interface Unplaced {
+interface Unplaced {
   readonly rows: readonly ExecutionBlock[];
   readonly candidates: readonly ExecutionBlock[];
 }

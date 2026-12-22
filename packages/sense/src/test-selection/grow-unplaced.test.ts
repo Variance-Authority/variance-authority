@@ -38,8 +38,8 @@ describe('an older record of a region the edit left two of', () => {
     ], { packages, limit: 3 });
 
     expect(area.toRead).toEqual([]);
-    expect(area.unguarded.map(({ startLine, endLine, kind, unread }) => ({ startLine, endLine, kind, unread }))).toEqual(
-      is.map(([startLine, endLine]) => ({ startLine, endLine, kind: 'unknown', unread: { suites: ['e2e'], kind: 'unwalked' } })),
+    expect(area.unguarded.map(({ startLine, endLine, kind, unread, unsettled }) => ({ startLine, endLine, kind, unread, unsettled }))).toEqual(
+      is.map(([startLine, endLine]) => ({ startLine, endLine, kind: 'unknown', unread: undefined, unsettled: { suites: ['e2e'], kind: 'unwalked' } })),
     );
     expect(area.unsettled).toEqual([{ suite: 'e2e', file: FILE, region: 'function', name: 'panel/when.arg0', startLine: was[0], endLine: was[1] }]);
   });

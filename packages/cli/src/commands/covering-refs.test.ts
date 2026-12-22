@@ -135,4 +135,26 @@ describe('an answer with every case named once', () => {
     expect(text).toContain('lines 70-72 — loaded\n  1 case in 1 test file ran it only while their file imported the module\n');
     expect(text.split(RESET).length - 1).toBe(1);
   });
+
+  it('numbers a case that only a region not compared or not measured names', () => {
+    const [was, may, now, other] = ['opens', 'closes', 'draws', 'hides'].map((name) => at(name));
+    const region = { file: WHOLE_FILE.file, kind: 'function', name: 'reset', startLine: 1, endLine: 5 };
+    const text = formatCovering({
+      ...WHOLE_FILE,
+      ranges: [],
+      motion: {
+        base: { from: 'base.json', kind: 'record' },
+        moved: {
+          regions: [], counts: { lost: 0, hidden: 0, thinned: 0, gained: 0 }, testFiles: [], unread: [],
+          unplaced: [{ ...region, before: [was!] }],
+          unmeasured: [{ ...region, before: [], now: [now!], unknown: [may!] }, { ...region, before: [other!], now: [] }],
+        },
+      },
+    }, 'refs', Date.now());
+
+    expect(text).toContain('function reset — was 4');
+    expect(text).toContain('function reset — maybe 1, now 2');
+    expect(text).toContain('function reset — was 3');
+    expect(text).not.toContain('undefined');
+  });
 });

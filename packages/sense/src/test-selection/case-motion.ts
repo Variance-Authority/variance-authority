@@ -93,17 +93,16 @@ export interface CaseMotion {
    */
   readonly unmeasured?: readonly UnmeasuredRegion[];
   /**
-   * Regions a case ran at the base that an edit touched and left beside others
-   * of their name, so that nothing says which region they are now
-   * ({@link Paired.unplaced}). None of them moved as far as the two records
-   * say, and no test file is said to have entered or left one. Absent from an
-   * answer written before one was told from a region the edit removed: that is
-   * not the same as none.
+   * Regions of the base that an edit touched and left beside others of their
+   * name, so that nothing says which region they are now
+   * ({@link Paired.unplaced}): each a case ran, or that may be a region a case
+   * runs now. None of them moved as far as the two records
+   * say, and no test file is said to have entered or left one.
    */
-  readonly unplaced?: readonly UnplacedRow[];
+  readonly unplaced: readonly UnplacedRow[];
 }
 
-/** A row at the base, as the base places it, that no region now is certain to be, with the cases that called into it. */
+/** A row at the base, as the base places it, that no region now is certain to be, with the cases that called into it: none where only a region it may be is run now. */
 export interface UnplacedRow extends MovedRegion {
   readonly before: readonly ExecutionTest[];
 }
@@ -185,9 +184,12 @@ export function caseMotion(base: ExecutionIndex, now: ExecutionIndex, options: C
     for (const [row, block] of paired.mismatched) {
       mismatched.push({ ...place(held.file, row), path: row.path, now: { ...place(module.file, block), path: block.path } });
     }
-    for (const row of paired.unplaced.flatMap(({ rows }) => rows)) {
-      const before = callers(base, row);
-      if (before.length > 0) unplaced.push({ ...place(held.file, row), before });
+    for (const { rows, candidates } of paired.unplaced) {
+      const runs = candidates.some((block) => callers(now, block).length > 0);
+      for (const row of rows) {
+        const before = callers(base, row);
+        if (before.length > 0 || runs) unplaced.push({ ...place(held.file, row), before });
+      }
     }
     const keptRow = keptRows(kept.get(module.file), module);
     const marked = markedIn(now, module);

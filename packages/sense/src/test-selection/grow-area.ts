@@ -131,11 +131,15 @@ export interface GrowRegion {
   readonly branches: number;
   /**
    * For a region the records read leave without an own test, while a suite asked about measured no line of
-   * its file, not read or loading it uninstrumented, or ran a region the edit since leaves unsaid whether it is
-   * this one ({@link GrowArea.unsettled}): those suites, and what the records read say of it. Its kind is then
-   * `unknown`.
+   * its file, not read or loading it uninstrumented: those suites, and what the records read say of it. Its kind is
+   * then `unknown`.
    */
   readonly unread?: { readonly suites: readonly string[]; readonly kind: Exclude<GrowKind, 'to-read'> };
+  /**
+   * The same for a suite that read the file: a case of it ran a region that may be this one, and the edit since leaves
+   * unsaid whether it is ({@link GrowArea.unsettled}).
+   */
+  readonly unsettled?: { readonly suites: readonly string[]; readonly kind: Exclude<GrowKind, 'to-read'> };
   /** For a region to read: how many of its own package's cases called into it. */
   readonly own?: number;
   /** For an observability hole, whose move is `expose`: what it does that neither a return nor a call it makes shows, and what would expose each. */
@@ -262,14 +266,14 @@ export function areaOf(readings: readonly GrowReading[], ask: GrowAsk, framing: 
   const modules = new Set(kept.filter(touchedRow).map((row) => row.file));
 
   const suiteAt = (at: number): string => readings[at]!.suite ?? `reading ${at + 1}`;
-  const unreadOf = ({ file, key }: Row): readonly string[] => [...new Set([
+  const unreadOf = ({ file }: Row): readonly string[] => [...new Set([
     ...ask.unread ?? [],
     // A record that measured no line of the file, or was made before the file existed, read none of it.
     ...readings.flatMap((reading, at) => reading.changes.some((change) => change.file === file && ((change.recorded && change.regions.length === 0) || change.absentAt !== undefined))
       ? [suiteAt(at)] : []),
-    // Nor does one say of this region what a case ran, where the edit leaves unsaid whether the region it ran is this one.
-    ...[...unsaid.get(`${file}\0${key}`) ?? []].flatMap(([at, ran]) => (ran ? [suiteAt(at)] : [])),
   ])];
+  const unsettledOf = ({ file, key }: Row): readonly string[] =>
+    [...new Set([...unsaid.get(growId(file, key)) ?? []].flatMap(([at, ran]) => (ran ? [suiteAt(at)] : [])))];
   const regions = new Map<string, GrowRegion>();
   const unaddressed: { file: string; reason: string }[] = [];
   const sayRow = (row: Row) => {
@@ -284,8 +288,13 @@ export function areaOf(readings: readonly GrowReading[], ask: GrowAsk, framing: 
       return { region: { ...base, own: mine.length }, home: false, module: false, cited: takersFirst(byNearestFile(mine), into.get(row) ?? []).slice(0, ask.limit) };
     }
     // A suite that measured no line of the file may run what the records read do not: absent is not empty.
-    const suites = unreadOf(row);
-    const unread = suites.length === 0 ? {} : { kind: 'unknown' as const, unread: { suites, kind: row.kind as Exclude<GrowKind, 'to-read'> } };
+    const kind = row.kind as Exclude<GrowKind, 'to-read'>;
+    const [unread, unsettled] = [unreadOf(row), unsettledOf(row)];
+    const doubted = {
+      ...(unread.length + unsettled.length === 0 ? {} : { kind: 'unknown' as const }),
+      ...(unread.length === 0 ? {} : { unread: { suites: unread, kind } }),
+      ...(unsettled.length === 0 ? {} : { unsettled: { suites: unsettled, kind } }),
+    };
     const effects = ask.effects?.get(row.file);
     const read = effects === undefined || 'unread' in effects ? undefined : effects.find((one) => one.address === row.region.address);
     // A function the record holds and the text read does not was not read: absent is not empty.
@@ -294,7 +303,7 @@ export function areaOf(readings: readonly GrowReading[], ask: GrowAsk, framing: 
     }
     const unobserved = unobservedOf(read);
     const region: GrowRegion = {
-      id: growId(row.file, row.key), ...base, ...unread,
+      id: growId(row.file, row.key), ...base, ...doubted,
       ...(row.reach === 'entered' || row.reach === 'unwalked' ? {} : { reach: row.reach! }),
       // A test cannot see what an observability hole does, so it licenses none until the region exposes it.
       // Nor does code a comment leaves out of the recording: no run would show the test reached it.
@@ -353,8 +362,7 @@ export function areaOf(readings: readonly GrowReading[], ask: GrowAsk, framing: 
     effectsUnread: [...[...(ask.effects ?? [])].flatMap(([file, effects]) => ('unread' in effects ? [{ file, reason: effects.unread }] : [])), ...unaddressed]
       .sort((one, other) => codeUnitOrder(one.file, other.file) || codeUnitOrder(one.reason, other.reason)),
   };
-  const unsaidOf = new Map([...unsaid].map(([of, at]) => [growId(of.slice(0, of.indexOf('\0')), of.slice(of.indexOf('\0') + 1)), at]));
-  return { area, regions, parts, changed, unsaid: unsaidOf, rows: new Map(all.map((row) => [growId(row.file, row.key), { file: row.file, region: row.region, callers: row.callers!, ...(row.unpaired ? { unpaired: true as const } : {}), records: row.records, readings: row.readings }])) };
+  return { area, regions, parts, changed, unsaid, rows: new Map(all.map((row) => [growId(row.file, row.key), { file: row.file, region: row.region, callers: row.callers!, ...(row.unpaired ? { unpaired: true as const } : {}), records: row.records, readings: row.readings }])) };
 }
 
 /** The rows of `area` counted by kind, and how many of them are observability holes. */
