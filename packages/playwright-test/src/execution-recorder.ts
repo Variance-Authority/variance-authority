@@ -15,8 +15,8 @@ export interface SeenRun {
   readonly declared: Readonly<Record<string, number>>;
 }
 
-/** What of a run the record takes, and which rows it may retire. */
-export type Landed = Pick<RecordExecutionOptions, 'subjects' | 'rowsOf'>;
+/** What of a run the record takes, and what of the record it may not retire. */
+export type Landed = Pick<RecordExecutionOptions, 'subjects' | 'leftOut'>;
 
 /** Decides how a run that no reporter folds lands. */
 export type Landing = (run: SeenRun) => Landed;

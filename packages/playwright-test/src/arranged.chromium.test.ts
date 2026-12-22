@@ -11,6 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { snapshotCaseOf } from './arranged.js';
 import { bundlePageAgent } from './bundle.js';
 import { createExecutionRecorder } from './execution.js';
+import { asSeen } from './execution.fixture.js';
 import { observeLocator } from './fixture.js';
 import { CHROMIUM_RASTER_ARGS } from './index.js';
 import { caseKey } from './test-coordinate.js';
@@ -67,7 +68,7 @@ async function namedWhenSaid(when: 'comparing' | 'reading the accessibility tree
       testId: 'one',
     } as unknown as TestInfo;
     const standing: PreconditionStanding = { at: 'case', key: caseKey(owner, 'one') };
-    const recorder = createExecutionRecorder({ root, coverageFile: resolve(root, 'coverage.bin') }, undefined, () => standing);
+    const recorder = createExecutionRecorder({ root, coverageFile: resolve(root, 'coverage.bin') }, asSeen, undefined, () => standing);
 
     await page.setContent('<p id="receipt">Paid</p>');
     await page.evaluate(await bundlePageAgent());

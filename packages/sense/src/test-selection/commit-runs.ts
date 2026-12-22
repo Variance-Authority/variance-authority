@@ -51,7 +51,6 @@ import { dropsCasesWithoutAny, layCases, recordedTexts, unansweredOver, type Fre
 import { casesRan } from './case-last-run.js';
 import { inputsOf } from './case-readings.js';
 import { casesRecordedOver, recordOfCases, withCaseSections, withoutChecks } from './case-record.js';
-import { idPrefix } from './cases.js';
 import { commitRunsFile, readCommitRuns } from './commit-runs-read.js';
 import { commitRunsText, storyRunsOver, withoutStoryRuns } from './commit-runs-text.js';
 import { askCoverageFile } from './coverage-file.js';
@@ -60,7 +59,6 @@ import { anotherBuilds, layeredOver, recordBytes } from './format-layer.js';
 import type { RunCoverage } from './format.js';
 import { RecordWithoutCoverage } from './format-validation.js';
 import { openTestCoverage } from './format-view.js';
-import type { HeldProjects } from './left-out.js';
 import type { TestCoverage } from './coverage.js';
 import { keepRecordedInstall, type KeptInstall } from './kept-install.js';
 import { keepRecordedTexts, landedTree, ranOverTexts, type KeptTexts, type LandedTree } from './kept-texts.js';
@@ -198,15 +196,11 @@ export function laidProbes(current: Pick<TestCoverage, 'instrumentation' | 'modu
   return current.modules.length === 0 && current.tests.every((test) => test.complete) ? undefined : current.instrumentation;
 }
 
-/** Which of `projects` the record at `coverageFile` holds a case of; the caller holds its lock. Nothing where there is no record. */
-export function heldProjects(coverageFile: string, projects: Iterable<string>): HeldProjects | undefined {
-  if (!existsSync(coverageFile)) return undefined;
+/** The cases the record at `coverageFile` names, none where there is no record and nothing where it names no case; the caller holds its lock. */
+export function heldCases(coverageFile: string): readonly { readonly id: string; readonly file: string }[] | undefined {
+  if (!existsSync(coverageFile)) return [];
   const { index } = casesRecordedOver(coverageFile, ['index']);
-  if (index === undefined) return {};
-  // A case's id starts with its project, the only place the index names one.
-  const asked = [...projects];
-  return { projects: new Set(decodeExecutionTests(index).flatMap(({ id, file }) =>
-    asked.filter((project) => id.startsWith(idPrefix(file, project === '' ? undefined : project))))) };
+  return index === undefined ? undefined : decodeExecutionTests(index);
 }
 
 /**

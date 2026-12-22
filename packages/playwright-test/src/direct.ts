@@ -112,7 +112,7 @@ export async function createVariance(
   const recorder =
     options.tests === undefined || options.tests === false
       ? undefined
-      : createExecutionRecorder(options.tests === true ? {} : options.tests, undefined, undefined, landing);
+      : createExecutionRecorder(options.tests === true ? {} : options.tests, landing);
   // The record names a spec from the repository's root. A description names its own.
   const owner = info === undefined ? run.owner : recorder?.owner(info);
   // An additive helper is commonly called after the suite has navigated, so a

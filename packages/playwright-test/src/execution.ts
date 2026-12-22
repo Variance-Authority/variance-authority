@@ -57,13 +57,13 @@ import { askedEndpoints } from './asked-endpoints.js';
  * Workers are processes, and each one writes the shared index at teardown under
  * the lock `recordExecution` takes. Accumulating first is what keeps that
  * to one contended write per worker instead of one per assertion. `landing`
- * decides what that write may retire; without one the run lands as it was seen.
+ * decides what that write may retire.
  */
 export function createExecutionRecorder(
-  recording: ExecutionRecording = {},
+  recording: ExecutionRecording,
+  landing: Landing,
   wire?: Wire,
   standing?: () => PreconditionStanding,
-  landing: Landing = ({ subjects }) => ({ subjects }),
 ): ExecutionRecorder {
   const start = resolve(recording.root ?? process.cwd());
   const root = repositoryRoot(start);

@@ -65,14 +65,29 @@ export function onlyWhole(
 
 /** The last attempt at a test: how it ended, and whether its worker handed over what it entered. */
 export interface LastAttempt {
-  readonly status: string;
+  /** Absent where the runner gave none. */
+  readonly status: string | undefined;
   readonly handed: boolean;
 }
 
 /**
- * Whether a test's last attempt passed and its worker handed over what it
- * entered, or skipped itself, as `usableOutcome` in `completed.ts` allows. A
- * test Playwright skipped because another failed is still `expected` to pass.
+ * Whether a test's last attempt leaves its spec's claim to be whole standing:
+ * it passed and its worker handed over what it entered, or it skipped itself.
+ *
+ * A skip is not a gap, for the reason `usableOutcome` in
+ * `@variance-authority/sense` gives at length: a test that did not run entered
+ * nothing, and every way it stops being skipped edits either the spec file —
+ * a digest-checked precondition of the record — or a module the collection
+ * already entered. A skip decided outside the source, by an environment
+ * variable or a platform check, is the boundary every diff-based selector has
+ * and the configuration's business rather than the diff's. A test Playwright
+ * skipped because another failed is a gap: it is still `expected` to pass.
+ *
+ * `failed`, `timedOut` and `interrupted` each spoil the file: a test that
+ * stopped early recorded only as far as it got, so the file undercounts its own
+ * reach and the undercount is invisible. An expected failure spoils it too, and
+ * deliberately — `test.fail()` means the body throws on purpose, which is still
+ * a body that stopped part-way.
  */
 export function settled(last: LastAttempt | undefined, expected: string): boolean {
   if (last?.status === 'passed') return last.handed;

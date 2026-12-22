@@ -61,8 +61,8 @@ import {
 } from './observed.js';
 import { commitOf } from './commit.js';
 import { noteAnEmptyRecord } from './finished-files.js';
-import { heldProjects, laidProbes, landRun } from './commit-runs.js';
-import type { HeldProjects } from './left-out.js';
+import { heldCases, laidProbes, landRun } from './commit-runs.js';
+import { unlessLeftOut } from './left-out.js';
 import { markCheckout } from './cache-layers.js';
 import { repositoryRoot } from './repository-root.js';
 import { busyIndex, withIndexLock } from './index-lock.js';
@@ -78,7 +78,6 @@ import { readMachine } from './machine-read.js';
 import type { RunCoverage } from './format.js';
 import type { CoveragePrecondition, CoverageTest } from './coverage.js';
 
-export { unlessLeftOut, type HeldProjects } from './left-out.js';
 export { EXECUTION_GLOBAL } from './execution-global.js';
 export {
   executionCollectorSource,
@@ -203,8 +202,8 @@ export interface RecordExecutionOptions {
    * with whoever pays for the file.
    */
   readonly cases?: readonly ObservedCase[];
-  /** The rows to land, by what the record holds of some projects (`left-out.ts`); absent, the run's own. */
-  readonly rowsOf?: (rows: readonly CoverageTest[], cases: Iterable<{ readonly file: string }>, heldOf: (projects: ReadonlySet<string>) => HeldProjects | undefined) => readonly CoverageTest[];
+  /** The projects the run left out of a file, by the file; its row lands incomplete while the record holds its cases in one (`left-out.ts`). */
+  readonly leftOut?: ReadonlyMap<string, readonly string[]>;
   /**
    * Which declared checks the run's cases entered, and the scope it ran in
    * (`checks-record.ts`). It replaces the record's whole; absent, the record
@@ -445,7 +444,7 @@ export async function recordExecution(
     // onto nothing. A no-op here and after the first run.
     await prepareRecord(lock, root, laidProbes(current), { cacheRoot: options.cacheRoot });
     // Read here, because the record this lands on is certain only once it is prepared.
-    const rows = options.rowsOf?.(tests, journals, (projects) => heldProjects(coverageFile, projects)) ?? tests;
+    const rows = options.leftOut === undefined || options.leftOut.size === 0 ? tests : unlessLeftOut(tests, options.leftOut, heldCases(coverageFile));
     // A run that laid no module lands its cases alone and retires no row.
     const laid = laidProbes(current) === undefined ? current : { ...current, tests: rows };
     await landRun(coverageFile, laid, root, options.cacheRoot, cases && { ...cases, run: { ...cases.run, tests: rows } }, options.checks === undefined ? undefined : landedChecks(options.checks, commit));

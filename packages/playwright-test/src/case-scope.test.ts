@@ -11,6 +11,7 @@ import { recordFileFor } from '@variance-authority/sense/record-location';
 import { describe, expect, it, vi } from 'vitest';
 import { varianceCompletedFixtures } from './completed.js';
 import { createExecutionRecorder } from './execution.js';
+import { asSeen } from './execution.fixture.js';
 import type { ExecutionRecorder } from './execution-recorder.js';
 
 // These drive the fixture with a `TestInfo` cut to what recording reads, which
@@ -63,7 +64,7 @@ describe('the case a Playwright test runs as', () => {
       const cacheRoot = resolve(root, 'cache');
       await writeFile(resolve(root, 'price.js'), SOURCE, 'utf8');
       const coverageFile = resolve(root, 'coverage.bin');
-      const recorder = createExecutionRecorder({ root, cacheRoot, coverageFile });
+      const recorder = createExecutionRecorder({ root, cacheRoot, coverageFile }, asSeen);
       const page = {
         evaluate: async () => ({ instrumentation: INSTRUMENTATION, modules: [{ id: moduleId('price.js', SOURCE), hits: [0], shared: [] }] }),
       } as unknown as Page;
@@ -102,7 +103,7 @@ describe('the case a Playwright test runs as', () => {
       const cacheRoot = resolve(root, 'cache');
       await writeFile(resolve(root, 'price.js'), SOURCE, 'utf8');
       const coverageFile = resolve(root, 'coverage.bin');
-      const recorder = createExecutionRecorder({ root, cacheRoot, coverageFile });
+      const recorder = createExecutionRecorder({ root, cacheRoot, coverageFile }, asSeen);
       const page = {
         evaluate: async () => ({ instrumentation: INSTRUMENTATION, modules: [{ id: moduleId('price.js', SOURCE), hits: [0], shared: [] }] }),
       } as unknown as Page;
@@ -123,7 +124,7 @@ describe('the case a Playwright test runs as', () => {
       const cacheRoot = resolve(root, 'cache');
       await writeFile(resolve(root, 'price.js'), SOURCE, 'utf8');
       const coverageFile = resolve(root, 'coverage.bin');
-      const recorder = createExecutionRecorder({ root, cacheRoot, coverageFile });
+      const recorder = createExecutionRecorder({ root, cacheRoot, coverageFile }, asSeen);
       const page = {
         evaluate: async () => ({ instrumentation: INSTRUMENTATION, modules: [{ id: moduleId('price.js', SOURCE), hits: [0], shared: [] }] }),
       } as unknown as Page;
@@ -143,7 +144,7 @@ describe('the case a Playwright test runs as', () => {
     try {
       const recorder = createExecutionRecorder({
         root, cacheRoot: resolve(root, 'cache'), coverageFile: resolve(root, 'coverage.bin'),
-      });
+      }, asSeen);
       const installed = { root: 'another collector' };
       holder[CASE_SCOPE] = installed;
       await ran(recorder, root, {}, async () => {
@@ -175,7 +176,7 @@ describe('the case a Playwright test runs as', () => {
     vi.stubEnv('VARIANCE_AUTHORITY_STORY', '1');
     try {
       await writeFile(resolve(root, 'price.js'), SOURCE, 'utf8');
-      const recorder = createExecutionRecorder({ root, cacheRoot: resolve(root, 'cache') });
+      const recorder = createExecutionRecorder({ root, cacheRoot: resolve(root, 'cache') }, asSeen);
       const story = { tape: [0], taped: 1, visits: 1, notes: [], lines: [], unnoted: 0, held: [], rows: { ids: [moduleId('price.js', SOURCE)], counts: [1], bases: [0] } };
       const page = {
         evaluate: async () => ({ instrumentation: INSTRUMENTATION, modules: [{ id: moduleId('price.js', SOURCE), hits: [0], shared: [] }], story }),

@@ -8,10 +8,11 @@ import type { Page } from '@playwright/test';
 import { JOURNEY_COOKIE, RETURN_COOKIE } from '@variance-authority/wire';
 import { describe, expect, it } from 'vitest';
 import { createExecutionRecorder } from './execution.js';
+import { asSeen } from './execution.fixture.js';
 
 describe('a worker whose run names heads', () => {
   it('puts one journey and its way home on the context, scoped to the origin', async () => {
-    const recorder = createExecutionRecorder({ heads: ['api'] });
+    const recorder = createExecutionRecorder({ heads: ['api'] }, asSeen);
     const set: { name: string; value: string; url?: string }[] = [];
     const page = {
       context: () => ({ addCookies: async (cookies: typeof set) => void set.push(...cookies) }),

@@ -69,7 +69,7 @@ describe.runIf(BROWSER_AVAILABLE)('a Playwright run that reached part of a spec'
   }, 180_000);
 
   it('keeps them when `--max-failures` stopped the run before the spec ended', async () => {
-    const part = await run(['--max-failures', '1'], { recorded: whole.coverageFile, env: { FIXTURE_FAIL: '1' }, project: PROJECT });
+    const part = await run(['cart.spec.ts', 'stops.spec.ts', '--max-failures', '1'], { recorded: whole.coverageFile, env: { FIXTURE_FAIL: '1' }, project: PROJECT });
 
     expect(part.output).toContain('asked to fail');
     expect(part.output).not.toContain('removes');

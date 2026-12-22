@@ -486,8 +486,8 @@ lock on the index, so parallel workers do not overwrite each other. A spec whose
 test failed, timed out or was interrupted is recorded as incomplete — its
 crossings still count, and it can never justify skipping itself later. So is a
 spec the run did not reach whole: `--grep`, `--last-failed`, a line number or
-`.only` left a test of it out, `--project` left out a project whose tests the
-record holds, or `--max-failures` stopped the run first. So is a spec with a
+`.only` left a test of it out, `--project` left out a project in which the
+record holds tests of it, or `--max-failures` stopped the run first. So is a spec with a
 test that passed and recorded nothing, because its worker process died before it
 wrote, or because the test used neither this package's `test` nor
 `createVariance`. The tests that finished replace what they recorded before, and

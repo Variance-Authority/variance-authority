@@ -33,7 +33,7 @@ import { recordFileFor } from '@variance-authority/sense/record-location';
 import { repositoryRoot } from '@variance-authority/sense/cache-root';
 import { runOrder, selectedLines, type SuiteTimes } from '@variance-authority/sense/suites';
 import { fileSelection, keptFiles } from './file-selection.js';
-import { configuredProjects, reportedTests, takes } from './playwright-answers.js';
+import { reportedTests, takes } from './playwright-answers.js';
 import { settled } from './reached.js';
 import { commandLineGrep, flagged, grepOf, runMode } from './run-scope.js';
 import { fileOf, fileOwner, testCaseOf } from './test-coordinate.js';
@@ -320,7 +320,7 @@ export default class implements Reporter {
       const tests = reportedTests(this.#root, this.#suite, new Set(staged.attempts), settled);
       const record = await recordExecution({
         root: this.#root,
-        ...landedRun({ subjects: staged.subjects, declared: staged.declared ?? {} }, tests, configuredProjects(this.#config?.projects ?? []), takes),
+        ...landedRun({ subjects: staged.subjects, declared: staged.declared ?? {} }, tests, this.#config?.projects ?? [], takes),
         ...(this.#options.cacheRoot === undefined ? {} : { cacheRoot: this.#options.cacheRoot }),
         ...(this.#coverageFile === undefined ? {} : { coverageFile: this.#coverageFile }),
         ...(this.#options.suite === undefined ? {} : { suite: this.#options.suite }),

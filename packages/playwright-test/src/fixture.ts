@@ -205,9 +205,9 @@ export const varianceFixtures: Fixtures<
       }
       const recorder: ExecutionRecorder = createExecutionRecorder(
         varianceExecution === true ? {} : varianceExecution,
+        workerLanding(workerInfo.project, workerInfo.config.projects),
         varianceWire,
         playwrightStanding((testInfo) => recorder.owner(testInfo)),
-        workerLanding(workerInfo.project, workerInfo.config.projects),
       );
       await use(recorder);
       await recorder.close();

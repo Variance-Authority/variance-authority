@@ -17,6 +17,7 @@ import type {
 import { enterCase } from './case-scope.js';
 import { enterDescribes } from './preconditions.js';
 import type { ExecutionRecorder } from './execution-recorder.js';
+import { settled } from './reached.js';
 import { testOf } from './test-coordinate.js';
 
 /** The worker fixture the recorder lives on, for the halves that report to it. */
@@ -103,7 +104,7 @@ export const varianceCompletedFixtures: Fixtures<
       }
       varianceRecorder.mark(
         varianceRecorder.owner(testInfo),
-        usableOutcome(testInfo.status),
+        settled({ status: testInfo.status, handed: true }, testInfo.expectedStatus),
         testOf(testInfo),
         testInfo.duration,
         testInfo.timeout,
@@ -114,30 +115,6 @@ export const varianceCompletedFixtures: Fixtures<
     { auto: true },
   ],
 };
-
-/**
- * Whether one test's outcome leaves the file's claim standing.
- *
- * A skip is not a gap, for the reason `usableOutcome` in
- * `@variance-authority/sense` gives at length: a test that did not run entered
- * nothing, and every way it stops being skipped edits either the spec file —
- * a digest-checked precondition of the record — or a module the collection
- * already entered. A skip decided outside the source, by an environment
- * variable or a platform check, is the boundary every diff-based selector has
- * and the configuration's business rather than the diff's.
- *
- * `failed`, `timedOut` and `interrupted` are a different thing and each spoils
- * the file: a test that stopped early recorded only as far as it got, so the
- * file undercounts its own reach and the undercount is invisible. An expected
- * failure spoils it too, and deliberately — `test.fail()` means the body
- * throws on purpose, which is still a body that stopped part-way.
- *
- * A test the run never reached gives no outcome here to judge: `reached.ts`
- * finds it by what the spec declares.
- */
-function usableOutcome(status: TestInfo['status']): boolean {
-  return status === 'passed' || status === 'skipped';
-}
 
 /**
  * How Playwright ended one attempt: its `status` read against its

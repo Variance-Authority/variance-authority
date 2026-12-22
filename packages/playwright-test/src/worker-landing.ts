@@ -2,9 +2,8 @@
 /** How a worker lands its own part of a run, where no reporter folds the workers' parts into one. */
 
 import type { FullProject } from '@playwright/test/reporter';
-import { resolve } from 'node:path';
 import type { Landing } from './execution-recorder.js';
-import { configuredProjects, takes } from './playwright-answers.js';
+import { takes } from './playwright-answers.js';
 import { landedRun } from './whole-specs.js';
 
 /** Say what a run with no reporter to fold its workers loses. */
@@ -23,7 +22,7 @@ export function workerLanding(project: FullProject, projects: readonly FullProje
     unreported();
     // A case of no known title: the worker sees no test it did not run.
     const tests = run.cases.map(({ file, name, stopped }) =>
-      ({ owner: file, file: resolve(run.root, file), name, project, title: undefined, settled: stopped === false }));
-    return landedRun(run, tests, configuredProjects(projects), takes);
+      ({ owner: file, name, project, title: undefined, settled: stopped === false }));
+    return landedRun(run, tests, projects, takes);
   };
 }

@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { PLAIN_LINE, PREMIUM_LINE, diffAt, forgetThePage, inRoot, twoCases } from './__fixtures__/browser-page.js';
 import { readTestCoverage } from './coverage-snapshot.js';
 import { selectTestFiles } from './file-readers.js';
-import { recordExecution, unlessLeftOut } from './journal.js';
+import { recordExecution } from './journal.js';
 
 // A runner's projects run one file as separate cases, and a run of one of them
 // sees nothing of the others. `desktop` enters the plain branch of the module
@@ -40,7 +40,7 @@ async function after(...runs: readonly Recorded[]) {
         coverageFile,
         subjects: entered.map(({ journal }) => ({ owner: file, journal, complete: true })),
         ...(named ? { cases: entered.map(({ project, journal }) => ({ file, name: 'pays', id: project, project, journal, stopped: false })) } : {}),
-        ...(leftOut === undefined ? {} : { rowsOf: (rows, cases, heldOf) => unlessLeftOut(rows, new Map([[file, leftOut]]), cases, heldOf) }),
+        ...(leftOut === undefined ? {} : { leftOut: new Map([[file, leftOut]]) }),
       });
     }
     const selects = async (line: number) => (await selectTestFiles(coverageFile, diffAt('price.js', line))).includes(SPEC);
@@ -72,9 +72,11 @@ describe('a run that left a project of a file out', () => {
     expect(await after(alone, alone)).toEqual({ whole: true, plain: true, premium: false });
   });
 
-  it('does not take a file new to the record for one that project never runs', async () => {
+  it('is whole where the record holds that project for other files alone', async () => {
     expect(await after({ file: OTHER, projects: ['desktop', 'mobile'] }, { projects: ['desktop'], leftOut: ['mobile'] }))
-      .toMatchObject({ whole: false });
+      .toMatchObject({ whole: true });
+    expect(await after({ projects: ['desktop'] }, { file: OTHER, projects: ['mobile'] }, { projects: ['desktop'], leftOut: ['mobile'] }))
+      .toMatchObject({ whole: true });
   });
 
   it.each([

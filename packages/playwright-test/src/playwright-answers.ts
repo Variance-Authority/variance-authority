@@ -1,14 +1,12 @@
 // compass: variance-authority.reach.crossings
 /**
- * What Playwright answers about a run: the tests it reports, and which files
- * and tests a project takes. Whether a run reached a whole spec is decided from
+ * What Playwright answers about a run: the tests it reports, and which of them
+ * a project takes. Whether a run reached a whole spec is decided from
  * these answers in `reached.ts` and `left-out.ts`, and neither reads Playwright.
  */
 
 import type { FullProject, Suite, TestCase } from '@playwright/test/reporter';
 import { createRequire } from 'node:module';
-import { sep } from 'node:path';
-import type { ConfiguredProject } from './left-out.js';
 import type { LastAttempt, WatchedTest } from './reached.js';
 import { attemptKey, fileOwner, testCaseOf } from './test-coordinate.js';
 
@@ -35,11 +33,10 @@ export function reportedTests(
   suite: Suite | undefined,
   attempts: ReadonlySet<string>,
   settled: (last: LastAttempt | undefined, expected: string) => boolean,
-): readonly (WatchedTest<FullProject | undefined> & { readonly file: string })[] {
+): readonly WatchedTest<FullProject | undefined>[] {
   return (suite?.allTests() ?? []).map((test) => {
     const last = test.results.at(-1);
     return {
-      file: test.location.file,
       owner: fileOwner(root, test.location.file),
       name: testCaseOf(test).name,
       project: test.parent.project(),
@@ -75,29 +72,4 @@ function grepped({ grep, grepInvert }: FullProject): (read: string) => boolean {
   const { titles } = playwrightMatchers();
   const [matches, inverts] = [titles(grep), grepInvert === null ? undefined : titles(grepInvert)];
   return (read) => matches(read) && inverts?.(read) !== true;
-}
-
-/** The projects of a configuration. Playwright's matchers are loaded at the first question a project is asked. */
-export function configuredProjects(projects: readonly FullProject[]): readonly ConfiguredProject[] {
-  return projects.map((project) => {
-    let collects: ((file: string) => boolean) | undefined;
-    return {
-      name: project.name,
-      takes: (title) => takes(project, title),
-      collects: (file) => (collects ??= collector(project))(file),
-    };
-  });
-}
-
-/**
- * Whether Playwright collects a file for a project, by its `testDir`, `testMatch`
- * and `testIgnore`. Playwright's own walk also drops a file by its extension and,
- * under `respectGitIgnore`, an ignored one: a file only those leave out is taken
- * for the project's, which records its spec incomplete and never whole.
- */
-function collector(project: FullProject): (file: string) => boolean {
-  const { files } = playwrightMatchers();
-  const [matches, ignores] = [files(project.testMatch), files(project.testIgnore)];
-  const under = project.testDir.endsWith(sep) ? project.testDir : `${project.testDir}${sep}`;
-  return (file) => file.startsWith(under) && matches(file) && !ignores(file);
 }

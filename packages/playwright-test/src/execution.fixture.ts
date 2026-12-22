@@ -4,12 +4,15 @@ import { resolve } from 'node:path';
 import type { Page, TestInfo } from '@playwright/test';
 import { moduleId, type ExecutionJournal } from '@variance-authority/sense/journal';
 import { varianceCompletedFixtures } from './completed.js';
-import type { ExecutionRecorder } from './execution-recorder.js';
+import type { ExecutionRecorder, Landing } from './execution-recorder.js';
 
 // What the execution recorder's tests drive it with: a page that hands over
 // journals, and a checkout holding one real module.
 
 export const INSTRUMENTATION = 'sense:instrument/presence-v6';
+
+/** Land a run as it was seen: these tests are of the recorder, not of what a run may retire. */
+export const asSeen: Landing = ({ subjects }) => ({ subjects });
 
 /** A page that hands over whatever the test says it entered, once per drain. */
 export function pageReporting(...journals: readonly (ExecutionJournal | undefined)[]): Page {
@@ -54,6 +57,7 @@ export async function ended(
   duration?: number,
   timeout?: number,
   lane?: number,
+  expectedStatus: TestInfo['expectedStatus'] = status === 'skipped' ? 'skipped' : 'passed',
 ): Promise<void> {
   const declared = varianceCompletedFixtures.varianceCompleted as unknown as readonly [
     (
@@ -66,6 +70,7 @@ export async function ended(
   await declared[0]({ varianceRecorder: recorder }, async () => {}, {
     file: resolve(root, owner),
     status,
+    expectedStatus,
     project: { name: 'chromium' },
     config: { projects: [] },
     titlePath: [owner, 'the one test'],

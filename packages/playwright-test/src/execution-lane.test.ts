@@ -2,7 +2,7 @@ import { resolve } from 'node:path';
 import { readTestCoverage } from '@variance-authority/sense/coverage';
 import { describe, expect, it, vi } from 'vitest';
 import { createExecutionRecorder } from './execution.js';
-import { ended, INSTRUMENTATION, inRoot, instrumented, pageReporting } from './execution.fixture.js';
+import { INSTRUMENTATION, asSeen, ended, inRoot, instrumented, pageReporting } from './execution.fixture.js';
 
 // The fixture reads a describe's hooks from worker internals a cut `TestInfo`
 // does not carry; see `execution.test.ts`.
@@ -17,7 +17,7 @@ async function lanesOf(attempts: readonly (readonly [string, number | undefined]
   await inRoot(async (root) => {
     const coverageFile = resolve(root, 'coverage.bin');
     const { cacheRoot, id } = await instrumented(root);
-    const recorder = createExecutionRecorder({ root, cacheRoot, coverageFile });
+    const recorder = createExecutionRecorder({ root, cacheRoot, coverageFile }, asSeen);
     vi.useFakeTimers();
     try {
       let clock = 1_800_000_000_000;
