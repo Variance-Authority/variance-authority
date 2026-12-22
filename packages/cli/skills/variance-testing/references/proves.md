@@ -55,13 +55,13 @@ shared run went quiet or exited under was reached there, so a pass in its run
 of its own reads as a region's does. Under a runner without the seam a line under the rows counts the
 fine breaks not tried. A run of its own serves the break under the same command
 and reads what happened to that break's candidate tests. Up to four such runs go
-at once, and the run with nothing broken goes as wide. Runs at once that collide, as a Playwright
-`webServer` on a fixed port or one build folder does, leave a test stopped, or
-with no record, in some of its copies, or every test in all of them. The run with nothing broken then goes once more, alone, and
-when that run keeps more tests, every run of the ask goes one at a time, and so
-does a later ask that reuses its answer: it costs time and asks nothing of the
-configuration. When it keeps no more, a test that stops in only some of its
-copies is left out, since its stop on a break could be the copies colliding.
+at once, and the run with nothing broken goes as wide. Runs at once can collide, as a Playwright
+`webServer` on a fixed port or one build folder does, and a test that stops
+there leaves the same record as one that stops by itself. So where any asked test
+stops, or leaves no record, in some copy, the run with nothing broken goes once
+more, alone. When that run keeps more tests, every run of the ask goes one at a
+time, and so does a later ask that reuses its answer: it costs time and asks
+nothing of the configuration. When it keeps no more, those tests are left out.
 Runs can also collide and still pass, when a test asks a server that another run
 started. So a test judges a break only when it entered the region in the text its
 own run was served. Any other end, a hang among them, may be about another run's

@@ -82,3 +82,9 @@ which then says which question would have seen the test.
    landed or behind a check that said skipped. And a rule a reviewer may wave
    through is no rule: the `alignment` reviewer named the same duplicates and
    marked them not blocking. #2653.
+19. **Can the evidence this decision reads tell its two causes apart, and is
+   there a run that can?** Where it cannot, reading it more closely guesses.
+   `proves` compared how copies of one test ended to infer whether they had
+   collided, and each review found another way copies collide without
+   differing. One run with nothing beside it says which it was. The fidelity
+   reviewer asks it of every diff that infers a cause. #2957.

@@ -31,8 +31,9 @@ export function refusedBeforeRuns(root: string): ExtremeRefusal | undefined {
 /**
  * `width` runs with nothing broken, at once as the breaks run, whether each
  * test stopped in each of them, undefined where a run's record does not say,
- * and what each test read; `asksAlone` when the policy says from those ends
- * that a run alone may say more.
+ * and what each test read; `asksAlone` when it leaves a test out, since a run
+ * beside these can have stopped it, and only one with nothing beside it says
+ * how a test ends.
  * Refused when the command cannot start or is still running after the
  * unbroken deadline. `deadline` is what a break may take.
  */
@@ -46,7 +47,7 @@ export async function baselineOf(ran: ReturnType<typeof runIn>, root: string, fi
     const exit = runs.find(({ served }) => served!.exit !== 0)?.served!.exit ?? runs[0]!.served!.exit;
     const ends = tests.map((test) => runs.map(({ served, cache }) => ({ ...judgedBy(root, file, test, cache), exit: served!.exit })));
     const left = ends.map((each) => policy.leftOut(each, exit));
-    const asksAlone = policy.asksAlone(ends);
+    const asksAlone = left.some((why) => why !== undefined);
     const cases = new Map(tests.map((test, at) => [test.name, Math.max(1, ...ends[at]!.map((end) => end.cases ?? 0))]));
     if (left.every((why) => why !== undefined)) {
       const why = tests.map((test, at) => `${test.name}: ${left[at]}`).join('; ');

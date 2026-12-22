@@ -323,7 +323,7 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
     const tests = everyTest.map(([, test]) => test);
     const wide = reuse.unbroken === undefined ? await baselineOf(ran, root, file, tests, command, policy, Math.min(width, toRun.length)) : { unbroken: reuse.unbroken, asksAlone: false };
     let { unbroken } = wide;
-    // Runs at once that collide, on a port or a folder a command takes for itself, leave a test stopped in some copies, or every test in all of them: when one run alone keeps more tests, the ask runs one at a time.
+    // A test that stops beside other runs may have met one at a port or a folder the command takes for itself: when one run alone keeps more tests, the ask runs one at a time.
     if (wide.asksAlone) {
       // The run alone goes with nothing beside it: the run that repeats cases would take the same port or folder.
       await repeating.stop();

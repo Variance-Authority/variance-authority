@@ -107,8 +107,6 @@ export interface ExtremePolicy {
    * those runs exited; undefined when they can be.
    */
   readonly leftOut: (ends: readonly (Pick<RunEnd, 'stopped' | 'threw'> & { readonly exit: number })[], exit: number) => string | undefined;
-  /** Whether one run with nothing broken and nothing beside it may say more than those runs did, given how each asked test ended in each of them. */
-  readonly asksAlone: (tests: readonly (readonly (Pick<RunEnd, 'stopped' | 'threw'> & { readonly exit: number })[])[]) => boolean;
 }
 
 /** The names taken for a line that could not run on the values it got: a read of `undefined`, a text that does not parse. */
@@ -150,7 +148,8 @@ export const EXTREME: ExtremePolicy = {
     return last.frame === undefined ? undefined : { at: last.frame };
   },
   leftOut: (ends, exit) => {
-    const stopped = stoppedIn(ends);
+    // The one place an exit code is read: a body that ended in a run that exited 0 is a pass, also where the report cannot say which test of a name it was.
+    const stopped = ends.map((end) => end.stopped ?? (end.threw === false && end.exit === 0 ? false : undefined));
     if (stopped.some((each) => each === undefined)) return 'the command leaves no record of how it ended';
     const stops = stopped.filter(Boolean).length;
     if (stops === 0) return undefined;
@@ -158,16 +157,4 @@ export const EXTREME: ExtremePolicy = {
     // A test that stops in some copies alone collides with itself: a break it stops on would read as noticed.
     return `it stops in ${stops} of ${stopped.length} unbroken runs at once, so a break it stops on cannot be told from runs that collide: run the asked tests safe to run in parallel from one directory`;
   },
-  asksAlone: (tests) => {
-    const clean = tests.map((ends) => stoppedIn(ends).filter((each) => each === false).length);
-    // The runs collided where a test ended clean in some alone. A copy that left no record counts against one that ended clean: a server that could not take the port a copy beside it holds ends before any test does.
-    if (clean.some((count, at) => count > 0 && count < tests[at]!.length)) return true;
-    // The run that repeats cases starts beside these, so a place it holds stops every test in every copy, a lone copy too, and no two copies differ to show it.
-    return clean.every((count) => count === 0);
-  },
 };
-
-/** Whether a test stopped in each run with nothing broken, undefined where its record does not say. The one place an exit code is read: a body that ended in a run that exited 0 is a pass, also where the report cannot say which test of a name it was. */
-function stoppedIn(ends: readonly (Pick<RunEnd, 'stopped' | 'threw'> & { readonly exit: number })[]): (boolean | undefined)[] {
-  return ends.map((end) => end.stopped ?? (end.threw === false && end.exit === 0 ? false : undefined));
-}

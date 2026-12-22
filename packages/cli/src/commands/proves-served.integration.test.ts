@@ -118,6 +118,27 @@ describe('variance proves, over a test that asks a server for the code', () => {
     expect(answered.out).toContain(TOTAL_FAILS);
   });
 
+  it('judges by a test that every unbroken run met at a held port, though another test of the file ended clean in each', async () => {
+    const holds = `import { once } from 'node:events';
+import { createServer } from 'node:net';
+import { sign } from '../src/sign.mjs';
+if (process.env.VARIANCE_AUTHORITY_BREAKS === undefined) await new Promise((done) => setTimeout(done, 200));
+const server = createServer().once('error', () => process.exit(1)).listen(${await freePort()});
+await once(server, 'listening');
+await new Promise((done) => setTimeout(done, 500));
+server.close();
+sign(-2);
+if (sign(5) !== 1) process.exit(1);
+`;
+    await recorded({ 'test/holds.check.mjs': holds });
+
+    const answered = await run(['proves', '--file', 'test/sign.check.mjs', '--source', 'src/sign.mjs', '--', ...records('signs', 'test/holds.check.mjs', { file: 'test/sign.check.mjs', also: [['skips', 'test/sign-skips.mjs']] })]);
+
+    expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
+    expect(answered.out).toContain('\n  src/sign.mjs:2-4  branch in sign  skipped  0/1 failed; survived: signs\n');
+    expect(answered.out).toContain('\n  src/sign.mjs:2-4  branch in sign  always taken  2/2 failed\n');
+  });
+
   it('judges each break by its own text where the server runs the code, and the run that moved on only loaded it', async () => {
     await recorded({ 'test/page.check.mjs': answersAt(await freePort()) });
 

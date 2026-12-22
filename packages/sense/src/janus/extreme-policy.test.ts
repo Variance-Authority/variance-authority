@@ -19,21 +19,6 @@ describe('EXTREME.leftOut', () => {
   });
 });
 
-describe('EXTREME.asksAlone', () => {
-  // Each row is one test: whether it stopped in each unbroken run.
-  const asksAlone = (...tests: (boolean | undefined)[][]) => EXTREME.asksAlone(tests.map((ends) => ends.map((stopped) => ({ stopped, exit: 1 }))));
-
-  it('asks a run alone where a test ended clean in some unbroken runs and stopped, or left no record, in the others', () => {
-    // A copy that could not start, as a server whose port a copy beside it holds, leaves no record of the test.
-    expect([asksAlone([false, true, true, true]), asksAlone([false, undefined]), asksAlone([false, true, undefined]), asksAlone([false, false], [false, true])]).toEqual([true, true, true, true]);
-    expect([asksAlone([false, false]), asksAlone([false]), asksAlone([false, false], [true, true])]).toEqual([false, false, false]);
-  });
-
-  it('asks a run alone where no test ended clean in any unbroken run, since the run that repeats cases went beside them all', () => {
-    expect([asksAlone([true]), asksAlone([true, true]), asksAlone([undefined, undefined]), asksAlone([true, undefined], [true, true])]).toEqual([true, true, true, true]);
-  });
-});
-
 describe('EXTREME.stop', () => {
   it('names a limit by how the attempt ended, any other failure by its frame, and nothing a record does not say', () => {
     const stopped = (last?: { ended: string; message?: string; frame?: string }) => EXTREME.stop({ stopped: true, over: true, ...(last === undefined ? {} : { last }) });
