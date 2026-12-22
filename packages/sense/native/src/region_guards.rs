@@ -168,18 +168,22 @@ fn guards<'a>(source: &str, blocks: &[Block], program: &Program<'a>, semantic: &
             visit.written.contains(&(symbol, path.to_owned())) || visit.rewritten.contains(&symbol) || (path.starts_with('[') && visit.moved.contains(&symbol))
         })
     };
+    // The function that binds a parameter and what a row calls it, unless the parameter no longer holds what was handed.
+    let placed = |symbol: SymbolId, path: Option<&str>, changed: bool| {
+        let (name, bound_at) = visit.params.get(&symbol)?;
+        if rewritten(symbol) || changed {
+            return None;
+        }
+        Some((own(*bound_at)?, format!("{name}{}", path.unwrap_or_default())))
+    };
     // A local with a default holds the path only when it is not `undefined`, so a test of it is not one of the path.
     let root = |symbol: SymbolId| match visit.held.get(&symbol) {
         Some((param, path)) => (!visit.defaulted.contains(&(*param, path.clone()))).then(|| (*param, Some(path.clone()))),
         None => visit.params.contains_key(&symbol).then_some((symbol, None)),
     };
     for Tested { symbol, path, mut test } in tested(source, program, semantic, &root) {
-        let Some((name, bound_at)) = visit.params.get(&symbol) else { continue };
-        if rewritten(symbol) || moved(symbol, path.as_deref()) {
-            continue;
-        }
-        let Some(at) = own(*bound_at) else { continue };
-        test.name = format!("{name}{}", path.unwrap_or_default());
+        let Some((at, name)) = placed(symbol, path.as_deref(), moved(symbol, path.as_deref())) else { continue };
+        test.name = name;
         if !out[at].tests.contains(&test) {
             out[at].tests.push(test);
         }
@@ -190,31 +194,20 @@ fn guards<'a>(source: &str, blocks: &[Block], program: &Program<'a>, semantic: &
             (Some(held), None) => held,
             _ => continue,
         };
-        let Some((name, bound_at)) = visit.params.get(&symbol) else { continue };
-        if rewritten(symbol) || moved(symbol, path.as_deref()) {
-            continue;
-        }
-        let Some(at) = own(*bound_at) else { continue };
-        let read = MemberRead { name: format!("{name}{}", path.unwrap_or_default()), member, operator: operator.to_owned(), line: lines.at(read_at) };
+        let Some((at, name)) = placed(symbol, path.as_deref(), moved(symbol, path.as_deref())) else { continue };
+        let read = MemberRead { name, member, operator: operator.to_owned(), line: lines.at(read_at) };
         if !out[at].reads.contains(&read) {
             out[at].reads.push(read);
         }
     }
     for found in visit.found {
-        let Some((name, bound_at)) = visit.params.get(&found.symbol) else { continue };
         let changed = match (&found.path, &found.subject) {
             (None, Subject::Length) => visit.mutated.contains(&found.symbol),
             (path, _) => moved(found.symbol, path.as_deref()),
         };
-        if rewritten(found.symbol) || changed {
-            continue;
-        }
-        let Some(at) = own(*bound_at) else { continue };
+        let Some((at, name)) = placed(found.symbol, found.path.as_deref(), changed) else { continue };
         let guard = ParameterGuard {
-            name: match &found.path {
-                Some(path) => format!("{name}{path}"),
-                None => name.clone(),
-            },
+            name,
             subject: found.subject.kind().to_owned(),
             test: found.test.to_owned(),
             operator: found.operator.map(str::to_owned),

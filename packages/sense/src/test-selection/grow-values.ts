@@ -217,7 +217,7 @@ export function valuesOf(
   // A path stands under the binding it starts with, its paths in code-unit order; one a guard tests is listed though
   // no note gave it a value, so the gap reads as unnoted rather than as untested.
   const isPath = (name: string): boolean => name !== BINDING.exec(name)?.[0];
-  const paths = [...new Set([...shown.keys(), ...[...own, ...reads].map((one) => one.name)])].filter((name) => !sites.has(name) && isPath(name)).sort(codeUnitOrder);
+  const paths = [...new Set([...shown.keys(), ...own.map((guard) => guard.name)])].filter((name) => !sites.has(name) && isPath(name)).sort(codeUnitOrder);
   // A note that gave a path's binding a value the code reads below and the path nothing could not read it: a getter, a
   // proxy, a page or a cut held it, so what that case held there is not known.
   const omitted = new Map<string, Set<HandedNotes>>();
