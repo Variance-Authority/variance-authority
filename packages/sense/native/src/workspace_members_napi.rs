@@ -133,7 +133,7 @@ impl WorkspaceCheckout {
     pub fn offerings(&self, offered: Vec<String>) -> napi::Result<Vec<WorkspacePackage>> {
         let listed = self.listed().map_err(napi::Error::from_reason)?;
         let glob = |dir: &Path, pattern: &str| self.checkout.files(dir, pattern);
-        let read = offerings(&listed.manifests, &configs(&self.checkout), Some(&glob)).unwrap_or_default();
+        let read = offerings(&listed.manifests, &configs(&self.checkout), &glob);
         Ok(read.into_iter().map(|package| WorkspacePackage::of(package, &offered)).collect())
     }
 

@@ -201,9 +201,16 @@ fn a_member_that_opens_a_pattern_is_handed_back_whether_or_not_it_matches_source
 }
 
 /// The subpaths the index and an open workspace each open for the one package at
-/// `root`, with the source behind each spelled from the root.
+/// `root`, with the source behind each spelled from the root. `<root>` in a file
+/// is that root's absolute path.
 fn by_both_callers(name: &str, files: &[(&str, &[u8])]) -> [Vec<(String, String)>; 2] {
     let root = crate::git_fixture::repository(name, files);
+    for (path, bytes) in files {
+        let text = std::str::from_utf8(bytes).unwrap();
+        if text.contains("<root>") {
+            crate::git_fixture::write(&root, path, text.replace("<root>", root.to_str().unwrap()).as_bytes());
+        }
+    }
     let tree = crate::git_tree::git_tree_for(root.to_str().unwrap().to_owned(), vec![".".to_owned()]).unwrap();
     let index = super::read(&root, &tree).unwrap();
     let workspace = crate::workspace_members_napi::open_workspace(root.to_str().unwrap().to_owned(), None).offerings(Vec::new()).unwrap();
@@ -216,7 +223,7 @@ fn by_both_callers(name: &str, files: &[(&str, &[u8])]) -> [Vec<(String, String)
 
 #[test]
 fn the_index_and_an_open_workspace_name_the_same_source_behind_each_subpath() {
-    let cases: [(&str, &[(&str, &[u8])], &[(&str, &str)]); 5] = [
+    let cases: [(&str, &[(&str, &[u8])], &[(&str, &str)]); 6] = [
         ("inherited", &[
             ("package.json", br#"{ "name": "@fx/a", "exports": {
                 ".": "./dist/index.js",
@@ -250,6 +257,12 @@ fn the_index_and_an_open_workspace_name_the_same_source_behind_each_subpath() {
             ("packages/a/tsconfig.json", br#"{ "compilerOptions": { "outDir": "../a/dist", "rootDir": "./src" } }"#),
             ("packages/a/src/typed.ts", b"export {};\n"),
         ], &[("./typed", "packages/a/src/typed.ts")]),
+        ("out-absolute", &[
+            ("package.json", br#"{ "name": "@fx/a", "exports": { ".": "./dist/index.js", "./typed": { "types": "./dist/typed.d.ts" } } }"#),
+            ("tsconfig.json", br#"{ "compilerOptions": { "outDir": "<root>/dist", "rootDir": "<root>/src" } }"#),
+            ("src/index.ts", b"export {};\n"),
+            ("src/typed.ts", b"export {};\n"),
+        ], &[(".", "src/index.ts"), ("./typed", "src/typed.ts")]),
     ];
     for (name, files, expected) in cases {
         let [indexed, opened] = by_both_callers(&format!("manifests-two-callers-{name}"), files);

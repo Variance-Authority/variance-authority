@@ -11,7 +11,7 @@ use crate::emitted::Emitted;
 use crate::help_names::HelpEntry;
 use crate::help_publish::{PublishOpening, PublishPackage};
 use crate::workspace_members::{members, named, Tracked};
-use crate::workspace_offerings::{offerings, targets, Offering};
+use crate::workspace_offerings::{offerings, patterned, targets, Offering};
 
 const OFFERED: [&str; 8] = ["type", "main", "types", "exports", "files", "bin", "engines", "sideEffects"];
 
@@ -59,8 +59,12 @@ pub(super) fn read(root: &Path, tree: &crate::GitTree) -> Option<Manifests> {
     }
     let workspaces = listed.workspaces;
     let targets = targets(&listed.manifests);
-    // A pattern opens files the listing alone does not name.
-    let offered = offerings(&listed.manifests, &configs, None)?;
+    // A pattern opens files the listing alone does not name, so the workspace is
+    // handed back before anything is opened, and nothing is left to glob.
+    if patterned(&listed.manifests, &configs) {
+        return None;
+    }
+    let offered = offerings(&listed.manifests, &configs, &|_, _| Ok(Vec::new()));
     let mut packages = Vec::new();
     let mut declarations = Vec::new();
     let mut entries = Vec::new();

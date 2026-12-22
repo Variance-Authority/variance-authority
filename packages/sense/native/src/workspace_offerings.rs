@@ -66,13 +66,12 @@ pub(crate) fn targets(manifests: &[(PathBuf, Value)]) -> [Vec<String>; 3] {
 
 /// What `manifests` publish, read through the view `configs` holds. A member that
 /// is `private` publishes nothing, and one that cannot be read whole keeps what
-/// was read and says what was not. `None` at the first subpath that is a pattern,
-/// or has one behind it, where the caller brings no `glob` to match it with.
+/// was read and says what was not.
 pub(crate) fn offerings<'a>(
     manifests: &'a [(PathBuf, Value)],
     configs: &Configs,
-    glob: Option<Glob<'_>>,
-) -> Option<Vec<Offering<'a>>> {
+    glob: Glob<'_>,
+) -> Vec<Offering<'a>> {
     let mut packages = Vec::new();
     for (path, manifest) in manifests {
         let Some(name) = published(manifest).map(str::to_owned) else { continue };
@@ -99,11 +98,7 @@ pub(crate) fn offerings<'a>(
                 continue;
             }
             let found = match followed(&dir, written, &custom, configs) {
-                Ok(Some(condition)) => match glob {
-                    Some(glob) => opened(&dir, subpath, condition, configs, glob),
-                    None if patterned(subpath, condition) => return None,
-                    None => opened(&dir, subpath, condition, configs, &|_, _| Ok(Vec::new())),
-                },
+                Ok(Some(condition)) => opened(&dir, subpath, condition, configs, glob),
                 Ok(None) => continue,
                 Err(why) => Err(why),
             };
@@ -114,12 +109,21 @@ pub(crate) fn offerings<'a>(
         }
         packages.push(Offering { name, dir, entry, openings, unreadable, manifest });
     }
-    Some(packages)
+    packages
 }
 
-/// Whether a subpath, or what stands behind it, is a pattern.
-fn patterned(subpath: &str, condition: &Value) -> bool {
-    [Some(subpath), condition.as_str(), declarations_of(condition)].into_iter().flatten().any(|text| text.contains('*'))
+/// Whether any subpath `manifests` publish, or what stands behind it, is a pattern.
+pub(crate) fn patterned(manifests: &[(PathBuf, Value)], configs: &Configs) -> bool {
+    manifests.iter().filter(|(_, manifest)| published(manifest).is_some()).any(|(path, manifest)| {
+        let dir = path.parent().unwrap_or(path);
+        let custom = configs.custom_conditions(&dir.join("tsconfig.json")).read().ok().flatten().unwrap_or_default();
+        let listed = subpaths(manifest).unwrap_or_default();
+        listed.into_iter().filter(|(_, written)| !written.is_null()).any(|(subpath, written)| {
+            let Ok(Some(condition)) = followed(dir, written, &custom, configs) else { return false };
+            let named = [Some(subpath), condition.as_str(), declarations_of(condition)];
+            named.into_iter().flatten().any(|text| text.contains('*'))
+        })
+    })
 }
 
 /// Every subpath one export opens: itself, or one for each file its pattern
@@ -296,12 +300,12 @@ fn compiled_from(dir: &Path, target: &str, out: &str, source: Option<&str>) -> O
 
 /// The source a bare path to JavaScript opens: the declaration or source beside
 /// it, or, under the package's `outDir`, the source under `rootDir` it is
-/// compiled from. What the build emitted beside it is never read, so the answer
-/// does not change with whether somebody had built.
+/// compiled from. Under an `outDir` what the build emitted is never read, so the
+/// answer there does not change with whether somebody had built.
 ///
 /// FIXME: a package with no tsconfig `outDir` that builds into `dist` beside a
 /// bare `./dist/index.js` export opens the emitted `dist/index.d.ts` whenever a
-/// build has run, so there the answer does change. Open the sibling only when the
+/// build has run, so its answer does change. Open the sibling only when the
 /// repository tracks it. [`source_of`] opens an emitted `types` target the same
 /// way, and there the index, whose listing holds no ignored file, names the
 /// subpath unreadable while an open workspace opens it.
