@@ -2,7 +2,8 @@
 
 Phases 6 and 7 of [`AGENTS.md`](../../AGENTS.md). Once the PR is open, other
 parties answer: CI, CodeRabbit and Codex. A PR is handed over only
-when every check except a running `site` is green, every comment on the head
+when every check except a running `site` is green, Alignment has passed the head
+or is [reported as missing](#handing-over), every comment on the head
 handed over has been read, and every finding is classified.
 
 **`site` reports; it is not waited for.** It photographs variance-authority.dev,
@@ -34,7 +35,7 @@ yarn handover <n>
 ```
 
 `agent:done` means what handing over means: every check except a running
-`site` green, every comment on the head read, and every finding classified. A cycle that stops short of that,
+`site` green, Alignment passed or reported as missing, every comment on the head read, and every finding classified. A cycle that stops short of that,
 because you are blocked on something outside the repository, takes
 `agent:debugging` off and does not put `agent:done` on. A PR with neither label is one nobody is working on and nobody
 has finished, and the report says why.
@@ -61,8 +62,9 @@ gh pr checks <n>
 
 CodeRabbit's code review is an opportunity, never a blocker: its check passes
 when it skipped a push or ran out of reviews, and neither is waited for.
-[Alignment](#6-validate) is a gate, and is waited for: `yarn handover` refuses
-until its verdict lands, and says when to run it again if it has not.
+[Alignment](#6-validate) is a gate, and is waited for. The watch above does not
+see a verdict that is still due, so it ending is not Alignment passing:
+`yarn handover` refuses while one is due, and says when to run it again.
 A cycle you had to start by fixing something ends the same way, after
 the push. A cycle that stops blocked does not wait for the checks: it takes the
 label off and says why, and the next cycle watches them.
@@ -88,19 +90,16 @@ is still reviewed: the public pages are the project's face.
 
 | | Code review | Alignment |
 |---|---|---|
-| What it is | comments on the code | a gate on the change's shape |
-| When it happens | when CodeRabbit chooses: it skips for many reasons | always, on every head |
-| Where it shows | the `CodeRabbit` check | the `alignment` check |
-| When it is absent | skipped: name it and go on | due: wait for it |
-
-So "Review skipped" is a fact about the code review alone. Alignment is never
-reported as skipped, or as not coming because the review was.
+| What it is | comments on the code | a pre-verification gate on the change's shape, by CodeRabbit and not our `alignment` reviewer |
+| When it happens | when CodeRabbit chooses: it skips for many reasons | always: every head is owed a verdict, whatever the code review did |
+| Where it shows | the `CodeRabbit` check | the `alignment` check, once there is a verdict |
+| When it is absent | skipped: name it and go on | due, until `yarn handover` stops refusing; then missing, which is a fault to report and never a skip |
 
 **Code review.** It reports as the `CodeRabbit` check, and the check says
 whether it reviewed the push, not whether it said anything: a push it skipped
 or was rate limited on still gets a summary comment carrying the pre-merge
 checks `.coderabbit.yaml` declares, and the merge-risk note of any push it
-reviewed. A skip, a rate limit
+reviewed. The Alignment verdict is a row among those checks. A skip, a rate limit
 or a failed review is named in the report, by the check's own title, never
 waited for. Everything it wrote — the summary comment, each
 review's body with the comments outside the diff and the nitpicks, and each
@@ -120,8 +119,8 @@ every other finding the summary names are classified like a comment.
 **Alignment.** CodeRabbit judges every diff against the Code rules. It edits the
 verdict into its one summary comment, which notifies nobody, minutes after its
 own check finished as skipped. Until then the comment still shows the last
-push's table, so the first line of `yarn review:coderabbit <n>` says whether the head has a
-verdict. The [`alignment`](../../.github/workflows/alignment.yml) workflow posts
+push's table, so the first line of `yarn review:coderabbit <n>` says whether the
+head has a verdict. The [`alignment`](../../.github/workflows/alignment.yml) workflow posts
 it as the `alignment` check on the head. A red one, failed or inconclusive,
 opens [a postmortem](#a-red-alignment-is-a-postmortem), not a fix.
 

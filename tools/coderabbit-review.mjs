@@ -87,7 +87,7 @@ const judged = (commit, head) => (commit && commit !== head ? ` — judged ${com
  */
 export const report = ({ number, head, check, comments, reviews, inline }) => {
   const state = alignmentOf({ check, comments })?.state;
-  const alignment = state ? (ALIGNMENT[state] ?? `${state} on the head, which is no pass`) : "no verdict on the head yet. It is a gate, and a skipped code review does not skip it: the verdict is due, so read again. Any table below is an older push's";
+  const alignment = state ? (ALIGNMENT[state] ?? `${state} on the head, which is no pass`) : "no verdict on the head yet: it is due, whatever the code review did, until yarn handover says it is missing. Any table below is an older push's, so read again";
   const parts = [`Alignment on #${number}: ${alignment}.`, `Code review on #${number}: ${verdict(check)}.`];
   for (const comment of comments) parts.push(`== comment, last written ${comment.at}\n${unfurnished(comment.body)}`);
   for (const review of reviews) {

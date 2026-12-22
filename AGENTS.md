@@ -9,7 +9,7 @@ exits only on its own gate:
 | Build | `covering` → a red test, when behaviour changes → edit → `yarn test:loop` | the loop is green, and the red test with it |
 | Verify | `verify:near` → `verify:rules` | both stamped green on the pushed tree |
 | Review | four reviewers → fix | nothing blocks, or each finding left is set aside and named |
-| Outer | CI, CodeRabbit and Codex → correct | every check but `site` is green |
+| Outer | CI, CodeRabbit and Codex → correct | every check but `site` is green, and Alignment has passed the head |
 | Learning | an escape → [`escapes`](.agents/references/escapes.md); a true red `alignment` → [postmortem](.agents/references/outer-loop.md#a-red-alignment-is-a-postmortem) | the question that would have caught it is written |
 
 The idea loop runs before any code and is the hardest gate: a change that
@@ -328,14 +328,15 @@ Look around:
 
 - Every check but `site`, until each has finished, with the watch in
   [validate and correct](.agents/references/outer-loop.md).
-- Everything CodeRabbit said, which `yarn review:coderabbit <n>` prints whole. It
-  holds two answers. The code review is its summary, review bodies and inline
-  comments, and it may be skipped for many reasons: a skip is named, not waited
-  for.
-- The other is Alignment, a gate and not part of that review, so it always
-  happens: "Review skipped" says nothing about it. Its verdict lands minutes later, in an edit to
-  a comment nobody is notified of; until then it is due, and waited for. A failed
-  one is the red `alignment` check, and opens a postmortem, below.
+- CodeRabbit's code review: `yarn review:coderabbit <n>` prints everything it
+  wrote. It may skip the review for many reasons, and a skip is named, not
+  waited for.
+- Alignment, which is not that review but a pre-verification gate, so it always
+  happens: every head is owed a verdict, and "Review skipped" says nothing about
+  it. The same command opens with it. No check shows one still due, so green
+  checks do not mean it passed; `yarn handover` says when to stop waiting, and
+  one that never came is reported as missing. A failed one is the red
+  `alignment` check, and opens a postmortem, below.
 - What Codex finds on the open PR: `yarn review:codex <n>`, a reader from another
   model family that knows nothing but the PR. A run that could not happen is
   named, not waited for.
@@ -364,7 +365,8 @@ check that it is true, then step back to the choice that produced it and change
 that. A false one changes no code: a measurement or a failing case in the body
 refutes it.
 
-A PR is handed over only when every check but a running `site` is green, every
+A PR is handed over only when every check but a running `site` is green,
+Alignment has passed the head or is reported as missing, every
 comment on the head handed over has been read, and every finding is
 classified. The report starts from the task as it was set —
 where it stands, what is not done — and ends with the merge, the one step

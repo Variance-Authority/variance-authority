@@ -1,13 +1,13 @@
 name: alignment
 
 # Alignment is a gate, not part of CodeRabbit's code review: `.coderabbit.yaml`
-# declares it, and a head is owed a verdict also when its review is skipped. The
+# declares it, and a head is owed a verdict also when that review is skipped. The
 # verdict is a row in its summary comment, which it edits in place minutes after
 # its own check has finished as skipped, so no check is red and nobody is notified. This
 # posts the row as the `alignment` status of the head it judged, and takes
 # `agent:done` off if it failed: a status posted with this token starts no
 # other workflow. It posts nothing while the verdict is due: `yarn handover`
-# waits for it. `tools/coderabbit-review.mjs` reads the row.
+# refuses until then. `tools/coderabbit-review.mjs` reads the row.
 #
 # `issue_comment` runs only from the default branch, with its copy of this
 # file, so nothing a pull request changes runs here.
