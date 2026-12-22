@@ -207,7 +207,6 @@ it('alpha sibling', () => expect(alpha()).toBeGreaterThanOrEqual(0));
     expect(names(secondFold.file, A)).toEqual(['alpha observed', 'alpha sibling']);
     const betaName = (id: string) => betaNames[id as keyof typeof betaNames];
     for (const witness of witnesses) {
-      replaying(witness);
       expect(foldedBeta.map((row) => row.name).sort()).toEqual(witness.admitted.map(betaName).sort());
       expect(names(secondFold.shard, B)).toEqual(witness.ran.map(betaName).sort());
       const landed = new Set<string>(witness.landed.map(betaName));
@@ -267,6 +266,7 @@ it('alpha sibling', () => expect(alpha()).toBeGreaterThanOrEqual(0));
     expect(base).toMatchObject({ repin: { repinned: true, to: third, kept: expect.arrayContaining([A, B]) } });
     await updateSourceIndex(early);
     await replay(early, ordinary, localAt);
+    replaying(witnesses.find((row) => row.scenario === 'after ordinary repin')!);
 
     await git(branch, 'fetch', '--quiet', 'origin', 'main');
     await git(branch, 'checkout', '--quiet', '--detach', 'origin/main');
@@ -277,6 +277,7 @@ it('alpha sibling', () => expect(alpha()).toBeGreaterThanOrEqual(0));
     const three = await mergePush('three');
     expect((await takePushed(three, secondCarry, ENV)).rebased?.get('unit')).toMatchObject({ to: third, kept: [A, B] });
     await replay(three, rebased);
+    replaying(witnesses.find((row) => row.scenario === 'after rebase')!);
   } finally {
     vi.unstubAllEnvs();
     await rm(dir, { recursive: true, force: true });

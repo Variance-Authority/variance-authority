@@ -19,16 +19,13 @@ function runSuite(suite, files, report, env) {
   return reports;
 }
 
-/** Each case file of the plan with the cases none of the plan's own replays ran. */
-function leftOutOf({ path, checks, replays }, reports) {
-  const files = new Set(replays.map((replay) => realpathSync(replay.file)));
-  const own = reports.filter((test) => files.has(test.name));
-  return checks.flatMap(({ cases }) => {
-    if (cases === undefined) return [];
-    const missed = leftOut(JSON.parse(readFileSync(cases.file, 'utf8')), own);
-    if (missed.length === 0) return [];
-    return [[`${path}: no replay ran ${missed.length} of the cases in ${cases.file}:`, ...missed.map((row) => `  ${JSON.stringify(row)}`)].join('\n')];
-  });
+/** The plan as its verdict reads it: the real paths of its replays, and the cases it exports. */
+function exportedBy({ path, checks, replays }) {
+  return {
+    path,
+    replays: replays.map((replay) => realpathSync(replay.file)),
+    exported: checks.flatMap(({ cases }) => cases === undefined ? [] : [{ file: cases.file, cases: JSON.parse(readFileSync(cases.file, 'utf8')) }]),
+  };
 }
 
 function main() {
@@ -48,7 +45,7 @@ function main() {
   const directory = mkdtempSync(join(tmpdir(), 'variance-tla-replays-'));
   try {
     const reports = [...suites].flatMap(([suite, files]) => runSuite(suite, files, join(directory, `${suite}.json`), env));
-    const missed = plans.flatMap((plan) => leftOutOf(plan, reports));
+    const missed = plans.flatMap((plan) => leftOut(exportedBy(plan), reports));
     if (missed.length > 0) throw new Error(missed.join('\n'));
   } finally {
     rmSync(directory, { recursive: true, force: true });

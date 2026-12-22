@@ -31,20 +31,33 @@ describe('what the replays of a plan have to run', () => {
     return { status, stderr, reports: replayResults('unit', JSON.parse(readFileSync(report, 'utf8'))) };
   }
 
+  const plan = () => ({ path: 'plan.json', replays: [join(root, 'plan.test.ts')], exported: [{ file: 'plan.cases.json', cases: exported }] });
+  const each = "it.each(cases)('$scenario', (plan) => { replaying(plan); });";
+
   it('is every exported case', () => {
-    const { status, stderr, reports } = run("it.each(cases)('$scenario', (plan) => { replaying(plan); });");
+    const { status, stderr, reports } = run(each);
     expect(status, stderr).toBe(0);
-    expect(leftOut(exported, reports)).toEqual([]);
+    expect(leftOut(plan(), reports)).toEqual([]);
   });
 
-  it('is named when a passing replay leaves it out', () => {
+  it('is named with its plan when a passing replay leaves it out', () => {
     const { status, stderr, reports } = run("it('healthy', () => { replaying(cases.find((plan) => plan.scenario === 'healthy')); });");
     expect(status, stderr).toBe(0);
-    expect(leftOut(exported, reports)).toEqual([exported[1]]);
+    expect(leftOut(plan(), reports)).toEqual([
+      'plan.json: no replay ran 1 of the cases in plan.cases.json:\n  {"scenario":"refused","runs":[]}',
+    ]);
   });
 
   it('is not met by a replay that reads the cases and says none of them', () => {
-    const { reports } = run("it.each(cases)('$scenario', () => {});");
-    expect(leftOut(exported, reports)).toEqual(exported);
+    const { status, stderr, reports } = run("it.each(cases)('$scenario', () => {});");
+    expect(status, stderr).toBe(0);
+    expect(leftOut(plan(), reports)).toEqual([expect.stringContaining('no replay ran 2 of the cases')]);
+  });
+
+  it("is not met by another plan's replay of the same case", () => {
+    const { status, stderr, reports } = run(each);
+    expect(status, stderr).toBe(0);
+    const other = { ...plan(), path: 'other.json', replays: [join(root, 'other.test.ts')] };
+    expect(leftOut(other, reports)).toEqual([expect.stringContaining('other.json: no replay ran 2 of the cases')]);
   });
 });
