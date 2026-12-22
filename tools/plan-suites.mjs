@@ -32,7 +32,8 @@ for (const [suite, config, unrecorded] of [
   ['chromium', 'vitest.chromium.config.mts', 3],
 ]) {
   const listed = join(process.env.RUNNER_TEMP ?? tmpdir(), `collected-${suite}.txt`);
-  const collected = run('yarn', ['vitest', 'list', '--filesOnly', '--config', config]);
+  // Vitest heads each file with its project's name, `[shared] `, when the config lists projects.
+  const collected = run('yarn', ['vitest', 'list', '--filesOnly', '--config', config]).replace(/^\[[^\]]+\] /gm, '');
   writeFileSync(listed, collected);
   const total = collected.split('\n').filter((line) => line.trim() !== '').length;
   const workers = SLICES[suite].workers ?? Math.max(1, availableParallelism() - 1);

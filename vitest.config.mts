@@ -2,9 +2,9 @@ import { mkdtempSync } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { defineConfig, mergeConfig } from 'vitest/config';
-import { withTestSelection } from '@variance-authority/sense/vitest';
 import { HANG } from './tools/hang-limit.mjs';
 import { marked, probeable } from './tools/page-side.mjs';
+import { onSharedModules } from './tools/shared-modules.mts';
 import { MARKERS, PLACES, excludeOf, includeOf } from './tools/slices.mjs';
 
 /** This file's directory, so the exclusions read the same from any cwd. */
@@ -239,4 +239,4 @@ export const selectionOf = (name: SliceName) => ({
 /** The unit slice's, which `tools/native-sources.check.ts` holds to the crate. */
 export const selection = selectionOf('unit');
 
-export default withTestSelection(suite, selection);
+export default onSharedModules(suite, selection);
