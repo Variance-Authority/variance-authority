@@ -35,7 +35,6 @@ describe('`variance select --ran-at` over a source index that could not be updat
 
     // Without `--ran-at` both tests run: the selection skips nothing.
     expect(here.out).toBe('');
-    expect(here.err).toContain(`skipping nothing: ${STALE}`);
-    expect(here.err).toContain(`\`--ran-at ${queue.tested}\` did nothing: the selection without it read no record, or already runs every test file (${STALE}`);
+    expect(here.err).toContain(`\`--ran-at ${queue.tested}\` selects as without it: ${STALE}`);
   });
 });

@@ -141,8 +141,9 @@ variance reach --since origin/main              # files a diff reaches over impo
   files not observed whole, which run whatever changed.
   At the recorded suite's gate, an install change with a source index that
   could not be refreshed keeps the tests of that recording group eligible and
-  names the reach it could not establish; so does any
-  other change while the index could not be refreshed. When `--local` falls back to
+  names the reach it could not establish; so do a changed file the record
+  holds no measurement of, one a `/// <depends>` file loads, and any change in a
+  suite at precision `file` or `symbol`. When `--local` falls back to
   changed-file importers, a lockfile-only bump can leave affected tests for the
   gate.
 - **To try `select` before it skips anything**, ask it first in a job that still

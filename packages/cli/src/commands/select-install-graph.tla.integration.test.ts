@@ -149,8 +149,8 @@ test('works without the dependency', () => expect(peerMode()).toBe('peer'));
     await mkdir(lock);
     const mixed = await selected(root);
     expect(mixed).toMatchObject({
-      skip: [],
-      widened: expect.stringContaining('so the reach of the change could not be established'),
+      skip: [peerFile],
+      notes: expect.arrayContaining([expect.stringContaining("the changed install's reach could not be established")]),
     });
     expect(mixed).not.toHaveProperty('install');
     return {

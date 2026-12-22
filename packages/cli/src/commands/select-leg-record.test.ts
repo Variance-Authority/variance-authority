@@ -330,7 +330,7 @@ describe('a leg read from a real record and a real graph', () => {
     expect(near.skip).not.toContain(PARTIAL);
   });
 
-  it('runs every test in the leg when the index cannot be brought up to the checkout', async () => {
+  it('runs every selected test in the leg when the index cannot be brought up to the checkout', async () => {
     const { root, head } = checkout();
     await writeTestCoverage(testCoverageFile(root), snapshot(head));
     process.chdir(root);
@@ -340,15 +340,9 @@ describe('a leg read from a real record and a real graph', () => {
     try {
       const near = JSON.parse((await selectOutput({ cwd: root, format: 'json', atDistance: { from: 0, to: 2 } })).out);
 
-      expect(near.skip).toEqual([]);
+      expect(near.skip).toEqual([IDLE]);
       expect(near.left).toEqual([]);
-      expect(near.widened).toMatch(/^the source index at .* could not be updated to the checkout: EACCES: permission denied, so the reach of the change could not be established$/);
-      expect(near.notes[0]).toBe('`--at-distance 0-2` runs every test file: nothing was narrowed');
-
-      const local = JSON.parse((await selectOutput({ cwd: root, format: 'json', local: true, atDistance: { from: 0, to: 2 } })).out);
-
-      expect(local.skip).toEqual([IDLE]);
-      expect(local.notes[0]).toMatch(/^`--at-distance 0-2` runs every selected test file: the hops are measured on a graph that is not the checkout's, because the source index at .* could not be updated to the checkout: /);
+      expect(near.notes[0]).toMatch(/^`--at-distance 0-2` runs every selected test file: the hops are measured on a graph that is not the checkout's, because the source index at .* could not be updated to the checkout: /);
     } finally {
       refusal.reason = undefined;
     }

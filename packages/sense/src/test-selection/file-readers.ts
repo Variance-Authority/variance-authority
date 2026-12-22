@@ -8,6 +8,9 @@
 import { askCoverageFile } from './coverage-file.js';
 import { deviationFromView, type DeviationOptions, type VariationDeviation } from './deviation.js';
 import { distanceFromView, type DistanceOptions, type TestDistance } from './distance.js';
+import { instrumentedRows } from './lookup.js';
+import { ignoredBy, routeOf } from './route.js';
+import { namedAs } from './stages.js';
 import type { Change } from './change.js';
 import { narrowByChangeFromView, narrowByExecutionFromView, selectTestFilesFromView } from './select.js';
 import type { ExecutionNarrowing, ExecutionNarrowingOptions } from './narrowing.js';
@@ -47,6 +50,25 @@ export async function narrowByExecution(
 
 const narrowingOf = (coverage: Parameters<typeof narrowByExecutionFromView>[0], diff: string | Change, options: ExecutionNarrowingOptions): ExecutionNarrowing =>
   typeof diff === 'string' ? narrowByExecutionFromView(coverage, diff, options) : narrowByChangeFromView(coverage, diff, options);
+
+/**
+ * The files of `changed` the snapshot holds no measurement of, under any name
+ * it may hold them by, so only the import graph says which tests they reach. A
+ * file some test declares is among them: the declaration names that test, and
+ * no importer. Empty in a suite that declines relations; an ignored file is
+ * never here.
+ */
+export async function filesLeftToRelations(
+  file: string,
+  changed: readonly string[],
+  options: Pick<ExecutionNarrowingOptions, 'root' | 'knownAs' | 'unmeasured' | 'ignore'> = {},
+): Promise<readonly string[]> {
+  return askCoverageFile(file, (coverage) => {
+    const ignored = new Set(ignoredBy(options.ignore, changed));
+    const { knownAs = (one: string) => [one] } = namedAs(coverage, options, changed);
+    return changed.filter((one) => !ignored.has(one) && routeOf(instrumentedRows(coverage, knownAs(one)).size > 0, options.unmeasured) === 'relations');
+  });
+}
 
 /**
  * The same query, and how far the change had to travel to reach each test it
