@@ -45,6 +45,8 @@ export interface Queue {
   readonly start?: Files;
   /** Which test entered each file the record holds beyond each folder's own module, or which lines each test entered. */
   readonly entered?: Readonly<Record<string, string | Lines>>;
+  /** The files each test declares it rests on, by test file. */
+  readonly preconditions?: Readonly<Record<string, readonly string[]>>;
   /** What the mainline lands past the fork, which the queue merges onto. */
   readonly base: Files;
   /** What the mainline lands past the fork and then reverts, before `base`: a pull request's check may have run with it. */
@@ -116,7 +118,7 @@ export async function queued(home: string, queue: Queue): Promise<Queued> {
   }
   await git(ci, 'checkout', '--quiet', 'main');
 
-  if (queue.recordAt === 'fork') await recorded(home, ci, queue.entered ?? {});
+  if (queue.recordAt === 'fork') await recorded(home, ci, queue);
   if (queue.reverted !== undefined) {
     await written(ci, queue.reverted);
     await git(ci, 'add', '-A');
@@ -128,7 +130,7 @@ export async function queued(home: string, queue: Queue): Promise<Queued> {
   await git(ci, 'commit', '--quiet', '-m', 'base');
   const base = await git(ci, 'rev-parse', 'HEAD');
   await git(ci, 'push', '--quiet', 'origin', 'main');
-  if (queue.recordAt === 'base') await recorded(home, ci, queue.entered ?? {});
+  if (queue.recordAt === 'base') await recorded(home, ci, queue);
 
   const dir = await cloneOf(home, origin);
   vi.stubEnv('VARIANCE_AUTHORITY_CACHE', join(home, 'queue-cache'));
@@ -161,20 +163,21 @@ export async function written(dir: string, files: Files): Promise<void> {
  * each test entered its own folder's module, and each file of `entered` as it
  * names, with the text each file holds there.
  */
-async function recorded(home: string, ci: string, entered: Readonly<Record<string, string | Lines>>): Promise<void> {
+async function recorded(home: string, ci: string, { entered = {}, preconditions = {} }: Pick<Queue, 'entered' | 'preconditions'>): Promise<void> {
   const commit = await git(ci, 'rev-parse', 'HEAD');
   const held = { 'src/other.ts': 'test/other.test.ts', 'src/total.ts': 'test/total.test.ts', ...entered };
   const modules = [];
   for (const [file, test] of Object.entries(held).sort(([a], [b]) => codeUnitOrder(a, b))) {
     modules.push(moduleOf(file, await readFile(join(ci, file), 'utf8'), test));
   }
+  const restingOn = (test: string) => Promise.all((preconditions[test] ?? []).map(async (name) => ({ name, digest: digestString(await readFile(join(ci, name), 'utf8')) })));
   await writeTestCoverage(testCoverageFile(ci, { suite: 'unit' }), {
     version: 3,
     instrumentation: 'fixture',
     commit,
     tests: [
-      { file: 'test/other.test.ts', complete: true, preconditions: [], duration: 60_000 },
-      { file: 'test/total.test.ts', complete: true, preconditions: [], duration: 60_000 },
+      { file: 'test/other.test.ts', complete: true, preconditions: await restingOn('test/other.test.ts'), duration: 60_000 },
+      { file: 'test/total.test.ts', complete: true, preconditions: await restingOn('test/total.test.ts'), duration: 60_000 },
     ],
     modules,
   });

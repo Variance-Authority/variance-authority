@@ -118,12 +118,14 @@ export interface RunDeps {
    * arrives in `diff` as the files that import it, changed whole, and only the
    * graph can say which those are, so a reading asked about one is always
    * handed a graph. `probes` is the note a record cut under probes this build
-   * does not place carries beside its answer (`probes-gap.ts`).
+   * does not place carries beside its answer (`probes-gap.ts`). `refused` is why
+   * the graph it was handed is an older commit's: what the journal entered still
+   * keeps a subject, and it rules none out.
    */
   readJourney?(
     diff: string,
     relations?: Relations,
-  ): Promise<(ExecutionNarrowing & { readonly probes?: string }) | undefined>;
+  ): Promise<(ExecutionNarrowing & { readonly probes?: string; readonly refused?: string }) | undefined>;
 
   /**
    * Where this run's subjects parted in the source, read off the same journal.

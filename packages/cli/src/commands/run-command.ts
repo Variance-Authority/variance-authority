@@ -39,8 +39,13 @@ export async function runCommand(
     parsed.profile === undefined ? config : { ...config, profile: parsed.profile };
   requireSecondReading(effective, parsed.flakes);
   const plan = await planFor(effective);
-  const scanRelations = async (dirs: readonly string[]) =>
-    relationsFor(process.cwd(), dirs, effective.source?.taints, effective.before);
+  // A run narrowed by the graph reads one of this checkout, and one that reads no graph leaves the index alone.
+  let refused: Promise<string | undefined> | undefined;
+  const upToCheckout = () => (refused ??= indexUpToCheckout(process.cwd()));
+  const scanRelations = async (dirs: readonly string[]) => {
+    if (parsed.since !== undefined) await upToCheckout();
+    return relationsFor(process.cwd(), dirs, effective.source?.taints, effective.before);
+  };
 
   const collector = await loadCollector(collectorPath(effective.subjects), {
     config: withLiveIgnores(effective, new Date().toISOString()),
@@ -53,11 +58,12 @@ export async function runCommand(
   // the test.
   const history = await historyFor(effective);
 
+  const stale = parsed.since !== undefined && effective.source?.relations === true ? await upToCheckout() : undefined;
+
   // One fetch for both verbs when they name the same ref, and `--since`
   // implies `--against` wherever a graph is configured: the walk has already
   // happened by then, and a run that narrowed itself and could not say why is
   // the one shape this is worth avoiding.
-  const stale = parsed.since === undefined ? undefined : await indexUpToCheckout(process.cwd());
   const resolved = await narrowingFor(
     {
       ...(parsed.since !== undefined ? { since: parsed.since } : {}),
@@ -99,8 +105,11 @@ export async function runCommand(
         scanSource: async (dirs) => scanSourceDirs(process.cwd(), dirs),
         scanRelations,
         // A suite with no `source` is read over the checkout, as `variance select` reads it.
-        readJourney: async (diff, relations) =>
-          suiteJourney(process.cwd(), diff, relations, parsed.suite, async () => scanRelations(effective.source?.dirs ?? ['.'])),
+        readJourney: async (diff, relations) => {
+          const read = await suiteJourney(process.cwd(), diff, relations, parsed.suite, async () => scanRelations(effective.source?.dirs ?? ['.']));
+          const older = await refused;
+          return read === undefined || older === undefined ? read : { ...read, refused: older };
+        },
         readJourneys: async (subjects) => {
           const at = await refiningRecord(process.cwd(), parsed.suite);
           return at === undefined ? undefined : recordedJourneys(process.cwd(), subjects, at);

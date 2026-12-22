@@ -17,6 +17,7 @@
  * Only every group doing so runs the suite.
  */
 
+import type { Relations } from '@variance-authority/core/relate';
 import {
   preconditionDistance,
   type ExecutionNarrowing,
@@ -63,15 +64,17 @@ export async function groupsOf(stands: readonly Stand[], diff: string, snapshot:
 /**
  * The groups that run whole because their change, install comparison or reach
  * could not be established. `installs` is keyed by the stand's commit,
- * `undefined` for the journal's own. `unplaced` is the changed files the record
- * holds nothing about: only the graph places one, and with `indexRefusal` it is
- * an older commit's, which may lack the import that reaches a test.
+ * `undefined` for the journal's own. With `indexRefusal` the graph is an older
+ * commit's, which may lack the import that reaches a test. It cannot answer for
+ * `unplaced`, the changed files the record holds no measurement of, nor for any
+ * change in a suite that selects by the import graph, `byGraph`.
  */
 export function unreadHits(
   groups: readonly Group[],
   installs: ReadonlyMap<string | undefined, InstallDiff | undefined>,
   indexRefusal: string | undefined,
   unplaced: readonly string[] = [],
+  byGraph = false,
 ): Map<Group, Hit> {
   const hits = new Map<Group, Hit>();
   for (const group of groups) {
@@ -89,10 +92,25 @@ export function unreadHits(
     if (installed !== undefined && (installed.packages.length > 0 || installed.moved.length > 0)) {
       hits.set(group, { kind: 'install', whole: `${indexRefusal}, so the changed install's reach could not be established` });
     } else if (file !== undefined) {
-      hits.set(group, { kind: 'install', whole: `${indexRefusal}, and the record holds nothing about ${file}` });
+      hits.set(group, { kind: 'install', whole: `${indexRefusal}, and the record holds no measurement of ${file}` });
+    } else if (byGraph && group.changed.length > 0) {
+      hits.set(group, { kind: 'install', whole: `${indexRefusal}, and the suite selects by the import graph` });
     }
   }
   return hits;
+}
+
+/**
+ * Adds to `hits` the groups whose change holds a file that a `/// <depends>`
+ * names, or that such a file loads. No row shows what a declared run loads, so
+ * without a graph of this checkout, `indexRefusal`, nothing names its declarers.
+ */
+export async function declaredHits(groups: readonly Group[], hits: Map<Group, Hit>, indexRefusal: string, older: Relations): Promise<void> {
+  const { declaredBehindFiles } = await import('@variance-authority/sense/drift');
+  for (const group of groups) {
+    const file = hits.has(group) ? undefined : group.changed.find((one) => declaredBehindFiles(older, [one]).length > 0);
+    if (file !== undefined) hits.set(group, { kind: 'install', whole: `${indexRefusal}, and what a \`/// <depends>\` names loads ${file}` });
+  }
 }
 
 /**

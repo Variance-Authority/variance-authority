@@ -199,7 +199,6 @@ export async function recordAgainst(
   const { textAtRecording, changedLines } = await import('@variance-authority/sense/change');
   const { keptTexts, keptDigests } = await import('@variance-authority/sense/covering');
   const { distanceByExecution, narrowByExecution } = await import('@variance-authority/sense/selection');
-  const { RecordWithoutCoverage } = await import('@variance-authority/sense/record');
   // FIXME: reads what this machine holds, not the record `select` reads, so a new worktree answers from a stale record (#962).
   const file = at ?? (await suiteRecord(root));
   const sourceAt = textAtRecording(root, (typeof diff === 'string' ? changedLines(diff) : diff.lines).keys());
@@ -214,10 +213,34 @@ export async function recordAgainst(
     ...(precision === undefined ? {} : { precision }),
   };
 
+  return fromRecord(file, async () => options.distances === true
+    ? await distanceByExecution(file, diff, asked)
+    : { narrowing: await narrowByExecution(file, diff, asked) });
+}
+
+/**
+ * The files of `changed` the record at `at` holds no measurement of, which only
+ * a graph of this checkout can answer for; none when there is no record.
+ */
+export async function leftToRelations(
+  root: string,
+  at: string,
+  changed: readonly string[],
+  suite: { readonly unmeasured?: Unmeasured | undefined; readonly ignore?: readonly string[] | undefined },
+): Promise<readonly string[]> {
+  const { filesLeftToRelations } = await import('@variance-authority/sense/selection');
+  return await fromRecord(at, async () => await filesLeftToRelations(at, changed, {
+    root,
+    ...(suite.unmeasured === undefined ? {} : { unmeasured: suite.unmeasured }),
+    ...(suite.ignore === undefined ? {} : { ignore: suite.ignore }),
+  })) ?? [];
+}
+
+/** What `read` answers from the record at `file`; `undefined` when there is no record, or it measured nothing. */
+async function fromRecord<Answer>(file: string, read: () => Promise<Answer>): Promise<Answer | undefined> {
+  const { RecordWithoutCoverage } = await import('@variance-authority/sense/record');
   try {
-    return options.distances === true
-      ? await distanceByExecution(file, diff, asked)
-      : { narrowing: await narrowByExecution(file, diff, asked) };
+    return await read();
   } catch (error) {
     // A record whose run instrumented nothing measured nothing: it narrows nothing, as no record does.
     if (isMissing(error) || error instanceof RecordWithoutCoverage) return undefined;

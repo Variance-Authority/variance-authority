@@ -11,6 +11,7 @@ import * as resources from './resources.js';
 import { runCommand } from './run-command.js';
 import { collectorOf, configOf, documentFor, fakeRenderer, storeAnswering, whiteBaselineOf } from './run-fixture.js';
 import * as reports from './run-report.js';
+import * as graphs from './source-graph.js';
 import { scratch, written } from './select-tested.fixture.js';
 
 /**
@@ -50,8 +51,15 @@ async function changed(): Promise<string> {
   return dir;
 }
 
+/** Refuses every later update of the index at `dir`: a directory where its lock file goes. */
+async function refusing(dir: string): Promise<void> {
+  const lock = `${sourceIndexPath(dir)}.lock`;
+  await rm(lock, { force: true });
+  await mkdir(lock);
+}
+
 /** The report of `variance run --since HEAD`, as the binary runs it, over a fake page and store. */
-async function runSince(): Promise<CliRunReport> {
+async function runSince(relations = true): Promise<CliRunReport> {
   const plan = { subjects: SUBJECTS.map((id) => ({ subject: { id, kind: 'fixture' as const } })), notObserved: [], warnings: [] };
   const baselines = new Map(SUBJECTS.map((id) => {
     const baseline = whiteBaselineOf(documentFor(id));
@@ -69,7 +77,7 @@ async function runSince(): Promise<CliRunReport> {
   const wrote = vi.spyOn(reports, 'writeCliRunReport').mockResolvedValue(undefined);
   await runCommand(
     { command: 'run', config: 'variance.config.json', since: 'HEAD', flakes: false, exitZeroOnChanges: false },
-    configOf({ source: { dirs: ['src'], relations: true }, report: 'out/report.json', images: 'out/images' }),
+    configOf({ source: { dirs: ['src'], relations }, report: 'out/report.json', images: 'out/images' }),
     { out: () => {}, err: () => {} },
   );
   return wrote.mock.lastCall![1];
@@ -91,14 +99,40 @@ describe('`variance run --since` over a source index of an older commit', () => 
 
   it('observes every subject when the index cannot be updated, and says why', async () => {
     const dir = await changed();
-    // A directory where the lock file goes refuses the update.
-    const lock = `${sourceIndexPath(dir)}.lock`;
-    await rm(lock, { force: true });
-    await mkdir(lock);
+    await refusing(dir);
 
     const report = await runSince();
 
     expect(observed(report)).toEqual(SUBJECTS);
     expect(report.warnings?.join('\n')).toMatch(/`--since HEAD` did not narrow this run: the source index at .* could not be updated to the checkout/u);
+  });
+
+  it('leaves the index alone when the run reads no graph, and narrows by the baselines', async () => {
+    const dir = await changed();
+    await written(dir, { 'src/rate.ts': 'export const rate = 1;\n', 'src/peer.tsx': 'export function Peer() {\n  return <i>2</i>;\n}\n' });
+    const narrowed = observed(await runSince(false));
+    await refusing(dir);
+    const update = vi.spyOn(graphs, 'indexUpToCheckout');
+
+    const report = await runSince(false);
+
+    expect(narrowed).toEqual(['fixture:peer']);
+    expect(observed(report)).toEqual(narrowed);
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('rules no subject out by a journal read over an older graph, and says why', async () => {
+    const dir = await changed();
+    await written(dir, { 'src/rate.ts': 'export const rate = 1;\n', 'src/peer.tsx': 'export function Peer() {\n  return <i>2</i>;\n}\n' });
+    await refusing(dir);
+    vi.spyOn(resources, 'suiteJourney').mockImplementation(async (_root, _diff, _relations, _suite, scan) => {
+      await scan();
+      return { whole: SUBJECTS, entered: ['fixture:label'], unread: [], stale: [], because: [] };
+    });
+
+    const report = await runSince(false);
+
+    expect(observed(report)).toEqual(['fixture:label', 'fixture:peer']);
+    expect(report.warnings?.join('\n')).toMatch(/was not narrowed by execution: the source index at .* could not be updated to the checkout/u);
   });
 });

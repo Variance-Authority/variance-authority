@@ -226,17 +226,21 @@ the checkout changes and before them — in CI, as its own step after the cache
 restore.
 
 `variance select --since <ref>`, a runner's selection through it, and
-`variance run --since <ref>` skip work on what the index says, so each first
-brings it up to the checkout.
+`variance run --since <ref>` with `source.relations` on skip work on what the
+index says, so each first brings it up to the checkout. With `source.relations`
+off, `run` updates the index only when it has to read it: a package moved, or
+the record holds nothing about a changed file.
 
 An index that cannot be updated may lack the import a change arrives through.
 Both commands print the reason and skip less:
 
-- `variance run --since` observes every subject.
-- `variance select` runs every test file when the change holds a file the
-  record holds nothing about, since only an import could say which tests that
-  file reaches. When the record holds every changed file, it skips what it
-  would have skipped.
+- `variance run --since` observes every subject. With `source.relations` off,
+  only the record stops skipping: a subject the baselines rule out is still
+  skipped.
+- `variance select` runs every test file when only the index could answer: the
+  record holds no measurement of a changed file, a file named by a
+  `/// <depends>` loads one, or the suite declares `precision: "file"` or
+  `"symbol"`. Any other change is answered by the record alone.
 - A leg runs every selected test file, since a hop is an import the checkout
   holds now.
 
