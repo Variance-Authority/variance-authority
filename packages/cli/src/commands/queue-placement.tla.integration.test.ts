@@ -1,8 +1,8 @@
-/// <depends path="../../../sense/src/test-selection/vitest.ts" />
+/// <depends path="../../test/fixtures/recorded/vitest.config.mjs" />
 /// <depends path="../../../sense/src/test-selection/suite-selection.ts" />
 /// <depends path="../../../sense/src/test-selection/shard-placement.ts" />
 import { execFile } from 'node:child_process';
-import { access, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { access, cp, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { promisify, stripVTControlCharacters } from 'node:util';
@@ -50,7 +50,7 @@ replaysTogether('refuses a queue shard missing the record that priced its placem
 
   try {
     await symlink(join(repository, 'node_modules'), join(dir, 'node_modules'), 'dir');
-    await writeFile(config, "import { withTestSelection } from '@variance-authority/sense/vitest';\nexport default withTestSelection({ test: { globals: true } }, { suite: 'unit' });\n");
+    await cp(join(repository, 'packages/cli/test/fixtures/recorded/vitest.config.mjs'), config);
     const { ci: fork, origin } = await originAndCi(dir);
     await mkdir(join(fork, 'src'));
     await mkdir(join(fork, 'test'));

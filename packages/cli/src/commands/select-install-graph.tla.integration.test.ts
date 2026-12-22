@@ -1,6 +1,7 @@
-/// <depends path="../../../sense/src/test-selection/vitest.ts" />
+/// <depends path="../../test/fixtures/recorded/vitest.config.mjs" />
 /// <depends path="../../../sense/src/test-selection/suite-selection.ts" />
 import { execFile } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { appendFile, cp, mkdir, rm, symlink, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -19,10 +20,7 @@ const dependency = 'graph-gate-sample';
 const testFile = 'src/work.test.ts';
 const peerFile = 'src/peer.test.ts';
 const imports = { [dependency]: '^1.0.0' };
-const config = `import { defineConfig } from 'vitest/config';
-import { withTestSelection } from '@variance-authority/sense/vitest';
-export default withTestSelection(defineConfig({}));
-`;
+const config = readFileSync(join(repository, 'packages/cli/test/fixtures/recorded/vitest.config.mjs'), 'utf8');
 
 function run(root: string, args: readonly string[] = [], gateCache?: string) {
   const { VARIANCE_AUTHORITY_SINCE: _since, VARIANCE_AUTHORITY_LOCAL: _local, VARIANCE_AUTHORITY_BUDGET: _budget, ...env } = process.env;

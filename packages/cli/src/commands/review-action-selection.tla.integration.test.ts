@@ -1,8 +1,9 @@
-/// <depends path="../../../sense/src/test-selection/vitest.ts" />
-/// <depends path="../../../sense/src/test-selection/jest.ts" />
+/// <depends path="../../test/fixtures/recorded/vitest.config.mjs" />
+/// <depends path="../../test/fixtures/recorded/jest.config.cjs" />
 /// <depends path="../bin.ts" />
 /// <depends path="../../../sense/src/test-selection/suite-selection.ts" />
 import { execFile } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { cp, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { basename, delimiter, join, relative } from 'node:path';
 import { promisify } from 'node:util';
@@ -22,7 +23,7 @@ const runners = {
     program: 'node_modules/vitest/vitest.mjs',
     args: 'run --maxWorkers 1 --reporter=json --outputFile',
     config: 'vitest.config.mts',
-    wrapper: "import { withTestSelection } from '@variance-authority/sense/vitest';\nexport default withTestSelection({}, { suite: 'unit' });\n",
+    recorded: 'vitest.config.mjs',
     extension: 'ts',
     source: (value: number) => `export function value() {\n  return ${value};\n}\n`,
     test: (name: string) => `import { expect, it } from 'vitest';\nimport { value } from '../src/${name}';\n`,
@@ -31,7 +32,7 @@ const runners = {
     program: 'node_modules/jest/bin/jest.js',
     args: '--runInBand --watchman=false --json --outputFile',
     config: 'jest.config.cjs',
-    wrapper: "const { withTestSelection } = require('@variance-authority/sense/jest');\nmodule.exports = withTestSelection({ transform: {} }, { suite: 'unit' });\n",
+    recorded: 'jest.config.cjs',
     extension: 'js',
     source: (value: number) => `exports.value = function value() {\n  return ${value};\n};\n`,
     test: (name: string) => `const { value } = require('../src/${name}');\n`,
@@ -58,7 +59,7 @@ function testProject(runner: Runner) {
     '.gitignore': 'node_modules\n.fixture-cache\n',
     'package.json': '{"name":"review-action-fixture","private":true}\n',
     'variance.config.json': '{"suites":{"unit":{"kind":"unit","carry":"actions-cache"}}}\n',
-    [runner.config]: runner.wrapper,
+    [runner.config]: readFileSync(join(repository, 'packages/cli/test/fixtures/recorded', runner.recorded), 'utf8'),
     ...Object.fromEntries([...sources, ...tests]),
   });
 }

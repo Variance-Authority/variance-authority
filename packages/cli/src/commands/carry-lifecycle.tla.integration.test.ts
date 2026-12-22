@@ -1,4 +1,4 @@
-/// <depends path="../../../sense/src/test-selection/vitest.ts" />
+/// <depends path="../../test/fixtures/recorded/vitest.config.mjs" />
 /// <depends path="../bin.ts" />
 /// <depends path="../../../sense/src/test-selection/suite-selection.ts" />
 import { execFile } from 'node:child_process';
@@ -125,7 +125,7 @@ async function liveThrough() {
 
   try {
     await symlink(join(repository, 'node_modules'), join(dir, 'node_modules'), 'dir');
-    await writeFile(config, "import { withTestSelection } from '@variance-authority/sense/vitest';\nexport default withTestSelection({ test: { globals: true } }, { suite: 'unit' });\n");
+    await cp(join(repository, 'packages/cli/test/fixtures/recorded/vitest.config.mjs'), config);
     const { ci: main, origin } = await originAndCi(dir);
     await mkdir(join(main, 'test'));
     await mkdir(join(main, 'src'));

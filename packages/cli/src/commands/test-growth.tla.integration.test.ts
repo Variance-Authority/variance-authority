@@ -1,5 +1,5 @@
 // compass: variance-authority.reach
-/// <depends path="../../../sense/src/test-selection/vitest.ts" />
+/// <depends path="../../test/fixtures/recorded/vitest.config.mjs" />
 /// <depends path="../bin.ts" />
 /// <depends path="../../../sense/src/test-selection/suite-selection.ts" />
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -32,7 +32,7 @@ const grown = [
 replays('grows checks for an admission decision that the recorded case reached', cases, async () => {
   const root = await committedCheckout('variance-test-growth-', {
     'package.json': '{"name":"admission","private":true,"type":"module"}\n',
-    'vitest.config.ts': `import { withTestSelection } from '@variance-authority/sense/vitest';\nexport default withTestSelection({ test: { include: ['src/*.test.ts'] } });\n`,
+    'vitest.config.ts': readFileSync(join(repository, 'packages/cli/test/fixtures/recorded/vitest.config.mjs'), 'utf8'),
     [source]: original,
     [test]: initialTest,
   });
