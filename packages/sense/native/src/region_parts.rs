@@ -9,7 +9,7 @@
 //! written after it was bound are not, and say nothing. A reader replays what is
 //! named here on the values the cases handed; no module's code runs.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use napi_derive::napi;
 use oxc_ast::ast::*;
@@ -18,6 +18,7 @@ use oxc_ast_visit::{walk, Visit};
 use oxc_semantic::{Scoping, Semantic};
 use oxc_span::{GetSpan, Span};
 use oxc_syntax::operator::{BinaryOperator, LogicalOperator};
+use oxc_syntax::reference::ReferenceId;
 use oxc_syntax::symbol::SymbolId;
 
 use variance_sense_instrument::native::{bare, method_of, path_of, spelled_literal};
@@ -30,7 +31,7 @@ use crate::region_pattern::{pattern, TestPattern};
 #[napi(object)]
 #[derive(Debug, PartialEq, Eq, Clone)]
 pub struct ChainStep {
-    /// The string method's name; `first` for a split of which the first piece is taken; `or`, `coalesce` or `string`.
+    /// The string method's name; `first` for a split of which the first piece is taken; `or` or `coalesce`.
     pub op: String,
     /// The separator or the fallback, as JSON.
     pub literal: Option<String>,
@@ -38,6 +39,8 @@ pub struct ChainStep {
     pub spelled: String,
     pub line: u32,
     pub column: u32,
+    /// Whether what it gives is also read outside the tests listed, so they do not say all it is for.
+    pub elsewhere: bool,
 }
 
 /// One test of a parameter, with the steps its value goes through first.
@@ -66,12 +69,29 @@ pub(crate) struct Tested {
     pub test: ParameterTest,
 }
 
-/// Every test of the program that reads a binding `root` accepts through steps the text spells.
-pub(crate) fn tested<'a>(source: &str, program: &Program<'a>, semantic: &Semantic<'a>, root: &dyn Fn(SymbolId) -> bool) -> Vec<Tested> {
+/// The parameter a binding is, or the parameter and the path below it that the binding holds.
+type Root<'p> = &'p dyn Fn(SymbolId) -> Option<(SymbolId, Option<String>)>;
+
+/// Every test of the program that reads a binding `root` knows through steps the text spells.
+pub(crate) fn tested<'a>(source: &str, program: &Program<'a>, semantic: &Semantic<'a>, root: Root) -> Vec<Tested> {
     let scoping = semantic.scoping();
-    let mut visit = Reader { source, lines: Lines::new(source), semantic, scoping, exported: exported_symbols(program, scoping), root, out: Vec::new() };
+    let mut visit = Reader { source, lines: Lines::new(source), semantic, scoping, exported: exported_symbols(program, scoping), root, reads: HashMap::new(), out: Vec::new() };
     visit.visit_program(program);
-    visit.out
+    let Reader { out, reads, .. } = visit;
+    let marked = |(mut tested, through): (Tested, Vec<(SymbolId, usize)>)| {
+        let shared = through.into_iter().filter(|(constant, _)| escapes(scoping, &reads, *constant)).map(|(_, steps)| steps).max();
+        tested.test.steps.iter_mut().take(shared.unwrap_or(0)).for_each(|step| step.elsewhere = true);
+        tested
+    };
+    out.into_iter().map(marked).collect()
+}
+
+/// Whether a constant is read anywhere but on the way to a listed test.
+fn escapes(scoping: &Scoping, reads: &HashMap<ReferenceId, Option<SymbolId>>, constant: SymbolId) -> bool {
+    scoping.get_resolved_reference_ids(constant).iter().filter(|id| !scoping.get_reference(**id).is_type()).any(|id| match reads.get(id) {
+        None => true,
+        Some(next) => next.is_some_and(|next| escapes(scoping, reads, next)),
+    })
 }
 
 /// What a test compares a value with.
@@ -86,6 +106,16 @@ struct Chain {
     symbol: SymbolId,
     path: Option<String>,
     steps: Vec<ChainStep>,
+    /// Each constant on the way, with how many steps stand before it.
+    through: Vec<(SymbolId, usize)>,
+    /// Each read of such a constant, with the constant it is read into.
+    reads: Vec<(ReferenceId, Option<SymbolId>)>,
+}
+
+impl Chain {
+    fn of(symbol: SymbolId, path: Option<String>) -> Self {
+        Self { symbol, path, steps: Vec::new(), through: Vec::new(), reads: Vec::new() }
+    }
 }
 
 /// How many constants a chain is followed through.
@@ -97,8 +127,10 @@ struct Reader<'s, 'p, 'a> {
     semantic: &'p Semantic<'a>,
     scoping: &'p Scoping,
     exported: HashSet<SymbolId>,
-    root: &'p dyn Fn(SymbolId) -> bool,
-    out: Vec<Tested>,
+    root: Root<'p>,
+    /// Each read of a constant on the way to a listed test, with the constant it is read into.
+    reads: HashMap<ReferenceId, Option<SymbolId>>,
+    out: Vec<(Tested, Vec<(SymbolId, usize)>)>,
 }
 
 impl<'a> Reader<'_, '_, 'a> {
@@ -125,20 +157,27 @@ impl<'a> Reader<'_, '_, 'a> {
         spelled_literal(self.scoping, expression).filter(|literal| literal.starts_with('"'))
     }
 
+    /// The text of a span, on one line.
+    fn spelled(&self, span: Span) -> String {
+        self.source[span.start as usize..span.end as usize].split_whitespace().collect::<Vec<_>>().join(" ")
+    }
+
     fn step(&self, op: &str, literal: Option<String>, span: Span) -> ChainStep {
         ChainStep {
             op: op.to_owned(),
             literal,
-            spelled: self.source[span.start as usize..span.end as usize].trim().to_owned(),
+            spelled: self.spelled(span),
             line: self.lines.at(span.start),
             column: self.lines.column(self.source, span.start),
+            elsewhere: false,
         }
     }
 
-    fn chain(&self, expression: &Expression, hops: u32) -> Option<Chain> {
+    /// `into` is the constant whose initialiser the expression stands in.
+    fn chain(&self, expression: &Expression, into: Option<SymbolId>, hops: u32) -> Option<Chain> {
         let expression = bare(expression);
         let with = |from: &Expression, step: ChainStep| {
-            self.chain(from, hops).map(|mut chain| {
+            self.chain(from, into, hops).map(|mut chain| {
                 chain.steps.push(step);
                 chain
             })
@@ -148,10 +187,13 @@ impl<'a> Reader<'_, '_, 'a> {
         match expression {
             Expression::Identifier(it) => {
                 let symbol = self.symbol(it)?;
-                if (self.root)(symbol) {
-                    return Some(Chain { symbol, path: None, steps: Vec::new() });
+                if let Some((symbol, path)) = (self.root)(symbol) {
+                    return Some(Chain::of(symbol, path));
                 }
-                self.constant(symbol).filter(|_| hops > 0).and_then(|init| self.chain(init, hops - 1))
+                let mut chain = self.chain(self.constant(symbol).filter(|_| hops > 0)?, Some(symbol), hops - 1)?;
+                chain.through.push((symbol, chain.steps.len()));
+                chain.reads.push((it.reference_id.get()?, into));
+                Some(chain)
             }
             Expression::LogicalExpression(it) => {
                 let op = match it.operator {
@@ -161,10 +203,6 @@ impl<'a> Reader<'_, '_, 'a> {
                 };
                 with(&it.left, self.step(op, Some(spelled_literal(self.scoping, &it.right)?), after(&it.left)))
             }
-            Expression::CallExpression(it) if self.global(&it.callee, "String") => match it.arguments.as_slice() {
-                [one] => with(one.as_expression()?, self.step("string", None, it.span)),
-                _ => None,
-            },
             _ => {
                 if let Some((from, separator)) = self.first_piece(expression) {
                     return with(from, self.step("first", Some(separator), after(from)));
@@ -175,10 +213,10 @@ impl<'a> Reader<'_, '_, 'a> {
                 // A path below a parameter, and no deeper: the story names one level.
                 let (object, path) = path_of(expression)?;
                 match bare(object) {
-                    Expression::Identifier(it) => {
-                        let symbol = self.symbol(it).filter(|symbol| (self.root)(*symbol))?;
-                        Some(Chain { symbol, path: Some(path), steps: Vec::new() })
-                    }
+                    Expression::Identifier(it) => match (self.root)(self.symbol(it)?)? {
+                        (symbol, None) => Some(Chain::of(symbol, Some(path))),
+                        _ => None,
+                    },
                     _ => None,
                 }
             }
@@ -262,7 +300,8 @@ impl<'a> Reader<'_, '_, 'a> {
     }
 
     fn test(&mut self, kind: &str, value: &Expression<'a>, against: Against, span: Span) {
-        let Some(Chain { symbol, path, steps }) = self.chain(value, HOPS) else { return };
+        let Some(Chain { symbol, path, steps, through, reads }) = self.chain(value, None, HOPS) else { return };
+        self.reads.extend(reads);
         let (members, literal, pattern) = match against {
             Against::Members(members) => (Some(members), None, None),
             Against::Literal(literal) => (None, Some(literal), None),
@@ -272,13 +311,13 @@ impl<'a> Reader<'_, '_, 'a> {
             name: String::new(),
             steps,
             kind: kind.to_owned(),
-            spelled: self.source[span.start as usize..span.end as usize].split_whitespace().collect::<Vec<_>>().join(" "),
+            spelled: self.spelled(span),
             line: self.lines.at(span.start),
             members,
             literal,
             pattern,
         };
-        self.out.push(Tested { symbol, path, test });
+        self.out.push((Tested { symbol, path, test }, through));
     }
 }
 

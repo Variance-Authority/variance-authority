@@ -43,6 +43,9 @@ pub struct TestPattern {
 /// The most times a repeated body holding a choice of its own may repeat and still be replayed.
 const REPEATS: u64 = 4;
 
+/// The most open repetitions one way through a pattern may pass: each multiplies the steps a failing string takes.
+const OPEN: usize = 4;
+
 /// The parts of `literal`, or none where it is not replayed.
 pub(crate) fn pattern(literal: &RegExpLiteral) -> Option<TestPattern> {
     if literal.regex.flags.intersects(RegExpFlags::G | RegExpFlags::Y) {
@@ -52,7 +55,7 @@ pub(crate) fn pattern(literal: &RegExpLiteral) -> Option<TestPattern> {
     let flags = literal.regex.flags.to_string();
     let allocator = Allocator::default();
     let parsed = LiteralParser::new(&allocator, source, Some(&flags), Options::default()).parse().ok()?;
-    if !parsed.body.body.iter().all(|one| replayable(one, false)) {
+    if open(&parsed.body) > OPEN || !parsed.body.body.iter().all(|one| replayable(one, false)) {
         return None;
     }
     let mut cuts = Cuts { source, whole: &parsed.body, parts: Vec::new() };
@@ -66,7 +69,8 @@ fn replayable(alternative: &Alternative, repeated: bool) -> bool {
     alternative.body.iter().all(|term| match term {
         Term::LookAroundAssertion(_) | Term::IndexedReference(_) | Term::NamedReference(_) => false,
         Term::CapturingGroup(it) => chosen(&it.body, repeated),
-        Term::IgnoreGroup(it) => chosen(&it.body, repeated),
+        // Not every engine that replays the pattern reads a group's own flags.
+        Term::IgnoreGroup(it) => it.modifiers.is_none() && chosen(&it.body, repeated),
         Term::Quantifier(it) => {
             if repeated && it.max != Some(it.min) {
                 return false;
@@ -74,7 +78,7 @@ fn replayable(alternative: &Alternative, repeated: bool) -> bool {
             let repeats = repeated || it.max.is_none_or(|max| max > REPEATS);
             match &it.body {
                 Term::CapturingGroup(group) => chosen(&group.body, repeats),
-                Term::IgnoreGroup(group) => chosen(&group.body, repeats),
+                Term::IgnoreGroup(group) => group.modifiers.is_none() && chosen(&group.body, repeats),
                 _ => true,
             }
         }
@@ -84,6 +88,22 @@ fn replayable(alternative: &Alternative, repeated: bool) -> bool {
 
 fn chosen(body: &Disjunction, repeated: bool) -> bool {
     !(repeated && body.body.len() > 1) && body.body.iter().all(|one| replayable(one, repeated))
+}
+
+/// The most open repetitions one way through passes.
+fn open(it: &Disjunction) -> usize {
+    let of = |term: &Term| match term {
+        Term::CapturingGroup(it) => open(&it.body),
+        Term::IgnoreGroup(it) => open(&it.body),
+        Term::Quantifier(it) if it.max.is_none_or(|max| max > REPEATS) => 1,
+        Term::Quantifier(it) => match &it.body {
+            Term::CapturingGroup(group) => open(&group.body) * it.max.unwrap_or(1) as usize,
+            Term::IgnoreGroup(group) => open(&group.body) * it.max.unwrap_or(1) as usize,
+            _ => 0,
+        },
+        _ => 0,
+    };
+    it.body.iter().map(|one| one.body.iter().map(of).sum()).max().unwrap_or(0)
 }
 
 struct Cuts<'s, 'p, 'a> {
@@ -101,7 +121,7 @@ impl Cuts<'_, '_, '_> {
                     0 => Span::new(one.span.start, it.body[1].span.start),
                     _ => Span::new(it.body[index - 1].span.end, one.span.end),
                 };
-                Some(self.part(one.span, cut, inside))
+                Some(self.part(if one.body.is_empty() { cut } else { one.span }, cut, "", one.span, inside))
             } else {
                 inside
             };
@@ -116,19 +136,20 @@ impl Cuts<'_, '_, '_> {
             Term::CapturingGroup(it) => self.disjunction(&it.body, inside),
             Term::IgnoreGroup(it) => self.disjunction(&it.body, inside),
             Term::Quantifier(it) => {
-                let within = if it.min == 0 { Some(self.part(it.span, it.span, inside)) } else { inside };
+                let within = if it.min == 0 { Some(self.part(it.span, it.span, "(?:)", it.span, inside)) } else { inside };
                 self.term(&it.body, within);
             }
             _ => {}
         }
     }
 
-    fn part(&mut self, span: Span, cut: Span, inside: Option<u32>) -> u32 {
-        let without = format!("{}{}", &self.source[..cut.start as usize], &self.source[cut.end as usize..]);
+    /// `left` stands where the part stood, so that what was apart is not read as one: `\0(a)?1` is not `\01`.
+    fn part(&mut self, span: Span, cut: Span, left: &str, via: Span, inside: Option<u32>) -> u32 {
+        let without = format!("{}{left}{}", &self.source[..cut.start as usize], &self.source[cut.end as usize..]);
         self.parts.push(PatternPart {
             spelled: self.source[span.start as usize..span.end as usize].to_owned(),
             without,
-            sample: shortest(self.whole, Some(span)),
+            sample: shortest(self.whole, Some(via)),
             inside,
         });
         self.parts.len() as u32 - 1

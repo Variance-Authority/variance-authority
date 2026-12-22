@@ -1,4 +1,3 @@
-use super::*;
 use crate::region_guards::guards_of;
 
 /// Each test as `function: kind name steps, against, line`.
@@ -23,9 +22,9 @@ fn a_member_of_a_constant_set_or_list_is_asked_with_the_steps_before_it() {
         tests(concat!(
             "const SENT = new Set(Object.freeze(['PATCH', 'POST'] as const));\nconst KINDS = ['a', 'b'];\n",
             "export function one(method = 'GET') { return SENT.has(method.toUpperCase()); }\n",
-            "const two = (o) => KINDS.includes(String(o.kind).trim()) || ['x'].includes(o.kind);\n",
+            "const two = (o) => KINDS.includes(o.kind.trim()) || ['x'].includes(o.kind);\n",
         )),
-        ["one: member method|toUpperCase \"PATCH\",\"POST\" 3", "two: member o.kind|string|trim \"a\",\"b\" 4", "two: member o.kind \"x\" 4"],
+        ["one: member method|toUpperCase \"PATCH\",\"POST\" 3", "two: member o.kind|trim \"a\",\"b\" 4", "two: member o.kind \"x\" 4"],
     );
 }
 
@@ -50,6 +49,35 @@ fn a_constant_carries_its_steps_to_each_test_that_reads_it() {
 }
 
 #[test]
+fn a_step_whose_value_is_also_read_past_the_tests_is_marked() {
+    let marked = |body: &str| -> Vec<bool> {
+        let source = format!("const SENT = new Set(['a']);\nfunction f(x) {{ {body} }}\n");
+        guards_of(&source, "f.ts").expect("it parses").remove(0).tests.into_iter().flat_map(|it| it.steps).map(|step| step.elsewhere).collect()
+    };
+    assert_eq!(marked("const kind = x.trim(); return SENT.has(kind) || kind === 'b';"), [false, false]);
+    assert_eq!(marked("const kind = x.trim(); return SENT.has(kind.toLowerCase()) ? kind : '';"), [true, false]);
+    assert_eq!(marked("const kind = x.trim(); switch (kind) { case 'c': return 1; } return SENT.has(kind);"), [true]);
+    // Read through a second constant, which is handed on.
+    assert_eq!(marked("const kind = x.trim(); const low = kind.toLowerCase(); go(low); return SENT.has(low);"), [true, true]);
+    assert_eq!(marked("const kind = x.trim(); const low = kind.toLowerCase(); return SENT.has(low);"), [false, false]);
+}
+
+#[test]
+fn a_local_that_holds_a_member_is_asked_as_the_member() {
+    let set = "const SENT = new Set(['a']);\n";
+    assert_eq!(tests(&format!("{set}function f(o) {{ const {{ kind }} = o; return SENT.has(kind); }}")), ["f: member o.kind \"a\" 2"]);
+    // A default stands in for `undefined`, so the local is not the member.
+    assert!(tests(&format!("{set}function f(o) {{ const {{ kind = 'b' }} = o; return SENT.has(kind); }}")).is_empty());
+    assert_eq!(tests(&format!("{set}function f(o) {{ let kind = o.kind; return SENT.has(kind.trim()); }}")), ["f: member o.kind|trim \"a\" 2"]);
+}
+
+#[test]
+fn a_step_written_over_lines_is_spelled_on_one() {
+    let function = guards_of("function f(x) {\n  return x\n    .split(\n      ';')\n    .shift().startsWith('a');\n}", "f.ts").expect("it parses").remove(0);
+    assert_eq!(function.tests[0].steps[0].spelled, ".split( ';') .shift()");
+}
+
+#[test]
 fn what_the_text_does_not_spell_whole_says_nothing() {
     for source in [
         // The list is handed out, added to, built elsewhere, exported or shadowed.
@@ -63,6 +91,7 @@ fn what_the_text_does_not_spell_whole_says_nothing() {
         "const S = new Set(['a']); function f(x, S) { return S.has(x); }",
         "const Set = own; const S = new Set(['a']); function f(x) { return S.has(x); }",
         // The step is outside the list, may be skipped, or leaves an array.
+        "function f(x) { return String(x).startsWith('a'); }",
         "function f(x) { return x.normalize().startsWith('a'); }",
         "function f(x) { return x?.trim().startsWith('a'); }",
         "function f(x) { return x.split(',').includes('a'); }",

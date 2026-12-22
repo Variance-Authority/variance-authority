@@ -46,6 +46,14 @@ fn a_path_whose_member_is_read_or_that_a_local_holds_is_named() {
 }
 
 #[test]
+fn a_path_a_list_or_a_pattern_is_asked_for_is_named() {
+    let out = code("function f(o, m) {\n  const { c } = o;\n  return SENT.has(o.a) || ['x'].includes(o.b) || /x/.test(c) || SENT.has(m);\n}\n", "f.js");
+    assert!(out.contains("\"@^o,m,o.a,o.b,o.c\",f,o,m);"), "{out}");
+    let out = code("function f(o) { return this.kept.has(o.a) || go(o.b); }\n", "f.js");
+    assert!(out.contains("^o\",f,o);"), "{out}");
+}
+
+#[test]
 fn a_path_a_destructured_local_holds_is_named_where_a_nested_function_tests_it() {
     let out = code("function lock(props) {\n  const { returnFocus: r = false, persistent } = props;\n  const back = (el) => typeof r === 'function' || persistent === true;\n  return back;\n}\n", "f.js");
     assert!(out.contains("__vaL&&__vaL(1,\"^props,props.returnFocus,props.persistent\",lock,props);"), "{out}");

@@ -11,8 +11,8 @@
  */
 
 import { literalOf } from './grow-values-outcome.js';
-import { valueOf } from './grow-values-classes.js';
-import { handedOf } from './grow-values-notes.js';
+import { ambiguous, classOf, THROWS, valueOf } from './grow-values-classes.js';
+import { BINDING, handedOf } from './grow-values-notes.js';
 import type { HandedNotes } from './grow-values.js';
 
 /** What shapes a parameter's value before a test reads it. */
@@ -23,6 +23,8 @@ export interface ChainStep {
   readonly spelled: string;
   readonly line: number;
   readonly column: number;
+  /** Whether what it gives is also read outside the tests, which then do not say all it is for. */
+  readonly elsewhere: boolean;
 }
 
 /** One optional piece or alternative of a pattern, with the pattern as it reads without it. */
@@ -76,10 +78,13 @@ export function partsOf(parameters: readonly string[], tests: readonly Parameter
   const rows: UnneededParts[] = [];
   const noted = handed.flatMap(({ notes }) => notes.filter((note) => note.startsWith('handed '))).map((note) => handedOf(note, parameters));
   for (const name of new Set(tests.map((test) => test.name))) {
-    const own = tests.filter((test) => test.name === name);
-    const { values, unreadable } = readable(noted.map((note) => note.get(name)));
+    const all = tests.filter((test) => test.name === name);
+    const own = all.filter(builds);
+    const { values, unreadable } = readable(name, noted);
     if (values.length === 0) continue;
-    const dropped = new Map(own.flatMap((test) => test.steps.filter(({ op }) => op === 'first' || Object.hasOwn(SHAPES, op)).map((step) => [site(step), step])));
+    // A step a test that cannot be asked reads through is needed by it, for all the others can say.
+    const kept = new Set(all.flatMap((test) => (own.includes(test) ? [] : test.steps.map(site))));
+    const dropped = new Map(own.flatMap(({ steps }) => steps.filter((step) => droppable(step) && !kept.has(site(step))).map((step) => [site(step), step])));
     const inputs = literalInputs(own);
     const steps = [...dropped].flatMap(([at, step]) => {
       const through = own.filter((test) => test.steps.some((one) => site(one) === at));
@@ -112,14 +117,19 @@ export function partsOf(parameters: readonly string[], tests: readonly Parameter
   return rows.sort((left, right) => left.line - right.line);
 }
 
-/** The distinct values the notes show whole, and how many notes show the name's cut short, as a reference, or not at all. */
-function readable(shown: readonly (string | undefined)[]): { readonly values: readonly unknown[]; readonly unreadable: number } {
+/**
+ * The distinct values the notes show whole of a name, and how many notes show it cut short, ambiguously, as a
+ * reference or not at all. A path below `undefined` or `null` is none of these: no value was there to note.
+ */
+function readable(name: string, noted: readonly ReadonlyMap<string, string>[]): { readonly values: readonly unknown[]; readonly unreadable: number } {
   const values = new Map<string, unknown>();
   let unreadable = 0;
-  for (const one of shown) {
-    const read = one === undefined ? undefined : valueOf(one);
+  for (const note of noted) {
+    const shown = note.get(name), object = note.get(BINDING.exec(name)![0]);
+    if (shown === undefined && object !== undefined && THROWS.has(classOf(object))) continue;
+    const read = shown === undefined || ambiguous(shown) ? undefined : valueOf(shown);
     if (read === undefined || read.partly !== undefined) unreadable += 1;
-    else values.set(one!, read.value);
+    else values.set(shown!, read.value);
   }
   return { values: [...values.values()], unreadable };
 }
@@ -131,6 +141,9 @@ const SHAPES: Readonly<Record<string, (value: string) => string>> = {
   trimStart: (value) => value.trimStart(),
   trimEnd: (value) => value.trimEnd(),
 };
+
+/** Whether a test can be asked without the step: a default has no such reading, and what else reads the step's value may need it. */
+const droppable = ({ op, elsewhere }: ChainStep): boolean => !elsewhere && (op === 'first' || Object.hasOwn(SHAPES, op));
 
 const site = (step: ChainStep): string => `${step.line}:${step.column}`;
 
@@ -148,7 +161,6 @@ function arrive(steps: readonly ChainStep[], handed: unknown, without?: string):
 function shape({ op, literal }: ChainStep, value: unknown): unknown {
   if (op === 'or') return value || literalOf(literal!);
   if (op === 'coalesce') return value ?? literalOf(literal!);
-  if (op === 'string') return String(value);
   if (op === 'first') return (value as string).split(literalOf(literal!) as string)[0];
   return SHAPES[op]!(value as string);
 }
@@ -165,6 +177,16 @@ function question({ kind, members, literal, pattern }: ParameterTest): Asked {
   if (kind === 'endsWith') return (value) => (value as string).endsWith(against);
   if (kind === 'includes') return (value) => (value as string).includes(against);
   return (value) => value === against;
+}
+
+/** Whether this engine builds every pattern of a test; the addon's parser may know a syntax the engine does not. */
+function builds({ pattern }: ParameterTest): boolean {
+  try {
+    if (pattern != null) for (const source of [pattern.source, ...pattern.parts.map(({ without }) => without)]) matching(source, pattern.flags);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function matching(source: string, flags: string): Asked {
@@ -257,4 +279,8 @@ function secondYes(test: ParameterTest, arrived: readonly Arrived[]): string | u
   });
 }
 
-const quoted = (value: unknown): string => (typeof value === 'string' ? `'${value}'` : String(value));
+/** A value as source spells it, a string in single quotes with its control characters escaped. */
+function quoted(value: unknown): string {
+  if (typeof value !== 'string') return String(value);
+  return `'${JSON.stringify(value).slice(1, -1).replace(/\\"/g, '"').replace(/'/g, "\\'")}'`;
+}

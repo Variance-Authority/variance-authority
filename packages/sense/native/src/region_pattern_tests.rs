@@ -22,13 +22,14 @@ fn parts(source: &str) -> Vec<String> {
 }
 
 #[test]
-fn an_optional_group_and_each_alternative_is_a_part_with_the_shortest_string_through_it() {
+fn an_optional_piece_and_each_alternative_is_a_part_with_the_shortest_string_through_it() {
     assert_eq!(parts(r"/^a(?:[\w!]*\+)?b(;.+)?$/i"), [
-        r"(?:[\w!]*\+)? -> ^ab(;.+)?$, a+b",
-        r"[\w!]* -> ^a(?:\+)?b(;.+)?$, ax+b",
-        r"(;.+)? -> ^a(?:[\w!]*\+)?b$, ab;x",
+        r"(?:[\w!]*\+)? -> ^a(?:)b(;.+)?$, a+b",
+        r"[\w!]* -> ^a(?:(?:)\+)?b(;.+)?$, ax+b",
+        r"(;.+)? -> ^a(?:[\w!]*\+)?b(?:)$, ab;x",
     ]);
-    assert_eq!(parts("/^(?:cat|dog|)$/"), ["cat -> ^(?:dog|)$, cat", "dog -> ^(?:cat|)$, dog", " -> ^(?:cat|dog)$, "]);
+    assert_eq!(parts(r"/^\0(?:a)?1$/u"), [r"(?:a)? -> ^\0(?:)1$, "].map(|it| format!("{it}\0a1")));
+    assert_eq!(parts("/^(?:cat|dog|)$/"), ["cat -> ^(?:dog|)$, cat", "dog -> ^(?:cat|)$, dog", "| -> ^(?:cat|dog)$, "]);
 }
 
 #[test]
@@ -44,7 +45,7 @@ fn a_negated_class_gives_a_character_it_does_not_list() {
 
 #[test]
 fn a_pattern_a_short_string_can_hold_for_seconds_is_not_replayed() {
-    for source in ["/^(a+)+$/", "/^(?:a|a)*b$/", "/(a?){20}$/", r"/(a)\1/", "/(?<name>a)\\k<name>/", "/(?=a)b/", "/(?<!a)b/", "/a/g", "/a/y"] {
+    for source in ["/^(a+)+$/", "/^(?:a|a)*b$/", "/(a?){20}$/", r"/(a)\1/", "/(?<name>a)\\k<name>/", "/(?=a)b/", "/(?<!a)b/", "/a/g", "/a/y", "/(?i:a)b?/", "/^a*b*c*d*e*$/"] {
         assert_eq!(read(source), None, "{source}");
     }
     assert!(read(r"/^(\d{1,3}\.){3}\d{1,3}$/").is_some());

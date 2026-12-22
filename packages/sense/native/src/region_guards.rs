@@ -121,7 +121,7 @@ pub(crate) fn guards_of(source: &str, file: &str) -> Option<Vec<FunctionGuards>>
 
 fn guards<'a>(source: &str, blocks: &[Block], program: &Program<'a>, semantic: &Semantic<'a>, at16: &dyn Fn(u32) -> u32) -> Vec<FunctionGuards> {
     let scoping = semantic.scoping();
-    let mut visit = Guards { source, scoping, params: HashMap::new(), lists: Vec::new(), generators: Vec::new(), mutated: HashSet::new(), moved: HashSet::new(), rewritten: HashSet::new(), written: HashSet::new(), held: HashMap::new(), returned: HashMap::new(), found: Vec::new() };
+    let mut visit = Guards { source, scoping, params: HashMap::new(), lists: Vec::new(), generators: Vec::new(), mutated: HashSet::new(), moved: HashSet::new(), rewritten: HashSet::new(), written: HashSet::new(), held: HashMap::new(), defaulted: HashSet::new(), returned: HashMap::new(), found: Vec::new() };
     Sites::new(&mut visit).visit_program(program);
 
     let mut out: Vec<FunctionGuards> = Vec::new();
@@ -153,7 +153,12 @@ fn guards<'a>(source: &str, blocks: &[Block], program: &Program<'a>, semantic: &
             visit.written.contains(&(symbol, path.to_owned())) || visit.rewritten.contains(&symbol) || (path.starts_with('[') && visit.moved.contains(&symbol))
         })
     };
-    for Tested { symbol, path, mut test } in tested(source, program, semantic, &|symbol| visit.params.contains_key(&symbol)) {
+    // A local with a default holds the path only when it is not `undefined`, so a test of it is not one of the path.
+    let root = |symbol: SymbolId| match visit.held.get(&symbol) {
+        Some((param, path)) => (!visit.defaulted.contains(&(*param, path.clone()))).then(|| (*param, Some(path.clone()))),
+        None => visit.params.contains_key(&symbol).then_some((symbol, None)),
+    };
+    for Tested { symbol, path, mut test } in tested(source, program, semantic, &root) {
         let Some((name, bound_at)) = visit.params.get(&symbol) else { continue };
         if rewritten(symbol) || moved(symbol, path.as_deref()) {
             continue;
@@ -300,6 +305,8 @@ struct Guards<'s> {
     written: HashSet<(SymbolId, String)>,
     /// Each local never written that is declared to hold a parameter's path.
     held: HashMap<SymbolId, (SymbolId, String)>,
+    /// The paths a destructuring gives a default.
+    defaulted: HashSet<(SymbolId, String)>,
     /// Each local a declaration statement assigns from a call: its name, where it is bound, and the call.
     returned: HashMap<SymbolId, (String, u32, String)>,
     found: Vec<Found>,
@@ -372,6 +379,7 @@ impl<'a> Tests<'a> for Guards<'_> {
 
     fn defaults(&mut self, object: &Expression<'a>, path: String, at: u32) {
         if let Some(symbol) = self.param(object) {
+            self.defaulted.insert((symbol, path.clone()));
             let literal = Some("undefined".to_owned());
             self.found.push(Found { symbol, path: Some(path), subject: Subject::Value, test: "compare", operator: Some("==="), literal, spelled: None, at });
         }

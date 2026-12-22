@@ -54,7 +54,7 @@ use oxc_ast::ast::*;
 use oxc_ast_visit::Visit;
 use oxc_span::GetSpan;
 
-use super::guarded::{bare, literal, Sites, Subject, Tests};
+use super::guarded::{bare, literal, subject_of, Sites, Subject, Tests};
 use crate::header::json_string;
 
 /// The bindings a parameter list makes, in the order it makes them.
@@ -300,6 +300,11 @@ impl<'a> Tests<'a> for Paths {
             _ => return,
         };
         self.out.push((object.span().start, named));
+    }
+
+    fn asked(&mut self, value: &Expression<'a>) {
+        let (object, subject) = subject_of(value);
+        self.tested(object, subject, "member", None, None, 0);
     }
 
     fn holds(&mut self, local: &BindingIdentifier<'a>, object: &Expression<'a>, path: String) {

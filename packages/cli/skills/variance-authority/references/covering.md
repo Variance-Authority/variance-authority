@@ -780,20 +780,28 @@ line 14, payloadMethods.has(method.toUpperCase()): no noted value needs 'PATCH',
 line 78, contentType.startsWith("text/"): every yes came from one value, so no case tells the test from === that value; computed second yes: 'text/x'
 ```
 
-- A part is a member of the list, an optional group or an alternative of the
+- A part is a member of the list, an optional piece or an alternative of the
   pattern, or a string method the value passes through on its way to the test,
   such as `.toUpperCase()` or `.split(";").shift()`.
 - A `computed` input was worked out from the module's text and replayed there.
   It is a value to hand the function, not one a case handed, and an earlier
   branch may answer it first. `the same` means each member is its own input.
 - A part no computed input tells apart gets no row: it may be redundant.
-- A note cut short is not replayed. The row counts it as not read whole.
+- A string method whose result the function also uses outside these tests gets
+  no row.
+- A note cut short is not replayed, nor is a string with a line break in it. The
+  row counts each as not read whole.
 
-A row says that no case would notice the part gone. It does not say the code is
-wrong. Hand the computed input to the function through a test, and assert the
-result the requirement names. No row is given for a test whose list or pattern
-the module does not spell out, or whose pattern cannot be replayed safely, such
-as one with a lookaround or a back reference.
+A row says that no noted value makes this one test answer differently without
+the part. Another test that shares the list or the pattern may still need it,
+and a value that an earlier `return` answered is replayed all the same. The row
+does not say the code is wrong. Hand the computed input to the function through
+a test, and assert the result the requirement names.
+
+No row is given for a pattern, a prefix, a suffix or a substring that no noted
+value matched, for a list or pattern the module does not spell out, or for a
+pattern that cannot be replayed safely: one with a lookaround, a back reference,
+flags inside a group, or more than four open repetitions in a row.
 
 Then the function's calls are read as states. A call is one `handed` note, and
 its state is where each guard, in line order, would send what it was handed: `truthy`
