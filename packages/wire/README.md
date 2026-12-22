@@ -211,7 +211,7 @@ The names, the cookie pair and its reader are exported, not conventions to retyp
 | `WIRE_SINK` | `@variance-authority/wire` | `'__VAW__'` — the global the carrier is installed on |
 | `JOURNEY_COOKIE` | `@variance-authority/wire` | `'variance-authority-journey'` |
 | `RETURN_COOKIE` | `@variance-authority/wire` | `'variance-authority-return'` |
-| `journeyCookies(address, journey, answersOn)` | `@variance-authority/wire` | Both cookies, for a browser context's `addCookies`, scoped to the whole origin of `address` |
+| `journeyCookies(address, journey, answersOn)` | `@variance-authority/wire` | Both cookies, for a browser context's `addCookies`, scoped to the whole origin of `address`, an http or https URL |
 | `cookieIn(header, name)` | `@variance-authority/wire` | One cookie's value out of a `Cookie` header, or `undefined` where it is absent or empty |
 | `WIRE_REPORT` | `@variance-authority/wire/listen` | `'__VAW_REPORT__'` — the function a driver exposes in a page |
 

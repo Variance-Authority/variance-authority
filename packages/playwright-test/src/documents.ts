@@ -91,7 +91,8 @@ export const varianceDocumentFixtures: Fixtures<
         },
       });
       try {
-        // One the worker or a `beforeAll` opened, which this test may drive.
+        // One the worker or a `beforeAll` opened, which this test may drive. Playwright
+        // is asked, because one still being opened carries nothing yet and is on no list of ours.
         await Promise.all(openContexts(playwright).map((context) => documents.journey.carry(context)));
         await use(documents);
       } finally {

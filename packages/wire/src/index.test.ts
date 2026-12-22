@@ -175,11 +175,9 @@ describe('what may not be lost', () => {
 });
 
 describe('the cookies one execution rides on', () => {
-  it.each([
-    ['http://shop.test/app/?a=1', 'http://shop.test'],
-    ['shop.test', 'shop.test'],
-  ])('reach the whole origin of %s, and are left to be refused where it is none', (address, url) => {
-    expect(journeyCookies(address, 'j1', 'http://127.0.0.1:1/j1')).toEqual([
+  it('reach the whole origin of the address', () => {
+    const url = 'http://shop.test';
+    expect(journeyCookies(`${url}/app/?a=1`, 'j1', 'http://127.0.0.1:1/j1')).toEqual([
       { name: JOURNEY_COOKIE, value: 'j1', url },
       { name: RETURN_COOKIE, value: 'http://127.0.0.1:1/j1', url },
     ]);

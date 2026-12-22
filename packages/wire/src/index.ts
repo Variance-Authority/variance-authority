@@ -71,11 +71,11 @@ export const RETURN_COOKIE = 'variance-authority-return';
  *
  * They are scoped to the whole origin of `address`: a browser reads a path in
  * it as the cookie's own, and would send neither to a service that answers
- * beside the application. An address that is no URL is left for the browser to
- * refuse.
+ * beside the application. The address is an http or https one, which whoever
+ * mints has judged.
  */
 export function journeyCookies(address: string, journey: string, answersOn: string): { name: string; value: string; url: string }[] {
-  const url = URL.canParse(address) ? new URL(address).origin : address;
+  const url = new URL(address).origin;
   return [
     { name: JOURNEY_COOKIE, value: journey, url },
     { name: RETURN_COOKIE, value: answersOn, url },

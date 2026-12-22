@@ -3,6 +3,7 @@ import { claimPageSource } from '@variance-authority/sense/journal';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ExecutionRecorder } from './execution-recorder.js';
 import { varianceDocumentFixtures } from './documents.js';
+import { startWorker } from './worker-journey.js';
 
 type ContextFixture = (
   args: { readonly context: BrowserContext; readonly varianceDocuments: unknown },
@@ -172,6 +173,41 @@ describe('the `context` fixture', () => {
     }
     expect(seen).toEqual(['j1', 'j2', 'j3', 'j4']);
     expect(owners).toEqual(['tests/shop.spec.ts', undefined, 'tests/shop.spec.ts', undefined]);
+  });
+
+  it('puts a journey on a context still being opened as the test starts, which only Playwright knows to be open', async () => {
+    let answer!: () => void;
+    const started = new Promise<void>((resolve) => (answer = resolve));
+    const recorder = {
+      ...recorderCarrying(0),
+      heads: ['shop'],
+      uncarried: () => {},
+      join: async (owner: string | undefined) => {
+        await started;
+        return { journey: 'j', cookies: [{ name: 'journey', value: owner ?? 'the worker', url: 'http://shop.test' }] };
+      },
+    } as unknown as ExecutionRecorder;
+    const jar = new Map<string, string>();
+    const opening = Object.assign(contextOfOneFrame(), {
+      addCookies: async (cookies: readonly { name: string; value: string }[]) => cookies.forEach(({ name, value }) => jar.set(name, value)),
+      cookies: async () => [...jar].map(([name, value]) => ({ name, value })),
+    });
+    const listeners: { runAfterCreateBrowserContext: (context: BrowserContext) => Promise<void> }[] = [];
+    const playwright = {
+      _instrumentation: { addListener: (listener: (typeof listeners)[number]) => listeners.push(listener), removeListener: () => {} },
+      _allContexts: () => [opening],
+    };
+    startWorker(recorder, playwright, 'http://shop.test');
+    const [documents] = varianceDocumentFixtures.varianceDocuments as unknown as [DocumentsFixture];
+    const seen: unknown[] = [];
+
+    // A hook that did not wait for its `newContext`.
+    const opened = listeners[0]!.runAfterCreateBrowserContext(opening);
+    const ran = documents({ playwright, varianceRecorder: recorder, varianceEvents: {} }, async () => void seen.push(jar.get('journey')), { ...testInfo });
+    answer();
+    await Promise.all([opened, ran]);
+
+    expect(seen).toEqual(['the worker']);
   });
 
   it.each([
