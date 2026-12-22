@@ -13,7 +13,7 @@ import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { promisify } from 'node:util';
-import { hunksByFile, standsAt, type Hunk, type Stand } from '@variance-authority/sense/test-selection';
+import { hunksByFile, ranInPart, standsAt, type Hunk, type RanInPart, type Stand } from '@variance-authority/sense/test-selection';
 import { OperatorError } from '../exit.js';
 import type { RecordRuns } from './record-runs.js';
 import { diffSince, gitIn, topLevel } from './since.js';
@@ -122,13 +122,14 @@ export async function filesBetween(from: string, to: string, root: string, top?:
 /**
  * The stands of the record `read` read, in `repository`, the checkout
  * {@link diffFromBase} diffed the base in: the test files that did not run at
- * its commit, and the files changed since each last ran, so a case the record
- * carried over an edit is not read as gone. A runs record that is there and
+ * its commit, and the files changed since each last ran, with the cases that
+ * ran of a file run there in part, so a case the record carried over an edit is
+ * not read as gone and one that ran is. A runs record that is there and
  * cannot be read is refused, naming it: read as absent, it would place every
  * test at the record's commit, and a case no test ran would be called no
  * longer run.
  */
-export function carriedOver(read: RecordRuns, repository: string): { readonly stands?: readonly Stand[] } {
+export function carriedOver(read: RecordRuns, repository: string): { readonly stands?: readonly Stand[]; readonly inPart?: RanInPart } {
   if (read.unread !== undefined) {
     throw new OperatorError(
       `${read.unread.message}. It says where each test in the record last ran, and ` +
@@ -137,5 +138,7 @@ export function carriedOver(read: RecordRuns, repository: string): { readonly st
     );
   }
   const reading = standsAt(read.record, read.runs, gitIn(repository), (test) => existsSync(join(repository, test)));
-  return reading === undefined ? {} : { stands: reading.stands };
+  if (reading === undefined) return {};
+  // The landings are of the runs record's commit, which may not be the one the cases were recorded at.
+  return { stands: reading.stands, ...(read.runs !== undefined && read.runs.commit === reading.base ? { inPart: ranInPart(read.runs.landings) } : {}) };
 }

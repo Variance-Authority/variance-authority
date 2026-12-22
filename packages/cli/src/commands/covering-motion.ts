@@ -11,7 +11,7 @@
  * the edit you just ran.
  */
 
-import { anyStopped, caseLeftOut, caseMotion, caseSectionsAt, decodeExecutionIndex, lastCaseRunOf, recordedCommit, type CaseMotion, type ExecutionIndex, type ExecutionTest, type MovedRegion, type RanInPart } from '@variance-authority/sense/test-selection';
+import { anyStopped, caseLeftOut, caseMotion, caseSectionsAt, decodeExecutionIndex, lastCaseRunOf, ranInPart, recordedCommit, type CaseMotion, type ExecutionIndex, type ExecutionTest, type MovedRegion, type RanInPart } from '@variance-authority/sense/test-selection';
 import { OperatorError } from '../exit.js';
 import type { CoveringQuestion } from '../covering-args.js';
 import { keepCases, type CoveringScope } from './covering-scope.js';
@@ -19,7 +19,7 @@ import { readExecutionIndex } from './execution-input.js';
 import { motionSides, type MotionSides } from './motion-sides.js';
 import { carriedOver, diffFromBase, movedOnBase, unnamedCommit } from './base-diff.js';
 import { cutElsewhere } from './before-texts.js';
-import { lastRun, ranInPartAt, runsOnce, type RunsRead, type RunsWrote } from './record-runs.js';
+import { lastRun, runsOnce, type RunsRead, type RunsWrote } from './record-runs.js';
 import { relationsFor } from './source-graph.js';
 import { functionOf, regionKind } from './review-scope.js';
 
@@ -128,15 +128,20 @@ export async function motionOfLast(
   const read = lastRun(from);
   const last = read === 'unreadable' ? undefined : read;
   const asked = new Set(cases);
-  const lastFiles = new Set(full.tests.filter((test) => asked.has(test.id)).map((test) => test.file));
-  const ran = new Set(last?.files ?? lastFiles);
-  // The record says which files every run at this commit ran, and only which
-  // cases the last one did. A file whose every case another run ran is that
-  // run's; one that holds no case now has lost them all, whichever ran it.
-  const cased = new Set(full.tests.map((test) => test.file));
-  const files = new Set([...ran].filter((path) => lastFiles.has(path) || !cased.has(path)));
-  const inPart = await ranInPartAt(last?.commit, runs);
-  return { ...(await againstBefore(full, from, root, { at: last?.before, file, since, files, ran, inPart, runs })), ...inPartOf(full, files, inPart) };
+  const own = new Map<string, Set<string>>();
+  for (const test of full.tests) {
+    if (asked.has(test.id)) own.set(test.file, (own.get(test.file) ?? new Set()).add(test.id));
+  }
+  const ran = new Set(last?.files ?? own.keys());
+  // The case index names the last run's own cases. Of a file only an earlier run
+  // at its commit ran, the runs record says which; one of another commit does not.
+  const { runs: written } = await runs();
+  const inPart = new Map(last !== undefined && written !== undefined && written.commit === last.commit ? ranInPart(written.landings) : []);
+  for (const test of full.tests) {
+    const named = own.get(test.file);
+    if (named !== undefined && !asked.has(test.id)) inPart.set(test.file, named);
+  }
+  return { ...(await againstBefore(full, from, root, { at: last?.before, file, since, files: ran, ran, inPart, runs })), ...inPartOf(full, ran, inPart) };
 }
 
 /** The files, of `compared`, that hold a case the runs left out. */
@@ -437,6 +442,7 @@ function within(moved: CaseMotion, file: string): CaseMotion {
     unread: moved.unread.filter((unread) => unread === file),
     ...(moved.renumbered === undefined ? {} : { renumbered: moved.renumbered.filter((region) => region.file === file) }),
     ...(moved.mismatched === undefined ? {} : { mismatched: moved.mismatched.filter((row) => row.file === file) }),
+    ...(moved.unmeasured === undefined ? {} : { unmeasured: moved.unmeasured.filter((region) => region.file === file) }),
   };
 }
 

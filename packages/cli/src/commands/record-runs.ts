@@ -50,12 +50,6 @@ export function runsOnce(record: string, root: string): RunsRead {
   return () => (read ??= runsOf(record, root));
 }
 
-/** The files the runs at `commit` ran only in part: none, where no runs record says so of that commit. */
-export async function ranInPartAt(commit: string | undefined, runs: RunsRead): Promise<RanInPart> {
-  const { runs: read } = await runs();
-  return ranInPart(read === undefined || read.commit !== commit ? [] : read.landings);
-}
-
 /**
  * Which test files' cases the before layer holds for the runs at one commit,
  * by the run that wrote the case index last, or its file could not be read.

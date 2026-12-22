@@ -115,9 +115,10 @@ export interface CaseMotionOptions {
   readonly retained?: ExecutionIndex;
   /**
    * The test files run only in part at the current record's commit, with the
-   * cases that ran. A case left out did not run, so a region the current record
-   * no longer credits it with was not measured to have lost it. A case that did
-   * run was measured, whatever `stands` says of its file. Absent: none was.
+   * cases that ran. A case that ran was measured, whatever `stands` says of its
+   * file. One left out is read from its file's stand; with no stand, a region
+   * the current record no longer credits it with was not measured to have lost
+   * it. Absent: none was run in part.
    */
   readonly inPart?: RanInPart;
   /**
@@ -131,8 +132,8 @@ export interface CaseMotionOptions {
    * The stands of the current record ({@link Stand}): the test files that did
    * not run at its commit, and the files changed since each last ran. A case
    * of one of them that the current record lost from a region of a changed
-   * file was not measured gone. Absent: every case in the current record ran
-   * at its commit. A file `inPart` holds is read there, by case, and not here.
+   * file was not measured gone, unless `inPart` names it as run. Absent: every
+   * case in the current record ran at its commit, save those `inPart` leaves out.
    */
   readonly stands?: readonly Stand[];
 }
@@ -169,7 +170,7 @@ export function caseMotion(base: ExecutionIndex, now: ExecutionIndex, options: C
   const carried = new Map<string, ReadonlySet<string>>();
   for (const stand of options.stands ?? []) {
     const changed = new Set(stand.changed);
-    for (const test of stand.tests) if (!inPart.has(test)) carried.set(test, changed);
+    for (const test of stand.tests) carried.set(test, changed);
   }
   const kept = new Map(retained?.modules.map((module) => [module.file, module]));
   for (const held of base.modules) {
@@ -201,8 +202,10 @@ export function caseMotion(base: ExecutionIndex, now: ExecutionIndex, options: C
       // now keeps the regions its retained cases reach.
       const was = filesOf(before);
       const is = filesOf(after);
-      // A case that did not run since the edit says nothing of whether it still runs the region.
-      const unrun = (test: ExecutionTest) => carried.get(test.file)?.has(module.file) === true || caseLeftOut(inPart, test);
+      // A case that ran was measured. Any other did not run since the edit when its
+      // file's stand says so; with no stand, when the runs left the case out.
+      const unrun = (test: ExecutionTest) => inPart.get(test.file)?.has(test.id) !== true
+        && (carried.get(test.file)?.has(module.file) ?? caseLeftOut(inPart, test));
       const unread = new Set(before.filter(unrun).map((test) => test.file));
       for (const file of is) if (!was.has(file)) reachOf(file).entered.push(region);
       for (const file of was) if (!is.has(file) && !unread.has(file)) reachOf(file).left.push(region);

@@ -325,4 +325,15 @@ describe('a case the last run of its test file left out', () => {
     expect(motion.regions.map((region) => [region.name, region.motion])).toEqual([['apply', 'lost']]);
     expect(motion.unmeasured?.map((region) => region.name)).toEqual(['round']);
   });
+
+  it('has lost a region of a file that did not change since its test file last finished', () => {
+    const base = index([A, LEFT], [block('round', 10, [1])]);
+    const now = index([A, LEFT], [block('round', 10, [])]);
+    const stands = [{ commit: 'c0ffee', tests: [A.file], changed: ['src/other.ts'], whole: [] }];
+
+    const motion = caseMotion(base, now, { ...UNCHANGED, inPart, stands });
+
+    expect(motion.regions.map((region) => [region.name, region.motion])).toEqual([['round', 'lost']]);
+    expect(motion.unmeasured).toEqual([]);
+  });
 });
