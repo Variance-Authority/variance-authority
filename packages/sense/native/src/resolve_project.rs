@@ -70,11 +70,28 @@ impl Resolvers {
         let (tsconfig, modules) = self.project_for(from, kind);
         let directory = from.parent().unwrap_or(from).to_owned();
         let project = tsconfig.map(|config| config.path().to_owned());
+        let packages = Arc::clone(&self.answers.entry((project.clone(), self.package_scope(&directory), kind)).or_default());
         // The outer map already separates directories. Only neighbours share these shards.
         let answers = Arc::clone(&self.answers.entry((project, directory, kind)).or_insert_with(|| {
             Arc::new(Answers::with_shard_amount(2))
         }));
-        Governing { modules, answers }
+        Governing { modules, answers, packages }
+    }
+
+    /// The nearest directory, `directory` included, that holds a `node_modules` or
+    /// a `package.json`; empty when none does. Nothing below it installs a package
+    /// or names one, so under one project a package request reads the same from
+    /// everywhere in it.
+    fn package_scope(&self, directory: &Path) -> PathBuf {
+        if let Some(known) = self.package_scopes.get(directory) { return known.clone(); }
+        let holds = |name| self.canonical_if_present(&directory.join(name)).is_some();
+        let scope = if holds("node_modules") || holds("package.json") {
+            directory.to_owned()
+        } else {
+            directory.parent().map_or_else(PathBuf::new, |parent| self.package_scope(parent))
+        };
+        self.package_scopes.insert(directory.to_owned(), scope.clone());
+        scope
     }
 
     /// The same runtime order supplies both a landed repository path and the
