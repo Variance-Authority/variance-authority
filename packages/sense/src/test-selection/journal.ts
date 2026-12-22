@@ -149,7 +149,7 @@ export {
   type SubjectSurface,
 } from './subject-recorder.js';
 
-
+/** What a finished recording lands: the subjects it saw, and where their rows go. */
 export interface RecordExecutionOptions {
   /** Repository root the paths in the inventory are relative to. */
   readonly root: string;
