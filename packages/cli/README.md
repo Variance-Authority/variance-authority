@@ -1176,8 +1176,8 @@ the pull request body. A review bot reads the body when the pull request opens,
 before any check has finished. A changed function gets a line when there is
 something to look at: 🔴 when part of it ran under no case, or has none in a
 record from before the change, ❔ when a case ran part of it in a text an edit
-wrote over, so no case is known to have run it, 🔵 when the change wrote it and
-no case has run it yet; otherwise the review comment's mark for its furthest
+wrote over, so no case is known to have run it, 🔵 when the change rewrote it whole
+and no case has run it yet; otherwise the review comment's mark for its furthest
 reached part: 🟡 far, 🟠 a distance not measured, ⚪ only while its module loaded.
 A reached line names how many cases and the first test file to open. A function
 every case reached from a test file that imports it is only counted. Absences

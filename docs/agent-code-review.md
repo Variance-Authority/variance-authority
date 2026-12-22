@@ -196,7 +196,8 @@ It hands over where to look, not the review. A changed function gets a line
 when there is something to look at: 🔴 means part of it ran under no case, or
 has no case in a record from before the change, ❔ that a case ran part of it in
 a text an edit wrote over, so no case is known to have run it, and 🔵 that the
-change wrote it and no case has run it yet. The other marks are the review
+change rewrote it whole and no case has run it yet. A function the change added
+has no line until a suite runs it. The other marks are the review
 comment's, for the furthest part a case reached: 🟡 from far, 🟠 from a distance
 not measured, ⚪ only while its module loaded. The line names how many cases and
 the test file to open. *Near* means a case came from a test file that imports
@@ -234,9 +235,7 @@ way: the record names the commit it was made at, and the changed lines are
 paired with it through the diff from that commit, not read as if they had not
 moved. So a line says which cases stood on the function before the change,
 which is the right place to start reading, and a function whose lines the
-change rewrote whole shows as *new, not run yet* rather than as uncovered. A
-function the change added is not named until a suite runs it, because the
-record holds no such function. A file whose recorded lines cannot be placed in
+change rewrote whole shows as *new, not run yet* rather than as uncovered. A file whose recorded lines cannot be placed in
 your checkout has a line that gives the reason, and a summary with no function
 to name counts it: *no changed function named, 1 changed file with no place for
 its recorded lines*. A suite you ran on the change
