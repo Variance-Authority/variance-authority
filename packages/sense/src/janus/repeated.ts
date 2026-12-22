@@ -158,7 +158,13 @@ function onePass(run: RepeatRun, scratch: string, root: string, file: string, br
   const made = breaks.map(() => false);
   const fine = new Set(breaks.flatMap(({ span }, id) => ('switched' in span ? [id] : [])));
   // The breaks of the regions around each one its case may miss: a fine break, and a branch taken always, which is asked of every case of the region around it.
-  const around = new Map(breaks.flatMap(({ path, span, operator }, id) => (!fine.has(id) && operator !== 'alwaysTaken' ? [] : [[id, new Set(breaks.flatMap((each, at) => (at !== id && !fine.has(at) && each.path === path && each.span.start <= span.start && each.span.end >= span.end ? [at] : [])))] as const])));
+  const isAround = (outer: number, inner: number): boolean => {
+    const [a, b] = [breaks[outer]!, breaks[inner]!];
+    return outer !== inner && !fine.has(outer) && a.path === b.path && a.span.start <= b.span.start && a.span.end >= b.span.end;
+  };
+  const every = breaks.map((_, id) => id);
+  const mayMiss = every.filter((id) => fine.has(id) || breaks[id]!.operator === 'alwaysTaken');
+  const around = new Map(mayMiss.map((id) => [id, new Set(every.filter((at) => isAround(at, id)))]));
   const served: Record<string, string> = {};
   for (const [path, { source, ids }] of files) {
     const asker = caseBreaks.askerIn(source);

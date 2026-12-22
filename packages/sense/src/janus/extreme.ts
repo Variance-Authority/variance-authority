@@ -61,12 +61,14 @@ export interface Asked {
   readonly identity: { readonly key: string; readonly digest: string } | undefined;
 }
 
-/** What a run was served broken: the files the ask breaks, and the one region this run broke, where it broke one. */
+/** What a run was served broken. */
 interface Broke {
   /** Every file the ask breaks, from the checkout's root: another run at once may have broken any of them. */
   readonly files: ReadonlySet<string>;
-  /** `apart` holds the digests of the other regions of the file that carry the region's key, which are not it. */
-  readonly region?: { readonly module: string; readonly key: string; readonly apart: ReadonlySet<string> };
+  /** Those of them this run broke. */
+  readonly modules: ReadonlySet<string>;
+  /** Whether the region a record of those modules holds by this key and digest is one this run broke. */
+  readonly isBroken: (key: string, digest: string) => boolean;
 }
 
 /**
@@ -118,18 +120,15 @@ export function judgedBy(root: string, file: string, asked: NativeJourneyCase, c
 }
 
 /** A record holds a module it was served over another text by a row without probes, since the probes that ran name a text the run cannot read. */
-function servedIn(coverage: TestCoverageView, modules: readonly NativeRanModule[], { files, region }: Broke): Served {
+function servedIn(coverage: TestCoverageView, modules: readonly NativeRanModule[], { files, modules: broken, isBroken }: Broke): Served {
   const probed = (file: string, as: 0 | 1): boolean => findModules(coverage, file).some((row) => coverage.moduleInstrumented.at(row) === as);
-  const broken = region === undefined ? files : new Set([region.module]);
   const entered = identified(coverage, modules.filter(({ file }) => broken.has(file))).flatMap(({ regions }) => regions.filter(({ region: each }) => each.entered));
-  // Emptying a region keeps its row and key and changes its digest, so the key and a digest no other region of that key holds say it is the one.
-  const isBroken = (key: string, digest: string): boolean => key === region?.key && !region.apart.has(digest);
   return {
     own: [...broken].some((file) => probed(file, 1)),
     other: [...files].some((file) => probed(file, 0)),
-    entered: entered.some(({ identity }) => region === undefined || (identity !== undefined && isBroken(identity.key, identity.digest))),
-    // By any test of the file, or as it loaded: a hook or a load may run the region that stops the test. A run that broke no one region stops wherever it threw.
-    ran: region === undefined || recordedBlocks(coverage, region.module).some((block) => {
+    entered: entered.some(({ identity }) => identity !== undefined && isBroken(identity.key, identity.digest)),
+    // By any test of the file, or as it loaded: a hook or a load may run the region that stops the test.
+    ran: [...broken].flatMap((file) => recordedBlocks(coverage, file)).some((block) => {
       const { key, digest } = blockIdentity(coverage, block);
       return isBroken(key, digest) && [coverage.blockSet.at(block), coverage.blockLoadedSet.at(block)].some((set) => coverage.crossings.members(set).length > 0);
     }),

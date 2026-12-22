@@ -84,8 +84,6 @@ export interface ExtremePolicy {
   readonly attempt: { readonly factor: number; readonly floor: number };
   /** What a break's run end says of the break. */
   readonly verdict: (end: RunEnd) => Verdict;
-  /** Whether a run's end says nothing of its break: the record does not hold how the test ended, or the end may be about another run's text. */
-  readonly silent: (end: Pick<RunEnd, 'stopped' | 'text' | 'alone'>) => boolean;
   /** Whether a break goes once more, with nothing beside it, after a run that left these ends. */
   readonly again: (ends: readonly Pick<RunEnd, 'stopped' | 'text' | 'alone'>[]) => boolean;
   /** How the test stopped, for a run end whose verdict is `proven`, `noticed` or `failed`; undefined when its record does not say. */
@@ -102,7 +100,7 @@ export interface ExtremePolicy {
 const ENGINE_ERRORS: ReadonlySet<string> = new Set(['TypeError', 'SyntaxError', 'ReferenceError', 'RangeError']);
 
 /**
- * An end is about its own run's text where the test entered the broken region
+ * Whether a run's end says nothing of its break. An end is about its own run's text where the test entered the broken region
  * there. A test may also stop on a region a hook or a load ran for it. The
  * record does not say who that was for, and another run's server may have
  * stopped the test, so that counts only from a run alone: nothing the ask
@@ -110,7 +108,7 @@ const ENGINE_ERRORS: ReadonlySet<string> = new Set(['TypeError', 'SyntaxError', 
  * a run alone for the same reason. A pass without the region never counts: a
  * server up before the ask may have answered.
  */
-const silent: ExtremePolicy['silent'] = ({ stopped, text, alone }) => {
+const silent = ({ stopped, text, alone }: Pick<RunEnd, 'stopped' | 'text' | 'alone'>): boolean => {
   if (stopped === undefined || text === undefined) return true;
   const stoppedAlone = stopped && alone === true;
   if (text === 'unnamed') return !stoppedAlone;
@@ -146,7 +144,6 @@ export const EXTREME: ExtremePolicy = {
     // With no probed files named, a frame outside the asked test file cannot be told from the code's own.
     return sources === undefined || sources.has(at) ? 'noticed' : 'proven';
   },
-  silent,
   // Two runs of one command can take one port or one folder, and no command says beforehand that it takes one: a silent end beside other runs may be theirs. Where another test judged the break, its verdict is kept, so the next ask asks the silent one by itself.
   again: (ends) => ends.length > 0 && ends.every((end) => end.alone !== true && silent(end)),
   stop: ({ last }) => {

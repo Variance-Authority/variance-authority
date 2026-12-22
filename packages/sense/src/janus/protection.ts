@@ -418,10 +418,12 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
         // A run that read no broken file says nothing of the break, however it ended.
         if (served.unread.length > 0) return policy.again([{ stopped: undefined, alone }]) || unjudged('no process the command started read the file, so the break was not run');
         const read: RunEnd[] = [];
+        // Emptying a region keeps its row and key and changes its digest, so the key and a digest no other region of that key holds say it is the one.
+        const isBroken = (key: string, digest: string): boolean => key === identity.key && !at.apart.has(digest);
         const finished = served.late ? await stoppedEnds(cache, root, file) : undefined;
         const ends = [...each.tests].filter(([testName]) => judged.has(testName) && reuse.needed[id]!.has(testName)).map(([testName, test]): [string, RepeatedEnd] => {
           const count = unbroken.cases.get(testName);
-          const recorded = judgedBy(root, file, test, cache, count, { files, region: { module: each.region.file, key: identity.key, apart: at.apart } });
+          const recorded = judgedBy(root, file, test, cache, count, { files, modules: new Set([each.region.file]), isBroken });
           const early = count === 1 && !recorded.cases ? finished?.get(testName) : undefined;
           const end: RunEnd = { ...(early ?? recorded), alone };
           // A hang is an answer and is never kept, so a second run would pay its whole deadline again on every ask.

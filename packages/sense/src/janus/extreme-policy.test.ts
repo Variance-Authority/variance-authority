@@ -74,10 +74,10 @@ describe('EXTREME.verdict', () => {
   });
 });
 
-describe('EXTREME.silent', () => {
+describe('which ends EXTREME judges', () => {
   const ran = { ...OWN, entered: false };
   const ends = [{ stopped: true, alone: false }, { stopped: true, alone: true }, { stopped: false, alone: false }, { stopped: false, alone: true }];
-  const counts = (text: Served | 'unnamed') => ends.map((end) => !EXTREME.silent({ ...end, text }));
+  const counts = (text: Served | 'unnamed') => ends.map((end) => EXTREME.verdict({ ...end, text }) !== 'unjudged');
 
   it('ties an end to its run where the test itself entered the region in that text, beside other runs or alone', () => {
     expect(counts(OWN)).toEqual([true, true, true, true]);
@@ -93,7 +93,7 @@ describe('EXTREME.silent', () => {
 
   it('ties no end to a run that also held the file by another text, and none to a run nothing was read of', () => {
     expect(counts({ ...OWN, other: true })).toEqual([false, false, false, false]);
-    expect(EXTREME.silent({ stopped: true, alone: true })).toBe(true);
-    expect(EXTREME.silent({ stopped: undefined, text: OWN, alone: true })).toBe(true);
+    expect(EXTREME.verdict({ stopped: true, alone: true })).toBe('unjudged');
+    expect(EXTREME.verdict({ stopped: undefined, text: OWN, alone: true })).toBe('unjudged');
   });
 });
