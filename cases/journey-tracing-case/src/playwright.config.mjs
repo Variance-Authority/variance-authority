@@ -10,13 +10,31 @@ const port = process.env.VA_PORT;
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 
 export default defineConfig(withTestSelection({
-  testDir: './spec',
+  testDir: '.',
+  testMatch: process.env.VA_SPECS ?? 'spec/*.spec.mjs',
+  // Playwright's guide saves the state in a project the others depend on, which
+  // is also another worker.
+  ...(process.env.VA_SETUP === '1' && {
+    projects: [
+      { name: 'setup', testMatch: 'saved-state/first.spec.mjs' },
+      { name: 'app', testMatch: 'saved-state/second.spec.mjs', dependencies: ['setup'] },
+    ],
+  }),
+  // The second project is another worker, which hears nothing from the service.
+  ...(process.env.VA_SECOND !== undefined && {
+    projects: ['first', process.env.VA_SECOND].map((name) => ({
+      name,
+      testMatch: 'two-projects/quote.spec.mjs',
+      use: name === 'address' ? {} : { baseURL: `http://localhost:${port}` },
+    })),
+  }),
   outputDir: process.env.VA_RESULTS,
   workers: Number(process.env.VA_WORKERS ?? 2),
   fullyParallel: true,
   reporter: [['list']],
   use: {
-    baseURL: `http://localhost:${port}`,
+    // Given here it is every project's, and one of the two is to have none.
+    ...(process.env.VA_SECOND !== 'address' && { baseURL: `http://localhost:${port}` }),
     browserName: 'chromium',
   },
   webServer: {

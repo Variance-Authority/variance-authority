@@ -3,13 +3,12 @@
 
 import { describe, expect, it } from 'vitest';
 import { index, ran, read } from './__fixtures__/case-indexes.js';
-import { layerCaseIndex } from './case-layer.js';
+import { layerCaseIndex, repinnedCases } from './case-layer.js';
 import { caseMotion } from './case-motion.js';
 import { CrossingSets } from './crossing-sets.js';
 import { decodeExecutionIndex } from './execution-format.js';
 import { NO_OWNER } from './format-layout.js';
 import { encodeSetExecutionIndex, openSetExecutionIndex, type SetExecutionModule } from './execution-set-format.js';
-import { repinnedCases } from './milestone-repin.js';
 
 /** A region with its lines: kind, name, first and last line, the cases that called it, and whether it ran while the module loaded. */
 type Nested = readonly [kind: string, name: string, lines: readonly [number, number], callers: readonly string[], loaded?: boolean];

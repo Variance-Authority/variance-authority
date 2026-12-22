@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { layerCaseIndex, type CaseRunFiles } from './case-layer.js';
+import { layerCaseIndex, repinnedCases, type CaseRunFiles } from './case-layer.js';
 import { CaseLinesBuilder, lineAt, linesOf, lineValue } from './case-lines.js';
 import { CrossingSets } from './crossing-sets.js';
 import { decodeExecutionIndex } from './execution-format.js';
 import { encodeSetExecutionIndex, openSetColumns, type SetExecutionModule } from './execution-set-format.js';
-import { repinnedCases } from './milestone-repin.js';
 
 /** A region's name and, per case that crossed it, the test line that reached it: a positive line its own, a negative one a hook's. */
 type Region = readonly [name: string, reached: Readonly<Record<string, number>>];

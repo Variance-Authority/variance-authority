@@ -24,9 +24,9 @@ export { ownerOf, testOf } from './test-coordinate.js';
 export type {
   EventDesk,
   VarianceEventFixtures,
-  VarianceEventsOptions,
   VarianceEventWorkerFixtures,
 } from './events.js';
+export type { VarianceEventsOptions } from './journey-origin.js';
 export type { ExecutionRecorder } from './execution-recorder.js';
 export type { ExecutionRecording } from './execution-recording.js';
 export type { ObservedTest } from './test-coordinate.js';

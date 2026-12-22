@@ -7,7 +7,7 @@
  * and runs in the driver's process only, beside the recorders that call it.
  */
 
-import { JOURNEY_COOKIE, RETURN_COOKIE } from '@variance-authority/wire';
+import { journeyCookies } from '@variance-authority/wire';
 import { listen, type Wire } from '@variance-authority/wire/listen';
 import { mintJourney } from './journey.js';
 import { journeyReportFrom, unsettledScopes, type JourneyReport } from './stitch.js';
@@ -83,13 +83,7 @@ export function driveJourneys(wire?: Wire): JourneyDriver {
     mint: async (origin) => {
       const open = await take();
       const journey = mintJourney();
-      return {
-        journey,
-        cookies: [
-          { name: JOURNEY_COOKIE, value: journey, url: origin },
-          { name: RETURN_COOKIE, value: open.addressFor(journey), url: origin },
-        ],
-      };
+      return { journey, cookies: journeyCookies(origin, journey, open.addressFor(journey)) };
     },
     settled: async (withinMs = SETTLING_MS) => {
       const deadline = Date.now() + withinMs;

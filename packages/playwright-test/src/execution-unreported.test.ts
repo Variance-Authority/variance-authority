@@ -11,16 +11,16 @@ const OWNER = 'tests/checkout.spec.ts';
 
 /** The attempt a worker of `project` starts, under a configuration that names `projects`. */
 const attempt = (root: string, project = '', projects = [project]) => ({
-  file: resolve(root, OWNER), testId: 'adds', retry: 0, project: { name: project },
+  file: resolve(root, OWNER), testId: 'adds', retry: 0, project: { name: project, use: {} },
   config: { projects: projects.map((name) => ({ name, grep: /.*/, grepInvert: null })) },
 }) as unknown as TestInfo;
 
 /** Run `use` in the worker that starts `attempt`, with the recorder its fixture makes and closes. */
 const worker = ({ project, config }: TestInfo, recording: ExecutionRecording, use: (recorder: ExecutionRecorder) => Promise<void>) => {
   const [recorder] = varianceFixtures.varianceRecorder as unknown as readonly [
-    (args: { varianceExecution: ExecutionRecording; varianceWire: undefined }, use: (recorder: ExecutionRecorder) => Promise<void>, worker: object) => Promise<void>,
+    (args: { playwright: object; varianceEvents: object; varianceExecution: ExecutionRecording; varianceWire: undefined }, use: (recorder: ExecutionRecorder) => Promise<void>, worker: object) => Promise<void>,
   ];
-  return recorder({ varianceExecution: recording, varianceWire: undefined }, use, { project, config });
+  return recorder({ playwright: {}, varianceEvents: {}, varianceExecution: recording, varianceWire: undefined }, use, { project, config });
 };
 
 describe('a Playwright worker that records without the reporter', () => {

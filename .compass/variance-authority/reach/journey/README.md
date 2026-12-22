@@ -14,7 +14,8 @@ reported under it — so that a path through two processes is one path.
 
 ## Inputs and outputs
 
-In: an id minted per attempt where the run begins and carried on the request;
+In: an id minted per attempt, and one per worker for what it asks between two
+tests, carried on the request;
 inside each participant, the regions entered while a scope under that id is
 open. Out: one account per **journey** per participant, and — joined in the
 driver, which is the only party holding `journey → subject` — one observation
@@ -85,6 +86,18 @@ first.
 - `packages/sense/src/test-selection/subject-recorder.ts` — `createSubjectRecorder`,
   one row per **subject** of a visual run, page and heads joined; the story and
   route collectors record through it
+- `packages/playwright-test/src/attempt-journey.ts` — `attemptJourney`, one
+  attempt's journey on every browser context it can reach, and each request and
+  socket those contexts make
+- `packages/playwright-test/src/journey-verdict.ts` — `verdictOf`, what became of
+  the journey such a request owed the service, and `doubtOf`, why what a listener
+  saw leaves it open that one left without it, in the words the run prints
+- `packages/playwright-test/src/worker-journey.ts` — `startWorker`, the journey
+  a worker's contexts carry while no test runs, and the calls that carry none
+- `packages/playwright-test/src/journey-origin.ts` — `journeyOrigin`, the address
+  a project gives its journeys, and `addressable`, whether a cookie can have it
+- `packages/playwright-test/src/playwright-client.ts` — `hear`, the one place that
+  listens to Playwright's own client
 - `packages/route-collector/src/execution.ts` — a page's journey on its browser
   context, and the files its root names in `data-variance-reads`
 - `packages/cli/src/commands/journey.ts` — the ground the joined observations become

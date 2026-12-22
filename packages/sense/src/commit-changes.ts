@@ -60,6 +60,11 @@ function changesOf(root: string, revisions: readonly string[], paths: readonly s
   ]));
 }
 
+/** Whether the clone at `root` may hold only the end of its history. */
+export function shallow(root: string): boolean {
+  return git(root, ['rev-parse', '--is-shallow-repository']).trim() !== 'false';
+}
+
 /**
  * The commits on `line`'s first-parent line committed on or after `after`, a
  * `YYYY-MM-DD` read as midnight UTC, newest first. Git left to read the bare
@@ -70,7 +75,7 @@ function changesOf(root: string, revisions: readonly string[], paths: readonly s
  */
 export function firstParentChanges(root: string, after: string, line = 'HEAD', paths: readonly string[] = []): CommitChanges {
   const commits = changesOf(root, ['--first-parent', `--since-as-filter=${after}T00:00:00Z`, line], paths);
-  return { commits, shallow: git(root, ['rev-parse', '--is-shallow-repository']).trim() === 'true' };
+  return { commits, shallow: shallow(root) };
 }
 
 /** The commits on `to`'s first-parent line that `from` does not hold, newest first: what landed between the two. */
@@ -83,7 +88,7 @@ export function recentFixes(root: string, after: string): { files: string[]; com
   const fixes = '^fix([(][^)]*[)])?!?:';
   const commits = changesOf(root, [`--since-as-filter=${after}T00:00:00Z`, '--extended-regexp', '--grep=' + fixes, 'HEAD']);
   const subject = new RegExp(fixes, 'u');
-  const complete = git(root, ['rev-parse', '--is-shallow-repository']).trim() === 'false';
+  const complete = !shallow(root);
   const files = commits.filter((commit) => (complete || commit.compared) && subject.test(commit.subject)).flatMap((commit) => commit.files);
   return { files: [...new Set(files)], complete };
 }
