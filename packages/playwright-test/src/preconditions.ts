@@ -127,7 +127,7 @@ export function runsForWorker(testInfo: TestInfo): boolean {
   // Playwright says no location for its own, and those a worker shares open no page. It says none
   // either for a package whose folder's name starts with its own, whose registration has one.
   if ('location' in fixture && fixture.location === undefined) {
-    return titled.some(({ scope, location }) => scope === 'worker' && location !== undefined && !location.file.startsWith(playwrightFolder() + sep));
+    return titled.length === 0 || titled.some(({ scope, location }) => scope === 'worker' && location !== undefined && !location.file.startsWith(playwrightFolder() + sep));
   }
   // Two fixtures may wear one title, so the `extend` or `test.use` that declared this one tells them apart.
   const declared = titled.filter(({ location }) => location === fixture.location);

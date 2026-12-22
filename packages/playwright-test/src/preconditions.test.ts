@@ -159,6 +159,9 @@ describe('enterDescribes', () => {
 
   it('knows a fixture by the `extend` that declares it, whatever title it wears', async () => {
     const { enterDescribes, runsForWorker } = await fresh();
+    const running = (fixture: object) => runsForWorker(worker({ _timeoutManager: { _running: { runnable: { fixture } } } }));
+    // An automatic worker fixture is set up before the first test, and so before its file is read.
+    expect(running({ title: 'depot', location: undefined })).toBe(true);
     const [location, override] = [{ file: '/repo/fixtures.ts' }, { file: '/repo/more.ts' }];
     const fixtures = layersOf(await loaded());
     const layers = [
@@ -174,20 +177,19 @@ describe('enterDescribes', () => {
     (await loaded())._use.push(use);
     try {
       await enterDescribes(worker({ _requireFile: flags }));
-      const shared = (fixture: object) => runsForWorker(worker({ _timeoutManager: { _running: { runnable: { fixture } } } }));
-      expect(shared({ title: 'page', location })).toBe(true);
-      expect(shared({ title: 'a cart', location })).toBe(false);
+      expect(running({ title: 'page', location })).toBe(true);
+      expect(running({ title: 'a cart', location })).toBe(false);
       // Where one `extend` gives two of them one title, either may be the one running.
-      expect(shared({ title: 'a till', location })).toBe(true);
+      expect(running({ title: 'a till', location })).toBe(true);
       // A `test.use` overrides it from the file, which is no `extend`.
-      expect(shared({ title: 'a cart', location: use.location })).toBe(false);
+      expect(running({ title: 'a cart', location: use.location })).toBe(false);
       // Playwright shares a worker fixture of its own titled `context` too.
-      expect(shared({ title: 'context', location: use.location })).toBe(false);
+      expect(running({ title: 'context', location: use.location })).toBe(false);
       // An override that leaves the scope out has the one it overrides.
-      expect(shared({ title: 'shop', location: override })).toBe(true);
+      expect(running({ title: 'shop', location: override })).toBe(true);
       // Playwright leaves out the location of a package whose folder name starts with its own too.
-      expect(shared({ title: 'depot', location: undefined })).toBe(true);
-      expect(shared({ title: 'a cart', location: undefined })).toBe(false);
+      expect(running({ title: 'depot', location: undefined })).toBe(true);
+      expect(running({ title: 'a cart', location: undefined })).toBe(false);
     } finally {
       fixtures.splice(-layers.length);
       (await loaded())._use.pop();
