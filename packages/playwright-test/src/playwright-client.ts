@@ -11,6 +11,15 @@
 
 import type { BrowserContext } from '@playwright/test';
 
+type Headers = readonly { readonly name: string; readonly value: string }[];
+
+/** One API call as it is sent: the kind of object it is made on, its method, and what a `fetch` or a `setExtraHTTPHeaders` says. */
+export interface ApiCall {
+  readonly type?: string;
+  readonly method: string;
+  readonly params?: { readonly url?: string; readonly headers?: Headers };
+}
+
 /** What a listener is told. Playwright waits for what a `run` returns, and for nothing of what an `on` does. */
 export interface ClientListener {
   readonly runAfterCreateBrowserContext?: (context: BrowserContext) => Promise<void>;
@@ -18,7 +27,7 @@ export interface ClientListener {
   readonly runAfterCreateRequestContext?: (context: object) => Promise<void>;
   readonly runBeforeCloseRequestContext?: (context: object) => Promise<void>;
   /** Before the call is sent. */
-  readonly onApiCallBegin?: (call: object, channel: { readonly type?: string; readonly method: string }) => void;
+  readonly onApiCallBegin?: (call: object, sent: ApiCall) => void;
   /** Once it settled. */
   readonly onApiCallEnd?: (call: object) => void;
 }
@@ -31,6 +40,11 @@ export interface Client {
 /** The client behind `owner`, a `playwright`, a browser type or a context, or none where it lets nobody listen, as a test's stand-in. */
 export function clientOf(owner: object): Client | undefined {
   return (owner as { readonly _instrumentation?: Client })._instrumentation;
+}
+
+/** The headers `context` was opened with, which its pages' requests and its API calls get. */
+export function headersOf(context: BrowserContext): Headers {
+  return (context as { readonly _options?: { readonly extraHTTPHeaders?: Headers } })._options?.extraHTTPHeaders ?? [];
 }
 
 /** Have `client` tell `listener`, where there is one, until the function returned is called. */

@@ -269,9 +269,11 @@ trace a record or a file graph can read:
   neither a `fetch` with `keepalive` that a page sends as it unloads, in
   Chromium, nor what a `SharedWorker` asks for. When one of these leaves its
   cookies behind, the lines it ran are charged to no test. Send it with
-  `credentials: 'include'`. The page's other requests are different: when one
+  `credentials: 'include'`, and not while the test calls `storageState()` or
+  `cookies()`, which take the journey off. The page's other requests are different: when one
   leaves for the host of the `baseURL` without its cookies, or nobody can say
-  whether it did, the spec runs every time, one that asks for `events` included.
+  whether it did, the spec runs every time, one that asks for `events` included,
+  and the run prints the request.
 - **A service reached by another host.** The journey is sent to the host of the
   `baseURL`, or of `origin` where that is set, on any port. A page on `localhost` that asks `127.0.0.1` or
   `api.example.test` for something carries none there, and the lines the service

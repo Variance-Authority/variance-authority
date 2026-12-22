@@ -123,8 +123,13 @@ export function createExecutionRecorder(
   // The one place a spec's verdict is kept: it can be given before the page
   // has reported anything, or where no page ever does.
   const retire = (owner: string): void => void failed.add(owner);
-  // Whether the worker itself called with no journey: every spec it runs is retired, also one not declared yet.
-  let workerUncarried = false;
+  // Why a spec may have reached a service without its journey, and why, under no owner, every
+  // spec the worker runs may have: those are retired as it closes, one not declared yet too.
+  const doubts = new Map<string | undefined, Set<string>>();
+  const doubt: ExecutionRecorder['doubt'] = (owner, why) => {
+    if (owner !== undefined) retire(owner);
+    doubts.set(owner, (doubts.get(owner) ?? new Set()).add(why));
+  };
   let saidUnaddressable = false;
   // The cases whose story is missing a document, until it is written.
   const lostCases = new Set<string>();
@@ -210,7 +215,7 @@ export function createExecutionRecorder(
       return joined;
     },
 
-    uncarried: () => void (workerUncarried = true),
+    doubt,
 
     declares: (testInfo, tests) => {
       const owner = ownerOf(root, testInfo);
@@ -250,7 +255,14 @@ export function createExecutionRecorder(
         // What ran for no test is folded into the specs that minted a journey here. One that
         // minted none has no row to fold it into, and another worker's may speak for it.
         const folded = new Set(minted.values());
-        for (const owner of declared.keys()) if (workerUncarried || (ownerless.size > 0 && !folded.has(owner))) retire(owner);
+        for (const owner of declared.keys()) {
+          if (doubts.has(undefined)) retire(owner);
+          else if (ownerless.size > 0 && !folded.has(owner)) doubt(owner, 'its worker opened a page for no test, and no test of the spec opened one there');
+        }
+        for (const [owner, whys] of doubts) {
+          const more = whys.size > 1 ? ` (and ${whys.size - 1} more)` : '';
+          process.stderr.write(`variance-authority: ${owner ?? 'every spec of this worker'} is recorded as incomplete and runs next time: ${[...whys][0]}${more}\n`);
+        }
         await contribute();
       } finally {
         // Only a listener this recorder opened for itself: one it was handed

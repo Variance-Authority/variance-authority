@@ -1033,6 +1033,17 @@ port, without the cookies makes the spec incomplete, and it runs every time. `cr
 'omit'` leaves them behind, and so does a plain `fetch` from a page on another port: send it
 with `credentials: 'include'`. One the test answers with `route.fulfill()` or the browser
 answers from its cache does not count, unless it sent no cookies and the answer is a redirect.
+A call of `page.request`, `context.request` or `route.fetch()` to the service that sets its own
+`Cookie` header counts too, because Playwright then sends no other cookie: put yours on the
+context with `context.addCookies()` instead. The same holds for a context opened with a `Cookie`
+in its `extraHTTPHeaders`. Setting one with `context.setExtraHTTPHeaders()` makes every spec of
+the worker incomplete.
+
+When a worker ends, the run prints each spec it recorded as incomplete for a lost journey, and why:
+
+```text
+variance-authority: tests/cart.spec.ts is recorded as incomplete and runs next time: a request to http://localhost:3000/api/price left without the journey, or nothing says that it carried it
+```
 
 A request to that host that nobody can judge counts too, in a spec that asks for `events` as
 well:
@@ -1046,7 +1057,7 @@ well:
 Playwright does not announce every request, so a spec can be skipped over the lines one of these
 ran: the `OPTIONS` request a browser sends before some requests to another port, a `fetch` with
 `keepalive` in Chromium as the page unloads, and what a `SharedWorker` asks for. Send the last
-two with cookies, and cover what an `OPTIONS` request runs in a test that calls the handler
+two with cookies, and not while your code calls `storageState()` or `cookies()`, and cover what an `OPTIONS` request runs in a test that calls the handler
 itself.
 
 A request to another host does not count, and carries no journey, also when a service `heads`

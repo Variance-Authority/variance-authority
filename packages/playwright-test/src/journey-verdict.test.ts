@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { believed, verdictOf, type Seen, type SeenRequest } from './journey-verdict.js';
+import { doubtOf, verdictOf, type Seen, type SeenRequest } from './journey-verdict.js';
 
 const journey = (id: string) => ({ journey: id, cookies: [{ name: 'journey', value: id, url: 'http://shop.test' }] });
 const shop = 'http://shop.test:4000/api/price';
@@ -21,8 +21,10 @@ describe('verdictOf', () => {
   });
 });
 
-describe('believed', () => {
+describe('doubtOf', () => {
   const socket = { of: 'socket', address: 'ws://shop.test:4000/live', frames: ['http://shop.test/'], off: false, journeys: [journey('test')] } as const;
+  const request = { of: 'request', address: shop, journeys: [journey('test')] } as const;
+  const called = { of: 'own cookies', address: '/api/price', journeys: [journey('test')] } as const;
   const put = [{ name: 'journey', value: 'test' }];
 
   it.each<[string, Seen]>([
@@ -37,23 +39,31 @@ describe('believed', () => {
     ['pages the spec itself left open', { of: 'open pages', openers: ['cart'], owner: 'cart' }],
     ['a call with no `request` context to make it', { of: 'request call', contexts: 0 }],
     ['every context told', { of: 'contexts', told: true }],
+    ['a request that carried the journey', { ...request, cookie: 'journey=test' }],
+    ['a call with headers of its own and no cookie', { ...called, headers: [{ name: 'Accept', value: '*/*' }] }],
+    ['a call whose own cookies hold the journey', { ...called, headers: [{ name: 'Cookie', value: 'a=b; journey=test' }] }],
+    ['a call with cookies of its own to another host', { ...called, address: 'http://cdn.test/logo.png', headers: [{ name: 'cookie', value: 'a=b' }] }],
   ])('takes a spec for whole over %s', (_, seen) => {
-    expect(believed(seen)).toBe(true);
+    expect(doubtOf(seen)).toBeUndefined();
   });
 
-  it.each<[string, Seen]>([
-    ['a socket still opening when the journey came off', { ...socket, off: true }],
-    ['a socket whose page shows another site too', { ...socket, frames: ['http://shop.test/', 'http://ads.test/'] }],
-    ['a socket of another scheme than its page', { ...socket, address: 'wss://shop.test/live' }],
-    ['a socket of a page with no address', { ...socket, frames: [''] }],
-    ['the journey off a context with a service worker', { of: 'service workers', count: 1 }],
-    ['a jar sent while it is read', { of: 'calls', reading: 1, sending: 1 }],
-    ['a jar whose journey another replaced', { of: 'jar', put, held: [{ name: 'journey', value: 'old' }] }],
-    ['a close before a last look', { of: 'close', on: true, read: false }],
-    ['a page another spec left open', { of: 'open pages', openers: ['cart', 'shop'], owner: 'cart' }],
-    ['a call a `request` context may have made', { of: 'request call', contexts: 1 }],
-    ['a context nobody told of', { of: 'contexts', told: false }],
-  ])('does not over %s', (_, seen) => {
-    expect(believed(seen)).toBe(false);
+  it.each<[string, Seen, string]>([
+    ['a socket still opening when the journey came off', { ...socket, off: true }, 'the WebSocket to ws://shop.test:4000/live'],
+    ['a socket whose page shows another site too', { ...socket, frames: ['http://shop.test/', 'http://ads.test/'] }, 'the WebSocket to'],
+    ['a socket of another scheme than its page', { ...socket, address: 'wss://shop.test/live' }, 'the WebSocket to'],
+    ['a socket of a page with no address', { ...socket, frames: [''] }, 'the WebSocket to'],
+    ['the journey off a context with a service worker', { of: 'service workers', count: 1 }, 'a service worker'],
+    ['a jar sent while it is read', { of: 'calls', reading: 1, sending: 1 }, '`context.request`'],
+    ['a jar whose journey another replaced', { of: 'jar', put, held: [{ name: 'journey', value: 'old' }] }, 'removed or replaced'],
+    ['a close before a last look', { of: 'close', on: true, read: false }, 'a browser context closed'],
+    ['a page another spec left open', { of: 'open pages', openers: ['cart', 'shop'], owner: 'cart' }, 'opened by shop'],
+    ['a call a `request` context may have made', { of: 'request call', contexts: 1 }, '`request`'],
+    ['a context nobody told of', { of: 'contexts', told: false }, 'did not tell'],
+    ['a request without the journey', { ...request, address: `${shop}?key=secret` }, `a request to ${shop} left`],
+    ['a call with cookies of its own', { ...called, headers: [{ name: 'Cookie', value: 'a=b' }] }, 'its own `Cookie` header'],
+    ['a context that gives each call its cookies', { ...called, address: undefined, headers: [{ name: 'cookie', value: 'a=b' }] }, 'its own `Cookie` header'],
+  ])('does not over %s, and says why', (_, seen, why) => {
+    expect(doubtOf(seen)).toContain(why);
+    expect(doubtOf(seen)).not.toContain('secret');
   });
 });

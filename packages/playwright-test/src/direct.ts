@@ -120,7 +120,7 @@ export async function createVariance(
   const attempt =
     recorder === undefined || owner === undefined
       ? undefined
-      : attemptJourney(() => recorder.join(owner, run.baseURL), () => recorder.mark(owner, false));
+      : attemptJourney(() => recorder.join(owner, run.baseURL), (why) => recorder.doubt(owner, why));
   if (recorder !== undefined && owner !== undefined) {
     if (info !== undefined) await enterDescribes(info).then((tests) => recorder.declares(info, tests), uncounted);
     else uncounted(new Error("it was not given Playwright's `testInfo`, the only place that says how many tests the spec declares"));

@@ -1,7 +1,7 @@
 import type { BrowserContext } from '@playwright/test';
 
 interface Calls {
-  onApiCallBegin(call: object, channel: { type?: string | undefined; method: string }): void;
+  onApiCallBegin(call: object, channel: { type?: string | undefined; method: string; params?: object | undefined }): void;
   onApiCallEnd(call: object): void;
 }
 
@@ -38,6 +38,7 @@ export function contextWithJar() {
   const told = new Promise<void>((resolve) => (tell = resolve));
   const heardAs = (event: string) => (event === 'close' ? closing : event === 'page' ? opened : hearing);
   const context = {
+    _options: {},
     serviceWorkers: () => workers,
     pages: () => [page],
     on: (event: string, hear: (request: object) => void) => void heardAs(event).add(hear),
@@ -55,9 +56,9 @@ export function contextWithJar() {
     },
   } as unknown as BrowserContext;
   /** One API call of the test's; returns what ends it. */
-  const call = (method: string, does: () => void = () => {}, type?: string): (() => void) => {
+  const call = (method: string, does: () => void = () => {}, type?: string, params?: object): (() => void) => {
     const made = {};
-    for (const listener of listeners) listener.onApiCallBegin(made, { type, method });
+    for (const listener of listeners) listener.onApiCallBegin(made, { type, method, params });
     does();
     return () => {
       for (const listener of listeners) listener.onApiCallEnd(made);

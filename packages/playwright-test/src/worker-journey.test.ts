@@ -18,8 +18,7 @@ function worker(heads: readonly string[] = ['api']) {
     heads,
     owner: () => OWNER,
     join: async () => ({ journey: `j${(minted += 1)}`, cookies: [{ name: 'journey', value: `j${minted}`, url: 'http://shop.test' }] }),
-    mark: (owner: string, complete: boolean) => void told.push(`${owner} ${complete ? 'whole' : 'incomplete'}`),
-    uncarried: () => void told.push('the worker called'),
+    doubt: (owner: string | undefined) => void told.push(owner === undefined ? 'the worker called' : `${owner} incomplete`),
   } as unknown as ExecutionRecorder;
   const playwright = { _instrumentation: { addListener: (it: Told) => listeners.add(it), removeListener: (it: Told) => listeners.delete(it) } };
   const tell = async (event: string, ...args: unknown[]): Promise<void> => {

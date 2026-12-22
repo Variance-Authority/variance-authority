@@ -52,7 +52,7 @@ describe('a worker whose run names heads', () => {
         service.deliver('journeys', { version: 1, instrumentation: INSTRUMENTATION, head, scope: 'journey', opened: 1, settled: 1, modules: [] });
 
       for (const head of heads) await serve(head);
-      if (after !== undefined) recorder.mark(owner, false);
+      if (after !== undefined) recorder.doubt(owner, 'a request left');
       for (const head of after ?? []) await serve(head);
       await recorder.note(pageReporting({ instrumentation: INSTRUMENTATION, modules: [{ id, hits: [0], shared: [0] }] }), owner);
       recorder.mark(owner, true);
@@ -72,7 +72,7 @@ describe('a worker whose run names heads', () => {
       const worker = () => createExecutionRecorder({ root, cacheRoot, coverageFile: resolve(root, 'coverage.bin'), heads: ['api'] }, asSeen);
 
       const asks = worker();
-      asks.mark(owner, false);
+      asks.doubt(owner, 'a request left');
       asks.mark(owner, true);
       await asks.close();
       const opens = worker();
@@ -93,7 +93,7 @@ describe('a worker whose run names heads', () => {
       const recorder = createExecutionRecorder({ root, cacheRoot, coverageFile, heads: ['api'] }, asSeen);
       const specs = ['tests/cart.spec.ts', 'tests/checkout.spec.ts'];
       for (const [at, spec] of specs.entries()) {
-        if (at === 1) recorder.uncarried();
+        if (at === 1) recorder.doubt(undefined, 'a `request` context called');
         const { cookies, journey } = (await recorder.join(spec, 'http://localhost:3000'))!;
         await served(cookies[1]!.value, journey, [{ id, hits: [0], shared: [] }]);
         recorder.declares({ file: resolve(root, spec), testId: spec, retry: 0 } as TestInfo, 1);
@@ -106,10 +106,31 @@ describe('a worker whose run names heads', () => {
     });
   });
 
+  it('says once as it closes which specs it doubts, and the first cause of each', async () => {
+    const said = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+    onTestFinished(() => said.mockRestore());
+    await inRoot(async (root) => {
+      const recorder = createExecutionRecorder({ root, coverageFile: resolve(root, 'coverage.bin'), heads: ['api'] }, asSeen);
+      recorder.doubt('tests/cart.spec.ts', 'a request left');
+      recorder.doubt('tests/cart.spec.ts', 'a request left');
+      recorder.doubt('tests/cart.spec.ts', 'a socket opened');
+      recorder.doubt(undefined, 'a context opened');
+      expect(said).not.toHaveBeenCalled();
+      await recorder.close();
+    });
+    const lines = said.mock.calls.map(([line]) => String(line)).filter((line) => line.includes('incomplete'));
+    expect(lines).toEqual([
+      'variance-authority: tests/cart.spec.ts is recorded as incomplete and runs next time: a request left (and 1 more)\n',
+      'variance-authority: every spec of this worker is recorded as incomplete and runs next time: a context opened\n',
+    ]);
+  });
+
   it.each([
     ['incomplete when a worker asked for something between its tests, and none of them opened a page', true, false],
     ['whole when that worker asked for nothing', false, true],
   ])('takes a spec split over two workers for %s', async (_, between, complete) => {
+    const said = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+    onTestFinished(() => said.mockRestore());
     await inRoot(async (root) => {
       const stage = resolve(root, 'stage');
       openStage(stage);
@@ -134,6 +155,7 @@ describe('a worker whose run names heads', () => {
 
       const { subjects } = await foldStage(stage);
       expect(subjects.map((subject) => [subject.owner, subject.complete])).toEqual([[owner, complete]]);
+      expect(said.mock.calls.some(([line]) => String(line).includes(`${owner} is recorded as incomplete`))).toBe(!complete);
     });
   });
 

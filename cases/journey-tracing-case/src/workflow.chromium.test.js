@@ -290,6 +290,7 @@ live('a journey that crosses into a service', () => {
     ['runs a spec whose request left with no cookies', 'omit', true],
     ['runs a spec whose page and service answer on different ports', 'cross-port', true],
     ['runs a spec whose request reached a second process of the service', 'replica', true],
+    ['runs a spec whose API call set its own cookies', 'own-cookies', true],
     ['skips a spec that asked another host for something', 'elsewhere', false],
     ['skips a spec whose request the test answered itself', 'mocked', false],
     ['skips a spec whose request the browser answered from its cache', 'cached', false],
@@ -298,6 +299,7 @@ live('a journey that crosses into a service', () => {
       const run = await playwright(work, { VA_CASES: '1', VA_WORKERS: '1', VA_SPECS: `{spec/euros,without-cookies/${spec}}.spec.mjs` });
       expect(run, run.output).toMatchObject({ code: 0 });
       expect(run.output).toContain('2 passed');
+      expect(run.output.includes(`${spec}.spec.mjs is recorded as incomplete and runs next time: `), run.output).toBe(runs);
 
       const euros = diffAt(at('src/pricing.mjs'), await lineOf("'1200 EUR'"));
       const { entered, incomplete } = await narrowByExecution(join(work, 'coverage.bin'), euros);

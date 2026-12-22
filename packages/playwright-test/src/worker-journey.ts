@@ -20,7 +20,7 @@
 import { chromium, test, type BrowserContext, type TestInfo } from '@playwright/test';
 import { attemptJourney, type Asker, type AttemptJourney } from './attempt-journey.js';
 import type { ExecutionRecorder } from './execution-recorder.js';
-import { believed } from './journey-verdict.js';
+import { doubtOf } from './journey-verdict.js';
 import { clientOf, hear, type ClientListener } from './playwright-client.js';
 import { runsForWorker } from './preconditions.js';
 
@@ -31,7 +31,7 @@ interface Worker {
   /** The spec whose test or hook opened a context, or none where the worker's own fixture did. */
   readonly openedBy: WeakMap<BrowserContext, string | undefined>;
   /** Tell the recorder of a request that left without the worker's journey. */
-  readonly lose: () => void;
+  readonly lose: Asker['lose'];
 }
 
 /**
@@ -49,7 +49,7 @@ const workers = new WeakMap<ExecutionRecorder, Worker>();
 
 function workerOf(recorder: ExecutionRecorder): Worker {
   let worker = workers.get(recorder);
-  if (worker === undefined) workers.set(recorder, (worker = { openedBy: new WeakMap(), lose: () => recorder.uncarried() }));
+  if (worker === undefined) workers.set(recorder, (worker = { openedBy: new WeakMap(), lose: (why) => recorder.doubt(undefined, why) }));
   return worker;
 }
 
@@ -70,7 +70,8 @@ function loseToOpenPages(recorder: ExecutionRecorder, between: AttemptJourney | 
   const openers = (between?.carried() ?? []).flatMap((context) => openedBy.get(context) ?? []);
   if (openers.length === 0) return;
   const owner = now(recorder);
-  if (owner !== undefined && !believed({ of: 'open pages', openers, owner })) recorder.mark(owner, false);
+  const why = owner === undefined ? undefined : doubtOf({ of: 'open pages', openers, owner });
+  if (why !== undefined) recorder.doubt(owner, why);
 }
 
 /** The worker of `recorder`, which asks for something when `asks` says so. */
@@ -122,15 +123,14 @@ export function startWorker(recorder: ExecutionRecorder | undefined, playwright:
     onApiCallBegin: (_, { type, method }) => {
       // A hook may read a page another spec left open and close it before a test begins.
       loseToOpenPages(recorder, workerOf(recorder).between, ownerNow);
-      if (type === 'APIRequestContext' && method === 'fetch' && !believed({ of: 'request call', contexts: bare.size })) {
-        const owner = ownerNow(recorder);
-        if (owner === undefined) recorder.uncarried();
-        else recorder.mark(owner, false);
-      }
+      if (type !== 'APIRequestContext' || method !== 'fetch') return;
+      const why = doubtOf({ of: 'request call', contexts: bare.size });
+      if (why !== undefined) recorder.doubt(ownerNow(recorder), why);
     },
   };
   void betweenTests(recorder, origin);
-  if (!believed({ of: 'contexts', told: !opened })) recorder.uncarried();
+  const why = doubtOf({ of: 'contexts', told: !opened });
+  if (why !== undefined) recorder.doubt(undefined, why);
   const unhear = hear(clientOf(playwright), listener);
   return async () => {
     await endBetweenTests(recorder);

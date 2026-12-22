@@ -1,14 +1,18 @@
 // compass: variance-authority.reach.journey
 /**
- * When a spec's record can be believed whole: the one place that says it. The
- * listeners hand over what they saw, and say nothing of what it means.
+ * Whether something may have left without the journey, and in which words the
+ * run says so. The listeners hand over what they saw, and nothing of what it
+ * means.
  *
  * An adopter's page decides whether the journey goes along, and not its jar:
  * `credentials: 'omit'` leaves it behind, and so does a plain `fetch` to the
  * service from another port. A route may put back an id it kept from another
- * spec's test, so each is compared by value. What no request tells is a `Seen`,
- * believed only where it proves that nothing left without the journey.
+ * spec's test, so each is compared by value. Whatever does not prove that
+ * nothing left without the journey is a doubt.
  */
+
+// TODO: a visual run's recorder (packages/route-collector/src/execution.ts) asks none of this, so it
+// believes a subject whose page called the service without the journey.
 
 import type { MintedJourney } from '@variance-authority/sense/journal';
 import { cookieIn } from '@variance-authority/wire';
@@ -38,18 +42,23 @@ export function verdictOf({ address, cookie, source }: SeenRequest, journeys: re
   return source === 'unsent' || source === 'cached' ? 'unsent' : 'lost';
 }
 
-type Cookies = readonly { readonly name: string; readonly value: string }[];
+type Journeys = readonly (MintedJourney | undefined)[];
+type Pairs = readonly { readonly name: string; readonly value: string }[];
 
-/** What a listener saw beside the requests, any of which can hide one that left without the journey. */
+/** What a listener saw, any of which can be, or hide, a request that left without the journey. */
 export type Seen =
+  /** A request a page or a worker of its sent, and all the browser says of it. */
+  | ({ readonly of: 'request'; readonly journeys: Journeys } & SeenRequest)
+  /** The headers an API call to `address` sets itself, or those its context gives to each. A relative address is the service's. */
+  | { readonly of: 'own cookies'; readonly address?: string | undefined; readonly headers: Pairs; readonly journeys: Journeys }
   /** A WebSocket to `address` from a page showing `frames`; `off` where the journey came off before its handshake was known to be through. */
-  | { readonly of: 'socket'; readonly address: string; readonly frames: readonly string[]; readonly off: boolean; readonly journeys: readonly (MintedJourney | undefined)[] }
+  | { readonly of: 'socket'; readonly address: string; readonly frames: readonly string[]; readonly off: boolean; readonly journeys: Journeys }
   /** The service workers of a context the journey is off. */
   | { readonly of: 'service workers'; readonly count: number }
   /** How many calls now read a jar, which takes the journey off, and how many send what it holds. */
   | { readonly of: 'calls'; readonly reading: number; readonly sending: number }
   /** What was put in a jar, and what it holds. */
-  | { readonly of: 'jar'; readonly put: Cookies; readonly held: Cookies }
+  | { readonly of: 'jar'; readonly put: Pairs; readonly held: Pairs }
   /** A context that closed: whether the journey was on it, and whether its jar was read last thing. */
   | { readonly of: 'close'; readonly on: boolean; readonly read: boolean }
   /** The specs whose contexts are still open while `owner` runs. */
@@ -65,33 +74,57 @@ function siteOf(address: string): string {
   return `${protocol.replace('ws', 'http')}//${hostname}`;
 }
 
-/** Whether `seen` proves that nothing left without the journey. */
-export function believed(seen: Seen): boolean {
+/** An address as the run's output names it: without its query, which may hold a secret. */
+function placeOf(address: string): string {
+  const { protocol, host, pathname } = new URL(address);
+  return `${protocol}//${host}${pathname}`;
+}
+
+/** Why `seen` leaves it open that something left without the journey, or nothing where it proves that nothing did. */
+export function doubtOf(seen: Seen): string | undefined {
   switch (seen.of) {
+    case 'request':
+      return verdictOf(seen, seen.journeys) === 'lost' ? `a request to ${placeOf(seen.address)} left without the journey, or nothing says that it carried it` : undefined;
+    case 'own cookies': {
+      // Playwright adds none of the jar's to a call that has a `Cookie` header.
+      const cookie = seen.headers.find(({ name }) => name.toLowerCase() === 'cookie')?.value;
+      const service = seen.journeys.flatMap((journey) => journey?.cookies ?? [])[0]?.url;
+      const address = seen.address ?? '';
+      if (cookie === undefined || service === undefined || !URL.canParse(address, service)) return undefined;
+      return verdictOf({ address: new URL(address, service).href, cookie }, seen.journeys) === 'lost'
+        ? 'an API call sends its own `Cookie` header, which leaves the journey out'
+        : undefined;
+    }
     case 'socket':
       // Nothing says which cookies a handshake took, nor which frame opened it: the browser
       // sends them along for certain only where every frame is of the socket's own site.
-      return verdictOf(seen, seen.journeys) !== 'lost' || (!seen.off && seen.frames.every((frame) => siteOf(frame) === siteOf(seen.address)));
+      return verdictOf(seen, seen.journeys) !== 'lost' || (!seen.off && seen.frames.every((frame) => siteOf(frame) === siteOf(seen.address)))
+        ? undefined
+        : `nothing says that the WebSocket to ${placeOf(seen.address)} carried the journey`;
     case 'service workers':
       // Not every Playwright announces what one asks for.
-      return seen.count === 0;
+      return seen.count === 0 ? undefined : 'a service worker may have asked for something while the test read or cleared the cookies';
     case 'calls':
-      // `context.request` sends what the jar holds, and no page announces it.
-      return seen.reading === 0 || seen.sending === 0;
+      // It sends what the jar holds, and no page announces it.
+      return seen.reading === 0 || seen.sending === 0 ? undefined : 'a call of `context.request` overlapped one that read or cleared the cookies';
     case 'jar':
       // An application that clears its cookies at logout drops the journey, and a call
       // of `context.request` or a socket that leaves then is announced without its cookies.
-      return seen.put.every(({ name, value }) => seen.held.some((held) => held.name === name && held.value === value));
+      return seen.put.every(({ name, value }) => seen.held.some((held) => held.name === name && held.value === value))
+        ? undefined
+        : 'the journey\'s cookies were removed or replaced';
     case 'close':
-      return !seen.on || seen.read;
-    case 'open pages':
+      return !seen.on || seen.read ? undefined : 'a browser context closed before its cookies could be checked';
+    case 'open pages': {
       // Such a page shows what its opener asked for, and nothing says whether `owner` reads it.
-      return seen.openers.every((opener) => opener === seen.owner);
+      const others = [...new Set(seen.openers.filter((opener) => opener !== seen.owner))];
+      return others.length === 0 ? undefined : `a page opened by ${others.join(', ')} was still open`;
+    }
     case 'request call':
       // `context.request` makes the same call and is not told apart: with none
       // of the other kind open it is the only one there is.
-      return seen.contexts === 0;
+      return seen.contexts === 0 ? undefined : 'a call of a `request` context carries no journey';
     case 'contexts':
-      return seen.told;
+      return seen.told ? undefined : 'a context may have been opened that Playwright did not tell of';
   }
 }

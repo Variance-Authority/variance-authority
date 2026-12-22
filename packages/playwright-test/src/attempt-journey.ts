@@ -19,8 +19,8 @@
 
 import type { BrowserContext, Page, Request, WebSocket } from '@playwright/test';
 import type { MintedJourney } from '@variance-authority/sense/journal';
-import { believed, verdictOf, type SeenRequest } from './journey-verdict.js';
-import { clientOf, hear as hearClient, type ClientListener } from './playwright-client.js';
+import { doubtOf, verdictOf, type Seen, type SeenRequest } from './journey-verdict.js';
+import { clientOf, headersOf, hear as hearClient, type ClientListener } from './playwright-client.js';
 import { quietly } from './quiet.js';
 import { sourceOf } from './requests.js';
 
@@ -69,12 +69,12 @@ export interface Asker extends Pick<AttemptJourney, 'mint' | 'held'> {
   readonly asks: () => boolean;
   /** Whether `context` is theirs, and so carries their journey whoever asks. */
   readonly owns: (context: BrowserContext) => boolean;
-  readonly lose: () => void;
+  readonly lose: (why: string) => void;
 }
 
 /**
  * `lose` is told of a request that left without the journey, or that nobody can
- * say carried it by the time the attempt ends. `other` is asked at each of
+ * say carried it by the time the attempt ends, and why. `other` is asked at each of
  * Playwright's API calls whether the call is its own: a fixture the worker
  * shares is set up while the first test to need it runs, and what it asks for is
  * no more that test's than the next one's.
@@ -86,7 +86,13 @@ export function attemptJourney(mint: Asker['mint'], lose: Asker['lose'], other?:
   let on: MintedJourney | undefined;
   let losing = lose;
   const losers = new Set([lose]);
-  const loseAll = (): void => losers.forEach((told) => told());
+  const loseAll = (why: string): void => losers.forEach((told) => told(why));
+  /** Whether `seen` proves that nothing left without the journey; `loses` is told why where it does not. */
+  const stands = (seen: Seen, loses: Asker['lose'] = loseAll): boolean => {
+    const why = doubtOf(seen);
+    if (why !== undefined) loses(why);
+    return why === undefined;
+  };
   const carrying = new Map<BrowserContext, Carried>();
   const open = new Set<object>();
   const fetching = new Set<object>();
@@ -99,7 +105,6 @@ export function attemptJourney(mint: Asker['mint'], lose: Asker['lose'], other?:
   // What takes over is put on while this still hears, and what leaves with it is the next one's.
   let following: MintedJourney | undefined;
   const journeys = () => [minted, other?.held(), following];
-  const judge = (seen: SeenRequest) => verdictOf(seen, journeys());
   /** Each request heard, until the browser has said enough of it to be judged. */
   const unjudged = new Map<Request, { readonly judged: Promise<void>; readonly unanswered: () => void }>();
   /** Hear what `context` asks for, telling `loses` of each lost request, until the function returned is called. */
@@ -107,12 +112,12 @@ export function attemptJourney(mint: Asker['mint'], lose: Asker['lose'], other?:
     const onRequest = (request: Request): void => {
       const settle = (seen: Omit<SeenRequest, 'address'>): void => {
         // A route may send it on, so it is judged at the address it has now.
-        if (unjudged.delete(request) && judge({ address: request.url(), ...seen }) === 'lost') loses();
+        if (unjudged.delete(request)) stands({ of: 'request', address: request.url(), ...seen, journeys: journeys() }, loses);
       };
       const read = async (): Promise<void> => {
         const { cookie } = await request.allHeaders();
         // One that carried it waits for no answer, which a long poll may never get.
-        if (judge({ address: request.url(), cookie }) === 'carried') return settle({ cookie });
+        if (verdictOf({ address: request.url(), cookie }, journeys()) === 'carried') return settle({ cookie });
         const response = await request.response();
         settle({ cookie, source: response === null ? undefined : await sourceOf(response) });
       };
@@ -136,13 +141,9 @@ export function attemptJourney(mint: Asker['mint'], lose: Asker['lose'], other?:
     const heard = new Map<Page, (socket: WebSocket) => void>();
     const onSocket = (page: Page, socket: WebSocket): void => {
       const frames = page.frames().map((frame) => frame.url());
-      const stands = (): boolean => {
-        const whole = believed({ of: 'socket', address: socket.url(), frames, off: doubted, journeys: journeys() });
-        if (!whole) loses();
-        return whole;
-      };
-      if (!stands()) return;
-      opening.set(socket, stands);
+      const judge = (): boolean => stands({ of: 'socket', address: socket.url(), frames, off: doubted, journeys: journeys() }, loses);
+      if (!judge()) return;
+      opening.set(socket, judge);
       // Nothing says a handshake is through but a frame, or the end of the socket.
       for (const event of ['framesent', 'framereceived', 'close'] as const) {
         socket.on(event as 'close', () => void opening.delete(socket));
@@ -163,14 +164,12 @@ export function attemptJourney(mint: Asker['mint'], lose: Asker['lose'], other?:
   /** The journey comes off: what is opening, or is heard from here on, may have left without it. */
   const doubtSockets = (): void => {
     doubted = true;
-    for (const stands of opening.values()) stands();
+    for (const judge of opening.values()) judge();
     opening.clear();
   };
   // The journey is off for a read, and a jar without it says nothing.
   let hidden = false;
-  const askedUnheard = (context: BrowserContext): void => {
-    if (!believed({ of: 'service workers', count: context.serviceWorkers().length })) loseAll();
-  };
+  const askedUnheard = (context: BrowserContext): void => void stands({ of: 'service workers', count: context.serviceWorkers().length });
   const hide = (): void => {
     hidden = true;
     doubtSockets();
@@ -185,7 +184,7 @@ export function attemptJourney(mint: Asker['mint'], lose: Asker['lose'], other?:
     carrying.delete(context);
     carried?.gone();
     if (hidden) askedUnheard(context);
-    if (carried !== undefined && !believed({ of: 'close', on: carried.on, read: carried.seen })) loseAll();
+    if (carried !== undefined) stands({ of: 'close', on: carried.on, read: carried.seen });
   };
 
   // A context may close under a write, as one an earlier test let go of without
@@ -218,7 +217,7 @@ export function attemptJourney(mint: Asker['mint'], lose: Asker['lose'], other?:
     const jar = await Promise.race([carried.closed, quietly(context, () => context.cookies(cookies.map(({ url }) => url)))]).catch(() => {});
     if (jar === undefined) return;
     carried.seen ||= last;
-    if (!believed({ of: 'jar', put: cookies, held: jar })) loses();
+    stands({ of: 'jar', put: cookies, held: jar }, loses);
   };
 
   const lookAll = (last: boolean): void => void looks.push(...[...carrying.keys()].map((context) => look(context, last)));
@@ -238,14 +237,24 @@ export function attemptJourney(mint: Asker['mint'], lose: Asker['lose'], other?:
 
   const calls: ClientListener = {
     // One connection keeps its order: what is sent here is done before the call.
-    onApiCallBegin: (call, { type, method }) => {
+    onApiCallBegin: (call, { type, method, params }) => {
       turn();
       // Its contexts go with it, and none of them is said to close first.
       if (type === 'Browser' && method === 'close') lookAll(true);
       if (method === 'fetch') fetching.add(call);
       const reads = JAR_CALLS.has(method);
       if (reads) open.add(call);
-      if ((reads || method === 'fetch') && !believed({ of: 'calls', reading: open.size, sending: fetching.size })) loseAll();
+      if (reads || method === 'fetch') stands({ of: 'calls', reading: open.size, sending: fetching.size });
+      if (method === 'fetch') {
+        // Nothing says which context it is made on, so each may be the one.
+        for (const headers of [params?.headers ?? [], ...[...carrying.keys()].map(headersOf)]) {
+          stands({ of: 'own cookies', address: params?.url, headers, journeys: journeys() });
+        }
+      }
+      // A context may outlive the attempt, and nothing says later that it was given them.
+      if (type === 'BrowserContext' && method === 'setExtraHTTPHeaders') {
+        stands({ of: 'own cookies', headers: params?.headers ?? [], journeys: journeys() }, other?.lose);
+      }
       if (!reads) return;
       lookAll(false);
       hide();

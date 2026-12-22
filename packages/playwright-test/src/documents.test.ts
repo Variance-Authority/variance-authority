@@ -52,6 +52,7 @@ function recorderHeld(): ExecutionRecorder & { readonly marked: boolean[] } {
     join: async () => undefined,
     note: () => new Promise<number>(() => {}),
     mark: (_owner: string, complete: boolean) => marked.push(complete),
+    doubt: () => marked.push(false),
   } as unknown as ExecutionRecorder & { readonly marked: boolean[] };
 }
 
@@ -68,6 +69,7 @@ function recorderCarrying(carried: number): ExecutionRecorder & { readonly marke
     join: async () => undefined,
     note: async () => carried,
     mark: (_owner: string, complete: boolean) => marked.push(complete),
+    doubt: () => marked.push(false),
     lose: (_owner: string, subject: { id: string }) => lost.push(subject.id),
   } as unknown as ExecutionRecorder & { readonly marked: boolean[]; readonly lost: string[] };
 }
@@ -183,7 +185,7 @@ describe('the `context` fixture', () => {
     ['either, in a run that names none', [], {}, []],
   ])('believes no spec of a worker whose Playwright cannot say %s', async (_, heads, playwright, expected) => {
     const told: string[] = [];
-    const recorder = { ...recorderCarrying(0), heads, uncarried: () => void told.push('the worker called') } as unknown as ExecutionRecorder;
+    const recorder = { ...recorderCarrying(0), heads, doubt: () => void told.push('the worker called') } as unknown as ExecutionRecorder;
     const [documents] = varianceDocumentFixtures.varianceDocuments as unknown as [DocumentsFixture];
 
     await documents({ playwright, varianceRecorder: recorder, varianceEvents: {} }, async () => {}, { ...testInfo });
@@ -197,7 +199,7 @@ describe('the `context` fixture', () => {
     const recorder = {
       ...recorderCarrying(0),
       heads: ['shop'],
-      uncarried: () => {},
+      doubt: () => {},
       join: async (owner: string | undefined) => {
         await started;
         return { journey: 'j', cookies: [{ name: 'journey', value: owner ?? 'the worker', url: 'http://shop.test' }] };

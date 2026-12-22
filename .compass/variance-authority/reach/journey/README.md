@@ -90,8 +90,8 @@ first.
   attempt's journey on every browser context it can reach, and each request and
   socket those contexts make
 - `packages/playwright-test/src/journey-verdict.ts` — `verdictOf`, what became of
-  the journey such a request owed the service, and `believed`, whether anything
-  else a listener saw could hide one that left without it
+  the journey such a request owed the service, and `doubtOf`, why what a listener
+  saw leaves it open that one left without it, in the words the run prints
 - `packages/playwright-test/src/worker-journey.ts` — `startWorker`, the journey
   a worker's contexts carry while no test runs, and the calls that carry none
 - `packages/playwright-test/src/journey-origin.ts` — `journeyOrigin`, the address
