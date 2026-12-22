@@ -1,130 +1,162 @@
 [
   {
-    "admitted": [
-      "other",
-      "extra"
-    ],
-    "differentCoordinate": "",
-    "first": [
-      "other"
-    ],
-    "plannerReads": true,
-    "scenario": "consumer-misses-reading",
-    "second": [],
-    "secondHasReading": false,
-    "secondReads": true
+    "question": {
+      "differentCoordinate": "",
+      "plannerReads": false,
+      "scenario": "planner-misses-ref",
+      "secondHasReading": true,
+      "secondReads": true
+    },
+    "answers": {
+      "admitted": [
+        "other",
+        "total",
+        "extra"
+      ],
+      "first": [
+        "other",
+        "extra"
+      ],
+      "second": [
+        "total"
+      ]
+    }
   },
   {
-    "admitted": [
-      "other",
-      "extra"
-    ],
-    "differentCoordinate": "",
-    "first": [
-      "other"
-    ],
-    "plannerReads": true,
-    "scenario": "consumer-misses-ref",
-    "second": [
-      "extra"
-    ],
-    "secondHasReading": true,
-    "secondReads": false
+    "question": {
+      "differentCoordinate": "",
+      "plannerReads": true,
+      "scenario": "consumer-misses-reading",
+      "secondHasReading": false,
+      "secondReads": true
+    },
+    "answers": {
+      "admitted": [
+        "other",
+        "extra"
+      ],
+      "first": [
+        "other"
+      ],
+      "second": []
+    }
   },
   {
-    "admitted": [
-      "other",
-      "extra"
-    ],
-    "differentCoordinate": "",
-    "first": [
-      "other"
-    ],
-    "plannerReads": true,
-    "scenario": "healthy",
-    "second": [
-      "extra"
-    ],
-    "secondHasReading": true,
-    "secondReads": true
+    "question": {
+      "differentCoordinate": "",
+      "plannerReads": true,
+      "scenario": "consumer-misses-ref",
+      "secondHasReading": true,
+      "secondReads": false
+    },
+    "answers": {
+      "admitted": [
+        "other",
+        "extra"
+      ],
+      "first": [
+        "other"
+      ],
+      "second": [
+        "extra"
+      ]
+    }
   },
   {
-    "admitted": [
-      "other",
-      "extra"
-    ],
-    "differentCoordinate": "base",
-    "first": [
-      "other"
-    ],
-    "plannerReads": true,
-    "scenario": "base",
-    "second": [],
-    "secondHasReading": true,
-    "secondReads": true
+    "question": {
+      "differentCoordinate": "",
+      "plannerReads": true,
+      "scenario": "healthy",
+      "secondHasReading": true,
+      "secondReads": true
+    },
+    "answers": {
+      "admitted": [
+        "other",
+        "extra"
+      ],
+      "first": [
+        "other"
+      ],
+      "second": [
+        "extra"
+      ]
+    }
   },
   {
-    "admitted": [
-      "other",
-      "extra"
-    ],
-    "differentCoordinate": "head",
-    "first": [
-      "other"
-    ],
-    "plannerReads": true,
-    "scenario": "head",
-    "second": [],
-    "secondHasReading": true,
-    "secondReads": true
+    "question": {
+      "differentCoordinate": "base",
+      "plannerReads": true,
+      "scenario": "base",
+      "secondHasReading": true,
+      "secondReads": true
+    },
+    "answers": {
+      "admitted": [
+        "other",
+        "extra"
+      ],
+      "first": [
+        "other"
+      ],
+      "second": []
+    }
   },
   {
-    "admitted": [
-      "other",
-      "extra"
-    ],
-    "differentCoordinate": "suite",
-    "first": [
-      "other"
-    ],
-    "plannerReads": true,
-    "scenario": "suite",
-    "second": [],
-    "secondHasReading": true,
-    "secondReads": true
+    "question": {
+      "differentCoordinate": "head",
+      "plannerReads": true,
+      "scenario": "head",
+      "secondHasReading": true,
+      "secondReads": true
+    },
+    "answers": {
+      "admitted": [
+        "other",
+        "extra"
+      ],
+      "first": [
+        "other"
+      ],
+      "second": []
+    }
   },
   {
-    "admitted": [
-      "other",
-      "extra"
-    ],
-    "differentCoordinate": "tested",
-    "first": [
-      "other"
-    ],
-    "plannerReads": true,
-    "scenario": "tested",
-    "second": [],
-    "secondHasReading": true,
-    "secondReads": true
+    "question": {
+      "differentCoordinate": "suite",
+      "plannerReads": true,
+      "scenario": "suite",
+      "secondHasReading": true,
+      "secondReads": true
+    },
+    "answers": {
+      "admitted": [
+        "other",
+        "extra"
+      ],
+      "first": [
+        "other"
+      ],
+      "second": []
+    }
   },
   {
-    "admitted": [
-      "other",
-      "total",
-      "extra"
-    ],
-    "differentCoordinate": "",
-    "first": [
-      "other",
-      "extra"
-    ],
-    "plannerReads": false,
-    "scenario": "planner-misses-ref",
-    "second": [
-      "total"
-    ],
-    "secondHasReading": true,
-    "secondReads": true
+    "question": {
+      "differentCoordinate": "tested",
+      "plannerReads": true,
+      "scenario": "tested",
+      "secondHasReading": true,
+      "secondReads": true
+    },
+    "answers": {
+      "admitted": [
+        "other",
+        "extra"
+      ],
+      "first": [
+        "other"
+      ],
+      "second": []
+    }
   }
 ]

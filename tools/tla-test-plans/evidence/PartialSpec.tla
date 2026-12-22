@@ -115,7 +115,7 @@ gaps == IF ~published THEN {}
                           \cup {Question(case) : case \in {one \in Cases : state.record.rows[one] # 0}})
 
 Export == IF ~published THEN TRUE ELSE PrintT("VARIANCE_TEST_PLAN " \o ToJson(
-  [runs |-> [run \in 1..Len(state.history) |->
-               [fate |-> state.history[run], removes |-> Seen(state.history[run])]],
-   expected |-> state.record]))
+  [question |-> [history |-> state.history,
+                 removes |-> [run \in 1..Len(state.history) |-> Seen(state.history[run])]],
+   answers |-> state.record]))
 ===========================================================================

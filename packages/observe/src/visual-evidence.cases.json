@@ -1,18 +1,22 @@
 [
   {
-    "after": {
-      "document": "labelled-section",
-      "red": 0
+    "question": {
+      "after": {
+        "document": "labelled-section",
+        "red": 0
+      },
+      "before": {
+        "document": "div",
+        "red": 0
+      },
+      "subject": "account"
     },
-    "before": {
-      "document": "div",
-      "red": 0
-    },
-    "signals": {
-      "document": "changed",
-      "pixels": "unchanged"
-    },
-    "subject": "account",
-    "verdict": "unchanged"
+    "answers": {
+      "signals": {
+        "document": "changed",
+        "pixels": "unchanged"
+      },
+      "verdict": "unchanged"
+    }
   }
 ]

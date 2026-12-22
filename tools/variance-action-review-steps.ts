@@ -1,3 +1,4 @@
+/// <depends path="../.github/actions/variance/review/action.yml" />
 import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';

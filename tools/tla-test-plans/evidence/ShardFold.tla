@@ -84,7 +84,7 @@ gaps ==
 Export ==
   IF ~published THEN TRUE
   ELSE PrintT("VARIANCE_TEST_PLAN " \o ToJson([
-    scenario |-> state.profile, inputs |-> Inputs(state.profile), status |-> state.status,
-    files |-> state.files, unchecked |-> state.unchecked, read |-> state.read
+    question |-> [scenario |-> state.profile, inputs |-> Inputs(state.profile)],
+    answers |-> [status |-> state.status, files |-> state.files, unchecked |-> state.unchecked, read |-> state.read]
   ]))
 ====
