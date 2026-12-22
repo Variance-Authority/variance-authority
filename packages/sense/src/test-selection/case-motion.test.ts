@@ -44,6 +44,25 @@ describe('what a change moved', () => {
     ]);
   });
 
+  it('says a region unplaced, neither moved nor left, when the edit leaves two of its name on its lines', () => {
+    const base = index([A, B], [block('when.arg0', 5, [0])]);
+    const now = index([A, B], [{ ...block('when.arg0', 5, []), endLine: 7 }, block('when.arg0', 8, [0])]);
+    const diff = new Map([['src/total.ts', [{ oldStart: 6, oldCount: 1, newStart: 6, newCount: 4 }]]]);
+
+    expect(caseMotion(base, now, { diff })).toMatchObject({
+      regions: [], testFiles: [], mismatched: [], unmeasured: [],
+      unplaced: [{ file: 'src/total.ts', kind: 'function', name: 'when.arg0', startLine: 5, endLine: 8, before: [A] }],
+    });
+  });
+
+  it('names no unplaced region that no case ran at the base', () => {
+    const base = index([A], [block('when.arg0', 5, [])]);
+    const now = index([A], [{ ...block('when.arg0', 5, []), endLine: 7 }, block('when.arg0', 8, [0])]);
+    const diff = new Map([['src/total.ts', [{ oldStart: 6, oldCount: 1, newStart: 6, newCount: 4 }]]]);
+
+    expect(caseMotion(base, now, { diff })).toMatchObject({ regions: [], testFiles: [], unplaced: [] });
+  });
+
   it('calls a loss hidden when a case stopped, and does not guess which case without the file graph', () => {
     const base = index([A, B], [block('apply', 1, [0, 1])]);
     const now = index([A, { ...B, stopped: true }], [block('apply', 1, [])]);

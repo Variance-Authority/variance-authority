@@ -1,6 +1,7 @@
 // compass: variance-authority/runtime/attention
 import type { Relations } from '@variance-authority/core/relate';
 import { codeUnitOrder } from '@variance-authority/core/segment';
+import { leafOf, ownRegions, type Unplaced } from './alike-regions.js';
 import { addressKey } from './carried-rows.js';
 import { placeThrough, type Hunk } from './placed.js';
 import { sameCut } from './region-landing.js';
@@ -91,6 +92,20 @@ export interface CaseMotion {
    * same as none.
    */
   readonly unmeasured?: readonly UnmeasuredRegion[];
+  /**
+   * Regions a case ran at the base that an edit touched and left beside others
+   * of their name, so that nothing says which region they are now
+   * ({@link Paired.unplaced}). None of them moved as far as the two records
+   * say, and no test file is said to have entered or left one. Absent from an
+   * answer written before one was told from a region the edit removed: that is
+   * not the same as none.
+   */
+  readonly unplaced?: readonly UnplacedRow[];
+}
+
+/** A row at the base, as the base places it, that no region now is certain to be, with the cases that called into it. */
+export interface UnplacedRow extends MovedRegion {
+  readonly before: readonly ExecutionTest[];
 }
 
 /** A region whose cases one of the two records does not know. */
@@ -140,7 +155,8 @@ export interface CaseMotionOptions {
  * the two texts carries each row at the base to the lines it stands on now, so
  * a region an edit moved down the file is still the same region. A region only
  * one side holds did not move: the edit wrote or deleted it, and the diff
- * already says so. Neither the address, whose occurrence counts siblings of
+ * already says so. One the diff leaves among several of its name is unplaced,
+ * and neither. Neither the address, whose occurrence counts siblings of
  * one name, nor the cases can say which of two siblings an edit wrote between
  * them is new; the diff can. Only calls count; a region entered while its
  * module evaluated was entered by whichever case imported it first. A region
@@ -159,6 +175,7 @@ export function caseMotion(base: ExecutionIndex, now: ExecutionIndex, options: C
   const renumbered: MovedRegion[] = [];
   const mismatched: MismatchedRow[] = [];
   const unmeasured: UnmeasuredRegion[] = [];
+  const unplaced: UnplacedRow[] = [];
   const retained = options.retained;
   const kept = new Map(retained?.modules.map((module) => [module.file, module]));
   const baseIds = new Set(base.tests.map((test) => test.id));
@@ -175,6 +192,10 @@ export function caseMotion(base: ExecutionIndex, now: ExecutionIndex, options: C
     for (const block of paired.renumbered) renumbered.push(place(module.file, block));
     for (const [row, block] of paired.mismatched) {
       mismatched.push({ ...place(held.file, row), path: row.path, now: { ...place(module.file, block), path: block.path } });
+    }
+    for (const row of paired.unplaced.flatMap(({ rows }) => rows)) {
+      const before = callers(base, row);
+      if (before.length > 0) unplaced.push({ ...place(held.file, row), before });
     }
     const keptRow = keptRows(kept.get(module.file), module);
     const marked = markedIn(now, module);
@@ -231,7 +252,7 @@ export function caseMotion(base: ExecutionIndex, now: ExecutionIndex, options: C
     .sort((left, right) => codeUnitOrder(left.file, right.file));
   mismatched.sort((left, right) => (codeUnitOrder(left.file, right.file) || left.startLine - right.startLine));
   unmeasured.sort((left, right) => (codeUnitOrder(left.file, right.file) || left.startLine - right.startLine));
-  return { regions, counts, testFiles, unread: unread.sort(), renumbered: inOrder(renumbered), mismatched, unmeasured };
+  return { regions, counts, testFiles, unread: unread.sort(), renumbered: inOrder(renumbered), mismatched, unmeasured, unplaced: inOrder(unplaced) };
 }
 
 function place(file: string, block: ExecutionBlock): MovedRegion {
@@ -244,27 +265,30 @@ function throughLines(
   module: ExecutionModule,
   hunks: readonly Hunk[],
 ): Paired & { readonly renumbered: readonly ExecutionBlock[] } {
-  const { pairs, mismatched } = matchedThrough(held, module, hunks);
+  const { pairs, mismatched, unplaced } = matchedThrough(held, module, hunks);
   const byAddress = new Map(matched(held, module).map(([row, block]) => [block, row]));
   const renumbered = pairs.filter(([row, block]) => byAddress.has(block) && byAddress.get(block) !== row).map(([, block]) => block);
-  return { pairs, mismatched, renumbered };
+  return { pairs, mismatched, unplaced, renumbered };
 }
 
-/** Rows paired with regions through the diff, and rows the diff carried onto a region of a path no edit explains. */
+/** Rows paired with regions through the diff, and the rows and regions it cannot pair and does not say are gone or new. */
 export interface Paired {
   readonly pairs: readonly (readonly [ExecutionBlock, ExecutionBlock])[];
   /** Each row with the region it landed on, which it is not paired with. */
   readonly mismatched: readonly (readonly [ExecutionBlock, ExecutionBlock])[];
+  /** Rows an edit touched and left without a certain region now, with the regions that may be one of them: neither gone nor written. */
+  readonly unplaced: readonly Unplaced<ExecutionBlock, ExecutionBlock>[];
 }
 
 /**
  * The source regions both records hold, each with its row at the base, paired
  * through the diff between the two texts: a row pairs with the region of its
  * kind and name standing on the lines the diff carried it to. A row an edit
- * touched is carried to an approximate range, so it pairs with the nearest
- * region of its kind, name and branch ({@link leafOf}) overlapping it, after every untouched row has
- * taken its own. A row the edit removed pairs with nothing, and a region the
- * edit wrote is paired by no row.
+ * touched is carried to an approximate range, so it pairs only with the region
+ * that is certain to be its own ({@link ownRegions}), after every untouched row
+ * has taken its own; where nothing says which that is, it is unplaced. A row
+ * the edit removed pairs with nothing, and a region the edit wrote is paired
+ * by no row.
  *
  * A row the edit left whole pairs with a region of its own structural path,
  * or with one an edit renumbered ({@link renumberedBy}). A row that lands only
@@ -287,12 +311,14 @@ export function matchedThrough(
   const taken = new Set<ExecutionBlock>();
   const pairs: (readonly [ExecutionBlock, ExecutionBlock])[] = [];
   const mismatched: (readonly [ExecutionBlock, ExecutionBlock])[] = [];
-  const touched: (readonly [ExecutionBlock, { readonly startLine: number; readonly endLine: number }])[] = [];
+  const touched = new Set<ExecutionBlock>();
+  const left: ExecutionBlock[] = [];
   for (const row of base.blocks) {
     const placed = placeThrough(hunks, row);
     if (placed === undefined) continue;
     if (placed.moved) {
-      touched.push([row, placed.lines]);
+      touched.add(row);
+      if (row.source) left.push(row);
       continue;
     }
     const there = (named.get(key(row)) ?? []).filter((block) =>
@@ -300,23 +326,17 @@ export function matchedThrough(
     const block = there.find((one) => one.path === row.path) ?? there.find((one) => renumberedBy(hunks, base, row, one));
     if (block === undefined) {
       if (there[0] !== undefined) mismatched.push([row, there[0]]);
+      else if (row.source) left.push(row);
       continue;
     }
     taken.add(block);
     pairs.push([row, block]);
   }
-  for (const [row, lines] of touched) {
-    let nearest: ExecutionBlock | undefined;
-    for (const block of named.get(key(row)) ?? []) {
-      if (taken.has(block) || block.startLine > lines.endLine || block.endLine < lines.startLine) continue;
-      if (leafOf(block.path) !== leafOf(row.path)) continue;
-      if (nearest === undefined || Math.abs(block.startLine - lines.startLine) < Math.abs(nearest.startLine - lines.startLine)) nearest = block;
-    }
-    if (nearest === undefined) continue;
-    taken.add(nearest);
-    pairs.push([row, nearest]);
-  }
-  return { pairs, mismatched };
+  const landed = new Set(mismatched.map(([, block]) => block));
+  const { own, unplaced } = ownRegions(left, now.blocks.filter((block) => block.source && !taken.has(block) && !landed.has(block)), (range) => placeThrough(hunks, range));
+  // An untouched row takes no region here: it only keeps the one on its lines from an edited row.
+  for (const [row, block] of own) if (touched.has(row)) pairs.push([row, block]);
+  return { pairs, mismatched, unplaced };
 }
 
 /**
@@ -337,15 +357,6 @@ function renumberedBy(hunks: readonly Hunk[], base: ExecutionModule, row: Execut
     const last = hunk.oldCount === 0 ? hunk.oldStart : hunk.oldStart + hunk.oldCount - 1;
     return hunk.oldStart < row.startLine && last >= from;
   });
-}
-
-/**
- * The last segment of a structural path without its occurrence: `if#1/then` and
- * `for#0/body/if#0/then` are `then`, and never `else`. An edit can renumber a
- * branch or nest it deeper; it cannot turn one branch into another.
- */
-function leafOf(path: string): string {
-  return path.slice(path.lastIndexOf('/') + 1).replace(/#\d+$/, '');
 }
 
 /**
@@ -430,7 +441,7 @@ function filesOf(tests: readonly ExecutionTest[]): ReadonlySet<string> {
   return new Set(tests.map((test) => test.file));
 }
 
-function inOrder(regions: readonly MovedRegion[]): readonly MovedRegion[] {
+function inOrder<Region extends MovedRegion>(regions: readonly Region[]): readonly Region[] {
   return [...regions].sort((left, right) =>
     codeUnitOrder(left.file, right.file) || left.startLine - right.startLine,
   );

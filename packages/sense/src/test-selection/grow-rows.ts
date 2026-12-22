@@ -24,6 +24,8 @@ export interface Row {
   readonly region: CoveringRegion;
   /** The diff could not place the region in the file's frame. Its lines belong to its own cut. */
   readonly unpaired?: true;
+  /** It is unpaired because the edit leaves unsaid which region of the frame it is: its cases ran one that is in the frame. */
+  readonly unplaced?: true;
   readonly records: ReachRecord[];
   /** The reading each of {@link records} came from, by its index in the readings. */
   readonly readings: number[];
@@ -40,15 +42,17 @@ export interface Row {
  * Every suite's reading of each region joined into one row in the reading {@link framesOf} gives its file: by address in
  * one cut, through the diff (`toFrame`) across two. Rows are made of `readings` alone; `framing`, read first, only frames
  * them, so another record's regions are said in its lines and named by its ids. A row's {@link Row.readings} count
- * from the first of `readings`, and `frames` from the first of `framing`.
+ * from the first of `readings`, and `frames` from the first of `framing`. `unsaid` holds, by a frame region's file and
+ * key, each of `readings` with a region that may be it, by its index, and whether a case ran one of those.
  */
-export function joinedRows(readings: readonly GrowReading[], framing: readonly GrowReading[] = []): { readonly all: readonly Row[]; readonly recorded: ReadonlySet<string>; readonly files: readonly string[]; readonly measured: ReadonlySet<string>; readonly frames: ReadonlyMap<string, number> } {
+export function joinedRows(readings: readonly GrowReading[], framing: readonly GrowReading[] = []): { readonly all: readonly Row[]; readonly recorded: ReadonlySet<string>; readonly files: readonly string[]; readonly measured: ReadonlySet<string>; readonly frames: ReadonlyMap<string, number>; readonly unsaid: ReadonlyMap<string, ReadonlyMap<number, boolean>> } {
   const rows = new Map<string, Row>();
   const recorded = new Set<string>();
   const files: string[] = [];
   const every = [...framing, ...readings];
   const frames = framesOf(every);
   const measured = new Set<string>();
+  const unsaid = new Map<string, Map<number, boolean>>();
   for (const [at, { changes, touched, toFrame, cut }] of readings.entries()) {
     const placed = framing.length + at;
     for (const change of changes) {
@@ -60,7 +64,11 @@ export function joinedRows(readings: readonly GrowReading[], framing: readonly G
       const framed = frames.get(change.file);
       const frame = framed === undefined ? undefined : every[framed]!.changes.find((one) => one.file === change.file)!.regions;
       const hunks = framed === undefined || framed === placed ? undefined : toFrame?.get(change.file);
-      const keyOf = hunks === undefined ? undefined : framedKeys(change.regions, frame!, hunks, cut ?? `${placed}`);
+      const { keys: keyOf, candidates } = hunks === undefined ? { keys: undefined, candidates: [] } : framedKeys(change.regions, frame!, hunks, cut ?? `${placed}`);
+      for (const { key, ran } of candidates) {
+        const of = `${change.file}\0${key}`;
+        unsaid.set(of, (unsaid.get(of) ?? new Map<number, boolean>()).set(at, ran));
+      }
       // A framing record's region a row is keyed to says the row: its lines and name are the ones its ids are read in.
       const said = framing.length === 0 || frame === undefined ? undefined : new Map(frame.map((one) => [regionKey(one.address!, one.kind), one]));
       for (const region of change.regions) {
@@ -68,7 +76,7 @@ export function joinedRows(readings: readonly GrowReading[], framing: readonly G
         const placement = keyOf?.get(region);
         const key = placement?.key ?? regionKey(region.address, region.kind);
         let row = rows.get(`${change.file}\0${key}`);
-        if (row === undefined) rows.set(`${change.file}\0${key}`, (row = { file: change.file, key, region: said?.get(key) ?? region, ...(placement?.unpaired ? { unpaired: true } : {}), records: [], readings: [], touched: false }));
+        if (row === undefined) rows.set(`${change.file}\0${key}`, (row = { file: change.file, key, region: said?.get(key) ?? region, ...(placement?.unpaired ? { unpaired: true } : {}), ...(placement?.unplaced ? { unplaced: true } : {}), records: [], readings: [], touched: false }));
         row.records.push(regionRecord(region));
         row.readings.push(at);
         if (lines.some((range) => changedIn(range, region, functions.filter((inner) => nestedIn(inner, region))))) row.touched = true;
@@ -81,7 +89,7 @@ export function joinedRows(readings: readonly GrowReading[], framing: readonly G
     row.record = record;
     row.callers = nearestCallers(row.records, record.tests.filter((test) => test.loaded !== true));
   }
-  return { all, recorded, files, measured, frames };
+  return { all, recorded, files, measured, frames, unsaid };
 }
 
 /** A region's id: its file and the key {@link regionKey} joins it by, hashed, so it holds between runs on unchanged code. */
@@ -92,6 +100,7 @@ export function growId(file: string, key: string): string {
 interface FramedKey {
   readonly key: string;
   readonly unpaired?: true;
+  readonly unplaced?: true;
 }
 
 /**
@@ -125,20 +134,32 @@ function nearestCallers(records: readonly ReachRecord[], callers: readonly Execu
  * the pairing `coverage` counts two cuts by). A region it carries to none, or
  * to one of another path no edit explains, is a region of its own text, keyed
  * by its cut so it joins only the same region of a reading cut at that commit.
+ * `candidates` are the first reading's regions one the edit left unplaced may
+ * be, each with whether a case ran one of those that may be it.
  */
-function framedKeys(regions: readonly CoveringRegion[], framed: readonly CoveringRegion[], hunks: readonly Hunk[], cut: string): ReadonlyMap<CoveringRegion, FramedKey> {
+function framedKeys(regions: readonly CoveringRegion[], framed: readonly CoveringRegion[], hunks: readonly Hunk[], cut: string): { readonly keys: ReadonlyMap<CoveringRegion, FramedKey>; readonly candidates: readonly { readonly key: string; readonly ran: boolean }[] } {
   const blockOf = (region: CoveringRegion): ExecutionBlock => ({
     kind: region.kind, name: region.name, path: region.address!.split('\0')[1]!, startLine: region.startLine, endLine: region.endLine, source: true, crossings: [],
   });
   const base = regions.map(blockOf);
   const now = framed.map(blockOf);
-  const { pairs } = matchedThrough({ file: '', blocks: base }, { file: '', blocks: now }, hunks);
+  const { pairs, unplaced } = matchedThrough({ file: '', blocks: base }, { file: '', blocks: now }, hunks);
   const to = new Map(pairs);
-  return new Map(regions.map((region, at) => {
+  const unsaid = new Set(unplaced.flatMap(({ rows }) => rows));
+  const keyIn = (block: ExecutionBlock): string => {
+    const into = framed[now.indexOf(block)]!;
+    return regionKey(into.address!, into.kind);
+  };
+  const keys = new Map(regions.map((region, at): [CoveringRegion, FramedKey] => {
     const there = to.get(base[at]!);
-    const into = there === undefined ? undefined : framed[now.indexOf(there)]!;
-    return [region, into === undefined ? { key: `${regionKey(region.address!, region.kind)}\0${cut}`, unpaired: true } : { key: regionKey(into.address!, into.kind) }];
+    if (there !== undefined) return [region, { key: keyIn(there) }];
+    return [region, { key: `${regionKey(region.address!, region.kind)}\0${cut}`, unpaired: true, ...(unsaid.has(base[at]!) ? { unplaced: true } : {}) }];
   }));
+  const candidates = unplaced.flatMap((group) => {
+    const ran = group.rows.some((row) => regions[base.indexOf(row)]!.tests.length > 0);
+    return group.candidates.map((block) => ({ key: keyIn(block), ran }));
+  });
+  return { keys, candidates };
 }
 
 /**

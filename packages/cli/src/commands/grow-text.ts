@@ -57,7 +57,7 @@ function growText(answer: Grow, limit: number): readonly string[] {
     lines.push('', 'Observability holes: no test can see what the region does. Expose it first, and a test can.');
     for (const region of holes) lines.push(...row(region));
   }
-  if (unknown.length > 0 || answer.unplaced.length > 0) {
+  if (unknown.length > 0 || answer.unplaced.length > 0 || answer.unsettled.length > 0) {
     lines.push('', 'Unknown: the record cannot say whether any test runs it. A run recorded over this text would.');
     const hint = unreadHint(unknown);
     if (hint !== undefined) lines.push(hint);
@@ -65,6 +65,9 @@ function growText(answer: Grow, limit: number): readonly string[] {
     for (const { file, lines: ranges } of answer.unplaced) {
       const said = ranges.map((range) => (range.start === range.end ? `${range.start}` : `${range.start}–${range.end}`)).join(', ');
       lines.push(`  ${file}: changed since the record; no region of the record holds line${ranges.length === 1 && ranges[0]!.start === ranges[0]!.end ? '' : 's'} ${said}`);
+    }
+    for (const { suite, ...one } of answer.unsettled) {
+      lines.push(`  ${suite}: a case ran ${place(one)} ${one.region}${one.name === '' ? '' : ` ${one.name}`} as recorded; an edit left more than one region it may be now`);
     }
   }
   if (leftOut.length > 0) {
@@ -185,7 +188,7 @@ function where(region: GrowRegion): string {
   return `${place(region)} ${name}${standing(region)}`;
 }
 
-export function place(region: GrowRegion): string {
+export function place(region: Pick<GrowRegion, 'file' | 'startLine' | 'endLine'>): string {
   return `${region.file}:${region.startLine === region.endLine ? `${region.startLine}` : `${region.startLine}-${region.endLine}`}`;
 }
 
