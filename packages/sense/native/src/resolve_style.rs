@@ -18,7 +18,7 @@ impl Resolvers {
         let attempts = style_requests(request);
         let modules = self.project_for(from, ResolutionKind::Runtime).1;
         for attempt in &attempts {
-            let answer = match self.lookup(&self.styles, &modules, from, attempt, ResolutionKind::Runtime, (root, candidates), None) {
+            let answer = match self.lookup(&self.styles, &modules, from, attempt, ResolutionKind::Runtime, (root, Some(&mut *candidates)), None) {
                 Some(Target::File(file)) => file,
                 Some(Target::NoFile) => return None,
                 _ => continue,
@@ -31,7 +31,7 @@ impl Resolvers {
         }
         // A package refusal bars root mappings for later Sass spellings of the same request.
         let mut allow_root_paths = true;
-        attempts.iter().find_map(|attempt| self.answer(root, from, attempt, known, &modules, ResolutionKind::Runtime, candidates, &mut allow_root_paths))
+        attempts.iter().find_map(|attempt| self.answer(root, from, attempt, known, &modules, ResolutionKind::Runtime, Some(&mut *candidates), &mut allow_root_paths))
     }
 }
 

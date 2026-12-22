@@ -69,12 +69,12 @@ impl Resolvers {
     fn governing(&self, from: &Path, kind: ResolutionKind) -> Governing {
         let (tsconfig, modules) = self.project_for(from, kind);
         let directory = from.parent().unwrap_or(from).to_owned();
-        let project = tsconfig.as_ref().map(|config| config.path().to_owned());
+        let project = tsconfig.map(|config| config.path().to_owned());
         // The outer map already separates directories. Only neighbours share these shards.
         let answers = Arc::clone(&self.answers.entry((project, directory, kind)).or_insert_with(|| {
             Arc::new(Answers::with_shard_amount(2))
         }));
-        Governing { modules, answers, tsconfig }
+        Governing { modules, answers }
     }
 
     /// The same runtime order supplies both a landed repository path and the
@@ -82,11 +82,11 @@ impl Resolvers {
     /// is a settled answer in both cases.
     pub(super) fn runtime_target<T>(
         &self, root: &Path, from: &Path, request: &str, modules: &Resolver,
-        candidates: &mut Vec<String>, allow_root_paths: &mut bool, project: impl Fn(Spelling, Resolution) -> Target<T>,
+        mut candidates: Option<&mut Vec<String>>, allow_root_paths: &mut bool, project: impl Fn(Spelling, Resolution) -> Target<T>,
     ) -> Option<T> {
         let package = package_request(request);
         let mut attempt = |resolver: &Resolver, conditions: &Resolver| {
-            let target = match self.lookup(resolver, conditions, from, request, ResolutionKind::Runtime, (root, candidates), None)? {
+            let target = match self.lookup(resolver, conditions, from, request, ResolutionKind::Runtime, (root, candidates.as_deref_mut()), None)? {
                 Target::File(file) => project(Spelling::Request(request), file),
                 Target::ConditionsOnly => Target::ConditionsOnly,
                 Target::NoFile => Target::NoFile,
@@ -127,10 +127,10 @@ impl Resolvers {
         for path in paths.config.resolve_path_alias(request) {
             let path = path.normalize();
             let Some(mapped) = path.to_str() else { continue };
-            if let Ok(relative) = path.strip_prefix(root) {
+            if let (Some(candidates), Ok(relative)) = (candidates.as_deref_mut(), path.strip_prefix(root)) {
                 candidates.push(relative.to_string_lossy().replace('\\', "/"));
             }
-            match self.lookup(&paths.resolver, &paths.resolver, from, mapped, ResolutionKind::Runtime, (root, candidates), Some(root)) {
+            match self.lookup(&paths.resolver, &paths.resolver, from, mapped, ResolutionKind::Runtime, (root, candidates.as_deref_mut()), Some(root)) {
                 None => continue,
                 Some(Target::File(file)) => {
                     if let Target::File(file) = project(Spelling::Mapped(&paths.emitted), file) { return Some(file); }

@@ -67,7 +67,6 @@ impl CachedAnswer {
 struct Governing {
     modules: Arc<Resolver>,
     answers: Arc<Answers>,
-    tsconfig: Option<Arc<TsConfig>>,
 }
 
 pub(crate) const MODULE_EXTENSIONS: &[&str] = &[".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"];
@@ -219,7 +218,7 @@ impl Resolvers {
     ) -> Option<String> {
         if is_declaration(from) { return None; }
         let request = request_of(written)?;
-        self.answer(root, from, request, known, &self.project_for(from, ResolutionKind::Runtime).1, ResolutionKind::Runtime, &mut Vec::new(), &mut true)
+        self.answer(root, from, request, known, &self.project_for(from, ResolutionKind::Runtime).1, ResolutionKind::Runtime, None, &mut true)
     }
 
     /// [`Self::resolve`] for one of the requests `from` holds, during one walk
@@ -241,7 +240,7 @@ impl Resolvers {
             return answer.target(candidates);
         }
         let mut missing = Vec::new();
-        let file = self.answer(root, from, request, known, &governing.modules, requests.kind(), &mut missing, &mut true);
+        let file = self.answer(root, from, request, known, &governing.modules, requests.kind(), Some(&mut missing), &mut true);
         let answer = if missing.is_empty() { CachedAnswer::Settled(file) } else { CachedAnswer::Witnessed(file, missing.into()) };
         let file = answer.target(candidates);
         governing.answers.insert(request.to_owned(), answer);
@@ -249,7 +248,8 @@ impl Resolvers {
     }
 
     /// Every path a lookup tried and missed joins `candidates`, whatever the
-    /// kind: a file appearing at one can change this answer.
+    /// kind: a file appearing at one can change this answer. `None` is for a
+    /// caller that keeps no answer past the run, and nothing is collected for it.
     fn answer(
         &self,
         root: &Path,
@@ -258,7 +258,7 @@ impl Resolvers {
         known: Option<&HashMap<String, u32>>,
         modules: &Arc<Resolver>,
         kind: ResolutionKind,
-        candidates: &mut Vec<String>,
+        mut candidates: Option<&mut Vec<String>>,
         allow_root_paths: &mut bool,
     ) -> Option<String> {
         match self.relative(root, from, request, kind, known) {
@@ -277,7 +277,7 @@ impl Resolvers {
         }
         let mut elsewhere = false;
         for resolver in [modules.as_ref(), &self.exact] {
-            if let Some(Target::File(answer)) = self.lookup(resolver, modules, from, request, kind, (root, candidates), None) {
+            if let Some(Target::File(answer)) = self.lookup(resolver, modules, from, request, kind, (root, candidates.as_deref_mut()), None) {
                 match self.land(root, Spelling::Request(request), answer.path(), known) {
                     Landing::File(file) => return Some(file),
                     Landing::Elsewhere => elsewhere = true,
@@ -329,8 +329,8 @@ impl Resolvers {
     /// A declaration chosen by a source condition or main field may sit
     /// beside an executable package entry. Ask for the implementation under
     /// the runtime conditions before accepting the declaration-only miss.
-    fn lookup(&self, resolver: &Resolver, project: &Resolver, from: &Path, request: &str, kind: ResolutionKind, (root, candidates): (&Path, &mut Vec<String>), mapped_root: Option<&Path>) -> Option<Target> {
-        let answer = Target::from_result(self.with_witnesses(resolver, from, request, root, candidates))?;
+    fn lookup(&self, resolver: &Resolver, project: &Resolver, from: &Path, request: &str, kind: ResolutionKind, (root, mut candidates): (&Path, Option<&mut Vec<String>>), mapped_root: Option<&Path>) -> Option<Target> {
+        let answer = Target::from_result(self.with_witnesses(resolver, from, request, root, candidates.as_deref_mut()))?;
         let Target::File(file) = &answer else { return Some(answer); };
         if kind == ResolutionKind::Type || !is_declaration(file.path()) { return Some(answer); }
         let implementation = self.implementations.entry((project.options().condition_names.clone(), mapped_root.map(Path::to_owned))).or_insert_with(|| {
@@ -355,7 +355,7 @@ impl Resolvers {
         if is_declaration(from) { return None; }
         let request = request_of(request)?;
         let modules = self.project_for(from, ResolutionKind::Runtime).1;
-        self.runtime_target(root, from, request, &modules, &mut Vec::new(), &mut true, |_, file| Target::File(file))
+        self.runtime_target(root, from, request, &modules, None, &mut true, |_, file| Target::File(file))
     }
 
     fn canonical(&self, path: &Path) -> PathBuf {

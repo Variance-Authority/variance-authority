@@ -26,7 +26,7 @@ fn a_tsconfig_that_fails_to_load_governs_no_request_from_its_first() {
 }
 
 #[test]
-fn alias_candidates_belong_to_the_importers_effective_configuration() {
+fn missed_mapped_paths_belong_to_the_importers_effective_configuration() {
     let root = std::env::temp_dir().join(format!("sense-scoped-aliases-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     let write = |file: &str, text: &str| {
@@ -47,18 +47,20 @@ fn alias_candidates_belong_to_the_importers_effective_configuration() {
             let from = root.join(file);
             let requests = ResolutionKind::Type.for_file();
             // Misses and shared answer-cache hits retain the same candidates.
-            assert_eq!(resolvers.resolve_from(&root, &from, "@app/missing", None, &requests, &mut Vec::new()), None);
-            let mut candidates = resolvers.alias_candidates(&root, &from, "@app/missing", &requests);
-            candidates.sort();
-            assert_eq!(candidates, if mode == Tsconfig::Off { vec![] } else { vec!["@app/missing", "src/missing"] });
-            let mut deep = resolvers.alias_candidates(&root, &from, "@app/deep/x", &requests);
-            deep.sort();
-            assert_eq!(deep, if mode == Tsconfig::Off { vec![] } else { vec!["@app/deep/x", "special/x"] });
-            let mut parent = resolvers.alias_candidates(&root, &from, "@app/../x", &requests);
-            parent.sort();
-            assert_eq!(parent, if mode == Tsconfig::Off { vec![] } else { vec!["x"] });
-            assert!(resolvers.alias_candidates(&root, &from, "./relative", &requests).is_empty());
-            assert!(resolvers.alias_candidates(&root, &from, "node:fs", &requests).is_empty());
+            let tried = |request: &str| {
+                let mut candidates = Vec::new();
+                assert_eq!(resolvers.resolve_from(&root, &from, request, None, &requests, &mut candidates), None);
+                let mut again = Vec::new();
+                resolvers.resolve_from(&root, &from, request, None, &requests, &mut again);
+                assert_eq!(again, candidates);
+                candidates
+            };
+            let configured = mode != Tsconfig::Off;
+            for (request, mapped) in [("@app/missing", "src/missing"), ("@app/missing", "@app/missing"), ("@app/deep/x", "special/x"), ("@app/deep/x", "@app/deep/x"), ("@app/../x", "x")] {
+                let candidates = tried(request);
+                assert_eq!(candidates.iter().any(|path| path.as_str() == mapped || path.starts_with(&format!("{mapped}."))), configured, "{file} {request} {mapped}: {candidates:?}");
+                assert!(!candidates.iter().any(|path| path.starts_with("unrelated-") || path.starts_with("other/")), "{candidates:?}");
+            }
         }
     }
     let _ = std::fs::remove_dir_all(&root);
