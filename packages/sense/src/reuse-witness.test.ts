@@ -3,7 +3,7 @@ import { indexedCheckout, type Checkout } from './test-support/indexed-checkout.
 
 /**
  * A kept record answers as a fresh one after a file appears at a path its
- * resolution tried and missed (#1959), whoever asked: a value import, a type
+ * resolution would have taken first (#1959), whoever asked: a value import, a type
  * import or a stylesheet, under a named project or automatic lookup.
  */
 
@@ -43,6 +43,43 @@ const APPEARING: readonly Appearing[] = [
     kind: 'type',
     before: 'packages/provider/legacy/value.js',
     added: 'packages/provider/preferred/value.js',
+  },
+  {
+    name: 'an import of a folder inside a package',
+    importer: 'src/value.ts',
+    files: {
+      ...LINKED,
+      'packages/provider/kit/index.js': 'export const value = 1;\n',
+      'src/value.ts': "import { value } from 'provider/kit';\nexport const used = value;\n",
+    },
+    kind: 'imports',
+    before: 'packages/provider/kit/index.js',
+    added: 'packages/provider/kit.js',
+  },
+  {
+    name: 'an import of a folder with its own manifest inside a package',
+    importer: 'src/value.ts',
+    files: {
+      ...LINKED,
+      'packages/provider/kit/package.json': '{ "source": "../preferred/value.js", "main": "../legacy/value.js" }\n',
+      'src/value.ts': "import { value } from 'provider/kit';\nexport const used = value;\n",
+    },
+    kind: 'imports',
+    before: 'packages/provider/legacy/value.js',
+    added: 'packages/provider/preferred/value.js',
+  },
+  {
+    name: 'a mapped folder with a manifest',
+    importer: 'src/mapped.ts',
+    files: {
+      'tsconfig.json': '{ "compilerOptions": { "paths": { "@kit": ["./src/kit"] } } }\n',
+      'src/kit/package.json': PROVIDER,
+      'src/kit/legacy/value.js': 'export const value = 1;\n',
+      'src/mapped.ts': "import { value } from '@kit';\nexport const used = value;\n",
+    },
+    kind: 'imports',
+    before: 'src/kit/legacy/value.js',
+    added: 'src/kit/preferred/value.js',
   },
   {
     name: 'a type import only declarations answer',

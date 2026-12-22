@@ -16,7 +16,8 @@ impl Resolvers {
     pub(crate) fn resolve_style(&self, root: &Path, from: &Path, written: &str, known: Option<&HashMap<String, u32>>, candidates: &mut Vec<String>) -> Option<String> {
         let request = request_of(written)?;
         let attempts = style_requests(request);
-        let modules = self.project_for(from, ResolutionKind::Runtime).1;
+        let (tsconfig, modules) = self.project_for(from, ResolutionKind::Runtime);
+        for attempt in &attempts { self.mapped(root, tsconfig.as_ref(), attempt, candidates); }
         for attempt in &attempts {
             let answer = match self.lookup(&self.styles, &modules, from, attempt, ResolutionKind::Runtime, (root, Some(&mut *candidates)), None) {
                 Some(Target::File(file)) => file,

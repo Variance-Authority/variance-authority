@@ -69,12 +69,12 @@ impl Resolvers {
     fn governing(&self, from: &Path, kind: ResolutionKind) -> Governing {
         let (tsconfig, modules) = self.project_for(from, kind);
         let directory = from.parent().unwrap_or(from).to_owned();
-        let project = tsconfig.map(|config| config.path().to_owned());
+        let project = tsconfig.as_ref().map(|config| config.path().to_owned());
         // The outer map already separates directories. Only neighbours share these shards.
         let answers = Arc::clone(&self.answers.entry((project, directory, kind)).or_insert_with(|| {
             Arc::new(Answers::with_shard_amount(2))
         }));
-        Governing { modules, answers }
+        Governing { modules, answers, tsconfig }
     }
 
     /// The same runtime order supplies both a landed repository path and the
@@ -127,6 +127,7 @@ impl Resolvers {
         for path in paths.config.resolve_path_alias(request) {
             let path = path.normalize();
             let Some(mapped) = path.to_str() else { continue };
+            if let Some(candidates) = candidates.as_deref_mut() { self.mapped_to(root, &path, candidates); }
             match self.lookup(&paths.resolver, &paths.resolver, from, mapped, ResolutionKind::Runtime, (root, candidates.as_deref_mut()), Some(root)) {
                 None => continue,
                 Some(Target::File(file)) => {
