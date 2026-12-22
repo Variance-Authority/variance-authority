@@ -1,13 +1,13 @@
 /**
- * Move a checkout's record onto a newer milestone, keeping the tests it ran.
+ * Move a checkout's record onto a newer milestone, keeping the cases it ran.
  *
  * A checkout's record is the milestone it was laid on with its own runs
  * folded in, and its ledger (`own-layer.ts`) says which tests are whose. When
  * a fetch brings a newer snapshot of the mainline, the record is rebuilt from
  * that snapshot's bytes with this checkout's tests laid over it, the way a
- * run's are: their rows, their crossings, their cases and their cases' Eyes
- * journals replace the milestone's, and every other test is the new
- * milestone's, unaltered.
+ * run's are. A file a run that still counts finished is this checkout's whole;
+ * of any other it ran, only the cases whose last run counts are. Every other
+ * case is the milestone's, and evidence and date come from that one answer.
  *
  * Only forward along HEAD's history. The new snapshot must be an ancestor of
  * HEAD and descend from the pinned one; a snapshot of a commit this branch
@@ -21,7 +21,6 @@
 
 // compass: variance-authority.reach
 
-import { execFileSync } from 'node:child_process';
 import { readFile, rm } from 'node:fs/promises';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { carriedSources } from './carried-sources.js';
@@ -46,6 +45,8 @@ import { landedOf, ranOn, standKey } from './standing-after.js';
 import { opensFetched, type LastFetched } from './mainline-layer.js';
 import { pinOf, readOwnLayer, writeOwnLayer, type OwnLayer, type OwnState } from './own-layer.js';
 import { writeCoverageBytes } from './record-bytes.js';
+import { ancestor, runRefusals, withKeptRuns, type IsAncestor } from './runs-that-count.js';
+import { laidLast, testPlaces } from './test-places.js';
 
 type RepinDrop = 'newer-record' | 'no-row' | 'unplaceable' | 'probes';
 
@@ -55,7 +56,7 @@ export type Repin =
       readonly repinned: true;
       readonly from: string;
       readonly to: string;
-      /** Test files whose rows, and the cases beside them, the record keeps from this checkout. */
+      /** Test files the record keeps evidence of from this checkout: every case, or only those its runs in part ran. */
       readonly kept: readonly string[];
       /** Test files the record keeps only the cases of: their rows are the new record's. */
       readonly cased: readonly string[];
@@ -110,9 +111,6 @@ export async function repinOwnLayer(coverageFile: string, record: LastFetched, r
   return locked.held ? locked.value : { repinned: false, why: 'busy' };
 }
 
-/** Whether `older` is an ancestor of `newer`; `undefined` when Git cannot say. */
-type IsAncestor = (older: string, newer: string) => boolean | undefined;
-
 function refusal(layer: OwnLayer | undefined, record: LastFetched, isAncestor: IsAncestor): RepinRefusal | undefined {
   const pinned = layer?.pinned;
   if (pinned === undefined) return 'unpinned';
@@ -133,6 +131,7 @@ async function repin(coverageFile: string, record: LastFetched, root: string, la
   let milestone: Buffer;
   let instrumentation: string;
   let texts: ModuleTexts;
+  let milestoneTests: readonly string[];
   let published: CommitRuns | undefined;
   try {
     ownBytes = await readFile(coverageFile);
@@ -147,52 +146,54 @@ async function repin(coverageFile: string, record: LastFetched, root: string, la
     // it answers for every test.
     instrumentation = whole.view.instrumentation;
     texts = textsIn(whole.view);
+    milestoneTests = Array.from(whole.view.testPath.all(), (path) => whole.view.string(path));
   } catch {
     return { repinned: false, why: 'unreadable' };
   }
   const held = new Set(own.tests.map((test) => test.file));
   const rejected = new Map<string, RepinDrop>();
   const cased = layer.cased ?? [];
-  // A negative ancestry check in a shallow clone can hide an older ancestor.
-  const carried = new Set([...layer.ran, ...cased].flatMap((state) => state.carriedFrom ?? []));
-  const verified = carried.size === 0 ||
-    execFileSync('git', ['rev-parse', '--is-shallow-repository'], { cwd: root, encoding: 'utf8' }).trim() !== 'false'
-    ? new Set<string>()
-    : new Set([...carried].filter((commit) => refusedStand(isAncestor, commit, record.commit, true) === undefined));
-  const standing = (ledger: readonly OwnState[], refused: Map<string, RepinDrop>): OwnState[] => ledger.flatMap((state) => {
-    const preserved = state.carriedFrom?.some((commit) => verified.has(commit)) === true;
-    // Cases cross the regions of the record they were laid in, so they move with its probes.
-    const reason = instrumentation !== own.instrumentation ? 'probes' : refusedStand(isAncestor, state.commit, record.commit, preserved);
-    // A partial observation can be older while its unrun siblings still
-    // have divergent, verified evidence. Keep their respective identities.
-    const refusal = preserved && reason === 'newer-record' ? undefined : reason;
-    if (refusal === undefined) return [state];
-    for (const file of state.files) refused.set(file, refusal);
-    return [];
-  });
-  // A row stands only where the record this checkout laid still holds it.
-  const states = standing(layer.ran, rejected).flatMap((state) => {
-    for (const file of state.files) if (!held.has(file)) rejected.set(file, 'no-row');
-    const files = state.files.filter((file) => held.has(file));
+  // Cases cross the regions of the record they were laid in, so they move with its probes.
+  const refusals = runRefusals(root, layer, record.commit, isAncestor);
+  const refusing = (states: readonly OwnState[]): Refusal => (instrumentation === own.instrumentation ? refusals(states) : () => 'probes');
+  const standing = (ledger: readonly OwnState[], refused: Map<string, RepinDrop>, refusal: Refusal): OwnState[] => ledger.flatMap((state) => {
+    const files = state.files.filter((file) => {
+      const why = refusal(state.commit, file);
+      if (why !== undefined) refused.set(file, why);
+      return why === undefined;
+    });
     return files.length === 0 ? [] : [{ ...state, files }];
   });
   // Cases a run landed without measuring stand on their own commit, under
   // whichever row the new record holds of their file. Refused, they are not
-  // this checkout's to keep, whoever's row their file stands on.
+  // this checkout's to keep, whosever row their file stands on.
   const staleCases = new Map<string, RepinDrop>();
-  const casedStates = standing(cased, staleCases);
-  const kept = new Set(states.flatMap((state) => state.files));
+  const casedStates = standing(cased, staleCases, refusing(cased));
   const casedKept = new Set(casedStates.flatMap((state) => state.files));
-  const keptCases = new Set([...[...kept].filter((file) => !staleCases.has(file)), ...casedKept]);
-  // Of a file whose row a later partial run keeps, that run's cases stand and
-  // the refused landing's do not: the runs record names which it laid.
+  // The runs record says which run each case last ran in, for its evidence as
+  // for its date: a file is this checkout's whole where the run that finished
+  // it still counts, and else only its cases whose last run does.
   const runsBefore = await readCommitRuns(coverageFile);
-  const stands = [...(runsBefore?.landings ?? []).map((landing) => ({ ...landing, commit: runsBefore!.commit })), ...(runsBefore?.standing ?? [])];
-  const partly = new Map([...kept].filter((file) => staleCases.has(file)).map((file) => {
-    const at = new Set(states.filter((state) => state.files.includes(file)).map((state) => state.commit));
-    // A file the runs record names no cases of keeps none.
-    return [file, new Set(stands.flatMap((stand) => stand.commit !== undefined && at.has(stand.commit) && stand.partly?.includes(file) === true ? stand.cases?.[file] ?? [] : []))] as const;
-  }));
+  const { places } = testPlaces({ commit: own.commit, runs: runsBefore, tests: [...held] });
+  const refusedRun = refusing(layer.ran);
+  const counts = (commit: string | undefined, file: string): boolean => commit !== undefined && refusedRun(commit, file) === undefined;
+  const whole = new Set<string>();
+  const partly = new Map<string, ReadonlySet<string>>();
+  const states = standing(layer.ran, rejected, (commit, file) => {
+    const why = refusedRun(commit, file);
+    const place = places.get(file);
+    // A row stands only where the record this checkout laid still holds it.
+    if (place === undefined) return why ?? 'no-row';
+    const named = laidLast(place, file, (run) => counts(run.commit, file));
+    // Of a file the runs record says nothing of, the ledger alone answers.
+    const finished = place.assumed === true ? place.partly === undefined && why === undefined : counts(place.commit, file);
+    if (why !== undefined && !finished && named.size === 0) return why;
+    if (finished && !staleCases.has(file)) whole.add(file);
+    else partly.set(file, named);
+    return undefined;
+  }).map((state) => withKeptRuns(state, places, record.commit, isAncestor, refusals(layer.ran)));
+  const kept = new Set(states.flatMap((state) => state.files));
+  const keptCases = new Set([...whole, ...casedKept]);
   // A row the new record replaced is dropped, though cases of its file stand.
   const dropped = [...rejected.keys()].filter((file) => !kept.has(file));
   const droppedBecause: Partial<Record<RepinDrop, number>> = {};
@@ -225,8 +226,7 @@ async function repin(coverageFile: string, record: LastFetched, root: string, la
   }, partly);
   const cases = laid === undefined ? undefined : followRowsIn({ index: laid }, view, texts, edits).index;
   const eyes = repinnedEyes(milestoneCases.eyes, ownCases, cases, keptCases, partly);
-  const recorded = Array.from(view.testPath.all(), (path) => view.string(path));
-  const runs = repinnedRuns(runsBefore, commit, record, published, recorded, kept);
+  const runs = repinnedRuns(runsBefore, commit, record, published, milestoneTests, { whole, partly, counts });
 
   // The snapshot first: its new rows beside the old runs record read the
   // milestone's tests from the old pin, which only widens, where the new runs
@@ -245,19 +245,14 @@ async function repin(coverageFile: string, record: LastFetched, root: string, la
   };
 }
 
-/**
- * Keep observations made since the milestone and verified divergent commits.
- * Older observations and observations Git cannot place read the milestone.
- */
-function refusedStand(
-  isAncestor: IsAncestor, commit: string, milestone: string, canPlaceCarried: boolean,
-): RepinDrop | undefined {
-  const followsMilestone = isAncestor(milestone, commit);
-  if (followsMilestone === true) return undefined;
-  if (followsMilestone === undefined) return 'unplaceable';
-  const precedesMilestone = isAncestor(commit, milestone);
-  if (precedesMilestone === true) return 'newer-record';
-  return precedesMilestone === false && canPlaceCarried ? undefined : 'unplaceable';
+/** Why a run at `commit` does not count for `file`; absent when it does. */
+type Refusal = (commit: string, file: string) => RepinDrop | undefined;
+
+/** What a checkout keeps of the files it ran: some whole, and of the others the cases named, from the runs that count. */
+interface KeptRuns {
+  readonly whole: ReadonlySet<string>;
+  readonly partly: ReadonlyMap<string, ReadonlySet<string>>;
+  readonly counts: (commit: string | undefined, file: string) => boolean;
 }
 
 /**
@@ -368,66 +363,60 @@ function repinnedEyes(
 }
 
 /**
- * The runs record once the record stands on `record`: the runs at its commit
- * as they were, for the tests it keeps, its change now starting at the new
- * milestone, each kept test standing where the record placed it, beside the
- * runs that ran it in part since, and every other test where the run that
- * published the record left it (`published`, which a fetch keeps beside the
- * snapshot): landed at the milestone, or standing where that record says, and
- * at the milestone where it says nothing. A kept test the record places
- * nowhere stands where its runs started, assumed, and with no start either the
- * record says nothing of where its tests stand.
+ * The runs record once the record stands on `record`, its change starting there:
+ * a file the checkout keeps whole stands where its own runs left it, and every
+ * other where the run that published the record left it (`published`), or at the
+ * milestone where that says nothing, with the checkout's partial runs that still
+ * count beside it, naming only the cases kept from them. A kept file neither
+ * places stands where the checkout's runs started, assumed; with no start either
+ * the record says nothing of where its tests stand.
  */
 function repinnedRuns(
   held: CommitRuns | undefined,
   commit: string | undefined,
   record: LastFetched,
   published: CommitRuns | undefined,
-  recorded: readonly string[],
-  kept: ReadonlySet<string>,
+  milestoneTests: readonly string[],
+  { whole, partly, counts }: KeptRuns,
 ): CommitRuns | undefined {
   if (held === undefined) return undefined;
+  // What the checkout keeps of a run of its own at `at`.
+  const mine = (run: Pick<StandingEntry, 'files' | 'partly' | 'cases'>, at: string | undefined) => {
+    const part = new Map<string, readonly string[] | undefined>();
+    for (const file of run.partly ?? []) {
+      const named = partly.get(file);
+      if (whole.has(file)) part.set(file, run.cases?.[file]);
+      else if (named !== undefined && counts(at, file)) part.set(file, (run.cases?.[file] ?? []).filter((id) => named.has(id)));
+    }
+    return { files: run.files.filter((file) => whole.has(file)), ...partOf(part) };
+  };
   // The install and texts the record kept were measured at the commit it
   // named; moved to another, which repairs a runs record a crash left naming
   // another, they would be compared from the wrong one, so they are dropped
   // and compared from the new commit.
   const moved = commit !== undefined && commit !== held.commit;
   const landings = held.landings.flatMap((landing): Landing[] => {
-    const files = landing.files.filter((file) => kept.has(file));
-    const part = partlyIn(landing, (file) => kept.has(file));
-    if (files.length === 0 && part.partly === undefined) return [];
+    const its = mine(landing, held.commit);
+    if (its.files.length === 0 && its.partly === undefined) return [];
     const { partly: _part, cases: _cases, installed, texts, ...rest } = landing;
     return [{
       ...rest,
-      files,
-      ...part,
+      ...its,
       ...(moved || installed === undefined ? {} : { installed }),
       ...(moved || texts === undefined ? {} : { texts }),
     }];
   });
-  const here = new Set(whatLanded(landings).files);
   // One entry per stand; a stand's time is the one run's that put it there.
   // Two records may hold a stand of one run: its files and what it ran in part are both kept.
   type Group = { readonly stand: StandingEntry; readonly files: string[]; readonly partly: Map<string, readonly string[] | undefined> };
   const groups = new Map<string, Group>();
-  const standAt = ({ partly, cases, ...stand }: StandingEntry, files: readonly string[]): void => {
+  const standAt = ({ partly: part, cases, ...stand }: StandingEntry, files: readonly string[]): void => {
     const group: Group = groups.get(standKey(stand)) ?? { stand, files: [], partly: new Map() };
     group.files.push(...files);
-    for (const file of partly ?? []) group.partly.set(file, cases?.[file]);
+    for (const file of part ?? []) group.partly.set(file, cases?.[file]);
     groups.set(standKey(stand), group);
   };
-  // The ledger says which tests are this checkout's, and the runs record where
-  // each stands and what it ran on there: a run that ran one in part left it
-  // where it stood, and stays beside it.
-  const carry = (standing: readonly StandingEntry[] | undefined, take: (file: string) => boolean, ours: (file: string) => boolean): string[] =>
-    (standing ?? []).flatMap((entry) => {
-      const { files: its, partly: _part, cases: _cases, ...stand } = entry;
-      const files = its.filter(take);
-      standAt({ ...stand, files: [], ...partlyIn(entry, ours) }, files);
-      return files;
-    });
-  const placed = new Set(carry(held.standing, (file) => kept.has(file), (file) => kept.has(file)));
-  const others = new Set(recorded.filter((file) => !kept.has(file)));
+  const others = new Set(milestoneTests.filter((file) => !whole.has(file)));
   const milestone = new Set(others);
   // A test the record landed stands at its commit, whatever its standing says;
   // the landings are laid after the standing all the same, being later runs, so
@@ -436,37 +425,31 @@ function repinnedRuns(
   // A record that did not run every test says where the others stand, and
   // they keep that stand: moved to its commit, the change since would be
   // charged to nobody.
-  carry(published?.standing, (one) => milestone.delete(one), (one) => others.has(one));
+  for (const entry of published?.standing ?? []) {
+    const { partly: _part, cases: _cases, ...stand } = entry;
+    standAt({ ...stand, files: [], ...partlyIn(entry, (one) => others.has(one)) }, entry.files.filter((one) => milestone.delete(one)));
+  }
   for (const [landing, files] of landed) {
     // A run that landed a test in part at the milestone stays beside wherever the test stands.
     standAt({ commit: record.commit, files: [], ...ranOn(landing), ...landedOf(landing), ...partlyIn(landing, (one) => others.has(one)) }, files);
   }
   standAt({ commit: record.commit, files: [] }, [...milestone]);
+  // The checkout's runs come after the milestone's, whose cases theirs replaced.
+  const placed = new Set([...others, ...whatLanded(landings).files]);
+  for (const entry of held.standing ?? []) {
+    const { partly: _part, cases: _cases, ...stand } = entry;
+    const { files, ...part } = mine(entry, entry.commit);
+    standAt({ ...stand, files: [], ...part }, files);
+    for (const file of files) placed.add(file);
+  }
   // Where the record cannot place a kept test, it stands where the runs started,
   // assumed, and with no start the record does not say (`commit-runs.ts`).
-  const unplaced = [...kept].filter((file) => !here.has(file) && !placed.has(file));
+  const unplaced = [...whole, ...partly.keys()].filter((file) => !placed.has(file));
   if (held.over !== undefined) standAt({ commit: held.over, files: [], assumed: true }, unplaced);
   const known = unplaced.length === 0 || held.over !== undefined;
-  // Both records list their stands earliest first; where they share one, the
-  // published order holds, and a stand only this checkout holds keeps its place
-  // before the next one they share.
-  const shared = new Set((published?.standing ?? []).map(standKey));
-  const heldOrder = (held.standing ?? []).map(standKey);
-  const order: string[] = [];
-  let next = 0;
-  for (const key of shared) {
-    const at = heldOrder.indexOf(key, next);
-    if (at >= 0) {
-      order.push(...heldOrder.slice(next, at).filter((one) => !shared.has(one)));
-      next = at + 1;
-    }
-    order.push(key);
-  }
-  order.push(...heldOrder.slice(next).filter((one) => !shared.has(one)));
-  const standing = [...new Set([...order, ...groups.keys()])]
-    .map((key) => groups.get(key)!)
-    .filter(({ files: its, partly }) => its.length > 0 || partly.size > 0)
-    .map(({ stand, files: its, partly }) => ({ ...stand, files: [...new Set(its)].sort(codeUnitOrder), ...partOf(partly) }));
+  const standing = [...groups.values()]
+    .filter(({ files, partly: part }) => files.length > 0 || part.size > 0)
+    .map(({ stand, files, partly: part }) => ({ ...stand, files: [...new Set(files)].sort(codeUnitOrder), ...partOf(part) }));
   const at = commit ?? held.commit;
   return {
     ...(at === undefined ? {} : { commit: at }),
@@ -476,14 +459,4 @@ function repinnedRuns(
     ...(known ? { standing } : {}),
     landings,
   };
-}
-
-/** Whether `older` is an ancestor of `newer` in `root`, or `undefined` when git cannot say. */
-function ancestor(root: string, older: string, newer: string): boolean | undefined {
-  try {
-    execFileSync('git', ['merge-base', '--is-ancestor', older, newer], { cwd: root, stdio: 'ignore' });
-    return true;
-  } catch (error) {
-    return (error as { status?: number }).status === 1 ? false : undefined;
-  }
 }

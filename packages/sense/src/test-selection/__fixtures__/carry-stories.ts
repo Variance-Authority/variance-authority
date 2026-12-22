@@ -16,8 +16,10 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect } from 'vitest';
 import { caseSectionsAt } from '../case-record.js';
+import { writeOwnLayer } from '../own-layer.js';
 import { keepRecord, type Compare } from './carry-comparison.js';
 import { caseOf, commit, flagged, held, noted, owed, runElsewhere, runTests, selected, touching, walking, type Walk } from './carry-contract.js';
+import { mainlineOf, movedOnto, readFrom } from './carry-moved.js';
 import type { Ran, Stood } from './carry-ran.js';
 import { renamedSubject, type Since } from './carry-since.js';
 import type { Paths } from './carry-visits.js';
@@ -470,5 +472,25 @@ export async function renamedThenEdited(ask: Since): Promise<void> {
     await writeFile(join(walk.root, moved), touching(walk.text, 'first'));
 
     check(walk, 'an edit under the name the mainline gave it', await ask(walk, mainline), []);
+  });
+}
+
+/** A run of one case of a file and a move to a newer mainline record, in the order `readFirst` says: each case is the last run's that ran it, and an edit selects by it. */
+export async function partOfAFileThenMoved(readFirst: boolean): Promise<void> {
+  const [pays, refunds] = [`${A} > pays`, `${A} > refunds`];
+  await walking(effects(), { [pays]: ['first'], [refunds]: ['first'] }, async (walk) => {
+    await runTests(walk, [pays, refunds]);
+    await writeOwnLayer(walk.coverageFile, { pinned: { mainline: 'main', commit: walk.head }, ran: [] });
+    const next = await commit(walk, effects({ note: true }), 'the mainline moves on');
+    const mainline = mainlineOf(walk, { [pays]: ['second'], [refunds]: ['second'] });
+    await runTests(mainline, [pays, refunds]);
+    const here = await commit(walk, walk.text, 'work of this checkout');
+    if (readFirst) await movedOnto(walk, mainline, next);
+    await runTests(walk, [pays], { partial: true });
+    if (!readFirst) await movedOnto(walk, mainline, next);
+    check(walk, 'whose run each case is read from', await readFrom(walk), {
+      [pays]: { entered: ['top', 'outer', 'first'], at: [here] }, [refunds]: { entered: ['top', 'outer', 'second'], at: [next] },
+    });
+    check(walk, 'an edit only the newer mainline saw the file enter', await selected(walk, touching(walk.text, 'second')), [A]);
   });
 }

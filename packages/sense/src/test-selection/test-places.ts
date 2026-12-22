@@ -214,3 +214,12 @@ function lastRanIn(place: TestPlace, test: string, id: string): readonly TestPla
   }
   return [place, ...maybe];
 }
+
+/** The cases of `test` later partial runs named, where one run is known to have last run each and `counts` accepts it. */
+export function laidLast(place: TestPlace, test: string, counts: (run: TestPlace) => boolean): ReadonlySet<string> {
+  const named = new Set((place.partly ?? []).flatMap((part) => part.cases?.[test] ?? []));
+  return new Set([...named].filter((id) => {
+    const last = lastRanIn(place, test, id);
+    return last.length === 1 && counts(last[0]!);
+  }));
+}
