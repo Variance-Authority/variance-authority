@@ -48,19 +48,21 @@ fn missed_mapped_paths_belong_to_the_importers_effective_configuration() {
             let requests = ResolutionKind::Type.for_file();
             // Misses and shared answer-cache hits retain the same candidates.
             let tried = |request: &str| {
-                let mut candidates = Vec::new();
-                assert_eq!(resolvers.resolve_from(&root, &from, request, None, &requests, &mut candidates), None);
+                let mut missed = Vec::new();
+                assert_eq!(resolvers.resolve_from(&root, &from, request, None, &requests, &mut missed), None);
                 let mut again = Vec::new();
                 resolvers.resolve_from(&root, &from, request, None, &requests, &mut again);
-                assert_eq!(again, candidates);
-                candidates
+                assert_eq!(again, missed);
+                missed.sort();
+                missed.dedup();
+                missed
             };
-            let configured = mode != Tsconfig::Off;
-            for (request, mapped) in [("@app/missing", "src/missing"), ("@app/missing", "@app/missing"), ("@app/deep/x", "special/x"), ("@app/deep/x", "@app/deep/x"), ("@app/../x", "x")] {
-                let candidates = tried(request);
-                assert_eq!(candidates.iter().any(|path| path.as_str() == mapped || path.starts_with(&format!("{mapped}."))), configured, "{file} {request} {mapped}: {candidates:?}");
-                assert!(!candidates.iter().any(|path| path.starts_with("unrelated-") || path.starts_with("other/")), "{candidates:?}");
-            }
+            let mapped = |paths: &[&str]| if mode == Tsconfig::Off { vec![] } else { paths.iter().map(|path| (*path).to_owned()).collect() };
+            assert_eq!(tried("@app/missing"), mapped(&["@app/missing", "src/missing"]));
+            assert_eq!(tried("@app/deep/x"), mapped(&["@app/deep/x", "special/x"]));
+            assert_eq!(tried("@app/../x"), mapped(&["x"]));
+            assert!(tried("./relative").iter().all(|path| path.starts_with("src/relative")));
+            assert_eq!(tried("node:fs"), Vec::<String>::new());
         }
     }
     let _ = std::fs::remove_dir_all(&root);

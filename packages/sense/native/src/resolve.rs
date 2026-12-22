@@ -115,10 +115,10 @@ pub struct Resolvers {
     root_conditions: DashMap<PathBuf, Option<Arc<Resolver>>>,
     root_projects: DashMap<PathBuf, Option<Arc<RootPaths>>>,
     modules: Arc<Resolver>,
-    exact: Resolver,
+    exact: Arc<Resolver>,
     /// The stylesheet resolver: OXC's defaults and the stylesheet extensions,
     /// as `cloneWithOptions` in `resolve.ts` builds it.
-    styles: Resolver,
+    styles: Arc<Resolver>,
     /// The options `modules` was built with, which a condition set is cloned from:
     /// `clone_with_options` replaces options rather than merging them.
     options: ResolveOptions,
@@ -139,8 +139,10 @@ pub struct Resolvers {
     canonical: DashMap<PathBuf, Option<PathBuf>>,
     /// Files in one directory share answers for the same project and request kind.
     answers: DashMap<(Option<PathBuf>, PathBuf, ResolutionKind), Arc<Answers>>,
-    /// What a request missed before the file that answered, for every importer it is the same for.
-    passed_over: DashMap<witness::Lookup, Arc<[String]>>,
+    /// What OXC answered a package request, for every importer it is the same for.
+    asked: DashMap<witness::Lookup, Arc<witness::Held>>,
+    /// Directory → the nearest one a package request can read differently from.
+    places: DashMap<PathBuf, Option<Arc<Path>>>,
     /// The file system every resolver here reads, shared so an answer is
     /// mapped by the layouts that produced it.
     emitted: Emitted,
@@ -196,8 +198,8 @@ impl Resolvers {
             root_conditions: DashMap::new(),
             root_projects: DashMap::new(),
             modules,
-            exact,
-            styles,
+            exact: Arc::new(exact),
+            styles: Arc::new(styles),
             options,
             governs: condition_names.is_none() && tsconfig != Tsconfig::Off,
             governed: RwLock::new(HashMap::new()),
@@ -205,7 +207,8 @@ impl Resolvers {
             declarations: DashMap::new(),
             canonical: DashMap::new(),
             answers: DashMap::new(),
-            passed_over: DashMap::new(),
+            asked: DashMap::new(),
+            places: DashMap::new(),
             emitted,
         }
     }
@@ -279,7 +282,7 @@ impl Resolvers {
             });
         }
         let mut elsewhere = false;
-        for resolver in [modules.as_ref(), &self.exact] {
+        for resolver in [modules.as_ref(), self.exact.as_ref()] {
             if let Some(Target::File(answer)) = self.lookup(resolver, modules, from, request, kind, (root, candidates.as_deref_mut()), None) {
                 match self.land(root, Spelling::Request(request), answer.path(), known) {
                     Landing::File(file) => return Some(file),

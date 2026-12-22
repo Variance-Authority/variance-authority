@@ -99,6 +99,33 @@ const APPEARING: readonly Appearing[] = [
     added: 'packages/provider/preferred/value.js',
   },
   {
+    name: 'an import of a folder whose manifest repeats the package name',
+    importer: 'src/value.ts',
+    files: {
+      ...LINKED,
+      'packages/provider/kit/package.json': PROVIDER,
+      'packages/provider/kit/legacy/value.js': 'export const value = 1;\n',
+      'src/value.ts': "import { value } from 'provider/kit';\nexport const used = value;\n",
+    },
+    kind: 'imports',
+    before: 'packages/provider/kit/legacy/value.js',
+    added: 'packages/provider/kit/preferred/value.js',
+  },
+  {
+    name: 'an import of a package whose source is a folder with its own manifest',
+    importer: 'src/value.ts',
+    files: {
+      ...LINKED,
+      'packages/provider/package.json': '{ "name": "provider", "source": "./folder", "module": "./preferred/value.js", "main": "./legacy/value.js" }\n',
+      'packages/provider/folder/package.json': '{ "main": "./value.js" }\n',
+      'packages/provider/folder/value.js': 'export const value = 1;\n',
+      'src/value.ts': "import { value } from 'provider';\nexport const used = value;\n",
+    },
+    kind: 'imports',
+    before: 'packages/provider/legacy/value.js',
+    added: 'packages/provider/preferred/value.js',
+  },
+  {
     name: 'a mapped folder with a manifest',
     importer: 'src/mapped.ts',
     files: {
@@ -197,4 +224,20 @@ describe.each([
     expect(deleted.warm).toEqual([{ to: before, kind }]);
     expect(deleted.same.warm).toEqual(deleted.same.cold);
   });
+});
+
+it('answers a package that imports its own name, and not the same import from outside it', async () => {
+  const source = "import { value } from 'kit';\nexport const used = value;\n";
+  const at = await indexedCheckout({
+    ...LINKED,
+    'kit/package.json': '{ "name": "kit", "exports": "./value.js" }\n',
+    'kit/value.js': 'export const value = 1;\n',
+    'kit/own.ts': source,
+    'src/outside.ts': source,
+  }, []);
+  const { warm, cold } = await at.answers();
+  expect(warm).toEqual(cold);
+  const edges = (file: string) => warm.find((record) => record.file === file)?.edges;
+  expect(edges('kit/own.ts')).toEqual([{ to: 'kit/value.js', kind: 'imports' }]);
+  expect(edges('src/outside.ts')).toBeUndefined();
 });
