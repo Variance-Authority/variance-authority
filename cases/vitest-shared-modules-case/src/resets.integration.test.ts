@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { decodeTestCoverage } from '@variance-authority/sense/coverage';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 const execute = promisify(execFile);
@@ -36,7 +37,7 @@ interface Report {
  */
 async function run(
   name: string,
-  env: { readonly FIXTURE_RESETS: string; readonly FIXTURE_ISOLATE?: string; readonly FIXTURE_CONCURRENT?: string; readonly FIXTURE_LIFECYCLE?: string },
+  env: { readonly FIXTURE_RESETS: string; readonly FIXTURE_ISOLATE?: string; readonly FIXTURE_CONCURRENT?: string; readonly FIXTURE_LIFECYCLE?: string; readonly FIXTURE_RECORD?: string },
 ) {
   const report = resolve(directory, `${name}.json`);
   const loads = resolve(directory, `${name}.loads`);
@@ -112,6 +113,23 @@ describe('a Vitest run that keeps its module graph across files', () => {
       'second file > counts from one: passed',
       'second file > counts from one again, whatever the test before it left: passed',
       'second file > tallies from zero: passed',
+    ]);
+  });
+});
+
+describe('a recorded run of isolated modules', () => {
+  it('gives every test the values each module was loaded with, and records both files', async () => {
+    const coverageFile = resolve(directory, 'recorded.va');
+    const { output, tests, loads } = await run('recorded', { FIXTURE_RESETS: 'isolator', FIXTURE_RECORD: coverageFile });
+
+    expect(tests.map((test) => test.replace(/^.*: /, '')), output).toEqual(Array(6).fill('passed'));
+    expect(loads, output).toBe(1);
+    // The recording's runner is Vitest's to load, so the isolator has nothing to say of it.
+    expect(output).not.toContain('stays shared');
+    const coverage = decodeTestCoverage(await readFile(coverageFile));
+    expect(coverage.tests.map((test) => [test.file, test.complete]).sort()).toEqual([
+      [expect.stringMatching(/one\.case\.ts$/), true],
+      [expect.stringMatching(/two\.case\.ts$/), true],
     ]);
   });
 });
