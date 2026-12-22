@@ -8,14 +8,12 @@ description: How to use `variance`, the Variance Authority CLI. Read it before y
 Every command here reads. It reads a file a run left, a watcher that is still
 listening, the test-selection recording, or the checkout's source. None of them
 renders, navigates, clicks, replays an event or starts a suite. Never drive the
-page from here to manufacture the reading. When you rerun a test to distill
-it, its evidence comes back through the same commands.
+page from here to manufacture the reading.
 
 ## Questions about the code
 
-`variance ask` answers about the source `variance index` read. These are its
-main questions; pick the one that fits what you hold, each is one command, and
-its link holds the complete flags:
+`variance ask` answers about the source `variance index` read. Pick the row that
+fits what you hold: each is one command, and its link holds the complete flags.
 
 | You hold | Ask | Example |
 |---|---|---|
@@ -34,6 +32,7 @@ its link holds the complete flags:
 | A name and an area | [the files there that import it](references/workspace-discover.md) | `variance ask discover --imports src/billing/retry.ts#PaymentRetry --path '^src/checkout/'` |
 | A file | [what it reaches through its imports, nearest first; `--declares <regex>` keeps the ones declaring a name](references/workspace-discover.md) | `variance ask discover --from src/billing/invoice.ts --declares Retry` |
 | A file | [what reaches it through imports, and the Next.js routes it is loaded for](references/workspace-discover.md) | `variance ask discover --to src/billing/invoice.ts` |
+| A file, or lines of it | [the recorded tests that ran it](references/covering.md) | `variance covering --file src/billing/invoice.ts --line 10-20` |
 | Two files | [the files on import paths between them](references/code-orientation.md) | `variance ask discover --from src/PriceCard.tsx --to src/pricing/price.ts` |
 | Two questions | [the files both answer](references/workspace-intersection.md) | `variance ask intersection 'symbol --name PaymentRetry' 'discover --from src/checkout/'` |
 | A file or directory and text to find only there | [the matching lines](references/workspace-discover.md) | `variance ask discover --path '^src/billing/' --text retryCount` |
@@ -93,7 +92,7 @@ condition holds.
 | What is a suite that has not finished doing? | [live run](references/live-run.md) | nothing arrives: [producers](references/producers.md) |
 | A reading, a field or a domain is unavailable | [producers](references/producers.md) | |
 | Which sections occupy a record's bytes? | [record storage](references/record-storage.md) | |
-| Which tests ran this line? What did my change do to the cases? | [covering](references/covering.md) | |
+| What did my change do to the cases? | [covering](references/covering.md) | |
 | Before a change: which own tests to read, and what in the area no test of its package runs? | [covering](references/covering.md#before-a-change-what-to-read-and-what-is-unguarded) | |
 | Does the test I wrote close the region `grow` named? | [covering](references/covering.md#does-the-test-close-the-region) | |
 | An answer ended with a `Gap`. What runs next, and what does it cost? Which reading answers this question at all? | [Fast, Smart, Deep](references/fsd.md) | the gap names Deep: [story](references/story.md) |
