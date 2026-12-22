@@ -80,6 +80,24 @@ describe('a `createVariance` session in a spec whose tests cannot be counted', (
   });
 });
 
+describe('a `createVariance` session that records nothing', () => {
+  it.each([
+    ['a description of the run', runOf],
+    ['a `testInfo`', (info: TestInfo) => info],
+  ])('observes, given %s', async (_, given) => {
+    await inRoot(async (root) => {
+      const variance = await createVariance(page, given(unread(root)), {
+        bundle: '',
+        baselines: resolve(root, 'baselines'),
+        materialization: { kind: 'in-place' },
+      });
+
+      await expect(variance.observe({} as Locator)).resolves.toEqual({});
+      await variance.close();
+    });
+  });
+});
+
 describe('a `createVariance` session that no reporter folds', () => {
   /** One session of `within`, on a page that enters the regions `hits` of the module `id` before it observes. */
   async function session(root: string, within: VarianceRun | TestInfo, { cacheRoot, id }: { readonly cacheRoot: string; readonly id: string }, hits: readonly number[]): Promise<void> {

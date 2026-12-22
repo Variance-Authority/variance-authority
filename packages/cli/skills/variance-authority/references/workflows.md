@@ -15,7 +15,7 @@ latest release. Below, each path names the references that cover its steps.
 - **Review a pull request** ([path](https://variance-authority.dev/docs/path-code-review)):
   the handover, then [covering](covering.md) for a function it flags
   🔴 and [the whole change](covering.md#ask-about-the-whole-change-at-review-time),
-  then `variance layers`, then `review --fail-on-uncovered` or `--fail-on-lost` as the [gate](../SKILL.md#what-each-command-needs).
+  then `variance layers`, then `review --fail-on-uncovered` or `--fail-on-lost` as the [gate](commands.md#exit-codes).
 - **Keep a test suite lean** ([path](https://variance-authority.dev/docs/path-lean-suite)):
   [covering](covering.md), then
   [case preconditions](case-preconditions.md), then
