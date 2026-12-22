@@ -29,8 +29,9 @@ MainObservation(o, claimed, milestone) ==
 
 Ledger(o, owned) == [c \in Cases |-> IF c \in owned THEN o[c] ELSE ""]
 Trusted(s) == {c \in PR : s.ledger[c] = s.observations[c]}
-\* Reusing a file also carries the case evidence from unexecuted siblings.
-WithSiblings(owned) == IF (owned \cap B) # {} THEN owned \cup B ELSE owned
+\* A file owned for one case is owned for that case. The wrong policy keeps its unrun sibling too.
+WithSiblings(owned) == IF Policy = "partial-keeps-siblings" /\ (owned \cap B) # {}
+                       THEN owned \cup B ELSE owned
 
 Restore(milestone) ==
     LET trusted == Trusted(artifact) IN
@@ -122,12 +123,12 @@ Next == Keep1 \/ Main2 \/ Take2 \/ Select2 \/ Shard2 \/ Fold2 \/ Keep2 \/
 
 \* What is true by the time each answer is published, written down as plain facts, without
 \* ReadAt, MainObservation, Ledger, Source or Dependency. The pull request ran A at P1 and `ran` at P2.
-\* Main ran the rest. A file kept for one case keeps its unrun sibling at main's M2.
+\* Main ran the rest, the unrun sibling of a case in B too, at M2 and then at M3.
 Third == phase \in {"kept-2", "taken-3-early", "repeated-a", "published-3", "ready-3", "selected-3"}
 Folding == phase \in {"sharded-2", "folded-2"}
 RanByNow == {"A"} \cup (IF Third \/ Folding THEN ran ELSE {})
 SeenAt == [c \in Cases |-> CASE c = "A" -> "P1" [] c \in RanByNow -> "P2"
-                              [] c = "main" /\ Third -> "M3" [] OTHER -> "M2"]
+                              [] Third -> "M3" [] OTHER -> "M2"]
 OwnRun == [c \in Cases |-> CASE c = "A" -> "P1" [] c \in RanByNow -> "P2" [] OTHER -> ""]
 Moved == IF Third THEN (B \ ran) \cup (IF undo THEN {"A"} ELSE {}) ELSE B
 
@@ -155,7 +156,8 @@ claims == IF published THEN Findings(obs, ownedAt, Judged \ selected) ELSE {}
 gaps == IF published THEN (selected \cap Judged) \X {Push} \X {"as it was"} ELSE {}
 
 \* Keeping the fold for the next push answers nothing, and must leave this checkout's record alone.
-KeptUntouched == phase = "kept-2" => \A c \in B : obs[c] = SeenAt[c]
+\* Main's third record is not there yet.
+KeptUntouched == phase = "kept-2" => \A c \in B : obs[c] = IF c \in ran THEN "P2" ELSE "M2"
 
 ReplayProfile == phase = "selected-3" /\ ran = {"B1"} /\ undo
 Export ==

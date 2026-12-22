@@ -1,0 +1,29 @@
+{
+  "model": "tools/tla-test-plans/evidence/RecordMove.tla",
+  "replays": [
+    { "file": "packages/cli/src/commands/milestone-pin-cases.test.ts", "suite": "unit" }
+  ],
+  "config": [
+    "INIT Init",
+    "NEXT Next",
+    "CHECK_DEADLOCK FALSE",
+    "INVARIANT Grounded",
+    "INVARIANT Accounted"
+  ],
+  "checks": [
+    {
+      "name": "after a move, each case is read from the newest run that counts and ran it",
+      "config": ["CONSTANT Policy = \"contract\"", "INVARIANT Export"],
+      "cases": { "file": "packages/cli/src/commands/__fixtures__/record-move.cases.json", "count": 10 }
+    },
+    { "name": "own-whole-file", "config": ["CONSTANT Policy = \"own-whole-file\""], "violates": "Grounded" },
+    { "name": "own-finished-files", "config": ["CONSTANT Policy = \"own-finished-files\""], "violates": "Grounded" },
+    { "name": "own-cases-that-ran", "config": ["CONSTANT Policy = \"own-cases-that-ran\""], "violates": "Grounded" },
+    { "name": "keep-what-it-stopped-entering", "config": ["CONSTANT Policy = \"keep-what-it-stopped-entering\""], "violates": "Grounded" },
+    { "name": "count-refused-runs", "config": ["CONSTANT Policy = \"count-refused-runs\""], "violates": "Grounded" },
+    { "name": "count-only-the-last-vouched-run", "config": ["CONSTANT Policy = \"count-only-the-last-vouched-run\""], "violates": "Grounded" },
+    { "name": "count-the-mainlines-runs", "config": ["CONSTANT Policy = \"count-the-mainlines-runs\""], "violates": "Grounded" },
+    { "name": "date-by-the-old-mainline", "config": ["CONSTANT Policy = \"date-by-the-old-mainline\""], "violates": "Grounded" },
+    { "name": "date-by-refused-runs", "config": ["CONSTANT Policy = \"date-by-refused-runs\""], "violates": "Grounded" }
+  ]
+}
