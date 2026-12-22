@@ -20,14 +20,16 @@ import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { coveringChange, distancesToSources, type CoveringRegion } from '@variance-authority/sense/covering';
 import { coveringTestsInFile, type ExecutionIndex, type SourceTestRange } from '@variance-authority/sense/execution';
-import { hunksOf, type LineRange } from '@variance-authority/sense/change';
+import { placeCases } from '@variance-authority/sense/cases';
+import { hunksOf, placedModule, type LineRange } from '@variance-authority/sense/change';
 import { caseHeard } from '@variance-authority/sense/case-said';
 import { recordedCommit } from '@variance-authority/sense/coverage';
-import type { LeftOutLines } from '@variance-authority/sense/grow-area';
+import { leftOutOf, type LeftOutLines } from '@variance-authority/sense/grow-area';
 import type { Relations } from '@variance-authority/core/relate';
 import { codeUnitOrder as order } from '@variance-authority/core/segment';
 import { unrunOf } from './covering-frame.js';
-import { leftOutFunctions } from './left-out.js';
+import { readExecutionFor } from './execution-input.js';
+import { carriedLines, leftOutFunctions } from './left-out.js';
 import { rowsCut } from './record-rows-text.js';
 import { caseOrder } from './review-json.js';
 import type { Reach, ReviewRegion } from './review.js';
@@ -161,12 +163,6 @@ export function regionsOf(
   });
 }
 
-/** The tree's text of a changed file as lines, or absent when it cannot be read. */
-export async function treeLines(root: string, file: string): Promise<readonly string[] | undefined> {
-  const text = await readFile(resolve(root, file), 'utf8').catch(() => undefined);
-  return text?.split(/\r?\n/);
-}
-
 /**
  * For each changed module, the test files one import away from it or declaring
  * it: the tests a reviewer expects to exercise it. Measured by the file graph
@@ -200,36 +196,80 @@ export interface RecordedRegions {
   readonly ran?: true;
 }
 
+/** One record's answer for a change. */
+export interface RecordAnswer {
+  /** The case index as the record numbers it, with a file whose lines are not the tree's whole. */
+  readonly cases: ExecutionIndex;
+  readonly regions: ReadonlyMap<string, RecordedRegions>;
+  /** The files none of whose recorded regions has a place in the tree, each with why. */
+  readonly unplaced: ReadonlyMap<string, string>;
+}
+
 /**
  * Each changed file's regions as one record names them, at the tree's lines.
  * `now` is the tree's changed lines in the record's names, `record` the
- * coverage record whose tests the distances are measured for, `index` its case
- * index at the tree's lines, and `placed` the files whose record is not at them,
- * each with the functions a comment left out of its recording, carried there.
+ * coverage record whose tests the distances are measured for, and `read` its
+ * case index for `now`, as the record numbers it.
+ *
+ * The record can be older than the change, and then its lines are not the
+ * tree's: a line written above a function would read as written in whichever
+ * function stood there. So its regions are placed first, by the placement
+ * `covering --file` answers with ({@link placeCases}).
  */
 export async function recordedRegions(
   record: string,
-  index: ExecutionIndex,
+  read: ExecutionIndex,
   now: ReadonlyMap<string, readonly LineRange[]>,
   relations: Relations,
   root: string,
   removed: Removed,
-  placed: ReadonlyMap<string, LeftOutLines['functions']> = new Map(),
-): Promise<ReadonlyMap<string, RecordedRegions>> {
+): Promise<RecordAnswer> {
+  const texts = new Map<string, string>();
+  for (const file of now.keys()) {
+    const text = await readFile(resolve(root, file), 'utf8').catch(() => undefined);
+    if (text !== undefined) texts.set(file, text);
+  }
+  const { cases, index, leftOut: carried, unplaced } = await placedIn(texts, record, read, now, root);
   const at = await recordedCommit(record);
   const known = new Set(index.modules.map((module) => module.file));
-  const leftOut = leftOutFunctions(root, [...now.keys()].filter((file) => known.has(file) && !placed.has(file)), { snapshot: record, ...(at === undefined ? {} : { cut: at }) });
-  const covered = coveringChange(index, now, { relations, leftOut: new Map([...leftOut, ...placed]) });
+  const leftOut = leftOutFunctions(root, [...now.keys()].filter((file) => known.has(file) && !carried.has(file)), { snapshot: record, ...(at === undefined ? {} : { cut: at }) });
+  const covered = coveringChange(index, now, { relations, leftOut: new Map([...leftOut, ...carried]) });
   const near = await nearTests(record, covered.filter((file) => file.recorded).map((file) => file.file), relations);
-  const answers = new Map<string, RecordedRegions>();
-  for (const change of covered) {
-    const lines = await treeLines(root, change.file);
-    answers.set(change.file, {
-      recorded: change.recorded,
-      regions: regionsOf(change.regions, near.get(change.file), now.get(change.file) ?? [], lines, change.file, removed, coveringTestsInFile(index, change.file)),
-    });
+  const regions = new Map(covered.map((change): [string, RecordedRegions] => [change.file, {
+    recorded: change.recorded,
+    regions: regionsOf(change.regions, near.get(change.file), now.get(change.file) ?? [], texts.get(change.file)?.split(/\r?\n/), change.file, removed, coveringTestsInFile(index, change.file)),
+  }]));
+  return { cases, regions, unplaced };
+}
+
+/**
+ * `read` with the regions of each file whose recorded lines are not the tree's
+ * put where they stand in `texts`, less those no lines there are known for,
+ * and the functions a comment left out of those files' recording beside them.
+ * Such a file is asked for whole, spelled as no line, since `now` does not number it.
+ */
+async function placedIn(texts: ReadonlyMap<string, string>, record: string, read: ExecutionIndex, now: ReadonlyMap<string, readonly LineRange[]>, root: string) {
+  const held = new Map(read.modules.flatMap(({ file }) => now.has(file) && texts.has(file) ? [[file, texts.get(file)!] as const] : []));
+  const drifted = new Map(held.size === 0 ? [] : [...placeCases(record, root, held, read.modules)]
+    .filter(([, { frame, cutApart }]) => cutApart === true || frame !== 'recorded'));
+  const leftOut = new Map<string, LeftOutLines['functions']>();
+  const unplaced = new Map<string, string>();
+  if (drifted.size === 0) return { cases: read, index: read, leftOut, unplaced };
+
+  for (const [file, { frame, at, cutApart, recorded, place }] of drifted) {
+    leftOut.set(file, carriedLines(recorded === undefined ? [] : leftOutOf(recorded, file)?.functions ?? [], place));
+    if (cutApart === true) unplaced.set(file, "the record's cases were cut from another text than its rows");
+    else if (frame !== 'mapped') {
+      const made = at === undefined ? '' : ` (the record was made at \`${at.slice(0, 12)}\`: fetch that commit if this clone lacks it)`;
+      unplaced.set(file, `the text the record's lines are numbered in could not be found${made}`);
+    }
   }
-  return answers;
+  const { index: cases } = await readExecutionFor(record, new Map([...now].map(([file, ranges]) => [file, drifted.has(file) ? [] : ranges])));
+  const modules = cases.modules.map((module) => {
+    const placement = drifted.get(module.file);
+    return placement === undefined ? module : placedModule(module, placement);
+  });
+  return { cases, index: { ...cases, modules }, leftOut, unplaced };
 }
 
 /**

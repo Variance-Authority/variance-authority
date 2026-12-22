@@ -30,7 +30,7 @@ import { OperatorError } from '../exit.js';
 import { ownRecord, recordedSuite } from './suite-record.js';
 import type { ParsedReview } from '../review-args.js';
 import { motionAgainst, motionOfRuns, runsWrote, type CoveringMotion } from './covering-motion.js';
-import { recordedExecutionFile } from './execution-input.js';
+import { readExecutionFor, recordedExecutionFile } from './execution-input.js';
 import { heldAsPrecondition, type HeldAsPrecondition } from './held-as-precondition.js';
 import { askedOnce, installDiff, type DiffPoint, type InstallDiff } from './installed.js';
 import { mainlineBase, mainlineMissed, type MainlineRecord } from './mainline-base.js';
@@ -40,7 +40,6 @@ import { baseCases, casesMoved, namesByFile } from './review-base-cases.js';
 import { everySuiteRegions } from './review-suites.js';
 import { rowBlobs } from './record-rows-text.js';
 import { ranAsTree, recordedRegions, removedText } from './review-region.js';
-import { placedRecord } from './review-placed.js';
 import { packagesReachedIn, type PackageReach } from './review-install.js';
 import { changedPackagesOf } from './review-changed-packages.js';
 import { diffPoint, diffSince } from './since.js';
@@ -325,9 +324,8 @@ export async function review(request: ParsedReview, { motion: moves = true } = {
   const from = await recordedExecutionFile(root, request.suite, recorded.file);
   const now = inTreeLines(changedLines(backward), root, readings);
   const removed = removedText(forward);
-  const placed = await placedRecord(from, root, now);
-  const changedCases = placed.cases;
-  const suiteRegions = await recordedRegions(from, placed.index, now, relations, root, removed, placed.leftOut);
+  const { cases: changedCases, regions: suiteRegions, unplaced: notPlaced } =
+    await recordedRegions(from, (await readExecutionFor(from, now)).index, now, relations, root, removed);
   const covered = request.coverage === true
     ? await everySuiteRegions(root, { ...(recorded.declared === undefined ? {} : { suite: recorded.declared.name }), record: from, index: changedCases }, suiteRegions, now, relations, removed, names)
     : suiteRegions;
@@ -378,7 +376,7 @@ export async function review(request: ParsedReview, { motion: moves = true } = {
   const record = measured.length > 0 && fresh.size === measured.length ? 'ran' : 'before';
   const head = await reviewedCommit(point.repository, root);
   // A suite that ran the file as the tree has it answers for it.
-  const unplaced = [...placed.unplaced].flatMap(([file, reason]) => covered.get(file)?.ran === true ? [] : [{ file, reason }]);
+  const unplaced = [...notPlaced].flatMap(([file, reason]) => covered.get(file)?.ran === true ? [] : [{ file, reason }]);
   const gap = await probesGap(from, root, request.suite);
   // The baseline is the mainline's record whatever base the cases were read from, fetched here when nothing asked for it yet.
   const drift: ReviewDrift = runs === undefined ? { unchecked: 'no runs record stands beside this record, so which test files this change observed whole is not known' } : await readReviewDrift({

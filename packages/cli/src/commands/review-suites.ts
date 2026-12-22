@@ -104,7 +104,8 @@ export async function everySuiteRegions(
     const ran = ranAsTree(record, files, index, names);
     if (ran.size === 0) return undefined;
     const lines = new Map([...now].filter(([file]) => ran.has(file)));
-    return { ran, regions: await recordedRegions(record, index, lines, relations, root, removed) };
+    const { regions } = await recordedRegions(record, index, lines, relations, root, removed);
+    return { ran, regions };
   });
   const others = readings.flatMap((reading) => reading === undefined || 'missed' in reading ? [] : [reading]);
   if (others.length === 0) return own;
