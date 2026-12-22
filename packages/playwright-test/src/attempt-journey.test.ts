@@ -401,10 +401,11 @@ describe('an attempt\'s journey', () => {
   });
 
   it.each([
-    ['', false],
-    [', though the page dropped it', true],
-  ])('comes off when the test ends where services announce and nothing records them%s', async (_, drops) => {
-    const { context, jar, written, call } = contextWithJar();
+    ['', []],
+    [', though the page dropped it', ['drops']],
+    [', and a request that left without it costs the test nothing', ['loses']],
+  ])('comes off when the test ends where services announce and nothing records them%s', async (_, when) => {
+    const { context, jar, written, call, socket } = contextWithJar();
     const varianceJourney = varianceEventFixtures.varianceJourney as unknown as (
       args: object,
       use: (journey: string | undefined) => Promise<void>,
@@ -419,9 +420,11 @@ describe('an attempt\'s journey', () => {
       },
       async () => {
         seen.push(jar.size);
-        call('storageState', () => seen.push(jar.size))();
+        const read = call('storageState', () => seen.push(jar.size));
+        if (when.includes('loses')) socket('ws://shop.test/live');
+        read();
         seen.push(jar.size);
-        if (drops) jar.clear();
+        if (when.includes('drops')) jar.clear();
       },
       { project: { use: {} } } as unknown as TestInfo,
     );
