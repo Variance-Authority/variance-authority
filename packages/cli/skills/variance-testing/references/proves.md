@@ -16,7 +16,11 @@ break skips a branch. Another takes it every time by setting its condition to
 `true` or `false`. A continuation or handler is skipped. Each
 condition, operator and value of a function's own code is broken on its own
 too, a fine break: a condition negated, `&&` and `||` swapped, a comparison at
-its edge, a number bumped, a call statement or an object's property removed.
+its edge, a number bumped, a call statement, an object's property or an array's
+entry removed. A table of five entries in a function is five breaks, so its rows
+name the entries no test notices. An array inside another array is part of the
+entry around it and is not broken apart, a destructuring pattern has no
+entries, and a table outside every function is not broken.
 An `always taken` break considers the cases that took the branch and those that
 entered the nearest enclosing region with a unique match in the recording.
 This includes cases that reached the condition and took the other side.
@@ -150,8 +154,8 @@ grouping the break ran. The column still locates the operator. If a test reads
 source text from a runtime error, apply the replacement directly and run the test
 to check its verdict.
 
-A fine break changes one condition, operator, value, call or property and
-leaves the rest of the region working, so only its row counts the tests that
+A fine break changes one condition, operator, value, call, property or array
+entry and leaves the rest of the region working, so only its row counts the tests that
 proved it. Vitest tries fine breaks, and so does Jest with jest-circus, its default runner:
 under Rstest and Playwright no row reads proven. The same verdict rules apply
 to a test that checks by throwing and a test that calls `expect`.

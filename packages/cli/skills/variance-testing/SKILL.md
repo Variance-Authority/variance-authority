@@ -506,8 +506,8 @@ variance proves --file src/permissions.test.ts -- <command>...
    passes. A break of a whole region, `returns nothing`, `skipped` or
    `always taken`, counts the tests that `failed`: they need the region to run,
    which is no proof that they check what it works out. Only a fine break, one
-   condition, operator, value, call or property changed, reads `proven`: a test
-   whose check, in the asked file, a helper the record does not probe, or a
+   condition, operator, value, call, property or array entry changed, reads
+   `proven`: a test whose check, in the asked file, a helper the record does not probe, or a
    library such as a property runner, rejected what the break gave. `Noticed by
    code` is a test that code stopped instead, a crash in the source or on a line
    of the test: not proof. Where no test proves the row and it names a line of
