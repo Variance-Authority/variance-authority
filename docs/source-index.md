@@ -214,21 +214,35 @@ it runs.
 These commands read what `variance index` published, and do not scan:
 
 ```bash
-variance select --since <ref>
 variance reach --since <ref>
 variance covering --since <ref>
 variance ask symbol --name <name>
 # With `source: { dirs: ["src"], relations: true }` in variance.config.json.
-variance run --since <ref>
 variance run --against <ref>
 ```
 
 Each one reads the index as it was last published. Run `variance index` after
 the checkout changes and before them — in CI, as its own step after the cache
-restore. `variance select`, and a runner's selection through it, also brings
-the index up to the checkout before it measures hops, since a hop is an import
-the checkout holds now. When the index cannot be updated, a leg runs every
-selected test file and says why.
+restore.
+
+Two commands skip work on what the index says, so each first brings it up to
+the checkout:
+
+```bash
+variance select --since <ref>   # and a runner's selection through it
+variance run --since <ref>
+```
+
+An index that cannot be updated may lack the import a change arrives through.
+Both commands print the reason and skip less:
+
+- `variance run --since` observes every subject.
+- `variance select` runs every test file when the change holds a file the
+  record holds nothing about, since only an import could say which tests that
+  file reaches. When the record holds every changed file, it skips what it
+  would have skipped.
+- A leg runs every selected test file, since a hop is an import the checkout
+  holds now.
 
 When a reader finds no index, or one it can read only up to a bad segment, the
 answer depends on where it runs. In CI it exits with an error that names

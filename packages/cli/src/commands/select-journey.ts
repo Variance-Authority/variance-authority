@@ -9,6 +9,7 @@ import { readExecutionFor } from './execution-input.js';
 import { installDiff, installDiffOfPatch, patchPreimages, withoutManifests } from './installed.js';
 import { beyondOf, withWhole } from './select-beyond.js';
 import { journeySuite, restingOf } from './select-before.js';
+import { unreadHits } from './select-groups.js';
 import { suiteOf, type SuiteReading, type SuiteRequest } from './select-suite.js';
 import type { Held } from './select-local.js';
 import { withEdits, type SelectInput } from './select.js';
@@ -71,7 +72,7 @@ export async function journeyReading(
   if (installed !== undefined && 'whole' in installed) {
     return fall({ at: request.execution, given: true, ground: { kind: 'no-install', whole: installed.whole } }, { changed: [...changedLines(text).keys()] });
   }
-  if (request.relations === undefined) await indexUpToCheckout(request.root, undefined, !request.noGit);
+  const stale = request.relations === undefined ? await indexUpToCheckout(request.root, undefined, !request.noGit) : undefined;
   const relations = request.relations ?? await relationsFor(request.root, ['.'], [], [], request.noGit);
   // A bump or a moved manifest is the files it changed, changed whole.
   const beyond = beyondOf(relations, installed);
@@ -94,8 +95,17 @@ export async function journeyReading(
     ...(unmeasured === undefined ? {} : { unmeasured }),
     ...(declared?.ignore === undefined ? {} : { ignore: declared.ignore }),
   };
-  const narrowing = await selectJourneyFile(request.execution, changed, options)
-    ?? narrowByJourneys((await readExecutionFor(request.execution, changed)).index, changed, options);
+  const ask = async (asked: Omit<typeof options, 'relations'>) => await selectJourneyFile(request.execution, changed, asked)
+    ?? narrowByJourneys((await readExecutionFor(request.execution, changed)).index, changed, asked);
+  if (stale !== undefined) {
+    // Asked with no graph, the journeys leave unread exactly the files they cannot place.
+    const { relations: _older, ...alone } = options;
+    const unplaced = withoutManifests((await ask(alone)).unread, installed?.manifests ?? []);
+    const group = { diff: text, changed: [...changed.keys()] };
+    const hit = unreadHits([group], new Map([[undefined, installed]]), stale, unplaced).get(group);
+    if (hit?.kind === 'install') return fall({ ...base, ground: { kind: 'no-install', whole: hit.whole } }, { changed: group.changed });
+  }
+  const narrowing = await ask(options);
   const unread = [...withoutManifests(narrowing.unread, installed?.manifests ?? []), ...beyond.unplaced].sort();
   const every = withEveryReading({ ...narrowing, unread, readings }, changed.keys());
   return fall({ ...base, ground: { kind: 'read', narrowing: every } }, { changed: [...changed.keys()], relations });

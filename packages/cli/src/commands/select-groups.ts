@@ -11,8 +11,9 @@
  * the journal's commit is no change for a test that ran later on a branch that
  * merged it.
  *
- * A group whose change cannot be read, whose install cannot be compared, or
- * whose change moves what the suite rests on runs whole, and a note names it.
+ * A group whose change cannot be read or placed, whose install cannot be
+ * compared, or whose change moves what the suite rests on runs whole, and a
+ * note names it.
  * Only every group doing so runs the suite.
  */
 
@@ -38,7 +39,7 @@ export interface Group {
   readonly changed: readonly string[];
 }
 
-/** Why a group runs whole: its change unread, its install not compared, or what the suite rests on moved by it. */
+/** Why a group runs whole: its change unread, its install or a file not placed, or what the suite rests on moved by it. */
 export type Hit =
   | { readonly kind: 'undiffable' }
   | { readonly kind: 'install'; readonly whole: string }
@@ -60,14 +61,17 @@ export async function groupsOf(stands: readonly Stand[], diff: string, snapshot:
 }
 
 /**
- * The groups that run whole because their change, install comparison or
- * install reach could not be established. `installs` is keyed by the stand's
- * commit, `undefined` for the journal's own.
+ * The groups that run whole because their change, install comparison or reach
+ * could not be established. `installs` is keyed by the stand's commit,
+ * `undefined` for the journal's own. `unplaced` is the changed files the record
+ * holds nothing about: only the graph places one, and with `indexRefusal` it is
+ * an older commit's, which may lack the import that reaches a test.
  */
 export function unreadHits(
   groups: readonly Group[],
   installs: ReadonlyMap<string | undefined, InstallDiff | undefined>,
   indexRefusal: string | undefined,
+  unplaced: readonly string[] = [],
 ): Map<Group, Hit> {
   const hits = new Map<Group, Hit>();
   for (const group of groups) {
@@ -76,10 +80,16 @@ export function unreadHits(
       continue;
     }
     const installed = installs.get(group.stand?.commit);
-    if (installed === undefined) continue;
-    if ('whole' in installed) hits.set(group, { kind: 'install', whole: installed.whole });
-    else if (indexRefusal !== undefined && (installed.packages.length > 0 || installed.moved.length > 0)) {
+    if (installed !== undefined && 'whole' in installed) {
+      hits.set(group, { kind: 'install', whole: installed.whole });
+      continue;
+    }
+    if (indexRefusal === undefined) continue;
+    const file = group.changed.find((one) => unplaced.includes(one));
+    if (installed !== undefined && (installed.packages.length > 0 || installed.moved.length > 0)) {
       hits.set(group, { kind: 'install', whole: `${indexRefusal}, so the changed install's reach could not be established` });
+    } else if (file !== undefined) {
+      hits.set(group, { kind: 'install', whole: `${indexRefusal}, and the record holds nothing about ${file}` });
     }
   }
   return hits;

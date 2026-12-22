@@ -16,7 +16,7 @@ import { planFor } from './plan.js';
 import { historyFor, recordedJourneys, storeFor, suiteJourney, writeArtifactToDisk } from './resources.js';
 import { identityOf } from './history.js';
 import { narrowingFor } from './narrowing.js';
-import { relationsFor, scanSourceDirs } from './source-graph.js';
+import { indexUpToCheckout, relationsFor, scanSourceDirs } from './source-graph.js';
 import { writeCliRunReport } from './run-report.js';
 import { suiteIgnore } from './select-before.js';
 import { publishedLine } from './share.js';
@@ -57,7 +57,8 @@ export async function runCommand(
   // implies `--against` wherever a graph is configured: the walk has already
   // happened by then, and a run that narrowed itself and could not say why is
   // the one shape this is worth avoiding.
-  const narrowing = await narrowingFor(
+  const stale = parsed.since === undefined ? undefined : await indexUpToCheckout(process.cwd());
+  const resolved = await narrowingFor(
     {
       ...(parsed.since !== undefined ? { since: parsed.since } : {}),
       ...(parsed.against !== undefined ? { against: parsed.against } : {}),
@@ -66,6 +67,10 @@ export async function runCommand(
     },
     effective.source?.dirs ?? [],
   );
+  // An older graph may lack the import a change arrives through, so nothing is ruled out on it.
+  const narrowing = stale === undefined || resolved.since === undefined
+    ? resolved
+    : { ...resolved, since: { ...resolved.since, install: { whole: stale } } };
 
   const identity = identityOf(parsed, process.env);
 

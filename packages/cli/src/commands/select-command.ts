@@ -157,6 +157,7 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
     changedLines,
     withWholeFiles,
     changeOfDiff,
+    changeOfFiles,
     withEveryReading,
   } = await import('@variance-authority/sense/change');
   const { keptTexts } = await import('@variance-authority/sense/covering');
@@ -341,7 +342,10 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   // Read the index for a Markdown question or a stand still open to narrowing.
   const readIndex = changes.markdown !== undefined || [...installs.values()].some((installed) => installed === undefined || !('whole' in installed));
   const stale = request.relations === undefined && readIndex ? await indexUpToCheckout(here, undefined, !request.noGit) : undefined;
-  const hits = unreadHits(groups, installs, stale);
+  const { declared } = await namedSuite(here, request.suite);
+  // Asked with no graph, the record leaves unread exactly the files it cannot place.
+  const alone = stale === undefined ? undefined : await recordAgainst(here, changeOfFiles(groups.flatMap((group) => group.changed)), { at, checkout: request.root, unmeasured: unmeasuredOf(declared), ignore: declared?.ignore, undone: false });
+  const hits = unreadHits(groups, installs, stale, withoutManifests(alone?.narrowing.unread ?? [], manifests));
   const unread = suiteHit(groups, hits);
   const graph = () => request.relations ?? relationsFor(here, ['.'], [], [], request.noGit);
   // Markdown can outrank an unread install only through a current graph.
@@ -357,7 +361,6 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   const beyond = new Map([...installs].map(([stand, installed]) => [stand, beyondOf(currentGraph, installed)] as const));
   const beyondFiles = (group: Group) => beyond.get(group.stand?.commit)?.files ?? [];
   // What the suite rests on before reach, moved by a group's own diff or install, runs that group whole.
-  const { declared } = await namedSuite(here, request.suite);
   const suite = declared?.name;
   const what = (group: Group) =>
     group.stand !== undefined ? `the diff from ${group.stand.commit.slice(0, 12)}` : stands.length === 0 ? 'this diff' : `the diff from the journal's commit ${commit!.slice(0, 12)}`;
