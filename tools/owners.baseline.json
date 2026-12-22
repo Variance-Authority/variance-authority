@@ -701,6 +701,21 @@
   },
   {
     "idiom": "fresh-page",
+    "at": "cases/journey-tracing-case/src/own-fixture/guest.spec.mjs",
+    "count": 1
+  },
+  {
+    "idiom": "fresh-page",
+    "at": "cases/journey-tracing-case/src/own-fixture/plain.spec.mjs",
+    "count": 1
+  },
+  {
+    "idiom": "fresh-page",
+    "at": "cases/journey-tracing-case/src/own-fixture/signed-in.spec.mjs",
+    "count": 1
+  },
+  {
+    "idiom": "fresh-page",
     "at": "cases/journey-tracing-case/src/page-only/page-only.spec.mjs",
     "count": 4
   },
