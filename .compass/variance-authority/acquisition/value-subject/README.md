@@ -62,8 +62,9 @@ to shape it.
 - `packages/unit-test/src/shape.ts` — the shaping options
 - `packages/unit-test/src/collector.ts` — the refusal of a value capture by a document run
 - `packages/package/src/surface.ts` — `readSurface`, a workspace API surface as a value
-- `packages/package/src/manifest.ts`, `reach.ts`, `declare.ts` — what a manifest
-  offers and what each entrypoint reaches
+- `packages/sense/native/src/workspace_offerings.rs` — what a manifest offers,
+  the one reading of it; `packages/package/src/manifest.ts` hands it out
+- `packages/package/src/reach.ts`, `declare.ts` — what each entrypoint reaches
 
 ## Diagram
 

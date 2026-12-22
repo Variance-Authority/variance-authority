@@ -85,6 +85,11 @@ pub struct Configs {
 }
 
 impl Configs {
+    /// The configs as `view` holds them.
+    pub(crate) fn through(view: Arc<dyn oxc_resolver::FileSystem>) -> Configs {
+        Configs { view: Some(view), ..Configs::default() }
+    }
+
     /// Whether a file is at `path`, as the configs are read: through the
     /// view where there is one, else on the disk.
     pub(crate) fn is_file(&self, path: &Path) -> bool {

@@ -1,50 +1,4 @@
-/**
- * The entry a manifest declares for its bare name, and the packages that
- * declare none.
- */
-
-import { requested, subpathsOf } from './exports.js';
-
-/**
- * What a manifest writes for `key`, or `undefined` when it writes nothing. Node
- * reads a key written as `null` as one not written at all: `"exports": null`
- * falls back to `main`, as no `exports` does. The one test every reading of the
- * entry keys goes through.
- */
-function written(manifest: Record<string, unknown>, key: string): NonNullable<unknown> | undefined {
-  const value = manifest[key];
-  return value === undefined || value === null ? undefined : value;
-}
-
-/**
- * The `"."` a manifest with no `exports` opens: `types`, then `typings`, then
- * `main`, the order TypeScript reads them in.
- *
- * Without `exports`, Node loads `main` for the bare name and TypeScript takes
- * its declarations from these keys, so the bare name is published exactly as if
- * `exports` had written `"."`. The package's other files stay importable by path
- * and are not listed, so an import of one is reported as a deep import, past the
- * entry the package declares.
- */
-function legacyEntry(manifest: Record<string, unknown>): readonly (readonly [string, unknown])[] {
-  const written = [manifest['types'], manifest['typings'], manifest['main']].find((key) => typeof key === 'string');
-  return written === undefined ? [] : [['.', written]];
-}
-
-/**
- * Each subpath a manifest opens, with the target written for it: what `exports`
- * maps, by {@link subpathsOf}, or the legacy `"."` when it writes no `exports`.
- * Throws, naming `label`, on an `exports` Node refuses to load.
- */
-export function entrySubpaths(label: string, manifest: Record<string, unknown>): readonly (readonly [string, unknown])[] {
-  const exports = written(manifest, 'exports');
-  return exports === undefined ? legacyEntry(manifest) : subpathsOf(label, exports);
-}
-
-/** Whether a manifest is a package's own to publish: named, and not `private: true`. */
-export function isPublished(manifest: Record<string, unknown>): manifest is Record<string, unknown> & { readonly name: string } {
-  return typeof manifest['name'] === 'string' && manifest['private'] !== true;
-}
+/** Where an import between workspace packages lands, by what each package declares. */
 
 /** The packages whose files an import between packages is followed into, by what each declares. */
 export interface ImportTargets {
@@ -74,51 +28,6 @@ export interface ImportTargets {
    * refuses to load it.
    */
   readonly declared: ReadonlySet<string>;
-}
-
-/**
- * Whether a manifest declares an entry: writes any of `exports`, `main`,
- * `types` or `typings`, by {@link written}, so a `null` writes nothing. The one
- * answer to the question, for the import targets and the offerings alike.
- */
-export function declaresEntry(manifest: Record<string, unknown>): boolean {
-  return ['exports', 'main', 'types', 'typings'].some((key) => written(manifest, key) !== undefined);
-}
-
-/** The specifiers a published manifest declares, as `requested` keys. */
-function declaredBy(name: string, manifest: Record<string, unknown>): readonly string[] {
-  let subpaths: readonly (readonly [string, unknown])[];
-  try {
-    subpaths = entrySubpaths(name, manifest);
-  } catch {
-    return [];
-  }
-  return subpaths.filter(([subpath, target]) => target !== null && !subpath.includes('*')).map(([subpath]) => requested(`${name}${subpath.slice(1)}`));
-}
-
-/**
- * The published packages among `manifests`, the ones that declare no entry, and
- * the specifiers each declares, in one pass.
- *
- * An import into a published package that its entries do not open is past the
- * entry, whether or not the entry could be followed to a file: a `main` naming
- * a build output the checkout does not hold opens nothing, and every import of
- * the package is still one somebody wrote.
- */
-export function importTargets(manifests: Iterable<Record<string, unknown>>): ImportTargets {
-  const published = new Set<string>();
-  const unentered = new Set<string>();
-  const declared = new Set<string>();
-  for (const manifest of manifests) {
-    const name = manifest['name'];
-    if (typeof name !== 'string') continue;
-    if (isPublished(manifest)) {
-      published.add(name);
-      for (const key of declaredBy(name, manifest)) declared.add(key);
-    }
-    if (!declaresEntry(manifest)) unentered.add(name);
-  }
-  return { published, unentered, declared };
 }
 
 /**

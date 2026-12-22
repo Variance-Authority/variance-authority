@@ -159,7 +159,7 @@ pub(crate) fn imported_locals<'a>(layer: &'a Layer, row: usize) -> HashSet<&'a s
         .collect()
 }
 
-/// `requested` in `package/src/manifest.ts`: `"<package> .<rest>"`.
+/// `requested` in `package/src/exports.ts`: `"<package> .<rest>"`.
 pub(crate) fn requested(specifier: &str) -> (&str, String) {
     let name = package_name(specifier);
     (name, format!("{name} .{}", &specifier[name.len()..]))

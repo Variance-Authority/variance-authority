@@ -3,13 +3,16 @@
 
 // compass: variance-authority.reach.source-index
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use napi_derive::napi;
+use serde_json::{Map, Value};
 
 use crate::publication_inputs::Observed;
-use crate::read_napi::CheckoutText;
+use crate::workspace_checkout_view::configs;
 use crate::workspace_members::{declares, members, Tracked};
+use crate::workspace_offerings::{offerings, targets, Offering};
 
 /// One member: its manifest's path and the text it holds.
 ///
@@ -31,12 +34,82 @@ pub struct WorkspaceMembers {
     pub refused: Option<String>,
 }
 
+/// A published subpath and the source behind it, absolute.
+#[napi(object)]
+pub struct WorkspaceEntrypoint {
+    pub subpath: String,
+    pub source: String,
+}
+
+/// What of a package was not read, as its name or its name and a subpath, and
+/// why.
+#[napi(object)]
+pub struct WorkspaceUnread {
+    pub what: String,
+    pub why: String,
+}
+
+/// What one member publishes.
+#[napi(object)]
+pub struct WorkspacePackage {
+    pub name: String,
+    pub dir: String,
+    /// The offered manifest fields it writes, as JSON text: their values are the
+    /// manifest's own, of any shape.
+    pub declared: String,
+    pub entry: bool,
+    pub entrypoints: Vec<WorkspaceEntrypoint>,
+    pub unreadable: Vec<WorkspaceUnread>,
+}
+
+impl WorkspacePackage {
+    fn of(package: Offering, offered: &[String]) -> WorkspacePackage {
+        let written = offered.iter().filter_map(|key| Some((key.clone(), package.manifest.get(key)?.clone())));
+        let entrypoint =
+            |(subpath, source): (String, PathBuf)| WorkspaceEntrypoint { subpath, source: source.to_string_lossy().into_owned() };
+        WorkspacePackage {
+            declared: Value::Object(written.collect::<Map<_, _>>()).to_string(),
+            dir: package.dir.to_string_lossy().into_owned(),
+            entry: package.entry,
+            entrypoints: package.openings.into_iter().map(entrypoint).collect(),
+            unreadable: package.unreadable.into_iter().map(|(what, why)| WorkspaceUnread { what, why }).collect(),
+            name: package.name,
+        }
+    }
+}
+
+/// The members an import between packages is followed into, by what each
+/// declares, in code-unit order.
+#[napi(object)]
+pub struct WorkspaceTargets {
+    /// Every name published.
+    pub published: Vec<String>,
+    /// Every name with nothing written to enter it through.
+    pub unentered: Vec<String>,
+    /// Every specifier `exports` declares.
+    pub declared: Vec<String>,
+}
+
+impl WorkspaceTargets {
+    fn of(manifests: &[(PathBuf, Value)]) -> WorkspaceTargets {
+        let [published, unentered, declared] = targets(manifests);
+        WorkspaceTargets { published, unentered, declared }
+    }
+}
+
+/// What a workspace publishes.
+#[napi(object)]
+pub struct WorkspaceOfferings {
+    pub packages: Vec<WorkspacePackage>,
+    pub targets: WorkspaceTargets,
+}
+
 /// One workspace's checkout, as the disk holds it and as a sparse checkout
 /// leaves files out of it: git's index is read once, for every question asked
 /// of the same handle.
 #[napi]
 pub struct WorkspaceCheckout {
-    checkout: Tracked,
+    checkout: Arc<Tracked>,
 }
 
 #[napi]
@@ -69,38 +142,27 @@ impl WorkspaceCheckout {
         declares(&self.checkout)
     }
 
-    /// Whether a file is at `path`, absolute under the root: on the disk, or
-    /// left out of it by a sparse checkout.
-    #[napi(catch_unwind)]
-    pub fn holds(&self, path: String) -> bool {
-        self.checkout.is_file(Path::new(&path))
-    }
-
-    /// The text of the file at `path`, absolute under the root, read as
-    /// `holds` finds it, or why a file it holds is not read: the disk refuses
-    /// it, git's blob is not the file checkout writes, or its bytes are not
-    /// UTF-8. None where the checkout holds no file there.
-    #[napi(catch_unwind)]
-    pub fn text(&self, path: String) -> Option<CheckoutText> {
-        let at = Path::new(&path);
-        if !self.checkout.is_file(at) {
-            return None;
-        }
-        let read = self.checkout.read(at).and_then(|bytes| String::from_utf8(bytes).map_err(|_| format!("{path} is not UTF-8")));
-        Some(match read {
-            Ok(text) => CheckoutText { text: Some(text), unread: None },
-            Err(why) => CheckoutText { text: None, unread: Some(why) },
-        })
-    }
-
-    /// The files under `dir`, absolute under the root, that the glob
-    /// `pattern` matches, relative to `dir`, as the checkout holds them; the
-    /// reason where a directory on the way cannot be listed.
+    /// What the workspace's members publish, with the `offered` fields each
+    /// manifest writes, read as the checkout holds them.
+    /// Throws where the member list is refused.
     ///
-    /// bound: the files one published wildcard subpath matches.
+    /// bound: one row per workspace member and published subpath, never per file of the checkout.
     #[napi(catch_unwind)]
-    pub fn files(&self, dir: String, pattern: String) -> napi::Result<Vec<String>> {
-        self.checkout.files(Path::new(&dir), &pattern).map_err(napi::Error::from_reason)
+    pub fn offerings(&self, offered: Vec<String>) -> napi::Result<WorkspaceOfferings> {
+        let listed = members(&self.checkout).map_err(napi::Error::from_reason)?;
+        let targets = WorkspaceTargets::of(&listed.manifests);
+        let read = offerings(listed.manifests, &configs(&self.checkout), &|dir, pattern| self.checkout.files(dir, pattern));
+        Ok(WorkspaceOfferings { packages: read.into_iter().map(|package| WorkspacePackage::of(package, &offered)).collect(), targets })
+    }
+
+    /// What an import between members is followed into, from the manifests
+    /// alone: no config is read and no source is looked for.
+    ///
+    /// bound: one row per workspace member and specifier it declares, never per file of the checkout.
+    #[napi(catch_unwind)]
+    pub fn targets(&self) -> napi::Result<WorkspaceTargets> {
+        let listed = members(&self.checkout).map_err(napi::Error::from_reason)?;
+        Ok(WorkspaceTargets::of(&listed.manifests))
     }
 
     /// Every look this handle took at the disk since it was opened observing, or since the last call, with what it
@@ -117,5 +179,6 @@ impl WorkspaceCheckout {
 #[napi(catch_unwind)]
 pub fn open_workspace(root: String, observing: Option<bool>) -> WorkspaceCheckout {
     let root = Path::new(&root);
-    WorkspaceCheckout { checkout: if observing == Some(true) { Tracked::observed(root) } else { Tracked::new(root) } }
+    let checkout = if observing == Some(true) { Tracked::observed(root) } else { Tracked::new(root) };
+    WorkspaceCheckout { checkout: Arc::new(checkout) }
 }
