@@ -41,15 +41,12 @@ import { openTestCoverage, wholeCoverage } from './format-view.js';
 import { editsBetween, type EditOf } from './region-edit.js';
 import { withIndexLock } from './index-lock.js';
 import type { TestCoverage } from './coverage.js';
+import { keptByMove, type Kept, type RepinDrop, type ToMilestone } from './kept-by-a-move.js';
 import { partlyIn, partOf, whatLanded, type Landing } from './landings.js';
 import { landedOf, ranOn, standKey } from './standing-after.js';
 import { opensFetched, type LastFetched } from './mainline-layer.js';
-import { pinOf, readOwnLayer, writeOwnLayer, type OwnLayer, type OwnState } from './own-layer.js';
+import { pinOf, readOwnLayer, writeOwnLayer, type OwnLayer } from './own-layer.js';
 import { writeCoverageBytes } from './record-bytes.js';
-import { runRefusals, withKeptRuns, type IsAncestor } from './runs-that-count.js';
-import { laidLast, testPlaces } from './test-places.js';
-
-type RepinDrop = 'newer-record' | 'no-row' | 'unplaceable' | 'probes';
 
 /** What {@link repinOwnLayer} did, and why it left the pin when it did. */
 export type Repin =
@@ -112,6 +109,9 @@ export async function repinOwnLayer(coverageFile: string, record: LastFetched, r
   return locked.held ? locked.value : { repinned: false, why: 'busy' };
 }
 
+/** Whether `older` is an ancestor of `newer`; `undefined` when Git cannot say. */
+type IsAncestor = (older: string, newer: string) => boolean | undefined;
+
 function refusal(layer: OwnLayer | undefined, record: LastFetched, isAncestor: IsAncestor): RepinRefusal | undefined {
   const pinned = layer?.pinned;
   if (pinned === undefined) return 'unpinned';
@@ -151,64 +151,23 @@ async function repin(coverageFile: string, record: LastFetched, root: string, la
   } catch {
     return { repinned: false, why: 'unreadable' };
   }
-  const held = new Set(own.tests.map((test) => test.file));
-  const rejected = new Map<string, RepinDrop>();
-  const cased = layer.cased ?? [];
-  // Cases cross the regions of the record they were laid in, so they move with its probes.
-  const refusals = runRefusals(layer, record.commit, isAncestor, () => shallow(root));
-  const refusing = (states: readonly OwnState[]): Refusal => (instrumentation === own.instrumentation ? refusals(states) : () => 'probes');
-  const standing = (ledger: readonly OwnState[], refused: Map<string, RepinDrop>, refusal: Refusal): OwnState[] => ledger.flatMap((state) => {
-    const files = state.files.filter((file) => {
-      const why = refusal(state.commit, file);
-      if (why !== undefined) refused.set(file, why);
-      return why === undefined;
-    });
-    return files.length === 0 ? [] : [{ ...state, files }];
-  });
-  // Cases a run landed without measuring stand on their own commit, under
-  // whichever row the new record holds of their file. Refused, they are not
-  // this checkout's to keep, whosever row their file stands on.
-  const staleCases = new Map<string, RepinDrop>();
-  const casedStates = standing(cased, staleCases, refusing(cased));
-  const casedKept = new Set(casedStates.flatMap((state) => state.files));
-  // The runs record says which run each case last ran in, for its evidence as
-  // for its date: a file is this checkout's whole where the run that finished
-  // it still counts, and else only its cases whose last run does.
   const runsBefore = await readCommitRuns(coverageFile);
-  const { places } = testPlaces({ commit: own.commit, runs: runsBefore, tests: [...held] });
-  const refusedByHistory = refusals(layer.ran);
-  const refusedRun = refusing(layer.ran);
-  const counts = (commit: string | undefined, file: string): boolean => commit !== undefined && refusedRun(commit, file) === undefined;
-  const whole = new Set<string>();
-  const partly = new Map<string, ReadonlySet<string>>();
-  const states = standing(layer.ran, rejected, (commit, file) => {
-    const why = refusedRun(commit, file);
-    const place = places.get(file);
-    // A row stands only where the record this checkout laid still holds it.
-    if (place === undefined) return why ?? 'no-row';
-    const named = laidLast(place, file, (run) => counts(run.commit, file));
-    // Of a file the runs record says nothing of, the ledger alone answers.
-    const finished = place.assumed === true ? place.partly === undefined && why === undefined : counts(place.commit, file);
-    if (why !== undefined && !finished && named.size === 0) return why;
-    if (finished && !staleCases.has(file)) whole.add(file);
-    else partly.set(file, named);
-    return undefined;
-  }).map((state) => withKeptRuns(state, places, record.commit, isAncestor, refusedByHistory));
-  const kept = new Set(states.flatMap((state) => state.files));
+  const keeps = keptByMove({
+    layer, commit: own.commit, runs: runsBefore, tests: [...new Set(own.tests.map((test) => test.file))],
+    sameProbes: instrumentation === own.instrumentation,
+    toMilestone: (at) => toMilestone(root, at, record.commit, isAncestor),
+    sincePin: (at) => isAncestor(layer.pinned!.commit, at) === true,
+  });
+  const { whole, partly, ran, cased, dropped } = keeps;
+  const kept = new Set(ran.flatMap((state) => state.files));
+  const casedKept = new Set(cased.flatMap((state) => state.files));
   const keptCases = new Set([...whole, ...casedKept]);
-  // A row the new record replaced is dropped, though cases of its file stand.
-  const dropped = [...rejected.keys()].filter((file) => !kept.has(file));
-  const droppedBecause: Partial<Record<RepinDrop, number>> = {};
-  for (const file of dropped) {
-    const reason = rejected.get(file)!;
-    droppedBecause[reason] = (droppedBecause[reason] ?? 0) + 1;
-  }
   // The record names a commit its rows were cut at: this checkout's last run's
   // while it keeps a test that run left there, else the milestone's, and every
   // test it keeps from an earlier run stands where that run left it. A commit
   // none of them ran at would charge each test the change between that commit
   // and the milestone, which none of them saw.
-  const commit = states.some((state) => state.commit === own.commit) ? own.commit : record.commit;
+  const commit = ran.some((state) => state.commit === own.commit) ? own.commit : record.commit;
   // Under the milestone's probes, so a subset of nothing lays the milestone as it is.
   const subset = { ...ownSubset(own, kept), instrumentation, ...(commit === undefined ? {} : { commit }) };
   const ownCases = caseSectionsOf(ownBytes);
@@ -228,7 +187,7 @@ async function repin(coverageFile: string, record: LastFetched, root: string, la
   }, partly);
   const cases = laid === undefined ? undefined : followRowsIn({ index: laid }, view, texts, edits).index;
   const eyes = repinnedEyes(milestoneCases.eyes, ownCases, cases, keptCases, partly);
-  const runs = repinnedRuns(runsBefore, commit, record, published, milestoneTests, { whole, partly, counts });
+  const runs = repinnedRuns(runsBefore, commit, record, published, milestoneTests, keeps);
 
   // The snapshot first: its new rows beside the old runs record read the
   // milestone's tests from the old pin, which only widens, where the new runs
@@ -241,20 +200,13 @@ async function repin(coverageFile: string, record: LastFetched, root: string, la
   }));
   if (runs === undefined) await rm(commitRunsFile(coverageFile), { force: true });
   else await writeCommitRuns(commitRunsFile(coverageFile), runs);
-  await writeOwnLayer(coverageFile, { pinned: pinOf(record), ran: states, ...(casedStates.length === 0 ? {} : { cased: casedStates }) });
+  await writeOwnLayer(coverageFile, { pinned: pinOf(record), ran, ...(cased.length === 0 ? {} : { cased }) });
+  const droppedBecause: Partial<Record<RepinDrop, number>> = {};
+  for (const why of dropped.values()) droppedBecause[why] = (droppedBecause[why] ?? 0) + 1;
   return {
-    repinned: true, from: layer.pinned!.commit, to: record.commit, kept: [...kept], cased: [...casedKept].filter((file) => !kept.has(file)), dropped, droppedBecause,
+    repinned: true, from: layer.pinned!.commit, to: record.commit, kept: [...kept], cased: [...casedKept].filter((file) => !kept.has(file)),
+    dropped: [...dropped.keys()], droppedBecause,
   };
-}
-
-/** Why a run at `commit` does not count for `file`; absent when it does. */
-type Refusal = (commit: string, file: string) => RepinDrop | undefined;
-
-/** What a checkout keeps of the files it ran: some whole, and of the others the cases named, from the runs that count. */
-interface KeptRuns {
-  readonly whole: ReadonlySet<string>;
-  readonly partly: ReadonlyMap<string, ReadonlySet<string>>;
-  readonly counts: (commit: string | undefined, file: string) => boolean;
 }
 
 /**
@@ -379,7 +331,7 @@ function repinnedRuns(
   record: LastFetched,
   published: CommitRuns | undefined,
   milestoneTests: readonly string[],
-  { whole, partly, counts }: KeptRuns,
+  { whole, partly, counts }: Kept,
 ): CommitRuns | undefined {
   if (held === undefined) return undefined;
   // What the checkout keeps of a run of its own at `at`.
@@ -471,6 +423,16 @@ function ancestor(root: string, older: string, newer: string): boolean | undefin
   } catch (error) {
     return (error as { status?: number }).status === 1 ? false : undefined;
   }
+}
+
+/** Where `commit` stands to `milestone`. */
+function toMilestone(root: string, commit: string, milestone: string, isAncestor: IsAncestor): ToMilestone {
+  const follows = isAncestor(milestone, commit);
+  if (follows !== false) return follows === true ? 'since' : 'unknown';
+  const precedes = isAncestor(commit, milestone);
+  if (precedes !== false) return precedes === true ? 'before' : 'unknown';
+  // A negative ancestry check in a shallow clone can hide an older ancestor.
+  return shallow(root) ? 'unknown' : 'apart';
 }
 
 /** Whether the clone at `root` may hold only the end of its history. */
