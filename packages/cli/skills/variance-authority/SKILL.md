@@ -1,6 +1,6 @@
 ---
 name: variance-authority
-description: How to use `variance`, the Variance Authority CLI. Read it before you run a `variance` command.
+description: Answers where code is declared, used or implemented, what a file reaches, and which tests ran a line. Use when you hold such a question in a project with `@variance-authority/cli`, and before you run a `variance` command.
 ---
 
 # Variance Authority
