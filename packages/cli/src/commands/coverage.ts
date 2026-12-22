@@ -32,7 +32,7 @@ import { coverageSource, harnessOf, readSource, readWithin, type CoverageSource,
 import { countEntries, packageOwnership, type CountedEntry } from './coverage-packages.js';
 import { mainlineBase, mainlineMissed } from './mainline-base.js';
 import type { textOver } from './coverage-over-text.js';
-import { runsOf } from './record-runs.js';
+import { ranInPartAt, runsOf } from './record-runs.js';
 import { indexUpToCheckout, relationsFor } from './source-graph.js';
 import { coverageSessions, type CoverageSessions } from './coverage-sessions.js';
 import { asOperator, nothingRecorded } from './suite-record.js';
@@ -194,6 +194,8 @@ export async function coverage(request: ParsedCoverage, over: typeof textOver | 
     }
     const { index: base } = await readWithin(found.from, scope);
     const { commit, diff, repository } = await diffFromBase(found.commit, request.root, found);
+    const record = await runsOf(from, request.root);
+    const inPart = ranInPartAt(record.runs, recorded);
     bases.push({ ...(one === undefined ? {} : { name: one.name, kind: one.kind }), index: base });
     suites.push({
       ...named,
@@ -202,7 +204,7 @@ export async function coverage(request: ParsedCoverage, over: typeof textOver | 
       base: {
         from: found.from,
         commit,
-        change: coverageChange(base, index, { diff, ...carriedOver(await runsOf(from, request.root), repository) }),
+        change: coverageChange(base, index, { diff, ...carriedOver(record, repository), ...(inPart === undefined ? {} : { inPart }) }),
       },
     });
   }

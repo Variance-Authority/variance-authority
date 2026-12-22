@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -313,6 +313,18 @@ describe('the before layer of a landing', () => {
       const { root, base, execution, against } = await after(WHOLE, [EDITED]);
 
       expect(said(await motionAgainst(execution, against, { since: base, mergeBase: base }, root))).toEqual({ regions: [['round', 'lost']], not: [UNMEASURED] });
+    });
+
+    it('reads a runs record of another commit as no runs record, compared with a base named by `--against`', async () => {
+      const { root, base, execution, against, runs } = await after(WHOLE, [EDITED]);
+      const compared = async () => said(await motionAgainst(execution, against, { since: base, mergeBase: base }, root));
+      await writeCommitRuns(commitRunsFile(execution), { ...commitRunsAfter(undefined, undefined, {
+        instrumentation: 'fixture-instrumentation', commit: base, tests: [{ file: DISCOUNTS.file, complete: true, preconditions: [] }],
+      }), landings: runs.landings });
+      const foreign = await compared();
+      await rm(commitRunsFile(execution));
+
+      expect(foreign).toEqual(await compared());
     });
   });
 });

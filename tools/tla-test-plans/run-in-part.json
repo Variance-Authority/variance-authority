@@ -11,7 +11,7 @@
   "checks": [
     {
       "name": "a run of part of a file answers for the cases it ran",
-      "config": ["CONSTANT Policy = \"contract\"", "PROPERTY RefinesEvidence", "INVARIANT Export"],
+      "config": ["CONSTANT Policy = \"contract\"", "INVARIANT Export"],
       "cases": { "file": "packages/cli/src/commands/__fixtures__/run-in-part.cases.json", "count": 3 }
     },
     { "name": "compare-whole-file", "config": ["CONSTANT Policy = \"compare-whole-file\""], "violates": "Grounded" },

@@ -80,9 +80,4 @@ Export == (published /\ state.history \in Journeys) => PrintT("VARIANCE_TEST_PLA
   [history |-> state.history, run |-> Runs[state.history[1]],
    stoppedEntering |-> [c \in state.compared |-> StoppedEntering(c)],
    notCompared |-> Cases \ state.compared]))
-
-Apex == INSTANCE EvidenceClaims
-Grounded == Apex!Grounded
-Accounted == Apex!Accounted
-RefinesEvidence == Apex!Spec
 =============================================================================

@@ -53,6 +53,16 @@ export function runsOnce(record: string, root: string): RunsRead {
 }
 
 /**
+ * Which cases ran of each file the runs at `commit` ran in part, for every
+ * comparison that asks. The landings are of the runs record's own commit, so
+ * they answer for no other: `undefined` is not known, and an empty map is that
+ * every file those runs ran, they ran whole.
+ */
+export function ranInPartAt(runs: Pick<CommitRuns, 'commit' | 'landings'> | undefined, commit: string | undefined): RanInPart | undefined {
+  return runs === undefined || commit === undefined || runs.commit !== commit ? undefined : ranInPart(runs.landings);
+}
+
+/**
  * Which test files' cases the before layer holds for the runs at one commit,
  * by the run that wrote the case index last, or its file could not be read.
  */
@@ -73,7 +83,7 @@ export async function runsWrote(from: string, runs: Pick<CommitRuns, 'commit' | 
   const last = lastRun(from);
   if (last === 'unreadable') return { lastRunUnread: from };
   const { files } = whatLanded(runs.landings);
-  const inPart = ranInPart(runs.landings);
+  const inPart = ranInPartAt(runs, last === undefined ? runs.commit : last.commit) ?? new Map<string, ReadonlySet<string>>();
   if (last === undefined) return { compared: new Set(files), inPart };
   if (last.commit === undefined || last.commit !== runs.commit) return { compared: new Set(), unwritten: [...files], inPart };
   const written = new Set(last.files);
