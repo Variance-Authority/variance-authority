@@ -42,7 +42,7 @@ with the test runner and CI you already have.
 | ⚖️ **[Balanced CI shards](docs/sharding.md)** | Split the suite by recorded time instead of file count |
 | 🚨 **[Red build diagnosis](packages/cli/README.md#culprit-why-a-run-on-a-branch-went-red)** | Tell a breaking commit from a flaky test, test order or the environment |
 | 👁️ **[Visual review](docs/path-visual-review.md)** | Compare a screen before and after, down to the component that changed |
-| 🧱 **[Package boundaries](docs/boundaries.md)** | Declare the layers of a repository and check every import against them |
+| 🧱 **[Package boundaries](docs/boundaries.md)** | See the layers your packages form, and fail CI when an import breaks a rule you wrote |
 | 📦 **[Public API checks](docs/how-to-check-public-api.md)** | See what a change adds to or removes from a package's exports |
 | 🤖 **[Built for agents](docs/agent-workflows.md)** | Agent skills, an MCP server and short answers from the command line |
 
@@ -85,8 +85,8 @@ It is [measured on Kibana](docs/performance.md), a repository of more than
 | **[pytest](docs/python.md)** | ✅ | ✅ as a skip list | — | — |
 | **[JUnit Platform](docs/jvm.md)** | ✅ by test class | ✅ as a skip list | — | — |
 
-As a skip list: Variance names the tests to leave out, and you pass that list to
-your test command.
+As a skip list: Variance prints the test files your change does not reach, and
+your script leaves them out. Each framework's page shows how.
 
 Swift tests are not recorded; [choose them by build target](docs/polyglot.md).
 Using something else? [Record your own runner](packages/sense/README.md#record-a-runner-this-package-has-no-seam-for).
