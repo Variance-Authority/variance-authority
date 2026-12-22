@@ -10,7 +10,7 @@
     "INIT Init",
     "NEXT Next",
     "CHECK_DEADLOCK FALSE",
-    "INVARIANT SameSnapshot"
+    "INVARIANTS Grounded Accounted"
   ],
   "checks": [
     {
@@ -29,7 +29,14 @@
       "config": [
         "CONSTANT Policy = \"split\""
       ],
-      "violates": "SameSnapshot"
+      "violates": "Grounded"
+    },
+    {
+      "name": "stale read",
+      "config": [
+        "CONSTANT Policy = \"stale\""
+      ],
+      "violates": "Grounded"
     }
   ]
 }

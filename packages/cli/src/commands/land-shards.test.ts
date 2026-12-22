@@ -206,7 +206,7 @@ describe('landJourneys — N shard records into the one this repository reads', 
   });
 });
 
-/** @spec TLA+ ./__fixtures__/ShardFold.tla */
+/** @spec TLA+ ../../../../tools/tla-test-plans/evidence/ShardFold.tla */
 describe('shards must be observations of one run', () => {
   const digest = new Map([
     ['one', `sha256:${'1'.repeat(64)}`],

@@ -1,14 +1,16 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { canonicalize } from '@variance-authority/core/format';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { sha256HexBytes } from '../packages/core/src/format/sha256.ts';
-import { declaration, planPath } from './tla-plan-declaration.mjs';
+import { contractLaws, declaration, planPath } from './tla-plan-declaration.mjs';
 
 const prefix = 'VARIANCE_TEST_PLAN ';
+const contract = 'EvidenceClaims.tla';
+
 function verifiedJar(file) {
   const lock = JSON.parse(readFileSync(planPath('tools/tla-toolchain.json'), 'utf8'));
   if (!lock || typeof lock.url !== 'string' || !/^https:\/\/\S+$/.test(lock.url) || !/^[0-9a-f]{64}$/.test(lock.sha256 ?? '')) {
@@ -36,15 +38,35 @@ function casesFrom(output, label, expected) {
   return Buffer.from(`${JSON.stringify(cases, null, 2)}\n`);
 }
 
+/**
+ * The module TLC runs: the plan's model, held to the evidence contract.
+ *
+ * The model names its own `readings`, `claims`, `requested`, `gaps`, `pending`
+ * and `published`. The mapping is written here and not in the model, so TLC
+ * refuses a model that leaves one out, and no model can check a weaker contract.
+ */
+function heldToContract(model) {
+  return [
+    '---- MODULE Held ----',
+    `EXTENDS ${basename(model, '.tla')}`,
+    'Contract == INSTANCE EvidenceClaims',
+    ...contractLaws.map((law) => `${law} == Contract!${law}`),
+    'Refines == Contract!Spec',
+    '====',
+    '',
+  ].join('\n');
+}
+
 function runCheck(java, jar, directory, plan, check, index) {
   const label = `${plan.path}/${check.name}`;
   const config = join(directory, `${index}.cfg`);
-  writeFileSync(config, `${[...plan.config, ...check.config].join('\n')}\n`);
+  const refines = check.violates === undefined ? ['PROPERTY Refines'] : [];
+  writeFileSync(config, `${[...plan.config, ...check.config, ...refines].join('\n')}\n`);
   const run = spawnSync(java, [
-    '-XX:+UseParallelGC', '-Xmx512m', '-cp', jar, 'tlc2.TLC', '-workers', '1',
-    '-noGenerateSpecTE', '-metadir', join(directory, `states-${index}`), '-config', config, basename(plan.model),
+    '-XX:+UseParallelGC', '-Xmx512m', `-DTLA-Library=${dirname(plan.model)}`, '-cp', jar, 'tlc2.TLC', '-workers', '1',
+    '-noGenerateSpecTE', '-metadir', join(directory, `states-${index}`), '-config', config, 'Held.tla',
   ], {
-    cwd: dirname(plan.model),
+    cwd: directory,
     encoding: 'utf8',
     // Fail the check if a model stops converging instead of tying up the rules job.
     timeout: 30_000,
@@ -61,7 +83,7 @@ function runCheck(java, jar, directory, plan, check, index) {
   const states = /\b([\d,]+) distinct states found, 0 states left on queue\b/.exec(run.stdout)?.[1];
   if (!states || !run.stdout.includes('Model checking completed. No error has been found.')) throw fail('TLC did not complete exploration');
   if (Number(states.replaceAll(',', '')) === 0) throw fail('TLC found no reachable states');
-  console.log(`${label}: TLC explored ${states} distinct states`);
+  console.log(`${label}: TLC explored ${states} distinct states, all of them refining EvidenceClaims`);
   if (check.cases !== undefined) {
     const expected = check.cases.count ?? Number(states.replaceAll(',', '')) - check.cases.statesWithoutCases;
     return casesFrom(run.stdout, label, expected);
@@ -71,6 +93,9 @@ function runCheck(java, jar, directory, plan, check, index) {
 function verify(java, jar, plan, snapshots) {
   const directory = mkdtempSync(join(tmpdir(), 'variance-tla-plan-'));
   try {
+    // Beside `Held.tla`, where TLC looks first: a model's own folder cannot bring a contract in its place.
+    copyFileSync(resolve('tools/tla-test-plans/evidence', contract), join(directory, contract));
+    writeFileSync(join(directory, 'Held.tla'), heldToContract(plan.model));
     for (const [index, check] of plan.checks.entries()) {
       const artifact = runCheck(java, jar, directory, plan, check, index);
       if (artifact === undefined) continue;

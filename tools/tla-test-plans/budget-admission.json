@@ -1,5 +1,5 @@
 {
-  "model": "packages/cli/src/commands/__fixtures__/BudgetAdmission.tla",
+  "model": "tools/tla-test-plans/evidence/BudgetAdmission.tla",
   "replays": [
     {
       "file": "packages/cli/src/commands/select-budget-contract.test.ts",
@@ -8,41 +8,60 @@
   ],
   "config": [
     "INIT Init",
-    "NEXT Plan",
-    "CHECK_DEADLOCK FALSE",
-    "INVARIANTS EditsRun NoStranger WithinBudget FillsBudget Export"
+    "NEXT Next",
+    "CHECK_DEADLOCK FALSE"
   ],
   "checks": [
     {
       "name": "budget admission",
       "config": [
-        "CONSTANT Policy = \"edits-outside\""
+        "CONSTANT Policy = \"edits-outside\"",
+        "INVARIANTS EditsRun RunOrLeft WithinBudget FillsBudget Export"
       ],
       "cases": {
         "file": "packages/cli/src/commands/__fixtures__/select-budget-contract.cases.json",
-        "statesWithoutCases": 1
+        "statesWithoutCases": 9
       }
     },
     {
       "name": "edits-priced",
       "config": [
-        "CONSTANT Policy = \"edits-priced\""
+        "CONSTANT Policy = \"edits-priced\"",
+        "INVARIANT EditsRun"
       ],
       "violates": "EditsRun"
     },
     {
+      "name": "edits-priced-unnamed",
+      "config": [
+        "CONSTANT Policy = \"edits-priced\"",
+        "INVARIANT Accounted"
+      ],
+      "violates": "Accounted"
+    },
+    {
+      "name": "cut-unnamed",
+      "config": [
+        "CONSTANT Policy = \"cut-unnamed\"",
+        "INVARIANT Accounted"
+      ],
+      "violates": "Accounted"
+    },
+    {
       "name": "edits-free",
       "config": [
-        "CONSTANT Policy = \"edits-free\""
+        "CONSTANT Policy = \"edits-free\"",
+        "INVARIANT WithinBudget"
       ],
       "violates": "WithinBudget"
     },
     {
       "name": "unknown-is-new",
       "config": [
-        "CONSTANT Policy = \"unknown-is-new\""
+        "CONSTANT Policy = \"unknown-is-new\"",
+        "INVARIANT Grounded"
       ],
-      "violates": "NoStranger"
+      "violates": "Grounded"
     }
   ]
 }

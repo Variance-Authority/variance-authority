@@ -284,6 +284,41 @@ which returned a smaller answer with nothing in it looking wrong. A local run
 accepts that kind of miss for a verdict in seconds; a gate does not, and the
 whole run on main is where one fails.
 
+## Some of the safeguards are model-checked
+
+Some mistakes in a selector look like success: a test that should have run is
+skipped, and the run is green. So some of the rules for when a skip is allowed are
+also written as models in
+[TLA+](https://lamport.azurewebsites.net/tla/tla.html), a language for describing
+a system's states precisely enough for a program to visit all of them. For
+selection at a gate, the models cover these decisions:
+
+- **Whether the evidence is good enough.** A test with no recording, with an
+  incomplete one, or with a dependency graph older than a package update must
+  run.
+- **Which commit a test is compared from.** When a pull request gets another push,
+  or the main branch moves, a test whose code changed since it last ran must run.
+
+On every pull request to Variance Authority, CI does three things:
+
+1. It checks each model in every state the model can reach.
+2. It checks deliberately wrong versions of the rules, such as one that trusts a
+   missing recording or an out-of-date dependency graph, and requires each one
+   to break a property. A model that accepts a wrong rule fails the check.
+3. It replays cases from the models against the real code. For selection after
+   a package update, that means real git checkouts, a real test run, and a
+   comparison of what was selected with what the model expects.
+
+Other models cover reusing records in a merge queue, joining the records of a
+sharded run, and keeping a visual approval.
+
+This is not a proof of the whole product. Each model is small and covers one
+decision. No model covers the step that matches your changed lines to the
+regions each test ran, a change to a file listed in `before`, or a diff that git
+cannot produce. The models also assume the record is right about what
+ran, so the dependencies listed in [what no record shows](#what-no-record-shows)
+are outside them.
+
 ## How sure you can be of one run
 
 You do not have to take a selection on trust. Each run says what it read:

@@ -8,17 +8,15 @@
   ],
   "config": [
     "INIT Init",
-    "NEXT RecordRun",
+    "NEXT Next",
     "CHECK_DEADLOCK FALSE",
-    "INVARIANT GroundedExaminations"
+    "INVARIANTS Grounded Accounted"
   ],
   "checks": [
     {
       "name": "history counts actual examinations",
       "config": [
         "CONSTANT Policy = \"measured\"",
-        "INVARIANT CapKeepsDisagreement",
-        "INVARIANT CleanRecency",
         "INVARIANT Export"
       ],
       "cases": {
@@ -31,44 +29,63 @@
       "config": [
         "CONSTANT Policy = \"count-requests\""
       ],
-      "violates": "GroundedExaminations"
+      "violates": "Grounded"
     },
     {
       "name": "trust-legacy",
       "config": [
         "CONSTANT Policy = \"trust-legacy\""
       ],
-      "violates": "GroundedExaminations"
+      "violates": "Grounded"
     },
     {
       "name": "assume-clean",
       "config": [
         "CONSTANT Policy = \"assume-clean\""
       ],
-      "violates": "GroundedExaminations"
+      "violates": "Grounded"
     },
     {
       "name": "clean-reappend",
       "config": [
-        "CONSTANT Policy = \"clean-reappend\"",
-        "INVARIANT CleanRecency"
+        "CONSTANT Policy = \"clean-reappend\""
       ],
-      "violates": "CleanRecency"
+      "violates": "Grounded"
     },
     {
       "name": "cap-rows",
       "config": [
-        "CONSTANT Policy = \"cap-rows\"",
-        "INVARIANT CapKeepsDisagreement"
+        "CONSTANT Policy = \"cap-rows\""
       ],
-      "violates": "CapKeepsDisagreement"
+      "violates": "Grounded"
+    },
+    {
+      "name": "since-first-disagreement",
+      "config": [
+        "CONSTANT Policy = \"since-first-disagreement\""
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "any-clean-sweep",
+      "config": [
+        "CONSTANT Policy = \"any-clean-sweep\""
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "cap-disagreement",
+      "config": [
+        "CONSTANT Policy = \"cap-disagreement\""
+      ],
+      "violates": "Grounded"
     },
     {
       "name": "first-scope-wins",
       "config": [
         "CONSTANT Policy = \"first-scope-wins\""
       ],
-      "violates": "GroundedExaminations"
+      "violates": "Accounted"
     }
   ]
 }

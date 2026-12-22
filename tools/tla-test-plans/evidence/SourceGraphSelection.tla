@@ -53,9 +53,6 @@ readings == IF state.phase \in {"observed", "answered"} /\ state.input.evidence 
 claims == IF published /\ state.decision # "gap" THEN {Finding(state.decision)} ELSE {}
 gaps == IF published /\ state.decision = "gap" THEN {Question} ELSE {}
 
-Apex == INSTANCE EvidenceClaims
-Grounded == Apex!Grounded
-RefinesEvidence == Apex!Spec
 AdmitsWhileUnresolved == published /\ gaps # {} => state.admits
 NoMissedFailure == published /\ state.input.fails => state.admits
 

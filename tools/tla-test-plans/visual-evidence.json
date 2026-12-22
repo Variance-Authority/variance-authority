@@ -17,7 +17,6 @@
       "name": "visual evidence keeps its signal",
       "config": [
         "CONSTANT Policy = \"contract\"",
-        "PROPERTY RefinesEvidence",
         "INVARIANT Export",
         "INVARIANT Accounted"
       ],
