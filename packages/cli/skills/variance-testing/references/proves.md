@@ -66,15 +66,14 @@ Runs can also collide and still pass, when a test asks a server that another run
 started. So a test judges a break only when it entered the region in the text its
 own run was served. Any other end may be about another run's text and judges
 nothing. One case can still be judged wrongly: a test that runs the region in its own process and also asks a server that another run holds
-ends as that run's break decides. The other wrong answer is `not reached`, from
-a run many tests share: a test answered there by another run's server never
-enters the region, and that answer is kept like a verdict. Have such a test
+ends as that run's break decides. Have such a test
 start its server on a free port, or check its row by hand. A break that some test judged nothing of goes once more,
 alone, after the others, which costs at most one more run of it; the first line
 counts such a break once. `Not judged` is never kept, so each later ask pays for
 those runs again. From a run alone a
 stop also counts when a hook, the file's load or another test of the file ran
-the region: nothing but the break changed since the test passed. A pass there
+the region: nothing but the break changed since the test passed, unless another
+program took its port after an earlier ask kept that pass. A pass there
 still judges nothing, since a server that was up before the ask may have
 answered it. Under Jest, a failure that a run wrote before it was killed at its
 deadline leaves no record of the region; it counts from a run alone too. A break
@@ -155,7 +154,8 @@ breaks to capture the attribution.
 
 Each row names one break and shows how many of its candidate tests failed or
 proved it, along with the first names of those that survived. A passing candidate
-reads `not reached` when its attempt with nothing broken missed the break. Which
+reads `not reached` when its attempt with nothing broken entered the region
+around the break and missed the break itself. Which
 failure count the row shows depends on what the break changes.
 
 Below the rows, `Tests that survived a break` names every survivor once:
@@ -237,8 +237,7 @@ the first run on changed text, so it pays the start-up and transform a run of
 its own pays, which the unbroken run did not. `not broken` names why a region was left alone: its source
 changed since the recording, the record holds no one region at its lines, no
 process the command started read the file, which happens when a bundler or the
-browser reads it rather than Node or when a server was already up, or no test
-ran over its own run's text of the file. The breaks past the cap are counted on a
+browser reads it rather than Node or when a server was already up. The breaks past the cap are counted on a
 line of their own.
 
 Treat a `survived` row as a candidate only when the canary worked, the

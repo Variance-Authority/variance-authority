@@ -105,8 +105,8 @@ const ENGINE_ERRORS: ReadonlySet<string> = new Set(['TypeError', 'SyntaxError', 
  * An end is about its own run's text where the test entered the broken region
  * there. A test may also stop on a region a hook or a load ran for it. The
  * record does not say who that was for, and another run's server may have
- * stopped the test, so that counts only from a run alone: nothing but its break
- * changed since the test passed. A stop whose record names no text counts from
+ * stopped the test, so that counts only from a run alone: nothing the ask
+ * started but its break changed since the test passed. A stop whose record names no text counts from
  * a run alone for the same reason. A pass without the region never counts: a
  * server up before the ask may have answered.
  */

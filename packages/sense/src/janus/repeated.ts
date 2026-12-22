@@ -157,8 +157,8 @@ function onePass(run: RepeatRun, scratch: string, root: string, file: string, br
   });
   const made = breaks.map(() => false);
   const fine = new Set(breaks.flatMap(({ span }, id) => ('switched' in span ? [id] : [])));
-  // A branch taken always is asked of every case of the region around it, some of which never reach its condition.
-  const around = new Set(breaks.flatMap(({ operator }, id) => (operator === 'alwaysTaken' ? [id] : [])));
+  // The breaks of the regions around each one its case may miss: a fine break, and a branch taken always, which is asked of every case of the region around it.
+  const around = new Map(breaks.flatMap(({ path, span, operator }, id) => (!fine.has(id) && operator !== 'alwaysTaken' ? [] : [[id, new Set(breaks.flatMap((each, at) => (at !== id && !fine.has(at) && each.path === path && each.span.start <= span.start && each.span.end >= span.end ? [at] : [])))] as const])));
   const served: Record<string, string> = {};
   for (const [path, { source, ids }] of files) {
     const asker = caseBreaks.askerIn(source);
@@ -375,7 +375,7 @@ async function linesIn(out: string): Promise<Line[]> {
  * another pass when its case stalled, or a run of its own. `placed` reads a
  * stop at the line the checkout holds.
  */
-function judge(lines: readonly Line[], judged: readonly (readonly string[])[], made: readonly boolean[], idled: ReadonlySet<string>, root: string, asked: string, fine: ReadonlySet<number>, around: ReadonlySet<number>, policy: ExtremePolicy, placed: Placed): (ReadonlyMap<string, RepeatedEnd> | undefined)[] {
+function judge(lines: readonly Line[], judged: readonly (readonly string[])[], made: readonly boolean[], idled: ReadonlySet<string>, root: string, asked: string, fine: ReadonlySet<number>, around: ReadonlyMap<number, ReadonlySet<number>>, policy: ExtremePolicy, placed: Placed): (ReadonlyMap<string, RepeatedEnd> | undefined)[] {
   const outside = new Set<number>();
   const first = firstClean(lines);
   type Ended = Extract<Line, { reached: boolean }>;
@@ -424,8 +424,8 @@ function judge(lines: readonly Line[], judged: readonly (readonly string[])[], m
       const own = cases.get(name)?.hit;
       if (own === undefined) continue;
       if (!own.has(id)) {
-        // A fine break stands inside a region the test entered, and a branch taken always is asked of the cases of the region around it: a clean attempt that missed either says it was not reached. Any other region's break is the record's, so a clean attempt that missed it disagrees with the record.
-        if (!fine.has(id) && !around.has(id)) continue;
+        // A clean attempt that entered the region around a fine break, or around a branch taken always, and missed it says it was not reached. One that entered no such region may have been answered by another run's server, and says nothing.
+        if (![...(around.get(id) ?? [])].some((each) => own.has(each))) continue;
         verdicts.set(name, { verdict: 'notReached' });
         continue;
       }
