@@ -28,7 +28,7 @@ export function outcome(guard: ParameterGuard, { value, partly }: Candidate): st
   } else if (partly === 'length' && typeof value === 'string' && EQUALITY.has(guard.operator ?? '')) {
     // Most strings of a length equal no one literal, and the literal is a candidate of its own.
     return String(guard.operator!.startsWith('!'));
-  } else if (partly !== undefined && guard.test === 'compare' && !nullishEquality(guard) && (uncertainString || CONTENT.has(guard.operator ?? ''))) return 'unknown';
+  } else if (partly !== undefined && guard.test === 'compare' && !nullishEquality(guard) && (uncertainString || CONTENT.has(guard.operator ?? ''))) return uncertainString ? byStart(guard, value as string) : 'unknown';
   const operator = guard.operator;
   if (operator == null) {
     if (guard.test === 'nullish') return subject === null || subject === undefined ? 'nullish' : 'held';
@@ -46,6 +46,22 @@ export function outcome(guard: ParameterGuard, { value, partly }: Candidate): st
 /** Whether a guard asks if a value equals `undefined` or `null`, which no object and no string does. */
 function nullishEquality(guard: ParameterGuard): boolean {
   return (guard.literal === 'null' || guard.literal === 'undefined') && EQUALITY.has(guard.operator ?? '');
+}
+
+/** Where a string not shown whole goes by its start, which ends at the first line break: the note may mean a backslash there. */
+function byStart({ operator, literal }: ParameterGuard, shown: string): string {
+  const text = literal == null ? undefined : literalOf(literal);
+  if (typeof text !== 'string' || !EQUALITY.has(operator ?? '')) return 'unknown';
+  const equal = startsSay('equals', [text], shown.split(/[\n\r]/u, 1)[0]!);
+  return equal === undefined ? 'unknown' : String(equal !== operator!.startsWith('!'));
+}
+
+/** The answer the start of a string settles, whatever follows it. */
+export function startsSay(kind: string, texts: readonly string[], start: string): boolean | undefined {
+  if (kind === 'startsWith' && start.startsWith(texts[0]!)) return true;
+  if (kind === 'includes' && start.includes(texts[0]!)) return true;
+  if (kind === 'includes' || kind === 'endsWith') return undefined;
+  return texts.some((text) => text.startsWith(start)) ? undefined : false;
 }
 
 export function compared(a: unknown, operator: Operator, b: unknown): boolean {

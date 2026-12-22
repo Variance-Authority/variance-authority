@@ -18,11 +18,10 @@ use oxc_ast::AstKind;
 use oxc_ast_visit::{walk, Visit};
 use oxc_semantic::{Scoping, Semantic};
 use oxc_span::{GetSpan, Span};
-use oxc_syntax::operator::LogicalOperator;
 use oxc_syntax::reference::ReferenceId;
 use oxc_syntax::symbol::SymbolId;
 
-use variance_sense_instrument::native::{bare, comparison, method_of, path_of, spelled_literal, symbol_of};
+use variance_sense_instrument::native::{bare, choice_of, comparison, method_of, path_of, spelled_literal, symbol_of};
 
 use crate::read::Lines;
 use crate::region_effects::{exported_symbols, global_of};
@@ -33,7 +32,7 @@ use crate::route_declarations::constant_of;
 #[napi(object)]
 #[derive(Debug, PartialEq, Eq, Clone)]
 pub struct ChainStep {
-    /// The string method's name; `first` for a split of which the first piece is taken; `or` or `coalesce`.
+    /// The string method's name; `first` for a split of which the first piece is taken; `truthy` or `nullish` for a default.
     pub op: String,
     /// The separator or the fallback, as JSON.
     pub literal: Option<String>,
@@ -179,12 +178,9 @@ impl<'a> Reader<'_, '_, 'a> {
                 Some(chain)
             }
             Expression::LogicalExpression(it) => {
-                let op = match it.operator {
-                    LogicalOperator::Or => "or",
-                    LogicalOperator::Coalesce => "coalesce",
-                    LogicalOperator::And => return None,
-                };
-                with(&it.left, self.step(op, Some(spelled_literal(self.scoping, &it.right)?), after(&it.left)))
+                let choice = choice_of(it);
+                let fallback = Some(choice.right).filter(|_| choice.fallback)?;
+                with(choice.left, self.step(choice.test, Some(spelled_literal(self.scoping, fallback)?), after(choice.left)))
             }
             _ => {
                 if let Some((from, separator)) = self.first_piece(expression) {

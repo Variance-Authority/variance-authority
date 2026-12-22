@@ -35,7 +35,7 @@ fn a_constant_carries_its_steps_to_each_test_that_reads_it() {
         "function type(raw = '') {\n  const kind = raw.split(';').shift() || '';\n",
         "  if (JSON_RE.test(kind)) return 1;\n  return kind.startsWith('text/') || kind === 'a' || kind.endsWith('z') || kind.includes('q');\n}\n",
     );
-    let steps = "raw|first\";\"|or\"\"";
+    let steps = "raw|first\";\"|truthy\"\"";
     assert_eq!(tests(source), [
         format!("type: matches {steps} ^application\\/json$ 4"),
         format!("type: startsWith {steps} \"text/\" 5"),
@@ -131,7 +131,7 @@ fn the_guard_reader_says_the_same_of_two_fallbacks_that_answer_differently() {
         (guards, steps)
     };
     // On `undefined` the first of each pair answers no and the second yes.
-    for (op, none, own) in [("or", "(x || '').startsWith('a')", "(x || 'ab').startsWith('a')"), ("coalesce", "(x ?? '').startsWith('a')", "(x ?? 'ab').startsWith('a')")] {
+    for (op, none, own) in [("truthy", "(x || '').startsWith('a')", "(x || 'ab').startsWith('a')"), ("nullish", "(x ?? '').startsWith('a')", "(x ?? 'ab').startsWith('a')")] {
         let (none, own) = (read(none), read(own));
         assert_eq!(none.0, own.0);
         assert_eq!(none.1, [(op.to_owned(), Some("\"\"".to_owned()))]);

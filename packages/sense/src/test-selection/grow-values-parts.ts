@@ -10,14 +10,14 @@
  * never that the code is wrong, and shows no value a case handed.
  */
 
-import { compared, literalOf } from './grow-values-outcome.js';
+import { compared, literalOf, startsSay } from './grow-values-outcome.js';
 import { beforeAmbiguity, classOf, THROWS, valueOf } from './grow-values-classes.js';
 import { BINDING, handedOf } from './grow-values-notes.js';
 import type { HandedNotes } from './grow-values.js';
 
 /** What shapes a parameter's value before a test reads it. */
 export interface ChainStep {
-  /** `or` or `coalesce` for a default, `first` for the first piece of a split, else the string method called, by name. */
+  /** `truthy` or `nullish` for a default, by the guard its left stands before, `first` for the first piece of a split, else the string method called, by name. */
   readonly op: string;
   /** The separator or the fallback, as JSON. */
   readonly literal?: string | null;
@@ -198,7 +198,7 @@ function known(shown: string): { readonly value: unknown } | undefined {
 const called = (value: unknown, method: string): string => (value as Readonly<Record<string, () => string>>)[method]!();
 
 /** Whether a test can be asked without the step: a default has no such reading, and what else reads the step's value may need it. */
-const droppable = ({ op, elsewhere }: ChainStep): boolean => !elsewhere && op !== 'or' && op !== 'coalesce';
+const droppable = ({ op, elsewhere }: ChainStep): boolean => !elsewhere && op !== 'truthy' && op !== 'nullish';
 
 const site = (step: ChainStep): string => `${step.line}:${step.column}`;
 
@@ -215,15 +215,15 @@ function arrive(steps: readonly ChainStep[], handed: unknown, without?: string):
 
 function shape({ op, literal }: ChainStep, value: unknown): unknown {
   if (value instanceof Cut) return shapeCut(op, value.start, literal);
-  if (op === 'or') return value || literalOf(literal!);
-  if (op === 'coalesce') return value ?? literalOf(literal!);
+  if (op === 'truthy') return value || literalOf(literal!);
+  if (op === 'nullish') return value ?? literalOf(literal!);
   if (op === 'first') return (value as string).split(literalOf(literal!) as string)[0];
   return called(value, op);
 }
 
 /** What a step makes of a string known by its start: whole where the start holds all the step reads, else a shorter start. */
 function shapeCut(op: string, start: string, literal: ChainStep['literal']): unknown {
-  if (op === 'or' || op === 'coalesce') return new Cut(start);
+  if (op === 'truthy' || op === 'nullish') return new Cut(start);
   if (op !== 'first') return new Cut(called(start, op));
   const separator = literalOf(literal!) as string;
   if (start !== '' && start.includes(separator)) return start.split(separator)[0];
@@ -238,14 +238,6 @@ function question(test: ParameterTest): Asked {
   const asks = wholly(test);
   const texts = (kind === 'member' ? members! : [literal!]).map(literalOf).filter((one): one is string => typeof one === 'string');
   return (value) => (value instanceof Cut ? startsSay(kind, texts, value.start) : asks(value));
-}
-
-/** The answer the start of a string settles, whatever follows it. */
-function startsSay(kind: string, texts: readonly string[], start: string): boolean | undefined {
-  if (kind === 'startsWith' && start.startsWith(texts[0]!)) return true;
-  if (kind === 'includes' && start.includes(texts[0]!)) return true;
-  if (kind === 'includes' || kind === 'endsWith') return undefined;
-  return texts.some((text) => text.startsWith(start)) ? undefined : false;
 }
 
 /** The question of any kind but a pattern's, of a value known whole. */

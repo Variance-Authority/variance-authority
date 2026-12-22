@@ -299,6 +299,15 @@ describe('the values of a function\'s parameters', () => {
     expect(s!.unhanded.filter((one) => one.line === 3).map((one) => one.class)).toEqual([]);
   });
 
+  it('reads a string cut short by its start where the start settles the comparison', () => {
+    const IS = (literal: string): ParameterGuard => ({ name: 's', subject: 'value', test: 'compare', operator: '===', literal, line: 2 });
+    const named = (literal: string, shown: string): string[] => valuesOf(['s'], [IS(literal)], [{ case: 'a', notes: [`handed s=${shown}`] }])[0]!.unhanded.map((one) => one.class);
+    expect(named('"json"', `'${'a'.repeat(39)}…'`)).toEqual(["'json'"]);
+    expect(named('"json"', "'a\\nb'")).toEqual(["'json'"]);
+    // What follows the start may spell the literal, so the guard tells nothing apart.
+    expect(named(`"${'a'.repeat(50)}"`, `'${'a'.repeat(39)}…'`)).toEqual([]);
+  });
+
   it('lists a local a call returned into after the parameters, and reads no class from a returned note cut at the tap\'s length', () => {
     const EMPTY: ParameterGuard = { name: 'parts', subject: 'length', test: 'compare', operator: '===', literal: '0', line: 3, returned: 'split(value)', site: 'parts@3:7', local: true };
     // A note of a site no guard names, or in a spelling before sites had their column, is not read.
