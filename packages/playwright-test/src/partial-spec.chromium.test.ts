@@ -19,6 +19,7 @@ const CART = at('tests/cart.spec.ts');
 const DIRECT = at('tests/direct.spec.ts');
 const KILLED = at('tests/killed.spec.ts');
 const NARROW = at('tests/narrow.spec.ts');
+const SERIAL = at('tests/serial.spec.ts');
 
 /** The modules a record says a spec enters. */
 const entered = (modules: ReturnType<typeof decodeTestCoverage>['modules'], spec: string) =>
@@ -106,6 +107,18 @@ describe.runIf(BROWSER_AVAILABLE)('a Playwright run that reached part of a spec'
     const part = await run(['narrow.spec.ts', '--grep', 'desktop .* folds|mobile .* rests'], { recorded: all.coverageFile, env, project: PROJECT });
     expect(part.code, part.output).toBe(0);
     expect(await held(part, NARROW)).toEqual({ whole: false, enters: EVERYTHING.enters });
+  }, 180_000);
+
+  it.each([
+    { recorder: 'the reporter', args: [] },
+    { recorder: 'a worker with no reporter', args: ['--reporter', 'line'] },
+  ])('keeps the case Playwright skipped because the one before it failed, recorded by $recorder', async ({ args }) => {
+    const all = await run(['serial.spec.ts', ...args], { project: PROJECT });
+    expect(await held(all, SERIAL)).toEqual({ whole: true, enters: EVERYTHING.enters });
+
+    const part = await run(['serial.spec.ts', ...args], { recorded: all.coverageFile, env: { FIXTURE_FAIL: '1' }, project: PROJECT });
+    expect(part.output).toMatch(/1 failed[\s\S]*1 did not run/u);
+    expect(await held(part, SERIAL)).toEqual({ whole: false, enters: EVERYTHING.enters });
   }, 180_000);
 
   it('counts a spec the additive helper records the same way', async () => {
