@@ -167,7 +167,9 @@ describe('enterDescribes', () => {
       { location: override, fixtures: { shop: () => {} } },
     ];
     fixtures.push(...layers);
-    const use = { location: { file: flags }, fixtures: { cart: () => {}, context: () => {} } };
+    const use = { location: { file: flags }, fixtures: { cart: () => {}, context: () => {},
+      // For another `test` of the file: this one has no `elsewhere`, which Playwright's resolver reports.
+      stall: ({ elsewhere }: { elsewhere: unknown }) => elsewhere } };
     (await loaded())._use.push(use);
     try {
       await enterDescribes(worker({ _requireFile: flags }));
