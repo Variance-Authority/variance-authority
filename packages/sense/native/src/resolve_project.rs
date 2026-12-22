@@ -82,16 +82,11 @@ impl Resolvers {
     /// is a settled answer in both cases.
     pub(super) fn runtime_target<T>(
         &self, root: &Path, from: &Path, request: &str, modules: &Resolver,
-        mut candidates: Option<&mut Vec<String>>, allow_root_paths: &mut bool, project: impl Fn(Spelling, Resolution) -> Target<T>,
+        candidates: &mut Vec<String>, allow_root_paths: &mut bool, project: impl Fn(Spelling, Resolution) -> Target<T>,
     ) -> Option<T> {
         let package = package_request(request);
-        // A relative request reaches OXC only past the listing — most often a
-        // directory whose manifest names its entry — so what OXC tried for it,
-        // a missing `source` target too, is recorded as a package's is.
-        let witnessed = package || crate::specifier::is_relative(request);
         let mut attempt = |resolver: &Resolver, conditions: &Resolver| {
-            let witnesses = candidates.as_deref_mut().filter(|_| witnessed).map(|paths| (root, paths));
-            let target = match self.lookup(resolver, conditions, from, request, ResolutionKind::Runtime, witnesses, None)? {
+            let target = match self.lookup(resolver, conditions, from, request, ResolutionKind::Runtime, (root, candidates), None)? {
                 Target::File(file) => project(Spelling::Request(request), file),
                 Target::ConditionsOnly => Target::ConditionsOnly,
                 Target::NoFile => Target::NoFile,
@@ -132,13 +127,10 @@ impl Resolvers {
         for path in paths.config.resolve_path_alias(request) {
             let path = path.normalize();
             let Some(mapped) = path.to_str() else { continue };
-            let witnesses = candidates.as_deref_mut().map(|paths| {
-                if let Ok(relative) = path.strip_prefix(root) {
-                    paths.push(relative.to_string_lossy().replace('\\', "/"));
-                }
-                (root, paths)
-            });
-            match self.lookup(&paths.resolver, &paths.resolver, from, mapped, ResolutionKind::Runtime, witnesses, Some(root)) {
+            if let Ok(relative) = path.strip_prefix(root) {
+                candidates.push(relative.to_string_lossy().replace('\\', "/"));
+            }
+            match self.lookup(&paths.resolver, &paths.resolver, from, mapped, ResolutionKind::Runtime, (root, candidates), Some(root)) {
                 None => continue,
                 Some(Target::File(file)) => {
                     if let Target::File(file) = project(Spelling::Mapped(&paths.emitted), file) { return Some(file); }

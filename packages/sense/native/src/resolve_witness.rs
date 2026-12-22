@@ -12,11 +12,13 @@ fn listable(root: &Path, absolute: &Path) -> Option<String> {
 }
 
 impl Resolvers {
-    /// If a manifest points at an absent file, creating that file changes the
-    /// runtime answer even when the importer and its own directory do not move.
+    /// The one way a request is asked of OXC. If a manifest points at an absent
+    /// file, creating that file changes the answer even when the importer and its own directory do not move.
     /// A resolver with a project asks it as `resolve_file` does, so its
     /// `rootDirs` still answer and a project that fails to load governs nothing.
-    pub(super) fn runtime_with_witnesses(&self, resolver: &super::Resolver, from: &Path, request: &str, root: &Path, paths: &mut Vec<String>) -> Result<oxc_resolver::Resolution, oxc_resolver::ResolveError> {
+    /// `resolve_file` caches the governing project, and its absence, per importer
+    /// across clones, so a resolver without a project must never populate that slot.
+    pub(super) fn with_witnesses(&self, resolver: &super::Resolver, from: &Path, request: &str, root: &Path, paths: &mut Vec<String>) -> Result<oxc_resolver::Resolution, oxc_resolver::ResolveError> {
         let mut context = oxc_resolver::ResolveContext::default();
         let answer = match from.parent() {
             Some(directory) if resolver.options().tsconfig.is_none() => resolver.resolve_with_context(directory, request, None, &mut context),
