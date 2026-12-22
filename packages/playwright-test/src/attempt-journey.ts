@@ -19,6 +19,7 @@
 
 import type { BrowserContext, Request, TestInfo } from '@playwright/test';
 import type { MintedJourney } from '@variance-authority/sense/journal';
+import { cookieIn } from '@variance-authority/wire';
 import type { VarianceEventsOptions } from './events.js';
 import { quietly } from './quiet.js';
 
@@ -135,12 +136,13 @@ export function attemptJourney(mint: Asker['mint'], lose: Asker['lose'], other?:
     // Judged by what it sent, not by when it is heard: one made once the call is
     // over can be announced before Playwright says the journey is back.
     unjudged.add(request);
-    void quietly(request, () => request.allHeaders()).then(
-      ({ cookie = '' }) => {
-        if (unjudged.delete(request) && !cookies.every(({ name }) => `; ${cookie}`.includes(`; ${name}=`))) loseAll();
-      },
-      () => unjudged.delete(request) && loseAll(),
-    );
+    void quietly(request, () => request.allHeaders())
+      .then(({ cookie }) => {
+        // Read as the service reads it, so both agree on whether it was carried.
+        const carried = cookies.every(({ name }) => cookieIn(cookie, name) !== undefined);
+        if (unjudged.delete(request) && !carried) loseAll();
+      })
+      .catch(() => unjudged.delete(request) && loseAll());
   };
   const hearOn = (context: BrowserContext): void => {
     if (heard.has(context)) return;

@@ -5,7 +5,7 @@
 
 import { setTimeout as after } from 'node:timers/promises';
 import { afterEach, describe, expect, it } from 'vitest';
-import { JOURNEY_COOKIE, RETURN_COOKIE, channelFrom, channelTo, journeyCookies } from './index.js';
+import { JOURNEY_COOKIE, RETURN_COOKIE, channelFrom, channelTo, cookieIn, journeyCookies } from './index.js';
 import { installCarrier, listen, type Wire } from './listen.js';
 
 const listening: Wire[] = [];
@@ -183,5 +183,14 @@ describe('the cookies one execution rides on', () => {
       { name: JOURNEY_COOKIE, value: 'j1', url },
       { name: RETURN_COOKIE, value: 'http://127.0.0.1:1/j1', url },
     ]);
+  });
+
+  it.each([
+    ['one among others', 'session=1; journey=j%201; theme=dark', 'j 1'],
+    ['one whose name only ends as asked', 'old-journey=j0', undefined],
+    ['an empty one', 'journey=', undefined],
+    ['no header', undefined, undefined],
+  ])('are read out of a header: %s', (_, header, value) => {
+    expect(cookieIn(header, 'journey')).toBe(value);
   });
 });

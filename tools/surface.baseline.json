@@ -5115,6 +5115,7 @@
         "WireCarrier": "type",
         "channelFrom": "function",
         "channelTo": "function",
+        "cookieIn": "function",
         "journeyCookies": "function"
       },
       "./listen": {

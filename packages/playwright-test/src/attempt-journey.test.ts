@@ -46,7 +46,7 @@ function contextWithJar() {
   };
   /** One request a page sends, with what is in the jar; `answer` is what the browser says when asked for its headers. */
   const request = async (url: string, answer: 'headers' | 'nothing' | 'refusal' = 'headers'): Promise<void> => {
-    const headers = { cookie: [...jar].map((name) => `${name}=1`).join('; ') };
+    const headers = { cookie: [...jar].map((name) => `${name}=${values.get(name) ?? ''}`).join('; ') };
     const answers = {
       headers: async () => headers,
       nothing: () => new Promise(() => {}),
@@ -195,17 +195,18 @@ describe('an attempt\'s journey', () => {
   it.each([
     ['none that carried it, though the call had only just ended', true, 'headers', 0],
     ['one that left without it', false, 'headers', 1],
-    ['one that left with only a cookie whose name ends as ours does', false, 'headers', 1, 'old-journey'],
+    ['one that left with only a cookie whose name ends as ours does', false, 'headers', 1, { name: 'old-journey', value: 'j0' }],
+    ['one that left with the journey emptied, which a service reads as none', false, 'headers', 1, { name: 'journey', value: '' }],
     ['one whose headers the browser never told', true, 'nothing', 1],
     ['one whose headers the browser refused to tell', true, 'refusal', 1],
-  ] as const)('loses, of the requests around a read, %s', async (_, ended, answer, expected, theirs?: string) => {
-    const { context, jar, call, request } = contextWithJar();
-    if (theirs !== undefined) jar.add(theirs);
+  ] as const)('loses, of the requests around a read, %s', async (_, ended, answer, expected, theirs?: { name: string; value: string }) => {
+    const { context, call, request } = contextWithJar();
     let lost = 0;
     const journey = attempt(() => void (lost += 1));
     await journey.carry(context);
     const read = call('storageState');
     if (ended) read();
+    if (theirs !== undefined) await context.addCookies([{ ...theirs, url: 'http://shop.test' }]);
     const sent = request('http://shop.test/api/price', answer);
     if (!ended) read();
     await sent;

@@ -276,8 +276,12 @@ function addressIn(value: string | undefined): string | undefined {
 
 const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]', '::1']);
 
-/** One cookie, read out of a `Cookie` header. */
-function cookieIn(header: string | undefined, name: string): string | undefined {
+/**
+ * One cookie, read out of a `Cookie` header, or `undefined` where it is absent
+ * or empty. {@link channelFrom} reads both of an execution's with it, so a
+ * driver that asks it whether a request carried them gets the service's answer.
+ */
+export function cookieIn(header: string | undefined, name: string): string | undefined {
   if (header === undefined) return undefined;
   for (const pair of header.split(';')) {
     const equals = pair.indexOf('=');
