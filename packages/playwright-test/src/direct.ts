@@ -9,9 +9,12 @@ import { regionOf } from './in-place.js';
 import { checkoutStore } from './render-cache.js';
 import type { MaterializationOptions, VarianceOptions } from './options.js';
 import { createExecutionRecorder } from './execution.js';
+import type { Landing } from './execution-recorder.js';
 import type { ExecutionRecording } from './execution-recording.js';
 import { AGENT } from './page-agent.js';
+import { enterDescribes } from './preconditions.js';
 import { asRun, type VarianceRun } from './run.js';
+import { unreported } from './worker-landing.js';
 
 export interface CreateVarianceOptions {
   /** Defaults to `.variance/baselines`. */
@@ -97,15 +100,27 @@ export async function createVariance(
   options: CreateVarianceOptions = {},
 ): Promise<VarianceSession> {
   const run = asRun(within);
+  const info = 'project' in within ? within as TestInfo : undefined;
+  // Each session lands on its own, and another of the same test may follow it, so
+  // no session lands its spec whole. Only the reporter sees them all.
+  const landing: Landing = (seen) => {
+    if (info !== undefined) unreported();
+    return { subjects: seen.subjects.map((subject) => ({ ...subject, complete: false })) };
+  };
   const recorder =
     options.tests === undefined || options.tests === false
       ? undefined
-      : createExecutionRecorder(options.tests === true ? {} : options.tests);
-  const owner = recorder === undefined ? undefined : run.owner;
+      : createExecutionRecorder(options.tests === true ? {} : options.tests, landing);
+  // The record names a spec from the repository's root. A description names its own.
+  const owner = info === undefined ? run.owner : recorder?.owner(info);
   // An additive helper is commonly called after the suite has navigated, so a
   // head sees this execution from here on rather than from the first request.
   // Callers who want the whole journey call `createVariance` before navigating.
-  if (owner !== undefined) await recorder!.join(page, owner, run.baseURL);
+  if (recorder !== undefined && owner !== undefined) {
+    await recorder.join(page, owner, run.baseURL);
+    if (info !== undefined) await enterDescribes(info).then((tests) => recorder.declares(info, tests), uncounted);
+    else uncounted(new Error("it was not given Playwright's `testInfo`, the only place that says how many tests the spec declares"));
+  }
   const bundle = options.bundle ?? (await bundlePageAgent());
   const materialization = options.materialization ?? { kind: 'deferred' };
   const owned = options.store === undefined
@@ -178,6 +193,17 @@ export async function createVariance(
       await owned?.sweep();
     },
   };
+}
+
+let toldUncounted = false;
+
+/** Say once why this process's specs cannot be counted. */
+function uncounted(error: unknown): void {
+  if (toldUncounted) return;
+  toldUncounted = true;
+  process.stderr.write(
+    `variance-authority: a spec that calls createVariance() runs every time — ${error instanceof Error ? error.message : String(error)}\n`,
+  );
 }
 
 /**

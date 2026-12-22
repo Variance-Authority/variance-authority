@@ -61,7 +61,8 @@ import {
 } from './observed.js';
 import { commitOf } from './commit.js';
 import { noteAnEmptyRecord } from './finished-files.js';
-import { laidProbes, landRun } from './commit-runs.js';
+import { heldTests, laidProbes, landRun } from './commit-runs.js';
+import { unlessLeftOut } from './left-out.js';
 import { markCheckout } from './cache-layers.js';
 import { repositoryRoot } from './repository-root.js';
 import { busyIndex, withIndexLock } from './index-lock.js';
@@ -147,7 +148,7 @@ export {
   type SubjectSurface,
 } from './subject-recorder.js';
 
-
+/** What a finished recording lands: the subjects it saw, and where their rows go. */
 export interface RecordExecutionOptions {
   /** Repository root the paths in the inventory are relative to. */
   readonly root: string;
@@ -201,6 +202,8 @@ export interface RecordExecutionOptions {
    * with whoever pays for the file.
    */
   readonly cases?: readonly ObservedCase[];
+  /** The projects the run left out of a file, by the file; its row lands incomplete while the record may hold it in one (`left-out.ts`). */
+  readonly leftOut?: ReadonlyMap<string, readonly string[]>;
   /**
    * Which declared checks the run's cases entered, and the scope it ran in
    * (`checks-record.ts`). It replaces the record's whole; absent, the record
@@ -420,7 +423,8 @@ export async function recordExecution(
   const observed = options.cases ?? [];
   const eyes = eyesOfCases(observed);
   const attempts = attemptsOfCases(observed, root);
-  const owned = observed.length === 0 ? undefined : ownedExecutionIndexFrom(caseJournals(observed), byId);
+  const journals = caseJournals(observed);
+  const owned = observed.length === 0 ? undefined : ownedExecutionIndexFrom(journals, byId);
   const retried = owned === undefined ? undefined : retriedReadings(observed, byId);
   const cases =
     owned === undefined
@@ -439,7 +443,11 @@ export async function recordExecution(
     // A worktree layers onto the repository's months of recording rather than
     // onto nothing. A no-op here and after the first run.
     await prepareRecord(lock, root, laidProbes(current), { cacheRoot: options.cacheRoot });
-    await landRun(coverageFile, current, root, options.cacheRoot, cases, options.checks === undefined ? undefined : landedChecks(options.checks, commit));
+    // Read here, because the record this lands on is certain only once it is prepared.
+    const rows = options.leftOut === undefined || options.leftOut.size === 0 ? tests : unlessLeftOut(tests, options.leftOut, await heldTests(coverageFile));
+    // A run that laid no module lands its cases alone and retires no row.
+    const laid = laidProbes(current) === undefined ? current : { ...current, tests: rows };
+    await landRun(coverageFile, laid, root, options.cacheRoot, cases && { ...cases, run: { ...cases.run, tests: rows } }, options.checks === undefined ? undefined : landedChecks(options.checks, commit));
     markCheckout(repositoryRoot(root), options.cacheRoot);
   });
   if (!merged.held) {

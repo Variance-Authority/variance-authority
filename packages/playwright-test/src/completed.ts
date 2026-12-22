@@ -17,6 +17,7 @@ import type {
 import { enterCase } from './case-scope.js';
 import { enterDescribes } from './preconditions.js';
 import type { ExecutionRecorder } from './execution-recorder.js';
+import { settled } from './reached.js';
 import { testOf } from './test-coordinate.js';
 
 /** The worker fixture the recorder lives on, for the halves that report to it. */
@@ -75,7 +76,7 @@ export const varianceCompletedFixtures: Fixtures<
       // Before any `beforeEach` runs, too, which is what a precondition said in
       // one needs: the `describe` that declared it. Read first, so a worker
       // that cannot say it fails here with no case left open.
-      if (varianceRecorder !== undefined) await enterDescribes(testInfo);
+      if (varianceRecorder !== undefined) varianceRecorder.declares(testInfo, await enterDescribes(testInfo));
       const leave = varianceRecorder === undefined ? undefined : enterCase(varianceRecorder, testInfo);
       try {
         await use();
@@ -103,7 +104,7 @@ export const varianceCompletedFixtures: Fixtures<
       }
       varianceRecorder.mark(
         varianceRecorder.owner(testInfo),
-        usableOutcome(testInfo.status),
+        settled({ status: testInfo.status, handed: true }, testInfo.expectedStatus),
         testOf(testInfo),
         testInfo.duration,
         testInfo.timeout,
@@ -114,32 +115,6 @@ export const varianceCompletedFixtures: Fixtures<
     { auto: true },
   ],
 };
-
-/**
- * Whether one test's outcome leaves the file's claim standing.
- *
- * A skip is not a gap, for the reason `usableOutcome` in
- * `@variance-authority/sense` gives at length: a test that did not run entered
- * nothing, and every way it stops being skipped edits either the spec file —
- * a digest-checked precondition of the record — or a module the collection
- * already entered. A skip decided outside the source, by an environment
- * variable or a platform check, is the boundary every diff-based selector has
- * and the configuration's business rather than the diff's.
- *
- * `failed`, `timedOut` and `interrupted` are a different thing and each spoils
- * the file: a test that stopped early recorded only as far as it got, so the
- * file undercounts its own reach and the undercount is invisible. An expected
- * failure spoils it too, and deliberately — `test.fail()` means the body
- * throws on purpose, which is still a body that stopped part-way.
- *
- * FIXME: a test `--grep` left out never reaches this fixture, so a narrowed
- * spec reads as finished. The case index then retires every case of that spec
- * the run did not reach, and the snapshot records the spec whole from the
- * tests that ran.
- */
-function usableOutcome(status: TestInfo['status']): boolean {
-  return status === 'passed' || status === 'skipped';
-}
 
 /**
  * How Playwright ended one attempt: its `status` read against its
