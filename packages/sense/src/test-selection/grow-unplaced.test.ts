@@ -73,4 +73,22 @@ describe('an older record of a region the edit left two of', () => {
     expect(area.toRead.map((region) => [region.startLine, region.endLine, region.own])).toEqual([[5, 11, 1]]);
     expect(area.unsettled).toEqual([]);
   });
+
+  it('names them by file, then by line, then by suite, whatever order the records are read in', () => {
+    const OTHER = 'a/aside.ts';
+    const named = (name: string, region: CoveringRegion): CoveringRegion => ({ ...region, name, address: region.address!.replace('panel/when.arg0', name) });
+    // `late` stands 20 lines below `early`, and one edit each leaves two of both.
+    const now = [named('late', callback(25, 27, [])), named('late', callback(28, 31, [], 2)), named('early', callback(5, 7, [])), named('early', callback(8, 11, [], 2))];
+    const was = [named('late', callback(22, 25, [opens])), named('early', callback(5, 8, [opens]))];
+    const hunks: readonly Hunk[] = [SEVERAL, { oldStart: 23, oldCount: 1, newStart: 26, newCount: 4 }];
+    const changes = (regions: readonly CoveringRegion[]) => [FILE, OTHER].map((file) => ({ file, recorded: true, regions, cases: [] }));
+    const stale = (suite: string): GrowReading => ({ suite, changes: changes(was), cut: 'old', toFrame: new Map([FILE, OTHER].map((file) => [file, hunks])) });
+
+    const area = growArea([{ suite: 'unit', changes: changes(now) }, stale('integration'), stale('e2e')], {
+      packages: new Map([...packages, [OTHER, { home: 'a', name: 'a' }]]), limit: 3,
+    });
+
+    expect(area.unsettled.map(({ file, name, suite }) => [file, name, suite])).toEqual([OTHER, FILE].flatMap((file) =>
+      ['early', 'late'].flatMap((name) => ['e2e', 'integration'].map((suite) => [file, name, suite]))));
+  });
 });
