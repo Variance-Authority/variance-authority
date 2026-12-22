@@ -168,3 +168,34 @@ fn a_bare_path_to_emitted_javascript_opens_the_source_it_is_compiled_from_built_
     assert_eq!(unbuilt, sources);
     assert_eq!(built, sources);
 }
+
+/// Whether a workspace whose one member writes `exports` is handed back.
+fn handed_back(name: &str, exports: &str) -> bool {
+    use crate::git_fixture::{commit, repository};
+    let manifest = format!(r#"{{ "name": "@fx/a", "exports": {exports} }}"#);
+    let root = repository(name, &[
+        ("package.json", br#"{ "private": true, "workspaces": ["packages/*"] }"#),
+        ("packages/a/package.json", manifest.as_bytes()),
+        ("packages/a/tsconfig.json", br#"{ "compilerOptions": { "outDir": "./dist", "rootDir": "./src" } }"#),
+        ("packages/a/src/index.ts", b"export {};\n"),
+    ]);
+    commit(&root);
+    let tree = crate::git_tree::git_tree_for(root.to_str().unwrap().to_owned(), vec![".".to_owned()]).unwrap();
+    let back = super::read(&root, &tree).is_none();
+    let _ = fs::remove_dir_all(&root);
+    back
+}
+
+#[test]
+fn a_member_that_opens_a_pattern_is_handed_back_whether_or_not_it_matches_source() {
+    assert!(!handed_back("manifests-no-pattern", r#"{ ".": "./dist/index.js" }"#));
+    for (name, exports) in [
+        ("manifests-pattern-style", r#"{ "./*.css": "./dist/*.css" }"#),
+        ("manifests-pattern-emitted", r#"{ "./*": "./dist/*.js" }"#),
+        ("manifests-pattern-one-file", r#"{ "./*": "./src/index.ts" }"#),
+        ("manifests-pattern-target", r#"{ "./all": "./src/*.ts" }"#),
+        ("manifests-pattern-types", r#"{ "./all": { "types": "./dist/*.d.ts" } }"#),
+    ] {
+        assert!(handed_back(name, exports), "{exports}");
+    }
+}

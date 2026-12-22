@@ -1,7 +1,7 @@
 //! What each member of a workspace publishes, read from its manifest: the
 //! subpaths it opens, the source behind each, and what could not be read.
 
-// compass: variance-authority.reach.source-index
+// compass: variance-authority.acquisition.value-subject
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -18,6 +18,8 @@ pub(crate) struct Offering {
     pub(crate) manifest: Value,
     /// Whether the manifest writes any field a package is entered through.
     pub(crate) entry: bool,
+    /// Whether a subpath it opens, or what stands behind one, is a pattern.
+    pub(crate) patterned: bool,
     /// Each subpath opened, and the source behind it.
     pub(crate) openings: Vec<(String, PathBuf)>,
     /// What was not read, as `name` or `name subpath`, and why.
@@ -89,12 +91,19 @@ pub(crate) fn offerings(manifests: Vec<(PathBuf, Value)>, configs: &Configs, glo
             None
         });
         let custom = custom.unwrap_or_default();
+        let mut patterned = false;
         for (subpath, written) in listed {
             if written.is_null() {
                 continue;
             }
             let found = followed(&dir, written, &custom, configs).and_then(|condition| match condition {
-                Some(condition) => opened(&dir, subpath, condition, configs, glob),
+                Some(condition) => {
+                    patterned |= [Some(subpath), condition.as_str(), declarations_of(condition)]
+                        .into_iter()
+                        .flatten()
+                        .any(|text| text.contains('*'));
+                    opened(&dir, subpath, condition, configs, glob)
+                }
                 None => Ok(Vec::new()),
             });
             match found {
@@ -102,7 +111,7 @@ pub(crate) fn offerings(manifests: Vec<(PathBuf, Value)>, configs: &Configs, glo
                 Err(why) => unreadable.push((format!("{name} {subpath}"), why)),
             }
         }
-        packages.push(Offering { name, dir, entry, openings, unreadable, manifest });
+        packages.push(Offering { name, dir, entry, patterned, openings, unreadable, manifest });
     }
     packages
 }
@@ -245,19 +254,26 @@ fn declarations_of(condition: &Value) -> Option<&str> {
     map.get("types").and_then(Value::as_str).or_else(|| map.values().find_map(declarations_of))
 }
 
-/// A compiler option the package's own tsconfig writes. An inherited one is
-/// relative to the config that wrote it, and says nothing of this package.
+/// A compiler option written beside the package: in its tsconfig, or in a base in
+/// the same directory. One from a directory above is relative to that directory,
+/// and says nothing of this package.
 fn own_setting(configs: &Configs, config: &Path, key: &str) -> Result<Option<String>, String> {
     let Some((value, directory)) = configs.setting(config, key).read()? else { return Ok(None) };
     Ok((Some(directory.as_path()) == config.parent()).then(|| value.as_str().map(str::to_owned)).flatten())
 }
 
+/// The file a manifest's `path` names. Node joins it to the package, so one that
+/// opens with a slash starts there too, and not at the file system's root.
+fn within(dir: &Path, path: &str) -> PathBuf {
+    dir.join(path.trim_start_matches('/'))
+}
+
 /// The path under `source` that a `target` under `out` is compiled from, or
-/// `None` for a target outside it. The inner `None` is a tsconfig that declares
-/// an `outDir` and no `rootDir`.
-fn compiled_from(target: &str, out: &str, source: Option<&str>) -> Option<Option<PathBuf>> {
-    let (target, out) = (normalize(Path::new(target)), normalize(Path::new(out)));
-    if out.as_os_str().is_empty() {
+/// `None` for a target outside it and for an `out` that holds the package. The
+/// inner `None` is a tsconfig that declares an `outDir` and no `rootDir`.
+fn compiled_from(dir: &Path, target: &str, out: &str, source: Option<&str>) -> Option<Option<PathBuf>> {
+    let (target, out) = (normalize(&within(dir, target)), normalize(&dir.join(out)));
+    if normalize(dir).starts_with(&out) {
         return None;
     }
     let relative = target.strip_prefix(out).ok().filter(|rest| !rest.as_os_str().is_empty())?;
@@ -287,14 +303,14 @@ fn beside(dir: &Path, condition: &Value, configs: &Configs) -> Result<Option<Bes
     let config = dir.join("tsconfig.json");
     if let Some(out) = own_setting(configs, &config, "outDir")? {
         let source = own_setting(configs, &config, "rootDir")?;
-        if let Some(compiled) = compiled_from(stem, &out, source.as_deref()) {
+        if let Some(compiled) = compiled_from(dir, stem, &out, source.as_deref()) {
             return Ok(compiled.and_then(|compiled| held(&dir.join(compiled), sources)).map(Beside::File));
         }
     }
     if stem.contains('*') {
         return Ok(Some(Beside::Pattern(format!("{stem}.{declaration}"))));
     }
-    let authored = dir.join(stem);
+    let authored = within(dir, stem);
     Ok(held(&authored, &[declaration]).or_else(|| held(&authored, sources)).map(Beside::File))
 }
 
@@ -302,7 +318,7 @@ fn beside(dir: &Path, condition: &Value, configs: &Configs) -> Result<Option<Bes
 /// the package's `rootDir`/`outDir` pair says it is compiled from, and last the
 /// declaration as it stands, for a package that keeps no source for it.
 fn source_of(dir: &Path, types: &str, configs: &Configs) -> Result<PathBuf, String> {
-    let emitted = dir.join(types);
+    let emitted = within(dir, types);
     if !types.ends_with(".d.ts") && configs.is_file(&emitted) {
         return Ok(emitted);
     }
@@ -321,7 +337,7 @@ fn source_of(dir: &Path, types: &str, configs: &Configs) -> Result<PathBuf, Stri
             config.display()
         ));
     };
-    let Some(compiled) = compiled_from(types, &out, Some(&source)).flatten() else {
+    let Some(compiled) = compiled_from(dir, types, &out, Some(&source)).flatten() else {
         return over_emitted(format!("`{types}` is not under this package's outDir `{out}`"));
     };
     let compiled = compiled.to_string_lossy();

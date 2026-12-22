@@ -2,7 +2,6 @@
 
 // compass: variance-authority.report.agent-surface
 
-use std::cell::Cell;
 use std::path::Path;
 
 use serde::Serialize;
@@ -59,14 +58,10 @@ pub(super) fn read(root: &Path, tree: &crate::GitTree) -> Option<Manifests> {
         return None;
     }
     let workspaces = listed.workspaces;
-    // A pattern opens files the listing alone does not name.
-    let patterned = Cell::new(false);
     let targets = targets(&listed.manifests);
-    let offered = offerings(listed.manifests, &configs, &|_, _| {
-        patterned.set(true);
-        Ok(Vec::new())
-    });
-    if patterned.get() {
+    let offered = offerings(listed.manifests, &configs, &|_, _| Ok(Vec::new()));
+    // A pattern opens files the listing alone does not name.
+    if offered.iter().any(|package| package.patterned) {
         return None;
     }
     let mut packages = Vec::new();

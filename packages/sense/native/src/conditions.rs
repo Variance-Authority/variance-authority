@@ -223,24 +223,17 @@ fn extended(directory: &Path, specifier: &str, configs: &Configs) -> Option<Path
         .find_map(|at| config_file(&at.join("node_modules").join(specifier), configs))
 }
 
-/// The order `oxc_resolver` loads an extended config in: the file, a
-/// directory's `tsconfig.json`, then the name with `.json` added, each path
-/// noted in `seen` before it is asked about, unless the view notes it.
+/// The order TypeScript looks an extended config up in: the file, the name with
+/// `.json` added, then a directory's `tsconfig.json`, each path noted in `seen`
+/// before it is asked about, unless the view notes it.
 fn config_file(path: &Path, configs: &Configs) -> Option<PathBuf> {
     let note = |at: &Path| if let (Some(seen), None) = (configs.seen.as_deref(), configs.view.as_deref()) { seen.disk(at, Look::Whole) };
-    note(path);
-    if configs.is_file(path) {
-        return Some(path.to_owned());
-    }
-    let chosen = if configs.is(path, false) {
-        path.join("tsconfig.json")
-    } else {
-        let mut named = path.as_os_str().to_owned();
-        named.push(".json");
-        PathBuf::from(named)
-    };
-    note(&chosen);
-    configs.is_file(&chosen).then_some(chosen)
+    let mut named = path.as_os_str().to_owned();
+    named.push(".json");
+    [path.to_owned(), PathBuf::from(named), path.join("tsconfig.json")].into_iter().find(|at| {
+        note(at);
+        configs.is_file(at)
+    })
 }
 
 pub(crate) fn normalize(path: &Path) -> PathBuf {
@@ -305,6 +298,20 @@ mod tests {
         assert_eq!(of("b"), Ok(Some(Vec::new())));
         assert_eq!(of("c"), Ok(Some(vec!["other".to_owned()])));
         assert_eq!(of("d"), Ok(None));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_base_named_without_json_is_the_file_before_the_directory() {
+        let root = fixture(&[
+            ("tsconfig.json", r#"{ "extends": "./config" }"#),
+            ("config.json", r#"{ "compilerOptions": { "customConditions": ["file"] } }"#),
+            ("config/tsconfig.json", r#"{ "compilerOptions": { "customConditions": ["directory"] } }"#),
+        ]);
+
+        let found = Configs::default().custom_conditions(&root.join("tsconfig.json")).read();
+
+        assert_eq!(found, Ok(Some(vec!["file".to_owned()])));
         let _ = std::fs::remove_dir_all(&root);
     }
 
