@@ -17,6 +17,7 @@ import type { HandedNotes } from './grow-values.js';
 
 /** What shapes a parameter's value before a test reads it. */
 export interface ChainStep {
+  /** `or` or `coalesce` for a default, `first` for the first piece of a split, else the string method called, by name. */
   readonly op: string;
   /** The separator or the fallback, as JSON. */
   readonly literal?: string | null;
@@ -182,16 +183,11 @@ function known(shown: string): { readonly value: unknown } | undefined {
   return partly === 'clipped' ? { value: new Cut(value as string) } : undefined;
 }
 
-const SHAPES: Readonly<Record<string, (value: string) => string>> = {
-  toLowerCase: (value) => value.toLowerCase(),
-  toUpperCase: (value) => value.toUpperCase(),
-  trim: (value) => value.trim(),
-  trimStart: (value) => value.trimStart(),
-  trimEnd: (value) => value.trimEnd(),
-};
+/** What a string method gives, called by the name the step carries: which methods a step may name is the addon's list alone. */
+const called = (value: unknown, method: string): string => (value as Readonly<Record<string, () => string>>)[method]!();
 
 /** Whether a test can be asked without the step: a default has no such reading, and what else reads the step's value may need it. */
-const droppable = ({ op, elsewhere }: ChainStep): boolean => !elsewhere && (op === 'first' || Object.hasOwn(SHAPES, op));
+const droppable = ({ op, elsewhere }: ChainStep): boolean => !elsewhere && op !== 'or' && op !== 'coalesce';
 
 const site = (step: ChainStep): string => `${step.line}:${step.column}`;
 
@@ -211,13 +207,13 @@ function shape({ op, literal }: ChainStep, value: unknown): unknown {
   if (op === 'or') return value || literalOf(literal!);
   if (op === 'coalesce') return value ?? literalOf(literal!);
   if (op === 'first') return (value as string).split(literalOf(literal!) as string)[0];
-  return SHAPES[op]!(value as string);
+  return called(value, op);
 }
 
 /** What a step makes of a string known by its start: whole where the start holds all the step reads, else a shorter start. */
 function shapeCut(op: string, start: string, literal: ChainStep['literal']): unknown {
   if (op === 'or' || op === 'coalesce') return new Cut(start);
-  if (op !== 'first') return new Cut(SHAPES[op]!(start));
+  if (op !== 'first') return new Cut(called(start, op));
   const separator = literalOf(literal!) as string;
   if (start !== '' && start.includes(separator)) return start.split(separator)[0];
   // The separator may begin in the start and end after it.
