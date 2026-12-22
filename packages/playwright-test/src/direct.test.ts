@@ -98,10 +98,10 @@ describe('a `createVariance` session that no reporter folds', () => {
     await variance.close();
   }
 
-  it('names the spec from the root of the repository, as every other recording does', async () => {
+  it('names the spec of a `testInfo` from the root of the repository, as every other recording does', async () => {
     await inRoot(async (root) => {
       vi.spyOn(process.stderr, 'write').mockReturnValue(true);
-      await session(root, runOf(unread(root)), await instrumented(root), [0]);
+      await session(root, unread(root), await instrumented(root), [0]);
 
       expect((await readTestCoverage(resolve(root, 'coverage.bin'))).tests.map(({ file }) => file)).toEqual(['tests/checkout.spec.ts']);
     });

@@ -89,7 +89,12 @@ export function configuredProjects(projects: readonly FullProject[]): readonly C
   });
 }
 
-/** Whether Playwright collects a file for a project, by its `testDir`, `testMatch` and `testIgnore`. */
+/**
+ * Whether Playwright collects a file for a project, by its `testDir`, `testMatch`
+ * and `testIgnore`. Playwright's own walk also drops a file by its extension and,
+ * under `respectGitIgnore`, an ignored one: a file only those leave out is taken
+ * for the project's, which records its spec incomplete and never whole.
+ */
 function collector(project: FullProject): (file: string) => boolean {
   const { files } = playwrightMatchers();
   const [matches, ignores] = [files(project.testMatch), files(project.testIgnore)];

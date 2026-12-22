@@ -1,4 +1,3 @@
-import { resolve } from 'node:path';
 import type { Locator, Page, TestInfo } from '@playwright/test';
 import type { Observed } from './evidence.js';
 import { createDeclarationReader } from '@variance-authority/playwright';
@@ -16,7 +15,6 @@ import { AGENT } from './page-agent.js';
 import { takes } from './playwright-answers.js';
 import { enterDescribes } from './preconditions.js';
 import { asRun, type VarianceRun } from './run.js';
-import { fileOwner } from './test-coordinate.js';
 import { landedRun } from './whole-specs.js';
 import { unreported } from './worker-landing.js';
 
@@ -115,16 +113,14 @@ export async function createVariance(
     options.tests === undefined || options.tests === false
       ? undefined
       : createExecutionRecorder(options.tests === true ? {} : options.tests, undefined, undefined, landing);
-  // `run.owner` is spelled from the working directory, which a suite below the
-  // repository's root starts in; the record names files from that root.
-  const owner = recorder === undefined || run.owner === undefined ? undefined
-    : fileOwner(recorder.root, resolve(run.owner));
+  // The record names a spec from the repository's root. A description names its own.
+  const owner = info === undefined ? run.owner : recorder?.owner(info);
   // An additive helper is commonly called after the suite has navigated, so a
   // head sees this execution from here on rather than from the first request.
   // Callers who want the whole journey call `createVariance` before navigating.
-  if (owner !== undefined) await recorder!.join(page, owner, run.baseURL);
-  if (owner !== undefined) {
-    if (info !== undefined) await enterDescribes(info).then((tests) => recorder!.declares(info, tests), uncounted);
+  if (recorder !== undefined && owner !== undefined) {
+    await recorder.join(page, owner, run.baseURL);
+    if (info !== undefined) await enterDescribes(info).then((tests) => recorder.declares(info, tests), uncounted);
     else uncounted(new Error("it was not given Playwright's `testInfo`, the only place that says how many tests the spec declares"));
   }
   const bundle = options.bundle ?? (await bundlePageAgent());

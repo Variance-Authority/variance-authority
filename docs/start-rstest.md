@@ -259,7 +259,7 @@ it reads everything the run needs about itself:
 | What it reads | Where it comes from |
 | --- | --- |
 | the subject id | the suite chain and test name, `cart > empty`, rewritten as `cart/empty` |
-| which file owns it | `task.filepath`, relative to the directory the run started in |
+| which file owns it | `task.filepath`, relative to the project root |
 | colour scheme, scale, base URL | whatever `definePlaywrightConfig` resolved |
 | whether this run may approve | `rstest run -u`, and nothing else |
 

@@ -12,8 +12,8 @@ export function unreported(): void {
   process.stderr.write(
     'variance-authority: execution recording is on without its reporter; add ' +
       '`@variance-authority/playwright-test/reporter` to `reporter`, or a spec that no one ' +
-      'worker runs whole, that two projects run, or that records through createVariance(), ' +
-      'runs every time.\n',
+      'worker runs whole, that two projects run, or that records only through ' +
+      'createVariance(), runs every time.\n',
   );
 }
 
