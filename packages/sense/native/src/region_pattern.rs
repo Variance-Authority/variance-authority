@@ -37,14 +37,13 @@ pub struct TestPattern {
     pub flags: String,
     /// The shortest string it matches, where one can be spelled.
     pub sample: Option<String>,
+    /// The longest string its ways through were counted for: a longer one may hold it for minutes.
+    pub longest: u32,
     pub parts: Vec<PatternPart>,
 }
 
 /// How long a string a pattern is tried on: what a story notes of a value, and no more.
 const LONG: u32 = 40;
-
-/// The longest string a repetition spells: a longer one is not worth handing, and nested counts multiply.
-const SPELLED: u64 = 256;
 
 /// The most ways through a pattern a failing string may try and still be quick: three open repetitions in a row.
 const WAYS: u64 = 100_000;
@@ -63,9 +62,9 @@ pub(crate) fn pattern(literal: &RegExpLiteral) -> Option<TestPattern> {
     }
     let mut cuts = Cuts { source, flags: &flags, whole: &parsed.body, parts: Vec::new() };
     cuts.disjunction(&parsed.body, None);
-    let sample = cuts.shortest(&parsed.body, None);
+    let sample = cuts.sample(None);
     let Cuts { parts, .. } = cuts;
-    Some(TestPattern { source: source.to_owned(), flags, sample, parts })
+    Some(TestPattern { source: source.to_owned(), flags, sample, longest: LONG, parts })
 }
 
 /// How many ways there are through a pattern, at most, for a string [`LONG`] long; none where it holds what is not counted.
@@ -137,7 +136,7 @@ impl Cuts<'_, '_, '_> {
         self.parts.push(PatternPart {
             spelled: self.source[span.start as usize..span.end as usize].to_owned(),
             without,
-            sample: self.shortest(self.whole, Some(via)),
+            sample: self.sample(Some(via)),
             inside,
         });
         self.parts.len() as u32 - 1
@@ -152,6 +151,11 @@ fn holds(outer: Span, inner: Span) -> bool {
 const PLAIN: [char; 6] = ['x', '0', '-', ' ', 'X', '/'];
 
 impl Cuts<'_, '_, '_> {
+    /// The shortest string through the whole pattern, where it is no longer than the pattern is tried on.
+    fn sample(&self, via: Option<Span>) -> Option<String> {
+        self.shortest(self.whole, via).filter(|one| one.encode_utf16().count() <= LONG as usize)
+    }
+
     /// The shortest string through one alternative, the one holding `via` where it is here.
     fn shortest(&self, it: &Disjunction, via: Option<Span>) -> Option<String> {
         let through = via.and_then(|via| it.body.iter().find(|one| holds(one.span, via)));
@@ -185,7 +189,8 @@ impl Cuts<'_, '_, '_> {
             return Some(String::new());
         }
         let one = self.spell(&it.body, via)?;
-        (times.saturating_mul(one.len() as u64) <= SPELLED).then(|| one.repeat(times as usize))
+        // Nested counts multiply, so a repetition too long by itself is not spelled out.
+        (times.saturating_mul(one.encode_utf16().count() as u64) <= u64::from(LONG)).then(|| one.repeat(times as usize))
     }
 
     /// A character of each item a class lists, in its order.

@@ -155,6 +155,16 @@ describe('the parts of a test no handed value needed', () => {
     expect(rows(source, "'x'", "'a'")).toMatchObject([{ unneeded: ['(?:b)?'] }]);
   });
 
+  it('asks a pattern nothing of a string longer than its ways were counted for', () => {
+    const long = 'a'.repeat(41);
+    expect(rows(fn(`return /^a+b?$/.test(kind || "${long.slice(1)}");`), "''")).toMatchObject([{ unneeded: ['b?'] }]);
+    expect(rows(fn(`return /^a+b?$/.test(kind || "${long}");`), "''")).toEqual([]);
+    expect(rows(fn(`return /^a+$/.test(kind || "${long}");`), "''", "'a'")).toEqual([]);
+    // Nor is a string it was not asked of an input that tells a step.
+    const shared = fn(`const own = kind.trim();\n  return own === "${long}" || /^b+$/.test(own);`);
+    expect(rows(shared, "'b'")).toMatchObject([{ kind: 'step', computed: [`' ${long} '`] }]);
+  });
+
   it('says nothing of a second yes to a pattern it has no sample of', () => {
     expect(rows(fn('return /^a\\Bb$/.test(kind);'), "'ab'")).toEqual([]);
   });

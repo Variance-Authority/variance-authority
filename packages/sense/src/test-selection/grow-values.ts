@@ -10,7 +10,7 @@
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { arbitraryOf, classArbitrary } from './grow-arbitraries.js';
 import { lengthOf, literalsOf, offered, orderedAgainst } from './grow-values-candidates.js';
-import { ambiguous, classOf, FAMILIES, kindOf, THROWS, type Candidate, type HandedCandidate } from './grow-values-classes.js';
+import { beforeAmbiguity, classOf, FAMILIES, kindOf, THROWS, type Candidate, type HandedCandidate } from './grow-values-classes.js';
 import { BINDING, handedOf } from './grow-values-notes.js';
 import { guardText, outcome } from './grow-values-outcome.js';
 import type { ParameterTest } from './grow-values-parts.js';
@@ -309,7 +309,7 @@ function kin(a: string, b: string): boolean {
 
 /** A known shared guard outcome settles the comparison even if other outcomes are unknown. */
 function compareOutcomes(guard: ParameterGuard, handed: readonly HandedCandidate[], closer: readonly HandedCandidate[]): 'matching' | 'different' | 'unknown' {
-  const wayOf = (one: HandedCandidate): string => outcome(guard, ambiguous(one.shown) ? { ...one, partly: 'ambiguous' } : one);
+  const wayOf = (one: HandedCandidate): string => outcome(guard, beforeAmbiguity(one.shown) !== undefined ? { ...one, partly: 'ambiguous' } : one);
   const near = new Set(closer.map(wayOf)), given = handed.map(wayOf);
   if (given.some((way) => way !== 'unknown' && near.has(way))) return 'matching';
   return near.size === 0 || near.has('unknown') || given.includes('unknown') ? 'unknown' : 'different';

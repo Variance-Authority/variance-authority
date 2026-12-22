@@ -224,7 +224,7 @@ pub fn spelled_literal(scoping: &Scoping, expression: &Expression) -> Option<Str
         Expression::BooleanLiteral(it) => Some(it.value.to_string()),
         Expression::NullLiteral(_) => Some("null".to_owned()),
         Expression::Identifier(it) if it.name == "undefined" => {
-            let declared = it.reference_id.get().and_then(|id| scoping.get_reference(id).symbol_id()).is_some();
+            let declared = symbol_of(scoping, it).is_some();
             (!declared).then(|| "undefined".to_owned())
         }
         _ => None,

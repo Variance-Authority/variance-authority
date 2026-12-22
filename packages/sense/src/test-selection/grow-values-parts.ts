@@ -11,7 +11,7 @@
  */
 
 import { compared, literalOf } from './grow-values-outcome.js';
-import { ambiguous, classOf, THROWS, valueOf } from './grow-values-classes.js';
+import { beforeAmbiguity, classOf, THROWS, valueOf } from './grow-values-classes.js';
 import { BINDING, handedOf } from './grow-values-notes.js';
 import type { HandedNotes } from './grow-values.js';
 
@@ -38,6 +38,16 @@ export interface PatternPart {
   readonly inside?: number | null;
 }
 
+/** A pattern a string can be tried on, as the addon reads it. */
+export interface TestPattern {
+  readonly source: string;
+  readonly flags: string;
+  readonly sample?: string | null;
+  /** The longest string its ways through were counted for: a longer one may hold it for minutes. */
+  readonly longest: number;
+  readonly parts: readonly PatternPart[];
+}
+
 /** One test of a parameter that the addon read whole. */
 export interface ParameterTest {
   /** The parameter, or a path one level below it, as the story names it. */
@@ -50,7 +60,7 @@ export interface ParameterTest {
   /** A list's members, each as JSON. */
   readonly members?: readonly string[] | null;
   readonly literal?: string | null;
-  readonly pattern?: { readonly source: string; readonly flags: string; readonly sample?: string | null; readonly parts: readonly PatternPart[] } | null;
+  readonly pattern?: TestPattern | null;
 }
 
 /** What no noted value needed of one test, or of one step several tests read through. */
@@ -99,7 +109,7 @@ export function claimsOf(row: UnneededParts): { readonly where: string; readonly
 
 /** A value, or the name of the error its steps threw. */
 type Arrived = { readonly value: unknown } | { readonly threw: string };
-/** `undefined` where the start of a string cut short does not settle the answer. */
+/** `undefined` where the answer is not known: the start of a string cut short does not settle it, or the string is longer than its pattern is tried on. */
 type Asked = (value: unknown) => boolean | undefined;
 
 /** A string a note cuts short: it starts with `start`, and what follows is not known. */
@@ -177,7 +187,8 @@ function readable(name: string, noted: readonly ReadonlyMap<string, string>[]): 
 
 /** What a note says of a value: all of it, a string's start, or nothing. */
 function known(shown: string): { readonly value: unknown } | undefined {
-  if (ambiguous(shown)) return { value: new Cut(shown.slice(1, shown.search(/\\[nr]/u))) };
+  const start = beforeAmbiguity(shown);
+  if (start !== undefined) return { value: new Cut(start) };
   const { value, partly } = valueOf(shown);
   if (partly === undefined) return { value };
   return partly === 'clipped' ? { value: new Cut(value as string) } : undefined;
@@ -223,7 +234,7 @@ function shapeCut(op: string, start: string, literal: ChainStep['literal']): unk
 /** The test's own question, of a value its steps have shaped. */
 function question(test: ParameterTest): Asked {
   const { kind, members, literal, pattern } = test;
-  if (kind === 'matches') return matching(pattern!.source, pattern!.flags);
+  if (kind === 'matches') return matching(pattern!.source, pattern!);
   const asks = wholly(test);
   const texts = (kind === 'member' ? members! : [literal!]).map(literalOf).filter((one): one is string => typeof one === 'string');
   return (value) => (value instanceof Cut ? startsSay(kind, texts, value.start) : asks(value));
@@ -253,19 +264,20 @@ function wholly({ kind, members, literal }: ParameterTest): (value: unknown) => 
 /** Whether this engine builds every pattern of a test; the addon's parser may know a syntax the engine does not. */
 function builds({ pattern }: ParameterTest): boolean {
   try {
-    if (pattern != null) for (const source of [pattern.source, ...pattern.parts.map(({ without }) => without)]) matching(source, pattern.flags);
+    if (pattern != null) for (const source of [pattern.source, ...pattern.parts.map(({ without }) => without)]) matching(source, pattern);
     return true;
   } catch {
     return false;
   }
 }
 
-function matching(source: string, flags: string): Asked {
+/** `source`, the pattern or the pattern without a part, asked only of a string its ways through were counted for. */
+function matching(source: string, { flags, longest }: TestPattern): Asked {
   const pattern = new RegExp(source, flags);
-  return (value) => (value instanceof Cut ? undefined : pattern.test(value as string));
+  return (value) => (value instanceof Cut || String(value).length > longest ? undefined : pattern.test(value as string));
 }
 
-/** What the test comes to: its answer, `undefined` where a value cut short leaves it open, or the name of the error it or a step before it throws. */
+/** What the test comes to: its answer, `undefined` where it is not known, or the name of the error it or a step before it throws. */
 function answer(asked: Asked, arrived: Arrived): boolean | string | undefined {
   if ('threw' in arrived) return arrived.threw;
   try {
@@ -285,7 +297,7 @@ function unneededMembers(test: ParameterTest, arrived: readonly Arrived[]): read
   const seen = arrived.flatMap((one) => ('threw' in one ? [] : [one.value]));
   const held = new Set(seen);
   const starts = seen.flatMap((one) => (one instanceof Cut ? [one.start] : []));
-  const needed = (member: unknown): boolean => held.has(member) || (typeof member === 'string' && starts.some((start) => member.startsWith(start)));
+  const needed = (member: unknown): boolean => held.has(member) || (typeof member === 'string' && starts.some((start) => startsSay('member', [member], start) !== false));
   return [...new Set(members)].filter((member) => !needed(member)).flatMap((member) => {
     const inputs = (typeof member === 'string' ? cased(member) : [member]).filter((one) => {
       const reached = arrive(test.steps, one);
@@ -298,7 +310,7 @@ function unneededMembers(test: ParameterTest, arrived: readonly Arrived[]): read
 /** The pieces of a pattern no noted value needs, the outermost of those that stand inside one another. */
 function unneededPieces(test: ParameterTest, arrived: readonly Arrived[]): readonly { spelled: string; input: string }[] {
   if (test.kind !== 'matches') return [];
-  const { flags, parts } = test.pattern!;
+  const { parts } = test.pattern!;
   const whole = question(test);
   const answers = arrived.map((one) => answer(whole, one));
   // Where nothing matched, no piece of the pattern has been asked for yet.
@@ -309,7 +321,7 @@ function unneededPieces(test: ParameterTest, arrived: readonly Arrived[]): reado
       told.add(index);
       return [];
     }
-    const without = matching(part.without, flags);
+    const without = matching(part.without, test.pattern!);
     const input = part.sample;
     if (input == null || arrived.some((one, at) => answers[at] === undefined || answer(without, one) !== answers[at])) return [];
     const reached = arrive(test.steps, input);
@@ -322,12 +334,16 @@ function unneededPieces(test: ParameterTest, arrived: readonly Arrived[]): reado
 /** An input `tests` answer otherwise without the step at `at`, where they answer every noted value the same. */
 function unneededStep(at: string, tests: readonly ParameterTest[], inputs: readonly string[], values: readonly unknown[]): string | undefined {
   const asked = tests.map((test) => ({ test, asks: question(test) }));
-  const tells = (value: unknown): boolean => asked.some(({ test, asks }) => {
-    const whole = answer(asks, arrive(test.steps, value));
-    return whole === undefined || whole !== answer(asks, arrive(test.steps, value, at));
+  // An answer not known may need the step, and shows of no input that it does.
+  const tells = (value: unknown, unknown: boolean): boolean => asked.some(({ test, asks }) => {
+    const whole = answer(asks, arrive(test.steps, value)), without = answer(asks, arrive(test.steps, value, at));
+    return whole === undefined || without === undefined ? unknown : whole !== without;
   });
-  return values.some(tells) ? undefined : inputs.find(tells);
+  return values.some((value) => tells(value, true)) ? undefined : inputs.find((input) => tells(input, false));
 }
+
+/** A longer string that starts with, ends with or holds a literal, as the test of `kind` asks. */
+const around = (kind: string, literal: string): string => `${kind === 'startsWith' ? '' : 'x'}${literal}${kind === 'endsWith' ? '' : 'x'}`;
 
 /** The strings the tests of one name are about, as a step would have to shape them. */
 function literalInputs(tests: readonly ParameterTest[]): readonly string[] {
@@ -336,7 +352,7 @@ function literalInputs(tests: readonly ParameterTest[]): readonly string[] {
     if (test.kind === 'member') return test.members!.map(literalOf);
     if (test.kind === 'matches') return [test.pattern!.sample];
     const literal = literalOf(test.literal!) as string;
-    return test.kind === 'equals' ? [literal] : [literal, test.kind === 'endsWith' ? `x${literal}` : `${literal}x`];
+    return test.kind === 'equals' ? [literal] : [literal, around(test.kind, literal)];
   }).filter((one): one is string => typeof one === 'string');
   return [...new Set(texts.flatMap((text) => [...cased(text), ` ${text} `, ` ${text}`, `${text} `, ...separators.map((separator) => `${text}${separator}x`)]))];
 }
@@ -345,13 +361,14 @@ function literalInputs(tests: readonly ParameterTest[]): readonly string[] {
 function secondYes(test: ParameterTest, arrived: readonly Arrived[]): string | undefined {
   if (test.kind === 'member' || test.kind === 'equals') return undefined;
   const asks = question(test);
-  // A value cut short that may have said yes may be a second one.
-  if (arrived.some((one) => 'value' in one && one.value instanceof Cut && answer(asks, one) !== false)) return undefined;
+  // A value that may have said yes, or a yes of one not known whole, may be a second one.
+  const open = (one: Arrived): boolean => answer(asks, one) === undefined || ('value' in one && one.value instanceof Cut && answer(asks, one) === true);
+  if (arrived.some(open)) return undefined;
   const said = new Set(arrived.flatMap((one) => ('threw' in one || answer(asks, one) !== true ? [] : [one.value])));
   if (said.size !== 1) return undefined;
   const literal = test.kind === 'matches' ? test.pattern!.sample ?? undefined : literalOf(test.literal!) as string;
   if (literal === undefined) return undefined;
-  const longer = test.kind === 'matches' ? [] : [test.kind === 'startsWith' ? `${literal}x` : test.kind === 'endsWith' ? `x${literal}` : `x${literal}x`];
+  const longer = test.kind === 'matches' ? [] : [around(test.kind, literal)];
   return [...longer, literal].find((one) => {
     const reached = arrive(test.steps, one);
     return !('threw' in reached) && !said.has(reached.value) && answer(asks, reached) === true;

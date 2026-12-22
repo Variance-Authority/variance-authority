@@ -54,9 +54,11 @@ fn a_pattern_a_short_string_can_hold_for_seconds_is_not_replayed() {
 }
 
 #[test]
-fn a_repetition_that_spells_a_long_string_has_no_sample_however_it_is_nested() {
+fn a_sample_longer_than_the_pattern_is_tried_on_is_not_spelled_however_it_adds_up() {
     let sample = |source: &str| read(source).expect("it is replayed").sample.map(|one| one.len());
-    assert_eq!(sample("/^(?:ab){40}$/"), Some(80));
+    assert_eq!(sample("/^(?:ab){20}$/"), Some(40));
+    assert_eq!(sample("/^(?:ab){20}c$/"), None);
+    assert_eq!(sample("/^x*x*x*x{250}x{250}$/"), None);
     assert_eq!(sample("/^a{1000000000}$/"), None);
     assert_eq!(sample("/^(?:(?:a{64}){64}){64}$/"), None);
 }
