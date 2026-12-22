@@ -108,10 +108,9 @@ export interface RunDeps {
   /**
    * What the last run recorded entering, read against this diff.
    *
-   * Injected for the same reason as `scanSource`: it opens a binary snapshot out
-   * of a user cache, and a rule that reads a cache is a rule no test can make
-   * claims about. `undefined` from it is *no journal*, which is the ordinary
-   * answer for a build nobody put probes in — see [`journey.ts`](./journey.ts).
+   * Injected for the same reason as `scanSource`: it reads a user cache.
+   * `undefined` is *no journal*, the ordinary answer for a build nobody put
+   * probes in — see [`journey.ts`](./journey.ts).
    * Handed the file graph when the run scanned one, or when a reading without
    * it left a path under `source.dirs` unread, so a changed file the journal
    * never recorded is answered by the files that import it. A bumped package
@@ -119,8 +118,7 @@ export interface RunDeps {
    * graph can say which those are, so a reading asked about one is always
    * handed a graph. `probes` is the note a record cut under probes this build
    * does not place carries beside its answer (`probes-gap.ts`). `refused` is why
-   * the graph it was handed is an older commit's: what the journal entered still
-   * keeps a subject, and it rules none out.
+   * its graph is an older commit's: it keeps what it entered, and rules none out.
    */
   readJourney?(
     diff: string,
