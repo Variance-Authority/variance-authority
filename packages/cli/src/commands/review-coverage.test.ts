@@ -6,7 +6,7 @@ import { formatCoverage } from './coverage-text.js';
 import { formatReview, reviewPieces } from './review-text.js';
 
 const CHANGE: SuiteChange = {
-  gained: 2, lost: 0, hidden: 0, unmeasured: 0, thinned: 0,
+  gained: 2, lost: 0, hidden: 0, unmeasured: 0, unknownBefore: 0, thinned: 0,
   written: { regions: 0, run: 0 }, deleted: { regions: 0, run: 0 },
   arrived: { regions: 0, run: 0, files: [] }, departed: { regions: 0, run: 0, files: [], ran: [] }, testFiles: [], files: [],
 };
@@ -50,6 +50,12 @@ describe('one review summary with coverage available on demand', () => {
     expect(markdown).toContain('| `unit` | 85.1% | 85.1% previously; 2 regions newly run |');
     expect(markdown).toContain('| `integration` | 15.2% | No baseline available; change cannot be compared |');
     expect(markdown).toContain('their percentages cannot be added');
+  });
+
+  it('says apart what a case left unmeasured since its code changed, and what runs now with nothing known of before', () => {
+    const change = { ...CHANGE, gained: 0, unmeasured: 3, unknownBefore: 1 };
+    const markdown = formatReview({ ...REVIEW, coverage: [{ ...UNIT, suites: [{ ...UNIT.suites[0]!, base: { ...UNIT.suites[0]!.base!, change } }] }] }, 'markdown');
+    expect(closed(markdown)).toContain('| `unit` | 3 regions unmeasured since their code changed · 1 region run now, not known to have run before |');
   });
 
   it('puts each suite in and out behind the coverage disclosure, not on the first screen', () => {

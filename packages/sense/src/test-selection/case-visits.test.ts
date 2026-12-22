@@ -105,7 +105,7 @@ describe('a case\'s visits carried between runs', () => {
   });
 
   it('keeps the paths of the checkout\'s cases when a repin lays them over a newer milestone', () => {
-    expect(read(repinnedCases(index({ [B]: RETURNS }), index({ [A]: BUYS, [B]: { visits: [], elsewhere: ['src/shop.ts#home'] } }), new Set(['a.spec.ts']))!)).toEqual({
+    expect(read(repinnedCases(index({ [B]: RETURNS }), index({ [A]: BUYS, [B]: { visits: [], elsewhere: ['src/shop.ts#home'] } }), new Set(['a.spec.ts'])).merged!)).toEqual({
       [A]: BUYS,
       [B]: RETURNS,
     });

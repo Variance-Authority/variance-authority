@@ -1,0 +1,23 @@
+{
+  "model": "tools/tla-test-plans/evidence/RunInPart.tla",
+  "replays": [{ "file": "packages/cli/src/commands/covering-landing-motion.test.ts", "suite": "unit" }],
+  "config": [
+    "INIT Init",
+    "NEXT Next",
+    "CHECK_DEADLOCK FALSE",
+    "INVARIANT Grounded",
+    "INVARIANT Accounted"
+  ],
+  "checks": [
+    {
+      "name": "a comparison says unknown where the record does",
+      "config": ["CONSTANT Policy = \"contract\"", "INVARIANT Export"],
+      "cases": { "file": "packages/cli/src/commands/__fixtures__/run-in-part.cases.json", "count": 6 }
+    },
+    { "name": "absent-is-stopped", "config": ["CONSTANT Policy = \"absent-is-stopped\""], "violates": "Grounded" },
+    { "name": "base-callers-only", "config": ["CONSTANT Policy = \"base-callers-only\""], "violates": "Grounded" },
+    { "name": "place-by-commit", "config": ["CONSTANT Policy = \"place-by-commit\""], "violates": "Grounded" },
+    { "name": "leave-out-unnamed", "config": ["CONSTANT Policy = \"leave-out-unnamed\""], "violates": "Accounted" },
+    { "name": "edited-is-unknown", "config": ["CONSTANT Policy = \"edited-is-unknown\""], "violates": "Accounted" }
+  ]
+}

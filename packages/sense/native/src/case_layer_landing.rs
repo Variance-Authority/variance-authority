@@ -8,6 +8,8 @@
 //! numbered their regions alike, and otherwise takes what the region around
 //! it took.
 
+use std::cmp::Reverse;
+
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::journey_record::{Block, NO_OWNER};
@@ -118,6 +120,11 @@ pub(crate) struct Pairing {
     /// Per recorded region the edit reached, the held region whose cases would
     /// have landed there, or -1.
     pub overwrote: Vec<i32>,
+    /// The held regions whose cases neither of the above places — deleted,
+    /// commented out by lines around them, or their address stands for another
+    /// region now — each with the recorded region the nearest held one around
+    /// it was placed at, whose text the edit therefore changed.
+    pub displaced: Vec<(usize, usize)>,
     /// The edit could not be read: every held case ran another text everywhere.
     pub unread: bool,
 }
@@ -139,12 +146,15 @@ fn address_key<K: std::hash::Hash + Eq + Clone>(address: K, seen: &mut FxHashMap
 /// its kind and overwritten where it does not. Without `change`, nothing lands.
 // FIXME: the snapshot's `carried` in `record_coverage_recut.rs` pairs rows
 // across an edit by the same rule, except that it seats by address first and
-// withholds a disputed one; the two should share one pairing.
+// withholds a disputed one; the two should share one pairing. `caseMotion` in
+// `case-motion.ts` pairs a third way, over the whole edit since its base, so
+// among siblings of one name a mark set here can stand beside the region it
+// reads, and it reads marks for the whole module.
 pub(crate) fn landed_through(held: &[Block], recorded: &[Block], owners: Option<&[u32]>, change: Option<&Edit>) -> Pairing {
     let mut lands = vec![-1; recorded.len()];
     let mut inherits = vec![false; recorded.len()];
     let mut overwrote = vec![-1; recorded.len()];
-    let Some(change) = change else { return Pairing { lands, inherits, overwrote, unread: true } };
+    let Some(change) = change else { return Pairing { lands, inherits, overwrote, displaced: Vec::new(), unread: true } };
     let mut seats: FxHashMap<(&str, i64, i64), Vec<i32>> = FxHashMap::default();
     for (at, block) in held.iter().enumerate() {
         if let Some((start, end)) = stays(change, block) {
@@ -208,7 +218,60 @@ pub(crate) fn landed_through(held: &[Block], recorded: &[Block], owners: Option<
             lands[at] = decided[at];
         }
     }
-    Pairing { lands, inherits, overwrote, unread: false }
+    // An owner is decided before the regions that inherit from it, so the first
+    // recorded region a held one is placed at is its own.
+    let mut placed: FxHashMap<usize, usize> = FxHashMap::default();
+    for (at, from) in decided.iter().enumerate().filter(|(_, from)| **from >= 0) {
+        placed.entry(*from as usize).or_insert(at);
+    }
+    let displaced = around_each(held, &placed);
+    Pairing { lands, inherits, overwrote, displaced, unread: false }
+}
+
+/// Each held region `placed` does not name, ascending, with where the smallest
+/// region of `held` around it was placed, among those it does name. A module is
+/// around every region, and the last resort; of two regions as long, the later
+/// is the inner one.
+///
+/// One pass by ascending start: the regions that start at or before the one
+/// asked about are in `least`, a Fenwick tree from the furthest end to the
+/// nearest that holds the smallest of each range, so a region costs the
+/// logarithm of the cut and not the cut.
+fn around_each(held: &[Block], placed: &FxHashMap<usize, usize>) -> Vec<(usize, usize)> {
+    const NONE: (u32, Reverse<usize>) = (u32::MAX, Reverse(0));
+    let size = |at: usize| (held[at].end_line - held[at].start_line, Reverse(at));
+    let module = placed.keys().copied().filter(|at| held[*at].kind == "module").min_by_key(|at| size(*at));
+    let by_start = |mut at: Vec<usize>| {
+        at.sort_unstable_by_key(|at| held[*at].start_line);
+        at
+    };
+    let standing = by_start(placed.keys().copied().filter(|at| held[*at].kind != "module" && held[*at].start_line != NO_LINE).collect());
+    let mut ends: Vec<u32> = standing.iter().map(|at| held[*at].end_line).collect();
+    ends.sort_unstable();
+    ends.dedup();
+    // How many ends stand at `line` or after it.
+    let from_last = |line: u32| ends.len() - ends.partition_point(|end| *end < line);
+    let mut least = vec![NONE; ends.len() + 1];
+    let mut next = standing.into_iter().peekable();
+    let mut displaced = Vec::new();
+    for inner in by_start((0..held.len()).filter(|at| !placed.contains_key(at)).collect()) {
+        while let Some(at) = next.next_if(|at| held[*at].start_line <= held[inner].start_line) {
+            let mut slot = from_last(held[at].end_line);
+            while slot < least.len() {
+                least[slot] = least[slot].min(size(at));
+                slot += slot & slot.wrapping_neg();
+            }
+        }
+        let (mut slot, mut nearest) = (from_last(held[inner].end_line), NONE);
+        while slot > 0 {
+            nearest = nearest.min(least[slot]);
+            slot &= slot - 1;
+        }
+        let around = if nearest == NONE { module } else { Some(nearest.1 .0) };
+        displaced.extend(around.map(|around| (inner, placed[&around])));
+    }
+    displaced.sort_unstable();
+    displaced
 }
 
 /// For each recorded region, the held region of the same cut it stands for,
