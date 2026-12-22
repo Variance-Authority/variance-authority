@@ -25,6 +25,7 @@ import type { MaterializationOptions, VarianceOptions } from './options.js';
 import { bundlePageAgent } from './bundle.js';
 import { checkoutStore } from './render-cache.js';
 import { acquireFrom, refocusAfter } from './acquire.js';
+import { workerLanding } from './worker-landing.js';
 import { baselineKeyOf, runOf, subjectFromRun, viewportOf, type VarianceRun } from './run.js';
 import { regionOf, settledCapture } from './in-place.js';
 import { varianceCompletedFixtures, type VarianceCompletedFixtures } from './completed.js';
@@ -197,13 +198,14 @@ export const varianceFixtures: Fixtures<
   // and a process that wrote the shared index per assertion would spend the run
   // contending for a lock it holds for microseconds of work.
   varianceRecorder: [
-    async ({ varianceExecution, varianceWire }, use) => {
+    async ({ varianceExecution, varianceWire }, use, workerInfo) => {
       if (varianceExecution === false) {
         await use(undefined);
         return;
       }
       const recorder: ExecutionRecorder = createExecutionRecorder(
         varianceExecution === true ? {} : varianceExecution,
+        workerLanding(workerInfo.project, workerInfo.config.projects),
         varianceWire,
         playwrightStanding((testInfo) => recorder.owner(testInfo)),
       );

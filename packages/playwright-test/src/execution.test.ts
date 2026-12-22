@@ -14,14 +14,14 @@ import { describe, expect, it, vi } from 'vitest';
 import { varianceCompletedFixtures } from './completed.js';
 import { createExecutionRecorder } from './execution.js';
 import { testOf } from './test-coordinate.js';
-import { ended, INSTRUMENTATION, inRoot, instrumented, pageReporting } from './execution.fixture.js';
+import { INSTRUMENTATION, asSeen, ended, inRoot, instrumented, pageReporting } from './execution.fixture.js';
 
 // These drive the fixture with a `TestInfo` cut to what recording reads, which
 // carries none of the worker internals a hook's describe is read from; that
 // read is the real run in `preconditions.chromium.test.ts`, and is cut here.
 vi.mock('./preconditions.js', async (original) => ({
   ...(await original<typeof import('./preconditions.js')>()),
-  enterDescribes: async () => {},
+  enterDescribes: async () => 1,
 }));
 
 describe('a Playwright worker records what its specs executed', () => {
@@ -30,7 +30,7 @@ describe('a Playwright worker records what its specs executed', () => {
       const coverageFile = resolve(root, 'coverage.bin');
       const { cacheRoot, id, ordinals } = await instrumented(root);
 
-      const recorder = createExecutionRecorder({ root, cacheRoot, coverageFile });
+      const recorder = createExecutionRecorder({ root, cacheRoot, coverageFile }, asSeen);
       const page = pageReporting(
         { instrumentation: INSTRUMENTATION, modules: [{ id, hits: [ordinals[0]!], shared: [0] }] },
         { instrumentation: INSTRUMENTATION, modules: [{ id, hits: [ordinals[1]!], shared: [] }] },
@@ -53,7 +53,7 @@ describe('a Playwright worker records what its specs executed', () => {
       const coverageFile = resolve(root, 'coverage.bin');
       const { cacheRoot, id } = await instrumented(root);
 
-      const recorder = createExecutionRecorder({ root, cacheRoot, coverageFile });
+      const recorder = createExecutionRecorder({ root, cacheRoot, coverageFile }, asSeen);
       await recorder.note(
         pageReporting({
           instrumentation: INSTRUMENTATION,
@@ -81,7 +81,7 @@ describe('a Playwright worker records what its specs executed', () => {
       const { cacheRoot, id } = await instrumented(root);
       const owner = 'tests/checkout.spec.ts';
 
-      const recorder = createExecutionRecorder({ root, cacheRoot, coverageFile });
+      const recorder = createExecutionRecorder({ root, cacheRoot, coverageFile }, asSeen);
       await recorder.note(
         pageReporting({ instrumentation: INSTRUMENTATION, modules: [{ id, hits: [0], shared: [0] }] }),
         owner,
@@ -99,7 +99,7 @@ describe('a Playwright worker records what its specs executed', () => {
       const { cacheRoot, id } = await instrumented(root);
       const owner = 'tests/checkout.spec.ts';
 
-      const recorder = createExecutionRecorder({ root, cacheRoot, coverageFile });
+      const recorder = createExecutionRecorder({ root, cacheRoot, coverageFile }, asSeen);
       await recorder.note(
         pageReporting({ instrumentation: INSTRUMENTATION, modules: [{ id, hits: [0], shared: [0] }] }),
         owner,
@@ -121,7 +121,7 @@ describe('a Playwright worker records what its specs executed', () => {
       const { cacheRoot, id } = await instrumented(root);
       const owner = 'tests/checkout.spec.ts';
 
-      const recorder = createExecutionRecorder({ root, cacheRoot, coverageFile });
+      const recorder = createExecutionRecorder({ root, cacheRoot, coverageFile }, asSeen);
       await recorder.note(
         pageReporting({ instrumentation: INSTRUMENTATION, modules: [{ id, hits: [0], shared: [0] }] }),
         owner,
@@ -134,13 +134,33 @@ describe('a Playwright worker records what its specs executed', () => {
     });
   });
 
+  it('retires a spec with a test the runner skipped because the one before it failed', async () => {
+    await inRoot(async (root) => {
+      const coverageFile = resolve(root, 'coverage.bin');
+      const { cacheRoot, id } = await instrumented(root);
+      const owner = 'tests/checkout.spec.ts';
+
+      const recorder = createExecutionRecorder({ root, cacheRoot, coverageFile }, asSeen);
+      await recorder.note(
+        pageReporting({ instrumentation: INSTRUMENTATION, modules: [{ id, hits: [0], shared: [0] }] }),
+        owner,
+      );
+      await ended(recorder, root, owner, 'passed');
+      // Skipped by nothing its own text says: Playwright still expects it to pass.
+      await ended(recorder, root, owner, 'skipped', undefined, undefined, undefined, 'passed');
+      await recorder.close();
+
+      expect((await readTestCoverage(coverageFile)).tests[0]!.complete).toBe(false);
+    });
+  });
+
   it('retires a spec the runner interrupted', async () => {
     await inRoot(async (root) => {
       const coverageFile = resolve(root, 'coverage.bin');
       const { cacheRoot, id } = await instrumented(root);
       const owner = 'tests/checkout.spec.ts';
 
-      const recorder = createExecutionRecorder({ root, cacheRoot, coverageFile });
+      const recorder = createExecutionRecorder({ root, cacheRoot, coverageFile }, asSeen);
       await recorder.note(
         pageReporting({ instrumentation: INSTRUMENTATION, modules: [{ id, hits: [0], shared: [0] }] }),
         owner,
@@ -160,7 +180,7 @@ describe('a Playwright worker records what its specs executed', () => {
     await inRoot(async (root) => {
       const coverageFile = resolve(root, 'coverage.bin');
       const { cacheRoot } = await instrumented(root);
-      const recorder = createExecutionRecorder({ root, cacheRoot, coverageFile });
+      const recorder = createExecutionRecorder({ root, cacheRoot, coverageFile }, asSeen);
 
       expect(
         recorder.owner({ file: resolve(root, 'tests/checkout.spec.ts') } as TestInfo),
@@ -172,7 +192,7 @@ describe('a Playwright worker records what its specs executed', () => {
     await inRoot(async (root) => {
       const coverageFile = resolve(root, 'coverage.bin');
       const { cacheRoot } = await instrumented(root);
-      const recorder = createExecutionRecorder({ root, cacheRoot, coverageFile });
+      const recorder = createExecutionRecorder({ root, cacheRoot, coverageFile }, asSeen);
 
       await recorder.note(pageReporting(undefined), 'tests/checkout.spec.ts');
       await recorder.close();
@@ -190,7 +210,7 @@ describe('a worker that is one of several', () => {
       const directory = resolve(root, '.stage');
       openStage(directory);
       try {
-        const recorder = createExecutionRecorder({ root, cacheRoot, coverageFile });
+        const recorder = createExecutionRecorder({ root, cacheRoot, coverageFile }, asSeen);
         await recorder.note(
           pageReporting({
             instrumentation: INSTRUMENTATION,
@@ -220,7 +240,7 @@ describe('a worker that is one of several', () => {
       const { cacheRoot, id } = await instrumented(root);
       const owner = 'tests/checkout.spec.ts';
 
-      const recorder = createExecutionRecorder({ root, cacheRoot, coverageFile });
+      const recorder = createExecutionRecorder({ root, cacheRoot, coverageFile }, asSeen);
       await recorder.note(
         pageReporting({ instrumentation: INSTRUMENTATION, modules: [{ id, hits: [0], shared: [] }] }),
         owner,
@@ -261,7 +281,7 @@ describe('a worker that is one of several', () => {
         const coverageFile = resolve(root, 'coverage.bin');
         const { cacheRoot, id } = await instrumented(root);
         const owner = 'tests/checkout.spec.ts';
-        const recorder = createExecutionRecorder({ root, cacheRoot, coverageFile });
+        const recorder = createExecutionRecorder({ root, cacheRoot, coverageFile }, asSeen);
         for (const [journal, inCase] of drains) {
           const modules = journal.modules.map((module) => ({ ...module, id }));
           await recorder.note(
@@ -292,7 +312,7 @@ describe('a worker that is one of several', () => {
       const directory = resolve(root, '.stage');
       openStage(directory);
       try {
-        const recorder = createExecutionRecorder({ root, cacheRoot, coverageFile: resolve(root, 'coverage.bin') });
+        const recorder = createExecutionRecorder({ root, cacheRoot, coverageFile: resolve(root, 'coverage.bin') }, asSeen);
         const owner = 'tests/checkout.spec.ts';
         const subject = { name: 'pays with a saved card', id: 'one' };
         const other = 'sign-in.js';
@@ -325,7 +345,7 @@ describe('a worker that is one of several', () => {
       const owner = 'tests/checkout.spec.ts';
       const test = { name: 'the one test', id: `${owner}-1` };
 
-      const recorder = createExecutionRecorder({ root, cacheRoot, coverageFile });
+      const recorder = createExecutionRecorder({ root, cacheRoot, coverageFile }, asSeen);
       // A retry: the same test, entered and ended twice in one worker.
       for (const [status, duration] of [['failed', 120], ['passed', 80]] as const) {
         await recorder.note(
@@ -350,7 +370,7 @@ describe('a worker that is one of several', () => {
       const owner = 'tests/checkout.spec.ts';
       const test = { name: 'the one test', id: `${owner}-1` };
 
-      const recorder = createExecutionRecorder({ root, cacheRoot, coverageFile });
+      const recorder = createExecutionRecorder({ root, cacheRoot, coverageFile }, asSeen);
       // `test.setTimeout` in the body leaves a later attempt with another limit.
       for (const timeout of [30_000, 90_000, 60_000]) {
         await recorder.note(
@@ -373,7 +393,7 @@ describe('a worker that is one of several', () => {
       const owner = 'tests/checkout.spec.ts';
       const test = { name: 'the one test', id: `${owner}-1` };
 
-      const recorder = createExecutionRecorder({ root, cacheRoot, coverageFile });
+      const recorder = createExecutionRecorder({ root, cacheRoot, coverageFile }, asSeen);
       // `test.setTimeout(0)` is Playwright's word for no timeout, the longest there is.
       for (const timeout of [0, 30_000]) {
         await recorder.note(
@@ -395,7 +415,7 @@ describe('a worker that is one of several', () => {
       const { cacheRoot, id } = await instrumented(root);
       const owner = 'tests/checkout.spec.ts';
 
-      const recorder = createExecutionRecorder({ root, cacheRoot, coverageFile });
+      const recorder = createExecutionRecorder({ root, cacheRoot, coverageFile }, asSeen);
       await recorder.note(
         pageReporting({ instrumentation: INSTRUMENTATION, modules: [{ id, hits: [0], shared: [] }] }),
         owner,

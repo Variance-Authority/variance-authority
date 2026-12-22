@@ -3,8 +3,23 @@
 
 import type { BrowserContext, Page, TestInfo } from '@playwright/test';
 import type { CasePrecondition } from '@variance-authority/sense/case-said';
-import type { EvaluatingPage, ObservedAttempt } from '@variance-authority/sense/journal';
+import type { EvaluatingPage, ObservedAttempt, ObservedCase, ObservedSubject, RecordExecutionOptions } from '@variance-authority/sense/journal';
 import type { ObservedTest } from './test-coordinate.js';
+
+/** What a run saw: nothing in it is judged, and `complete` says only that no test of the spec failed. */
+export interface SeenRun {
+  readonly root: string;
+  readonly subjects: readonly ObservedSubject[];
+  readonly cases: readonly ObservedCase[];
+  /** How many tests each owner's text declares, for the owners that could be counted. */
+  readonly declared: Readonly<Record<string, number>>;
+}
+
+/** What of a run the record takes, and what of the record it may not retire. */
+export type Landed = Pick<RecordExecutionOptions, 'subjects' | 'leftOut'>;
+
+/** Decides how a run that no reporter folds lands. */
+export type Landing = (run: SeenRun) => Landed;
 
 /** One worker's accumulation, drained per observation and written once. */
 export interface ExecutionRecorder {
@@ -72,6 +87,11 @@ export interface ExecutionRecorder {
    * the index — not only for the ones the closing fold happens to compute.
    */
   readonly owner: (testInfo: TestInfo) => string;
+  /**
+   * Say that this attempt is recorded here, and how many tests its spec's text
+   * declares, so a run that reached fewer is not taken for the whole spec.
+   */
+  readonly declares: (testInfo: TestInfo, tests: number) => void;
   /**
    * Say whether this owner's tests finished; an incomplete owner never excludes.
    * With the test, the case carries it too, as whether its journey stopped.

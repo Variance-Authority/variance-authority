@@ -5,15 +5,16 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { runDirectory } from './runs.fixture.js';
 
-// What the tests of a selected or sharded Playwright run drive: three spec files
-// of three tests each under `fullyParallel`, recorded through
-// `withTestSelection` into a directory of its own for each run.
+// What the tests of a selected, sharded or partial Playwright run drive: a
+// project under `test/fixtures`, recorded through `withTestSelection` into a
+// directory of its own for each run. `sharded-files`, three spec files of three
+// tests each under `fullyParallel`, unless the test names another.
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repository = resolve(here, '../../..');
-const fixture = resolve(here, '../test/fixtures/sharded-files');
+const fixtures = resolve(here, '../test/fixtures');
 
-/** A spec file of the fixture, by the path the record names it with. */
+/** A spec file of `sharded-files`, by the path the record names it with. */
 export const named = (file: string) => `packages/playwright-test/test/fixtures/sharded-files/tests/${file}`;
 
 export interface Run {
@@ -29,14 +30,19 @@ export interface Run {
 }
 
 /**
- * One run of the fixture with `args` and `env`. `recorded` is a record the run
+ * One run of `project` with `args` and `env`. `recorded` is a record the run
  * starts from, copied in so shards never share one; the record then holds what
  * it started from too.
  */
 export async function run(
   args: readonly string[],
-  { env = {}, recorded }: { readonly env?: Readonly<Record<string, string>>; readonly recorded?: string } = {},
+  { env = {}, recorded, project = 'sharded-files' }: {
+    readonly env?: Readonly<Record<string, string>>;
+    readonly recorded?: string;
+    readonly project?: string;
+  } = {},
 ): Promise<Run> {
+  const fixture = resolve(fixtures, project);
   const directory = await runDirectory('variance-authority-playwright-sharded-');
   const coverageFile = resolve(directory, 'coverage.bin');
   if (recorded !== undefined) await copyFile(recorded, coverageFile);
@@ -56,8 +62,8 @@ export async function run(
 }
 
 /** A run that must pass: what it said, thrown, when it did not. */
-export async function passing(args: readonly string[], recorded?: string): Promise<Run> {
-  const done = await run(args, recorded === undefined ? {} : { recorded });
+export async function passing(args: readonly string[], recorded?: string, project?: string): Promise<Run> {
+  const done = await run(args, { ...(recorded === undefined ? {} : { recorded }), ...(project === undefined ? {} : { project }) });
   if (done.code !== 0) throw new Error(`the fixture run exited ${done.code}:\n${done.output}`);
   return done;
 }

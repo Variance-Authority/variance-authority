@@ -400,7 +400,10 @@ const variance = await createVariance(page, {
 | `accepting` | This run is the one promoting candidates to baselines. | `false`. Under `TestInfo` it is `--update-snapshots=all\|changed` and nothing else — `missing` is the flag's absence. |
 
 `runOf(testInfo)` is the same reading, exported for a suite that takes
-Playwright's answer and overrides one field.
+Playwright's answer and overrides one field. A session that is given it with
+`tests: true` cannot record its spec whole, in any runner: how many tests the
+spec declares is read from `testInfo` itself. Such a spec runs every time,
+unless its tests also use this package's `test`, which records it.
 
 #### An Rstest suite
 
@@ -481,10 +484,24 @@ unit of execution is the file, so an attribution finer than that is one no
 selector could spend. A worker accumulates and writes once at teardown, under a
 lock on the index, so parallel workers do not overwrite each other. A spec whose
 test failed, timed out or was interrupted is recorded as incomplete — its
-crossings still count, and it can never justify skipping itself later. A
-skipped test leaves the file whole: it covered nothing, and every way it stops
-being skipped edits either the spec file or a module the file already reaches,
-both of which select it anyway.
+crossings still count, and it can never justify skipping itself later. So is a
+spec the run did not reach whole: `--grep`, `--last-failed`, a line number or
+`.only` left a test of it out, `--project` left out a project in which the
+record holds tests of it, or may hold them because only `createVariance` recorded
+it and names no test, or `--max-failures` stopped the run first. So is a spec with a
+test that passed and recorded nothing, because its worker process died before it
+wrote, or because the test used neither this package's `test` nor
+`createVariance`. The tests that finished replace what they recorded before, and
+the others keep theirs. The next selection runs the whole spec, which records it
+whole again. A spec that a project stopped taking runs every time while the
+record holds tests of it in that project. A skipped test leaves the file whole: it covered nothing, and where
+the source decides the skip, every way it ends edits either the spec file or a
+module the file already reaches, both of which select it anyway. A skip the
+environment decides, such as `test.skip(!process.env.FEATURE)`, can end with no
+edit, and nothing selects the spec then. What the test entered in a run that did
+not skip it is no longer in the record. The same holds for a test declared only
+under such a variable, and for a test that passed on a page with no collector,
+such as a build without `testSelectionProbes()`.
 
 Your specs do not have to ask for `variance` to be recorded. A spec that
 destructures only `page` is recorded the same way, because recording reads the
@@ -512,11 +529,11 @@ Storybook.
 ### Fold what the workers recorded
 
 Playwright runs specs in worker processes, and the execution index is one file
-that is merged rather than appended to. When two workers each record part of one
-spec file, the later merge retires the earlier worker's crossings: the file is
-then recorded as fully observed with half of what it walked, and the next
-`--since` skips it over a line that ran. Nothing fails — the run is green and
-the index quietly wrong, which is the one direction selection may not go.
+that is merged rather than appended to. A worker that merges for itself knows
+only its own tests, so a spec whose tests ran in several workers, or that has a
+skipped test, that two projects run, or that records through `createVariance`
+and not through this package's `test`, is recorded incomplete and runs every
+time.
 
 So add the reporter. The workers stage what they recorded and it folds once, at
 the end of the run:
