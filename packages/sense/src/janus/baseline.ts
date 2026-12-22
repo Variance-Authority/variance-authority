@@ -32,7 +32,8 @@ export function refusedBeforeRuns(root: string): ExtremeRefusal | undefined {
  * `width` runs with nothing broken, at once as the breaks run, whether each
  * test stopped in each of them, undefined where a run's record does not say,
  * and what each test read; `collided` when a test stopped in some of the runs
- * and not in the others.
+ * and not in the others, or no test can be judged by any of them, so that a
+ * run alone may say more.
  * Refused when the command cannot start or is still running after the
  * unbroken deadline. `deadline` is what a break may take.
  */
