@@ -996,7 +996,7 @@ Every test that has a browser context mints one **journey** — an opaque id for
 one per attempt, because a flake and its retry are two executions a service has
 to be able to tell apart. The fixture puts it on every browser context open
 during the test before the spec navigates, beside the address this worker is listening on. The browser
-attaches both to every same-origin request, so nothing in the application is
+attaches both to every request that takes the service's cookies, so nothing in the application is
 touched to send them, and the spec file's *name* never leaves the runner.
 `VARIANCE_AUTHORITY_JOURNEYS` only marks the service as under a run — any
 value will do, because where to report is a fact about the request rather than
@@ -1023,6 +1023,17 @@ while your code calls `storageState()` or `cookies()`, so a saved state holds on
 cookies. A request the page sends to the service during such a call may leave
 without the journey: the spec is then recorded as incomplete and runs next time. On a page
 with a service worker it always is, because the worker's own requests may not be heard.
+
+A request to the service's host, on any port, that leaves without the cookies makes the spec
+incomplete, and it runs every time. `credentials: 'omit'` leaves them behind, and so does a
+plain `fetch` from a page on another port: send it with `credentials: 'include'`. A request to another
+host does not count, and neither does one the test answers with `route.fulfill()` or the
+browser answers from its cache. A request nobody can judge does count, in a spec that asks
+for `events` too: a long poll still unanswered when its page closes, one a navigation
+cancels, one that `route.abort()` ends or a service worker answers, and one that `route.continue()`
+lets through where the browser then tells none of its cookies, as WebKit does. So does a
+redirect the service answers in WebKit.
+
 `document.cookie` in the page does show both cookies. An application that drops
 every cookie, at logout for example, drops these too, and its spec is also recorded as
 incomplete, or every spec of the worker when it happens while no test runs. So is a spec

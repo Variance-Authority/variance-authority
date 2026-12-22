@@ -103,8 +103,12 @@ export const varianceDocumentFixtures: Fixtures<
         await Promise.all((runner._allContexts?.() ?? []).map((context) => documents.journey.carry(context)));
         await use(documents);
       } finally {
-        unhear();
-        await documents.close().finally(() => betweenTests(varianceRecorder, origin, documents.journey));
+        // Heard until the worker takes over, which it does at once: a context opened
+        // meanwhile, by a call nobody waited for, is carried by one or the other.
+        await documents.close().finally(() => {
+          unhear();
+          return betweenTests(varianceRecorder, origin, documents.journey);
+        });
       }
     },
     { auto: true },

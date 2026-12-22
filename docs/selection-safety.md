@@ -260,6 +260,14 @@ trace a record or a file graph can read:
   test files, a file that reads what an earlier file's evaluation left runs
   nothing in the module:
   [a record needs a module graph per test file](selecting.md#a-record-needs-a-module-graph-per-test-file).
+- **A preflight a page's request caused.** Before some requests to another port,
+  the browser asks the service with an `OPTIONS` request of its own, which
+  carries no cookie and which Playwright does not announce. Lines that only this
+  request runs are charged to no test. Cover them in a test that calls the
+  handler itself. The page's own request is different: when it reaches a service
+  [`heads`](../packages/playwright-test/README.md) names without its cookies, or
+  nobody can say whether it did, the spec runs every time, one that asks for
+  `events` included.
 - **Work another test started.** One test makes a service start a job, and a
   test in another file, in the same Playwright worker or not, or in another
   worker waits for its result. The record charges the job to the test that

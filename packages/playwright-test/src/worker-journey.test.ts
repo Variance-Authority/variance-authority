@@ -30,8 +30,14 @@ function worker(heads: readonly string[] = ['api']) {
 
 function contextWithJar() {
   const jar: { value: string; expires?: number }[] = [];
-  const context = { addCookies: async (cookies: typeof jar) => void jar.push(...cookies), cookies: async () => jar, on: () => {}, off: () => {} } as unknown as BrowserContext;
-  return { context, carries: () => jar.filter(({ expires }) => expires !== 0).map(({ value }) => value), last: () => jar.at(-1) };
+  const closing: ((context: BrowserContext) => void)[] = [];
+  const context = {
+    addCookies: async (cookies: typeof jar) => void jar.push(...cookies),
+    cookies: async () => jar,
+    on: (event: string, hear: (typeof closing)[number]) => void (event === 'close' && closing.push(hear)),
+    off: () => {},
+  } as unknown as BrowserContext;
+  return { context, carries: () => jar.filter(({ expires }) => expires !== 0).map(({ value }) => value), last: () => jar.at(-1), close: () => closing.forEach((hear) => hear(context)) };
 }
 
 /** The module as a spec loads it, before the runner sets up any fixture, over a runner whose client is `playwright`'s. */
@@ -40,6 +46,8 @@ async function loaded(playwright: object): Promise<typeof import('./worker-journ
   vi.doMock('@playwright/test', () => ({ test, chromium: playwright }));
   return import('./worker-journey.js');
 }
+
+const mine = async () => ({ journey: 'mine', cookies: [{ name: 'journey', value: 'mine', url: 'http://shop.test' }] });
 
 const stops: (() => Promise<void>)[] = [];
 afterEach(async () => {
@@ -66,6 +74,63 @@ describe('a worker, while no test runs', () => {
     const { context, carries } = contextWithJar();
     await tell('runAfterCreateBrowserContext', context);
     expect(carries()).toEqual(['j1']);
+  });
+
+  it('gives way to the next test in one write, so no request leaves with neither journey', async () => {
+    const { recorder } = worker();
+    const { context, last } = contextWithJar();
+    const written = vi.spyOn(context, 'addCookies');
+    const first = attemptJourney(mine, () => {});
+    await first.carry(context);
+    await betweenTests(recorder, 'http://shop.test', first);
+    const second = attemptJourney(mine, () => {});
+    await endBetweenTests(recorder, second.mint);
+    await second.carry(context);
+    expect(written.mock.calls.flat(2).filter(({ expires }) => expires === 0)).toEqual([]);
+    expect(last()).toMatchObject({ value: 'mine' });
+  });
+
+  it('mints nothing when the test left no context open', async () => {
+    const { recorder } = worker();
+    const { context, close } = contextWithJar();
+    const journey = attemptJourney(mine, () => {});
+    await journey.carry(context);
+    close();
+    await betweenTests(recorder, 'http://shop.test', journey);
+    expect(await recorder.join(undefined, undefined)).toMatchObject({ journey: 'j1' });
+  });
+
+  it('puts its journey on a context opened while it still takes over from a test', async () => {
+    const { recorder, playwright, tell } = worker();
+    stops.push(startWorker(recorder, playwright, 'http://shop.test'));
+    await endBetweenTests(recorder);
+    const left = contextWithJar();
+    const journey = attemptJourney(mine, () => {});
+    await journey.carry(left.context);
+    let answer!: () => void;
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    left.context.addCookies = () => answered;
+
+    const over = betweenTests(recorder, 'http://shop.test', journey);
+    const { context, carries } = contextWithJar();
+    // A `newContext` the test did not wait for.
+    await tell('runAfterCreateBrowserContext', context);
+    expect(carries()).toEqual(['j2']);
+    answer();
+    await over;
+  });
+
+  it('asks nothing of a hook\'s page that closes once a test began, which carries the test\'s journey', async () => {
+    const { recorder, playwright, tell, told } = worker();
+    stops.push(startWorker(recorder, playwright, 'http://shop.test'));
+    const info = vi.spyOn(test, 'info').mockReturnValue({} as TestInfo);
+    const { context } = contextWithJar();
+    await tell('runAfterCreateBrowserContext', context);
+    info.mockRestore();
+    await endBetweenTests(recorder, mine, OWNER);
+    context.cookies = async () => (await mine()).cookies.map((cookie) => ({ ...cookie }) as never);
+    await tell('runBeforeCloseBrowserContext', context);
+    expect(told).toEqual([]);
   });
 
   it('tells the recorder of a call a `request` context makes, charged to every spec of the worker once no test runs', async () => {
@@ -168,7 +233,6 @@ describe('a worker, while no test runs', () => {
     const { recorder, playwright, told } = worker();
     stops.push(startWorker(recorder, playwright, 'http://shop.test'));
     const setsUp = { _timeoutManager: { _running: { runnable: { fixture: { title: 'rate', phase: 'setup' } } } } } as unknown as TestInfo;
-    const mine = async () => ({ journey: 'mine', cookies: [{ name: 'journey', value: 'mine', url: 'http://shop.test' }] });
     const journey = attemptJourney(mine, () => void told.push('the test called'), workerAsking(recorder, () => runsForWorker(setsUp)));
     const { context, carries } = contextWithJar();
     await journey.carry(context);

@@ -226,6 +226,45 @@ describe('the `context` fixture', () => {
     expect(seen).toEqual(['the worker']);
   });
 
+  it('leaves no context without a journey as the test ends: one opened meanwhile, or one beside a context it could not tape', async () => {
+    const recorder = {
+      ...recorderCarrying(0),
+      join: async (owner: string | undefined) => ({ journey: 'j', cookies: [{ name: 'journey', value: owner ?? 'the worker', url: 'http://shop.test' }] }),
+    } as unknown as ExecutionRecorder;
+    const opened = () => {
+      const jar = new Map<string, string>();
+      const context = Object.assign(contextOfOneFrame(), {
+        addCookies: async (cookies: readonly { name: string; value: string }[]) => cookies.forEach(({ name, value }) => jar.set(name, value)),
+        cookies: async () => [...jar].map(([name, value]) => ({ name, value })),
+      });
+      return { context, holds: () => jar.get('journey') };
+    };
+    type Told = { runAfterCreateBrowserContext: (context: BrowserContext) => Promise<void> };
+    const listeners = new Set<Told>();
+    const first = opened();
+    const playwright = {
+      _instrumentation: { addListener: (it: Told) => listeners.add(it), removeListener: (it: Told) => listeners.delete(it) },
+      _allContexts: () => [first.context],
+    };
+    const tell = (context: BrowserContext) => Promise.all([...listeners].map((it) => it.runAfterCreateBrowserContext(context)));
+    const [documents] = varianceDocumentFixtures.varianceDocuments as unknown as [DocumentsFixture];
+    const run = (use: () => Promise<void>) => documents({ playwright, varianceRecorder: recorder, varianceEvents: {} }, use, { ...testInfo });
+
+    const late = opened();
+    let creating: Promise<unknown> | undefined;
+    recorder.note = async () => {
+      creating ??= tell(late.context);
+      return 0;
+    };
+    await run(async () => void (await tell(opened().context)));
+    await creating;
+    expect([first.holds(), late.holds()]).toEqual(['the worker', 'the worker']);
+
+    const refuses = Object.assign(opened().context, { addInitScript: () => Promise.reject(new Error('closed')) });
+    await expect(run(async () => void (await tell(refuses).catch(() => {})))).rejects.toThrow('closed');
+    expect(first.holds()).toBe('the worker');
+  });
+
   it.each([
     ['http://shop.test/api/price', [false]],
     ['http://cdn.test/logo.png', []],

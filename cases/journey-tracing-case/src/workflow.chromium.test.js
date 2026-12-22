@@ -268,6 +268,30 @@ live('a journey that crosses into a service', () => {
     });
   }, 120_000);
 
+  // The other spec reaches the service with its journey, so the service is heard
+  // from. It runs first: what the service ran for no journey goes out with its
+  // next request that carries one, and here no such request follows.
+  it.each([
+    ['runs a spec whose request left with no cookies', 'omit', true],
+    ['runs a spec whose page and service answer on different ports', 'cross-port', true],
+    ['skips a spec that asked another host for something', 'elsewhere', false],
+    ['skips a spec whose request the test answered itself', 'mocked', false],
+    ['skips a spec whose request the browser answered from its cache', 'cached', false],
+  ])('%s, where the service names another for the line', async (_, spec, runs) => {
+    await inFreshWork(async (work) => {
+      const run = await playwright(work, { VA_CASES: '1', VA_WORKERS: '1', VA_SPECS: `{spec/euros,without-cookies/${spec}}.spec.mjs` });
+      expect(run, run.output).toMatchObject({ code: 0 });
+      expect(run.output).toContain('2 passed');
+
+      const euros = diffAt(at('src/pricing.mjs'), await lineOf("'1200 EUR'"));
+      const { entered, incomplete } = await narrowByExecution(join(work, 'coverage.bin'), euros);
+      expect({ entered, incomplete }).toEqual({
+        entered: [at('src/spec/euros.spec.mjs')],
+        incomplete: runs ? [at(`src/without-cookies/${spec}.spec.mjs`)] : [],
+      });
+    });
+  }, 120_000);
+
   // One worker runs both files; a setup project is always another worker.
   it.each([
     ['the same worker', { VA_SPECS: 'saved-state/*.spec.mjs' }],

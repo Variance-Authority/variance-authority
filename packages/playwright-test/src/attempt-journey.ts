@@ -53,8 +53,9 @@ export interface AttemptJourney {
  */
 const JAR_CALLS = new Set(['storageState', 'cookies', 'clearCookies', 'setStorageState']);
 
-/** One context the journey is on: its first write, whether its last look was answered, and its close, which `gone` announces. */
+/** One context the journey is on: who hears its requests, its first write, whether its last look was answered, and its close, which `gone` announces. */
 interface Carried {
+  readonly asked: (request: Request) => void;
   put: Promise<void>;
   on: boolean;
   seen: boolean;
@@ -68,6 +69,28 @@ export interface Asker extends Pick<AttemptJourney, 'mint' | 'held'> {
   /** Whether `context` is theirs, and so carries their journey whoever asks. */
   readonly owns: (context: BrowserContext) => boolean;
   readonly lose: () => void;
+}
+
+/**
+ * Whether `request` left the browser without the cookies `names` lists. An
+ * adopter's page decides that and not its jar: `credentials: 'omit'` leaves them
+ * behind, and so does a plain `fetch` to the service from another port.
+ *
+ * Without them, only proof that nothing left clears it: the test answered it, or
+ * the browser did from its cache, which transfers no byte. A header a browser or
+ * a route keeps back, a service worker's answer and no answer prove nothing.
+ */
+async function leftWithout(request: Request, names: readonly string[]): Promise<boolean> {
+  const headers = await request.allHeaders();
+  // Read as the service reads it, so both agree on whether it was carried.
+  if (names.every((name) => cookieIn(headers['cookie'], name) !== undefined)) return false;
+  if ('host' in headers || ':authority' in headers) return true;
+  const response = await request.response();
+  if (response === null || response.fromServiceWorker()) return true;
+  // No address and no time it was sent; WebKit has neither for a redirect, which was sent.
+  if ((await response.serverAddr()) === null) return request.timing().requestStart >= 0 || request.redirectedTo() !== null;
+  const { responseHeadersSize, responseBodySize } = await request.sizes();
+  return responseHeadersSize + responseBodySize !== 0;
 }
 
 /**
@@ -94,50 +117,42 @@ export function attemptJourney(mint: Asker['mint'], lose: Asker['lose'], other?:
   /** What `context` carries, or will once `next` takes over, and who loses with it. */
   const carriedBy = (context: BrowserContext, next = on): { journey: MintedJourney | undefined; loses: Asker['lose'] } =>
     other?.owns(context) === true ? { journey: other.held(), loses: other.lose } : { journey: next, loses: losing };
-  const heard = new Set<BrowserContext>();
-  const unjudged = new Set<Request>();
+  // The requests nobody has judged yet, and what counts each as lost.
+  const unjudged = new Map<Request, { readonly judged: Promise<void>; readonly lost: () => void }>();
+  // The journey is off for a read, and a jar without it says nothing.
+  let hidden = false;
+  // Not every Playwright announces what a service worker asks for, so where there is one nobody can say.
+  const askedUnheard = (context: BrowserContext): void => void (context.serviceWorkers().length > 0 && loseAll());
+  const hide = (): void => {
+    hidden = true;
+    for (const context of carrying.keys()) askedUnheard(context);
+  };
+  const show = (): void => {
+    if (hidden) for (const context of carrying.keys()) askedUnheard(context);
+    hidden = false;
+  };
   const gone = (context: BrowserContext): void => {
     const carried = carrying.get(context);
     carrying.delete(context);
     carried?.gone();
+    if (hidden) askedUnheard(context);
     // Nobody can say any more what its last requests carried.
     if (carried?.on === true && !carried.seen) loseAll();
   };
 
-  const missed = (request: Request): void => {
+  const asked = (context: BrowserContext, request: Request): void => {
     const { hostname } = new URL(request.url());
-    const cookies = minted?.cookies.filter(({ url }) => new URL(url).hostname === hostname) ?? [];
-    if (cookies.length === 0) return;
-    // Judged by what it sent, not by when it is heard: one made once the call is
-    // over can be announced before Playwright says the journey is back.
-    unjudged.add(request);
-    void quietly(request, () => request.allHeaders())
-      .then(({ cookie }) => {
-        // Read as the service reads it, so both agree on whether it was carried.
-        const carried = cookies.every(({ name }) => cookieIn(cookie, name) !== undefined);
-        if (unjudged.delete(request) && !carried) loseAll();
-      })
-      .catch(() => unjudged.delete(request) && loseAll());
+    const names = minted?.cookies.filter(({ url }) => new URL(url).hostname === hostname).map(({ name }) => name) ?? [];
+    if (names.length === 0) return;
+    // Heard later than it was made, so whoever asked since the attempt began may have.
+    const loses = other?.owns(context) === true ? other.lose : loseAll;
+    const lost = (): void => void (unjudged.delete(request) && loses());
+    const judged = quietly(request, () => leftWithout(request, names)).then((left) => (left ? lost() : void unjudged.delete(request)), lost);
+    unjudged.set(request, { judged, lost });
   };
-  const hearOn = (context: BrowserContext): void => {
-    if (heard.has(context)) return;
-    heard.add(context);
-    context.on('request', missed);
-  };
-  // Not every Playwright announces what a service worker asks for, so where there is one nobody can say.
-  const askedUnheard = (context: BrowserContext): void => void (context.serviceWorkers().length > 0 && loseAll());
-  const hear = (): void => {
-    for (const context of carrying.keys()) {
-      hearOn(context);
-      askedUnheard(context);
-    }
-  };
-  const unhear = (): void => {
-    for (const context of heard) {
-      context.off('request', missed);
-      askedUnheard(context);
-    }
-    heard.clear();
+  /** Wait for the judgement of each request that is over; one still running may never say. */
+  const judgeEnded = async (): Promise<void> => {
+    await Promise.all([...unjudged].filter(([request]) => request.timing().responseEnd >= 0).map(([, { judged }]) => judged));
   };
   // A context may close under a write, as one an earlier test let go of without
   // waiting does. The write is then refused, or never answered at all, and
@@ -158,15 +173,16 @@ export function attemptJourney(mint: Asker['mint'], lose: Asker['lose'], other?:
 
   /**
    * Lose the attempt where `context` no longer holds what was put on it: an
-   * application that clears its cookies at logout drops the journey, and nothing
-   * announces that. While the context's requests are heard, they say. After the
-   * `last` look it asks for nothing more.
+   * application that clears its cookies at logout drops the journey, and what
+   * leaves without it then can be a call no context announces, as one of
+   * `context.request` or a socket is. After the `last` look it asks for nothing
+   * more.
    */
   const look = async (context: BrowserContext, last: boolean): Promise<void> => {
     const carried = carrying.get(context);
     const { journey, loses } = carriedBy(context);
     if (carried === undefined || journey === undefined) return;
-    if (heard.has(context)) {
+    if (hidden || !carried.on) {
       carried.seen ||= last;
       return;
     }
@@ -205,14 +221,14 @@ export function attemptJourney(mint: Asker['mint'], lose: Asker['lose'], other?:
       if ((reads || method === 'fetch') && open.size > 0 && fetching.size > 0) loseAll();
       if (!reads) return;
       lookAll(false);
-      hear();
+      hide();
       void put(true);
     },
     onApiCallEnd: (call) => {
       fetching.delete(call);
       if (!open.delete(call) || open.size > 0 || over) return;
       void put(false).then(() => {
-        if (open.size === 0) unhear();
+        if (open.size === 0) show();
       });
     },
   };
@@ -221,7 +237,10 @@ export function attemptJourney(mint: Asker['mint'], lose: Asker['lose'], other?:
   return {
     mint: mintOnce,
     held: () => minted,
-    leave: (context) => look(context, true),
+    leave: async (context) => {
+      await look(context, true);
+      await judgeEnded();
+    },
     carry: async (context) => {
       await mintOnce();
       if (minted === undefined || over) return undefined;
@@ -238,12 +257,13 @@ export function attemptJourney(mint: Asker['mint'], lose: Asker['lose'], other?:
       if (carried === undefined) {
         let announce!: () => void;
         const closed = new Promise<void>((resolve) => (announce = resolve));
-        const entry: Carried = { closed, gone: announce, put: closed, on: false, seen: false };
+        const entry: Carried = { asked: (request) => asked(context, request), closed, gone: announce, put: closed, on: false, seen: false };
         carrying.set(context, (carried = entry));
-        // One that refused it and still asks for something is heard asking.
+        // Before the write: one that refused it and still asks for something is heard asking.
+        context.on('request', entry.asked);
         entry.put = write(context, entry, journey.cookies).then(
           () => void (entry.on = carrying.has(context)),
-          () => hearOn(context),
+          () => {},
         );
         // Not before: a state read while it closes is read without the journey too.
         context.on('close', gone);
@@ -261,12 +281,15 @@ export function attemptJourney(mint: Asker['mint'], lose: Asker['lose'], other?:
       const following = carrying.size > 0 ? await next?.() : undefined;
       await (following === undefined ? put(true) : put(false, following));
       await Promise.all(looks);
-      unhear();
+      await judgeEnded();
+      show();
       unhearClient?.();
       unhearClient = undefined;
-      if (unjudged.size > 0) loseAll();
-      unjudged.clear();
-      for (const context of carrying.keys()) context.off('close', gone);
+      for (const { lost } of unjudged.values()) lost();
+      for (const [context, { asked }] of carrying) {
+        context.off('request', asked);
+        context.off('close', gone);
+      }
       return [...carrying.keys()];
     },
   };

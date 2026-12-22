@@ -96,10 +96,12 @@ export async function betweenTests(recorder: ExecutionRecorder, origin: string |
   const worker = workerOf(recorder);
   let minted: ReturnType<ExecutionRecorder['join']> | undefined;
   const minting = () => (minted ??= recorder.join(undefined, origin));
-  const left = attempt === undefined ? [] : await attempt.end(minting);
   // What the worker opened stays the worker's when a test's journey takes over the rest.
   const between = attemptJourney(minting, worker.lose, workerAsking(recorder, () => false));
-  Object.assign(worker, { between, latest: between });
+  // Before the attempt is waited for, so a context opened meanwhile is carried.
+  worker.between = between;
+  const left = attempt === undefined ? [] : await attempt.end(minting);
+  worker.latest = between;
   await Promise.all(left.map((context) => between.carry(context)));
 }
 
