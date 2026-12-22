@@ -11,9 +11,13 @@
  */
 
 import { relative, resolve } from 'node:path';
-import type { ExecutionIndex, LastCaseRun } from '@variance-authority/sense/test-selection';
+import {
+  caseSectionsAt,
+  lastCaseRunOf,
+  type ExecutionIndex,
+  type LastCaseRun,
+} from '@variance-authority/sense/test-selection';
 import { OperatorError } from '../exit.js';
-import { lastRun } from './record-runs.js';
 
 /** Which cases an answer was read from, when it was not the whole suite. */
 export interface CoveringScope {
@@ -33,7 +37,7 @@ export async function scopeCases(
   root: string,
 ): Promise<{ readonly index: ExecutionIndex; readonly scope: CoveringScope }> {
   if (cases === 'last') {
-    const last = namedRun(from);
+    const last = lastRun(from);
     return {
       index: keepCases(index, new Set(last.cases)),
       scope: { cases, tests: last.cases, ...(last.commit === undefined ? {} : { at: last.commit }) },
@@ -74,10 +78,16 @@ export function keepCases(index: ExecutionIndex, ids: ReadonlySet<string>): Exec
   };
 }
 
-function namedRun(from: string): LastCaseRun {
-  const last = lastRun(from);
-  if (last === 'unreadable') {
-    throw new OperatorError(`\`--cases last\` reads the run that wrote the index last from the record \`${from}\`, and what the record says of that run could not be read.`);
+function lastRun(from: string): LastCaseRun {
+  let last: LastCaseRun | undefined;
+  try {
+    last = lastCaseRunOf(caseSectionsAt(from));
+  } catch (error) {
+    throw new OperatorError(
+      `\`--cases last\` reads the run that wrote the index last from the record \`${from}\`, and it could not be read (${
+        error instanceof Error ? error.message : String(error)
+      }).`,
+    );
   }
   if (last !== undefined) return last;
   throw new OperatorError(
