@@ -209,7 +209,7 @@ describe('the milestone under a checkout', () => {
     });
   });
 
-  it('drops the install of a runs record it moves to the snapshot\'s commit, which that install was not measured against', async () => {
+  it('stands a run where it landed, with the install measured there, when the runs record names another commit than the snapshot', async () => {
     const { ci, first, worktree, own } = await laidWorktree(home);
     const next = await publishedNext(home, ci);
     await git(worktree, 'fetch', '--quiet', 'origin');
@@ -226,8 +226,8 @@ describe('the milestone under a checkout', () => {
 
     const repinned = await readCommitRuns(own);
     expect(repinned).toMatchObject({ commit: next });
-    expect(repinned!.landings.length).toBeGreaterThan(0);
-    expect(repinned!.landings.filter((landing) => landing.installed !== undefined)).toEqual([]);
+    expect(repinned!.landings).toEqual([]);
+    expect(repinned!.standing!.filter((stand) => stand.files.includes('test/total.test.ts'))).toMatchObject([{ commit: first, installed }]);
   });
 
   it('keeps the install a standing test ran on when it moves to a newer snapshot', async () => {
