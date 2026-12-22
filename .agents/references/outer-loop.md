@@ -111,8 +111,8 @@ push whose review it skips. It edits the verdict into its one summary comment,
 which notifies nobody, minutes after its own check finished as skipped. Until then the comment still shows the last push's table,
 so the first line of `yarn review:coderabbit <n>` says whether the head has a
 verdict. The [`alignment`](../../.github/workflows/alignment.yml) workflow posts
-it as the `alignment` check on the head. A red one, failed or inconclusive, is
-[a red check](#7-correct) like any other.
+it as the `alignment` check on the head. A red one, failed or inconclusive,
+opens [a postmortem](#a-red-alignment-is-a-postmortem), not a fix.
 
 **Codex.** The reviewers before the push and the agent that wrote the change
 share a model family, and they share its blind spots. Codex reads the open PR
@@ -182,14 +182,6 @@ A fix made in this phase is reviewed before it is pushed, by the reviewers in
 adds, description when the body changed, and occam when what the PR does
 changed.
 
-**A red `alignment` is fixed in the code, or cleared with evidence.** Read the
-finding, fold the second implementation into the first or delete the unasked
-option, and push. Where the rule does not hold here, put the measurement or the
-failing case in the body: an edit to the body has it judged again, so make every
-other edit to the body first. A reason alone does not clear it, and neither does
-naming the finding as set aside. One still red after the evidence is a PR that is
-not handed over, and the report names what is contested.
-
 **A CodeRabbit comment is a signal, not an instruction.** Classify each one
 against `AGENTS.md`, its references and the code. A real defect goes where
 [change](change.md) draws the line: in the task's diff or in work it needs, on
@@ -205,6 +197,59 @@ attached to. Go back to the brief, fix the outline, and run the `content-flow`
 reviewer again, as [content flow](content-flow.md) says. A correctness finding
 on a page may be fixed by moving the fact into the layer that owns it or cutting
 it.
+
+### A red `alignment` is a postmortem
+
+A red `alignment` arrives after the design was chosen, built and passed by our
+own reviewers. The lines it names are where a wrong choice shows, and its
+proposed resolution is a patch to those lines. Edit nothing until the first two
+questions are answered:
+
+1. **Is it true?** Read the whole verdict on the current head with
+   `yarn review:coderabbit <n>`, never the one you remember, and check it
+   against the code on the head, and against the current `origin/main` for what
+   it says already exists. A false one changes no code: the
+   measurement or the failing case that refutes it goes in the body, and for a
+   verdict read against an older `main` that is the command and its output on
+   the current one. An edit to the body has it judged again, so make every
+   other edit to the body first, and never push an empty commit for a new
+   verdict. A reason alone refutes nothing, and neither does naming the finding
+   as set aside. One that names no breach, such as an earlier failure it could not
+   settle, claims nothing: a body edit has it judged again. An inconclusive one
+   that asks for evidence gets it, or is true. A false one ends
+   here.
+2. **Which choice produced it?** Put the findings of every round side by side,
+   Codex's and our reviewers' too, and ask why the code they name exists, then
+   why that does, until the next answer is the task itself. The choice is on that
+   path: a function in the wrong package, an answer not asked of its owner, one
+   answer written twice by the two halves of the same change, a mechanism the
+   task never needed. Stopping at the first better structure is
+   stopping early. Then [orient](orient.md) again for that choice, as if nothing
+   were written yet.
+3. **Change the choice, not the lines.** The findings go with the code that made
+   them, and so do the same mistakes nobody named: look for them in the rest of
+   the diff. The changed design is a new one, so all four reviewers read it. The
+   next red starts again at the first question. Where it is true of the same
+   choice, the choice still stands: that is no cue for another patch, and none
+   for handing over.
+4. **What should have asked?** Name the look-around or the reviewer that let the
+   choice through, and write the missing question there, on this branch though the
+   task did not ask for it; one the
+   idea review could have asked goes in [`escapes`](escapes.md), as
+   [refine](refine.md#the-idea-loop) says. Where the question was already
+   written, the report says who did not answer it.
+
+#2908 set out to keep the recorder's own cost out of a growth measurement, and
+built a recording policy per kind of suite. Round after red round patched the
+policy: a validator, a helper, a renamed variable. The first step back only
+moved it to another carrier, and the next review found it still wrong. Why it existed was
+asked last: a growth run never reads the page, so one variable that turns the
+page watch off for that run replaced a change of 43 files. The question was
+already [written](escapes.md), as the fifth.
+
+The body and the report name the choice and the question, not a list of patches.
+A PR still red after a refutation is not handed over, and the report names what
+is contested.
 
 ## Handing over
 

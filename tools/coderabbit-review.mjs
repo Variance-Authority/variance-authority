@@ -61,9 +61,11 @@ export const alignmentOf = ({ check, comments }) => {
   return undefined;
 };
 
+const POSTMORTEM = 'Edit nothing yet: a red alignment is a postmortem, in .agents/references/outer-loop.md';
+
 const ALIGNMENT = {
-  failed: 'failed on the head. It is a red check: fix what it names below',
-  inconclusive: 'inconclusive on the head. It is a red check: give the evidence it asks for below',
+  failed: `failed on the head. ${POSTMORTEM}`,
+  inconclusive: `inconclusive on the head. ${POSTMORTEM}`,
   passed: 'passed on the head',
 };
 
