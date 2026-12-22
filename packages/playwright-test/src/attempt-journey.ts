@@ -96,7 +96,7 @@ export function attemptJourney(mint: Asker['mint'], lose: Asker['lose'], other?:
   const carrying = new Map<BrowserContext, Carried>();
   const open = new Set<object>();
   const fetching = new Set<object>();
-  const looks: Promise<void>[] = [];
+  const looks: Promise<unknown>[] = [];
   let unhearClient: (() => void) | undefined;
   let over = false;
   /** What `context` carries, or will once `next` takes over, and who loses with it. */
@@ -192,35 +192,35 @@ export function attemptJourney(mint: Asker['mint'], lose: Asker['lose'], other?:
   // neither is a failure of the test that runs now.
   const write = (context: BrowserContext, { closed }: Carried, cookies: MintedJourney['cookies']): Promise<void> =>
     Promise.race([closed, quietly(context, () => context.addCookies([...cookies]))]);
+  const writeAll = async (cookiesOf: (context: BrowserContext) => MintedJourney['cookies']): Promise<void> => {
+    // A browser that went away took the cookies with it.
+    await Promise.allSettled([...carrying].map(([context, carried]) => write(context, carried, cookiesOf(context))));
+  };
+  const putOn = (next?: MintedJourney): Promise<void> => writeAll((context) => carriedBy(context, next).journey?.cookies ?? []);
   // Expired together, not cleared by name: in Playwright 1.55
   // `clearCookies({ name })` empties the jar and puts the rest back, so two at
   // once restore each other's cookie and the spec's own go missing.
-  const put = async (expired: boolean, next?: MintedJourney): Promise<void> => {
-    const writes = [...carrying].map(([context, carried]) => {
-      const cookies = carriedBy(context, next).journey?.cookies ?? [];
-      return write(context, carried, cookies.map((cookie) => (expired ? { ...cookie, expires: 0 } : cookie)));
-    });
-    // A browser that went away took the cookies with it.
-    await Promise.allSettled(writes);
-  };
+  const takeOff = (): Promise<void> =>
+    writeAll((context) => (carriedBy(context).journey?.cookies ?? []).map((cookie) => ({ ...cookie, expires: 0 })));
 
-  /** Read what `context` holds of the journey put on it. After the `last` look it asks for nothing more. */
-  const look = async (context: BrowserContext, last: boolean): Promise<void> => {
+  /** Read what `context` holds of the journey put on it, and say whether nothing is left to read. */
+  const look = async (context: BrowserContext): Promise<boolean> => {
     const carried = carrying.get(context);
     const { journey, loses } = carriedBy(context);
-    if (carried === undefined || journey === undefined) return;
-    if (hidden || !carried.on) {
-      carried.seen ||= last;
-      return;
-    }
+    if (carried === undefined || journey === undefined) return false;
+    if (hidden || !carried.on) return true;
     const { cookies } = journey;
     const jar = await Promise.race([carried.closed, quietly(context, () => context.cookies(cookies.map(({ url }) => url)))]).catch(() => {});
-    if (jar === undefined) return;
-    carried.seen ||= last;
+    if (jar === undefined) return false;
     stands({ of: 'jar', put: cookies, held: jar }, loses);
+    return true;
   };
-
-  const lookAll = (last: boolean): void => void looks.push(...[...carrying.keys()].map((context) => look(context, last)));
+  /** Look at a `context` that asks for nothing more. */
+  const lookLast = async (context: BrowserContext): Promise<void> => {
+    const carried = carrying.get(context);
+    if ((await look(context)) && carried !== undefined) carried.seen = true;
+  };
+  const lookAll = (how: (context: BrowserContext) => Promise<unknown>): void => void looks.push(...[...carrying.keys()].map(how));
 
   /** Have every context carry the journey of whoever asks from here on. */
   const turn = (): void => {
@@ -228,11 +228,11 @@ export function attemptJourney(mint: Asker['mint'], lose: Asker['lose'], other?:
     const asker = other?.asks() === true && other.held() !== undefined ? other : undefined;
     const journey = asker === undefined ? minted : asker.held();
     if (over || journey === undefined || journey === on) return;
-    lookAll(false);
+    lookAll(look);
     on = journey;
     losing = asker?.lose ?? lose;
     losers.add(losing);
-    if (open.size === 0) void put(false);
+    if (open.size === 0) void putOn();
   };
 
   const calls: ClientListener = {
@@ -240,7 +240,7 @@ export function attemptJourney(mint: Asker['mint'], lose: Asker['lose'], other?:
     onApiCallBegin: (call, { type, method, params }) => {
       turn();
       // Its contexts go with it, and none of them is said to close first.
-      if (type === 'Browser' && method === 'close') lookAll(true);
+      if (type === 'Browser' && method === 'close') lookAll(lookLast);
       if (method === 'fetch') fetching.add(call);
       const reads = JAR_CALLS.has(method);
       if (reads) open.add(call);
@@ -256,14 +256,14 @@ export function attemptJourney(mint: Asker['mint'], lose: Asker['lose'], other?:
         stands({ of: 'own cookies', headers: params?.headers ?? [], journeys: journeys() }, other?.lose);
       }
       if (!reads) return;
-      lookAll(false);
+      lookAll(look);
       hide();
-      void put(true);
+      void takeOff();
     },
     onApiCallEnd: (call) => {
       fetching.delete(call);
       if (!open.delete(call) || open.size > 0 || over) return;
-      void put(false).then(() => {
+      void putOn().then(() => {
         if (open.size === 0) show();
       });
     },
@@ -274,7 +274,7 @@ export function attemptJourney(mint: Asker['mint'], lose: Asker['lose'], other?:
     mint: mintOnce,
     held: () => minted,
     leave: async (context) => {
-      await look(context, true);
+      await lookLast(context);
       await judgedAll();
     },
     carry: async (context) => {
@@ -316,10 +316,10 @@ export function attemptJourney(mint: Asker['mint'], lose: Asker['lose'], other?:
       // back; one made while this waits still finds the journey gone.
       over = true;
       await minting;
-      lookAll(true);
+      lookAll(lookLast);
       following = carrying.size > 0 ? await next?.() : undefined;
       if (following === undefined) doubtSockets();
-      await (following === undefined ? put(true) : put(false, following));
+      await (following === undefined ? takeOff() : putOn(following));
       await Promise.all(looks);
       await judgedAll();
       show();
