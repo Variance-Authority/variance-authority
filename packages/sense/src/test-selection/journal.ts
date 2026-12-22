@@ -202,10 +202,7 @@ export interface RecordExecutionOptions {
    * with whoever pays for the file.
    */
   readonly cases?: readonly ObservedCase[];
-  /**
-   * The projects of each owner's file that this run left out, by name. Its row
-   * is incomplete while the record may hold what they showed (`left-out.ts`).
-   */
+  /** The projects of each owner's file that this run left out, by name (`left-out.ts`). */
   readonly leftOut?: ReadonlyMap<string, readonly string[]>;
   /**
    * Which declared checks the run's cases entered, and the scope it ran in
@@ -439,14 +436,15 @@ export async function recordExecution(
         };
   // Read-modify-write, and more than one process does it. A Playwright suite
   // runs its workers as separate processes over one index, so the exclusion is
-  // between processes or it is nothing: of two unlocked workers, the later rename
-  // would silently drop the earlier one's whole contribution.
+  // between processes or it is nothing: two unlocked workers would each merge
+  // against the index they read at the start and the later rename would drop the
+  // earlier worker's whole contribution — silently, and in the unsafe direction.
   const merged = await withIndexLock(coverageFile, async (lock) => {
-    // A worktree layers onto the repository's recording. A no-op after the first run.
+    // A worktree layers onto the repository's months of recording rather than
+    // onto nothing. A no-op here and after the first run.
     await prepareRecord(lock, root, laidProbes(current), { cacheRoot: options.cacheRoot });
     // Read here, because the record this lands on is certain only once it is prepared.
-    const rows = !options.leftOut?.size ? tests
-      : unlessLeftOut(tests, options.leftOut, new Set(journals.map(({ file }) => file)), heldProjects(coverageFile, new Set([...options.leftOut.values()].flat())));
+    const rows = unlessLeftOut(tests, options.leftOut, journals, (projects) => heldProjects(coverageFile, projects));
     // A run that laid no module lands its cases alone and retires no row.
     const laid = laidProbes(current) === undefined ? current : { ...current, tests: rows };
     await landRun(coverageFile, laid, root, options.cacheRoot, cases && { ...cases, run: { ...cases.run, tests: rows } }, options.checks === undefined ? undefined : landedChecks(options.checks, commit));
@@ -464,7 +462,8 @@ export async function recordExecution(
   // A run that observed subjects and placed no module at all is a seam that
   // never engaged — a plugin the configuration dropped, an `include` that
   // matched nothing — and the snapshot it just wrote says every one of those
-  // subjects reaches no source. Said once, as the Vitest and Jest seams say it.
+  // subjects reaches no source. Said once, where the recording ends, as the
+  // Vitest and Jest seams say it.
   noteAnEmptyRecord(subjects.length, byId.size);
 
   return {
