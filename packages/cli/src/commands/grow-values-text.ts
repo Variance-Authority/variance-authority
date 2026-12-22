@@ -11,7 +11,7 @@
  */
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { plural } from '@variance-authority/help/tools';
+import { firstNames, plural } from '@variance-authority/help/tools';
 import { STORY_VARIABLE } from '@variance-authority/sense/story';
 import type { FunctionStates, FunctionValues, UnneededParts } from '@variance-authority/sense/grow';
 
@@ -75,16 +75,14 @@ function partsText(parts: readonly UnneededParts[]): readonly string[] {
   return parts.map(({ kind, name, line, spelled, unneeded, computed, computedAreParts, secondYes, unreadable }) => {
     const said = [
       ...(unneeded.length === 0 ? [] : [kind === 'step'
-        ? `no noted value needs it; computed, would answer differently without it: ${named(computed)}`
-        : `no noted value needs ${named(unneeded)}; computed, would answer differently without: ${computedAreParts ? 'the same' : named(computed)}`]),
+        ? `no noted value needs it; computed, would answer differently without it: ${firstNames(computed, NAMED_PARTS)}`
+        : `no noted value needs ${firstNames(unneeded, NAMED_PARTS)}; computed, would answer differently without: ${computedAreParts ? 'the same' : firstNames(computed, NAMED_PARTS)}`]),
       ...(secondYes === undefined ? [] : [`every yes came from one value, so no case tells the test from === that value; computed second yes: ${secondYes}`]),
       ...(unreadable === 0 ? [] : [`${unreadable} noted ${unreadable === 1 ? 'value' : 'values'} not read whole`]),
     ];
     return `    line ${line}, ${spelled}${kind === 'step' ? ` of ${name}` : ''}: ${said.join('; ')}`;
   });
 }
-
-const named = (all: readonly string[]): string => all.slice(0, NAMED_PARTS).join(', ') + (all.length > NAMED_PARTS ? ` and ${all.length - NAMED_PARTS} more` : '');
 
 /**
  * The area's functions, in file and line order: no more than `limit` of those with a class none handed, each with

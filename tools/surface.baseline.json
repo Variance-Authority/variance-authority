@@ -1169,6 +1169,7 @@
         "doorOf": "function",
         "entriesNamed": "function",
         "entrypoint": "const",
+        "firstNames": "function",
         "firstSentence": "function",
         "formatConcurrent": "function",
         "formatContainment": "function",
