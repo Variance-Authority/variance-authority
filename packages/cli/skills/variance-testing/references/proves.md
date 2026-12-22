@@ -66,10 +66,13 @@ Runs can also collide and still pass, when a test asks a server that another run
 started. So a test judges a break only when it entered the region in the text its
 own run was served. Any other end may be about another run's text and judges
 nothing. One case can still be judged wrongly: a test that runs the region in its own process and also asks a server that another run holds
-ends as that run's break decides. Have such a test start its server on a free
-port, or check its verdict by hand. A break that some test judged nothing of goes once more,
+ends as that run's break decides. The other wrong answer is `not reached`, from
+a run many tests share: a test answered there by another run's server never
+enters the region, and that answer is kept like a verdict. Have such a test
+start its server on a free port, or check its row by hand. A break that some test judged nothing of goes once more,
 alone, after the others, which costs at most one more run of it; the first line
-counts such a break once. From a run alone a
+counts such a break once. `Not judged` is never kept, so each later ask pays for
+those runs again. From a run alone a
 stop also counts when a hook, the file's load or another test of the file ran
 the region: nothing but the break changed since the test passed. A pass there
 still judges nothing, since a server that was up before the ask may have
@@ -209,7 +212,8 @@ apart from a failure, Playwright among them; under the others a limit reads as
 the line its error names. `Not reached` is a
 test whose attempt with nothing broken, in a run many tests share, never came to
 the break: it was not tried on that test, so the row says nothing about the
-test's assertions. Tests of
+test's assertions. It is wrong for a test that asks a server another run holds:
+the region ran in that server, not in the test's own run. Tests of
 one full name in a file, and one test that two projects run, answer as one test:
 it failed when any of them did, and it survived only when each is known to have
 passed. Jest's report does not say which of them it failed, so one that ran to

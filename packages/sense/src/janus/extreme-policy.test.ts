@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { EXTREME, overOwnText } from './extreme-policy.js';
+import { EXTREME, type Served } from './extreme-policy.js';
+
+const OWN: Served = { own: true, other: false, entered: true, ran: true };
 
 describe('EXTREME.leftOut', () => {
   it('judges a test that ends clean in every unbroken run, and leaves out one that stops in all, in some, or in a run that leaves no record', () => {
@@ -21,7 +23,7 @@ describe('EXTREME.leftOut', () => {
 
 describe('EXTREME.stop', () => {
   it('names a limit by how the attempt ended, any other failure by its frame, and nothing a record does not say', () => {
-    const stopped = (last?: { ended: string; message?: string; frame?: string }) => EXTREME.stop({ stopped: true, over: true, ...(last === undefined ? {} : { last }) });
+    const stopped = (last?: { ended: string; message?: string; frame?: string }) => EXTREME.stop({ stopped: true, text: OWN, ...(last === undefined ? {} : { last }) });
 
     expect(stopped({ ended: 'failed', message: 'Cannot read properties of undefined', frame: 'src/total.ts:2' })).toEqual({ at: 'src/total.ts:2' });
     expect(stopped({ ended: 'timedOut', frame: 'test/total.test.ts:4' })).toBe('timedOut');
@@ -35,7 +37,7 @@ describe('EXTREME.verdict', () => {
   it('reads a stop under a fine break noticed when the language itself threw it, and any other named stop by where it was thrown: noticed by code in a file the record probes, proven in the test, a helper or a library alone; failed from a failure its runner names no error for, and survived or not reached from a test that passed', () => {
     const sources = new Set(['src/total.ts', 'src/log.ts']);
     const ended = (error: string | undefined, frame: string | undefined, known: ReadonlySet<string> | null = sources) =>
-      EXTREME.verdict({ stopped: true, over: true, fine: true, asked: 'test/total.test.ts', ...(known === null ? {} : { sources: known }), last: { ended: 'failed', ...(error === undefined ? {} : { error }), ...(frame === undefined ? {} : { frame }) } });
+      EXTREME.verdict({ stopped: true, text: OWN, fine: true, asked: 'test/total.test.ts', ...(known === null ? {} : { sources: known }), last: { ended: 'failed', ...(error === undefined ? {} : { error }), ...(frame === undefined ? {} : { frame }) } });
 
     expect(ended('AssertionError', 'test/total.test.ts:5')).toBe('proven');
     // A check that throws a plain error is the test's judgement.
@@ -56,35 +58,42 @@ describe('EXTREME.verdict', () => {
     // A failure its runner names no error for, as every failure under Playwright, is neither an assertion nor shown to be none.
     expect(ended(undefined, 'test/total.test.ts:5')).toBe('failed');
     expect(ended(undefined, 'src/total.ts:2')).toBe('failed');
-    expect(EXTREME.verdict({ stopped: false, over: true })).toBe('survived');
-    expect(EXTREME.verdict({ stopped: undefined, over: true })).toBe('unjudged');
+    expect(EXTREME.verdict({ stopped: false, text: OWN })).toBe('survived');
+    expect(EXTREME.verdict({ stopped: undefined, text: OWN })).toBe('unjudged');
   });
 
   it('reads every stop under the break of a whole region failed, wherever its error was thrown', () => {
-    const under = (frame: string) => EXTREME.verdict({ stopped: true, over: true, asked: 'test/total.test.ts', sources: new Set(['src/total.ts']), last: { ended: 'failed', error: 'AssertionError', frame } });
+    const under = (frame: string) => EXTREME.verdict({ stopped: true, text: OWN, asked: 'test/total.test.ts', sources: new Set(['src/total.ts']), last: { ended: 'failed', error: 'AssertionError', frame } });
 
     expect([under('test/total.test.ts:5'), under('test/helpers.ts:9'), under('src/total.ts:2')]).toEqual(['failed', 'failed', 'failed']);
   });
 
   it('leaves a pass unjudged when its run saw the function entered but not the broken site reached, and judges a stop in that run as any other', () => {
-    expect(EXTREME.verdict({ stopped: false, over: true, unseen: true })).toBe('unjudged');
-    expect(EXTREME.verdict({ stopped: true, over: true, fine: true, unseen: true, asked: 'test/a.test.ts', last: { ended: 'failed', error: 'AssertionError', frame: 'test/a.test.ts:3' } })).toBe('proven');
+    expect(EXTREME.verdict({ stopped: false, text: OWN, unseen: true })).toBe('unjudged');
+    expect(EXTREME.verdict({ stopped: true, text: OWN, fine: true, unseen: true, asked: 'test/a.test.ts', last: { ended: 'failed', error: 'AssertionError', frame: 'test/a.test.ts:3' } })).toBe('proven');
   });
 });
 
-describe('overOwnText', () => {
-  const entered = { own: true, other: false, entered: true, ran: true };
-  const ran = { ...entered, entered: false };
+describe('EXTREME.silent', () => {
+  const ran = { ...OWN, entered: false };
+  const ends = [{ stopped: true, alone: false }, { stopped: true, alone: true }, { stopped: false, alone: false }, { stopped: false, alone: true }];
+  const counts = (text: Served | 'unnamed') => ends.map((end) => !EXTREME.silent({ ...end, text }));
 
   it('ties an end to its run where the test itself entered the region in that text, beside other runs or alone', () => {
-    expect([true, false].flatMap((stopped) => [false, true].map((alone) => overOwnText(entered, stopped, alone)))).toEqual([true, true, true, true]);
+    expect(counts(OWN)).toEqual([true, true, true, true]);
   });
 
   it('takes a stop on a region that something else of the file ran only from a run alone, and never a pass', () => {
-    expect([overOwnText(ran, true, false), overOwnText(ran, true, true), overOwnText(ran, false, true), overOwnText(ran, undefined, true)]).toEqual([false, true, false, false]);
+    expect(counts(ran)).toEqual([false, true, false, false]);
   });
 
-  it('ties no end to a run that also held the file by another text', () => {
-    expect(overOwnText({ ...entered, other: true }, true, true)).toBe(false);
+  it('takes a stop whose record names no text only from a run alone', () => {
+    expect(counts('unnamed')).toEqual([false, true, false, false]);
+  });
+
+  it('ties no end to a run that also held the file by another text, and none to a run nothing was read of', () => {
+    expect(counts({ ...OWN, other: true })).toEqual([false, false, false, false]);
+    expect(EXTREME.silent({ stopped: true, alone: true })).toBe(true);
+    expect(EXTREME.silent({ stopped: undefined, text: OWN, alone: true })).toBe(true);
   });
 });

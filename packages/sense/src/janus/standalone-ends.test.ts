@@ -31,8 +31,8 @@ it('keeps complete outcomes from the asked file and leaves a duplicate name unju
   await appendFile(join(directory, stream!), '{"file":');
   caseBreaks.lineWriter<Row>(directory)({ file, name: 'twice', invocation: 1 });
 
-  expect(await stoppedEnds(root, root, FILE, true)).toEqual(new Map([
-    ['first', { stopped: true, over: true, last: { case: 'first', attempt: 1, ended: 'failed' }, asked: FILE }],
+  expect(await stoppedEnds(root, root, FILE)).toEqual(new Map([
+    ['first', { stopped: true, text: 'unnamed', last: { case: 'first', attempt: 1, ended: 'failed' }, asked: FILE }],
     ['twice', undefined],
   ]));
 });
@@ -44,23 +44,17 @@ it('reads an outcome Jest names by the real path when the root is asked through 
   await symlink(join(real, 'checkout'), linked);
   caseBreaks.lineWriter<Row>(standaloneEndEnv(root)[standalone.ENDS_VARIABLE]!)({ file: join(real, 'checkout', FILE), name: 'first', invocation: 1 });
 
-  expect(await stoppedEnds(root, linked, FILE, true)).toEqual(new Map([
-    ['first', { stopped: true, over: true, last: { case: 'first', attempt: 1, ended: 'failed' }, asked: FILE }],
+  expect(await stoppedEnds(root, linked, FILE)).toEqual(new Map([
+    ['first', { stopped: true, text: 'unnamed', last: { case: 'first', attempt: 1, ended: 'failed' }, asked: FILE }],
   ]));
 });
 
-it('takes no outcome of a run beside others as about its own text, since nothing in it names one', async () => {
-  caseBreaks.lineWriter<Row>(standaloneEndEnv(root)[standalone.ENDS_VARIABLE]!)({ file: join(root, FILE), name: 'first', invocation: 1 });
-
-  expect((await stoppedEnds(root, root, FILE, false)).get('first')).toMatchObject({ stopped: true, over: false });
-});
-
 it('has no outcomes when the runner never opens the directory', async () => {
-  expect(await stoppedEnds(root, root, FILE, true)).toEqual(new Map());
+  expect(await stoppedEnds(root, root, FILE)).toEqual(new Map());
 });
 
 it('surfaces a scratch path occupied by a file', async () => {
   await writeFile(standaloneEndEnv(root)[standalone.ENDS_VARIABLE]!, 'not a directory');
 
-  await expect(stoppedEnds(root, root, FILE, true)).rejects.toMatchObject({ code: 'ENOTDIR' });
+  await expect(stoppedEnds(root, root, FILE)).rejects.toMatchObject({ code: 'ENOTDIR' });
 });

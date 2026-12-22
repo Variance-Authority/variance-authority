@@ -19,7 +19,7 @@ import { physical } from '../physical.js';
 import { observedAttempt, recordedAttempt } from '../test-selection/attempts-record.js';
 import { switchedText, type BreakOperator, type BrokenSpan } from './break-text.js';
 import type { FineSite } from './fine-break.js';
-import type { ExtremePolicy, Stop, Verdict } from './extreme-policy.js';
+import type { ExtremePolicy, Served, Stop, Verdict } from './extreme-policy.js';
 import type { Placed } from './protection-runs.js';
 
 /** One break to try in the run: the file it is made in, its span and how it is broken, and the tests that entered it by their recorded names. */
@@ -68,6 +68,9 @@ export interface Repeating {
   /** Once `judged` has settled, whether a run's seam said what it planned, undefined when no run started or the first ended, stopped or serving nothing, before its seam could say: a runner without the seam repeats no case in place. */
   seamed(): boolean | undefined;
 }
+
+/** The text of an attempt the seam saw reach the break: the run's own, in the test's own process. */
+const HIT: Served = { own: true, other: false, entered: true, ran: true };
 
 /** The seam, required first in every Node process a shared run starts: one that opens no attempt, as a process the case starts, says each break it reaches was reached outside any. */
 const SEAM = fileURLToPath(new URL('../test-selection/case-breaks.cjs', import.meta.url));
@@ -441,7 +444,7 @@ function judge(lines: readonly Line[], judged: readonly (readonly string[])[], m
       }
       const last = recordedAttempt(name, observedAttempt(1, 'fail', { message: end.message, stack: end.stack, name: end.error }), root);
       // The attempt reached the break in this process, so it ran over this run's text.
-      const run = { stopped: end.failed, over: true, last, asked, fine: fine.has(id) };
+      const run = { stopped: end.failed, text: HIT, last, asked, fine: fine.has(id) };
       const verdict = policy.verdict(run);
       const stop = verdict === 'proven' || verdict === 'noticed' || verdict === 'failed' ? placed(policy.stop(run)) : undefined;
       verdicts.set(name, { verdict, ...(stop === undefined ? {} : { stop }) });

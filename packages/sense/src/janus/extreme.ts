@@ -26,7 +26,7 @@ import type { CoverageBlock } from '../test-selection/coverage.js';
 import type { ExecutionTest } from '../test-selection/reverse.js';
 import { findModules, findString } from '../test-selection/lookup.js';
 import { breakText, type RegionOperator } from './break-text.js';
-import { overOwnText, type RunEnd, type Served } from './extreme-policy.js';
+import type { RunEnd, Served } from './extreme-policy.js';
 
 /** One region the asked test entered. */
 export interface ExtremeRegion {
@@ -65,15 +65,13 @@ export interface Asked {
 interface Broke {
   /** Every file the ask breaks, from the checkout's root: another run at once may have broken any of them. */
   readonly files: ReadonlySet<string>;
-  /** Whether the run went with no other beside it. */
-  readonly alone: boolean;
   /** `apart` holds the digests of the other regions of the file that carry the region's key, which are not it. */
   readonly region?: { readonly module: string; readonly key: string; readonly apart: ReadonlySet<string> };
 }
 
 /**
  * How one run's own record, kept in `cacheRoot`, has the asked test end, and,
- * of a run on `broke`, whether that end is about the run's own text. `stopped` is
+ * of a run on `broke`, whose text of the broken files it ran over. `stopped` is
  * whether its runner failed the test, or its body stopped where the run kept no
  * attempts: of every case of that name, two in the file or one in two projects,
  * failed when one is known to have. It is undefined when the run recorded no
@@ -110,13 +108,12 @@ export function judgedBy(root: string, file: string, asked: NativeJourneyCase, c
     const any = (said: readonly (boolean | undefined)[]): boolean | undefined => said.includes(true) || (held < cases || said.includes(undefined) ? undefined : false);
     const stopped = any(ends);
     const saw = (how: keyof Served): boolean => texts.some((each) => each[how]);
-    const served = { own: saw('own'), other: saw('other'), ran: saw('ran'), entered: saw('entered') };
-    // With nothing broken every text is the same one.
-    const over = broke === undefined || overOwnText(served, stopped, broke.alone);
-    return { stopped, threw: any(bodies), cases: held, over, asked: file, ...(last === undefined ? {} : { last }) };
+    // With nothing broken every text is the same one, and the end names none.
+    const text = broke === undefined ? {} : { text: { own: saw('own'), other: saw('other'), ran: saw('ran'), entered: saw('entered') } };
+    return { stopped, threw: any(bodies), cases: held, ...text, asked: file, ...(last === undefined ? {} : { last }) };
   } catch {
     // A record that does not read says nothing of how the test ended.
-    return { stopped: undefined, over: false };
+    return { stopped: undefined };
   }
 }
 

@@ -11,7 +11,7 @@ import type { NativeJourneyCase } from '../native-journeys.js';
 import type { Block } from '../instrument/index.js';
 import { enteredThrows } from './break-text.js';
 import { judgedBy, type Cut } from './extreme.js';
-import { saysNothing, type ExtremePolicy } from './extreme-policy.js';
+import type { ExtremePolicy } from './extreme-policy.js';
 import type { OptionedRun } from './serve-base.js';
 
 /** What the canary throws where a judged test enters the file: a failure inside the test's own run, which any test whose failures reach the record stops on. */
@@ -62,18 +62,18 @@ export async function canaryOf(ran: Ran, root: string, file: string, planned: re
     // A file a throw in another kept every test from reaching is unread, and the tests' ends still say whether the throw stopped them.
     if (served.unread.length === entering.size) return { silence: `no process the command started read ${modules(served.unread)}`, took };
     // The canary is a break every judged test entered: one that stops on it shows a failure reaches its record.
-    const broke = { files: new Set([...entering.values()].map(({ module }) => module)), alone: true };
+    const broke = { files: new Set([...entering.values()].map(({ module }) => module)) };
     const ends = [...tests].map(([testName, test]) => {
-      const { stopped, threw, over } = judgedBy(root, file, test, cache, 1, broke);
+      const { stopped, threw, text } = judgedBy(root, file, test, cache, 1, broke);
       // A test expected to fail passes on the throw, and its body's end in the record shows that the throw reached it.
-      return { testName, stopped: threw === true || stopped, over };
+      return { testName, stopped: threw === true || stopped, text, alone: true };
     });
-    const passed = ends.filter((end) => end.stopped === false && !saysNothing(end));
+    const passed = ends.filter((end) => end.stopped === false && !policy.silent(end));
     const names = (some: typeof ends): string => some.map(({ testName }) => testName).join('; ');
     // A test may expect the throw, or the code it calls may catch it: its pass says nothing of a break it survives, and a break it stops is stopped all the same.
     if (passed.length > 0) return { silence: `with ${modules(entering.keys())} made to throw where they entered ${entering.size === 1 ? 'it' : 'them'}, ${names(passed)} still ended without stopping`, took };
     // A test whose run left no record of its end, or of the text it ran over, vouches for nothing: only a stop the record holds says a failure reaches it.
-    const silent = ends.filter(saysNothing);
+    const silent = ends.filter(policy.silent);
     if (silent.length === 0) return { took };
     const unended = silent.filter(({ stopped }) => stopped === undefined);
     return { silence: unended.length > 0 ? `its run left no record of how ${names(unended)} ended` : `its run left no record that ${names(silent)} ran over its text`, took };

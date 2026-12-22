@@ -27,7 +27,7 @@ import { baselineOf, leftOut, refusedBeforeRuns } from './baseline.js';
 import { canaryOf } from './canary.js';
 import type { Block } from '../instrument/index.js';
 import { switchedText, type BreakOperator } from './break-text.js';
-import { runsAgain, type ExtremePolicy, type RunEnd, type Stop } from './extreme-policy.js';
+import type { ExtremePolicy, RunEnd, Stop } from './extreme-policy.js';
 import { fineSites, type FineSite } from './fine-break.js';
 import { regionsUnder } from '../test-selection/source-target.js';
 import { keepVerdicts, keptBreakKey, keptVerdicts } from './kept.js';
@@ -407,24 +407,23 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
       const { plan: { row, cut, identity, text, at }, id } = item;
       const { each } = row;
       const index = toRun.indexOf(item);
-      const unread = (reason: string): boolean => {
-        const again = runsAgain([{ stopped: undefined, over: false }], alone);
-        if (!again) answered.set(row, said(row, new Map(), new Map(), reason));
-        return again;
-      };
       const broken = switched.get(id) ?? text;
       const { served, cache, placed } = await ran({ [cut.path]: broken }, apartDeadline, { cacheEnv: standaloneEndEnv });
-      if (served === undefined) return unread('the command could not be started');
+      const unjudged = (reason: string): false => {
+        answered.set(row, said(row, new Map(), new Map(), reason));
+        return false;
+      };
+      if (served === undefined) return unjudged('the command could not be started');
       try {
         // A run that read no broken file says nothing of the break, however it ended.
-        if (served.unread.length > 0) return unread('no process the command started read the file, so the break was not run');
+        if (served.unread.length > 0) return policy.again([{ stopped: undefined, alone }]) || unjudged('no process the command started read the file, so the break was not run');
         const read: RunEnd[] = [];
-        const finished = served.late ? await stoppedEnds(cache, root, file, alone) : undefined;
+        const finished = served.late ? await stoppedEnds(cache, root, file) : undefined;
         const ends = [...each.tests].filter(([testName]) => judged.has(testName) && reuse.needed[id]!.has(testName)).map(([testName, test]): [string, RepeatedEnd] => {
           const count = unbroken.cases.get(testName);
-          const recorded = judgedBy(root, file, test, cache, count, { files, alone, region: { module: each.region.file, key: identity.key, apart: at.apart } });
+          const recorded = judgedBy(root, file, test, cache, count, { files, region: { module: each.region.file, key: identity.key, apart: at.apart } });
           const early = count === 1 && !recorded.cases ? finished?.get(testName) : undefined;
-          const end = early ?? recorded;
+          const end: RunEnd = { ...(early ?? recorded), alone };
           // A hang is an answer and is never kept, so a second run would pay its whole deadline again on every ask.
           if (served.late && end.stopped === undefined) return [testName, { verdict: 'hung' }];
           read.push(end);
@@ -433,7 +432,7 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
           const stop = verdict === 'proven' || verdict === 'noticed' || verdict === 'failed' ? placed(policy.stop(end)) : undefined;
           return [testName, { verdict, ...(stop === undefined ? {} : { stop }) }];
         });
-        const again = runsAgain(read, alone);
+        const again = policy.again(read);
         if (!again) conclude(id, row, ends);
         return again;
       } finally {

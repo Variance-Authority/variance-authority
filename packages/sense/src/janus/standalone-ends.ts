@@ -18,11 +18,9 @@ export function standaloneEndEnv(cache: string): Record<string, string> {
 
 /**
  * The finished outcomes a stopped runner managed to write, by exact test name.
- * They do not say whose text a test ran over. The same tests passed with
- * nothing broken, so in a run `alone` only that run's text can have stopped one;
- * beside other runs, one of theirs may have.
+ * They do not say whose text a test ran over.
  */
-export async function stoppedEnds(cache: string, root: string, file: string, alone: boolean): Promise<ReadonlyMap<string, RunEnd | undefined>> {
+export async function stoppedEnds(cache: string, root: string, file: string): Promise<ReadonlyMap<string, RunEnd | undefined>> {
   const directory = endedIn(cache);
   const streams = await readdir(directory).catch((error: NodeJS.ErrnoException) => {
     if (error.code === 'ENOENT') return [];
@@ -36,7 +34,7 @@ export async function stoppedEnds(cache: string, root: string, file: string, alo
       if (physical(row.file) !== real) continue;
       const attempt = observedAttempt(row.invocation, 'failed', row.failure);
       const last = recordedAttempt(row.name, attempt, root);
-      found.set(row.name, found.has(row.name) ? undefined : { stopped: true, over: alone, last, asked: file });
+      found.set(row.name, found.has(row.name) ? undefined : { stopped: true, text: 'unnamed', last, asked: file });
     }
   }
   return found;

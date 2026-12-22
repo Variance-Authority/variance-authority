@@ -9,6 +9,18 @@ import type { RecordedAttempt } from '../test-selection/attempts-record.js';
 import type { RegionOperator } from './break-text.js';
 import type { FineOperator } from './fine-break.js';
 
+/** Whose text of the broken files a run's record says a test ran over. */
+export interface Served {
+  /** The record holds the broken file by the run's own text. */
+  readonly own: boolean;
+  /** It holds a broken file by another text, as one a page loaded from another run's server. */
+  readonly other: boolean;
+  /** The test itself entered the broken region in the run's own text. */
+  readonly entered: boolean;
+  /** The region ran there, by any test of the file or as it loaded. */
+  readonly ran: boolean;
+}
+
 /** What a run's own record says of the asked test after a break. */
 export interface RunEnd {
   /** Whether the test failed, as its runner said, or stopped, where the record keeps only how its body ended; undefined when the record does not say. */
@@ -17,8 +29,10 @@ export interface RunEnd {
   readonly threw?: boolean | undefined;
   /** How many cases that run had of the test's name, where one the record gives no attempt, though it kept them, counts as two: it may stand for two projects' copies, and nothing says when it is one. */
   readonly cases?: number;
-  /** Whether the end is about the text this run was served, as {@link overOwnText} reads the run's record. An end that is not says nothing of the break. */
-  readonly over: boolean;
+  /** What the record says of the text the test ran over: `unnamed` from a record that keeps ends and names no text. Absent when nothing was read. */
+  readonly text?: Served | 'unnamed' | undefined;
+  /** Whether the run went with no other beside it, as its caller started it. */
+  readonly alone?: boolean | undefined;
   /** The test's last attempt in that run, as the runner reported it; absent when the record kept none. */
   readonly last?: Pick<RecordedAttempt, 'ended' | 'message' | 'frame' | 'error'>;
   /** The asked test file, from the checkout's root, as a frame names it. */
@@ -57,45 +71,6 @@ export function noticedBy(verdict: string): boolean {
   return verdict === 'proven' || verdict === 'noticed' || verdict === 'failed';
 }
 
-/** Whose text of the broken files a run's record says a test ran over. */
-export interface Served {
-  /** The record holds the broken file by the run's own text. */
-  readonly own: boolean;
-  /** It holds a broken file by another text, as one a page loaded from another run's server. */
-  readonly other: boolean;
-  /** The test itself entered the broken region in the run's own text. */
-  readonly entered: boolean;
-  /** The region ran there, by any test of the file or as it loaded. */
-  readonly ran: boolean;
-}
-
-/**
- * Whether a test's end is about its own run's text: it is where the test
- * entered the broken region there. A test may also stop on a region a hook or
- * a load ran for it. The record does not say who that was for, and another
- * run's server may have stopped the test, so that counts only from a run
- * `alone`: nothing but its break changed since the test passed. A pass without
- * the region never counts: a server up before the ask may have answered.
- */
-export function overOwnText({ own, other, entered, ran }: Served, stopped: boolean | undefined, alone: boolean): boolean {
-  return own && !other && (entered || (alone && stopped === true && ran));
-}
-
-/** Whether a run's end says nothing of its break: the record does not hold how the test ended, or the end is not about the text the run was served. */
-export function saysNothing({ stopped, over }: Pick<RunEnd, 'stopped' | 'over'>): boolean {
-  return stopped === undefined || !over;
-}
-
-/**
- * Whether a break goes once more, with nothing beside it, after a run that left
- * these ends: one of them says nothing of the break, and runs beside it may be
- * why. Two runs of one command can take one port or one folder, and no command
- * says beforehand that it takes one.
- */
-export function runsAgain(ends: readonly Pick<RunEnd, 'stopped' | 'over'>[], alone: boolean): boolean {
-  return !alone && ends.some(saysNothing);
-}
-
 export interface ExtremePolicy {
   /** The kinds of region a break is made in, each with the breaks made in it, in the order they run. */
   readonly breaks: Readonly<Record<string, readonly RegionOperator[]>>;
@@ -109,6 +84,10 @@ export interface ExtremePolicy {
   readonly attempt: { readonly factor: number; readonly floor: number };
   /** What a break's run end says of the break. */
   readonly verdict: (end: RunEnd) => Verdict;
+  /** Whether a run's end says nothing of its break: the record does not hold how the test ended, or the end may be about another run's text. */
+  readonly silent: (end: Pick<RunEnd, 'stopped' | 'text' | 'alone'>) => boolean;
+  /** Whether a break goes once more, with nothing beside it, after a run that left these ends. */
+  readonly again: (ends: readonly Pick<RunEnd, 'stopped' | 'text' | 'alone'>[]) => boolean;
   /** How the test stopped, for a run end whose verdict is `proven`, `noticed` or `failed`; undefined when its record does not say. */
   readonly stop: (end: RunEnd) => Stop | undefined;
   /**
@@ -121,6 +100,22 @@ export interface ExtremePolicy {
 
 /** The names taken for a line that could not run on the values it got: a read of `undefined`, a text that does not parse. */
 const ENGINE_ERRORS: ReadonlySet<string> = new Set(['TypeError', 'SyntaxError', 'ReferenceError', 'RangeError']);
+
+/**
+ * An end is about its own run's text where the test entered the broken region
+ * there. A test may also stop on a region a hook or a load ran for it. The
+ * record does not say who that was for, and another run's server may have
+ * stopped the test, so that counts only from a run alone: nothing but its break
+ * changed since the test passed. A stop whose record names no text counts from
+ * a run alone for the same reason. A pass without the region never counts: a
+ * server up before the ask may have answered.
+ */
+const silent: ExtremePolicy['silent'] = ({ stopped, text, alone }) => {
+  if (stopped === undefined || text === undefined) return true;
+  const stoppedAlone = stopped && alone === true;
+  if (text === 'unnamed') return !stoppedAlone;
+  return !text.own || text.other || !(text.entered || (stoppedAlone && text.ran));
+};
 
 /** The policy `variance proves` asks with: the four kinds of region whose break skips code, each broken every way its kind allows, every fine break of a function's own code, five times the slower of the unbroken run and the canary's to answer a break in a run of its own, three times a test's own clean attempt where tests share a run, and the run's own record for a verdict. */
 export const EXTREME: ExtremePolicy = {
@@ -139,8 +134,8 @@ export const EXTREME: ExtremePolicy = {
   // Three times the test's own clean attempt: a 1 s test may take 2 s, not 5 s. The floor absorbs a pause of the machine, such as a collection or a loaded scheduler, on an attempt of a few milliseconds, which a multiple of it would not: such a test that hangs costs a quarter of a second, not two.
   attempt: { factor: 3, floor: 250 },
   // The verdict is the run's own record, never the command's exit code: a runner can exit 0 on a failed test and non-zero on a passed one.
-  verdict: ({ stopped, over, last, asked, sources, unseen, fine }) => {
-    if (saysNothing({ stopped, over })) return 'unjudged';
+  verdict: ({ stopped, text, alone, last, asked, sources, unseen, fine }) => {
+    if (silent({ stopped, text, alone })) return 'unjudged';
     if (!stopped) return unseen === true ? 'unjudged' : 'survived';
     if (fine !== true || last?.error === undefined) return 'failed';
     // A matcher that refuses its input with a `TypeError` reads so too: the name cannot tell the two apart.
@@ -151,6 +146,9 @@ export const EXTREME: ExtremePolicy = {
     // With no probed files named, a frame outside the asked test file cannot be told from the code's own.
     return sources === undefined || sources.has(at) ? 'noticed' : 'proven';
   },
+  silent,
+  // Two runs of one command can take one port or one folder, and no command says beforehand that it takes one: a silent end beside other runs may be theirs.
+  again: (ends) => ends.some((end) => end.alone !== true && silent(end)),
   stop: ({ last }) => {
     if (last === undefined) return undefined;
     // Only a runner that tells a limit from a failure records `timedOut`, Playwright among the four; elsewhere a limit reads as the line its error names.

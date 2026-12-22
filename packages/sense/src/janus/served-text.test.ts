@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { replaying } from '../../../../tools/tla-plan-replaying.js';
-import { EXTREME, overOwnText, runsAgain, type Served } from './extreme-policy.js';
+import { EXTREME, type Served } from './extreme-policy.js';
 import plan from './served-text.cases.json' with { type: 'json' };
 
 /** What the record of a run says ran of the broken region, in the words of `ProvesServedText.tla`. */
@@ -29,8 +29,7 @@ const SAID = { proven: 'noticed', noticed: 'noticed', failed: 'noticed', survive
 /** What a run the plan read as `reading` leaves of the test's end. */
 function endOf([row, stopped]: Reading, alone: boolean) {
   if (row === 'unread') throw new Error('the plan has no such run');
-  const read = stopped === 'unknown' ? undefined : stopped === 'yes';
-  return { stopped: read, over: overOwnText(ROWS[row], read, alone) };
+  return { stopped: stopped === 'unknown' ? undefined : stopped === 'yes', text: ROWS[row], alone };
 }
 
 describe('what a run says of its break', () => {
@@ -38,7 +37,7 @@ describe('what a run says of its break', () => {
     const { beside, alone, expected } = replaying(exported);
     const answers = beside.map((reading, each) => {
       const first = endOf(reading, false);
-      const again = runsAgain([first], false);
+      const again = EXTREME.again([first]);
       // The plan has a second run exactly where the first said nothing.
       expect(again).toBe(alone[each]![0] !== 'unread');
       return SAID[EXTREME.verdict(again ? endOf(alone[each]!, true) : first)];
@@ -47,11 +46,11 @@ describe('what a run says of its break', () => {
   });
 
   it('sends a break again when one of its tests says nothing, and never after a run alone', () => {
-    const judged = { stopped: true, over: true };
-    const silent = { stopped: true, over: false };
+    const judged = { stopped: true, text: ROWS.own };
+    const silent = { stopped: true, text: ROWS.other };
 
-    expect(runsAgain([judged, judged], false)).toBe(false);
-    expect(runsAgain([judged, silent], false)).toBe(true);
-    expect(runsAgain([silent], true)).toBe(false);
+    expect(EXTREME.again([judged, judged])).toBe(false);
+    expect(EXTREME.again([judged, silent])).toBe(true);
+    expect(EXTREME.again([{ ...silent, alone: true }])).toBe(false);
   });
 });
