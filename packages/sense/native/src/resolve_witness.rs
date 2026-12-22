@@ -2,8 +2,8 @@
 // compass: variance-authority.reach.source-scan
 
 use super::{Resolver, Resolvers};
-use oxc_resolver::{PathUtil, Resolution, ResolveError, TsConfig};
-use std::path::Path;
+use oxc_resolver::{ResolveContext, ResolveError, Resolution};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 /// A repository-relative path git could list: a tracked `build/` file is
@@ -12,52 +12,72 @@ fn listable(root: &Path, absolute: &Path) -> Option<String> {
     super::repo_path(root, absolute).map(|(file, _)| file)
 }
 
+/// Everything a request that is not relative depends on: the resolver and its
+/// project, the install the importer reads, and where the request landed.
+/// Resolvers live as long as the [`Resolvers`] that holds this, so an address names one.
+#[derive(PartialEq, Eq, Hash)]
+pub(super) struct Lookup {
+    resolver: usize,
+    project: Option<PathBuf>,
+    install: Option<PathBuf>,
+    landed: PathBuf,
+    request: String,
+}
+
 impl Resolvers {
     /// A resolver with a project asks it as `resolve_file` does, so its
     /// `rootDirs` still answer and a project that fails to load governs nothing.
     /// `resolve_file` caches the governing project, and its absence, per importer
     /// across clones, so a resolver without a project must never populate that slot.
-    fn ask(resolver: &Resolver, from: &Path, request: &str) -> Result<Resolution, ResolveError> {
-        match from.parent().filter(|_| resolver.options().tsconfig.is_none()) {
-            Some(directory) => resolver.resolve(directory, request),
-            None => resolver.resolve_file(from, request),
+    fn ask(resolver: &Resolver, from: &Path, request: &str, context: Option<&mut ResolveContext>) -> Result<Resolution, ResolveError> {
+        match (from.parent().filter(|_| resolver.options().tsconfig.is_none()), context) {
+            (Some(directory), Some(context)) => resolver.resolve_with_context(directory, request, None, context),
+            (Some(directory), None) => resolver.resolve(directory, request),
+            (None, Some(context)) => resolver.resolve_file_with_context(from, request, context),
+            (None, None) => resolver.resolve_file(from, request),
         }
     }
 
-    /// What a package request passed over is written in its manifest, which is
-    /// read once for every importer. A request that found nothing, one that names
-    /// a path rather than a package, and a resolver that reads other entry fields
-    /// are traced probe by probe.
-    pub(super) fn with_entries(&self, resolver: &Resolver, from: &Path, request: &str, root: &Path, paths: Option<&mut Vec<String>>) -> Result<Resolution, ResolveError> {
-        let Some(paths) = paths else { return Self::ask(resolver, from, request) };
-        if !crate::specifier::is_relative(request) && resolver.options().main_fields == self.options.main_fields {
-            match Self::ask(resolver, from, request) {
-                Ok(found) if self.package_entries(root, request, &found, paths) => return Ok(found),
-                Err(builtin @ ResolveError::Builtin { .. }) => return Err(builtin),
-                _ => {}
+    /// The one way an index edge is asked of OXC. If a manifest points at an absent
+    /// file, creating that file changes the answer even when the importer and its own directory do not move.
+    /// A package's manifest offers every importer the same entries, so what OXC
+    /// passed over in it is collected once and shared. A relative or `#` request
+    /// belongs to its importer, and so does a request nothing answered.
+    pub(super) fn with_witnesses(&self, resolver: &Resolver, from: &Path, request: &str, root: &Path, paths: Option<&mut Vec<String>>) -> Result<Resolution, ResolveError> {
+        let Some(paths) = paths else { return Self::ask(resolver, from, request, None) };
+        if !crate::specifier::is_relative(request) && !request.starts_with('#') {
+            if let Ok(found) = Self::ask(resolver, from, request, None) {
+                let lookup = self.lookup_of(resolver, from, request, found.path());
+                let held = self.passed_over.get(&lookup).map(|held| Arc::clone(&held));
+                let passed = held.unwrap_or_else(|| {
+                    let mut passed = Vec::new();
+                    let _ = self.traced(resolver, from, request, root, &mut passed);
+                    Arc::clone(&self.passed_over.entry(lookup).or_insert_with(|| passed.into()))
+                });
+                paths.extend(passed.iter().cloned());
+                return Ok(found);
             }
         }
-        self.with_witnesses(resolver, from, request, root, Some(paths))
+        self.traced(resolver, from, request, root, paths)
     }
 
-    /// Every path OXC tried and missed for a request, found or not.
-    pub(super) fn with_witnesses(&self, resolver: &Resolver, from: &Path, request: &str, root: &Path, paths: Option<&mut Vec<String>>) -> Result<Resolution, ResolveError> {
-        let Some(paths) = paths else { return Self::ask(resolver, from, request) };
-        let mut context = oxc_resolver::ResolveContext::default();
-        let answer = match from.parent().filter(|_| resolver.options().tsconfig.is_none()) {
-            Some(directory) => resolver.resolve_with_context(directory, request, None, &mut context),
-            None => resolver.resolve_file_with_context(from, request, &mut context),
-        };
-        for path in context.missing_dependencies {
-            if !path.ends_with("package.json") { self.missed(root, &path, paths); }
+    fn lookup_of(&self, resolver: &Resolver, from: &Path, request: &str, landed: &Path) -> Lookup {
+        let project = resolver.options().tsconfig.as_ref().and_then(|_| resolver.find_tsconfig(from).ok().flatten());
+        // Directories below the nearest `node_modules` have none to miss in.
+        let install = from.ancestors().skip(1).find(|directory| self.canonical_if_present(&directory.join("node_modules")).is_some());
+        Lookup {
+            resolver: std::ptr::from_ref(resolver) as usize,
+            project: project.map(|config| config.path().to_owned()),
+            install: install.map(Path::to_owned),
+            landed: landed.to_owned(),
+            request: request.to_owned(),
         }
-        paths.sort_unstable();
-        paths.dedup();
-        answer
     }
 
-    /// Records where a file could appear at a path that holds none.
-    fn missed(&self, root: &Path, path: &Path, paths: &mut Vec<String>) {
+    /// Every path OXC tried and missed, in the package's real directory.
+    fn traced(&self, resolver: &Resolver, from: &Path, request: &str, root: &Path, paths: &mut Vec<String>) -> Result<Resolution, ResolveError> {
+        let mut context = ResolveContext::default();
+        let answer = Self::ask(resolver, from, request, Some(&mut context));
         let mut record = |path: &Path| {
             if let Some(file) = listable(root, path) {
                 paths.push(file);
@@ -72,63 +92,13 @@ impl Resolvers {
             });
             if let Some(file) = canonical.and_then(|real| listable(root, &real)) { paths.push(file); }
         };
-        record(path);
-        self.emitted.visit_source_mirrors(path, &mut record);
-    }
-
-    /// What a request passed over in the workspace package it landed in, or
-    /// `false` when the manifest beside the landed file is not the one the
-    /// request names, so it cannot say. An installed package is not the
-    /// repository's to change. A package with `exports` never reads its entry
-    /// fields, and an absent `exports` target fails the request.
-    fn package_entries(&self, root: &Path, request: &str, found: &Resolution, paths: &mut Vec<String>) -> bool {
-        if listable(root, found.path()).is_none() { return true; }
-        let name = crate::help_usage::package_name(request);
-        let Some(manifest) = found.package_json().filter(|manifest| manifest.name() == Some(name)) else { return false };
-        if manifest.exports().is_none() {
-            self.passed_over(root, &manifest.directory().join(request[name.len()..].trim_matches('/')), paths);
+        for path in context.missing_dependencies {
+            if path.ends_with("package.json") { continue; }
+            record(&path);
+            self.emitted.visit_source_mirrors(&path, &mut record);
         }
-        true
-    }
-
-    /// The path itself, then the entries its manifest declares up to the one
-    /// that answers: a file appearing at any of them answers the import first.
-    fn passed_over(&self, root: &Path, path: &Path, paths: &mut Vec<String>) {
-        if let Some(known) = self.entries.get(path) {
-            paths.extend(known.iter().cloned());
-            return;
-        }
-        let known = self.entries.entry(path.to_owned()).or_insert_with(|| {
-            let mut tried = Vec::new();
-            self.missed(root, path, &mut tried);
-            let manifest = self.runtime.resolve(path, "./package.json").ok();
-            if let Some(manifest) = manifest.as_ref().and_then(Resolution::package_json) {
-                for entry in manifest.main_fields(&self.options.main_fields) {
-                    let entry = path.normalize_with(entry.trim_start_matches('/'));
-                    self.missed(root, &entry, &mut tried);
-                    self.missed(root, &entry.join("index"), &mut tried);
-                    if self.runtime.resolve(path, &entry.to_string_lossy()).is_ok() { break; }
-                }
-            }
-            tried.sort_unstable();
-            tried.dedup();
-            tried.into()
-        });
-        paths.extend(known.iter().cloned());
-    }
-
-    /// Where a project maps a request, present or not. OXC owns inheritance,
-    /// project references and longest-pattern matching.
-    pub(super) fn mapped(&self, root: &Path, tsconfig: Option<&Arc<TsConfig>>, request: &str, paths: &mut Vec<String>) {
-        let Some(config) = tsconfig.filter(|_| super::package_request(request)) else { return };
-        // Resolution also tries baseUrl after all matching paths fail.
-        for path in config.resolve_path_alias_or_base_url(request).into_iter().chain(config.resolve_base_url(request)) {
-            self.mapped_to(root, &path.normalize(), paths);
-        }
-    }
-
-    /// One path a request is mapped to, as a file and as a directory.
-    pub(super) fn mapped_to(&self, root: &Path, path: &Path, paths: &mut Vec<String>) {
-        if path.starts_with(root) { self.passed_over(root, path, paths); }
+        paths.sort_unstable();
+        paths.dedup();
+        answer
     }
 }

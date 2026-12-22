@@ -67,7 +67,6 @@ impl CachedAnswer {
 struct Governing {
     modules: Arc<Resolver>,
     answers: Arc<Answers>,
-    tsconfig: Option<Arc<TsConfig>>,
 }
 
 pub(crate) const MODULE_EXTENSIONS: &[&str] = &[".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"];
@@ -140,8 +139,8 @@ pub struct Resolvers {
     canonical: DashMap<PathBuf, Option<PathBuf>>,
     /// Files in one directory share answers for the same project and request kind.
     answers: DashMap<(Option<PathBuf>, PathBuf, ResolutionKind), Arc<Answers>>,
-    /// What a request naming each path tries before the entry that answers.
-    entries: DashMap<PathBuf, Arc<[String]>>,
+    /// What a request missed before the file that answered, for every importer it is the same for.
+    passed_over: DashMap<witness::Lookup, Arc<[String]>>,
     /// The file system every resolver here reads, shared so an answer is
     /// mapped by the layouts that produced it.
     emitted: Emitted,
@@ -206,7 +205,7 @@ impl Resolvers {
             declarations: DashMap::new(),
             canonical: DashMap::new(),
             answers: DashMap::new(),
-            entries: DashMap::new(),
+            passed_over: DashMap::new(),
             emitted,
         }
     }
@@ -244,7 +243,6 @@ impl Resolvers {
             return answer.target(candidates);
         }
         let mut missing = Vec::new();
-        self.mapped(root, governing.tsconfig.as_ref(), request, &mut missing);
         let file = self.answer(root, from, request, known, &governing.modules, requests.kind(), Some(&mut missing), &mut true);
         let answer = if missing.is_empty() { CachedAnswer::Settled(file) } else { CachedAnswer::Witnessed(file, missing.into()) };
         let file = answer.target(candidates);
@@ -252,9 +250,9 @@ impl Resolvers {
         file
     }
 
-    /// Every path where an appearing file can change this answer joins
-    /// `candidates`, whatever the kind. `None` is for a caller that keeps no
-    /// answer past the run, and nothing is collected for it.
+    /// Every path a lookup tried and missed joins `candidates`, whatever the
+    /// kind: a file appearing at one can change this answer. `None` is for a
+    /// caller that keeps no answer past the run, and nothing is collected for it.
     fn answer(
         &self,
         root: &Path,
@@ -335,7 +333,7 @@ impl Resolvers {
     /// beside an executable package entry. Ask for the implementation under
     /// the runtime conditions before accepting the declaration-only miss.
     fn lookup(&self, resolver: &Resolver, project: &Resolver, from: &Path, request: &str, kind: ResolutionKind, (root, mut candidates): (&Path, Option<&mut Vec<String>>), mapped_root: Option<&Path>) -> Option<Target> {
-        let answer = Target::from_result(self.with_entries(resolver, from, request, root, candidates.as_deref_mut()))?;
+        let answer = Target::from_result(self.with_witnesses(resolver, from, request, root, candidates.as_deref_mut()))?;
         let Target::File(file) = &answer else { return Some(answer); };
         if kind == ResolutionKind::Type || !is_declaration(file.path()) { return Some(answer); }
         let implementation = self.implementations.entry((project.options().condition_names.clone(), mapped_root.map(Path::to_owned))).or_insert_with(|| {

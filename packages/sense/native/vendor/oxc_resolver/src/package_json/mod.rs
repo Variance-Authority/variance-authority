@@ -291,7 +291,7 @@ impl<S: PackageJsonBackend> PackageJsonGeneric<S> {
     /// Values are dynamically retrieved from [crate::ResolveOptions::main_fields].
     ///
     /// <https://nodejs.org/api/packages.html#main>
-    pub fn main_fields<'a>(
+    pub(crate) fn main_fields<'a>(
         &'a self,
         main_fields: &'a [String],
     ) -> impl Iterator<Item = &'a str> + 'a {

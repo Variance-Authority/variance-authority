@@ -45,6 +45,36 @@ const APPEARING: readonly Appearing[] = [
     added: 'packages/provider/preferred/value.js',
   },
   {
+    name: 'a value import of a package whose main is built output',
+    importer: 'src/value.ts',
+    files: {
+      ...LINKED,
+      '.gitignore': 'node_modules\ndist\n',
+      'packages/provider/package.json': PROVIDER.replace('legacy', 'dist'),
+      'packages/provider/tsconfig.json': '{ "compilerOptions": { "outDir": "dist", "rootDir": "src" } }\n',
+      'packages/provider/src/value.ts': 'export const value = 1;\n',
+      'src/value.ts': "import { value } from 'provider';\nexport const used = value;\n",
+    },
+    kind: 'imports',
+    before: 'packages/provider/src/value.ts',
+    added: 'packages/provider/preferred/value.js',
+  },
+  {
+    name: 'a type import of a package whose main is built output',
+    importer: 'src/type.ts',
+    files: {
+      ...LINKED,
+      '.gitignore': 'node_modules\ndist\n',
+      'packages/provider/package.json': PROVIDER.replace('legacy', 'dist'),
+      'packages/provider/tsconfig.json': '{ "compilerOptions": { "outDir": "dist", "rootDir": "src" } }\n',
+      'packages/provider/src/value.ts': 'export const value = 1;\n',
+      'src/type.ts': "import type { value } from 'provider';\nexport type Used = typeof value;\n",
+    },
+    kind: 'type',
+    before: 'packages/provider/src/value.ts',
+    added: 'packages/provider/preferred/value.js',
+  },
+  {
     name: 'an import of a folder inside a package',
     importer: 'src/value.ts',
     files: {
