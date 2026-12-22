@@ -1,10 +1,7 @@
 {
   "model": "tools/tla-test-plans/evidence/PartialSpec.tla",
   "replays": [
-    {
-      "file": "packages/playwright-test/src/partial-spec.test.ts",
-      "suite": "unit"
-    }
+    "packages/playwright-test/src/partial-spec.tla.test.ts"
   ],
   "config": [
     "INIT Init",

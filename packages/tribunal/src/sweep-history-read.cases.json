@@ -1,14 +1,22 @@
 [
   {
-    "appendBeforeRead": false,
-    "occurrences": 0,
-    "runs": 0,
-    "sweeps": 0
+    "question": {
+      "appendBeforeRead": false
+    },
+    "answers": {
+      "occurrences": 0,
+      "runs": 0,
+      "sweeps": 0
+    }
   },
   {
-    "appendBeforeRead": true,
-    "occurrences": 1,
-    "runs": 1,
-    "sweeps": 1
+    "question": {
+      "appendBeforeRead": true
+    },
+    "answers": {
+      "occurrences": 1,
+      "runs": 1,
+      "sweeps": 1
+    }
   }
 ]

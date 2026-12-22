@@ -1,146 +1,170 @@
 [
   {
-    "files": [
-      "a",
-      "b",
-      "held"
-    ],
-    "inputs": [
-      {
-        "base": "none",
-        "commit": "same",
-        "file": "a",
-        "read": "one"
-      },
-      {
-        "base": "none",
-        "commit": "same",
-        "file": "b",
-        "read": "one"
-      }
-    ],
-    "read": "one",
-    "scenario": "same",
-    "status": "landed",
-    "unchecked": []
+    "question": {
+      "inputs": [
+        {
+          "base": "none",
+          "commit": "same",
+          "file": "a",
+          "read": "one"
+        },
+        {
+          "base": "none",
+          "commit": "other",
+          "file": "b",
+          "read": "one"
+        }
+      ],
+      "scenario": "other-commit"
+    },
+    "answers": {
+      "files": [
+        "held"
+      ],
+      "read": "held",
+      "status": "refused",
+      "unchecked": []
+    }
   },
   {
-    "files": [
-      "a",
-      "b",
-      "held"
-    ],
-    "inputs": [
-      {
-        "base": "none",
-        "commit": "same",
-        "file": "a",
-        "read": "unknown"
-      },
-      {
-        "base": "none",
-        "commit": "same",
-        "file": "b",
-        "read": "one"
-      }
-    ],
-    "read": "unknown",
-    "scenario": "unknown-read",
-    "status": "landed",
-    "unchecked": [
-      1
-    ]
+    "question": {
+      "inputs": [
+        {
+          "base": "none",
+          "commit": "same",
+          "file": "a",
+          "read": "one"
+        },
+        {
+          "base": "none",
+          "commit": "same",
+          "file": "a",
+          "read": "one"
+        }
+      ],
+      "scenario": "duplicate-file"
+    },
+    "answers": {
+      "files": [
+        "held"
+      ],
+      "read": "held",
+      "status": "refused",
+      "unchecked": []
+    }
   },
   {
-    "files": [
-      "held"
-    ],
-    "inputs": [
-      {
-        "base": "none",
-        "commit": "same",
-        "file": "a",
-        "read": "one"
-      },
-      {
-        "base": "none",
-        "commit": "other",
-        "file": "b",
-        "read": "one"
-      }
-    ],
-    "read": "held",
-    "scenario": "other-commit",
-    "status": "refused",
-    "unchecked": []
+    "question": {
+      "inputs": [
+        {
+          "base": "none",
+          "commit": "same",
+          "file": "a",
+          "read": "one"
+        },
+        {
+          "base": "none",
+          "commit": "same",
+          "file": "b",
+          "read": "one"
+        }
+      ],
+      "scenario": "same"
+    },
+    "answers": {
+      "files": [
+        "a",
+        "b",
+        "held"
+      ],
+      "read": "one",
+      "status": "landed",
+      "unchecked": []
+    }
   },
   {
-    "files": [
-      "held"
-    ],
-    "inputs": [
-      {
-        "base": "none",
-        "commit": "same",
-        "file": "a",
-        "read": "one"
-      },
-      {
-        "base": "none",
-        "commit": "same",
-        "file": "a",
-        "read": "one"
-      }
-    ],
-    "read": "held",
-    "scenario": "duplicate-file",
-    "status": "refused",
-    "unchecked": []
+    "question": {
+      "inputs": [
+        {
+          "base": "none",
+          "commit": "same",
+          "file": "a",
+          "read": "one"
+        },
+        {
+          "base": "none",
+          "commit": "same",
+          "file": "b",
+          "read": "two"
+        }
+      ],
+      "scenario": "other-read"
+    },
+    "answers": {
+      "files": [
+        "held"
+      ],
+      "read": "held",
+      "status": "refused",
+      "unchecked": []
+    }
   },
   {
-    "files": [
-      "held"
-    ],
-    "inputs": [
-      {
-        "base": "none",
-        "commit": "same",
-        "file": "a",
-        "read": "one"
-      },
-      {
-        "base": "none",
-        "commit": "same",
-        "file": "b",
-        "read": "two"
-      }
-    ],
-    "read": "held",
-    "scenario": "other-read",
-    "status": "refused",
-    "unchecked": []
+    "question": {
+      "inputs": [
+        {
+          "base": "none",
+          "commit": "same",
+          "file": "a",
+          "read": "one"
+        },
+        {
+          "base": "two",
+          "commit": "same",
+          "file": "b",
+          "read": "one"
+        }
+      ],
+      "scenario": "other-base"
+    },
+    "answers": {
+      "files": [
+        "held"
+      ],
+      "read": "held",
+      "status": "refused",
+      "unchecked": []
+    }
   },
   {
-    "files": [
-      "held"
-    ],
-    "inputs": [
-      {
-        "base": "none",
-        "commit": "same",
-        "file": "a",
-        "read": "one"
-      },
-      {
-        "base": "two",
-        "commit": "same",
-        "file": "b",
-        "read": "one"
-      }
-    ],
-    "read": "held",
-    "scenario": "other-base",
-    "status": "refused",
-    "unchecked": []
+    "question": {
+      "inputs": [
+        {
+          "base": "none",
+          "commit": "same",
+          "file": "a",
+          "read": "unknown"
+        },
+        {
+          "base": "none",
+          "commit": "same",
+          "file": "b",
+          "read": "one"
+        }
+      ],
+      "scenario": "unknown-read"
+    },
+    "answers": {
+      "files": [
+        "a",
+        "b",
+        "held"
+      ],
+      "read": "unknown",
+      "status": "landed",
+      "unchecked": [
+        1
+      ]
+    }
   }
 ]

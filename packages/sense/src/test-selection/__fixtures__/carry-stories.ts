@@ -3,9 +3,8 @@
  * asked its last selection by a reader the caller names: in-process, or the
  * CLI in a process of its own that opens the record cold.
  * The pull-request journeys live beside their carrier in
- * `packages/cli/src/commands/carry-top-up.integration.test.ts` and
- * `carry-lifecycle.integration.test.ts`. The declared TLA+ replays run them
- * directly in the rules job alongside these histories.
+ * `packages/cli/src/commands/carry-top-up.tla.test.ts` and
+ * `carry-lifecycle.tla.integration.test.ts`, as replays of a TLA+ model.
  *
  * Every expectation is written from the labels the fixture's tests hit, never
  * read back from the code under test, and every selection is compared whole,

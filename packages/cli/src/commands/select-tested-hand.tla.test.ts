@@ -3,13 +3,13 @@ import { join } from 'node:path';
 import { changeHops } from '@variance-authority/sense/selection-run';
 import { kept, shardOf } from '@variance-authority/sense/suites';
 import { recordDigestAt } from '@variance-authority/sense/coverage';
-import { expect, it, vi } from 'vitest';
-import { replaying } from '../../../../tools/tla-plan-replaying.js';
+import { expect, vi } from 'vitest';
+import { replays } from '../../../../tools/tla-replay.js';
 import cases from './__fixtures__/select-tested-hand.cases.json' with { type: 'json' };
 import { indexOutput } from './index-command.js';
 import { git } from './mainline-fixture.js';
 import { selectSuite } from './select-command.js';
-import { DEV, TOTAL, queued, scratch } from './select-tested.fixture.js';
+import { DEV, TOTAL, kindsOf, queued, scratch } from './select-tested.fixture.js';
 import { shardsOutput } from './shards-command.js';
 import { suiteTimes } from './suite-times.js';
 
@@ -23,24 +23,7 @@ const testFiles = {
 } as const;
 const files = Object.values(testFiles).sort();
 
-type FileKind = keyof typeof testFiles;
-type Plan = {
-  scenario: string;
-  admitted: FileKind[];
-  first: FileKind[];
-  second: FileKind[];
-  plannerReads: boolean;
-  secondReads: boolean;
-  secondHasReading: boolean;
-  differentCoordinate: '' | 'head' | 'suite' | 'base' | 'tested';
-};
-
-function paths(kinds: readonly FileKind[]): string[] {
-  return kinds.map((kind) => testFiles[kind]).sort();
-}
-
-it.each(cases as readonly Plan[])('places the merge queue plan for $scenario', async (plan) => {
-  replaying(plan);
+replays('places the merge queue plan for $scenario', cases, async (plan) => {
   const queue = await queued(home(), {
     start: { [testFiles.extra]: "it('runs the unrecorded file', () => {});\n" },
     base: { 'src/total.ts': TOTAL.replace('0.9', '0.8') },
@@ -70,40 +53,43 @@ it.each(cases as readonly Plan[])('places the merge queue plan for $scenario', a
     cwd: queue.dir, since: base, ranAt, atDistance, hand, collected,
     budget: 90_000, workers: 1, max: 2, format: 'json',
   }));
-  expect(priced).toMatchObject({ files: plan.admitted.length, matrix: ['1/2', '2/2'] });
+  expect(priced).toMatchObject({ matrix: ['1/2', '2/2'] });
 
   if (!plan.plannerReads) vi.stubEnv('GIT_OBJECT_DIRECTORY', objectDirectory);
   const read = {
     root: queue.dir, since: base, ranAt, suite: 'unit',
     atDistance: { ...atDistance, by: 'environment' as const }, beneath: true,
   };
-  const take = async (index: number) => {
-    const selection = await selectSuite({ ...read, reading: hand });
+  const take = async (index: number, asked: Partial<Parameters<typeof selectSuite>[0]> = {}) => {
+    const selection = await selectSuite({ ...read, reading: hand, ...asked });
     expect(selection.read).toBe(recordDigestAt(priced.recording));
     const admitted = kept(selection, files);
-    expect(admitted).toEqual(paths(plan.admitted));
-    return shardOf(admitted, { index, count: priced.matrix.length }, times).take.map((at) => admitted[at]);
+    expect(admitted).toHaveLength(priced.files);
+    return { admitted, taken: shardOf(admitted, { index, count: priced.matrix.length }, times).take.map((at) => admitted[at]!) };
   };
 
-  expect(await take(1)).toEqual(paths(plan.first));
+  const { admitted, taken: first } = await take(1);
   if (!plan.secondReads) await loseTestedObject();
-  if (plan.differentCoordinate !== '') {
-    if (plan.differentCoordinate === 'head') {
-      await git(queue.dir, ...DEV, 'commit', '--quiet', '--allow-empty', '-m', 'another checkout');
-    }
-    const foreign = {
-      ...read,
-      ...(plan.differentCoordinate === 'suite' ? { suite: 'another' } : {}),
-      ...(plan.differentCoordinate === 'base' ? { since: queue.fork } : {}),
-      ...(plan.differentCoordinate === 'tested' ? { ranAt: queue.fork } : {}),
-    };
-    await expect(selectSuite({ ...foreign, reading: hand })).rejects.toThrow(new RegExp(`different ${plan.differentCoordinate}`, 'i'));
-  } else if (plan.secondHasReading) {
-    expect(await take(2)).toEqual(paths(plan.second));
-  } else {
-    const absent = join(home(), 'missing-reading.json');
-    await expect(selectSuite({ ...read, reading: absent })).rejects.toThrow(absent);
+  if (plan.differentCoordinate === 'head') {
+    await git(queue.dir, ...DEV, 'commit', '--quiet', '--allow-empty', '-m', 'another checkout');
   }
+  const absent = join(home(), 'missing-reading.json');
+  let refusal: string | undefined;
+  const second = await take(2, {
+    ...(plan.differentCoordinate === 'suite' ? { suite: 'another' } : {}),
+    ...(plan.differentCoordinate === 'base' ? { since: queue.fork } : {}),
+    ...(plan.differentCoordinate === 'tested' ? { ranAt: queue.fork } : {}),
+    ...(plan.secondHasReading ? {} : { reading: absent }),
+  }).then((accepted) => {
+    expect(accepted.admitted).toEqual(admitted);
+    return accepted.taken;
+  }, (error: Error) => {
+    refusal = error.message;
+    return [];
+  });
+  if (plan.differentCoordinate !== '') expect(refusal).toMatch(new RegExp(`different ${plan.differentCoordinate}`, 'i'));
+  else if (!plan.secondHasReading) expect(refusal).toContain(absent);
+  else expect(refusal).toBeUndefined();
   if (plan.scenario === 'healthy') {
     const artifact = JSON.parse(await readFile(hand, 'utf8'));
     expect(artifact).toMatchObject({
@@ -125,4 +111,5 @@ it.each(cases as readonly Plan[])('places the merge queue plan for $scenario', a
     await expect(selectSuite({ ...read, hand: join(home(), 'budgeted-reading.json'), budget: 1, collected: files }))
       .rejects.toThrow('cannot use a local test budget');
   }
+  return { admitted: kindsOf(testFiles, admitted), first: kindsOf(testFiles, first), second: kindsOf(testFiles, second) };
 });

@@ -75,7 +75,7 @@ gaps == IF state.outcome = "full" THEN {Question(file) : file \in state.files} E
 Export ==
   IF state.phase # "tested" THEN TRUE
   ELSE PrintT("VARIANCE_TEST_PLAN " \o ToJson([
-    event |-> state.scenario.event, restored |-> state.scenario.restored,
-    outcome |-> state.outcome, files |-> state.files
+    question |-> [event |-> state.scenario.event, restored |-> state.scenario.restored],
+    answers |-> [outcome |-> state.outcome, files |-> state.files]
   ]))
 ====

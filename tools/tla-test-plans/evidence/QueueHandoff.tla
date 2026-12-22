@@ -92,13 +92,15 @@ gaps == IF ~published THEN {}
 Export ==
   IF ~published THEN TRUE
   ELSE PrintT("VARIANCE_TEST_PLAN " \o ToJson([
-    scenario |-> state.scenario,
-    plannerReads |-> state.scenario # "planner-misses-ref",
-    secondReads |-> LocalGitReads(state.scenario, Second),
-    secondHasReading |-> HasReading(state.scenario, Second),
-    differentCoordinate |-> IF state.scenario \in Coordinates THEN state.scenario ELSE "",
-    admitted |-> state.admitted,
-    first |-> state.shards[First].files,
-    second |-> state.shards[Second].files
+    question |-> [
+      scenario |-> state.scenario,
+      plannerReads |-> state.scenario # "planner-misses-ref",
+      secondReads |-> LocalGitReads(state.scenario, Second),
+      secondHasReading |-> HasReading(state.scenario, Second),
+      differentCoordinate |-> IF state.scenario \in Coordinates THEN state.scenario ELSE ""],
+    answers |-> [
+      admitted |-> state.admitted,
+      first |-> state.shards[First].files,
+      second |-> state.shards[Second].files]
   ]))
 ===========================================================

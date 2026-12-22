@@ -40,11 +40,10 @@ claims == state.claims
 gaps == {}
 
 Export == IF state.stage # "compared" THEN TRUE ELSE PrintT("VARIANCE_TEST_PLAN " \o ToJson([
-  subject |-> Subject,
-  before |-> Before,
-  after |-> After,
-  verdict |-> Pixels,
-  signals |-> [signal \in {finding.question : finding \in state.claims} |->
-    CHOOSE outcome \in {"changed", "unchanged"} : Finding(signal, outcome) \in state.claims]
+  question |-> [subject |-> Subject, before |-> Before, after |-> After],
+  answers |-> [
+    verdict |-> Pixels,
+    signals |-> [signal \in {finding.question : finding \in state.claims} |->
+      CHOOSE outcome \in {"changed", "unchanged"} : Finding(signal, outcome) \in state.claims]]
 ]))
 ===========================================================================

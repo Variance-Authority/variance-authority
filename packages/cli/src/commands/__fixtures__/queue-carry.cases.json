@@ -1,87 +1,19 @@
 [
   {
-    "admitted": [
-      "B1",
-      "B2"
-    ],
-    "landed": [
-      "B1"
-    ],
-    "ran": [
-      "B1"
-    ],
-    "scenario": "after ordinary repin"
-  },
-  {
-    "admitted": [
-      "B1",
-      "B2"
-    ],
-    "landed": [
-      "B1"
-    ],
-    "ran": [
-      "B1"
-    ],
-    "scenario": "after rebase"
-  },
-  {
-    "admitted": [
-      "c",
-      "d",
-      "a",
-      "b"
-    ],
-    "placement": {
-      "ran": [
-        "c",
-        "d",
-        "b"
+    "question": {
+      "scenario": "one case of an admitted file"
+    },
+    "answers": {
+      "admitted": [
+        "B1",
+        "B2"
       ],
-      "refused": false
-    },
-    "scenario": "matched"
-  },
-  {
-    "admitted": [
-      "c",
-      "d",
-      "a",
-      "b"
-    ],
-    "placement": {
-      "ran": [
-        "d",
-        "b"
+      "landed": [
+        "B1"
       ],
-      "refused": false
-    },
-    "scenario": "absent"
-  },
-  {
-    "admitted": [
-      "c",
-      "d",
-      "a",
-      "b"
-    ],
-    "placement": {
-      "ran": [],
-      "refused": true
-    },
-    "scenario": "foreign"
-  },
-  {
-    "admitted": [
-      "c",
-      "d",
-      "a",
-      "b"
-    ],
-    "placement": {
-      "ran": [],
-      "refused": true
-    },
-    "scenario": "missing"
+      "ran": [
+        "B1"
+      ]
+    }
   }
 ]
