@@ -64,6 +64,34 @@ export interface Removed {
   readonly holders: ReadonlyMap<string, readonly string[]>;
 }
 
+/**
+ * The lines `diff` added to each file it holds hunks of, as the new side
+ * numbers them. Read line by line, as a hunk holds unchanged lines too: how
+ * many is the operator's git configuration, even in a diff asked for none.
+ */
+export function addedLines(diff: string): ReadonlyMap<string, readonly LineRange[]> {
+  const added = new Map<string, readonly LineRange[]>();
+  for (const [file, hunks] of hunksOf(diff)) {
+    const ranges: { start: number; end: number }[] = [];
+    let shift = 0;
+    for (const hunk of hunks) {
+      // `@@ -5,0` inserts after line 5; `@@ -5,2` starts at it.
+      const first = (hunk.count === 0 ? hunk.at + 1 : hunk.at) + shift;
+      let line = first;
+      for (const text of hunk.lines) {
+        if (text.startsWith('-') || text.startsWith('\\')) continue;
+        const last = ranges.at(-1);
+        if (text.startsWith('+') && last?.end === line - 1) last.end = line;
+        else if (text.startsWith('+')) ranges.push({ start: line, end: line });
+        line += 1;
+      }
+      shift += line - first - hunk.count;
+    }
+    added.set(file, ranges);
+  }
+  return added;
+}
+
 /** The text `diff` removed, read once for every region the review labels. */
 export function removedText(diff: string): Removed {
   const texts = new Map<string, string>();

@@ -19,7 +19,7 @@
 
 import { existsSync, realpathSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
-import { changedLines, hunksByFile, type FileReading, type Hunk, type LineRange } from '@variance-authority/sense/change';
+import { changedLines, type FileReading, type LineRange } from '@variance-authority/sense/change';
 import { readCommitRuns, type CommitRuns } from '@variance-authority/sense/commit-runs';
 import { readJourneyChange } from '@variance-authority/sense/selection';
 import { whatLanded, type WhatLanded } from '@variance-authority/sense/record-upkeep';
@@ -39,7 +39,7 @@ import { reviewedCommit } from './review-head.js';
 import { baseCases, casesMoved, namesByFile } from './review-base-cases.js';
 import { everySuiteRegions } from './review-suites.js';
 import { rowBlobs } from './record-rows-text.js';
-import { ranAsTree, recordedRegions, removedText } from './review-region.js';
+import { addedLines, ranAsTree, recordedRegions, removedText } from './review-region.js';
 import { packagesReachedIn, type PackageReach } from './review-install.js';
 import { changedPackagesOf } from './review-changed-packages.js';
 import { diffPoint, diffSince } from './since.js';
@@ -294,8 +294,7 @@ export async function review(request: ParsedReview, { motion: moves = true } = {
   const base = await diffPoint(ref, [], root);
   const point = base === undefined ? undefined : askedOnce(base);
   const forward = point === undefined ? undefined : await diffSince(ref, [], point.base, { cwd: root });
-  const bare = point === undefined ? undefined : await diffSince(ref, [], point.base, { cwd: root, unified: 0 });
-  if (point === undefined || forward === undefined || bare === undefined) {
+  if (point === undefined || forward === undefined) {
     const whose = mainline === undefined ? '' : `, where mainline ${mainline.mainline} published its record of "${mainline.suite}",`;
     throw new OperatorError(
       `\`${ref}\`${whose} could not be read as a diff. Check the commit is in this checkout's history: ` +
@@ -322,7 +321,7 @@ export async function review(request: ParsedReview, { motion: moves = true } = {
   const readings = new Map(reading.readings.map((read) => [read.file, read]));
 
   const from = await recordedExecutionFile(root, request.suite, recorded.file);
-  const now = inTreeLines(changed.keys(), hunksByFile(bare), root, readings);
+  const now = inTreeLines(changed.keys(), addedLines(forward), root, readings);
   const removed = removedText(forward);
   const { cases: changedCases, regions: suiteRegions, unplaced: notPlaced } =
     await recordedRegions(from, (await readExecutionFor(from, now)).index, now, relations, root, removed);
@@ -451,23 +450,22 @@ const NO_LINE: readonly LineRange[] = [{ start: 0, end: 0 }];
  * lines are placed in: git can settle a moved function the other way round in
  * a reversed diff, and the function left alone would read as written.
  *
- * A hunk that only removed text left nothing to cover, so it is not asked
- * about. A file with only such hunks is asked about at {@link NO_LINE}, and one
- * with none, whole. A file the edit reading proved changes nothing that runs
- * is not asked about, and neither is a file no longer in the tree.
+ * Text only removed left nothing to cover, so it is not asked about. A file
+ * with only that is asked about at {@link NO_LINE}, and one the diff shows no
+ * hunk of, whole. A file the edit reading proved changes nothing that runs is
+ * not asked about, and neither is a file no longer in the tree.
  */
 function inTreeLines(
   files: Iterable<string>,
-  hunks: ReadonlyMap<string, readonly Hunk[]>,
+  added: ReadonlyMap<string, readonly LineRange[]>,
   root: string,
   readings: ReadonlyMap<string, FileReading>,
 ): ReadonlyMap<string, readonly LineRange[]> {
   const kept = new Map<string, readonly LineRange[]>();
   for (const file of files) {
     if (readings.get(file)?.verdict === 'none' || !existsSync(resolve(root, file))) continue;
-    const own = hunks.get(file) ?? [];
-    const written = own.flatMap(({ newStart, newCount }) => (newCount === 0 ? [] : [{ start: newStart, end: newStart + newCount - 1 }]));
-    kept.set(file, own.length > 0 && written.length === 0 ? NO_LINE : written);
+    const written = added.get(file);
+    kept.set(file, written?.length === 0 ? NO_LINE : written ?? []);
   }
   return kept;
 }

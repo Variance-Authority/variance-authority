@@ -2,7 +2,7 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { updateSourceIndex } from '@variance-authority/sense/published';
 import { testCoverageFile } from '@variance-authority/sense/record-location';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFlags } from '../args.js';
 import { parseCoveringArgs } from '../covering-args.js';
 import { parseReviewArgs } from '../review-args.js';
@@ -65,7 +65,10 @@ async function movedRanges(root: string) {
 
 describe('a review of a change its record was cut before', () => {
   const cwd = process.cwd();
-  afterEach(() => process.chdir(cwd));
+  afterEach(() => {
+    process.chdir(cwd);
+    vi.unstubAllEnvs();
+  });
 
   it('names an edited function under lines the change wrote above it, at its lines in the tree, and no other', async () => {
     const { root, answer } = await editedSince(`${RATES}${AFTER.replace('0.8', 'RATES[0]!')}`);
@@ -113,6 +116,16 @@ describe('a review of a change its record was cut before', () => {
     const { answer } = await editedSince(`${round}\n\n${discount.replace('0.8', '0.7')}\n`);
 
     expect(regions(answer)).toEqual([]);
+  });
+
+  it('names no function left alone between two edits when git is set to print nearby hunks as one', async () => {
+    vi.stubEnv('GIT_CONFIG_COUNT', '1');
+    vi.stubEnv('GIT_CONFIG_KEY_0', 'diff.interHunkContext');
+    vi.stubEnv('GIT_CONFIG_VALUE_0', '20');
+
+    const { answer } = await editedSince(`${AFTER.replace('0.8', '0.7')}\nexport const CAP = 3;\n`);
+
+    expect(regions(answer)).toEqual([['applyDiscount', 1, 3, 'modified', 1]]);
   });
 
   it('names no function the base had already edited when the change wrote another against its edge', async () => {
