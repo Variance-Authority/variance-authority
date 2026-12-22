@@ -1,4 +1,5 @@
 import { relative } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 
 export function replayResults(suite, { testResults }) {
   if (!Array.isArray(testResults)) throw new Error(`${suite}: Vitest did not report replay results`);
@@ -17,4 +18,10 @@ export function incompleteReplays(root, files, reports) {
     }
     return [];
   });
+}
+
+/** The exported cases no test in these reports said it was running, through `replaying`. */
+export function leftOut(cases, reports) {
+  const replayed = reports.flatMap((test) => test.assertionResults.flatMap(({ meta }) => meta.replayed ?? []));
+  return cases.filter((row) => !replayed.some((one) => isDeepStrictEqual(one, row)));
 }

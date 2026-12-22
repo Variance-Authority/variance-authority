@@ -1,5 +1,6 @@
 import { PNG } from 'pngjs';
 import { describe, expect, it } from 'vitest';
+import { replaying } from '../../../tools/tla-plan-replaying.js';
 import {
   accessibilitySnapshot,
   type Raster,
@@ -45,6 +46,7 @@ function raster(
 
 /** @spec TLA+ ../../../tools/tla-test-plans/evidence/VisualEvidence.tla */
 it.each(visualEvidence)('keeps the measured signals separate on $subject', async (plan) => {
+  replaying(plan);
   const result = await observeRasters(
     plan.subject,
     raster(plan.before.document, image(plan.before.red)),

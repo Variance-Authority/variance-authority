@@ -20,7 +20,9 @@ them. [#2862](https://github.com/Variance-Authority/variance-authority/issues/28
 The model describes what should happen. A recorded test shows what happened
 when the implementation ran. Translate a witness into the smallest real
 scenario that crosses the boundary. Assert the exact output plus any evidence
-identity that must survive it. When a production fix is needed, reproduce the
+identity that must survive it. Pass the case, as it was imported, to `replaying`
+from [tools/tla-plan-replaying.ts](../../tools/tla-plan-replaying.ts) in the test
+that runs it: that is how the plan job knows the case was run. When a production fix is needed, reproduce the
 failure at that assertion before editing production code. When adding a pin for
 existing behavior, briefly substitute the wrong decision and check that the
 replay catches it.
@@ -63,7 +65,10 @@ node tools/tla-plan-replays.mjs tools/tla-test-plans/shard-fold.json
 
 Verification reads the committed witnesses and compares them byte for byte
 with the model output. The replay step runs by path so selection cannot skip
-a test of selection itself.
+a test of selection itself. It fails on an exported case that no passing replay
+of the plan named, and prints the case. Export only cases a replay can build: the
+laws are still checked in the states that are not exported. Nothing checks that
+a replay asserts every answer in its case, so read that in review.
 
 After a deliberate contract change, regenerate the affected witnesses in the
 same shell, inspect the fixture diff, then verify and replay again.
