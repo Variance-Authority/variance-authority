@@ -52,6 +52,12 @@ describe('one review summary with coverage available on demand', () => {
     expect(markdown).toContain('their percentages cannot be added');
   });
 
+  it('says apart what a case left unmeasured since its code changed, and what runs now with nothing known of before', () => {
+    const change = { ...CHANGE, gained: 0, unmeasured: 3, unknownBefore: 1 };
+    const markdown = formatReview({ ...REVIEW, coverage: [{ ...UNIT, suites: [{ ...UNIT.suites[0]!, base: { ...UNIT.suites[0]!.base!, change } }] }] }, 'markdown');
+    expect(closed(markdown)).toContain('| `unit` | 3 regions unmeasured since their code changed · 1 region run now, not known to have run before |');
+  });
+
   it('puts each suite in and out behind the coverage disclosure, not on the first screen', () => {
     const earned = { regions: 20000, in: 12000, out: 15000, accidental: 6000, unmeasured: 10 };
     const markdown = formatReview({ ...REVIEW, coverage: [{ ...UNIT, earned: { suites: [{ name: 'unit', kind: 'unit', ...earned }], total: earned } }, INTEGRATION] }, 'markdown');

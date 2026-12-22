@@ -1,6 +1,6 @@
 ---
 "@variance-authority/cli": patch
-"@variance-authority/sense": patch
+"@variance-authority/sense": minor
 ---
 
 `covering --cases last`, `covering --against`, `review` and `coverage` no longer
