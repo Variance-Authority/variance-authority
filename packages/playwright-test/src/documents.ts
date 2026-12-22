@@ -32,10 +32,11 @@ import { claimPageSource } from '@variance-authority/sense/journal';
 import { attemptJourney, type AttemptJourney } from './attempt-journey.js';
 import type { RecorderFixture } from './completed.js';
 import { journeyOrigin, type VarianceEventsFixture } from './journey-origin.js';
-import { clientOf, hear, openContexts } from './playwright-client.js';
+import { clientOf, hear } from './playwright-client.js';
+import { runsForWorker } from './preconditions.js';
 import { heardRequests } from './requests.js';
 import { testOf } from './test-coordinate.js';
-import { endAttempt, endBetweenTests, workerDuring } from './worker-journey.js';
+import { betweenTests, endBetweenTests, workerAsking } from './worker-journey.js';
 
 export interface VarianceDocumentFixtures {
   /**
@@ -93,11 +94,12 @@ export const varianceDocumentFixtures: Fixtures<
       try {
         // One the worker or a `beforeAll` opened, which this test may drive. Playwright
         // is asked, because one still being opened carries nothing yet and is on no list of ours.
-        await Promise.all(openContexts(playwright).map((context) => documents.journey.carry(context)));
+        const runner = playwright as { readonly _allContexts?: () => readonly BrowserContext[] };
+        await Promise.all((runner._allContexts?.() ?? []).map((context) => documents.journey.carry(context)));
         await use(documents);
       } finally {
         unhear();
-        await documents.close().finally(() => endAttempt(documents.journey, varianceRecorder, origin));
+        await documents.close().finally(() => betweenTests(varianceRecorder, origin, documents.journey));
       }
     },
     { auto: true },
@@ -205,7 +207,7 @@ function testDocuments(
   let opened: Statement | undefined;
   let late = false;
   let lost = false;
-  const journey = attemptJourney(() => recorder.join(owner, origin, subject), () => recorder.mark(owner, false), workerDuring(recorder, testInfo));
+  const journey = attemptJourney(() => recorder.join(owner, origin, subject), () => recorder.mark(owner, false), workerAsking(recorder, () => runsForWorker(testInfo)));
   let closed = false;
   let draining: Promise<void> = Promise.resolve();
   // What the pages sent, told only where a story is written.

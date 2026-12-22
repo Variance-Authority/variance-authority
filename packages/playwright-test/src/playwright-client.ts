@@ -38,8 +38,3 @@ export function hear(client: Client | undefined, listener: ClientListener): () =
   client?.addListener(listener);
   return () => client?.removeListener(listener);
 }
-
-/** The contexts of `playwright` open now, which its trace recorder starts each test with. */
-export function openContexts(playwright: object): readonly BrowserContext[] {
-  return (playwright as { readonly _allContexts?: () => readonly BrowserContext[] })._allContexts?.() ?? [];
-}

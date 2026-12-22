@@ -20,7 +20,7 @@
 import { chromium, test, type BrowserContext, type TestInfo } from '@playwright/test';
 import { attemptJourney, type Asker, type AttemptJourney } from './attempt-journey.js';
 import type { ExecutionRecorder } from './execution-recorder.js';
-import { clientOf, hear, type Client, type ClientListener } from './playwright-client.js';
+import { clientOf, hear, type ClientListener } from './playwright-client.js';
 import { runsForWorker } from './preconditions.js';
 
 /** What a recorder's worker carries: its journey while no test runs, and its latest one, for what it asks while one does. */
@@ -33,29 +33,16 @@ interface Worker {
   readonly lose: () => void;
 }
 
-/** The clients heard since this module loaded, and what tells whether one opened a context. */
-const heard = new WeakMap<Client, () => boolean>();
-
 /**
- * Hear, until the worker starts, whether `playwright` opens a context: a worker
- * fixture set up before ours may ask for something then, and again once ours is
- * torn down, and neither can be recorded.
+ * Whether a context was opened since this module loaded, heard until the worker
+ * starts: a worker fixture set up before ours may ask for something then, and
+ * again once ours is torn down, and neither can be recorded. A spec loads its
+ * fixtures before the runner sets up any, and every browser type shares one
+ * client with the runner's `playwright`.
  */
-export function hearWorker(playwright: object): void {
-  const client = clientOf(playwright);
-  if (client === undefined) return;
-  let opened = false;
-  const open = async (): Promise<void> => void (opened = true);
-  const stop = hear(client, { runAfterCreateBrowserContext: open, runAfterCreateRequestContext: open });
-  heard.set(client, () => {
-    stop();
-    return opened;
-  });
-}
-
-// A spec loads its fixtures before the runner sets up any, and every browser
-// type shares one client with the runner's `playwright`.
-hearWorker(chromium);
+let opened = false;
+const open = async (): Promise<void> => void (opened = true);
+const unhearEarly = hear(clientOf(chromium), { runAfterCreateBrowserContext: open, runAfterCreateRequestContext: open });
 
 const workers = new WeakMap<ExecutionRecorder, Worker>();
 
@@ -88,7 +75,7 @@ function loseToOpenPages(recorder: ExecutionRecorder, between: AttemptJourney | 
 }
 
 /** The worker of `recorder`, which asks for something when `asks` says so. */
-function workerAsking(recorder: ExecutionRecorder, asks: Asker['asks']): Asker {
+export function workerAsking(recorder: ExecutionRecorder, asks: Asker['asks']): Asker {
   const worker = workerOf(recorder);
   const { openedBy, lose } = worker;
   return {
@@ -100,24 +87,25 @@ function workerAsking(recorder: ExecutionRecorder, asks: Asker['asks']): Asker {
   };
 }
 
-/** The worker, as it asks for something while the test of `testInfo` runs. */
-export function workerDuring(recorder: ExecutionRecorder, testInfo: TestInfo): Asker {
-  return workerAsking(recorder, () => runsForWorker(testInfo));
-}
-
-/** Mint `recorder`'s journey for no test, once and only for a context to carry. */
-function betweenTests(recorder: ExecutionRecorder, minting: () => ReturnType<ExecutionRecorder['join']>): AttemptJourney {
+/**
+ * What runs from here until {@link endBetweenTests} is between two tests: the
+ * worker starts, or `attempt` is over. Mint `recorder`'s journey for no test,
+ * once and only for a context to carry, and put it on those `attempt` left open.
+ */
+export async function betweenTests(recorder: ExecutionRecorder, origin: string | undefined, attempt?: AttemptJourney): Promise<void> {
   const worker = workerOf(recorder);
+  let minted: ReturnType<ExecutionRecorder['join']> | undefined;
+  const minting = () => (minted ??= recorder.join(undefined, origin));
+  const left = attempt === undefined ? [] : await attempt.end(minting);
   // What the worker opened stays the worker's when a test's journey takes over the rest.
   const between = attemptJourney(minting, worker.lose, workerAsking(recorder, () => false));
-  return Object.assign(worker, { between, latest: between }).between;
+  Object.assign(worker, { between, latest: between });
+  await Promise.all(left.map((context) => between.carry(context)));
 }
 
 /** Carry the worker's journey, and hear what cannot, until the function returned is called; nothing in a run that records nothing or names no heads. */
 export function startWorker(recorder: ExecutionRecorder | undefined, playwright: object, origin: string | undefined): () => Promise<void> {
-  const client = clientOf(playwright);
-  // Asked whatever the run records: the answer is what stops that listener.
-  const opened = client !== undefined && heard.get(client)?.() === true;
+  unhearEarly();
   if (recorder === undefined || recorder.heads.length === 0) return async () => {};
   const { openedBy } = workerOf(recorder);
   const bare = new Set<object>();
@@ -142,22 +130,13 @@ export function startWorker(recorder: ExecutionRecorder | undefined, playwright:
       }
     },
   };
-  betweenTests(recorder, () => recorder.join(undefined, origin));
+  void betweenTests(recorder, origin);
   if (opened) recorder.uncarried();
-  const unhear = hear(client, listener);
+  const unhear = hear(clientOf(playwright), listener);
   return async () => {
     await endBetweenTests(recorder);
     unhear();
   };
-}
-
-/** End `attempt`, and give the contexts it left open the worker's journey until {@link endBetweenTests}. */
-export async function endAttempt(attempt: AttemptJourney, recorder: ExecutionRecorder, origin: string | undefined): Promise<void> {
-  let minted: ReturnType<ExecutionRecorder['join']> | undefined;
-  const minting = () => (minted ??= recorder.join(undefined, origin));
-  const left = await attempt.end(minting);
-  const journey = betweenTests(recorder, minting);
-  await Promise.all(left.map((context) => journey.carry(context)));
 }
 
 /**

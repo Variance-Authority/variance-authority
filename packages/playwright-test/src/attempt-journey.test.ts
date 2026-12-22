@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { attemptJourney, type Asker, type AttemptJourney } from './attempt-journey.js';
 import { varianceEventFixtures } from './events.js';
 import type { ExecutionRecorder } from './execution-recorder.js';
-import { endAttempt, endBetweenTests } from './worker-journey.js';
+import { betweenTests, endBetweenTests } from './worker-journey.js';
 
 interface Calls {
   onApiCallBegin(call: object, channel: { type?: string; method: string }): void;
@@ -380,7 +380,7 @@ describe('an attempt\'s journey', () => {
     } as unknown as ExecutionRecorder;
     const journey = attempt();
     await journey.carry(context);
-    await endAttempt(journey, recorder, 'http://shop.test');
+    await betweenTests(recorder, 'http://shop.test', journey);
     expect([...jar]).toEqual(['journey']);
 
     const read = call('storageState');
@@ -400,7 +400,7 @@ describe('an attempt\'s journey', () => {
     } as unknown as ExecutionRecorder;
     const first = attempt();
     await first.carry(context);
-    await endAttempt(first, recorder, 'http://shop.test');
+    await betweenTests(recorder, 'http://shop.test', first);
     const second = attempt();
     await endBetweenTests(recorder, second.mint);
     await second.carry(context);
@@ -415,7 +415,7 @@ describe('an attempt\'s journey', () => {
     const journey = attempt();
     await journey.carry(context);
     close();
-    await endAttempt(journey, recorder, 'http://shop.test');
+    await betweenTests(recorder, 'http://shop.test', journey);
     expect(minted).toBe(0);
   });
 
