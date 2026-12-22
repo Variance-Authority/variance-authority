@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { replaying } from '../../../../tools/tla-plan-replaying.js';
 import { caseSectionsAt } from '@variance-authority/sense/cases';
 import { commitRunsFile } from '@variance-authority/sense/commit-runs';
 import {
@@ -216,6 +217,7 @@ describe('shards must be observations of one run', () => {
   const file = (id: string) => `story:${id}`;
 
   it.each(foldPlans)('keeps the expected observations after $scenario', async (plan) => {
+    replaying(plan);
     await landJourneys(home, await written(shardOf(file('held'), '0dd')), into);
     const runsAt = commitRunsFile(into);
     const destination = recordDigestAt(into);

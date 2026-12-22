@@ -79,8 +79,12 @@ readings == IF state.phase = "new" THEN {}
 claims == IF published THEN {Pass(file) : file \in state.skip} ELSE {}
 gaps == IF published THEN {Question(file) : file \in state.run} ELSE {}
 
+\* What the ordinary selection skips in a checkout of this scenario. The laws hold from every
+\* starting selection; the exported cases are the ones a replay can build.
+CheckedOut(scenario) == IF scenario = "wrong-mainline" THEN {"total"} ELSE {}
+
 Export ==
-  IF ~published THEN TRUE
+  IF ~published \/ state.ordinary # CheckedOut(state.scenario) THEN TRUE
   ELSE PrintT("VARIANCE_TEST_PLAN " \o ToJson([
     scenario |-> state.scenario,
     ordinary |-> state.ordinary,

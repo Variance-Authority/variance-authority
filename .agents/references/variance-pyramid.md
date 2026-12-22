@@ -11,17 +11,21 @@ It is a pyramid because each level is a refinement of the one above. The lower
 level has more steps, more state and more ways to fail, and every behaviour it
 allows is still one the upper level allows. So a promise is written once, at the
 top, and every level below says only how its own state is read as that promise.
-The last level is sampled: a replay shows the code obeying one case, not every
-behaviour. The verifier refuses a plan that exports no case, or whose replay
-does not name the file its cases are in; it does not yet show that the replay
-ran each of them. Two decisions in a row are also proved apart. Nothing yet proves that
-what `queue-reuse` claims is what `queue-handoff` reads.
+
+CI proves the decision level and samples the execution level. TLC checks every
+state of a model inside its bounds. The code is run only on the cases the model
+exports: the plan job fails when a case has no passing replay that says it ran
+it, and names the case. It does not check that a replay compares every answer
+in its case, so a wrong answer the replay never asserts passes. A model that is
+wrong in the same way as the code passes too. Two decisions in a row are proved
+apart: nothing yet proves that what `queue-reuse` claims is what `queue-handoff`
+reads.
 
 | Level | What it owns | How it refines the level above |
 | --- | --- | --- |
 | Promise | What a person can rely on when they decide about a change: [`EvidenceClaims`](../../tools/tla-test-plans/evidence/EvidenceClaims.tla). | — |
 | Decision | What one step may answer from the evidence it can reach, with every stale, partial, foreign and missing case. | A mapping to the promise. TLC checks it for every reachable state inside the model's bounds. |
-| Execution | A real command, runner and record on one path. | A replay of a case the model exported. It holds for that case and shows nothing about the paths between. |
+| Execution | A real command, runner and record on one path. | A replay of a case the model exported. CI fails when an exported case is not replayed. A replay holds for the answers it asserts on that case and shows nothing about the paths between. |
 
 Two things follow. A bug is a broken edge, and the level it broke at says what
 to do: when the decision contradicts the promise, the design is wrong and every
