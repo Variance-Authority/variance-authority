@@ -343,7 +343,7 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   const stale = request.relations === undefined && readIndex ? await indexUpToCheckout(here, undefined, !request.noGit) : undefined;
   const hits = unreadHits(groups, installs, stale);
   const unread = suiteHit(groups, hits);
-  const graph = () => request.relations ?? relationsFor(here, ['.'], [], [], request.noGit);
+  const graph = () => request.relations ?? relationsFor(here, ['.'], [], [], request.noGit, groups.flatMap((group) => group.changed));
   // Markdown can outrank an unread install only through a current graph.
   const markdownGraph = changes.markdown !== undefined && stale === undefined ? await graph() : undefined;
   const markdown = changes.markdown !== undefined && markdownGraph !== undefined &&

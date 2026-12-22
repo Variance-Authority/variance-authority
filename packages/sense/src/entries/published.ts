@@ -5,6 +5,7 @@
 
 // compass: variance-authority.reach.source-index
 
+export { withDeletedMatches } from '../deleted-globs.js';
 export { placesOf, stepped, type Progress } from '../progress.js';
 export { publishedNames, readPublishedNames, type PublishedNames } from '../published-names.js';
 export { publishedTree, type PublishedTree } from '../published-tree.js';

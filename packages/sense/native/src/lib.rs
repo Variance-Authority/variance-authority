@@ -73,6 +73,7 @@ mod git_fixture;
 mod git_inputs;
 mod git_store;
 mod git_tree;
+mod glob_importers;
 pub use git_tree::{git_tree, git_tree_for, GitTree};
 mod graph_components;
 mod graph_dominators;

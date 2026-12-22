@@ -72,7 +72,7 @@ export async function journeyReading(
     return fall({ at: request.execution, given: true, ground: { kind: 'no-install', whole: installed.whole } }, { changed: [...changedLines(text).keys()] });
   }
   if (request.relations === undefined) await indexUpToCheckout(request.root, undefined, !request.noGit);
-  const relations = request.relations ?? await relationsFor(request.root, ['.'], [], [], request.noGit);
+  const relations = request.relations ?? await relationsFor(request.root, ['.'], [], [], request.noGit, [...changedLines(text).keys()]);
   // A bump or a moved manifest is the files it changed, changed whole.
   const beyond = beyondOf(relations, installed);
   const changed = changedLines(withWhole(text, beyond.files));

@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -52,6 +52,25 @@ describe('a changed file an `import.meta.glob` pattern matches', () => {
   });
 
   it.each([
+    { name: 'removed', change: remove },
+    { name: 'renamed out of the directory', change: (root: string) => renameSync(join(root, 'src/parts/a.ts'), join(root, 'src/a.ts')) },
+  ])('runs the test that loaded a lazy pattern, for a match the recording never loaded: $name', async ({ change }) => {
+    const root = await recorded(PATTERNS.lazy, []);
+
+    change(root);
+
+    expect((await selectOutput({ cwd: root, format: 'plain' })).out).toBe('src/other.test.ts\n');
+  });
+
+  it('runs neither test for a removed file the pattern excludes', async () => {
+    const root = await recorded(PATTERNS.lazy.replace("'./parts/*.ts'", "['./parts/*.ts', '!./parts/a.ts']"), []);
+
+    remove(root);
+
+    expect((await selectOutput({ cwd: root, format: 'plain' })).out).toBe('src/other.test.ts\nsrc/registry.test.ts\n');
+  });
+
+  it.each([
     { name: 'the pattern does not reach', glob: PATTERNS.eager, file: 'src/parts/deep/c.ts' },
     { name: 'the pattern excludes', glob: PATTERNS.excluding, file: 'src/parts/draft.ts' },
   ])('runs neither test for an added file $name', async ({ glob, file }) => {
@@ -66,8 +85,8 @@ describe('a changed file an `import.meta.glob` pattern matches', () => {
 const PART = 'export const a = 1;\n';
 const OTHER = 'export const other = 1;\n';
 
-/** A checkout whose `src/registry.ts` loads its parts by `glob`, its index built, and a record at its head. */
-async function recorded(glob: string): Promise<string> {
+/** A checkout whose `src/registry.ts` loads its parts by `glob`, its index built, and a record at its head in which the registry's test ran `loaded`. */
+async function recorded(glob: string, loaded: readonly string[] = ['src/parts/a.ts']): Promise<string> {
   const registry = `export const parts = ${glob};\n`;
   const root = mkdtempSync(join(tmpdir(), 'va-select-glob-'));
   const git = (args: readonly string[]): string => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
@@ -101,7 +120,7 @@ async function recorded(glob: string): Promise<string> {
     ],
     modules: [
       module('src/other.ts', OTHER, 'src/other.test.ts'),
-      module('src/parts/a.ts', PART, 'src/registry.test.ts'),
+      ...loaded.map((file) => module(file, PART, 'src/registry.test.ts')),
       module('src/registry.ts', registry, 'src/registry.test.ts'),
     ],
   });
