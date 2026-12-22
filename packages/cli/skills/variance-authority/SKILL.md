@@ -12,8 +12,9 @@ page from here to manufacture the reading.
 
 ## Questions about the code
 
-`variance ask` answers about the source `variance index` read. Pick the row that
-fits what you hold: each is one command, and its link holds the complete flags.
+`variance ask` answers about the source `variance index` read, `covering` about
+a recording. Pick the row that fits what you hold: each is one command, and its
+link holds the complete flags.
 
 | You hold | Ask | Example |
 |---|---|---|
@@ -70,7 +71,8 @@ operator error, and `1` is a verdict, not a crash.
 
 ## When an answer refuses or stops short
 
-A refusal names what is missing, not that nothing is there:
+A refusal or a short answer names what is missing, not that nothing is there.
+Take its next step before you read it as an answer:
 
 | The answer says | Next |
 |---|---|
@@ -111,10 +113,10 @@ condition holds.
 
 ## Rules every answer shares
 
-**Absent is not empty.** A missing field or domain means the producer did not
-expose it; an empty list means it measured and found nothing; a distance that
-could not be measured is absent, never `0`. Every answer's header names what it read. Do not reconstruct
-runtime evidence from repository files.
+**Absent is not empty.** A missing field or domain is unknown: the producer did
+not expose it. An empty list means it measured and found nothing. A distance
+that could not be measured is absent, never `0`. Every answer's header names
+what it read. Do not reconstruct runtime evidence from repository files.
 
 **Matching is lexical, and you expand the query.** `locate` and `search` match
 the characters you typed, with no synonyms and no model, so `auth` does not find
@@ -149,10 +151,11 @@ what a name takes, returns or means, or rename it, list the files that import
 it: `uses --name <name> --file <declaring file>`, widened with `--limit` until
 no row is left unshown. Each one is in the diff, or the change names it as left
 alone and says why. Read each importer's lines with `--consumer <path>`. A call
-and a callback passed on by name can rely on different parts of the contract. For an inferred receiver or a value passed further, use the
-language service’s find-references. Run the project’s type checker for signature
-compatibility and use `covering --file <importer>` to find tests that exercised
-the consumer when its behavior matters.
+and a callback passed on by name can rely on different parts of the contract. For an inferred
+receiver or a value passed further, use the language service’s find-references.
+Run the project’s type checker for signature compatibility and use
+`covering --file <importer>` to find tests that exercised the consumer when its
+behavior matters.
 
 **A distance is a hop count.** Every `--at-distance` and every distance range
 is a count of imports: `2`, `0-2` (no more than two), `3-` (three and beyond).

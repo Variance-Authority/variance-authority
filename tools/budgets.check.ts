@@ -15,7 +15,7 @@ import {
   recordable,
   surfacesOf,
 } from './budgets.mjs';
-import { MODULES, tracked } from './modules.js';
+import { MODULES, ROOT, tracked } from './modules.js';
 import { SERVED } from '../packages/cli/dist/commands/serve.js';
 
 /**
@@ -224,7 +224,7 @@ describe('the repository', () => {
 
   it.each(Object.entries(SKILL_BYTES))('holds %s within its bytes', (path, budget) => {
     expect(
-      statSync(path).size,
+      statSync(join(ROOT, path)).size,
       'Move what one question needs to a reference and link it from the routing table; keep one of two sections that say the same.',
     ).toBeLessThanOrEqual(budget);
   });

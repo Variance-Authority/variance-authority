@@ -286,9 +286,10 @@ You can also start from one file, or from a folder's own files (`src/*`). Quote
 a path that holds a space or a `*`. A path the source index does not hold is
 refused.
 
-Package layers follow the imports shown. **Incomplete imports** counts the
-files it reached that import something the index could not resolve. Open a package to find its dependencies
-and consumers in the scope. A dashed line and **Type only** mark crossings where
+Package layers follow the imports shown. **incomplete imports** counts the
+files reached whose import data is incomplete, such as one with a workspace
+import the index could not resolve. Open a package to find its dependencies and
+consumers in the scope. A dashed line and **Type only** mark crossings where
 every reached import is type-only. File roles and test counts describe the whole
 package. The **Starting packages** table lists the owners of the starting files,
 highest layer first. The scoped report is written to `variance-view-from.html`.

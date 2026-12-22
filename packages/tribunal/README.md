@@ -777,9 +777,8 @@ opens another with `/map?line=release/2.0`. With nothing published, the page say
 how to publish one.
 
 Only data is published, and the deployment's own page draws it, so a build cannot put
-a script on this origin. What the tests entered is not published,
-and the map has no colouring by this change, by how often a package changes or by
-unmerged work: `variance view` in a checkout draws those.
+a script on this origin. What the tests entered is not published:
+`variance view` in a checkout draws that.
 
 ## Notes
 
