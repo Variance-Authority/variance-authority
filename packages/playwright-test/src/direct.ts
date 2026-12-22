@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import type { Locator, Page, TestInfo } from '@playwright/test';
 import type { Observed } from './evidence.js';
 import { createDeclarationReader } from '@variance-authority/playwright';
@@ -9,10 +10,15 @@ import { regionOf } from './in-place.js';
 import { checkoutStore } from './render-cache.js';
 import type { MaterializationOptions, VarianceOptions } from './options.js';
 import { createExecutionRecorder } from './execution.js';
+import type { Landing } from './execution-recorder.js';
 import type { ExecutionRecording } from './execution-recording.js';
 import { AGENT } from './page-agent.js';
+import { takes } from './playwright-answers.js';
 import { enterDescribes } from './preconditions.js';
 import { asRun, type VarianceRun } from './run.js';
+import { fileOwner } from './test-coordinate.js';
+import { landedRun } from './whole-specs.js';
+import { unreported } from './worker-landing.js';
 
 export interface CreateVarianceOptions {
   /** Defaults to `.variance/baselines`. */
@@ -98,15 +104,21 @@ export async function createVariance(
   options: CreateVarianceOptions = {},
 ): Promise<VarianceSession> {
   const run = asRun(within);
+  const info = 'project' in within ? within as TestInfo : undefined;
+  // Each session lands on its own, and another of the same test may follow it, so
+  // no session lands its spec whole. Only the reporter sees them all.
+  const landing: Landing = (seen) => {
+    if (info !== undefined) unreported();
+    return landedRun(seen, [], [], takes);
+  };
   const recorder =
     options.tests === undefined || options.tests === false
       ? undefined
-      : createExecutionRecorder(options.tests === true ? {} : options.tests);
-  const info = 'project' in within ? within as TestInfo : undefined;
+      : createExecutionRecorder(options.tests === true ? {} : options.tests, undefined, undefined, landing);
   // `run.owner` is spelled from the working directory, which a suite below the
   // repository's root starts in; the record names files from that root.
   const owner = recorder === undefined || run.owner === undefined ? undefined
-    : info === undefined ? run.owner : recorder.owner(info);
+    : fileOwner(recorder.root, resolve(run.owner));
   // An additive helper is commonly called after the suite has navigated, so a
   // head sees this execution from here on rather than from the first request.
   // Callers who want the whole journey call `createVariance` before navigating.
@@ -191,9 +203,9 @@ export async function createVariance(
 
 let toldUncounted = false;
 
-/** Say once why a worker's spec cannot be counted. A `TestInfo` no runner built has no count to miss. */
+/** Say once why this process's specs cannot be counted. */
 function uncounted(error: unknown): void {
-  if (toldUncounted || process.env.TEST_WORKER_INDEX === undefined) return;
+  if (toldUncounted) return;
   toldUncounted = true;
   process.stderr.write(
     `variance-authority: a spec that calls createVariance() runs every time — ${error instanceof Error ? error.message : String(error)}\n`,

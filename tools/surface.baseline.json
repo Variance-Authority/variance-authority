@@ -4106,6 +4106,7 @@
         "ExecutionCollector": "interface",
         "ExecutionJournal": "interface",
         "ExecutionRecord": "interface",
+        "HeldProjects": "interface",
         "HookedPlugin": "interface",
         "InstrumentingPlugin": "interface",
         "JourneyCookie": "interface",
@@ -4151,7 +4152,8 @@
         "stageExecution": "function",
         "stagingDirectory": "function",
         "testSelectionProbes": "function",
-        "testSelectionRule": "function"
+        "testSelectionRule": "function",
+        "unlessLeftOut": "function"
       },
       "./journey": {
         "JOURNEY_COOKIE": "const",

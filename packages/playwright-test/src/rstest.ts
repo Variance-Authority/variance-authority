@@ -20,7 +20,7 @@
  * one does.
  */
 
-import { relative, resolve, sep } from 'node:path';
+import { relative, sep } from 'node:path';
 import type { VarianceRun } from './run.js';
 
 /**
@@ -34,8 +34,6 @@ import type { VarianceRun } from './run.js';
 export interface RstestTask {
   /** Absolute path of the test file. */
   readonly filepath?: string;
-  /** Absolute path the project was resolved from, which `owner` is relative to. */
-  readonly projectRoot?: string;
 }
 
 /** Rstest's `expect`, narrowed to the state it publishes about the run. */
@@ -101,7 +99,7 @@ export function runOf(context: RstestContext): VarianceRun {
     ...(file === undefined
       ? {}
       : {
-          owner: relative(resolve(context.task?.projectRoot ?? process.cwd()), file)
+          owner: relative(process.cwd(), file)
             .split(sep)
             .join('/'),
         }),

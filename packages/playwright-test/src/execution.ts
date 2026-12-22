@@ -32,7 +32,6 @@ import {
   type ObservedSubject,
   type PreconditionStanding,
 } from '@variance-authority/sense/journal';
-import type { FullProject } from '@playwright/test/reporter';
 import { timedSubjects } from './file-timing.js';
 import { stitchJourneys } from '@variance-authority/sense/journey';
 import { askedForStories, pageStories, storyPageSource, type StoryCase } from '@variance-authority/sense/story';
@@ -44,12 +43,9 @@ import type { CoveragePrecondition } from '@variance-authority/sense/coverage';
 import type { Wire } from '@variance-authority/wire/listen';
 import { resolve } from 'node:path';
 import { absorb, accumulation, type Accumulated } from './accumulated.js';
-import type { ExecutionRecorder } from './execution-recorder.js';
+import type { ExecutionRecorder, Landing } from './execution-recorder.js';
 import type { ExecutionRecording } from './execution-recording.js';
 import { quietly } from './quiet.js';
-import { leftOut, type Ran } from './left-out.js';
-import { configuredProjects, takes } from './playwright-answers.js';
-import { onlyWhole, reachedOf, type WatchedTest } from './reached.js';
 import { reachedLines } from './reached-lines.js';
 import { attemptKey, caseKey, ownerOf, type ObservedTest } from './test-coordinate.js';
 import { visitedPaths } from './visited-paths.js';
@@ -60,12 +56,14 @@ import { askedEndpoints } from './asked-endpoints.js';
  *
  * Workers are processes, and each one writes the shared index at teardown under
  * the lock `recordExecution` takes. Accumulating first is what keeps that
- * to one contended write per worker instead of one per assertion.
+ * to one contended write per worker instead of one per assertion. `landing`
+ * decides what that write may retire; without one the run lands as it was seen.
  */
 export function createExecutionRecorder(
   recording: ExecutionRecording = {},
   wire?: Wire,
   standing?: () => PreconditionStanding,
+  landing: Landing = ({ subjects }) => ({ subjects }),
 ): ExecutionRecorder {
   const start = resolve(recording.root ?? process.cwd());
   const root = repositoryRoot(start);
@@ -99,7 +97,6 @@ export function createExecutionRecorder(
   const stopped = new Map<string, boolean>();
   const declared = new Map<string, number>(); // how many tests each owner's text declares
   const attempts = new Set<string>(); // the attempts this process holds evidence of
-  const ran = new Map<string, Ran>(); // where each owner ran here, for the projects that did not
   // What the runner counted, per owner and per case key, summed over attempts.
   const spent = new Map<string, number>();
   // The longest limit an attempt of each case ran under, by the key `cases` uses.
@@ -120,9 +117,7 @@ export function createExecutionRecorder(
   // The cases whose story is missing a document, until it is written.
   const lostCases = new Set<string>();
   let seen = false;
-  let announced = false;
   let instrumentation: string | undefined;
-  let configured: readonly FullProject[] = [];
 
   return {
     root,
@@ -200,9 +195,6 @@ export function createExecutionRecorder(
       const owner = ownerOf(root, testInfo);
       declared.set(owner, Math.max(tests, declared.get(owner) ?? 0));
       attempts.add(attemptKey(testInfo.testId, testInfo.retry));
-      // A worker runs one project's tests, so the last to say is the only one.
-      ran.set(owner, { file: testInfo.file, projects: new Set([testInfo.project.name]) });
-      configured = testInfo.config.projects;
     },
 
     mark: (owner, complete, subject, duration, limit, start, lane) => {
@@ -299,11 +291,6 @@ export function createExecutionRecorder(
     });
   }
 
-  /** The tests this process ran, all of the one project a worker runs, so no `grep` of another's is asked. */
-  function watchedHere(): readonly WatchedTest<undefined>[] {
-    return [...cases].map(([key, { of }]) => ({ owner: of.file, name: of.name, title: undefined, project: undefined, settled: stopped.get(key) === false }));
-  }
-
   async function contribute(): Promise<void> {
     const staging = stagingDirectory();
     // A worker that entered nothing says so, or its tests read as lost with it.
@@ -389,23 +376,10 @@ export function createExecutionRecorder(
     // `fullyParallel`, a second project, a retry that landed elsewhere. So a run
     // with the reporter stages here, and the process that saw all of it folds.
     if (staging !== undefined) return stage(joined, observedCases());
-    // Without it each worker merges for itself, so only a spec this one reached
-    // whole is recorded whole. Playwright names its workers in the environment;
-    // any other process is one no runner split, and is taken at its word.
-    const inWorker = process.env.TEST_WORKER_INDEX !== undefined;
-    if (!announced && inWorker) {
-      announced = true;
-      process.stderr.write(
-        'variance-authority: execution recording is on without its reporter; add ' +
-          '`@variance-authority/playwright-test/reporter` to `reporter`, or a spec that no one ' +
-          'worker runs whole, that two projects run, or that records through createVariance(), ' +
-          'runs every time.\n',
-      );
-    }
+    const held = observedCases();
     const record = await recordExecution({
       root,
-      subjects: inWorker ? onlyWhole(joined, Object.fromEntries(declared), reachedOf(watchedHere(), takes)) : joined,
-      leftOut: leftOut(configuredProjects(configured), ran),
+      ...landing({ root, subjects: joined, cases: held, declared: Object.fromEntries(declared) }),
       ...(recording.cacheRoot === undefined ? {} : { cacheRoot: recording.cacheRoot }),
       ...(recording.coverageFile === undefined ? {} : { coverageFile: resolve(start, recording.coverageFile) }),
       ...(recording.suite === undefined ? {} : { suite: recording.suite }),
@@ -413,7 +387,7 @@ export function createExecutionRecorder(
       ...(recording.preconditions === undefined
         ? {}
         : { preconditions: recording.preconditions }),
-      ...(cases.size === 0 ? {} : { cases: observedCases() }),
+      ...(held.length === 0 ? {} : { cases: held }),
     });
     if (!record.recorded) {
       process.stderr.write(`variance-authority: recorded no test execution — ${record.because}\n`);

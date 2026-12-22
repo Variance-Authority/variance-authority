@@ -7,9 +7,9 @@ const project = (name: string, own: Partial<FullProject> = {}) =>
   ({ name, testDir: '/repository/tests', testMatch: '**/*.spec.ts', testIgnore: [], grep: /.*/, grepInvert: null, ...own }) as FullProject;
 
 /** Which projects a run of `cart.spec.ts` in `ran` left out, of `configured`, where the run saw its tests or could not. */
-function missing(configured: readonly FullProject[], ran: readonly string[], titles?: readonly string[]) {
+function missing(configured: readonly FullProject[], ran: readonly string[], titles: readonly (string | undefined)[] = [undefined]) {
   return leftOut(configuredProjects(configured), new Map([
-    ['tests/cart.spec.ts', { file: '/repository/tests/cart.spec.ts', projects: new Set(ran), ...(titles === undefined ? {} : { titles }) }],
+    ['tests/cart.spec.ts', { file: '/repository/tests/cart.spec.ts', projects: new Set(ran), titles }],
   ])).get('tests/cart.spec.ts');
 }
 

@@ -1,9 +1,20 @@
 import { resolve } from 'node:path';
-import type { BrowserContext, Page, TestInfo } from '@playwright/test';
+import type { BrowserContext, Locator, Page, TestInfo } from '@playwright/test';
+import { readTestCoverage } from '@variance-authority/sense/coverage';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createVariance, type CreateVarianceOptions } from './direct.js';
-import { inRoot } from './execution.fixture.js';
-import { runOf } from './run.js';
+import { INSTRUMENTATION, inRoot, instrumented, pageReporting } from './execution.fixture.js';
+import { AGENT } from './page-agent.js';
+import { runOf, type VarianceRun } from './run.js';
+
+// These sessions record what the page entered; comparing a picture needs a browser.
+vi.mock('./fixture.js', async (original) => ({ ...await original<typeof import('./fixture.js')>(), observeLocator: async () => ({}) }));
+
+// The runner says how many tests the spec of a `counted` attempt declares: one.
+vi.mock('./preconditions.js', async (original) => {
+  const real = await original<typeof import('./preconditions.js')>();
+  return { ...real, enterDescribes: async (info: TestInfo) => info.testId === 'counted' ? 1 : await real.enterDescribes(info) };
+});
 
 /** A page that already carries the agent, in a context that takes a cookie. */
 const page = {
@@ -31,7 +42,6 @@ afterEach(() => {
 describe('a `createVariance` session in a spec whose tests cannot be counted', () => {
   it('says once, for the whole worker, that the spec runs every time', async () => {
     await inRoot(async (root) => {
-      vi.stubEnv('TEST_WORKER_INDEX', '0');
       vi.stubEnv('VARIANCE_AUTHORITY_CACHE', resolve(root, 'cache'));
       const said = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
       const options: CreateVarianceOptions = {
@@ -53,7 +63,6 @@ describe('a `createVariance` session in a spec whose tests cannot be counted', (
     vi.resetModules();
     const { createVariance: fresh } = await import('./direct.js');
     await inRoot(async (root) => {
-      vi.stubEnv('TEST_WORKER_INDEX', '0');
       vi.stubEnv('VARIANCE_AUTHORITY_CACHE', resolve(root, 'cache'));
       const said = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
 
@@ -67,6 +76,50 @@ describe('a `createVariance` session in a spec whose tests cannot be counted', (
       expect(said.mock.calls.map(([text]) => String(text))).toContainEqual(
         expect.stringMatching(/runs every time — it was not given Playwright's `testInfo`/),
       );
+    });
+  });
+});
+
+describe('a `createVariance` session that no reporter folds', () => {
+  /** One session of `within`, on a page that enters the regions `hits` of the module `id` before it observes. */
+  async function session(root: string, within: VarianceRun | TestInfo, { cacheRoot, id }: { readonly cacheRoot: string; readonly id: string }, hits: readonly number[]): Promise<void> {
+    const drained = pageReporting({ instrumentation: INSTRUMENTATION, modules: [{ id, hits: [...hits], shared: [] }] });
+    const entered = {
+      ...page,
+      evaluate: async (read: () => unknown, global?: unknown) => global === AGENT ? true : drained.evaluate(read),
+    } as unknown as Page;
+    const variance = await createVariance(entered, within, {
+      bundle: '',
+      baselines: resolve(root, 'baselines'),
+      materialization: { kind: 'in-place' },
+      tests: { root, cacheRoot, coverageFile: resolve(root, 'coverage.bin') },
+    });
+    await variance.observe({} as Locator);
+    await variance.close();
+  }
+
+  it('names the spec from the root of the repository, as every other recording does', async () => {
+    await inRoot(async (root) => {
+      vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+      await session(root, runOf(unread(root)), await instrumented(root), [0]);
+
+      expect((await readTestCoverage(resolve(root, 'coverage.bin'))).tests.map(({ file }) => file)).toEqual(['tests/checkout.spec.ts']);
+    });
+  });
+
+  it.each([
+    ['a description of the run', runOf],
+    ["the `testInfo` of the spec's only test", (info: TestInfo) => ({ ...info, testId: 'counted' })],
+  ])('keeps what an earlier session of the same spec entered, given %s', async (_, given) => {
+    await inRoot(async (root) => {
+      vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+      const built = await instrumented(root);
+      await session(root, given(unread(root)), built, [0]);
+      await session(root, given(unread(root)), built, [1]);
+
+      const { modules, tests } = await readTestCoverage(resolve(root, 'coverage.bin'));
+      expect(modules.flatMap(({ blocks }) => blocks.map(({ testFiles }) => testFiles.length))).toEqual([1, 1]);
+      expect(tests).toMatchObject([{ complete: false }]);
     });
   });
 });

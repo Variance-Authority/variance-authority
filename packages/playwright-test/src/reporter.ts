@@ -33,14 +33,14 @@ import { recordFileFor } from '@variance-authority/sense/record-location';
 import { repositoryRoot } from '@variance-authority/sense/cache-root';
 import { runOrder, selectedLines, type SuiteTimes } from '@variance-authority/sense/suites';
 import { fileSelection, keptFiles } from './file-selection.js';
-import { leftOut, ranOf } from './left-out.js';
 import { configuredProjects, reportedTests, takes } from './playwright-answers.js';
-import { onlyWhole, reachedOf, settled } from './reached.js';
+import { settled } from './reached.js';
 import { commandLineGrep, flagged, grepOf, runMode } from './run-scope.js';
 import { fileOf, fileOwner, testCaseOf } from './test-coordinate.js';
 import { dirname, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { placeWholeFiles, type Preprocess } from './whole-file-shard.js';
+import { landedRun } from './whole-specs.js';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 
 /** The annotation a case declares a check by; its description is the check's id, and the case enters it as a step of that title. */
@@ -318,11 +318,9 @@ export default class implements Reporter {
       // still replaces the checks, or the run before it would answer for it.
       if (staged.subjects.length === 0) return await recordChecks(where, checks);
       const tests = reportedTests(this.#root, this.#suite, new Set(staged.attempts), settled);
-      const reached = reachedOf(tests, takes);
       const record = await recordExecution({
         root: this.#root,
-        subjects: onlyWhole(staged.subjects, staged.declared ?? {}, reached),
-        leftOut: leftOut(configuredProjects(this.#config?.projects ?? []), ranOf(tests)),
+        ...landedRun({ subjects: staged.subjects, declared: staged.declared ?? {} }, tests, configuredProjects(this.#config?.projects ?? []), takes),
         ...(this.#options.cacheRoot === undefined ? {} : { cacheRoot: this.#options.cacheRoot }),
         ...(this.#coverageFile === undefined ? {} : { coverageFile: this.#coverageFile }),
         ...(this.#options.suite === undefined ? {} : { suite: this.#options.suite }),

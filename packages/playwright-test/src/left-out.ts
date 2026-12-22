@@ -18,11 +18,11 @@ export interface ConfiguredProject {
   readonly takes: (title: string | undefined) => boolean;
 }
 
-/** Where a spec ran: its absolute path, the projects by name, and its tests' titles (`grepTitle`) where the whole run was seen. */
+/** Where a spec ran: its absolute path, the projects by name, and its tests' titles (`grepTitle`) where they are known. */
 export interface Ran {
   readonly file: string;
   readonly projects: ReadonlySet<string>;
-  readonly titles?: readonly (string | undefined)[];
+  readonly titles: readonly (string | undefined)[];
 }
 
 /** Where each spec of a finished run ran, by its owner. */
@@ -42,7 +42,7 @@ export function ranOf(
 /**
  * The configured projects each owner's file was not run in, for an owner that
  * has any. A project whose own `grep` takes none of a file's tests is not
- * missing from it; where they were not seen, it may take one.
+ * missing from it; it may take one of no known title.
  */
 export function leftOut(
   configured: readonly ConfiguredProject[],
@@ -51,7 +51,7 @@ export function leftOut(
   return new Map(
     [...ran].flatMap(([owner, { file, projects: here, titles }]) => {
       const missing = configured.filter(({ name, collects, takes }) =>
-        !here.has(name) && titles?.some(takes) !== false && collects(file));
+        !here.has(name) && titles.some(takes) && collects(file));
       return missing.length === 0 ? [] : [[owner, missing.map(({ name }) => name)] as const];
     }),
   );

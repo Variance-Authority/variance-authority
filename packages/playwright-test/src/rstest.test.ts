@@ -4,15 +4,14 @@ import { runOf, type RstestContext } from './rstest.js';
 /**
  * Every field here is read from a place Rstest chose, and each was probed
  * against `@rstest/playwright` 0.12 rather than inferred from its types: the
- * title path is on `expect.getState()`, the spec file and project root are on
- * `task`, the browser options are the `playwright` fixture's value, and the
+ * title path is on `expect.getState()`, the spec file is on `task`, the browser options are the `playwright` fixture's value, and the
  * update mode is `snapshotState.snapshotUpdateState`, which is `new` on an
  * ordinary run and `all` under `-u`.
  */
 
 function context(overrides: Partial<RstestContext> = {}): RstestContext {
   return {
-    task: { filepath: `${process.cwd()}/e2e/checkout.test.ts`, projectRoot: process.cwd() },
+    task: { filepath: `${process.cwd()}/e2e/checkout.test.ts` },
     expect: {
       getState: () => ({
         currentTestName: 'checkout > shows an empty cart',
@@ -71,6 +70,12 @@ describe('runOf', () => {
 
     expect(run).toMatchObject({ colorScheme: 'light', deviceScaleFactor: 1 });
     expect('baseURL' in run).toBe(false);
+  });
+
+  it('names the file from the directory the run started in, wherever its project is', () => {
+    const task = { filepath: `${process.cwd()}/apps/shop/e2e/checkout.test.ts`, projectRoot: `${process.cwd()}/apps/shop` };
+
+    expect(runOf({ ...context(), task }).owner).toBe('apps/shop/e2e/checkout.test.ts');
   });
 
   it('falls back to the path expect knows when a run reports no task', () => {

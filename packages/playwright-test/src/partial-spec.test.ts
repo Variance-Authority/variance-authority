@@ -6,6 +6,7 @@ import { moduleId, stageExecution, stagingDirectory, type ExecutionJournal } fro
 import { decodeTestCoverage } from '@variance-authority/sense/coverage';
 import { decodeExecutionIndex } from '@variance-authority/sense/execution';
 import { describe, expect, it } from 'vitest';
+import { replaying } from '../../../tools/tla-plan-replaying.js';
 import plans from './__fixtures__/partial-spec.cases.json' with { type: 'json' };
 import ExecutionReporter from './reporter.js';
 
@@ -67,9 +68,10 @@ async function recorded(root: string, runs: number) {
 }
 
 describe('a Playwright run that reached part of a spec, by the plan', () => {
-  it.each(plans.map((plan) => ({ ...plan, history: plan.runs.map((run) => run.fate).join(', then ') })))(
+  it.each(plans.map((plan) => ({ plan, history: plan.runs.map((run) => run.fate).join(', then ') })))(
     'records `removes` $history',
-    async ({ runs, expected }) => {
+    async ({ plan }) => {
+      const { runs, expected } = replaying(plan);
       const root = await mkdtemp(resolve(tmpdir(), 'variance-partial-spec-'));
       try {
         // A case whose spec is gone from the checkout is retired, so the spec is there.

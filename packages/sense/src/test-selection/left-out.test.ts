@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { PLAIN_LINE, PREMIUM_LINE, diffAt, forgetThePage, inRoot, twoCases } from './__fixtures__/browser-page.js';
 import { readTestCoverage } from './coverage-snapshot.js';
 import { selectTestFiles } from './file-readers.js';
-import { recordExecution } from './journal.js';
+import { recordExecution, unlessLeftOut } from './journal.js';
 
 // A runner's projects run one file as separate cases, and a run of one of them
 // sees nothing of the others. `desktop` enters the plain branch of the module
@@ -40,7 +40,7 @@ async function after(...runs: readonly Recorded[]) {
         coverageFile,
         subjects: entered.map(({ journal }) => ({ owner: file, journal, complete: true })),
         ...(named ? { cases: entered.map(({ project, journal }) => ({ file, name: 'pays', id: project, project, journal, stopped: false })) } : {}),
-        ...(leftOut === undefined ? {} : { leftOut: new Map([[file, leftOut]]) }),
+        ...(leftOut === undefined ? {} : { rowsOf: (rows, cases, heldOf) => unlessLeftOut(rows, new Map([[file, leftOut]]), cases, heldOf) }),
       });
     }
     const selects = async (line: number) => (await selectTestFiles(coverageFile, diffAt('price.js', line))).includes(SPEC);

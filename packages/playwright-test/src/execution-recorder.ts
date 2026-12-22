@@ -3,8 +3,23 @@
 
 import type { BrowserContext, Page, TestInfo } from '@playwright/test';
 import type { CasePrecondition } from '@variance-authority/sense/case-said';
-import type { EvaluatingPage, ObservedAttempt } from '@variance-authority/sense/journal';
+import type { EvaluatingPage, ObservedAttempt, ObservedCase, ObservedSubject, RecordExecutionOptions } from '@variance-authority/sense/journal';
 import type { ObservedTest } from './test-coordinate.js';
+
+/** What a run saw: nothing in it is judged, and `complete` says only that no test of the spec failed. */
+export interface SeenRun {
+  readonly root: string;
+  readonly subjects: readonly ObservedSubject[];
+  readonly cases: readonly ObservedCase[];
+  /** How many tests each owner's text declares, for the owners that could be counted. */
+  readonly declared: Readonly<Record<string, number>>;
+}
+
+/** What of a run the record takes, and which rows it may retire. */
+export type Landed = Pick<RecordExecutionOptions, 'subjects' | 'rowsOf'>;
+
+/** Decides how a run that no reporter folds lands. */
+export type Landing = (run: SeenRun) => Landed;
 
 /** One worker's accumulation, drained per observation and written once. */
 export interface ExecutionRecorder {

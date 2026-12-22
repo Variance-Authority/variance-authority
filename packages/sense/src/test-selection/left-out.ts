@@ -29,11 +29,11 @@ export interface HeldProjects {
  */
 export function unlessLeftOut(
   tests: readonly CoverageTest[],
-  leftOut: ReadonlyMap<string, readonly string[]> | undefined,
+  leftOut: ReadonlyMap<string, readonly string[]>,
   cases: Iterable<{ readonly file: string }>,
   heldOf: (projects: ReadonlySet<string>) => HeldProjects | undefined,
 ): readonly CoverageTest[] {
-  if (leftOut === undefined || leftOut.size === 0) return tests;
+  if (leftOut.size === 0) return tests;
   const held = heldOf(new Set([...leftOut.values()].flat()));
   if (held === undefined) return tests;
   const named = new Set(Array.from(cases, ({ file }) => file));
