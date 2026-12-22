@@ -149,18 +149,10 @@ export interface CaseMotionOptions {
 }
 
 /**
- * The regions whose cases moved between `base` and `now`.
- *
- * A region is paired by its lines ({@link matchedThrough}): the diff between
- * the two texts carries each row at the base to the lines it stands on now, so
- * a region an edit moved down the file is still the same region. A region only
- * one side holds did not move: the edit wrote or deleted it, and the diff
- * already says so. One the diff leaves among several of its name is unplaced,
- * and neither. Neither the address, whose occurrence counts siblings of
- * one name, nor the cases can say which of two siblings an edit wrote between
- * them is new; the diff can. Only calls count; a region entered while its
- * module evaluated was entered by whichever case imported it first. A region
- * missing a case either record marks in its module is unmeasured, not moved.
+ * The regions whose cases moved between `base` and `now`, each paired by its
+ * lines ({@link matchedThrough}). A region only one side holds did not move:
+ * the edit wrote or deleted it. Only calls count: a region entered while its
+ * module evaluated was entered by whichever case imported it first.
  */
 export function caseMotion(base: ExecutionIndex, now: ExecutionIndex, options: CaseMotionOptions): CaseMotion {
   const regions: RegionMotion[] = [];
@@ -282,18 +274,8 @@ export interface Paired {
 
 /**
  * The source regions both records hold, each with its row at the base, paired
- * through the diff between the two texts: a row pairs with the region of its
- * kind and name standing on the lines the diff carried it to. A row an edit
- * touched is carried to an approximate range, so it pairs only with the region
- * that is certain to be its own ({@link ownRegions}), after every untouched row
- * has taken its own; where nothing says which that is, it is unplaced. A row
- * the edit removed pairs with nothing, and a region the edit wrote is paired
- * by no row.
- *
- * A row the edit left whole pairs with a region of its own structural path,
- * or with one an edit renumbered ({@link renumberedBy}). A row that lands only
- * on a region of another path is not paired: no edit explains the change of
- * path, and it is returned as mismatched with the region it landed on.
+ * through the diff between the two texts. Neither an address, which counts
+ * siblings of one name, nor the cases can say which sibling an edit wrote.
  */
 export function matchedThrough(
   base: ExecutionModule,
@@ -323,6 +305,7 @@ export function matchedThrough(
     }
     const there = (named.get(key(row)) ?? []).filter((block) =>
       !taken.has(block) && block.startLine === placed.lines.startLine && block.endLine === placed.lines.endLine);
+    // On a region of another path that no edit explains, it is mismatched.
     const block = there.find((one) => one.path === row.path) ?? there.find((one) => renumberedBy(hunks, base, row, one));
     if (block === undefined) {
       if (there[0] !== undefined) mismatched.push([row, there[0]]);
@@ -332,6 +315,7 @@ export function matchedThrough(
     taken.add(block);
     pairs.push([row, block]);
   }
+  // An edited row is carried to an approximate range, so every untouched one takes its own first.
   const landed = new Set(mismatched.map(([, block]) => block));
   const { own, unplaced } = ownRegions(left, now.blocks.filter((block) => block.source && !taken.has(block) && !landed.has(block)), (range) => placeThrough(hunks, range));
   // An untouched row takes no region here: it only keeps the one on its lines from an edited row.
