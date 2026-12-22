@@ -65,6 +65,7 @@ interface Loaded {
   _type: string;
   _hooks: { type: string; location: object }[];
   _entries: Loaded[];
+  _use: object[];
 }
 const loaded = async (): Promise<Loaded> => {
   const playwright = createRequire(createRequire(import.meta.url).resolve('@playwright/test'));
@@ -76,7 +77,12 @@ const loaded = async (): Promise<Loaded> => {
 // Its first load compiles with Babel, which it loads only then: on a cold CI runner
 // that took five seconds, so it is paid here, as the file is imported, and
 // every case after finds the tree cached.
-await loaded();
+const layersOf = (suite: Loaded): { fixtures: object; location: object }[] => {
+  const first = suite._entries[0]!;
+  return '_entries' in first ? layersOf(first) : (first as unknown as { _testType: { fixtures: ReturnType<typeof layersOf> } })._testType.fixtures;
+};
+// Where the file extends its `test` with our fixtures, which Playwright says of each as it runs.
+const { location } = layersOf(await loaded()).find(({ fixtures }) => 'varianceRecorder' in fixtures)!;
 
 describe('enterDescribes', () => {
   // A worker that cannot say a hook's describe throws once, at setup, and the
@@ -137,14 +143,13 @@ describe('enterDescribes', () => {
 
   // Ours are the fixtures here: the file extends its `test` with them.
   it.each([
-    ['a worker fixture', { title: 'varianceRecorder', phase: 'setup' }, true],
+    ['a worker fixture', { title: 'varianceRecorder', phase: 'setup', location }, true],
     // After a test that failed, Playwright tears it down while that test is still the one that runs.
-    ['a worker fixture torn down', { title: 'varianceRecorder', phase: 'teardown' }, true],
-    ['a fixture of the test', { title: 'varianceDocuments', phase: 'setup' }, false],
-    ['one the file does not declare', { title: 'unheard of', phase: 'setup' }, true],
+    ['a worker fixture torn down', { title: 'varianceRecorder', phase: 'teardown', location }, true],
+    ['a fixture of the test', { title: 'varianceDocuments', phase: 'setup', location }, false],
+    ['one the file does not declare', { title: 'unheard of', phase: 'setup', location }, true],
     // Playwright shares a worker fixture of its own titled `context`, beside the test's.
     ['the context Playwright makes for the test', { title: 'context', phase: 'setup', location: undefined }, false],
-    ['the context as an adopter overrides it', { title: 'context', phase: 'setup', location: { file: '/repo/fixtures.ts', line: 1, column: 1 } }, false],
     ['no fixture', undefined, false],
   ])('says whether the worker shares the fixture that runs now: %s', async (_, fixture, shared) => {
     const { enterDescribes, runsForWorker } = await fresh();
@@ -155,14 +160,15 @@ describe('enterDescribes', () => {
   it('knows a fixture by the `extend` that declares it, whatever title it wears', async () => {
     const { enterDescribes, runsForWorker } = await fresh();
     const [location, override] = [{ file: '/repo/fixtures.ts' }, { file: '/repo/more.ts' }];
-    const cases = (suite: Loaded): Loaded[] => (suite._entries ?? [suite]).flatMap((entry) => ('_entries' in entry ? cases(entry) : [entry]));
-    const { _testType: { fixtures } } = cases(await loaded())[0] as unknown as { _testType: { fixtures: object[] } };
+    const fixtures = layersOf(await loaded());
     const layers = [
       { location, fixtures: { shop: [() => {}, { scope: 'worker', title: 'page' }], cart: [() => {}, { title: 'a cart' }],
         till: [() => {}, { title: 'a till' }], tills: [() => {}, { scope: 'worker', title: 'a till' }] } },
       { location: override, fixtures: { shop: () => {} } },
     ];
     fixtures.push(...layers);
+    const use = { location: { file: flags }, fixtures: { cart: () => {}, context: () => {} } };
+    (await loaded())._use.push(use);
     try {
       await enterDescribes(worker({ _requireFile: flags }));
       const shared = (fixture: object) => runsForWorker(worker({ _timeoutManager: { _running: { runnable: { fixture } } } }));
@@ -170,14 +176,19 @@ describe('enterDescribes', () => {
       expect(shared({ title: 'a cart', location })).toBe(false);
       // Where one `extend` gives two of them one title, either may be the one running.
       expect(shared({ title: 'a till', location })).toBe(true);
+      // A `test.use` overrides it from the file, which is no `extend`.
+      expect(shared({ title: 'a cart', location: use.location })).toBe(false);
+      // Playwright shares a worker fixture of its own titled `context` too.
+      expect(shared({ title: 'context', location: use.location })).toBe(false);
       // An override that leaves the scope out has the one it overrides.
       expect(shared({ title: 'shop', location: override })).toBe(true);
     } finally {
       fixtures.splice(-layers.length);
+      (await loaded())._use.pop();
     }
   });
 
-  it.each(['_type', '_hooks', '_entries'] as const)(
+  it.each(['_type', '_hooks', '_entries', '_use'] as const)(
     'throws at setup for a suite tree whose suites carry no %s',
     async (field) => {
       const root = await loaded();

@@ -36,18 +36,26 @@ interface LoadedSuite {
   readonly _type?: unknown;
   readonly _entries?: unknown;
   readonly _hooks?: unknown;
-}
-
-interface FixtureLayer {
-  readonly fixtures: Readonly<Record<string, unknown>>;
-  readonly location?: Location;
+  readonly _use?: unknown;
 }
 
 interface LoadedTest {
   readonly location: Location;
-  /** The `test` it was declared with: one layer of fixtures for each `extend` behind it. */
-  readonly _testType?: { readonly fixtures?: readonly FixtureLayer[] };
+  /** The `test` it was declared with, whose `fixtures` Playwright's resolver takes as they are. */
+  readonly _testType?: { readonly fixtures: readonly object[] };
 }
+
+/** One declaration of a fixture as Playwright resolved it, and the one it overrides. */
+interface Registration {
+  readonly name: string;
+  readonly customTitle?: string;
+  readonly location?: Location;
+  readonly scope: string;
+  readonly super?: Registration;
+}
+
+/** Playwright's own resolver of fixtures, which its worker sets them up by. */
+type FixturePool = new (fixtures: readonly object[], onError: () => void) => { readonly _registrations: ReadonlyMap<string, Registration> };
 
 interface LoadedHook {
   readonly type: string;
@@ -76,6 +84,12 @@ const read = new Map<string, Map<string, number>>();
 
 /** The `test`s the files read so far declare tests with. */
 const testTypes = new Set<NonNullable<LoadedTest['_testType']>>();
+
+/** What those files hand to `test.use`, each as Playwright keeps it: one more layer of fixtures. */
+const uses: object[] = [];
+
+/** Every declaration behind those, as Playwright resolves it, once one was asked for since the last file was read. */
+let registrations: readonly Registration[] | undefined;
 
 /** Why this worker cannot say a hook's `describe`, once found. */
 let unread: Error | undefined;
@@ -110,19 +124,20 @@ export function runsForWorker(testInfo: TestInfo): boolean {
   if (fixture === undefined) return false;
   // Playwright's own say no location. Those a worker shares open no page.
   if ('location' in fixture && fixture.location === undefined) return false;
-  const layers = [...testTypes].flatMap(({ fixtures = [] }) => fixtures);
-  // Two fixtures may wear one title, so the `extend` that declared this one names it, or them.
-  const names = layers.filter(({ location }) => location === fixture.location)
-    .flatMap(({ fixtures }) => Object.keys(fixtures).filter((name) => (optionsOf(fixtures[name])?.title ?? name) === fixture.title));
-  return (names.length > 0 ? names : [fixture.title]).some((name) => {
-    const declared = layers.filter(({ fixtures }) => Object.hasOwn(fixtures, name));
-    // An override may leave the scope out, and has the one it overrides.
-    return declared.length === 0 || declared.some(({ fixtures }) => optionsOf(fixtures[name])?.scope === 'worker');
-  });
+  registrations ??= [...testTypes].flatMap(({ fixtures }) => resolved([...fixtures, ...uses]));
+  // Two fixtures may wear one title, so the `extend` or `test.use` that declared this one tells them apart.
+  const declared = registrations.filter(({ name, customTitle, location }) =>
+    (customTitle || name) === fixture.title && location === fixture.location);
+  return declared.length === 0 || declared.some(({ scope }) => scope === 'worker');
 }
 
-const optionsOf = (declared: unknown): { readonly scope?: string; readonly title?: string } | undefined =>
-  Array.isArray(declared) ? declared[1] : undefined;
+/** Every declaration in `layers` of fixtures, with the scope Playwright gives it. */
+function resolved(layers: readonly object[]): readonly Registration[] {
+  const { FixturePool } = fromCommon<{ FixturePool: FixturePool }>('fixtures');
+  const chain = (registration: Registration | undefined): Registration[] =>
+    registration === undefined ? [] : [registration, ...chain(registration.super)];
+  return [...new FixturePool(layers, () => {})._registrations.values()].flatMap(chain);
+}
 
 async function readDescribes(worker: WorkerTestInfo): Promise<ReadonlyMap<string, number>> {
   if (typeof worker._currentHookType !== 'function') throw missing('TestInfo._currentHookType()');
@@ -139,11 +154,12 @@ async function readDescribes(worker: WorkerTestInfo): Promise<ReadonlyMap<string
     // without the config a first load needs, so a file it does not hold — a
     // second copy of Playwright, with a cache of its own — rejects before
     // anything is loaded, as does a Playwright whose loader is elsewhere.
-    root = await loadTestFile()(file);
+    root = await fromCommon<{ loadTestFile: (file: string) => Promise<LoadedSuite> }>('testLoader').loadTestFile(file);
   } catch {
     throw missing(`suite tree cached for ${file} in the testLoader its worker used`);
   }
   const tests = new Map<string, number>();
+  registrations = undefined;
   readSuite(root, 0, tests);
   read.set(file, tests);
   return tests;
@@ -153,6 +169,8 @@ function readSuite(suite: LoadedSuite, enclosing: number, tests: Map<string, num
   if (typeof suite._type !== 'string') throw missing('Suite._type');
   if (!Array.isArray(suite._hooks)) throw missing('Suite._hooks');
   if (!Array.isArray(suite._entries)) throw missing('Suite._entries');
+  if (!Array.isArray(suite._use)) throw missing('Suite._use');
+  uses.push(...suite._use);
   const depth = suite._type === 'describe' ? enclosing + 1 : enclosing;
   for (const hook of suite._hooks as readonly LoadedHook[]) {
     if (hook.type === 'beforeEach') depths.set(hook.location, depth);
@@ -216,24 +234,19 @@ function fromPlaywright(): NodeJS.Require {
 }
 
 /**
- * The worker's own test loader, resolved through `@playwright/test` so it
- * reads the loader instance the worker used, and its cached suite tree.
+ * A module of the worker's own, resolved through `@playwright/test` so it is
+ * the instance the worker used: its loader, with the suite trees it cached, or
+ * its resolver of fixtures.
  *
- * Playwright 1.62 and 1.63 bundle it into `lib/common/index.js`; 1.58 and 1.59
- * keep it in `lib/common/testLoader.js`, which no export names and the worker
- * requires by that path. Either is reached by file path from the installed
- * package, so the module instance is the one the worker required.
+ * Playwright from 1.60 bundles them into `lib/common/index.js`; before it each
+ * is a file of its own, which no export names and the worker requires by that
+ * path. Either is reached by file path from the installed package.
  */
-function loadTestFile(): (file: string) => Promise<LoadedSuite> {
-  const root = dirname(fromPlaywright().resolve('playwright/package.json'));
-  const separate = join(root, 'lib/common/testLoader.js');
-  if (existsSync(separate)) {
-    return (fromPlaywright()(separate) as { loadTestFile: (file: string) => Promise<LoadedSuite> }).loadTestFile;
-  }
-  const bundled = fromPlaywright()(join(root, 'lib/common/index.js')) as {
-    testLoader: { loadTestFile: (file: string) => Promise<LoadedSuite> };
-  };
-  return bundled.testLoader.loadTestFile;
+function fromCommon<Module>(name: 'testLoader' | 'fixtures'): Module {
+  const common = join(dirname(fromPlaywright().resolve('playwright/package.json')), 'lib/common');
+  const separate = join(common, `${name}.js`);
+  if (existsSync(separate)) return fromPlaywright()(separate) as Module;
+  return (fromPlaywright()(join(common, 'index.js')) as Record<typeof name, Module>)[name];
 }
 
 /** The installed Playwright's version, as its package says it. */
