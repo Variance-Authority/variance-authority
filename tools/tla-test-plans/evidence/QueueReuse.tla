@@ -69,8 +69,11 @@ Question(file) == <<file, "merged tree", "passes">>
 Pass(file) == [subject |-> file, scope |-> "merged tree", question |-> "passes", outcome |-> "yes"]
 pending == state.phase = "asked"
 published == state.phase = "planned"
+\* The test files the merged tree holds, stated apart from what the plan collects.
+OnDisk == IF state.scenario = "unrecorded-file" THEN {"other", "total", "unrecorded"}
+          ELSE {"other", "total"}
 requested == IF state.phase = "new" THEN {}
-             ELSE {Question(file) : file \in Collected(state.scenario)}
+             ELSE {Question(file) : file \in OnDisk}
 readings == IF state.phase = "new" THEN {}
             ELSE {Pass(file) : file \in state.ordinary \cup StillPasses(state.scenario)}
 claims == IF published THEN {Pass(file) : file \in state.skip} ELSE {}

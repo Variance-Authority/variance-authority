@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, join, relative, resolve } from 'node:path';
+import { basename, delimiter, dirname, join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { canonicalize } from '@variance-authority/core/format';
 import { codeUnitOrder } from '@variance-authority/core/segment';
@@ -63,7 +63,7 @@ function runCheck(java, jar, directory, plan, check, index) {
   const refines = check.violates === undefined ? ['PROPERTY Refines'] : [];
   writeFileSync(config, `${[...plan.config, ...check.config, ...refines].join('\n')}\n`);
   const run = spawnSync(java, [
-    '-XX:+UseParallelGC', '-Xmx512m', `-DTLA-Library=${contract}`, '-cp', jar, 'tlc2.TLC', '-workers', '1',
+    '-XX:+UseParallelGC', '-Xmx512m', `-DTLA-Library=${dirname(plan.model)}${delimiter}${contract}`, '-cp', jar, 'tlc2.TLC', '-workers', '1',
     '-noGenerateSpecTE', '-metadir', join(directory, `states-${index}`), '-config', config, 'Held.tla',
   ], {
     cwd: directory,

@@ -69,18 +69,21 @@ Finding(file) ==
   [subject |-> file, scope |-> state.edit, question |-> "concerned", outcome |-> "yes"]
 pending == state.phase = "asked"
 published == state.phase = "planned"
-requested == IF state.phase = "start" THEN {} ELSE {Question(file) : file \in Collected(state.edit)}
+\* The world, stated apart from the operators the plan admits by.
+Touched == IF state.edit = "none" THEN {} ELSE {"edited"}
+OnDisk == IF state.edit = "none" THEN Files \ {"edited"} ELSE Files
+requested == IF state.phase = "start" THEN {} ELSE {Question(file) : file \in OnDisk}
 \* The change edited one test, and the record reaches two others. Nothing speaks of the stranger.
 readings == IF state.phase = "start" THEN {}
-            ELSE {Finding(file) : file \in Edited(state.edit) \cup {"near", "far"}}
+            ELSE {Finding(file) : file \in Touched \cup {"near", "far"}}
 \* To run a file or to leave it for CI by name is to say that the change concerns it. What the
 \* plan does neither with is a gap, which the runner tells as a count: it selected 2 of 4 files.
 Spoken == state.runs \cup state.left
 claims == IF published THEN {Finding(file) : file \in Spoken} ELSE {}
-gaps == IF published THEN {Question(file) : file \in Collected(state.edit) \ Spoken} ELSE {}
+gaps == IF published THEN {Question(file) : file \in OnDisk \ Spoken} ELSE {}
 
 \* An edit left for CI by name is accounted for, and the change still owes its own test a run here.
-EditsRun == published => Edited(state.edit) \subseteq state.runs
+EditsRun == published => Touched \subseteq state.runs
 \* Running a file and leaving it say the same of the change, so the contract cannot tell them apart.
 RunOrLeft == published => state.runs \cap state.left = {}
 
