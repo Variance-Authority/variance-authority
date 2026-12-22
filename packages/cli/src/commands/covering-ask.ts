@@ -167,8 +167,8 @@ function placedRanges(
   placement: Placement,
   leftOut: LeftOutLines['functions'],
 ): readonly CoveringRange[] {
-  const module = index.modules.find((one) => one.file === file);
-  if (module === undefined) return [];
+  // `ask` answers a file the index does not hold before it asks for ranges.
+  const module = index.modules.find((one) => one.file === file)!;
   const placed = placeRegions(module, placement);
   const recordedAs = new Map<string, ExecutionBlock[]>();
   const blocks = module.blocks.flatMap((block) => {
