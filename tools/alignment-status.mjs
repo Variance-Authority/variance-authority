@@ -2,7 +2,8 @@
  * `node tools/alignment-status.mjs <n>`: posts CodeRabbit's Alignment verdict
  * as the `alignment` status of the pull request's head, so a row in a comment
  * becomes a check a watch, a label and a person at the merge button see. A head
- * with no verdict yet gets nothing, so nothing waits for one that never comes.
+ * with no verdict yet gets no status: the verdict is still due, and
+ * `yarn handover` waits for it.
  *
  * With `DRY_RUN` set it says the verdict and posts nothing.
  */

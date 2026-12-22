@@ -328,12 +328,13 @@ Look around:
 
 - Every check but `site`, until each has finished, with the watch in
   [validate and correct](.agents/references/outer-loop.md).
-- Everything CodeRabbit said: `yarn review:coderabbit <n>` prints its summary
-  comment, with the pre-merge checks and the merge risk, its review bodies and
-  its inline comments. A review it skipped or was rate limited on is named, not
-  waited for.
-- Its Alignment verdict, which it gives on a push it skipped too, minutes after
-  its check reads skipped, by editing a comment nobody is notified of. A failed
+- Everything CodeRabbit said, which `yarn review:coderabbit <n>` prints whole. It
+  holds two answers. The code review is its summary, review bodies and inline
+  comments, and it may be skipped for many reasons: a skip is named, not waited
+  for.
+- The other is Alignment, a gate and not part of that review, so it always
+  happens: "Review skipped" says nothing about it. Its verdict lands minutes later, in an edit to
+  a comment nobody is notified of; until then it is due, and waited for. A failed
   one is the red `alignment` check, and opens a postmortem, below.
 - What Codex finds on the open PR: `yarn review:codex <n>`, a reader from another
   model family that knows nothing but the PR. A run that could not happen is

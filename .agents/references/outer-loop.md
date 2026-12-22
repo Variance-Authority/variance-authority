@@ -59,11 +59,10 @@ while done=$(gh pr checks <n> --json name,bucket --jq 'all(.[]; .name == "site" 
 gh pr checks <n>
 ```
 
-A CodeRabbit review is an opportunity, never a blocker: its check passes when it
-skipped a push or ran out of reviews, and neither is waited for. Its
-[Alignment verdict](#6-validate) is not part of the review it skipped, and is
-waited for: `yarn handover` refuses until it lands, and says when to run it
-again if it has not.
+CodeRabbit's code review is an opportunity, never a blocker: its check passes
+when it skipped a push or ran out of reviews, and neither is waited for.
+[Alignment](#6-validate) is a gate, and is waited for: `yarn handover` refuses
+until its verdict lands, and says when to run it again if it has not.
 A cycle you had to start by fixing something ends the same way, after
 the push. A cycle that stops blocked does not wait for the checks: it takes the
 label off and says why, and the next cycle watches them.
@@ -85,7 +84,19 @@ is still reviewed: the public pages are the project's face.
 
 **Every check but `site`, until each has finished**, with the watch above.
 
-**CodeRabbit.** It reports as the `CodeRabbit` check, and the check says
+**CodeRabbit gives two answers, and one says nothing about the other.**
+
+| | Code review | Alignment |
+|---|---|---|
+| What it is | comments on the code | a gate on the change's shape |
+| When it happens | when CodeRabbit chooses: it skips for many reasons | always, on every head |
+| Where it shows | the `CodeRabbit` check | the `alignment` check |
+| When it is absent | skipped: name it and go on | due: wait for it |
+
+So "Review skipped" is a fact about the code review alone. Alignment is never
+reported as skipped, or as not coming because the review was.
+
+**Code review.** It reports as the `CodeRabbit` check, and the check says
 whether it reviewed the push, not whether it said anything: a push it skipped
 or was rate limited on still gets a summary comment carrying the pre-merge
 checks `.coderabbit.yaml` declares, and the merge-risk note of any push it
@@ -106,10 +117,10 @@ classify an older part against the head, and read again once the check
 finishes. The merge-risk note and
 every other finding the summary names are classified like a comment.
 
-**Alignment.** CodeRabbit judges every diff against the Code rules, also on a
-push whose review it skips. It edits the verdict into its one summary comment,
-which notifies nobody, minutes after its own check finished as skipped. Until then the comment still shows the last push's table,
-so the first line of `yarn review:coderabbit <n>` says whether the head has a
+**Alignment.** CodeRabbit judges every diff against the Code rules. It edits the
+verdict into its one summary comment, which notifies nobody, minutes after its
+own check finished as skipped. Until then the comment still shows the last
+push's table, so the first line of `yarn review:coderabbit <n>` says whether the head has a
 verdict. The [`alignment`](../../.github/workflows/alignment.yml) workflow posts
 it as the `alignment` check on the head. A red one, failed or inconclusive,
 opens [a postmortem](#a-red-alignment-is-a-postmortem), not a fix.
@@ -256,7 +267,8 @@ is contested.
 `yarn handover <n>` swaps `agent:debugging` for `agent:done` when you hand over,
 and not before. It refuses a draft, a head with a check red or running, a failed
 Alignment, and one whose verdict is still due, with the time to run it again. A
-head that never got one by then is handed over, and the report names that.
+head that has none by then is handed over, and the report names the verdict as
+missing, never as skipped.
 
 **Before the swap, read the comments again on the head you hand over**, once
 its checks have finished. `yarn review:coderabbit <n>` prints only CodeRabbit's
