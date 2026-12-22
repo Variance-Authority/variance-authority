@@ -358,7 +358,7 @@ describe('an attempt\'s journey', () => {
     const marked: unknown[] = [];
     const recorder = {
       join: async () => ({ journey: 'w1', cookies: [{ name: 'journey', value: 'w1', url: 'http://shop.test' }] }),
-      uncarried: (owner = 'the worker') => marked.push(owner),
+      uncarried: () => marked.push('the worker'),
     } as unknown as ExecutionRecorder;
     const journey = attempt();
     await journey.carry(context);

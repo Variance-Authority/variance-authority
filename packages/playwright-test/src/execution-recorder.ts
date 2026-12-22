@@ -73,11 +73,11 @@ export interface ExecutionRecorder {
    */
   readonly join: (owner: string | undefined, origin?: string, subject?: ObservedTest) => Promise<MintedJourney | undefined>;
   /**
-   * Say that `owner` called a service without a journey, so it is incomplete:
-   * no head says when it is done with such a call. With no `owner` the call was
-   * the worker's, and then every spec of it is.
+   * Say that the worker itself called a service without a journey, so every spec
+   * it runs is incomplete, one it has not begun too: no head says when it is
+   * done with such a call. A spec's own call is {@link mark}'s to say.
    */
-  readonly uncarried: (owner?: string) => void;
+  readonly uncarried: () => void;
   /**
    * The owner key for one test, against the root this recorder was given.
    *
@@ -125,6 +125,8 @@ export interface ExecutionRecorder {
   readonly arranged: (owner: string, subject: ObservedTest) => readonly CasePrecondition[] | undefined;
   /** The checkout every path this recorder writes is named against. */
   readonly root: string;
+  /** The services this run records under a journey; with none, nothing carries one. */
+  readonly heads: readonly string[];
   /** Merge this worker's contribution into the index, or explain the silence. */
   readonly close: () => Promise<void>;
 }

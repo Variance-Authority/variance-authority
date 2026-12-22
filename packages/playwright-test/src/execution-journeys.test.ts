@@ -52,7 +52,7 @@ describe('a worker whose run names heads', () => {
         service.deliver('journeys', { version: 1, instrumentation: INSTRUMENTATION, head, scope: 'journey', opened: 1, settled: 1, modules: [] });
 
       for (const head of heads) await serve(head);
-      if (after !== undefined) recorder.uncarried(owner);
+      if (after !== undefined) recorder.mark(owner, false);
       for (const head of after ?? []) await serve(head);
       await recorder.note(pageReporting({ instrumentation: INSTRUMENTATION, modules: [{ id, hits: [0], shared: [0] }] }), owner);
       recorder.mark(owner, true);
@@ -72,7 +72,7 @@ describe('a worker whose run names heads', () => {
       const worker = () => createExecutionRecorder({ root, cacheRoot, coverageFile: resolve(root, 'coverage.bin'), heads: ['api'] }, asSeen);
 
       const asks = worker();
-      asks.uncarried(owner);
+      asks.mark(owner, false);
       asks.mark(owner, true);
       await asks.close();
       const opens = worker();
@@ -83,6 +83,26 @@ describe('a worker whose run names heads', () => {
 
       const { subjects } = await foldStage(stage);
       expect(subjects.map((subject) => [subject.owner, subject.complete])).toEqual([[owner, false]]);
+    });
+  });
+
+  it('takes every spec of a worker that itself called without a journey for incomplete, one it began later too', async () => {
+    await inRoot(async (root) => {
+      const coverageFile = resolve(root, 'coverage.bin');
+      const { cacheRoot, id } = await instrumented(root);
+      const recorder = createExecutionRecorder({ root, cacheRoot, coverageFile, heads: ['api'] }, asSeen);
+      const specs = ['tests/cart.spec.ts', 'tests/checkout.spec.ts'];
+      for (const [at, spec] of specs.entries()) {
+        if (at === 1) recorder.uncarried();
+        const { cookies, journey } = (await recorder.join(spec, 'http://localhost:3000'))!;
+        await served(cookies[1]!.value, journey, [{ id, hits: [0], shared: [] }]);
+        recorder.declares({ file: resolve(root, spec), testId: spec, retry: 0 } as TestInfo, 1);
+        recorder.mark(spec, true);
+      }
+      await recorder.close();
+
+      const { tests } = await readTestCoverage(coverageFile);
+      expect(tests.map(({ file, complete }) => [file, complete])).toEqual(specs.map((spec) => [spec, false]));
     });
   });
 

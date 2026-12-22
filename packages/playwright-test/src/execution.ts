@@ -132,6 +132,7 @@ export function createExecutionRecorder(
 
   return {
     root,
+    heads,
     ...(stories === undefined
       ? {}
       : {
@@ -205,11 +206,7 @@ export function createExecutionRecorder(
       return joined;
     },
 
-    uncarried: (owner) => {
-      if (heads.length === 0) return;
-      if (owner === undefined) workerUncarried = true;
-      else retire(owner);
-    },
+    uncarried: () => void (workerUncarried = true),
 
     declares: (testInfo, tests) => {
       const owner = ownerOf(root, testInfo);

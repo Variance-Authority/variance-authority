@@ -9,15 +9,16 @@ const OWNER = 'tests/shop.spec.ts';
 type Told = Record<string, (...args: unknown[]) => unknown>;
 
 /** A Playwright client that tells whoever listens, and a recorder that logs what it is told. */
-function worker() {
+function worker(heads: readonly string[] = ['api']) {
   const listeners = new Set<Told>();
   const told: string[] = [];
   let minted = 0;
   const recorder = {
+    heads,
     owner: () => OWNER,
     join: async () => ({ journey: `j${(minted += 1)}`, cookies: [{ name: 'journey', value: `j${minted}`, url: 'http://shop.test' }] }),
     mark: (owner: string, complete: boolean) => void told.push(`${owner} ${complete ? 'whole' : 'incomplete'}`),
-    uncarried: (owner = 'the worker') => void told.push(`${owner} called`),
+    uncarried: () => void told.push('the worker called'),
   } as unknown as ExecutionRecorder;
   const playwright = { _instrumentation: { addListener: (it: Told) => listeners.add(it), removeListener: (it: Told) => listeners.delete(it) } };
   const tell = async (event: string, ...args: unknown[]): Promise<void> => {
@@ -78,17 +79,17 @@ describe('a worker, while no test runs', () => {
   });
 
   it.each([
-    ['the spec of the test that runs', undefined, OWNER],
+    ['the spec of the test that runs', undefined, `${OWNER} incomplete`],
     // No suite tree is loaded here to say its scope, so it counts as the worker's.
-    ['the worker, by a fixture it sets up while a test runs', { title: 'rate', phase: 'setup' }, 'the worker'],
-  ])('charges a call a `request` context makes to %s', async (_, fixture, owner) => {
+    ['the worker, by a fixture it sets up while a test runs', { title: 'rate', phase: 'setup' }, 'the worker called'],
+  ])('charges a call a `request` context makes to %s', async (_, fixture, says) => {
     const { recorder, playwright, tell, told } = worker();
     stops.push(startWorker(recorder, playwright, 'http://shop.test'));
     const info = vi.spyOn(test, 'info').mockReturnValue({ _timeoutManager: { _running: { runnable: { fixture } } } } as unknown as TestInfo);
     await tell('runAfterCreateRequestContext', {});
     await tell('onApiCallBegin', {}, { type: 'APIRequestContext', method: 'fetch' });
     info.mockRestore();
-    expect(told).toEqual([`${owner} called`]);
+    expect(told).toEqual([says]);
   });
 
   it.each([
@@ -128,6 +129,14 @@ describe('a worker, while no test runs', () => {
     await endAttempt(attemptJourney(async () => undefined, () => {}), recorder, 'http://shop.test');
     // Never answered: what it asks for at the worker's end comes after everything else.
     expect(told).toEqual(['the worker called']);
+  });
+
+  it('listens to nothing in a run that names no heads, whatever was opened before it started', async () => {
+    const { recorder, playwright, tell, told, listeners } = worker([]);
+    hearWorker(playwright);
+    await tell('runAfterCreateRequestContext', {});
+    stops.push(startWorker(recorder, playwright, 'http://shop.test'));
+    expect({ listening: listeners.size, told }).toEqual({ listening: 0, told: [] });
   });
 
   it('counts a spec whole when nothing was opened before the worker started', async () => {

@@ -91,11 +91,6 @@ function ownerNow(recorder: ExecutionRecorder): string | undefined {
   return runsForWorker(testInfo) ? undefined : recorder.owner(testInfo);
 }
 
-/** No spec of the worker is whole. */
-function loseWorker(recorder: ExecutionRecorder): void {
-  recorder.uncarried();
-}
-
 /**
  * A page another spec left open shows what that spec asked for, and nothing
  * says whether the one that runs now reads it, so this one is not whole.
@@ -112,19 +107,22 @@ export function workerDuring(recorder: ExecutionRecorder, testInfo: TestInfo): A
     asks: () => runsForWorker(testInfo),
     mint: async () => workerOf(recorder).latest?.mint(),
     held: () => workerOf(recorder).latest?.held(),
-    lose: () => loseWorker(recorder),
+    lose: () => recorder.uncarried(),
   };
 }
 
 /** Mint `recorder`'s journey for no test, once and only for a context to carry. */
 function betweenTests(recorder: ExecutionRecorder, minting: () => ReturnType<ExecutionRecorder['join']>): AttemptJourney {
-  const between = attemptJourney(minting, () => loseWorker(recorder));
+  const between = attemptJourney(minting, () => recorder.uncarried());
   return Object.assign(workerOf(recorder), { between, latest: between }).between;
 }
 
-/** Carry the worker's journey, and hear what cannot, until the function returned is called. */
+/** Carry the worker's journey, and hear what cannot, until the function returned is called; nothing in a run that names no heads. */
 export function startWorker(recorder: ExecutionRecorder, playwright: object, origin: string | undefined): () => Promise<void> {
   const { _instrumentation: instrumentation } = playwright as Instrumented;
+  // Asked with no heads too: the answer is what stops that listener.
+  const opened = instrumentation !== undefined && heard.get(instrumentation)?.() === true;
+  if (recorder.heads.length === 0) return async () => {};
   const bare = new Set<object>();
   const listener: WorkerListener = {
     // Heard before the test's own listener, which carries it by what this says.
@@ -142,11 +140,15 @@ export function startWorker(recorder: ExecutionRecorder, playwright: object, ori
       loseToOpenPages(recorder, workerOf(recorder).between, ownerNow);
       // `context.request` makes the same call and is not told apart: with none
       // of the other kind open it is the only one there is.
-      if (type === 'APIRequestContext' && method === 'fetch' && bare.size > 0) recorder.uncarried(ownerNow(recorder));
+      if (type === 'APIRequestContext' && method === 'fetch' && bare.size > 0) {
+        const owner = ownerNow(recorder);
+        if (owner === undefined) recorder.uncarried();
+        else recorder.mark(owner, false);
+      }
     },
   };
   betweenTests(recorder, () => recorder.join(undefined, origin));
-  if (instrumentation !== undefined && heard.get(instrumentation)?.() === true) loseWorker(recorder);
+  if (opened) recorder.uncarried();
   instrumentation?.addListener(listener);
   return async () => {
     await endBetweenTests(recorder);
