@@ -290,13 +290,13 @@
     "count": 1
   },
   {
-    "idiom": "commonjs-load",
-    "at": "packages/playwright-test/src/file-selection.ts",
+    "idiom": "timer",
+    "at": "packages/playwright-test/src/in-place.ts",
     "count": 1
   },
   {
-    "idiom": "timer",
-    "at": "packages/playwright-test/src/in-place.ts",
+    "idiom": "commonjs-load",
+    "at": "packages/playwright-test/src/playwright-answers.ts",
     "count": 1
   },
   {

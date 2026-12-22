@@ -1,0 +1,2702 @@
+[
+  {
+    "expected": {
+      "rows": {
+        "adds": 1,
+        "removes": 0
+      },
+      "whole": false
+    },
+    "runs": [
+      {
+        "fate": "failed before its fixtures",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "failed"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 1,
+        "removes": 0
+      },
+      "whole": false
+    },
+    "runs": [
+      {
+        "fate": "interrupted",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "stopped",
+          "planned": true,
+          "result": "interrupted"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 1,
+        "removes": 0
+      },
+      "whole": false
+    },
+    "runs": [
+      {
+        "fate": "left out by a filter",
+        "removes": {
+          "declared": true,
+          "expected": "none",
+          "marked": "nothing",
+          "planned": false,
+          "result": "none"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 1,
+        "removes": 0
+      },
+      "whole": false
+    },
+    "runs": [
+      {
+        "fate": "lost with its worker",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "passed"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 1,
+        "removes": 0
+      },
+      "whole": false
+    },
+    "runs": [
+      {
+        "fate": "never started",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "none"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 1,
+        "removes": 0
+      },
+      "whole": false
+    },
+    "runs": [
+      {
+        "fate": "skipped by a failed sibling",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "skipped"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 1,
+        "removes": 0
+      },
+      "whole": true
+    },
+    "runs": [
+      {
+        "fate": "deleted",
+        "removes": {
+          "declared": false,
+          "expected": "none",
+          "marked": "nothing",
+          "planned": false,
+          "result": "none"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 1,
+        "removes": 0
+      },
+      "whole": true
+    },
+    "runs": [
+      {
+        "fate": "skipped by its text",
+        "removes": {
+          "declared": true,
+          "expected": "skipped",
+          "marked": "nothing",
+          "planned": true,
+          "result": "skipped"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 1,
+        "removes": 1
+      },
+      "whole": true
+    },
+    "runs": [
+      {
+        "fate": "ran",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "finished",
+          "planned": true,
+          "result": "passed"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 0
+      },
+      "whole": false
+    },
+    "runs": [
+      {
+        "fate": "deleted",
+        "removes": {
+          "declared": false,
+          "expected": "none",
+          "marked": "nothing",
+          "planned": false,
+          "result": "none"
+        }
+      },
+      {
+        "fate": "failed before its fixtures",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "failed"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 0
+      },
+      "whole": false
+    },
+    "runs": [
+      {
+        "fate": "deleted",
+        "removes": {
+          "declared": false,
+          "expected": "none",
+          "marked": "nothing",
+          "planned": false,
+          "result": "none"
+        }
+      },
+      {
+        "fate": "interrupted",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "stopped",
+          "planned": true,
+          "result": "interrupted"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 0
+      },
+      "whole": false
+    },
+    "runs": [
+      {
+        "fate": "deleted",
+        "removes": {
+          "declared": false,
+          "expected": "none",
+          "marked": "nothing",
+          "planned": false,
+          "result": "none"
+        }
+      },
+      {
+        "fate": "left out by a filter",
+        "removes": {
+          "declared": true,
+          "expected": "none",
+          "marked": "nothing",
+          "planned": false,
+          "result": "none"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 0
+      },
+      "whole": false
+    },
+    "runs": [
+      {
+        "fate": "deleted",
+        "removes": {
+          "declared": false,
+          "expected": "none",
+          "marked": "nothing",
+          "planned": false,
+          "result": "none"
+        }
+      },
+      {
+        "fate": "lost with its worker",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "passed"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 0
+      },
+      "whole": false
+    },
+    "runs": [
+      {
+        "fate": "deleted",
+        "removes": {
+          "declared": false,
+          "expected": "none",
+          "marked": "nothing",
+          "planned": false,
+          "result": "none"
+        }
+      },
+      {
+        "fate": "never started",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "none"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 0
+      },
+      "whole": false
+    },
+    "runs": [
+      {
+        "fate": "deleted",
+        "removes": {
+          "declared": false,
+          "expected": "none",
+          "marked": "nothing",
+          "planned": false,
+          "result": "none"
+        }
+      },
+      {
+        "fate": "skipped by a failed sibling",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "skipped"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 0
+      },
+      "whole": false
+    },
+    "runs": [
+      {
+        "fate": "failed before its fixtures",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "failed"
+        }
+      },
+      {
+        "fate": "failed before its fixtures",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "failed"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 0
+      },
+      "whole": false
+    },
+    "runs": [
+      {
+        "fate": "failed before its fixtures",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "failed"
+        }
+      },
+      {
+        "fate": "interrupted",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "stopped",
+          "planned": true,
+          "result": "interrupted"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 0
+      },
+      "whole": false
+    },
+    "runs": [
+      {
+        "fate": "failed before its fixtures",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "failed"
+        }
+      },
+      {
+        "fate": "left out by a filter",
+        "removes": {
+          "declared": true,
+          "expected": "none",
+          "marked": "nothing",
+          "planned": false,
+          "result": "none"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 0
+      },
+      "whole": false
+    },
+    "runs": [
+      {
+        "fate": "failed before its fixtures",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "failed"
+        }
+      },
+      {
+        "fate": "lost with its worker",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "passed"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 0
+      },
+      "whole": false
+    },
+    "runs": [
+      {
+        "fate": "failed before its fixtures",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "failed"
+        }
+      },
+      {
+        "fate": "never started",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "none"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 0
+      },
+      "whole": false
+    },
+    "runs": [
+      {
+        "fate": "failed before its fixtures",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "failed"
+        }
+      },
+      {
+        "fate": "skipped by a failed sibling",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "skipped"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 0
+      },
+      "whole": false
+    },
+    "runs": [
+      {
+        "fate": "interrupted",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "stopped",
+          "planned": true,
+          "result": "interrupted"
+        }
+      },
+      {
+        "fate": "failed before its fixtures",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "failed"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 0
+      },
+      "whole": false
+    },
+    "runs": [
+      {
+        "fate": "interrupted",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "stopped",
+          "planned": true,
+          "result": "interrupted"
+        }
+      },
+      {
+        "fate": "interrupted",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "stopped",
+          "planned": true,
+          "result": "interrupted"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 0
+      },
+      "whole": false
+    },
+    "runs": [
+      {
+        "fate": "interrupted",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "stopped",
+          "planned": true,
+          "result": "interrupted"
+        }
+      },
+      {
+        "fate": "left out by a filter",
+        "removes": {
+          "declared": true,
+          "expected": "none",
+          "marked": "nothing",
+          "planned": false,
+          "result": "none"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 0
+      },
+      "whole": false
+    },
+    "runs": [
+      {
+        "fate": "interrupted",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "stopped",
+          "planned": true,
+          "result": "interrupted"
+        }
+      },
+      {
+        "fate": "lost with its worker",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "passed"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 0
+      },
+      "whole": false
+    },
+    "runs": [
+      {
+        "fate": "interrupted",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "stopped",
+          "planned": true,
+          "result": "interrupted"
+        }
+      },
+      {
+        "fate": "never started",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "none"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 0
+      },
+      "whole": false
+    },
+    "runs": [
+      {
+        "fate": "interrupted",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "stopped",
+          "planned": true,
+          "result": "interrupted"
+        }
+      },
+      {
+        "fate": "skipped by a failed sibling",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "skipped"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 0
+      },
+      "whole": false
+    },
+    "runs": [
+      {
+        "fate": "left out by a filter",
+        "removes": {
+          "declared": true,
+          "expected": "none",
+          "marked": "nothing",
+          "planned": false,
+          "result": "none"
+        }
+      },
+      {
+        "fate": "failed before its fixtures",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "failed"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 0
+      },
+      "whole": false
+    },
+    "runs": [
+      {
+        "fate": "left out by a filter",
+        "removes": {
+          "declared": true,
+          "expected": "none",
+          "marked": "nothing",
+          "planned": false,
+          "result": "none"
+        }
+      },
+      {
+        "fate": "interrupted",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "stopped",
+          "planned": true,
+          "result": "interrupted"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 0
+      },
+      "whole": false
+    },
+    "runs": [
+      {
+        "fate": "left out by a filter",
+        "removes": {
+          "declared": true,
+          "expected": "none",
+          "marked": "nothing",
+          "planned": false,
+          "result": "none"
+        }
+      },
+      {
+        "fate": "left out by a filter",
+        "removes": {
+          "declared": true,
+          "expected": "none",
+          "marked": "nothing",
+          "planned": false,
+          "result": "none"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 0
+      },
+      "whole": false
+    },
+    "runs": [
+      {
+        "fate": "left out by a filter",
+        "removes": {
+          "declared": true,
+          "expected": "none",
+          "marked": "nothing",
+          "planned": false,
+          "result": "none"
+        }
+      },
+      {
+        "fate": "lost with its worker",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "passed"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 0
+      },
+      "whole": false
+    },
+    "runs": [
+      {
+        "fate": "left out by a filter",
+        "removes": {
+          "declared": true,
+          "expected": "none",
+          "marked": "nothing",
+          "planned": false,
+          "result": "none"
+        }
+      },
+      {
+        "fate": "never started",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "none"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 0
+      },
+      "whole": false
+    },
+    "runs": [
+      {
+        "fate": "left out by a filter",
+        "removes": {
+          "declared": true,
+          "expected": "none",
+          "marked": "nothing",
+          "planned": false,
+          "result": "none"
+        }
+      },
+      {
+        "fate": "skipped by a failed sibling",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "skipped"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 0
+      },
+      "whole": false
+    },
+    "runs": [
+      {
+        "fate": "lost with its worker",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "passed"
+        }
+      },
+      {
+        "fate": "failed before its fixtures",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "failed"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 0
+      },
+      "whole": false
+    },
+    "runs": [
+      {
+        "fate": "lost with its worker",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "passed"
+        }
+      },
+      {
+        "fate": "interrupted",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "stopped",
+          "planned": true,
+          "result": "interrupted"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 0
+      },
+      "whole": false
+    },
+    "runs": [
+      {
+        "fate": "lost with its worker",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "passed"
+        }
+      },
+      {
+        "fate": "left out by a filter",
+        "removes": {
+          "declared": true,
+          "expected": "none",
+          "marked": "nothing",
+          "planned": false,
+          "result": "none"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 0
+      },
+      "whole": false
+    },
+    "runs": [
+      {
+        "fate": "lost with its worker",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "passed"
+        }
+      },
+      {
+        "fate": "lost with its worker",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "passed"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 0
+      },
+      "whole": false
+    },
+    "runs": [
+      {
+        "fate": "lost with its worker",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "passed"
+        }
+      },
+      {
+        "fate": "never started",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "none"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 0
+      },
+      "whole": false
+    },
+    "runs": [
+      {
+        "fate": "lost with its worker",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "passed"
+        }
+      },
+      {
+        "fate": "skipped by a failed sibling",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "skipped"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 0
+      },
+      "whole": false
+    },
+    "runs": [
+      {
+        "fate": "never started",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "none"
+        }
+      },
+      {
+        "fate": "failed before its fixtures",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "failed"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 0
+      },
+      "whole": false
+    },
+    "runs": [
+      {
+        "fate": "never started",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "none"
+        }
+      },
+      {
+        "fate": "interrupted",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "stopped",
+          "planned": true,
+          "result": "interrupted"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 0
+      },
+      "whole": false
+    },
+    "runs": [
+      {
+        "fate": "never started",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "none"
+        }
+      },
+      {
+        "fate": "left out by a filter",
+        "removes": {
+          "declared": true,
+          "expected": "none",
+          "marked": "nothing",
+          "planned": false,
+          "result": "none"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 0
+      },
+      "whole": false
+    },
+    "runs": [
+      {
+        "fate": "never started",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "none"
+        }
+      },
+      {
+        "fate": "lost with its worker",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "passed"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 0
+      },
+      "whole": false
+    },
+    "runs": [
+      {
+        "fate": "never started",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "none"
+        }
+      },
+      {
+        "fate": "never started",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "none"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 0
+      },
+      "whole": false
+    },
+    "runs": [
+      {
+        "fate": "never started",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "none"
+        }
+      },
+      {
+        "fate": "skipped by a failed sibling",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "skipped"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 0
+      },
+      "whole": false
+    },
+    "runs": [
+      {
+        "fate": "skipped by a failed sibling",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "skipped"
+        }
+      },
+      {
+        "fate": "failed before its fixtures",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "failed"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 0
+      },
+      "whole": false
+    },
+    "runs": [
+      {
+        "fate": "skipped by a failed sibling",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "skipped"
+        }
+      },
+      {
+        "fate": "interrupted",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "stopped",
+          "planned": true,
+          "result": "interrupted"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 0
+      },
+      "whole": false
+    },
+    "runs": [
+      {
+        "fate": "skipped by a failed sibling",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "skipped"
+        }
+      },
+      {
+        "fate": "left out by a filter",
+        "removes": {
+          "declared": true,
+          "expected": "none",
+          "marked": "nothing",
+          "planned": false,
+          "result": "none"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 0
+      },
+      "whole": false
+    },
+    "runs": [
+      {
+        "fate": "skipped by a failed sibling",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "skipped"
+        }
+      },
+      {
+        "fate": "lost with its worker",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "passed"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 0
+      },
+      "whole": false
+    },
+    "runs": [
+      {
+        "fate": "skipped by a failed sibling",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "skipped"
+        }
+      },
+      {
+        "fate": "never started",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "none"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 0
+      },
+      "whole": false
+    },
+    "runs": [
+      {
+        "fate": "skipped by a failed sibling",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "skipped"
+        }
+      },
+      {
+        "fate": "skipped by a failed sibling",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "skipped"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 0
+      },
+      "whole": false
+    },
+    "runs": [
+      {
+        "fate": "skipped by its text",
+        "removes": {
+          "declared": true,
+          "expected": "skipped",
+          "marked": "nothing",
+          "planned": true,
+          "result": "skipped"
+        }
+      },
+      {
+        "fate": "failed before its fixtures",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "failed"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 0
+      },
+      "whole": false
+    },
+    "runs": [
+      {
+        "fate": "skipped by its text",
+        "removes": {
+          "declared": true,
+          "expected": "skipped",
+          "marked": "nothing",
+          "planned": true,
+          "result": "skipped"
+        }
+      },
+      {
+        "fate": "interrupted",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "stopped",
+          "planned": true,
+          "result": "interrupted"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 0
+      },
+      "whole": false
+    },
+    "runs": [
+      {
+        "fate": "skipped by its text",
+        "removes": {
+          "declared": true,
+          "expected": "skipped",
+          "marked": "nothing",
+          "planned": true,
+          "result": "skipped"
+        }
+      },
+      {
+        "fate": "left out by a filter",
+        "removes": {
+          "declared": true,
+          "expected": "none",
+          "marked": "nothing",
+          "planned": false,
+          "result": "none"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 0
+      },
+      "whole": false
+    },
+    "runs": [
+      {
+        "fate": "skipped by its text",
+        "removes": {
+          "declared": true,
+          "expected": "skipped",
+          "marked": "nothing",
+          "planned": true,
+          "result": "skipped"
+        }
+      },
+      {
+        "fate": "lost with its worker",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "passed"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 0
+      },
+      "whole": false
+    },
+    "runs": [
+      {
+        "fate": "skipped by its text",
+        "removes": {
+          "declared": true,
+          "expected": "skipped",
+          "marked": "nothing",
+          "planned": true,
+          "result": "skipped"
+        }
+      },
+      {
+        "fate": "never started",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "none"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 0
+      },
+      "whole": false
+    },
+    "runs": [
+      {
+        "fate": "skipped by its text",
+        "removes": {
+          "declared": true,
+          "expected": "skipped",
+          "marked": "nothing",
+          "planned": true,
+          "result": "skipped"
+        }
+      },
+      {
+        "fate": "skipped by a failed sibling",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "skipped"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 0
+      },
+      "whole": true
+    },
+    "runs": [
+      {
+        "fate": "deleted",
+        "removes": {
+          "declared": false,
+          "expected": "none",
+          "marked": "nothing",
+          "planned": false,
+          "result": "none"
+        }
+      },
+      {
+        "fate": "deleted",
+        "removes": {
+          "declared": false,
+          "expected": "none",
+          "marked": "nothing",
+          "planned": false,
+          "result": "none"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 0
+      },
+      "whole": true
+    },
+    "runs": [
+      {
+        "fate": "deleted",
+        "removes": {
+          "declared": false,
+          "expected": "none",
+          "marked": "nothing",
+          "planned": false,
+          "result": "none"
+        }
+      },
+      {
+        "fate": "skipped by its text",
+        "removes": {
+          "declared": true,
+          "expected": "skipped",
+          "marked": "nothing",
+          "planned": true,
+          "result": "skipped"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 0
+      },
+      "whole": true
+    },
+    "runs": [
+      {
+        "fate": "failed before its fixtures",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "failed"
+        }
+      },
+      {
+        "fate": "deleted",
+        "removes": {
+          "declared": false,
+          "expected": "none",
+          "marked": "nothing",
+          "planned": false,
+          "result": "none"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 0
+      },
+      "whole": true
+    },
+    "runs": [
+      {
+        "fate": "failed before its fixtures",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "failed"
+        }
+      },
+      {
+        "fate": "skipped by its text",
+        "removes": {
+          "declared": true,
+          "expected": "skipped",
+          "marked": "nothing",
+          "planned": true,
+          "result": "skipped"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 0
+      },
+      "whole": true
+    },
+    "runs": [
+      {
+        "fate": "interrupted",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "stopped",
+          "planned": true,
+          "result": "interrupted"
+        }
+      },
+      {
+        "fate": "deleted",
+        "removes": {
+          "declared": false,
+          "expected": "none",
+          "marked": "nothing",
+          "planned": false,
+          "result": "none"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 0
+      },
+      "whole": true
+    },
+    "runs": [
+      {
+        "fate": "interrupted",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "stopped",
+          "planned": true,
+          "result": "interrupted"
+        }
+      },
+      {
+        "fate": "skipped by its text",
+        "removes": {
+          "declared": true,
+          "expected": "skipped",
+          "marked": "nothing",
+          "planned": true,
+          "result": "skipped"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 0
+      },
+      "whole": true
+    },
+    "runs": [
+      {
+        "fate": "left out by a filter",
+        "removes": {
+          "declared": true,
+          "expected": "none",
+          "marked": "nothing",
+          "planned": false,
+          "result": "none"
+        }
+      },
+      {
+        "fate": "deleted",
+        "removes": {
+          "declared": false,
+          "expected": "none",
+          "marked": "nothing",
+          "planned": false,
+          "result": "none"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 0
+      },
+      "whole": true
+    },
+    "runs": [
+      {
+        "fate": "left out by a filter",
+        "removes": {
+          "declared": true,
+          "expected": "none",
+          "marked": "nothing",
+          "planned": false,
+          "result": "none"
+        }
+      },
+      {
+        "fate": "skipped by its text",
+        "removes": {
+          "declared": true,
+          "expected": "skipped",
+          "marked": "nothing",
+          "planned": true,
+          "result": "skipped"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 0
+      },
+      "whole": true
+    },
+    "runs": [
+      {
+        "fate": "lost with its worker",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "passed"
+        }
+      },
+      {
+        "fate": "deleted",
+        "removes": {
+          "declared": false,
+          "expected": "none",
+          "marked": "nothing",
+          "planned": false,
+          "result": "none"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 0
+      },
+      "whole": true
+    },
+    "runs": [
+      {
+        "fate": "lost with its worker",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "passed"
+        }
+      },
+      {
+        "fate": "skipped by its text",
+        "removes": {
+          "declared": true,
+          "expected": "skipped",
+          "marked": "nothing",
+          "planned": true,
+          "result": "skipped"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 0
+      },
+      "whole": true
+    },
+    "runs": [
+      {
+        "fate": "never started",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "none"
+        }
+      },
+      {
+        "fate": "deleted",
+        "removes": {
+          "declared": false,
+          "expected": "none",
+          "marked": "nothing",
+          "planned": false,
+          "result": "none"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 0
+      },
+      "whole": true
+    },
+    "runs": [
+      {
+        "fate": "never started",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "none"
+        }
+      },
+      {
+        "fate": "skipped by its text",
+        "removes": {
+          "declared": true,
+          "expected": "skipped",
+          "marked": "nothing",
+          "planned": true,
+          "result": "skipped"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 0
+      },
+      "whole": true
+    },
+    "runs": [
+      {
+        "fate": "ran",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "finished",
+          "planned": true,
+          "result": "passed"
+        }
+      },
+      {
+        "fate": "deleted",
+        "removes": {
+          "declared": false,
+          "expected": "none",
+          "marked": "nothing",
+          "planned": false,
+          "result": "none"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 0
+      },
+      "whole": true
+    },
+    "runs": [
+      {
+        "fate": "ran",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "finished",
+          "planned": true,
+          "result": "passed"
+        }
+      },
+      {
+        "fate": "skipped by its text",
+        "removes": {
+          "declared": true,
+          "expected": "skipped",
+          "marked": "nothing",
+          "planned": true,
+          "result": "skipped"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 0
+      },
+      "whole": true
+    },
+    "runs": [
+      {
+        "fate": "skipped by a failed sibling",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "skipped"
+        }
+      },
+      {
+        "fate": "deleted",
+        "removes": {
+          "declared": false,
+          "expected": "none",
+          "marked": "nothing",
+          "planned": false,
+          "result": "none"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 0
+      },
+      "whole": true
+    },
+    "runs": [
+      {
+        "fate": "skipped by a failed sibling",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "skipped"
+        }
+      },
+      {
+        "fate": "skipped by its text",
+        "removes": {
+          "declared": true,
+          "expected": "skipped",
+          "marked": "nothing",
+          "planned": true,
+          "result": "skipped"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 0
+      },
+      "whole": true
+    },
+    "runs": [
+      {
+        "fate": "skipped by its text",
+        "removes": {
+          "declared": true,
+          "expected": "skipped",
+          "marked": "nothing",
+          "planned": true,
+          "result": "skipped"
+        }
+      },
+      {
+        "fate": "deleted",
+        "removes": {
+          "declared": false,
+          "expected": "none",
+          "marked": "nothing",
+          "planned": false,
+          "result": "none"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 0
+      },
+      "whole": true
+    },
+    "runs": [
+      {
+        "fate": "skipped by its text",
+        "removes": {
+          "declared": true,
+          "expected": "skipped",
+          "marked": "nothing",
+          "planned": true,
+          "result": "skipped"
+        }
+      },
+      {
+        "fate": "skipped by its text",
+        "removes": {
+          "declared": true,
+          "expected": "skipped",
+          "marked": "nothing",
+          "planned": true,
+          "result": "skipped"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 1
+      },
+      "whole": false
+    },
+    "runs": [
+      {
+        "fate": "ran",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "finished",
+          "planned": true,
+          "result": "passed"
+        }
+      },
+      {
+        "fate": "failed before its fixtures",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "failed"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 1
+      },
+      "whole": false
+    },
+    "runs": [
+      {
+        "fate": "ran",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "finished",
+          "planned": true,
+          "result": "passed"
+        }
+      },
+      {
+        "fate": "interrupted",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "stopped",
+          "planned": true,
+          "result": "interrupted"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 1
+      },
+      "whole": false
+    },
+    "runs": [
+      {
+        "fate": "ran",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "finished",
+          "planned": true,
+          "result": "passed"
+        }
+      },
+      {
+        "fate": "left out by a filter",
+        "removes": {
+          "declared": true,
+          "expected": "none",
+          "marked": "nothing",
+          "planned": false,
+          "result": "none"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 1
+      },
+      "whole": false
+    },
+    "runs": [
+      {
+        "fate": "ran",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "finished",
+          "planned": true,
+          "result": "passed"
+        }
+      },
+      {
+        "fate": "lost with its worker",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "passed"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 1
+      },
+      "whole": false
+    },
+    "runs": [
+      {
+        "fate": "ran",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "finished",
+          "planned": true,
+          "result": "passed"
+        }
+      },
+      {
+        "fate": "never started",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "none"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 1
+      },
+      "whole": false
+    },
+    "runs": [
+      {
+        "fate": "ran",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "finished",
+          "planned": true,
+          "result": "passed"
+        }
+      },
+      {
+        "fate": "skipped by a failed sibling",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "skipped"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 2
+      },
+      "whole": true
+    },
+    "runs": [
+      {
+        "fate": "deleted",
+        "removes": {
+          "declared": false,
+          "expected": "none",
+          "marked": "nothing",
+          "planned": false,
+          "result": "none"
+        }
+      },
+      {
+        "fate": "ran",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "finished",
+          "planned": true,
+          "result": "passed"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 2
+      },
+      "whole": true
+    },
+    "runs": [
+      {
+        "fate": "failed before its fixtures",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "failed"
+        }
+      },
+      {
+        "fate": "ran",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "finished",
+          "planned": true,
+          "result": "passed"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 2
+      },
+      "whole": true
+    },
+    "runs": [
+      {
+        "fate": "interrupted",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "stopped",
+          "planned": true,
+          "result": "interrupted"
+        }
+      },
+      {
+        "fate": "ran",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "finished",
+          "planned": true,
+          "result": "passed"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 2
+      },
+      "whole": true
+    },
+    "runs": [
+      {
+        "fate": "left out by a filter",
+        "removes": {
+          "declared": true,
+          "expected": "none",
+          "marked": "nothing",
+          "planned": false,
+          "result": "none"
+        }
+      },
+      {
+        "fate": "ran",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "finished",
+          "planned": true,
+          "result": "passed"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 2
+      },
+      "whole": true
+    },
+    "runs": [
+      {
+        "fate": "lost with its worker",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "passed"
+        }
+      },
+      {
+        "fate": "ran",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "finished",
+          "planned": true,
+          "result": "passed"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 2
+      },
+      "whole": true
+    },
+    "runs": [
+      {
+        "fate": "never started",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "none"
+        }
+      },
+      {
+        "fate": "ran",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "finished",
+          "planned": true,
+          "result": "passed"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 2
+      },
+      "whole": true
+    },
+    "runs": [
+      {
+        "fate": "ran",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "finished",
+          "planned": true,
+          "result": "passed"
+        }
+      },
+      {
+        "fate": "ran",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "finished",
+          "planned": true,
+          "result": "passed"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 2
+      },
+      "whole": true
+    },
+    "runs": [
+      {
+        "fate": "skipped by a failed sibling",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "nothing",
+          "planned": true,
+          "result": "skipped"
+        }
+      },
+      {
+        "fate": "ran",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "finished",
+          "planned": true,
+          "result": "passed"
+        }
+      }
+    ]
+  },
+  {
+    "expected": {
+      "rows": {
+        "adds": 2,
+        "removes": 2
+      },
+      "whole": true
+    },
+    "runs": [
+      {
+        "fate": "skipped by its text",
+        "removes": {
+          "declared": true,
+          "expected": "skipped",
+          "marked": "nothing",
+          "planned": true,
+          "result": "skipped"
+        }
+      },
+      {
+        "fate": "ran",
+        "removes": {
+          "declared": true,
+          "expected": "passed",
+          "marked": "finished",
+          "planned": true,
+          "result": "passed"
+        }
+      }
+    ]
+  }
+]

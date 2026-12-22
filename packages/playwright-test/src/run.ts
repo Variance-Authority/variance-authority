@@ -39,7 +39,8 @@ export interface VarianceRun {
   readonly baseURL?: string;
 
   /**
-   * The spec file this run is attributed to, relative to the project root.
+   * The spec file this run is attributed to, relative to the directory the run
+   * started in, or absolute.
    *
    * Test selection records which source a test covered, so the record is keyed
    * by the file that asked. A run that records no execution leaves it unset.

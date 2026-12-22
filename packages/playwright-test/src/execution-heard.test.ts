@@ -6,7 +6,7 @@ import { caseHeard, rowOf } from '@variance-authority/sense/case-said';
 import { decodeExecutionIndex } from '@variance-authority/sense/execution';
 import { describe, expect, it } from 'vitest';
 import { createExecutionRecorder } from './execution.js';
-import { INSTRUMENTATION, inRoot, instrumented, pageReporting } from './execution.fixture.js';
+import { INSTRUMENTATION, asSeen, inRoot, instrumented, pageReporting } from './execution.fixture.js';
 import { caseKey } from './test-coordinate.js';
 
 describe('what a Playwright case said and read', () => {
@@ -19,7 +19,7 @@ describe('what a Playwright case said and read', () => {
       const refunds = { name: 'refunds', id: 'two' };
 
       let standing: PreconditionStanding = { at: 'beforeEach', key: caseKey(owner, pays.id), depth: 1 };
-      const recorder = createExecutionRecorder({ root, cacheRoot, coverageFile }, undefined, () => standing);
+      const recorder = createExecutionRecorder({ root, cacheRoot, coverageFile }, asSeen, undefined, () => standing);
       variancePrecondition('fixture', { network: 'live' });
       standing = { at: 'case', key: caseKey(owner, pays.id) };
       variancePrecondition('fixture', { network: 'mocked' });
@@ -51,7 +51,7 @@ describe('what a Playwright case said and read', () => {
       const ships = { name: 'ships', id: 'three' };
 
       let standing: PreconditionStanding = { at: 'case', key: caseKey(owner, ships.id) };
-      const recorder = createExecutionRecorder({ root, cacheRoot, coverageFile }, undefined, () => standing);
+      const recorder = createExecutionRecorder({ root, cacheRoot, coverageFile }, asSeen, undefined, () => standing);
       await recorder.note(pageReporting({ instrumentation: INSTRUMENTATION, modules: [{ id, hits: [0], shared: [] }], read: [] }), owner, ships);
       recorder.mark(owner, true, ships);
       standing = { at: 'case', key: caseKey(owner, pays.id) };
