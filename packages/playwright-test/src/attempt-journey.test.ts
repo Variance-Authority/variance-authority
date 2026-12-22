@@ -458,6 +458,25 @@ describe('an attempt\'s journey on a socket', () => {
     expect(lost).toBe(times);
   });
 
+  // A cookie the browser holds goes along only from a page of the same site.
+  it.each([
+    ['a page of its own host', ['http://shop.test/cart'], 0],
+    ['a page on another port of it', ['http://shop.test:5173/'], 0],
+    ['a page on another host', ['http://127.0.0.1/'], 1],
+    ['a page of the other scheme', ['https://shop.test/'], 1],
+    ['a page the test wrote itself', ['about:blank'], 1],
+    ['a page that shows a frame of another host', ['http://shop.test/', 'http://pay.test/'], 1],
+  ])('says of a socket opened by %s whether the journey went along', async (_, shown, times) => {
+    const { context, frames, socket } = contextWithJar();
+    let lost = 0;
+    const journey = attempt(() => void (lost = 1));
+    await journey.carry(context);
+    frames.splice(0, frames.length, ...shown);
+    socket('ws://shop.test/live')('framereceived');
+    await journey.end();
+    expect(lost).toBe(times);
+  });
+
   it.each([
     ['nothing follows it', undefined, 1],
     ['another journey does', cookie('j2'), 0],

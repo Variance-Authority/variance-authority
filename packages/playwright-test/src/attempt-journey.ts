@@ -64,6 +64,15 @@ interface Carried {
   readonly gone: () => void;
 }
 
+/** Whether every frame `page` shows is of the site `address` is, so whichever opened a socket to it had the browser send the cookies along. */
+function sameSite(page: Page, address: string): boolean {
+  const siteOf = (url: string): string => {
+    const { protocol, hostname } = new URL(url);
+    return `${protocol.replace('ws', 'http')}//${hostname}`;
+  };
+  return page.frames().every((frame) => siteOf(frame.url() || 'about:blank') === siteOf(address));
+}
+
 /** Who else asks for something while the attempt runs: when, by which journey, and who to tell of a request that left without it. */
 export interface Asker extends Pick<AttemptJourney, 'mint' | 'held'> {
   readonly asks: () => boolean;
@@ -128,14 +137,15 @@ export function attemptJourney(mint: Asker['mint'], lose: Asker['lose'], other?:
 
   // Playwright announces a socket and never says which cookies its handshake took, nor when it
   // left: one that left while the journey was off is heard after it is back. So a socket is
-  // believed only where the journey had not come off yet, and its handshake was through when it did.
+  // believed only where the journey had not come off yet, and its handshake was through when it did,
+  // and only from a page whose cookies the browser sends: nothing says which of its frames opened it.
   const opening = new Map<WebSocket, () => void>();
   let doubted = false;
   const hearSockets = (context: BrowserContext, loses: Asker['lose']): (() => void) => {
-    const heard = new Set<Page>();
-    const onSocket = (socket: WebSocket): void => {
+    const heard = new Map<Page, (socket: WebSocket) => void>();
+    const onSocket = (page: Page, socket: WebSocket): void => {
       const lost = (): void => void (judge({ address: socket.url() }) === 'lost' && loses());
-      if (doubted) return lost();
+      if (doubted || !sameSite(page, socket.url())) return lost();
       opening.set(socket, lost);
       // Nothing says a handshake is through but a frame, or the end of the socket.
       for (const event of ['framesent', 'framereceived', 'close'] as const) {
@@ -143,14 +153,15 @@ export function attemptJourney(mint: Asker['mint'], lose: Asker['lose'], other?:
       }
     };
     const onPage = (page: Page): void => {
-      heard.add(page);
-      page.on('websocket', onSocket);
+      const hear = (socket: WebSocket): void => onSocket(page, socket);
+      heard.set(page, hear);
+      page.on('websocket', hear);
     };
     context.pages().forEach(onPage);
     context.on('page', onPage);
     return () => {
       context.off('page', onPage);
-      for (const page of heard) page.off('websocket', onSocket);
+      for (const [page, hear] of heard) page.off('websocket', hear);
     };
   };
   /** The journey comes off: what is opening, or is heard from here on, may have left without it. */

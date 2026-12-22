@@ -24,9 +24,12 @@ export function contextWithJar() {
   const closing = new Set<(context: object) => void>();
   const workers: object[] = [];
   const opened = new Set<(page: object) => void>();
+  /** The address of each frame a page shows. */
+  const frames = ['http://shop.test/cart'];
   const pageOf = (sockets: Set<(socket: object) => void>) => ({
     on: (_: string, hear: (socket: object) => void) => void sockets.add(hear),
     off: (_: string, hear: (socket: object) => void) => void sockets.delete(hear),
+    frames: () => frames.map((address) => ({ url: () => address })),
   });
   const sockets = new Set<(socket: object) => void>();
   const page = pageOf(sockets);
@@ -100,5 +103,5 @@ export function contextWithJar() {
     closed = true;
     closing.forEach((hear) => hear(context));
   };
-  return { context, jar, written, listeners, closing, hearing, workers, sockets, opened, call, request, socket, tell, close };
+  return { context, jar, written, listeners, closing, hearing, workers, frames, sockets, opened, call, request, socket, tell, close };
 }

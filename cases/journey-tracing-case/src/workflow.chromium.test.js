@@ -197,6 +197,21 @@ live('a journey that crosses into a service', () => {
     });
   }, 120_000);
 
+  it('keeps what a fixture of one test asks for from every other spec of the worker', async () => {
+    await inFreshWork(async (work) => {
+      const run = await playwright(work, { VA_WORKERS: '1', VA_SPECS: 'own-fixture/*.spec.mjs' });
+      expect(run, run.output).toMatchObject({ code: 0 });
+      expect(run.output).toContain('3 passed');
+
+      const euros = diffAt(at('src/pricing.mjs'), await lineOf("'1200 EUR'"));
+      const { entered, incomplete } = await narrowByExecution(join(work, 'coverage.bin'), euros);
+      expect({ entered, incomplete }).toEqual({
+        entered: [at('src/own-fixture/guest.spec.mjs')],
+        incomplete: [at('src/own-fixture/signed-in.spec.mjs')],
+      });
+    });
+  }, 120_000);
+
   it('keeps a spec whose test or hook runs while a page another spec opened is still open', async () => {
     await inFreshWork(async (work) => {
       const run = await playwright(work, { VA_CASES: '1', VA_WORKERS: '1', VA_SPECS: 'left-open/*.spec.mjs' });
