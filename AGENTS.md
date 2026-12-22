@@ -9,7 +9,7 @@ exits only on its own gate:
 | Build | `covering` → a red test, when behaviour changes → edit → `yarn test:loop` | the loop is green, and the red test with it |
 | Verify | `verify:near` → `verify:rules` | both stamped green on the pushed tree |
 | Review | four reviewers → fix | nothing blocks, or each finding left is set aside and named |
-| Outer | CI, CodeRabbit and Codex → correct | every check but `site` is green, and Alignment has passed the head |
+| Outer | CI, CodeRabbit and Codex → correct | every check but `site` is green, and Alignment has passed the head or is reported as missing |
 | Learning | an escape → [`escapes`](.agents/references/escapes.md); a true red `alignment` → [postmortem](.agents/references/outer-loop.md#a-red-alignment-is-a-postmortem) | the question that would have caught it is written |
 
 The idea loop runs before any code and is the hardest gate: a change that
@@ -331,11 +331,11 @@ Look around:
 - CodeRabbit's code review: `yarn review:coderabbit <n>` prints everything it
   wrote. It may skip the review for many reasons, and a skip is named, not
   waited for.
-- Alignment, which is not that review but a pre-verification gate, so it always
-  happens: every head is owed a verdict, and "Review skipped" says nothing about
+- CodeRabbit's Alignment, which is not that review but a pre-verification gate,
+  so it always happens: every head is owed a verdict, and "Review skipped" says nothing about
   it. The same command opens with it. No check shows one still due, so green
-  checks do not mean it passed; `yarn handover` says when to stop waiting, and
-  one that never came is reported as missing. A failed one is the red
+  checks do not mean it passed; `DRY_RUN=1 yarn handover <n>` says whether to
+  keep waiting and changes no label, and one that never came is reported as missing. A failed one is the red
   `alignment` check, and opens a postmortem, below.
 - What Codex finds on the open PR: `yarn review:codex <n>`, a reader from another
   model family that knows nothing but the PR. A run that could not happen is

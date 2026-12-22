@@ -78,7 +78,7 @@ describe("CodeRabbit's Alignment verdict on the head", () => {
     const postmortem = 'Edit nothing yet: a red alignment is a postmortem, in .agents/references/outer-loop.md';
     expect(said(named('Error'))).toBe(`Alignment on #9: failed on the head. ${postmortem}.`);
     expect(said(named('Inconclusive'))).toBe(`Alignment on #9: inconclusive on the head. ${postmortem}.`);
-    expect(said('nothing yet')).toBe("Alignment on #9: no verdict on the head yet: it is due, whatever the code review did, until yarn handover says it is missing. Any table below is an older push's, so read again.");
+    expect(said('nothing yet')).toBe("Alignment on #9: no verdict on the head yet: it is due, whatever the code review did, until `DRY_RUN=1 yarn handover <n>` says it is missing. Any table below is an older push's, so read again.");
   });
 });
 
@@ -115,7 +115,7 @@ describe('yarn review:coderabbit', () => {
       ],
     });
     expect(text.split('\n\n')).toEqual([
-      "Alignment on #2: no verdict on the head yet: it is due, whatever the code review did, until yarn handover says it is missing. Any table below is an older push's, so read again.",
+      "Alignment on #2: no verdict on the head yet: it is due, whatever the code review did, until `DRY_RUN=1 yarn handover <n>` says it is missing. Any table below is an older push's, so read again.",
       'Code review on #2: its check is in_progress: what it wrote so far follows, read again once it completes.',
       '== review COMMENTED, 2026-11-21T08:00:00Z — judged 8bd85d64e, not the head 10a293940\n**Actionable comments posted: 1**',
       `== inline site/app/a.tsx, outdated, was line 7, 2026-11-21T08:00:00Z — judged 8bd85d64e, not the head 10a293940\n${suggestion}`,
@@ -125,7 +125,7 @@ describe('yarn review:coderabbit', () => {
 
   it('says so when it wrote nothing and has no check', () => {
     expect(report({ number: 3, head: HEAD, check: undefined, comments: [], reviews: [], inline: [] })).toBe(
-      "Alignment on #3: no verdict on the head yet: it is due, whatever the code review did, until yarn handover says it is missing. Any table below is an older push's, so read again.\n\n" +
+      "Alignment on #3: no verdict on the head yet: it is due, whatever the code review did, until `DRY_RUN=1 yarn handover <n>` says it is missing. Any table below is an older push's, so read again.\n\n" +
         'Code review on #3: no CodeRabbit check on the head.\n\nIt wrote nothing on this pull request.',
     );
   });

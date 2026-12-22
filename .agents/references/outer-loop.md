@@ -64,7 +64,9 @@ CodeRabbit's code review is an opportunity, never a blocker: its check passes
 when it skipped a push or ran out of reviews, and neither is waited for.
 [Alignment](#6-validate) is a gate, and is waited for. The watch above does not
 see a verdict that is still due, so it ending is not Alignment passing:
-`yarn handover` refuses while one is due, and says when to run it again.
+`yarn handover` refuses while one is due, and says when to run it again. It also
+puts `agent:done` on once nothing is in its way, so before the comments and
+findings are done, ask with `DRY_RUN=1 yarn handover <n>`, which changes no label.
 A cycle you had to start by fixing something ends the same way, after
 the push. A cycle that stops blocked does not wait for the checks: it takes the
 label off and says why, and the next cycle watches them.
@@ -93,7 +95,7 @@ is still reviewed: the public pages are the project's face.
 | What it is | comments on the code | a pre-verification gate on the change's shape, by CodeRabbit and not our `alignment` reviewer |
 | When it happens | when CodeRabbit chooses: it skips for many reasons | always: every head is owed a verdict, whatever the code review did |
 | Where it shows | the `CodeRabbit` check | the `alignment` check, once there is a verdict |
-| When it is absent | skipped: name it and go on | due, until `yarn handover` stops refusing; then missing, which is a fault to report and never a skip |
+| When it is absent | skipped: name it and go on | due, until `DRY_RUN=1 yarn handover <n>` stops refusing; then missing, which is a fault to report and never a skip |
 
 **Code review.** It reports as the `CodeRabbit` check, and the check says
 whether it reviewed the push, not whether it said anything: a push it skipped
