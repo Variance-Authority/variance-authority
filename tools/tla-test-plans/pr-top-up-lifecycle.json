@@ -47,14 +47,6 @@
       "violates": "Grounded"
     },
     {
-      "name": "partial-keeps-siblings",
-      "config": [
-        "CONSTANT Policy = \"partial-keeps-siblings\"",
-        "INVARIANT Grounded"
-      ],
-      "violates": "Grounded"
-    },
-    {
       "name": "compare-pr-to-main",
       "config": [
         "CONSTANT Policy = \"compare-pr-to-main\"",

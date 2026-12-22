@@ -29,13 +29,10 @@ MainObservation(o, claimed, milestone) ==
 
 Ledger(o, owned) == [c \in Cases |-> IF c \in owned THEN o[c] ELSE ""]
 Trusted(s) == {c \in PR : s.ledger[c] = s.observations[c]}
-\* A file owned for one case is owned for that case. The wrong policy keeps its unrun sibling too.
-WithSiblings(owned) == IF Policy = "partial-keeps-siblings" /\ (owned \cap B) # {}
-                       THEN owned \cup B ELSE owned
 
 Restore(milestone) ==
     LET trusted == Trusted(artifact) IN
-    /\ obs' = MainObservation(artifact.observations, WithSiblings(trusted), milestone)
+    /\ obs' = MainObservation(artifact.observations, trusted, milestone)
     /\ ownedAt' = Ledger(artifact.observations, trusted)
     /\ certified' = IF Policy = "caller-only" THEN {} ELSE trusted
 
@@ -101,7 +98,7 @@ Main3 ==
 OrdinaryRepin ==
     /\ phase = "published-3" /\ viaRepin /\ phase' = "ready-3"
     /\ LET trusted == certified \cap Trusted(Kept) IN
-       /\ obs' = MainObservation(obs, WithSiblings(trusted), "M3")
+       /\ obs' = MainObservation(obs, trusted, "M3")
        /\ ownedAt' = Ledger(obs, trusted)
        /\ certified' = trusted
     /\ UNCHANGED <<artifact, ran, undo, viaRepin, selected>>

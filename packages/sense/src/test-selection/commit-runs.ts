@@ -118,7 +118,7 @@ export interface CommitRuns {
   readonly storySnapshot?: string;
   /**
    * The commit each test no landing lists last ran at, its files in code-unit
-   * order. The commits are in the order their runs landed, earliest first; after
+   * order. The commits are in the order their runs landed, not oldest first; after
    * a move onto a newer milestone, the milestone's runs and then the checkout's.
    *
    * An entry is `assumed` when a record could not place its tests and listed
