@@ -44,12 +44,11 @@ export interface ExecutionNarrowing {
    * The record decides what a change reaches. A module with no row is answered
    * by the nearest importers that have one, and selects nobody when no chain
    * of imports reaches a row; so does a stylesheet nothing recorded imports.
-   * What is listed here is different: a file the sense database has never
-   * heard of — a README, a fixture the tests read with `fs`, a script they
-   * spawn, a file outside the directories the scan was pointed at. It is a
-   * report, not a widening: a module that reads such a file names it by a
-   * `/// <depends>`, and it stops appearing here. A caller widens on it only
-   * when its graph is an older commit's, which cannot say nothing imports it.
+   * What is listed here is a file the sense database has never heard of: a
+   * README, a fixture read with `fs`, a script spawned. A module that reads
+   * one names it by a `/// <depends>`, and it stops appearing here. It is a
+   * report: a caller widens on it only when its graph is an older commit's,
+   * which cannot say that nothing imports the file.
    * A moved package is never here; its measured importers answer for it.
    *
    * Empty is the ordinary state, and always empty in a suite that declines

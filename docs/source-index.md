@@ -225,13 +225,9 @@ Each one reads the index as it was last published. Run `variance index` after
 the checkout changes and before them — in CI, as its own step after the cache
 restore.
 
-Two commands skip work on what the index says, so each first brings it up to
-the checkout:
-
-```bash
-variance select --since <ref>   # and a runner's selection through it
-variance run --since <ref>
-```
+`variance select --since <ref>`, a runner's selection through it, and
+`variance run --since <ref>` skip work on what the index says, so each first
+brings it up to the checkout.
 
 An index that cannot be updated may lack the import a change arrives through.
 Both commands print the reason and skip less:
