@@ -107,3 +107,17 @@ fn what_the_text_does_not_spell_whole_says_nothing() {
         assert!(tests(source).is_empty(), "{source}: {:?}", tests(source));
     }
 }
+
+#[test]
+fn a_plain_comparison_is_the_guard_reader_s_and_a_shaped_one_is_read_here() {
+    let read = |body: &str| {
+        let function = guards_of(&format!("function f(x) {{ return {body}; }}\n"), "f.ts").expect("it parses").remove(0);
+        (function.guards.into_iter().filter(|it| it.name == "x" && it.test == "compare").count(), function.tests.len())
+    };
+    assert_eq!(read("x === 'a'"), (1, 0));
+    assert_eq!(read("'a' !== x"), (1, 0));
+    // The guard reader compares a parameter, and `x.trim()` is a call: it has no answer for `x` here.
+    assert_eq!(read("x.trim() === 'a'"), (0, 1));
+    assert_eq!(read("'a' !== x.trim()"), (0, 1));
+    assert_eq!(read("x.trim() == 'a'"), (0, 0));
+}

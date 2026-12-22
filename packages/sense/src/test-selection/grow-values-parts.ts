@@ -10,7 +10,7 @@
  * never that the code is wrong, and shows no value a case handed.
  */
 
-import { literalOf } from './grow-values-outcome.js';
+import { compared, literalOf } from './grow-values-outcome.js';
 import { ambiguous, classOf, THROWS, valueOf } from './grow-values-classes.js';
 import { BINDING, handedOf } from './grow-values-notes.js';
 import type { HandedNotes } from './grow-values.js';
@@ -218,7 +218,7 @@ function wholly({ kind, members, literal }: ParameterTest): (value: unknown) => 
   if (kind === 'startsWith') return (value) => (value as string).startsWith(against);
   if (kind === 'endsWith') return (value) => (value as string).endsWith(against);
   if (kind === 'includes') return (value) => (value as string).includes(against);
-  return (value) => value === against;
+  return (value) => compared(value, '===', against);
 }
 
 /** Whether this engine builds every pattern of a test; the addon's parser may know a syntax the engine does not. */

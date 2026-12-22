@@ -7,7 +7,8 @@
 //! where `SENT` is a constant set of literals nothing else touches; a step
 //! outside the closed list, a list built elsewhere or handed out, and a value
 //! written after it was bound are not, and say nothing. A reader replays what is
-//! named here on the values the cases handed; no module's code runs.
+//! named here on the values the cases handed; no module's code runs. A comparison of the
+//! parameter itself is a guard's, and only one of a shaped value is read here.
 
 use std::collections::{HashMap, HashSet};
 
@@ -17,11 +18,11 @@ use oxc_ast::AstKind;
 use oxc_ast_visit::{walk, Visit};
 use oxc_semantic::{Scoping, Semantic};
 use oxc_span::{GetSpan, Span};
-use oxc_syntax::operator::{BinaryOperator, LogicalOperator};
+use oxc_syntax::operator::LogicalOperator;
 use oxc_syntax::reference::ReferenceId;
 use oxc_syntax::symbol::SymbolId;
 
-use variance_sense_instrument::native::{bare, method_of, path_of, spelled_literal, symbol_of};
+use variance_sense_instrument::native::{bare, comparison, method_of, path_of, spelled_literal, symbol_of};
 
 use crate::read::Lines;
 use crate::region_effects::{exported_symbols, global_of};
@@ -285,6 +286,10 @@ impl<'a> Reader<'_, '_, 'a> {
 
     fn test(&mut self, kind: &str, value: &Expression<'a>, against: Against, span: Span) {
         let Some(Chain { symbol, path, steps, through, reads }) = self.chain(value, None, HOPS) else { return };
+        // A comparison of the parameter itself is a guard, which `region_guards` reads.
+        if kind == "equals" && steps.is_empty() {
+            return;
+        }
         self.reads.extend(reads);
         let (members, literal, pattern) = match against {
             Against::Members(members) => (Some(members), None, None),
@@ -324,7 +329,7 @@ impl<'a> Visit<'a> for Reader<'_, '_, 'a> {
     }
 
     fn visit_binary_expression(&mut self, it: &BinaryExpression<'a>) {
-        if matches!(it.operator, BinaryOperator::StrictEquality | BinaryOperator::StrictInequality) {
+        if matches!(comparison(it.operator), Some(("===" | "!==", _))) {
             for (value, literal) in [(&it.left, &it.right), (&it.right, &it.left)] {
                 if let Some(literal) = self.string(literal) {
                     self.test("equals", value, Against::Literal(literal), it.span);
