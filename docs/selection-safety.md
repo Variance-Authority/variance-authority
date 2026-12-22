@@ -284,7 +284,7 @@ which returned a smaller answer with nothing in it looking wrong. A local run
 accepts that kind of miss for a verdict in seconds; a gate does not, and the
 whole run on main is where one fails.
 
-## The safeguards are model-checked
+## Some of the safeguards are model-checked
 
 Some mistakes in a selector look like success: a test that should have run is
 skipped, and the run is green. So some of the rules for when a skip is allowed are

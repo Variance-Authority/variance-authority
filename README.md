@@ -101,7 +101,9 @@ files:
 Two of the six ran the changed line. The other four have no complete record, so
 they run too. On an M4 Max with Node 26, the six took 1.5 seconds and the
 whole suite 8.2. Over sixty real commits, the record skipped 57% of the test file
-runs that running everything would take. [The method and the scripts](docs/selection-zod.md) are public.
+runs that running everything would take. Choosing by imports alone started fewer
+still, but it could not see tests that a setup file or a dependency change had
+reached. [The method and the scripts](docs/selection-zod.md) are public.
 
 **Then check what the change did:**
 
@@ -138,7 +140,9 @@ tests already reach](#screens-for-visual-review).
 
 ## Try it
 
-You need Node.js 22.15 or newer. Ask about your own code first. Put the name of
+You need Git, Node.js 22.15 or newer, and [a supported
+platform](docs/native-code.md#platforms-and-architectures): macOS on Apple silicon,
+Linux with glibc, or Windows on x64. Ask about your own code first. Put the name of
 one of your exported functions in the last line:
 
 ```bash
@@ -164,22 +168,23 @@ runner's page gives the command.
 
 ### Test runners
 
-| Runner | Records | Runs only the tests a change needs | Splits by recorded time |
-| --- | --- | --- | --- |
-| [Vitest 4.1+](docs/vitest.md) | Each case; each file in browser mode | Yes | Yes |
-| [Jest 30](docs/jest.md) | Each case | Yes | Yes |
-| [Rstest](docs/rstest.md) | Each case; each file in browser mode | Yes | No |
-| [Playwright](docs/playwright.md) | Each test | Yes | Yes |
-| [Storybook](docs/storybook.md) | Each story | With `variance run --since` | With `variance run --shard` |
-| [`node:test`](docs/node-test.md) | Each case | Yes | No |
-| [JUnit on the JVM](docs/jvm.md) | Each test class | From a printed list | No |
-| [pytest](docs/python.md) | Each test | From a printed list | No |
-| [Cargo](docs/rust.md) | Each test | From a printed list | No |
+These runners leave out the tests a change did not reach, inside the command you
+already use:
 
-"From a printed list" means that `variance select` prints the tests, and your
-script passes them to the runner. [Compare every
-capability](docs/supported-frameworks.md), see which runners are not recorded, or
-connect one of your own.
+- [Vitest 4.1 or newer](docs/vitest.md)
+- [Jest 30](docs/jest.md)
+- [Rstest](docs/rstest.md)
+- [Playwright](docs/playwright.md)
+- [`node:test`](docs/node-test.md)
+
+For [Storybook](docs/storybook.md), `variance run --since` leaves them out.
+
+For [JUnit on the JVM](docs/jvm.md), [pytest](docs/python.md) and
+[Cargo](docs/rust.md), `variance select` prints the tests to skip, and your
+script leaves them out.
+
+[Compare what each runner supports](docs/supported-frameworks.md), see which
+runners are not recorded, or connect one of your own.
 
 ### Screens for visual review
 
@@ -187,6 +192,7 @@ connect one of your own.
 | --- | --- |
 | Playwright Test | [`@variance-authority/playwright-test`](packages/playwright-test/README.md#add-an-observation-to-a-test) |
 | Browserless Jest, Vitest, or Rstest with jsdom | [Capture in the test and render later](docs/start-unit.md) |
+| Rstest with a browser page | [Observe the page a test already drives](docs/start-rstest.md#in-place-observe-the-page-the-test-is-already-driving) |
 | Vitest browser mode | [`@variance-authority/vitest-browser`](packages/vitest-browser/README.md#register-the-command) |
 | Storybook | [`@variance-authority/storybook-collector`](packages/storybook-collector/README.md#run-the-first-loop) |
 | Application routes or a static build | [`@variance-authority/route-collector`](packages/route-collector/README.md#put-one-route-through-review) |
@@ -216,12 +222,12 @@ lost.
 - **No record, no skip.** Without a record, CI runs every test file, and the
   first line of output says why. CI also runs every test file whose last recorded
   run failed or stopped early.
-- **The safeguards are model-checked.** In CI, a test with a missing or
+- **Some of the safeguards are model-checked.** In CI, a test with a missing or
   incomplete record must never be skipped. That rule is written in
   [TLA+](https://lamport.azurewebsites.net/tla/tla.html). Our CI checks the
   model, checks that deliberately wrong versions of the rule fail, and replays
   cases from it against the real code. [What the models cover, and what they do
-  not](docs/selection-safety.md#the-safeguards-are-model-checked).
+  not](docs/selection-safety.md#some-of-the-safeguards-are-model-checked).
 - **Your main branch is the backstop.** Keep running the whole suite there. That
   run makes the record [your branches
   read](docs/record-lifecycle.md#how-other-machines-get-the-mainlines-record), and
@@ -239,9 +245,9 @@ commands and one for writing and fixing tests. If your client uses MCP, [add the
 server](docs/agent-workspace-api.md#add-the-mcp-server). An agent can find every
 guide in [`llms.txt`](https://variance-authority.dev/llms.txt).
 
-**In CI.** [Make a slow suite faster](docs/path-faster-ci.md) in four steps, from
-[splitting it across jobs](docs/sharding.md) by how long each test file took, to
-running only what a change needs. [Share the main branch's
+**In CI.** [Make a slow suite faster](docs/path-faster-ci.md) one step at a time:
+[split it across jobs](docs/sharding.md) by how long each test file took, run only
+what a change needs, then let the next push run only what it changed. [Share the main branch's
 results](docs/sharing.md), so that a laptop and a pull request can both read them.
 
 **With your team.** [Review a pull request](docs/path-code-review.md) with the
@@ -281,7 +287,8 @@ service, on your own infrastructure.
   it against software we do not control.
 - **Read the code.** [`packages/`](packages) holds what we publish to npm. [What
   each package is for](docs/architecture.md#packages) also says what each one
-  requires.
+  requires. [`editors/`](editors) holds the VS Code and WebStorm plugins, and
+  [`jvm/`](jvm/README.md) the recorder for Java and Kotlin tests.
 - **Take part.** [Open an
   issue](https://github.com/Variance-Authority/variance-authority/issues) with a
   question or a bug. [CONTRIBUTING.md](CONTRIBUTING.md) covers setting up a
