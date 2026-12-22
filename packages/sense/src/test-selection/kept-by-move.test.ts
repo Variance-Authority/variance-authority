@@ -20,8 +20,8 @@ function kept(at: keyof typeof GIT, moving: Partial<Moving> = {}) {
     tests: [FILE],
     sameProbes: true,
     to: { commit: 'new', tests: [FILE], runs: undefined },
-    // Every commit the decision asks to have placed stands where `ran` does.
-    git: new Map([...commitsOf(held)].map((commit) => [commit, GIT[at].said])),
+    // The old pin is behind the milestone; every other commit the decision asks to have placed stands where `ran` does.
+    git: new Map([...commitsOf(held)].map((commit) => [commit, commit === PINNED!.commit ? GIT.before.said : GIT[at].said])),
     shallow: GIT[at].shallow,
     ...held,
   });
@@ -50,6 +50,14 @@ describe('what a record keeps when it moves', () => {
     const layer = { pinned: PINNED, ran: [{ commit: 'ran', files: [FILE], carriedFrom: ['pushed'] }] } as Moving['layer'];
 
     expect(kept('apart', { layer })).toMatchObject({ whole: [FILE], ran: [{ carriedFrom: ['pushed', 'ran'] }], dropped: [] });
+  });
+
+  it('keeps every case of a file a results-only run landed, though a later run ran one of them alone', () => {
+    const ledger = { pinned: PINNED, ran: [{ commit: 'ran', files: [FILE] }] };
+    const runs = { commit: 'ran', over: 'pin', runs: 1, standing: [{ commit: 'pin', files: [FILE] }], landings: [{ files: [], partly: [FILE], cases: { [FILE]: ['x'] } }] } as unknown as Moving['runs'];
+
+    expect(kept('since', { layer: ledger as Moving['layer'], runs })).toMatchObject({ whole: [], partly: [FILE] });
+    expect(kept('since', { layer: { ...ledger, cased: ledger.ran } as Moving['layer'], runs })).toMatchObject({ whole: [FILE], partly: [] });
   });
 
   it('drops a file the record holds no row of', () => {

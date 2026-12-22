@@ -94,7 +94,7 @@ export function commitsOf({ layer, commit, runs }: Pick<Moving, 'layer' | 'commi
 
 /** What the record keeps of the checkout's runs, and what the milestone answers for instead. */
 export interface Kept {
-  /** The files kept with every case. */
+  /** The files kept with every case: a run that counts finished them, or landed only their cases. */
   readonly whole: ReadonlySet<string>;
   /** Of each other file kept, the cases whose last run counts. */
   readonly partly: ReadonlyMap<string, ReadonlySet<string>>;
@@ -110,7 +110,9 @@ export interface Kept {
 }
 
 /** What {@link runsAfter} is told is kept. */
-interface KeptRuns extends Pick<Kept, 'whole' | 'partly'> {
+interface KeptRuns {
+  /** Every file kept of the ledger's rows, in whole or in part. */
+  readonly files: readonly string[];
   /** The files whose row stands where the checkout's own run finished them. */
   readonly rows: ReadonlySet<string>;
   /** The runs record's landings and stands with only what is kept of each, and none of which nothing is. */
@@ -194,9 +196,13 @@ export function keptByMove(moving: Moving): Kept {
   // none of them ran at would charge each test the change between that commit
   // and the milestone, which none of them saw.
   const named = states.find((state) => state.commit === commit)?.commit ?? to.commit;
+  // A run that landed only cases landed all of its files', so it keeps those a
+  // later run in part did not name. The runs record does not list it, so it dates none.
+  const alone = new Set(cased.stands.flatMap((state) => state.files));
   return {
-    whole, partly, ran: states, cased: cased.stands, dropped: ran.refused, commit: named,
-    runs: runsAfter(runs, named, to, { rows, whole, partly, landings, standing }),
+    whole: new Set([...whole, ...alone]), partly: new Map([...partly].filter(([file]) => !alone.has(file))),
+    ran: states, cased: cased.stands, dropped: ran.refused, commit: named,
+    runs: runsAfter(runs, named, to, { files: [...whole, ...partly.keys()], rows, landings, standing }),
   };
 }
 
@@ -255,7 +261,7 @@ function runsAfter(
   held: CommitRuns | undefined,
   commit: string,
   to: Moving['to'],
-  { rows, whole, partly, landings: own, standing: stood }: KeptRuns,
+  { files: kept, rows, landings: own, standing: stood }: KeptRuns,
 ): CommitRuns | undefined {
   if (held === undefined) return undefined;
   // The install and texts the record kept were measured at the commit it
@@ -304,7 +310,7 @@ function runsAfter(
   }
   // Where the record cannot place a kept test, it stands where the runs started,
   // assumed, and with no start the record does not say (`commit-runs.ts`).
-  const unplaced = [...whole, ...partly.keys()].filter((file) => !placed.has(file));
+  const unplaced = kept.filter((file) => !placed.has(file));
   if (held.over !== undefined) standAt({ commit: held.over, files: [], assumed: true }, unplaced);
   const known = unplaced.length === 0 || held.over !== undefined;
   const standing = [...groups.values()]

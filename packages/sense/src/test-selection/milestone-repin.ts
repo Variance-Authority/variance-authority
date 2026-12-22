@@ -69,20 +69,34 @@ export type RepinRefusal =
  */
 export async function repinOwnLayer(coverageFile: string, record: LastFetched, root: string): Promise<Repin> {
   const to = pinOf(record);
-  const refusal = (layer: OwnLayer | undefined): MoveRefusal | undefined =>
-    moveRefused(layer, to) ?? offLine(ancestor(root, to.commit, 'HEAD'), ancestor(root, layer!.pinned!.commit, to.commit));
+  // One process per pair of commits, across the checks before the lock and under it.
+  const asked = new Map<string, boolean | undefined>();
+  const isAncestor: IsAncestor = (older, newer) => {
+    const key = `${older}..${newer}`;
+    if (!asked.has(key)) asked.set(key, ancestor(root, older, newer));
+    return asked.get(key);
+  };
+  const refusal = (layer: OwnLayer | undefined): MoveRefusal | undefined => {
+    const why = moveRefused(layer, to);
+    if (why !== undefined) return why;
+    const inHead = isAncestor(to.commit, 'HEAD');
+    return offLine(inHead, inHead === true ? isAncestor(layer!.pinned!.commit, to.commit) : undefined);
+  };
   const why = refusal(await readOwnLayer(coverageFile));
   if (why !== undefined) return { repinned: false, why };
   // Re-read under the lock since a landing can change the ledger.
   const locked = await withIndexLock(coverageFile, async (): Promise<Repin> => {
     const layer = await readOwnLayer(coverageFile);
     const refused = refusal(layer);
-    return refused === undefined ? repin(coverageFile, record, root, layer!) : { repinned: false, why: refused };
+    return refused === undefined ? repin(coverageFile, record, root, layer!, isAncestor) : { repinned: false, why: refused };
   });
   return locked.held ? locked.value : { repinned: false, why: 'busy' };
 }
 
-async function repin(coverageFile: string, record: LastFetched, root: string, layer: OwnLayer): Promise<Repin> {
+/** Whether `older` is an ancestor of `newer`; `undefined` when Git cannot say. */
+type IsAncestor = (older: string, newer: string) => boolean | undefined;
+
+async function repin(coverageFile: string, record: LastFetched, root: string, layer: OwnLayer, isAncestor: IsAncestor): Promise<Repin> {
   let ownBytes: Buffer;
   let own: TestCoverage;
   let milestone: Buffer;
@@ -113,12 +127,11 @@ async function repin(coverageFile: string, record: LastFetched, root: string, la
     ...held, tests: [...new Set(own.tests.map((test) => test.file))],
     sameProbes: instrumentation === own.instrumentation,
     to: { commit: record.commit, tests: milestoneTests, runs: published },
-    git: new Map([...commitsOf(held)].map((at) => [at, ancestry(root, at, record.commit, layer.pinned!.commit)])),
+    git: new Map([...commitsOf(held)].map((at) => [at, ancestry(isAncestor, at, record.commit, layer.pinned!.commit)])),
     shallow: shallow(root),
   });
   const kept = new Set(ran.flatMap((state) => state.files));
   const casedKept = new Set(cased.flatMap((state) => state.files));
-  const keptCases = new Set([...whole, ...casedKept]);
   // Under the milestone's probes, so a subset of nothing lays the milestone as it is.
   const subset = { ...ownSubset(own, kept), instrumentation, commit };
   const ownCases = caseSectionsOf(ownBytes);
@@ -132,7 +145,7 @@ async function repin(coverageFile: string, record: LastFetched, root: string, la
   // the cases land through the edit between them.
   const edits = editsBetween(root, undefined, [record.commit, own.commit]);
   const ownTexts = textsOf(own);
-  const { merged, kept: keptIds } = repinnedCases(milestoneCases.index, ownCases.index, keptCases, (file) => {
+  const { merged, kept: keptIds } = repinnedCases(milestoneCases.index, ownCases.index, whole, (file) => {
     const [from, to] = [texts.get(file), ownTexts.get(file)];
     return from === undefined || to === undefined ? undefined : edits(file, from, to);
   }, partly);
@@ -197,10 +210,10 @@ function repinnedEyes(milestone: Uint8Array | undefined, own: Uint8Array | undef
 }
 
 /** What Git says of the commit `at`, asked no further than the first answer that settles it. */
-function ancestry(root: string, at: string, milestone: string, pin: string): Ancestry {
-  const holdsMilestone = ancestor(root, milestone, at);
-  const inMilestone = holdsMilestone === false ? ancestor(root, at, milestone) : undefined;
-  return { holdsMilestone, inMilestone, holdsPin: inMilestone === false ? ancestor(root, pin, at) : undefined };
+function ancestry(isAncestor: IsAncestor, at: string, milestone: string, pin: string): Ancestry {
+  const holdsMilestone = isAncestor(milestone, at);
+  const inMilestone = holdsMilestone === false ? isAncestor(at, milestone) : undefined;
+  return { holdsMilestone, inMilestone, holdsPin: inMilestone === false ? isAncestor(pin, at) : undefined };
 }
 
 /** Whether `older` is an ancestor of `newer` in `root`, or `undefined` when Git cannot say. */
