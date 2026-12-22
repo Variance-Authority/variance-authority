@@ -19,6 +19,7 @@ import {
   type SetExecutionModule,
 } from './execution-set-format.js';
 import { writeTestCoverage } from './coverage-snapshot.js';
+import { index as settledIndex } from './__fixtures__/case-indexes.js';
 import { sectionOf, type ReadingsShape } from './__fixtures__/readings.js';
 
 /** The regions of `src/shared.ts`, which every run here loads whole. */
@@ -140,6 +141,20 @@ describe('landCases', () => {
       new Map([['src/shared.ts', 'v1:base']]));
 
     expect(readingsOf(sections.readings, sections.index, 'a.test.ts > one')!.map(({ count, stopped }) => [count, stopped])).toEqual([[1, false], [1, true]]);
+  });
+
+  it('replaces the rows of the case a shard ran of a file it left unfinished, and keeps the record\'s of a case its seed carried', async () => {
+    const [ran, carried] = ['b.test.ts > two', 'b.test.ts > three'];
+    const calling = (alpha: string[], beta: string[], gamma: string[]) =>
+      settledIndex([ran, carried], { 'src/shared.ts': [['alpha', alpha], ['beta', beta], ['gamma', gamma]] }, undefined, () => false);
+    const same = [{ file: 'src/shared.ts', sourceDigest: 'v1:base' }];
+    const seeded = await shard('shard-1.bin', calling([carried], [], [ran]), undefined, undefined, [ran]);
+
+    const { sections } = await landCases(record, { index: calling([ran], [carried], []) }, root, {
+      path: seeded, coverage: { commit: 'c0ffee', tests: [{ file: 'b.test.ts', complete: false }], modules: same },
+    }, new Map([['src/shared.ts', 'v1:base']]));
+
+    expect(read(sections.index)).toEqual({ [ran]: ['gamma'], [carried]: ['alpha', 'beta'] });
   });
 
   it('keeps the readings of a case a shard ran again over the inputs its own landing named', async () => {

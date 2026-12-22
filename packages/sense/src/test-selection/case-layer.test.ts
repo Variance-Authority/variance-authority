@@ -43,6 +43,18 @@ describe('layerCaseIndex', () => {
     expect(read(merged).regions['src/shared.ts']!.rare).toEqual(['a.test.ts > two']);
   });
 
+  it('replaces a case of an unfinished file that ran to its end, and lays over one that stopped or did not say', () => {
+    const laidWhen = (stopped: boolean | undefined) => {
+      const fresh = index(['a.test.ts > one'], { 'src/shared.ts': [['entry', []], ['rare', ['a.test.ts > one']]] }, undefined, () => stopped);
+      return read(layerCaseIndex(suite, fresh, ran(['a.test.ts'], [])).merged).regions['src/shared.ts'];
+    };
+
+    expect(laidWhen(false)).toEqual({ entry: ['b.test.ts > three'], rare: ['a.test.ts > one', 'a.test.ts > two'] });
+    const laidOver = { entry: ['a.test.ts > one', 'b.test.ts > three'], rare: ['a.test.ts > one', 'a.test.ts > two'] };
+    expect(laidWhen(true)).toEqual(laidOver);
+    expect(laidWhen(undefined)).toEqual(laidOver);
+  });
+
   it('retires the cases of a test file the checkout no longer holds', () => {
     const fresh = index(['a.test.ts > one'], { 'src/shared.ts': [['entry', ['a.test.ts > one']], ['rare', []]] });
 
