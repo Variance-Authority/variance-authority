@@ -1,7 +1,7 @@
 // compass: variance-authority.reach
 import { execFileSync } from 'node:child_process';
 import { mkdir, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { dirname } from 'node:path';
 import { encodeAsSetExecutionIndex, encodeExecutionIndex } from '@variance-authority/sense/execution';
 import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { writeTestCoverage } from '@variance-authority/sense/coverage';
