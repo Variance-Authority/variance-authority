@@ -74,8 +74,8 @@ You need Node.js 22.15 or newer.
    [Cargo](docs/rust.md)
 2. Run the whole suite once. That run writes the record.
 3. Change a line and run your tests again with `VARIANCE_AUTHORITY_SINCE` set.
-   Left empty, as here, it checks each test file against what changed since that
-   file last ran to the end:
+   Leave it empty to run the test files your edits reach since each last ran to
+   the end:
 
 ```bash
 $ VARIANCE_AUTHORITY_SINCE= npm test
@@ -97,9 +97,10 @@ others, the runner's page gives the command.
   cases from it against the real code. [What the models cover, and what they do
   not](docs/selection-safety.md#the-safeguards-are-model-checked).
 - **Your main branch is the backstop.** Keep running the whole suite there. That
-  run makes the record your branches read, and it catches [what a skip can
-  miss](docs/selection-safety.md#what-no-record-shows), such as a change to a
-  file a test reads without importing it.
+  run makes the record [your branches
+  read](docs/record-lifecycle.md#how-other-machines-get-the-mainlines-record), and
+  it catches [what a skip can miss](docs/selection-safety.md#what-no-record-shows),
+  such as a change to a file a test reads without importing it.
 - **You can watch before you skip.** [Compare its choice with your full
   run](docs/selection-safety.md#try-it-before-it-skips-anything) on your own pull
   requests until you are convinced.
@@ -141,7 +142,7 @@ your tests already reach:
   to the failing test. The [external cases](cases/README.md) run real hosts and
   runners.
 - Run a smaller example: [choose UI states from the source
-  graph](examples/selection-reuse), [find a change that moves no
+  graph](examples/selection-reuse), [find a change that alters no
   pixel](examples/structural-change), or [separate an edit from an unstable
   image](examples/dynamic-route-flake).
 - Read [what each package is for](docs/architecture.md#packages) and [why the

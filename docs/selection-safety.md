@@ -290,8 +290,8 @@ Some mistakes in a selector look like success: a test that should have run is
 skipped, and the run is green. So the rules for when a skip is allowed at all are
 also written as models in
 [TLA+](https://lamport.azurewebsites.net/tla/tla.html), a language for describing
-a system's states precisely enough for a program to visit all of them. Two
-models cover selection at a gate:
+a system's states precisely enough for a program to visit all of them. For
+selection at a gate, the models cover these decisions:
 
 - **Whether the evidence is good enough.** A test with no recording, with an
   incomplete one, or with a dependency graph older than a package update must
