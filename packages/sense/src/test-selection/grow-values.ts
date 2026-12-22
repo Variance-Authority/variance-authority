@@ -13,6 +13,7 @@ import { lengthOf, literalsOf, offered, orderedAgainst } from './grow-values-can
 import { classOf, FAMILIES, kindOf, type Candidate, type HandedCandidate } from './grow-values-classes.js';
 import { BINDING, handedOf } from './grow-values-notes.js';
 import { guardText, outcome } from './grow-values-outcome.js';
+import type { ParameterTest } from './grow-values-parts.js';
 
 /** One function of a module's text, as the addon reads it: its parameters and the guards it makes of them. */
 export interface FunctionGuards {
@@ -21,6 +22,8 @@ export interface FunctionGuards {
   /** Its parameter bindings, in the order the story tap hands them; none for a generator. */
   readonly parameters: readonly string[];
   readonly guards: readonly ParameterGuard[];
+  /** The tests it makes of them whose members, pattern pieces and steps can be asked for one at a time. */
+  readonly tests: readonly ParameterTest[];
   /** Whether it is a generator, whose calls the story tap hands nothing of. */
   readonly generator: boolean;
 }

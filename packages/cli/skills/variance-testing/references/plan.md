@@ -76,6 +76,8 @@ for each of these, wherever you first noticed it:
   the behaviour that would go wrong;
 - a region `grow` lists as unwalked, "no case runs it";
 - an input class no case handed, from a story or `grow`'s Values;
+- a part of a test Values says no noted value needs, such as one member of a
+  list, with the input it computed;
 - a cell that one arranged state has cases for and another does not. Its break
   is guarded by that state, as a table row's is by its conditions.
 

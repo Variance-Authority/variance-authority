@@ -210,7 +210,7 @@ fn handed_imports(program: &Program, own: &[String]) -> HashSet<SymbolId> {
 }
 
 /// Every module-level binding the module exports, under any name.
-fn exported_symbols(program: &Program, scoping: &Scoping) -> HashSet<SymbolId> {
+pub(crate) fn exported_symbols(program: &Program, scoping: &Scoping) -> HashSet<SymbolId> {
     let resolved = |it: &IdentifierReference| it.reference_id.get().and_then(|id| scoping.get_reference(id).symbol_id());
     let mut exported = HashSet::new();
     for statement in &program.body {

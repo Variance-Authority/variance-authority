@@ -20,8 +20,8 @@
 //! A value no parameter holds is guarded too, where the guard reads it: a
 //! local the function declares, however often it is written, and a call tested
 //! with no local between, `read() ?? fallback`, by more than a bare condition:
-//! `if (has(v))` and `!has(v)` read a predicate's truth, which the branch taken
-//! already says, where `first(v) || []` hands its value on. The instrument
+//! a predicate, `if (has(v))` or `!has(v)`, is read by its parts in
+//! `region_parts`, where `first(v) || []` hands its value on. The instrument
 //! passes it through the tap there, so a write before the guard changes nothing it is
 //! said with, and the guard carries the key the tap notes it under, its site:
 //! the local's name, or the call's callee's, and the line. A member read of
@@ -49,7 +49,7 @@ use std::collections::{HashMap, HashSet};
 use napi_derive::napi;
 use oxc_ast::ast::*;
 use oxc_ast_visit::Visit;
-use oxc_semantic::Scoping;
+use oxc_semantic::{Scoping, Semantic};
 use oxc_span::{GetSpan, Span};
 use oxc_syntax::symbol::SymbolId;
 use oxc_ast_visit::walk;
@@ -59,6 +59,7 @@ use variance_sense_instrument::native::{bare, bounded, member_path, noted, param
 use crate::read::Lines;
 use crate::block_owner::innermost_function;
 use crate::region_effects::{addresses, parsed};
+use crate::region_parts::{tested, ParameterTest, Tested};
 
 /// What one function tests its parameters by.
 #[napi(object)]
@@ -69,6 +70,8 @@ pub struct FunctionGuards {
     /// Its parameter bindings, in the order the story tap hands them; none for a generator.
     pub parameters: Vec<String>,
     pub guards: Vec<ParameterGuard>,
+    /// The tests whose members, pattern pieces and steps can be asked for one at a time.
+    pub tests: Vec<ParameterTest>,
     /// Whether it is a generator, whose calls the story tap hands nothing of.
     pub generator: bool,
 }
@@ -113,10 +116,11 @@ pub fn region_guards(source: String, file: String) -> Option<Vec<FunctionGuards>
 }
 
 pub(crate) fn guards_of(source: &str, file: &str) -> Option<Vec<FunctionGuards>> {
-    parsed(source, file, |blocks, program, semantic, at16| guards(source, blocks, program, semantic.scoping(), at16))
+    parsed(source, file, |blocks, program, semantic, at16| guards(source, blocks, program, semantic, at16))
 }
 
-fn guards(source: &str, blocks: &[Block], program: &Program, scoping: &Scoping, at16: &dyn Fn(u32) -> u32) -> Vec<FunctionGuards> {
+fn guards<'a>(source: &str, blocks: &[Block], program: &Program<'a>, semantic: &Semantic<'a>, at16: &dyn Fn(u32) -> u32) -> Vec<FunctionGuards> {
+    let scoping = semantic.scoping();
     let mut visit = Guards { source, scoping, params: HashMap::new(), lists: Vec::new(), generators: Vec::new(), mutated: HashSet::new(), moved: HashSet::new(), rewritten: HashSet::new(), written: HashSet::new(), held: HashMap::new(), returned: HashMap::new(), found: Vec::new() };
     Sites::new(&mut visit).visit_program(program);
 
@@ -125,7 +129,7 @@ fn guards(source: &str, blocks: &[Block], program: &Program, scoping: &Scoping, 
     for (ordinal, address) in addresses(blocks).into_iter().enumerate() {
         if blocks[ordinal].kind == Kind::Function {
             at_ordinal.insert(ordinal, out.len());
-            out.push(FunctionGuards { address, parameters: Vec::new(), guards: Vec::new(), generator: false });
+            out.push(FunctionGuards { address, parameters: Vec::new(), guards: Vec::new(), tests: Vec::new(), generator: false });
         }
     }
     // A function a comment leaves out has no region: what it binds is not its neighbour's.
@@ -142,22 +146,31 @@ fn guards(source: &str, blocks: &[Block], program: &Program, scoping: &Scoping, 
         }
     }
     let lines = Lines::new(source);
-    for found in visit.found {
-        let Some((name, bound_at)) = visit.params.get(&found.symbol) else { continue };
-        if scoping.get_resolved_references(found.symbol).any(|reference| reference.is_write()) {
+    let rewritten = |symbol: SymbolId| scoping.get_resolved_references(symbol).any(|reference| reference.is_write());
+    // An element moves when the array is written or reordered; a property, when it or a computed member is written.
+    let moved = |symbol: SymbolId, path: Option<&str>| {
+        path.is_some_and(|path| {
+            visit.written.contains(&(symbol, path.to_owned())) || visit.rewritten.contains(&symbol) || (path.starts_with('[') && visit.moved.contains(&symbol))
+        })
+    };
+    for Tested { symbol, path, mut test } in tested(source, program, semantic, &|symbol| visit.params.contains_key(&symbol)) {
+        let Some((name, bound_at)) = visit.params.get(&symbol) else { continue };
+        if rewritten(symbol) || moved(symbol, path.as_deref()) {
             continue;
         }
+        let Some(at) = own(*bound_at) else { continue };
+        test.name = format!("{name}{}", path.unwrap_or_default());
+        if !out[at].tests.contains(&test) {
+            out[at].tests.push(test);
+        }
+    }
+    for found in visit.found {
+        let Some((name, bound_at)) = visit.params.get(&found.symbol) else { continue };
         let changed = match (&found.path, &found.subject) {
-            // An element moves when the array is written or reordered; a property, when it or a computed member is written.
-            (Some(path), _) => {
-                visit.written.contains(&(found.symbol, path.clone()))
-                    || visit.rewritten.contains(&found.symbol)
-                    || (path.starts_with('[') && visit.moved.contains(&found.symbol))
-            }
             (None, Subject::Length) => visit.mutated.contains(&found.symbol),
-            (None, _) => false,
+            (path, _) => moved(found.symbol, path.as_deref()),
         };
-        if changed {
+        if rewritten(found.symbol) || changed {
             continue;
         }
         let Some(at) = own(*bound_at) else { continue };

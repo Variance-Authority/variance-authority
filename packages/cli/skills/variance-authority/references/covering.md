@@ -694,9 +694,9 @@ unknown.
 A value no parameter holds that a guard tests is listed too,
 once for each place a guard reads it, with the classes the `returned` notes
 say it was there. A call tested with no local between, `read() ?? fallback`,
-is listed as `read()`, with what it returned; one only a bare condition tests,
-`if (has(v))` or `!has(v)`, is not listed, since the branch it took says its
-truth. A local the function declares is
+is listed as `read()`, with what it returned. One only a bare condition tests,
+`if (has(v))` or `!has(v)`, has no such row, since the branch it took says its
+truth; what it tests a string by is read in parts, below. A local the function declares is
 listed by its name, with what it held where the guard read it, whatever wrote
 it before; one declared once from a call, `const parts = split(value)` or with
 `await`, and never written again, is listed as `parts = split(value)`, with
@@ -769,6 +769,32 @@ own. One that lists no candidate stays just before the one listed after it. When
 as unread. It also names the test files of the cases that ran the
 function, to run with `VARIANCE_AUTHORITY_STORY=1`.
 
+A class says a string was handed, not which one. So where a function tests a
+handed string against a list, a pattern, a prefix, a suffix or a substring that
+the module spells out, the test is replayed on every value the stories noted,
+whole and again without each of its parts. A part whose absence changes no
+answer gets a row under the parameters, with its line:
+
+```text
+line 14, payloadMethods.has(method.toUpperCase()): no noted value needs 'PATCH', .toUpperCase(); computed, would answer differently without: 'PATCH', 'patch'
+line 78, contentType.startsWith("text/"): every yes came from one value, so no case tells the test from === that value; computed second yes: 'text/x'
+```
+
+- A part is a member of the list, an optional group or an alternative of the
+  pattern, or a string method the value passes through on its way to the test,
+  such as `.toUpperCase()` or `.split(";").shift()`.
+- A `computed` input was worked out from the module's text and replayed there.
+  It is a value to hand the function, not one a case handed, and an earlier
+  branch may answer it first. `the same` means each member is its own input.
+- A part no computed input tells apart gets no row: it may be redundant.
+- A note cut short is not replayed. The row counts it as not read whole.
+
+A row says that no case would notice the part gone. It does not say the code is
+wrong. Hand the computed input to the function through a test, and assert the
+result the requirement names. No row is given for a test whose list or pattern
+the module does not spell out, or whose pattern cannot be replayed safely, such
+as one with a lookaround or a back reference.
+
 Then the function's calls are read as states. A call is one `handed` note, and
 its state is where each guard, in line order, would send what it was handed: `truthy`
 or `falsy`, `nullish` or `held`, `true` or `false`, `throws`, or `unread` where
@@ -814,8 +840,9 @@ where a case may have made it in what its story does not show: the story dropped
 or cut short what it recorded, the component was mounted in an earlier case, or it
 called itself in the render.
 
-`--format json` keeps all of this in `values`, and the states in each
-function's `states`, with the moves in `states.moves`.
+`--format json` keeps all of this in `values`, the parts of a test in each
+function's `parts`, and the states in its `states`, with the moves in
+`states.moves`.
 
 With neither `--function` nor `--since`, no change is named, and the
 "Values" section covers every function of the asked files instead, for a
