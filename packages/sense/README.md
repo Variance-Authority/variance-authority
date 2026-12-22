@@ -2657,6 +2657,18 @@ producer of an
 `ExecutionIndex` — and anything joining against one, such as an Eyes journal
 read by `variance distill` — has to key the same test by the same string.
 
+A Vitest or Jest run filtered to one project replaces what that project recorded
+of a file and keeps what the other projects did. When the record holds cases of
+the file in a project whose patterns take it and which the run left out, the file
+is recorded as incomplete: it is selected on every change, including one only
+the other project enters, until one run has every project that takes it. If you
+work in one project after a run of all of them, each file you run there that
+another project also runs is selected every time until then. A file only one
+project takes, and a record only one project ever fed, narrow as usual. Vitest 3
+and 4 do not report the name they give a left-out project that sets none, so set
+`test.name` on each project there. An Rstest run of one project (`--project`)
+replaces the whole file's record, so run all of a file's projects together.
+
 A case owns a crossing when the probe fired while that case was the one
 running, not inside a start-and-stop bracket around it. A suite runs its cases
 one at a time, so by default *the case running now* is a variable: the case

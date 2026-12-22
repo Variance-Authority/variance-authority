@@ -56,14 +56,14 @@ import { commitRunsText, storyRunsOver, withoutStoryRuns } from './commit-runs-t
 import { askCoverageFile } from './coverage-file.js';
 import { decodeExecutionTests } from './execution-format.js';
 import { anotherBuilds, layeredOver, recordBytes } from './format-layer.js';
-import type { RunCoverage } from './format.js';
+import { preconditionsAt, type RunCoverage } from './format.js';
 import { RecordWithoutCoverage } from './format-validation.js';
 import { openTestCoverage } from './format-view.js';
-import type { TestCoverage } from './coverage.js';
+import type { CoverageTest, TestCoverage } from './coverage.js';
 import { keepRecordedInstall, type KeptInstall } from './kept-install.js';
 import { keepRecordedTexts, landedTree, ranOverTexts, type KeptTexts, type LandedTree } from './kept-texts.js';
 import { landingsAfter, observedBy, whatLanded, type Landing, type RanTests } from './landings.js';
-import type { HeldTests } from './left-out.js';
+import { unlessLeftOut, type HeldTests } from './left-out.js';
 import type { Machine } from './machine.js';
 import { recordOwnCases, recordOwnRun } from './own-layer.js';
 import { recordBase, takeReadFor } from './record-base.js';
@@ -181,7 +181,7 @@ export interface StandingEntry {
  * {@link TestCoverage} is one.
  */
 export type RecordedTests = Pick<TestCoverage, 'instrumentation' | 'commit'> & {
-  readonly tests: readonly { readonly file: string }[];
+  readonly tests: readonly (Pick<CoverageTest, 'file'> & Partial<Pick<CoverageTest, 'preconditions'>>)[];
 };
 
 /**
@@ -193,11 +193,37 @@ export function laidProbes(current: Pick<TestCoverage, 'instrumentation' | 'modu
   return current.modules.length === 0 && current.tests.every((test) => test.complete) ? undefined : current.instrumentation;
 }
 
-/** The files and the cases the record at `coverageFile` holds, none where there is no record; the caller holds its lock. */
-export async function heldTests(coverageFile: string): Promise<HeldTests> {
+/**
+ * The files and the cases the record at `coverageFile` holds, none where there
+ * is no record, and the preconditions of those `asked` names; the caller holds
+ * its lock.
+ */
+async function heldTests(coverageFile: string, asked: ReadonlyMap<string, unknown>): Promise<HeldTests> {
   if (!existsSync(coverageFile)) return { files: [], cases: [] };
   const { index } = casesRecordedOver(coverageFile, ['index']);
-  return { files: (await recordedSnapshot(coverageFile))?.tests ?? [], cases: index === undefined ? [] : decodeExecutionTests(index) };
+  const files = (await recordedSnapshot(coverageFile, asked))?.tests ?? [];
+  return { files, cases: index === undefined ? [] : decodeExecutionTests(index) };
+}
+
+/**
+ * A run and its cases as they may land on the record at `coverageFile`, each
+ * file `leftOut` names a project for held to {@link unlessLeftOut}. The caller
+ * holds the record's lock and has prepared it: which record a run lands on is
+ * certain only then.
+ */
+export async function heldToLeftOut<Cases extends FreshCases | undefined>(
+  coverageFile: string,
+  current: RunCoverage,
+  cases: Cases,
+  leftOut: ReadonlyMap<string, readonly string[]> | undefined,
+): Promise<{ readonly current: RunCoverage; readonly cases: Cases }> {
+  if (leftOut === undefined || leftOut.size === 0) return { current, cases };
+  const tests = unlessLeftOut(current.tests, leftOut, await heldTests(coverageFile, leftOut));
+  return {
+    // A run that laid no module lands its cases alone and retires no row.
+    current: laidProbes(current) === undefined ? current : { ...current, tests },
+    cases: cases && { ...cases, run: { ...cases.run, tests } },
+  };
 }
 
 /**
@@ -445,13 +471,19 @@ export async function heldCommitRuns(
   }
 }
 
-/** The snapshot at `coverageFile` as the runs record reads it, or `undefined` when there is none to read. */
-export async function recordedSnapshot(coverageFile: string): Promise<RecordedTests | undefined> {
+/**
+ * The snapshot at `coverageFile` as the runs record reads it, or `undefined`
+ * when there is none to read. The files `asked` names carry their preconditions.
+ */
+export async function recordedSnapshot(coverageFile: string, asked?: ReadonlyMap<string, unknown>): Promise<RecordedTests | undefined> {
   try {
     return await askCoverageFile(coverageFile, (coverage) => ({
       instrumentation: coverage.instrumentation,
       ...(coverage.commit === undefined ? {} : { commit: coverage.commit }),
-      tests: Array.from(coverage.testPath.all(), (path) => ({ file: coverage.string(path) })),
+      tests: Array.from(coverage.testPath.all(), (path, test) => {
+        const file = coverage.string(path);
+        return asked?.has(file) === true ? { file, preconditions: preconditionsAt(coverage, (id) => coverage.string(id), test) } : { file };
+      }),
     }));
   } catch {
     return undefined;

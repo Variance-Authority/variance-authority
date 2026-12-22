@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import journalNames from './jest-journal-name.cjs';
 import journalFormat from './journal-format.cjs';
-import { journalsOf, oneTestPerFile, projectNamed, readProjectJournals } from './jest-projects.js';
+import { configuredProject, describedProject, journalsOf, oneTestPerFile, projectNamed, readProjectJournals } from './jest-projects.js';
 import type { CoverageTest } from './coverage.js';
 
 const file = 'test/greet.case.ts';
@@ -79,5 +79,28 @@ describe('the journals of a Jest run directory', () => {
     expect(journalsOf([journal], ['runs'], projectNamed('runs'))).toEqual([journal]);
     expect(journalsOf([journal], ['runs'], projectNamed({ name: 'skips', color: 'blue' }))).toEqual([]);
     expect(journalsOf([journal], ['runs'], projectNamed(undefined))).toEqual([]);
+  });
+});
+
+describe('a project of the configuration', () => {
+  const takes = (config: object, path: string): boolean => configuredProject(describedProject({ rootDir: '/repo/', ...config })).takes(path);
+
+  it('takes the files its patterns match under its own root, and none it ignores', () => {
+    const config = { testMatch: ['<rootDir>/test/*.case.ts'], testPathIgnorePatterns: ['<rootDir>/test/slow'] };
+    expect(takes(config, '/repo/test/a.case.ts')).toBe(true);
+    expect(takes(config, '/repo/elsewhere/a.case.ts')).toBe(false);
+    expect(takes(config, '/repo/test/slow.case.ts')).toBe(false);
+  });
+
+  it.each([
+    [{ testRegex: 'case' }, '/repo/a.case.ts', '/repo/a.test.ts'],
+    [{}, '/repo/a.test.ts', '/repo/a.case.ts'],
+  ])('reads %j as Jest does', (config, taken, left) => {
+    expect(takes(config, taken)).toBe(true);
+    expect(takes(config, left)).toBe(false);
+  });
+
+  it('takes every file where a preset may hold its patterns', () => {
+    expect(takes({ preset: 'ours' }, '/repo/a.case.ts')).toBe(true);
   });
 });

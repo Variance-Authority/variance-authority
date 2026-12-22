@@ -19,6 +19,7 @@ import { refuseUnreadable } from './precondition-entries.js';
 import { removeSeamModules, writeSeamModule, type SelectionRun } from './selection-run.js';
 import { handedTexts, namesItsMap } from './source-lines.js';
 import { type UnmappedNotes, type UnmappedStep, refuseTransformsAfter, unmappedSteps, watchUnmapped } from './unmapped-transforms.js';
+import { vitestProjects, type ProjectConfig } from './vitest-projects.js';
 import { readCommandLine, seedInBanner, type BannerContext } from './vitest-sequencer.js';
 
 /**
@@ -165,6 +166,8 @@ export function selectionPlugin(
     // TODO: record cases in a page — a drain per test in `beforeEach` and
     // `afterEach`, carried on each test's `meta` as the file's is.
     async config(config) {
+      // Vitest 3 and 4 drop a project `--project` left out before it resolves.
+      run.projects.push(() => vitestProjects(config as ProjectConfig, root, false));
       // Vite awaits this hook before the banner prints or a sequencer is
       // made, and both ask whether files are shuffled.
       const reading = readCommandLine(config.test?.sequence?.sequencer);
@@ -190,7 +193,10 @@ export function selectionPlugin(
       }
       await reading;
     },
-    configResolved: (config) => { resolved = config; },
+    configResolved: (config) => {
+      resolved = config;
+      run.projects.push(() => vitestProjects(config as ProjectConfig, root, true));
+    },
     // Vitest 3.1 and on, before any reporter starts: a command-line
     // `--reporter` leaves plugins in place, so the banner still names the seed.
     configureVitest(context) {

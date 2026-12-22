@@ -33,7 +33,7 @@ import { configuredPath, ownRoot, projectRoot, setupPaths } from './jest-config-
 import { mergedTransform } from './jest-preset.js';
 import { SELECTION_RUNTIME, selecting } from './jest-runtime-config.js';
 import { placingSequencer } from './jest-placing.js';
-import { projectNamed } from './jest-projects.js';
+import { describedProject, projectNamed, type JestProject } from './jest-projects.js';
 import { placingPaths, selectingFilter } from './jest-selection.js';
 import { handedRecord } from './nearest-record.js';
 import { recordFileFor } from './record-location.js';
@@ -225,6 +225,8 @@ export interface SelectionReporterConfig {
   readonly preconditions: readonly string[];
   /** Absolute paths of the preconditions declared for every test, whichever project ran it. */
   readonly declared?: readonly string[];
+  /** Every project of the configuration, those `--selectProjects` leaves out included. */
+  readonly projects?: readonly JestProject[];
   /** The probe recipe the transforms placed; `presence` when absent. */
   readonly mode?: InstrumentMode;
   /** Whether that recording follows each case through the async context, and names the runaways. */
@@ -353,6 +355,7 @@ export function withTestSelection(
     root,
     coverageFile,
     preconditions: [...new Set(preconditions)],
+    ...(inline === undefined ? {} : { projects: inline.map(describedProject) }),
     ...(declared.length === 0 ? {} : { declared }),
     ...(mode === undefined ? {} : { mode }),
     ...(options.continuations === true ? { continuations: true } : {}),

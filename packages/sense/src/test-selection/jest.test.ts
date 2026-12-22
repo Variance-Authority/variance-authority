@@ -190,7 +190,13 @@ describe('withTestSelection for Jest', () => {
     ]);
     expect(configured.reporters).toEqual([
       'default',
-      [SELECTION_REPORTER, { root: '/repo', coverageFile: '/repo/coverage.bin', preconditions: ['/repo/packages/node/setup.js'] }],
+      [SELECTION_REPORTER, {
+        root: '/repo',
+        coverageFile: '/repo/coverage.bin',
+        preconditions: ['/repo/packages/node/setup.js'],
+        // Named here because a run of one project never tells the reporter of another.
+        projects: [expect.objectContaining({ name: 'node' }), expect.objectContaining({ name: 'dom' })],
+      }],
     ]);
   });
 

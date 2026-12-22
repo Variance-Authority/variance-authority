@@ -1,0 +1,78 @@
+import { execFile } from 'node:child_process';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+import { afterAll, describe, expect, it } from 'vitest';
+import { readTestCoverage } from './coverage-snapshot.js';
+import { selectTestFiles } from './file-readers.js';
+
+// One test file two projects run, each entering a function of its own, recorded
+// through the real seams: a run of every project, then a run of one.
+const repository = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..');
+const directories: string[] = [];
+
+afterAll(async () => {
+  await Promise.all(directories.map((directory) => rm(directory, { recursive: true, force: true })));
+});
+
+const RUNNERS = [
+  { runner: 'Vitest', fixture: 'env-projects-vitest', bin: 'vitest/vitest.mjs', args: ['run', '--config', 'vitest.config.ts'], only: (names: readonly string[]) => names.flatMap((name) => ['--project', name]) },
+  { runner: 'Jest', fixture: 'env-projects-jest', bin: 'jest/bin/jest.js', args: ['--config', 'jest.config.mjs', '--watchman=false'], only: (names: readonly string[]) => (names.length === 0 ? [] : ['--selectProjects', ...names]) },
+] as const;
+
+describe.each(RUNNERS)('a file two $runner projects run', ({ fixture, bin, args, only }) => {
+  const at = `packages/sense/test/fixtures/${fixture}`;
+
+  /** The record the runs of `chosen` left, one after another; a run of no names takes every project. */
+  async function recordAfter(...chosen: readonly (readonly string[])[]): Promise<string> {
+    const directory = await mkdtemp(resolve(tmpdir(), 'variance-authority-left-out-'));
+    directories.push(directory);
+    const coverageFile = resolve(directory, 'coverage.bin');
+    for (const names of chosen) {
+      await promisify(execFile)(
+        process.execPath,
+        [resolve(repository, 'node_modules', bin), ...args, ...only(names)],
+        {
+          cwd: resolve(repository, at),
+          env: {
+            ...process.env,
+            VARIANCE_AUTHORITY_COVERAGE: coverageFile,
+            VARIANCE_AUTHORITY_CACHE: directory,
+            VARIANCE_AUTHORITY_JEST_CACHE: resolve(directory, 'cache'),
+          },
+        },
+      );
+    }
+    return coverageFile;
+  }
+
+  /** The tests an edit to `line` of the source selects. */
+  async function selectedBy(coverageFile: string, line: number): Promise<readonly string[]> {
+    const path = `${at}/src/which.ts`;
+    return selectTestFiles(coverageFile, `--- a/${path}\n+++ b/${path}\n@@ -${line} +${line} @@\n-  old\n+  new\n`);
+  }
+
+  const whole = async (coverageFile: string): Promise<boolean | undefined> =>
+    (await readTestCoverage(coverageFile)).tests.find(({ file }) => file === `${at}/test/which.case.ts`)?.complete;
+
+  // Lines of the fixture's source: the body of `mobile` and the body of `desktop`.
+  const MOBILE = 2;
+  const DESKTOP = 6;
+
+  it('is selected by an edit only the project a later run left out enters', async () => {
+    const coverageFile = await recordAfter([], ['mobile']);
+    expect(await selectedBy(coverageFile, DESKTOP)).toEqual([`${at}/test/which.case.ts`]);
+  }, 120_000);
+
+  it('is whole once every project that takes it ran, whichever other project did not', async () => {
+    expect(await whole(await recordAfter([], ['mobile'], ['mobile', 'desktop']))).toBe(true);
+  }, 120_000);
+
+  it('still narrows in a record one project alone feeds', async () => {
+    const coverageFile = await recordAfter(['mobile'], ['mobile']);
+    expect(await selectedBy(coverageFile, DESKTOP)).toEqual([]);
+    expect(await selectedBy(coverageFile, MOBILE)).toEqual([`${at}/test/which.case.ts`]);
+  }, 120_000);
+});

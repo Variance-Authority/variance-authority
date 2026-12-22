@@ -61,8 +61,7 @@ import {
 } from './observed.js';
 import { commitOf } from './commit.js';
 import { noteAnEmptyRecord } from './finished-files.js';
-import { heldTests, laidProbes, landRun } from './commit-runs.js';
-import { unlessLeftOut } from './left-out.js';
+import { heldToLeftOut, laidProbes, landRun } from './commit-runs.js';
 import { markCheckout } from './cache-layers.js';
 import { repositoryRoot } from './repository-root.js';
 import { busyIndex, withIndexLock } from './index-lock.js';
@@ -443,11 +442,8 @@ export async function recordExecution(
     // A worktree layers onto the repository's months of recording rather than
     // onto nothing. A no-op here and after the first run.
     await prepareRecord(lock, root, laidProbes(current), { cacheRoot: options.cacheRoot });
-    // Read here, because the record this lands on is certain only once it is prepared.
-    const rows = options.leftOut === undefined || options.leftOut.size === 0 ? tests : unlessLeftOut(tests, options.leftOut, await heldTests(coverageFile));
-    // A run that laid no module lands its cases alone and retires no row.
-    const laid = laidProbes(current) === undefined ? current : { ...current, tests: rows };
-    await landRun(coverageFile, laid, root, options.cacheRoot, cases && { ...cases, run: { ...cases.run, tests: rows } }, options.checks === undefined ? undefined : landedChecks(options.checks, commit));
+    const laid = await heldToLeftOut(coverageFile, current, cases, options.leftOut);
+    await landRun(coverageFile, laid.current, root, options.cacheRoot, laid.cases, options.checks === undefined ? undefined : landedChecks(options.checks, commit));
     markCheckout(repositoryRoot(root), options.cacheRoot);
   });
   if (!merged.held) {

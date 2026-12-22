@@ -13,7 +13,7 @@ export default withTestSelection(
     root,
     test: {
       projects: [
-        withTestSelection({ root, test: { name: 'one', include: ['one.case.ts'] } }, { coverageFile, include }),
+        withTestSelection({ root, test: { name: 'one', include: ['one.case.ts', ...entries('FIXTURE_ONE_ALSO')] } }, { coverageFile, include }),
         withTestSelection(
           { root, test: { name: 'two', include: [process.env['FIXTURE_TWO_INCLUDE'] ?? 'two.case.ts'] } },
           { coverageFile, include, preconditions: entries('FIXTURE_PROJECT_PRECONDITIONS') },

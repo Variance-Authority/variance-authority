@@ -25,6 +25,7 @@ import {
 } from './__fixtures__/carry-stories.js';
 import { endpointsThenRunElsewhere, endpointsInProcess } from './__fixtures__/carry-endpoints.js';
 import { pathsInProcess } from './__fixtures__/carry-visits.js';
+import { oneProjectThenRunElsewhere } from './__fixtures__/carry-projects.js';
 import { partialRunAfterCarry, timesInProcess } from './__fixtures__/carry-times.js';
 import { forgetKept, selectedFromTree } from './__fixtures__/carry-tree.js';
 
@@ -95,6 +96,10 @@ describe('a record carried through a history, asked in-process', () => {
 
   it('compares a top level whose carried cases an import edit dropped as unmeasured, never as no longer run', async () => {
     await importEditedThenRunElsewhere(comparedInProcess);
+  });
+
+  it('keeps what a project entered when a run of another project of the same file lands, and owes the file until both run', async () => {
+    await oneProjectThenRunElsewhere(selected);
   });
 
   it.each([['after', false], ['before', true]] as const)('gives a case a partial run left out the newer mainline record\'s evidence and date, and selects the file by it, that record read %s the run', async (_, readFirst) => {
