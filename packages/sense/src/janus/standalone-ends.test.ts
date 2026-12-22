@@ -32,7 +32,7 @@ it('keeps complete outcomes from the asked file and leaves a duplicate name unju
   caseBreaks.lineWriter<Row>(directory)({ file, name: 'twice', invocation: 1 });
 
   expect(await stoppedEnds(root, root, FILE, true)).toEqual(new Map([
-    ['first', { stopped: true, entered: false, over: true, last: { case: 'first', attempt: 1, ended: 'failed' }, asked: FILE }],
+    ['first', { stopped: true, over: true, last: { case: 'first', attempt: 1, ended: 'failed' }, asked: FILE }],
     ['twice', undefined],
   ]));
 });
@@ -45,7 +45,7 @@ it('reads an outcome Jest names by the real path when the root is asked through 
   caseBreaks.lineWriter<Row>(standaloneEndEnv(root)[standalone.ENDS_VARIABLE]!)({ file: join(real, 'checkout', FILE), name: 'first', invocation: 1 });
 
   expect(await stoppedEnds(root, linked, FILE, true)).toEqual(new Map([
-    ['first', { stopped: true, entered: false, over: true, last: { case: 'first', attempt: 1, ended: 'failed' }, asked: FILE }],
+    ['first', { stopped: true, over: true, last: { case: 'first', attempt: 1, ended: 'failed' }, asked: FILE }],
   ]));
 });
 

@@ -50,8 +50,7 @@ those, and counts each other judged test as not judged; one they judged no
 test of says so. One they could not judge at all gets a run of its own after
 the regions' breaks, unless its switch cannot go in, which leaves it not broken.
 That run sees its function entered, not the break reached, so a test that
-passes there with its function entered reads `not judged`, one that never
-entered it reads `not reached`, and only a stop gives a verdict. A fine break a
+passes there reads `not judged`, and only a stop gives a verdict. A fine break a
 shared run went quiet or exited under was reached there, so a pass in its run
 of its own reads as a region's does. Under a runner without the seam a line under the rows counts the
 fine breaks not tried. A run of its own serves the break under the same command
@@ -64,13 +63,16 @@ does a later ask that reuses its answer: it costs time and asks nothing of the
 configuration. When it keeps no more, a test that stops in only some of its
 copies is left out, since its stop on a break could be the copies colliding.
 Runs can also collide and still pass, when a test asks a server that another run
-started. So a test judges a break only when its record holds the broken file by
-the text its own run was served. A stop counts only when the region ran in that
-text. A pass counts only when the test entered the region there, or entered
-other code of the file with no other run beside it, which reads `not reached`.
-A test that entered nothing of the file judges nothing: another server may have
-answered it. A break that no run judged so goes once more, alone, after the
-others. The break is served
+started. So a test judges a break only when it entered the region in the text its
+own run was served. Any other end, a hang among them, may be about another run's
+text and judges nothing. A break that no run judged so goes once more, alone,
+after the others, which costs at most one more run of it; the first line counts such a break
+once. From a run alone a
+stop also counts when a hook, the file's load or another test of the file ran
+the region: nothing but the break changed since the test passed. A pass there
+still judges nothing, since a server that was up before the ask may have
+answered it. Under Jest a break can fail the file before any test of it starts,
+which leaves no record of the region; such a stop counts from a run alone too. The break is served
 to the processes the command starts, so `variance` writes no file of the
 checkout, and the command records to a scratch directory, so the record stays
 as it was; what the command itself writes in the checkout stays there. A
@@ -104,7 +106,8 @@ The command still judges individual breaks, but a survivor needs
 independent verification in these cases. A server that was up before the
 ask, as under Playwright's `reuseExistingServer`, keeps every run from its own
 text. Each row then says that no process read the file, or that no test ran over
-its own run's text of it: stop the server and ask again.
+its own run's text of it, and its breaks are not run: stop the server and ask
+again.
 
 An unbroken Rust row names the recorded cases it could not judge. If the row
 counts more cases than it names, use `covering` on the same region to find them.
@@ -145,7 +148,7 @@ breaks to capture the attribution.
 
 Each row names one break and shows how many of its candidate tests failed or
 proved it, along with the first names of those that survived. A passing candidate
-reads `not reached` when the run records that it missed the break. Which
+reads `not reached` when its attempt with nothing broken missed the break. Which
 failure count the row shows depends on what the break changes.
 
 Below the rows, `Tests that survived a break` names every survivor once:
@@ -200,9 +203,9 @@ count the row says how those tests stopped, where its run's record says:
 `timed out` is the runner's own limit, from a runner that records a limit
 apart from a failure, Playwright among them; under the others a limit reads as
 the line its error names. `Not reached` is a
-test that passed the break without entering the region, though it entered other
-code of the file: that run did not exercise the region, so the pass says nothing
-about the test's assertions. Tests of
+test whose attempt with nothing broken, in a run many tests share, never came to
+the break: it was not tried on that test, so the row says nothing about the
+test's assertions. Tests of
 one full name in a file, and one test that two projects run, answer as one test:
 it failed when any of them did, and it survived only when each is known to have
 passed. Jest's report does not say which of them it failed, so one that ran to
@@ -210,11 +213,12 @@ its end reads `not judged` there, and with nothing broken it counts as passing
 only when the whole command exits 0; give each test its own name, or ask with a
 command that runs one project. `Not
 judged` is a run that left no record of how the test ended, a test that did not
-run over its own run's text of the file, or a pass that
-entered the function in the run of its own of a fine break the shared runs
-left unjudged, which never shows the break reached. `Hung` is a break
+enter the region in its own run's text of the file, or a pass in the run of its
+own of a fine break the shared runs left unjudged, which never shows the break
+reached. `Hung` is a break
 that kept the test going past its deadline, so it was stopped after it read
-the broken file: neither a pass nor a failure. Where the test repeats in a run
+the broken file: neither a pass nor a failure. A break that hung beside other
+runs is asked again alone first. Where the test repeats in a run
 its file's tests share, the deadline is three times its own attempt with
 nothing broken and at least a quarter of a second, so a test of one second may
 take two under a break but not five; in a run of its own, and for a break that

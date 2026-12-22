@@ -441,7 +441,7 @@ function judge(lines: readonly Line[], judged: readonly (readonly string[])[], m
       }
       const last = recordedAttempt(name, observedAttempt(1, 'fail', { message: end.message, stack: end.stack, name: end.error }), root);
       // The attempt reached the break in this process, so it ran over this run's text.
-      const run = { stopped: end.failed, entered: true, over: true, last, asked, fine: fine.has(id) };
+      const run = { stopped: end.failed, over: true, last, asked, fine: fine.has(id) };
       const verdict = policy.verdict(run);
       const stop = verdict === 'proven' || verdict === 'noticed' || verdict === 'failed' ? placed(policy.stop(run)) : undefined;
       verdicts.set(name, { verdict, ...(stop === undefined ? {} : { stop }) });

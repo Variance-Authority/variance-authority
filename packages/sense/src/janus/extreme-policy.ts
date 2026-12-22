@@ -17,9 +17,7 @@ export interface RunEnd {
   readonly threw?: boolean | undefined;
   /** How many cases that run had of the test's name, where one the record gives no attempt, though it kept them, counts as two: it may stand for two projects' copies, and nothing says when it is one. */
   readonly cases?: number;
-  /** Whether the test entered the broken region in that run. */
-  readonly entered: boolean;
-  /** Whether the end is about the text this run was served, as `overOwnText` reads the run's record (`settled.ts`). An end that is not says nothing of the break. */
+  /** Whether the end is about the text this run was served, as {@link overOwnText} reads the run's record. An end that is not says nothing of the break. */
   readonly over: boolean;
   /** The test's last attempt in that run, as the runner reported it; absent when the record kept none. */
   readonly last?: Pick<RecordedAttempt, 'ended' | 'message' | 'frame' | 'error'>;
@@ -57,6 +55,30 @@ export type Verdict = 'proven' | 'noticed' | 'failed' | 'survived' | 'notReached
 /** Whether a verdict says a test noticed the break: it was `proven`, `noticed` or `failed`. */
 export function noticedBy(verdict: string): boolean {
   return verdict === 'proven' || verdict === 'noticed' || verdict === 'failed';
+}
+
+/** Whose text of the broken files a run's record says a test ran over. */
+export interface Served {
+  /** The record holds the broken file by the run's own text. */
+  readonly own: boolean;
+  /** It holds a broken file by another text, as one a page loaded from another run's server. */
+  readonly other: boolean;
+  /** The test itself entered the broken region in the run's own text. */
+  readonly entered: boolean;
+  /** The region ran there, by any test of the file or as it loaded. */
+  readonly ran: boolean;
+}
+
+/**
+ * Whether a test's end is about its own run's text: it is where the test
+ * entered the broken region there. A test may also stop on a region a hook or
+ * a load ran for it. The record does not say who that was for, and another
+ * run's server may have stopped the test, so that counts only from a run
+ * `alone`: nothing but its break changed since the test passed. A pass without
+ * the region never counts: a server up before the ask may have answered.
+ */
+export function overOwnText({ own, other, entered, ran }: Served, stopped: boolean | undefined, alone: boolean): boolean {
+  return own && !other && (entered || (alone && stopped === true && ran));
 }
 
 /** Whether a run's end says nothing of its break: the record does not hold how the test ended, or the end is not about the text the run was served. */
@@ -109,9 +131,9 @@ export const EXTREME: ExtremePolicy = {
   // Three times the test's own clean attempt: a 1 s test may take 2 s, not 5 s. The floor absorbs a pause of the machine, such as a collection or a loaded scheduler, on an attempt of a few milliseconds, which a multiple of it would not: such a test that hangs costs a quarter of a second, not two.
   attempt: { factor: 3, floor: 250 },
   // The verdict is the run's own record, never the command's exit code: a runner can exit 0 on a failed test and non-zero on a passed one.
-  verdict: ({ stopped, entered, over, last, asked, sources, unseen, fine }) => {
+  verdict: ({ stopped, over, last, asked, sources, unseen, fine }) => {
     if (saysNothing({ stopped, over })) return 'unjudged';
-    if (!stopped) return !entered ? 'notReached' : unseen === true ? 'unjudged' : 'survived';
+    if (!stopped) return unseen === true ? 'unjudged' : 'survived';
     if (fine !== true || last?.error === undefined) return 'failed';
     // A matcher that refuses its input with a `TypeError` reads so too: the name cannot tell the two apart.
     if (ENGINE_ERRORS.has(last.error)) return 'noticed';

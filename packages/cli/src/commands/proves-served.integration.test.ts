@@ -1,6 +1,6 @@
 import { once } from 'node:events';
 import { createServer } from 'node:http';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { EXIT_CLEAN } from '../exit.js';
 import { run } from './ask-packages.fixture.js';
 import { freePort, recorded, records, SOURCES, useProvesEnvironment } from './proves.fixture.js';
@@ -45,14 +45,16 @@ ${page('server.address().port')}`;
 
 /**
  * A check whose server runs the code, as an API does, and answers with what it returns. It takes another port where `port` is held, and the check still asks the first.
- * The server of the run that breaks `total` starts a moment later, so where two runs meet it is the one that moves on.
+ * The server of the run that breaks `later` starts a moment later, so where two runs meet it is the one that moves on. `first` runs in the check's own process.
  */
-const answersAt = (port: number): string => `import { createServer } from 'node:http';
+const answersAt = (port: number, { later = 'src/total.mjs', first = '', answers = 'response.end(String(total(2, 3)))' }: { later?: string; first?: string; answers?: string } = {}): string => `import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { log } from '../src/log.mjs';
-import { total } from '../src/total.mjs';
-if (readFileSync('src/total.mjs', 'utf8') !== ${JSON.stringify(SOURCES['src/total.mjs'])}) await new Promise((done) => setTimeout(done, 300));
-const server = createServer((request, response) => { log('adding'); response.end(String(total(2, 3))); });
+import * as sums from '../src/total.mjs';
+const { total } = sums;
+if (readFileSync('${later}', 'utf8') !== ${JSON.stringify(SOURCES)}['${later}']) await new Promise((done) => setTimeout(done, 300));
+${first}
+const server = createServer((request, response) => { log('adding'); ${answers}; });
 await new Promise((done) => server.once('error', () => server.listen(0, done)).listen(${port}, done));
 const answer = await (await fetch('http://localhost:${port}')).text();
 await new Promise((done) => setTimeout(done, 700));
@@ -69,6 +71,17 @@ const [{ log }, { total }] = await Promise.all([import('../src/log.mjs'), import
 log('adding');
 if (total(2, 3) !== 5) process.exit(1);
 `;
+
+/** A server up at `port` before the ask, and what takes it down. */
+const upAt = async (port: number, answer: (path: string) => string | undefined): Promise<() => Promise<void>> => {
+  const up = createServer((request, response) => response.end(answer(request.url!.slice(1)))).listen(port);
+  await once(up, 'listening');
+  return async () => {
+    up.closeAllConnections();
+    up.close();
+    await once(up, 'close');
+  };
+};
 
 const asked = (check: string, ...more: string[]): string[] => ['proves', '--file', 'test/total.check.mjs', '--name', 'adds', ...more, '--', ...records('adds', check, { file: 'test/total.check.mjs' })];
 
@@ -115,6 +128,42 @@ describe('variance proves, over a test that asks a server for the code', () => {
     expect(answered.out).toContain(TOTAL_FAILS);
   });
 
+  it('does not take a stop for a test\'s own where another test of the file ran the code', async () => {
+    const unit = `import { log } from '../src/log.mjs';\nlog('unit');\n`;
+    await recorded({ 'test/page.check.mjs': answersAt(await freePort(), { later: 'src/log.mjs' }), 'test/unit.check.mjs': unit });
+
+    const answered = await run(['proves', '--file', 'test/total.check.mjs', '--name', 'adds', '--', ...records('adds', 'test/page.check.mjs', { file: 'test/total.check.mjs', also: [['unit', 'test/unit.check.mjs']] })]);
+
+    expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
+    expect(answered.out).toContain(LOG_SURVIVES);
+    expect(answered.out).toContain(TOTAL_FAILS);
+  });
+
+  it('judges a break by a run alone where its test waited on another run\'s server, which never answered', async () => {
+    await recorded({ 'test/page.check.mjs': answersAt(await freePort(), { later: 'src/log.mjs', answers: 'if (total(2, 3) === 5) response.end(\'5\')' }) });
+
+    const answered = await run(asked('test/page.check.mjs'));
+
+    expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
+    expect(answered.out).toContain(LOG_SURVIVES);
+    expect(answered.out).toContain('\n  src/total.mjs:1-3  function total  returns nothing  0/1 failed; 1 hung\n');
+  });
+
+  it('does not judge a region its test never entered, though it ran another of the file, and judges it once the server up before is down', async () => {
+    vi.stubEnv('PROVES_REGIONS', JSON.stringify({ 'src/log.mjs': ['log entry'], 'src/total.mjs': ['total entry', 'other entry'] }));
+    const port = await freePort();
+    const source = `${SOURCES['src/total.mjs']}export function other() {\n  return 1;\n}\n`;
+    await recorded({ 'test/page.check.mjs': answersAt(port, { first: 'sums.other();' }), 'src/total.mjs': source });
+    const down = await upAt(port, () => '5');
+
+    const before = await run(asked('test/page.check.mjs'));
+    await down();
+    const after = await run(asked('test/page.check.mjs'));
+
+    expect(before.out).toContain('\n  src/total.mjs:1-3  function total  returns nothing  0/1 failed; 1 not judged\n');
+    expect(after.out).toContain(TOTAL_FAILS);
+  });
+
   it('takes nothing from a run that stopped before it loaded its text, in a break or in the canary', async () => {
     await recorded({ 'test/page.check.mjs': stopsUnloaded });
 
@@ -131,13 +180,10 @@ describe('variance proves, over a test that asks a server for the code', () => {
   ])('says no run was served its own text where a server was up before the ask and served $serves, and judges the breaks once it is down', async ({ check, answer }) => {
     const port = await freePort();
     await recorded({ 'test/page.check.mjs': check(port) });
-    const up = createServer((request, response) => response.end(answer(request.url!.slice(1)))).listen(port);
-    await once(up, 'listening');
+    const down = await upAt(port, answer);
 
     const before = await run(asked('test/page.check.mjs'));
-    up.closeAllConnections();
-    up.close();
-    await once(up, 'close');
+    await down();
     const after = await run(asked('test/page.check.mjs'));
 
     expect([before.code, before.err]).toEqual([EXIT_CLEAN, '']);

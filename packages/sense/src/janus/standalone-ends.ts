@@ -36,7 +36,7 @@ export async function stoppedEnds(cache: string, root: string, file: string, alo
       if (physical(row.file) !== real) continue;
       const attempt = observedAttempt(row.invocation, 'failed', row.failure);
       const last = recordedAttempt(row.name, attempt, root);
-      found.set(row.name, found.has(row.name) ? undefined : { stopped: true, entered: false, over: alone, last, asked: file });
+      found.set(row.name, found.has(row.name) ? undefined : { stopped: true, over: alone, last, asked: file });
     }
   }
   return found;

@@ -177,14 +177,14 @@ describe('variance proves', () => {
     expect(answered.out).toContain('\n  src/ready.mjs:1-3  function ready  returns nothing  not broken: no process the command started read the file, so the break was not run\n');
   });
 
-  it('names a break whose run enters only the other of two regions the walk names alike as not reached, not as a survivor', async () => {
+  it('names a break whose run enters only the other of two regions the walk names alike as not judged, not as a survivor', async () => {
     await recorded();
     const marker = join(mkdtempSync(join(tmpdir(), 'va-proves-pair-')), 'ran');
 
     const answered = await run(['proves', '--file', 'test/pair.check.mjs', '--name', 'pairs', '--', ...records('pairs', 'test/pair.check.mjs', { args: [marker] })]);
 
     expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
-    expect(answered.out).toMatch(/\n {2}src\/pair\.mjs:2 [^\n]*returns nothing {2}0\/1 failed; 1 not reached\n/);
+    expect(answered.out).toMatch(/\n {2}src\/pair\.mjs:2 [^\n]*returns nothing {2}0\/1 failed; 1 not judged\n/);
   });
 
   it('leaves unbroken a region whose break is the form a callback the walk names alike already holds, which the record cannot tell apart', async () => {

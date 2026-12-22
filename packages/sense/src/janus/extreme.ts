@@ -26,8 +26,7 @@ import type { CoverageBlock } from '../test-selection/coverage.js';
 import type { ExecutionTest } from '../test-selection/reverse.js';
 import { findModules, findString } from '../test-selection/lookup.js';
 import { breakText, type RegionOperator } from './break-text.js';
-import type { RunEnd } from './extreme-policy.js';
-import { overOwnText, type Served } from './settled.js';
+import { overOwnText, type RunEnd, type Served } from './extreme-policy.js';
 
 /** One region the asked test entered. */
 export interface ExtremeRegion {
@@ -74,8 +73,7 @@ interface Broke {
 
 /**
  * How one run's own record, kept in `cacheRoot`, has the asked test end, and,
- * of a run on `broke`, whether the test entered the region and whether it ran
- * over the run's own text. `stopped` is
+ * of a run on `broke`, whether that end is about the run's own text. `stopped` is
  * whether its runner failed the test, or its body stopped where the run kept no
  * attempts: of every case of that name, two in the file or one in two projects,
  * failed when one is known to have. It is undefined when the run recorded no
@@ -112,13 +110,13 @@ export function judgedBy(root: string, file: string, asked: NativeJourneyCase, c
     const any = (said: readonly (boolean | undefined)[]): boolean | undefined => said.includes(true) || (held < cases || said.includes(undefined) ? undefined : false);
     const stopped = any(ends);
     const saw = (how: keyof Served): boolean => texts.some((each) => each[how]);
-    const served = { own: saw('own'), other: saw('other'), ran: saw('ran'), entered: saw('entered'), touched: saw('touched') };
+    const served = { own: saw('own'), other: saw('other'), ran: saw('ran'), entered: saw('entered') };
     // With nothing broken every text is the same one.
     const over = broke === undefined || overOwnText(served, stopped, broke.alone);
-    return { stopped, threw: any(bodies), cases: held, entered: served.entered, over, asked: file, ...(last === undefined ? {} : { last }) };
+    return { stopped, threw: any(bodies), cases: held, over, asked: file, ...(last === undefined ? {} : { last }) };
   } catch {
     // A record that does not read says nothing of how the test ended.
-    return { stopped: undefined, entered: false, over: false };
+    return { stopped: undefined, over: false };
   }
 }
 
@@ -132,8 +130,7 @@ function servedIn(coverage: TestCoverageView, modules: readonly NativeRanModule[
   return {
     own: [...broken].some((file) => probed(file, 1)),
     other: [...files].some((file) => probed(file, 0)),
-    entered: entered.some(({ identity }) => identity !== undefined && isBroken(identity.key, identity.digest)),
-    touched: entered.length > 0,
+    entered: entered.some(({ identity }) => region === undefined || (identity !== undefined && isBroken(identity.key, identity.digest))),
     // By any test of the file, or as it loaded: a hook or a load may run the region that stops the test. A run that broke no one region stops wherever it threw.
     ran: region === undefined || recordedBlocks(coverage, region.module).some((block) => {
       const { key, digest } = blockIdentity(coverage, block);

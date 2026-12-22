@@ -13,21 +13,25 @@ Nobody == 0
 \* A server that was up before the ask, over the checkout's own text.
 Foreign == 3
 
-\* How a test ends over a break's text. `silent` ends its run unrecorded, and
-\* `not reached` passes through other code of the broken file.
-Ends == {"noticed", "survived", "not reached", "silent"}
-\* Where the code runs: in the page its test loads, or in the server itself.
+\* How a test ends over a break's text. `silent` ends its run unrecorded.
+Ends == {"noticed", "survived", "silent"}
+\* Where the code a test asks for runs: in the page it loads, or in its server.
 Hosts == {"page", "server"}
+\* What runs the broken region: the test, by itself or through what it asks;
+\* a hook of its file, for it; or the test and a sibling test of its file, the
+\* sibling in the run's own process whoever answers the test.
+Runners == {"test", "hook", "sibling"}
 
 Unread == [row |-> "unread", stopped |-> "unread", read |-> FALSE]
 
-\* `touches`: the test also runs other code of the file in its own process. With
-\* a foreign server that record is the one of a test that missed the break, so
-\* no policy can tell the two apart, and the plan leaves that world out.
-Init == \E place \in Places, host \in Hosts, foreign, touches \in BOOLEAN, truth \in [Breaks -> Ends] :
+\* A server up before the ask that holds a strict port stops the unbroken test
+\* too, so the ask is refused. One that came up later leaves a stop that no
+\* record tells from the break's once a sibling ran the region: a named limit.
+Init == \E place \in Places, host \in Hosts, runner \in Runners, foreign \in BOOLEAN, truth \in [Breaks -> Ends] :
   /\ foreign => place # "none"
-  /\ touches => place = "next" /\ host = "server" /\ ~foreign
-  /\ state = [place |-> place, host |-> host, foreign |-> foreign, touches |-> touches,
+  /\ runner = "hook" => place = "none"
+  /\ runner = "sibling" => place = "next" \/ (place = "strict" /\ ~foreign)
+  /\ state = [place |-> place, host |-> host, runner |-> runner, foreign |-> foreign,
               truth |-> truth, phase |-> "new",
               run |-> [each \in Breaks |-> "idle"], served |-> [each \in Breaks |-> Nobody],
               holder |-> IF foreign THEN Foreign ELSE Nobody,
@@ -57,15 +61,20 @@ Place(each) ==
 
 EndOver(by) == IF by = Foreign THEN "survived" ELSE state.truth[by]
 
-\* What the run's own record holds: what its test ran of the broken file, and
-\* how it ended. A server loads its own text even where another one answers.
+\* Whether the end of a test over its own text tells of the region. A pass of a
+\* test that never ran it, a hook did, tells nothing of what the test checks.
+Tells(each) == state.truth[each] = "noticed" \/ (state.truth[each] = "survived" /\ state.runner # "hook")
+
+\* What the run's own record holds: what ran of the broken file there, and how
+\* the test ended. A server loads its own text even where another one answers.
 Recorded(each) ==
   LET by == state.served[each]
       read == state.place = "next" \/ by = each
-      unserved == IF state.host = "page" THEN IF by = Nobody THEN "absent" ELSE "other"
-                  ELSE IF state.touches THEN "touched" ELSE "loaded"
+      unserved == IF state.host = "page" /\ by # Nobody THEN "other"
+                  ELSE IF state.runner = "sibling" THEN "ran"
+                  ELSE IF state.host = "page" THEN "absent" ELSE "loaded"
   IN IF by # Nobody /\ EndOver(by) = "silent" THEN [row |-> "absent", stopped |-> "unknown", read |-> read]
-     ELSE [row |-> IF by # each THEN unserved ELSE IF state.truth[each] = "not reached" THEN "touched" ELSE "own",
+     ELSE [row |-> IF by # each THEN unserved ELSE IF state.runner = "hook" THEN "ran" ELSE "own",
            stopped |-> IF by = Nobody \/ EndOver(by) = "noticed" THEN "yes" ELSE "no", read |-> read]
 
 End(each) ==
@@ -73,23 +82,22 @@ End(each) ==
   /\ LET late == state.phase = "alone"
      IN state' = [state EXCEPT !.run[each] = "ended",
                     !.holder = IF @ = each THEN Nobody ELSE @,
-                    !.over = IF state.served[each] = each /\ state.truth[each] # "silent" THEN @ \cup {each} ELSE @,
+                    !.over = IF state.served[each] = each /\ Tells(each) THEN @ \cup {each} ELSE @,
                     !.beside[each] = IF late THEN @ ELSE Recorded(each),
                     !.alone[each] = IF late THEN Recorded(each) ELSE @]
 
 ByStop(end) == IF end.stopped = "yes" THEN "noticed" ELSE "survived"
-\* A pass that ran other code of the file, or by a wrong policy only loaded it.
-Missed(end, late) ==
-  /\ end.stopped = "no"
-  /\ \/ end.row = "touched" /\ (late \/ Policy = "a-miss-is-served")
-     \/ end.row = "loaded" /\ Policy = "a-load-is-served"
 
+\* `own`: the test itself ran the region in the run's own text. `ran`: something
+\* of its file did, so a stop is the break's where no other run could cause it.
 Says(end, late) ==
   CASE end.stopped \in {"unread", "unknown"} -> "nothing"
     [] Policy = "a-stop-is-noticed" -> IF end.stopped = "no" /\ end.row # "own" THEN "not reached" ELSE ByStop(end)
     [] Policy = "a-read-is-served" -> IF end.read THEN ByStop(end) ELSE "nothing"
+    [] Policy = "a-load-is-served" -> IF end.row \in {"own", "ran", "loaded"} THEN ByStop(end) ELSE "nothing"
+    [] Policy = "a-sibling-vouches" -> IF end.row = "own" \/ (end.row = "ran" /\ end.stopped = "yes") THEN ByStop(end) ELSE "nothing"
     [] Policy = "alone-is-served" /\ late -> ByStop(end)
-    [] OTHER -> IF end.row = "own" THEN ByStop(end) ELSE IF Missed(end, late) THEN "not reached" ELSE "nothing"
+    [] OTHER -> IF end.row = "own" \/ (late /\ end.row = "ran" /\ end.stopped = "yes") THEN ByStop(end) ELSE "nothing"
 
 Silent == {each \in Breaks : Says(state.beside[each], FALSE) = "nothing" /\ state.alone[each] = Unread}
 Settled == \A each \in Breaks : state.run[each] = "ended"
@@ -142,16 +150,19 @@ Accounted == published => /\ QuestionsOf(claims) \cup gaps = requested
 \* With no server of anybody else's, a collision costs a run, not an answer.
 CollisionsCostNoAnswer ==
   published /\ ~state.foreign =>
-    \A each \in Breaks : state.truth[each] # "silent" => Question(each) \notin gaps
+    \A each \in Breaks : Tells(each) => Question(each) \notin gaps
 \* Runs that share no place still go at once.
 ApartRunsGoAtOnce == published /\ state.place = "none" => state.together
 
-\* The breaks are alike, so three pairs of ends show every way they meet.
-Witnessed == state.truth \in {<<"noticed", "survived">>, <<"silent", "noticed">>, <<"not reached", "noticed">>}
+\* The breaks are alike, so two pairs of ends show every way they meet.
+Witnessed == state.truth \in {<<"noticed", "survived">>, <<"silent", "noticed">>}
 Reading(end) == <<end.row, end.stopped>>
-Export == IF ~(published /\ Witnessed) THEN TRUE ELSE PrintT("VARIANCE_TEST_PLAN " \o ToJson(
-  [place |-> state.place, host |-> state.host, foreign |-> state.foreign, touches |-> state.touches, truth |-> state.truth,
-   beside |-> [each \in Breaks |-> Reading(state.beside[each])],
-   alone |-> [each \in Breaks |-> Reading(state.alone[each])],
-   expected |-> [each \in Breaks |-> Said(each)]]))
+Case == [beside |-> [each \in Breaks |-> Reading(state.beside[each])],
+         alone |-> [each \in Breaks |-> Reading(state.alone[each])],
+         expected |-> [each \in Breaks |-> Said(each)]]
+\* Many worlds leave one record, so each case is printed once: register 1 holds
+\* those printed.
+ASSUME TLCSet(1, {})
+Export == IF ~(published /\ Witnessed) \/ Case \in TLCGet(1) THEN TRUE
+          ELSE TLCSet(1, TLCGet(1) \cup {Case}) /\ PrintT("VARIANCE_TEST_PLAN " \o ToJson(Case))
 ===========================================================================

@@ -96,7 +96,7 @@ separately. Only real execution counts as runtime evidence.
 | PR selection across pushes and rebases | [Top-up](../../tools/tla-test-plans/pr-top-up.json), [lifecycle](../../tools/tla-test-plans/pr-top-up-lifecycle.json) | Retained observations keep their original commit. A partial run never earns credit for an unrun sibling. |
 | Local test admission | [Budget admission](../../tools/tla-test-plans/budget-admission.json) | Added and edited tests run in the first wave. Their recorded time is charged before the budget admits other tests. |
 | Shard record landing | [Shard fold](../../tools/tla-test-plans/shard-fold.json) | Different known starting records refuse the fold. A refused fold leaves the destination intact. |
-| Runs of `proves` that go at once | [Served text](../../tools/tla-test-plans/proves-served-text.json) | A break is judged only by a test that ran over that run's own text. A break that said nothing beside other runs goes again alone. A pass that only loaded the text is no verdict. |
+| Runs of `proves` that go at once | [Served text](../../tools/tla-test-plans/proves-served-text.json) | A break is judged only by a test that ran the broken region in that run's own text. A break that said nothing beside other runs goes again alone, where a stop also counts when something else of the file ran the region. |
 
 The queue handoff plan's `Plan` action is `shardsOutput` writing the reading
 before the workflow uploads it. Each `Consume` action is `selectSuite`

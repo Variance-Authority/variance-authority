@@ -22,7 +22,7 @@
       ],
       "cases": {
         "file": "packages/sense/src/janus/settled.cases.json",
-        "count": 63
+        "count": 27
       }
     },
     {
@@ -41,8 +41,8 @@
       "violates": "Grounded"
     },
     {
-      "name": "a-miss-is-served",
-      "config": ["CONSTANT Policy = \"a-miss-is-served\""],
+      "name": "a-sibling-vouches",
+      "config": ["CONSTANT Policy = \"a-sibling-vouches\""],
       "violates": "Grounded"
     },
     {
