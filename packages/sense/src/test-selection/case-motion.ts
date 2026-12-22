@@ -82,7 +82,7 @@ export interface CaseMotion {
    * Regions one of the two records does not know the cases of, because it marks
    * one in the region's module (`overwritten` on a crossing): the module's code
    * changed after that case last ran. Marked in the current record, a case of
-   * the base may still run the region, and so may one both records mark
+   * the base may still run the region, and so may a marked one it does not know
    * ({@link UnmeasuredRegion.unknown}), so it is neither lost, hidden nor
    * thinned. Marked in the base, a case may have run then a region the
    * base knows no case of ({@link UnmeasuredRegion.unknown}), so a region run
