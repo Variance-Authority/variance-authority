@@ -111,7 +111,7 @@ describe('a module the run cut into more regions than the index holds', () => {
   });
 
   it('carries the cases of the region around a newly cut one onto it when a repin lays the checkout\'s cases over a newer milestone', () => {
-    const repinned = repinnedCases(held, fresh, new Set(['run.test.ts'])).merged;
+    const repinned = repinnedCases(held, fresh, new Set(['run.test.ts']));
 
     expect(read(repinned!).regions['src/durable.ts']).toMatchObject({
       'put/continuation/born': [observe, parity],

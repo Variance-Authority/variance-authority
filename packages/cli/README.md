@@ -1130,6 +1130,10 @@ the changed code. The answer lists the region as not measured, and does not say 
 test file no longer enters it. A case that ran and stopped entering the region
 is lost, whatever else of its file was left out.
 
+A region walked now is not gained when the base knows no case of it, but marks
+one that may have walked it. The answer lists it as not measured at the base,
+with that case.
+
 A region that stayed walked is not listed. When nothing moved, the answer prints
 *no region moved*, because an empty list and a comparison that was not made
 are different answers.
@@ -1576,7 +1580,8 @@ run` are regions whose cases changed, the `gained` and `lost` of
 [What a change moved](#what-a-change-moved); `no longer run after a case
 stopped` is its `hidden`. `unmeasured` regions had a case that has
 not run since the code of that file changed, so they are not counted as no longer
-run. `added regions` and `removed regions` are regions
+run. `run now, and not known to have run before` counts the regions the base
+marks such a case for, so they are not counted as newly run. `added regions` and `removed regions` are regions
 only one of the two records has, in a file both have, and `newly loaded files`
 and `files no longer loaded` count the files only one of them has. `run by
 fewer cases` is unsigned, because those regions still run. The signed parts add

@@ -35,7 +35,7 @@ use crate::journey_record::{Block, NO_OWNER};
 use crate::order::code_unit;
 
 use super::case_layer_before::before_run;
-use super::case_layer_landing::{landed_through, Edit};
+use super::case_layer_landing::{cut_alike, landed_through, Edit};
 use super::case_layer_lines::{CaseRows, LaidCases};
 use super::case_layer_modules::{Laid, Layer, Over, Recorded};
 use super::case_layer_sets::{Pool, Translation, EMPTY};
@@ -385,17 +385,20 @@ pub(crate) struct RowCut {
 }
 
 /// The index in `bytes` with each module `cuts` names laid onto that cut, or
-/// `None` when it holds none of them, or the index is one this build does not
-/// lay over. A module none of whose cases land or are overwritten leaves the
-/// index. The caller names only modules that stand at another text than their
-/// cut: an edit in place moves no line, so nothing here could tell.
+/// `None` when every one already stands at it, or the index is one this build
+/// does not lay over. A module none of whose cases land or are overwritten
+/// leaves the index; a held one already at its cut's lines is carried as it is.
+/// `edit` is asked only of a held module laid onto another cut.
 pub(crate) fn follow_cuts(bytes: &[u8], cuts: &[RowCut], edit: &dyn Fn(&str) -> Result<Option<Edit>, String>) -> Result<Option<Vec<u8>>, String> {
     let Some((held, held_cuts)) = opened(bytes) else { return Ok(None) };
     let cut_at: FxHashMap<&str, &RowCut> = cuts.iter().map(|cut| (cut.file.as_str(), cut)).collect();
     let rows = module_rows(&held);
+    // FIXME: lines are the only evidence a held module already stands at its
+    // rows. A body edited in place moves no line, so its cases stay on the
+    // edited region. See the todo in `land-carried-index.test.ts`.
     let onto: FxHashMap<usize, &RowCut> = rows
         .iter()
-        .filter_map(|row| cut_at.get(held.modules[*row].file.as_str()).map(|cut| (*row, *cut)))
+        .filter_map(|row| cut_at.get(held.modules[*row].file.as_str()).filter(|cut| !cut_alike(&held_cuts[*row].blocks, &cut.blocks)).map(|cut| (*row, *cut)))
         .collect();
     if onto.is_empty() {
         return Ok(None);

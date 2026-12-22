@@ -25,7 +25,7 @@ import { execFileSync } from 'node:child_process';
 import { readFile, rm } from 'node:fs/promises';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { carriedSources } from './carried-sources.js';
-import { followRowsIn, standingAt } from './case-cuts.js';
+import { followRowsIn } from './case-cuts.js';
 import { textsIn, textsOf, type ModuleTexts } from './case-landing.js';
 import { caseSectionsOf, withCaseSections } from './case-record.js';
 import { layerCaseIndex } from './case-layer.js';
@@ -219,12 +219,11 @@ async function repin(coverageFile: string, record: LastFetched, root: string, la
   // the cases land through the edit between them.
   const edits = editsBetween(root, undefined, [record.commit, own.commit]);
   const ownTexts = textsOf(own);
-  const { merged, laid } = repinnedCases(milestoneCases.index, ownCases.index, keptCases, (file) => {
+  const laid = repinnedCases(milestoneCases.index, ownCases.index, keptCases, (file) => {
     const [from, to] = [texts.get(file), ownTexts.get(file)];
     return from === undefined || to === undefined ? undefined : edits(file, from, to);
   }, partly);
-  const heldAt = laid === undefined ? texts : standingAt(texts, laid, ownTexts);
-  const cases = merged === undefined ? undefined : followRowsIn({ index: merged }, view, heldAt, edits).index;
+  const cases = laid === undefined ? undefined : followRowsIn({ index: laid }, view, texts, edits).index;
   const eyes = repinnedEyes(milestoneCases.eyes, ownCases, cases, keptCases, partly);
   const recorded = Array.from(view.testPath.all(), (path) => view.string(path));
   const runs = repinnedRuns(runsBefore, commit, record, published, recorded, kept);
@@ -291,8 +290,7 @@ function keptCase(test: { readonly id: string; readonly file: string }, tests: R
  * the milestone's others. Without either there is nothing this checkout's
  * cases could be laid on, and the record carries none. `edit` gives, of a
  * module, the edit from the text the milestone cut it at to the text this
- * checkout did. `laid` is the index the kept cases were laid from, which names
- * the modules that now stand at this checkout's text; absent when none was.
+ * checkout did.
  */
 export function repinnedCases(
   milestone: Uint8Array | undefined,
@@ -300,9 +298,9 @@ export function repinnedCases(
   tests: ReadonlySet<string>,
   edit?: EditOf,
   partly: ReadonlyMap<string, ReadonlySet<string>> = new Map(),
-): { readonly merged?: Uint8Array | undefined; readonly laid?: Uint8Array } {
+): Uint8Array | undefined {
   const opened = own === undefined ? undefined : openSetExecutionIndex(own);
-  if (own === undefined || opened === undefined || tests.size + partly.size === 0) return { merged: milestone };
+  if (own === undefined || opened === undefined || tests.size + partly.size === 0) return milestone;
   const index = decodeSetExecutionIndex(own);
   // Crossings name a case by its position, so the kept cases are renumbered.
   const at = new Map<number, number>();
@@ -338,7 +336,7 @@ export function repinnedCases(
   });
   const fresh = encodeAsSetExecutionIndex({ tests: cases, modules: kept.map(({ module }) => module) }, kept.map(({ owner }) => owner), { lines, visits });
   const files = [...tests];
-  return { merged: layerCaseIndex(milestone, fresh, { ran: [...files, ...partly.keys()], finished: files, before: false }, edit).merged, laid: fresh };
+  return layerCaseIndex(milestone, fresh, { ran: [...files, ...partly.keys()], finished: files, before: false }, edit).merged;
 }
 
 /**

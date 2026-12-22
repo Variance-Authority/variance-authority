@@ -329,4 +329,55 @@ describe('a case the current record does not know to run a region', () => {
     expect(motion.regions).toEqual([]);
     expect(motion.unmeasured?.map((region) => region.name)).toEqual(['apply']);
   });
+
+  it('counts a retained case that still enters a region there, whatever its marks on the rest of the module', () => {
+    const base = index([A, B], [block('apply', 1, [0, 1]), block('round', 10, [1])]);
+    const now = index([A], [block('apply', 1, []), block('round', 10, [])]);
+    const retained = index([B], [block('apply', 1, [0]), unknown(block('round', 10, []), 0)]);
+
+    const motion = caseMotion(base, now, { ...UNCHANGED, retained });
+
+    expect(motion.regions.map((region) => [region.name, region.motion])).toEqual([['apply', 'thinned']]);
+    expect(motion.unmeasured?.map((region) => region.name)).toEqual(['round']);
+  });
+});
+
+describe('a case the base does not know to run a region', () => {
+  const unknown = (block: ExecutionBlock, test: number): ExecutionBlock =>
+    ({ ...block, crossings: [...block.crossings, { test, distance: 0, overwritten: true }] });
+
+  it('makes a region it runs now unmeasured, not gained, and says nothing of its test file entering it', () => {
+    const base = index([A, B], [unknown(block('apply', 1, []), 0), block('round', 10, [])]);
+    const now = index([A, B], [block('apply', 1, [0]), block('round', 10, [0])]);
+
+    const motion = caseMotion(base, now, UNCHANGED);
+
+    expect(motion.regions).toEqual([]);
+    expect(motion.unmeasured?.map((region) => region.name)).toEqual(['apply', 'round']);
+    expect(motion.testFiles).toEqual([]);
+  });
+
+  it('says nothing of a region no case enters now, whether its case ran again or not', () => {
+    const held = index([A, B], [unknown(block('apply', 1, []), 0), block('round', 10, [1])]);
+    const again = index([A, B], [block('apply', 1, []), block('round', 10, [1])]);
+
+    for (const now of [held, again]) expect(caseMotion(held, now, UNCHANGED)).toMatchObject({ regions: [], unmeasured: [], testFiles: [] });
+  });
+
+  it('leaves lost and thinned a region other cases are known to have stopped entering', () => {
+    const third = { ...A, id: 'a.test.ts > three', name: 'three' };
+    const base = index([A, B, third], [unknown(block('apply', 1, [1]), 0), unknown(block('round', 10, [1, 2]), 0)]);
+    const now = index([A, B, third], [block('apply', 1, []), block('round', 10, [1])]);
+
+    const motion = caseMotion(base, now, UNCHANGED);
+
+    expect(motion.regions.map((region) => [region.name, region.motion])).toEqual([['apply', 'lost'], ['round', 'thinned']]);
+  });
+
+  it('leaves gained a region only cases known not to have run it enter now', () => {
+    const base = index([A, B], [unknown(block('apply', 1, []), 0), block('round', 10, [])]);
+    const now = index([A, B], [block('apply', 1, []), block('round', 10, [1])]);
+
+    expect(caseMotion(base, now, UNCHANGED).regions.map((region) => [region.name, region.motion])).toEqual([['round', 'gained']]);
+  });
 });

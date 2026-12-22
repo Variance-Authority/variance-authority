@@ -277,6 +277,32 @@ describe('the before layer of a landing', () => {
         .toEqual({ lost: ['refund lost'], left: ['refund'], unmeasured: [] });
     });
 
+    it('says a region was not measured at the base when the run after it runs that case again and it enters', async () => {
+      const { root } = await checkout();
+      const commit = async (over: string) => {
+        await writeFile(join(root, 'src/total.ts'), over);
+        git(root, ['add', '-A']);
+        git(root, ['commit', '--quiet', '--allow-empty', '-m', 'step']);
+        return git(root, ['rev-parse', 'HEAD']);
+      };
+      const [before, after] = [text({}), text({ refund: 1 })];
+      const base = await commit(before);
+      const whole = await land(root, {}, runOf('whole'), base, before);
+      const edited = await commit(after);
+      const part = await land(root, whole.sections, runOf('part'), edited, after, { text: before, commit: base });
+      const head = await commit(after);
+      const again = await land(root, part.sections, { ...runOf('whole') }, head, after, { text: after, commit: edited });
+
+      const motion = await motionAgainst(again.execution, part.execution, { since: edited, mergeBase: edited }, root);
+
+      expect(said(motion)).toEqual({ lost: [], left: [], unmeasured: ['refund'] });
+      expect(motion.moved?.testFiles).toEqual([]);
+      expect(motionText(motion).slice(-2)).toEqual([
+        'Not measured at the base, 1 region with a case that had not run since code in that file changed:',
+        '  src/total.ts 7-11 function refund — maybe total.test.ts > refunds, now total.test.ts > refunds',
+      ]);
+    });
+
     it('calls no region lost when the edit also wrote a region of its name above it', async () => {
       const { root } = await checkout();
       const method = (name: string, by = '1') => `export const ${name} = { render(price: number) {\n  const by = ${by};\n  const kept = price;\n  return kept - by;\n} };\n`;

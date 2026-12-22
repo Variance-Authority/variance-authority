@@ -90,11 +90,19 @@ export function motionText(
     }
     lines.push(...notListed(mismatched.length - listed, 'row'));
   }
-  const carried = moved.unmeasured ?? [];
+  const carried = (moved.unmeasured ?? []).filter((region) => region.unknown === undefined);
   if (carried.length > 0) {
     lines.push(`Not measured, ${carried.length} region${carried.length === 1 ? '' : 's'} with a case that has not run since code in that file changed:`);
     for (const region of carried.slice(0, listed)) lines.push(`  ${place(region)} — was ${named(region.before)}`);
     lines.push(...notListed(carried.length - listed, 'region'));
+  }
+  const unknown = (moved.unmeasured ?? []).filter((region) => region.unknown !== undefined);
+  if (unknown.length > 0) {
+    lines.push(`Not measured at the base, ${unknown.length} region${unknown.length === 1 ? '' : 's'} with a case that had not run since code in that file changed:`);
+    for (const region of unknown.slice(0, listed)) {
+      lines.push(`  ${place(region)} — maybe ${named(region.unknown!)}, now ${named(region.now)}`);
+    }
+    lines.push(...notListed(unknown.length - listed, 'region'));
   }
   if (moved.unread.length > 0) lines.push(`Not compared, the current record has no row for: ${listedOf(moved.unread, listed, 'file')}.`);
   if (motion.unmeasured !== undefined && motion.unmeasured.length > 0) {

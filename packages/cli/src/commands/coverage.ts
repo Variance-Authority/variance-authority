@@ -324,7 +324,7 @@ async function changeNoSuiteLoads(
 
 /** Whether a suite's count is the base's, part for part. */
 function unchanged(change: SuiteChange): boolean {
-  return change.gained === 0 && change.lost === 0 && change.hidden === 0 && change.thinned === 0 && change.unmeasured === 0 &&
+  return change.gained === 0 && change.lost === 0 && change.hidden === 0 && change.thinned === 0 && change.unmeasured === 0 && change.unknownBefore === 0 &&
     change.written.regions === 0 && change.deleted.regions === 0 &&
     change.arrived.files.length === 0 && change.departed.files.length === 0 &&
     change.testFiles.every((file) => file.entered.length === 0 && file.left.length === 0);

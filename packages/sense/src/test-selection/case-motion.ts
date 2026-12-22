@@ -79,15 +79,23 @@ export interface CaseMotion {
    */
   readonly mismatched?: readonly MismatchedRow[];
   /**
-   * Regions whose cases at the base include one the current record marks in the
-   * region's module (`overwritten` on a crossing): the module's code changed
-   * after that case last ran. Whether the case still
-   * runs the region was not measured, so the region is neither lost, hidden
-   * nor thinned, and the test file is not said to have left it. Absent from an
-   * answer written before such cases were told apart: that is not the same as
-   * none.
+   * Regions one of the two records does not know the cases of, because it marks
+   * one in the region's module (`overwritten` on a crossing): the module's code
+   * changed after that case last ran. Marked in the current record, a case of
+   * the base may still run the region, so it is neither lost, hidden nor
+   * thinned. Marked in the base, a case may have run then a region the
+   * base knows no case of ({@link UnmeasuredRegion.unknown}), so a region run
+   * now is not gained; one no case runs now is not listed. Neither test file is said to have entered or left it. Absent
+   * from an answer written before such cases were told apart: that is not the
+   * same as none.
    */
-  readonly unmeasured?: readonly Omit<RegionMotion, 'motion' | 'stopped'>[];
+  readonly unmeasured?: readonly UnmeasuredRegion[];
+}
+
+/** A region whose cases one of the two records does not know. */
+export interface UnmeasuredRegion extends Omit<RegionMotion, 'motion' | 'stopped'> {
+  /** The cases the base marks that may have run the region then, where it knows of none that did. */
+  readonly unknown?: readonly ExecutionTest[];
 }
 
 /** A base row, as the base places it, and the region now that stands on the lines the diff carried it to. */
@@ -131,8 +139,8 @@ export interface CaseMotionOptions {
  * one name, nor the cases can say which of two siblings an edit wrote between
  * them is new; the diff can. Only calls count; a region entered while its
  * module evaluated was entered by whichever case imported it first. A case
- * the current record marks anywhere in a module has not run since the module's
- * code changed, so a region it is missing from is unmeasured rather than moved.
+ * either record marks anywhere in a module had not run since the module's code
+ * changed, so a region it is missing from there is unmeasured rather than moved.
  */
 export function caseMotion(base: ExecutionIndex, now: ExecutionIndex, options: CaseMotionOptions): CaseMotion {
   const regions: RegionMotion[] = [];
@@ -146,7 +154,7 @@ export function caseMotion(base: ExecutionIndex, now: ExecutionIndex, options: C
   const unread: string[] = [];
   const renumbered: MovedRegion[] = [];
   const mismatched: MismatchedRow[] = [];
-  const unmeasured: Omit<RegionMotion, 'motion' | 'stopped'>[] = [];
+  const unmeasured: UnmeasuredRegion[] = [];
   const retained = options.retained;
   const kept = new Map(retained?.modules.map((module) => [module.file, module]));
   for (const held of base.modules) {
@@ -165,6 +173,7 @@ export function caseMotion(base: ExecutionIndex, now: ExecutionIndex, options: C
     }
     const keptBy = keptCallers(retained, kept.get(module.file), module);
     const marked = markedIn(now, module);
+    const markedBefore = markedIn(base, held);
     if (retained !== undefined) for (const test of markedIn(retained, kept.get(module.file))) marked.add(test);
     for (const [row, block] of paired.pairs) {
       const region = place(module.file, block);
@@ -180,9 +189,12 @@ export function caseMotion(base: ExecutionIndex, now: ExecutionIndex, options: C
       // now keeps the regions its retained cases reach.
       const was = filesOf(before);
       const is = filesOf(after);
-      const unsure = before.filter((test) => marked.has(test.id) && !runsIds.has(test.id));
+      const afterIds = new Set(after.map((test) => test.id));
+      const unsure = before.filter((test) => marked.has(test.id) && !afterIds.has(test.id));
       const unsureOf = filesOf(unsure);
-      for (const file of is) if (!was.has(file)) reachOf(file).entered.push(region);
+      const unknown = unknownBefore(base, row, before, after, markedBefore);
+      const unknownOf = filesOf(unknown);
+      for (const file of is) if (!was.has(file) && !unknownOf.has(file)) reachOf(file).entered.push(region);
       for (const file of was) if (!is.has(file) && !unsureOf.has(file)) reachOf(file).left.push(region);
       const moved = { ...region, before, now: after };
       if (unsure.length > 0 && (after.length === 0 || (before.length > 1 && after.length === 1))) unmeasured.push(moved);
@@ -192,6 +204,7 @@ export function caseMotion(base: ExecutionIndex, now: ExecutionIndex, options: C
         if (cases?.length === 0) regions.push({ ...moved, motion: 'lost' });
         else regions.push({ ...moved, motion: 'hidden', ...(cases === undefined ? {} : { stopped: cases.map((at) => now.tests[at]!) }) });
       } else if (before.length > 1 && after.length === 1) regions.push({ ...moved, motion: 'thinned' });
+      else if (before.length === 0 && after.length > 0 && unknown.length > 0) unmeasured.push({ ...moved, unknown });
       else if (before.length === 0 && after.length > 0) regions.push({ ...moved, motion: 'gained' });
     }
   }
@@ -366,6 +379,25 @@ function callers(index: ExecutionIndex, block: ExecutionBlock): readonly Executi
   const at = new Set<number>();
   for (const crossing of block.crossings) if (crossing.loaded !== true && crossing.overwritten !== true) at.add(crossing.test);
   return [...at].sort((left, right) => left - right).map((test) => index.tests[test]!);
+}
+
+/**
+ * The cases that may have run `row` at the base without the base knowing: those
+ * it marks on the row, and those that run the region now and are marked
+ * anywhere in its module ({@link markedIn}).
+ */
+function unknownBefore(
+  base: ExecutionIndex,
+  row: ExecutionBlock,
+  before: readonly ExecutionTest[],
+  after: readonly ExecutionTest[],
+  marked: ReadonlySet<string>,
+): readonly ExecutionTest[] {
+  if (marked.size === 0) return [];
+  const known = new Set(before.map((test) => test.id));
+  const here = row.crossings.filter((crossing) => crossing.overwritten === true).map((crossing) => base.tests[crossing.test]!);
+  const unknown = new Map([...here, ...after.filter((test) => marked.has(test.id))].map((test) => [test.id, test]));
+  return [...unknown.values()].filter((test) => !known.has(test.id));
 }
 
 function filesOf(tests: readonly ExecutionTest[]): ReadonlySet<string> {

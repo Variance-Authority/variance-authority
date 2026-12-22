@@ -25,6 +25,7 @@ function parts(change: SuiteChange): readonly Part[] {
     { sign: -1, count: change.lost, said: 'no longer run', shown: change.lost > 0 },
     { sign: -1, count: change.hidden, said: 'no longer run after a case stopped', shown: change.hidden > 0 },
     { sign: -1, count: change.unmeasured, said: 'unmeasured: a case of theirs has not run since code in that file changed', shown: change.unmeasured > 0 },
+    { sign: 1, count: change.unknownBefore, said: 'run now, and not known to have run before: a case had not run since code in that file changed', shown: change.unknownBefore > 0 },
     { sign: 0, count: change.thinned, said: 'run by fewer cases', shown: change.thinned > 0 },
     { sign: 1, count: change.written.run, said: `run in ${regions(change.written.regions, 'added region')}`, shown: change.written.regions > 0 },
     { sign: -1, count: change.deleted.run, said: `had run in ${regions(change.deleted.regions, 'removed region')}`, shown: change.deleted.regions > 0 },
@@ -67,6 +68,7 @@ function executionChange(change: SuiteChange): string {
   if (change.lost > 0) said.push(`${regions(change.lost)} no longer run`);
   if (change.hidden > 0) said.push(`${regions(change.hidden)} no longer run after a case stopped`);
   if (change.unmeasured > 0) said.push(`${regions(change.unmeasured)} unmeasured since their code changed`);
+  if (change.unknownBefore > 0) said.push(`${regions(change.unknownBefore)} run now, not known to have run before`);
   if (change.gained > 0) said.push(`${regions(change.gained)} newly run`);
   if (change.thinned > 0) said.push(`${regions(change.thinned)} run by fewer cases`);
   if (change.written.regions > 0 || change.deleted.regions > 0 || change.arrived.files.length > 0 || change.departed.files.length > 0) {

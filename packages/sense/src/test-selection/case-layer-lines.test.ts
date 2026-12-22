@@ -122,7 +122,7 @@ describe('a layered case index carries the line that reached each region', () =>
       'src/shared.ts': [['entry', {}], ['rare', { 'a.test.ts > one': 4 }]],
     });
 
-    expect(lines(repinnedCases(milestone, own, new Set(['a.test.ts'])).merged!)).toEqual({
+    expect(lines(repinnedCases(milestone, own, new Set(['a.test.ts']))!)).toEqual({
       'a.test.ts > one': { 'src/shared.ts#rare': 4 },
       'b.test.ts > three': { 'src/b-only.ts#only': -6 },
     });

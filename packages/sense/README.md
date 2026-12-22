@@ -2591,7 +2591,9 @@ each region at the base to the lines it stands on now. `relations` lets it name 
 `exclude` leaves out modules whose motion belongs to another change.
 A region is listed as `unmeasured`, not lost, when a case that ran it at the
 base is marked `overwritten` anywhere in the region's module: code there changed
-after that case last ran, so nothing measured whether it still runs the region. A case of a deleted test
+after that case last ran, so nothing measured whether it still runs the region. A region cases run now is
+`unmeasured` too, not gained, when the base names no case of it and marks one
+that may have run it, listed as its `unknown`. A case of a deleted test
 file is dropped by the next recording, so its region is lost.
 When you
 compare only the cases that ran, pass the rest of the record as `retained`: a
