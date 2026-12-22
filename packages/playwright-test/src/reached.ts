@@ -75,19 +75,9 @@ export interface LastAttempt {
  * it passed and its worker handed over what it entered, or it skipped itself.
  *
  * A skip is not a gap, for the reason `usableOutcome` in
- * `@variance-authority/sense` gives at length: a test that did not run entered
- * nothing, and every way it stops being skipped edits either the spec file —
- * a digest-checked precondition of the record — or a module the collection
- * already entered. A skip decided outside the source, by an environment
- * variable or a platform check, is the boundary every diff-based selector has
- * and the configuration's business rather than the diff's. A test Playwright
- * skipped because another failed is a gap: it is still `expected` to pass.
- *
- * `failed`, `timedOut` and `interrupted` each spoil the file: a test that
- * stopped early recorded only as far as it got, so the file undercounts its own
- * reach and the undercount is invisible. An expected failure spoils it too, and
- * deliberately — `test.fail()` means the body throws on purpose, which is still
- * a body that stopped part-way.
+ * `@variance-authority/sense` gives. A test skipped because another failed is
+ * one, and so is any test that stopped early, `test.fail()` included: it
+ * recorded only as far as it got, and nothing shows the undercount.
  */
 export function settled(last: LastAttempt | undefined, expected: string): boolean {
   if (last?.status === 'passed') return last.handed;
