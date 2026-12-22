@@ -145,7 +145,8 @@ impl<'l> Loads<'l> {
     /// The request an `import.meta.glob` call makes. A pattern is read when it is
     /// a constant relative to this module, and an exclusion also when it opens
     /// with `**`: a project root, an alias or an option that moves what a pattern
-    /// matches is the bundler's configuration, and the call is counted unread.
+    /// matches is the bundler's configuration, and the call is counted unread. So
+    /// is a group, which Vite's matcher reads and `fast_glob` does not.
     /// It is guessed, because a pattern that matches no file is no error.
     pub fn glob(&mut self, it: &CallExpression) {
         if !globs(&it.callee) {
@@ -180,7 +181,17 @@ pub fn globs(callee: &Expression) -> bool {
 fn relative_glob(pattern: &str) -> bool {
     let excluded = pattern.strip_prefix('!');
     let path = excluded.unwrap_or(pattern);
-    path.starts_with("./") || path.starts_with("../") || (excluded.is_some() && path.starts_with("**"))
+    !grouped(path) && (path.starts_with("./") || path.starts_with("../") || (excluded.is_some() && path.starts_with("**")))
+}
+
+/// Whether a pattern opens a group, `(a|b)` or `@(a|b)`, unless a `\` writes the parenthesis out.
+fn grouped(path: &str) -> bool {
+    let mut escaped = false;
+    path.chars().any(|at| {
+        let group = !escaped && at == '(';
+        escaped = !escaped && at == '\\';
+        group
+    })
 }
 
 /// Whether a glob's options load what it matches at once, and none when they

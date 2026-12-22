@@ -119,13 +119,20 @@ fn a_glob_whose_files_the_source_does_not_name_is_counted_unread() {
         "import.meta.glob('/src/*.ts')",
         "import.meta.glob('**/*.ts')",
         "import.meta.glob('@/parts/*.ts')",
+        // Groups and extglobs, which the matcher does not read as Vite does.
+        "import.meta.glob('./parts/*.(ts|tsx)')",
+        "import.meta.glob('./parts/@(a|b).ts')",
+        "import.meta.glob('./!(a).ts')",
         "import.meta.glob('./*.ts', options)",
         "import.meta.glob('./*.ts', { base: './parts' })",
         "import.meta.glob('./*.ts', { eager: isEager })",
     ] {
         assert_eq!(globbed(call), (Vec::new(), unread.clone()), "{call}");
     }
-    assert_eq!(globbed("import.meta.glob(['./*.ts', '/src/*.ts'])"), (vec![(format!("{}./*.ts", super::GLOB), "dynamic")], unread));
+    for call in ["import.meta.glob(['./*.ts', '/src/*.ts'])", "import.meta.glob(['./*.ts', '!./*.(test|spec).ts'])"] {
+        assert_eq!(globbed(call), (vec![(format!("{}./*.ts", super::GLOB), "dynamic")], unread.clone()), "{call}");
+    }
+    assert_eq!(globbed("import.meta.glob('./\\\\(docs\\\\)/*.ts')"), (vec![(format!("{}./\\(docs\\)/*.ts", super::GLOB), "dynamic")], None));
 }
 
 #[test]
