@@ -2,8 +2,10 @@ import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { commitRunsFile, landRun, readCommitRuns } from './commit-runs.js';
-import { writeTestCoverage, type TestCoverage } from './index.js';
+import { commitRunsFile, readCommitRuns } from './commit-runs-read.js';
+import { landRun } from './commit-runs.js';
+import { writeTestCoverage } from './coverage-snapshot.js';
+import type { TestCoverage } from './coverage.js';
 import { whatLanded } from './landings.js';
 
 /**

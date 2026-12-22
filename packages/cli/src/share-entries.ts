@@ -29,20 +29,18 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import type { ShareEntry } from '@variance-authority/core/share';
+import { askCoverageFile } from '@variance-authority/sense/coverage';
 import {
-  askCoverageFile,
   caseSectionsAt,
   caseSectionsOf,
-  collectedRecord,
-  commitRunsFile,
-  commitRunsIn,
   lastCaseRunOf,
   sharedRecord,
-  testCoverageFile,
-  whatLanded,
   withoutCoverage,
-  type CommitRuns,
-} from '@variance-authority/sense/test-selection';
+} from '@variance-authority/sense/cases';
+import { collectedRecord } from '@variance-authority/sense/landing';
+import { commitRunsFile, commitRunsIn, type CommitRuns } from '@variance-authority/sense/commit-runs';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
+import { whatLanded } from '@variance-authority/sense/record-upkeep';
 import { readCliRunReport } from './commands/run-report.js';
 
 

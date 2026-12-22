@@ -2,21 +2,18 @@ import { relationsOf } from '@variance-authority/core/relate';
 import { describe, expect, it } from 'vitest';
 import { encodeTestCoverage } from './format.js';
 import { openTestCoverage } from './format-view.js';
+import { changeOfDiff, changeOfFiles, ignoredChange } from './change.js';
 import {
-  changeOfDiff,
-  changeOfFiles,
   dependsReachFromView,
   graphReachFromView,
-  ignoredChange,
   importersFromView,
-  narrowByChangeFromView,
-  narrowByExecutionFromView,
   readRowlessFromView,
   routesFromView,
   testsDeclaringFromView,
   testsEnteringFromView,
   testsLoadingFromView,
-} from './index.js';
+} from './operations.js';
+import { narrowByChangeFromView, narrowByExecutionFromView } from './select.js';
 import { coverage } from './__fixtures__/coverage.js';
 
 /**

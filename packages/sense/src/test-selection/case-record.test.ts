@@ -11,7 +11,7 @@ import { sections } from './format-layout.js';
 import { openTestCoverage } from './format-view.js';
 import { selectTestFilesFromView } from './select.js';
 import type { ExecutionIndex } from './execution-format.js';
-import type { TestCoverage } from './index.js';
+import type { TestCoverage } from './coverage.js';
 
 const COVERAGE: TestCoverage = {
   version: 3,

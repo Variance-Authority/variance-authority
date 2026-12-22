@@ -11,7 +11,8 @@ import {
   type ExecutionJournal,
 } from './journal.js';
 import { withoutCollectorImport } from './collector-import.js';
-import { readTestCoverage, selectTestFiles } from './index.js';
+import { readTestCoverage } from './coverage-snapshot.js';
+import { selectTestFiles } from './file-readers.js';
 import {
   INITIALIZING,
   LABEL_PLAIN_LINE,

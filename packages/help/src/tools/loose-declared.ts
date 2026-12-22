@@ -1,4 +1,4 @@
-import { declaredLooseOf, declaredTermsOf } from '@variance-authority/sense';
+import { declaredLooseOf, declaredTermsOf } from '@variance-authority/sense/names';
 import { tokensOf } from '../search-index.js';
 import { declaredMatch } from './declared.js';
 import { editsAllowed, matchingTerms, type Dictionary } from './loose.js';

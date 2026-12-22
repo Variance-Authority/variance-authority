@@ -3,7 +3,8 @@
 
 import type { ViewMap } from '@variance-authority/report/map';
 import { existsSync, readFileSync } from 'node:fs';
-import { casesReached, nearestDirectories } from '@variance-authority/sense';
+import { casesReached } from '@variance-authority/sense/journeys';
+import { nearestDirectories } from '@variance-authority/sense/code-map';
 import { columnBytes, openSetColumns, sectionsOf, testAt } from '@variance-authority/sense/record';
 import { stringsOf } from './view-cases.js';
 import type { TestSuite, ViewTests } from './view-tests.js';

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { decodeTestCoverage } from '@variance-authority/sense/test-selection';
+import { decodeTestCoverage } from '@variance-authority/sense/coverage';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 const execute = promisify(execFile);

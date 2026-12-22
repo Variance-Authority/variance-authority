@@ -1,4 +1,5 @@
-import type { ExecutionIndex, TestCoverage } from '@variance-authority/sense/test-selection';
+import type { ExecutionIndex } from '@variance-authority/sense/execution';
+import type { TestCoverage } from '@variance-authority/sense/coverage';
 import { describe, expect, it } from 'vitest';
 import { formatFileDistillation } from './index.js';
 import { distillOf } from './record.fixture.js';

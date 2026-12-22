@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { updateSourceIndex } from '@variance-authority/sense';
+import { updateSourceIndex } from '@variance-authority/sense/published';
 import { readHelp } from './walk.js';
 import { refreshDependencyLexicon, queryDependencyLexicon } from './dependency-lexicon.js';
 import { HELP_TOOLS } from './tools.js';

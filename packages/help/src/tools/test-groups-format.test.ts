@@ -1,4 +1,4 @@
-import type { JourneyPart, TestGroups } from '@variance-authority/sense';
+import type { JourneyPart, TestGroups } from '@variance-authority/sense/journeys';
 import { describe, expect, it } from 'vitest';
 import { formatTestGroups } from './test-groups-format.js';
 

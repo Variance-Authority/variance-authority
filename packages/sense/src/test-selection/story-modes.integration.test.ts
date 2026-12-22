@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { basename, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { afterAll, describe, expect, it } from 'vitest';
-import { readCommitRuns } from './commit-runs.js';
+import { readCommitRuns } from './commit-runs-read.js';
 const { decodeStory } = (await import('../../dist/story/decode.js')) as typeof import('../story/decode.js');
 
 const stories = (await import('../../dist/story/format.cjs'))

@@ -3,7 +3,7 @@ import { dirname, join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { normalize } from '@variance-authority/core/rules';
 import { acquireFromAgent, createHarness } from '@variance-authority/playwright';
-import { indexDeclarations } from '@variance-authority/sense';
+import { indexDeclarations } from '@variance-authority/sense/declarations';
 
 /**
  * The half of `variance run` the CLI cannot write: mount the pricing plans and

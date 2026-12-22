@@ -153,10 +153,8 @@ questions — which tests a change reaches, where two subjects parted — and pr
 those answers, never the rows. To see the rows, decode the file in process:
 
 ```ts
-import {
-  readTestCoverage,
-  testCoverageFile,
-} from '@variance-authority/sense/test-selection';
+import { readTestCoverage } from '@variance-authority/sense/coverage';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
 
 const coverage = await readTestCoverage(testCoverageFile(process.cwd()));
 
@@ -197,7 +195,16 @@ they return are the ones this page describes.
 | Import from | Names |
 |---|---|
 | `@variance-authority/sense/instrument` | `instrument`, `instrumentationId`, `instrumentModeOf`, `probeRecipe`, `probeRuntime`, `INSTRUMENTATION_ID`, `EVALUATING`; types `Block`, `BlockKind`, `Instrumented`, `InstrumentOptions`, `ModuleId` |
-| `@variance-authority/sense/test-selection` | `testCoverageFile`, `readableTestCoverage`, `seedTestCoverage`, `prepareRecord`, `readTestCoverage`, `writeTestCoverage`, `writeCoverageBytes`, `openCoverageFile`, `askCoverageFile`, `BLOCK_KINDS`, `caseSectionsAt`, `openSetColumns`, `selectTestFiles`, `narrowByExecution`, `landedCoverage`, `combineRecords`, `changedLines`, `coveringTests`, `coveringTestsInFile`, `recordedCommit`, `cacheLayers`, `cacheRootFor`, `CACHE_CONFIG`, `repositoryLayers`, `layeredFiles`; types `CacheLayers`, `TestCoverage`, `CoverageModule`, `CoverageBlock`, `CoverageTest`, `CoveragePrecondition`, `CoverageFile`, `CombinedRecord`, `CombinedShard`, `ExecutionIndex`, `SetColumns`, `TestColumns`, `StringTable` |
+| `@variance-authority/sense/record-location` | `testCoverageFile`, `writeCoverageBytes`, `cacheLayers`, `CACHE_CONFIG`, `repositoryLayers`, `layeredFiles`; types `CacheLayers` |
+| `@variance-authority/sense/cache-root` | `cacheRootFor` |
+| `@variance-authority/sense/mainline` | `readableTestCoverage`, `seedTestCoverage`, `prepareRecord` |
+| `@variance-authority/sense/coverage` | `readTestCoverage`, `writeTestCoverage`, `openCoverageFile`, `askCoverageFile`, `recordedCommit`; types `CoverageFile`, `TestCoverage`, `CoverageModule`, `CoverageBlock`, `CoverageTest`, `CoveragePrecondition` |
+| `@variance-authority/sense/record` | `BLOCK_KINDS`, `openSetColumns`; types `SetColumns`, `TestColumns` |
+| `@variance-authority/sense/cases` | `caseSectionsAt`; types `CombinedRecord`, `CombinedShard` |
+| `@variance-authority/sense/selection` | `selectTestFiles`, `narrowByExecution` |
+| `@variance-authority/sense/landing` | `landedCoverage`, `combineRecords` |
+| `@variance-authority/sense/change` | `changedLines` |
+| `@variance-authority/sense/execution` | `coveringTests`, `coveringTestsInFile`; types `ExecutionIndex`, `StringTable` |
 | `@variance-authority/sense/journal` | `testSelectionProbes`, `testSelectionRule`, `drainExecution`, `recordExecution`, `joinObservations`, `moduleId`, `afterHook`, `EXECUTION_GLOBAL`; types `AfterHook`, `ExecutedModule`, `ExecutionJournal`, `EvaluatingPage`, `HookedPlugin`, `ObservedSubject`, `ProbePlacement`, `TestSelectionProbeOptions`, `TestSelectionRuleOptions` |
 | `@variance-authority/sense/journey` | `collectJourneys`, `stitchJourneys`, `mintJourney`, `journeyOf`, `JOURNEY_COOKIE`, `JOURNEY_VARIABLE`, `JOURNEY_HEAD_VARIABLE`; types `JourneyAccount`, `JourneyReport`, `StitchedJourneys` |
 

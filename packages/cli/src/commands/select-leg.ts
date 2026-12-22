@@ -8,7 +8,13 @@
  * to narrow skips nothing, whichever leg was asked (ADR-0062).
  */
 
-import { atDistance, distanceRange, groupByDistance, remaining, type TestDistance } from '@variance-authority/sense/test-selection';
+import {
+  atDistance,
+  distanceRange,
+  groupByDistance,
+  remaining,
+  type TestDistance,
+} from '@variance-authority/sense/narrowing';
 import { OperatorError } from '../exit.js';
 import { many } from './prose-counts.js';
 import type { SelectInput, TestSelection } from './select.js';

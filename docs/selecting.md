@@ -1233,7 +1233,7 @@ an instrumented run — can check one against the other, and every disagreement 
 a fact about one of them.
 
 ```ts
-import { auditTaints } from '@variance-authority/sense';
+import { auditTaints } from '@variance-authority/sense/taint';
 
 for (const { test, module, kind, taints } of auditTaints(coverage, relations, tainted)) {
   console.log(kind, test, module, taints?.join(', ') ?? '');

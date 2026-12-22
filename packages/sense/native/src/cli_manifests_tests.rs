@@ -143,3 +143,28 @@ fn a_root_dir_above_the_package_that_a_sparse_checkout_leaves_out_maps_to_its_so
     let _ = fs::remove_dir_all(&root);
     assert_eq!(sparse, ["shared/index.ts"]);
 }
+
+#[test]
+fn a_bare_path_to_emitted_javascript_opens_the_source_it_is_compiled_from_built_or_not() {
+    use crate::git_fixture::{repository, write};
+    let root = repository("manifests-bare-emitted", &[
+        ("package.json", br#"{ "private": true, "workspaces": ["packages/*"] }"#),
+        (".gitignore", b"dist/\n"),
+        ("packages/a/package.json", br#"{ "name": "@fx/a", "exports": { ".": "./dist/index.js", "./view": "./dist/view.js", "./esm": "./dist/esm.mjs", "./gone": "./dist/gone.js" } }"#),
+        ("packages/a/tsconfig.json", br#"{ "compilerOptions": { "outDir": "./dist", "rootDir": "./src" } }"#),
+        ("packages/a/src/index.ts", b"export {};\n"),
+        ("packages/a/src/view.tsx", b"export {};\n"),
+        ("packages/a/src/esm.mts", b"export {};\n"),
+    ]);
+    let unbuilt = opened(&root);
+    for emitted in ["index.d.ts", "view.d.ts", "esm.d.mts", "gone.d.ts"] {
+        write(&root, &format!("packages/a/dist/{emitted}"), b"export {};\n");
+    }
+
+    let built = opened(&root);
+
+    let _ = fs::remove_dir_all(&root);
+    let sources = ["packages/a/src/index.ts", "packages/a/src/view.tsx", "packages/a/src/esm.mts"];
+    assert_eq!(unbuilt, sources);
+    assert_eq!(built, sources);
+}

@@ -11,11 +11,12 @@
 
 import { readFile } from 'node:fs/promises';
 import { caseSectionsOf, withCaseSections } from './case-record.js';
-import { commitRunsFile, readCommitRuns, writeCommitRuns } from './commit-runs.js';
+import { commitRunsFile, readCommitRuns } from './commit-runs-read.js';
+import { writeCommitRuns } from './commit-runs.js';
 import { RecordWithoutCoverage } from './format-validation.js';
 import { decodeTestCoverage, encodeTestCoverage } from './format.js';
-import type { TestCoverage } from './index.js';
-import { writeCoverageBytes } from './record-location.js';
+import type { TestCoverage } from './coverage.js';
+import { writeCoverageBytes } from './record-bytes.js';
 
 /**
  * State the record at `coverageFile`, made at `from`, at `to`: its coverage's

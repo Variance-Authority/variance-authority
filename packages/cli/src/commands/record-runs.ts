@@ -10,7 +10,7 @@
  * (`carriedOver`), and the place reading names it.
  */
 
-import { readCommitRuns, type CommitRuns } from '@variance-authority/sense/test-selection';
+import { readCommitRuns, type CommitRuns } from '@variance-authority/sense/commit-runs';
 import { topLevel } from './since.js';
 
 /**

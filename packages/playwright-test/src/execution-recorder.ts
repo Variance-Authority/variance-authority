@@ -2,7 +2,8 @@
 /** What a worker's recorder offers the fixtures that drive it; `execution.ts` makes one. */
 
 import type { BrowserContext, Page, TestInfo } from '@playwright/test';
-import type { CasePrecondition, EvaluatingPage, ObservedAttempt } from '@variance-authority/sense/journal';
+import type { CasePrecondition } from '@variance-authority/sense/case-said';
+import type { EvaluatingPage, ObservedAttempt } from '@variance-authority/sense/journal';
 import type { ObservedTest } from './test-coordinate.js';
 
 /** One worker's accumulation, drained per observation and written once. */

@@ -18,7 +18,7 @@
 
 import { realpath, stat } from 'node:fs/promises';
 import { basename, dirname, join, relative, resolve } from 'node:path';
-import { serveBase } from '@variance-authority/sense/test-selection';
+import { serveBase } from '@variance-authority/sense/janus';
 import { EXIT_REVIEW, OperatorError } from '../exit.js';
 import type { ParsedJanus } from '../janus-args.js';
 import type { Streams } from './configless.js';

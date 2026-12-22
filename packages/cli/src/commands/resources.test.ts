@@ -2,7 +2,7 @@ import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
-import type { TestCoverage } from '@variance-authority/sense/test-selection';
+import type { TestCoverage } from '@variance-authority/sense/coverage';
 import { recordedJourneys, recordPerStand } from './resources.js';
 
 /**
@@ -23,15 +23,24 @@ const { readTestCoverage } = vi.hoisted(() => ({ readTestCoverage: vi.fn() }));
 const DISK = join(tmpdir(), `variance-resources-${process.pid}`);
 const CACHED = join(DISK, 'cache/variance-authority/test-selection/abc/coverage.bin');
 
-vi.mock('@variance-authority/sense/test-selection', async (importOriginal) => ({
-  // The fold and the layer are the package's own; only the disk is stood in for.
-  ...(await importOriginal<typeof import('@variance-authority/sense/test-selection')>()),
+// The fold and the layer are the package's own; only the disk is stood in for.
+vi.mock('@variance-authority/sense/record-location', async (original) => ({
+  ...(await original<typeof import('@variance-authority/sense/record-location')>()),
   testCoverageFile: () => CACHED,
+}));
+vi.mock('@variance-authority/sense/mainline', async (original) => ({
+  ...(await original<typeof import('@variance-authority/sense/mainline')>()),
   nearestRecord: () => ({ file: CACHED, origin: 'own' }),
+}));
+vi.mock('@variance-authority/sense/coverage', async (original) => ({
+  ...(await original<typeof import('@variance-authority/sense/coverage')>()),
   readTestCoverage,
+  journeyDivergences: () => [],
+}));
+vi.mock('@variance-authority/sense/cases', async (original) => ({
+  ...(await original<typeof import('@variance-authority/sense/cases')>()),
   // A stood-in snapshot keeps no cases, whatever the stand-in left on disk.
   caseSectionsAt: () => ({}),
-  journeyDivergences: () => [],
 }));
 
 afterEach(() => {

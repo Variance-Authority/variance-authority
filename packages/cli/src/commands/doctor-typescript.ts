@@ -1,6 +1,6 @@
 // compass: variance-authority.reach.relations
 
-import { tsconfigUse, TypescriptError, type TsconfigUse } from '@variance-authority/sense';
+import { tsconfigUse, TypescriptError, type TsconfigUse } from '@variance-authority/sense/typescript';
 
 /**
  * The repository's TypeScript settings and which requests can use them.

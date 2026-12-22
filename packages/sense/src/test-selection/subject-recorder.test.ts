@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { preconditionOf } from './journal.js';
 import { collectJourneys } from './journey.js';
-import { narrowByExecution, selectTestFiles } from './index.js';
+import { narrowByExecution, selectTestFiles } from './file-readers.js';
 import { createSubjectRecorder, type SubjectRecorder } from './subject-recorder.js';
 import { DOLLAR_LINE, EURO_LINE, diffAt, forget, head, inRoot } from './__fixtures__/journey-head.js';
 

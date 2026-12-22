@@ -2,18 +2,15 @@ import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { caseSectionsOf, recordOfCases } from '@variance-authority/sense/cases';
 import {
-  caseSectionsOf,
   encodeAsSetExecutionIndex,
-  readCommitRuns,
-  recordBase,
-  recordOfCases,
-  testCoverageFile,
-  writeTestCoverage,
-  type CoverageBlock,
   type ExecutionBlock,
   type ExecutionTest,
-} from '@variance-authority/sense/test-selection';
+} from '@variance-authority/sense/execution';
+import { readCommitRuns } from '@variance-authority/sense/commit-runs';
+import { recordBase, writeTestCoverage, type CoverageBlock } from '@variance-authority/sense/coverage';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { readExecutionIndex } from './execution-input.js';
 import { landJourneys } from './land.js';
 import { published, ranWhole } from './mainline-fixture.js';

@@ -5,13 +5,10 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { INSTRUMENTATION_ID, instrument, type Block } from '../instrument/index.js';
 import { coverageBlock } from './coverage-rows.js';
-import {
-  journeysApart,
-  narrowByExecution,
-  writeTestCoverage,
-  type CoverageBlock,
-  type TestCoverage,
-} from './index.js';
+import { narrowByExecution } from './file-readers.js';
+import { readTestCoverage, writeTestCoverage } from './coverage-snapshot.js';
+import { journeyDivergences } from './divergence.js';
+import type { CoverageBlock, TestCoverage } from './coverage.js';
 
 /**
  * The historical-absence safety contract as one flow.
@@ -173,7 +170,7 @@ describe('a decision written after the recorded journeys', () => {
     }
 
     const current = laidCoverage(previous, after());
-    const [divergence] = await journeysApart(await snapshot(current), { observers: OBSERVERS });
+    const [divergence] = journeyDivergences(await readTestCoverage(await snapshot(current)), { observers: OBSERVERS });
 
     expect(divergence?.parted).toContainEqual(expect.objectContaining({
       kind: 'branch',

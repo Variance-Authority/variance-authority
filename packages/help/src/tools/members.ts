@@ -26,7 +26,13 @@
 // compass: variance-authority.report.agent-surface
 
 import type { Use } from '@variance-authority/package/help';
-import { LANGUAGES, type LanguageId, languageOf, memberDeclarationsOf, membersReadOf } from '@variance-authority/sense';
+import {
+  LANGUAGES,
+  type LanguageId,
+  languageOf,
+  memberDeclarationsOf,
+  membersReadOf,
+} from '@variance-authority/sense/names';
 
 /** The declarations of a member by one name. */
 export interface Members {

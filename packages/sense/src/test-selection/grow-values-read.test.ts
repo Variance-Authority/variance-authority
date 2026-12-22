@@ -7,7 +7,8 @@ import { storyDirectory } from '../story/directory.js';
 import type { StoryEntry } from '../story/entries.js';
 import type { CoveringRegion } from './covering-change.js';
 import { areaOf, type GrowReading } from './grow-area.js';
-import { commitRunsFile, writeCommitRuns } from './commit-runs.js';
+import { commitRunsFile } from './commit-runs-read.js';
+import { writeCommitRuns } from './commit-runs.js';
 import { readGrowValues, storySnapshotDigest } from './grow-values-read.js';
 
 const NAMES = ['one', 'two', 'three'];

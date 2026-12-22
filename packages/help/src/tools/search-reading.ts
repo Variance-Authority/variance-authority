@@ -1,6 +1,7 @@
 import type { FileSet, ToolInvocation, Tree } from '@variance-authority/mcp/tools';
 import type { Help } from '@variance-authority/package/help';
-import { questionIdentity, sourceIndexPath } from '@variance-authority/sense';
+import { questionIdentity } from '@variance-authority/sense/help-question';
+import { sourceIndexPath } from '@variance-authority/sense/source-index';
 import type { SearchIndex } from '../search-index.js';
 import { publishedSourceIndex, searchIndexOf } from '../snapshot.js';
 import { preparedSearch } from './search-answer.js';

@@ -3,8 +3,11 @@ import { execFileSync } from 'node:child_process';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { digestString } from '@variance-authority/core/format';
-import { EXTREME, cacheRootFor, type ScopeFunction } from '@variance-authority/sense/test-selection';
-import { prepareCodeMap, updateSourceIndex } from '@variance-authority/sense';
+import { EXTREME } from '@variance-authority/sense/protection';
+import { cacheRootFor } from '@variance-authority/sense/cache-root';
+import type { ScopeFunction } from '@variance-authority/sense/grow-area';
+import { prepareCodeMap } from '@variance-authority/sense/code-map';
+import { updateSourceIndex } from '@variance-authority/sense/published';
 import { describe, expect, it } from 'vitest';
 import { keepVerdicts, keptBreakKey } from '../../../sense/src/janus/kept.js'; // sense publishes no writer of kept verdicts
 import { fineSites } from '../../../sense/src/janus/fine-break.js';

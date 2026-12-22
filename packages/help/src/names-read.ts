@@ -2,7 +2,7 @@ import { realpathSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { Tree } from '@variance-authority/mcp/tools';
 import type { Help } from '@variance-authority/package/help';
-import { sourceIndexPath } from '@variance-authority/sense';
+import { sourceIndexPath } from '@variance-authority/sense/source-index';
 import { readWorkspaceForAnswer, type AnsweringOptions } from './read.js';
 import { publishedSourceIndex, workspaceGeneration } from './snapshot.js';
 

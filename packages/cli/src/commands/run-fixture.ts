@@ -21,7 +21,7 @@ import {
   type Renderer,
 } from '@variance-authority/raster';
 import type { HistoryStore } from '@variance-authority/history';
-import type { ExecutionNarrowing } from '@variance-authority/sense/test-selection';
+import type { ExecutionNarrowing } from '@variance-authority/sense/narrowing';
 import type { Config } from '../config.js';
 import type { JourneyReading } from './journeys.js';
 import type { InstallDiff } from './installed.js';

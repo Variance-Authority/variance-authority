@@ -6,7 +6,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { chromium } from '@playwright/test';
-import { decodeExecutionIndex } from '@variance-authority/sense/test-selection';
+import { decodeExecutionIndex } from '@variance-authority/sense/execution';
 import { afterAll, describe, expect, it } from 'vitest';
 
 // One spec run by two Playwright projects, `desktop` and `narrow`, recorded

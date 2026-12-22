@@ -15,7 +15,7 @@ The first that fails is the whole answer.
 
 1. **Node 22.15 or newer.** `@variance-authority/sense` declares that engine.
 2. **`@variance-authority/sense` is installed.** From the repository root,
-   `node -e "import('@variance-authority/sense/test-selection').then(()=>console.log('ok'))"`
+   `node -e "import('@variance-authority/sense/record-location').then(()=>console.log('ok'))"`
    prints `ok`. If it fails, add the package as a devDependency with the
    project's package manager. It has no binary; the commands below come from
    `@variance-authority/cli`, which reads the same recording, and a wrapped
@@ -38,7 +38,7 @@ It is `coverage.bin` in this checkout's directory under
 `variance.config.json` declares `suites`, each suite records its own, at
 `suites/<name>/coverage.bin`. Do not compose the path:
 `readableTestCoverage(root, { suite })` from
-`@variance-authority/sense/test-selection` returns the file a reader opens.
+`@variance-authority/sense/mainline` returns the file a reader opens.
 Leave `suite` out when no suites are declared, or when one is, which it then
 means; with several declared, the call throws without one.
 

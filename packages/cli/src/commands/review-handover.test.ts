@@ -1,7 +1,10 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { caseSectionsAt, commitRunsFile, encodeExecutionIndex, testCoverageFile, withCaseSections } from '@variance-authority/sense/test-selection';
+import { caseSectionsAt, withCaseSections } from '@variance-authority/sense/cases';
+import { commitRunsFile } from '@variance-authority/sense/commit-runs';
+import { encodeExecutionIndex } from '@variance-authority/sense/execution';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
 import '../bin.fixture.js';
 import { main } from '../bin.js';
 import { readFlags } from '../args.js';

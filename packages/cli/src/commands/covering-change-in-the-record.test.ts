@@ -16,8 +16,8 @@ import { suiteBase } from './suite-base.js';
 vi.mock('ci-info', () => ({ isCI: false }));
 // Cut because a commit git cannot read fails the diff from it first, so this answer reaches the read only from here.
 const commit = vi.hoisted(() => ({ unread: undefined as string | undefined }));
-vi.mock('@variance-authority/sense', async (importOriginal) => {
-  const original = await importOriginal<typeof import('@variance-authority/sense')>();
+vi.mock('@variance-authority/sense/checkout-path', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@variance-authority/sense/checkout-path')>();
   const cut = <Ask extends (...args: never[]) => unknown>(ask: Ask) => (...args: Parameters<Ask>) =>
     commit.unread === undefined ? ask(...args) : { unread: commit.unread };
   return { ...original, existedAt: cut(original.existedAt), existingAt: cut(original.existingAt) };

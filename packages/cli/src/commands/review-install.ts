@@ -17,7 +17,9 @@
  */
 
 import { affectedBy, beyondReach, EDGE_KINDS, RUNTIME_EDGES, nodeAt, trailOf, type NodeId, type Relations } from '@variance-authority/core/relate';
-import { declaredBehindFiles, dependsReaders, narrowByJourneys, type ExecutionIndex } from '@variance-authority/sense/test-selection';
+import { declaredBehindFiles } from '@variance-authority/sense/drift';
+import { dependsReaders, narrowByJourneys } from '@variance-authority/sense/selection';
+import type { ExecutionIndex } from '@variance-authority/sense/execution';
 import { readExecutionFor } from './execution-input.js';
 import type { Review } from './review.js';
 

@@ -16,8 +16,8 @@ import { uses } from './tools/uses.js';
 
 const asked = vi.hoisted(() => ({ reads: 0, importers: 0, native: 0 }));
 
-vi.mock('@variance-authority/sense', async (actual) => {
-  const sense = await actual<typeof import('@variance-authority/sense')>();
+vi.mock('@variance-authority/sense/names', async (actual) => {
+  const sense = await actual<typeof import('@variance-authority/sense/names')>();
   const counted = <Args extends readonly unknown[], Answer>(read: (...args: Args) => Answer) => (...args: Args): Answer => {
     asked.reads += 1;
     return read(...args);

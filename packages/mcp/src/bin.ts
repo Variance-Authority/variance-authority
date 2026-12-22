@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { guardMemory } from '@variance-authority/sense/memory-ceiling';
-import { repositoryRoot } from '@variance-authority/sense/test-selection';
+import { repositoryRoot } from '@variance-authority/sense/cache-root';
 import { serveReportFile, serveVantage } from './server.js';
 
 /**

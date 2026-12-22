@@ -7,7 +7,7 @@
 
 import { readFileSync } from 'node:fs';
 import { parseJournalRow } from '@variance-authority/eyes/archive';
-import { recordedEyesOf } from '@variance-authority/sense/test-selection';
+import { recordedEyesOf } from '@variance-authority/sense/cases';
 import { stepLine } from './attention.js';
 
 type JournalRow = NonNullable<ReturnType<typeof recordedEyesOf>>['journals'][number];

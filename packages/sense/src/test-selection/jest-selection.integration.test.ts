@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { instrumentationId } from '../instrument/index.js';
 import { at, FOUND, jestSelection } from './__fixtures__/jest-selection.js';
 import { decodeTestCoverage } from './format.js';
-import { writeTestCoverage } from './index.js';
+import { writeTestCoverage } from './coverage-snapshot.js';
 
 // What a selection makes of a Jest run that has files to run: which it runs,
 // which cases of a file it cuts, and how shards split them. The order under

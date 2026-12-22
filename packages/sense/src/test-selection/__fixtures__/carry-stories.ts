@@ -250,7 +250,7 @@ export async function lastRunAfterCarry(ask: Ask, scope: (walk: Walk) => Promise
   // Defer the reader so the fault-injection harness installs its edit-reading mock before the landing loads.
   const { lastCaseRunOf } = await import('../case-last-run.js');
   const { recordDigest } = await import('../record-digest.js');
-  const { readCommitRuns } = await import('../commit-runs.js');
+  const { readCommitRuns } = await import('../commit-runs-read.js');
   const { storyRunsOver } = await import('../commit-runs-text.js');
   const { storyRunFor, testPlaces } = await import('../test-places.js');
   await walking(effects(), { [A]: ['top', 'outer', 'first'], [B]: ['top', 'outer', 'second'] }, async (walk) => {

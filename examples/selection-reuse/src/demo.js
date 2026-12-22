@@ -3,7 +3,7 @@ import { access, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:f
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { RUNTIME_EDGES, affectedBy, relationsOfFiles } from '@variance-authority/core/relate';
-import { readPublishedSources, sourcesWithin, updateSourceIndex } from '@variance-authority/sense';
+import { readPublishedSources, sourcesWithin, updateSourceIndex } from '@variance-authority/sense/published';
 
 const NOISE_FILES = 300;
 

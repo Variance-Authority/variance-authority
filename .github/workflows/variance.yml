@@ -687,7 +687,7 @@ jobs:
           node --input-type=module -e '
             import { appendFileSync } from "node:fs";
             import { dirname } from "node:path";
-            import { testCoverageFile } from "@variance-authority/sense/test-selection";
+            import { testCoverageFile } from "@variance-authority/sense/record-location";
             appendFileSync(process.env.GITHUB_OUTPUT, `dir=${dirname(testCoverageFile(process.cwd(), { suite: "site-job" }))}\n`);
           '
 

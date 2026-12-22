@@ -28,7 +28,7 @@
 
 import { writeFileSync, readFileSync, mkdirSync, rmSync, statSync } from 'node:fs';
 import { probeRuntime } from '../dist/instrument/index.js';
-import { readTestCoverage } from '../dist/test-selection/index.js';
+import { readTestCoverage } from '../dist/test-selection/coverage-snapshot.js';
 import install from '../dist/test-selection/jest-globals.cjs';
 import { encodeJournal, scanJournal } from '../dist/test-selection/journal-format.cjs';
 

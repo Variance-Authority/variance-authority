@@ -16,7 +16,14 @@
  * Only every group doing so runs the suite.
  */
 
-import { preconditionDistance, type ExecutionNarrowing, type SelectionReason, type Snapshot, type Stand, type TestDistance } from '@variance-authority/sense/test-selection';
+import {
+  preconditionDistance,
+  type ExecutionNarrowing,
+  type SelectionReason,
+  type TestDistance,
+} from '@variance-authority/sense/narrowing';
+import type { Snapshot } from '@variance-authority/sense/record-location';
+import type { Stand } from '@variance-authority/sense/stands';
 import type { InstallDiff } from './installed.js';
 import { many } from './prose-counts.js';
 import { diffToTree } from './since.js';
@@ -42,8 +49,8 @@ export type Hit =
  * its commit to the snapshot's tree.
  */
 export async function groupsOf(stands: readonly Stand[], diff: string, snapshot: Extract<Snapshot, { tree: string }> | undefined, here: string): Promise<readonly Group[]> {
-  const selection = await import('@variance-authority/sense/test-selection');
-  const names = (change: string) => [...selection.changedLines(change).keys()];
+  const { changedLines } = await import('@variance-authority/sense/change');
+  const names = (change: string) => [...changedLines(change).keys()];
   const own = names(diff);
   const theirs = await Promise.all(stands.map(async (stand): Promise<Group> => {
     const since = snapshot === undefined ? undefined : await diffToTree(stand.commit, snapshot.tree, { cwd: here, unified: 0, env: snapshot.env });

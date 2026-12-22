@@ -29,12 +29,14 @@ export async function readEyesRecord(record: string): Promise<EyesArchive> {
   const [
     { createEyesArchive },
     { parseJournalRow },
-    { decodeExecutionTests, recordedEyesOf },
+    { decodeExecutionTests },
+    { recordedEyesOf },
     bytes,
   ] = await Promise.all([
     import('@variance-authority/eyes'),
     import('@variance-authority/eyes/archive'),
-    import('@variance-authority/sense/test-selection'),
+    import('@variance-authority/sense/execution'),
+    import('@variance-authority/sense/cases'),
     readFile(record),
   ]);
   // The cases first: bytes that are no record at all are refused here, not

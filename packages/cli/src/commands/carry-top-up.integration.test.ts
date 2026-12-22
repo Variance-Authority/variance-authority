@@ -5,11 +5,14 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { updateSourceIndex } from '@variance-authority/sense';
+import { updateSourceIndex } from '@variance-authority/sense/published';
 import { INSTRUMENTATION_ID } from '@variance-authority/sense/instrument';
-import {
-  commitRunsFile, landRun, readCommitRuns, seedTestCoverage, sourceCut, testCoverageFile, withIndexLock, writeCommitRuns, writeTestCoverage, type TestCoverage,
-} from '@variance-authority/sense/test-selection';
+import { commitRunsFile, readCommitRuns } from '@variance-authority/sense/commit-runs';
+import { landRun, writeCommitRuns } from '@variance-authority/sense/landing';
+import { seedTestCoverage } from '@variance-authority/sense/mainline';
+import { sourceCut, writeTestCoverage, type TestCoverage } from '@variance-authority/sense/coverage';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
+import { withIndexLock } from '@variance-authority/sense/record-upkeep';
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest';
 import plans from './__fixtures__/carry-top-up.cases.json' with { type: 'json' };
 import { keepPushed, takePushed, takenLines } from './carry-pushed.js';

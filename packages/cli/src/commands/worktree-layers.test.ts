@@ -2,17 +2,16 @@ import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { prepareJourneys, recordedCases, recordedDurations, updateSourceIndex } from '@variance-authority/sense';
-import {
-  commitRunsFile,
-  keepsCases,
-  readCommitRuns,
-  readTestCoverage,
-  seedTestCoverage,
-  testCoverageFile,
-  withIndexLock,
-  writeTestCoverage,
-} from '@variance-authority/sense/test-selection';
+import { prepareJourneys } from '@variance-authority/sense/journeys';
+import { recordedCases } from '@variance-authority/sense/orient';
+import { recordedDurations } from '@variance-authority/sense/recorded';
+import { updateSourceIndex } from '@variance-authority/sense/published';
+import { commitRunsFile, readCommitRuns } from '@variance-authority/sense/commit-runs';
+import { keepsCases } from '@variance-authority/sense/cases';
+import { readTestCoverage, writeTestCoverage } from '@variance-authority/sense/coverage';
+import { seedTestCoverage } from '@variance-authority/sense/mainline';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
+import { withIndexLock } from '@variance-authority/sense/record-upkeep';
 import { recordedExecutionFile } from './execution-input.js';
 import { landJourneys } from './land.js';
 import { git, parseReview, published, selectedIn, wholeRecord } from './mainline-fixture.js';

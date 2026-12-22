@@ -2,21 +2,14 @@ import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  caseSectionsAt,
-  commitRunsFile,
-  encodeAsSetExecutionIndex,
-  fetchStores,
-  landRun,
-  mainlineReadRoot,
-  readCommitRuns,
-  readOwnLayer,
-  readTestCoverage,
-  recordedEyesAt,
-  whatLanded,
-  withCaseSections,
-  type TestCoverage,
-} from '@variance-authority/sense/test-selection';
+import { caseSectionsAt, recordedEyesAt, withCaseSections } from '@variance-authority/sense/cases';
+import { commitRunsFile, readCommitRuns } from '@variance-authority/sense/commit-runs';
+import { landRun } from '@variance-authority/sense/landing';
+import { encodeAsSetExecutionIndex } from '@variance-authority/sense/execution';
+import { fetchStores, mainlineReadRoot } from '@variance-authority/sense/mainline';
+import { readOwnLayer } from '@variance-authority/sense/record-location';
+import { readTestCoverage, type TestCoverage } from '@variance-authority/sense/coverage';
+import { whatLanded } from '@variance-authority/sense/record-upkeep';
 import { digestString } from '@variance-authority/core/format';
 import { readFlags } from '../args.js';
 import { parseCoveringArgs } from '../covering-args.js';

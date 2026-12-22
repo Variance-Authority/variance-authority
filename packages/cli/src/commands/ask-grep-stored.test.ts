@@ -2,7 +2,8 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as tools from '@variance-authority/mcp/tools';
-import * as sense from '@variance-authority/sense';
+import { readPublishedSources, updateSourceIndex } from '@variance-authority/sense/published';
+import { runGraphOf } from '@variance-authority/sense/taint';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EXIT_CLEAN } from '../exit.js';
 import { checkout, run } from './ask-packages.fixture.js';
@@ -21,9 +22,13 @@ vi.mock('@variance-authority/mcp/tools', async (original) => {
   return { ...actual, readTree: vi.fn(actual.readTree) };
 });
 
-vi.mock('@variance-authority/sense', async (original) => {
-  const actual = await original<typeof import('@variance-authority/sense')>();
-  return { ...actual, readPublishedSources: vi.fn(actual.readPublishedSources), updateSourceIndex: vi.fn(actual.updateSourceIndex), runGraphOf: vi.fn(actual.runGraphOf) };
+vi.mock('@variance-authority/sense/published', async (original) => {
+  const actual = await original<typeof import('@variance-authority/sense/published')>();
+  return { ...actual, readPublishedSources: vi.fn(actual.readPublishedSources), updateSourceIndex: vi.fn(actual.updateSourceIndex) };
+});
+vi.mock('@variance-authority/sense/taint', async (original) => {
+  const actual = await original<typeof import('@variance-authority/sense/taint')>();
+  return { ...actual, runGraphOf: vi.fn(actual.runGraphOf) };
 });
 
 const cwd = process.cwd();
@@ -49,9 +54,9 @@ describe('variance ask grep from a start point', () => {
     checkout(MOCKING);
     expect((await run(['index'])).code).toBe(EXIT_CLEAN);
     vi.mocked(tools.readTree).mockClear();
-    vi.mocked(sense.readPublishedSources).mockClear();
-    vi.mocked(sense.updateSourceIndex).mockClear();
-    vi.mocked(sense.runGraphOf).mockClear();
+    vi.mocked(readPublishedSources).mockClear();
+    vi.mocked(updateSourceIndex).mockClear();
+    vi.mocked(runGraphOf).mockClear();
 
     const { code, out } = await run(['ask', 'grep', '--query', 'fetchThing', '--from', './packages/lib/src/api.test.ts']);
 
@@ -60,8 +65,8 @@ describe('variance ask grep from a start point', () => {
     expect(out).not.toContain('packages/lib/src/far.ts');
     expect(tools.readTree).not.toHaveBeenCalled();
     // The checkout read again, the whole index decoded, the graph drawn, every mock resolved: none of it.
-    expect(sense.updateSourceIndex).not.toHaveBeenCalled();
-    expect(sense.readPublishedSources).not.toHaveBeenCalled();
-    expect(sense.runGraphOf).not.toHaveBeenCalled();
+    expect(updateSourceIndex).not.toHaveBeenCalled();
+    expect(readPublishedSources).not.toHaveBeenCalled();
+    expect(runGraphOf).not.toHaveBeenCalled();
   });
 });

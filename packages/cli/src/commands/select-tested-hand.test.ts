@@ -1,6 +1,8 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { changeHops, kept, recordDigestAt, shardOf } from '@variance-authority/sense/test-selection';
+import { changeHops } from '@variance-authority/sense/selection-run';
+import { kept, shardOf } from '@variance-authority/sense/suites';
+import { recordDigestAt } from '@variance-authority/sense/coverage';
 import { expect, it, vi } from 'vitest';
 import cases from './__fixtures__/select-tested-hand.cases.json' with { type: 'json' };
 import { indexOutput } from './index-command.js';

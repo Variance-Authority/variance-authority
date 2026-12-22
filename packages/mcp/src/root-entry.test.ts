@@ -17,7 +17,7 @@ vi.mock('./tools.js', async (original) => {
   evaluated.push('the served tool sets');
   return original();
 });
-vi.mock('@variance-authority/sense/test-selection', async (original) => {
+vi.mock('@variance-authority/sense/execution', async (original) => {
   evaluated.push('the execution-index reader');
   return original();
 });

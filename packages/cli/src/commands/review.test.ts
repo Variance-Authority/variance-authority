@@ -2,17 +2,16 @@ import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { caseSectionsAt, withCaseSections } from '@variance-authority/sense/cases';
+import { commitRunsFile } from '@variance-authority/sense/commit-runs';
+import { landRun } from '@variance-authority/sense/landing';
 import {
-  caseSectionsAt,
-  commitRunsFile,
   encodeAsSetExecutionIndex,
   encodeExecutionIndex,
-  landRun,
-  testCoverageFile,
-  withCaseSections,
   type ExecutionIndex,
-} from '@variance-authority/sense/test-selection';
-import { updateSourceIndex } from '@variance-authority/sense';
+} from '@variance-authority/sense/execution';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
+import { updateSourceIndex } from '@variance-authority/sense/published';
 import '../bin.fixture.js';
 import { main } from '../bin.js';
 import { readFlags } from '../args.js';

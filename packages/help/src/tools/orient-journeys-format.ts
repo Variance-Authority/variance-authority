@@ -11,7 +11,14 @@
 
 // compass: variance-authority.report.agent-surface
 
-import type { JourneysAround, JourneysBlock, JourneysCall, JourneysFile, JourneysFlows, JourneysRegion } from '@variance-authority/sense';
+import type {
+  JourneysAround,
+  JourneysBlock,
+  JourneysCall,
+  JourneysFile,
+  JourneysFlows,
+  JourneysRegion,
+} from '@variance-authority/sense/journeys';
 import { linesOf } from './format.js';
 
 const plural = (count: number, one: string, many = `${one}s`): string => `${count} ${count === 1 ? one : many}`;

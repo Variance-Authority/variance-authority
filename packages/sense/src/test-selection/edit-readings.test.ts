@@ -9,7 +9,7 @@ import { INSTRUMENTATION_ID } from '../instrument/index.js';
 import { editKey, editReadings, type EditReading } from './edit-readings.js';
 import { encodeTestCoverage } from './format.js';
 import { laidCoverage } from './__fixtures__/laid.js';
-import type { TestCoverage } from './index.js';
+import type { TestCoverage } from './coverage.js';
 
 const FILE = 'src/decide.ts';
 const BEFORE = [

@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { snapshotTree } from '@variance-authority/sense/test-selection';
+import { snapshotTree } from '@variance-authority/sense/record-location';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { leftToMainline, markdownOnly } from './select-markdown.js';
 

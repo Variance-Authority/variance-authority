@@ -1,13 +1,13 @@
-import { execFile } from 'node:child_process';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { RunReport } from '@variance-authority/report';
-import { caseSectionsOf, commitRunsFile, testCoverageFile, writeTestCoverage } from '@variance-authority/sense/test-selection';
+import { caseSectionsOf } from '@variance-authority/sense/cases';
+import { commitRunsFile } from '@variance-authority/sense/commit-runs';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
+import { writeTestCoverage } from '@variance-authority/sense/coverage';
 import type { Config } from '../config.js';
 import { parseShare } from '../config-share.js';
 import { type Env, mainlinesOf } from '../share-lines.js';
@@ -15,6 +15,8 @@ import { ask, type AskRequest } from './ask.js';
 import { reportsFor } from './report-read.js';
 import { sharedReport } from './report-source.js';
 import { mainlineIndex, mainlineSuite, publishedLine, publishRun, shareLines } from './share.js';
+import { git } from './mainline-fixture.js';
+import { reportOf } from './share.fixture.js';
 import { publishSuite } from './suite-share.js';
 
 /**
@@ -24,8 +26,6 @@ import { publishSuite } from './suite-share.js';
  * git's: which branch is the mainline, which commit descends from which, and
  * how far a record is from the checkout reading it.
  */
-
-const run = promisify(execFile);
 
 let home: string;
 
@@ -430,10 +430,6 @@ async function emptyLocalCache(): Promise<void> {
   vi.stubEnv('VARIANCE_AUTHORITY_CACHE', await mkdtemp(join(home, 'cold-')));
 }
 
-async function git(cwd: string, ...args: string[]): Promise<string> {
-  return (await run('git', args, { cwd })).stdout.trim();
-}
-
 /** A checkout of `main` with `commits` commits, all pushed to a bare `origin` and fetched back. */
 async function repositoryOf(commits: number): Promise<{ dir: string; commits: string[] }> {
   const dir = await mkdtemp(join(home, 'repo-'));
@@ -468,33 +464,4 @@ async function reportAt(commit: string): Promise<string> {
   const path = join(home, `run-${commit}.json`);
   await writeFile(path, JSON.stringify(reportOf(commit)));
   return path;
-}
-
-function reportOf(commit: string): RunReport {
-  return {
-    runVersion: 1,
-    identity: { renderer: 'playwright-chromium', engine: 'chromium@131', platform: 'linux/x64', deviceScaleFactor: 1, fonts: [] },
-    observations: [],
-    run: { id: 'run-1', commit },
-    composition: {
-      subjects: ['page/footer'],
-      components: [{
-        component: 'TodoFooter',
-        subjects: ['page/footer'],
-        instances: 1,
-        examples: ['page/footer'],
-        within: [],
-        createdBy: [],
-        renders: [],
-        tokens: [],
-        variants: 1,
-        renderings: 1,
-      }],
-    },
-    lexicon: {
-      version: 1,
-      fields: ['components'],
-      subjects: [{ subject: 'page/footer', boundaries: 1, terms: { components: ['TodoFooter'] } }],
-    },
-  } as unknown as RunReport;
 }

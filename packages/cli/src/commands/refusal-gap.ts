@@ -20,7 +20,7 @@
  * producer and recording one run: that first run is the record.
  */
 
-import type { ExecutionIndex } from '@variance-authority/sense/test-selection';
+import type { ExecutionIndex } from '@variance-authority/sense/execution';
 import type { ParsedCovering } from '../covering-args.js';
 import type { RefusalKind } from '../exit.js';
 import { gapScope, selectionRun, type EvidenceGap } from './evidence-gap.js';

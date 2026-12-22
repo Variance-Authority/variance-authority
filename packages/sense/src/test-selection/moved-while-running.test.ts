@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { moduleId } from './captured-modules.js';
-import { decodeTestCoverage } from './index.js';
+import { decodeTestCoverage } from './format.js';
 import SelectionReporter from './jest-reporter.js';
 import { RUN_DIRECTORY_VARIABLE } from './jest.js';
 import journalFormat from './journal-format.cjs';

@@ -2,8 +2,10 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { sourceIndexPath, updateSourceIndex } from '@variance-authority/sense';
-import { commitRunsFile, repositoryLayers, testCoverageFile } from '@variance-authority/sense/test-selection';
+import { sourceIndexPath } from '@variance-authority/sense/source-index';
+import { updateSourceIndex } from '@variance-authority/sense/published';
+import { commitRunsFile } from '@variance-authority/sense/commit-runs';
+import { repositoryLayers, testCoverageFile } from '@variance-authority/sense/record-location';
 import { digestString } from '@variance-authority/core/format';
 import '../bin.fixture.js';
 import { main } from '../bin.js';
@@ -15,8 +17,8 @@ const ci = vi.hoisted(() => ({ isCI: false }));
 vi.mock('ci-info', () => ({ get isCI() { return ci.isCI; } }));
 // Cut so a test can refuse the update as a full disk would, whoever runs the suite: a directory's mode does not stop root.
 const update = vi.hoisted(() => ({ fails: undefined as string | undefined }));
-vi.mock('@variance-authority/sense', async (importOriginal) => {
-  const original = await importOriginal<typeof import('@variance-authority/sense')>();
+vi.mock('@variance-authority/sense/published', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@variance-authority/sense/published')>();
   const updateSourceIndex: typeof original.updateSourceIndex = (...args) =>
     update.fails === undefined ? original.updateSourceIndex(...args) : Promise.reject(new Error(update.fails));
   return { ...original, updateSourceIndex };
@@ -26,8 +28,8 @@ vi.mock('@variance-authority/core/format', async (importOriginal) => {
   const original = await importOriginal<typeof import('@variance-authority/core/format')>();
   return { ...original, digestString: vi.fn(original.digestString) };
 });
-vi.mock('@variance-authority/sense/test-selection', async (importOriginal) => {
-  const original = await importOriginal<typeof import('@variance-authority/sense/test-selection')>();
+vi.mock('@variance-authority/sense/change', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@variance-authority/sense/change')>();
   // Every pair of texts a reader of edits is asked for, by file and the two names.
   const editsBetween: typeof original.editsBetween = (...args) => {
     const edits = original.editsBetween(...args);

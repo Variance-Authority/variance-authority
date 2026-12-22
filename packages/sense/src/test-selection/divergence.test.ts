@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { journeyDivergences } from './divergence.js';
-import type { CoverageBlock, CoverageModule, TestCoverage } from './index.js';
+import type { CoverageBlock, CoverageModule, TestCoverage } from './coverage.js';
 
 /**
  * Which of two renders of one file went somewhere the other did not.

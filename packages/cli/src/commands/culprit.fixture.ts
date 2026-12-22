@@ -2,7 +2,10 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { commitRunsFile, encodeAsSetExecutionIndex, withCaseSections, writeTestCoverage } from '@variance-authority/sense/test-selection';
+import { commitRunsFile } from '@variance-authority/sense/commit-runs';
+import { encodeAsSetExecutionIndex } from '@variance-authority/sense/execution';
+import { withCaseSections } from '@variance-authority/sense/cases';
+import { writeTestCoverage } from '@variance-authority/sense/coverage';
 import { afterEach } from 'vitest';
 // Sense publishes the readers of these two and not their writers, which only a recording run calls.
 import { attemptsSection } from '../../../sense/src/test-selection/__fixtures__/attempts.js';

@@ -25,24 +25,21 @@
 import { plural } from '@variance-authority/help/tools';
 import {
   cycleMoves,
-  fileCycles,
   layerMoves,
   packageCycles,
-  packageLayers,
   tierLabel,
   tierMoves,
   tierOf,
   type CycleMoves,
-  type FileCycles,
   type LayerCause,
   type LayerHeld,
   type LayerMoves,
   type LayerPresence,
-  type PackageLayer,
   type TierCause,
   type TierMoves,
   type Tiers,
-} from '@variance-authority/sense';
+} from '@variance-authority/sense/packages';
+import { fileCycles, packageLayers, type FileCycles, type PackageLayer } from '@variance-authority/sense/code-map';
 import { readTiers } from '../config-declared.js';
 import { OperatorError } from '../exit.js';
 import type { ParsedLayers } from '../layers-args.js';

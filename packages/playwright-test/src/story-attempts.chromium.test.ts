@@ -1,7 +1,8 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { compareReadings } from '@variance-authority/sense/story';
-import { caseIndexOf, decodeExecutionIndex, recordedAttemptsAt } from '@variance-authority/sense/test-selection';
+import { caseIndexOf, recordedAttemptsAt } from '@variance-authority/sense/cases';
+import { decodeExecutionIndex } from '@variance-authority/sense/execution';
 import { afterAll, describe, expect, it } from 'vitest';
 import { BROWSER_AVAILABLE, removeRuns } from './runs.fixture.js';
 import { at, fixture, runWith, stories, type Story } from './story.fixture.js';

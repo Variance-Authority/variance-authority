@@ -3,7 +3,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { digestString } from '@variance-authority/core/format';
-import { landRun, readCommitRuns, type TestCoverage } from '@variance-authority/sense/test-selection';
+import { landRun } from '@variance-authority/sense/landing';
+import { readCommitRuns } from '@variance-authority/sense/commit-runs';
+import type { TestCoverage } from '@variance-authority/sense/coverage';
 import { selectOutput } from './select-command.js';
 import { checkout, NAMES, run, sources } from './select-standing.fixture.js';
 

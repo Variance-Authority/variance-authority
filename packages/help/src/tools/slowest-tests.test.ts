@@ -1,4 +1,4 @@
-import type { DurationScope, RecordedCaseDurations, RecordedDurations } from '@variance-authority/sense';
+import type { DurationScope, RecordedCaseDurations, RecordedDurations } from '@variance-authority/sense/recorded';
 import { describe, expect, it } from 'vitest';
 import { spellingOf } from '@variance-authority/mcp/tools';
 import { overOf, scopeOf, slowestTests } from './slowest-tests.js';

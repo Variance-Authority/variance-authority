@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { relative } from 'node:path';
 import type { Offering } from '@variance-authority/package/help';
-import { physical } from '@variance-authority/sense';
+import { physical } from '@variance-authority/sense/checkout';
 
 // compass: variance-authority.report.agent-surface
 

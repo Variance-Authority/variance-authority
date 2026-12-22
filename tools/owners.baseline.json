@@ -511,7 +511,7 @@
   },
   {
     "idiom": "atomic-write",
-    "at": "packages/sense/src/test-selection/record-location.ts",
+    "at": "packages/sense/src/test-selection/record-bytes.ts",
     "count": 1
   },
   {

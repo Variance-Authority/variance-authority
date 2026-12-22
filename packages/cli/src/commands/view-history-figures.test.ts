@@ -4,7 +4,8 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { memoryLineCell, publishLine } from '@variance-authority/core/share';
-import { encodeTestCoverage, withCaseSections } from '@variance-authority/sense/test-selection';
+import { encodeTestCoverage } from '@variance-authority/sense/coverage';
+import { withCaseSections } from '@variance-authority/sense/cases';
 import { describe, expect, it } from 'vitest';
 // Sense publishes the case index's and the runs record's readers and not their
 // writers, which only a recording run calls, so this writes them the way that run does.

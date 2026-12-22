@@ -1,6 +1,6 @@
 import type { Deep, Documented, Entry, Named, Opening, Taken, Use } from '@variance-authority/package/help';
 import { NONE } from '@variance-authority/core/segment';
-import type { JoinedQuestionsRows } from '@variance-authority/sense';
+import type { JoinedQuestionsRows } from '@variance-authority/sense/names';
 import { THROUGH, USE_KINDS, type Sections } from './store-layout.js';
 
 // compass: variance-authority.report.agent-surface

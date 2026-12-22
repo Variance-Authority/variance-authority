@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Tree } from '@variance-authority/mcp/tools';
 import type { Help } from '@variance-authority/package/help';
-import { updateSourceIndex } from '@variance-authority/sense';
+import { updateSourceIndex } from '@variance-authority/sense/published';
 import { ask } from './ask.js';
 import { refreshDependencyLexicon } from './dependency-lexicon.js';
 import { readWorkspace, readWorkspaceForAnswer } from './read.js';

@@ -3,13 +3,10 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import {
-  encodeExecutionIndex,
-  recordedEyesAt,
-  repositoryLayers,
-  testCoverageFile,
-  writeTestCoverage,
-} from '@variance-authority/sense/test-selection';
+import { encodeExecutionIndex } from '@variance-authority/sense/execution';
+import { recordedEyesAt } from '@variance-authority/sense/cases';
+import { repositoryLayers, testCoverageFile } from '@variance-authority/sense/record-location';
+import { writeTestCoverage } from '@variance-authority/sense/coverage';
 import type { Config } from '../config.js';
 import { baseOf, carryPlan, carryText, githubOutput, hostRunOf, lineOf, type HostRun } from './carry.js';
 

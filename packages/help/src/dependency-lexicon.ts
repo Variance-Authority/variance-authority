@@ -1,5 +1,9 @@
 /** The Rust-published third-party lexicon, read by help questions. */
-import { dependencyStackNative, queryDependencyLexiconNative, refreshDependencyLexiconNative } from '@variance-authority/sense';
+import {
+  dependencyStackNative,
+  queryDependencyLexiconNative,
+  refreshDependencyLexiconNative,
+} from '@variance-authority/sense/names';
 
 export interface DependencyReadme { readonly at: string; readonly lines?: number; readonly unreadable?: string }
 /** One agent skill a package ships: `skills/<directory>/SKILL.md`, named by its front matter or, failing that, its directory. */

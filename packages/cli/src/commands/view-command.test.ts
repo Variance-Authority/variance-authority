@@ -1,5 +1,5 @@
 // compass: variance-authority.reach.crossings
-import { sourceIndexPath } from '@variance-authority/sense';
+import { sourceIndexPath } from '@variance-authority/sense/source-index';
 import { type DrawnMap, listedDirectories } from '@variance-authority/report/map';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -7,7 +7,11 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cacheRootFor, commitRunsFile, decodeTestCoverage, encodeTestCoverage, recordOfCases, testCoverageFile, withCaseSections } from '@variance-authority/sense/test-selection';
+import { cacheRootFor } from '@variance-authority/sense/cache-root';
+import { commitRunsFile } from '@variance-authority/sense/commit-runs';
+import { decodeTestCoverage, encodeTestCoverage } from '@variance-authority/sense/coverage';
+import { recordOfCases, withCaseSections } from '@variance-authority/sense/cases';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
 // Sense publishes the readers of the case index and of attempts and not their
 // writers, which only a recording run calls, so this writes a record the way that run does.
 import { attemptsSection } from '../../../sense/src/test-selection/__fixtures__/attempts.js';

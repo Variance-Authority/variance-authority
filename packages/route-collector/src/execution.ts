@@ -4,7 +4,7 @@ import {
   type SubjectRecording,
 } from '@variance-authority/sense/journal';
 import { READS_ATTRIBUTE } from '@variance-authority/reads';
-import type { CoveragePrecondition } from '@variance-authority/sense/test-selection';
+import type { CoveragePrecondition } from '@variance-authority/sense/coverage';
 import type { RouteWorld } from './world.js';
 
 type Page = RouteWorld['page'];

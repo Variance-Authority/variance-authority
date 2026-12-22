@@ -34,7 +34,7 @@ function worktreeOf(primary: string): string {
 async function heldTurn(root: string): Promise<ChildProcessWithoutNullStreams> {
   // It says so from inside its turn.
   const holder = spawn(process.execPath, ['--input-type=module', '-e', [
-    "const { inIndexTurn } = await import('@variance-authority/sense');",
+    "const { inIndexTurn } = await import('@variance-authority/sense/source-index');",
     `await inIndexTurn(${JSON.stringify(root)}, () => new Promise((resolve) => { process.stdout.write('held\\n'); process.stdin.once('data', resolve); }), () => {}, () => {});`,
   ].join('\n')], { cwd: PACKAGE, env: process.env });
   let stderr = '';

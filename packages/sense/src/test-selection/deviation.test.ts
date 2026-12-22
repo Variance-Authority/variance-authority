@@ -6,7 +6,7 @@ import type { FileRecord } from '@variance-authority/core/relate';
 import { deviationFromView } from './deviation.js';
 import { encodeTestCoverage } from './format.js';
 import { openTestCoverage } from './format-view.js';
-import type { TestCoverage } from './index.js';
+import type { TestCoverage } from './coverage.js';
 
 const roots: string[] = [];
 

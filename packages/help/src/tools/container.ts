@@ -12,7 +12,7 @@
 
 // compass: variance-authority.report.agent-surface
 
-import type { ContainerMember } from '@variance-authority/sense';
+import type { ContainerMember } from '@variance-authority/sense/names';
 import type { Located } from './format.js';
 
 /**

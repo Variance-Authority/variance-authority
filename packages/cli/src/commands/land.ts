@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { readFile, rename, rm } from 'node:fs/promises';
-import type { CommitRuns, TestCoverageView } from '@variance-authority/sense/test-selection';
+import type { CommitRuns } from '@variance-authority/sense/commit-runs';
+import type { TestCoverageView } from '@variance-authority/sense/record';
 import { OperatorError } from '../exit.js';
 import { said } from '../here.js';
 import type { LandedJourneys } from './journeys.js';
@@ -26,8 +27,8 @@ export async function landJourneys(
   suite?: string,
   alone = false,
 ): Promise<LandedJourneys> {
-  const selection = await import('@variance-authority/sense/test-selection');
-  if (into !== undefined && selection.writesBase(selection.repositoryLayers(root), into)) {
+  const { writesBase, repositoryLayers } = await import('@variance-authority/sense/record-location');
+  if (into !== undefined && writesBase(repositoryLayers(root), into)) {
     throw new OperatorError(
       `${into} is the record the primary checkout's runs write, which this worktree's runs are laid over and never write. ` +
         'Land without `--into`, and the landing is laid over it in this worktree\'s own layer.',
@@ -39,16 +40,13 @@ export async function landJourneys(
   // a file system, and the staged name ends in `.tmp` for prune to find.
   const combinedAt = `${at}.${process.pid}-${randomUUID()}-combined.tmp`;
   try {
-    return await landCombined(selection, root, shards, at, combinedAt, selected, alone);
+    return await landCombined(root, shards, at, combinedAt, selected, alone);
   } finally {
     await rm(combinedAt, { force: true });
   }
 }
 
-type Selection = typeof import('@variance-authority/sense/test-selection');
-
 async function landCombined(
-  selection: Selection,
   root: string,
   shards: readonly string[],
   at: string,
@@ -56,15 +54,43 @@ async function landCombined(
   selected: string | null | undefined,
   alone: boolean,
 ): Promise<LandedJourneys> {
+  const {
+    combineRecords,
+    landedCoverage,
+    recordedRun,
+    textsOf,
+    landCases,
+    heldCommitRuns,
+    commitRunsAfter,
+    writeCommitRuns,
+  } = await import('@variance-authority/sense/landing');
+  const { shardsInstall, shardsTexts, prepareRecord } = await import('@variance-authority/sense/mainline');
+  const { commitRunsFile } = await import('@variance-authority/sense/commit-runs');
+  const { shardsMachines, withIndexLock } = await import('@variance-authority/sense/record-upkeep');
+  const { RecordWithoutCoverage, openTestCoverage } = await import('@variance-authority/sense/record');
+  const {
+    caseSectionsAt,
+    casesRan,
+    followRowsIn,
+    withCaseSections,
+    recordOfCases,
+  } = await import('@variance-authority/sense/cases');
+  const { editsBetween } = await import('@variance-authority/sense/change');
+  const { recordBase } = await import('@variance-authority/sense/coverage');
+  const {
+    writeCoverageBytes,
+    recordOwnRun,
+    recordOwnCases,
+  } = await import('@variance-authority/sense/record-location');
   let combined;
   try {
-    combined = selection.combineRecords(shards, combinedAt, root);
+    combined = combineRecords(shards, combinedAt, root);
   } catch (error) {
     throw new OperatorError(messageOf(error), { cause: error });
   }
   // The record is read off its columns, never decoded: over nothing it is the
   // coverage the landing writes, and what else is asked of it is a few columns.
-  const fold = opened(selection, combinedAt, await readFile(combinedAt));
+  const fold = await opened(combinedAt, await readFile(combinedAt));
   const measured = combined.shards.filter((shard) => shard.measured);
   // A shard whose run instrumented nothing folds no coverage and names no
   // install; its files land finished, so its cases retire the target's, and
@@ -87,10 +113,10 @@ async function landCombined(
           runs: await shardRuns(shard.path),
         })),
       );
-  const installed = ran === undefined ? undefined : selection.shardsInstall(ran);
-  const ranOver = ran === undefined ? undefined : selection.shardsTexts(ran);
+  const installed = ran === undefined ? undefined : shardsInstall(ran);
+  const ranOver = ran === undefined ? undefined : shardsTexts(ran);
   // Each shard's landing named the machine it ran on, so the fold lands once per class of machine.
-  const machines = ran === undefined ? {} : { machines: selection.shardsMachines(ran) };
+  const machines = ran === undefined ? {} : { machines: shardsMachines(ran) };
 
   // The snapshot is read, merged and written, its cases laid into it, under
   // the lock every runner seam takes on it. The runs record beside the snapshot
@@ -109,29 +135,29 @@ async function landCombined(
   // A fix that removes them needs a floor like prune's `RUN_FLOOR_MS`, since a pid from another host, pid namespace or skewed file-system clock reads as dead,
   // and must report a removal it could not make without failing a landing that already landed.
   //
-  const runsAt = selection.commitRunsFile(at);
+  const runsAt = commitRunsFile(at);
   const stage = `${process.pid}-${randomUUID()}.tmp`;
   const staged = `${at}.${stage}`;
   const stagedRuns = `${runsAt}.${stage}`;
-  const locked = await selection.withIndexLock(at, async (lock) => {
+  const locked = await withIndexLock(at, async (lock) => {
     // A checkout's first landing starts from the base its first `yarn test`
     // would: the selected mainline's record as last fetched here, else the
     // primary checkout's. Without the copy the fold would land over nothing and stand for
     // the whole suite. A cached record under other probes is replaced first. A
     // no-op for `--into`, and after the first landing.
-    await selection.prepareRecord(lock, root, fold?.coverage.instrumentation, { selected, alone });
+    await prepareRecord(lock, root, fold?.coverage.instrumentation, { selected, alone });
     let [previous, over]: [Opened | undefined, Buffer | undefined] = [undefined, undefined];
     try {
       // The runs record names this snapshot's commit as the one the fold was
       // laid over; whether a change starts there is git's, asked by the review.
       if (!alone) {
         over = await readFile(at);
-        previous = opened(selection, at, over);
+        previous = await opened(at, over);
       }
     } catch (error) {
       // A record whose run instrumented nothing has no coverage to fold over,
       // and its cases are laid under the shards' below.
-      if (!isMissing(error) && !(error instanceof selection.RecordWithoutCoverage)) {
+      if (!isMissing(error) && !(error instanceof RecordWithoutCoverage)) {
         throw unreadable(at, error);
       }
     }
@@ -139,12 +165,12 @@ async function landCombined(
     // The coverage is laid first, while nothing else the landing reads is held.
     let bytes: Uint8Array | undefined;
     try {
-      bytes = fold === undefined ? previous?.bytes : selection.landedCoverage(previous?.bytes, fold.bytes);
+      bytes = fold === undefined ? previous?.bytes : landedCoverage(previous?.bytes, fold.bytes);
     } catch (error) {
       throw unlaid(at, error);
     }
-    const landed = bytes === undefined ? undefined : selection.openTestCoverage(bytes);
-    const folded = fold === undefined ? undefined : selection.recordedRun(fold.coverage);
+    const landed = bytes === undefined ? undefined : openTestCoverage(bytes);
+    const folded = fold === undefined ? undefined : recordedRun(fold.coverage);
     // The one run the shards were: what the coverage recorded, and every file a
     // shard that measured nothing ran, finished, so its cases retire the target's.
     const run = folded === undefined && unmeasured.length === 0
@@ -157,14 +183,14 @@ async function landCombined(
     // A runs record that cannot be read is written afresh, and said so, as a
     // runner's `landRun` does: refusing would leave the operator to delete it
     // and land again, which writes the same record.
-    const held = alone ? undefined : await selection.heldCommitRuns(at, (line) => process.stderr.write(`variance: ${line}\n`));
-    const before = previous === undefined ? undefined : selection.recordedRun(previous.coverage);
+    const held = alone ? undefined : await heldCommitRuns(at, (line) => process.stderr.write(`variance: ${line}\n`));
+    const before = previous === undefined ? undefined : recordedRun(previous.coverage);
     // The index beside the snapshot was cut from the texts the snapshot names,
     // and a module no shard recorded is laid onto the cut its rows landed at.
-    const texts = selection.textsOf(before);
-    const { landing, sections: laid } = await selection.landCases(
+    const texts = textsOf(before);
+    const { landing, sections: laid } = await landCases(
       at,
-      alone ? {} : selection.caseSectionsAt(at),
+      alone ? {} : caseSectionsAt(at),
       root,
       { path: combinedAt, ...(run === undefined ? {} : { coverage: run }) },
       texts,
@@ -180,26 +206,26 @@ async function landCombined(
     // The shards name the cases they laid of a file they ran in part: the ones
     // they executed, or none when they kept no cases.
     const laidCases = 'laid' in landing && landing.shards > 0;
-    const ranCases = laidCases ? selection.casesRan(laid) : 'none';
+    const ranCases = laidCases ? casesRan(laid) : 'none';
     const runs = folded === undefined
       ? undefined
-      : selection.commitRunsAfter(before, held, { ...folded, laid: ranCases, ...machines }, installed, ranOver);
+      : commitRunsAfter(before, held, { ...folded, laid: ranCases, ...machines }, installed, ranOver);
     const cases = 'unanswered' in landing
       ? { ...landing, shards: [...shards] }
       : { ...landing, shards: landing.shards === 0 ? 0 : cased };
     const sections = landed === undefined
       ? laid
-      : selection.followRowsIn(laid, landed, texts, selection.editsBetween(root, undefined, [before?.commit, landed.commit]));
+      : followRowsIn(laid, landed, texts, editsBetween(root, undefined, [before?.commit, landed.commit]));
     // Shards that measured nothing and kept no case this build reads, over no
     // coverage, leave nothing to write: the target stays as it was.
     const kept = bytes !== undefined || Object.values(sections).some((part) => part !== undefined);
     // The record names the one every shard read, and the one the landing was
     // laid over, as a run's does.
-    const based = { ...sections, base: selection.recordBase(over, combined.commit ?? undefined, before?.commit, combined.read ?? undefined) };
+    const based = { ...sections, base: recordBase(over, combined.commit ?? undefined, before?.commit, combined.read ?? undefined) };
     try {
-      if (bytes !== undefined) await selection.writeCoverageBytes(staged, selection.withCaseSections(bytes, based));
-      else if (kept) await selection.writeCoverageBytes(staged, selection.recordOfCases(based));
-      if (runs !== undefined) await selection.writeCommitRuns(stagedRuns, runs);
+      if (bytes !== undefined) await writeCoverageBytes(staged, withCaseSections(bytes, based));
+      else if (kept) await writeCoverageBytes(staged, recordOfCases(based));
+      if (runs !== undefined) await writeCommitRuns(stagedRuns, runs);
       if (kept) await rename(staged, at);
       // FIXME: the snapshot and the runs record are two files, and nothing
       // renames them together. A crash between these two renames, or this
@@ -216,11 +242,11 @@ async function landCombined(
       if (runs !== undefined) await rename(stagedRuns, runsAt);
       // Over nothing, a runs record this landing did not write answers for an earlier run.
       else if (alone) await rm(runsAt, { force: true });
-      if (!alone && folded !== undefined) await selection.recordOwnRun(at, folded.commit, folded.tests);
+      if (!alone && folded !== undefined) await recordOwnRun(at, folded.commit, folded.tests);
       // A shard that measured nothing landed cases alone: they are this
       // checkout's, and the rows of their files stay whoever's they were.
       if (!alone && laidCases) {
-        await selection.recordOwnCases(at, combined.commit ?? undefined, unmeasured);
+        await recordOwnCases(at, combined.commit ?? undefined, unmeasured);
       }
       return {
         landed: landed === undefined
@@ -281,13 +307,14 @@ function unlaid(at: string, error: unknown): OperatorError {
  * A record this build cannot read throws, here and not at the first column a
  * later step reads.
  */
-function opened(selection: Selection, path: string, bytes: Uint8Array): Opened | undefined {
+async function opened(path: string, bytes: Uint8Array): Promise<Opened | undefined> {
+  const { openTestCoverage, RecordWithoutCoverage } = await import('@variance-authority/sense/record');
   try {
-    const coverage = selection.openTestCoverage(bytes);
+    const coverage = openTestCoverage(bytes);
     void coverage.instrumentation;
     return { path, bytes, coverage };
   } catch (error) {
-    if (error instanceof selection.RecordWithoutCoverage) return undefined;
+    if (error instanceof RecordWithoutCoverage) return undefined;
     throw error;
   }
 }
@@ -298,9 +325,9 @@ function opened(selection: Selection, path: string, bytes: Uint8Array): Opened |
  * install, and a later selection compares from the commit.
  */
 async function shardRuns(path: string): Promise<CommitRuns | undefined> {
-  const selection = await import('@variance-authority/sense/test-selection');
+  const { readCommitRuns } = await import('@variance-authority/sense/commit-runs');
   try {
-    return await selection.readCommitRuns(path);
+    return await readCommitRuns(path);
   } catch (error) {
     process.stderr.write(`variance: ${messageOf(error)}; the landing keeps no install the shards ran on.\n`);
     return undefined;

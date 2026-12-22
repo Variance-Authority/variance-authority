@@ -7,7 +7,7 @@
  * ready twice costs, is decided in the same place as the verdict.
  */
 
-import type { RecordedFailure } from '@variance-authority/sense';
+import type { RecordedFailure } from '@variance-authority/sense/recorded';
 import type { RedRun } from './commands/culprit-runs.js';
 import type { Ran } from './commands/culprit-trees.js';
 import { startedFailing, type Found, type Tally } from './culprit-search.js';

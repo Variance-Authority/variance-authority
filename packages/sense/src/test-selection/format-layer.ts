@@ -10,7 +10,7 @@ import { carriedSources } from './carried-sources.js';
 import { sourceCut } from './coverage-rows.js';
 import { editReadings, type EditReadings } from './edit-readings.js';
 import { landedNames, type LandedTree } from './kept-texts.js';
-import type { CoverageModule, TestCoverage } from './index.js';
+import type { CoverageModule, TestCoverage } from './coverage.js';
 
 /**
  * The record `current` laid over the record `previous`, both as bytes, column to

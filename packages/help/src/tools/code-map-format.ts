@@ -15,7 +15,7 @@
 
 // compass: variance-authority.report.agent-surface
 
-import type { CodeMapAnswer, CodeMapPage, CodeMapRow } from '@variance-authority/sense';
+import type { CodeMapAnswer, CodeMapPage, CodeMapRow } from '@variance-authority/sense/code-map';
 import { percent } from './orient-format.js';
 
 /** A count of files, short: `569`, `1.6k`, `27k`. */

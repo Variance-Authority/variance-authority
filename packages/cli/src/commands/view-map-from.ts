@@ -3,7 +3,7 @@
 
 import { entryPoints, refusalFor } from '@variance-authority/mcp/tools';
 import type { DrawnMap, ViewMap } from '@variance-authority/report/map';
-import { sourceTreeOf, type SourceWalk } from '@variance-authority/sense';
+import { sourceTreeOf, type SourceWalk } from '@variance-authority/sense/source-index';
 import { OperatorError } from '../exit.js';
 
 /** Project the file walk onto the packages the current code map names. */

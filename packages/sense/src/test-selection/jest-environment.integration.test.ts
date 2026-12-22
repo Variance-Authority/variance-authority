@@ -5,7 +5,7 @@ import { relative, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { expect, it } from 'vitest';
 import { decodeTestCoverage } from './format.js';
-import { selectTestFiles } from './index.js';
+import { selectTestFiles } from './file-readers.js';
 
 const execute = promisify(execFile);
 const root = resolve(import.meta.dirname, '../../../..');

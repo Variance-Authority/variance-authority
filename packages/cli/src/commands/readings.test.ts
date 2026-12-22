@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { ExecutionNarrowing, FileReading } from '@variance-authority/sense/test-selection';
+import type { ExecutionNarrowing } from '@variance-authority/sense/narrowing';
+import type { FileReading } from '@variance-authority/sense/change';
 import type { Collected, Plan } from './collector.js';
 import { collectorOf, configOf, documentFor, runWith, storeAnswering, whiteBaselineOf } from './run-fixture.js';
 import { formatSelection, selectionNotes, skippableTests } from './select.js';

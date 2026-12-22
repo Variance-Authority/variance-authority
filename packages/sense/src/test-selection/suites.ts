@@ -32,7 +32,7 @@
 // compass: variance-authority.reach
 
 import { rootConfig, type RootConfig } from './cache-layers.js';
-import { PRECISION_STEPS, byRelations, type Precision } from './precision.js';
+import { PRECISION_STEPS, byRelations, type Precision } from './precision-steps.js';
 
 /**
  * What a suite is for. A closed list, because a reader that groups by kind, or a

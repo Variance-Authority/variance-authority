@@ -1,7 +1,8 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { digestString } from '@variance-authority/core/format';
-import { testCoverageFile, writeTestCoverage } from '@variance-authority/sense/test-selection';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
+import { writeTestCoverage } from '@variance-authority/sense/coverage';
 import { BEFORE, git, published, totalModule } from './mainline-fixture.js';
 
 export const EDIT = '// the edit\n';

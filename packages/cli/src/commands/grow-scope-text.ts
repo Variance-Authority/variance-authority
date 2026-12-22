@@ -9,7 +9,7 @@
 
 import { plural } from '@variance-authority/help/tools';
 import { STORY_VARIABLE } from '@variance-authority/sense/story';
-import type { ScopeFunction } from '@variance-authority/sense/test-selection';
+import type { ScopeFunction } from '@variance-authority/sense/grow-area';
 import { GRADES } from '../grades.js';
 import { quoted } from '../direct-call.js';
 import type { ScopedGrow as Scoped } from './grow.js';

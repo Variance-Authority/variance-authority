@@ -27,7 +27,7 @@
  */
 
 import { probeRuntime } from '../dist/instrument/index.js';
-import { readTestCoverage } from '../dist/test-selection/index.js';
+import { readTestCoverage } from '../dist/test-selection/coverage-snapshot.js';
 import { WIRE_SINK, JOURNEY_COOKIE } from '../../wire/dist/index.js';
 
 const SNAPSHOT = process.argv[2];

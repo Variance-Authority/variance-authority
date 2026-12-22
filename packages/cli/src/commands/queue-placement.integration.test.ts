@@ -3,8 +3,9 @@ import { access, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { promisify, stripVTControlCharacters } from 'node:util';
-import { updateSourceIndex } from '@variance-authority/sense';
-import { kept, testCoverageFile } from '@variance-authority/sense/test-selection';
+import { updateSourceIndex } from '@variance-authority/sense/published';
+import { kept } from '@variance-authority/sense/suites';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { expect, it, vi } from 'vitest';
 import plans from './__fixtures__/queue-carry.cases.json' with { type: 'json' };
 import { handBase, receiveBase } from './carry-handed.js';

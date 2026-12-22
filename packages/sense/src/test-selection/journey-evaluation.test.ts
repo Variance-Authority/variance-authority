@@ -7,7 +7,7 @@
 
 import { afterEach, describe, expect, it } from 'vitest';
 import { collectJourneys, mintJourney } from './journey.js';
-import { selectTestFiles } from './index.js';
+import { selectTestFiles } from './file-readers.js';
 import {
   LAZY,
   LAZY_DOLLAR_LINE,

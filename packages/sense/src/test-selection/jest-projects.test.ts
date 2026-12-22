@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import journalNames from './jest-journal-name.cjs';
 import journalFormat from './journal-format.cjs';
 import { journalsOf, oneTestPerFile, projectNamed, readProjectJournals } from './jest-projects.js';
-import type { CoverageTest } from './index.js';
+import type { CoverageTest } from './coverage.js';
 
 const file = 'test/greet.case.ts';
 

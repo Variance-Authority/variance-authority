@@ -20,7 +20,7 @@
 // compass: variance-authority.reach
 
 import { digestString } from '@variance-authority/core/format';
-import type { RecordedTrace, TracedFile } from '@variance-authority/sense';
+import type { RecordedTrace, TracedFile } from '@variance-authority/sense/recorded';
 
 /** One span as OTLP/JSON spells it. */
 export interface OtlpSpan {

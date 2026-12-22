@@ -14,7 +14,7 @@
  * without the list the answer is never fewer than one.
  */
 
-import { fileCases } from '@variance-authority/sense';
+import { fileCases } from '@variance-authority/sense/recorded';
 import { selectSuite } from './select-command.js';
 import { formatShards, shardsAnswer, type ShardsFormat, type ShardsInput } from './shards.js';
 import { collectedIn } from './suite-share.js';

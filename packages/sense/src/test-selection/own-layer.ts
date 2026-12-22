@@ -21,8 +21,8 @@ import { readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, join, resolve } from 'node:path';
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import type { CoverageTest } from './index.js';
-import { writeCoverageBytes } from './record-location.js';
+import type { CoverageTest } from './coverage.js';
+import { writeCoverageBytes } from './record-bytes.js';
 
 /** The ledger beside a checkout's record. */
 export interface OwnLayer {

@@ -3,15 +3,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { INSTRUMENTATION_ID } from '@variance-authority/sense/instrument';
+import { coveringChange } from '@variance-authority/sense/covering';
 import {
-  coveringChange,
   coveringTests,
   coveringTestsInFile,
-  writeTestCoverage,
   type CoveringTest,
   type ExecutionBlock,
   type ExecutionIndex,
-} from '@variance-authority/sense/test-selection';
+} from '@variance-authority/sense/execution';
+import { writeTestCoverage } from '@variance-authority/sense/coverage';
 import { digestString } from '@variance-authority/core/format';
 import { hashObject } from './review-fixture.js';
 import { editOf, ranAsTree, regionsOf, removedText } from './review-region.js';

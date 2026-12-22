@@ -24,7 +24,8 @@
  *   node packages/sense/scripts/local-sets.mjs [root] [coverage.bin]
  */
 
-import { readTestCoverage, testCoverageFile } from '../dist/test-selection/index.js';
+import { readTestCoverage } from '../dist/test-selection/coverage-snapshot.js';
+import { testCoverageFile } from '../dist/test-selection/record-location.js';
 
 const ROOT = process.argv[2] ?? process.cwd();
 const FILE = process.argv[3] ?? testCoverageFile(ROOT);

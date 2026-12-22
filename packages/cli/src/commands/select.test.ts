@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ExecutionNarrowing } from '@variance-authority/sense/test-selection';
+import type { ExecutionNarrowing } from '@variance-authority/sense/narrowing';
 import { formatSelection, selectionNotes, skippableTests } from './select.js';
 
 /**

@@ -7,7 +7,7 @@ import {
   PRUNE_REASONS,
   type KeptEntry,
   type PrunePlan,
-} from '@variance-authority/sense/test-selection';
+} from '@variance-authority/sense/record-upkeep';
 import type { Config } from '../config.js';
 import { CACHE_PRUNE_REASONS, checkoutOwners, planCachePrune } from './prune-cache.js';
 import { cacheOf } from './cache-of.js';

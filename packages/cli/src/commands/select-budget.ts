@@ -10,7 +10,8 @@
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { durationText } from '@variance-authority/core/shard';
-import { type SelectionReason, type SuiteTimes, type TestDistance } from '@variance-authority/sense/test-selection';
+import type { SelectionReason, TestDistance } from '@variance-authority/sense/narrowing';
+import type { SuiteTimes } from '@variance-authority/sense/suites';
 import { OperatorError } from '../exit.js';
 import { packageOf } from '../package-home.js';
 import { many } from './prose-counts.js';

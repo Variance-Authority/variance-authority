@@ -13,7 +13,7 @@ import { encodeTestCoverage } from './format.js';
 import { layCoverage } from './format-layer.js';
 import { openTestCoverage } from './format-view.js';
 import { landedCoverage } from './fold-landing.js';
-import type { CoverageBlock, CoverageModule, CoverageTest, TestCoverage } from './index.js';
+import type { CoverageBlock, CoverageModule, CoverageTest, TestCoverage } from './coverage.js';
 
 const BASELINE = '1111111111111111111111111111111111111111';
 const LOCAL = '2222222222222222222222222222222222222222';

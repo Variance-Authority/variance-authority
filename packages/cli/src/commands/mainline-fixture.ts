@@ -6,18 +6,12 @@ import { expect, vi } from 'vitest';
 import { digestString } from '@variance-authority/core/format';
 import { publishLine } from '@variance-authority/core/share';
 import type { RunReport } from '@variance-authority/report';
-import { updateSourceIndex } from '@variance-authority/sense';
-import {
-  caseSectionsAt,
-  commitRunsFile,
-  encodeAsSetExecutionIndex,
-  testCoverageFile,
-  withCaseSections,
-  writeTestCoverage,
-  type CoverageBlock,
-  type ExecutionBlock,
-  type TestCoverage,
-} from '@variance-authority/sense/test-selection';
+import { updateSourceIndex } from '@variance-authority/sense/published';
+import { caseSectionsAt, withCaseSections } from '@variance-authority/sense/cases';
+import { commitRunsFile } from '@variance-authority/sense/commit-runs';
+import { encodeAsSetExecutionIndex, type ExecutionBlock } from '@variance-authority/sense/execution';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
+import { writeTestCoverage, type CoverageBlock, type TestCoverage } from '@variance-authority/sense/coverage';
 import { readFlags } from '../args.js';
 import type { Config } from '../config.js';
 import { parseReviewArgs } from '../review-args.js';
@@ -459,10 +453,9 @@ export function casesIndex(tests: readonly (typeof DISCOUNTS)[]): Uint8Array {
   return encodeAsSetExecutionIndex({ tests, modules: [{ file: 'src/total.ts', blocks: [block] }] });
 }
 
-/** A visual run's report at `commit`, written under `home`. */
-export async function reportAt(home: string, commit: string): Promise<string> {
-  const path = join(home, `run-${commit}.json`);
-  const report = {
+/** A visual run's report at `commit` that drew nothing. */
+export function emptyReport(commit: string): RunReport {
+  return {
     runVersion: 1,
     identity: { renderer: 'playwright-chromium', engine: 'chromium@131', platform: 'linux/x64', deviceScaleFactor: 1, fonts: [] },
     observations: [],
@@ -470,7 +463,12 @@ export async function reportAt(home: string, commit: string): Promise<string> {
     composition: { subjects: [], components: [] },
     lexicon: { version: 1, fields: ['components'], subjects: [] },
   } as unknown as RunReport;
-  await writeFile(path, JSON.stringify(report));
+}
+
+/** That report, written under `home`. */
+export async function reportAt(home: string, commit: string): Promise<string> {
+  const path = join(home, `run-${commit}.json`);
+  await writeFile(path, JSON.stringify(emptyReport(commit)));
   return path;
 }
 

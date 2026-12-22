@@ -14,7 +14,7 @@ import { reviewCoverageDetails, reviewCoverageSummary } from './review-coverage.
 import { formatCoverage } from './coverage-text.js';
 import type { ReviewFormat } from '../review-args.js';
 import { clampComment, COMMENT_CHARACTERS } from './comment-text.js';
-import { functionsIn, motionText } from './covering-motion.js';
+import { functionsIn, motionText } from './covering-motion-text.js';
 import { changeGraph } from './review-graph.js';
 import { changedPackagesMarkdown } from './review-changed-packages.js';
 import { installLines } from './review-install.js';

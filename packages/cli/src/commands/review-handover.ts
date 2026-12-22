@@ -1,6 +1,7 @@
 // compass: variance-authority/runtime/attention
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { declaredSuites, heardSplit } from '@variance-authority/sense/test-selection';
+import { declaredSuites } from '@variance-authority/sense/suites';
+import { heardSplit } from '@variance-authority/sense/case-said';
 import type { ParsedReview } from '../review-args.js';
 import { review, type Reach, type Review, type ReviewRegion } from './review.js';
 import { functionOf, overwritten, TOP_LEVEL, unproven, unrecordedSources } from './review-scope.js';

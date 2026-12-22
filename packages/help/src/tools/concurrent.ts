@@ -15,7 +15,15 @@
 import { isAbsolute } from 'node:path';
 import { spanWindow } from '@variance-authority/core/span';
 import { spellingOf, type Spelling, type Tool } from '@variance-authority/mcp/tools';
-import { unmergedChanges, unmergedWork, type ActiveWindow, type PlannedPlace, type Sharing, type UnmergedChanges, type UnmergedPlace } from '@variance-authority/sense';
+import {
+  unmergedChanges,
+  unmergedWork,
+  type ActiveWindow,
+  type PlannedPlace,
+  type Sharing,
+  type UnmergedChanges,
+  type UnmergedPlace,
+} from '@variance-authority/sense/branches';
 import { operatorError } from '../operator.js';
 import { plural, span } from './format.js';
 import { filesOf, placesOf } from './orient.js';

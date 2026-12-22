@@ -4,14 +4,11 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { digestString } from '@variance-authority/core/format';
-import { updateSourceIndex } from '@variance-authority/sense';
-import {
-  encodeAsSetExecutionIndex,
-  testCoverageFile,
-  withCaseSections,
-  writeTestCoverage,
-  type ExecutionTest,
-} from '@variance-authority/sense/test-selection';
+import { updateSourceIndex } from '@variance-authority/sense/published';
+import { encodeAsSetExecutionIndex, type ExecutionTest } from '@variance-authority/sense/execution';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
+import { withCaseSections } from '@variance-authority/sense/cases';
+import { writeTestCoverage } from '@variance-authority/sense/coverage';
 import { readFlags } from '../args.js';
 import { parseReviewArgs } from '../review-args.js';
 import { flagsFor, synopsisFor } from '../usage.js';

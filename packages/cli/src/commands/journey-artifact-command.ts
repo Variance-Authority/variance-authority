@@ -1,14 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { linkSync, rmSync } from 'node:fs';
 import { codeUnitOrder } from '@variance-authority/core/segment';
+import { combineRecords } from '@variance-authority/sense/landing';
 import {
-  combineRecords,
   finalizeJestJourneys,
-  recordStorageAt,
   stitchJourneyArtifacts,
-  type CombinedRecord,
   type JourneyArtifactResult,
-} from '@variance-authority/sense/test-selection';
+} from '@variance-authority/sense/jest-journeys';
+import { recordStorageAt, type CombinedRecord } from '@variance-authority/sense/cases';
 import { EXIT_CLEAN, OperatorError, type ExitCode } from '../exit.js';
 import type { Parsed } from '../parse.js';
 import { uncheckedReads } from './journeys.js';

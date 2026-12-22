@@ -290,7 +290,7 @@ that is not in the record is never printed, so it runs. A record made without
 change in with `--diff <patch>` (`-` reads stdin).
 
 From a script, `narrowByExecution('target/va/coverage.va', diff)` from
-`@variance-authority/sense/test-selection` returns `whole`, every test file in
+`@variance-authority/sense/selection` returns `whole`, every test file in
 the record, and `entered`, the ones the diff reaches. Paths are relative to the
 checkout, whichever module ran, so they match a diff taken at its root.
 

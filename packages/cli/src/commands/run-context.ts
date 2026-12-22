@@ -4,7 +4,7 @@ import type { StepClock } from '@variance-authority/core/format';
 import type { Relations } from '@variance-authority/core/relate';
 import type { PngDecoder } from '@variance-authority/png';
 import type { RasterStore, Renderer } from '@variance-authority/raster';
-import type { ExecutionNarrowing } from '@variance-authority/sense/test-selection';
+import type { ExecutionNarrowing } from '@variance-authority/sense/narrowing';
 import type { Config } from '../config.js';
 import type { SubjectBudget } from './budget.js';
 import type { Collector } from './collector.js';

@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import type { Progress } from '@variance-authority/sense';
+import type { Progress } from '@variance-authority/sense/published';
 import { REAL, seconds, wholeSeconds, type TickerClock } from './ticker-clock.js';
 
 /**

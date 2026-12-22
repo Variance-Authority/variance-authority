@@ -5,10 +5,11 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { checksAt } from './recorded-checks.js';
 import { recordOfCases } from './test-selection/case-record.js';
 import { encodeChecks, landedChecks, type ChecksSection } from './test-selection/checks-record.js';
-import { commitRunsFile, landChecks, landRun, readCommitRuns } from './test-selection/commit-runs.js';
+import { commitRunsFile, readCommitRuns } from './test-selection/commit-runs-read.js';
+import { landChecks, landRun } from './test-selection/commit-runs.js';
 import { commitRunsText } from './test-selection/commit-runs-text.js';
 import { encodeTestCoverage } from './test-selection/format.js';
-import type { TestCoverage } from './test-selection/index.js';
+import type { TestCoverage } from './test-selection/coverage.js';
 
 const section: ChecksSection = {
   complete: true,

@@ -2,7 +2,8 @@ import { cp, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { readPublishedSources, sourceIndexChain, sourceIndexLayered, sourceIndexPath, updateSourceIndex, type SourceFetch } from '@variance-authority/sense';
+import { readPublishedSources, updateSourceIndex, type SourceFetch } from '@variance-authority/sense/published';
+import { sourceIndexChain, sourceIndexLayered, sourceIndexPath } from '@variance-authority/sense/source-index';
 import { indexOutput } from './index-command.js';
 import { cloneOf, git } from './mainline-fixture.js';
 import { SOURCES, ciPublished, ciPublishes, coldRecords } from './source-index-fixture.js';

@@ -3,7 +3,7 @@ import { appendFile, cp, mkdir, rm, symlink, unlink, writeFile } from 'node:fs/p
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { expect, it } from 'vitest';
-import { sourceIndexPath } from '@variance-authority/sense';
+import { sourceIndexPath } from '@variance-authority/sense/source-index';
 import { committedCheckout, repository } from './committed-checkout.fixture.js';
 import { indexOutput } from './index-command.js';
 import { git } from './review-fixture.js';

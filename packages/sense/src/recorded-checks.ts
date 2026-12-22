@@ -18,7 +18,7 @@
 import { existsSync } from 'node:fs';
 import { readChecks, type ChecksReading } from './test-selection/checks-record.js';
 import { recordedChecksAt } from './test-selection/case-record.js';
-import { nearestRecord, type RecordOrigin } from './test-selection/record-location.js';
+import { nearestRecord, type RecordOrigin } from './test-selection/nearest-record.js';
 import { declaredSuites } from './test-selection/suites.js';
 
 /** What one record says of its run's declared checks, or why it does not say. */

@@ -2,7 +2,14 @@ import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { caseSectionsAt, commitRunsFile, readTestCoverage, recordDigestAt, writeTestCoverage, type TestCoverage } from '@variance-authority/sense/test-selection';
+import { caseSectionsAt } from '@variance-authority/sense/cases';
+import { commitRunsFile } from '@variance-authority/sense/commit-runs';
+import {
+  readTestCoverage,
+  recordDigestAt,
+  writeTestCoverage,
+  type TestCoverage,
+} from '@variance-authority/sense/coverage';
 import { OperatorError } from '../exit.js';
 import foldPlans from './__fixtures__/shard-fold.cases.json' with { type: 'json' };
 import { landJourneys } from './land.js';

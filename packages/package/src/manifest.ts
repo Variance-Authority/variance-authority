@@ -1,5 +1,5 @@
 import { dirname, join, posix, resolve } from 'node:path';
-import { type WorkspaceCheckout, openWorkspace } from '@variance-authority/sense';
+import { type WorkspaceCheckout, openWorkspace } from '@variance-authority/sense/checkout';
 import { type ImportTargets, declaresEntry, entrySubpaths, importTargets, isPublished } from './entry.js';
 import { parsed } from './manifest-read.js';
 
@@ -78,29 +78,24 @@ function sourceOf(dir: string, types: string, checkout: Checkout): string {
   if (!types.endsWith('.d.ts') && checkout.holds(emitted)) return emitted;
 
   const config = join(dir, 'tsconfig.json');
-  const held = textOf(config, checkout);
-  if (held === undefined) {
+  const output = outputOf(dir, checkout);
+  if (output === undefined) {
     throw new Error(`\`${types}\` is not a source file, and \`${config}\` is not there to say what produced it`);
   }
 
-  const { compilerOptions } = parsed(config, held, true) as {
-    compilerOptions?: { rootDir?: string; outDir?: string };
-  };
-  const outDir = compilerOptions?.outDir;
-  const rootDir = compilerOptions?.rootDir;
+  const { outDir, rootDir } = output;
   if (outDir === undefined || rootDir === undefined) {
     if (checkout.holds(emitted)) return emitted;
     throw new Error(`\`${config}\` declares no \`rootDir\`/\`outDir\` pair, so \`${types}\` cannot be mapped back`);
   }
 
-  const out = posix.normalize(`${outDir}/`);
-  const target = posix.normalize(types);
-  if (!target.startsWith(out)) {
+  const source = compiledFrom(types, output)?.source;
+  if (source === undefined) {
     if (checkout.holds(emitted)) return emitted;
     throw new Error(`\`${types}\` is not under this package's outDir \`${outDir}\``);
   }
 
-  const stem = join(dir, posix.normalize(`${rootDir}/`), target.slice(out.length).replace(/\.d\.ts$/, ''));
+  const stem = join(dir, source.replace(/\.d\.ts$/, ''));
   for (const extension of ['.ts', '.tsx']) {
     if (checkout.holds(`${stem}${extension}`)) return `${stem}${extension}`;
   }
@@ -154,9 +149,9 @@ function declarationsOf(condition: unknown): string | undefined {
  * path to, which is how a package whose `main` names the file its source compiles
  * to is read without a build.
  *
- * Only for JavaScript that is source. Under the package's `outDir` the file
- * beside it was emitted, and exists only when the build ran; an answer read
- * from it would change with whether somebody had built.
+ * Under the package's `outDir` the file beside it was emitted, and exists only
+ * when the build ran, so an answer read from it would change with whether
+ * somebody had built. There it is the source {@link compiledFrom} names.
  */
 // FIXME: a package with no tsconfig `outDir` that builds into `dist` beside a
 // bare `./dist/index.js` export opens the emitted `dist/index.d.ts` whenever a
@@ -166,21 +161,48 @@ function declarationsOf(condition: unknown): string | undefined {
 function besideOf(dir: string, condition: unknown, checkout: Checkout): string | undefined {
   if (typeof condition !== 'string') return undefined;
   const found = /\.(m|c)?js$/.exec(condition);
-  if (found === null || emittedInto(dir, condition, checkout)) return undefined;
-  const stem = condition.slice(0, found.index);
+  if (found === null) return undefined;
+  const written = condition.slice(0, found.index);
+  const emitted = compiledFrom(written, outputOf(dir, checkout) ?? {});
+  const stem = emitted === undefined ? written : emitted.source;
+  if (stem === undefined) return undefined;
   const declaration = `${stem}.d.${found[1] ?? ''}ts`;
-  if (declaration.includes('*')) return declaration;
+  if (declaration.includes('*')) return emitted === undefined ? declaration : undefined;
   const sources = found[1] === undefined ? [`${stem}.ts`, `${stem}.tsx`] : [`${stem}.${found[1]}ts`];
-  return [declaration, ...sources].find((candidate) => checkout.holds(join(dir, candidate)));
+  const candidates = emitted === undefined ? [declaration, ...sources] : sources;
+  return candidates.find((candidate) => checkout.holds(join(dir, candidate)));
 }
 
-/** Whether `target` sits under the `outDir` the package's own tsconfig declares. */
-function emittedInto(dir: string, target: string, checkout: Checkout): boolean {
+/** The directories a tsconfig compiles from and to, each absent when it names none. */
+interface Output {
+  readonly outDir?: string;
+  readonly rootDir?: string;
+}
+
+/** What a package's own tsconfig says it compiles from and to, or `undefined` with no tsconfig. */
+function outputOf(dir: string, checkout: Checkout): Output | undefined {
   const config = join(dir, 'tsconfig.json');
   const held = textOf(config, checkout);
-  if (held === undefined) return false;
-  const outDir = (parsed(config, held, true) as { compilerOptions?: { outDir?: unknown } }).compilerOptions?.outDir;
-  return typeof outDir === 'string' && posix.normalize(target).startsWith(posix.normalize(`${outDir}/`));
+  if (held === undefined) return undefined;
+  const { outDir, rootDir } =
+    (parsed(config, held, true) as { compilerOptions?: { outDir?: unknown; rootDir?: unknown } }).compilerOptions ?? {};
+  return {
+    ...(typeof outDir === 'string' && { outDir }),
+    ...(typeof rootDir === 'string' && { rootDir }),
+  };
+}
+
+/**
+ * The path under `rootDir` that a `target` under `outDir` is compiled from, or
+ * `undefined` for a target outside it. `source` is absent when the tsconfig
+ * declares an `outDir` and no `rootDir`.
+ */
+function compiledFrom(target: string, { outDir, rootDir }: Output): { readonly source: string | undefined } | undefined {
+  if (outDir === undefined) return undefined;
+  const out = posix.normalize(`${outDir}/`);
+  const path = posix.normalize(target);
+  if (!path.startsWith(out)) return undefined;
+  return { source: rootDir === undefined ? undefined : posix.join(rootDir, path.slice(out.length)) };
 }
 
 const EMITTED_AS: Readonly<Record<string, string>> = { ts: 'js', tsx: 'js', mts: 'mjs', cts: 'cjs' };

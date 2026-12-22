@@ -1,11 +1,12 @@
 // compass: variance-authority.reach.crossings
 import type { Table } from '@variance-authority/report/map';
-import { encodeTestCoverage, rawRecord, recordOfCases, withCaseSections } from '@variance-authority/sense/test-selection';
+import { encodeTestCoverage } from '@variance-authority/sense/coverage';
+import { rawRecord, recordOfCases, withCaseSections } from '@variance-authority/sense/cases';
 import { describe, expect, it } from 'vitest';
 // Sense publishes the case index's readers and not its writer, which only a
 // recording run calls, so this writes a record the way that run does.
 import { encodeAsSetExecutionIndex } from '../../../sense/src/test-selection/execution-set-format.js';
-import type { MachinesBeside } from '@variance-authority/sense';
+import type { MachinesBeside } from '@variance-authority/sense/recorded';
 import { panesOf } from './view-panes.js';
 import { openRecord } from './view-record.js';
 

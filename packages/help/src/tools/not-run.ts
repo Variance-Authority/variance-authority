@@ -11,7 +11,8 @@
 // compass: variance-authority.report.agent-surface
 
 import type { Tool } from '@variance-authority/mcp/tools';
-import { recordedChecks, type ChecksScope, type RecordedChecks } from '@variance-authority/sense';
+import { recordedChecks, type RecordedChecks } from '@variance-authority/sense/recorded';
+import type { ChecksScope } from '@variance-authority/sense/journal';
 import { RECORDING } from './format.js';
 import { eachSuite } from './slowest-format.js';
 

@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
-import { kept, type ExecutionNarrowing, type SuiteTimes, type TestDistance } from '@variance-authority/sense/test-selection';
+import { kept, type SuiteTimes } from '@variance-authority/sense/suites';
+import type { ExecutionNarrowing, TestDistance } from '@variance-authority/sense/narrowing';
 import cases from './__fixtures__/select-budget-contract.cases.json' with { type: 'json' };
 import { withinBudget } from './select-budget.js';
 import { suiteOf } from './select-suite.js';

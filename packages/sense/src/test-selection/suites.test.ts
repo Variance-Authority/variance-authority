@@ -3,19 +3,13 @@ import { mkdir, mkdtemp, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import {
-  beforeOf,
-  declaredSuites,
-  parseBefore,
-  parseSuites,
-  readTestCoverage,
-  readableTestCoverage,
-  seedTestCoverage,
-  testCoverageFile,
-  withIndexLock,
-  writeTestCoverage,
-  type TestCoverage,
-} from './index.js';
+import { beforeOf, declaredSuites, parseBefore, parseSuites } from './suites.js';
+import { readTestCoverage, writeTestCoverage } from './coverage-snapshot.js';
+import { readableTestCoverage } from './nearest-record.js';
+import { seedTestCoverage } from './seed-record.js';
+import { testCoverageFile } from './record-location.js';
+import { withIndexLock } from './index-lock.js';
+import type { TestCoverage } from './coverage.js';
 
 /** {@link seedTestCoverage} of the record at `file`, in a hold of its own. */
 async function seedAt(file: string, ...rest: Parameters<typeof seedTestCoverage> extends [unknown, ...infer Rest] ? Rest : never) {

@@ -18,7 +18,7 @@ import { askCoverageFile } from './test-selection/coverage-file.js';
 import { decodeExecutionTests } from './test-selection/execution-format.js';
 import { NO_DURATION, PHASE_NAMES } from './test-selection/format-layout.js';
 import { laneAt, startAt } from './test-selection/format.js';
-import { nearestRecord } from './test-selection/record-location.js';
+import { nearestRecord } from './test-selection/nearest-record.js';
 import { takenAt } from './recorded-durations.js';
 import { costs } from './test-selection/file-cost.js';
 

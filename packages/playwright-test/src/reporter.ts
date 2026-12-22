@@ -26,19 +26,12 @@ import {
   stagingDirectory,
   type CheckedAttempt,
   type ChecksScope,
-  type InstrumentMode,
 } from '@variance-authority/sense/journal';
-import {
-  changeHops,
-  handedReadingFile,
-  landingTimes,
-  orderingTimes,
-  recordFileFor,
-  repositoryRoot,
-  runOrder,
-  selectedLines,
-  type SuiteTimes,
-} from '@variance-authority/sense/test-selection';
+import type { InstrumentMode } from '@variance-authority/sense/instrument';
+import { changeHops, handedReadingFile, landingTimes, orderingTimes } from '@variance-authority/sense/selection-run';
+import { recordFileFor } from '@variance-authority/sense/record-location';
+import { repositoryRoot } from '@variance-authority/sense/cache-root';
+import { runOrder, selectedLines, type SuiteTimes } from '@variance-authority/sense/suites';
 import { fileSelection, keptFiles } from './file-selection.js';
 import { commandLineGrep, flagged, grepOf, runMode } from './run-scope.js';
 import { fileOf, fileOwner, testCaseOf } from './test-coordinate.js';

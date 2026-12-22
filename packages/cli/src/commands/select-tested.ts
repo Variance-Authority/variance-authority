@@ -118,7 +118,7 @@ interface Again {
  * A line the clone holds only part of answers why instead: it hides what it cut.
  */
 async function changedAgain(here: string, fork: string, mainline: string): Promise<Again | string> {
-  const { firstParentChangesBetween } = await import('@variance-authority/sense');
+  const { firstParentChangesBetween } = await import('@variance-authority/sense/checkout');
   const line = firstParentChangesBetween(here, fork, mainline);
   const cut = line.find(({ compared }) => !compared);
   if (cut !== undefined) return `the clone holds no parent of ${cut.commit}, so what the mainline landed since the merge base cannot all be read`;
@@ -142,10 +142,11 @@ async function reachOf(
   end: string,
   again?: Again,
 ): Promise<SideAnswer> {
-  const selection = await import('@variance-authority/sense/test-selection');
+  const { readByInstall } = await import('@variance-authority/sense/mainline');
+  const { standDiff, withoutFiles } = await import('@variance-authority/sense/stands');
   const names = (from: string, to: string) => git('diff', '--name-only', '-z', '--no-renames', from, to).split('\0').filter(Boolean);
   const own = new Set([...names(fork, end), ...(again?.files ?? [])]);
-  const ownCode = [...own].filter((file) => !selection.readByInstall(file));
+  const ownCode = [...own].filter((file) => !readByInstall(file));
   const walk = (files: Parameters<typeof affectedBy>[1]) => affectedBy(asked.relations, files, { through: RUNTIME_EDGES }).files;
   const walked = walk(ownCode);
   // An import HEAD's graph could not read — a name built at run time, a file gone — may load what the other side changed.
@@ -163,16 +164,16 @@ async function reachOf(
   // One walk from every changed file's importers: a file reached only from itself through a cycle counts too, wide by one bound.
   const reached = again === undefined ? new Set<string>() : new Set(walk(importersOf(asked.relations, ownCode)).filter((file) => own.has(file)));
   const outside = (file: string) => !own.has(file) || reached.has(file);
-  const past = walked.filter((file) => outside(file) && !asked.recorded.has(file) && !selection.readByInstall(file));
+  const past = walked.filter((file) => outside(file) && !asked.recorded.has(file) && !readByInstall(file));
   if (past.length > 0) {
-    const reading = await read(readOf(asked, selection.standDiff((...args) => git(...args, '--', ...past), record, EMPTY_TREE)));
+    const reading = await read(readOf(asked, standDiff((...args) => git(...args, '--', ...past), record, EMPTY_TREE)));
     if (reading.declined !== undefined) return { whole: reading.declined };
     if (reading.reading.ground !== 'read') return { whole: 'and its record could not be read' };
     if (reading.reading.unread.length > 0) return { whole: `the record holds nothing about ${reading.reading.unread.join(', ')}` };
     // A module is placed by a recorded test the graph reaches from it, or else by a test the record saw run it:
     // one the record never saw run may be loaded, after the merge, by a name some test builds.
     for (const file of past.filter((one) => !walk([one]).some((test) => asked.recorded.has(test)))) {
-      const alone = await read(readOf(asked, selection.standDiff((...args) => git(...args, '--', file), record, EMPTY_TREE)));
+      const alone = await read(readOf(asked, standDiff((...args) => git(...args, '--', file), record, EMPTY_TREE)));
       if (alone.declined !== undefined) return { whole: alone.declined };
       if (alone.reading.ground !== 'read' || ![...alone.whole].some((test) => !alone.skip.has(test))) return { whole: `nothing says which test ${file} reaches` };
     }
@@ -184,12 +185,12 @@ async function reachOf(
     // A commit in `again` is a further end: a file changed once stands there as at the fork or at the tip, both read already.
     const cut = to === fork || to === end ? own : new Set(again?.files);
     const kept = all.filter((file) => cut.has(file));
-    const installs = kept.filter(selection.readByInstall);
-    const text = selection.standDiff(git, record, to);
+    const installs = kept.filter(readByInstall);
+    const text = standDiff(git, record, to);
     for (const [files, into] of [[kept.filter((file) => !installs.includes(file)), code], [installs, install]] as const) {
       if (files.length === 0) continue;
       const keep = new Set(files);
-      const change = selection.withoutFiles(text, all.filter((file) => !keep.has(file)));
+      const change = withoutFiles(text, all.filter((file) => !keep.has(file)));
       const reading = await read(readOf(asked, change));
       if (reading.declined !== undefined) return { whole: reading.declined };
       if (reading.reading.ground !== 'read') return { whole: 'and its record could not be read' };

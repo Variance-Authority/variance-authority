@@ -2,7 +2,7 @@
 /** The functions at each grade under each directory the Map lists, counted as `variance grow --file` counts them, for the page of `variance view`. */
 
 import { listedDirectories, type ViewGrades, type ViewMap } from '@variance-authority/report/map';
-import { readScope } from '@variance-authority/sense/test-selection';
+import { readScope } from '@variance-authority/sense/selection';
 import { growPolicy } from '../config-grow.js';
 import { messageOf } from '../config-values.js';
 import { GRADES } from '../grades.js';

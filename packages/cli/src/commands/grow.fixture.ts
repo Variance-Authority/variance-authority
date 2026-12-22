@@ -4,14 +4,22 @@ import { digestString } from '@variance-authority/core/format';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { join } from 'node:path';
-import { cacheRootFor, commitRunsFile, encodeAsSetExecutionIndex, encodeExecutionIndex, mainlineReadRoot, testCoverageFile, writeFetchedMainline, writeTestCoverage } from '@variance-authority/sense/test-selection';
-import { updateSourceIndex } from '@variance-authority/sense';
+import { cacheRootFor } from '@variance-authority/sense/cache-root';
+import { commitRunsFile } from '@variance-authority/sense/commit-runs';
+import { encodeAsSetExecutionIndex, encodeExecutionIndex } from '@variance-authority/sense/execution';
+import { mainlineReadRoot, writeFetchedMainline } from '@variance-authority/sense/mainline';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
+import { writeTestCoverage } from '@variance-authority/sense/coverage';
+import { updateSourceIndex } from '@variance-authority/sense/published';
 import '../bin.fixture.js';
 import { main } from '../bin.js';
 import { oneRun } from './covering-record.fixture.js';
 import { scopedCheckouts } from './scoped-checkouts.fixture.js';
+import { keptBreakKey } from '../../../sense/src/janus/kept.js'; // sense publishes no key of a kept break
 import { layAttempts } from '../../../sense/src/test-selection/attempts-kept.js'; // sense publishes no writer of attempts
 import type { RecordedAttempt } from '../../../sense/src/test-selection/attempts-record.js';
+import { sourceCut } from '../../../sense/src/test-selection/coverage-rows.js';
+import { regionKey } from '../../../sense/src/test-selection/region-key.js';
 import { writeOwnLayer } from '../../../sense/src/test-selection/own-layer.js'; // sense publishes no writer of the ledger
 
 /**
@@ -241,4 +249,17 @@ export function growFixture(): { readonly checkout: (options?: GrowCheckout) => 
   };
 
   return { checkout, grow };
+}
+
+/** A branch and its kept identity as the source cut spells them. */
+export function keptBranch(file: string, source: string, line: number) {
+  const mode = 'presence' as const;
+  const cut = sourceCut(source, file, mode)!;
+  const row = cut.rows.find((row) => row.kind === 'branch' && row.startLine === line)!;
+  const identity = { key: regionKey(row), digest: row.digest };
+  return {
+    path: row.path,
+    read: { module: file, digests: [digestString(source)], mode, regions: [identity] },
+    key: (operator: string) => keptBreakKey(file, identity, source, cut.blocks[row.ordinal]!, operator),
+  };
 }

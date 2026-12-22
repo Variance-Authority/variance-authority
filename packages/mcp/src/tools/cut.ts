@@ -25,7 +25,7 @@ export async function cutFor<Subject>(
   if (asked.size === 0) return new Map();
 
   const [{ deriveModules }, { instrumentModeOf }] = await Promise.all([
-    import('@variance-authority/sense/test-selection'),
+    import('@variance-authority/sense/landing'),
     import('@variance-authority/sense/instrument'),
   ]);
   const cut = new Map<string, Awaited<ReturnType<typeof deriveModules>>>();

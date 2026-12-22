@@ -1,6 +1,6 @@
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { declaredSuites } from '@variance-authority/sense/test-selection';
+import { declaredSuites } from '@variance-authority/sense/suites';
 import { withTestSelection } from '@variance-authority/sense/vitest';
 
 // Two projects that both run `test/projects.case.ts`: only the second checks what it reads, and it retries, so the shared runs repeat the first's copy alone.

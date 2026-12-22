@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { digestString } from '@variance-authority/core/format';
-import { writeTestCoverage } from '@variance-authority/sense/test-selection';
+import { writeTestCoverage } from '@variance-authority/sense/coverage';
 import { heldAsPrecondition } from './held-as-precondition.js';
 
 const CART = 'test/cart.test.ts';

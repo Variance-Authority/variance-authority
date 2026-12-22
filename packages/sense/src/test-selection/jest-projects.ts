@@ -9,7 +9,7 @@ import journalNames from './jest-journal-name.cjs';
 import { readNamed } from './instrumented-modules.js';
 import type { RunJournal } from './run-crossings.js';
 import { summedPhases } from './reported-time.js';
-import type { CoverageTest } from './index.js';
+import type { CoverageTest } from './coverage.js';
 
 /** A run directory's journals, as `readWritten` orders them, and the project whose sandbox wrote each. */
 export interface ProjectJournals {

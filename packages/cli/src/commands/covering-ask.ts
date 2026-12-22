@@ -9,16 +9,13 @@
  * in, so `--cases`, `--where` and `--read` narrow it in one place.
  */
 
-import {
-  coveringChange,
-  coveringTestsInFile,
-  keepsCases,
-  type ExecutionIndex,
-  type ExecutionTest,
-  type LineRange,
-  type RecordOfRows,
-} from '@variance-authority/sense/test-selection';
-import { existedAt, existingAt, testFileEntered } from '@variance-authority/sense';
+import { coveringChange } from '@variance-authority/sense/covering';
+import { coveringTestsInFile, type ExecutionIndex, type ExecutionTest } from '@variance-authority/sense/execution';
+import { keepsCases } from '@variance-authority/sense/cases';
+import type { LineRange } from '@variance-authority/sense/change';
+import type { RecordOfRows } from '@variance-authority/sense/grow-area';
+import { existedAt, existingAt } from '@variance-authority/sense/checkout-path';
+import { testFileEntered } from '@variance-authority/sense/journeys';
 import { OperatorError } from '../exit.js';
 import type { CoveringAt, CoveringQuestion } from '../covering-args.js';
 import { readExecutionFor } from './execution-input.js';

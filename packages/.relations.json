@@ -10,6 +10,11 @@
     "type": "allowed"
   },
   {
+    "from": "sense/src/entries",
+    "to": "sense/src/test-selection",
+    "type": "allowed"
+  },
+  {
     "from": "*/src",
     "to": "vitest-browser",
     "type": "restricted",
@@ -25,24 +30,24 @@
     "from": "*/src",
     "to": "sense/src/test-selection/jest*",
     "type": "restricted",
-    "message": "shipped source outside test selection reads its Jest integration through the package index, never directly; a shared answer moves into a runner-neutral file"
+    "message": "shipped source outside test selection reads its Jest integration through the package entries, never directly; a shared answer moves into a runner-neutral file"
   },
   {
     "from": "*/src",
     "to": "sense/src/test-selection/rstest*",
     "type": "restricted",
-    "message": "shipped source outside test selection reads its Rstest integration through the package index, never directly; a shared answer moves into a runner-neutral file"
+    "message": "shipped source outside test selection reads its Rstest integration through the package entries, never directly; a shared answer moves into a runner-neutral file"
   },
   {
     "from": "*/src",
     "to": "sense/src/test-selection/vitest*",
     "type": "restricted",
-    "message": "shipped source outside test selection reads its Vitest integration through the package index, never directly; a shared answer moves into a runner-neutral file"
+    "message": "shipped source outside test selection reads its Vitest integration through the package entries, never directly; a shared answer moves into a runner-neutral file"
   },
   {
     "from": "*/src",
     "to": "sense/src/test-selection/cargo*",
     "type": "restricted",
-    "message": "shipped source outside test selection reads its Cargo integration through the package index, never directly; a shared answer moves into a runner-neutral file"
+    "message": "shipped source outside test selection reads its Cargo integration through the package entries, never directly; a shared answer moves into a runner-neutral file"
   }
 ]

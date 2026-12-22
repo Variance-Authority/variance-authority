@@ -3,14 +3,10 @@ import { describe, expect, it } from 'vitest';
 import { digestString } from '../digest.js';
 import { encodeTestCoverage } from './format.js';
 import { openTestCoverage } from './format-view.js';
-import {
-  changeOfDiff,
-  importersFromView,
-  narrowByChangeFromView,
-  testsDeclaringFromView,
-  testsEnteringFromView,
-  type TestCoverage,
-} from './index.js';
+import { changeOfDiff } from './change.js';
+import { importersFromView, testsDeclaringFromView, testsEnteringFromView } from './operations.js';
+import { narrowByChangeFromView } from './select.js';
+import type { TestCoverage } from './coverage.js';
 
 /**
  * A stage asked alone gives the answer the composition gives for its part,

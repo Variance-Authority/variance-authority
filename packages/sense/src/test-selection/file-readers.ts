@@ -6,11 +6,10 @@
  * the query that owns the answer, so none of them decodes more than it asked.
  */
 import { askCoverageFile } from './coverage-file.js';
-import { deviationFromView } from './deviation.js';
+import { deviationFromView, type DeviationOptions, type VariationDeviation } from './deviation.js';
 import { distanceFromView, type DistanceOptions, type TestDistance } from './distance.js';
 import type { Change } from './change.js';
 import { narrowByChangeFromView, narrowByExecutionFromView, selectTestFilesFromView } from './select.js';
-import type { DeviationOptions, VariationDeviation } from './index.js';
 import type { ExecutionNarrowing, ExecutionNarrowingOptions } from './narrowing.js';
 
 /**

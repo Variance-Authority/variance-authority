@@ -2,7 +2,8 @@
 /** The red run `culprit` is asked about, and the last green run before it, from the GitHub CLI and git. */
 
 import { rm } from 'node:fs/promises';
-import { firstParentChangesBetween, recordedFailures, type CommitChange, type RecordedFailure } from '@variance-authority/sense';
+import { firstParentChangesBetween, type CommitChange } from '@variance-authority/sense/checkout';
+import { recordedFailures, type RecordedFailure } from '@variance-authority/sense/recorded';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { OperatorError } from '../exit.js';
 import { gitIn, short, type Git } from '../merge-spelling.js';

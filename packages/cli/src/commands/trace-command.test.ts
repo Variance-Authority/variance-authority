@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { RecordedTrace } from '@variance-authority/sense';
+import type { RecordedTrace } from '@variance-authority/sense/recorded';
 import { otlpOf } from './trace-otlp.js';
 
 /**

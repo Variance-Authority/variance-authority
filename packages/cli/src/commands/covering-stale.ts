@@ -9,11 +9,7 @@
  * old numbers would land them on whatever code holds those numbers now.
  */
 
-import {
-  coveringTestsInFile,
-  type CoveringTest,
-  type ExecutionIndex,
-} from '@variance-authority/sense/test-selection';
+import { coveringTestsInFile, type CoveringTest, type ExecutionIndex } from '@variance-authority/sense/execution';
 import type { CoveringAt } from '../covering-args.js';
 import { countOf, loadersOf } from './covering-at.js';
 import type { Graph } from './gap-selection.js';

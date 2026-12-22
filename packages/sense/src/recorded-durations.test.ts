@@ -6,12 +6,14 @@ import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fileCases, recordedDurations, recordedPaths, recordedTimes } from './recorded-durations.js';
 import { withCaseSections } from './test-selection/case-record.js';
-import { commitRunsFile } from './test-selection/commit-runs.js';
+import { commitRunsFile } from './test-selection/commit-runs-read.js';
 import { commitRunsText } from './test-selection/commit-runs-text.js';
 import { encodeExecutionIndex } from './test-selection/execution-format.js';
 import { encodeTestCoverage } from './test-selection/format.js';
 import { testCoverageFile } from './test-selection/record-location.js';
-import type { CoverageModule, ExecutionIndex, FilePhases, TestCoverage } from './test-selection/index.js';
+import type { CoverageModule, TestCoverage } from './test-selection/coverage.js';
+import type { ExecutionIndex } from './test-selection/reverse.js';
+import type { FilePhases } from './test-selection/reported-time.js';
 
 vi.mock('node:fs', async (original) => {
   const fs = await original<typeof import('node:fs')>();

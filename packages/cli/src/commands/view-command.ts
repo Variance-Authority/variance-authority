@@ -8,7 +8,7 @@
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
-import { cacheRootFor } from '@variance-authority/sense/test-selection';
+import { cacheRootFor } from '@variance-authority/sense/cache-root';
 import type { ParsedView } from '../view-args.js';
 import { mapFrom } from './view-map-from.js';
 import { viewMap } from './view-map-read.js';

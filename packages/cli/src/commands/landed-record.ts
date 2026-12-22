@@ -15,8 +15,10 @@
  * `covering`'s reading, `outermostReachOf`, so the two never disagree.
  */
 
-import { gitRead as git, unheldBy } from '@variance-authority/sense';
-import { unheldLines, type ChangeRead, type Hunk, type LineRange } from '@variance-authority/sense/test-selection';
+import { gitRead as git } from '@variance-authority/sense/checkout';
+import { unheldBy } from '@variance-authority/sense/branches';
+import { unheldLines } from '@variance-authority/sense/covering';
+import type { ChangeRead, Hunk, LineRange } from '@variance-authority/sense/change';
 import type { Landed, LandedRecord, RecordRegion } from '@variance-authority/help/tools';
 import { OperatorError } from '../exit.js';
 import { outermostReachOf, unrunOf } from './covering-frame.js';

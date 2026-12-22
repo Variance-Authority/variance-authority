@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readWorkspace } from '@variance-authority/help';
-import { sourceIndexPath } from '@variance-authority/sense';
-import { encodeExecutionIndex } from '@variance-authority/sense/test-selection';
+import { sourceIndexPath } from '@variance-authority/sense/source-index';
+import { encodeExecutionIndex } from '@variance-authority/sense/execution';
 import { indexOutput } from './index-command.js';
 import { selectOutput } from './select-command.js';
 
