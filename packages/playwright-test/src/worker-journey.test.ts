@@ -209,7 +209,14 @@ describe('a worker, while no test runs', () => {
     const { recorder, playwright, tell, told, listeners } = worker([]);
     const { startWorker } = await loaded(playwright);
     await tell('runAfterCreateRequestContext', {});
-    stops.push(startWorker(run === 'records nothing' ? undefined : recorder, playwright, 'http://shop.test'));
+    if (run === 'names no heads') stops.push(startWorker(recorder, playwright, 'http://shop.test'));
+    else {
+      // A run that records nothing has no recorder, so the fixture is what says so.
+      const [fixture] = (await import('./fixture.js')).varianceFixtures.varianceRecorder as unknown as readonly [
+        (args: object, use: (made: unknown) => Promise<void>) => Promise<void>,
+      ];
+      await fixture({ playwright, varianceExecution: false }, async (made) => void told.push(...(made === undefined ? [] : ['a recorder'])));
+    }
     expect({ listening: listeners.size, told }).toEqual({ listening: 0, told: [] });
   });
 

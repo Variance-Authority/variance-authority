@@ -92,7 +92,6 @@ const attempt = (lose = () => {}) =>
   attemptJourney(async () => ({ journey: 'j1', cookies: [{ name: 'journey', value: 'j1', url: 'http://shop.test' }] }), lose);
 
 const cookie = (value: string) => async () => ({ journey: value, cookies: [{ name: 'journey', value, url: 'http://shop.test' }] });
-
 const none = () => false;
 
 /** The worker, which asks for something while `asks` says so. */
@@ -121,16 +120,19 @@ describe('an attempt\'s journey', () => {
   it.each([
     ['was there', ['before'], 1],
     ['came during it', ['during'], 1],
+    ['came during it, and the context closed before it was over', ['during', 'closes'], 1],
     ['is not there', [], 0],
   ])('loses the attempt over a read of its cookies where a service worker %s', async (_, when, times) => {
-    const { context, workers, call } = contextWithJar();
+    const { context, workers, call, close } = contextWithJar();
     let lost = 0;
-    await attempt(() => void (lost = 1)).carry(context);
+    const journey = attempt(() => void (lost = 1));
+    await journey.carry(context);
     if (when.includes('before')) workers.push({});
     call('click')();
     expect(lost).toBe(0);
     const read = call('storageState');
     if (when.includes('during')) workers.push({});
+    if (when.includes('closes')) await journey.leave(context).then(close);
     read();
     await new Promise((resolve) => setImmediate(resolve));
     expect(lost).toBe(times);
