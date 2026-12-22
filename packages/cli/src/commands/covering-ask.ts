@@ -24,8 +24,8 @@ import { addedSince, testFile, unloadedFile, unreadCommit, unreadPreconditions }
 import { heldAsPrecondition } from './held-as-precondition.js';
 import { listedIn } from './covering-where.js';
 import { leftOutFunctions } from './left-out.js';
-import { framedBy, staleAnswer } from './covering-stale.js';
-import { placedRanges, statedRanges, type placementFor, type CoveringRange } from './covering-frame.js';
+import { staleAnswer } from './covering-stale.js';
+import { framedBy, placedRanges, statedRanges, type placementFor, type CoveringRange } from './covering-frame.js';
 import { changeSince, stated, stoodOn, withCommits } from './covering-since.js';
 import { coveringAt, countOf, loadersOf } from './covering-at.js';
 import type { AskedLines } from './covering-lines.js';

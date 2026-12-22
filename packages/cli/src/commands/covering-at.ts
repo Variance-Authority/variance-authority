@@ -40,14 +40,13 @@ import {
   testFilesLoadingFromView,
   type CoveringChangeOptions,
 } from '@variance-authority/sense/covering';
-import { regionKey } from './covering-frame.js';
 import { placeRegions, type HeldLines, type Placement } from '@variance-authority/sense/change';
 import type { LeftOutLines } from '@variance-authority/sense/grow-area';
 import type { Relations } from '@variance-authority/core/relate';
 import { OperatorError } from '../exit.js';
 import type { CoveringAt } from '../covering-args.js';
 import type { Narrowing } from './covering-reach.js';
-import { outermostReachOf } from './covering-frame.js';
+import { framedBy, outermostReachOf, regionKey } from './covering-frame.js';
 import { relationsFor } from './source-graph.js';
 import type { Covering, CoveringTarget } from './covering.js';
 import type { AskedLines } from './covering-lines.js';
@@ -99,7 +98,7 @@ export async function coveringAt(
         target: asked,
         tests: [],
         ...(lines.outside.length === 0 ? {} : { outside: runsOfLines(lines.outside) }),
-        ...(placement === undefined ? {} : { frame: placement.frame }),
+        ...(placement === undefined ? {} : framedBy(placement)),
         from,
         ...countOf(near, 0, 0),
       };
@@ -161,7 +160,7 @@ export async function coveringAt(
     ...(moved ? { moved: true as const } : {}),
     ...stateFor(reached, ranWhileLoading(before ?? index, target, graph), stopped, unknown?.tests, unseen),
     ...grain,
-    ...(placement === undefined ? {} : { frame: placement.frame }),
+    ...(placement === undefined ? {} : framedBy(placement)),
     from,
     ...countOf(near, kept.length, found.length),
   };

@@ -38,6 +38,7 @@ import { placeRegions, type HeldLines, type Placement } from '@variance-authorit
 import { placeCases } from '@variance-authority/sense/cases';
 import { readableTestCoverage } from '@variance-authority/sense/mainline';
 import { recordedCommit } from '@variance-authority/sense/coverage';
+import type { Covering } from './covering.js';
 import type { CoveringRegion } from '@variance-authority/sense/covering';
 import type { LeftOutLines } from '@variance-authority/sense/grow-area';
 import { OperatorError } from '../exit.js';
@@ -217,4 +218,9 @@ export function unrunOf(region: CoveringRegion): Exclude<Reach, 'entered'> | und
 /** The regions a reader counts among `regions` (`outermostOf`), each with its reach: `unrunOf`'s, or `entered` where a case called it. */
 export function outermostReachOf<Region extends CoveringRegion>(regions: readonly Region[]): readonly { readonly region: Region; readonly reach: Reach }[] {
   return outermostOf(regions.map((region) => ({ region, kind: region.kind, startLine: region.startLine, endLine: region.endLine, reach: unrunOf(region) ?? ('entered' as const) })));
+}
+
+/** How the lines of an answer stand in the held text, as the answer says it. */
+export function framedBy({ frame, cutApart }: Placement): Pick<Covering, 'frame' | 'cutApart'> {
+  return { frame, ...(cutApart === undefined ? {} : { cutApart }) };
 }

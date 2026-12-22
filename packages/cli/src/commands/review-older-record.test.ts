@@ -52,8 +52,8 @@ const total = (answer: Review) => answer.files.find((file) => file.file === 'src
 const regions = (answer: Review) => total(answer)?.regions?.map(({ name, startLine, endLine, edit, cases }) => [name, startLine, endLine, edit, cases]);
 
 /** `covering --file`, over the same record and tree. */
-const coveringOf = (root: string) => covering(parseCoveringArgs(readFlags(
-  ['--file', 'src/total.ts', '--suite', 'unit', '--root', root],
+const coveringOf = (root: string, ...more: string[]) => covering(parseCoveringArgs(readFlags(
+  ['--file', 'src/total.ts', '--suite', 'unit', '--root', root, ...more],
   'covering', flagsFor('covering'), synopsisFor('covering'),
 )));
 
@@ -152,5 +152,12 @@ describe('a review of a change its record was cut before', () => {
     const said = formatCovering(asked, 'text', Date.now());
     expect(said).toContain("The record's cases of src/total.ts were cut from another text than its rows, so no recorded line is a place in it.");
     expect(said).not.toContain('could not be found');
+
+    const named = await coveringOf(root, '--function', 'round');
+    expect(named).toMatchObject({ frame: 'stale', cutApart: true });
+    expect(named.tests?.map(({ name }) => name)).toEqual(['rounds']);
+    const why = formatCovering(named, 'text', Date.now());
+    expect(why).toContain("The record's cases of src/total.ts were cut from another text than its rows");
+    expect(why).not.toContain('could not be found');
   });
 });

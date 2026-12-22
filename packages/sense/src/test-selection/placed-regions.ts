@@ -17,21 +17,20 @@ export interface PlacedRegion {
  * any given would credit its cases to code they never ran. A region an edit
  * touched stands where the text's own cut has the one it is paired with
  * ({@link matchedThrough}): one git hunk can join its last line and a function
- * written under it. Only a language the cut does not read keeps the edit's lines.
+ * written under it. Where the cut reads no function, only the module's are known.
  */
 export function placeRegions(
   module: ExecutionModule,
-  placement: Pick<Placement, 'place' | 'recorded' | 'edit'>,
+  placement: Pick<Placement, 'place' | 'edit'>,
 ): ReadonlyMap<ExecutionBlock, PlacedRegion> {
   const placed = new Map<ExecutionBlock, PlacedRegion>(module.blocks.flatMap((block) => {
     const now = placement.place(block);
     return now === undefined ? [] : [[block, now] as const];
   }));
-  const { recorded, edit } = placement;
+  const { edit } = placement;
   if (edit === undefined || ![...placed.values()].some(({ moved }) => moved)) return placed;
   const cut = sourceCut(edit.held, module.file, 'presence')?.rows;
   if (cut === undefined) {
-    if (recorded === undefined || sourceCut(recorded, module.file, 'presence') === undefined) return placed;
     return new Map([...placed].map(([block, now]) => [block, now.moved && block.source && block.kind !== 'module' ? { moved: true } : now]));
   }
 
@@ -51,7 +50,7 @@ export function placeRegions(
 }
 
 /** `module` with its regions where {@link placeRegions} has them, in their recorded order. */
-export function placedModule(module: ExecutionModule, placement: Pick<Placement, 'place' | 'recorded' | 'edit'>): ExecutionModule {
+export function placedModule(module: ExecutionModule, placement: Pick<Placement, 'place' | 'edit'>): ExecutionModule {
   const placed = placeRegions(module, placement);
   return { ...module, blocks: module.blocks.flatMap((block) => {
     const now = placed.get(block);

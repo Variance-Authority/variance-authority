@@ -76,4 +76,20 @@ describe('where a region an edit touched stands', () => {
 
     expect(placedIn(recorded, recorded.replace('function f', 'function g'))('f')).toBeUndefined();
   });
+
+  it('has no place in a language whose functions the cut does not read, where one written under it would be counted as its own', () => {
+    const recorded = 'class A {\n  int a() {\n    return 1;\n  }\n  int b() {\n    return 2;\n  }\n}\n';
+    const held = recorded.replace('return 2;\n  }\n', 'return 3; }\n  int c() {\n    return 4;\n  }\n');
+    const hunks = hunksOf(diffTexts(recorded, held));
+    const region = (kind: 'module' | 'function', name: string, startLine: number, endLine: number): ExecutionBlock =>
+      ({ kind, name, path: 'entry', source: true, startLine, endLine, crossings: [] });
+    const whole = region('module', '', 1, 8);
+    const a = region('function', 'a', 2, 4);
+    const b = region('function', 'b', 5, 7);
+    const placed = placeRegions({ file: 'src/A.java', blocks: [whole, a, b] }, { edit: { held, hunks }, place: (lines) => placeThrough(hunks, lines) });
+
+    expect(placed.get(whole)?.lines).toEqual({ startLine: 1, endLine: 10 });
+    expect(placed.get(a)).toEqual({ lines: { startLine: 2, endLine: 4 }, moved: false });
+    expect(placed.get(b)).toEqual({ moved: true });
+  });
 });

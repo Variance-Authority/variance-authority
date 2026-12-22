@@ -14,6 +14,7 @@ import { coveringTestsInFile, type CoveringTest, type ExecutionIndex } from '@va
 import type { Placement } from '@variance-authority/sense/change';
 import type { CoveringAt } from '../covering-args.js';
 import { countOf, loadersOf } from './covering-at.js';
+import { framedBy } from './covering-frame.js';
 import type { Graph } from './gap-selection.js';
 import type { Narrowing } from './covering-reach.js';
 import type { Covering } from './covering.js';
@@ -58,11 +59,6 @@ export async function staleAnswer(
     ? { target: { lines: request.lines } }
     : request.line === undefined ? {} : { target: { line: request.line } };
   return { file, ...target, tests, ...framedBy(placement), from, ...(placement.at === undefined ? {} : { at: placement.at }), ...countOf(near, kept.length, found.length) };
-}
-
-/** How the lines of an answer stand in the held text, as the answer says it. */
-export function framedBy({ frame, cutApart }: Placement): Pick<Covering, 'frame' | 'cutApart'> {
-  return { frame, ...(cutApart === undefined ? {} : { cutApart }) };
 }
 
 /** Each case once, in the order the ranges name them, starred only when it never called in. */
