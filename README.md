@@ -82,8 +82,8 @@ $ VARIANCE_AUTHORITY_SINCE= npm test
 variance-authority: selected 12 of 340
 ```
 
-Step 3 is the same for Vitest, Jest, Rstest, Playwright and `node:test`. For the
-others, the runner's page gives the command.
+Here `npm test` starts Vitest, Jest, Rstest or Playwright. For the others, the
+runner's page gives the command.
 
 ## Why you can trust a skipped test
 
