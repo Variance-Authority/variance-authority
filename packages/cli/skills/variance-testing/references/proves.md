@@ -67,10 +67,11 @@ started. So a test judges a break only when it entered the region in the text it
 own run was served. Any other end may be about another run's text and judges
 nothing. One case can still be judged wrongly: a test that runs the region in its own process and also asks a server that another run holds
 ends as that run's break decides. Have such a test
-start its server on a free port, or check its row by hand. A break that some test judged nothing of goes once more,
+start its server on a free port, or check its row by hand. A break that none of its tests judged goes once more,
 alone, after the others, which costs at most one more run of it; the first line
-counts such a break once. `Not judged` is never kept, so each later ask pays for
-those runs again. From a run alone a
+counts such a break once. Where one test judged it and another did not, the
+other reads `not judged`, and the next ask asks it alone of the two. `Not judged`
+is never kept, so each later ask pays for those runs again. From a run alone a
 stop also counts when a hook, the file's load or another test of the file ran
 the region: nothing but the break changed since the test passed, unless another
 program took its port after an earlier ask kept that pass. A pass there

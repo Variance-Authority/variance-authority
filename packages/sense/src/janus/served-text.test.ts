@@ -45,12 +45,15 @@ describe('what a run says of its break', () => {
     expect(answers).toEqual(expected);
   });
 
-  it('sends a break again when one of its tests says nothing, and never after a run alone', () => {
+  it('sends a break again when none of its tests says anything, and never after a run alone', () => {
     const judged = { stopped: true, text: ROWS.own };
     const silent = { stopped: true, text: ROWS.other };
 
     expect(EXTREME.again([judged, judged])).toBe(false);
-    expect(EXTREME.again([judged, silent])).toBe(true);
+    expect(EXTREME.again([judged, silent])).toBe(false);
+    expect(EXTREME.again([silent, silent])).toBe(true);
+    // Every test hung, and a hang is an answer.
+    expect(EXTREME.again([])).toBe(false);
     expect(EXTREME.again([{ ...silent, alone: true }])).toBe(false);
   });
 });

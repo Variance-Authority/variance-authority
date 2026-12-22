@@ -147,8 +147,8 @@ export const EXTREME: ExtremePolicy = {
     return sources === undefined || sources.has(at) ? 'noticed' : 'proven';
   },
   silent,
-  // Two runs of one command can take one port or one folder, and no command says beforehand that it takes one: a silent end beside other runs may be theirs.
-  again: (ends) => ends.some((end) => end.alone !== true && silent(end)),
+  // Two runs of one command can take one port or one folder, and no command says beforehand that it takes one: a silent end beside other runs may be theirs. Where another test judged the break, its verdict is kept, so the next ask asks the silent one by itself.
+  again: (ends) => ends.length > 0 && ends.every((end) => end.alone !== true && silent(end)),
   stop: ({ last }) => {
     if (last === undefined) return undefined;
     // Only a runner that tells a limit from a failure records `timedOut`, Playwright among the four; elsewhere a limit reads as the line its error names.
