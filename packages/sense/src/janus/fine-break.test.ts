@@ -230,6 +230,17 @@ describe('fineSites', () => {
     expect(run(switched.text, '`5` → `6`')).toStrictEqual(run(source.replace('5', '6')));
   });
 
+  it('leaves alone an array handed to a call on `import.meta`, which a bundler reads as text, and none beside it', () => {
+    const source = "export function pages(a) {\n  import.meta.hot?.accept(['./a.js']);\n  return [import.meta.glob(['./*.js', '!./b.js']), a.glob(['x'])];\n}\n";
+    const functions = (sourceCut(source, 'pages.js', 'presence')?.blocks ?? []).filter(({ kind }) => kind === 'function');
+
+    expect(fineSites('pages.js', source, functions[0]!, functions).filter(({ operator }) => operator === 'entryRemoved').map(({ change }) => change)).toEqual([
+      "entry `import.meta.glob(['./*.js', '!./b.js'])` removed",
+      "entry `a.glob(['x'])` removed",
+      "entry `'x'` removed",
+    ]);
+  });
+
   it('takes a row out whole when a type or parentheses are written around it', () => {
     const source = "export function rows() {\n  return [['a'] as const, (['b']), <const>['c'], [['d']]!];\n}\n";
     const functions = (sourceCut(source, 'rows.ts', 'presence')?.blocks ?? []).filter(({ kind }) => kind === 'function');

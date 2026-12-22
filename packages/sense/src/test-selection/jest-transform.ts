@@ -101,8 +101,11 @@ export interface JestTransformer extends JestShapedTransformer<JestTransformRequ
 const inProject = (rootDir: string, entry: TransformerEntry): TransformerEntry =>
   typeof entry === 'string' ? presets.rooted(rootDir, entry) : [presets.rooted(rootDir, entry[0]), entry[1]];
 
-/** ts-jest by its name, or by the path a preset resolves it to. */
-const TS_JEST = /(?:^|[\\/])ts-jest(?:[\\/]|$)/u;
+/**
+ * ts-jest by its name, or by the path a preset resolves it to: its own folder
+ * in `node_modules`, never a checkout's folder of that name or a package installed inside ts-jest.
+ */
+const TS_JEST = /(?:^|[\\/]node_modules[\\/])ts-jest(?:[\\/](?!.*node_modules[\\/])|$)/u;
 
 /**
  * `entry`, with ts-jest's type check off in a run nothing type-checks: it checks

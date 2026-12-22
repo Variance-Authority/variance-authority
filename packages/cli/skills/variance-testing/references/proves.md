@@ -20,7 +20,9 @@ its edge, a number bumped, a call statement, an object's property or an array's
 entry removed. A table of five entries in a function is five breaks, so its rows
 name the entries no test notices. An array that is itself an entry, such as
 one row of the table, is removed only whole, a destructuring pattern has no
-entries, and a table outside every function is not broken.
+entries, and a table outside every function or in a parameter's default is not
+broken. Neither is an array handed to a call on `import.meta`, such as
+`import.meta.glob([…])`, which the bundler reads as text.
 An `always taken` break considers the cases that took the branch and those that
 entered the nearest enclosing region with a unique match in the recording.
 This includes cases that reached the condition and took the other side.

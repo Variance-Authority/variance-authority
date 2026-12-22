@@ -73,6 +73,12 @@ describe('ts-jest in a run whose sources are not the checkout\'s', () => {
     expect(await handed('ts-jest')).toBe('{"diagnostics":false}');
     expect(await handed(resolve(root, 'node_modules/ts-jest/index.js'))).toBe('{"diagnostics":false}');
     expect(await handed(['other-jest', { diagnostics: true }])).toBe('{"diagnostics":true}');
+    // A checkout in a folder of that name, and a package installed inside ts-jest, hold other transformers.
+    for (const other of ['ts-jest/tools', 'node_modules/ts-jest/node_modules/inner']) {
+      await mkdir(resolve(root, other), { recursive: true });
+      await writeFile(resolve(root, other, 'index.js'), says);
+      expect(await handed([resolve(root, other, 'index.js'), { swcrc: false }])).toBe('{"swcrc":false}');
+    }
   });
 });
 

@@ -158,13 +158,19 @@ export function fineSites(path: string, source: string, block: Span, functions: 
     if (parent?.type === 'ObjectExpression' && (node.type === 'SpreadElement' || (node.kind === 'init' && !node.method && !(named(node.key as Node) === '__proto__' && !node.computed && !node.shorthand)))) {
       remove('propertyRemoved', node, '{}');
     }
-    // An array that is itself an entry, a row of a table, is taken out whole.
-    if (node.type === 'ArrayExpression' && parent?.type !== 'ArrayExpression') {
+    // An array that is itself an entry, a row of a table, is taken out whole. One handed to a call on
+    // `import.meta` is read by the bundler as text, and a switch in it would fail the file's build.
+    if (node.type === 'ArrayExpression' && parent?.type !== 'ArrayExpression' && !(parent?.type === 'CallExpression' && onImportMeta(parent.callee as Node))) {
       for (const entry of node.elements as readonly (Node | null)[]) if (entry !== null) remove('entryRemoved', entry, '[]');
     }
   };
   visit(fn.body);
   return sites.sort((a, b) => a.line - b.line || a.column - b.column);
+}
+
+/** Whether a callee is a member of `import.meta`, at any depth. */
+function onImportMeta(callee: Node): boolean {
+  return callee.type === 'MetaProperty' || (callee.type === 'MemberExpression' && onImportMeta(callee.object as Node));
 }
 
 /** The expression inside any parentheses around it. */
