@@ -8,10 +8,12 @@
  * names, and every reader asks the index by line, so it would charge an edit
  * to whichever region stood there before the move.
  *
- * So after every landing, each held module whose rows now stand at another
- * text is laid onto the rows' cut through the edit between the two texts, by
+ * So after every landing, each module the index holds at another text than its
+ * rows is laid onto the rows' cut through the edit between the two texts, by
  * the rule a run's recorded module takes held cases by (`follow_cuts` in
- * `native/src/case_layer.rs`).
+ * `native/src/case_layer.rs`). The texts tell, never the lines: an edit in
+ * place moves none. A module the landing itself laid already stands at its
+ * rows' text, so the caller names that one for it ({@link standingAt}).
  */
 
 import { native } from '../addon.js';
@@ -20,6 +22,7 @@ import type { CaseSections } from './case-record.js';
 import { nativeEdit } from './case-layer.js';
 import type { ModuleTexts } from './case-landing.js';
 import { indexCut, type CutRegion } from './cases.js';
+import { openSetExecutionIndex } from './execution-set-format.js';
 import { BLOCK_KINDS, NO_OWNER } from './format-layout.js';
 import type { TestCoverageView } from './format-view.js';
 import type { TestCoverage } from './coverage.js';
@@ -27,12 +30,27 @@ import { whyAbsent } from './native-modules.js';
 import type { EditOf, Edits } from './region-edit.js';
 import { NO_LINE, writtenLines } from './written-lines.js';
 
-/** The cut each module's rows were landed at, by path: only the modules whose rows moved to another text. */
+/**
+ * The text each module of an index stands at once cases cut at `own` were laid
+ * over it: `own`'s for the modules of `laid`, the index they were laid from,
+ * and `held`'s, where the index stood before, for the rest.
+ */
+export function standingAt(held: ModuleTexts, laid: Uint8Array, own: ModuleTexts): ModuleTexts {
+  const texts = new Map(held);
+  for (const { file } of openSetExecutionIndex(laid)?.modules ?? []) {
+    const text = own.get(file);
+    if (text === undefined) texts.delete(file);
+    else texts.set(file, text);
+  }
+  return texts;
+}
+
+/** The cut each module's rows were landed at, by path: only the modules whose rows stand at another text. */
 type RowCuts = ReadonlyMap<string, NativeCaseCut>;
 
 /**
  * `sections` with its index laid onto the rows `landed` holds, where `texts`
- * — the text each module's rows stood at before the landing — says they moved.
+ * — the text each module of the index stands at — says they moved.
  */
 export function followRows(
   sections: CaseSections,
@@ -88,7 +106,7 @@ export function followRowsIn(
   return followed(sections, cuts, (file) => edits(file, texts.get(file)!, digests.get(file)!));
 }
 
-/** Whether a module's rows stand at another text than the one they stood at before the landing; a module nobody named is not known to have moved. */
+/** Whether a module's rows stand at another text than the index does; a module nobody named is not known to have moved. */
 function moved(texts: ModuleTexts, file: string, landed: string): boolean {
   const before = texts.get(file);
   return before !== undefined && before !== landed;
@@ -106,8 +124,8 @@ function cutOf(file: string, blocks: readonly CutRegion[]): NativeCaseCut {
 
 /**
  * `sections` with each module `cuts` names laid onto that cut by the addon
- * (`native/src/case_layer.rs`), or as it was when every one already stands at
- * it, or the index is one this build does not lay over.
+ * (`native/src/case_layer.rs`), or as it was when it holds none of them, or
+ * is one this build does not lay over.
  */
 function followed(sections: CaseSections, cuts: RowCuts, edit: EditOf): CaseSections {
   if (sections.index === undefined || cuts.size === 0) return sections;

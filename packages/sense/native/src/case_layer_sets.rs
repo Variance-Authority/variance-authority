@@ -89,6 +89,23 @@ impl Translation {
         found
     }
 
+    /// One output set of every case `sets` hold. Only the whole is interned, so
+    /// joining many sets keeps none of the partial ones.
+    pub(crate) fn union_all(&mut self, sets: impl IntoIterator<Item = u32>) -> u32 {
+        let mut sets: Vec<u32> = sets.into_iter().filter(|set| *set != EMPTY).collect();
+        sets.sort_unstable();
+        sets.dedup();
+        match sets[..] {
+            [] => EMPTY,
+            [one] => one,
+            [left, right] => self.union(left, right),
+            _ => {
+                let members: Vec<u32> = sets.iter().flat_map(|set| self.members(*set)).copied().collect();
+                self.of(members)
+            }
+        }
+    }
+
     /// The output set of `members`, which are output cases.
     pub(crate) fn of(&mut self, members: impl IntoIterator<Item = u32>) -> u32 {
         let mut members: Vec<u32> = members.into_iter().collect();
@@ -147,5 +164,17 @@ mod tests {
         let rest = sets.minus(both, right);
         assert_eq!(sets.members(rest), &[1]);
         assert_eq!(sets.minus(EMPTY, right), EMPTY);
+    }
+
+    #[test]
+    fn joins_many_sets_into_one_and_keeps_none_of_the_partial_ones() {
+        let mut sets = Translation::new(1000);
+        let single: Vec<u32> = (0..1000).map(|case| sets.of([case])).collect();
+        let held = sets.members.len();
+        let all = sets.union_all(single.iter().copied().chain([EMPTY, single[0]]));
+        assert_eq!(sets.members(all), (0..1000).collect::<Vec<u32>>());
+        assert_eq!(sets.members.len(), held + 1);
+        assert_eq!(sets.union_all([EMPTY, single[3], single[3]]), single[3]);
+        assert_eq!(sets.union_all([]), EMPTY);
     }
 }

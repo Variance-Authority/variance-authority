@@ -32,7 +32,7 @@ fn lands_each_region_on_the_one_at_its_lines_when_the_text_did_not_change() {
 #[test]
 fn lands_nothing_when_the_edit_could_not_be_had_and_says_so() {
     let regions = module(&[("module", 1, 9), ("function", 2, 4)]);
-    assert_eq!(landed_through(&regions, &regions, None, None), Pairing { lands: vec![-1, -1], inherits: vec![false, false], overwrote: vec![-1, -1], unread: true });
+    assert_eq!(landed_through(&regions, &regions, None, None), Pairing { lands: vec![-1, -1], inherits: vec![false, false], overwrote: vec![-1, -1], displaced: vec![], unread: true });
     assert!(!landed_through(&regions, &regions, None, Some(&Edit::default())).unread);
 }
 
@@ -134,6 +134,48 @@ fn pairs_no_repeated_address_by_occurrence_where_the_cuts_hold_it_a_different_nu
 }
 
 #[test]
+fn names_a_touched_region_displaced_when_the_edit_wrote_another_at_its_address() {
+    let held = [at("module", "", "", 1, 9), at("function", "render", "", 2, 4), at("function", "render", "", 6, 8)];
+    let recorded = [
+        at("module", "", "", 1, 13),
+        at("function", "render", "", 2, 4),
+        at("function", "render", "", 6, 8),
+        at("function", "render", "", 10, 12),
+    ];
+    let change = edit(&[hunk(1, 0, 2, 4), hunk(7, 1, 11, 1)], Some("bodies"));
+    let pairing = landed_through(&held, &recorded, Some(&[N, 0, 0, 0]), Some(&change));
+    assert_eq!(pairing.lands, [0, -1, 1, -1]);
+    assert_eq!(pairing.displaced, [(2, 0)]);
+}
+
+#[test]
+fn names_nothing_displaced_when_each_touched_region_keeps_its_address() {
+    let held = module(&[("module", 1, 9), ("function", 2, 4)]);
+    let pairing = landed_through(&held, &held, Some(&[N, 0]), Some(&edit(&[hunk(3, 1, 3, 1)], Some("bodies"))));
+    assert_eq!(pairing.overwrote, [-1, 1]);
+    assert_eq!(pairing.displaced, []);
+}
+
+#[test]
+fn places_a_displaced_region_on_the_nearest_one_around_it_that_still_stands() {
+    let held = [at("module", "", "", 1, 12), at("function", "f", "", 2, 11), at("branch", "f", "if#0", 3, 9), at("branch", "f", "if#0/if#0", 4, 6)];
+    let recorded = [at("module", "", "", 1, 5), at("function", "f", "", 2, 4)];
+    let pairing = landed_through(&held, &recorded, Some(&[N, 0]), Some(&edit(&[hunk(3, 7, 2, 0)], Some("bodies"))));
+    assert_eq!((pairing.lands, pairing.overwrote), (vec![0, -1], vec![-1, 1]));
+    assert_eq!(pairing.displaced, [(2, 1), (3, 1)]);
+}
+
+#[test]
+fn places_a_region_the_edit_took_away_without_touching_its_lines() {
+    let held = [at("module", "", "", 1, 6), at("function", "total", "", 1, 3), at("function", "refund", "", 4, 6)];
+    let recorded = [at("module", "", "", 1, 8), at("function", "total", "", 1, 3)];
+    let wrapped = edit(&[hunk(3, 0, 4, 1), hunk(6, 0, 8, 1)], Some("bodies"));
+    let pairing = landed_through(&held, &recorded, Some(&[N, 0]), Some(&wrapped));
+    assert_eq!(pairing.lands, [0, 1]);
+    assert_eq!(pairing.displaced, [(2, 0)]);
+}
+
+#[test]
 fn pairs_the_top_level_when_a_branch_deletion_renumbers_its_siblings() {
     let held = [at("module", "", "", 1, 12), at("function", "f", "", 2, 11), at("branch", "f", "if#0", 3, 5), at("branch", "f", "if#1", 7, 9)];
     let recorded = [at("module", "", "", 1, 9), at("function", "f", "", 2, 8), at("branch", "f", "if#0", 4, 6)];
@@ -184,4 +226,38 @@ fn a_cut_is_apart_where_a_shared_region_moved_or_no_address_is_shared() {
     assert!(cut_apart(&renamed, &lead));
     assert!(!cut_apart(&[], &lead));
     assert!(!cut_apart(&lead[..1], &lead));
+}
+
+#[test]
+fn places_every_displaced_region_on_the_smallest_one_around_it_whatever_the_overlaps_and_ties() {
+    // Lines from a small range, so regions nest, cross, tie and stand on no line.
+    let mut seed = 7_u32;
+    let mut upto = |most: u32| {
+        seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+        (seed >> 16) % most
+    };
+    for round in 0..200 {
+        let held: Vec<Block> = (0..40)
+            .map(|_| {
+                let start = upto(12);
+                let end = if start == NO_LINE { NO_LINE } else { start + upto(8) };
+                at(if upto(20) == 0 { "module" } else { "function" }, "f", "f", start, end)
+            })
+            .collect();
+        let placed: FxHashMap<usize, usize> = (0..held.len()).filter(|_| upto(2) == 0).map(|at| (at, at + 100)).collect();
+        let mut expected = Vec::new();
+        for inner in (0..held.len()).filter(|at| !placed.contains_key(at)) {
+            let mut best: Option<usize> = None;
+            for outer in (0..held.len()).filter(|at| placed.contains_key(at)) {
+                let (one, inside) = (&held[outer], &held[inner]);
+                let around = one.kind == "module" || (one.start_line != NO_LINE && one.start_line <= inside.start_line && one.end_line >= inside.end_line);
+                let rank = |at: usize| (held[at].kind == "module", held[at].end_line - held[at].start_line);
+                if around && best.is_none_or(|best| rank(outer) <= rank(best)) {
+                    best = Some(outer);
+                }
+            }
+            expected.extend(best.map(|outer| (inner, outer + 100)));
+        }
+        assert_eq!(around_each(&held, &placed), expected, "round {round}");
+    }
 }

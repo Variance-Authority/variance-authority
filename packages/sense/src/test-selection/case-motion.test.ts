@@ -273,37 +273,159 @@ describe('a branch whose lines carried it onto a branch of another path', () => 
 // the next row with the displaced region (gained). `coverage-sibling.test.ts` shows the diff pairing it truly.
 it.todo('reports no motion for a sibling neither the diff nor its cases can tell from its neighbour — needs a rule for what an ambiguous occurrence pairing is reported as, without a diff to pair it');
 
-describe('a case the current record carried over an edit to the region\'s file', () => {
-  // `b.test.ts` last ran before `src/total.ts` changed: the record carried its cases.
-  const stands = [{ commit: 'c0ffee', tests: ['b.test.ts'], changed: ['src/total.ts'], whole: [] }];
+describe('a case the current record does not know to run a region', () => {
+  const unknown = (block: ExecutionBlock, test: number): ExecutionBlock =>
+    ({ ...block, crossings: [...block.crossings, { test, distance: 0, overwritten: true }] });
 
-  it('makes the region it dropped unmeasured, not lost, and says nothing of its test file leaving it', () => {
+  it('makes the region unmeasured, not lost, and says nothing of its test file leaving it', () => {
     const base = index([A, B], [block('apply', 1, [1]), block('round', 10, [0, 1])]);
-    const now = index([A, B], [block('apply', 1, []), block('round', 10, [0])]);
+    const now = index([A, B], [unknown(block('apply', 1, []), 1), unknown(block('round', 10, [0]), 1)]);
 
-    const motion = caseMotion(base, now, { ...UNCHANGED, stands });
+    const motion = caseMotion(base, now, UNCHANGED);
 
     expect(motion.regions).toEqual([]);
     expect(motion.unmeasured?.map((region) => region.name)).toEqual(['apply', 'round']);
     expect(motion.testFiles).toEqual([]);
   });
 
-  it('reads a case that ran since the edit as measured', () => {
-    const base = index([A, B], [block('apply', 1, [0])]);
-    const now = index([A, B], [block('apply', 1, [])]);
+  it('leaves lost a region whose own cases are all known to have stopped entering it', () => {
+    const base = index([A, B], [block('apply', 1, [0]), block('round', 10, [1])]);
+    const now = index([A, B], [block('apply', 1, []), unknown(block('round', 10, []), 1)]);
 
-    const motion = caseMotion(base, now, { ...UNCHANGED, stands });
+    const motion = caseMotion(base, now, UNCHANGED);
 
     expect(motion.regions.map((region) => [region.name, region.motion])).toEqual([['apply', 'lost']]);
-    expect(motion.unmeasured).toEqual([]);
+    expect(motion.unmeasured?.map((region) => region.name)).toEqual(['round']);
   });
 
-  it('reads a carried case as measured in a file that did not change since it ran', () => {
+  it('says a test file left a region only when none of its cases there is unknown', () => {
+    const third = { ...A, id: 'a.test.ts > three', name: 'three' };
+    const base = index([A, B, third], [block('apply', 1, [0, 1, 2])]);
+    const now = index([A, B, third], [unknown(block('apply', 1, []), 2)]);
+
+    const motion = caseMotion(base, now, UNCHANGED);
+
+    expect(motion.testFiles.map((test) => test.file)).toEqual(['b.test.ts']);
+    expect(motion.unmeasured?.map((region) => region.name)).toEqual(['apply']);
+  });
+
+  it('makes a region unmeasured when a case missing from it is marked on another region of the module, and that region too', () => {
+    const base = index([A, B], [block('apply', 1, [1]), block('round', 10, [0])]);
+    const now = index([A, B], [block('apply', 1, []), unknown(block('round', 10, []), 1)]);
+
+    const motion = caseMotion(base, now, UNCHANGED);
+
+    expect(motion.unmeasured?.map((region) => [region.name, region.unknown])).toEqual([['apply', undefined], ['round', [B]]]);
+    expect(motion.regions).toEqual([]);
+  });
+
+  it('reads the mark off a retained case too', () => {
     const base = index([A, B], [block('apply', 1, [1])]);
-    const now = index([A, B], [block('apply', 1, [])]);
+    const now = index([A], [block('apply', 1, [])]);
+    const retained = index([B], [unknown(block('apply', 1, []), 0)]);
 
-    const motion = caseMotion(base, now, { ...UNCHANGED, stands: [{ ...stands[0]!, changed: ['src/other.ts'] }] });
+    const motion = caseMotion(base, now, { ...UNCHANGED, retained });
 
-    expect(motion.regions.map((region) => [region.name, region.motion])).toEqual([['apply', 'lost']]);
+    expect(motion.regions).toEqual([]);
+    expect(motion.unmeasured?.map((region) => region.name)).toEqual(['apply']);
+  });
+
+  it('counts a retained case that still enters a region there, whatever its marks on the rest of the module', () => {
+    const base = index([A, B], [block('apply', 1, [0, 1]), block('round', 10, [1])]);
+    const now = index([A], [block('apply', 1, []), block('round', 10, [])]);
+    const retained = index([B], [block('apply', 1, [0]), unknown(block('round', 10, []), 0)]);
+
+    const motion = caseMotion(base, now, { ...UNCHANGED, retained });
+
+    expect(motion.regions.map((region) => [region.name, region.motion])).toEqual([['apply', 'thinned']]);
+    expect(motion.unmeasured?.map((region) => region.name)).toEqual(['round']);
+  });
+});
+
+describe('a case the base does not know to run a region', () => {
+  const unknown = (block: ExecutionBlock, test: number): ExecutionBlock =>
+    ({ ...block, crossings: [...block.crossings, { test, distance: 0, overwritten: true }] });
+
+  it('makes a region it runs now unmeasured, not gained, and says nothing of its test file entering it', () => {
+    const base = index([A, B], [unknown(block('apply', 1, []), 0), block('round', 10, [])]);
+    const now = index([A, B], [block('apply', 1, [0]), block('round', 10, [0])]);
+
+    const motion = caseMotion(base, now, UNCHANGED);
+
+    expect(motion.regions).toEqual([]);
+    expect(motion.unmeasured?.map((region) => region.name)).toEqual(['apply', 'round']);
+    expect(motion.testFiles).toEqual([]);
+  });
+
+  it('says nothing of a region no case enters now, whether its case ran again or not', () => {
+    const held = index([A, B], [unknown(block('apply', 1, []), 0), block('round', 10, [1])]);
+    const again = index([A, B], [block('apply', 1, []), block('round', 10, [1])]);
+
+    for (const now of [held, again]) expect(caseMotion(held, now, UNCHANGED)).toMatchObject({ regions: [], unmeasured: [], testFiles: [] });
+  });
+
+  it('leaves lost and thinned a region other cases are known to have stopped entering', () => {
+    const third = { ...A, id: 'a.test.ts > three', name: 'three' };
+    const base = index([A, B, third], [unknown(block('apply', 1, [1]), 0), unknown(block('round', 10, [1, 2]), 0)]);
+    const now = index([A, B, third], [block('apply', 1, []), block('round', 10, [1])]);
+
+    const motion = caseMotion(base, now, UNCHANGED);
+
+    expect(motion.regions.map((region) => [region.name, region.motion])).toEqual([['apply', 'lost'], ['round', 'thinned']]);
+  });
+
+  it('makes a region unmeasured, not lost or thinned, while a case neither record knows of may still run it', () => {
+    const third = { ...A, id: 'a.test.ts > three', name: 'three' };
+    // `A` ran `apply` and `round` once; each edit since kept it from running again, so each record only marks it.
+    const base = index([A, B, third], [unknown(block('apply', 1, [1]), 0), unknown(block('round', 10, [1, 2]), 0)]);
+    const now = index([A, B, third], [unknown(block('apply', 1, []), 0), unknown(block('round', 10, [2]), 0)]);
+
+    const motion = caseMotion(base, now, UNCHANGED);
+
+    expect(motion.regions).toEqual([]);
+    expect(motion.unmeasured?.map((region) => [region.name, region.before, region.unknown])).toEqual([
+      ['apply', [B], [A]],
+      ['round', [B, third], [A]],
+    ]);
+    expect(motion.testFiles.map((test) => [test.file, test.left.map((region) => region.name)])).toEqual([['b.test.ts', ['apply', 'round']]]);
+  });
+
+  it('says no test file left a region that another of its cases may still run', () => {
+    const third = { ...A, id: 'a.test.ts > three', name: 'three' };
+    const base = index([A, B, third], [unknown(block('apply', 1, [2]), 0)]);
+    const now = index([A, B, third], [unknown(block('apply', 1, []), 0)]);
+
+    expect(caseMotion(base, now, UNCHANGED).testFiles).toEqual([]);
+  });
+
+  it.each([
+    ['records it for the first time', false],
+    ['retains it, as a before layer holds only the files that ran', true],
+  ])('makes a region unmeasured while a marked case the base does not hold may still run it, where the current record %s', (_, retains) => {
+    const base = index([B], [block('apply', 1, [0]), block('round', 10, [0])]);
+    // The mark is on `apply`, and `A` may run `round` as well: nothing here says what it ran at the base.
+    const marking = index([A], [unknown(block('apply', 1, []), 0), block('round', 10, [])]);
+    const again = index([B], [block('apply', 1, []), block('round', 10, [])]);
+
+    const motion = retains ? caseMotion(base, again, { ...UNCHANGED, retained: marking }) : caseMotion(base, marking, UNCHANGED);
+
+    expect(motion.regions).toEqual([]);
+    expect(motion.unmeasured?.map((region) => [region.name, region.unknown])).toEqual([['apply', [A]], ['round', [A]]]);
+  });
+
+  it('leaves lost a region that a case marked elsewhere in the module is known not to have run at the base', () => {
+    const base = index([A, B], [block('apply', 1, [0]), block('round', 10, [1])]);
+    const now = index([A, B], [unknown(block('apply', 1, []), 0), block('round', 10, [])]);
+
+    const motion = caseMotion(base, now, UNCHANGED);
+
+    expect(motion.regions.map((region) => [region.name, region.motion])).toEqual([['round', 'lost']]);
+  });
+
+  it('leaves gained a region only cases known not to have run it enter now', () => {
+    const base = index([A, B], [unknown(block('apply', 1, []), 0), block('round', 10, [])]);
+    const now = index([A, B], [block('apply', 1, []), block('round', 10, [1])]);
+
+    expect(caseMotion(base, now, UNCHANGED).regions.map((region) => [region.name, region.motion])).toEqual([['round', 'gained']]);
   });
 });

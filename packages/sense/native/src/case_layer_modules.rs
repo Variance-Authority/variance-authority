@@ -5,6 +5,8 @@
 //! translated in the order the regions ask for it, so a layer interns each
 //! distinct set once however many regions name it.
 
+use rustc_hash::FxHashMap;
+
 use crate::case_shard::{Inventory, ShardModule};
 use crate::journey_record::{Block, Module};
 
@@ -96,6 +98,16 @@ impl Layer<'_> {
         }
     }
 
+    /// The cases the held `module` holds at `regions`, called or overwritten, in one set.
+    fn held_cases(&mut self, module: &ShardModule, regions: impl Iterator<Item = usize>) -> Result<u32, String> {
+        let mut held = Vec::new();
+        for from in regions {
+            held.push(self.sets.translate(&mut self.from_held, module.called[from])?);
+            held.push(self.held_over(module, from)?);
+        }
+        Ok(self.sets.union_all(held))
+    }
+
     /// `recorded`'s regions, each with the cases its own sets name, translated
     /// by `own`, and the held cases that land on it from `held`. Each region
     /// is handed to the lines as a region of the `at`-th module written, which
@@ -106,15 +118,18 @@ impl Layer<'_> {
     /// of the module where the edit is unread — ran a text this one does not
     /// hold. It is written into the region's overwritten set unless the region
     /// names it or the run measured it at this text.
+    /// A case of a region the edit left no place for is written so on the
+    /// nearest region around it that has one, whose text lost it.
     pub(crate) fn laid_on(&mut self, recorded: &Recorded<'_>, mut own: Option<&mut Source<'_>>, held: Option<&Over<'_>>, at: u32, run_module: u32) -> Result<Laid, String> {
         let count = recorded.blocks.len();
         let mut unread = EMPTY;
-        if let Some(over) = held.filter(|over| over.pairing.unread) {
-            for (from, set) in over.module.called.iter().enumerate() {
-                let carried = self.sets.translate(&mut self.from_held, *set)?;
-                let was = self.held_over(over.module, from)?;
-                let both = self.sets.union(carried, was);
-                unread = self.sets.union(unread, both);
+        let mut displaced: FxHashMap<usize, Vec<usize>> = FxHashMap::default();
+        if let Some(over) = held {
+            if over.pairing.unread {
+                unread = self.held_cases(over.module, 0..over.module.called.len())?;
+            }
+            for (from, to) in &over.pairing.displaced {
+                displaced.entry(*to).or_default().push(*from);
             }
         }
         let (mut called, mut loaded, mut overwritten) = (Vec::with_capacity(count), Vec::with_capacity(count), Vec::with_capacity(count));
@@ -139,15 +154,14 @@ impl Layer<'_> {
                 _ => EMPTY,
             };
             let overwrote = match held {
-                Some(over) if other >= 0 => {
-                    let ran = self.sets.translate(&mut self.from_held, over.module.called[other as usize])?;
-                    let was = self.held_over(over.module, other as usize)?;
-                    self.sets.union(ran, was)
-                }
+                Some(over) if other >= 0 => self.held_cases(over.module, std::iter::once(other as usize))?,
                 _ => EMPTY,
             };
-            let either = self.sets.union(landed_over, overwrote);
-            let unknown = self.sets.union(unread, either);
+            let fallen = match (held, displaced.remove(&block)) {
+                (Some(over), Some(from)) => self.held_cases(over.module, from.into_iter())?,
+                _ => EMPTY,
+            };
+            let unknown = self.sets.union_all([unread, landed_over, overwrote, fallen]);
             let own_over = match (own.as_deref_mut(), recorded.overwritten.get(block)) {
                 (Some(source), Some(set)) => self.sets.translate(source, *set)?,
                 _ => EMPTY,

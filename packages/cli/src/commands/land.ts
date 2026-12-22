@@ -72,6 +72,7 @@ async function landCombined(
     caseSectionsAt,
     casesRan,
     followRowsIn,
+    standingAt,
     withCaseSections,
     recordOfCases,
   } = await import('@variance-authority/sense/cases');
@@ -206,6 +207,8 @@ async function landCombined(
     // The shards name the cases they laid of a file they ran in part: the ones
     // they executed, or none when they kept no cases.
     const laidCases = 'laid' in landing && landing.shards > 0;
+    const fresh = laidCases ? caseSectionsAt(combinedAt).index : undefined;
+    const standing = fresh === undefined || texts === undefined ? texts : standingAt(texts, fresh, textsOf(folded));
     const ranCases = laidCases ? casesRan(laid) : 'none';
     const runs = folded === undefined
       ? undefined
@@ -215,7 +218,7 @@ async function landCombined(
       : { ...landing, shards: landing.shards === 0 ? 0 : cased };
     const sections = landed === undefined
       ? laid
-      : followRowsIn(laid, landed, texts, editsBetween(root, undefined, [before?.commit, landed.commit]));
+      : followRowsIn(laid, landed, standing, editsBetween(root, undefined, [before?.commit, landed.commit]));
     // Shards that measured nothing and kept no case this build reads, over no
     // coverage, leave nothing to write: the target stays as it was.
     const kept = bytes !== undefined || Object.values(sections).some((part) => part !== undefined);

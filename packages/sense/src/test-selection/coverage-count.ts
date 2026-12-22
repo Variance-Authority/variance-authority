@@ -343,8 +343,8 @@ export interface RegionTally {
 /**
  * The parts one suite's change in `run` is made of, between two of its records.
  *
- * `now.run − base.run` is `gained − lost − hidden − unmeasured + written.run −
- * deleted.run + arrived.run − departed.run`, and `now.regions − base.regions` is
+ * `now.run − base.run` is `gained + unknownBefore − lost − hidden − unmeasured +
+ * written.run − deleted.run + arrived.run − departed.run`, and `now.regions − base.regions` is
  * the same sum over `regions`. `thinned` changes no count and is here because
  * the motion names it.
  */
@@ -354,12 +354,16 @@ export interface SuiteChange {
   readonly hidden: number;
   readonly thinned: number;
   /**
-   * Regions run at the base that no case is recorded running now, where a case
-   * that ran one last ran before an edit to its file and the record carried it
-   * over the edit without it ({@link CaseMotion.unmeasured}): whether it still
-   * runs there was not measured.
+   * Regions run at the base that no case is recorded running now, where the
+   * record marks a case that ran one, or may have ({@link CaseMotion.unmeasured}):
+   * the code of its module changed after that case last ran.
    */
   readonly unmeasured: number;
+  /**
+   * Regions run now that no case is recorded running at the base, where the base
+   * marks a case that may have ({@link UnmeasuredRegion.unknown}).
+   */
+  readonly unknownBefore: number;
   /** Regions only the current record holds, in modules both records hold. */
   readonly written: RegionTally;
   /** Regions only the base holds, in modules both records hold. */
@@ -375,8 +379,8 @@ export interface SuiteChange {
   readonly testFiles: readonly TestFileMotion[];
   /**
    * Every source file where a region started or stopped running, by file. Each
-   * side sums what the suite's own parts sum: started is gained, written and
-   * arrived run; stopped is lost, hidden, unmeasured, deleted and departed run.
+   * side sums what the suite's own parts sum: started is gained, unknownBefore,
+   * written and arrived run; stopped is lost, hidden, unmeasured, deleted and departed run.
    */
   readonly files: readonly FileChange[];
 }
@@ -393,7 +397,7 @@ export interface FileChange {
  * through the diff between the texts the two were recorded over, as the motion
  * pairs them.
  */
-export function coverageChange(base: ExecutionIndex, now: ExecutionIndex, options: Pick<CaseMotionOptions, 'diff' | 'stands'>): SuiteChange {
+export function coverageChange(base: ExecutionIndex, now: ExecutionIndex, options: Pick<CaseMotionOptions, 'diff'>): SuiteChange {
   const motion = caseMotion(base, now, options);
   const current = new Map(now.modules.map((module) => [module.file, module]));
   const held = new Set(base.modules.map((module) => module.file));
@@ -422,6 +426,8 @@ export function coverageChange(base: ExecutionIndex, now: ExecutionIndex, option
   }
   const unmeasured = (motion.unmeasured ?? []).filter((region) => region.now.length === 0);
   for (const region of unmeasured) mark(region.file, 'stopped');
+  const unknownBefore = (motion.unmeasured ?? []).filter((region) => region.before.length === 0);
+  for (const region of unknownBefore) mark(region.file, 'started');
 
   for (const was of base.modules) {
     const module = current.get(was.file);
@@ -451,6 +457,7 @@ export function coverageChange(base: ExecutionIndex, now: ExecutionIndex, option
     hidden: motion.counts.hidden,
     thinned: motion.counts.thinned,
     unmeasured: unmeasured.length,
+    unknownBefore: unknownBefore.length,
     written,
     deleted,
     arrived: { ...arrived, files: arrived.files.sort() },

@@ -3390,6 +3390,7 @@
         "RegionMotion": "interface",
         "RegionMotionKind": "type",
         "TestFileMotion": "interface",
+        "UnmeasuredRegion": "interface",
         "aroundText": "function",
         "attemptsKept": "function",
         "caseIndexOf": "function",
@@ -3411,6 +3412,7 @@
         "recordedEyesAt": "function",
         "recordedEyesOf": "function",
         "sharedRecord": "function",
+        "standingAt": "function",
         "withCaseSections": "function",
         "withoutCoverage": "function"
       },
