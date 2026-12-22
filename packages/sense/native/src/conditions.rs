@@ -223,9 +223,10 @@ fn extended(directory: &Path, specifier: &str, configs: &Configs) -> Option<Path
         .find_map(|at| config_file(&at.join("node_modules").join(specifier), configs))
 }
 
-/// The order TypeScript looks an extended config up in: the file, the name with
-/// `.json` added, then a directory's `tsconfig.json`, each path noted in `seen`
-/// before it is asked about, unless the view notes it.
+/// The order `tsc` looks an extended config up in: the file, then the name with
+/// `.json` added; and last a directory's `tsconfig.json`, which `oxc_resolver`
+/// takes before the added `.json`. Each path is noted in `seen` before it is
+/// asked about, unless the view notes it.
 fn config_file(path: &Path, configs: &Configs) -> Option<PathBuf> {
     let note = |at: &Path| if let (Some(seen), None) = (configs.seen.as_deref(), configs.view.as_deref()) { seen.disk(at, Look::Whole) };
     let mut named = path.as_os_str().to_owned();

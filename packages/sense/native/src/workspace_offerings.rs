@@ -18,8 +18,6 @@ pub(crate) struct Offering {
     pub(crate) manifest: Value,
     /// Whether the manifest writes any field a package is entered through.
     pub(crate) entry: bool,
-    /// Whether a subpath it opens, or what stands behind one, is a pattern.
-    pub(crate) patterned: bool,
     /// Each subpath opened, and the source behind it.
     pub(crate) openings: Vec<(String, PathBuf)>,
     /// What was not read, as `name` or `name subpath`, and why.
@@ -68,8 +66,9 @@ pub(crate) fn targets(manifests: &[(PathBuf, Value)]) -> [Vec<String>; 3] {
 
 /// What `manifests` publish, read through the view `configs` holds. A member that
 /// is `private` publishes nothing, and one that cannot be read whole keeps what
-/// was read and says what was not.
-pub(crate) fn offerings(manifests: Vec<(PathBuf, Value)>, configs: &Configs, glob: Glob<'_>) -> Vec<Offering> {
+/// was read and says what was not. `None` at the first subpath that is a pattern,
+/// or has one behind it, where the caller brings no `glob` to match it with.
+pub(crate) fn offerings(manifests: Vec<(PathBuf, Value)>, configs: &Configs, glob: Option<Glob<'_>>) -> Option<Vec<Offering>> {
     let mut packages = Vec::new();
     for (path, manifest) in manifests {
         let Some(name) = published(&manifest).map(str::to_owned) else { continue };
@@ -91,29 +90,32 @@ pub(crate) fn offerings(manifests: Vec<(PathBuf, Value)>, configs: &Configs, glo
             None
         });
         let custom = custom.unwrap_or_default();
-        let mut patterned = false;
         for (subpath, written) in listed {
             if written.is_null() {
                 continue;
             }
-            let found = followed(&dir, written, &custom, configs).and_then(|condition| match condition {
-                Some(condition) => {
-                    patterned |= [Some(subpath), condition.as_str(), declarations_of(condition)]
-                        .into_iter()
-                        .flatten()
-                        .any(|text| text.contains('*'));
-                    opened(&dir, subpath, condition, configs, glob)
-                }
-                None => Ok(Vec::new()),
-            });
+            let found = match followed(&dir, written, &custom, configs) {
+                Ok(Some(condition)) => match glob {
+                    Some(glob) => opened(&dir, subpath, condition, configs, glob),
+                    None if patterned(subpath, condition) => return None,
+                    None => opened(&dir, subpath, condition, configs, &|_, _| Ok(Vec::new())),
+                },
+                Ok(None) => continue,
+                Err(why) => Err(why),
+            };
             match found {
                 Ok(found) => openings.extend(found),
                 Err(why) => unreadable.push((format!("{name} {subpath}"), why)),
             }
         }
-        packages.push(Offering { name, dir, entry, patterned, openings, unreadable, manifest });
+        packages.push(Offering { name, dir, entry, openings, unreadable, manifest });
     }
-    packages
+    Some(packages)
+}
+
+/// Whether a subpath, or what stands behind it, is a pattern.
+fn patterned(subpath: &str, condition: &Value) -> bool {
+    [Some(subpath), condition.as_str(), declarations_of(condition)].into_iter().flatten().any(|text| text.contains('*'))
 }
 
 /// Every subpath one export opens: itself, or one for each file its pattern
@@ -288,7 +290,9 @@ fn compiled_from(dir: &Path, target: &str, out: &str, source: Option<&str>) -> O
 /// FIXME: a package with no tsconfig `outDir` that builds into `dist` beside a
 /// bare `./dist/index.js` export opens the emitted `dist/index.d.ts` whenever a
 /// build has run, so there the answer does change. Open the sibling only when the
-/// repository tracks it.
+/// repository tracks it. [`source_of`] opens an emitted `types` target the same
+/// way, and there the index, whose listing holds no ignored file, names the
+/// subpath unreadable while an open workspace opens it.
 fn beside(dir: &Path, condition: &Value, configs: &Configs) -> Result<Option<Beside>, String> {
     let Some((stem, suffix)) = condition.as_str().and_then(|target| target.rsplit_once('.')) else { return Ok(None) };
     let (declaration, sources): (&str, &[&str]) = match suffix {
@@ -348,5 +352,5 @@ fn source_of(dir: &Path, types: &str, configs: &Configs) -> Result<PathBuf, Stri
             return Ok(path);
         }
     }
-    over_emitted(format!("`{types}` maps to `{}`, which is not there", typed.display()))
+    over_emitted(format!("`{types}` maps to `{}`, which is not there", normalize(&typed).display()))
 }

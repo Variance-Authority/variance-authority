@@ -37,6 +37,17 @@ describe('the paths a package writes', () => {
     expect(opened({ 'package.json': '{ "name": "slash", "types": "/src/index.ts" }', ...src })).toEqual([['.', '/src/index.ts']]);
   });
 
+  it('are named in full, without the `./` its tsconfig writes, when no source is there', () => {
+    const root = workspace({
+      'package.json': '{ "name": "gone", "exports": { ".": { "types": "./dist/gone.d.ts" } } }',
+      'tsconfig.json': '{ "compilerOptions": { "outDir": "./dist", "rootDir": "./src" } }',
+    });
+
+    const [gone] = readOfferings(root, { tolerant: true });
+
+    expect(gone?.unreadable).toEqual([`gone . — \`./dist/gone.d.ts\` maps to \`${join(gone?.dir ?? '', 'src/gone.ts')}\`, which is not there`]);
+  });
+
   it('are not mapped through an `outDir` above the package', () => {
     expect(
       opened({
@@ -50,7 +61,7 @@ describe('the paths a package writes', () => {
 });
 
 describe('the `outDir` and `rootDir` a package inherits', () => {
-  it('are taken from a base beside its tsconfig, as TypeScript takes them', () => {
+  it('are taken from a base beside its tsconfig', () => {
     const root = workspace({
       'package.json': '{ "name": "built", "exports": "./dist/index.js" }',
       'tsconfig.json': '{ "extends": "./tsconfig.build.json" }',

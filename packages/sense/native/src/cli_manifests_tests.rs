@@ -199,3 +199,56 @@ fn a_member_that_opens_a_pattern_is_handed_back_whether_or_not_it_matches_source
         assert!(handed_back(name, exports), "{exports}");
     }
 }
+
+/// The subpaths the index and an open workspace each open for the one package at
+/// `root`, with the source behind each spelled from the root.
+fn by_both_callers(name: &str, files: &[(&str, &[u8])]) -> [Vec<(String, String)>; 2] {
+    let root = crate::git_fixture::repository(name, files);
+    let tree = crate::git_tree::git_tree_for(root.to_str().unwrap().to_owned(), vec![".".to_owned()]).unwrap();
+    let index = super::read(&root, &tree).unwrap();
+    let workspace = crate::workspace_members_napi::open_workspace(root.to_str().unwrap().to_owned(), None).offerings(Vec::new()).unwrap();
+    let from_root = |source: &str| Path::new(source).strip_prefix(&root).unwrap().to_str().unwrap().to_owned();
+    let indexed = index.packages[0].openings.iter().map(|opening| (opening.subpath.clone(), opening.source.clone())).collect();
+    let opened = workspace.packages[0].entrypoints.iter().map(|entry| (entry.subpath.clone(), from_root(&entry.source))).collect();
+    let _ = fs::remove_dir_all(&root);
+    [indexed, opened]
+}
+
+#[test]
+fn the_index_and_an_open_workspace_name_the_same_source_behind_each_subpath() {
+    let cases: [(&str, &[(&str, &[u8])], &[(&str, &str)]); 4] = [
+        ("inherited", &[
+            ("package.json", br#"{ "name": "@fx/a", "exports": {
+                ".": "./dist/index.js",
+                "./typed": { "types": "./dist/typed.d.ts" },
+                "./custom": { "@fx/source": "./src/custom.ts", "types": "./dist/custom.d.ts" },
+                "./gone": { "types": "./dist/gone.d.ts" }
+            } }"#),
+            ("tsconfig.json", br#"{ "extends": "./tsconfig.build.json" }"#),
+            ("tsconfig.build.json", br#"{ "compilerOptions": { "outDir": "./dist", "rootDir": "./src", "customConditions": ["@fx/source"] } }"#),
+            ("src/index.ts", b"export {};\n"),
+            ("src/typed.ts", b"export {};\n"),
+            ("src/custom.ts", b"export {};\n"),
+        ], &[(".", "src/index.ts"), ("./typed", "src/typed.ts"), ("./custom", "src/custom.ts")]),
+        ("slash-main", &[
+            ("package.json", br#"{ "name": "@fx/a", "main": "/src/index.js" }"#),
+            ("src/index.ts", b"export {};\n"),
+        ], &[(".", "src/index.ts")]),
+        ("slash-export", &[
+            ("package.json", br#"{ "name": "@fx/a", "exports": { "./typed": { "types": "/src/typed.ts" } } }"#),
+            ("src/typed.ts", b"export {};\n"),
+        ], &[("./typed", "src/typed.ts")]),
+        ("out-above", &[
+            ("package.json", br#"{ "name": "@fx/a", "exports": "./dist/index.js" }"#),
+            ("tsconfig.json", br#"{ "compilerOptions": { "outDir": "../dist", "rootDir": "./src" } }"#),
+            ("dist/index.d.ts", b"export {};\n"),
+            ("src/index.ts", b"export {};\n"),
+        ], &[(".", "dist/index.d.ts")]),
+    ];
+    for (name, files, expected) in cases {
+        let [indexed, opened] = by_both_callers(&format!("manifests-two-callers-{name}"), files);
+        let expected: Vec<_> = expected.iter().map(|(subpath, source)| ((*subpath).to_owned(), (*source).to_owned())).collect();
+        assert_eq!(indexed, expected, "the index, {name}");
+        assert_eq!(opened, expected, "an open workspace, {name}");
+    }
+}

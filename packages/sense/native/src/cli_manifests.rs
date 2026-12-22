@@ -59,11 +59,8 @@ pub(super) fn read(root: &Path, tree: &crate::GitTree) -> Option<Manifests> {
     }
     let workspaces = listed.workspaces;
     let targets = targets(&listed.manifests);
-    let offered = offerings(listed.manifests, &configs, &|_, _| Ok(Vec::new()));
     // A pattern opens files the listing alone does not name.
-    if offered.iter().any(|package| package.patterned) {
-        return None;
-    }
+    let offered = offerings(listed.manifests, &configs, None)?;
     let mut packages = Vec::new();
     let mut declarations = Vec::new();
     let mut entries = Vec::new();
