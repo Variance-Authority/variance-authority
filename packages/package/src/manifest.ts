@@ -73,6 +73,7 @@ export interface WorkspaceManifests {
 
 /** The workspace packages an import between packages is followed into, from the manifests alone. */
 export function readImportTargets(root: string): ImportTargets {
+  // bound: the packages the workspace declares, one entry per manifest.
   return targetsOf(openWorkspace(resolve(root)).targets());
 }
 
