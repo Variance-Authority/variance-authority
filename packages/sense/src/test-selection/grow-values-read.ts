@@ -242,7 +242,7 @@ function valuesFrom({ readFunctions }: ReturnType<typeof planValues>, limit: num
     return [{
       ...at,
       stories: reached,
-      params: ranked(valuesOf(own?.parameters ?? [], own?.guards ?? [], reaching, reach)),
+      params: ranked(valuesOf(own?.parameters ?? [], own?.guards ?? [], reaching, reach, own?.reads)),
       ...(parts.length === 0 ? {} : { parts }),
       ...(reached === 0 ? { record: [...new Set([...cases].map((key) => key.split('\0')[0]!))].sort(codeUnitOrder) } : {}),
       ...(unread === undefined ? {} : { guardsUnread: unread }),
