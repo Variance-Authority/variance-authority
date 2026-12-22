@@ -46,12 +46,14 @@ describe('a runner integration', () => {
     expect(verdict('packages/mcp/src/a.ts', `${SELECTION}/rstest.ts`)).toBe('restricted');
   });
 
-  it('is open to an integration test of another package, which starts that runner, and to nothing else there', () => {
+  it('is open to a replay of another package, which starts that runner, and to nothing else there', () => {
     const replay = 'packages/cli/src/commands/queue-placement.tla.integration.test.ts';
     expect(verdict(replay, `${SELECTION}/vitest.ts`)).toBe('allowed');
     expect(verdict(replay, `${SELECTION}/jest.ts`)).toBe('allowed');
     expect(verdict(replay, `${SELECTION}/vitest-reporter.ts`)).toBe('restricted');
     expect(verdict('packages/cli/src/commands/a.test.ts', `${SELECTION}/vitest.ts`)).toBe('restricted');
+    expect(verdict('packages/cli/src/bin-load.integration.test.ts', `${SELECTION}/vitest.ts`)).toBe('restricted');
+    expect(verdict('packages/cli/src/bin-load.integration.test.ts', `${SELECTION}/jest.ts`)).toBe('restricted');
     expect(verdict('packages/cli/src/commands/covering-overwritten.fixture.ts', `${SELECTION}/vitest.ts`)).toBe('restricted');
   });
 

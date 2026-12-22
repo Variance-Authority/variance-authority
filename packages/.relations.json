@@ -15,12 +15,12 @@
     "type": "allowed"
   },
   {
-    "from": "*/src/**/*.integration.test.*",
+    "from": "*/src/**/*.tla.integration.test.*",
     "to": "sense/src/test-selection/jest.ts",
     "type": "allowed"
   },
   {
-    "from": "*/src/**/*.integration.test.*",
+    "from": "*/src/**/*.tla.integration.test.*",
     "to": "sense/src/test-selection/vitest.ts",
     "type": "allowed"
   },
