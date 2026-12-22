@@ -1,6 +1,6 @@
 {
   "model": "tools/tla-test-plans/evidence/RunInPart.tla",
-  "replays": [{ "file": "packages/cli/src/commands/covering-landing-motion.test.ts", "suite": "unit" }],
+  "replays": ["packages/cli/src/commands/covering-landing-motion.tla.test.ts"],
   "config": [
     "INIT Init",
     "NEXT Next",

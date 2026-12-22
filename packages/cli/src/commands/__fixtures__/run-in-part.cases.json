@@ -1,101 +1,119 @@
 [
   {
-    "answer": {
+    "question": {
+      "base": 0,
+      "history": [
+        {
+          "committed": true,
+          "edited": "applyDiscount",
+          "run": "part"
+        }
+      ],
+      "scenario": "an edit to applyDiscount, and a run in part"
+    },
+    "answers": {
       "applyDiscount": "kept",
       "refund": "kept"
-    },
-    "base": 0,
-    "history": [
-      {
-        "committed": true,
-        "edited": "applyDiscount",
-        "run": "part"
-      }
-    ]
+    }
   },
   {
-    "answer": {
-      "applyDiscount": "kept",
-      "refund": "thinned"
+    "question": {
+      "base": 0,
+      "history": [
+        {
+          "committed": true,
+          "edited": "none",
+          "run": "whole"
+        },
+        {
+          "committed": false,
+          "edited": "refund",
+          "run": "part"
+        }
+      ],
+      "scenario": "an edit nobody committed, and a run in part"
     },
-    "base": 1,
-    "history": [
-      {
-        "committed": true,
-        "edited": "none",
-        "run": "partBoth"
-      },
-      {
-        "committed": true,
-        "edited": "none",
-        "run": "part"
-      }
-    ]
-  },
-  {
-    "answer": {
+    "answers": {
       "applyDiscount": "kept",
       "refund": "unknown"
-    },
-    "base": 0,
-    "history": [
-      {
-        "committed": true,
-        "edited": "none",
-        "run": "whole"
-      },
-      {
-        "committed": false,
-        "edited": "refund",
-        "run": "part"
-      }
-    ]
+    }
   },
   {
-    "answer": {
-      "applyDiscount": "kept",
+    "question": {
+      "base": 0,
+      "history": [
+        {
+          "committed": true,
+          "edited": "refund",
+          "run": "partStopped"
+        }
+      ],
+      "scenario": "an edit to refund, and a run in part that stopped"
+    },
+    "answers": {
+      "applyDiscount": "lost",
       "refund": "unknown"
-    },
-    "base": 1,
-    "history": [
-      {
-        "committed": true,
-        "edited": "refund",
-        "run": "partBoth"
-      },
-      {
-        "committed": true,
-        "edited": "none",
-        "run": "part"
-      }
-    ]
+    }
   },
   {
-    "answer": {
+    "question": {
+      "base": 0,
+      "history": [
+        {
+          "committed": true,
+          "edited": "refund",
+          "run": "shorter"
+        }
+      ],
+      "scenario": "an edit to refund, and a whole run of fewer cases"
+    },
+    "answers": {
       "applyDiscount": "lost",
       "refund": "lost"
-    },
-    "base": 0,
-    "history": [
-      {
-        "committed": true,
-        "edited": "refund",
-        "run": "shorter"
-      }
-    ]
+    }
   },
   {
-    "answer": {
-      "applyDiscount": "lost",
-      "refund": "unknown"
+    "question": {
+      "base": 1,
+      "history": [
+        {
+          "committed": true,
+          "edited": "none",
+          "run": "partBoth"
+        },
+        {
+          "committed": true,
+          "edited": "none",
+          "run": "part"
+        }
+      ],
+      "scenario": "two runs in part over one text"
     },
-    "base": 0,
-    "history": [
-      {
-        "committed": true,
-        "edited": "refund",
-        "run": "partStopped"
-      }
-    ]
+    "answers": {
+      "applyDiscount": "kept",
+      "refund": "thinned"
+    }
+  },
+  {
+    "question": {
+      "base": 1,
+      "history": [
+        {
+          "committed": true,
+          "edited": "refund",
+          "run": "partBoth"
+        },
+        {
+          "committed": true,
+          "edited": "none",
+          "run": "part"
+        }
+      ],
+      "scenario": "two runs in part, with refund edited before the first"
+    },
+    "answers": {
+      "applyDiscount": "kept",
+      "refund": "unknown"
+    }
   }
 ]
