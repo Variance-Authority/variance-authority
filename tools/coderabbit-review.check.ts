@@ -75,7 +75,9 @@ describe("CodeRabbit's Alignment verdict on the head", () => {
   it('opens the report, above a check that reads skipped', () => {
     const said = (body: string) =>
       report({ number: 9, head: HEAD, check, comments: wrote(['12:15:36', body]), reviews: [], inline: [] }).split('\n')[0];
-    expect(said(named('Error'))).toBe('Alignment on #9: failed on the head. It is a red check: fix what it names below.');
+    const postmortem = 'Edit nothing yet: a red alignment is a postmortem, in .agents/references/outer-loop.md';
+    expect(said(named('Error'))).toBe(`Alignment on #9: failed on the head. ${postmortem}.`);
+    expect(said(named('Inconclusive'))).toBe(`Alignment on #9: inconclusive on the head. ${postmortem}.`);
     expect(said('nothing yet')).toBe("Alignment on #9: no verdict on the head yet. Any table below is an older push's: read again.");
   });
 });

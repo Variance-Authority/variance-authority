@@ -9,7 +9,7 @@
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { arbitraryOf, classArbitrary } from './grow-arbitraries.js';
-import { lengthOf, literalsOf, offered, orderedAgainst } from './grow-values-candidates.js';
+import { lacking, lengthOf, literalsOf, offered, orderedAgainst } from './grow-values-candidates.js';
 import { beforeAmbiguity, classOf, FAMILIES, kindOf, THROWS, type Candidate, type HandedCandidate } from './grow-values-classes.js';
 import { BINDING, handedOf } from './grow-values-notes.js';
 import { guardText, outcome } from './grow-values-outcome.js';
@@ -24,8 +24,19 @@ export interface FunctionGuards {
   readonly guards: readonly ParameterGuard[];
   /** The tests it makes of them whose members, pattern pieces and steps can be asked for one at a time. */
   readonly tests: readonly ParameterTest[];
+  /** The members it reads of them, or of a path one level below one, with a fallback for a missing one. */
+  readonly reads: readonly MemberRead[];
   /** Whether it is a generator, whose calls the story tap hands nothing of. */
   readonly generator: boolean;
+}
+
+/** A member read that a `||` or `??` stands in for when it is missing: `ctx.request.method || 'GET'`. */
+export interface MemberRead {
+  /** What it is read of, as a guard names it: `ctx.request`. */
+  readonly name: string;
+  readonly member: string;
+  readonly operator: '||' | '??' | (string & {});
+  readonly line: number;
 }
 
 /** The operators the addon reads a comparison by, with the parameter on its left. */
@@ -87,7 +98,10 @@ export interface HandedClass extends ClassPlace {
 
 /** A class no case handed a parameter that a guard tells apart. */
 export interface UnhandedClass {
-  /** A class, a compared value as shown, or `length 101`: a string or an array of that length. */
+  /**
+   * A class, a compared value as shown, `length 101`: a string or an array of that length, or `a value with .method`:
+   * any value that has the member, which none handed has.
+   */
   readonly class: string;
   /** `1`: a guard sends it where nothing handed went. `2`: a guard sends it where a handed falsy value of another family, or the other nullish one, went. */
   readonly tier: 1 | 2;
@@ -179,6 +193,7 @@ export function valuesOf(
   guards: readonly ParameterGuard[],
   handed: readonly HandedNotes[],
   reach?: FunctionHops,
+  reads: readonly MemberRead[] = [],
 ): readonly ParameterValues[] {
   // A value no parameter holds is noted where a guard reads it, `returned base@4:9=ref1 Object`, under its site: one row
   // a site, in the order the guards read them, kept only for a site a guard of the function names.
@@ -215,7 +230,7 @@ export function valuesOf(
   const under = (name: string): string[] => [name, ...paths.filter((path) => BINDING.exec(path)?.[0] === name)];
   const named = [...new Set([...parameters.flatMap(under), ...[...shown.keys()].filter((name) => !sites.has(name) && !isPath(name)).flatMap(under), ...paths])];
   return [
-    ...named.map((name) => parameter(name, shown.get(name) ?? new Map(), own.filter((guard) => guard.name === name), omitted.get(name), reach)),
+    ...named.map((name) => parameter(name, shown.get(name) ?? new Map(), own.filter((guard) => guard.name === name), omitted.get(name), reach, reads.filter((read) => read.name === name))),
     // Each value no parameter holds after what was handed, in the order its guards first read it.
     ...[...sites].map(([site, { name, returned, local, binding }]) => ({
       ...parameter(name, shown.get(site) ?? new Map(), guards.filter((guard) => guard.site === site), undefined),
@@ -234,6 +249,7 @@ function parameter(
   guards: readonly ParameterGuard[],
   omitted: ReadonlySet<HandedNotes> | undefined,
   reach?: FunctionHops,
+  reads: readonly MemberRead[] = [],
 ): ParameterValues {
   const byClass = new Map<string, Set<string>>();
   for (const [value, cases] of shown) {
@@ -254,7 +270,7 @@ function parameter(
     const ranked = rank(candidate, candidate.partly === 'length' ? ordered.filter(asks) : ordered, put.handed);
     return ranked === undefined ? [] : [{ ...ranked, ...given(arbitraryOf(candidate)) }];
   });
-  return { name, handed, unhanded: [...unhanded.filter((one) => one.tier === 1), ...unhanded.filter((one) => one.tier === 2)] };
+  return { name, handed, unhanded: [...unhanded.filter((one) => one.tier === 1), ...lacking(put.handed, reads), ...unhanded.filter((one) => one.tier === 2)] };
 }
 
 /**

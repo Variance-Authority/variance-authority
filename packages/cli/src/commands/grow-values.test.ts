@@ -431,4 +431,15 @@ describe('variance grow --function, on what its cases handed', () => {
     const { out } = await grow(root, '--file', CHARGE, '--function', 'charge');
     expect(out).toContain('\n  packages/a/src/charge.ts:1 charge, 1 story\n    guards not read: ');
   });
+
+  it('names a member read with a fallback that no handed value has, in both answers, and not once an object is handed', async () => {
+    const root = await charged("export function charge(request: Request | string): string {\n  return (request as Request)?.method || 'GET';\n}\n\n\n\n");
+    const row = "not handed, sent where no handed value went at line 2 (request.method || …): a value with .method\n";
+    told.stories = new Map([[CHARGES, ["handed request='/a'"]]]);
+    expect((await grow(root, '--file', CHARGE, '--function', 'charge')).out).toContain(`      ${row}`);
+    expect((await grow(root, '--file', CHARGE)).out).toContain(`    request: ${row}`);
+
+    told.stories = new Map([[CHARGES, ["handed request='/a'"]], [USES, ['handed request=ref1 Request']]]);
+    expect((await grow(root, '--file', CHARGE, '--function', 'charge')).out).not.toContain('a value with');
+  });
 });

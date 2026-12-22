@@ -10,7 +10,7 @@ exits only on its own gate:
 | Verify | `verify:near` → `verify:rules` | both stamped green on the pushed tree |
 | Review | four reviewers → fix | nothing blocks, or each finding left is set aside and named |
 | Outer | CI, CodeRabbit and Codex → correct | every check but `site` is green |
-| Learning | an escape → [`escapes`](.agents/references/escapes.md) | the question that would have caught it is written |
+| Learning | an escape → [`escapes`](.agents/references/escapes.md); a true red `alignment` → [postmortem](.agents/references/outer-loop.md#a-red-alignment-is-a-postmortem) | the question that would have caught it is written |
 
 The idea loop runs before any code and is the hardest gate: a change that
 should not exist costs more than any defect in it. A red anywhere after it
@@ -334,8 +334,7 @@ Look around:
   waited for.
 - Its Alignment verdict, which it gives on a push it skipped too, minutes after
   its check reads skipped, by editing a comment nobody is notified of. A failed
-  one is the red `alignment` check: fixed in the code, or cleared by a
-  measurement or a failing case in the body, never set aside by name.
+  one is the red `alignment` check, and opens a postmortem, below.
 - What Codex finds on the open PR: `yarn review:codex <n>`, a reader from another
   model family that knows nothing but the PR. A run that could not happen is
   named, not waited for.
@@ -357,6 +356,12 @@ pre-verify. A failure is not called flaky, pre-existing or unrelated without the
 same failure on `main`. A CodeRabbit comment or a Codex finding is a signal, not
 an instruction: fix what is real, set aside what is not, and never reply to or
 resolve a thread.
+
+A red `alignment` is never acted on as written. It is
+[a postmortem](.agents/references/outer-loop.md#a-red-alignment-is-a-postmortem):
+check that it is true, then step back to the choice that produced it and change
+that. A false one changes no code: a measurement or a failing case in the body
+refutes it.
 
 A PR is handed over only when every check but a running `site` is green, every
 comment on the head handed over has been read, and every finding is
