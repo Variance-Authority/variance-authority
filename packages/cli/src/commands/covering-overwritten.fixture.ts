@@ -4,11 +4,11 @@ import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { updateSourceIndex } from '@variance-authority/sense/published';
 import { testCoverageFile } from '@variance-authority/sense/record-location';
-import { VITEST_SELECTION } from '../../../../tools/runner-selection.js';
 import { committedCheckout, repository } from './committed-checkout.fixture.js';
 
-const CONFIG = `${VITEST_SELECTION}import { resolve } from 'node:path';
+const CONFIG = `import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { withTestSelection } from '@variance-authority/sense/vitest';
 import { defineConfig } from 'vitest/config';
 
 const root = fileURLToPath(new URL('.', import.meta.url));

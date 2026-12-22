@@ -1,3 +1,4 @@
+/// <depends path="../../../../tools/runner-selection.ts" />
 import { rm } from 'node:fs/promises';
 import { expect, onTestFinished } from 'vitest';
 import { replays } from '../../../../tools/tla-replay.js';
