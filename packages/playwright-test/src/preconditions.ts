@@ -38,10 +38,15 @@ interface LoadedSuite {
   readonly _hooks?: unknown;
 }
 
+interface FixtureLayer {
+  readonly fixtures: Readonly<Record<string, unknown>>;
+  readonly location?: Location;
+}
+
 interface LoadedTest {
   readonly location: Location;
   /** The `test` it was declared with: one layer of fixtures for each `extend` behind it. */
-  readonly _testType?: { readonly fixtures?: readonly { readonly fixtures: Readonly<Record<string, unknown>> }[] };
+  readonly _testType?: { readonly fixtures?: readonly FixtureLayer[] };
 }
 
 interface LoadedHook {
@@ -52,7 +57,8 @@ interface LoadedHook {
 /** The fixture Playwright sets up or tears down now, by the title its reports give it. */
 interface RunningFixture {
   readonly title: string;
-  readonly phase: 'setup' | 'teardown';
+  /** The `extend` that declared it, which is its layer's own `location`; nothing for one of Playwright's own. */
+  readonly location?: Location | undefined;
 }
 
 /** The parts of a worker's `TestInfo` that Playwright keeps to itself. */
@@ -95,27 +101,27 @@ export async function enterDescribes(testInfo: TestInfo): Promise<number> {
 }
 
 /**
- * Whether what runs now is the setup of a fixture the whole worker shares. A
+ * Whether a fixture the whole worker shares is being set up or torn down now. A
  * fixture whose scope cannot be read counts as one: what it asks for is then
  * kept for every spec, and none is skipped over it.
  */
-export function setsUpWorker(testInfo: TestInfo): boolean {
+export function runsForWorker(testInfo: TestInfo): boolean {
   const fixture = (testInfo as unknown as WorkerTestInfo)._timeoutManager?._running?.runnable?.fixture;
-  if (fixture?.phase !== 'setup') return false;
-  let known = false;
-  for (const { fixtures: layers = [] } of testTypes) {
-    for (const { fixtures } of layers) {
-      for (const [name, value] of Object.entries(fixtures)) {
-        const options = (Array.isArray(value) ? value[1] : undefined) as { scope?: string; title?: string } | undefined;
-        if ((options?.title ?? name) !== fixture.title) continue;
-        // An override may leave the scope out, and has the one it overrides.
-        if (options?.scope === 'worker') return true;
-        known = true;
-      }
-    }
-  }
-  return !known;
+  if (fixture === undefined) return false;
+  // Playwright's own say no location. Those a worker shares open no page.
+  if ('location' in fixture && fixture.location === undefined) return false;
+  const layers = [...testTypes].flatMap(({ fixtures = [] }) => fixtures);
+  // Two fixtures may wear one title, so the `extend` that declared this one names it.
+  const names = layers.filter(({ location }) => location === fixture.location)
+    .flatMap(({ fixtures }) => Object.keys(fixtures).filter((name) => (optionsOf(fixtures[name])?.title ?? name) === fixture.title));
+  const name = names[0] ?? fixture.title;
+  const declared = layers.filter(({ fixtures }) => Object.hasOwn(fixtures, name));
+  // An override may leave the scope out, and has the one it overrides.
+  return declared.length === 0 || declared.some(({ fixtures }) => optionsOf(fixtures[name])?.scope === 'worker');
 }
+
+const optionsOf = (declared: unknown): { readonly scope?: string; readonly title?: string } | undefined =>
+  Array.isArray(declared) ? declared[1] : undefined;
 
 async function readDescribes(worker: WorkerTestInfo): Promise<ReadonlyMap<string, number>> {
   if (typeof worker._currentHookType !== 'function') throw missing('TestInfo._currentHookType()');

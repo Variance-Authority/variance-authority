@@ -184,19 +184,13 @@ live('a journey that crosses into a service', () => {
     });
   }, 120_000);
 
-  it('tells apart the tests on a page the worker shares, and charges neither with a request between them', async () => {
+  it('keeps every spec for what a page the worker shares asked for, whichever test ran', async () => {
     await inFreshWork(async (work) => {
       const run = await playwright(work, { VA_CASES: '1', VA_WORKERS: '1', VA_SPECS: 'shared-page/*.spec.mjs' });
       expect(run, run.output).toMatchObject({ code: 0 });
       expect(run.output).toContain('2 passed');
 
-      const coverage = join(work, 'coverage.bin');
-      const index = decodeExecutionIndex(await readFile(coverage));
-      const dollars = coveringTests(index, { file: at('src/pricing.mjs'), line: await lineOf("'1200 USD'") });
-      expect(dollars.map((test) => test.name)).toEqual(['is the first on the shared page', 'is the second on the shared page']);
-      // The second file's `beforeAll` asked for euros. The journey on the request
-      // names no test, so it could be either file's, and both are kept.
-      expect(await selectTestFiles(coverage, diffAt(at('src/pricing.mjs'), await lineOf("'1200 EUR'")))).toEqual([
+      expect(await selectTestFiles(join(work, 'coverage.bin'), diffAt(at('src/pricing.mjs'), await lineOf("'1200 EUR'")))).toEqual([
         at('src/shared-page/first.spec.mjs'),
         at('src/shared-page/second.spec.mjs'),
       ]);

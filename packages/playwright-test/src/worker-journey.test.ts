@@ -2,7 +2,7 @@ import { test, type BrowserContext, type TestInfo } from '@playwright/test';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ExecutionRecorder } from './execution-recorder.js';
 import { endAttempt, hearWorker, startWorker } from './worker-journey.js';
-import { attemptJourney } from './attempt-journey.js';
+import { attemptJourney, ofWorker } from './attempt-journey.js';
 
 const OWNER = 'tests/shop.spec.ts';
 
@@ -93,6 +93,19 @@ describe('a worker, while no test runs', () => {
     await tell('onApiCallBegin', {}, { type: 'APIRequestContext', method: 'fetch' });
     info.mockRestore();
     expect(told).toEqual([`${owner} called`]);
+  });
+
+  it.each([
+    ['its own, by a fixture it sets up', { title: 'rate', phase: 'setup' }, true],
+    ['the test\'s, which runs', undefined, false],
+  ])('counts a context opened while a test runs as %s', async (_, fixture, own) => {
+    const { recorder, playwright, tell } = worker();
+    stops.push(startWorker(recorder, playwright, 'http://shop.test'));
+    const info = vi.spyOn(test, 'info').mockReturnValue({ _timeoutManager: { _running: { runnable: { fixture } } } } as unknown as TestInfo);
+    const { context } = contextWithJar();
+    await tell('runAfterCreateBrowserContext', context);
+    info.mockRestore();
+    expect(ofWorker.has(context)).toBe(own);
   });
 
   it.each(['runAfterCreateBrowserContext', 'runAfterCreateRequestContext'])('counts no spec of the worker whole once one was opened before it started: %s', async (event) => {

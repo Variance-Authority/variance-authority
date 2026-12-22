@@ -18,9 +18,9 @@
  */
 
 import { chromium, test, type BrowserContext, type TestInfo } from '@playwright/test';
-import { attemptJourney, type Asker, type AttemptJourney } from './attempt-journey.js';
+import { attemptJourney, ofWorker, type Asker, type AttemptJourney } from './attempt-journey.js';
 import type { ExecutionRecorder } from './execution-recorder.js';
-import { setsUpWorker } from './preconditions.js';
+import { runsForWorker } from './preconditions.js';
 
 interface WorkerListener {
   readonly runAfterCreateBrowserContext: (context: BrowserContext) => Promise<void>;
@@ -86,7 +86,7 @@ function ownerNow(recorder: ExecutionRecorder): string | undefined {
   } catch {
     return undefined;
   }
-  return setsUpWorker(testInfo) ? undefined : recorder.owner(testInfo);
+  return runsForWorker(testInfo) ? undefined : recorder.owner(testInfo);
 }
 
 /** No spec of the worker is whole: a call never answered, which no journey served since can bring home. */
@@ -97,7 +97,7 @@ function loseWorker(recorder: ExecutionRecorder): void {
 /** The worker, as it asks for something while the test of `testInfo` runs. */
 export function workerDuring(recorder: ExecutionRecorder, testInfo: TestInfo): Asker {
   return {
-    asks: () => setsUpWorker(testInfo),
+    asks: () => runsForWorker(testInfo),
     mint: async () => workerOf(recorder).latest?.mint(),
     held: () => workerOf(recorder).latest?.held(),
     lose: () => loseWorker(recorder),
@@ -116,7 +116,11 @@ export function startWorker(recorder: ExecutionRecorder, playwright: object, ori
   const bare = new Set<object>();
   const calls = new Map<object, () => void>();
   const listener: WorkerListener = {
-    runAfterCreateBrowserContext: async (context) => void (await workerOf(recorder).between?.carry(context)),
+    // Heard before the test's own listener, which carries it by what this says.
+    runAfterCreateBrowserContext: async (context) => {
+      if (ownerNow(recorder) === undefined) ofWorker.add(context);
+      await workerOf(recorder).between?.carry(context);
+    },
     runBeforeCloseBrowserContext: async (context) => void (await workerOf(recorder).between?.leave(context)),
     runAfterCreateRequestContext: async (context) => void bare.add(context),
     runBeforeCloseRequestContext: async (context) => void bare.delete(context),

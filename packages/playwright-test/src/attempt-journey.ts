@@ -2,13 +2,15 @@
 /**
  * One attempt's journey, on every browser context the attempt can reach.
  *
- * A context and an attempt do not share a lifetime: a page a worker keeps, or
- * one a `beforeAll` opened, serves several tests. So a cookie set when the
- * context was made would charge what every later test ran to the first. While
- * an attempt runs, each open context carries its journey. Once it is over, one
- * still open carries a journey no test owns until the next begins: the request
- * a hook makes is nobody's alone, and with no journey at all the service would
- * have no way to tell this worker what it ran.
+ * A context and an attempt do not share a lifetime: one a `beforeAll` opened
+ * serves several tests. So a cookie set when the context was made would charge
+ * what every later test ran to the first. While an attempt runs, each open
+ * context carries its journey, but one a worker's fixture opened: what a test
+ * left on that page the next one reads, so it is the worker's throughout. Once
+ * the attempt is over, a context still open carries a journey no test owns
+ * until the next begins: the request a hook makes is nobody's alone, and with
+ * no journey at all the service would have no way to tell this worker what it
+ * ran.
  *
  * A test can also read the cookies out, as `storageState()` does for the tests
  * that start signed in. What it reads is the suite's, so the journey is off
@@ -44,7 +46,11 @@ export interface AttemptJourney {
   readonly mint: () => Promise<MintedJourney | undefined>;
   /** The journey, where it was minted. */
   readonly held: () => MintedJourney | undefined;
-  /** Put the journey on `context`, once, minting it for the first; resolves to its id, or nothing where no head is recorded. */
+  /**
+   * Put the journey on `context`, once, minting it for the first. Resolves to
+   * its id, or the worker's for a context of {@link ofWorker}, or nothing where
+   * no head is recorded.
+   */
   readonly carry: (context: BrowserContext) => Promise<string | undefined>;
   /** Look, before `context` closes, whether it still holds the journey. */
   readonly leave: (context: BrowserContext) => Promise<void>;
@@ -62,6 +68,9 @@ export interface AttemptJourney {
  * asked for to the one that saved it.
  */
 const JAR_CALLS = new Set(['storageState', 'cookies', 'clearCookies', 'setStorageState']);
+
+/** The contexts a worker's fixture opened, which carry the worker's journey whichever test runs. */
+export const ofWorker = new WeakSet<BrowserContext>();
 
 /** One context the journey is on: its first write, whether its last look was answered, and its close, which `gone` announces. */
 interface Carried {
@@ -99,6 +108,9 @@ export function attemptJourney(mint: Asker['mint'], lose: Asker['lose'], other?:
   const looks: Promise<void>[] = [];
   let heardBy: Instrumented['_instrumentation'];
   let over = false;
+  /** What `context` carries, and who loses with it. */
+  const carriedBy = (context: BrowserContext): { journey: MintedJourney | undefined; loses: Asker['lose'] } =>
+    other !== undefined && ofWorker.has(context) ? { journey: other.held(), loses: other.lose } : { journey: on, loses: losing };
   const heard = new Set<BrowserContext>();
   const unjudged = new Set<Request>();
   const gone = (context: BrowserContext): void => {
@@ -143,10 +155,13 @@ export function attemptJourney(mint: Asker['mint'], lose: Asker['lose'], other?:
   // Expired together, not cleared by name: in Playwright 1.55
   // `clearCookies({ name })` empties the jar and puts the rest back, so two at
   // once restore each other's cookie and the spec's own go missing.
-  const put = async (expired: boolean, journey = on): Promise<void> => {
-    const cookies = (journey?.cookies ?? []).map((cookie) => (expired ? { ...cookie, expires: 0 } : cookie));
+  const put = async (expired: boolean, next?: MintedJourney): Promise<void> => {
+    const writes = [...carrying].map(([context, carried]) => {
+      const cookies = ((ofWorker.has(context) ? undefined : next) ?? carriedBy(context).journey)?.cookies ?? [];
+      return write(context, carried, cookies.map((cookie) => (expired ? { ...cookie, expires: 0 } : cookie)));
+    });
     // A browser that went away took the cookies with it.
-    await Promise.all([...carrying].map(([context, carried]) => write(context, carried, cookies).catch(() => {})));
+    await Promise.allSettled(writes);
   };
 
   /**
@@ -157,13 +172,13 @@ export function attemptJourney(mint: Asker['mint'], lose: Asker['lose'], other?:
    */
   const look = async (context: BrowserContext, last: boolean): Promise<void> => {
     const carried = carrying.get(context);
-    if (carried === undefined || on === undefined) return;
+    const { journey, loses } = carriedBy(context);
+    if (carried === undefined || journey === undefined) return;
     if (heard.has(context)) {
       carried.seen ||= last;
       return;
     }
-    const { cookies } = on;
-    const loses = losing;
+    const { cookies } = journey;
     const jar = await Promise.race([carried.closed, quietly(context, () => context.cookies(cookies.map(({ url }) => url)))]).catch(() => {});
     if (jar === undefined) return;
     carried.seen ||= last;
@@ -195,7 +210,7 @@ export function attemptJourney(mint: Asker['mint'], lose: Asker['lose'], other?:
       const reads = JAR_CALLS.has(method);
       if (reads) open.add(call);
       // `context.request` sends what the jar holds, and no page announces it.
-      if ((reads || method === 'fetch') && open.size > 0 && fetching.size > 0) losing();
+      if ((reads || method === 'fetch') && open.size > 0 && fetching.size > 0) loseAll();
       if (!reads) return;
       lookAll(false);
       hear();
@@ -219,9 +234,13 @@ export function attemptJourney(mint: Asker['mint'], lose: Asker['lose'], other?:
       await mintOnce();
       if (minted === undefined || over) return undefined;
       // Both in hand before a call needs either: one about to be sent waits for nothing.
-      if (other?.asks() === true) await other.mint();
+      const theirs = other !== undefined && ofWorker.has(context);
+      if (theirs || other?.asks() === true) await other!.mint();
       if (over) return undefined;
+      if (theirs) losers.add(other.lose);
       turn();
+      const { journey } = carriedBy(context);
+      if (journey === undefined) return undefined;
       if (heardBy === undefined) {
         heardBy = (context as Instrumented)._instrumentation;
         heardBy?.addListener(calls);
@@ -233,7 +252,7 @@ export function attemptJourney(mint: Asker['mint'], lose: Asker['lose'], other?:
         const entry: Carried = { closed, gone: announce, put: closed, on: false, seen: false };
         carrying.set(context, (carried = entry));
         // One that refused it and still asks for something is heard asking.
-        entry.put = write(context, entry, on!.cookies).then(
+        entry.put = write(context, entry, journey.cookies).then(
           () => void (entry.on = carrying.has(context)),
           () => hearOn(context),
         );
@@ -241,7 +260,7 @@ export function attemptJourney(mint: Asker['mint'], lose: Asker['lose'], other?:
         context.on('close', gone);
       }
       await carried.put;
-      return minted.journey;
+      return (theirs ? journey : minted).journey;
     },
     end: async (next) => {
       // A call the test did not wait for may end after this, and puts nothing

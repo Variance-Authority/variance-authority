@@ -1,6 +1,6 @@
 import type { BrowserContext, TestInfo } from '@playwright/test';
 import { describe, expect, it } from 'vitest';
-import { attemptJourney, type AttemptJourney } from './attempt-journey.js';
+import { attemptJourney, ofWorker, type AttemptJourney } from './attempt-journey.js';
 import { varianceEventFixtures } from './events.js';
 import type { ExecutionRecorder } from './execution-recorder.js';
 import { endAttempt, endBetweenTests } from './worker-journey.js';
@@ -112,6 +112,40 @@ describe('an attempt\'s journey', () => {
     shared = true;
     call('goto');
     expect(written).toEqual(['journey=mine on http://shop.test', 'journey=worker on http://shop.test']);
+  });
+
+  it('is never on a context the worker opened, whose requests stay the worker\'s through every test', async () => {
+    const theirs = contextWithJar();
+    const own = contextWithJar();
+    ofWorker.add(theirs.context);
+    const lost: string[] = [];
+    const between = attemptJourney(cookie('worker'), () => {});
+    await between.carry(theirs.context);
+    const worker = { asks: () => false, mint: between.mint, held: between.held, lose: () => void lost.push('worker') };
+    const journey = attemptJourney(cookie('mine'), () => void lost.push('mine'), worker);
+    await between.end(journey.mint);
+    // The id it holds, so what the service announces under it finds the test that runs.
+    expect(await journey.carry(theirs.context)).toBe('worker');
+    expect(await journey.carry(own.context)).toBe('mine');
+    theirs.call('storageState')();
+    expect(new Set(theirs.written)).toEqual(new Set(['journey=worker on http://shop.test', 'journey off']));
+    expect(own.written.at(-1)).toBe('journey=mine on http://shop.test');
+
+    // Until the journey is back, its requests are heard in place of a look.
+    await new Promise((resolve) => setImmediate(resolve));
+    theirs.jar.clear();
+    await journey.leave(theirs.context);
+    expect(lost).toEqual(['worker']);
+    await journey.end(cookie('next'));
+    expect(theirs.written).not.toContain('journey=mine on http://shop.test');
+  });
+
+  it('hands on a context the worker opened with no cookie where the worker has no journey', async () => {
+    const { context, written } = contextWithJar();
+    ofWorker.add(context);
+    const nobody = { asks: () => false, mint: async () => undefined, held: () => undefined, lose: () => {} };
+    expect(await attemptJourney(cookie('mine'), () => {}, nobody).carry(context)).toBeUndefined();
+    expect(written).toEqual([]);
   });
 
   it('is off while the first call after such a fixture reads the cookies', async () => {

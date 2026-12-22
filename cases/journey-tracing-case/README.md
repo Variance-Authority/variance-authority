@@ -35,7 +35,7 @@ which participant was speaking.
 | [`src/spec/euros.spec.mjs`](src/spec/euros.spec.mjs) | Loads `/?locale=de`, waits for the `euros` announcement, asserts the screen once. |
 | [`src/spec/dollars.spec.mjs`](src/spec/dollars.spec.mjs) | The same for `/?locale=en` and `dollars`. |
 | [`src/page-only/page-only.spec.mjs`](src/page-only/page-only.spec.mjs) | Two tests that name no fixture of ours, one with `page` alone and one with a context it opens. The service still records which test it served. |
-| [`src/shared-page/`](src/shared-page/) | Two specs on one page the worker keeps. The service still tells them apart, and the request the second file makes in its `beforeAll` keeps both files when its line changes. |
+| [`src/shared-page/`](src/shared-page/) | Two specs on one page a worker fixture opened. The second reads what the first loaded, so both are selected when the line behind it changes. |
 | [`src/shared-setup/`](src/shared-setup/) | Two specs that read one value from a worker fixture, which is set up during the first. Both are selected when the line behind its request changes. |
 | [`src/after-last/`](src/after-last/) | One spec whose `afterAll` makes the worker's last request, on the page the worker keeps. The spec is still selected when the line behind that request changes. |
 | [`src/last-ask/`](src/last-ask/) | Specs whose last request comes from a page a hook opened, from a worker page being torn down, or from `request`. None is skipped when the line behind that request changes. |

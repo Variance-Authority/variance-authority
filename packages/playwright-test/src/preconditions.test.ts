@@ -138,14 +138,40 @@ describe('enterDescribes', () => {
   // Ours are the fixtures here: the file extends its `test` with them.
   it.each([
     ['a worker fixture', { title: 'varianceRecorder', phase: 'setup' }, true],
-    ['a worker fixture torn down', { title: 'varianceRecorder', phase: 'teardown' }, false],
+    // After a test that failed, Playwright tears it down while that test is still the one that runs.
+    ['a worker fixture torn down', { title: 'varianceRecorder', phase: 'teardown' }, true],
     ['a fixture of the test', { title: 'varianceDocuments', phase: 'setup' }, false],
     ['one the file does not declare', { title: 'unheard of', phase: 'setup' }, true],
+    // Playwright shares a worker fixture of its own titled `context`, beside the test's.
+    ['the context Playwright makes for the test', { title: 'context', phase: 'setup', location: undefined }, false],
+    ['the context as an adopter overrides it', { title: 'context', phase: 'setup', location: { file: '/repo/fixtures.ts', line: 1, column: 1 } }, false],
     ['no fixture', undefined, false],
-  ])('says whether the worker shares what is set up now: %s', async (_, fixture, shared) => {
-    const { enterDescribes, setsUpWorker } = await fresh();
+  ])('says whether the worker shares the fixture that runs now: %s', async (_, fixture, shared) => {
+    const { enterDescribes, runsForWorker } = await fresh();
     await enterDescribes(worker({ _requireFile: flags }));
-    expect(setsUpWorker(worker({ _timeoutManager: { _running: { runnable: { fixture } } } }))).toBe(shared);
+    expect(runsForWorker(worker({ _timeoutManager: { _running: { runnable: { fixture } } } }))).toBe(shared);
+  });
+
+  it('knows a fixture by the `extend` that declares it, whatever title it wears', async () => {
+    const { enterDescribes, runsForWorker } = await fresh();
+    const [location, override] = [{ file: '/repo/fixtures.ts' }, { file: '/repo/more.ts' }];
+    const cases = (suite: Loaded): Loaded[] => (suite._entries ?? [suite]).flatMap((entry) => ('_entries' in entry ? cases(entry) : [entry]));
+    const { _testType: { fixtures } } = cases(await loaded())[0] as unknown as { _testType: { fixtures: object[] } };
+    const layers = [
+      { location, fixtures: { shop: [() => {}, { scope: 'worker', title: 'page' }], cart: [() => {}, { title: 'a cart' }] } },
+      { location: override, fixtures: { shop: () => {} } },
+    ];
+    fixtures.push(...layers);
+    try {
+      await enterDescribes(worker({ _requireFile: flags }));
+      const shared = (fixture: object) => runsForWorker(worker({ _timeoutManager: { _running: { runnable: { fixture } } } }));
+      expect(shared({ title: 'page', location })).toBe(true);
+      expect(shared({ title: 'a cart', location })).toBe(false);
+      // An override that leaves the scope out has the one it overrides.
+      expect(shared({ title: 'shop', location: override })).toBe(true);
+    } finally {
+      fixtures.splice(-layers.length);
+    }
   });
 
   it.each(['_type', '_hooks', '_entries'] as const)(

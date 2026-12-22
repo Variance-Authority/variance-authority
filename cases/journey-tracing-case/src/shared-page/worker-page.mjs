@@ -1,6 +1,6 @@
 // One page for the worker, which Playwright documents for a suite that signs in
-// once: the context outlives each test, and the service still has to be told
-// which of them it is serving.
+// once: what one test left on it the next one reads, so whatever the page asked
+// for is every spec's.
 import { test as base } from '@playwright/test';
 import { varianceFixtures } from '@variance-authority/playwright-test';
 
