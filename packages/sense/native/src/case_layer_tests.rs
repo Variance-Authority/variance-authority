@@ -1,5 +1,6 @@
 use super::*;
 use crate::crossing_sets::{self, SetPool};
+use crate::journey_journal::{FINISHED, STOPPED, UNSETTLED};
 use crate::journey_record::Module;
 use super::super::case_layer_landing::Hunk;
 
@@ -53,7 +54,7 @@ fn set(files: &[&str]) -> FxHashSet<String> {
 }
 
 fn ran(files: &[&str], present: &[&str]) -> Files<'static> {
-    Files { ran: set(files), finished: set(files), present: Present::Among(set(present)), edits: Edits::One, same_text: None, same_before_text: None }
+    Files { ran: set(files), finished: set(files), cases: None, present: Present::Among(set(present)), edits: Edits::One, same_text: None, same_before_text: None }
 }
 
 #[test]
@@ -77,6 +78,54 @@ fn replaces_a_finished_file_carries_the_rest_and_retires_a_file_the_checkout_los
     assert_eq!(read(&layers.merged), [("m.ts".to_owned(), vec![1, 2], vec![vec!["kept".to_owned()], vec!["new".to_owned()]])]);
     let before = layers.before.unwrap();
     assert_eq!(read(&before), [("m.ts".to_owned(), vec![1, 2], vec![vec!["old".to_owned()], vec![]])]);
+}
+
+#[test]
+fn replaces_a_case_that_finished_in_a_file_the_run_left_unfinished_and_lays_any_other_over() {
+    let held = index(&[case("a.test.ts", "one"), case("a.test.ts", "two")], &[("m.ts", &[1, 2], vec![vec![0], vec![0, 1]]), ("n.ts", &[1], vec![vec![0]])]);
+    let laid_when = |settled: u8, cases: Option<&[&str]>| {
+        let files = Files { finished: set(&[]), cases: cases.map(set), ..ran(&["a.test.ts"], &["a.test.ts"]) };
+        let fresh = index(&[Test { settled, ..case("a.test.ts", "one") }], &[("m.ts", &[1, 2], vec![vec![0], vec![]])]);
+        read(&layer(Some(&held), &fresh, &files, None, false).unwrap().merged)
+    };
+    let named = |names: &[&str]| names.iter().map(|name| (*name).to_owned()).collect::<Vec<_>>();
+    let replaced = vec![("m.ts".to_owned(), vec![1, 2], vec![named(&["one"]), named(&["two"])])];
+    let laid_over = vec![
+        ("m.ts".to_owned(), vec![1, 2], vec![named(&["one"]), named(&["one", "two"])]),
+        ("n.ts".to_owned(), vec![1], vec![named(&["one"])]),
+    ];
+    assert_eq!(laid_when(FINISHED, None), replaced);
+    assert_eq!(laid_when(FINISHED, Some(&["a.test.ts > one"])), replaced);
+    assert_eq!(laid_when(FINISHED, Some(&["a.test.ts > two"])), laid_over);
+    assert_eq!(laid_when(STOPPED, None), laid_over);
+    assert_eq!(laid_when(UNSETTLED, None), laid_over);
+}
+
+/// Who calls each region of `m.ts` once a run that finished `ran` alone, calling the second region, is laid over `held`, each case calling the region of its place.
+fn laid_when_one_of(held: &[&str], ran_id: &str) -> Vec<Vec<String>> {
+    let named = |id: &&str| Test { id: (*id).to_owned(), runner: None, settled: FINISHED, ..case("a.test.ts", "pays") };
+    let held = index(&held.iter().map(named).collect::<Vec<_>>(), &[("m.ts", &[1, 2], vec![vec![0], vec![1]])]);
+    let fresh = index(&[named(&ran_id)], &[("m.ts", &[1, 2], vec![vec![], vec![0]])]);
+    let files = Files { finished: set(&[]), ..ran(&["a.test.ts"], &["a.test.ts"]) };
+    let shard = read_held(&layer(Some(&held), &fresh, &files, None, false).unwrap().merged).unwrap().unwrap().0;
+    let ids_of = |set: &u32| {
+        let held = crossing_sets::set_slice(&shard.set_bytes, &shard.set_offsets, *set).unwrap();
+        crossing_sets::decode_set(held, shard.tests.len()).unwrap().into_iter().map(|at| shard.tests[at as usize].id.clone()).collect()
+    };
+    shard.modules[0].called.iter().map(ids_of).collect()
+}
+
+#[test]
+fn replaces_the_copy_of_a_case_one_project_finished_and_keeps_the_other_projects() {
+    let (dom, node) = ("|dom| a.test.ts > pays", "|node| a.test.ts > pays");
+    assert_eq!(laid_when_one_of(&[dom, node], dom), [vec![], vec![dom.to_owned(), node.to_owned()]]);
+}
+
+#[test]
+fn lays_a_run_of_one_of_two_cases_sharing_a_name_over_the_one_its_id_names() {
+    // A run of either of the two calls it by the first one's id.
+    let (first, second) = ("a.test.ts > pays", "a.test.ts > pays#1");
+    assert_eq!(laid_when_one_of(&[first, second], first), [vec![first.to_owned()], vec![first.to_owned(), second.to_owned()]]);
 }
 
 #[test]
