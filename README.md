@@ -6,28 +6,70 @@
 
 # Variance Authority
 
-**Run only the tests that ran the code you changed.**
+**Understand the code. Investigate the behavior. Check the work.**
 
 [![npm version](https://img.shields.io/npm/v/@variance-authority/cli)](https://www.npmjs.com/package/@variance-authority/cli)
 [![CI](https://github.com/Variance-Authority/variance-authority/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/Variance-Authority/variance-authority/actions/workflows/check.yml)
 [![Regions of this repository its tests run](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FVariance-Authority%2Fvariance-authority%2Frefs%2Fbadge%2Fmain%2Fregions-run.json)](docs/review-coverage.md)
 [![MIT licence](https://img.shields.io/npm/l/@variance-authority/cli)](LICENSE)
 
-Variance Authority records which lines each test runs, in the test runner you
-already use. When you change a line, that record picks the tests to run. When a
-test fails, it can show where the failing run went a different way from a passing
-one. Visual review names the component behind a changed screen, and where it is
-in your source.
+An edit can take seconds. Finding where it belongs, and what it did, takes
+investigation. Variance Authority gives you and your coding agent tools to find
+the code a change concerns, see what a test ran, and compare a screen before and
+after. Its answers come from your source and from recorded runs, and it works
+with the test runner and CI you already have.
 
 [Documentation](https://variance-authority.dev) ·
-[Set up your runner](docs/supported-frameworks.md) ·
 [Tutorials](docs/tutorials.md) ·
+[Find a guide for your task](docs/how-to.md) ·
 [Compare with your tools](docs/comparison.md)
 
-## One changed line, 6 test files instead of 201
+## Understand the code
 
-Change one line of the Russian locale in [Zod](docs/selection-zod.md), a library
-with 202 test files:
+Who calls `applyDiscount`? One file imports it under another name, so a text
+search for `applyDiscount` finds the import and misses the call:
+
+```js
+import { applyDiscount as discount } from './pricing.mjs';
+export const total = discount(600);
+```
+
+```text
+$ npm exec -- variance ask uses --name applyDiscount
+checkout.mjs:1 (as discount); used on line 2
+```
+
+That line of the answer comes from an index of your source, so it needs no build
+and no test run. You can also [search for code by what it
+does](docs/orientation.md), or [connect your coding
+agent](docs/agent-workflows.md) through the CLI or MCP so that it asks the same
+questions before it edits.
+
+## Investigate the behavior
+
+A coupon test used to pass and now fails. Record it both ways, and one command
+compares the runs. This is part of its output:
+
+```text
+$ npm exec -- variance story --name 'a coupon over its minimum takes its share off the total' --compare outcome
+  only when it passed, on every reading:
+    went into  applyDiscount  src/pricing/apply-discount.ts:12-25, the else of the if on 18
+    said       » gave isEligible=true
+
+  only when it threw, on every reading:
+    went into  applyDiscount  src/pricing/apply-discount.ts:12-25, the then of the if on 18
+    said       » gave isEligible=false
+```
+
+The runs separate at the `if` on line 18: the failing run decided the order was
+not eligible for the coupon. [Compare two runs of a test](docs/test-stories.md),
+[inspect a test that hangs](docs/path-test-failure.md), or read the [whole
+example](examples/checkout-case).
+
+## Check the work
+
+**Run the tests your change needs.** Change one line of the Russian locale in
+[Zod](docs/selection-zod.md), a library with 202 test files:
 
 | Choose tests by | Test files to run |
 | --- | ---: |
@@ -38,44 +80,36 @@ with 202 test files:
 Two of the six ran the changed line. The other four have no complete record, so
 they always run. On an M4 Max with Node 26, the six took 1.5 seconds and the
 whole suite 8.2. Over sixty real commits, the record skipped 57% of the test file
-runs, and recording added no measurable time. [The method and the
-scripts](docs/selection-zod.md) are public.
+runs. [The method and the scripts](docs/selection-zod.md) are public.
 
-## What you can do with it
+**Then check what the change did:**
 
-- **Shorten CI and the edit loop.** [Leave out the tests a change did not
-  reach](docs/test-an-edit.md), and [split the rest across
-  jobs](docs/sharding.md) by how long each took last time.
-- **Find out why a test failed.** [Compare a passing and a failing
-  run](docs/test-stories.md) of the same test, down to the branch and the value
-  that differ.
-- **Review what changed on screen.** [Approve a visual change](docs/flows.md)
-  knowing which component is behind it and where it is in your source, on
-  machines you control.
-- **Catch a test rewritten to pass.** [Run the old tests on the new
-  code](docs/janus.md) when a change edits both.
-- **Find what no test checks.** [List the code a change leaves
-  unguarded](docs/how-to.md#choose-or-record-tests), then break it on purpose
-  and see which tests notice.
-- **Give your coding agent facts.** [Answer its
-  questions](docs/agent-workflows.md) about who uses a name or which tests ran a
-  line, through the CLI or MCP. It can find these guides in
-  [`llms.txt`](https://variance-authority.dev/llms.txt).
+- [Review a visual change](#see-a-visual-change-traced-to-source) knowing which
+  component is behind it and where it is in your source.
+- [Run the old tests on the new code](docs/janus.md) when a change edits both,
+  to catch a test rewritten to pass.
+- [List the changed code no test guards](docs/how-to.md#choose-or-record-tests),
+  or break code on purpose and see which tests notice.
 
 ## Try it
 
-You need Node.js 22.15 or newer.
+You need Node.js 22.15 or newer. Ask about your own code first. Put the name of
+one of your exported functions in the last line:
 
-1. Follow the short setup for your runner:
-   [Vitest](docs/vitest.md) · [Jest](docs/jest.md) ·
-   [Rstest](docs/rstest.md) · [Playwright](docs/playwright.md) ·
-   [Storybook](docs/storybook.md) · [`node:test`](docs/node-test.md) ·
-   [JUnit on the JVM](docs/jvm.md) · [pytest](docs/python.md) ·
-   [Cargo](docs/rust.md)
-2. Run the whole suite once. That run writes the record.
-3. Change a line and run your tests again with `VARIANCE_AUTHORITY_SINCE` set.
-   Leave it empty to run the test files your edits reach since each last ran to
-   the end:
+```bash
+npm install --save-dev @variance-authority/cli
+npm exec -- variance index --wait
+npm exec -- variance ask uses --name applyDiscount
+```
+
+To choose tests by what they ran, connect your test runner:
+[Vitest](docs/vitest.md) · [Jest](docs/jest.md) ·
+[Rstest](docs/rstest.md) · [Playwright](docs/playwright.md) ·
+[Storybook](docs/storybook.md) · [`node:test`](docs/node-test.md) ·
+[JUnit on the JVM](docs/jvm.md) · [pytest](docs/python.md) ·
+[Cargo](docs/rust.md). Run the whole suite once to write the record. After an
+edit, put an empty `VARIANCE_AUTHORITY_SINCE=` before your test command. It runs
+the test files your edits reach since each last ran to the end:
 
 ```bash
 $ VARIANCE_AUTHORITY_SINCE= npm test
@@ -136,8 +170,10 @@ your tests already reach:
 
 ## Go further
 
-- [Find a guide for your task](docs/how-to.md), or [look up a
-  question](docs/agent-questions.md).
+- [Look up a question](docs/agent-questions.md) and what it needs. Agents can
+  find these guides in [`llms.txt`](https://variance-authority.dev/llms.txt).
+- [Split the suite across CI jobs](docs/sharding.md) by how long each test took
+  last time.
 - [Follow a change through a small shop](examples/checkout-case), from the edit
   to the failing test. The [external cases](cases/README.md) run real hosts and
   runners.
