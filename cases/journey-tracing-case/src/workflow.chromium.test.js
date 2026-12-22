@@ -197,18 +197,16 @@ live('a journey that crosses into a service', () => {
     });
   }, 120_000);
 
-  it('keeps a spec that starts while a page another spec opened is still open', async () => {
+  it('keeps a spec whose test or hook runs while a page another spec opened is still open', async () => {
     await inFreshWork(async (work) => {
       const run = await playwright(work, { VA_CASES: '1', VA_WORKERS: '1', VA_SPECS: 'left-open/*.spec.mjs' });
       expect(run, run.output).toMatchObject({ code: 0 });
-      expect(run.output).toContain('2 passed');
+      expect(run.output).toContain('3 passed');
 
       const euros = diffAt(at('src/pricing.mjs'), await lineOf("'1200 EUR'"));
       const { entered, incomplete } = await narrowByExecution(join(work, 'coverage.bin'), euros);
-      expect({ entered, second: incomplete.includes(at('src/left-open/second.spec.mjs')) }).toEqual({
-        entered: [at('src/left-open/first.spec.mjs')],
-        second: true,
-      });
+      const kept = ['second', 'third'].filter((spec) => incomplete.includes(at(`src/left-open/${spec}.spec.mjs`)));
+      expect({ entered, kept }).toEqual({ entered: [at('src/left-open/first.spec.mjs')], kept: ['second', 'third'] });
     });
   }, 120_000);
 

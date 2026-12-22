@@ -1011,12 +1011,12 @@ ran. Every other context carries that journey while no test runs, and while a wo
 is set up or torn down, so what a `beforeAll`, an `afterAll` or a worker fixture asks for
 counts for every spec too. A value that a worker fixture or a module looks up later, when a
 test first asks for it, counts for that test alone: look it up in a worker fixture's setup
-instead. A spec that starts while a page another spec opened is still open is recorded as
-incomplete and runs next time, so close what a spec opens.
+instead. A spec whose test or hook runs while a page another spec opened is still open is
+recorded as incomplete and runs next time, so close what a spec opens.
 The `request` fixture carries no journey, because a state you save from it would
 hold one. The service cannot say when it is done with such a call, so a spec that
-makes one is recorded as incomplete and runs every time. So is every spec of the
-worker when a hook or a worker fixture makes one. This holds for a call to any
+makes one, in a test or a hook, is recorded as incomplete and runs every time. So is
+every spec of the worker when a worker fixture makes one. This holds for a call to any
 address, a service you do not record included. No journey is on the context
 while your code calls `storageState()` or `cookies()`, so a saved state holds only your suite's own
 cookies. A request the page sends to the service during such a call may leave

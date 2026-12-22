@@ -20,6 +20,8 @@ import { addressable } from './attempt-journey.js';
 import {
   drainExecution,
   driveJourneys,
+  enteredModules,
+  enterModules,
   joinObservations,
   listenForPreconditions,
   modulesEntered,
@@ -27,12 +29,14 @@ import {
   recordExecution,
   stageExecution,
   stagingDirectory,
+  type EnteredModules,
   type ObservedAttempt,
   type ObservedCase,
   type ObservedEyes,
   type ObservedSubject,
   type PreconditionStanding,
 } from '@variance-authority/sense/journal';
+import { instrumentationId } from '@variance-authority/sense/instrument';
 import { timedSubjects } from './file-timing.js';
 import { stitchJourneys } from '@variance-authority/sense/journey';
 import { askedForStories, pageStories, storyPageSource, type StoryCase } from '@variance-authority/sense/story';
@@ -43,7 +47,6 @@ import { repositoryRoot } from '@variance-authority/sense/cache-root';
 import type { CoveragePrecondition } from '@variance-authority/sense/coverage';
 import type { Wire } from '@variance-authority/wire/listen';
 import { resolve } from 'node:path';
-import { absorb, accumulation, type Accumulated } from './accumulated.js';
 import type { ExecutionRecorder, Landing } from './execution-recorder.js';
 import type { ExecutionRecording } from './execution-recording.js';
 import { quietly } from './quiet.js';
@@ -77,12 +80,12 @@ export function createExecutionRecorder(
   // Cases that drove a page carrying no execution collector: what that page
   // read went unheard, so an empty facet would claim it read nothing.
   const unheard = new Set<string>();
-  const owners = new Map<string, Accumulated>();
+  const owners = new Map<string, EnteredModules>();
   // Kept beside the owners rather than derived from them: a case is a window
   // inside a file's window, and both are wanted whole. The key carries all
   // three coordinates because a test retried in the same worker drains twice
   // and is one case.
-  const cases = new Map<string, { readonly of: Omit<ObservedCase, 'journal'>; readonly hits: Accumulated }>();
+  const cases = new Map<string, { readonly of: Omit<ObservedCase, 'journal'>; readonly hits: EnteredModules }>();
   // The line that first reached each region of a case, by the key `cases` uses.
   const reached = reachedLines();
   const visited = visitedPaths();
@@ -164,14 +167,14 @@ export function createExecutionRecorder(
       }
       seen = true;
       instrumentation = journal.instrumentation;
-      const accumulated = owners.get(owner) ?? accumulation();
-      absorb(accumulated, journal);
+      const accumulated = owners.get(owner) ?? enteredModules();
+      enterModules(accumulated, journal.modules);
       owners.set(owner, accumulated);
       if (journal.read !== undefined) listener?.laid(subject && caseKey(owner, subject.id), journal.read);
       if (subject !== undefined) {
         const held = caseOf(owner, subject);
         if (line !== undefined) reached.charge(caseKey(owner, subject.id), held, journal.modules, line, hook === true);
-        absorb(held, journal);
+        enterModules(held, journal.modules);
         // The frame stays one object across its documents, so the story can say which frame each part ran in.
         if (journal.story !== undefined) stories?.add(storyCase(owner, subject), journal.story, page);
       }
@@ -255,19 +258,20 @@ export function createExecutionRecorder(
   };
 
   /** An accumulation as a journal again, which is what both records are made of. */
-  function journalOf(accumulated: Accumulated) {
+  function journalOf(accumulated: EnteredModules) {
     return {
-      instrumentation: instrumentation!,
+      // No page may have reported: a spec can be retired without one.
+      instrumentation: instrumentation ?? instrumentationId(recording.mode),
       modules: modulesEntered(accumulated),
     };
   }
 
   /** One case's accumulation, made on first sight from whichever half saw it first. */
-  function caseOf(owner: string, subject: ObservedTest): Accumulated {
+  function caseOf(owner: string, subject: ObservedTest): EnteredModules {
     const key = `${owner}\u0000${subject.id}`;
     const held = cases.get(key) ?? {
       of: { file: owner, name: subject.name, id: subject.id, ...(subject.project === undefined ? {} : { project: subject.project }) },
-      hits: accumulation(),
+      hits: enteredModules(),
     };
     cases.set(key, held);
     return held.hits;
@@ -327,7 +331,7 @@ export function createExecutionRecorder(
     // Every spec this worker ran, whether or not the page had anything to
     // drain: a suite may instrument only its services, and the spec files are
     // still the owners those services report against.
-    const everyOwner = new Set([...owners.keys(), ...minted.values()]);
+    const everyOwner = new Set([...owners.keys(), ...minted.values(), ...failed]);
     const preconditions = new Map<string, readonly CoveragePrecondition[]>();
     const incomplete = new Set<string>(failed);
     for (const owner of everyOwner) {
@@ -357,20 +361,22 @@ export function createExecutionRecorder(
         for (const { owner: key, journal } of subjects) {
           const { owner, subject } = byKey.get(key)!;
           instrumentation ??= journal.instrumentation;
-          absorb(caseOf(owner, subject), journal);
+          enterModules(caseOf(owner, subject), journal.modules);
         }
       }
     }
 
     const subjects: ObservedSubject[] = [];
-    for (const [owner, accumulated] of owners) {
+    // A retired spec has a row with nothing in it too: another worker may have
+    // run the rest of the file, and its row would speak for all of it.
+    for (const owner of new Set([...owners.keys(), ...failed])) {
       subjects.push({
         owner,
         complete: !failed.has(owner) && stitched.complete,
         ...(spent.has(owner) ? { duration: spent.get(owner)! } : {}),
         ...(began.has(owner) ? { start: began.get(owner)! } : {}),
         ...(laned.has(owner) ? { lane: laned.get(owner)! } : {}),
-        journal: journalOf(accumulated),
+        journal: journalOf(owners.get(owner) ?? enteredModules()),
         ...(preconditions.has(owner) ? { preconditions: preconditions.get(owner)! } : {}),
       });
     }

@@ -61,6 +61,30 @@ describe('a worker whose run names heads', () => {
     });
   });
 
+  it('takes a spec for incomplete when the worker that called without a journey had nothing else to tell of it', async () => {
+    await inRoot(async (root) => {
+      const stage = resolve(root, 'stage');
+      openStage(stage);
+      onTestFinished(() => closeStage(stage));
+      const { cacheRoot, id } = await instrumented(root);
+      const owner = 'tests/checkout.spec.ts';
+      const worker = () => createExecutionRecorder({ root, cacheRoot, coverageFile: resolve(root, 'coverage.bin'), heads: ['api'] }, asSeen);
+
+      const asks = worker();
+      asks.uncarried(owner);
+      asks.mark(owner, true);
+      await asks.close();
+      const opens = worker();
+      const { cookies, journey } = (await opens.join(owner, 'http://localhost:3000'))!;
+      await served(cookies[1]!.value, journey, [{ id, hits: [0], shared: [] }]);
+      opens.mark(owner, true);
+      await opens.close();
+
+      const { subjects } = await foldStage(stage);
+      expect(subjects.map((subject) => [subject.owner, subject.complete])).toEqual([[owner, false]]);
+    });
+  });
+
   it('charges what a head ran for a test to that case, and not to the next one of its spec', async () => {
     await inRoot(async (root) => {
       const stage = resolve(root, 'stage');
