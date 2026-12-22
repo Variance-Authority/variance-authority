@@ -21,6 +21,7 @@
 
 // compass: variance-authority.reach
 
+import { execFileSync } from 'node:child_process';
 import { readFile, rm } from 'node:fs/promises';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { carriedSources } from './carried-sources.js';
@@ -45,7 +46,7 @@ import { landedOf, ranOn, standKey } from './standing-after.js';
 import { opensFetched, type LastFetched } from './mainline-layer.js';
 import { pinOf, readOwnLayer, writeOwnLayer, type OwnLayer, type OwnState } from './own-layer.js';
 import { writeCoverageBytes } from './record-bytes.js';
-import { ancestor, runRefusals, withKeptRuns, type IsAncestor } from './runs-that-count.js';
+import { runRefusals, withKeptRuns, type IsAncestor } from './runs-that-count.js';
 import { laidLast, testPlaces } from './test-places.js';
 
 type RepinDrop = 'newer-record' | 'no-row' | 'unplaceable' | 'probes';
@@ -154,7 +155,7 @@ async function repin(coverageFile: string, record: LastFetched, root: string, la
   const rejected = new Map<string, RepinDrop>();
   const cased = layer.cased ?? [];
   // Cases cross the regions of the record they were laid in, so they move with its probes.
-  const refusals = runRefusals(root, layer, record.commit, isAncestor);
+  const refusals = runRefusals(layer, record.commit, isAncestor, () => shallow(root));
   const refusing = (states: readonly OwnState[]): Refusal => (instrumentation === own.instrumentation ? refusals(states) : () => 'probes');
   const standing = (ledger: readonly OwnState[], refused: Map<string, RepinDrop>, refusal: Refusal): OwnState[] => ledger.flatMap((state) => {
     const files = state.files.filter((file) => {
@@ -175,6 +176,7 @@ async function repin(coverageFile: string, record: LastFetched, root: string, la
   // it still counts, and else only its cases whose last run does.
   const runsBefore = await readCommitRuns(coverageFile);
   const { places } = testPlaces({ commit: own.commit, runs: runsBefore, tests: [...held] });
+  const refusedByHistory = refusals(layer.ran);
   const refusedRun = refusing(layer.ran);
   const counts = (commit: string | undefined, file: string): boolean => commit !== undefined && refusedRun(commit, file) === undefined;
   const whole = new Set<string>();
@@ -191,7 +193,7 @@ async function repin(coverageFile: string, record: LastFetched, root: string, la
     if (finished && !staleCases.has(file)) whole.add(file);
     else partly.set(file, named);
     return undefined;
-  }).map((state) => withKeptRuns(state, places, record.commit, isAncestor, refusals(layer.ran)));
+  }).map((state) => withKeptRuns(state, places, record.commit, isAncestor, refusedByHistory));
   const kept = new Set(states.flatMap((state) => state.files));
   const keptCases = new Set([...whole, ...casedKept]);
   // A row the new record replaced is dropped, though cases of its file stand.
@@ -459,4 +461,19 @@ function repinnedRuns(
     ...(known ? { standing } : {}),
     landings,
   };
+}
+
+/** Whether `older` is an ancestor of `newer` in `root`, or `undefined` when Git cannot say. */
+function ancestor(root: string, older: string, newer: string): boolean | undefined {
+  try {
+    execFileSync('git', ['merge-base', '--is-ancestor', older, newer], { cwd: root, stdio: 'ignore' });
+    return true;
+  } catch (error) {
+    return (error as { status?: number }).status === 1 ? false : undefined;
+  }
+}
+
+/** Whether the clone at `root` may hold only the end of its history. */
+function shallow(root: string): boolean {
+  return execFileSync('git', ['rev-parse', '--is-shallow-repository'], { cwd: root, encoding: 'utf8' }).trim() !== 'false';
 }

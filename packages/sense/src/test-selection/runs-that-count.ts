@@ -12,7 +12,6 @@
 
 // compass: variance-authority.reach
 
-import { execFileSync } from 'node:child_process';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import type { OwnLayer, OwnState } from './own-layer.js';
 import type { TestPlace } from './test-places.js';
@@ -23,12 +22,11 @@ export type IsAncestor = (older: string, newer: string) => boolean | undefined;
 /** Why a run at `commit` does not count for `file`: the milestone is newer, or Git cannot place the run; absent when it counts. */
 export type RunRefusal = (commit: string, file: string) => 'newer-record' | 'unplaceable' | undefined;
 
-/** {@link RunRefusal} at `milestone` by the states of one list of the ledger `layer`, for the checkout at `root`. */
-export function runRefusals(root: string, layer: OwnLayer, milestone: string, isAncestor: IsAncestor): (states: readonly OwnState[]) => RunRefusal {
+/** {@link RunRefusal} at `milestone` by the states of one list of the ledger `layer`. `isShallow` is asked only when a file was carried. */
+export function runRefusals(layer: OwnLayer, milestone: string, isAncestor: IsAncestor, isShallow: () => boolean): (states: readonly OwnState[]) => RunRefusal {
   const carried = new Set([...layer.ran, ...(layer.cased ?? [])].flatMap((state) => state.carriedFrom ?? []));
   // A negative ancestry check in a shallow clone can hide an older ancestor.
-  const verified = carried.size === 0 ||
-    execFileSync('git', ['rev-parse', '--is-shallow-repository'], { cwd: root, encoding: 'utf8' }).trim() !== 'false'
+  const verified = carried.size === 0 || isShallow()
     ? new Set<string>()
     : new Set([...carried].filter((commit) => refusedStand(isAncestor, commit, milestone, true) === undefined));
   return (states) => {
@@ -67,14 +65,4 @@ function refusedStand(isAncestor: IsAncestor, commit: string, milestone: string,
   const precedesMilestone = isAncestor(commit, milestone);
   if (precedesMilestone === true) return 'newer-record';
   return precedesMilestone === false && canPlaceCarried ? undefined : 'unplaceable';
-}
-
-/** Whether `older` is an ancestor of `newer` in `root`, or `undefined` when Git cannot say. */
-export function ancestor(root: string, older: string, newer: string): boolean | undefined {
-  try {
-    execFileSync('git', ['merge-base', '--is-ancestor', older, newer], { cwd: root, stdio: 'ignore' });
-    return true;
-  } catch (error) {
-    return (error as { status?: number }).status === 1 ? false : undefined;
-  }
 }
