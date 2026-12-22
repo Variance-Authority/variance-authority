@@ -18,7 +18,7 @@ import { execFileSync } from 'node:child_process';
 import { readFile, rm } from 'node:fs/promises';
 import { shallow } from '../commit-changes.js';
 import { carriedSources } from './carried-sources.js';
-import { followRowsIn } from './case-cuts.js';
+import { followRowsIn, standingAt } from './case-cuts.js';
 import { textsIn, textsOf, type ModuleTexts } from './case-landing.js';
 import { caseSectionsOf, withCaseSections } from './case-record.js';
 import { repinnedCases } from './case-layer.js';
@@ -145,11 +145,12 @@ async function repin(coverageFile: string, record: LastFetched, root: string, la
   // the cases land through the edit between them.
   const edits = editsBetween(root, undefined, [record.commit, own.commit]);
   const ownTexts = textsOf(own);
-  const { merged, kept: keptIds } = repinnedCases(milestoneCases.index, ownCases.index, whole, (file) => {
+  const { merged, kept: keptIds, laid } = repinnedCases(milestoneCases.index, ownCases.index, whole, (file) => {
     const [from, to] = [texts.get(file), ownTexts.get(file)];
     return from === undefined || to === undefined ? undefined : edits(file, from, to);
   }, partly);
-  const cases = merged === undefined ? undefined : followRowsIn({ index: merged }, view, texts, edits).index;
+  const heldAt = laid === undefined ? texts : standingAt(texts, laid, ownTexts);
+  const cases = merged === undefined ? undefined : followRowsIn({ index: merged }, view, heldAt, edits).index;
   const eyes = repinnedEyes(milestoneCases.eyes, ownCases.eyes, cases, keptIds);
 
   // The snapshot first: its new rows beside the old runs record read the

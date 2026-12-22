@@ -44,9 +44,9 @@
 // compass: variance-authority.reach
 
 import { rm } from 'node:fs/promises';
-import { followRowsIn } from './case-cuts.js';
+import { followRowsIn, standingAt } from './case-cuts.js';
 import { editsBetween } from './region-edit.js';
-import { dropsCasesWithoutAny, layCases, recordedTexts, unansweredOver, type FreshCases } from './case-landing.js';
+import { dropsCasesWithoutAny, layCases, recordedTexts, textsOf, unansweredOver, type FreshCases } from './case-landing.js';
 import { casesRan } from './case-last-run.js';
 import { inputsOf } from './case-readings.js';
 import { casesRecordedOver, recordOfCases, withCaseSections, withoutChecks } from './case-record.js';
@@ -243,7 +243,8 @@ export async function landRun(
   const laid = await laying;
   // The rows of a module this run did not record may have been re-cut to the
   // text on disk; the cases held for it are laid onto the same cut (`case-cuts.ts`).
-  const followed = laid.index === undefined ? laid : followRowsIn(laid, openTestCoverage(coverage), texts, editsBetween(root, cacheRoot, [before?.commit, current.commit]));
+  const standing = takingCases && texts !== undefined ? standingAt(texts, cases.fresh, textsOf(current)) : texts;
+  const followed = laid.index === undefined ? laid : followRowsIn(laid, openTestCoverage(coverage), standing, editsBetween(root, cacheRoot, [before?.commit, current.commit]));
   const bytes = withCaseSections(coverage, { ...followed, base: recordBase(over, current.commit, before?.commit, takeReadFor(coverageFile)), ...(checks === undefined ? {} : { checks }) });
   const held = storyRunsOver(listed, over);
   const storyRun = takingCases && laid.index !== undefined ? current.storyRun : undefined;

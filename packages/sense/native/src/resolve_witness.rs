@@ -1,9 +1,8 @@
 //! Files whose appearance can change an ordinary or configured resolution.
-// compass: variance-authority.reach.source-index
+// compass: variance-authority.reach.source-scan
 
-use super::{FileRequests, ResolutionKind, Resolvers};
+use super::Resolvers;
 use std::path::Path;
-use oxc_resolver::PathUtil;
 
 /// A repository-relative path git could list: a tracked `build/` file is
 /// source, so a missing candidate there can appear as one.
@@ -12,15 +11,24 @@ fn listable(root: &Path, absolute: &Path) -> Option<String> {
 }
 
 impl Resolvers {
-    /// If a manifest points at an absent file, creating that file changes the
-    /// runtime answer even when the importer and its own directory do not move.
+    /// The one way an index edge is asked of OXC. If a manifest points at an absent
+    /// file, creating that file changes the answer even when the importer and its own directory do not move.
     /// A resolver with a project asks it as `resolve_file` does, so its
     /// `rootDirs` still answer and a project that fails to load governs nothing.
-    pub(super) fn runtime_with_witnesses(&self, resolver: &super::Resolver, from: &Path, request: &str, root: &Path, paths: &mut Vec<String>) -> Result<oxc_resolver::Resolution, oxc_resolver::ResolveError> {
+    /// `resolve_file` caches the governing project, and its absence, per importer
+    /// across clones, so a resolver without a project must never populate that slot.
+    pub(super) fn with_witnesses(&self, resolver: &super::Resolver, from: &Path, request: &str, root: &Path, paths: Option<&mut Vec<String>>) -> Result<oxc_resolver::Resolution, oxc_resolver::ResolveError> {
+        let bare = from.parent().filter(|_| resolver.options().tsconfig.is_none());
+        let Some(paths) = paths else {
+            return match bare {
+                Some(directory) => resolver.resolve(directory, request),
+                None => resolver.resolve_file(from, request),
+            };
+        };
         let mut context = oxc_resolver::ResolveContext::default();
-        let answer = match from.parent() {
-            Some(directory) if resolver.options().tsconfig.is_none() => resolver.resolve_with_context(directory, request, None, &mut context),
-            _ => resolver.resolve_file_with_context(from, request, &mut context),
+        let answer = match bare {
+            Some(directory) => resolver.resolve_with_context(directory, request, None, &mut context),
+            None => resolver.resolve_file_with_context(from, request, &mut context),
         };
         let mut record = |path: &Path| {
             if let Some(file) = listable(root, path) {
@@ -44,36 +52,5 @@ impl Resolvers {
         paths.sort_unstable();
         paths.dedup();
         answer
-    }
-
-    /// Missing targets matter too: adding one must invalidate the importing record.
-    /// OXC owns inheritance, project references and longest-pattern matching.
-    pub(crate) fn alias_candidates(
-        &self,
-        root: &Path,
-        from: &Path,
-        written: &str,
-        requests: &FileRequests,
-    ) -> Vec<String> {
-        let Some(request) = crate::specifier::request_of(written) else { return Vec::new() };
-        if (requests.kind() == ResolutionKind::Runtime && !matches!(self.options.tsconfig, Some(oxc_resolver::TsconfigDiscovery::Manual(_))))
-            || crate::specifier::is_relative(request) || Path::new(request).is_absolute() {
-            return Vec::new();
-        }
-        let governing = requests.governing(self, from);
-        let Some(config) = &governing.tsconfig else { return Vec::new() };
-        let mut paths = config.resolve_path_alias_or_base_url(request);
-        // Resolution also tries baseUrl after all matching paths fail.
-        if let Some(base) = config.resolve_base_url(request) {
-            paths.push(base);
-        }
-        let mut candidates: Vec<String> = paths.into_iter().filter_map(|path| {
-            let path = path.normalize();
-            let relative = path.strip_prefix(root).ok()?;
-            Some(relative.to_string_lossy().replace('\\', "/"))
-        }).collect();
-        candidates.sort_unstable();
-        candidates.dedup();
-        candidates
     }
 }

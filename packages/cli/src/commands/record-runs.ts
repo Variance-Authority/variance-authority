@@ -6,8 +6,7 @@
  * Sense owns the record's shape and its parse (`readCommitRuns`); finding the
  * file beside the snapshot `--execution` names and holding the read for the
  * length of one question is the command's. A record that cannot be read is a
- * value, not a throw, so each reader decides: a comparison refuses it
- * (`carriedOver`), and the place reading names it.
+ * value, not a throw: the reader that places each test names it.
  */
 
 import { readCommitRuns, type CommitRuns } from '@variance-authority/sense/commit-runs';

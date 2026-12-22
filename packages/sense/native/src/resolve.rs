@@ -45,7 +45,8 @@ fn package_request(request: &str) -> bool {
     !crate::specifier::is_relative(request) && !Path::new(request).is_absolute()
 }
 
-/// A directory's runtime or type answers under one project.
+/// Runtime or type answers under one project: one directory's, or the package
+/// requests' of one [`Resolvers::package_scope`].
 type Answers = DashMap<String, CachedAnswer>;
 
 #[derive(Clone)]
@@ -67,7 +68,9 @@ impl CachedAnswer {
 struct Governing {
     modules: Arc<Resolver>,
     answers: Arc<Answers>,
-    tsconfig: Option<Arc<TsConfig>>,
+    /// A package's manifest offers every importer the same entries, so every
+    /// file in one package scope shares these.
+    packages: Arc<Answers>,
 }
 
 pub(crate) const MODULE_EXTENSIONS: &[&str] = &[".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"];
@@ -138,8 +141,11 @@ pub struct Resolvers {
     /// held under one lock: on Kibana that lock was the read's second-largest
     /// wait.
     canonical: DashMap<PathBuf, Option<PathBuf>>,
-    /// Files in one directory share answers for the same project and request kind.
+    /// Files in one directory share answers for the same project and request
+    /// kind, and files in one package scope share those to package requests.
     answers: DashMap<(Option<PathBuf>, PathBuf, ResolutionKind), Arc<Answers>>,
+    /// Directory → its [`Self::package_scope`].
+    package_scopes: DashMap<PathBuf, PathBuf>,
     /// The file system every resolver here reads, shared so an answer is
     /// mapped by the layouts that produced it.
     emitted: Emitted,
@@ -204,6 +210,7 @@ impl Resolvers {
             declarations: DashMap::new(),
             canonical: DashMap::new(),
             answers: DashMap::new(),
+            package_scopes: DashMap::new(),
             emitted,
         }
     }
@@ -224,8 +231,9 @@ impl Resolvers {
 
     /// [`Self::resolve`] for one of the requests `from` holds, during one walk
     /// that lands every request against the same `known`: `governing` is found
-    /// once for all of them, and an answer a file in the same directory under
-    /// the same `tsconfig` already found is not resolved again.
+    /// once for all of them, and an answer already found under the same `tsconfig`
+    /// is not resolved again: by a file in the same directory or, for a package
+    /// request, by any file in the same package scope.
     pub(crate) fn resolve_from(
         &self,
         root: &Path,
@@ -237,17 +245,23 @@ impl Resolvers {
     ) -> Option<String> {
         let request = request_of(written)?;
         let governing = requests.governing(self, from);
-        if let Some(answer) = governing.answers.get(request) {
+        // A `#` request reads the importer's own manifest, and stays with its directory.
+        let answers = if package_request(request) && !request.starts_with('#') { &governing.packages } else { &governing.answers };
+        if let Some(answer) = answers.get(request) {
             return answer.target(candidates);
         }
         let mut missing = Vec::new();
         let file = self.answer(root, from, request, known, &governing.modules, requests.kind(), Some(&mut missing), &mut true);
         let answer = if missing.is_empty() { CachedAnswer::Settled(file) } else { CachedAnswer::Witnessed(file, missing.into()) };
         let file = answer.target(candidates);
-        governing.answers.insert(request.to_owned(), answer);
+        answers.insert(request.to_owned(), answer);
         file
     }
 
+    /// Every path a lookup tried and missed joins `candidates`, whatever the
+    /// kind, except a manifest's: a file appearing at one can change this
+    /// answer. `None` is for a caller that keeps no answer past the run, and
+    /// nothing is collected for it.
     fn answer(
         &self,
         root: &Path,
@@ -256,7 +270,7 @@ impl Resolvers {
         known: Option<&HashMap<String, u32>>,
         modules: &Arc<Resolver>,
         kind: ResolutionKind,
-        candidates: Option<&mut Vec<String>>,
+        mut candidates: Option<&mut Vec<String>>,
         allow_root_paths: &mut bool,
     ) -> Option<String> {
         match self.relative(root, from, request, kind, known) {
@@ -275,7 +289,7 @@ impl Resolvers {
         }
         let mut elsewhere = false;
         for resolver in [modules.as_ref(), &self.exact] {
-            if let Some(Target::File(answer)) = self.lookup(resolver, modules, from, request, kind, None, None) {
+            if let Some(Target::File(answer)) = self.lookup(resolver, modules, from, request, kind, (root, candidates.as_deref_mut()), None) {
                 match self.land(root, Spelling::Request(request), answer.path(), known) {
                     Landing::File(file) => return Some(file),
                     Landing::Elsewhere => elsewhere = true,
@@ -284,7 +298,7 @@ impl Resolvers {
             }
         }
         if elsewhere { return None; }
-        let answer = self.declarations_for(modules).resolve_file(from, request).ok()?;
+        let answer = self.with_witnesses(&self.declarations_for(modules), from, request, root, candidates).ok()?;
         let path = answer.path();
         if !is_declaration(path) || !matches!(self.emitted.origin(path), Origin::Disk) {
             return None;
@@ -327,18 +341,8 @@ impl Resolvers {
     /// A declaration chosen by a source condition or main field may sit
     /// beside an executable package entry. Ask for the implementation under
     /// the runtime conditions before accepting the declaration-only miss.
-    fn lookup(&self, resolver: &Resolver, project: &Resolver, from: &Path, request: &str, kind: ResolutionKind, mut witnesses: Option<(&Path, &mut Vec<String>)>, mapped_root: Option<&Path>) -> Option<Target> {
-        let directory = from.parent()?;
-        // resolve_file caches the governing project (including its absence) per
-        // importer across clones. An ordinary request must never populate that slot.
-        // A relative request has its witnesses collected under a project too:
-        // a manifest below it can send the lookup anywhere there.
-        let relative = crate::specifier::is_relative(request);
-        let answer = Target::from_result(match witnesses.as_mut() {
-            Some((root, paths)) if relative || resolver.options().tsconfig.is_none() => self.runtime_with_witnesses(resolver, from, request, root, paths),
-            _ if resolver.options().tsconfig.is_some() => resolver.resolve_file(from, request),
-            _ => resolver.resolve(directory, request),
-        })?;
+    fn lookup(&self, resolver: &Resolver, project: &Resolver, from: &Path, request: &str, kind: ResolutionKind, (root, mut candidates): (&Path, Option<&mut Vec<String>>), mapped_root: Option<&Path>) -> Option<Target> {
+        let answer = Target::from_result(self.with_witnesses(resolver, from, request, root, candidates.as_deref_mut()))?;
         let Target::File(file) = &answer else { return Some(answer); };
         if kind == ResolutionKind::Type || !is_declaration(file.path()) { return Some(answer); }
         let implementation = self.implementations.entry((project.options().condition_names.clone(), mapped_root.map(Path::to_owned))).or_insert_with(|| {
@@ -350,10 +354,7 @@ impl Resolvers {
                 ..self.options.clone()
             }))
         });
-        let answer = Target::from_result(match witnesses {
-            Some((root, paths)) => self.runtime_with_witnesses(&implementation, from, request, root, paths),
-            None => implementation.resolve(directory, request),
-        });
+        let answer = Target::from_result(self.with_witnesses(&implementation, from, request, root, candidates));
         match answer {
             Some(Target::File(file)) if is_declaration(file.path()) => Some(Target::ConditionsOnly),
             None => Some(Target::ConditionsOnly),

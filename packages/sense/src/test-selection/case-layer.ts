@@ -64,7 +64,9 @@ export function layerCaseIndex(previous: Uint8Array | undefined, fresh: Uint8Arr
  * the milestone's others. Without either there is nothing this checkout's
  * cases could be laid on, and the record carries none. `edit` gives, of a
  * module, the edit from the text the milestone cut it at to the text this
- * checkout did. `kept` is the ids of the record's own cases it holds.
+ * checkout did. `kept` is the ids of the record's own cases it holds, and
+ * `laid` the index they were laid from, which names the modules that now stand
+ * at this checkout's text; absent when none was.
  */
 export function repinnedCases(
   milestone: Uint8Array | undefined,
@@ -72,7 +74,7 @@ export function repinnedCases(
   tests: ReadonlySet<string>,
   edit?: EditOf,
   partly: ReadonlyMap<string, ReadonlySet<string>> = new Map(),
-): { readonly merged: Uint8Array | undefined; readonly kept: readonly string[] } {
+): { readonly merged: Uint8Array | undefined; readonly kept: readonly string[]; readonly laid?: Uint8Array } {
   const opened = own === undefined ? undefined : openSetExecutionIndex(own);
   if (own === undefined || opened === undefined || tests.size + partly.size === 0) return { merged: milestone, kept: [] };
   const index = decodeSetExecutionIndex(own);
@@ -111,7 +113,7 @@ export function repinnedCases(
   const fresh = encodeAsSetExecutionIndex({ tests: cases, modules: kept.map(({ module }) => module) }, kept.map(({ owner }) => owner), { lines, visits });
   const files = [...tests];
   const { merged, last } = layerCaseIndex(milestone, fresh, { ran: [...files, ...partly.keys()], finished: files, before: false }, edit);
-  return { merged, kept: last };
+  return { merged, kept: last, laid: fresh };
 }
 
 /** One run laid by {@link layCaseRun}: its layers, and the readings section laid with them; absent when it holds none. */

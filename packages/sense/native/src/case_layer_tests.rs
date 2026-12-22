@@ -167,7 +167,7 @@ fn lays_a_retired_before_over_the_one_kept() {
 }
 
 #[test]
-fn follows_a_module_onto_the_cut_its_rows_were_landed_at_and_nothing_already_there() {
+fn follows_each_held_module_onto_the_cut_its_rows_were_landed_at_whatever_its_lines() {
     let held = index(&[case("a.test.ts", "one")], &[("m.ts", &[1, 2], vec![vec![], vec![0]])]);
     let at = |lines: &[u32]| RowCut { file: "m.ts".to_owned(), blocks: regions("m.ts", lines).blocks, owners: vec![NO_OWNER; lines.len()] };
     let asked = std::cell::Cell::new(0);
@@ -175,9 +175,14 @@ fn follows_a_module_onto_the_cut_its_rows_were_landed_at_and_nothing_already_the
         asked.set(asked.get() + 1);
         Ok(Some(Edit { hunks: vec![Hunk { old_start: 1, old_count: 0, new_start: 2, new_count: 3 }], reading: None }))
     };
-    assert!(follow_cuts(&held, &[at(&[1, 2])], &edit).unwrap().is_none());
-    // A module already at its cut asks no edit.
+    let elsewhere = RowCut { file: "n.ts".to_owned(), ..at(&[1, 2]) };
+    assert!(follow_cuts(&held, &[elsewhere], &edit).unwrap().is_none());
+    // A module the index does not hold asks no edit.
     assert_eq!(asked.get(), 0);
+    // An edit in place moves no line, and the case ran another text all the same.
+    let in_place = |_: &str| Ok(Some(Edit { hunks: vec![Hunk { old_start: 2, old_count: 1, new_start: 2, new_count: 1 }], reading: Some("bodies".to_owned()) }));
+    let edited = follow_cuts(&held, &[at(&[1, 2])], &in_place).unwrap().unwrap();
+    assert_eq!(read(&edited), [("m.ts".to_owned(), vec![1, 2], vec![vec![], vec![]])]);
     let followed = follow_cuts(&held, &[at(&[1, 5])], &edit).unwrap().unwrap();
     assert_eq!(read(&followed), [("m.ts".to_owned(), vec![1, 5], vec![vec![], vec!["one".to_owned()]])]);
 }
@@ -199,4 +204,34 @@ fn asks_an_edit_only_of_a_module_both_indexes_hold() {
     asked.borrow_mut().clear();
     layer(None, &fresh, &files, None, false).unwrap();
     assert!(asked.borrow().is_empty());
+}
+
+#[test]
+fn folds_many_removed_regions_onto_one_and_keeps_no_set_of_only_some_of_their_cases() {
+    const REMOVED: u32 = 300;
+    let block = |kind: &str, at: u32, end: u32| Block { kind: kind.to_owned(), name: format!("f{at}"), path: format!("f{at}"), start_line: at, end_line: end, source: true };
+    let cut = |blocks: Vec<Block>, tests: &[Test], called: Vec<Vec<u32>>| {
+        let mut sets = SetPool::new(tests.len());
+        let called: Vec<u32> = called.iter().map(|members| sets.intern(members)).collect();
+        let module = Module { id: "m.ts".to_owned(), file: "m.ts".to_owned(), blocks, owners: None };
+        let encoded = [EncodedModule { module: &module, called: &called, loaded: &vec![false; called.len()], overwritten: &[] }];
+        journey_format::encode(tests, &CaseExtras::default(), &encoded, &mut sets, None).unwrap()
+    };
+    let tests: Vec<Test> = (0..REMOVED).map(|at| case("a.test.ts", &format!("case {at}"))).collect();
+    let held = cut(
+        std::iter::once(block("module", 1, REMOVED + 2)).chain((2..REMOVED + 2).map(|line| block("function", line, line))).collect(),
+        &tests,
+        std::iter::once(vec![]).chain((0..REMOVED).map(|at| vec![at])).collect(),
+    );
+    let fresh = cut(vec![block("module", 1, 2)], &[case("b.test.ts", "one")], vec![vec![0]]);
+    let mut files = ran(&["b.test.ts"], &["a.test.ts", "b.test.ts"]);
+    let edit = |_: &str| Ok(Some(Edit { hunks: vec![Hunk { old_start: 2, old_count: i64::from(REMOVED), new_start: 1, new_count: 0 }], reading: Some("bodies".to_owned()) }));
+    files.edits = Edits::Asked(&edit);
+
+    let shard = read_held(&layer(Some(&held), &fresh, &files, None, false).unwrap().merged).unwrap().unwrap().0;
+
+    let marked = crossing_sets::set_slice(&shard.set_bytes, &shard.set_offsets, shard.modules[0].overwritten[0]).unwrap();
+    assert_eq!(crossing_sets::decode_set(marked, shard.tests.len()).unwrap().len(), REMOVED as usize);
+    // Each case's own set, the whole, the empty one and the run's; not one per region joined.
+    assert!(shard.set_offsets.len() <= REMOVED as usize + 5, "{} sets", shard.set_offsets.len());
 }

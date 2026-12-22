@@ -9,18 +9,15 @@
  * prints ambiguity as a measurement.
  */
 
-import { execFile, execFileSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { execFile } from 'node:child_process';
 import { copyFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { caseSectionsAt } from '../case-record.js';
-import { readCommitRuns } from '../commit-runs-read.js';
 import { coverageChange, type SuiteChange } from '../coverage-count.js';
 import { decodeExecutionIndex } from '../execution-format.js';
 import { hunksByFile } from '../placed.js';
 import type { ExecutionIndex } from '../reverse.js';
-import { standsAt } from '../stands.js';
 import { BIN, cliEnv, ELSEWHERE_TEST, namer, type Walk } from './carry-contract.js';
 
 const run = promisify(execFile);
@@ -53,13 +50,11 @@ export interface Compared {
 /** A reader of the comparison of the walk's record with `base`. */
 export type Compare = (walk: Walk, base: Kept) => Promise<Compared>;
 
-/** The comparison in-process, through the public readers: the case indexes, the diff and the runs record. */
+/** The comparison in-process, through the public readers: the case indexes and the diff. */
 export async function comparedInProcess(walk: Walk, base: Kept): Promise<Compared> {
   const indexOf = (file: string): ExecutionIndex => decodeExecutionIndex(caseSectionsAt(file).index!);
   const diff = hunksByFile((await run('git', ['diff', '-U0', '--no-color', base.commit], { cwd: walk.root })).stdout);
-  const runs = await readCommitRuns(walk.coverageFile);
-  const reading = standsAt(walk.coverageFile, runs, gitIn(walk.root), (test) => existsSync(resolve(walk.root, test)));
-  const change = coverageChange(indexOf(base.file), indexOf(walk.coverageFile), { diff, stands: reading?.stands ?? [] });
+  const change = coverageChange(indexOf(base.file), indexOf(walk.coverageFile), { diff });
   const named = namer(walk);
   const answer: Compared = {
     lost: change.lost + change.hidden,
@@ -91,9 +86,4 @@ export async function comparedByCli(walk: Walk, base: Kept): Promise<Compared> {
   };
   walk.actions.push({ action: 'compare through the CLI', base, stdout });
   return answer;
-}
-
-/** A synchronous git in `root`, as `standsAt` asks. */
-function gitIn(root: string): (...args: string[]) => string {
-  return (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
 }
