@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, delimiter, dirname, join, relative, resolve } from 'node:path';
+import { basename, dirname, join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { canonicalize } from '@variance-authority/core/format';
 import { codeUnitOrder } from '@variance-authority/core/segment';
@@ -9,7 +9,7 @@ import { sha256HexBytes } from '../packages/core/src/format/sha256.ts';
 import { contractLaws, declaration, planPath } from './tla-plan-declaration.mjs';
 
 const prefix = 'VARIANCE_TEST_PLAN ';
-const contract = resolve('tools/tla-test-plans/evidence');
+const contract = 'EvidenceClaims.tla';
 
 function verifiedJar(file) {
   const lock = JSON.parse(readFileSync(planPath('tools/tla-toolchain.json'), 'utf8'));
@@ -63,7 +63,7 @@ function runCheck(java, jar, directory, plan, check, index) {
   const refines = check.violates === undefined ? ['PROPERTY Refines'] : [];
   writeFileSync(config, `${[...plan.config, ...check.config, ...refines].join('\n')}\n`);
   const run = spawnSync(java, [
-    '-XX:+UseParallelGC', '-Xmx512m', `-DTLA-Library=${dirname(plan.model)}${delimiter}${contract}`, '-cp', jar, 'tlc2.TLC', '-workers', '1',
+    '-XX:+UseParallelGC', '-Xmx512m', `-DTLA-Library=${dirname(plan.model)}`, '-cp', jar, 'tlc2.TLC', '-workers', '1',
     '-noGenerateSpecTE', '-metadir', join(directory, `states-${index}`), '-config', config, 'Held.tla',
   ], {
     cwd: directory,
@@ -93,6 +93,8 @@ function runCheck(java, jar, directory, plan, check, index) {
 function verify(java, jar, plan, snapshots) {
   const directory = mkdtempSync(join(tmpdir(), 'variance-tla-plan-'));
   try {
+    // Beside `Held.tla`, where TLC looks first: a model's own folder cannot bring a contract in its place.
+    copyFileSync(resolve('tools/tla-test-plans/evidence', contract), join(directory, contract));
     writeFileSync(join(directory, 'Held.tla'), heldToContract(plan.model));
     for (const [index, check] of plan.checks.entries()) {
       const artifact = runCheck(java, jar, directory, plan, check, index);
