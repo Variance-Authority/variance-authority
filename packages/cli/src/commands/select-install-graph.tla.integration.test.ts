@@ -1,3 +1,4 @@
+/// <depends path="../../../../tools/runner-selection.ts" />
 /// <depends path="../../../sense/src/test-selection/suite-selection.ts" />
 import { execFile } from 'node:child_process';
 import { appendFile, cp, mkdir, rm, symlink, unlink, writeFile } from 'node:fs/promises';
@@ -5,7 +6,6 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { expect } from 'vitest';
 import { replaysTogether } from '../../../../tools/tla-replay.js';
-import { VITEST_SELECTION } from '../../../../tools/runner-selection.js';
 import { sourceIndexPath } from '@variance-authority/sense/source-index';
 import { committedCheckout, repository } from './committed-checkout.fixture.js';
 import { indexOutput } from './index-command.js';
@@ -20,7 +20,7 @@ const testFile = 'src/work.test.ts';
 const peerFile = 'src/peer.test.ts';
 const imports = { [dependency]: '^1.0.0' };
 const config = `import { defineConfig } from 'vitest/config';
-${VITEST_SELECTION}
+import { withTestSelection } from '@variance-authority/sense/vitest';
 export default withTestSelection(defineConfig({}));
 `;
 

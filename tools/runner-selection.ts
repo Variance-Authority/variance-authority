@@ -2,8 +2,7 @@
 /// <depends path="../packages/sense/src/test-selection/jest.ts" />
 
 /**
- * The line that loads the selection in a configuration a test writes for a child run. The child
- * loads the integration where no import of the test shows it, so this module declares it.
+ * What a child run loads where no import of the test shows it. A test that writes a runner's
+ * configuration depends on this file, and a change to an integration then selects that test.
  */
-export const VITEST_SELECTION = "import { withTestSelection } from '@variance-authority/sense/vitest';\n";
-export const JEST_SELECTION = "const { withTestSelection } = require('@variance-authority/sense/jest');\n";
+export {};

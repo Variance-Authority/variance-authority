@@ -1,3 +1,4 @@
+/// <depends path="../../../../tools/runner-selection.ts" />
 /// <depends path="../bin.ts" />
 /// <depends path="../../../sense/src/test-selection/suite-selection.ts" />
 import { execFile } from 'node:child_process';
@@ -14,7 +15,6 @@ import { readCommitRuns } from '@variance-authority/sense/commit-runs';
 import { readOwnLayer, testCoverageFile } from '@variance-authority/sense/record-location';
 import { beforeAll, expect, vi } from 'vitest';
 import { distinct, replaysTogether } from '../../../../tools/tla-replay.js';
-import { VITEST_SELECTION } from '../../../../tools/runner-selection.js';
 import lifecycle from './__fixtures__/carry-top-up-lifecycle.cases.json' with { type: 'json' };
 import queueCarry from './__fixtures__/queue-carry.cases.json' with { type: 'json' };
 import { handBase, receiveBase } from './carry-handed.js';
@@ -125,7 +125,7 @@ async function liveThrough() {
 
   try {
     await symlink(join(repository, 'node_modules'), join(dir, 'node_modules'), 'dir');
-    await writeFile(config, VITEST_SELECTION + "export default withTestSelection({ test: { globals: true } }, { suite: 'unit' });\n");
+    await writeFile(config, "import { withTestSelection } from '@variance-authority/sense/vitest';\nexport default withTestSelection({ test: { globals: true } }, { suite: 'unit' });\n");
     const { ci: main, origin } = await originAndCi(dir);
     await mkdir(join(main, 'test'));
     await mkdir(join(main, 'src'));
