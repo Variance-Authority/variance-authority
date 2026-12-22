@@ -311,6 +311,7 @@ function within(moved: CaseMotion, file: string): CaseMotion {
     unread: moved.unread.filter((unread) => unread === file),
     ...(moved.renumbered === undefined ? {} : { renumbered: moved.renumbered.filter((region) => region.file === file) }),
     ...(moved.mismatched === undefined ? {} : { mismatched: moved.mismatched.filter((row) => row.file === file) }),
+    unplaced: moved.unplaced.filter((row) => row.file === file),
     ...(moved.unmeasured === undefined ? {} : { unmeasured: moved.unmeasured.filter((region) => region.file === file) }),
   };
 }

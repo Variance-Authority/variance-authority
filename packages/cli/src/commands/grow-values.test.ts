@@ -98,7 +98,7 @@ describe('variance grow --function, on what its cases handed', () => {
     const text = [
       'export function charge(count: number, value: string | undefined): string {',
       '  if (count > 0) return \'\';',
-      '  return value ?? \'x\';',
+      '  return value || \'x\';',
       '}',
       '',
       '',
@@ -109,14 +109,14 @@ describe('variance grow --function, on what its cases handed', () => {
     // `value` held a string and a nullish value, two kinds; `count` only numbers, one.
     expect(await values(root)).toMatchObject([{
       params: [
-        { name: 'value', unhanded: [{ class: 'null', tier: 2, line: 3 }] },
+        { name: 'value', unhanded: [{ class: "''", tier: 2, line: 3 }] },
         { name: 'count', unhanded: ['0', 'neg', 'NaN', 'undefined', 'null'].map((kind) => ({ class: kind, tier: 1, line: 2 })) },
       ],
     }]);
     const { out } = await grow(root, '--file', CHARGE, '--function', 'charge');
     expect(out).toContain([
       '    value: handed str ×1, undefined ×1',
-      '      not handed, read as the handed undefined at line 3 (value ?? …): null = fc.constant(null)',
+      '      not handed, read as the handed undefined at line 3 (value as a condition): \'\' = fc.constant(\'\')',
       '    count: handed num ×2',
       '      not handed, sent where no handed value went at line 2 (count > 0): 0 = fc.constant(0); neg = fc.double({ max: -Number.MIN_VALUE, noNaN: true }); '
         + 'NaN = fc.constant(Number.NaN); undefined = fc.constant(undefined); null = fc.constant(null)',

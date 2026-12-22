@@ -463,6 +463,11 @@ that test file whole and ask again. A region under `Not measured at the base`
 is run now, and the base marks a case that may have run it before: do not
 report it as newly tested.
 
+A region under `Not compared` ran at the base, or may be a region a case runs
+now, and the diff does not say which region it is: an edit wrote or removed another of its name on the same lines, or
+moved it onto a region of another path. Report it as unknown, never as lost, and read the regions of its
+name in the file to see which one its cases run.
+
 Regions the base branch changed after the base was recorded are left out and
 named; do not charge them to the change.
 
@@ -511,7 +516,10 @@ have reached stopped before. While a suite asked about was not read, loaded
 the file without instrumenting it, or was recorded before the file existed,
 its cases may run any of these, so each is
 `unknown`: its `unread` names the suites and what the records read say of it. `--suite <name>` asks about that suite
-alone.
+alone. The same holds when a suite's case ran an older text of the file and the
+diff does not say which region is the one it ran: the answer's `unsettled` names
+that region at its recorded lines, and each region it may be now is `unknown`,
+its own `unsettled` naming the suites, unless another suite's record ran it. Run that suite again to place it.
 
 ```bash
 variance grow --file src/checkout/total.ts --function applyDiscount
@@ -770,7 +778,12 @@ that member, so no case read one, `a value with .method` is listed at the line o
 its first such read, with no arbitrary. A handed object, whatever it
 holds, a handed `undefined` or `null`, or a string the record cut short leaves
 it out. A falsy candidate that a condition or `??` sends where a handed falsy
-value of another family went is listed as read as that handed class. A candidate no guard tells apart is left
+value of another family went is listed as read as that handed class.
+`undefined` and `null` are one family: where one of them was given and every
+guard this section reads of the value sends both the same way, the other is not
+listed, so `options ?? {}` that was given `undefined` does not list `null`.
+Another guard that tells them apart, such as `options === undefined`, brings it
+back. A candidate no guard tells apart is left
 out, so a parameter no guard reads lists only its handed classes.
 
 The candidates of a function are listed in one order. First come those of a
@@ -780,7 +793,10 @@ share a name apart, and a call's at its own place. In the JSON, a local's entry
 carries `binding`, where it is declared, such as `base@2:7`. A value seen in several kinds comes from something the
 function does not control, such as a lookup, a store or a caller's data. Then
 those a guard sends where no handed value went come before those read as a
-handed class, and then they come by line. A parameter or value whose candidates
+handed class, and then they come by line. A candidate is listed once for one
+parameter, local or call, at its first place in that order, however many guards
+tell it apart. One that a case gave a local at one guard and none gave it at
+another is listed at the other. A parameter or value whose candidates
 another's part is listed again, with its handed classes, for each run of its
 own. One that lists no candidate stays just before the one listed after it. When no story reached the function, the line names each parameter
 as unread. It also names the test files of the cases that ran the

@@ -1187,6 +1187,29 @@ that on the size it can control:
 The last lines name the tests where the row did the most work: open those
 first.
 
+A benchmark often keeps the loop in its own body: it builds a store of n items
+and updates it n times. The test then calls your function itself, and the row
+can be `driven by the runner`:
+
+```text
+  beyond 64796  16-128 calls each run  49-385 visits each call  in 4 stories  driven by the runner
+      the runner
+        calls src/store.js:6 createStore/update
+      128 calls each run, 385 visits each call in src/store.test.js > updates 128 rows
+```
+
+It passes the same comparison as `quadratic`: more calls at each size of one
+test, and more visits each call. But no instrumented function was seen
+making the calls, so the test's loop did, or a library the run did not
+instrument, such as a framework that calls your row component once for each row.
+Where the row reads `the runner, through X or directly`, X may have made them:
+look there first. Then read what the calls share:
+
+- **One input**, as here: the work is quadratic wherever the application makes as
+  many calls.
+- **A new input for each call**: no call pays for the others. How one call grows
+  with its own input is a separate question.
+
 A row can also be `unproven`, which is a state, not a mark. Across different
 tests its calls each run and its visits each call rise together, and no one
 test runs it at three sizes, so nothing yet tells one input driving both from
@@ -1216,9 +1239,9 @@ answered.
 place to read, not a defect:
 
 - **A mark needs enough points.** Two sizes always rise together, so a row
-  seen at fewer than three sizes of one test is never `quadratic`, and a row
-  with fewer than eight calls in one run of its caller is never `growing`
-  there. [Incomplete stories](#when-the-detectors-report-incomplete-stories)
+  seen at fewer than three sizes of one test is never `quadratic` or `driven by
+  the runner`, and a row with fewer than eight calls in one run of its caller is
+  never `growing` there. [Incomplete stories](#when-the-detectors-report-incomplete-stories)
   and stories with unresolved source supply no evidence for marks.
 - **Calls that run at once prove nothing.** Code after an `await` runs when the
   promise settles, amid whatever else started meanwhile, and the story cannot
@@ -1239,10 +1262,11 @@ place to read, not a defect:
   to compare.
 - **A caller nothing instrumented is the runner.** A test file the run did not
   instrument calls the code it tests, so its calls are counted under the
-  runner, and its loop shows as calls of the runner. A test that loops n times
-  over n items makes the square itself, so a row of the runner is never
-  `quadratic` or `unproven`. It can be `growing`: a call costing more for the
-  calls before it is work the code under test carried.
+  runner, and its loop shows as calls of the runner. So are calls made
+  by a library the run did not instrument. A row of the runner is never
+  `quadratic` or `unproven`. It is `driven by the runner` where the sizes of one
+  test show both rising. It can be `growing`: a call costing more for the calls
+  before it is work the code under test carried.
 - **Some returns are not recorded.** A call that threw, or of an unnamed, async
   or generator function, or of a `return` with a `finally` block or iterator
   cleanup still to run, counts as returned
