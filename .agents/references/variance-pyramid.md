@@ -12,7 +12,9 @@ level has more steps, more state and more ways to fail, and every behaviour it
 allows is still one the upper level allows. So a promise is written once, at the
 top, and every level below says only how its own state is read as that promise.
 The last level is sampled: a replay shows the code obeying one case, not every
-behaviour. Two decisions in a row are also proved apart. Nothing yet proves that
+behaviour. The verifier refuses a plan that exports no case, or whose replay
+does not name the file its cases are in; it does not yet show that the replay
+ran each of them. Two decisions in a row are also proved apart. Nothing yet proves that
 what `queue-reuse` claims is what `queue-handoff` reads.
 
 | Level | What it owns | How it refines the level above |
@@ -95,7 +97,7 @@ promise. The gap column is what the step says when it does not know.
 | [pr-top-up-lifecycle](../../tools/tla-test-plans/pr-top-up-lifecycle.json) | trusting a record folded from the last push's shards | each case's row stands at the commit it names | the case runs |
 | [shard-fold](../../tools/tla-test-plans/shard-fold.json) | selecting from the folded record | this shard observed this file, from this start | the fold lands and names a shard whose start is unknown as unchecked; parts that do not belong together are refused, and the held record stays |
 | [queue-reuse](../../tools/tla-test-plans/queue-reuse.json) | starting no shard for a file | this file passes on this merged tree | the file goes into a shard |
-| [queue-handoff](../../tools/tla-test-plans/queue-handoff.json) | landing the queued commit | this shard ran this file on this commit | a shard with no reading, or a foreign one, is red |
+| [queue-handoff](../../tools/tla-test-plans/queue-handoff.json) | taking this shard's part of the queued commit's files | this file is assigned to this shard, from the reading the planner used | a shard with no reading, or a foreign one, is red |
 | [queue-carry](../../tools/tla-test-plans/queue-carry.json) | landing a shard's results, and choosing the next run from them | this shard ran this file; this case last ran at this commit | a shard whose recording is not the planner's refuses, and its files have no result |
 | [test-growth](../../tools/tla-test-plans/test-growth.json) | writing the test that is missing | this case entered this version, and failed when the code was broken | an edited function no case has run since is named |
 | [coverage-report](../../tools/tla-test-plans/coverage-report.json) | reading which lines no test entered | this line was, or was not, entered | an overwritten line is unknown |

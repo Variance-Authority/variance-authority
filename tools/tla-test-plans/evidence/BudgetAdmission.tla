@@ -103,6 +103,7 @@ Export ==
   ELSE PrintT("VARIANCE_TEST_PLAN " \o ToJson([
     edit |-> state.edit,
     collection |-> state.collection,
-    runs |-> [file \in Files |-> file \in state.runs]
+    runs |-> [file \in Files |-> file \in state.runs],
+    left |-> [file \in Files |-> file \in state.left]
   ]))
 ==================================================================

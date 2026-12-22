@@ -62,6 +62,10 @@ The model defines those six by these names, as variables or as operators over it
 own state. It does not write the mapping: the verifier holds every passing policy
 to the contract, and refuses a model that leaves a name out.
 
+Claim no more than the last step modelled can show. A step that places a file in
+a shard claims the placement; that the file ran, and how it ended, is claimed
+where the runner is observed.
+
 Give the model a `Policy`. `"contract"` follows row 5; each wrong belief from
 row 6 is another policy, and TLC has to refute it, by `Grounded` or `Accounted`
 where the contract can say what is wrong. Asking and answering are separate steps, so that what happens in
@@ -91,8 +95,9 @@ order, and state beside it why.
 ## 3. Replay the witness
 
 Export the passing policy's cases and run each on the real command, record or
-runner, at the seam that can fail. Assert the outcome, and the identity of the
-evidence where it has to survive. Leave out any setup that repairs the failure
+runner, at the seam that can fail. Assert the outcome, the gaps, and the identity
+of the evidence where it has to survive: what the step left undone is half of
+what the model proved. Leave out any setup that repairs the failure
 before the assertion. The replay fails at that assertion on today's code, or on
 a scratch change to the decision when it pins behaviour that is already right.
 

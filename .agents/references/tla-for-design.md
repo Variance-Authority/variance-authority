@@ -41,9 +41,12 @@ The verifier holds every passing policy to
 itself, and a model that does not define `readings`, `claims`, `requested`,
 `gaps`, `pending` and `published` does not run. It also refuses a plan whose
 wrong policies are refuted only by laws of the model's own: a model can satisfy
-the contract by claiming nothing, and then no wrong policy breaks it. Where the contract is too
-weak to refuse a wrong belief, strengthen the contract. The same check then runs
-over every model below it.
+the contract by claiming nothing, and then no wrong policy breaks it. And it
+refuses a plan with no link to the code: one check has to write cases, and each
+replay has to name a file of them.
+
+Where the contract is too weak to refuse a wrong belief, strengthen the
+contract. The same check then runs over every model below it.
 
 From the repository root, put Java 21 on your PATH and download the TLC
 artifact pinned in [tools/tla-toolchain.json](../../tools/tla-toolchain.json).
@@ -76,7 +79,8 @@ separately. Only real execution counts as runtime evidence.
 
 [The edges](variance-pyramid.md#the-edges) lists every plan with what its step is
 asked. The [queue handoff](../../tools/tla-test-plans/queue-handoff.json) shows how
-an action in a model names a step in the code. `Plan` is `shardsOutput` writing
+an action in a model names a step in the code. It ends where a file is assigned to
+a shard, so assignment is all it claims. `Plan` is `shardsOutput` writing
 the reading before the workflow uploads it. Each `Consume` is `selectSuite`
 reading that artifact before `shardOf` assigns a part. The replay starts with
 three collected files, two recorded at equal durations, and varies whether the

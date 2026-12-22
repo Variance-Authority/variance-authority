@@ -2,6 +2,12 @@
   {
     "collection": false,
     "edit": "fast",
+    "left": {
+      "edited": false,
+      "far": true,
+      "near": false,
+      "stranger": false
+    },
     "runs": {
       "edited": true,
       "far": false,
@@ -12,6 +18,12 @@
   {
     "collection": false,
     "edit": "new",
+    "left": {
+      "edited": false,
+      "far": true,
+      "near": false,
+      "stranger": false
+    },
     "runs": {
       "edited": true,
       "far": false,
@@ -22,6 +34,12 @@
   {
     "collection": false,
     "edit": "none",
+    "left": {
+      "edited": false,
+      "far": true,
+      "near": false,
+      "stranger": false
+    },
     "runs": {
       "edited": false,
       "far": false,
@@ -32,6 +50,12 @@
   {
     "collection": false,
     "edit": "slow",
+    "left": {
+      "edited": false,
+      "far": true,
+      "near": true,
+      "stranger": false
+    },
     "runs": {
       "edited": true,
       "far": false,
@@ -42,6 +66,12 @@
   {
     "collection": true,
     "edit": "fast",
+    "left": {
+      "edited": false,
+      "far": true,
+      "near": false,
+      "stranger": false
+    },
     "runs": {
       "edited": true,
       "far": false,
@@ -52,6 +82,12 @@
   {
     "collection": true,
     "edit": "new",
+    "left": {
+      "edited": false,
+      "far": true,
+      "near": false,
+      "stranger": false
+    },
     "runs": {
       "edited": true,
       "far": false,
@@ -62,6 +98,12 @@
   {
     "collection": true,
     "edit": "none",
+    "left": {
+      "edited": false,
+      "far": true,
+      "near": false,
+      "stranger": false
+    },
     "runs": {
       "edited": false,
       "far": false,
@@ -72,6 +114,12 @@
   {
     "collection": true,
     "edit": "slow",
+    "left": {
+      "edited": false,
+      "far": true,
+      "near": true,
+      "stranger": false
+    },
     "runs": {
       "edited": true,
       "far": false,

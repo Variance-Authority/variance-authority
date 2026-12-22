@@ -48,7 +48,7 @@ Part(admitted, shard) ==
 Take(shard) ==
   IF /\ HasReading(state.scenario, shard) \/ Policy = "run-without-reading"
      /\ SameCheckout(state.scenario, shard) \/ Policy = "accept-foreign-reading"
-    THEN [result |-> "runs", files |-> Part(Admission(shard), shard)]
+    THEN [result |-> "takes", files |-> Part(Admission(shard), shard)]
     ELSE [result |-> "refused", files |-> {}]
 
 Consume ==
@@ -59,7 +59,7 @@ Consume ==
 
 Next == Plan \/ Consume
 
-\* The files the queued commit still needs run, and the shard each belongs to. Files of equal
+\* The files the queued commit still needs run, and the shard each is assigned to. Files of equal
 \* time are placed in turn, in path order. "total" is reused unless the planner misses the ref.
 \* A shard can know all this only from the planner's reading.
 Placement ==
@@ -71,19 +71,20 @@ Placement ==
 Supplied == IF state.scenario \in {"healthy", "consumer-misses-ref", "planner-misses-ref"}
               THEN Shards ELSE {First}
 
-\* The queue lands the commit on what both shards did, so it has its answer when the last one
-\* is in. A shard that refuses is red, and the files placed on it are gaps.
-Question(file) == <<file, "queued commit", "which shard ran it">>
-Ran(file, shard) == [subject |-> file, scope |-> "queued commit",
-                     question |-> "which shard ran it", outcome |-> shard]
+\* This plan ends at assignment. A shard that takes a file has yet to run it: the runner says
+\* that it ran and how it ended, and ShardFold what the queue may land on. The handoff is over
+\* when both shards have answered. One that refuses is red, and the files placed on it are gaps.
+Question(file) == <<file, "queued commit", "which shard it is assigned to">>
+Assigned(file, shard) == [subject |-> file, scope |-> "queued commit",
+                          question |-> "which shard it is assigned to", outcome |-> shard]
 published == state.phase = "planned" /\ \A i \in Shards: state.shards[i].result # "pending"
 pending == state.phase = "planned" /\ ~published
 requested == IF state.phase = "new" THEN {} ELSE {Question(file) : file \in DOMAIN Placement}
 readings == IF state.phase = "new" THEN {}
-            ELSE {Ran(file, Placement[file]) : file \in {one \in DOMAIN Placement :
+            ELSE {Assigned(file, Placement[file]) : file \in {one \in DOMAIN Placement :
                     Placement[one] \in Supplied}}
 claims == IF ~published THEN {}
-          ELSE UNION {{Ran(file, i) : file \in state.shards[i].files} : i \in Shards}
+          ELSE UNION {{Assigned(file, i) : file \in state.shards[i].files} : i \in Shards}
 gaps == IF ~published THEN {}
         ELSE {Question(file) : file \in {one \in DOMAIN Placement :
                 state.shards[Placement[one]].result = "refused"}}
