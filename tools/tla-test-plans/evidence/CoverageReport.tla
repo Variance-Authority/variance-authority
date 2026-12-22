@@ -39,25 +39,21 @@ Publish == /\ state.stage = "partial"
 Next == RecordBase \/ RecordPart \/ Publish
 
 Rows == {state.answer[i] : i \in DOMAIN state.answer}
-Claims ==
+claims ==
   {Finding(row.line, "current text", "unwalked") : row \in {r \in Rows : r.current = "unwalked"}}
   \cup (UNION {{Finding(row.line, "current text", row.cases[i]) : i \in DOMAIN row.cases} : row \in Rows})
   \cup (UNION {{Finding(row.line, "previous text", row.historical[i]) : i \in DOMAIN row.historical} : row \in Rows})
 
-Gaps == {Question(row.line, "current text") : row \in {r \in Rows : r.current = "unknown"}}
-Published == state.stage = "published"
-Pending == state.stage = "partial"
-Requested ==
+gaps == {Question(row.line, "current text") : row \in {r \in Rows : r.current = "unknown"}}
+published == state.stage = "published"
+pending == state.stage = "partial"
+requested ==
   IF state.stage \in {"partial", "published"}
   THEN {Question(line, "current text") : line \in {Branch, Zero, Negative}}
        \cup {Question(Branch, "previous text")}
   ELSE {}
 
-Apex == INSTANCE EvidenceClaims WITH readings <- state.readings, claims <- Claims,
-         requested <- Requested, gaps <- Gaps, pending <- Pending, published <- Published
-Grounded == Apex!Grounded
-Accounted == Apex!Accounted
-RefinesEvidence == Apex!Spec
+readings == state.readings
 
-Export == IF ~Published THEN TRUE ELSE PrintT("VARIANCE_TEST_PLAN " \o ToJson([regions |-> state.answer]))
+Export == IF ~published THEN TRUE ELSE PrintT("VARIANCE_TEST_PLAN " \o ToJson([regions |-> state.answer]))
 ===========================================================================

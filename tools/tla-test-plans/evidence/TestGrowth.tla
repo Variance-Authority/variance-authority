@@ -74,7 +74,7 @@ Next == Ask \/ Record \/ Change \/ Challenge \/ AddCases \/ Restore
 
 \* Catching this break requires a failing changed run and a passing run
 \* on the original code. Reach is an independent reading.
-Readings == {Reached(name, "original") : name \in state.baselineReach \cup state.restoredReach}
+readings == {Reached(name, "original") : name \in state.baselineReach \cup state.restoredReach}
             \cup {Reached(name, "changed") : name \in state.changedReach}
             \cup (IF state.stage >= 3 /\ state.baseline = "passed" /\ state.baselineOnBreak = "passed"
                   THEN {Challenged(ExistingName, "survived")} ELSE {})
@@ -82,15 +82,12 @@ Readings == {Reached(name, "original") : name \in state.baselineReach \cup state
                     one \in {test \in state.probes : test.end = "failed"
                              /\ [name |-> test.name, end |-> "passed"] \in state.restored}}
 
-Claims == IF state.pending THEN {} ELSE state.claims
-Gaps == IF state.pending THEN {} ELSE state.gaps
-Published == state.stage > 0 /\ ~state.pending
+claims == IF state.pending THEN {} ELSE state.claims
+gaps == IF state.pending THEN {} ELSE state.gaps
+published == state.stage > 0 /\ ~state.pending
 
-Apex == INSTANCE EvidenceClaims WITH readings <- Readings, claims <- Claims,
-          requested <- state.requested, gaps <- Gaps, pending <- state.pending, published <- Published
-Grounded == Apex!Grounded
-Accounted == Apex!Accounted
-RefinesEvidence == Apex!Spec
+requested == state.requested
+pending == state.pending
 
 Export == IF state.stage # 5 THEN TRUE ELSE PrintT("VARIANCE_TEST_PLAN " \o ToJson([
   baseline |-> [end |-> state.baseline, reached |-> state.baselineReach],

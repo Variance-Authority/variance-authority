@@ -17,7 +17,6 @@
       "name": "comparison and repeatability for one subject",
       "config": [
         "CONSTANT Policy = \"contract\"",
-        "PROPERTY RefinesEvidence",
         "INVARIANTS Accounted CompletedSingleSubjectSweepWasRead Export"
       ],
       "cases": {

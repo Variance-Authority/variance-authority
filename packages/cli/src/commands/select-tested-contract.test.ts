@@ -9,7 +9,7 @@ import { selectSuite } from './select-command.js';
 import { shardsOutput } from './shards-command.js';
 import { DEV, OTHER, TOTAL, queued, scratch, type Queue } from './select-tested.fixture.js';
 
-/** @spec TLA+ ./__fixtures__/QueueReuse.tla */
+/** @spec TLA+ ../../../../tools/tla-test-plans/evidence/QueueReuse.tla */
 
 const home = scratch();
 const testFiles = {
