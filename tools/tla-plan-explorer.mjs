@@ -81,7 +81,8 @@ function runCheck(java, jar, directory, plan, check, index) {
   if (check.violates !== undefined) {
     const violated = /^Error: Invariant (\w+) is violated\.$/m.exec(run.stdout)?.[1];
     if (violated !== check.violates) throw fail(`expected TLC to refute ${check.violates}`);
-    if (!/\b0 states left on queue\b/.test(run.stdout)) throw fail('TLC did not complete exploration');
+    // With `-continue`, TLC exits with 0 after violations, and with an error's status after anything else.
+    if (run.status !== 0 || !/\b0 states left on queue\b/.test(run.stdout)) throw fail('TLC did not complete exploration');
     const cases = [...new Set(exportedRows(run.stdout))].map((row) => JSON.parse(row));
     console.log(`${label}: TLC refuted ${check.violates}`);
     return { policy: check.name, cases };
@@ -120,10 +121,10 @@ function verify(java, jar, plan, snapshots, policies) {
 }
 
 /** What TLC exports: the plans' case files, and the cases each wrong policy answers. */
-export function explore(script, args) {
+export function explore(script, args, options = {}) {
   const { values, positionals } = parseArgs({
     args,
-    options: { java: { type: 'string' }, jar: { type: 'string' }, 'wrong-cases': { type: 'string' } },
+    options: { java: { type: 'string' }, jar: { type: 'string' }, ...options },
     allowPositionals: true,
   });
   if (!values.java || !values.jar || positionals.length === 0) {
@@ -139,5 +140,5 @@ export function explore(script, args) {
   for (const file of snapshots.keys()) {
     if (inputs.has(file)) throw new Error(`${relative(process.cwd(), file)}: a fixture cannot replace a proof input`);
   }
-  return { snapshots, policies, wrongCases: values['wrong-cases'] };
+  return { snapshots, policies, values };
 }

@@ -23,8 +23,8 @@ function withAnswer(right, wrong, [key, ...rest]) {
  * Every wrong answer a plan's wrong policies give, one field at a time.
  *
  * What a case holds beside its answers is the question the model was asked. A wrong policy
- * is asked the same questions, so its cases pair with the plan's by them. A plan that calls
- * an answer a question is refused here, because then the questions differ.
+ * is asked the same questions, so its cases pair with the plan's by them. A plan that leaves an
+ * answer a wrong policy changes out of `answers` is refused here, because then the questions differ.
  */
 export function wrongAnswers({ path, cases, answers, policies }) {
   const question = (row) => canonicalize(Object.fromEntries(Object.entries(row).filter(([key]) => !answers.includes(key))));

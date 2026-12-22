@@ -11,14 +11,16 @@ import { incompleteReplays, leftOut, replayResults } from './tla-plan-replay-ver
 /** A replay starts commands of its own, and one that is starved times out. */
 const atOnce = Math.min(4, availableParallelism());
 
+function replayArguments(suite, files, report) {
+  return [replayScripts[suite], ...files, '--reporter=json', `--outputFile.json=${report}`];
+}
+
 function reported(suite, report) {
   return replayResults(suite, JSON.parse(readFileSync(report, 'utf8'))).map((test) => ({ ...test, name: realpathSync(test.name) }));
 }
 
 function runSuite(suite, files, report, env) {
-  const result = spawnSync('yarn', [
-    replayScripts[suite], ...files, '--reporter=default', '--reporter=json', `--outputFile.json=${report}`,
-  ], { env, stdio: 'inherit' });
+  const result = spawnSync('yarn', [...replayArguments(suite, files, report), '--reporter=default'], { env, stdio: 'inherit' });
   if (result.error) throw new Error(`${suite}: could not run the declared replays: ${result.error.message}`);
   if (result.status !== 0) throw new Error(`${suite}: replay runner exited with ${result.status ?? result.signal}`);
   const reports = reported(suite, report);
@@ -34,7 +36,7 @@ function runSuite(suite, files, report, env) {
  */
 async function runSwapped(suite, file, report, env) {
   let output = '';
-  const child = spawn('yarn', [replayScripts[suite], file, '--reporter=json', `--outputFile.json=${report}`], { env });
+  const child = spawn('yarn', replayArguments(suite, [file], report), { env });
   child.stdout.on('data', (chunk) => { output += chunk; });
   child.stderr.on('data', (chunk) => { output += chunk; });
   await once(child, 'close');

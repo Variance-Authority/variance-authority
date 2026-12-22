@@ -74,8 +74,8 @@ Then it checks that the replays compare the answers. A plan lists under `answers
 the fields of a case its model decides; the rest is the question the model was
 asked. TLC also exports the cases of each wrong policy, and the step pairs them
 with the right ones by question, puts one wrong field at a time into a case and
-runs its replays again. A replay that still passes does not compare that field,
-and the step names it. One field at a time, because a policy often changes
+runs its replays again. When every replay of the case still passes, none of them
+compares that field, and the step names it. One field at a time, because a policy often changes
 several together, and a replay that compares one of them would hide the others.
 A wrong answer the replay notices says only that: it does not show that wrong
 code would be caught. Three things are left to review: an answer no wrong policy
