@@ -118,9 +118,9 @@ export interface Amplifier {
   /** Whether, across at least three sizes of one test, each size makes more of both: the work grows with the square of what the calls are made for. Never on a row with no caller, which is `driven` instead. */
   readonly quadratic: boolean;
   /**
-   * The same reading where the row has no caller, so the record cannot say who chose how many calls to make. The test's
-   * own loop did, and the work is quadratic if the application calls it as often on one input; a test that builds a new
-   * input for each call reads the same. Or a library the run did not instrument did, for the application.
+   * The same reading where the row has no caller: the test's own loop made the calls, or a library the run did not
+   * instrument, or `through` where the row names it. The work is quadratic if the application makes as many calls on one input; a new input for each call
+   * gives the same counts, so the record cannot say which it is.
    */
   readonly driven: boolean;
   /** How many whole stories found each call along the edge, in call order, costing more than the calls before it: call `i` walking `i` items, read within one run of the caller. */

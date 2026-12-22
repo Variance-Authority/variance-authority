@@ -378,13 +378,13 @@ tables one after another does. The other cases under a row are where it did the
 most: read those first.
 
 A row `driven by the runner` passes the `quadratic` comparison with `the runner`
-as its caller. Read who made the calls. The test's own loop, as in a benchmark
-that updates one store n times: the work is quadratic if the application calls
-as often on one input; if the test builds a new input for each call, no call
-pays for the others, and the callee's own growth is a separate question. A
-library the run did not instrument, such as a framework rendering n rows: the
-application's work is quadratic already. Where the row is also `growing`, the
-calls share state.
+as its caller: the test's own loop made the calls, as in a benchmark that
+updates one store n times, or a library the run did not instrument, such as a
+framework rendering n rows. Where the row says `through X or directly`, X may
+have made them. Read what the calls share. On one input, the work is
+quadratic wherever the application makes as many calls. With a new input for
+each, no call pays for the others, and the callee's own growth is a separate
+question.
 
 A row marked `unproven` is a lead, not a mark: across three stories or more of
 different tests, its calls each run span at least twice, a call's median cost

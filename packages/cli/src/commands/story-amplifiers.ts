@@ -39,7 +39,7 @@ export function amplifiersText({ found, edges, stories, partial, storiesWithOmit
       ...(driven === 0
         ? []
         : [
-            `  driven by the runner, ${driven} of those shown: across three sizes or more of one test, each size makes more calls and more visits each call, and no instrumented function made the calls; where the test's own loop made them, the work is quadratic if the application calls it as often on one input, and where a library made them for the application, it already is`,
+            `  driven by the runner, ${driven} of those shown: across three sizes or more of one test, each size makes more calls and more visits each call, and no instrumented function was seen making the calls: the test's own loop did, a library, or the function the row says they may have come through; the work is quadratic if the application makes as many calls on one input`,
           ]),
       `  growing, ${growing} of those shown: within one run of the caller, over eight calls or more, each call makes more visits the later it comes`,
       ...(unproven === 0

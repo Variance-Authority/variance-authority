@@ -1199,15 +1199,16 @@ can be `driven by the runner`:
 ```
 
 It passes the same comparison as `quadratic`: more calls at each size of one
-test, and more visits each call. But no instrumented function made the calls, so
-read the test to see who did:
+test, and more visits each call. But no instrumented function was seen
+making the calls, so the test's loop did, or a library the run did not
+instrument, such as a framework that calls your row component once for each row.
+Where the row reads `the runner, through X or directly`, X may have made them:
+look there first. Then read what the calls share:
 
-- **The test's loop, on one input**, as here: the application does quadratic
-  work wherever it calls as often.
-- **The test's loop, on a new input for each call**: no call pays for the
-  others. How one call grows with its own input is a separate question.
-- **A library the run did not instrument**, such as a framework that calls your
-  row component once for each row: the application does quadratic work already.
+- **One input**, as here: the work is quadratic wherever the application makes as
+  many calls.
+- **A new input for each call**: no call pays for the others. How one call grows
+  with its own input is a separate question.
 
 A row can also be `unproven`, which is a state, not a mark. Across different
 tests its calls each run and its visits each call rise together, and no one

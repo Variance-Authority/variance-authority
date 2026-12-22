@@ -352,6 +352,19 @@ fn the_runner_calling_once_per_item_of_a_list_the_test_built_at_that_size_is_dri
     assert!(row.driven && !row.quadratic && row.scale.is_empty(), "{row:?}");
 }
 
+#[test]
+fn a_function_whose_last_act_is_the_call_leaves_the_row_to_the_runner_and_is_named_as_through() {
+    // The test calls `h` n times and `h` ends by calling `g`: the tape never shows `h` again, so the runner has the calls.
+    const H: u32 = 2;
+    let at = |function, owner: Option<u32>| Some(Place { function, entry: owner.is_none(), owner, resume: false });
+    let places = [at(F, None), at(F, Some(0)), at(F, Some(0)), at(G, None), at(G, Some(3)), at(H, None)];
+    let tape = |n: u32| (0..n).flat_map(|_| [5, 3].into_iter().chain(std::iter::repeat_n(4, n as usize))).collect::<Vec<_>>();
+    let reads = [4, 8, 16].map(|n| Read { story: n as usize, family: 7, partial: false, edges: walk(&tape(n), &[], &places, &plain(3)).0 });
+    let rows = amplifiers(&reads);
+    let row = rows.iter().find(|row| row.callee == G).unwrap();
+    assert_eq!((row.caller, row.through, row.driven), (None, Some(H), true), "{row:?}");
+}
+
 /// `f` calls `h` per item, and `h` calls `g` as its last act: once `g` starts, the tape never shows `h` again.
 fn through_h(enclosing: Option<u32>) -> Vec<Edge> {
     const H: u32 = 2;

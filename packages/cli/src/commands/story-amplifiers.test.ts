@@ -94,18 +94,19 @@ describe('the callers that multiply work across the stories the flags name', () 
     );
   });
 
-  it('says a row no instrumented function calls is driven by the runner, and when that work is quadratic', () => {
+  it('says a row no instrumented function was seen calling is driven by the runner, and when that work is quadratic', () => {
     const row = {
       callee: { file: 'src/store.ts', name: 'Store/update', startLine: 8, endLine: 12 },
+      through: { file: 'src/store.ts', name: 'Store/dispatch', startLine: 14, endLine: 16 },
       stories: 4, beyond: 60000, callsPerEntry: [16, 128], visitsPerCall: [49, 385], quadratic: false, driven: true, growing: 0, growingIn: [], worst: [], scale: [],
     } as const;
     const amplifiers: Amplifiers = { stories: 4, edges: 1, partial: 0, unresolved: 0, unreadable: 0, found: [row] };
     const text = formatStory({ amplifiers }, 'text');
     expect(text).toContain(
-      '  driven by the runner, 1 of those shown: across three sizes or more of one test, each size makes more calls and more visits each call, and no instrumented function made the calls; where the test\'s own loop made them, the work is quadratic if the application calls it as often on one input, and where a library made them for the application, it already is\n',
+      '  driven by the runner, 1 of those shown: across three sizes or more of one test, each size makes more calls and more visits each call, and no instrumented function was seen making the calls: the test\'s own loop did, a library, or the function the row says they may have come through; the work is quadratic if the application makes as many calls on one input\n',
     );
     expect(text).toContain('  quadratic, 0 of those shown');
-    expect(text).toContain('16-128 calls each run  49-385 visits each call  in 4 stories  driven by the runner\n      the runner\n        calls src/store.ts:8-12 Store/update\n');
+    expect(text).toContain('16-128 calls each run  49-385 visits each call  in 4 stories  driven by the runner\n      the runner, through src/store.ts:14-16 Store/dispatch or directly\n        calls src/store.ts:8-12 Store/update\n');
     expect(JSON.parse(formatStory({ amplifiers }, 'json')).amplifiers.found).toEqual([row]);
   });
 
