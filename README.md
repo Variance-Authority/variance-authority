@@ -6,55 +6,94 @@
 
 # Variance Authority
 
-Which tests ran the code you’re about to change? Why did a passing checkout
-start failing? Variance Authority connects source, recorded test runs and
-visual changes so you and your coding agent can investigate an edit and review
-its effects. It works with the runner, editor and CI you already have.
-Start with a [hands-on tutorial](docs/tutorial-source.md),
-[find a guide for your task](docs/how-to.md),
-[look up a question](docs/agent-questions.md), or
-[understand the evidence](docs/evidence-field.md).
+**Run only the tests that ran the code you changed.**
 
-## Investigate an edit to a checkout
+[![npm version](https://img.shields.io/npm/v/@variance-authority/cli)](https://www.npmjs.com/package/@variance-authority/cli)
+[![CI](https://github.com/Variance-Authority/variance-authority/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/Variance-Authority/variance-authority/actions/workflows/check.yml)
+[![Regions of this repository its tests run](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FVariance-Authority%2Fvariance-authority%2Frefs%2Fbadge%2Fmain%2Fregions-run.json)](docs/review-coverage.md)
+[![MIT licence](https://img.shields.io/npm/l/@variance-authority/cli)](LICENSE)
 
-The [checkout example](examples/checkout-case) is a small shop whose Vitest
-suite [records which cases ran each line](docs/supported-frameworks.md#record-which-tests-ran-each-line).
-The commands come from `npm install --save-dev @variance-authority/cli`. After
-editing the discount cap in `applyDiscount`, ask which tests ran the changed
-region in the recorded version:
+Variance Authority records which lines each test runs, in the test runner you
+already use. When you change a line, that record picks the tests to run. When a
+test fails, it shows where the failing run went a different way from a passing
+one. Visual review traces a changed screen to the line that changed it.
 
-```text
-$ npm exec -- variance covering --since HEAD
-  src/pricing/apply-discount.ts
-    12-25 function applyDiscount — 6 cases
-      …
-    21-24 continuation applyDiscount — 4 cases
-      src/checkout/apply-coupon.test.ts > a coupon code is read whatever its case and spacing
-      src/checkout/apply-coupon.test.ts > a coupon over its minimum takes its share off the total
-      src/pricing/policy.test.ts > no coupon takes more than the policy allows
-      src/receipt/receipt.test.ts > a receipt names the coupon and the amount it took off
+[Documentation](https://variance-authority.dev) ·
+[Set up your runner](docs/supported-frameworks.md) ·
+[Tutorials](docs/tutorials.md) ·
+[Compare with your tools](docs/comparison.md)
+
+## One changed line, 6 test files instead of 201
+
+Change one line in [Zod](docs/selection-zod.md), a library with 202 test files:
+
+| Choose tests by | Test files to run |
+| --- | ---: |
+| The package graph | 201 |
+| The files that load the changed module | 197 |
+| **The record of what each test ran** | **6** |
+
+Two of the six ran the changed line. The other four have no complete record, so
+they always run. The six took 1.5 seconds, and the whole suite 8.2. Over sixty real commits,
+the record skipped 57% of the test file runs, and recording added no measurable
+time. [The method and the scripts](docs/selection-zod.md) are public.
+
+## What you can do with it
+
+- **Shorten CI and the edit loop.** [Leave out the tests a change did not
+  reach](docs/test-an-edit.md), and [split the rest across
+  jobs](docs/sharding.md) by how long each took last time.
+- **Find out why a test failed.** [Compare a passing and a failing
+  run](docs/test-stories.md) of the same test, down to the branch and the value
+  that differ.
+- **Review what changed on screen.** [Approve a visual change](docs/flows.md)
+  knowing which component and which line caused it, on machines you control.
+- **Catch a test rewritten to pass.** [Run the old tests on the new
+  code](docs/janus.md) when a change edits both.
+- **Find what no test checks.** [List the code a change leaves
+  unguarded](docs/how-to.md#choose-or-record-tests), then break it on purpose
+  and see which tests notice.
+- **Give your coding agent facts.** [Answer its
+  questions](docs/agent-workflows.md) about who uses a name or which tests ran a
+  line, through the CLI or MCP. It can find these guides in
+  [`llms.txt`](https://variance-authority.dev/llms.txt).
+
+## Try it
+
+You need Node.js 22.15 or newer.
+
+1. Follow the short setup for your runner:
+   [Vitest](docs/vitest.md) · [Jest](docs/jest.md) ·
+   [Rstest](docs/rstest.md) · [Playwright](docs/playwright.md) ·
+   [Storybook](docs/storybook.md) · [`node:test`](docs/node-test.md) ·
+   [JUnit on the JVM](docs/jvm.md) · [pytest](docs/python.md) ·
+   [Cargo](docs/rust.md)
+2. Run the whole suite once. That run writes the record.
+3. Change a line and run your tests again with one variable set:
+
+```bash
+$ VARIANCE_AUTHORITY_SINCE= npm test
+variance-authority: selected 12 of 340
 ```
 
-Six cases ran `applyDiscount` at the diff’s base, and four of them ran the
-lines the cap edit changes ([full output](examples/checkout-case/artifacts/change.txt)).
-Those four are the ones whose result can move with the cap: a coupon applied,
-the policy limit, and the receipt that prints the amount. They are where to look
-first. The count alone does not establish which tests are safe to skip: it says
-what ran before the edit, not what the edited code will reach.
+Step 3 is the same for Vitest, Jest, Rstest, Playwright and `node:test`. For the
+others, the runner's page gives the command.
 
-A separate edit raises the `SAVE10` minimum subtotal, and one coupon test
-starts failing. `variance story --compare outcome` sets the passing and
-failing runs of that test side by side: `isEligible=true` on both passing runs
-and `false` on both failures, so eligibility is where they diverged. It also
-names what it could not observe: the record holds no line-level regions for
-`src/pricing/coupons.ts` as those runs saw it, so that file was left out of the
-comparison ([output](examples/checkout-case/artifacts/execution.txt)).
+## Why you can trust a skipped test
 
-The same example finds [which files import their way to the
-policy](examples/checkout-case/artifacts/orientation.txt) from the source index
-alone, and [another worktree editing the cap line](examples/checkout-case/artifacts/coordination.txt)
-from Git. [Follow one change through](docs/README.md#follow-one-change-through)
-shows how each answer feeds the next.
+- **It runs everything when it is unsure.** If the record is missing or
+  incomplete, CI runs every test file, and the first line of output says why.
+- **The rule is model-checked.** The decision to skip a test is modelled in
+  [TLA+](https://lamport.azurewebsites.net/tla/tla.html). Our CI checks the
+  model, checks that deliberately wrong versions of the rule fail, and replays
+  the model's cases against the real code. [What the model
+  covers](docs/selection-safety.md#the-rule-is-model-checked).
+- **The whole suite still runs on your main branch.** That run makes the record.
+  It also catches [what a skip can miss](docs/selection-safety.md#what-no-record-shows),
+  such as a file a test reads without importing it.
+- **You can watch before you skip.** [Compare its choice with your full
+  run](docs/selection-safety.md#try-it-before-it-skips-anything) on your own pull
+  requests until you are convinced.
 
 ## See a visual change traced to source
 
@@ -62,8 +101,9 @@ shows how each answer feeds the next.
 | --- | --- | --- |
 | ![A blue Variance button before the change.](examples/readme-case/artifacts/before.png) | ![The same Variance button in purple after the change.](examples/readme-case/artifacts/after.png) | ![The generated image diff, highlighting the repainted button in red.](examples/readme-case/artifacts/diff.png) |
 
-The [generated report](examples/readme-case/artifacts/report.txt) names the
-component and declaration behind the repaint:
+The [generated report](examples/readme-case/artifacts/report.txt) lists one
+change to review: the `Button` component changed colour, nobody declared that
+change, and line 9 of `Button.js` caused it.
 
 ```text
 1 root(s): 0 authorized, 1 to review, 0 violation(s).
@@ -72,8 +112,8 @@ component and declaration behind the repaint:
       examples/readme-case/src/Button.js:9
 ```
 
-[Start from a UI state your harness already reaches](docs/start.md), or open
-its integration recipe directly.
+[Run this example](examples/readme-case) from a checkout, or start from a screen
+your tests already reach:
 
 | Existing host | Integration recipe |
 | --- | --- |
@@ -84,44 +124,15 @@ its integration recipe directly.
 | Application routes or a static build | [`@variance-authority/route-collector`](packages/route-collector/README.md#put-one-route-through-review) |
 | Custom renderer, store, or pipeline | [`@variance-authority/observe`](packages/observe/README.md#choose-the-entrypoint) |
 
-[Run the example](examples/readme-case) from a checkout to regenerate the
-report and images.
+## Go further
 
-## Use Variance with your agent or CI
-
-- [Connect your agent](docs/agent-workflows.md) through the installed CLI or
-  MCP. The skills shipped with the CLI help it choose a question and follow the
-  answer. Agents can discover the guides through
-  [`llms.txt`](https://variance-authority.dev/llms.txt).
-- [Connect a test runner](docs/supported-frameworks.md#record-which-tests-ran-each-line)
-  to record the cases that ran, on a [JVM](docs/jvm.md), with
-  [pytest](docs/python.md) or with [Cargo](docs/rust.md) too, and [choose how
-  CI passes that record to the next checkout](docs/record-lifecycle.md).
-- [Write the tests a change needs](docs/how-to.md#choose-or-record-tests):
-  `variance grow` lists the regions no test guards, `variance proves` breaks
-  each region to show which tests notice, and [`variance janus`](docs/janus.md)
-  runs the old tests on the new code.
-- [Choose a visual review setup](docs/flows.md) for local review, CI, or a
-  review service you deploy.
-
-## Documentation
-
-[Find a guide for your task](docs/README.md) at
-[variance-authority.dev](https://variance-authority.dev). The
-[package map](docs/architecture.md#packages) describes the library entry points
-and what each needs. [First principles](docs/first-principles.md) explains why
-understanding needs to keep pace with the ability to change software.
-
-### Where it fits
-
-[Adoption gates](docs/gates.md) explains which checks visual review can support.
-[Compare with the tools you already use](docs/comparison.md) for visual review,
-test selection, and coverage.
-
-Other examples cover [selection reuse](examples/selection-reuse),
-[structural changes](examples/structural-change), and
-[flake diagnosis](examples/dynamic-route-flake). The
-[external cases](cases/README.md) exercise real hosts and runners.
+- [Find a guide for your task](docs/how-to.md), or [look up a
+  question](docs/agent-questions.md).
+- [Follow a change through a small shop](examples/checkout-case), from the edit
+  to the failing test. The [external cases](cases/README.md) run real hosts and
+  runners.
+- Read [what each package is for](docs/architecture.md#packages) and [why the
+  project exists](docs/first-principles.md).
 
 ## Licence
 

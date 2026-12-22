@@ -284,6 +284,31 @@ which returned a smaller answer with nothing in it looking wrong. A local run
 accepts that kind of miss for a verdict in seconds; a gate does not, and the
 whole run on main is where one fails.
 
+## The rule is model-checked
+
+Some mistakes in a selector look like success: a test that should have run is
+skipped, and the run is green. So the decision to skip is also written as a
+model in [TLA+](https://lamport.azurewebsites.net/tla/tla.html), a language for
+describing a system's states precisely enough for a program to visit all of
+them. The central property is that a test that would fail is never skipped.
+
+On every pull request to Variance Authority, CI does three things:
+
+1. It checks each model in every state the model can reach.
+2. It checks deliberately wrong versions of the rule, such as one that trusts a
+   missing recording or an out-of-date dependency graph, and requires each one
+   to break a property. A model that accepts a wrong rule fails the check.
+3. It replays cases from the models against the real code. For selection after
+   a package update, that means real git checkouts, a real test run, and a
+   comparison of what was selected with what the model expects.
+
+Other models cover reusing records in a merge queue, joining the records of a
+sharded run, and keeping a visual approval.
+
+This is not a proof of the whole product. Each model is small and covers one
+decision, and it assumes the record is right about what ran. The dependencies
+listed in [what no record shows](#what-no-record-shows) are outside it.
+
 ## How sure you can be of one run
 
 You do not have to take a selection on trust. Each run says what it read:
