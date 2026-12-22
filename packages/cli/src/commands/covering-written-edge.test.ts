@@ -94,7 +94,13 @@ describe('a file edited since its recording, with a function written against an 
     const movedOf = async (tree: string, name: string) => (await askedOver(tree)).filter(({ cases, moved }) => moved && cases.includes(name)).map(({ lines }) => lines);
 
     expect(await movedOf(RECORDED.replace('    sum += price;\n', ''), 'discounts')).toEqual([[2, 5]]);
-    expect(await movedOf(RECORDED.replace('  let sum = 0;\n', ''), 'discounts')).toEqual([[1, 1]]);
+    expect(await movedOf(RECORDED.replace('  let sum = 0;\n', ''), 'discounts')).toEqual([[2, 5]]);
+  });
+
+  it('marks the range that holds a line written between two recorded ranges', async () => {
+    const ranges = await askedOver(RECORDED.replace('  if (rate <= 0) {', '  const kept = 1 - rate;\n  if (rate <= 0) {'));
+
+    expect(ranges.filter(({ cases, moved }) => cases.length > 0 && moved).map(({ lines }) => lines)).toEqual([[10, 10]]);
   });
 
   it('marks neither neighbour moved when only the blank line between them was removed', async () => {
