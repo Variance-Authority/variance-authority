@@ -10,6 +10,7 @@ import { decodeExecutionIndex, encodeAsSetExecutionIndex } from '@variance-autho
 import { landRun, writeCommitRuns } from '@variance-authority/sense/landing';
 import { markCarriedOwnStates, readOwnLayer } from '@variance-authority/sense/record-location';
 import { lastRunsOf, testPlaces } from '@variance-authority/sense/suites';
+import { replaying } from '../../../../tools/tla-plan-replaying.js';
 import { readFlags } from '../args.js';
 import { parseCoveringArgs } from '../covering-args.js';
 import { flagsFor, synopsisFor } from '../usage.js';
@@ -309,7 +310,8 @@ export function refund(price: number) {
     return Object.fromEntries(tests.map((test) => [test.name, lastRunsOf(place, FILE, [test])[0]!.runs.map(({ commit }) => commit)]));
   }
 
-  it.each(moved.map((plan) => ({ ...plan, after: plan.history.join(', ') })))('after $after: each case is read from the last run that ran it, and dated by it', async ({ steps, readFrom }) => {
+  it.each(moved.map((plan) => ({ plan, after: plan.history.join(', ') })))('after $after: each case is read from the last run that ran it, and dated by it', async ({ plan }) => {
+    const { steps, readFrom } = replaying(plan);
     const { ci, first, worktree, own } = await laidWorktree(home);
     const second = await publishedSource(ci);
     const mainline = [first, second, ...(steps.some((step) => 'over' in step && step.over === 3) || steps.filter(({ did }) => did === 'move').length === 2 ? [await pushedNext(ci)] : [])];
