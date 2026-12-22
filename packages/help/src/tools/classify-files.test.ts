@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Help } from '@variance-authority/package/help';
-import * as sense from '@variance-authority/sense';
+import * as senseCodeMap from '@variance-authority/sense/code-map';
+import * as senseNames from '@variance-authority/sense/names';
 import { classify } from './classify.js';
 import { classifyWords, unshownFiles, type Named } from './classify-words.js';
 
@@ -93,9 +94,9 @@ describe('the files a request spells', () => {
 
   it('says a spelled file was not looked up when no snapshot answers, rather than that it names nothing', () => {
     const refused = 'no source index was published';
-    vi.spyOn(sense, 'packageLayers').mockReturnValue({ current: true, packages: [] });
-    vi.spyOn(sense, 'classifyNames').mockReturnValue({ named: [], declared: [], refused });
-    vi.spyOn(sense, 'classifiedAreas').mockReturnValue({ areas: [], reached: 0, unresolved: 0, refused });
+    vi.spyOn(senseCodeMap, 'packageLayers').mockReturnValue({ current: true, packages: [] });
+    vi.spyOn(senseNames, 'classifyNames').mockReturnValue({ named: [], declared: [], refused });
+    vi.spyOn(senseNames, 'classifiedAreas').mockReturnValue({ areas: [], reached: 0, unresolved: 0, refused });
 
     const text = classify.run(HELP, { query: 'lib/a/loader.ts run_main.ts fix' }, { root: '/unused' });
 

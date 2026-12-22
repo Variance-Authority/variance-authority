@@ -12,8 +12,8 @@ import { relationsOfFiles } from '@variance-authority/core/relate';
 import { readPublishedSources, updateSourceIndex } from '../../published.js';
 import { layeredFiles, repositoryLayers } from '../cache-layers.js';
 import { changedLines } from '../diff-lines.js';
-import { keptDigests, keptTexts, narrowByExecution } from '../index.js';
-import { KEPT_TEXTS } from '../kept-texts.js';
+import { narrowByExecution } from '../file-readers.js';
+import { KEPT_TEXTS, keptDigests, keptTexts } from '../kept-texts.js';
 import { textAtRecording } from '../recorded-text.js';
 import { ELSEWHERE_TEST, patchTo, type Walk } from './carry-contract.js';
 

@@ -96,11 +96,12 @@ export async function suitesShare(
 }
 
 async function sharedSuites(root: string, options: SuitesShareOptions, here: Here, partial = false): Promise<SuiteShare> {
-  const selection = await import('@variance-authority/sense/test-selection');
-  const shared = (selection.declaredSuites(root) ?? []).filter(({ carry }) => carry === 'share').map(({ name }) => name).sort();
+  const { declaredSuites } = await import('@variance-authority/sense/suites');
+  const { cachedSuite } = await import('@variance-authority/sense/record-location');
+  const shared = (declaredSuites(root) ?? []).filter(({ carry }) => carry === 'share').map(({ name }) => name).sort();
   const suites = options.suite !== undefined ? [options.suite] : shared;
   if (suites.length === 0) throw new OperatorError('the root variance.config.json gives no suite to the share: name one with `"carry": "share"`');
-  const records = options.records.length === 0 ? undefined : await recordsOf(root, options.records, options.suite, shared, selection.cachedSuite);
+  const records = options.records.length === 0 ? undefined : await recordsOf(root, options.records, options.suite, shared, cachedSuite);
   const collected = options.collected === undefined ? undefined : await collectedOf(root, options.collected, suites);
   // A suite the queue ran none of has no record at this commit to publish.
   const ranNone = (suite: string) => partial && (records?.get(suite) ?? []).length === 0;
@@ -165,8 +166,8 @@ function suiteOptions(
  */
 async function rootSuite(config: string, root: string): Promise<string | undefined | null> {
   if ((await loadRenderless(config)) === undefined) return null;
-  const selection = await import('@variance-authority/sense/test-selection');
-  if ((selection.declaredSuites(root) ?? []).some(({ carry }) => carry === 'share')) return undefined;
+  const { declaredSuites } = await import('@variance-authority/sense/suites');
+  if ((declaredSuites(root) ?? []).some(({ carry }) => carry === 'share')) return undefined;
   return (await namedSuite(root)).name ?? null;
 }
 

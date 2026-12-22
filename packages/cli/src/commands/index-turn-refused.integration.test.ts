@@ -4,7 +4,7 @@ import { chmodSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from '
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { indexTurnPath, sourceIndexPath } from '@variance-authority/sense';
+import { indexTurnPath, sourceIndexPath } from '@variance-authority/sense/source-index';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { EXIT_CLEAN } from '../exit.js';
 import { indexOutput } from './index-command.js';

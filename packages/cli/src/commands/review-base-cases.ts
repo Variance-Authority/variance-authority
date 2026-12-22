@@ -4,7 +4,7 @@
  * gained or lost against them.
  */
 
-import type { ExecutionTest } from '@variance-authority/sense/test-selection';
+import type { ExecutionTest } from '@variance-authority/sense/execution';
 import { OperatorError } from '../exit.js';
 import { readExecutionTests, replacedCases } from './execution-input.js';
 import type { MainlineRecord } from './mainline-base.js';

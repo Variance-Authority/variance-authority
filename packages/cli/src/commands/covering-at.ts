@@ -17,11 +17,8 @@
 
 import {
   anyStopped,
-  askCoverageFile,
-  coveringChange,
   coveringTests,
   functionsUnder,
-  isTestCoverageFile,
   lineGrain,
   marksLoadTime,
   overwrittenOn,
@@ -29,20 +26,23 @@ import {
   regionsUnder,
   stateOf,
   stoppedBefore,
-  testFilesLoadingFromView,
   type CoveringOptions,
   type CoveringTest,
   type ExecutionBlock,
   type ExecutionIndex,
   type ExecutionModule,
   type ExecutionTest,
-  type HeldLines,
-  type Placement,
-  type CoveringChangeOptions,
-  type LeftOutLines,
   type RangeState,
   type SourceTestTarget,
-} from '@variance-authority/sense/test-selection';
+} from '@variance-authority/sense/execution';
+import { askCoverageFile, isTestCoverageFile } from '@variance-authority/sense/coverage';
+import {
+  coveringChange,
+  testFilesLoadingFromView,
+  type CoveringChangeOptions,
+} from '@variance-authority/sense/covering';
+import type { HeldLines, Placement } from '@variance-authority/sense/change';
+import type { LeftOutLines } from '@variance-authority/sense/grow-area';
 import type { Relations } from '@variance-authority/core/relate';
 import { OperatorError } from '../exit.js';
 import type { CoveringAt } from '../covering-args.js';

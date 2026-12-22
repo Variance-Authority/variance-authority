@@ -8,7 +8,7 @@
 import { decodeTestCoverage, encodeTestCoverage } from '../format.js';
 import { layCoverage } from '../format-layer.js';
 import type { EditReadings } from '../edit-readings.js';
-import type { CoverageBlock, TestCoverage } from '../index.js';
+import type { CoverageBlock, TestCoverage } from '../coverage.js';
 
 /** `current` laid over `previous` by the addon's lay, decoded: the runner's teardown, as a model. */
 export function laidCoverage(

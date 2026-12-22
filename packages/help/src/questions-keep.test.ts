@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import * as help from '@variance-authority/package/help';
-import { updateSourceIndex } from '@variance-authority/sense';
+import { updateSourceIndex } from '@variance-authority/sense/published';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readWorkspaceSnapshot } from './snapshot.js';
 import { publishWorkspaceFromIndex } from './refresh-native.js';

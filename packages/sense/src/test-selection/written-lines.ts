@@ -8,7 +8,7 @@
  * and read together — a region has both lines or neither.
  */
 
-import type { WrittenLines } from './index.js';
+import type { WrittenLines } from './coverage.js';
 import { LAYOUT } from './record-layout.js';
 
 export const NO_LINE = LAYOUT.coverage.noLine;

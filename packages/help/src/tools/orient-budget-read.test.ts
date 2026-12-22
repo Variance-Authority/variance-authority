@@ -2,7 +2,8 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { JourneysAround, JourneysCall, JourneysFile, LineHeld } from '@variance-authority/sense';
+import type { JourneysAround, JourneysCall, JourneysFile } from '@variance-authority/sense/journeys';
+import type { LineHeld } from '@variance-authority/sense/orient';
 import type { PackAsk } from './orient-budget.js';
 
 /**
@@ -19,11 +20,11 @@ const sense = vi.hoisted(() => ({
   caseBody: vi.fn(),
 }));
 
-vi.mock('@variance-authority/sense', async (actual) => ({ ...(await actual<object>()), ...sense }));
+vi.mock('@variance-authority/sense/journeys', async (actual) => ({ ...(await actual<object>()), ...sense }));
 
 const { budgetAsks } = await import('./orient-budget-read.js');
 const { packWithin } = await import('./orient-budget.js');
-const senseModule = await import('@variance-authority/sense');
+const senseNames = await import('@variance-authority/sense/names');
 
 let root: string;
 
@@ -75,7 +76,7 @@ beforeEach(() => {
 
 describe('the items packed around a line', () => {
   it.each([new Error('condition reader unavailable'), 'condition reader unavailable'])('qualifies a failed condition continuation while retaining source (%s)', (failure) => {
-    const binding = vi.spyOn(senseModule, 'conditionDefinitions').mockImplementationOnce(() => { throw failure; });
+    const binding = vi.spyOn(senseNames, 'conditionDefinitions').mockImplementationOnce(() => { throw failure; });
     try {
       const asks = budgetAsks(root, [{ said: 'src/b.ts:4', file: 'src/b.ts', line: 4 }], HELD, 'nothing is recorded');
       const answer = packWithin(asks, 1000);

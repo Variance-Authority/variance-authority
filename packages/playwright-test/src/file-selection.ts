@@ -21,7 +21,7 @@
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { kept, type SuiteSelection } from '@variance-authority/sense/test-selection';
+import { kept, type SuiteSelection } from '@variance-authority/sense/suites';
 import { fileOwner } from './test-coordinate.js';
 
 /** The `globalSetup` that reads the selection, by the path Playwright loads it from. */

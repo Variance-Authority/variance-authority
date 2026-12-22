@@ -13,7 +13,7 @@
 
 import { beyondReach, type BeyondReach, type Relations } from '@variance-authority/core/relate';
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { wholeEntry, withoutFiles } from '@variance-authority/sense/test-selection';
+import { wholeEntry, withoutFiles } from '@variance-authority/sense/stands';
 import type { InstallDiff } from './installed.js';
 import { listed, many } from './prose-counts.js';
 

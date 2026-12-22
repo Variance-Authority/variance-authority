@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { commitRunsFile, type CommitRuns } from '@variance-authority/sense/test-selection';
+import { commitRunsFile, type CommitRuns } from '@variance-authority/sense/commit-runs';
 import { OperatorError } from '../exit.js';
 import { runsBase } from './runs-base.js';
 

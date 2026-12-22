@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
-import { distanceByExecution } from './index.js';
+import { distanceByExecution } from './file-readers.js';
 import { distanceFromView, nearestFirst, type TestDistance } from './distance.js';
 import { eitherFace, indexFaces } from './faces.js';
 import { encodeTestCoverage } from './format.js';

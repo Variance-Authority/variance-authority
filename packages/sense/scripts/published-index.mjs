@@ -32,7 +32,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HERE = fileURLToPath(import.meta.url);
-const SENSE = resolve(HERE, '../../dist/index.js');
+const sense = (entry) => import(resolve(HERE, `../../dist/entries/${entry}.js`));
 const REPEATS = 3;
 
 if (process.argv[2] === '--row') {
@@ -117,19 +117,20 @@ async function main() {
 
 /** One operation in this process, printed as JSON with this process's peak RSS. */
 async function row(mode, root, indexArg) {
-  const sense = await import(SENSE);
+  const { publishedSources, sourcesWithin, updateSourceIndex } = await sense('published');
   const index = indexArg === '' ? undefined : indexArg;
   const from = performance.now();
   let out;
   if (mode === 'publish') {
-    const update = await sense.updateSourceIndex(root, index === undefined ? {} : { index });
+    const update = await updateSourceIndex(root, index === undefined ? {} : { index });
     out = { was: update.was, files: update.files, reread: update.reread, seeded: update.from !== undefined };
   } else if (mode === 'read') {
-    const published = await sense.publishedSources(root, {
+    const published = await publishedSources(root, {
       ci: true, step: 'variance index', announce() {}, ...(index === undefined ? {} : { index }),
     });
-    const records = sense.sourcesWithin(published.records, root, ['.'], []);
-    await sense.taintRecords(records, [sense.mockTaint()], { root, cache: published.cache });
+    const records = sourcesWithin(published.records, root, ['.'], []);
+    const { mockTaint, taintRecords } = await sense('taint');
+    await taintRecords(records, [mockTaint()], { root, cache: published.cache });
     out = { files: records.length, layers: published.generation.length };
   } else {
     throw new Error(`unknown row ${mode}`);

@@ -12,7 +12,8 @@
 
 // compass: variance-authority.report.agent-surface
 
-import { checkoutListing, recordedPaths, type CheckoutListing } from '@variance-authority/sense';
+import { checkoutListing, type CheckoutListing } from '@variance-authority/sense/checkout-path';
+import { recordedPaths } from '@variance-authority/sense/recorded';
 
 /**
  * Throw when `path`, a file or a directory, is in neither the recording nor the

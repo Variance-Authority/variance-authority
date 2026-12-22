@@ -143,12 +143,9 @@ answer from the API:
 // select.ts, in a package with "type": "module".
 // Run it with your own TypeScript runner, or drop the types and run it as .mjs.
 import { readFile } from 'node:fs/promises';
-import {
-  changedLines,
-  narrowByExecution,
-  testCoverageFile,
-  textAtRecording,
-} from '@variance-authority/sense/test-selection';
+import { changedLines, textAtRecording } from '@variance-authority/sense/change';
+import { narrowByExecution } from '@variance-authority/sense/selection';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
 
 const root = process.cwd();
 const diff = await readFile('change.diff', 'utf8');
@@ -229,13 +226,10 @@ through `root` when you pass it. The composition calls the same stages, so a
 stage asked alone answers as it does inside the whole:
 
 ```ts
-import {
-  askCoverageFile,
-  changeOfFiles,
-  testsEnteringFromView,
-  testsLoadingFromView,
-  testCoverageFile,
-} from '@variance-authority/sense/test-selection';
+import { askCoverageFile } from '@variance-authority/sense/coverage';
+import { changeOfFiles } from '@variance-authority/sense/change';
+import { testsEnteringFromView, testsLoadingFromView } from '@variance-authority/sense/selection';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
 
 const files = ['src/cart.ts', 'src/cart.css'];
 const { entered, unanswered } = askCoverageFile(testCoverageFile(process.cwd()), (view) =>
@@ -1555,11 +1549,9 @@ path from the change to it, counted only through the modules that test actually
 covered.
 
 ```ts
-import {
-  distanceByExecution,
-  indexFaces,
-  testCoverageFile,
-} from '@variance-authority/sense/test-selection';
+import { distanceByExecution } from '@variance-authority/sense/selection';
+import { indexFaces } from '@variance-authority/sense/case-said';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
 
 // `relations` comes from the scan below; `diff` is the same unified diff.
 const { narrowing, distances } = await distanceByExecution(
@@ -1620,7 +1612,7 @@ it.
 discover current test files and does not run them:
 
 ```ts
-import { atDistance, distanceRange, remaining } from '@variance-authority/sense/test-selection';
+import { atDistance, distanceRange, remaining } from '@variance-authority/sense/narrowing';
 
 // `distances` is the array `distanceByExecution` returned above.
 const { from, to } = distanceRange('0-2') ?? { from: 0, to: Number.MAX_SAFE_INTEGER };
@@ -1673,7 +1665,11 @@ npm install --save-dev @variance-authority/sense @variance-authority/core
 
 ```ts
 import { affectedBy, relationsOfFiles } from '@variance-authority/core/relate';
-import { readPublishedSources, sourcesWithin, updateSourceIndex } from '@variance-authority/sense';
+import {
+  readPublishedSources,
+  sourcesWithin,
+  updateSourceIndex,
+} from '@variance-authority/sense/published';
 
 const root = process.cwd();
 const update = await updateSourceIndex(root);
@@ -1746,7 +1742,11 @@ publishes it and every reader reads it, so a checkout pays for its diff once
 rather than once per reader:
 
 ```ts
-import { publishedSources, sourcesWithin, updateSourceIndex } from '@variance-authority/sense';
+import {
+  publishedSources,
+  sourcesWithin,
+  updateSourceIndex,
+} from '@variance-authority/sense/published';
 import { isCI } from 'ci-info';
 
 // The step: absorb what changed since the last update, as one appended layer.
@@ -1980,7 +1980,11 @@ parse cache and the record cache are left as they were read, so the same scan
 can be viewed under several taints, or none.
 
 ```ts
-import { readPublishedSources, sourcesWithin, updateSourceIndex } from '@variance-authority/sense';
+import {
+  readPublishedSources,
+  sourcesWithin,
+  updateSourceIndex,
+} from '@variance-authority/sense/published';
 import { mockTaint, taintFile, taintRecords } from '@variance-authority/sense/taint';
 import { affectedBy, relationsOfFiles } from '@variance-authority/core/relate';
 
@@ -2102,7 +2106,7 @@ each file uses what its parse imports; an edge a taint added was never parsed,
 so it is read as used whole:
 
 ```ts
-import { runGraphOf } from '@variance-authority/sense';
+import { runGraphOf } from '@variance-authority/sense/taint';
 
 const relations = await runGraphOf(records, { root: '.', cache: source.cache, taints: [await taintFile('variance.taint.json')] });
 ```
@@ -2115,8 +2119,9 @@ Where both exist, `auditTaints` compares one with the other and names every
 disagreement as a coordinate to look at:
 
 ```ts
-import { auditTaints } from '@variance-authority/sense';
-import { readTestCoverage, testCoverageFile } from '@variance-authority/sense/test-selection';
+import { auditTaints } from '@variance-authority/sense/taint';
+import { readTestCoverage } from '@variance-authority/sense/coverage';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
 
 // `relations` and `tainted` come from the sample above.
 const coverage = await readTestCoverage(testCoverageFile(process.cwd()));
@@ -2143,10 +2148,8 @@ blocks a module has and which test files covered each one — read the snapshot 
 its logical model:
 
 ```ts
-import {
-  readTestCoverage,
-  testCoverageFile,
-} from '@variance-authority/sense/test-selection';
+import { readTestCoverage } from '@variance-authority/sense/coverage';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
 
 const coverage = await readTestCoverage(testCoverageFile(process.cwd()));
 
@@ -2202,12 +2205,9 @@ rows for the test files both observed whole, and its `present` says which
 baseline test files the checkout still holds; the rest are listed as removed:
 
 ```ts
-import {
-  driftChange,
-  driftFromWalk,
-  readTestCoverage,
-  testCoverageFile,
-} from '@variance-authority/sense/test-selection';
+import { driftChange, driftFromWalk } from '@variance-authority/sense/drift';
+import { readTestCoverage } from '@variance-authority/sense/coverage';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
 
 const coverage = await readTestCoverage(testCoverageFile(process.cwd()));
 const { rows } = driftFromWalk(relations, coverage.modules, ['test/setup.ts'], {
@@ -2234,15 +2234,11 @@ native addon and reads nothing but the shards:
 
 ```ts
 import { readFile } from 'node:fs/promises';
-import {
-  combineRecords,
-  landedCoverage,
-  openTestCoverage,
-  prepareRecord,
-  testCoverageFile,
-  withIndexLock,
-  writeCoverageBytes,
-} from '@variance-authority/sense/test-selection';
+import { combineRecords, landedCoverage } from '@variance-authority/sense/landing';
+import { openTestCoverage } from '@variance-authority/sense/record';
+import { prepareRecord } from '@variance-authority/sense/mainline';
+import { testCoverageFile, writeCoverageBytes } from '@variance-authority/sense/record-location';
+import { withIndexLock } from '@variance-authority/sense/record-upkeep';
 
 const combined = 'artifacts/coverage.bin';
 const { commit, tests } = combineRecords(['shard-1/coverage.bin', 'shard-2/coverage.bin'], combined);
@@ -2404,16 +2400,18 @@ journals or snapshots accepts the other's.
 
 ## See where two observers parted
 
-`journeysApart` answers a question no static reading of the same code can: one
+`journeyDivergences` answers a question no static reading of the same code can: one
 file, two observers, and not the same path through it. Three stories mount
 `CartCard`, one of them clicks Remove, and the `onClick` body is a region the
 other two have never been inside — same file, same import graph, same props.
 
 ```ts
-import { journeysApart, testCoverageFile } from '@variance-authority/sense/test-selection';
+import { journeyDivergences, readTestCoverage } from '@variance-authority/sense/coverage';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
 
 // `subjectsThisRunPainted` is the list of subject ids your driver just recorded.
-const apart = await journeysApart(testCoverageFile(process.cwd()), {
+const coverage = await readTestCoverage(testCoverageFile(process.cwd()));
+const apart = journeyDivergences(coverage, {
   observers: subjectsThisRunPainted,
 });
 
@@ -2447,11 +2445,13 @@ a complete instrumented run. Scan both product and test directories, then join
 those records to the snapshot:
 
 ```ts
-import { readPublishedSources, sourcesWithin, updateSourceIndex } from '@variance-authority/sense';
 import {
-  deviationOfTests,
-  testCoverageFile,
-} from '@variance-authority/sense/test-selection';
+  readPublishedSources,
+  sourcesWithin,
+  updateSourceIndex,
+} from '@variance-authority/sense/published';
+import { deviationOfTests } from '@variance-authority/sense/selection';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
 
 const root = process.cwd();
 const update = await updateSourceIndex(root);
@@ -2498,7 +2498,7 @@ import {
   coveringTests,
   coveringTestsInFile,
   type ExecutionIndex,
-} from '@variance-authority/sense/test-selection';
+} from '@variance-authority/sense/execution';
 
 const index: ExecutionIndex = {
   tests: [{ id: 'cart/staff', file: 'test/cart.test.ts', name: 'applies the staff discount' }],
@@ -2603,11 +2603,8 @@ not lost because the cases that ran stopped reaching it.
 
 ```ts
 import { readFile } from 'node:fs/promises';
-import {
-  coveringTests,
-  decodeExecutionIndex,
-  testCoverageFile,
-} from '@variance-authority/sense/test-selection';
+import { coveringTests, decodeExecutionIndex } from '@variance-authority/sense/execution';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
 
 const index = decodeExecutionIndex(await readFile(testCoverageFile(process.cwd())));
 const walked = coveringTests(index, { file: 'src/cart/total.ts', line: 14 });
@@ -2827,12 +2824,9 @@ disagree exactly at the renamed and binary paths a review is least able to
 check.
 
 ```ts
-import {
-  changedLines,
-  coveringChange,
-  formatCoveringChange,
-  testCoverageFile,
-} from '@variance-authority/sense/test-selection';
+import { changedLines } from '@variance-authority/sense/change';
+import { coveringChange, formatCoveringChange } from '@variance-authority/sense/covering';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
 
 const changed = coveringChange(index, changedLines(patch));
 console.log(formatCoveringChange(changed, { from: testCoverageFile(process.cwd()) }));
@@ -2901,15 +2895,58 @@ same under every host:
 | `@variance-authority/sense/precondition` | `variancePrecondition`, to record the state the running case ran under | nothing; a call outside a recording does nothing |
 | `@variance-authority/sense/case-journey` | the running case's journey id, to put on a request to a service | a case recorded by `withJourneyCoverage` |
 | `@variance-authority/sense/rstest` | the same as an Rspack loader and a reporter, for a suite Rstest bundles | Rstest `^0.12.0` and product tests |
+| `@variance-authority/sense/probes-loader` | the loader that places the probes in a build Rspack or webpack bundles; `testSelectionRule` names it by path | Rspack or webpack |
 | `@variance-authority/sense/rstest-loader`, `/rstest-after-loader` | the two loaders `withTestSelection` names by path, for a configuration assembled by hand | Rstest `^0.12.0` |
+| `@variance-authority/sense/node-test` | `runNodeTest`, recording and selecting for a `node:test` suite in place of `node --test` | Node 22.15 or newer |
 | `@variance-authority/sense/runner` | recording from a runner with no seam: opening and folding the run, instrumenting what it loads, and bracketing each test file and case | Node 22.15 or newer, and one test file at a time per process |
-| `@variance-authority/sense/test-selection` | selecting from a diff, placing a selection by distance, reading, folding and writing the snapshot, measuring deviation, and `coveringTests` | the snapshot a runner or journal seam wrote; an import graph for the distance and asset walks |
+| `@variance-authority/sense/record-location` | where a suite keeps its record in this checkout, `testCoverageFile`, and the layers a run writes over it | a checkout |
+| `@variance-authority/sense/selection` | selecting test files for a change from a record: `selectTestFiles`, `narrowByExecution`, and each stage they compose. The options `sourceAt`, `keptDigests` and `keptText` hand it the texts a record was made from | the record a wrapped run wrote, and a diff |
+| `@variance-authority/sense/narrowing` | the reasons a selection narrows by: importers, routes, distance (`atDistance`) and references | a record or an import graph |
+| `@variance-authority/sense/selection-run` | what a selecting run is handed by its environment | a wrapped run |
+| `@variance-authority/sense/sessions` | a V8 session read against the sources it ran | a V8 coverage session |
+| `@variance-authority/sense/change` | a diff as lines and regions, `changedLines`, placed in the text a record was made from | a unified diff |
+| `@variance-authority/sense/suites` | the suites a repository declares, and how test files are placed: shard, order, precision step | a checkout |
+| `@variance-authority/sense/mainline` | the mainline's record: the nearest one, fetched, seeded or pinned, and the install it ran on | a checkout |
+| `@variance-authority/sense/commit-runs` | reading which commits a record holds a run of | a record |
+| `@variance-authority/sense/stands` | one question asked of several commits a record stands on | a record that kept its commits |
+| `@variance-authority/sense/job-record` | the record one CI job writes, and moving a milestone onto it | a CI job's checkout |
+| `@variance-authority/sense/landing` | landing the shards of one run into one record, and naming the commits it holds | the shards' records |
+| `@variance-authority/sense/record-upkeep` | the writers' lock, pruning, what has landed since a record was made, and the machine a run was timed on | a checkout |
+| `@variance-authority/sense/coverage` | the snapshot: its model, opening, reading and writing its file, and where two readings diverge | a record |
+| `@variance-authority/sense/coverage-count` | coverage counted by kind, distance, owner and fan-in, from an open record | a record |
+| `@variance-authority/sense/covering` | the tests that stand on a change or a place in the source, and the text that says so; `keptTexts` and `keptDigests` read the texts a run kept | a record |
+| `@variance-authority/sense/execution` | the execution index: which test entered which region, `coveringTests`, and a region's state | an execution index |
+| `@variance-authority/sense/cases` | the case index of a record: rows, times, attempts, eyes and motion, and its sections unpacked for a reader without zstd | a record that kept its cases |
+| `@variance-authority/sense/case-said` | what a case is named, and what it said while it ran | a record that kept its cases |
+| `@variance-authority/sense/journeys` | the routes recorded cases took | a record that kept its cases |
+| `@variance-authority/sense/story` | the stories recorded cases left: reading, listing and comparing them | a case recorded under `VARIANCE_AUTHORITY_STORY` |
+| `@variance-authority/sense/recorded` | what recorded runs reported: attempts, checks, durations, failures and traces | a record |
+| `@variance-authority/sense/cargo` | recording a Cargo test suite | Cargo |
+| `@variance-authority/sense/pytest` | recording a pytest suite | pytest |
+| `@variance-authority/sense/jest-journeys` | finishing the journey files a Jest run leaves, and stitching several into one | a Jest run that recorded journeys |
+| `@variance-authority/sense/jest-cache` | where Jest keeps its transform cache, for a host cache to carry | the project's own Jest |
+| `@variance-authority/sense/distill` | what a test file loads and never enters | a record |
+| `@variance-authority/sense/drift` | modules a run loaded that the import graph did not expect, and declared entry points | a record and an import graph |
+| `@variance-authority/sense/grow-area` | where a suite can grow | a record |
+| `@variance-authority/sense/grow` | whether a new case closes the gap it was written for | a record from before the case and one from after |
+| `@variance-authority/sense/janus` | serving the base beside the change | a checkout with its history |
+| `@variance-authority/sense/protection` | how strongly a suite protects a region, and how far that question goes before it stops | a record, and a checkout with its history |
+| `@variance-authority/sense/source-index` | reading a repository's files into records, and copying, sharing and locking them | a readable checkout and the native addon |
+| `@variance-authority/sense/published` | the sources an index publishes: `updateSourceIndex` brings them up to date and `readPublishedSources` reads them | a source index |
+| `@variance-authority/sense/checkout` | a checkout's texts, commits and working tree, as git holds them | git and a checkout |
+| `@variance-authority/sense/branches` | what landed on the mainline, and what other branches have not merged yet | git and a checkout with its history |
+| `@variance-authority/sense/packages` | package boundaries: owners, cycles, tiers, layers, import rules and the globs they are written in | a source index |
+| `@variance-authority/sense/code-map` | packages, layers, roles and file cycles in one map | a source index |
+| `@variance-authority/sense/names` | the names a repository declares, classified, and who uses them | a source index |
+| `@variance-authority/sense/declarations` | where each component a module declares is declared, for attribution | a source index |
+| `@variance-authority/sense/orient` | what surrounds a file | a source index |
+| `@variance-authority/sense/typescript` | the TypeScript project a repository declares, and which files use it | a checkout |
+| `@variance-authority/sense/help-question` | a help question reduced to the one it repeats | nothing |
 | `@variance-authority/sense/cache-root` | `cacheRootFor`, the checkout's cache directory, without loading the parser and resolver | a checkout |
 | `@variance-authority/sense/checkout-path` | `checkoutPath`, a path asked about spelled the way the recording spells it, or why it is outside the checkout, without loading the parser and resolver | a checkout |
 | `@variance-authority/sense/side-effects` | `declaresSideEffects(files)`, which of these modules their package's `sideEffects` names, the reading test selection uses | absolute paths |
 | `@variance-authority/sense/memory-ceiling` | `guardMemory(command)`, called first by a program's entry: this process warns on stderr past half its memory limit and stops itself at the limit, `VARIANCE_AUTHORITY_MEMORY_LIMIT` MiB or 20 GiB, and a limit it cannot read exits 2 at once, all without loading the parser and resolver | the native addon; without it, nothing is watched |
 | `@variance-authority/sense/rarity` | `rarityNative` and `saturationNative`, the ranking weights the addon defines, without loading the parser and resolver | the native addon |
-| `@variance-authority/sense` | the source index: `updateSourceIndex`, `readPublishedSources`, `sourcesWithin` | a readable checkout and the native addon |
 | `@variance-authority/sense/read` | `readModule` when a module's source text already comes from a VFS, editor, or bundler | a file id and source string |
 | `@variance-authority/sense/lock` | reading which packages an install changed between two revisions, and how they rest on each other | the lockfile's text at both revisions; nothing else, and no `node_modules` |
 | `@variance-authority/sense/taint` | joining a second table of imports onto scanned records, and auditing it against the record | the records, and a table or a reader that produces the diff |

@@ -1,5 +1,7 @@
 // compass: variance-authority/runtime/attention
-import { declaredSuites, type ExecutionIndex, type LineRange } from '@variance-authority/sense/test-selection';
+import { declaredSuites } from '@variance-authority/sense/suites';
+import type { ExecutionIndex } from '@variance-authority/sense/execution';
+import type { LineRange } from '@variance-authority/sense/change';
 import type { Relations } from '@variance-authority/core/relate';
 import { messageOf } from '../config-values.js';
 import { OperatorError } from '../exit.js';

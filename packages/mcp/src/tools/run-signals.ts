@@ -1,4 +1,4 @@
-import { checkoutPath } from '@variance-authority/sense';
+import { checkoutPath } from '@variance-authority/sense/checkout-path';
 import type { TestState, VantageState, WatchedTest } from '@variance-authority/vantage';
 import { limitOf } from './limit.js';
 import { spellingOf } from './spelling.js';

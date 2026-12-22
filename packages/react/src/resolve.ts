@@ -1,6 +1,7 @@
-import { isVendorPath, parseStackFrames } from '@variance-authority/core/attribute';
 import {
+  isVendorPath,
   jsxSourceOf,
+  parseStackFrames,
   type OwnerFrame,
   type Provenance,
   type SourceLocation,

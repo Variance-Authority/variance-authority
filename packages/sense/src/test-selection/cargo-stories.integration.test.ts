@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 const { readAmplifiers } = (await import('../../dist/story/amplifiers.js')) as typeof import('../story/amplifiers.js');
 const { answerStory } = (await import('../../dist/story/answer.js')) as typeof import('../story/answer.js');
 const { storyDirectory } = (await import('../../dist/story/directory.js')) as typeof import('../story/directory.js');
-const { recordCargo } = (await import('../../dist/test-selection/index.js')) as typeof import('./index.js');
+const { recordCargo } = (await import('../../dist/test-selection/cargo-recording.js')) as typeof import('./cargo-recording.js');
 
 const repository = resolve(fileURLToPath(new URL('.', import.meta.url)), '../../../..');
 const fixture = resolve(repository, 'packages/sense/test/fixtures/cargo-grows');

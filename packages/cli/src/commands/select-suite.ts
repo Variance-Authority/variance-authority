@@ -10,7 +10,7 @@
  */
 
 import type { Relations } from '@variance-authority/core/relate';
-import type { SuiteSelection } from '@variance-authority/sense/test-selection';
+import type { SuiteSelection } from '@variance-authority/sense/suites';
 import { inLeg, type Leg } from './select-leg.js';
 import { fellTo } from './select-local.js';
 import { skippableTests, type SelectInput, type TestSelection } from './select.js';

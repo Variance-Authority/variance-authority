@@ -1,5 +1,5 @@
 /**
- * `@variance-authority/sense/test-selection` — the same instrument, scoped to one
+ * `@variance-authority/sense/cases` — the instrument of a run, scoped to one
  * test case.
  *
  * The file-level seam next door ([`vitest.ts`](./vitest.ts)) answers *which files
@@ -129,7 +129,7 @@ import { saidAcross, type Said } from './case-said.js';
 import type { ExecutionBlock, ExecutionCrossing, ExecutionIndex, ExecutionTest } from './reverse.js';
 import { isWritten } from './written-lines.js';
 import type { CaseLines } from './case-lines.js';
-import type { CoverageBlock, WrittenLines } from './index.js';
+import type { CoverageBlock, WrittenLines } from './coverage.js';
 import type { SetExecutionModule } from './execution-set-format.js';
 import { linesAcross, linesOverIndex, type ReachedLines } from './reached-lines.js';
 import { pagesAcross, visitsOverIndex, type CaseVisits, type ReachedVisit } from './case-visits.js';

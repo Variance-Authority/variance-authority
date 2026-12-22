@@ -5,22 +5,17 @@ import { dirname, resolve } from 'node:path';
 import { describe, expect, test, vi } from 'vitest';
 import { cacheLayers, cacheRootFor, layeredFiles, repositoryLayers } from './cache-layers.js';
 import { caseSectionsAt, recordOfCases, withoutCoverage } from './case-record.js';
-import { commitRunsFile } from './commit-runs.js';
+import { commitRunsFile } from './commit-runs-read.js';
 import { CrossingSets } from './crossing-sets.js';
 import { encodeSetExecutionIndex } from './execution-set-format.js';
 import { encodeRecordedEyes } from './eyes-record.js';
-import {
-  mainlineReadRoot,
-  readTestCoverage,
-  readableTestCoverage,
-  RecordWithoutCoverage,
-  seedTestCoverage,
-  testCoverageFile,
-  writeFetchedMainline,
-  writeTestCoverage,
-  type TestCoverage,
-} from './index.js';
-import { noteSeeded } from './record-location.js';
+import { mainlineReadRoot, writeFetchedMainline } from './mainline-layer.js';
+import { readTestCoverage, writeTestCoverage } from './coverage-snapshot.js';
+import { readableTestCoverage } from './nearest-record.js';
+import { RecordWithoutCoverage } from './format-validation.js';
+import { testCoverageFile } from './record-location.js';
+import type { TestCoverage } from './coverage.js';
+import { noteSeeded, seedTestCoverage } from './seed-record.js';
 import { withIndexLock } from './index-lock.js';
 import { prepareRecord } from './replaced-record.js';
 

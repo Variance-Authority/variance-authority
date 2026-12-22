@@ -3,7 +3,8 @@ import { mkdir, mkdtemp, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
-import { applyPrune, pinnedMainlines, writeFetchedMainline } from '@variance-authority/sense/test-selection';
+import { applyPrune } from '@variance-authority/sense/record-upkeep';
+import { pinnedMainlines, writeFetchedMainline } from '@variance-authority/sense/mainline';
 import '../bin.fixture.js';
 import { main } from '../bin.js';
 import {

@@ -10,7 +10,7 @@ import { INSTRUMENTATION_ID, instrument } from '../instrument/index.js';
 import { encodeTestCoverage } from './format.js';
 import { layCoverage } from './format-layer.js';
 import { openTestCoverage } from './format-view.js';
-import type { CoverageBlock, TestCoverage } from './index.js';
+import type { CoverageBlock, TestCoverage } from './coverage.js';
 import { coverageBlock } from './coverage-rows.js';
 import { laidCoverage } from './__fixtures__/laid.js';
 import { narrowByExecutionFromView } from './select.js';

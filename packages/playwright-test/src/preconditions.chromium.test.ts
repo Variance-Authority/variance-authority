@@ -6,7 +6,8 @@ import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { chromium } from '@playwright/test';
-import { caseHeard, decodeExecutionIndex, rowOf, type ExecutionIndex } from '@variance-authority/sense/test-selection';
+import { caseHeard, rowOf } from '@variance-authority/sense/case-said';
+import { decodeExecutionIndex, type ExecutionIndex } from '@variance-authority/sense/execution';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 // A real Playwright run over a spec that says what its cases arranged, from the

@@ -3,9 +3,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { caseSectionsOf, recordOfCases, withCaseSections } from './case-record.js';
-import { commitRunsFile, readCommitRuns, writeCommitRuns } from './commit-runs.js';
+import { commitRunsFile, readCommitRuns } from './commit-runs-read.js';
+import { writeCommitRuns } from './commit-runs.js';
 import { decodeTestCoverage, encodeTestCoverage } from './format.js';
-import type { TestCoverage } from './index.js';
+import type { TestCoverage } from './coverage.js';
 import { restateRecord } from './record-restate.js';
 
 const MERGE = 'a'.repeat(40);

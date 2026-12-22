@@ -1,5 +1,5 @@
 import type { EyesArchive, TargetSnapshot } from '@variance-authority/eyes';
-import type { ExecutionIndex } from '@variance-authority/sense/test-selection';
+import type { ExecutionIndex } from '@variance-authority/sense/execution';
 import { describe, expect, it } from 'vitest';
 import type { ObservabilitySubject } from '../observability-subject.js';
 import { observabilityToolByName } from '../tools.js';

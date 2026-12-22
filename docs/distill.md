@@ -376,7 +376,6 @@ gathers what each loaded for nothing under the import that brought it in:
 ```text
 Loaded, and entered by no case of the test file that loaded it: 951 module load(s), 198296 line(s).
   packages/sense/src/test-selection/kept-install.ts imports packages/sense/src/lock/read.ts: 6 module(s) in 6 test file(s), 4476 line(s)
-  packages/sense/src/test-selection/index.ts imports packages/sense/src/test-selection/select.ts: 3 module(s) in 6 test file(s), 4218 line(s)
   ...
   No one import brings these in alone: 103 module(s) in 6 test file(s), 119268 line(s)
 ```

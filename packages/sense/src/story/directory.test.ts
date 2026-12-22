@@ -3,7 +3,7 @@ import { mkdtemp, readdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { testCoverageFile } from '../test-selection/index.js';
+import { testCoverageFile } from '../test-selection/record-location.js';
 import { askedForStories, storyDirectories, storyDirectory } from './directory.js';
 
 /**

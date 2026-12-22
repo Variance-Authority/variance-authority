@@ -50,7 +50,7 @@ import { appendFileSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { RUNTIME_EDGES, affectedBy, dependenciesOf, idOf, nodeAt, relationsOfFiles } from '@variance-authority/core/relate';
-import { publishedSources } from '@variance-authority/sense';
+import { publishedSources } from '@variance-authority/sense/published';
 import ciInfo from 'ci-info';
 import picomatch from 'picomatch';
 

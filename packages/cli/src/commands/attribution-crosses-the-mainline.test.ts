@@ -2,16 +2,11 @@ import { readFile, realpath, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  caseSectionsAt,
-  encodeAsSetExecutionIndex,
-  readTestCoverage,
-  recordedEyesAt,
-  rowOf,
-  testCoverageFile,
-  withCaseSections,
-  type ExecutionTest,
-} from '@variance-authority/sense/test-selection';
+import { caseSectionsAt, recordedEyesAt, withCaseSections } from '@variance-authority/sense/cases';
+import { encodeAsSetExecutionIndex, type ExecutionTest } from '@variance-authority/sense/execution';
+import { readTestCoverage } from '@variance-authority/sense/coverage';
+import { rowOf } from '@variance-authority/sense/case-said';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { readFlags } from '../args.js';
 import { parseCoveringArgs } from '../covering-args.js';
 import { flagsFor, synopsisFor } from '../usage.js';

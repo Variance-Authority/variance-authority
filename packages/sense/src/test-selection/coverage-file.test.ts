@@ -7,7 +7,7 @@ import { encodeTestCoverage } from './format.js';
 import { openTestCoverage } from './format-view.js';
 import { selectTestFilesFromView } from './select.js';
 import type { Bytes } from './columns.js';
-import type { TestCoverage } from './index.js';
+import type { TestCoverage } from './coverage.js';
 
 /**
  * A snapshot whose columns are stored as runs.

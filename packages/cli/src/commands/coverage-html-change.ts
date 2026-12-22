@@ -10,7 +10,8 @@
  */
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import type { FileChange, TestFileMotion } from '@variance-authority/sense/test-selection';
+import type { FileChange } from '@variance-authority/sense/coverage-count';
+import type { TestFileMotion } from '@variance-authority/sense/cases';
 import { files, grouped, paired, ratio, short, startedStopped } from './coverage-summary.js';
 import { section, text } from './report-html-elements.js';
 import type { Coverage } from './coverage.js';

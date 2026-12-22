@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BUNDLE, BUNDLE_FUNCTIONS, BUNDLE_MAP, MAIN, MATH } from './__fixtures__/session.js';
 import { sourceCut } from './coverage-rows.js';
-import type { CoverageBlock, CoverageModule } from './index.js';
+import type { CoverageBlock, CoverageModule } from './coverage.js';
 import { sessionSources, sessionsAgainst, type NamedSession, type SessionRead, type SessionSource } from './session.js';
 
 /** Each function of `file` by its region's name, with what the session says of it. */

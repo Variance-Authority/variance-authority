@@ -26,8 +26,8 @@ file runs in one of the two legs. A test new since the recording runs in both,
 or in the first alone in a [shard](sharding.md). One recorded incomplete runs by
 the shortest import path it ran to a changed file it loaded, or the second if none.
 [Run the tests an edit needs](test-an-edit.md) is the page about that loop. The
-rest of this page is for a repository that composes the legs itself, across
-several test hosts, from the API in `@variance-authority/sense/test-selection`.
+rest is for a repository that composes the legs itself, across several test
+hosts, from `@variance-authority/sense/selection` and `sense/narrowing`.
 
 To turn distance into a run yourself, you supply four things:
 
@@ -49,11 +49,9 @@ discovery, or the runner itself.
 narrowing and the distances it can place:
 
 ```ts
-import {
-  distanceByExecution,
-  indexFaces,
-  testCoverageFile,
-} from '@variance-authority/sense/test-selection';
+import { distanceByExecution } from '@variance-authority/sense/selection';
+import { indexFaces } from '@variance-authority/sense/case-said';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
 
 // `diff` is a unified diff and `relations` is the caller's import graph.
 const { narrowing, distances } = await distanceByExecution(
@@ -97,11 +95,7 @@ After that join, distance can divide the measured part of `selected` into
 ranges:
 
 ```ts
-import {
-  atDistance,
-  distanceRange,
-  remaining,
-} from '@variance-authority/sense/test-selection';
+import { atDistance, distanceRange, remaining } from '@variance-authority/sense/narrowing';
 
 const { from, to } = distanceRange('0-2') ?? {
   from: 0,

@@ -39,7 +39,7 @@ export {
 } from './source.js';
 export type { SourceIndex, SourceRef, Resolution } from './source.js';
 
-export { parseStackFrames, isVendorPath, writerLocationOf } from './stack.js';
+export { writerLocationOf } from './stack.js';
 export type { StackFrame } from '../format/provenance.js';
 
 export {

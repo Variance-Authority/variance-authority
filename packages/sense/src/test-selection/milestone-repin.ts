@@ -29,7 +29,8 @@ import { followRowsIn } from './case-cuts.js';
 import { textsIn, textsOf, type ModuleTexts } from './case-landing.js';
 import { caseSectionsOf, withCaseSections } from './case-record.js';
 import { layerCaseIndex } from './case-layer.js';
-import { commitRunsFile, readCommitRuns, writeCommitRuns, type CommitRuns, type StandingEntry } from './commit-runs.js';
+import { commitRunsFile, readCommitRuns } from './commit-runs-read.js';
+import { writeCommitRuns, type CommitRuns, type StandingEntry } from './commit-runs.js';
 import { linesOf, movedLines, type CaseLines } from './case-lines.js';
 import { visitsOf } from './case-visits.js';
 import { decodeSetExecutionIndex, encodeAsSetExecutionIndex, openSetColumns, openSetExecutionIndex } from './execution-set-format.js';
@@ -39,12 +40,12 @@ import { layCoverage } from './format-layer.js';
 import { openTestCoverage, wholeCoverage } from './format-view.js';
 import { editsBetween, type EditOf } from './region-edit.js';
 import { withIndexLock } from './index-lock.js';
-import type { TestCoverage } from './index.js';
+import type { TestCoverage } from './coverage.js';
 import { partlyIn, partOf, ranInPart, whatLanded, type Landing } from './landings.js';
 import { landedOf, ranOn, standKey } from './standing-after.js';
 import { opensFetched, type LastFetched } from './mainline-layer.js';
 import { pinOf, readOwnLayer, writeOwnLayer, type OwnLayer, type OwnState } from './own-layer.js';
-import { writeCoverageBytes } from './record-location.js';
+import { writeCoverageBytes } from './record-bytes.js';
 
 type RepinDrop = 'newer-record' | 'no-row' | 'unplaceable' | 'probes';
 

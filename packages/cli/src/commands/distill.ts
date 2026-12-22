@@ -20,13 +20,11 @@ import {
   type ScopeRecord,
   type ScopeRow,
 } from '@variance-authority/distill';
-import {
-  declaredSuites,
-  importReferences,
-  isEncodedExecutionIndex,
-  RecordWithoutCoverage,
-  recordedEyesOf,
-} from '@variance-authority/sense/test-selection';
+import { declaredSuites } from '@variance-authority/sense/suites';
+import { importReferences } from '@variance-authority/sense/narrowing';
+import { isEncodedExecutionIndex } from '@variance-authority/sense/execution';
+import { RecordWithoutCoverage } from '@variance-authority/sense/record';
+import { recordedEyesOf } from '@variance-authority/sense/cases';
 import { mayMock, shadowReach } from '@variance-authority/sense/taint';
 import { messageOf } from '../config-values.js';
 import { checkoutFile } from '../checkout-file.js';

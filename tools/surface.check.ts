@@ -74,11 +74,14 @@ describe('published surface', () => {
     const unread: string[] = [];
     for (const [pkg, published] of Object.entries(produced())) {
       for (const [subpath, condition] of Object.entries(published.declared.exports ?? {})) {
-        // A subpath with no `types` is a file we publish without declarations —
-        // `jsx-source`'s `./jest-resolver` is one — and it is recorded under
-        // `declared` rather than read. A subpath *with* one has a source file
-        // behind it, and an empty reading of it means the producer gave up quietly.
-        const typed = typeof condition === 'object' && condition !== null && 'types' in condition;
+        // A subpath that names `types`, or one path to an ES module, has a source
+        // file behind it, and an empty reading of it means the producer gave up
+        // quietly. A CommonJS file, `jsx-source`'s `./jest-resolver` for one, has
+        // no named exports to read.
+        const typed =
+          typeof condition === 'string'
+            ? /\.m?js$/.test(condition)
+            : typeof condition === 'object' && condition !== null && 'types' in condition;
         const names = published.names[subpath];
         if (typed && (names === undefined || Object.keys(names).length === 0)) {
           unread.push(`${pkg}${subpath.slice(1)}`);

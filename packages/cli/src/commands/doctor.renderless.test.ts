@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { testCoverageFile } from '@variance-authority/sense/test-selection';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { describe, expect, it } from 'vitest';
 import '../bin.fixture.js';
 import { main } from '../bin.js';

@@ -10,7 +10,7 @@
 
 // compass: variance-authority.report.agent-surface
 
-import type { JourneyMap, JourneyMapFunction } from '@variance-authority/sense';
+import type { JourneyMap, JourneyMapFunction } from '@variance-authority/sense/journeys';
 
 /** Rows listed per part when the map is longer. */
 const ROWS = 12;

@@ -5,7 +5,7 @@ import { resolve } from 'node:path';
 import { chromium } from 'playwright';
 import { createServer } from 'vite';
 import { testSelectionProbes } from '@variance-authority/sense/journal';
-import { selectTestFiles } from '@variance-authority/sense/test-selection';
+import { selectTestFiles } from '@variance-authority/sense/selection';
 import { afterEach, describe, expect, it } from 'vitest';
 import { routeCollector, type Plan } from './index.js';
 

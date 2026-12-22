@@ -78,7 +78,8 @@
 
 import { resolve } from 'node:path';
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { readingLines, type ExecutionNarrowing, type FileReading, type SelectionCause, type TestDistance } from '@variance-authority/sense/test-selection';
+import { readingLines, type FileReading } from '@variance-authority/sense/change';
+import type { ExecutionNarrowing, SelectionCause, TestDistance } from '@variance-authority/sense/narrowing';
 import { jsonOf } from './select-json.js';
 import { many } from './prose-counts.js';
 import { declinedNotes, ignoredNotes, recordingNotes, unreadNotes } from './select-notes.js';

@@ -1,6 +1,11 @@
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { heldWeight, rarity, saturation } from '@variance-authority/mcp/tools';
-import { declaredDescribedOf, describedWordsNative, nearOfNative, type DescribedFile } from '@variance-authority/sense';
+import {
+  declaredDescribedOf,
+  describedWordsNative,
+  nearOfNative,
+  type DescribedFile,
+} from '@variance-authority/sense/names';
 import type { SearchIndex } from '../search-index.js';
 import { holdersOf, representedBy } from './carried.js';
 import { declaredMatch } from './declared.js';

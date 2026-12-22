@@ -1,19 +1,10 @@
 import { digestString } from '@variance-authority/core/format';
 import { isAbsolute, relative, resolve } from 'node:path';
 import { realpathSync } from 'node:fs';
-import {
-  openWorkspace,
-  physical,
-  readHelp,
-  sourceIndexPath,
-  stepped,
-  updateSourceIndex,
-  reusableHelpPublication,
-  type CheckoutLook,
-  type HelpEncoded,
-  type SourceUpdate,
-  type Progress,
-} from '@variance-authority/sense';
+import { openWorkspace, physical, type CheckoutLook } from '@variance-authority/sense/checkout';
+import { readHelp, reusableHelpPublication, type HelpEncoded } from '@variance-authority/sense/names';
+import { sourceIndexPath } from '@variance-authority/sense/source-index';
+import { stepped, updateSourceIndex, type SourceUpdate, type Progress } from '@variance-authority/sense/published';
 
 import {
   readWorkspaceManifests,

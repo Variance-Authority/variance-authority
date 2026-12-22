@@ -3,7 +3,10 @@ import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promise
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { encodeExecutionIndex, testCoverageFile, withCaseSections, writeTestCoverage } from '@variance-authority/sense/test-selection';
+import { encodeExecutionIndex } from '@variance-authority/sense/execution';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
+import { withCaseSections } from '@variance-authority/sense/cases';
+import { writeTestCoverage } from '@variance-authority/sense/coverage';
 import '../bin.fixture.js';
 import { main } from '../bin.js';
 

@@ -1,4 +1,4 @@
-import type { TestComposition } from '@variance-authority/sense';
+import type { TestComposition } from '@variance-authority/sense/journeys';
 import { describe, expect, it } from 'vitest';
 import { formatTestComposition } from './test-composition-format.js';
 

@@ -1,5 +1,13 @@
-import { EntrypointsError, parseEntrypoints } from '@variance-authority/sense/test-selection';
-import { ConventionsError, declaredTiers, parseConventions, parseTiers, parseTypescript, TiersError, TypescriptError, type Tiers } from '@variance-authority/sense';
+import { EntrypointsError, parseEntrypoints } from '@variance-authority/sense/drift';
+import {
+  ConventionsError,
+  declaredTiers,
+  parseConventions,
+  parseTiers,
+  TiersError,
+  type Tiers,
+} from '@variance-authority/sense/packages';
+import { parseTypescript, TypescriptError } from '@variance-authority/sense/typescript';
 import { parseViewLenses } from './config-view.js';
 import { parseGrowPolicy } from './config-grow.js';
 import { OperatorError } from './exit.js';

@@ -9,14 +9,15 @@
  * code, code was deleted, or code the other suites run was written.
  */
 
-import type { MovedRegion, RunOver, TestFileMotion } from '@variance-authority/sense/test-selection';
+import type { MovedRegion, TestFileMotion } from '@variance-authority/sense/cases';
+import type { RunOver } from '@variance-authority/sense/coverage-count';
 import { fanInLines, fanInMarkdown } from './coverage-fan-in-text.js';
 import { coverageHtml } from './coverage-html.js';
 import { sessionsLines, sessionsMarkdown } from './coverage-sessions-text.js';
 import { earnedLines, earnedMarkdown, ownershipLines, ownershipMarkdown } from './coverage-owner-text.js';
 import { coverageHead, coverageParts as parts, coverageRows, coverageSum, banded, files, grouped, leading, paired, ratio, short, signed, sourceWhere, table, unparsed } from './coverage-summary.js';
 import { historyCell, notKnownLines, overCell, overClause, overMarkdown, recordedClause } from './coverage-over-lines.js';
-import { functionsIn, notListed } from './covering-motion.js';
+import { functionsIn, notListed } from './covering-motion-text.js';
 import { text as escape } from './report-html-elements.js';
 import { OperatorError } from '../exit.js';
 import type { CoverageFormat } from '../coverage-args.js';

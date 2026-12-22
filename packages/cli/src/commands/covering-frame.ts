@@ -19,22 +19,21 @@
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { declaredSuites } from '@variance-authority/sense/suites';
 import {
-  declaredSuites,
   outermostOf,
-  placeInText,
   reachOf,
-  readableTestCoverage,
-  recordedCommit,
   regionRecord,
   stateOf,
-  type CoveringRegion,
-  type Placement,
-  type LeftOutLines,
   type RangeState,
   type Reach,
   type SourceTestRange,
-} from '@variance-authority/sense/test-selection';
+} from '@variance-authority/sense/execution';
+import { placeInText, type Placement } from '@variance-authority/sense/change';
+import { readableTestCoverage } from '@variance-authority/sense/mainline';
+import { recordedCommit } from '@variance-authority/sense/coverage';
+import type { CoveringRegion } from '@variance-authority/sense/covering';
+import type { LeftOutLines } from '@variance-authority/sense/grow-area';
 import { OperatorError } from '../exit.js';
 import type { CoveringAt, CoveringQuestion, CoveringSource } from '../covering-args.js';
 

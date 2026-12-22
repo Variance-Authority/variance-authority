@@ -49,10 +49,11 @@ export async function runSharePurge(
   options: { readonly config: string; readonly configNamed?: boolean; readonly purgeOlderThan: number; readonly mainline?: string },
   streams: { readonly out: (text: string) => void },
 ): Promise<ExitCode> {
-  const selection = await import('@variance-authority/sense/test-selection');
+  const { rootConfig } = await import('@variance-authority/sense/record-location');
+  const { cacheRootFor } = await import('@variance-authority/sense/cache-root');
   const root = process.cwd();
-  const share = options.configNamed === true ? undefined : rootShare(selection.rootConfig(root));
-  const place = share === undefined ? await loadConfig(options.config) : { share, cacheRoot: selection.cacheRootFor(root) };
+  const share = options.configNamed === true ? undefined : rootShare(rootConfig(root));
+  const place = share === undefined ? await loadConfig(options.config) : { share, cacheRoot: cacheRootFor(root) };
   const done = await purgeLines(place, options.purgeOlderThan, options.mainline);
   streams.out(`${done.lines.join('\n')}\n`);
   return done.exit;

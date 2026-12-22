@@ -1,6 +1,6 @@
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { declaredSuites } from '@variance-authority/sense/test-selection';
+import { declaredSuites } from '@variance-authority/sense/suites';
 import { withTestSelection } from '@variance-authority/sense/rstest';
 
 const root = fileURLToPath(new URL('.', import.meta.url));

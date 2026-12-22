@@ -10,7 +10,7 @@ import { decodeTestCoverage, encodeTestCoverage } from './format.js';
 import { layCoverage } from './format-layer.js';
 import { BLOB, FORMAT, NO_BLOB, LANE, PHASES, START, UNKEYED_FORMAT, UNLANED_FORMAT, UNSTARTED_FORMAT, sections, type Header, type Stored } from './format-layout.js';
 import { openTestCoverage } from './format-view.js';
-import type { CoverageModule, TestCoverage } from './index.js';
+import type { CoverageModule, TestCoverage } from './coverage.js';
 
 const TEST = 'test/alpha.test.ts';
 

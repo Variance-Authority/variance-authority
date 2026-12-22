@@ -19,7 +19,7 @@ import { encodeAsSetExecutionIndex } from './execution-set-format.js';
 import { layEyes } from './eyes-record.js';
 import { decodeTestCoverage, encodeTestCoverage } from './format.js';
 import { openTestCoverage } from './format-view.js';
-import type { TestCoverage } from './index.js';
+import type { TestCoverage } from './coverage.js';
 import { withoutRetired } from './carried-rows.js';
 
 /**

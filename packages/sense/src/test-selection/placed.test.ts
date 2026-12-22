@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { digestString } from '../digest.js';
 import { changedLines } from './diff-lines.js';
 import { encodeTestCoverage } from './format.js';
-import type { TestCoverage } from './index.js';
+import type { TestCoverage } from './coverage.js';
 import { backThrough, changeInRecord, changeReadOf, hunksByFile, hunksOf, placeAcross, placeInText, placeInTexts, placeThrough, writtenOf } from './placed.js';
 import { stateOf } from './range-state.js';
 import type { CoveringTest, ExecutionTest } from './reverse.js';

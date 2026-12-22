@@ -1,7 +1,8 @@
 // compass: variance-authority.reach.crossings
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { recordOfCases, testCoverageFile } from '@variance-authority/sense/test-selection';
+import { recordOfCases } from '@variance-authority/sense/cases';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
 // Sense publishes the case index's readers and not its writer, which only a recording run calls.
 import { encodeAsSetExecutionIndex } from '../../../sense/src/test-selection/execution-set-format.js';
 import { mappedWorkspace } from './view-map.fixture.js';

@@ -9,15 +9,23 @@
  * for a case that was inside only while the module evaluated.
  */
 
-import type { CoveringTest, ExecutionTest, Unentered } from '@variance-authority/sense/test-selection';
+import { type CoveringTest, type ExecutionTest, type Unentered, reachOf } from '@variance-authority/sense/execution';
 import { runsText, targetText } from './covering-at.js';
 import type { CoveringRange } from './covering-frame.js';
-import { motionText } from './covering-motion.js';
+import { motionText } from './covering-motion-text.js';
 import { regionKind } from './review-scope.js';
 import { hopsText, narrowedText, probesText, scopeText } from './covering-text.js';
 import { staleFile, staleLines } from './covering-stale.js';
 import type { Covering, StatedRegion } from './covering.js';
-import { absentText, commitLines, heldText, noneStood, reachOf, stoodText, unknownHere, unreachedText } from '@variance-authority/sense/test-selection';
+import {
+  absentText,
+  commitLines,
+  noneStood,
+  stoodText,
+  unknownHere,
+  unreachedText,
+} from '@variance-authority/sense/covering';
+import { heldText } from '@variance-authority/sense/case-said';
 import { whereText } from './covering-where.js';
 
 type Case = Pick<ExecutionTest, 'id' | 'file' | 'name' | 'said'>;

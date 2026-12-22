@@ -16,7 +16,7 @@
  * is not, and one stale record must not blank the others.
  */
 
-import type { SuiteKind } from '@variance-authority/sense/test-selection';
+import type { SuiteKind } from '@variance-authority/sense/suites';
 import type { Page } from '@variance-authority/mcp/tools';
 import { FIRST_PAGE, type CoveringListed, type CoveringQuestion, type ParsedCovering } from '../covering-args.js';
 import type { RefusalKind } from '../exit.js';

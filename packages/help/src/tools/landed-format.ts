@@ -6,7 +6,7 @@
 
 // compass: variance-authority.report.agent-surface
 
-import type { LandedRegion } from '@variance-authority/sense';
+import type { LandedRegion } from '@variance-authority/sense/branches';
 import { plural, span } from './format.js';
 import type { Landed } from './landed.js';
 

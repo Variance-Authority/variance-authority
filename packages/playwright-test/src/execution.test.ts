@@ -7,7 +7,9 @@ import {
   openStage,
   type ExecutionJournal,
 } from '@variance-authority/sense/journal';
-import { caseIndexOf, coveringTests, decodeExecutionIndex, readTestCoverage } from '@variance-authority/sense/test-selection';
+import { caseIndexOf } from '@variance-authority/sense/cases';
+import { coveringTests, decodeExecutionIndex } from '@variance-authority/sense/execution';
+import { readTestCoverage } from '@variance-authority/sense/coverage';
 import { describe, expect, it, vi } from 'vitest';
 import { varianceCompletedFixtures } from './completed.js';
 import { createExecutionRecorder } from './execution.js';

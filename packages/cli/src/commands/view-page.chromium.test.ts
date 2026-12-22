@@ -4,7 +4,9 @@ import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { chromium, type Browser, type Page } from '@playwright/test';
-import { commitRunsFile, encodeTestCoverage, testCoverageFile } from '@variance-authority/sense/test-selection';
+import { commitRunsFile } from '@variance-authority/sense/commit-runs';
+import { encodeTestCoverage } from '@variance-authority/sense/coverage';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { viewOutput } from './view-command.js';
 

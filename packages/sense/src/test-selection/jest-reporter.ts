@@ -52,13 +52,10 @@ import {
   SELECTION_SETUP,
   type SelectionReporterConfig,
 } from './jest.js';
-import {
-  type CoveragePrecondition,
-  type CoverageTest,
-} from './index.js';
+import type { CoveragePrecondition, CoverageTest } from './coverage.js';
 import { prepareRecord } from './replaced-record.js';
 import { recordsAlone } from './mainline-layer.js';
-import { handedRecord } from './record-location.js';
+import { handedRecord } from './nearest-record.js';
 import { refuseUnreadable } from './precondition-entries.js';
 import { newRun, prepareStoryRun, takeStoryRunField, type SelectionRun } from './selection-run.js';
 

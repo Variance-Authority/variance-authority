@@ -13,7 +13,7 @@ import { digestString } from '../digest.js';
 import { laidCoverage } from './__fixtures__/laid.js';
 import { narrowByExecutionFromView } from './select.js';
 import { sourceLines } from './source-lines.js';
-import type { CoverageModule, TestCoverage } from './index.js';
+import type { CoverageModule, TestCoverage } from './coverage.js';
 
 const BASELINE = '1111111111111111111111111111111111111111';
 const LOCAL = '2222222222222222222222222222222222222222';

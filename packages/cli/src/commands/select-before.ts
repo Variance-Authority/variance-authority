@@ -20,7 +20,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { within } from '@variance-authority/core/relate';
-import type { SourceTree } from '@variance-authority/sense';
+import type { SourceTree } from '@variance-authority/sense/source-index';
 import { listed, many } from './prose-counts.js';
 
 /** Whether the diff moved what the suite rests on, and what to say either way. */
@@ -44,10 +44,10 @@ export async function restsOf(
   suite: string | undefined,
   changed: readonly string[],
 ): Promise<Rests> {
-  const selection = await import('@variance-authority/sense/test-selection');
+  const { beforeOf, declaredSuites } = await import('@variance-authority/sense/suites');
   const entries = suite === undefined
-    ? [...selection.beforeOf(root, undefined), ...(selection.declaredSuites(root) ?? []).flatMap((one) => one.before ?? [])]
-    : selection.beforeOf(root, suite);
+    ? [...beforeOf(root, undefined), ...(declaredSuites(root) ?? []).flatMap((one) => one.before ?? [])]
+    : beforeOf(root, suite);
   const whose = suite === undefined ? 'this repository' : `the suite ${suite}`;
   if (entries.length === 0) {
     return {
@@ -82,7 +82,7 @@ export async function restsOf(
 
 /** The tree the source index at `index` (the checkout's own by default) draws: the one walk of what a suite rests on, which the coverage count walks too. */
 export async function treeAt(root: string, index?: string): Promise<SourceTree> {
-  const { sourceTreeOf } = await import('@variance-authority/sense');
+  const { sourceTreeOf } = await import('@variance-authority/sense/source-index');
   const tree = await sourceTreeOf(root, index);
   if (tree === null) throw new Error(`no source index is published at ${index ?? root}, so what its suites rest on cannot be walked`);
   return tree;
@@ -128,8 +128,8 @@ export async function restingOf(
   ignore: readonly string[] | undefined,
   what?: string,
 ): Promise<Resting> {
-  const selection = await import('@variance-authority/sense/test-selection');
-  const ignored = new Set(selection.ignoredBy(ignore, changed));
+  const { ignoredBy } = await import('@variance-authority/sense/narrowing');
+  const ignored = new Set(ignoredBy(ignore, changed));
   const rest = await restsOf(root, suite, ignored.size === 0 ? changed : changed.filter((file) => !ignored.has(file)));
   return {
     ...(rest.notes.length === 0 ? {} : { resting: rest.notes }),
@@ -146,14 +146,14 @@ export async function restingOf(
  */
 export async function journeySuite(root: string, named: string | undefined): Promise<string | undefined> {
   if (named !== undefined) return named;
-  const selection = await import('@variance-authority/sense/test-selection');
-  return selection.onlySuite(selection.declaredSuites(root));
+  const { onlySuite, declaredSuites } = await import('@variance-authority/sense/suites');
+  return onlySuite(declaredSuites(root));
 }
 
 /** The `ignore` globs of the suite {@link journeySuite} names; absent ignores nothing. */
 export async function suiteIgnore(root: string, named: string | undefined): Promise<readonly string[] | undefined> {
   const suite = await journeySuite(root, named);
   if (suite === undefined) return undefined;
-  const selection = await import('@variance-authority/sense/test-selection');
-  return selection.declaredSuites(root)?.find((one) => one.name === suite)?.ignore;
+  const { declaredSuites } = await import('@variance-authority/sense/suites');
+  return declaredSuites(root)?.find((one) => one.name === suite)?.ignore;
 }

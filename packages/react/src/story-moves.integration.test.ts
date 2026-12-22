@@ -5,7 +5,8 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { answerStory, readHanded } from '@variance-authority/sense/story';
-import { areaOf, readGrowValues, type FunctionStates, type FunctionValues } from '@variance-authority/sense/test-selection';
+import { areaOf } from '@variance-authority/sense/grow-area';
+import { readGrowValues, type FunctionStates, type FunctionValues } from '@variance-authority/sense/grow';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 /**

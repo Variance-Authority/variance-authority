@@ -8,7 +8,7 @@ import { oneRowPerFile, reportedComplete, runnerSkipped, taskComplete, type Repo
 import { laidCoverage } from './__fixtures__/laid.js';
 import { notingRead, takeReadFor } from './record-base.js';
 import { withTestSelection } from './vitest.js';
-import type { CoverageBlock, TestCoverage } from './index.js';
+import type { CoverageBlock, TestCoverage } from './coverage.js';
 
 describe('what a finished test file is worth', () => {
   // One file, read by two runners. `test/hook.throws.ts` in the external-vitest

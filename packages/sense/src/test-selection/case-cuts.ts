@@ -22,7 +22,7 @@ import type { ModuleTexts } from './case-landing.js';
 import { indexCut, type CutRegion } from './cases.js';
 import { BLOCK_KINDS, NO_OWNER } from './format-layout.js';
 import type { TestCoverageView } from './format-view.js';
-import type { TestCoverage } from './index.js';
+import type { TestCoverage } from './coverage.js';
 import { whyAbsent } from './native-modules.js';
 import type { EditOf, Edits } from './region-edit.js';
 import { NO_LINE, writtenLines } from './written-lines.js';

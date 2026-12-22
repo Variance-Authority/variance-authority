@@ -13,7 +13,7 @@
  */
 
 import { digestString } from '@variance-authority/core/format';
-import { readTextsAt } from '@variance-authority/sense/test-selection';
+import { readTextsAt } from '@variance-authority/sense/change';
 
 /** The modules {@link cutElsewhere} cannot compare, by why. */
 export interface CutElsewhere {

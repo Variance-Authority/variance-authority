@@ -2,8 +2,9 @@
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { testFileEntered } from '@variance-authority/sense';
-import { rawRecord, testCoverageFile } from '@variance-authority/sense/test-selection';
+import { testFileEntered } from '@variance-authority/sense/journeys';
+import { rawRecord } from '@variance-authority/sense/cases';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { viewMap } from './view-map-read.js';
 import { panesOf } from './view-panes.js';

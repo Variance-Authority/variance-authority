@@ -4,8 +4,10 @@ import { tmpdir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { instrumentationId } from '../instrument/index.js';
-import { mainlineReadRoot, writeFetchedMainline, writeTestCoverage } from './index.js';
-import { cachedSuite, nearestRecord } from './record-location.js';
+import { mainlineReadRoot, writeFetchedMainline } from './mainline-layer.js';
+import { writeTestCoverage } from './coverage-snapshot.js';
+import { cachedSuite } from './record-location.js';
+import { nearestRecord } from './nearest-record.js';
 
 const temporary: string[] = [];
 const held = { version: 3, instrumentation: instrumentationId('presence'), tests: [], modules: [] } as const;

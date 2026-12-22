@@ -83,7 +83,10 @@ Jest's inline requires, or any lazy import, could stop a file paying.
 If decoding a large record exceeds the available heap, read the columns you
 need directly from the record.
 `recordedExecutionFile(root, suite)` from `@variance-authority/cli` names the
-record the CLI reads. From `@variance-authority/sense/test-selection`:
+record the CLI reads. `openCoverageFile` is in
+`@variance-authority/sense/coverage`, `BLOCK_KINDS` and `openSetColumns`
+in `@variance-authority/sense/record`, and `caseSectionsAt` in
+`@variance-authority/sense/cases`:
 
 - `openCoverageFile(record)` gives each module's regions, numbered by
   `BLOCK_KINDS`, and the test files that loaded its top level:

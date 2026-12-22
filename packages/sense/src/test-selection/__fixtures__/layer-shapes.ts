@@ -6,7 +6,7 @@
  */
 
 import { editKey, type EditReading } from '../edit-readings.js';
-import type { CoverageBlock, TestCoverage } from '../index.js';
+import type { CoverageBlock, TestCoverage } from '../coverage.js';
 
 
 export const BASELINE = '1111111111111111111111111111111111111111';

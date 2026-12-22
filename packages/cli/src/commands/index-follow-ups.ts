@@ -29,7 +29,7 @@
 
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { processAlive, sourceIndexPath } from '@variance-authority/sense';
+import { processAlive, sourceIndexPath } from '@variance-authority/sense/source-index';
 import type { Parsed } from '../parse.js';
 import { logHeartbeat } from './step-progress.js';
 

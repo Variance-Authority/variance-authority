@@ -18,10 +18,11 @@
  */
 
 import { existsSync } from 'node:fs';
-import { askCoverageFile, changedLines, isTestCoverageFile } from '@variance-authority/sense/test-selection';
+import { askCoverageFile, isTestCoverageFile } from '@variance-authority/sense/coverage';
+import { changedLines } from '@variance-authority/sense/change';
 import { affectedBy, nodesOfKind, RUNTIME_EDGES, type Relations } from '@variance-authority/core/relate';
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { isTestPath } from '@variance-authority/sense';
+import { isTestPath } from '@variance-authority/sense/checkout';
 import { OperatorError } from '../exit.js';
 import { diffSince, topLevel } from './since.js';
 import { selectMainline } from './mainline-selected.js';

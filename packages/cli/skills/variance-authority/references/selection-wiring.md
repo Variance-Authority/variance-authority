@@ -336,13 +336,14 @@ and is reported as declined.
 
 `variance select` runs every stage in the order above. When the files are
 already known, or invented for a simulation, call the stage itself from
-`@variance-authority/sense/test-selection` over an open record:
+`@variance-authority/sense/selection` over an open record:
 `testsLoadingFromView(view, paths)` for every test that loaded each path,
 `testsEnteringFromView(view, change, { precision })` for invented ranges,
 `testsDeclaringFromView(view, change)` for preconditions,
 `importersFromView(view, change, { relations })` and `dependsReachFromView` for
 the graph's walk, `readRowlessFromView` for a module
-the record never measured, and `changeOfFiles(paths)` to build the change.
+the record never measured, and `changeOfFiles(paths)` from
+`@variance-authority/sense/change` to build the change.
 Each answers `{ entered, because, unanswered }`, reads no git, and reads the
 checkout only through `root`; `unanswered` is never a reason to widen. Pass
 `sourceAt` for the frame check and the parser's reading; lines with no hunks

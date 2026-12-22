@@ -6,7 +6,7 @@ import { decodeTestCoverage, encodeTestCoverage } from './format.js';
 import { joinReadings, ownCut } from './readings.js';
 import { runCrossings } from './run-crossings.js';
 import type { CapturedModule } from './instrumented-modules.js';
-import type { CoverageBlock } from './index.js';
+import type { CoverageBlock } from './coverage.js';
 
 const block = (ordinal: number, path: string, lines?: [number, number], owner?: number): CoverageBlock => ({
   ordinal,

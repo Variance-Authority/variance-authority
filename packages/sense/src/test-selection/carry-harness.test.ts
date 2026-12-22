@@ -6,7 +6,7 @@ import { selected } from './__fixtures__/carry-contract.js';
 import { CONTRACT_SEED, FailedHistory, failuresOf, generated, historyOf } from './__fixtures__/carry-histories.js';
 import { regionLabels, regionsOf } from './__fixtures__/carry-regions.js';
 import { commentThenRunElsewhere } from './__fixtures__/carry-stories.js';
-import { testCoverageFile } from './index.js';
+import { testCoverageFile } from './record-location.js';
 
 // The fault the histories exist to catch, injected into the landing: every
 // edit read as one that changes how the module loads, so a comment reaches

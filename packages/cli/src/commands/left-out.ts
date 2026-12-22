@@ -7,7 +7,10 @@
 
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { leftOutIn, leftOutOf, type LeftOutLines, readScope, recordedCommit, type Placement, type RecordOfRows } from '@variance-authority/sense/test-selection';
+import { leftOutIn, leftOutOf, type LeftOutLines, type RecordOfRows } from '@variance-authority/sense/grow-area';
+import { readScope } from '@variance-authority/sense/selection';
+import { recordedCommit } from '@variance-authority/sense/coverage';
+import type { Placement } from '@variance-authority/sense/change';
 import type { AskedLines } from './covering-lines.js';
 import { runsText } from './covering-at.js';
 

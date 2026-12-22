@@ -12,7 +12,9 @@ import { CrossingSets } from './crossing-sets.js';
 import { decodeExecutionIndex } from './execution-format.js';
 import { NO_OWNER } from './format-layout.js';
 import { encodeSetExecutionIndex } from './execution-set-format.js';
-import { readTestCoverage, testCoverageFile, type CoverageModule, type TestCoverage } from './index.js';
+import { readTestCoverage } from './coverage-snapshot.js';
+import { testCoverageFile } from './record-location.js';
+import type { CoverageModule, TestCoverage } from './coverage.js';
 
 /**
  * A local run made at the mainline's own commit, over a text with a function

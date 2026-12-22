@@ -4,29 +4,20 @@ import { appendFile, copyFile, mkdtemp, readFile, realpath, rm, symlink } from '
 import { digestString } from '@variance-authority/core/format';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { EXTREME, cacheRootFor, readScope, scopeAnswer, testCoverageFile, type GrowAreaOf } from '@variance-authority/sense/test-selection';
+import { EXTREME } from '@variance-authority/sense/protection';
+import { cacheRootFor } from '@variance-authority/sense/cache-root';
+import { readScope } from '@variance-authority/sense/selection';
+import { scopeAnswer, type GrowAreaOf } from '@variance-authority/sense/grow-area';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { growPolicy } from '../config-grow.js';
 import { quoted } from '../direct-call.js';
 import { formatScope } from './grow-scope-text.js';
-import { keepVerdicts, keptBreakKey } from '../../../sense/src/janus/kept.js'; // sense publishes no writer of kept verdicts
 import { sourceCut } from '../../../sense/src/test-selection/coverage-rows.js';
 import { regionKey } from '../../../sense/src/test-selection/region-key.js';
-import { INDEX, PAY, block, growFixture } from './grow.fixture.js';
+import { keepVerdicts, keptBreakKey } from '../../../sense/src/janus/kept.js'; // sense publishes no writer of kept verdicts
+import { INDEX, PAY, block, growFixture, keptBranch } from './grow.fixture.js';
 
 const { checkout, grow } = growFixture();
-
-/** A branch and its kept identity as the source cut spells them. */
-function keptBranch(file: string, source: string, line: number) {
-  const mode = 'presence' as const;
-  const cut = sourceCut(source, file, mode)!;
-  const row = cut.rows.find((row) => row.kind === 'branch' && row.startLine === line)!;
-  const identity = { key: regionKey(row), digest: row.digest };
-  return {
-    path: row.path,
-    read: { module: file, digests: [digestString(source)], mode, regions: [identity] },
-    key: (operator: string) => keptBreakKey(file, identity, source, cut.blocks[row.ordinal]!, operator),
-  };
-}
 
 /** Each listed function as `file:line name`, in the order `grow` lists them. */
 async function listed(root: string, ...argv: string[]): Promise<readonly string[]> {

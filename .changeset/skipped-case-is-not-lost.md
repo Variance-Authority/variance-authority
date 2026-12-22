@@ -11,7 +11,7 @@ answer names the files whose other tests were not compared.
 same way. A region that a test did run past and stopped entering is now lost
 there, where it was called not measured.
 
-`@variance-authority/sense/test-selection` exports `ranInPart`, the test files a
+`@variance-authority/sense/record-upkeep` exports `ranInPart`, the test files a
 commit's runs ran only in part with the cases they ran, `caseLeftOut`, whether
 that leaves a case out, and the `RanInPart` type. `caseMotion` takes it as
 `inPart`.

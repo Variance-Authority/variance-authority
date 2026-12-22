@@ -22,7 +22,7 @@ import { askCoverageFile } from '../test-selection/coverage-file.js';
 import { decodeExecutionTests } from '../test-selection/execution-format.js';
 import { BLOCK_KINDS } from '../test-selection/format-layout.js';
 import type { TestCoverageView } from '../test-selection/format-view.js';
-import type { CoverageBlock } from '../test-selection/index.js';
+import type { CoverageBlock } from '../test-selection/coverage.js';
 import type { ExecutionTest } from '../test-selection/reverse.js';
 import { findModules, findString } from '../test-selection/lookup.js';
 import { breakText, type RegionOperator } from './break-text.js';

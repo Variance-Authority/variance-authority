@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { readFlags } from '../args.js';
 import { parseCoveringArgs } from '../covering-args.js';
 import { flagsFor, synopsisFor } from '../usage.js';
-import { reachOf, regionRecord } from '@variance-authority/sense/test-selection';
+import { reachOf, regionRecord } from '@variance-authority/sense/execution';
 import type { Covering } from './covering.js';
 import { coveringAnswer } from './covering-suites.js';
 import { indexOutput } from './index-command.js';

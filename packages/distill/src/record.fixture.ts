@@ -4,13 +4,9 @@
  * written as one record, and a file graph from the edges a fixture names.
  */
 import { relationsOf, type Relation, type Relations } from '@variance-authority/core/relate';
-import {
-  encodeAsSetExecutionIndex,
-  encodeTestCoverage,
-  withCaseSections,
-  type ExecutionIndex,
-  type TestCoverage,
-} from '@variance-authority/sense/test-selection';
+import { encodeAsSetExecutionIndex, type ExecutionIndex } from '@variance-authority/sense/execution';
+import { encodeTestCoverage, type TestCoverage } from '@variance-authority/sense/coverage';
+import { withCaseSections } from '@variance-authority/sense/cases';
 import { distillFile, type FileDistillation, type FileDistillInput } from './file.js';
 import type { ScopeRecord } from './scope.js';
 

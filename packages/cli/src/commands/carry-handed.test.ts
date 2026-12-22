@@ -2,8 +2,22 @@ import { existsSync } from 'node:fs';
 import { cp, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { recordedTimes, updateSourceIndex } from '@variance-authority/sense';
-import { cacheRootFor, changeHops, declaredSuites, encodeAsSetExecutionIndex, lastFetchedMainline, mainlineReadRoot, readableTestCoverage, readFetchedMainline, recordOfCases, seedTestCoverage, testCoverageFile, withIndexLock } from '@variance-authority/sense/test-selection';
+import { recordedTimes } from '@variance-authority/sense/recorded';
+import { updateSourceIndex } from '@variance-authority/sense/published';
+import { cacheRootFor } from '@variance-authority/sense/cache-root';
+import { changeHops } from '@variance-authority/sense/selection-run';
+import { declaredSuites } from '@variance-authority/sense/suites';
+import { encodeAsSetExecutionIndex } from '@variance-authority/sense/execution';
+import {
+  lastFetchedMainline,
+  mainlineReadRoot,
+  readableTestCoverage,
+  readFetchedMainline,
+  seedTestCoverage,
+} from '@variance-authority/sense/mainline';
+import { recordOfCases } from '@variance-authority/sense/cases';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
+import { withIndexLock } from '@variance-authority/sense/record-upkeep';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OperatorError } from '../exit.js';
 import type { Env } from '../share-lines.js';

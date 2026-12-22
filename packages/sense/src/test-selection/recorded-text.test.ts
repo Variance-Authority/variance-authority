@@ -12,7 +12,7 @@ import { gitStarted } from './__fixtures__/git-started.js';
 import { changedLines } from './diff-lines.js';
 import { openTestCoverage } from './format-view.js';
 import { encodeTestCoverage } from './format.js';
-import type { TestCoverage } from './index.js';
+import type { TestCoverage } from './coverage.js';
 import { blobsAt, readBlobsAt, readTextsAt, textAtRecording, textsAt } from './recorded-text.js';
 import { narrowByExecutionFromView } from './select.js';
 

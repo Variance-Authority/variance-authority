@@ -128,7 +128,7 @@ export async function nearestHolding(
   if ('miss' in latest ? latest.miss.kind !== 'newer' : latest.entry.commit === base) return latest;
   const held = await cell.commits!(line);
   if (!Array.isArray(held)) return { miss: held as ShareMiss };
-  const { keptBehind } = await import('@variance-authority/sense/test-selection');
+  const { keptBehind } = await import('@variance-authority/sense/mainline');
   const kept = new Set((held as readonly KeptAt[]).map((one) => one.commit));
   kept.delete(base);
   // One at a time, each walk going on from the parent of the last: the nearest record answers before an old one is walked to.

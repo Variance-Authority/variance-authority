@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from '
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { sourceIndexPath } from '@variance-authority/sense';
+import { sourceIndexPath } from '@variance-authority/sense/source-index';
 import { describe, expect, it } from 'vitest';
 import { awaitFollowUps } from './commands/index-follow-ups.js';
 
@@ -91,6 +91,18 @@ describe('what the program loads before it answers', () => {
     const loaded = await packagesLoaded(args, undefined, true);
     expect(loaded).toContain('cli');
     expect(loaded.filter((name) => [...NOT_ASKED, 'observe', 'png', 'pngjs', 'renderer', 'storybook'].includes(name))).toEqual([]);
+  });
+
+  // `sense` answers many questions, and a command loads the part that answers its own: a name
+  // is not a selection, and neither a name nor a selection reads the gates Janus looks for.
+  it.each([
+    { args: ['ask', 'symbol', '--name', 'x'], uncalled: ['test-selection/select.js', 'janus/'] },
+    { args: ['index', '--no-git'], uncalled: ['test-selection/select.js', 'janus/'] },
+    { args: ['select', '--format', 'vitest'], uncalled: ['janus/'] },
+  ])('loads no part of `sense` that answers another question for `$args`', async ({ args, uncalled }) => {
+    const sense = (await modulesLoaded(args, undefined, args[0] === 'ask')).flatMap((url) => url.split('/packages/sense/dist/')[1] ?? []);
+    expect(sense.length).toBeGreaterThan(0);
+    expect(sense.filter((path) => uncalled.some((part) => path.startsWith(part)))).toEqual([]);
   });
 
   // `ci-info` is read before any command, to know whether the program may leave work running; the

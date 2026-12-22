@@ -69,7 +69,7 @@ that starts the run, and drops the files in `skip` at the runner's own drop
 point.
 
 The composition cannot move into `sense` whole. `selectOutput` in
-`select-command.ts` reads, besides the stages already in `sense/test-selection`:
+`select-command.ts` reads, besides the stages already in `sense`:
 the install comparison (`installed.ts`, through `sense/lock`), the `before`
 closure (`select-before.ts`), the git reading (`since.ts`, `checkout-read.ts`),
 the mainline base (`mainline-base.ts`), the suite record and its base

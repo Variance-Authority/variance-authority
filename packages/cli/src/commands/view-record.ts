@@ -12,7 +12,7 @@ import { address, type Detail, gathered, listed, once, rowsOf, type Table } from
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { columnBytes, costs, NO_BLOB, NO_DURATION, NO_OWNER, openTestCoverage, PHASE_NAMES, RecordWithoutCoverage, sectionsOf, timeBeforeCases, type OpenedSections, type TestCoverageView } from '@variance-authority/sense/record';
 import { kindName, openCases, type Cases } from './view-cases.js';
-import type { MachinesBeside } from '@variance-authority/sense';
+import type { MachinesBeside } from '@variance-authority/sense/recorded';
 import { openParts, type Parts } from './view-parts.js';
 import type { EvidenceRows } from './view-evidence-data.js';
 import { each, entered, enteredCounts, ownerOf, span, unless, yes, type Sets } from './view-rows.js';

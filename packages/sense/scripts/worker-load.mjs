@@ -23,7 +23,7 @@
 
 import { writeFileSync, mkdirSync, rmSync, readdirSync, statSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
-import { readTestCoverage } from '../dist/test-selection/index.js';
+import { readTestCoverage } from '../dist/test-selection/coverage-snapshot.js';
 import { instrument } from '../dist/instrument/index.js';
 
 const SNAPSHOT = process.argv[2];

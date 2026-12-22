@@ -150,7 +150,7 @@ specifier exports only the capture artifact.
 
 | entrypoint | exports |
 |---|---|
-| `core/format` | what a subject *is*: capture, snapshot, document, identity, hashing |
+| `core/format` | what a subject *is*: capture, snapshot, document, identity, hashing, and the frames of a captured stack |
 | `core/rules` | the versioned opinions: allowlist, applicability, cascade, canonicalization |
 | `core/compare` | two snapshots become deltas — and **no verdict** |
 | `core/attribute` | a position becomes a component becomes a file |

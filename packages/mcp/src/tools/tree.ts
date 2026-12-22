@@ -1,5 +1,13 @@
 import type { EdgeKind, FileRecord } from '@variance-authority/core/relate';
-import { openSourceTree, sourceTreeOf, updateSourceIndex, type AreaLines, type ScopedGrep, type SourceTree, type SourceWalk } from '@variance-authority/sense';
+import {
+  openSourceTree,
+  sourceTreeOf,
+  type AreaLines,
+  type ScopedGrep,
+  type SourceTree,
+  type SourceWalk,
+} from '@variance-authority/sense/source-index';
+import { updateSourceIndex } from '@variance-authority/sense/published';
 import { relative } from 'node:path';
 import { encodeSourceTree } from './source-tree-format.js';
 

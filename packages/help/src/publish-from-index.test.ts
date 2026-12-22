@@ -4,8 +4,9 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import * as help from '@variance-authority/package/help';
-import * as sense from '@variance-authority/sense';
-import { openQuestionsStore, updateSourceIndex } from '@variance-authority/sense';
+import * as sense from '@variance-authority/sense/published';
+import { openQuestionsStore } from '@variance-authority/sense/names';
+import { updateSourceIndex } from '@variance-authority/sense/published';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as read from './read.js';
 import { publishedGeneration, publishedHead, readWorkspaceSnapshot, workspaceSnapshotPath } from './snapshot.js';
@@ -32,8 +33,8 @@ vi.mock('@variance-authority/package/help', async (original) => {
   };
 });
 
-vi.mock('@variance-authority/sense', async (original) => {
-  const actual = await original<typeof import('@variance-authority/sense')>();
+vi.mock('@variance-authority/sense/published', async (original) => {
+  const actual = await original<typeof import('@variance-authority/sense/published')>();
   return { ...actual, updateSourceIndex: vi.fn(actual.updateSourceIndex) };
 });
 

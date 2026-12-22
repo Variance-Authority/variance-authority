@@ -3,8 +3,9 @@
 
 import type { ViewMap, ViewOwn } from '@variance-authority/report/map';
 import { existsSync } from 'node:fs';
-import { packageOwner } from '@variance-authority/sense';
-import { keepsCases, withoutTests, type CountedSuite } from '@variance-authority/sense/test-selection';
+import { packageOwner } from '@variance-authority/sense/packages';
+import { keepsCases } from '@variance-authority/sense/cases';
+import { withoutTests, type CountedSuite } from '@variance-authority/sense/coverage-count';
 import { messageOf } from '../config-values.js';
 import { countEntries, packageOwnership, packageRows } from './coverage-packages.js';
 import { harnessOf, readTree } from './coverage-source.js';

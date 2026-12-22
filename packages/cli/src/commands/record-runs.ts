@@ -11,7 +11,9 @@
  * index last is the snapshot's own to say, and `lastRun` reads it there.
  */
 
-import { caseSectionsAt, ranInPart, readCommitRuns, whatLanded, type CommitRuns, type LastCaseRun, type RanInPart } from '@variance-authority/sense/test-selection';
+import { caseSectionsAt, type LastCaseRun } from '@variance-authority/sense/cases';
+import { readCommitRuns, type CommitRuns } from '@variance-authority/sense/commit-runs';
+import { ranInPart, whatLanded, type RanInPart } from '@variance-authority/sense/record-upkeep';
 import { topLevel } from './since.js';
 
 /**

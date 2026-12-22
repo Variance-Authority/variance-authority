@@ -3,8 +3,8 @@
  *
  * The shapes every other group reads and none of them may redefine: a raw
  * capture as a collector hands it over, the normalized snapshot it becomes, the
- * document a renderer paints, the identity that addresses the result, and the
- * hashing that makes any of it comparable.
+ * document a renderer paints, the identity that addresses the result, the
+ * hashing that makes any of it comparable, and the frames of a captured stack.
  *
  * A consumer writing their own collector needs exactly this and nothing else.
  * That is the entrypoint's reason to exist: the format is a contract other people
@@ -80,6 +80,7 @@ export type { DriverState, DriverTarget, MotionPreference } from './intervention
 
 export type { Provenance, OwnerFrame, SourceLocation, StackFrame } from './provenance.js';
 export { propsDigest, heldDigest, jsxSourceOf, relativizeSource, JSX_SOURCE } from './provenance.js';
+export { isVendorPath, parseStackFrames } from './stack-frames.js';
 export type { Holding, HeldCell, HeldValue } from './holding.js';
 export type { Wiring } from './wiring.js';
 export { keyedByPosition } from './wiring.js';

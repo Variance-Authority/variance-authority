@@ -1,5 +1,6 @@
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import type { BlockKind, CoverageModule, TestCoverage } from './index.js';
+import type { BlockKind } from '../instrument/spliced.js';
+import type { CoverageModule, TestCoverage } from './coverage.js';
 import { isWritten } from './written-lines.js';
 
 /**

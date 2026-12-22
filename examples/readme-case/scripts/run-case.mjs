@@ -7,7 +7,7 @@ import { adjudicate, buildDocket, summarizeAdjudication } from '@variance-author
 import { normalize } from '@variance-authority/core/rules';
 import { createHarness } from '@variance-authority/playwright';
 import { comparePngs, diffImage } from '@variance-authority/png';
-import { indexDeclarations } from '@variance-authority/sense';
+import { indexDeclarations } from '@variance-authority/sense/declarations';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const PACKAGE_ROOT = join(HERE, '..');

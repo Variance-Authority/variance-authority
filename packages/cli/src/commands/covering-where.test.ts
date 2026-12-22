@@ -7,11 +7,11 @@ import { parseCoveringArgs } from '../covering-args.js';
 import { flagsFor, synopsisFor } from '../usage.js';
 import {
   encodeAsSetExecutionIndex,
-  rowOf,
-  writeTestCoverage,
   type ExecutionIndex,
   type ExecutionTest,
-} from '@variance-authority/sense/test-selection';
+} from '@variance-authority/sense/execution';
+import { rowOf } from '@variance-authority/sense/case-said';
+import { writeTestCoverage } from '@variance-authority/sense/coverage';
 import { covering } from './covering.js';
 import { formatCovering } from './covering-text.js';
 

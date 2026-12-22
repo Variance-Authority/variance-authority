@@ -3,7 +3,8 @@ import { mkdtempSync, readdirSync, readFileSync, statSync, utimesSync, writeFile
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { memoryLineCell, publishLine, type LineCell, type ShareEntry } from '@variance-authority/core/share';
-import { encodeTestCoverage, withCaseSections } from '@variance-authority/sense/test-selection';
+import { encodeTestCoverage } from '@variance-authority/sense/coverage';
+import { withCaseSections } from '@variance-authority/sense/cases';
 import { describe, expect, it } from 'vitest';
 // Sense publishes the readers of attempts and of the case index and not their
 // writers, which only a recording run calls, so this writes a record the way

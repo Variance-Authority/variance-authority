@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { kept, type ExecutionNarrowing, type SelectionCause, type SelectionReason, type SuiteTimes, type TestDistance } from '@variance-authority/sense/test-selection';
+import { kept, type SuiteTimes } from '@variance-authority/sense/suites';
+import type {
+  ExecutionNarrowing,
+  SelectionCause,
+  SelectionReason,
+  TestDistance,
+} from '@variance-authority/sense/narrowing';
 import { withinBudget } from './select-budget.js';
 import type { Leg } from './select-leg.js';
 import { suiteOf } from './select-suite.js';

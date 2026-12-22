@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import type { RecordedFailure } from '@variance-authority/sense';
+import type { RecordedFailure } from '@variance-authority/sense/recorded';
 import type { Tally } from './culprit-search.js';
 import { verdictsOf, type Answers, type Question, type Verdict } from './culprit-verdict.js';
 

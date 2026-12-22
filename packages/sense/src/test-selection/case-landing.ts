@@ -23,7 +23,7 @@ import { encodeAsSetExecutionIndex, openSetExecutionIndex } from './execution-se
 import { layEyes, readableEyes, type EyesSection } from './eyes-record.js';
 import { editsBetween, type Edit } from './region-edit.js';
 import type { TestCoverageView } from './format-view.js';
-import type { CoverageModule, CoverageTest } from './index.js';
+import type { CoverageModule, CoverageTest } from './coverage.js';
 import type { ExecutionTest } from './reverse.js';
 
 /** What a run tells the case index about the files it was handed. */

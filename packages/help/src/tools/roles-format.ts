@@ -12,7 +12,7 @@
 
 // compass: variance-authority.report.agent-surface
 
-import type { CodeRoles, CodeRoute } from '@variance-authority/sense';
+import type { CodeRoles, CodeRoute } from '@variance-authority/sense/code-map';
 import { STALE_MAP } from './code-map-format.js';
 import { plural } from './format.js';
 

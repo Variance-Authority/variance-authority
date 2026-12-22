@@ -1,4 +1,4 @@
-import type { JourneyMap } from '@variance-authority/sense';
+import type { JourneyMap } from '@variance-authority/sense/journeys';
 import { describe, expect, it } from 'vitest';
 import { formatJourneyMap } from './journey-map-format.js';
 import { termsOf } from './journey-map.js';

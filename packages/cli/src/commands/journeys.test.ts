@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { JourneyDivergence } from '@variance-authority/sense/test-selection';
+import type { JourneyDivergence } from '@variance-authority/sense/coverage';
 import { formatJourneys, formatLanding, journeysOf, type JourneysInput, type LandedJourneys } from './journeys.js';
 
 /**

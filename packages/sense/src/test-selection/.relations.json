@@ -5,7 +5,6 @@
   { "from": "rstest*", "to": "rstest*", "type": "allowed" },
   { "from": "vitest*", "to": "vitest*", "type": "allowed" },
   { "from": "*.test.*", "to": ".", "type": "allowed" },
-  { "from": "index.ts", "to": ".", "type": "allowed" },
   { "from": ".", "to": "cargo*", "type": "restricted", "message": "a runner-neutral file reads no Cargo integration; the shared answer moves into a runner-neutral file and the integration calls it" },
   { "from": ".", "to": "jest*", "type": "restricted", "message": "a runner-neutral file reads no Jest integration; the shared answer moves into a runner-neutral file and the integration calls it" },
   { "from": ".", "to": "node-test*", "type": "restricted", "message": "a runner-neutral file reads no node:test integration; the shared answer moves into a runner-neutral file and the integration calls it" },

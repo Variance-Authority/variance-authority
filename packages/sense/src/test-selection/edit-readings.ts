@@ -23,7 +23,7 @@ import { native } from '../addon.js';
 import { digestString } from '../digest.js';
 import { declaredEffects } from './effects.js';
 import { openTestCoverage } from './format-view.js';
-import type { TestCoverage } from './index.js';
+import type { TestCoverage } from './coverage.js';
 import { keptTexts } from './kept-texts.js';
 import { textAtRecording } from './recorded-text.js';
 import { LAYOUT } from './record-layout.js';

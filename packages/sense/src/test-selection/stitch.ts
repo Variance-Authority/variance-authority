@@ -11,7 +11,7 @@
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { INSTRUMENTATION_ID } from '../instrument/identity.js';
 import type { ModuleId } from '../instrument/index.js';
-import type { CoveragePrecondition } from './index.js';
+import type { CoveragePrecondition } from './coverage.js';
 import type { ObservedSubject } from './journal.js';
 import type { ExecutedModule } from './probes.js';
 

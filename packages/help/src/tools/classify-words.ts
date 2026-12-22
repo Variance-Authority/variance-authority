@@ -13,7 +13,8 @@ import { shellWord } from '@variance-authority/mcp/tools';
 import { everyEntry, kindOf, type Help } from '@variance-authority/package/help';
 import { STALE_MAP, unscoped } from './code-map-format.js';
 import { specifierOf } from './find.js';
-import type { FileDeclarations, RankedArea } from '@variance-authority/sense';
+import type { FileDeclarations } from '@variance-authority/sense/orient';
+import type { RankedArea } from '@variance-authority/sense/names';
 import { narrower, plural } from './format.js';
 
 /**

@@ -23,16 +23,12 @@
 
 import { cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
-import {
-  cacheRootFor,
-  declaredSuites,
-  FETCHED_MAINLINE,
-  handHops,
-  mainlineReadRoot,
-  readFetchedMainline,
-  testCoverageFile,
-} from '@variance-authority/sense/test-selection';
-import { recordedTimes } from '@variance-authority/sense';
+import { cacheRootFor } from '@variance-authority/sense/cache-root';
+import { declaredSuites } from '@variance-authority/sense/suites';
+import { FETCHED_MAINLINE, mainlineReadRoot, readFetchedMainline } from '@variance-authority/sense/mainline';
+import { handHops } from '@variance-authority/sense/selection-run';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
+import { recordedTimes } from '@variance-authority/sense/recorded';
 import type { ParsedCarry } from '../carry-args.js';
 import { OperatorError, type ExitCode } from '../exit.js';
 import { printMoved } from './carry-pushed.js';

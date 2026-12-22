@@ -19,8 +19,10 @@
  */
 
 import type { Relations } from '@variance-authority/core/relate';
-import { isTestPath } from '@variance-authority/sense';
-import { changeOfFiles, type ExecutionNarrowing, type Snapshot } from '@variance-authority/sense/test-selection';
+import { isTestPath } from '@variance-authority/sense/checkout';
+import { changeOfFiles } from '@variance-authority/sense/change';
+import type { ExecutionNarrowing } from '@variance-authority/sense/narrowing';
+import type { Snapshot } from '@variance-authority/sense/record-location';
 import { recordAgainst } from './resources.js';
 import { restsOf } from './select-before.js';
 import { mainlineFork } from './select-local.js';

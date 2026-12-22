@@ -1,6 +1,6 @@
 import type { Served, Tool } from '@variance-authority/mcp/tools';
 import type { Help } from '@variance-authority/package/help';
-import { asOneQuestion } from '@variance-authority/sense';
+import { asOneQuestion } from '@variance-authority/sense/help-question';
 import { snapshotLine } from './caught-up.js';
 import { operatorError } from './operator.js';
 import { workspaceGeneration } from './snapshot.js';

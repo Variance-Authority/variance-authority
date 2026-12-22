@@ -5,20 +5,17 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { digestString } from '@variance-authority/core/format';
+import { caseSectionsAt, followRows } from '@variance-authority/sense/cases';
+import { coverageChange } from '@variance-authority/sense/coverage-count';
 import {
-  caseSectionsAt,
-  coverageChange,
   coveringTests,
   decodeExecutionIndex,
   encodeAsSetExecutionIndex,
   encodeExecutionIndex,
-  followRows,
-  hunksByFile,
-  readTestCoverage,
-  writeTestCoverage,
   type ExecutionBlock,
-  type TestCoverage,
-} from '@variance-authority/sense/test-selection';
+} from '@variance-authority/sense/execution';
+import { hunksByFile } from '@variance-authority/sense/change';
+import { readTestCoverage, writeTestCoverage, type TestCoverage } from '@variance-authority/sense/coverage';
 import { landJourneys } from './land.js';
 import { published, wholeRecord } from './mainline-fixture.js';
 

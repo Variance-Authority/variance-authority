@@ -4,20 +4,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { updateSourceIndex } from '@variance-authority/sense';
-import {
-  caseSectionsAt,
-  commitRunsFile,
-  landRun,
-  readCommitRuns,
-  recordOfCases,
-  seedTestCoverage,
-  testCoverageFile,
-  whatLanded,
-  withIndexLock,
-  withoutCoverage,
-  type TestCoverage,
-} from '@variance-authority/sense/test-selection';
+import { updateSourceIndex } from '@variance-authority/sense/published';
+import { caseSectionsAt, recordOfCases, withoutCoverage } from '@variance-authority/sense/cases';
+import { commitRunsFile, readCommitRuns } from '@variance-authority/sense/commit-runs';
+import { landRun } from '@variance-authority/sense/landing';
+import { seedTestCoverage } from '@variance-authority/sense/mainline';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
+import { whatLanded, withIndexLock } from '@variance-authority/sense/record-upkeep';
+import type { TestCoverage } from '@variance-authority/sense/coverage';
 import type { Env } from '../share-lines.js';
 import { DISCOUNTS, PUSH, gitPublished, keptDiscounts, parseReview, probedModule, recordIn, selectedIn } from './mainline-fixture.js';
 import { review } from './review.js';

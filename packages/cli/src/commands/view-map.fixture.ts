@@ -3,8 +3,10 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { prepareCodeMap, updateSourceIndex } from '@variance-authority/sense';
-import { encodeTestCoverage, testCoverageFile } from '@variance-authority/sense/test-selection';
+import { prepareCodeMap } from '@variance-authority/sense/code-map';
+import { updateSourceIndex } from '@variance-authority/sense/published';
+import { encodeTestCoverage } from '@variance-authority/sense/coverage';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
 
 const manifest = (name: string, dependencies: readonly string[] = []): string =>
   JSON.stringify({ name, exports: './src/index.ts', dependencies: Object.fromEntries(dependencies.map((taken) => [taken, 'workspace:*'])) });

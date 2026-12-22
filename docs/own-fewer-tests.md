@@ -72,7 +72,7 @@ wrote it; `--execution <path>`
 names an index recorded somewhere else. A missing index is refused rather than
 answered empty, because an empty list here reads as *no test covers this line* —
 the sentence that gets a test deleted. `coveringTests` and `coveringTestsInFile`
-from `@variance-authority/sense/test-selection` answer the same two questions in
+from `@variance-authority/sense/execution` answer the same two questions in
 process, for an editor or a script that needs the records rather than the text.
 
 An answer that leaves the question open ends with a gap: the question, why it

@@ -1,7 +1,7 @@
 // compass: variance-authority.reach
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
-import { updateSourceIndex } from '@variance-authority/sense';
+import { updateSourceIndex } from '@variance-authority/sense/published';
 import { describe, expect, it } from 'vitest';
 import { block, INDEX, PAY as PAY_TEXT, type GrowIndex } from './grow.fixture.js';
 import { growClosesFixture, OWN, PAY, recorded, SPLIT, TESTS } from './grow-closes.fixture.js';

@@ -8,8 +8,8 @@ const ci = vi.hoisted(() => ({ isCI: false }));
 vi.mock('ci-info', () => ({ get isCI() { return ci.isCI; } }));
 // Cut so a test can refuse the update as a full disk would, whoever runs the suite: a directory's mode does not stop root.
 const update = vi.hoisted(() => ({ fails: undefined as string | undefined }));
-vi.mock('@variance-authority/sense', async (importOriginal) => {
-  const original = await importOriginal<typeof import('@variance-authority/sense')>();
+vi.mock('@variance-authority/sense/published', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@variance-authority/sense/published')>();
   const updateSourceIndex: typeof original.updateSourceIndex = (...args) =>
     update.fails === undefined ? original.updateSourceIndex(...args) : Promise.reject(new Error(update.fails));
   return { ...original, updateSourceIndex };

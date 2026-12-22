@@ -21,13 +21,15 @@ import { access, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { INSTRUMENTATION_ID } from '../instrument/identity.js';
-import { commitRunsAfter, commitRunsFile, heldCommitRuns, recordedSnapshot, writeCommitRuns } from './commit-runs.js';
+import { commitRunsAfter, heldCommitRuns, recordedSnapshot, writeCommitRuns } from './commit-runs.js';
+import { commitRunsFile } from './commit-runs-read.js';
 import { decodeTestCoverage } from './format.js';
 import { busyIndex, withIndexLock } from './index-lock.js';
 import { insideRoot, projectPath } from './instrumented-modules.js';
 import type { JobTrace } from './job-trace.js';
-import { testCoverageFile, writeCoverageBytes } from './record-location.js';
-import { writeTestCoverage } from './index.js';
+import { testCoverageFile } from './record-location.js';
+import { writeCoverageBytes } from './record-bytes.js';
+import { writeTestCoverage } from './coverage-snapshot.js';
 
 /** One command of a job, finished. */
 export interface JobStep {

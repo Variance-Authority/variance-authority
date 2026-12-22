@@ -5,20 +5,17 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { digestString } from '@variance-authority/core/format';
 import {
-  commitRunsAfter,
-  commitRunsFile,
   decodeExecutionIndex,
   encodeAsSetExecutionIndex,
   encodeExecutionIndex,
-  landCases,
-  writeCommitRuns,
-  writeTestCoverage,
-  type CommitRuns,
   type ExecutionBlock,
   type ExecutionIndex,
-  type TestCoverage,
-} from '@variance-authority/sense/test-selection';
-import { motionAgainst, motionOfLast, motionOfRuns, motionText } from './covering-motion.js';
+} from '@variance-authority/sense/execution';
+import { commitRunsAfter, landCases, writeCommitRuns } from '@variance-authority/sense/landing';
+import { commitRunsFile, type CommitRuns } from '@variance-authority/sense/commit-runs';
+import { writeTestCoverage, type TestCoverage } from '@variance-authority/sense/coverage';
+import { motionAgainst, motionOfLast, motionOfRuns } from './covering-motion.js';
+import { motionText } from './covering-motion-text.js';
 import { runsWrote } from './record-runs.js';
 import runInPart from './__fixtures__/run-in-part.cases.json' with { type: 'json' };
 

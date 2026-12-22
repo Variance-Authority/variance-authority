@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { relationsOfFiles, type FileRecord } from '@variance-authority/core/relate';
-import type { CoverageBlock, TestCoverage } from '../test-selection/index.js';
+import type { CoverageBlock, TestCoverage } from '../test-selection/coverage.js';
 import { auditTaints } from './audit.js';
 
 /**

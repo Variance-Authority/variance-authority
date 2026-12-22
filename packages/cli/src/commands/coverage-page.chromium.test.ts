@@ -1,7 +1,7 @@
 // compass: variance-authority.reach.crossings
 import { existsSync } from 'node:fs';
 import { chromium, type Browser, type Page } from '@playwright/test';
-import type { SuiteChange } from '@variance-authority/sense/test-selection';
+import type { SuiteChange } from '@variance-authority/sense/coverage-count';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { formatCoverage } from './coverage-text.js';
 import type { CoverageSource } from './coverage-source.js';

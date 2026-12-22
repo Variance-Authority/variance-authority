@@ -16,7 +16,7 @@
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import type { RecordedTests, StandingEntry } from './commit-runs.js';
-import type { CoverageTest, TestCoverage } from './index.js';
+import type { CoverageTest, TestCoverage } from './coverage.js';
 import { sameInstall, type KeptInstall } from './kept-install.js';
 import type { KeptTexts } from './kept-texts.js';
 import { classKey, type Machine } from './machine.js';

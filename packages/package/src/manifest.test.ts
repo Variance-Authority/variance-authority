@@ -167,6 +167,42 @@ describe('reading a workspace', () => {
       ['./Button', '/src/Button/index.d.ts'],
     ]);
   });
+
+  it('opens a bare path to emitted JavaScript at the source it is compiled from, built or not', () => {
+    const files = {
+      'package.json': {
+        name: 'emitted',
+        exports: { '.': './dist/index.js', './view': './dist/view.js', './setup': './dist/setup.cjs', './gone': './dist/gone.js' },
+      },
+      'tsconfig.json': { compilerOptions: { rootDir: './src', outDir: './dist' } },
+      'src/index.ts': 'export const value = 1;\n',
+      'src/view.tsx': 'export const View = 1;\n',
+      'src/setup.cts': 'export const setup = 1;\n',
+    };
+    const built = { ...files, 'dist/index.js': '', 'dist/index.d.ts': '', 'dist/gone.js': '', 'dist/gone.d.ts': '' };
+    for (const root of [workspace(files), workspace(built)]) {
+      expect(readOfferings(root)[0]?.entrypoints.map((entry) => [entry.subpath, entry.source.slice(root.length)])).toEqual([
+        ['.', '/src/index.ts'],
+        ['./view', '/src/view.tsx'],
+        ['./setup', '/src/setup.cts'],
+      ]);
+    }
+  });
+
+  it('opens no bare path to emitted JavaScript when the tsconfig names no rootDir, built or not', () => {
+    const files = {
+      'package.json': { name: 'unrooted', exports: { '.': './dist/index.js', './source': './source.js' } },
+      'tsconfig.json': { compilerOptions: { outDir: './dist' } },
+      'source.ts': 'export const source = 1;\n',
+      'src/index.ts': 'export const value = 1;\n',
+    };
+    const built = { ...files, 'dist/index.js': '', 'dist/index.d.ts': '' };
+    for (const root of [workspace(files), workspace(built)]) {
+      expect(readOfferings(root)[0]?.entrypoints.map((entry) => [entry.subpath, entry.source.slice(root.length)])).toEqual([
+        ['./source', '/source.ts'],
+      ]);
+    }
+  });
 });
 
 describe('what it refuses rather than guesses', () => {

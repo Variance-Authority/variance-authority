@@ -10,7 +10,8 @@ import { notingRead } from './record-base.js';
 import { recordDigestAt } from './record-digest.js';
 import { CrossingSets } from './crossing-sets.js';
 import { encodeSetExecutionIndex } from './execution-set-format.js';
-import { writeTestCoverage, type TestCoverage } from './index.js';
+import { writeTestCoverage } from './coverage-snapshot.js';
+import type { TestCoverage } from './coverage.js';
 
 /**
  * Every run names the record it was laid over, so the shards of one build that

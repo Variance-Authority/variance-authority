@@ -15,7 +15,7 @@ import { OVERVIEW_STYLE } from './view-overview.js';
 import { TESTS_STYLE } from './view-tests-draw.js';
 import type { History } from './view-history-tables.js';
 import { LIVE_MAP_STYLE, type LiveMapControls } from './view-live-picker.js';
-import type { MachinesBeside } from '@variance-authority/sense';
+import type { MachinesBeside } from '@variance-authority/sense/recorded';
 
 /** What a page carries: the record, what is known of it outside its own bytes, and the map of the checkout. */
 export interface Carried {

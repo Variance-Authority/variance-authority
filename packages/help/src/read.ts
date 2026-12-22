@@ -36,11 +36,11 @@ import { encodeSourceTree, type FileRecord, type Tree } from '@variance-authorit
 import {
   placesOf,
   readPublishedSources,
-  sourceIndexPath,
   stepped,
   updateSourceIndex,
   type Progress,
-} from '@variance-authority/sense';
+} from '@variance-authority/sense/published';
+import { sourceIndexPath } from '@variance-authority/sense/source-index';
 import { mockTaint, taintRecords, type Taint } from '@variance-authority/sense/taint';
 import {
   readWorkspaceManifests,

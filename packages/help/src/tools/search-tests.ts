@@ -1,5 +1,6 @@
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { describedWordsNative, nameTermsOf, phraseOfNative, recordedCaseNames, type RecordedCaseName } from '@variance-authority/sense';
+import { describedWordsNative, nameTermsOf, phraseOfNative } from '@variance-authority/sense/names';
+import { recordedCaseNames, type RecordedCaseName } from '@variance-authority/sense/recorded';
 import { dictionaryOf } from './loose-declared.js';
 import { matchingTerms, termsOfStems } from './loose.js';
 import type { CasesUnread, RecordedTests, TestMatch, MatchingFiles } from './search-matches.js';

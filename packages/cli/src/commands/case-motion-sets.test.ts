@@ -3,17 +3,16 @@ import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import * as selection from '@variance-authority/sense/test-selection';
+import * as selection from '@variance-authority/sense/execution';
+import { caseSectionsAt, withCaseSections } from '@variance-authority/sense/cases';
+import { commitRunsFile } from '@variance-authority/sense/commit-runs';
 import {
-  caseSectionsAt,
-  commitRunsFile,
   encodeAsSetExecutionIndex,
-  testCoverageFile,
-  withCaseSections,
-  writeTestCoverage,
   type ExecutionBlock,
   type ExecutionIndex,
-} from '@variance-authority/sense/test-selection';
+} from '@variance-authority/sense/execution';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
+import { writeTestCoverage } from '@variance-authority/sense/coverage';
 import { readFlags } from '../args.js';
 import { parseCoveringArgs, type ParsedCovering } from '../covering-args.js';
 import { parseReviewArgs } from '../review-args.js';
@@ -29,7 +28,7 @@ import { review } from './review.js';
 // `ci-info` decides CI once, when it loads, so the module is cut: these questions are asked outside CI.
 vi.mock('ci-info', () => ({ isCI: false }));
 // Stood in for to count the whole decodes motion asks for; every answer is the real one.
-vi.mock('@variance-authority/sense/test-selection', async (original) => {
+vi.mock('@variance-authority/sense/execution', async (original) => {
   const actual = await original<typeof selection>();
   return { ...actual, decodeExecutionIndex: vi.fn(actual.decodeExecutionIndex) };
 });

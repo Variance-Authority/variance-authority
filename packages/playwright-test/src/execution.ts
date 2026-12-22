@@ -24,7 +24,6 @@ import {
   modulesEntered,
   preconditionOf,
   recordExecution,
-  saidAcross,
   stageExecution,
   stagingDirectory,
   type ObservedAttempt,
@@ -36,7 +35,11 @@ import {
 import { timedSubjects } from './file-timing.js';
 import { stitchJourneys } from '@variance-authority/sense/journey';
 import { askedForStories, pageStories, storyPageSource, type StoryCase } from '@variance-authority/sense/story';
-import { limitAcross, recordFileFor, repositoryRoot, type CoveragePrecondition } from '@variance-authority/sense/test-selection';
+import { saidAcross } from '@variance-authority/sense/case-said';
+import { limitAcross } from '@variance-authority/sense/execution';
+import { recordFileFor } from '@variance-authority/sense/record-location';
+import { repositoryRoot } from '@variance-authority/sense/cache-root';
+import type { CoveragePrecondition } from '@variance-authority/sense/coverage';
 import type { Wire } from '@variance-authority/wire/listen';
 import { resolve } from 'node:path';
 import { absorb, accumulation, type Accumulated } from './accumulated.js';

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { SuiteChange } from '@variance-authority/sense/test-selection';
+import type { SuiteChange } from '@variance-authority/sense/coverage-count';
 import { readFlags } from '../args.js';
 import { parseCoverageArgs } from '../coverage-args.js';
 import { formatCoverage } from './coverage-text.js';

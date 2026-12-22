@@ -3,21 +3,20 @@ import { copyFile, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } 
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { recordedPaths } from '@variance-authority/sense';
+import { recordedPaths } from '@variance-authority/sense/recorded';
 import { instrumentationId } from '@variance-authority/sense/instrument';
+import { cacheRootFor } from '@variance-authority/sense/cache-root';
+import { declaredSuites } from '@variance-authority/sense/suites';
 import {
-  cacheRootFor,
-  declaredSuites,
   type FetchedMainline,
   lastFetchedMainline,
   mainlineReadRoot,
   prepareRecord,
-  readOwnLayer,
-  testCoverageFile,
-  withIndexLock,
   writeFetchedMainline,
-  writeTestCoverage,
-} from '@variance-authority/sense/test-selection';
+} from '@variance-authority/sense/mainline';
+import { readOwnLayer, testCoverageFile } from '@variance-authority/sense/record-location';
+import { withIndexLock } from '@variance-authority/sense/record-upkeep';
+import { writeTestCoverage } from '@variance-authority/sense/coverage';
 import '../bin.fixture.js';
 import { main } from '../bin.js';
 import { readerMainline } from '../share-lines.js';
@@ -36,8 +35,8 @@ vi.mock('../share-lines.js', async (original) => {
   const actual = await original<typeof import('../share-lines.js')>();
   return { ...actual, readerMainline: vi.fn(actual.readerMainline) };
 });
-vi.mock('@variance-authority/sense/test-selection', async (original) => {
-  const actual = await original<typeof import('@variance-authority/sense/test-selection')>();
+vi.mock('@variance-authority/sense/suites', async (original) => {
+  const actual = await original<typeof import('@variance-authority/sense/suites')>();
   return { ...actual, declaredSuites: vi.fn(actual.declaredSuites) };
 });
 

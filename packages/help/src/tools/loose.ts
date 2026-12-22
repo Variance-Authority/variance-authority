@@ -1,4 +1,4 @@
-import { wordStemsNative } from '@variance-authority/sense';
+import { wordStemsNative } from '@variance-authority/sense/names';
 import type { SearchIndex } from '../search-index.js';
 import { tokensOf } from '../search-index.js';
 

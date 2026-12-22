@@ -1,4 +1,4 @@
-import { describedWordsNative, phraseOfNative } from '@variance-authority/sense';
+import { describedWordsNative, phraseOfNative } from '@variance-authority/sense/names';
 import type { SearchIndex } from '../search-index.js';
 import { termsOfStems } from './loose.js';
 

@@ -9,7 +9,8 @@ import { digestString } from '@variance-authority/core/format';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { tokensOf } from '@variance-authority/mcp';
 import { heldWeight, rarity } from '@variance-authority/mcp/tools';
-import { cacheRootFor, writeCoverageBytes } from '@variance-authority/sense/test-selection';
+import { cacheRootFor } from '@variance-authority/sense/cache-root';
+import { writeCoverageBytes } from '@variance-authority/sense/record-location';
 import { isFunction, isSource, lines, visit } from './owners.mjs';
 
 /**

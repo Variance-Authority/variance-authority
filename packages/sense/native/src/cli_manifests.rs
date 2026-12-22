@@ -243,29 +243,42 @@ fn own_setting(configs: &Configs, config: &Path, key: &str) -> Result<Option<Str
     Ok((Some(directory.as_path()) == config.parent()).then(|| value.as_str().map(str::to_owned)).flatten())
 }
 
-fn under_output<'a>(target: &'a Path, output: &str) -> Option<&'a Path> {
-    let out = normalize(Path::new(output));
+/// The path under `source` that a `target` under `out` is compiled from, or
+/// `None` for a target outside it. The inner `None` is a tsconfig that declares
+/// an `outDir` and no `rootDir`.
+fn compiled_from(target: &str, out: &str, source: Option<&str>) -> Option<Option<PathBuf>> {
+    let (target, out) = (normalize(Path::new(target)), normalize(Path::new(out)));
     if out.as_os_str().is_empty() {
         return None;
     }
-    target.strip_prefix(out).ok().filter(|rest| !rest.as_os_str().is_empty())
+    let relative = target.strip_prefix(out).ok().filter(|rest| !rest.as_os_str().is_empty())?;
+    Some(source.map(|source| Path::new(source).join(relative)))
 }
 
+/// The source a bare path to JavaScript opens: the declaration or source beside
+/// it, or, under the package's `outDir`, the source under `rootDir` it is
+/// compiled from. What the build emitted beside it is never read, so the answer
+/// does not change with whether somebody had built.
 fn beside(dir: &Path, condition: &Value, configs: &Configs) -> Result<Option<PathBuf>, String> {
     let Some((stem, suffix)) = condition.as_str().and_then(|target| target.rsplit_once('.')) else { return Ok(None) };
-    let extensions: &[&str] = match suffix {
-        "js" => &["d.ts", "ts", "tsx"],
-        "mjs" => &["d.mts", "mts"],
-        "cjs" => &["d.cts", "cts"],
+    let (declaration, sources): (&str, &[&str]) = match suffix {
+        "js" => ("d.ts", &["ts", "tsx"]),
+        "mjs" => ("d.mts", &["mts"]),
+        "cjs" => ("d.cts", &["cts"]),
         _ => return Ok(None),
     };
-    let target = condition.as_str().unwrap_or_default();
-    if own_setting(configs, &dir.join("tsconfig.json"), "outDir")?
-        .is_some_and(|out| under_output(&normalize(Path::new(target)), &out).is_some())
-    {
-        return Ok(None);
+    let held = |stem: &Path, extensions: &[&str]| {
+        extensions.iter().map(|ext| PathBuf::from(format!("{}.{ext}", stem.display()))).find(|path| configs.is_file(path))
+    };
+    let config = dir.join("tsconfig.json");
+    if let Some(out) = own_setting(configs, &config, "outDir")? {
+        let source = own_setting(configs, &config, "rootDir")?;
+        if let Some(compiled) = compiled_from(stem, &out, source.as_deref()) {
+            return Ok(compiled.and_then(|compiled| held(&dir.join(compiled), sources)));
+        }
     }
-    Ok(extensions.iter().map(|ext| dir.join(format!("{stem}.{ext}"))).find(|path| configs.is_file(path)))
+    let authored = dir.join(stem);
+    Ok(held(&authored, &[declaration]).or_else(|| held(&authored, sources)))
 }
 
 fn source_of(dir: &Path, types: &str, configs: &Configs) -> Result<PathBuf, String> {
@@ -288,12 +301,11 @@ fn source_of(dir: &Path, types: &str, configs: &Configs) -> Result<PathBuf, Stri
             config.display()
         ));
     };
-    let target = normalize(Path::new(types));
-    let Some(relative) = under_output(&target, &out) else {
+    let Some(compiled) = compiled_from(types, &out, Some(&source)).flatten() else {
         return over_emitted(format!("`{types}` is not under this package's outDir `{out}`"));
     };
-    let relative = relative.to_string_lossy();
-    let stem = dir.join(source).join(relative.strip_suffix(".d.ts").unwrap_or(&relative));
+    let compiled = compiled.to_string_lossy();
+    let stem = dir.join(compiled.strip_suffix(".d.ts").unwrap_or(&compiled));
     let typed = PathBuf::from(format!("{}.ts", stem.display()));
     for path in [typed.clone(), PathBuf::from(format!("{}.tsx", stem.display()))] {
         if configs.is_file(&path) {

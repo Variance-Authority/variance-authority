@@ -1,6 +1,6 @@
 // compass: variance-authority.reach
 
-import type { RecordOrigin } from '@variance-authority/sense/test-selection';
+import type { RecordOrigin } from '@variance-authority/sense/mainline';
 import { asOperator } from './suite-record.js';
 import { selectedRecordOf } from './mainline-selected.js';
 import { OperatorError } from '../exit.js';
@@ -27,8 +27,8 @@ export interface SuiteReading {
 
 /** The finding for the repository at `root`; absent when its root config declares no suite. */
 export async function suitesFinding(root: string): Promise<SuitesFinding | undefined> {
-  const selection = await import('@variance-authority/sense/test-selection');
-  const declared = asOperator(() => selection.declaredSuites(root));
+  const { declaredSuites } = await import('@variance-authority/sense/suites');
+  const declared = asOperator(() => declaredSuites(root));
   if (declared === undefined) return undefined;
   const suites: SuiteReading[] = [];
   for (const suite of declared) {

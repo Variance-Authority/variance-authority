@@ -3,8 +3,9 @@ import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { updateSourceIndex } from '@variance-authority/sense';
-import { commitRunsFile, testCoverageFile } from '@variance-authority/sense/test-selection';
+import { updateSourceIndex } from '@variance-authority/sense/published';
+import { commitRunsFile } from '@variance-authority/sense/commit-runs';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { readFlags } from '../args.js';
 import { OperatorError } from '../exit.js';
 import { parseReviewArgs } from '../review-args.js';
@@ -17,8 +18,8 @@ import { review } from './review.js';
 vi.mock('ci-info', () => ({ isCI: false }));
 // Cut so a test can refuse the update as a full disk would, whoever runs the suite: a directory's mode does not stop root.
 const update = vi.hoisted(() => ({ fails: undefined as string | undefined }));
-vi.mock('@variance-authority/sense', async (importOriginal) => {
-  const original = await importOriginal<typeof import('@variance-authority/sense')>();
+vi.mock('@variance-authority/sense/published', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@variance-authority/sense/published')>();
   const updateSourceIndex: typeof original.updateSourceIndex = (...args) =>
     update.fails === undefined ? original.updateSourceIndex(...args) : Promise.reject(new Error(update.fails));
   return { ...original, updateSourceIndex };

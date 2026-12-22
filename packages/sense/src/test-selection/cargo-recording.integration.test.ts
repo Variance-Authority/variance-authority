@@ -7,7 +7,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { caseIndexOf } from './case-record.js';
 import { decodeExecutionIndex } from './execution-format.js';
 import { decodeTestCoverage } from './format.js';
-import { recordCargo, selectTestFiles } from './index.js';
+import { recordCargo } from './cargo-recording.js';
+import { selectTestFiles } from './file-readers.js';
 
 const repository = resolve(fileURLToPath(new URL('.', import.meta.url)), '../../../..');
 const fixture = resolve(repository, 'packages/sense/test/fixtures/cargo-crate');

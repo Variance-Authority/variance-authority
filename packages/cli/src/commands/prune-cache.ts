@@ -28,10 +28,7 @@ import { join } from 'node:path';
 import {
   applyPrune,
   bytesUnder,
-  directoriesIn,
-  pinnedMainlines,
   prunedLine,
-  readFetchedMainline,
   pruneSelection,
   pruneWhenDue,
   PRUNE_EVERY_MS,
@@ -41,7 +38,9 @@ import {
   type PruneEntry,
   type PrunePlan,
   type Pruned,
-} from '@variance-authority/sense/test-selection';
+} from '@variance-authority/sense/record-upkeep';
+import { directoriesIn } from '@variance-authority/sense/record-location';
+import { pinnedMainlines, readFetchedMainline } from '@variance-authority/sense/mainline';
 import type { Config } from '../config.js';
 import { EXIT_CLEAN, EXIT_OPERATOR, type ExitCode } from '../exit.js';
 import { headPast } from '../share-lines.js';

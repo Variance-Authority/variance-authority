@@ -14,14 +14,15 @@ import { existsSync, readFileSync } from 'node:fs';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { keepsCases } from './test-selection/case-record.js';
 import type { CaseTime } from './test-selection/case-times.js';
-import { commitRunsFile, type CommitRuns } from './test-selection/commit-runs.js';
+import { commitRunsFile } from './test-selection/commit-runs-read.js';
+import type { CommitRuns } from './test-selection/commit-runs.js';
 import { commitRunsIn } from './test-selection/commit-runs-text.js';
 import { askCoverageFile, openCoverageFile } from './test-selection/coverage-file.js';
 import type { TestCoverageView } from './test-selection/format-view.js';
 import { decodeExecutionIndex, decodeExecutionTests } from './test-selection/execution-format.js';
 import { costs } from './test-selection/file-cost.js';
 import { classKey, describeMachine, filesMachines, type Machine } from './test-selection/machine.js';
-import { nearestRecord, nearestTestCoverage, type RecordOrigin } from './test-selection/record-location.js';
+import { nearestRecord, nearestTestCoverage, type RecordOrigin } from './test-selection/nearest-record.js';
 import { declaredSuites } from './test-selection/suites.js';
 import type { SuiteTimes } from './test-selection/suite-selection.js';
 import {
