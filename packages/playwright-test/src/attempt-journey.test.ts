@@ -104,7 +104,6 @@ describe('an attempt\'s journey', () => {
     await attempt().carry(context);
     call('click');
     expect(jar.has('journey')).toBe(true);
-
     const first = call('storageState');
     const second = call('cookies');
     expect(jar.has('journey')).toBe(false);
@@ -144,12 +143,10 @@ describe('an attempt\'s journey', () => {
     await journey.carry(first.context);
     first.call('goto')();
     expect(first.written).toEqual(['journey=worker on http://shop.test']);
-
     shared = false;
     first.call('goto');
     // Before the call is sent, so what the call asks for is the test's.
     expect(first.written.at(-1)).toBe('journey=mine on http://shop.test');
-
     // Another is set up later in the same test, and drives the page that was open.
     shared = true;
     first.call('goto');
@@ -157,6 +154,9 @@ describe('an attempt\'s journey', () => {
     first.jar.clear();
     await journey.leave(first.context);
     expect(lost).toEqual(['worker']);
+    // Either may have asked for one that left without it.
+    await first.request('http://shop.test/api/price');
+    expect(lost).toEqual(['worker', 'mine', 'worker']);
   });
 
   it('gives way on a page that was open before such a fixture is set up', async () => {
@@ -192,7 +192,6 @@ describe('an attempt\'s journey', () => {
     theirs.call('storageState')();
     expect(new Set(theirs.written)).toEqual(new Set(['journey=worker on http://shop.test', 'journey off']));
     expect(own.written.at(-1)).toBe('journey=mine on http://shop.test');
-
     // Until the journey is back, its requests are heard in place of a look.
     await new Promise((resolve) => setImmediate(resolve));
     theirs.jar.clear();
@@ -373,6 +372,8 @@ describe('an attempt\'s journey', () => {
 
   it('sees that a page dropped them though a read put them back since', async () => {
     const { context, jar, call } = contextWithJar();
+    const cookies = context.cookies.bind(context);
+    context.cookies = async () => cookies().then((held) => new Promise((answer) => setImmediate(answer, held)));
     let lost = 0;
     const journey = attempt(() => void (lost += 1));
     await journey.carry(context);

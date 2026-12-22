@@ -87,6 +87,10 @@ first.
   route collectors record through it
 - `packages/playwright-test/src/attempt-journey.ts` — `attemptJourney`, one
   attempt's journey on every browser context it can reach
+- `packages/playwright-test/src/judged-requests.ts` — `judgedRequests`, each
+  request those contexts make, held until it can be judged
+- `packages/playwright-test/src/journey-verdict.ts` — `verdictOf`, what became of
+  the journey such a request owed the service
 - `packages/playwright-test/src/worker-journey.ts` — `startWorker`, the journey
   a worker's contexts carry while no test runs, and the calls that carry none
 - `packages/playwright-test/src/journey-origin.ts` — `journeyOrigin`, the address
