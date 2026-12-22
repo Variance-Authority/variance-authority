@@ -14,7 +14,7 @@ export { casesCutApart, placeCases, type IndexedCut } from '../test-selection/ca
 export { casesRan, lastCaseRunOf, type LastCaseRun } from '../test-selection/case-last-run.js';
 export {
   caseMotion, type CaseMotion, type CaseMotionOptions, type MismatchedRow, type MovedRegion, type RegionMotion,
-  type RegionMotionKind, type TestFileMotion, type UnmeasuredRegion,
+  type RegionMotionKind, type TestFileMotion, type UnmeasuredRegion, type UnplacedRow,
 } from '../test-selection/case-motion.js';
 export {
   caseIndexOf, caseSectionsAt, caseSectionsOf, keepsCases, keepsEyes, recordOfCases, recordStorageAt,

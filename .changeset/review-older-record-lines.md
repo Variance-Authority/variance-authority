@@ -11,4 +11,4 @@ When the record's lines have no place in the working tree, because the text it r
 
 `variance covering --file` answers `stale`, with `cutApart`, when the record's cases of the file were cut from another text than its rows. Before, it printed their old line numbers as places in the file.
 
-`@variance-authority/sense/change` exports `placeRegions` and `placedModule`, which put a file's recorded regions at their lines in its text now, and a mapped `Placement` holds that text, as `held`. `placeInText` is removed: ask `placeInTexts` for the one file. `@variance-authority/sense/cases` exports `placeCases`, which places a case index's lines and says which files it cannot.
+`@variance-authority/sense/change` exports `placeRegions` and `placedModule`, which put a file's recorded regions at their lines in its text now, and a mapped `Placement` holds that text and the hunks that lead to it, as `edit`. `placeInText` is removed: ask `placeInTexts` for the one file. `@variance-authority/sense/cases` exports `placeCases`, which places a case index's lines and says which files it cannot.

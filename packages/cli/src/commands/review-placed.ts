@@ -19,7 +19,7 @@ import { leftOutOf, type LeftOutLines } from '@variance-authority/sense/grow-are
 import { carriedLines } from './left-out.js';
 
 /** The way from the record's lines of one file to the tree's, or why there is none. */
-export interface Drift extends Pick<Placement, 'place' | 'recorded' | 'held'> {
+export interface Drift extends Pick<Placement, 'place' | 'recorded' | 'edit'> {
   readonly unplaced?: string;
 }
 

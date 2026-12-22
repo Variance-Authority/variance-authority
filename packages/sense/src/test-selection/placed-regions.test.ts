@@ -12,7 +12,7 @@ function placedIn(recorded: string, held: string) {
   const blocks: ExecutionBlock[] = sourceCut(recorded, FILE, 'presence')!.rows.flatMap(({ kind, name, path, source, startLine, endLine }) =>
     startLine === undefined || endLine === undefined ? [] : [{ kind, name, path, source, startLine, endLine, crossings: [] }]);
   const hunks = hunksOf(diffTexts(recorded, held));
-  const placed = placeRegions({ file: FILE, blocks }, { recorded, held, place: (lines) => placeThrough(hunks, lines) });
+  const placed = placeRegions({ file: FILE, blocks }, { recorded, edit: { held, hunks }, place: (lines) => placeThrough(hunks, lines) });
   return (name: string, path = 'entry') => {
     const region = blocks.find((block) => block.name === name && block.path === path);
     if (region === undefined) throw new Error(`no region ${name} ${path} among ${blocks.map((block) => `${block.name} ${block.path}`).join(', ')}`);
