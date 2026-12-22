@@ -25,7 +25,7 @@ describe('the parts of a test no handed value needed', () => {
   it('names the one value behind every yes of a prefix, until a second value says yes', () => {
     const source = fn('return kind.startsWith("text/");');
     expect(rows(source, "'text/plain'", "'text/plain'", "'image/png'")).toEqual([
-      { name: 'kind', line: 2, spelled: 'kind.startsWith("text/")', unneeded: [], computed: [], secondYes: "'text/x'", unreadable: 0 },
+      { kind: 'test', name: 'kind', line: 2, spelled: 'kind.startsWith("text/")', unneeded: [], computed: [], computedAreParts: false, secondYes: "'text/x'", unreadable: 0 },
     ]);
     expect(rows(source, "'text/plain'", "'text/html'")).toEqual([]);
   });
@@ -45,7 +45,7 @@ describe('the parts of a test no handed value needed', () => {
   it('names an optional piece of a pattern, until a value goes through it', () => {
     const source = fn('return /^application\\/(?:[a-z]+\\+)?json$/.test(kind);');
     expect(rows(source, "'application/json'")).toEqual([
-      { name: 'kind', line: 2, spelled: '/^application\\/(?:[a-z]+\\+)?json$/.test(kind)', unneeded: ['(?:[a-z]+\\+)?'], computed: ["'application/a+json'"], unreadable: 0 },
+      { kind: 'test', name: 'kind', line: 2, spelled: '/^application\\/(?:[a-z]+\\+)?json$/.test(kind)', unneeded: ['(?:[a-z]+\\+)?'], computed: ["'application/a+json'"], computedAreParts: false, unreadable: 0 },
     ]);
     expect(rows(source, "'application/json'", "'application/problem+json'")).toEqual([]);
   });
@@ -57,7 +57,7 @@ describe('the parts of a test no handed value needed', () => {
   it('names a step several tests read through once, on its own line, and a step one test reads through with that test', () => {
     const source = fn('const type = kind.split(";").shift();\n  if (type === "json") return 1;\n  return type === "text" ? 2 : 3;');
     expect(rows(source, "'json'", "'text'")).toEqual([
-      { name: 'kind', line: 2, spelled: '.split(";").shift()', unneeded: ['.split(";").shift()'], computed: ["'json;x'"], unreadable: 0 },
+      { kind: 'step', name: 'kind', line: 2, spelled: '.split(";").shift()', unneeded: ['.split(";").shift()'], computed: ["'json;x'"], computedAreParts: false, unreadable: 0 },
     ]);
     expect(rows(source, "'json;a'", "'text'")).toEqual([]);
     expect(rows(fn('return kind.trim() === "json";'), "'json'")).toMatchObject([{ spelled: 'kind.trim() === "json"', unneeded: ['.trim()'], computed: ["' json '"] }]);
@@ -67,7 +67,7 @@ describe('the parts of a test no handed value needed', () => {
     const source = fn('return ["a", "b"].includes(kind);');
     expect(rows(source, 'ref1 Object')).toEqual([]);
     expect(rows(source, clipped('a'), 'ref1 Object', "'a'")).toEqual([
-      { name: 'kind', line: 2, spelled: '["a", "b"].includes(kind)', unneeded: ["'b'"], computed: ["'b'"], unreadable: 2 },
+      { kind: 'test', name: 'kind', line: 2, spelled: '["a", "b"].includes(kind)', unneeded: ["'b'"], computed: ["'b'"], computedAreParts: true, unreadable: 2 },
     ]);
   });
 

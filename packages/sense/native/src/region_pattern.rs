@@ -43,6 +43,9 @@ pub struct TestPattern {
 /// How long a string a pattern is tried on: what a story notes of a value, and no more.
 const LONG: u32 = 40;
 
+/// The longest string a repetition spells: a longer one is not worth handing, and nested counts multiply.
+const SPELLED: u64 = 256;
+
 /// The most ways through a pattern a failing string may try and still be quick: three open repetitions in a row.
 const WAYS: u64 = 100_000;
 
@@ -175,8 +178,8 @@ fn repeated(it: &Quantifier, via: Option<Span>) -> Option<String> {
     if times == 0 {
         return Some(String::new());
     }
-    // A long count spells no string worth handing.
-    (times <= 64).then(|| spell(&it.body, via)).flatten().map(|one| one.repeat(times as usize))
+    let one = spell(&it.body, via)?;
+    (times.saturating_mul(one.len() as u64) <= SPELLED).then(|| one.repeat(times as usize))
 }
 
 fn sample_of(kind: CharacterClassEscapeKind) -> char {

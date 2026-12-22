@@ -54,6 +54,8 @@ export interface ParameterTest {
 
 /** What no noted value needed of one test, or of one step several tests read through. */
 export interface UnneededParts {
+  /** `test` for one test and its parts; `step` for a step several tests read through, itself the one part. */
+  readonly kind: 'test' | 'step';
   /** The parameter, or the path below it, that is tested. */
   readonly name: string;
   readonly line: number;
@@ -63,6 +65,8 @@ export interface UnneededParts {
   readonly unneeded: readonly string[];
   /** For each of them an input, computed from the source and handed by no case, that it does change the answer of. */
   readonly computed: readonly string[];
+  /** Whether those inputs are the parts themselves, as the members of a list are. */
+  readonly computedAreParts: boolean;
   /** Every noted value the test said yes to is one value: another it would say yes to, computed. */
   readonly secondYes?: string;
   /** How many times a story noted the value cut short, or as a reference. */
@@ -98,7 +102,7 @@ export function partsOf(parameters: readonly string[], tests: readonly Parameter
       return input === undefined ? [] : [{ step, test: through.length === 1 ? through[0] : undefined, input }];
     });
     for (const { step, test, input } of steps) {
-      if (test === undefined) rows.push({ name, line: step.line, spelled: step.spelled, unneeded: [step.spelled], computed: [quoted(input)], unreadable });
+      if (test === undefined) rows.push({ kind: 'step', name, line: step.line, spelled: step.spelled, ...told([{ spelled: step.spelled, input }]), unreadable });
     }
     for (const test of own) {
       const arrived = values.map((value) => arrive(test.steps, value));
@@ -110,17 +114,23 @@ export function partsOf(parameters: readonly string[], tests: readonly Parameter
       const second = parts.length === 0 ? secondYes(test, arrived) : undefined;
       if (parts.length === 0 && second === undefined) continue;
       rows.push({
+        kind: 'test',
         name,
         line: test.line,
         spelled: test.spelled,
-        unneeded: parts.map((part) => part.spelled),
-        computed: [...new Set(parts.map((part) => quoted(part.input)))],
+        ...told(parts),
         ...(second === undefined ? {} : { secondYes: quoted(second) }),
         unreadable,
       });
     }
   }
   return rows.sort((left, right) => left.line - right.line);
+}
+
+/** The parts as a row lists them, beside the inputs that tell each apart. */
+function told(parts: readonly { readonly spelled: string; readonly input: unknown }[]): Pick<UnneededParts, 'unneeded' | 'computed' | 'computedAreParts'> {
+  const computed = [...new Set(parts.map((part) => quoted(part.input)))];
+  return { unneeded: parts.map((part) => part.spelled), computed, computedAreParts: parts.length > 0 && parts.every((part) => part.spelled === quoted(part.input)) };
 }
 
 /**

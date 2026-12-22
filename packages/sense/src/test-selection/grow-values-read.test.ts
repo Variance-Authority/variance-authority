@@ -91,7 +91,7 @@ describe('the parts of a test no noted value needs', () => {
     const { values } = await asked(['one'], () => ["handed #1.1 method='POST'", "handed #1.2 method='GET'"]);
 
     expect(values[0]!.parts).toEqual([{
-      name: 'method', line: 1, spelled: 'SENT.has(method.toUpperCase())', unneeded: ["'PATCH'", '.toUpperCase()'], computed: ["'PATCH'", "'patch'"], unreadable: 0,
+      kind: 'test', name: 'method', line: 1, spelled: 'SENT.has(method.toUpperCase())', unneeded: ["'PATCH'", '.toUpperCase()'], computed: ["'PATCH'", "'patch'"], computedAreParts: false, unreadable: 0,
     }]);
   });
 });

@@ -72,16 +72,15 @@ const NAMED_PARTS = 6;
 
 /** A line for each test, or step several share, that no noted value needed whole. */
 function partsText(parts: readonly UnneededParts[]): readonly string[] {
-  return parts.map(({ name, line, spelled, unneeded, computed, secondYes, unreadable }) => {
-    const shared = unneeded[0] === spelled;
+  return parts.map(({ kind, name, line, spelled, unneeded, computed, computedAreParts, secondYes, unreadable }) => {
     const said = [
-      ...(unneeded.length === 0 ? [] : [shared
+      ...(unneeded.length === 0 ? [] : [kind === 'step'
         ? `no noted value needs it; computed, would answer differently without it: ${named(computed)}`
-        : `no noted value needs ${named(unneeded)}; computed, would answer differently without: ${computed.join() === unneeded.join() ? 'the same' : named(computed)}`]),
+        : `no noted value needs ${named(unneeded)}; computed, would answer differently without: ${computedAreParts ? 'the same' : named(computed)}`]),
       ...(secondYes === undefined ? [] : [`every yes came from one value, so no case tells the test from === that value; computed second yes: ${secondYes}`]),
       ...(unreadable === 0 ? [] : [`${unreadable} noted ${unreadable === 1 ? 'value' : 'values'} not read whole`]),
     ];
-    return `    line ${line}, ${spelled}${shared ? ` of ${name}` : ''}: ${said.join('; ')}`;
+    return `    line ${line}, ${spelled}${kind === 'step' ? ` of ${name}` : ''}: ${said.join('; ')}`;
   });
 }
 
