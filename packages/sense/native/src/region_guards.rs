@@ -28,7 +28,8 @@
 //! such a local is a guard of it unless another guard of the function tests
 //! the local; a local whose name a parameter shares, or that holds a path of a
 //! parameter, is none. A local a declaration statement assigns once from a
-//! call, or an `await` of one, and never writes is said with the call.
+//! call, or an `await` of one, and never writes is said with the call. Which
+//! of `undefined` and `null` the file never makes it is `region_possible`'s.
 //!
 //! A parameter is a binding the parameter list makes, however
 //! destructured, as the story tap hands it, by oxc's scope, so a local of the
@@ -60,6 +61,7 @@ use crate::read::Lines;
 use crate::block_owner::innermost_function;
 use crate::region_effects::{addresses, parsed};
 use crate::region_parts::{tested, ParameterTest, Tested};
+use crate::region_possible::Possible;
 
 /// What one function tests its parameters by.
 #[napi(object)]
@@ -120,6 +122,8 @@ pub struct ParameterGuard {
     /// For a local, where it is declared, as the resolver binds it: `base@3:7`, its name, line and column. One local's
     /// guards share it, and two locals sharing a name do not.
     pub binding: Option<String>,
+    /// For a value no parameter holds, which of `undefined` and `null` the file never makes it; none where it may be either.
+    pub never: Option<Vec<String>>,
 }
 
 /// Each function of `source`, with its parameters and the guards it makes of
@@ -219,6 +223,7 @@ fn guards<'a>(source: &str, blocks: &[Block], program: &Program<'a>, semantic: &
             site: None,
             local: None,
             binding: None,
+            never: None,
         };
         if !out[at].guards.contains(&guard) {
             out[at].guards.push(guard);
@@ -228,11 +233,13 @@ fn guards<'a>(source: &str, blocks: &[Block], program: &Program<'a>, semantic: &
     // nothing the guard is said with; which, and under what key, the walk's own `noted` says.
     let mut functions = Functions { scoping, unprobed: &unprobed, out: Vec::new() };
     functions.visit_program(program);
+    let mut possible = Possible::read(program, semantic);
     for read in functions.out {
         let Some(at) = own(read.start) else { continue };
         let returned = read.local.and_then(|symbol| visit.returned.get(&symbol))
             .filter(|_| !read.local.is_some_and(|symbol| scoping.get_resolved_references(symbol).any(|reference| reference.is_write())))
             .map(|(_, _, call)| call.clone());
+        let never = possible.never(&read);
         let guard = ParameterGuard {
             name: match (read.local, read.call) {
                 (Some(symbol), _) => scoping.symbol_name(symbol).to_owned(),
@@ -252,6 +259,7 @@ fn guards<'a>(source: &str, blocks: &[Block], program: &Program<'a>, semantic: &
                 let declared = scoping.symbol_span(symbol).start;
                 format!("{}@{}:{}", scoping.symbol_name(symbol), lines.at(declared), lines.column(source, declared))
             }),
+            never,
         };
         if !out[at].guards.contains(&guard) {
             out[at].guards.push(guard);
