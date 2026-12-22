@@ -41,11 +41,9 @@ async function run(
 ) {
   const report = resolve(directory, `${name}.json`);
   const loads = resolve(directory, `${name}.loads`);
-  // A selection the run of this test was handed is not the fixture's.
-  const { VARIANCE_AUTHORITY_SINCE: _since, VARIANCE_AUTHORITY_AT_DISTANCE: _distance, ...inherited } = process.env;
   const { output } = await execute(process.execPath, [vitest, 'run', '--reporter=json', `--outputFile=${report}`], {
     cwd: fixture,
-    env: { ...inherited, ...env, FIXTURE_LOADS: loads },
+    env: { ...process.env, ...env, FIXTURE_LOADS: loads },
   }).then(
     ({ stdout, stderr }) => ({ output: `${stdout}${stderr}` }),
     (error: { stdout?: string; stderr?: string }) => ({ output: `${error.stdout ?? ''}${error.stderr ?? ''}` }),

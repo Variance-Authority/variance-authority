@@ -49,7 +49,7 @@ const SCRIPT = /\.[cm]?[jt]sx?$/;
 export function isolator(options: IsolatorPluginOptions = {}): IsolatorPlugin {
   // A plugin of the root config serves every project that extends it.
   const projects: IsolatorProject[] = [];
-  // What runs the tests rather than being tested: the setup files and the runner.
+  // The setup files and the runner, which run the tests rather than being tested.
   const harness = new Set<string>();
   let root = '';
   let skipped: ((path: string) => boolean) | undefined;
