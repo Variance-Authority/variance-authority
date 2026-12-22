@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { replaying } from '../../../tools/tla-plan-replaying.js';
 import type { Digest } from '@variance-authority/core/format';
 import {
   CHURN_PATH,
@@ -280,6 +281,7 @@ describe('the wire, spoken by the real client', () => {
 
   /** @spec TLA+ ../../../tools/tla-test-plans/evidence/SweepHistory.tla */
   it.each(sweepHistory)('carries sweep scope across the wire and answers how often it has happened', async (plan) => {
+    replaying(plan);
     // The whole longitudinal half in one round trip: a run reports that a subject
     // did not read the same way twice, and a later question gets a rate whose
     // denominator is the sweeps that actually asked.

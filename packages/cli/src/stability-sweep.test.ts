@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createAbsentStore, type HistoryStore } from '@variance-authority/history';
 import { expect, it, vi } from 'vitest';
+import { replaying } from '../../../tools/tla-plan-replaying.js';
 import './bin.fixture.js';
 import { main } from './bin.js';
 import * as resources from './commands/resources.js';
@@ -19,7 +20,8 @@ import cases from './stability-sweep.cases.json' with { type: 'json' };
  */
 const disabledSweeps = cases.filter(({ sweep, limit }) => sweep && limit === 0);
 
-it.each(disabledSweeps)('refuses $name before opening acquisition or history', async ({ expected, limit, name, subject }) => {
+it.each(disabledSweeps)('refuses $name before opening acquisition or history', async (testCase) => {
+  const { expected, limit, name, subject } = replaying(testCase);
   const root = await mkdtemp(join(tmpdir(), 'variance-disabled-sweep-'));
   const requests: string[] = [];
   const server = createServer((request, response) => {
@@ -78,7 +80,8 @@ it.each(disabledSweeps)('refuses $name before opening acquisition or history', a
 
 it.each(cases.filter((testCase) => !disabledSweeps.includes(testCase)))(
   'reports $name at the scope examined',
-  async ({ capture, captures, expected, limit, name, repeat, subject, sweep }) => {
+  async (testCase) => {
+    const { capture, captures, expected, limit, name, repeat, subject, sweep } = replaying(testCase);
     const first = documentFor(subject);
     const different = documentFor(subject, '<div data-va-path="0">different</div>');
     const missing = { ok: false, because: 'the subject did not arrive' } as const;

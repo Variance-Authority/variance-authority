@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { declaration, replayScripts } from './tla-plan-declaration.mjs';
-import { incompleteReplays, replayResults } from './tla-plan-replay-verdict.mjs';
+import { incompleteReplays, leftOut, replayResults } from './tla-plan-replay-verdict.mjs';
 
 function runSuite(suite, files, report, env) {
   const result = spawnSync('yarn', [
@@ -16,13 +16,24 @@ function runSuite(suite, files, report, env) {
   const missed = incompleteReplays(process.cwd(), files, reports);
   if (missed.length > 0) throw new Error(`${suite}: incomplete replays: ${missed.join(', ')}`);
   console.log(`${suite}: passed ${files.size} declared replay ${files.size === 1 ? 'file' : 'files'}`);
+  return reports;
+}
+
+/** The plan as its verdict reads it: the real paths of its replays, and the cases it exports. */
+function exportedBy({ path, checks, replays }) {
+  return {
+    path,
+    replays: replays.map((replay) => realpathSync(replay.file)),
+    exported: checks.flatMap(({ cases }) => cases === undefined ? [] : [{ file: cases.file, cases: JSON.parse(readFileSync(cases.file, 'utf8')) }]),
+  };
 }
 
 function main() {
   const files = process.argv.slice(2);
   if (files.length === 0) throw new Error('Usage: node tools/tla-plan-replays.mjs <declaration.json>...');
+  const plans = files.map(declaration);
   const suites = new Map();
-  for (const { replays } of files.map(declaration)) {
+  for (const { replays } of plans) {
     for (const replay of replays) {
       const suite = suites.get(replay.suite) ?? new Set();
       suite.add(realpathSync(replay.file));
@@ -33,7 +44,9 @@ function main() {
   const { VARIANCE_AUTHORITY_SINCE: _since, ...env } = process.env;
   const directory = mkdtempSync(join(tmpdir(), 'variance-tla-replays-'));
   try {
-    for (const [suite, files] of suites) runSuite(suite, files, join(directory, `${suite}.json`), env);
+    const reports = [...suites].flatMap(([suite, files]) => runSuite(suite, files, join(directory, `${suite}.json`), env));
+    const missed = plans.flatMap((plan) => leftOut(exportedBy(plan), reports));
+    if (missed.length > 0) throw new Error(missed.join('\n'));
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
