@@ -448,6 +448,14 @@ describe('the before layer of a landing', () => {
       expect(motion.moved?.regions).toEqual([]);
       expect(motion.moved?.testFiles).toEqual([]);
       expect(motion.moved?.[says]?.map((region) => [region.kind, region.startLine])).toContainEqual(['branch', at]);
+      if (finished) return;
+      // The last run ran the file of both cases, so it is asked too, and a file is told of its own regions only.
+      const lastOf = async (file: string) => {
+        const { moved } = await motionOfLast(decodeExecutionIndex(part.sections.index!), part.execution, [DISCOUNTS.id, other.id], root, file);
+        return moved?.[says]?.map((region) => [region.kind, region.startLine]);
+      };
+      expect(await lastOf('src/total.ts')).toContainEqual(['branch', at]);
+      expect(await lastOf('src/other.ts')).toEqual([]);
     });
   });
 });
