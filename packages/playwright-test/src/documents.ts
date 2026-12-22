@@ -120,7 +120,7 @@ export const varianceDocumentFixtures: Fixtures<
           await documents.journey.leave(context);
         },
       };
-      await endBetweenTests(varianceRecorder, documents.journey.mint);
+      await endBetweenTests(varianceRecorder, documents.journey.mint, varianceRecorder.owner(testInfo));
       instrumentation?.addListener(listener);
       byTest.set(testInfo, documents);
       try {

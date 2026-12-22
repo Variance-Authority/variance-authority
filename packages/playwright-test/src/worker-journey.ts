@@ -70,6 +70,9 @@ export function hearWorker(playwright: object): void {
 // type shares one client with the runner's `playwright`.
 hearWorker(chromium);
 
+/** The spec whose test or hook opened a context. */
+const openedBy = new WeakMap<BrowserContext, string>();
+
 const workers = new WeakMap<ExecutionRecorder, Worker>();
 
 function workerOf(recorder: ExecutionRecorder): Worker {
@@ -118,7 +121,9 @@ export function startWorker(recorder: ExecutionRecorder, playwright: object, ori
   const listener: WorkerListener = {
     // Heard before the test's own listener, which carries it by what this says.
     runAfterCreateBrowserContext: async (context) => {
-      if (ownerNow(recorder) === undefined) ofWorker.add(context);
+      const owner = ownerNow(recorder);
+      if (owner === undefined) ofWorker.add(context);
+      else openedBy.set(context, owner);
       await workerOf(recorder).between?.carry(context);
     },
     runBeforeCloseBrowserContext: async (context) => void (await workerOf(recorder).between?.leave(context)),
@@ -153,10 +158,17 @@ export async function endAttempt(attempt: AttemptJourney, recorder: ExecutionRec
   await Promise.all(left.map((context) => journey.carry(context)));
 }
 
-/** A test begins, whose journey is `next`, or the worker is done: what runs from here is not between two tests. */
-export async function endBetweenTests(recorder: ExecutionRecorder, next?: AttemptJourney['mint']): Promise<void> {
+/**
+ * A test of the spec `owner` begins, whose journey is `next`, or the worker is
+ * done: what runs from here is not between two tests. A page another spec left
+ * open shows what that spec asked for, and nothing says whether this one reads
+ * it, so this one is not whole.
+ */
+export async function endBetweenTests(recorder: ExecutionRecorder, next?: AttemptJourney['mint'], owner?: string): Promise<void> {
   const worker = workerOf(recorder);
   const { between } = worker;
   delete worker.between;
+  const others = between?.carried().some((context) => openedBy.has(context) && openedBy.get(context) !== owner);
+  if (owner !== undefined && others === true) recorder.mark(owner, false);
   await between?.end(next);
 }

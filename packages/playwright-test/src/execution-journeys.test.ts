@@ -54,6 +54,17 @@ describe('a worker whose run names heads', () => {
   });
 });
 
+describe('a worker whose service has no address a cookie can be scoped to', () => {
+  it.each(['', 'localhost:3000', undefined])('mints nothing for %j', async (origin) => {
+    const recorder = createExecutionRecorder({ heads: ['pricing'] }, asSeen);
+    try {
+      expect(await recorder.join('checkout.spec.ts', origin)).toBeUndefined();
+    } finally {
+      await recorder.close();
+    }
+  });
+});
+
 describe('a worker whose run names no heads', () => {
   it('mints nothing, so no context is given a cookie', async () => {
     const recorder = createExecutionRecorder({}, asSeen);

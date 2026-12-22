@@ -16,6 +16,7 @@
  * file is what gets selected.
  */
 
+import { addressable } from './attempt-journey.js';
 import {
   drainExecution,
   driveJourneys,
@@ -182,14 +183,14 @@ export function createExecutionRecorder(
 
     join: async (owner, origin, subject) => {
       if (heads.length === 0) return undefined;
-      const url = recording.origin ?? origin;
+      const url = addressable(recording.origin ?? origin);
       if (url === undefined) {
         // Nothing is set, so every head stays silent and `close` declines. The
         // sentence is here because this failure has a fix the generic one does
         // not name.
         process.stderr.write(
           'variance-authority: journey recording needs an origin to scope its cookie to and ' +
-            'this project has no `baseURL`; heads will report nothing and this run will not ' +
+            'this project has no `baseURL` that starts with http:// or https://; heads will report nothing and this run will not ' +
             'narrow the next one\n',
         );
         return undefined;

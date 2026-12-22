@@ -22,9 +22,14 @@ import type { MintedJourney } from '@variance-authority/sense/journal';
 import type { VarianceEventsOptions } from './events.js';
 import { quietly } from './quiet.js';
 
+/** `address` where a cookie can be scoped to it: not an empty one, nor `localhost:3000`, whose scheme is `localhost:`. */
+export function addressable(address: string | undefined): string | undefined {
+  return address !== undefined && URL.canParse(address) && /^https?:$/.test(new URL(address).protocol) ? address : undefined;
+}
+
 /** The origin a test's or a worker's journey is scoped to, and so which services hear of it. */
 export function journeyOrigin(events: VarianceEventsOptions, { project }: Pick<TestInfo, 'project'>): string | undefined {
-  return events.origin ?? project.use.baseURL;
+  return addressable(events.origin ?? project.use.baseURL);
 }
 
 /** Told of each of Playwright's API calls before it is sent, and once it settled. */
@@ -52,6 +57,8 @@ export interface AttemptJourney {
    * no head is recorded.
    */
   readonly carry: (context: BrowserContext) => Promise<string | undefined>;
+  /** The open contexts the journey is on. */
+  readonly carried: () => readonly BrowserContext[];
   /** Look, before `context` closes, whether it still holds the journey. */
   readonly leave: (context: BrowserContext) => Promise<void>;
   /**
@@ -262,6 +269,7 @@ export function attemptJourney(mint: Asker['mint'], lose: Asker['lose'], other?:
       await carried.put;
       return (theirs ? journey : minted).journey;
     },
+    carried: () => [...carrying.keys()],
     end: async (next) => {
       // A call the test did not wait for may end after this, and puts nothing
       // back; one made while this waits still finds the journey gone.

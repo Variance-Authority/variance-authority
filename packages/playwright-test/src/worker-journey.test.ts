@@ -1,7 +1,7 @@
 import { test, type BrowserContext, type TestInfo } from '@playwright/test';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ExecutionRecorder } from './execution-recorder.js';
-import { endAttempt, hearWorker, startWorker } from './worker-journey.js';
+import { endAttempt, endBetweenTests, hearWorker, startWorker } from './worker-journey.js';
 import { attemptJourney, ofWorker } from './attempt-journey.js';
 
 const OWNER = 'tests/shop.spec.ts';
@@ -16,6 +16,7 @@ function worker() {
   const recorder = {
     owner: () => OWNER,
     join: async () => ({ journey: `j${(minted += 1)}`, cookies: [{ name: 'journey', value: `j${minted}`, url: 'http://shop.test' }] }),
+    mark: (owner: string, complete: boolean) => void told.push(`${owner} ${complete ? 'whole' : 'incomplete'}`),
     uncarried: (owner = 'the worker') => {
       told.push(`${owner} called`);
       return () => told.push(`${owner} answered`);
@@ -93,6 +94,20 @@ describe('a worker, while no test runs', () => {
     await tell('onApiCallBegin', {}, { type: 'APIRequestContext', method: 'fetch' });
     info.mockRestore();
     expect(told).toEqual([`${owner} called`]);
+  });
+
+  it.each([
+    ['is not whole where another spec left its page open', 'tests/cart.spec.ts', ['tests/cart.spec.ts incomplete']],
+    ['is whole where the page is its own', OWNER, []],
+  ])('says a spec %s', async (_, next, says) => {
+    const { recorder, playwright, tell, told } = worker();
+    stops.push(startWorker(recorder, playwright, 'http://shop.test'));
+    const info = vi.spyOn(test, 'info').mockReturnValue({} as TestInfo);
+    const { context } = contextWithJar();
+    await tell('runAfterCreateBrowserContext', context);
+    info.mockRestore();
+    await endBetweenTests(recorder, async () => undefined, next);
+    expect(told).toEqual(says);
   });
 
   it.each([

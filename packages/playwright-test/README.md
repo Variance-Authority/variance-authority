@@ -1001,15 +1001,18 @@ touched to send them, and the spec file's *name* never leaves the runner.
 `VARIANCE_AUTHORITY_JOURNEYS` only marks the service as under a run — any
 value will do, because where to report is a fact about the request rather than
 about the environment. `origin` overrides the origin the cookies are scoped to
-and defaults to the project's `baseURL`. A path in either is ignored.
+and defaults to the project's `baseURL`. A path in either is ignored, and an address that
+does not start with `http://` or `https://` counts as none.
 
 A page that a worker fixture opens while it is set up is shared by the tests of that
 worker, so its context never carries a test's journey. It carries one that names no test,
 and what the page asks for, whichever test is running, counts for every spec that worker
 ran. Every other context carries that journey while no test runs, and while a worker fixture
 is set up or torn down, so what a `beforeAll`, an `afterAll` or a worker fixture asks for
-counts for every spec too. A value that a worker fixture looks up later, when a test first
-asks for it, counts for that test alone: look it up in the fixture's setup instead.
+counts for every spec too. A value that a worker fixture or a module looks up later, when a
+test first asks for it, counts for that test alone: look it up in a worker fixture's setup
+instead. A spec that starts while a page another spec opened is still open is recorded as
+incomplete and runs next time, so close what a spec opens.
 The `request` fixture carries no journey, because a state you save from it would
 hold one. What the service ran for it arrives with the next journey the service
 serves. When none follows in that worker, the spec is recorded as incomplete and
