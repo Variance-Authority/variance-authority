@@ -494,7 +494,9 @@ the source decides the skip, every way it ends edits either the spec file or a
 module the file already reaches, both of which select it anyway. A skip the
 environment decides, such as `test.skip(!process.env.FEATURE)`, can end with no
 edit, and nothing selects the spec then. What the test entered in a run that did
-not skip it is no longer in the record.
+not skip it is no longer in the record. The same holds for a test declared only
+under such a variable, and for a test that passed on a page with no collector,
+such as a build without `testSelectionProbes()`.
 
 Your specs do not have to ask for `variance` to be recorded. A spec that
 destructures only `page` is recorded the same way, because recording reads the
