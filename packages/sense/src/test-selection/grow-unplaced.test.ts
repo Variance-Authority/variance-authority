@@ -74,6 +74,18 @@ describe('an older record of a region the edit left two of', () => {
     expect(area.unsettled).toEqual([]);
   });
 
+  it('keeps a branch its case may run apart from the new branch around it, which it cannot', () => {
+    const branch = (path: string, startLine: number, endLine: number, tests: readonly ExecutionTest[]): CoveringRegion =>
+      ({ ...callback(startLine, endLine, tests), kind: 'branch', name: 'panel', address: ['panel', path, 1].join('\0') });
+    // One line became an `else` holding two `then`s: the `else` is written, and either `then` may be the older one.
+    const area = growArea([
+      reading('unit', [branch('if#0/else', 5, 12, []), branch('if#0/else/if#0/then', 6, 8, []), branch('if#0/else/if#1/then', 9, 11, [])]),
+      older([branch('if#0/then', 5, 5, [opens])], { oldStart: 5, oldCount: 1, newStart: 5, newCount: 8 }),
+    ], { packages, limit: 3 });
+
+    expect(area.unguarded.map((region) => [region.startLine, region.kind]).sort()).toEqual([[5, 'unwalked'], [6, 'unknown'], [9, 'unknown']].sort());
+  });
+
   it('names them by file, then by line, then by suite, whatever order the records are read in', () => {
     const OTHER = 'a/aside.ts';
     const named = (name: string, region: CoveringRegion): CoveringRegion => ({ ...region, name, address: region.address!.replace('panel/when.arg0', name) });

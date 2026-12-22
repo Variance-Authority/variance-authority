@@ -184,14 +184,14 @@ export function caseMotion(base: ExecutionIndex, now: ExecutionIndex, options: C
     for (const [row, block] of paired.mismatched) {
       mismatched.push({ ...place(held.file, row), path: row.path, now: { ...place(module.file, block), path: block.path } });
     }
+    const keptRow = keptRows(kept.get(module.file), module);
     for (const { rows, candidates } of paired.unplaced) {
-      const runs = candidates.some((block) => callers(now, block).length > 0);
+      const runs = candidates.some((block) => callers(now, block).length + callers(retained, keptRow(block)).length > 0);
       for (const row of rows) {
         const before = callers(base, row);
         if (before.length > 0 || runs) unplaced.push({ ...place(held.file, row), before });
       }
     }
-    const keptRow = keptRows(kept.get(module.file), module);
     const marked = markedIn(now, module);
     const markedBefore = markedIn(base, held);
     if (retained !== undefined) for (const [id, test] of markedIn(retained, kept.get(module.file))) marked.set(id, test);

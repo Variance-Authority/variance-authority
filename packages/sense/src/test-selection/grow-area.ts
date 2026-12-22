@@ -246,15 +246,19 @@ export function areaOf(readings: readonly GrowReading[], ask: GrowAsk, framing: 
   for (const row of all) Object.assign(row, standingOf(row.record!, row, own));
   const unnamed = touch(all, scopes);
 
-  // A part folds into the region around it in its file when the record says the same of both: the same kind and
-  // the same reach word, so a hole never folds into a region nobody could have reached, nor the reverse. A function
-  // is always a row: its reach is read with its own name, which its branches and loops carry and a nested function
-  // does not, so nothing folds across a function. A module is the file's top level, never around a function.
+  const suiteAt = (at: number): string => readings[at]!.suite ?? `reading ${at + 1}`;
+  const unsettledOf = ({ file, key }: Row): readonly string[] =>
+    [...new Set([...unsaid.get(growId(file, key)) ?? []].flatMap(([at, ran]) => (ran ? [suiteAt(at)] : [])))];
+  // A part folds into the region around it in its file when the records say the same of both: the same kind, the
+  // same reach word and the same suites that cannot place it, so a hole never folds into a region nobody could have
+  // reached, nor the reverse, nor one a case may run into one no case does. A function is always a row: its reach is
+  // read with its own name, which its branches and loops carry and a nested function does not, so nothing folds
+  // across a function. A module is the file's top level, never around a function.
   const into = new Map<Row, Row[]>();
   const kept = [...groupBy(all.filter((row) => row.unplaced !== true), (row) => row.file).values()].flatMap((inFile) => [
     ...inFile.filter((row) => row.region.kind === 'module'),
     ...outermostOf(
-      inFile.filter((row) => row.region.kind !== 'module').map((row) => ({ row, kind: row.region.kind, startLine: row.region.startLine, endLine: row.region.endLine, reach: `${row.kind!}\0${row.reach!}\0${row.region.name}` })),
+      inFile.filter((row) => row.region.kind !== 'module').map((row) => ({ row, kind: row.region.kind, startLine: row.region.startLine, endLine: row.region.endLine, reach: [row.kind!, row.reach!, row.region.name, ...(row.kind === 'to-read' ? [] : unsettledOf(row))].join('\0') })),
       (part, scope) => into.set(scope.row, [...(into.get(scope.row) ?? []), part.row]),
     ).map(({ row }) => row),
   ]);
@@ -265,15 +269,12 @@ export function areaOf(readings: readonly GrowReading[], ask: GrowAsk, framing: 
   const homes = new Set(kept.filter(touchedRow).map((row) => packageOf(row.file).home));
   const modules = new Set(kept.filter(touchedRow).map((row) => row.file));
 
-  const suiteAt = (at: number): string => readings[at]!.suite ?? `reading ${at + 1}`;
   const unreadOf = ({ file }: Row): readonly string[] => [...new Set([
     ...ask.unread ?? [],
     // A record that measured no line of the file, or was made before the file existed, read none of it.
     ...readings.flatMap((reading, at) => reading.changes.some((change) => change.file === file && ((change.recorded && change.regions.length === 0) || change.absentAt !== undefined))
       ? [suiteAt(at)] : []),
   ])];
-  const unsettledOf = ({ file, key }: Row): readonly string[] =>
-    [...new Set([...unsaid.get(growId(file, key)) ?? []].flatMap(([at, ran]) => (ran ? [suiteAt(at)] : [])))];
   const regions = new Map<string, GrowRegion>();
   const unaddressed: { file: string; reason: string }[] = [];
   const sayRow = (row: Row) => {

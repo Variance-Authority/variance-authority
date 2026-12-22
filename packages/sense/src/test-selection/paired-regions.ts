@@ -1,4 +1,5 @@
 // compass: variance-authority.reach
+import { codeUnitOrder } from '@variance-authority/core/segment';
 import { placeThrough, type HeldLines, type Hunk } from './placed.js';
 import type { ExecutionBlock, ExecutionModule } from './reverse.js';
 
@@ -61,11 +62,42 @@ export function matchedThrough(
     taken.add(block);
     pairs.push([row, block]);
   }
-  // An edited row is carried to an approximate range, so every untouched one takes its own first.
+  // An edited row is carried to an approximate range, so every untouched one takes its own first. Then one
+  // whose first and last lines the edit left takes the region between them.
   const landed = new Set(mismatched.map(([, block]) => block));
-  const { own, unplaced } = pairEdited(left, now.blocks.filter((block) => block.source && !taken.has(block) && !landed.has(block)), hunks);
-  // An untouched row takes no region here: it only keeps the one on its lines from an edited row.
-  for (const [row, block] of own) if (left.get(row)!.moved) pairs.push([row, block]);
+  const between = new Map<string, ExecutionBlock[]>();
+  const place = (block: ExecutionBlock, lines: HeldLines) => `${alike(block)}\0${lines.startLine}\0${lines.endLine}`;
+  for (const block of now.blocks) {
+    if (!block.source || taken.has(block) || landed.has(block)) continue;
+    const there = between.get(place(block, block));
+    if (there === undefined) between.set(place(block, block), [block]);
+    else there.push(block);
+  }
+  const edited: { readonly of: string; readonly lines: HeldLines; readonly row?: ExecutionBlock; readonly block?: ExecutionBlock }[] = [];
+  for (const [row, { lines, moved }] of left) {
+    const kept = [row.startLine, row.endLine].every((line) => placeThrough(hunks, { startLine: line, endLine: line })?.moved === false);
+    const block = kept ? between.get(place(row, lines))?.shift() : undefined;
+    // An untouched row is paired above or not at all: here it only keeps the region on its lines from an edited one.
+    if (!moved) continue;
+    if (block === undefined) edited.push({ of: alike(row), lines, row });
+    else pairs.push([row, block]);
+  }
+  for (const block of [...between.values()].flat()) edited.push({ of: alike(block), lines: block, block });
+  // The rest are read in runs of overlapping lines. In a run that holds as many regions as rows each stands at its
+  // turn; in any other an edit wrote or removed one of them, and nothing says which.
+  edited.sort((a, b) => codeUnitOrder(a.of, b.of) || a.lines.startLine - b.lines.startLine || b.lines.endLine - a.lines.endLine);
+  const unplaced: Unplaced[] = [];
+  for (let from = 0, to = 0; from < edited.length; from = to) {
+    for (let last = 0; to < edited.length && edited[to]!.of === edited[from]!.of && (to === from || edited[to]!.lines.startLine <= last); to += 1) {
+      last = Math.max(last, edited[to]!.lines.endLine);
+    }
+    const run = edited.slice(from, to);
+    // The edit can carry two rows to one first line, so their turn is the recorded one.
+    const rows = run.flatMap(({ row }) => row ?? []).sort((a, b) => a.startLine - b.startLine || b.endLine - a.endLine);
+    const candidates = run.flatMap(({ block }) => block ?? []);
+    if (rows.length === candidates.length) rows.forEach((row, turn) => pairs.push([row, candidates[turn]!]));
+    else if (rows.length > 0 && candidates.length > 0) unplaced.push({ rows, candidates });
+  }
   return { pairs, mismatched, unplaced };
 }
 
@@ -90,79 +122,12 @@ function renumberedBy(hunks: readonly Hunk[], base: ExecutionModule, row: Execut
 }
 
 /**
- * Which region of `held`, those now, each of `rows` is, by where the edit
- * carried it. Only regions of one kind, name and branch are compared
- * ({@link leafOf}), and {@link standing} says which is which.
+ * What an edit leaves alone in a region: its kind, its name and its branch
+ * ({@link leafOf}). A function with no name is numbered by its turn in the text
+ * (`anon#0`), and one written above it takes the number, so that is left out.
  */
-function pairEdited(
-  rows: ReadonlyMap<ExecutionBlock, Carried>,
-  held: readonly ExecutionBlock[],
-  hunks: readonly Hunk[],
-): { readonly own: ReadonlyMap<ExecutionBlock, ExecutionBlock>; readonly unplaced: readonly Unplaced[] } {
-  const alike = new Map<string, { recorded: Recorded[]; held: ExecutionBlock[] }>();
-  const group = ({ kind, name, path }: ExecutionBlock) => {
-    // A function with no name is numbered by its turn in the text (`anon#0`), and one written above it takes the number.
-    const key = `${kind}\0${name.replace(/#\d+/g, '')}\0${leafOf(path)}`;
-    const found = alike.get(key) ?? { recorded: [], held: [] };
-    alike.set(key, found);
-    return found;
-  };
-  for (const region of held) group(region).held.push(region);
-  for (const [row, placed] of rows) {
-    const kept = [row.startLine, row.endLine].every((line) => placeThrough(hunks, { startLine: line, endLine: line })?.moved === false);
-    group(row).recorded.push({ row, ...placed, kept });
-  }
-  const own = new Map<ExecutionBlock, ExecutionBlock>();
-  const unplaced: Unplaced[] = [];
-  for (const regions of alike.values()) standing(regions, own, unplaced);
-  return { own, unplaced };
-}
-
-/** A region before the edit where the edit carried it: `moved` when it touched the region, `kept` when it left its first and last lines alone. */
-interface Recorded extends Carried {
-  readonly row: ExecutionBlock;
-  readonly kept: boolean;
-}
-
-/**
- * Reads the regions of one kind, name and branch into `own` and `unplaced`. A
- * region whose first and last lines the edit left stands between them. The rest
- * are read in runs of overlapping lines: in a run that has as many held regions
- * as recorded ones each stands at its turn, and in any other an edit wrote or
- * removed one of them, and nothing says which.
- */
-function standing(
-  { recorded, held }: { readonly recorded: readonly Recorded[]; readonly held: readonly ExecutionBlock[] },
-  own: Map<ExecutionBlock, ExecutionBlock>,
-  unplaced: Unplaced[],
-): void {
-  const free = [...held];
-  for (const { row, lines, kept } of recorded) {
-    const at = kept ? free.findIndex((one) => one.startLine === lines.startLine && one.endLine === lines.endLine) : -1;
-    if (at !== -1) own.set(row, free.splice(at, 1)[0]!);
-  }
-  const items: { readonly lines: HeldLines; readonly row?: ExecutionBlock; readonly region?: ExecutionBlock }[] = [
-    ...recorded.filter(({ row, moved }) => moved && !own.has(row)),
-    ...free.map((region) => ({ lines: region, region })),
-  ].sort((left, right) => left.lines.startLine - right.lines.startLine || right.lines.endLine - left.lines.endLine);
-  let rows: ExecutionBlock[] = [];
-  let theirs: ExecutionBlock[] = [];
-  let last = 0;
-  const close = (): void => {
-    // The edit can carry two regions to one first line, so their turn is the recorded one.
-    rows.sort((left, right) => left.startLine - right.startLine || right.endLine - left.endLine);
-    if (rows.length === theirs.length) rows.forEach((row, turn) => own.set(row, theirs[turn]!));
-    else if (rows.length > 0 && theirs.length > 0) unplaced.push({ rows, candidates: theirs });
-    rows = [];
-    theirs = [];
-  };
-  for (const { lines, row, region } of items) {
-    if (lines.startLine > last) close();
-    last = Math.max(last, lines.endLine);
-    if (row !== undefined) rows.push(row);
-    if (region !== undefined) theirs.push(region);
-  }
-  close();
+function alike({ kind, name, path }: ExecutionBlock): string {
+  return `${kind}\0${name.replace(/#\d+/g, '')}\0${leafOf(path)}`;
 }
 
 /**
