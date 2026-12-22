@@ -681,6 +681,11 @@
   },
   {
     "idiom": "fresh-page",
+    "at": "cases/journey-tracing-case/src/left-open/third.spec.mjs",
+    "count": 1
+  },
+  {
+    "idiom": "fresh-page",
     "at": "cases/journey-tracing-case/src/off-the-jar/hook-logout.spec.mjs",
     "count": 4
   },
