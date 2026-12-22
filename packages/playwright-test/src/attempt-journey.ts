@@ -139,18 +139,17 @@ export function attemptJourney(mint: Asker['mint'], lose: Asker['lose'], other?:
   let doubted = false;
   const hearSockets = (context: BrowserContext, loses: Asker['lose']): (() => void) => {
     const heard = new Map<Page, (socket: WebSocket) => void>();
-    const onSocket = (page: Page, socket: WebSocket): void => {
-      const frames = page.frames().map((frame) => frame.url());
-      const judge = (): boolean => stands({ of: 'socket', address: socket.url(), frames, off: doubted, journeys: journeys() }, loses);
-      if (!judge()) return;
-      opening.set(socket, judge);
-      // Nothing says a handshake is through but a frame, or the end of the socket.
-      for (const event of ['framesent', 'framereceived', 'close'] as const) {
-        socket.on(event as 'close', () => void opening.delete(socket));
-      }
-    };
     const onPage = (page: Page): void => {
-      const hear = (socket: WebSocket): void => onSocket(page, socket);
+      const hear = (socket: WebSocket): void => {
+        const frames = page.frames().map((frame) => frame.url());
+        const judge = (): boolean => stands({ of: 'socket', address: socket.url(), frames, off: doubted, journeys: journeys() }, loses);
+        if (!judge()) return;
+        opening.set(socket, judge);
+        // Nothing says a handshake is through but a frame, or the end of the socket.
+        for (const event of ['framesent', 'framereceived', 'close'] as const) {
+          socket.on(event as 'close', () => void opening.delete(socket));
+        }
+      };
       heard.set(page, hear);
       page.on('websocket', hear);
     };

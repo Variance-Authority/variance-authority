@@ -49,7 +49,7 @@ import type { Wire } from '@variance-authority/wire/listen';
 import { resolve } from 'node:path';
 import type { ExecutionRecorder, Landing } from './execution-recorder.js';
 import type { ExecutionRecording } from './execution-recording.js';
-import { doubtOf, type Seen } from './journey-verdict.js';
+import { doubtOf } from './journey-verdict.js';
 import { quietly } from './quiet.js';
 import { reachedLines } from './reached-lines.js';
 import { attemptKey, caseKey, ownerOf, type ObservedTest } from './test-coordinate.js';
@@ -130,10 +130,6 @@ export function createExecutionRecorder(
   const doubt: ExecutionRecorder['doubt'] = (owner, why) => {
     if (owner !== undefined) retire(owner);
     doubts.set(owner, (doubts.get(owner) ?? new Set()).add(why));
-  };
-  const judge = (owner: string | undefined, seen: Seen): void => {
-    const why = doubtOf(seen);
-    if (why !== undefined) doubt(owner, why);
   };
   let saidUnaddressable = false;
   // The cases whose story is missing a document, until it is written.
@@ -262,8 +258,9 @@ export function createExecutionRecorder(
         await journeys.settled();
         const own = new Set(minted.values());
         for (const owner of declared.keys()) {
+          const why = doubtOf({ of: 'worker page', opened: ownerless.size > 0, own: own.has(owner) });
           if (doubts.has(undefined)) retire(owner);
-          else judge(owner, { of: 'worker page', opened: ownerless.size > 0, own: own.has(owner) });
+          else if (why !== undefined) doubt(owner, why);
         }
         for (const [owner, whys] of doubts) {
           const more = whys.size > 1 ? ` (and ${whys.size - 1} more)` : '';

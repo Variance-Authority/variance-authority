@@ -113,7 +113,16 @@ export async function enterDescribes(testInfo: TestInfo): Promise<number> {
 export function runsForWorker(testInfo: TestInfo): boolean {
   const fixture = (testInfo as unknown as WorkerTestInfo)._timeoutManager?._running?.runnable?.fixture;
   if (fixture === undefined) return false;
-  registrations ??= [...testTypes].flatMap(({ fixtures }) => resolved([...fixtures, ...uses]));
+  if (registrations === undefined) {
+    const found: Registration[] = [];
+    for (const { fixtures } of testTypes) {
+      const { FixturePool } = fromCommon<{ FixturePool: FixturePool }>('fixtures');
+      for (const last of new FixturePool([...fixtures, ...uses], () => {})._registrations.values()) {
+        for (let each: Registration | undefined = last; each !== undefined; each = each.super) found.push(each);
+      }
+    }
+    registrations = found;
+  }
   const titled = registrations.filter(({ name, customTitle }) => (customTitle || name) === fixture.title);
   // Playwright says no location for its own, and those a worker shares open no page. It says none
   // either for a package whose folder's name starts with its own, whose registration has one.
@@ -123,14 +132,6 @@ export function runsForWorker(testInfo: TestInfo): boolean {
   // Two fixtures may wear one title, so the `extend` or `test.use` that declared this one tells them apart.
   const declared = titled.filter(({ location }) => location === fixture.location);
   return declared.length === 0 || declared.some(({ scope }) => scope === 'worker');
-}
-
-/** Every declaration in `layers` of fixtures, with the scope Playwright gives it. */
-function resolved(layers: readonly object[]): readonly Registration[] {
-  const { FixturePool } = fromCommon<{ FixturePool: FixturePool }>('fixtures');
-  const chain = (registration: Registration | undefined): Registration[] =>
-    registration === undefined ? [] : [registration, ...chain(registration.super)];
-  return [...new FixturePool(layers, () => {})._registrations.values()].flatMap(chain);
 }
 
 /**

@@ -48,12 +48,14 @@ export interface VarianceDocumentFixtures {
   readonly varianceDocuments: TestDocuments | undefined;
 }
 
-const warned = new Set<string>();
-/** Say once per worker what this Playwright does not tell, and what that costs. */
-function untold(sentence: string): void {
-  if (warned.has(sentence)) return;
-  warned.add(sentence);
-  console.warn(`variance-authority: ${sentence}`);
+let warned = false;
+function unheard(): void {
+  if (warned) return;
+  warned = true;
+  console.warn(
+    'variance-authority: this Playwright client has no context instrumentation; ' +
+      'a context a spec makes itself is not recorded, only the runner\'s `context`.',
+  );
 }
 
 /**
@@ -78,9 +80,7 @@ export const varianceDocumentFixtures: Fixtures<
       }
       const client = clientOf(playwright);
       // Before the test's prints are heard: the warning is ours, not the spec's.
-      if (client === undefined) {
-        untold('this Playwright client has no context instrumentation; a context a spec makes itself is not recorded, only the runner\'s `context`.');
-      }
+      if (client === undefined) unheard();
       // Playwright is asked which are open, because one still being opened carries nothing
       // yet and is on no list of ours. Unanswered, one could keep another test's journey,
       // and one made where nobody listens would carry none.
