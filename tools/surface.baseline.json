@@ -3795,7 +3795,8 @@
         "readPublishedSources": "function",
         "sourcesWithin": "function",
         "stepped": "function",
-        "updateSourceIndex": "function"
+        "updateSourceIndex": "function",
+        "withDeletedMatches": "function"
       },
       "./packages": {
         "CapViolation": "interface",

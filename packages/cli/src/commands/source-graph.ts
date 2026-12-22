@@ -78,15 +78,8 @@ export function sourceFiles(root: string, dirs: readonly string[]): readonly str
  * reaches our code by the same backwards walk an edited file does
  * ([`installed.ts`](./installed.ts)).
  */
-export async function relationsFor(
-  root: string,
-  dirs: readonly string[],
-  taints: readonly string[] = [],
-  before: readonly string[] = [],
-  noGit = false,
-  changed: readonly string[] = [],
-): Promise<Relations> {
-  return (await sourceGraphFor(root, dirs, taints, before, noGit, changed)).relations;
+export async function relationsFor(...asked: Parameters<typeof sourceGraphFor>): Promise<Relations> {
+  return (await sourceGraphFor(...asked)).relations;
 }
 
 /** The graph {@link relationsFor} reads, and the files the index read source in to build it: a node the graph holds is not one, since an import of a file nothing reads is a node too. */

@@ -34,6 +34,9 @@ pub struct GlobImport {
 
 /// The edges the index at `index` would hold were `files` still in the tree,
 /// for the modules that load them by a pattern; `None` when there is no index.
+///
+/// bound: `files` is the deleted part of one change, and the answer is only the
+/// modules that glob one of them.
 #[napi(ts_return_type = "Promise<GlobImport[] | null>")]
 pub fn glob_importers(index: String, files: Vec<String>) -> AsyncTask<OffThread<Option<Vec<GlobImport>>>> {
     off_thread(move || importing(&index, &files))
