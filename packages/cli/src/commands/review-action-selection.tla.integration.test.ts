@@ -1,6 +1,5 @@
 /// <depends path="../bin.ts" />
-/// <depends path="../../../sense/src/test-selection/vitest.ts" />
-/// <depends path="../../../sense/src/test-selection/jest.ts" />
+/// <depends path="../../../sense/src/test-selection/suite-selection.ts" />
 import { execFile } from 'node:child_process';
 import { cp, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { basename, delimiter, join, relative } from 'node:path';

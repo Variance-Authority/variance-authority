@@ -1,4 +1,4 @@
-/// <depends path="../../../sense/src/test-selection/vitest.ts" />
+/// <depends path="../../../sense/src/test-selection/suite-selection.ts" />
 import { execFile } from 'node:child_process';
 import { appendFile, cp, mkdir, rm, symlink, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
