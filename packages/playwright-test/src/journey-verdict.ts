@@ -70,7 +70,11 @@ export type Seen =
   /** Whether a worker opened a page for no test, and a test of the spec one of its `own` there. */
   | { readonly of: 'worker page'; readonly opened: boolean; readonly own: boolean };
 
-/** A page's site, or a socket's as the page that may open it spells it. */
+/**
+ * A page's site, or a socket's as the page that may open it spells it. Playwright is not
+ * asked: `context.cookies` names the cookie for a socket Chromium sends none with, one
+ * opened by a page of another site.
+ */
 function siteOf(address: string): string {
   const { protocol, hostname } = new URL(address || 'about:blank');
   return `${protocol.replace('ws', 'http')}//${hostname}`;
