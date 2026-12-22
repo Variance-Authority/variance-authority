@@ -1,0 +1,578 @@
+[
+  {
+    "alone": [
+      [
+        "absent",
+        "unknown"
+      ],
+      [
+        "own",
+        "yes"
+      ]
+    ],
+    "beside": [
+      [
+        "absent",
+        "unknown"
+      ],
+      [
+        "absent",
+        "unknown"
+      ]
+    ],
+    "expected": [
+      "nothing",
+      "noticed"
+    ],
+    "foreign": false,
+    "place": "next",
+    "truth": [
+      "silent",
+      "noticed"
+    ]
+  },
+  {
+    "alone": [
+      [
+        "absent",
+        "unknown"
+      ],
+      [
+        "own",
+        "yes"
+      ]
+    ],
+    "beside": [
+      [
+        "absent",
+        "unknown"
+      ],
+      [
+        "absent",
+        "yes"
+      ]
+    ],
+    "expected": [
+      "nothing",
+      "noticed"
+    ],
+    "foreign": false,
+    "place": "strict",
+    "truth": [
+      "silent",
+      "noticed"
+    ]
+  },
+  {
+    "alone": [
+      [
+        "absent",
+        "unknown"
+      ],
+      [
+        "unread",
+        "unread"
+      ]
+    ],
+    "beside": [
+      [
+        "absent",
+        "unknown"
+      ],
+      [
+        "own",
+        "yes"
+      ]
+    ],
+    "expected": [
+      "nothing",
+      "noticed"
+    ],
+    "foreign": false,
+    "place": "next",
+    "truth": [
+      "silent",
+      "noticed"
+    ]
+  },
+  {
+    "alone": [
+      [
+        "absent",
+        "unknown"
+      ],
+      [
+        "unread",
+        "unread"
+      ]
+    ],
+    "beside": [
+      [
+        "absent",
+        "unknown"
+      ],
+      [
+        "own",
+        "yes"
+      ]
+    ],
+    "expected": [
+      "nothing",
+      "noticed"
+    ],
+    "foreign": false,
+    "place": "none",
+    "truth": [
+      "silent",
+      "noticed"
+    ]
+  },
+  {
+    "alone": [
+      [
+        "absent",
+        "unknown"
+      ],
+      [
+        "unread",
+        "unread"
+      ]
+    ],
+    "beside": [
+      [
+        "absent",
+        "unknown"
+      ],
+      [
+        "own",
+        "yes"
+      ]
+    ],
+    "expected": [
+      "nothing",
+      "noticed"
+    ],
+    "foreign": false,
+    "place": "strict",
+    "truth": [
+      "silent",
+      "noticed"
+    ]
+  },
+  {
+    "alone": [
+      [
+        "absent",
+        "unknown"
+      ],
+      [
+        "unread",
+        "unread"
+      ]
+    ],
+    "beside": [
+      [
+        "absent",
+        "yes"
+      ],
+      [
+        "own",
+        "yes"
+      ]
+    ],
+    "expected": [
+      "nothing",
+      "noticed"
+    ],
+    "foreign": false,
+    "place": "strict",
+    "truth": [
+      "silent",
+      "noticed"
+    ]
+  },
+  {
+    "alone": [
+      [
+        "absent",
+        "unknown"
+      ],
+      [
+        "unread",
+        "unread"
+      ]
+    ],
+    "beside": [
+      [
+        "other",
+        "yes"
+      ],
+      [
+        "own",
+        "yes"
+      ]
+    ],
+    "expected": [
+      "nothing",
+      "noticed"
+    ],
+    "foreign": false,
+    "place": "next",
+    "truth": [
+      "silent",
+      "noticed"
+    ]
+  },
+  {
+    "alone": [
+      [
+        "absent",
+        "yes"
+      ],
+      [
+        "absent",
+        "yes"
+      ]
+    ],
+    "beside": [
+      [
+        "absent",
+        "yes"
+      ],
+      [
+        "absent",
+        "yes"
+      ]
+    ],
+    "expected": [
+      "nothing",
+      "nothing"
+    ],
+    "foreign": true,
+    "place": "strict",
+    "truth": [
+      "noticed",
+      "survived"
+    ]
+  },
+  {
+    "alone": [
+      [
+        "absent",
+        "yes"
+      ],
+      [
+        "absent",
+        "yes"
+      ]
+    ],
+    "beside": [
+      [
+        "absent",
+        "yes"
+      ],
+      [
+        "absent",
+        "yes"
+      ]
+    ],
+    "expected": [
+      "nothing",
+      "nothing"
+    ],
+    "foreign": true,
+    "place": "strict",
+    "truth": [
+      "silent",
+      "noticed"
+    ]
+  },
+  {
+    "alone": [
+      [
+        "other",
+        "no"
+      ],
+      [
+        "other",
+        "no"
+      ]
+    ],
+    "beside": [
+      [
+        "other",
+        "no"
+      ],
+      [
+        "other",
+        "no"
+      ]
+    ],
+    "expected": [
+      "nothing",
+      "nothing"
+    ],
+    "foreign": true,
+    "place": "next",
+    "truth": [
+      "noticed",
+      "survived"
+    ]
+  },
+  {
+    "alone": [
+      [
+        "other",
+        "no"
+      ],
+      [
+        "other",
+        "no"
+      ]
+    ],
+    "beside": [
+      [
+        "other",
+        "no"
+      ],
+      [
+        "other",
+        "no"
+      ]
+    ],
+    "expected": [
+      "nothing",
+      "nothing"
+    ],
+    "foreign": true,
+    "place": "next",
+    "truth": [
+      "silent",
+      "noticed"
+    ]
+  },
+  {
+    "alone": [
+      [
+        "own",
+        "yes"
+      ],
+      [
+        "unread",
+        "unread"
+      ]
+    ],
+    "beside": [
+      [
+        "absent",
+        "yes"
+      ],
+      [
+        "own",
+        "no"
+      ]
+    ],
+    "expected": [
+      "noticed",
+      "survived"
+    ],
+    "foreign": false,
+    "place": "strict",
+    "truth": [
+      "noticed",
+      "survived"
+    ]
+  },
+  {
+    "alone": [
+      [
+        "own",
+        "yes"
+      ],
+      [
+        "unread",
+        "unread"
+      ]
+    ],
+    "beside": [
+      [
+        "other",
+        "no"
+      ],
+      [
+        "own",
+        "no"
+      ]
+    ],
+    "expected": [
+      "noticed",
+      "survived"
+    ],
+    "foreign": false,
+    "place": "next",
+    "truth": [
+      "noticed",
+      "survived"
+    ]
+  },
+  {
+    "alone": [
+      [
+        "unread",
+        "unread"
+      ],
+      [
+        "own",
+        "no"
+      ]
+    ],
+    "beside": [
+      [
+        "own",
+        "yes"
+      ],
+      [
+        "absent",
+        "yes"
+      ]
+    ],
+    "expected": [
+      "noticed",
+      "survived"
+    ],
+    "foreign": false,
+    "place": "strict",
+    "truth": [
+      "noticed",
+      "survived"
+    ]
+  },
+  {
+    "alone": [
+      [
+        "unread",
+        "unread"
+      ],
+      [
+        "own",
+        "no"
+      ]
+    ],
+    "beside": [
+      [
+        "own",
+        "yes"
+      ],
+      [
+        "other",
+        "yes"
+      ]
+    ],
+    "expected": [
+      "noticed",
+      "survived"
+    ],
+    "foreign": false,
+    "place": "next",
+    "truth": [
+      "noticed",
+      "survived"
+    ]
+  },
+  {
+    "alone": [
+      [
+        "unread",
+        "unread"
+      ],
+      [
+        "unread",
+        "unread"
+      ]
+    ],
+    "beside": [
+      [
+        "own",
+        "yes"
+      ],
+      [
+        "own",
+        "no"
+      ]
+    ],
+    "expected": [
+      "noticed",
+      "survived"
+    ],
+    "foreign": false,
+    "place": "next",
+    "truth": [
+      "noticed",
+      "survived"
+    ]
+  },
+  {
+    "alone": [
+      [
+        "unread",
+        "unread"
+      ],
+      [
+        "unread",
+        "unread"
+      ]
+    ],
+    "beside": [
+      [
+        "own",
+        "yes"
+      ],
+      [
+        "own",
+        "no"
+      ]
+    ],
+    "expected": [
+      "noticed",
+      "survived"
+    ],
+    "foreign": false,
+    "place": "none",
+    "truth": [
+      "noticed",
+      "survived"
+    ]
+  },
+  {
+    "alone": [
+      [
+        "unread",
+        "unread"
+      ],
+      [
+        "unread",
+        "unread"
+      ]
+    ],
+    "beside": [
+      [
+        "own",
+        "yes"
+      ],
+      [
+        "own",
+        "no"
+      ]
+    ],
+    "expected": [
+      "noticed",
+      "survived"
+    ],
+    "foreign": false,
+    "place": "strict",
+    "truth": [
+      "noticed",
+      "survived"
+    ]
+  }
+]

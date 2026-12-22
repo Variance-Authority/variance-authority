@@ -1,6 +1,5 @@
 import { execFile } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
-import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,7 +7,7 @@ import { promisify } from 'node:util';
 import { describe, expect, it } from 'vitest';
 import { EXIT_CLEAN, EXIT_OPERATOR } from '../exit.js';
 import { run } from './ask-packages.fixture.js';
-import { recorded, records, snapshot, SOURCES, useProvesEnvironment } from './proves.fixture.js';
+import { freePort, recorded, records, snapshot, SOURCES, useProvesEnvironment } from './proves.fixture.js';
 
 /** `variance proves`, through the command a person types, over a recorded test and a command that runs it. */
 
@@ -276,12 +275,7 @@ describe('variance proves', () => {
 
   it('runs the command one run at a time where the unbroken runs collide on a fixed port and one alone does not, and judges every break', async () => {
     // A free port, then a check that holds it as a web server does while its test runs, and stops when another run holds it.
-    const port = await new Promise<number>((done) => {
-      const probe = createServer().listen(0, () => {
-        const { port: free } = probe.address() as { port: number };
-        probe.close(() => done(free));
-      });
-    });
+    const port = await freePort();
     const server = `import { createServer } from 'node:net';\nconst server = createServer().once('error', () => process.exit(1)).listen(${port}, () => setTimeout(() => server.close(), 500));\nawait new Promise((done) => server.once('close', done));\n`;
     await recorded({ 'test/server.check.mjs': `${server}await import('./total.check.mjs');\n` });
 

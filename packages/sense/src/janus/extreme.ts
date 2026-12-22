@@ -61,22 +61,31 @@ export interface Asked {
   readonly identity: { readonly key: string; readonly digest: string } | undefined;
 }
 
+/** What a run was served broken: the files the ask breaks, and the one region this run broke, where it broke one. */
+interface Broke {
+  /** Every file the ask breaks, from the checkout's root: another run at once may have broken any of them. */
+  readonly files: ReadonlySet<string>;
+  /** `apart` holds the digests of the other regions of the file that carry the region's key, which are not it. */
+  readonly region?: { readonly module: string; readonly key: string; readonly apart: ReadonlySet<string> };
+}
+
 /**
- * How one run's own record, kept in `cacheRoot`, has the asked test end, and
- * whether the test entered `region` in that run. `apart` holds the digests of
- * the other regions of the file that carry the region's key, which are not it. `stopped` is
+ * How one run's own record, kept in `cacheRoot`, has the asked test end, and,
+ * of a run on `broke`, whether the test entered the region and whether it ran
+ * over the run's own text. `stopped` is
  * whether its runner failed the test, or its body stopped where the run kept no
  * attempts: of every case of that name, two in the file or one in two projects,
  * failed when one is known to have. It is undefined when the run recorded no
  * such test or fewer than `cases` of it, its record does not read, or it does
  * not say of one of them; `last` is the last attempt of one that failed.
  */
-export function judgedBy(root: string, file: string, asked: NativeJourneyCase, cacheRoot: string, cases = 1, region?: { module: string; key: string; apart: ReadonlySet<string> }): RunEnd {
+export function judgedBy(root: string, file: string, asked: NativeJourneyCase, cacheRoot: string, cases = 1, broke?: Broke): RunEnd {
   try {
     const ends: (boolean | undefined)[] = [];
     const bodies: (boolean | undefined)[] = [];
     let held = 0;
     let entered = false;
+    const texts: Served[] = [];
     let last: RunEnd['last'];
     for (const { ran, recording } of replayRecords(root, file, asked, cacheRoot)) {
       const { index, attempts } = caseSectionsAt(recording, ['index', 'attempts']);
@@ -94,21 +103,48 @@ export function judgedBy(root: string, file: string, asked: NativeJourneyCase, c
         // How it stopped is read from a case that says it stopped.
         if (fails === true) last = attempt ?? last;
       }
-      if (region === undefined || entered) continue;
+      if (broke === undefined) continue;
+      const { region } = broke;
       askCoverageFile(recording, (coverage) => {
+        texts.push(servedIn(coverage, broke));
+        if (region === undefined || entered) return;
         // Emptying a region keeps its row and key and changes its digest, so the key and a digest no other region of that key holds say it is the one.
-        entered ||= identified(coverage, ran.modules.filter(({ file: module }) => module === region.module)).some(({ regions }) =>
+        entered = identified(coverage, ran.modules.filter(({ file: module }) => module === region.module)).some(({ regions }) =>
           regions.some(({ region: each, identity }) => each.entered && identity?.key === region.key && !region.apart.has(identity.digest)),
         );
       });
     }
     // What every case says: yes when one is known to, and no only when each is known not to.
     const any = (said: readonly (boolean | undefined)[]): boolean | undefined => said.includes(true) || (held < cases || said.includes(undefined) ? undefined : false);
-    return { stopped: any(ends), threw: any(bodies), cases: held, entered, asked: file, ...(last === undefined ? {} : { last }) };
+    const stopped = any(ends);
+    // A region that never ran in the run's own text did not stop the test: a server that found its port held did, or another run's text.
+    const over = texts.some(({ own }) => own) && !texts.some(({ other }) => other) && (stopped !== true || broke?.region === undefined || entered || texts.some(({ ran }) => ran));
+    return { stopped, threw: any(bodies), cases: held, entered, asked: file, ...(broke === undefined ? {} : { over }), ...(last === undefined ? {} : { last }) };
   } catch {
     // A record that does not read says nothing of how the test ended.
     return { stopped: undefined, entered: false };
   }
+}
+
+/** Whose text of the broken files one record holds: the run's own, another, and whether the broken region ran in its own. */
+interface Served {
+  readonly own: boolean;
+  readonly other: boolean;
+  readonly ran: boolean;
+}
+
+/** A record holds a module it was served over another text by a row without probes, since the probes that ran name a text the run cannot read. */
+function servedIn(coverage: TestCoverageView, { files, region }: Broke): Served {
+  const probed = (file: string, as: 0 | 1): boolean => findModules(coverage, file).some((row) => coverage.moduleInstrumented.at(row) === as);
+  return {
+    own: [...(region === undefined ? files : [region.module])].some((file) => probed(file, 1)),
+    other: [...files].some((file) => probed(file, 0)),
+    // By any test of the file, or as it loaded: a hook or a load may run the region that stops the test.
+    ran: region !== undefined && recordedBlocks(coverage, region.module).some((block) => {
+      const { key, digest } = blockIdentity(coverage, block);
+      return key === region.key && !region.apart.has(digest) && [coverage.blockSet.at(block), coverage.blockLoadedSet.at(block)].some((set) => coverage.crossings.members(set).length > 0);
+    }),
+  };
 }
 
 /** Every case of a record's index that is called what the asked test is, in its file. */

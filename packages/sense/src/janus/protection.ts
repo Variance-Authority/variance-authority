@@ -19,11 +19,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { checkoutPath } from '../checkout-path.js';
 import { languageFor, parseWay } from '../files.js';
-import type { NativeJourneyCase } from '../native-journeys.js';
 import caseBreaks from '../test-selection/case-breaks.cjs';
-import { configuredCacheRoot } from '../test-selection/cache-layers.js';
-import { askedOrder, cutOf, extremeBreak, judgedBy, readBy, refusalFor, type Cut, type ExtremeRefusal, type ExtremeRegion, type TestRead } from './extreme.js';
+import { askedOrder, cutOf, extremeBreak, judgedBy, refusalFor, type Cut, type ExtremeRefusal, type ExtremeRegion } from './extreme.js';
 import { askedTests, reachingCondition, type Entering } from './asked-tests.js';
+import { baselineOf, leftOut, refusedBeforeRuns } from './baseline.js';
 import { canaryOf } from './canary.js';
 import type { Block } from '../instrument/index.js';
 import { switchedText, type BreakOperator } from './break-text.js';
@@ -31,9 +30,10 @@ import type { ExtremePolicy, Stop } from './extreme-policy.js';
 import { fineSites, type FineSite } from './fine-break.js';
 import { regionsUnder } from '../test-selection/source-target.js';
 import { keepVerdicts, keptBreakKey, keptVerdicts } from './kept.js';
-import { keptAnswer, learnable, reuseOf, type Learnt, type Unbroken } from './reuse.js';
+import { keptAnswer, learnable, reuseOf, type Learnt } from './reuse.js';
 import { repeatedRun, type RepeatedEnd, type Repeating, type RepeatedVerdict } from './repeated.js';
 import { runIn } from './protection-runs.js';
+import { settleEach, type Settled } from './settled.js';
 import { standaloneEndEnv, stoppedEnds } from './standalone-ends.js';
 
 /** A region with one break and its verdicts, or an explanation of why it was left unbroken. */
@@ -332,7 +332,7 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
         width = 1;
         unbroken = alone;
       }
-      repeating = repeatedRun(ran, join(scratch, 'alone'), root, file, repeats, judging, width);
+      if (!('refused' in unbroken)) repeating = repeatedRun(ran, join(scratch, 'alone'), root, file, repeats, judging, width);
     }
     if ('refused' in unbroken) return refuse(unbroken.refused);
     const { deadline } = unbroken;
@@ -395,46 +395,49 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
     canary = kept.canary;
     // A run of its own is a fresh process on text the checkout does not hold, as the canary is on the same files: it may take the policy's multiple of the slower of the unbroken run and the canary's, which paid the cold start the unbroken run did not.
     let apartDeadline = deadline;
+    let over: boolean | undefined;
     if (planned.length > 0) {
       const said = await canaryOf(ran, root, file, planned, judged, policy);
-      canary = said.silence;
+      ({ silence: canary, over } = said);
       if (said.took !== undefined) apartDeadline = Math.max(deadline, caseBreaks.deadlineAfter(policy.deadline, said.took));
     }
-    const settle = async (item: (typeof toRun)[number]): Promise<void> => {
+    const settling = apart.slice(0, planned.length);
+    const files = new Set(planned.map(({ row }) => row.region.file));
+    const settle = async (item: (typeof toRun)[number]): Promise<Settled> => {
       const { plan: { row, cut, identity, text, at }, id } = item;
       const { each } = row;
       const index = toRun.indexOf(item);
-      const unread = (reason: string): void => void answered.set(row, said(row, new Map(), new Map(), reason));
+      const unread = (reason: string): Settled => ({ silent: true, conclude: () => void answered.set(row, said(row, new Map(), new Map(), reason)) });
       runs += 1;
       const broken = switched.get(id) ?? text;
       const { served, cache, placed } = await ran({ [cut.path]: broken }, apartDeadline, { cacheEnv: standaloneEndEnv });
       if (served === undefined) return unread('the command could not be started');
-      // A run that read no broken file says nothing of the break, however it ended.
-      if (served.unread.length > 0) unread('no process the command started read the file, so the break was not run');
-      else {
+      try {
+        // A run that read no broken file says nothing of the break, however it ended.
+        if (served.unread.length > 0) return unread('no process the command started read the file, so the break was not run');
+        let silent = false;
         const finished = served.late ? await stoppedEnds(cache, root, file) : undefined;
         const ends = [...each.tests].filter(([testName]) => judged.has(testName) && reuse.needed[id]!.has(testName)).map(([testName, test]): [string, RepeatedEnd] => {
           const count = unbroken.cases.get(testName);
-          const recorded = judgedBy(root, file, test, cache, count, { module: each.region.file, key: identity.key, apart: at.apart });
+          const recorded = judgedBy(root, file, test, cache, count, { files, region: { module: each.region.file, key: identity.key, apart: at.apart } });
           const early = count === 1 && !recorded.cases ? finished?.get(testName) : undefined;
           const end = early ?? recorded;
           if (served.late && end.stopped === undefined) return [testName, { verdict: 'hung' }];
+          silent ||= end.stopped === undefined || end.over === false;
           // A run of its own sees the function entered, not the fine site reached: the break a shared run hung or exited under was reached there, as was one the test's clean attempt there hit, so only a fine break the shared runs left unjudged and saw no clean attempt reach is unseen.
           const verdict = judging.verdict({ ...end, unseen: !own(item) && hits.get(testName)?.has(index) !== true, fine: row.site !== undefined });
           const stop = verdict === 'proven' || verdict === 'noticed' || verdict === 'failed' ? placed(policy.stop(end)) : undefined;
           return [testName, { verdict, ...(stop === undefined ? {} : { stop }) }];
         });
-        conclude(id, row, ends);
+        return { silent, conclude: () => conclude(id, row, ends) };
+      } finally {
+        await rm(cache, { recursive: true, force: true });
       }
-      await rm(cache, { recursive: true, force: true });
     };
-    const settling = apart.slice(0, planned.length);
-    // A rolling pool: a slot takes the next break as soon as its run ends, so one break that runs to its deadline holds only its own slot.
-    const pool = Math.min(width, settling.length);
-    let next = 0;
-    await Promise.all(Array.from({ length: pool }, async () => {
-      while (next < settling.length) await settle(settling[next++]!);
-    }));
+    if (over === false) {
+      const reason = 'no test ran over its own run\'s text of the file, as when a server was up before the ask, so the break was not run';
+      for (const { plan: { row } } of settling) answered.set(row, said(row, new Map(), new Map(), reason));
+    } else if (await settleEach(settling, width, over === true, settle)) width = 1;
     const seamless = seamed === undefined ? kept.seamless === true : !seamed;
     const askedBreaks = plans.flatMap(({ row }, id) => {
       if (!answered.has(row) && !stalled.has(id)) return [];
@@ -447,54 +450,4 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
     await rm(scratch, { recursive: true, force: true });
   }
   return answer(runs, performance.now() - verifyStart);
-}
-
-/** How many tests an unbroken run leaves out, every one where it was refused. */
-function leftOut(unbroken: Unbroken | ExtremeRefusal): number {
-  return 'refused' in unbroken ? Number.POSITIVE_INFINITY : unbroken.left.filter((why) => why !== undefined).length;
-}
-
-/** Why no run may start: a configured cache root every run would record into, or a platform that cannot stop what a run started. */
-function refusedBeforeRuns(root: string): ExtremeRefusal | undefined {
-  if (configuredCacheRoot(root) !== undefined) {
-    return { refused: 'the checkout\'s configuration names a cache root, which every run of the command records into, so a broken run would land in the record: ask from a checkout whose configuration names none' };
-  }
-  // Windows stops a process alone, not what it started, so a run stopped at its deadline would leave its workers running.
-  if (process.platform === 'win32') return { refused: 'on Windows a run stopped at its deadline leaves the processes it started running, so a break that hangs cannot be stopped whole: ask on another platform' };
-  return undefined;
-}
-
-/**
- * `width` runs with nothing broken, at once as the breaks run, whether each
- * test stopped in each of them, undefined where a run's record does not say,
- * and what each test read; `collided` when a test stopped in some of the runs
- * and not in the others.
- * Refused when the command cannot start or is still running after the
- * unbroken deadline. `deadline` is what a break may take.
- */
-async function baselineOf(ran: ReturnType<typeof runIn>, root: string, file: string, tests: readonly NativeJourneyCase[], command: readonly [string, ...string[]], policy: ExtremePolicy, width: number): Promise<{ readonly unbroken: Unbroken | ExtremeRefusal; readonly collided: boolean }> {
-  const begun = performance.now();
-  const runs = await Promise.all(Array.from({ length: width }, () => ran({}, policy.unbrokenDeadline)));
-  const elapsed = performance.now() - begun;
-  try {
-    if (runs.some(({ served }) => served === undefined)) return { unbroken: { refused: `\`${command[0]}\` could not be started: no such command` }, collided: false };
-    if (runs.some(({ served }) => served!.late)) return { unbroken: { refused: 'the command was still running with nothing broken after ten minutes, so it was stopped: ask with a command that runs the one test' }, collided: false };
-    const exit = runs.find(({ served }) => served!.exit !== 0)?.served!.exit ?? runs[0]!.served!.exit;
-    const ends = tests.map((test) => runs.map(({ served, cache }) => ({ ...judgedBy(root, file, test, cache), exit: served!.exit })));
-    const left = ends.map((each) => policy.leftOut(each, exit));
-    const collided = ends.some((each) => policy.collides(each));
-    const cases = new Map(tests.map((test, at) => [test.name, Math.max(1, ...ends[at]!.map((end) => end.cases ?? 0))]));
-    if (left.every((why) => why !== undefined)) {
-      const why = tests.map((test, at) => `${test.name}: ${left[at]}`).join('; ');
-      return { collided, unbroken: { refused: `no test of ${file} ends with nothing broken in a record the command leaves (exit ${exit}), so no break can be judged: ${why}. Run the tests with a command that records them, such as the runner under \`variance\`, and alone to see why one stops` } };
-    }
-    // What each test read, from the first run whose record says.
-    const learnt = new Map(tests.map((test, at) => {
-      const reads = runs.reduce<TestRead | undefined>((found, { cache }) => found ?? readBy(root, file, test, cache, cases.get(test.name)! > 1), undefined);
-      return [test.name, { reads, cases: cases.get(test.name)!, ...(left[at] === undefined ? {} : { left: left[at] }) }] as const;
-    }));
-    return { unbroken: { deadline: caseBreaks.deadlineAfter(policy.deadline, elapsed), left, cases, learnt }, collided };
-  } finally {
-    await Promise.all(runs.map(({ cache }) => rm(cache, { recursive: true, force: true })));
-  }
 }

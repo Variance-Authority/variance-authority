@@ -19,6 +19,8 @@ export interface RunEnd {
   readonly cases?: number;
   /** Whether the test entered the broken region in that run. */
   readonly entered: boolean;
+  /** Whether the test ran over the run's own text: its record holds the broken file by that text, no broken file by another, and, of a test that stopped, that the broken region ran there. Undefined where the end is not read from the run's record of its files. */
+  readonly over?: boolean;
   /** The test's last attempt in that run, as the runner reported it; absent when the record kept none. */
   readonly last?: Pick<RecordedAttempt, 'ended' | 'message' | 'frame' | 'error'>;
   /** The asked test file, from the checkout's root, as a frame names it. */
@@ -102,8 +104,9 @@ export const EXTREME: ExtremePolicy = {
   // Three times the test's own clean attempt: a 1 s test may take 2 s, not 5 s. The floor absorbs a pause of the machine, such as a collection or a loaded scheduler, on an attempt of a few milliseconds, which a multiple of it would not: such a test that hangs costs a quarter of a second, not two.
   attempt: { factor: 3, floor: 250 },
   // The verdict is the run's own record, never the command's exit code: a runner can exit 0 on a failed test and non-zero on a passed one.
-  verdict: ({ stopped, entered, last, asked, sources, unseen, fine }) => {
-    if (stopped === undefined) return 'unjudged';
+  verdict: ({ stopped, entered, over, last, asked, sources, unseen, fine }) => {
+    // An end over another run's text, or over a server's that was up before, says nothing of this break.
+    if (stopped === undefined || over === false) return 'unjudged';
     if (!stopped) return !entered ? 'notReached' : unseen === true ? 'unjudged' : 'survived';
     if (fine !== true || last?.error === undefined) return 'failed';
     // A matcher that refuses its input with a `TypeError` reads so too: the name cannot tell the two apart.

@@ -33,12 +33,15 @@ interface Said {
   readonly silence?: string;
   /** Milliseconds its run took, when it ended on its own: a run on text the checkout does not hold, so cold. */
   readonly took?: number;
+  /** Whether a judged test ran over the text this run was served, with no other run beside it; `false` when every one passed and none did, so no break can be judged. Absent where the record does not say. */
+  readonly over?: boolean;
 }
 
 /**
  * Throw first thing in each function around a planned break's region, or as
  * the module loads where no function holds it, in one run: every judged test
- * that stops on that vouches for the record. The breaks run whatever it says.
+ * that stops on that vouches for the record. The breaks run whatever it says,
+ * unless no judged test ran over the text the run was served.
  */
 export async function canaryOf(ran: Ran, root: string, file: string, planned: readonly Planned[], judged: ReadonlySet<string>, policy: ExtremePolicy): Promise<Said> {
   const entering = new Map<string, { cut: Cut; module: string; spans: Block[] }>();
@@ -62,19 +65,22 @@ export async function canaryOf(ran: Ran, root: string, file: string, planned: re
     // A file a throw in another kept every test from reaching is unread, and the tests' ends still say whether the throw stopped them.
     if (served.unread.length === entering.size) return { silence: `no process the command started read ${modules(served.unread)}`, took };
     // The canary is a break every judged test entered: one that stops on it shows a failure reaches its record.
+    const broke = { files: new Set([...entering.values()].map(({ module }) => module)) };
     const said = [...tests].map(([testName, test]) => {
-      const { stopped, threw } = judgedBy(root, file, test, cache);
+      const { stopped, threw, over } = judgedBy(root, file, test, cache, 1, broke);
       // A test expected to fail passes on the throw, and its body's end in the record shows that the throw reached it.
-      return [testName, policy.verdict({ stopped: threw === true || stopped, entered: true })] as const;
+      return [testName, policy.verdict({ stopped: threw === true || stopped, entered: true }), over] as const;
     });
     const passed = said.filter(([, verdict]) => verdict === 'survived').map(([testName]) => testName);
+    if (passed.length > 0 && said.every(([, verdict, over]) => verdict === 'survived' && over === false)) return { over: false, took };
+    const over = said.some(([, verdict, own]) => verdict !== 'unjudged' && own === true) ? { over: true } : {};
     if (passed.length === 0) {
       // A test whose run left no record of its end vouches for nothing: only a stop the record holds says a failure reaches it.
       const silent = said.filter(([, verdict]) => verdict !== 'noticed' && verdict !== 'proven' && verdict !== 'failed').map(([testName]) => testName);
-      return silent.length === 0 ? { took } : { silence: `its run left no record of how ${silent.join('; ')} ended`, took };
+      return silent.length === 0 ? { took, ...over } : { silence: `its run left no record of how ${silent.join('; ')} ended`, took, ...over };
     }
     // A test may expect the throw, or the code it calls may catch it: its pass says nothing of a break it survives, and a break it stops is stopped all the same.
-    return { silence: `with ${modules(entering.keys())} made to throw where they entered ${entering.size === 1 ? 'it' : 'them'}, ${passed.join('; ')} still ended without stopping`, took };
+    return { silence: `with ${modules(entering.keys())} made to throw where they entered ${entering.size === 1 ? 'it' : 'them'}, ${passed.join('; ')} still ended without stopping`, took, ...over };
   } finally {
     await rm(cache, { recursive: true, force: true });
   }

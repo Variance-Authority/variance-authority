@@ -1,6 +1,8 @@
 import { execFileSync } from 'node:child_process';
+import { once } from 'node:events';
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -115,6 +117,16 @@ const ENTERED: Readonly<Record<string, Readonly<Record<string, readonly number[]
   'src/sign.mjs': { 'sign entry': [4, 11], 'sign if#0/then': [4], 'sign if#0/after': [4, 11] },
   'src/total.mjs': { 'total entry': [0, 1] },
 };
+
+/** A port nothing holds, for a server a test or its command starts. */
+export async function freePort(): Promise<number> {
+  const probe = createServer().listen(0);
+  await once(probe, 'listening');
+  const { port } = probe.address() as AddressInfo;
+  probe.close();
+  await once(probe, 'close');
+  return port;
+}
 
 /** Every file under `root` with its text, the record among them; the verdicts `proves` keeps are left out, as what it writes on purpose. */
 export function snapshot(root: string): Record<string, string> {
