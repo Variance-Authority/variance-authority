@@ -282,7 +282,10 @@ npx variance view --from apps/storefront/src/entry/
 
 The Map starts with every indexed file under that directory, including tests and
 support files. It follows their imports into packages anywhere in the checkout.
-You can also start from one file. Package layers follow the imports shown. Open
+You can also start from one file, or from a folder's own files (`src/*`). Quote a
+path that holds a space or a `*`. A path the source index does not hold is
+refused. The Map counts the files it reached whose imports could not all be
+resolved. Package layers follow the imports shown. Open
 a package to find its dependencies and consumers in the scope. A dashed line and
 **Type only** mark crossings where every reached import is type-only. File roles
 and test counts describe the whole package. The **Starting packages** table
@@ -313,7 +316,7 @@ For paths you come back to, name them in the root `variance.config.json`:
 ```
 
 Choose one from **Saved lenses**. The session keeps the
-[source index](source-index.md) open until you stop the command.
+[source index](source-index.md) it started with, and stays open until you stop the command.
 
 ### See where unmerged work is
 
