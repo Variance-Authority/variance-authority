@@ -2,11 +2,13 @@
 /**
  * What a change did, and what the run after it did about it.
  *
- * Every answer here has an owner, and this file only joins them. The diff is
- * git's, and the kind of edit the addon's reading of both texts. Which cases
- * entered a changed line is the case index's, how far a test sits the file
- * graph's, what a config change reaches each test's declared preconditions',
- * and what an install moved the lockfile's.
+ * Every answer in this file has an owner elsewhere, and this file only joins
+ * them for the reader who has to decide whether to merge. The diff is git's.
+ * The kind of edit is the addon's reading of both texts. Which cases entered a
+ * changed line is the case index's. How far a test sits from the file is the
+ * file graph's. What a config change reaches is each test's declared
+ * preconditions. What an install moved is the lockfile's. Nothing is measured
+ * here that one of those already knows.
  *
  * The change starts where the recording stood before the first run at this
  * commit, when git says it is an ancestor: the runs record keeps that commit,
@@ -376,7 +378,7 @@ export async function review(request: ParsedReview, { motion: moves = true } = {
   // A change with no recorded module ran nothing yet.
   const record = measured.length > 0 && fresh.size === measured.length ? 'ran' : 'before';
   const head = await reviewedCommit(point.repository, root);
-  const unplaced = unplacedIn(drifted);
+  const unplaced = unplacedIn(drifted, (file) => covered.get(file)?.ran === true);
   const gap = await probesGap(from, root, request.suite);
   // The baseline is the mainline's record whatever base the cases were read from, fetched here when nothing asked for it yet.
   const drift: ReviewDrift = runs === undefined ? { unchecked: 'no runs record stands beside this record, so which test files this change observed whole is not known' } : await readReviewDrift({

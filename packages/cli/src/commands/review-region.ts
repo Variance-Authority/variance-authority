@@ -219,8 +219,8 @@ export async function recordedRegions(
   const at = await recordedCommit(record);
   const placed = placedIndex(index, drifted);
   const known = new Set(index.modules.map((module) => module.file));
-  const leftOut = leftOutFunctions(root, [...now.keys()].filter((file) => known.has(file)), { snapshot: record, ...(at === undefined ? {} : { cut: at }) });
-  const covered = coveringChange(placed, now, { relations, leftOut: placedLeftOut(leftOut, drifted) });
+  const leftOut = leftOutFunctions(root, [...now.keys()].filter((file) => known.has(file) && !drifted.has(file)), { snapshot: record, ...(at === undefined ? {} : { cut: at }) });
+  const covered = coveringChange(placed, now, { relations, leftOut: new Map([...leftOut, ...placedLeftOut(drifted)]) });
   const near = await nearTests(record, covered.filter((file) => file.recorded).map((file) => file.file), relations);
   const answers = new Map<string, RecordedRegions>();
   for (const change of covered) {

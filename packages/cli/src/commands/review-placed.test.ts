@@ -19,10 +19,12 @@ describe('a record placed at the lines of the tree', () => {
     expect(placedIndex(index, drifted).modules).toEqual([{ file: 'src/moved.ts', blocks: [block('total', 7, 9, [0])] }, still]);
   });
 
-  it('moves the functions a comment leaves out the same way', () => {
-    const leftOut = new Map([['src/moved.ts', [[1, 3], [10, 12]] as const], ['src/still.ts', [[1, 3]] as const]]);
+  it('moves the functions a comment left out of the recorded text the same way', () => {
+    const apart = (name: string) => `/* variance-disable -- runs in the page */\nfunction ${name}() {}\n/* variance-enable */\n`;
+    const recorded = `${apart('total')}${'\n'.repeat(6)}${apart('gone')}`;
 
-    expect([...placedLeftOut(leftOut, drifted)]).toEqual([['src/moved.ts', [[7, 9]]], ['src/still.ts', [[1, 3]]]]);
+    expect([...placedLeftOut(new Map([['src/moved.ts', { ...drifted.get('src/moved.ts')!, recorded }]]))]).toEqual([['src/moved.ts', [[8, 8]]]]);
+    expect([...placedLeftOut(drifted)]).toEqual([['src/moved.ts', []]]);
   });
 
   it('asks nothing of a changed file the tree no longer holds', async () => {

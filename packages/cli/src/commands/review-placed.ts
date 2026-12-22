@@ -13,14 +13,19 @@
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { casesCutApart } from '@variance-authority/sense/cases';
-import { placeInTexts, type LineRange, type Placement } from '@variance-authority/sense/change';
-import type { ExecutionIndex } from '@variance-authority/sense/execution';
-import type { LeftOutLines } from '@variance-authority/sense/grow-area';
+import { matchedThrough, placeInTexts, type LineRange, type Placement } from '@variance-authority/sense/change';
+import { sourceCut } from '@variance-authority/sense/coverage';
+import type { ExecutionBlock, ExecutionIndex, ExecutionModule } from '@variance-authority/sense/execution';
+import { leftOutOf, type LeftOutLines } from '@variance-authority/sense/grow-area';
 import { carriedLines } from './left-out.js';
 
 /** The way from the record's lines of one file to the tree's, or why there is none. */
 export interface Drift {
   readonly place: Placement['place'];
+  /** The text the record's lines are numbered in, when it was found. */
+  readonly recorded?: string;
+  /** The regions the tree's own text is cut into, by the recorded region an edit touched and left standing there. */
+  regions?(module: ExecutionModule): ReadonlyMap<ExecutionBlock, ExecutionBlock>;
   readonly unplaced?: string;
 }
 
@@ -41,10 +46,15 @@ export async function driftedIn(record: string, root: string, now: ReadonlyMap<s
     if (text !== undefined) texts.set(file, text);
   }
   const apart = casesCutApart(record, index.modules.filter((module) => texts.has(module.file)));
-  return new Map([...placeInTexts(record, root, texts)].flatMap(([file, { frame, at, place }]): [string, Drift][] => {
+  return new Map([...placeInTexts(record, root, texts)].flatMap(([file, { frame, at, place, recorded, hunks }]): [string, Drift][] => {
     if (apart.has(file)) return [[file, { place: () => undefined, unplaced: "the record's cases were cut from another text than its rows" }]];
     if (frame === 'recorded') return [];
-    if (frame === 'mapped') return [[file, { place }]];
+    if (frame === 'mapped') return [[file, { place, recorded: recorded!, regions: (module) => {
+      const rows = sourceCut(texts.get(file)!, file, 'presence')?.rows ?? [];
+      const tree = rows.flatMap(({ kind, name, path, source, startLine, endLine }) =>
+        startLine === undefined || endLine === undefined ? [] : [{ kind, name, path, source, startLine, endLine, crossings: [] }]);
+      return new Map(matchedThrough(module, { file, blocks: tree }, hunks!).pairs);
+    } }]];
     const made = at === undefined ? '' : ` (the record was made at \`${at.slice(0, 12)}\`: fetch that commit if this clone lacks it)`;
     return [[file, { place, unplaced: `the text the record's lines are numbered in could not be found${made}` }]];
   }));
@@ -61,7 +71,9 @@ export function askedOf(now: ReadonlyMap<string, readonly LineRange[]>, drifted:
 /**
  * `index` with each drifted file's regions at the tree's lines. A region is
  * left out when its place is not known, or when the change removed all its
- * lines and wrote none there; one written over in place stands at what replaced it.
+ * lines and wrote none there. One an edit touched stands where the tree's text
+ * has it, since a hunk also holds what was written against its edge, and one
+ * the tree has no more stands at the lines that replaced it.
  */
 export function placedIndex(index: ExecutionIndex, drifted: Drifted): ExecutionIndex {
   if (drifted.size === 0) return index;
@@ -70,17 +82,21 @@ export function placedIndex(index: ExecutionIndex, drifted: Drifted): ExecutionI
     modules: index.modules.map((module) => {
       const drift = drifted.get(module.file);
       if (drift === undefined) return module;
+      const regions = drift.regions?.(module);
       return { ...module, blocks: module.blocks.flatMap((block) => {
         const now = drift.place(block);
-        return now === undefined ? [] : [{ ...block, ...now.lines }];
+        if (now === undefined) return [];
+        const { startLine, endLine } = (now.moved ? regions?.get(block) : undefined) ?? now.lines;
+        return [{ ...block, startLine, endLine }];
       }) };
     }),
   };
 }
 
-/** The functions a comment leaves out of the recording, placed as {@link placedIndex} places regions. */
-export function placedLeftOut(leftOut: ReadonlyMap<string, LeftOutLines['functions']>, drifted: Drifted): ReadonlyMap<string, LeftOutLines['functions']> {
-  return new Map([...leftOut].map(([file, functions]) => [file, carriedLines(functions, drifted.get(file)?.place)]));
+/** The functions a comment left out of the recording of each drifted file, at the tree's lines. */
+export function placedLeftOut(drifted: Drifted): ReadonlyMap<string, LeftOutLines['functions']> {
+  return new Map([...drifted].map(([file, { recorded, place }]) =>
+    [file, carriedLines(recorded === undefined ? [] : leftOutOf(recorded, file)?.functions ?? [], place)]));
 }
 
 /** The changed files none of whose recorded regions has a place in the tree, and a sentence for each reason. */
@@ -89,11 +105,11 @@ export interface Unplaced {
   readonly note: string;
 }
 
-/** What `drifted` leaves open, absent when every file has a way to the tree. */
-export function unplacedIn(drifted: Drifted): Unplaced | undefined {
+/** What `drifted` leaves open, absent when every file has a way to the tree or is `answered` by a suite that ran it as the tree has it. */
+export function unplacedIn(drifted: Drifted, answered: (file: string) => boolean): Unplaced | undefined {
   const byReason = new Map<string, string[]>();
   for (const [file, { unplaced }] of drifted) {
-    if (unplaced !== undefined) byReason.set(unplaced, [...(byReason.get(unplaced) ?? []), file]);
+    if (unplaced !== undefined && !answered(file)) byReason.set(unplaced, [...(byReason.get(unplaced) ?? []), file]);
   }
   if (byReason.size === 0) return undefined;
   return {

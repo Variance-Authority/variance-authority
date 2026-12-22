@@ -5,6 +5,7 @@
 
 // compass: variance-authority.reach
 
+export { matchedThrough } from '../test-selection/case-motion.js';
 export {
   changeOfDiff, changeOfFiles, changeOfPaths, ignoredChange, withWholeFiles, type Change,
 } from '../test-selection/change.js';

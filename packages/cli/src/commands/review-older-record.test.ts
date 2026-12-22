@@ -11,21 +11,25 @@ import { covering } from './covering.js';
 import { review, type Review } from './review.js';
 import { formatHandover } from './review-handover.js';
 import { formatReview } from './review-text.js';
-import { AFTER, AFTER_LINES, DISCOUNTS, ROUNDS, block, changed, git, recordTotal, type TotalLines } from './review-fixture.js';
+import { AFTER, AFTER_LINES, DISCOUNTS, ROUNDS, block, changed, git, recordTotal, roundedBy, type TotalLines } from './review-fixture.js';
 
 /** Six lines above everything, longer than `applyDiscount` and reaching `round`'s recorded lines. */
 const RATES = '// Rates by tier.\nexport const RATES = [\n  0.8,\n  0.7,\n  0.6,\n];\n';
 
 /**
- * The base holds both functions and the record's snapshot was cut from `ran`, at `lines`, the base's own unless given.
- * Its case index stands at the base's lines. `tree` is written over the base and not run.
+ * The record was made at the commit under the base, which holds `AFTER`: its snapshot was cut from `ran`, at `lines`,
+ * and its case index stands at that text's lines. The base holds `held`, and `tree` is written over it and not run,
+ * unless by the suite `beside`.
  */
-async function editedSince(tree: string, ran: string = AFTER, lines: TotalLines = AFTER_LINES) {
-  const { root } = await changed({ suites: ['unit'] });
-  git(root, ['commit', '--quiet', '-am', 'base']);
+async function editedSince(tree: string, ran: string = AFTER, lines: TotalLines = AFTER_LINES, beside?: string, held: string = AFTER) {
+  const { root } = await changed({ suites: ['unit', ...(beside === undefined ? [] : [beside])] });
+  git(root, ['commit', '--quiet', '-am', 'recorded']);
+  const recorded = git(root, ['rev-parse', 'HEAD']);
+  await writeFile(join(root, 'src/total.ts'), held);
+  git(root, ['commit', '--quiet', '--allow-empty', '-am', 'base']);
   const base = git(root, ['rev-parse', 'HEAD']);
   await recordTotal(testCoverageFile(root, { suite: 'unit' }), {
-    commit: base,
+    commit: recorded,
     text: ran,
     lines,
     tests: [{ file: 'test/total.test.ts', complete: true, preconditions: [] }],
@@ -36,8 +40,9 @@ async function editedSince(tree: string, ran: string = AFTER, lines: TotalLines 
     },
   });
   await writeFile(join(root, 'src/total.ts'), tree);
+  if (beside !== undefined) await roundedBy(root, base, beside, tree);
   await updateSourceIndex(root);
-  const flags = ['--since', base, '--suite', 'unit', '--root', root];
+  const flags = ['--since', base, '--suite', 'unit', '--root', root, ...(beside === undefined ? [] : ['--coverage'])];
   const answer = await review(parseReviewArgs(readFlags(flags, 'review', flagsFor('review'), synopsisFor('review'))));
   return { root, answer };
 }
@@ -78,6 +83,26 @@ describe('a review of a change its record was cut before', () => {
     expect(regions(added.answer)).toEqual([]);
   });
 
+  it('gives an edited function its own lines, not those of a function written against its edge', async () => {
+    const half = 'export function half(price: number): number {\n  return price / 2;\n}\n';
+    const signature = AFTER.replace('round(price: number)', 'round(price: number, step = 1)');
+
+    const above = await editedSince(signature.replace('}\n\n', `}\n\n${half}`));
+    expect(regions(above.answer)).toEqual([['round', 8, 10, 'modified', 1]]);
+
+    const under = 'export function round(price: number): number {\n  return Math.round(price); }\n';
+    const below = await editedSince(`${AFTER.slice(0, AFTER.indexOf('export function round'))}${under}${half}`);
+    expect(regions(below.answer)).toEqual([['round', 5, 6, 'modified', 1]]);
+  });
+
+  it('names no function the base had already edited when the change wrote another against its edge', async () => {
+    const base = AFTER.replace('Math.round(price);\n}', 'Math.round(price); }');
+    const { answer } = await editedSince(`${base}export function half(price: number): number {\n  return price / 2;\n}\n`, AFTER, AFTER_LINES, undefined, base);
+
+    expect(answer.unplaced).toBeUndefined();
+    expect(regions(answer)).toEqual([]);
+  });
+
   it('names no function by a recorded line, and says so, when the text the record ran over is gone', async () => {
     const { answer } = await editedSince(`${RATES}${AFTER}`, `${AFTER}// lost\n`);
 
@@ -90,6 +115,14 @@ describe('a review of a change its record was cut before', () => {
     const handed = formatHandover([{ review: answer }]);
     expect(handed).toContain('<summary>🧭 Coverage of the changed area: no changed function named, 1 changed file with no place for its recorded lines</summary>');
     expect(handed).toContain('could not be found');
+  });
+
+  it('says nothing of a record it cannot place where another suite ran the change and names its regions', async () => {
+    const { answer } = await editedSince(AFTER.replace('Math.round', 'Math.floor'), `${AFTER}// lost\n`, AFTER_LINES, 'web');
+
+    expect(regions(answer)).toEqual([['round', 5, 7, 'modified', 1]]);
+    expect(answer.unplaced).toBeUndefined();
+    expect(formatReview(answer, 'text')).not.toContain('could not be found');
   });
 
   it('names no function by a line of the case index, and says so, when the index was cut from another text than the snapshot', async () => {

@@ -35,7 +35,7 @@ export const ROUNDS = { id: 'test/total.test.ts > rounds', file: 'test/total.tes
 export const GONE = { id: 'test/round.test.ts > rounds up', file: 'test/round.test.ts', name: 'rounds up', stopped: false };
 
 export function block(name: string, startLine: number, endLine: number, tests: readonly number[]): ExecutionBlock {
-  return { kind: 'function', name, path: name, startLine, endLine, source: true, crossings: tests.map((test) => ({ test, distance: 0 })) };
+  return { kind: 'function', name, path: 'entry', startLine, endLine, source: true, crossings: tests.map((test) => ({ test, distance: 0 })) };
 }
 
 /** Where a text of `src/total.ts` holds its two functions, first line to last. */
@@ -192,8 +192,8 @@ export async function recordTotal(coverageFile: string, record: {
       sourceBlob: hashObject(record.text ?? AFTER),
       instrumented: true,
       blocks: [
-        { ordinal: 0, kind: 'function', digest: digestString('applyDiscount'), name: 'applyDiscount', path: 'applyDiscount', startLine: lines.applyDiscount[0], endLine: lines.applyDiscount[1], source: true, testFiles: record.entered.applyDiscount },
-        { ordinal: 1, kind: 'function', digest: digestString('round'), name: 'round', path: 'round', startLine: lines.round[0], endLine: lines.round[1], source: true, testFiles: record.entered.round },
+        { ordinal: 0, kind: 'function', digest: digestString('applyDiscount'), name: 'applyDiscount', path: 'entry', startLine: lines.applyDiscount[0], endLine: lines.applyDiscount[1], source: true, testFiles: record.entered.applyDiscount },
+        { ordinal: 1, kind: 'function', digest: digestString('round'), name: 'round', path: 'entry', startLine: lines.round[0], endLine: lines.round[1], source: true, testFiles: record.entered.round },
       ],
     }],
   });
