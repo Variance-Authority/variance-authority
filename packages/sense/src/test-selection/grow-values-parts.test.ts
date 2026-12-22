@@ -145,6 +145,20 @@ describe('the parts of a test no handed value needed', () => {
     expect(rows(source, "'json'", trimmed)).toEqual([]);
   });
 
+  it('spells a listed member that is not a string as source would', () => {
+    expect(rows(fn('return [1, 2, null].includes(kind);'), '1')).toMatchObject([{ unneeded: ['2', 'null'], computed: ['2', 'null'] }]);
+  });
+
+  it('says nothing of the pieces of a pattern no value has matched', () => {
+    const source = fn('return /^a(?:b)?$/.test(kind);');
+    expect(rows(source, "'x'")).toEqual([]);
+    expect(rows(source, "'x'", "'a'")).toMatchObject([{ unneeded: ['(?:b)?'] }]);
+  });
+
+  it('says nothing of a second yes to a pattern it has no sample of', () => {
+    expect(rows(fn('return /^a\\Bb$/.test(kind);'), "'ab'")).toEqual([]);
+  });
+
   it('names the outermost of two pieces that stand inside one another', () => {
     const source = fn('return /^a(?:b(?:c)?)?$/.test(kind);');
     expect(rows(source, "'a'")).toMatchObject([{ unneeded: ['(?:b(?:c)?)?'] }]);
