@@ -46,6 +46,7 @@ function recorderHeld(): ExecutionRecorder & { readonly marked: boolean[] } {
   const marked: boolean[] = [];
   return {
     marked,
+    heads: [],
     owner: () => 'tests/shop.spec.ts',
     follow: () => () => {},
     join: async () => undefined,
@@ -61,6 +62,7 @@ function recorderCarrying(carried: number): ExecutionRecorder & { readonly marke
   return {
     marked,
     lost,
+    heads: [],
     owner: () => 'tests/shop.spec.ts',
     follow: () => () => {},
     join: async () => undefined,
@@ -173,6 +175,20 @@ describe('the `context` fixture', () => {
     }
     expect(seen).toEqual(['j1', 'j2', 'j3', 'j4']);
     expect(owners).toEqual(['tests/shop.spec.ts', undefined, 'tests/shop.spec.ts', undefined]);
+  });
+
+  it.each([
+    ['names heads', ['shop'], ['the worker called']],
+    ['names none', [], []],
+  ])('believes no spec of a worker whose Playwright cannot say which contexts are open, in a run that %s', async (_, heads, expected) => {
+    const told: string[] = [];
+    const recorder = { ...recorderCarrying(0), heads, uncarried: () => void told.push('the worker called') } as unknown as ExecutionRecorder;
+    const playwright = { _instrumentation: { addListener: () => {}, removeListener: () => {} } };
+    const [documents] = varianceDocumentFixtures.varianceDocuments as unknown as [DocumentsFixture];
+
+    await documents({ playwright, varianceRecorder: recorder, varianceEvents: {} }, async () => {}, { ...testInfo });
+
+    expect(told).toEqual(expected);
   });
 
   it('puts a journey on a context still being opened as the test starts, which only Playwright knows to be open', async () => {

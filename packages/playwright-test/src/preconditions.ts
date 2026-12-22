@@ -15,6 +15,10 @@
  * was declared; the running hook is the one whose location object the worker's
  * timeout slot holds. The same read counts the tests the tree declares, which
  * no filter has narrowed.
+ *
+ * The journeys ask a second question of the same internals: whether the fixture
+ * that runs now is the worker's or the test's. `runsForWorker` answers it here, so
+ * one file reads them.
  */
 
 import { existsSync } from 'node:fs';

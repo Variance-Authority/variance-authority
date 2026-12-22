@@ -47,15 +47,12 @@ export interface VarianceDocumentFixtures {
   readonly varianceDocuments: TestDocuments | undefined;
 }
 
-let warned = false;
-/** A client nobody can listen to says so, and only the runner's `context` is adopted. */
-function unheard(): void {
-  if (warned) return;
-  warned = true;
-  console.warn(
-    'variance-authority: this Playwright client has no context instrumentation; ' +
-      'a context a spec makes itself is not recorded, only the runner\'s `context`.',
-  );
+const warned = new Set<string>();
+/** Say once per worker what this Playwright does not tell, and what that costs. */
+function untold(sentence: string): void {
+  if (warned.has(sentence)) return;
+  warned.add(sentence);
+  console.warn(`variance-authority: ${sentence}`);
 }
 
 /**
@@ -80,7 +77,16 @@ export const varianceDocumentFixtures: Fixtures<
       }
       const client = clientOf(playwright);
       // Before the test's prints are heard: the warning is ours, not the spec's.
-      if (client === undefined) unheard();
+      if (client === undefined) {
+        untold('this Playwright client has no context instrumentation; a context a spec makes itself is not recorded, only the runner\'s `context`.');
+      }
+      // Playwright is asked which are open, because one still being opened carries nothing
+      // yet and is on no list of ours. Unanswered, one could keep another test's journey.
+      const runner = playwright as { readonly _allContexts?: () => readonly BrowserContext[] };
+      if (runner._allContexts === undefined && varianceRecorder.heads.length > 0) {
+        untold('this Playwright client does not say which contexts are open; every spec this worker runs is recorded as incomplete and runs next time.');
+        varianceRecorder.uncarried();
+      }
       const origin = journeyOrigin(varianceEvents, testInfo);
       const documents = testDocuments(varianceRecorder, testInfo, origin);
       await endBetweenTests(varianceRecorder, documents.journey.mint, varianceRecorder.owner(testInfo));
@@ -92,9 +98,8 @@ export const varianceDocumentFixtures: Fixtures<
         },
       });
       try {
-        // One the worker or a `beforeAll` opened, which this test may drive. Playwright
-        // is asked, because one still being opened carries nothing yet and is on no list of ours.
-        const runner = playwright as { readonly _allContexts?: () => readonly BrowserContext[] };
+        // One the worker or a `beforeAll` opened, which this test may drive. Read once
+        // new ones are heard, so none falls between.
         await Promise.all((runner._allContexts?.() ?? []).map((context) => documents.journey.carry(context)));
         await use(documents);
       } finally {
