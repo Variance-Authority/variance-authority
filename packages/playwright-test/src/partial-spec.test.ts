@@ -30,7 +30,7 @@ const journal = (name: Name, run: number): ExecutionJournal => ({
 /** A collected case, as the reporter reads it once the run has ended. */
 function collected(root: string, name: Name, { result, expected }: Pick<Fate, 'result' | 'expected'>): TestCase {
   return {
-    id: name, title: name, annotations: [], expectedStatus: expected,
+    id: name, title: name, annotations: [], tags: [], expectedStatus: expected,
     location: { file: resolve(root, OWNER), line: 1, column: 1 },
     titlePath: () => ['', '', 'cart.spec.ts', name],
     parent: { project: () => undefined },
