@@ -171,13 +171,20 @@ function placedRanges(
 ): readonly CoveringRange[] {
   // `ask` answers a file the index does not hold before it asks for ranges.
   const module = index.modules.find((one) => one.file === file)!;
-  /** Each region that has a place, there, and as it was recorded. */
-  const placed = new Map([...placeRegions(module, placement)].flatMap(([block, { lines }]) => (lines === undefined ? [] : [[{ ...block, ...lines }, block] as const])));
+  const placed = placeRegions(module, placement);
+  const recordedAs = new Map<string, ExecutionBlock[]>();
+  const blocks = module.blocks.flatMap((block) => {
+    const lines = placed.get(block)?.lines;
+    if (lines === undefined) return [];
+    const now = { ...block, startLine: lines.startLine, endLine: lines.endLine };
+    recordedAs.set(regionKey(now), [...(recordedAs.get(regionKey(now)) ?? []), block]);
+    return [now];
+  });
   const { loadedIn } = options;
   const ranges = coveringTestsInFile(
-    { ...index, modules: index.modules.map((one) => (one === module ? { ...module, blocks: [...placed.keys()] } : one)) },
+    { ...index, modules: index.modules.map((one) => (one === module ? { ...module, blocks } : one)) },
     file,
-    { ...options, ...(loadedIn === undefined ? {} : { loadedIn: (block) => loadedIn(placed.get(block)!) }) },
+    { ...options, ...(loadedIn === undefined ? {} : { loadedIn: (block) => (recordedAs.get(regionKey(block)) ?? []).flatMap(loadedIn) }) },
   );
   // The recorded ranges an edit touched, at the lines it left them, and the lines it wrote.
   const edited = recorded.flatMap((range) => {
