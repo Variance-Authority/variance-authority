@@ -12,7 +12,7 @@ describe('what a plan has to declare', () => {
     vi.spyOn(process, 'cwd').mockReturnValue(root);
     writeFileSync(join(root, 'Budget.tla'), '');
     writeFileSync(join(root, 'budget.test.ts'), "import cases from './__fixtures__/budget.cases.json';");
-    writeFileSync(join(root, 'other.test.ts'), '');
+    writeFileSync(join(root, 'other.test.ts'), "// import cases from './__fixtures__/budget.cases.json';\nconst cases = './__fixtures__/budget.cases.json';");
   });
 
   afterEach(() => {
@@ -52,10 +52,10 @@ describe('what a plan has to declare', () => {
 
   it('is a replay for every case file', () => {
     const unread = { name: 'other world', config: [], cases: { file: '__fixtures__/unread.cases.json', count: 1 } };
-    expect(() => declare({ also: [unread] })).toThrow('plan.json: no replay names __fixtures__/unread.cases.json');
+    expect(() => declare({ also: [unread] })).toThrow('plan.json: no replay imports __fixtures__/unread.cases.json');
   });
 
   it('is a case file for every replay', () => {
-    expect(() => declare({ replays: ['budget.test.ts', 'other.test.ts'] })).toThrow('plan.json: other.test.ts names none of the plan\'s case files');
+    expect(() => declare({ replays: ['budget.test.ts', 'other.test.ts'] })).toThrow('plan.json: other.test.ts imports none of the plan\'s case files');
   });
 });

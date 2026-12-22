@@ -1,5 +1,6 @@
 import { readFileSync, statSync } from 'node:fs';
 import { dirname, extname, isAbsolute, relative, resolve, sep } from 'node:path';
+import { parseSync } from 'oxc-parser';
 
 export const replayScripts = {
   unit: 'test:unit',
@@ -27,23 +28,22 @@ export const contractLaws = ['Grounded', 'Accounted'];
 
 /**
  * Holds the plan to its other edge: a replay runs the cases the model wrote. Every case
- * file is named by a replay, and every replay names one, by the path it reads it from.
+ * file is imported by a replay, and every replay imports one.
  */
 function witnessed(file, checks, replays) {
   const cases = checks.flatMap((check) => check.cases === undefined ? [] : [check.cases.file]);
   if (cases.length === 0) throw new Error(`${file}: no check writes cases, so the replays run nothing the model said`);
   const named = new Set();
   for (const replay of replays) {
-    const text = readFileSync(replay.file, 'utf8');
-    const reads = cases.filter((path) => {
-      const from = relative(dirname(replay.file), planPath(path)).split(sep).join('/');
-      return text.includes(`'${from.startsWith('.') ? from : `./${from}`}'`);
-    });
-    if (reads.length === 0) throw new Error(`${file}: ${relative(process.cwd(), replay.file)} names none of the plan's case files`);
+    const { program } = parseSync(replay.file, readFileSync(replay.file, 'utf8'));
+    const imported = new Set(program.body.flatMap((statement) =>
+      statement.type === 'ImportDeclaration' ? [resolve(dirname(replay.file), statement.source.value)] : []));
+    const reads = cases.filter((path) => imported.has(planPath(path)));
+    if (reads.length === 0) throw new Error(`${file}: ${relative(process.cwd(), replay.file)} imports none of the plan's case files`);
     for (const path of reads) named.add(path);
   }
   const unread = cases.filter((path) => !named.has(path));
-  if (unread.length > 0) throw new Error(`${file}: no replay names ${unread.join(', ')}`);
+  if (unread.length > 0) throw new Error(`${file}: no replay imports ${unread.join(', ')}`);
 }
 
 export function declaration(file) {
