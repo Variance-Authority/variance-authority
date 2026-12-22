@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileS
 import { availableParallelism, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { replayersOf, rounds, unread, wrongAnswers } from './tla-plan-answers.mjs';
+import { policiesOf, replayersOf, rounds, unread, wrongAnswers } from './tla-plan-answers.mjs';
 import { declaration, replayScripts } from './tla-plan-declaration.mjs';
 import { incompleteReplays, leftOut, replayResults } from './tla-plan-replay-verdict.mjs';
 
@@ -52,7 +52,7 @@ async function uncompared(plans, policies, reports, directory, env) {
       path: plan.path,
       cases: JSON.parse(readFileSync(cases.file, 'utf8')),
       answers: cases.answers,
-      policies: policies.filter(({ path }) => path === plan.path),
+      policies: policiesOf(plan, policies),
     })).map((swap) => ({ ...swap, replays }));
   });
   const suiteOf = new Map(plans.flatMap(({ replays }) => replays.map((replay) => [realpathSync(replay.file), replay.suite])));

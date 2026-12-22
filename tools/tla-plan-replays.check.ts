@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from '
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { rounds, unread, wrongAnswers } from './tla-plan-answers.mjs';
+import { policiesOf, rounds, unread, wrongAnswers } from './tla-plan-answers.mjs';
 import { leftOut, replayResults } from './tla-plan-replay-verdict.mjs';
 
 const exported = [{ scenario: 'healthy', runs: ['a'] }, { scenario: 'refused', runs: [] }];
@@ -125,6 +125,14 @@ describe('the wrong answers of a plan', () => {
   it('refuse a plan that calls an answer a question', () => {
     expect(() => given({ wrong: [{ ...right, asked: 'b' }] })).toThrow('plan.json/wrong: its cases and the plan\'s do not share the question');
     expect(() => given({}, [right, { asked: 'a', expected: {} }])).toThrow('two cases differ only in their answers (expected)');
+  });
+
+  it('come from every wrong policy the plan declares, or are refused', () => {
+    const plan = { path: 'plan.json', checks: [{ name: 'right' }, { name: 'first', violates: 'Law' }, { name: 'second', violates: 'Law' }] };
+    const first = { path: 'plan.json', policy: 'first', cases: [right] };
+    const second = { ...first, policy: 'second' };
+    expect(policiesOf(plan, [first, { ...first, path: 'other.json' }, second])).toEqual([first, second]);
+    expect(() => policiesOf(plan, [first, { ...second, path: 'other.json' }])).toThrow('plan.json: the wrong cases hold none of second');
   });
 
   it('are not noticed by a replay that timed out', () => {

@@ -19,6 +19,16 @@ function withAnswer(right, wrong, [key, ...rest]) {
   return Object.hasOwn(wrong, key) ? { ...others, [key]: wrong[key] } : others;
 }
 
+/** What the plan's wrong policies answered: a file without one of them would leave its answers untried. */
+export function policiesOf({ path, checks }, policies) {
+  const own = policies.filter((given) => given.path === path);
+  const missing = checks.filter(({ name, violates }) => violates !== undefined && !own.some(({ policy }) => policy === name));
+  if (missing.length > 0) {
+    throw new Error(`${path}: the wrong cases hold none of ${missing.map(({ name }) => name).join(', ')}; write them with tools/tla-plan.mjs --wrong-cases`);
+  }
+  return own;
+}
+
 /**
  * Every wrong answer a plan's wrong policies give, one field at a time.
  *
