@@ -195,10 +195,12 @@ describe('an attempt\'s journey', () => {
   it.each([
     ['none that carried it, though the call had only just ended', true, 'headers', 0],
     ['one that left without it', false, 'headers', 1],
+    ['one that left with only a cookie whose name ends as ours does', false, 'headers', 1, 'old-journey'],
     ['one whose headers the browser never told', true, 'nothing', 1],
     ['one whose headers the browser refused to tell', true, 'refusal', 1],
-  ] as const)('loses, of the requests around a read, %s', async (_, ended, answer, expected) => {
-    const { context, call, request } = contextWithJar();
+  ] as const)('loses, of the requests around a read, %s', async (_, ended, answer, expected, theirs?: string) => {
+    const { context, jar, call, request } = contextWithJar();
+    if (theirs !== undefined) jar.add(theirs);
     let lost = 0;
     const journey = attempt(() => void (lost += 1));
     await journey.carry(context);

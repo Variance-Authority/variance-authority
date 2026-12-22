@@ -137,7 +137,7 @@ export function attemptJourney(mint: Asker['mint'], lose: Asker['lose'], other?:
     unjudged.add(request);
     void quietly(request, () => request.allHeaders()).then(
       ({ cookie = '' }) => {
-        if (unjudged.delete(request) && !cookies.every(({ name }) => cookie.includes(`${name}=`))) loseAll();
+        if (unjudged.delete(request) && !cookies.every(({ name }) => `; ${cookie}`.includes(`; ${name}=`))) loseAll();
       },
       () => unjudged.delete(request) && loseAll(),
     );
