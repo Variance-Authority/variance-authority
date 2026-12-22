@@ -79,6 +79,8 @@ pub trait Tests<'a> {
     /// A `||` or `&&` used for its value, not as a condition, picks `object` by its truth and may hand it on, as
     /// `return first(v) || []` does: a test of more than the truth a condition reads.
     fn picks(&mut self, _object: &Expression<'a>, _at: u32) {}
+    /// `object`'s `member`, starting at `at`, that the right of an `operator`, `||` or `??`, stands in for.
+    fn falls_back(&mut self, _object: &Expression<'a>, _member: &str, _operator: &'static str, _at: u32) {}
     /// A local a variable declaration binds, however destructured.
     fn declares(&mut self, _local: &BindingIdentifier<'a>) {}
     /// A function's parameter list, unless it is a generator's.
@@ -127,6 +129,22 @@ impl<'t, 'a, T: Tests<'a>> Sites<'t, T> {
                 let (object, subject) = subject_of(other);
                 self.tests.tested(object, subject, "truthy", None, None, other.span().start);
             }
+        }
+    }
+
+    /// The members the right of `operator` stands in for: `b.y` of `a && b.y`, and both of `a.x || b.y`, which the walk
+    /// takes for a condition once it is the left of another choice.
+    fn stood_in(&mut self, left: &Expression<'a>, operator: &'static str) {
+        if let Expression::LogicalExpression(it) = bare(left) {
+            if it.operator == LogicalOperator::Or {
+                self.stood_in(&it.left, it.operator.as_str());
+            }
+            return self.stood_in(&it.right, operator);
+        }
+        let Some(member) = bare(left).get_member_expr() else { return };
+        let Some(name) = member.static_property_name() else { return };
+        if let Some(name) = name.as_str() {
+            self.tests.falls_back(member.object(), name, operator, left.span().start);
         }
     }
 
@@ -291,15 +309,19 @@ impl<'a, T: Tests<'a>> Visit<'a> for Sites<'_, T> {
     }
 
     fn visit_logical_expression(&mut self, it: &LogicalExpression<'a>) {
-        let Choice { test, left, .. } = choice_of(it);
+        let Choice { test, fallback, left, .. } = choice_of(it);
+        let handed_on = !self.conditions.contains(&(it.span.start, it.span.end));
         if test == "nullish" {
             let (object, subject) = subject_of(left);
             self.tests.tested(object, subject, test, None, None, left.span().start);
         } else {
             self.condition(left);
-            if !self.conditions.contains(&(it.span.start, it.span.end)) {
+            if handed_on {
                 self.pick(left);
             }
+        }
+        if fallback && handed_on {
+            self.stood_in(left, it.operator.as_str());
         }
         walk::walk_logical_expression(self, it);
     }
