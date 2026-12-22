@@ -10,7 +10,7 @@ export {
   dependsReaders, narrowByJourneys, type JourneyRead, type JourneySelectionOptions,
 } from '../test-selection/execution-select.js';
 export {
-  deviationOfTests, distanceByExecution, filesLeftToRelations, narrowByExecution, selectTestFiles,
+  deviationOfTests, distanceByExecution, narrowByExecution, selectTestFiles,
 } from '../test-selection/file-readers.js';
 export {
   motionModulesOf, projectJourneyFile, readScope, selectJourneyFile, type JourneyProjection,

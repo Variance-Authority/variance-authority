@@ -9,7 +9,7 @@ import { readExecutionFor } from './execution-input.js';
 import { installDiff, installDiffOfPatch, patchPreimages, withoutManifests } from './installed.js';
 import { beyondOf, withWhole } from './select-beyond.js';
 import { journeySuite, restingOf } from './select-before.js';
-import { declaredHits, unreadHits } from './select-groups.js';
+import { unreadHits } from './select-groups.js';
 import { suiteOf, type SuiteReading, type SuiteRequest } from './select-suite.js';
 import type { Held } from './select-local.js';
 import { withEdits, type SelectInput } from './select.js';
@@ -74,10 +74,8 @@ export async function journeyReading(
   }
   const stale = request.relations === undefined ? await indexUpToCheckout(request.root, undefined, !request.noGit) : undefined;
   const relations = request.relations ?? await relationsFor(request.root, ['.'], [], [], request.noGit);
-  // Only a graph of this checkout answers a question: an older one names no reader of an import it lacks.
-  const current = stale === undefined ? relations : undefined;
   // A bump or a moved manifest is the files it changed, changed whole.
-  const beyond = beyondOf(current, installed);
+  const beyond = beyondOf(relations, installed);
   const changed = changedLines(withWhole(text, beyond.files));
   // What the suite rests on, moved by the patch or the install, runs the whole suite.
   const suite = await journeySuite(here, request.suite);
@@ -88,25 +86,27 @@ export async function journeyReading(
   const preimages = await patchPreimages(text, request.root);
   const { read, readings } = readJourneyChange(text, (file) => preimages.get(file), {
     root: request.root,
-    ...(current === undefined ? {} : { relations: current }),
+    relations,
   });
   const unmeasured = unmeasuredOf(declared);
   const options = {
-    ...(current === undefined ? {} : { relations: current }),
+    relations,
     read,
     ...(unmeasured === undefined ? {} : { unmeasured }),
     ...(declared?.ignore === undefined ? {} : { ignore: declared.ignore }),
   };
-  const narrowing = await selectJourneyFile(request.execution, changed, options)
-    ?? narrowByJourneys((await readExecutionFor(request.execution, changed)).index, changed, options);
-  const unplaced = withoutManifests(narrowing.unread, installed?.manifests ?? []);
-  // Read with no graph, the journeys leave unread the files they hold no measurement of.
-  const group = { diff: text, changed: [...changed.keys()] };
-  const hits = unreadHits([group], new Map([[undefined, installed]]), stale, unplaced);
-  if (stale !== undefined) await declaredHits([group], hits, stale, relations);
-  const hit = hits.get(group);
-  if (hit?.kind === 'install') return fall({ ...base, ground: { kind: 'no-install', whole: hit.whole } }, { changed: group.changed });
-  const unread = [...unplaced, ...beyond.unplaced].sort();
+  const manifests = installed?.manifests ?? [];
+  const narrowed = async (asked: Omit<typeof options, 'relations'>) => await selectJourneyFile(request.execution, changed, asked)
+    ?? narrowByJourneys((await readExecutionFor(request.execution, changed)).index, changed, asked);
+  if (stale !== undefined && request.local !== true) {
+    // An older graph cannot show that no test reaches a file, so one the journeys alone do not place runs every test.
+    const { relations: _older, ...alone } = options;
+    const group = { diff: text, changed: [...changed.keys()] };
+    const hit = unreadHits([group], new Map([[undefined, installed]]), stale, withoutManifests((await narrowed(alone)).unread, manifests)).get(group);
+    if (hit?.kind === 'install') return fall({ ...base, ground: { kind: 'no-install', whole: hit.whole } }, { changed: group.changed });
+  }
+  const narrowing = await narrowed(options);
+  const unread = [...withoutManifests(narrowing.unread, manifests), ...beyond.unplaced].sort();
   const every = withEveryReading({ ...narrowing, unread, readings }, changed.keys());
   return fall({ ...base, ground: { kind: 'read', narrowing: every } }, { changed: [...changed.keys()], relations });
 }

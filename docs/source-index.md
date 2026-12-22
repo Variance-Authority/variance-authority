@@ -237,10 +237,10 @@ Both commands print the reason and skip less:
 - `variance run --since` observes every subject. With `source.relations` off,
   only the record stops skipping: a subject the baselines rule out is still
   skipped.
-- `variance select` runs every test file when only the index could answer: the
-  record holds no measurement of a changed file, a file named by a
-  `/// <depends>` loads one, or the suite declares `precision: "file"` or
-  `"symbol"`. Any other change is answered by the record alone.
+- `variance select` runs every test file when the record holds no measurement of
+  a changed file, since only the index could say which tests import it. When the
+  record holds every changed file, it selects with the index as it stands. So
+  does `--local`, whatever the record holds.
 - A leg runs every selected test file, since a hop is an import the checkout
   holds now.
 

@@ -44,9 +44,9 @@ import { installDiffs, installDiffOfPatch, ranOn, withoutManifests, type Install
 import { beyondOf, compared, installReached } from './select-beyond.js';
 import { budgetedSuite } from './select-budget.js';
 import { explainedOutput } from './select-explain.js';
-import { journeyAgainst, leftToRelations, recordAgainst, recordPerStand } from './resources.js';
+import { journeyAgainst, recordAgainst, recordPerStand } from './resources.js';
 import { commitPoint, diffPoint, diffSince, diffToTree, topLevel } from './since.js';
-import { declaredHits, everyTest, groupsOf, hitNote, suiteHit, unreadHits, type Group } from './select-groups.js';
+import { everyTest, groupsOf, hitNote, suiteHit, unreadHits, type Group } from './select-groups.js';
 import { restingOf } from './select-before.js';
 import { withCases } from './select-cases.js';
 import { handedChange, isHanded, journeyReading } from './select-journey.js';
@@ -157,11 +157,11 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
     changedLines,
     withWholeFiles,
     changeOfDiff,
+    changeOfFiles,
     withEveryReading,
   } = await import('@variance-authority/sense/change');
   const { keptTexts } = await import('@variance-authority/sense/covering');
   const { unmeasuredOf } = await import('@variance-authority/sense/narrowing');
-  const { byRelations } = await import('@variance-authority/sense/suites');
   const { standChange } = await import('@variance-authority/sense/stands');
   // A snapshot handed in by path — the JVM agent's `coverage.va` — is read the
   // way this checkout's own is. Anything else `--execution` names is a journey
@@ -342,30 +342,23 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   // Read the index for a Markdown question or a stand still open to narrowing.
   const readIndex = changes.markdown !== undefined || [...installs.values()].some((installed) => installed === undefined || !('whole' in installed));
   const stale = request.relations === undefined && readIndex ? await indexUpToCheckout(here, undefined, !request.noGit) : undefined;
-  const { declared } = await namedSuite(here, request.suite);
-  const suiteReads = { unmeasured: unmeasuredOf(declared), ignore: declared?.ignore };
-  const unmeasured = stale === undefined ? [] : await leftToRelations(here, at, [...new Set(groups.flatMap((group) => group.changed))], suiteReads);
-  const hits = unreadHits(groups, installs, stale, withoutManifests(unmeasured, manifests), byRelations(declared?.precision));
+  const hits = unreadHits(groups, installs, stale);
   const unread = suiteHit(groups, hits);
   const graph = () => request.relations ?? relationsFor(here, ['.'], [], [], request.noGit);
   // Markdown can outrank an unread install only through a current graph.
   const markdownGraph = changes.markdown !== undefined && stale === undefined ? await graph() : undefined;
   const markdown = changes.markdown !== undefined && markdownGraph !== undefined &&
     await readByNoTest(here, request.root, at, markdownGraph, changes.markdown.own) ? changes.markdown : undefined;
-  const unknown = (reason: string) =>
-    said(withEdits({ ...recorded, ground: { kind: 'no-install', whole: reason } }, [...new Set(groups.flatMap((group) => group.changed))]));
-  if (unread?.kind === 'install' && markdown === undefined) return unknown(unread.whole);
-  const relations = markdownGraph ?? await graph();
-  if (stale !== undefined) {
-    await declaredHits(groups, hits, stale, relations);
-    const behind = suiteHit(groups, hits);
-    if (behind?.kind === 'install') return unknown(behind.whole);
+  if (unread?.kind === 'install' && markdown === undefined) {
+    return said(withEdits({ ...recorded, ground: { kind: 'no-install', whole: unread.whole } }, [...new Set(groups.flatMap((group) => group.changed))]));
   }
-  // Only a graph of this checkout answers a question: an older one names no reader of an import it lacks.
+  const relations = markdownGraph ?? await graph();
+  // Exact install reach requires a graph read for this checkout.
   const currentGraph = stale === undefined ? relations : undefined;
   const beyond = new Map([...installs].map(([stand, installed]) => [stand, beyondOf(currentGraph, installed)] as const));
   const beyondFiles = (group: Group) => beyond.get(group.stand?.commit)?.files ?? [];
   // What the suite rests on before reach, moved by a group's own diff or install, runs that group whole.
+  const { declared } = await namedSuite(here, request.suite);
   const suite = declared?.name;
   const what = (group: Group) =>
     group.stand !== undefined ? `the diff from ${group.stand.commit.slice(0, 12)}` : stands.length === 0 ? 'this diff' : `the diff from the journal's commit ${commit!.slice(0, 12)}`;
@@ -376,6 +369,14 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
     const whole = rests[index]!.whole;
     if (whole !== undefined) hits.set(group, { kind: 'before', says: whole.says, rests: whole.rests });
   });
+  const unmeasured = unmeasuredOf(declared);
+  const ignore = declared?.ignore;
+  if (stale !== undefined && request.local !== true) {
+    // An older graph cannot show that no test reaches a file, so one the record alone does not place runs its group.
+    const own = await recordAgainst(here, changeOfFiles(groups.flatMap((group) => group.changed)), { at, checkout: request.root, unmeasured, ignore, undone: false });
+    const unplaced = withoutManifests(own?.narrowing.unread ?? [], manifests);
+    for (const [group, hit] of unreadHits(groups, installs, stale, unplaced)) if (!hits.has(group)) hits.set(group, hit);
+  }
   const resting = [...new Set(rests.flatMap((one) => one.resting ?? []))];
   const moved = [...new Set(groups.flatMap((group) => [...group.changed, ...beyondFiles(group)]))];
   // What the install changed whole is named whichever way the answer goes: a test it entered was entered by no line.
@@ -392,10 +393,13 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   if (whole?.kind === 'before' && markdown === undefined) {
     return said(withEdits({ ...rested, ground: { kind: 'before', whole: whole.says, rests: whole.rests } }, moved));
   }
+  if (whole?.kind === 'install' && markdown === undefined) {
+    return said(withEdits({ ...rested, ground: { kind: 'no-install', whole: whole.whole } }, moved));
+  }
   // Each group is charged the install that moved since it ran. A placed test is
   // charged one change, from its stand to the tree, in the journal's lines
   // (`standChange`); the files a whole stand reads leave the hunk diff.
-  const options = { relations: currentGraph, at, checkout: request.root, ...suiteReads, precision: declared?.precision, distances: request.atDistance !== undefined };
+  const options = { relations, at, checkout: request.root, unmeasured, ignore, precision: declared?.precision, distances: request.atDistance !== undefined };
   // The tree's diff is `-U0`, so it is also the line map from the journal's commit that a stand's change is read in.
   // What the install moved is charged whole and leaves the hunks (`withWholeFiles`), so no export reading narrows it.
   const standDiff = (group: Group, installed: readonly string[]) =>
