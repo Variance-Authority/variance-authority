@@ -15,3 +15,7 @@ there, where it was called not measured.
 commit's runs ran only in part with the cases they ran, `caseLeftOut`, whether
 that leaves a case out, and the `RanInPart` type. `caseMotion` takes it as
 `inPart`.
+
+`@variance-authority/sense/cases` exports `lastRunOf`: which test files the run
+that wrote a case index last ran, and at which commit, read without resolving
+its cases. It answers `unreadable` where that entry does not parse.

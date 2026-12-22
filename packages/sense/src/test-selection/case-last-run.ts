@@ -60,14 +60,26 @@ function caseIndexAddon<K extends 'caseRowIds' | 'casesRanOf'>(name: K): NonNull
   return found as NonNullable<NativeScanner[K]>;
 }
 
-/** The run that wrote the case index last, or `undefined` when none named itself or its name cannot be read. */
-export function lastCaseRunOf(sections: CaseSections): LastCaseRun | undefined {
+/**
+ * What a case index says of the run that wrote it last, its cases as written
+ * and resolved to no id. `undefined` when no run named itself, `unreadable`
+ * when what it says does not read.
+ */
+export function lastRunOf(sections: CaseSections): (Omit<LastCaseRun, 'cases'> & { readonly cases?: unknown }) | 'unreadable' | undefined {
   if (sections.last === undefined) return undefined;
   try {
-    const run = JSON.parse(Buffer.from(sections.last).toString('utf8')) as Omit<LastCaseRun, 'cases'> & {
-      readonly cases: readonly string[] | { readonly references: readonly (number | string)[] };
-    };
-    if (run === null || !Array.isArray(run.files)) return undefined;
+    const run = JSON.parse(Buffer.from(sections.last).toString('utf8')) as Partial<LastCaseRun> | null;
+    return Array.isArray(run?.files) ? run as LastCaseRun : 'unreadable';
+  } catch {
+    return 'unreadable';
+  }
+}
+
+/** The run that wrote the case index last, or `undefined` when none named itself or its name or one of its cases cannot be read. */
+export function lastCaseRunOf(sections: CaseSections): LastCaseRun | undefined {
+  const run = lastRunOf(sections);
+  if (run === undefined || run === 'unreadable') return undefined;
+  try {
     if (Array.isArray(run.cases)) return run.cases.every((id) => typeof id === 'string') ? { ...run, cases: run.cases } : undefined;
     const references = (run.cases as { readonly references?: unknown } | undefined)?.references;
     if (!Array.isArray(references)) return undefined;

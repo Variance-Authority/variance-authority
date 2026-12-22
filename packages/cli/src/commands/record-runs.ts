@@ -11,7 +11,7 @@
  * index last is the snapshot's own to say, and `lastRun` reads it there.
  */
 
-import { caseSectionsAt, type LastCaseRun } from '@variance-authority/sense/cases';
+import { caseSectionsAt, lastRunOf } from '@variance-authority/sense/cases';
 import { readCommitRuns, type CommitRuns } from '@variance-authority/sense/commit-runs';
 import { ranInPart, whatLanded, type RanInPart } from '@variance-authority/sense/record-upkeep';
 import { topLevel } from './since.js';
@@ -89,18 +89,13 @@ export async function runsWrote(from: string, runs: Pick<CommitRuns, 'commit' | 
 }
 
 /**
- * The run that wrote a record's case index last, without its cases: a
- * comparison asks only which files it ran and at which commit, and naming the
- * cases (`lastCaseRunOf`) resolves every row of them. `undefined` when no run
- * named itself there, and `unreadable` when the record or its name does not
- * read.
+ * The run that wrote a record's case index last, without resolving its cases:
+ * a comparison asks only which files it ran and at which commit. A record that
+ * does not open is `unreadable`, as a run it names badly is.
  */
-export function lastRun(record: string): Omit<LastCaseRun, 'cases'> | 'unreadable' | undefined {
+export function lastRun(record: string): ReturnType<typeof lastRunOf> {
   try {
-    const { last } = caseSectionsAt(record);
-    if (last === undefined) return undefined;
-    const run = JSON.parse(Buffer.from(last).toString('utf8')) as Partial<LastCaseRun> | null;
-    return typeof run === 'object' && run !== null && Array.isArray(run.files) ? run as Omit<LastCaseRun, 'cases'> : 'unreadable';
+    return lastRunOf(caseSectionsAt(record));
   } catch {
     return 'unreadable';
   }

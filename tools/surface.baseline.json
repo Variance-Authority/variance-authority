@@ -3405,6 +3405,7 @@
         "keepsCases": "function",
         "keepsEyes": "function",
         "lastCaseRunOf": "function",
+        "lastRunOf": "function",
         "rawRecord": "function",
         "recordOfCases": "function",
         "recordStorageAt": "function",

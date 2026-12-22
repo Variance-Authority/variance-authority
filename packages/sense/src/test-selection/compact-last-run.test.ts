@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { layCases } from './case-landing.js';
-import { lastCaseRunOf } from './case-last-run.js';
+import { lastCaseRunOf, lastRunOf } from './case-last-run.js';
 import { encodeAsSetExecutionIndex } from './execution-set-format.js';
 
 let root: string;
@@ -58,4 +58,18 @@ it('refuses malformed last-run files and membership shapes', () => {
   ]) {
     expect(lastCaseRunOf({ last: Buffer.from(JSON.stringify(run)) })).toBeUndefined();
   }
+});
+
+it('says which files the last run ran where its cases are missing or name no row', () => {
+  const run = { commit: 'first', at: '2026-10-01T00:00:00.000Z', files: ['test/a.test.ts'] };
+  for (const cases of [undefined, [0], { references: 0 }, { references: [4] }]) {
+    const sections = { last: Buffer.from(JSON.stringify({ ...run, cases })) };
+    expect(lastRunOf(sections)).toMatchObject(run);
+    expect(lastCaseRunOf(sections)).toBeUndefined();
+  }
+});
+
+it('tells a last run that does not read from an index no run named itself in', () => {
+  expect(lastRunOf({})).toBeUndefined();
+  for (const last of ['{', 'null', '7', '{"files":null}']) expect(lastRunOf({ last: Buffer.from(last) })).toBe('unreadable');
 });
