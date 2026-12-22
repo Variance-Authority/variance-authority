@@ -5,18 +5,12 @@ import type { HeldLines, Placement } from './placed.js';
 import type { ExecutionBlock, ExecutionModule } from './reverse.js';
 
 /**
- * Where each recorded region of `module` stands in the held text, by the
- * region. One the edit removed is absent, and one that may still be there, at
- * lines not known to be its own, has no `lines`.
- *
- * A region an edit touched stands where the held text's own cut has it. The
- * edit alone cannot say: git joins a rewritten last line and a function
- * written under it into one hunk, so {@link Placement.place} gives the region
- * the new function's lines too. Where the held text has several candidates for
- * a region ({@link standing}), or does not parse, none is given: its cases
- * would be credited to code they never ran. Only in a language the cut does
- * not read does a region keep the edit's lines. The text is cut only when an
- * edit touched a region.
+ * Where each recorded region of `module` stands in the held text. One the edit
+ * removed is absent; one whose own lines are not known has no `lines`, because
+ * any given would credit its cases to code they never ran. A region an edit
+ * touched stands where the text's own cut has it ({@link standing}): one git
+ * hunk can join its last line and a function written under it. Only a language
+ * the cut does not read keeps the edit's lines.
  */
 export function placeRegions(
   module: ExecutionModule,
