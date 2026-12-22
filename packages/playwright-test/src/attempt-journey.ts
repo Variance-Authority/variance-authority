@@ -257,15 +257,15 @@ export function attemptJourney(mint: Asker['mint'], lose: Asker['lose'], other?:
             // A route may send it on, so it is judged at the address it has now.
             if (unjudged.delete(request)) stands({ of: 'request', address: request.url(), ...seen, journeys: journeys() }, loses);
           };
-          const read = async (): Promise<void> => {
+          const unanswered = (): void => settle({});
+          const judged = quietly(request, async () => {
             const { cookie } = await request.allHeaders();
             // One that carried it waits for no answer, which a long poll may never get.
             if (verdictOf({ address: request.url(), cookie }, journeys()) === 'carried') return settle({ cookie });
             const response = await request.response();
             settle({ cookie, source: response === null ? undefined : await sourceOf(response) });
-          };
-          const unanswered = (): void => settle({});
-          unjudged.set(request, { judged: quietly(request, read).catch(unanswered), unanswered });
+          });
+          unjudged.set(request, { judged: judged.catch(unanswered), unanswered });
         };
         context.on('request', onRequest);
         const heard = new Map<Page, (socket: WebSocket) => void>();
@@ -285,12 +285,18 @@ export function attemptJourney(mint: Asker['mint'], lose: Asker['lose'], other?:
         };
         context.pages().forEach(onPage);
         context.on('page', onPage);
-        const unhear = (): void => {
-          context.off('request', onRequest);
-          context.off('page', onPage);
-          for (const [page, hear] of heard) page.off('websocket', hear);
+        const entry: Carried = {
+          unhear: () => {
+            context.off('request', onRequest);
+            context.off('page', onPage);
+            for (const [page, hear] of heard) page.off('websocket', hear);
+          },
+          closed,
+          gone: announce,
+          put: closed,
+          on: false,
+          seen: false,
         };
-        const entry: Carried = { unhear, closed, gone: announce, put: closed, on: false, seen: false };
         carrying.set(context, (carried = entry));
         entry.put = write(context, entry, journey.cookies).then(
           () => void (entry.on = carrying.has(context)),
