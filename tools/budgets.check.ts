@@ -1,4 +1,5 @@
 import { readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 import { HELP } from '@variance-authority/help/tools';
 import { EYES, handle, OBSERVABILITY, PRESENTATIONS, REPORTS, SCENARIOS, VANTAGE } from '@variance-authority/mcp/protocol';
 import type { Served } from '@variance-authority/mcp/tools';
@@ -15,7 +16,8 @@ import {
   recordable,
   surfacesOf,
 } from './budgets.mjs';
-import { MODULES, ROOT, tracked } from './modules.js';
+import { MODULES, tracked } from './modules.js';
+import { ROOT } from './modules.mjs';
 import { SERVED } from '../packages/cli/dist/commands/serve.js';
 
 /**
