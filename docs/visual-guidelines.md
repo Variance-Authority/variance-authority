@@ -27,7 +27,7 @@ SVG and committed. Four kinds exist:
   gets its figure because that file has a `case "journeys"`.
 - **README figures** — `assets/readme/*.svg`, shown by the root `README.md`
   only. GitHub renders them as images, so each carries its own colours, its
-  animation and its `<title>`, loads nothing, opens on its finished frame, and
+  animation and its `<title>`, loads nothing, opens on a complete picture, and
   stands still under `prefers-reduced-motion`.
 - **Committed rasters** — the icons and `og.png` under `site/public/`, and
   `examples/readme-case/artifacts/*.png`, which are a recorded run's own output

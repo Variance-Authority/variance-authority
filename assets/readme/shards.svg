@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 300" role="img" aria-labelledby="title desc">
   <title id="title">CI shards balanced by recorded time</title>
-  <desc id="desc">Split by file count, one of four jobs runs longer than the others. Split by recorded time, all four finish together.</desc>
+  <desc id="desc">Split by file count, one of four jobs runs longer than the others. Split by recorded time, all four finish close together.</desc>
   <style>
     text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Helvetica, Arial, sans-serif; fill: #F3F4F6; }
     .quiet { fill: #b3aaa4; }
@@ -24,5 +24,5 @@
   <rect class="bar" x="360" y="114.0" width="30" height="112.0" rx="5" fill="#7fa28c"/>
   <rect class="bar" x="402" y="114.0" width="30" height="112.0" rx="5" fill="#7fa28c"/>
   <text x="354" y="256" font-size="20" font-weight="600" class="mid">by recorded time</text>
-  <text x="354" y="281" font-size="18" font-weight="400" class="mid quiet">all finish together</text>
+  <text x="354" y="281" font-size="18" font-weight="400" class="mid quiet">all finish close together</text>
 </svg>

@@ -25,7 +25,7 @@ algorithms, and review what changed on screen. For you and your coding agent,
 with the test runner and CI you already have.
 
 <p align="center">
-  <img src="assets/readme/test-selection.svg" alt="You edit a line, and only the tests that ran it run again" width="780">
+  <img src="assets/readme/test-selection.svg" alt="You edit a line, and the tests that ran it run again; the rest are skipped" width="780">
 </p>
 
 ## Features
@@ -36,8 +36,8 @@ with the test runner and CI you already have.
 | 📈 **[Superlinear discovery](docs/quadratic-complexity.md)** | Find code whose work grows faster than its input |
 | 🧪 **[Coverage per test](docs/test-level-coverage.md)** | See which tests ran a line, not only that some test did |
 | 🔎 **[Code search](docs/agent-questions.md)** | Find code by name or by words that describe it, and see what uses it |
-| 🌐 **[Change impact](docs/polyglot.md)** | List the files a change can affect, in every language at once |
-| 🧬 **[Test strength](docs/own-fewer-tests.md#do-you-need-a-test)** | Break JavaScript or TypeScript code on purpose and list the tests that did not notice |
+| 🌐 **[Change impact](docs/polyglot.md)** | List the files a change can affect, across the languages it indexes |
+| 🧬 **[Test strength](docs/own-fewer-tests.md#turn-a-reported-bug-into-a-regression-test)** | Break JavaScript or TypeScript code on purpose under Vitest or Jest, and see which breaks no test noticed |
 | ✂️ **[Leaner suites](docs/path-lean-suite.md)** | Find tests that repeat what other tests already cover |
 | ⚖️ **[Balanced CI shards](docs/sharding.md)** | Split the suite by recorded time instead of file count |
 | 🚨 **[Red build diagnosis](packages/cli/README.md#culprit-why-a-run-on-a-branch-went-red)** | Tell a breaking commit from a flaky test, test order or the environment |
@@ -48,7 +48,7 @@ with the test runner and CI you already have.
 
 <p align="center">
   <img src="assets/readme/superlinear.svg" alt="Work that grows faster than its input: 25 items take 625 checks" width="49%">
-  <img src="assets/readme/shards.svg" alt="Four CI jobs split by recorded time finish together" width="49%">
+  <img src="assets/readme/shards.svg" alt="Four CI jobs split by recorded time finish close together" width="49%">
 </p>
 
 ## Languages
@@ -60,27 +60,33 @@ with the test runner and CI you already have.
 | Language | Code search | Coverage per test | Test selection | Superlinear discovery |
 | --- | :---: | :---: | :---: | :---: |
 | **JavaScript, TypeScript** | ✅ | ✅ | ✅ | ✅ |
-| **[Rust](docs/rust.md)** | ✅ | ✅ | ✅ | ✅ |
+| **[Rust](docs/rust.md)** | ✅ | ✅ | ✅ | ✅ from tests at three sizes |
 | **[Python](docs/python.md)** | ✅ | ✅ | ✅ | — |
 | **[Java, Kotlin](docs/jvm.md)** | ✅ | ✅ by test class | ✅ by test class | — |
 | **[Swift](docs/polyglot.md)** | ✅ | — | by build target | — |
 | **CSS, Sass, Less** | ✅ | — | through the files that import it | — |
 
-One index covers them all: a repository that mixes languages gets one answer.
+One index covers them all, so a repository that mixes languages gets one answer.
+It is [measured on Kibana](docs/performance.md), a repository of more than
+100,000 files. Vue and Svelte single-file components are
+[not indexed yet](docs/polyglot.md).
 
 ## Test frameworks
 
 | Framework | Coverage per test | Test selection | Shards by time | Visual review |
 | --- | :---: | :---: | :---: | :---: |
-| **[Vitest](docs/vitest.md)** | ✅ | ✅ | ✅ | ✅ |
+| **[Vitest](docs/vitest.md)** | ✅ by file in browser mode | ✅ | ✅ | ✅ |
 | **[Jest](docs/jest.md)** | ✅ | ✅ | ✅ | ✅ |
 | **[Playwright](docs/playwright.md)** | ✅ | ✅ | ✅ | ✅ |
 | **[Storybook](docs/storybook.md)** | ✅ by story | ✅ | ✅ | ✅ |
-| **[Rstest](docs/rstest.md)** | ✅ | ✅ | — | ✅ |
+| **[Rstest](docs/rstest.md)** | ✅ by file in browser mode | ✅ | — | ✅ |
 | **[node:test](docs/node-test.md)** | ✅ | ✅ | — | — |
 | **[Cargo test](docs/rust.md)** | ✅ | ✅ as a skip list | — | — |
 | **[pytest](docs/python.md)** | ✅ | ✅ as a skip list | — | — |
 | **[JUnit Platform](docs/jvm.md)** | ✅ by test class | ✅ as a skip list | — | — |
+
+As a skip list: Variance names the tests to leave out, and you pass that list to
+your test command.
 
 Swift tests are not recorded; [choose them by build target](docs/polyglot.md).
 Using something else? [Record your own runner](packages/sense/README.md#record-a-runner-this-package-has-no-seam-for).
@@ -94,12 +100,14 @@ npx variance index --wait
 npx variance reach --since origin/main
 ```
 
-This indexes your repository and lists the files your branch can affect.
+This indexes your repository. On a branch with a change, the last command lists
+the files that change can affect.
 [Code search](docs/orientation.md) works from the same index.
 
-Coverage and test selection need one recorded run of your tests. The page for
-your framework, linked in the table above, shows what to add to its
-configuration.
+**To skip tests**, add Variance to your test configuration and run the whole suite
+once, so it records what each test covers. The setup is on your framework's page:
+[Vitest](docs/vitest.md), [Jest](docs/jest.md),
+[Playwright](docs/playwright.md), or [any other](#test-frameworks).
 
 | Where you work | What to use |
 | --- | --- |
@@ -133,17 +141,18 @@ approving visual changes as a team.
 ## Can you trust a skipped test?
 
 - **It skips on evidence.** A test is skipped when its last recorded run
-  covered none of the code you changed. If the recording cannot answer, CI runs
-  everything. [What a skipped test promises](docs/selection-safety.md) lists the
-  limits, and a full run on your main branch covers them.
+  covered none of the code you changed. Without a usable recording, CI runs
+  everything. Some dependencies leave no trace, such as a fixture read from
+  disk. A test skipped that way fails later, in the full run on your main
+  branch. [What a skipped test promises](docs/selection-safety.md) lists them.
 - **Safeguards are model-checked.** Some of the rules that keep a needed test
   from being skipped are [specified in TLA+](docs/selection-safety.md#some-of-the-safeguards-are-model-checked)
   and checked on every pull request, and the same cases run against the real
   code.
 - **It is tested at scale.** Variance has been tested on more than 3,000 commits
-  of its own repository and on many other projects. Its index is
-  [measured on Kibana](docs/performance.md), a repository of more than 100,000
-  files.
+  of its own repository and on many other projects. It runs in the CI of
+  [faste](https://github.com/theKashey/faste) and
+  [kashe](https://github.com/theKashey/kashe).
 - **It stays with you.** Recordings live in your own infrastructure. No account
   or hosted service is needed.
 

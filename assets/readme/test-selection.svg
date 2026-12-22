@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 310" role="img" aria-labelledby="title desc">
-  <title id="title">Only the tests that ran the edited line run again</title>
+  <title id="title">The tests that ran the edited line run again, and the rest are skipped</title>
   <desc id="desc">A line is edited in a source file. Lines lead from it to the few tests that ran it. The many other tests stay dim.</desc>
   <style>
     text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Helvetica, Arial, sans-serif; fill: #F3F4F6; }
