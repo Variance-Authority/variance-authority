@@ -72,6 +72,15 @@ the changed function has its own visit. Both model-derived inputs catch the
 wrong operator. Restoring the original operator leaves all three cases passing
 and recorded.
 
+**A run of part of a spec.** The [partial spec plan](../../tools/tla-test-plans/partial-spec.json)
+asks whether a Playwright run reached a whole spec file and which run last
+showed what each of its cases enters. A case a filter left out, one a stopped
+run never started, one that failed before its fixtures and one that passed in a
+worker that died all leave no mark. The plan rejects reading that silence as a
+whole file, counting only what the run planned, and taking a pass for evidence.
+The [reporter replay](../../packages/playwright-test/src/partial-spec.test.ts)
+records every run and every pair of runs, and reads the kept rows back.
+
 **Acquisition, stability and comparison.** The
 [sweep plan](../../tools/tla-test-plans/stability-sweep.json) asks for the first
 comparison and, for an explicit sweep, also asks whether the subject agreed

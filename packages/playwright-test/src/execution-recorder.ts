@@ -73,6 +73,11 @@ export interface ExecutionRecorder {
    */
   readonly owner: (testInfo: TestInfo) => string;
   /**
+   * Say that this attempt is recorded here, and how many tests its spec's text
+   * declares, so a run that reached fewer is not taken for the whole spec.
+   */
+  readonly declares: (testInfo: TestInfo, tests: number) => void;
+  /**
    * Say whether this owner's tests finished; an incomplete owner never excludes.
    * With the test, the case carries it too, as whether its journey stopped.
    *

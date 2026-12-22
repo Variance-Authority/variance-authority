@@ -62,6 +62,7 @@ import {
 import { commitOf } from './commit.js';
 import { noteAnEmptyRecord } from './finished-files.js';
 import { laidProbes, landRun } from './commit-runs.js';
+import { unlessLeftOut } from './left-out.js';
 import { markCheckout } from './cache-layers.js';
 import { repositoryRoot } from './repository-root.js';
 import { busyIndex, withIndexLock } from './index-lock.js';
@@ -201,6 +202,11 @@ export interface RecordExecutionOptions {
    * with whoever pays for the file.
    */
   readonly cases?: readonly ObservedCase[];
+  /**
+   * The projects of each owner's file that this run left out, by name. Its row
+   * is incomplete while the record may hold what they showed (`left-out.ts`).
+   */
+  readonly leftOut?: ReadonlyMap<string, readonly string[]>;
   /**
    * Which declared checks the run's cases entered, and the scope it ran in
    * (`checks-record.ts`). It replaces the record's whole; absent, the record
@@ -439,7 +445,9 @@ export async function recordExecution(
     // A worktree layers onto the repository's months of recording rather than
     // onto nothing. A no-op here and after the first run.
     await prepareRecord(lock, root, laidProbes(current), { cacheRoot: options.cacheRoot });
-    await landRun(coverageFile, current, root, options.cacheRoot, cases, options.checks === undefined ? undefined : landedChecks(options.checks, commit));
+    // Read here, because the record this lands on is certain only once it is prepared.
+    const held = unlessLeftOut(coverageFile, { current, cases }, options.leftOut);
+    await landRun(coverageFile, held.current, root, options.cacheRoot, held.cases, options.checks === undefined ? undefined : landedChecks(options.checks, commit));
     markCheckout(repositoryRoot(root), options.cacheRoot);
   });
   if (!merged.held) {

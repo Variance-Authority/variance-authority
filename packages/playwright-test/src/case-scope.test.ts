@@ -18,7 +18,7 @@ import type { ExecutionRecorder } from './execution-recorder.js';
 // read is the real run in `preconditions.chromium.test.ts`, and is cut here.
 vi.mock('./preconditions.js', async (original) => ({
   ...(await original<typeof import('./preconditions.js')>()),
-  enterDescribes: async () => {},
+  enterDescribes: async () => 1,
 }));
 
 const CASE_SCOPE = Symbol.for('variance-authority.test-selection.cases');
@@ -45,6 +45,7 @@ async function ran(
   ];
   await declared[0]({ varianceRecorder: recorder }, body, {
     project: { name: 'chromium' },
+    config: { projects: [] },
     file: resolve(root, 'tests/checkout.spec.ts'),
     titlePath: ['tests/checkout.spec.ts', 'checkout', 'pays'],
     testId: 'runner-id-1',

@@ -129,6 +129,12 @@ describe('enterDescribes', () => {
     expect(standingAt({ ...inner })).toMatchObject({ at: 'outside' });
   });
 
+  it('answers how many tests the file declares, at any depth, and none for a file that only helped load it', async () => {
+    const { enterDescribes } = await fresh();
+    expect(await enterDescribes(worker({ _requireFile: flags, file: flags }))).toBe(3);
+    expect(await enterDescribes(worker({ _requireFile: flags, file: '/repo/tests/helper.ts' }))).toBe(0);
+  });
+
   it.each(['_type', '_hooks', '_entries'] as const)(
     'throws at setup for a suite tree whose suites carry no %s',
     async (field) => {

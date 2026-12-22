@@ -75,7 +75,7 @@ export const varianceCompletedFixtures: Fixtures<
       // Before any `beforeEach` runs, too, which is what a precondition said in
       // one needs: the `describe` that declared it. Read first, so a worker
       // that cannot say it fails here with no case left open.
-      if (varianceRecorder !== undefined) await enterDescribes(testInfo);
+      if (varianceRecorder !== undefined) varianceRecorder.declares(testInfo, await enterDescribes(testInfo));
       const leave = varianceRecorder === undefined ? undefined : enterCase(varianceRecorder, testInfo);
       try {
         await use();
@@ -132,10 +132,8 @@ export const varianceCompletedFixtures: Fixtures<
  * failure spoils it too, and deliberately — `test.fail()` means the body
  * throws on purpose, which is still a body that stopped part-way.
  *
- * FIXME: a test `--grep` left out never reaches this fixture, so a narrowed
- * spec reads as finished. The case index then retires every case of that spec
- * the run did not reach, and the snapshot records the spec whole from the
- * tests that ran.
+ * A test the run never reached gives no outcome here to judge: `reached.ts`
+ * finds it by what the spec declares.
  */
 function usableOutcome(status: TestInfo['status']): boolean {
   return status === 'passed' || status === 'skipped';

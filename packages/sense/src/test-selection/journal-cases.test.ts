@@ -303,7 +303,7 @@ describe('a run recorded by more than one process', () => {
     });
   });
 
-  it('keeps what the runner timed and how a retry settled across the processes that staged it', async () => {
+  it('keeps what the runner timed, how a retry settled and what a file declares across the processes that staged it', async () => {
     await inRoot(async (root) => {
       const coverageFile = resolve(root, 'coverage.bin');
       const run = twoCases(root);
@@ -313,16 +313,19 @@ describe('a run recorded by more than one process', () => {
 
       // Case `a` failed in one worker and passed on its retry in another, as a
       // Playwright retry lands wherever a worker is free.
-      for (const [stopped, duration, limit] of [
-        [true, 300, 5000],
-        [false, 200, 7000],
+      for (const [stopped, duration, limit, tests] of [
+        [true, 300, 5000, 2],
+        [false, 200, 7000, 1],
       ] as const) {
         await stageExecution(directory, {
           subjects: [{ owner: 'e2e/price.spec.ts', journal: run.premium, complete: !stopped, duration }],
           cases: [{ file: 'e2e/price.spec.ts', name: 'case a', id: 'a', stopped, duration, limit, journal: run.premium }],
+          declared: { 'e2e/price.spec.ts': tests },
         });
       }
       const staged = await foldStage(directory);
+      // The most any worker counted, so a file is never whole by the shortest count of it.
+      expect(staged.declared).toEqual({ 'e2e/price.spec.ts': 2 });
       expect(staged.subjects.map((subject) => subject.duration)).toEqual([500]);
       expect(staged.cases!.map(({ stopped, duration, limit }) => ({ stopped, duration, limit }))).toEqual([
         { stopped: false, duration: 500, limit: 7000 },

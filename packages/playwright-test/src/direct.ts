@@ -11,6 +11,7 @@ import type { MaterializationOptions, VarianceOptions } from './options.js';
 import { createExecutionRecorder } from './execution.js';
 import type { ExecutionRecording } from './execution-recording.js';
 import { AGENT } from './page-agent.js';
+import { enterDescribes } from './preconditions.js';
 import { asRun, type VarianceRun } from './run.js';
 
 export interface CreateVarianceOptions {
@@ -101,11 +102,17 @@ export async function createVariance(
     options.tests === undefined || options.tests === false
       ? undefined
       : createExecutionRecorder(options.tests === true ? {} : options.tests);
-  const owner = recorder === undefined ? undefined : run.owner;
+  // `run.owner` is spelled from the working directory, which a suite below the
+  // repository's root starts in; the record names files from that root.
+  const owner = recorder === undefined || run.owner === undefined ? undefined
+    : 'project' in within ? recorder.owner(within as TestInfo) : run.owner;
   // An additive helper is commonly called after the suite has navigated, so a
   // head sees this execution from here on rather than from the first request.
   // Callers who want the whole journey call `createVariance` before navigating.
   if (owner !== undefined) await recorder!.join(page, owner, run.baseURL);
+  if (owner !== undefined && 'project' in within) {
+    await enterDescribes(within as TestInfo).then((tests) => recorder!.declares(within as TestInfo, tests), uncounted);
+  }
   const bundle = options.bundle ?? (await bundlePageAgent());
   const materialization = options.materialization ?? { kind: 'deferred' };
   const owned = options.store === undefined
@@ -178,6 +185,17 @@ export async function createVariance(
       await owned?.sweep();
     },
   };
+}
+
+let toldUncounted = false;
+
+/** Say once why a worker's spec cannot be counted. A `TestInfo` no runner built has no count to miss. */
+function uncounted(error: unknown): void {
+  if (toldUncounted || process.env.TEST_WORKER_INDEX === undefined) return;
+  toldUncounted = true;
+  process.stderr.write(
+    `variance-authority: a spec that calls createVariance() runs every time — ${error instanceof Error ? error.message : String(error)}\n`,
+  );
 }
 
 /**

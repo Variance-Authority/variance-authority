@@ -8,7 +8,7 @@ import { ended, INSTRUMENTATION, inRoot, instrumented, pageReporting } from './e
 // does not carry; see `execution.test.ts`.
 vi.mock('./preconditions.js', async (original) => ({
   ...(await original<typeof import('./preconditions.js')>()),
-  enterDescribes: async () => {},
+  enterDescribes: async () => 1,
 }));
 
 describe('a Playwright worker records when a file started', () => {

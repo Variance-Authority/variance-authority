@@ -67,6 +67,7 @@ export async function ended(
     file: resolve(root, owner),
     status,
     project: { name: 'chromium' },
+    config: { projects: [] },
     titlePath: [owner, 'the one test'],
     testId: `${owner}-1`,
     ...(duration === undefined ? {} : { duration }),

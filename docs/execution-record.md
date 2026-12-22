@@ -587,8 +587,7 @@ cases add up to more than the file took, as ones that ran side by side do, the
 cases move nothing. The time is never below what the part itself took, since the
 whole costs at least that.
 The start and lane stay those of the run before. The next run that completes the
-file replaces the time, longer or shorter. A Playwright `--grep` run records its
-file as complete, so its time replaces the one before it.
+file replaces the time, longer or shorter.
 
 The case index in the coverage record carries the same figure for each case,
 in a `tests.duration` column of its own: Vitest's task result, Jest's assertion

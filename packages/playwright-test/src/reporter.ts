@@ -2,9 +2,9 @@
  * The process that folds what the workers recorded.
  *
  * The index is merged, and a merge retires the previous crossings of every file
- * whose row says it finished: two workers that each recorded part of a file
- * would leave the later one's half, and `--since` would skip it over a line
- * that ran. So the workers stage and this folds, for a single worker too.
+ * whose row says it finished. Only this process sees every worker, and which of
+ * the tests a file declares the run reached (`reached.ts`), so the workers stage
+ * and this folds, for a single worker too.
  *
  * ```ts
  * export default defineConfig({
@@ -33,6 +33,8 @@ import { recordFileFor } from '@variance-authority/sense/record-location';
 import { repositoryRoot } from '@variance-authority/sense/cache-root';
 import { runOrder, selectedLines, type SuiteTimes } from '@variance-authority/sense/suites';
 import { fileSelection, keptFiles } from './file-selection.js';
+import { leftOut, type Ran } from './left-out.js';
+import { onlyWhole, reachedOf } from './reached.js';
 import { commandLineGrep, flagged, grepOf, runMode } from './run-scope.js';
 import { fileOf, fileOwner, testCaseOf } from './test-coordinate.js';
 import { dirname, resolve } from 'node:path';
@@ -113,6 +115,8 @@ export default class implements Reporter {
   /** The run's configuration, from `onBegin`, which Playwright calls before `onEnd` even when it found nothing. */
   #config: FullConfig | undefined;
   #projects: readonly FullProject[] = [];
+  /** The tests the run planned, from `onBegin`; by the end each holds its results. */
+  #suite: Suite | undefined;
   /** What the run covered, from `onBegin`: a run that never began covered no project. */
   #covered: ChecksScope = { projects: [] };
   /** The collected cases that declare checks. */
@@ -176,6 +180,7 @@ export default class implements Reporter {
 
   onBegin(config: FullConfig, suite: Suite): void {
     this.#config = config;
+    this.#suite = suite;
     // The projects it collected from: `--project` narrows these, never `config.projects`.
     this.#projects = suite.suites.flatMap((child) => child.project() ?? []);
     this.#tellSelected(suite);
@@ -300,6 +305,20 @@ export default class implements Reporter {
     };
   }
 
+  /** Where each spec of the run was collected. */
+  #ran(): ReadonlyMap<string, Ran> {
+    const ran = new Map<string, { readonly file: string; readonly projects: Set<string>; readonly tests: TestCase[] }>();
+    for (const test of this.#suite?.allTests() ?? []) {
+      const { file } = test.location;
+      const owner = fileOwner(this.#root, file);
+      const here = ran.get(owner) ?? { file, projects: new Set(), tests: [] };
+      ran.set(owner, here);
+      here.projects.add(test.parent.project()?.name ?? '');
+      here.tests.push(test);
+    }
+    return ran;
+  }
+
   async #fold(): Promise<void> {
     const directory = this.#directory ?? stagingDirectory();
     if (directory === undefined) return;
@@ -311,9 +330,11 @@ export default class implements Reporter {
       // A run that staged nothing — a grep or a selection that left no case —
       // still replaces the checks, or the run before it would answer for it.
       if (staged.subjects.length === 0) return await recordChecks(where, checks);
+      const reached = reachedOf(this.#root, this.#suite, new Set(staged.attempts));
       const record = await recordExecution({
         root: this.#root,
-        subjects: staged.subjects,
+        subjects: onlyWhole(staged.subjects, staged.declared ?? {}, reached),
+        leftOut: leftOut(this.#config?.projects ?? [], this.#ran()),
         ...(this.#options.cacheRoot === undefined ? {} : { cacheRoot: this.#options.cacheRoot }),
         ...(this.#coverageFile === undefined ? {} : { coverageFile: this.#coverageFile }),
         ...(this.#options.suite === undefined ? {} : { suite: this.#options.suite }),

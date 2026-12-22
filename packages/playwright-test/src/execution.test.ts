@@ -21,7 +21,7 @@ import { ended, INSTRUMENTATION, inRoot, instrumented, pageReporting } from './e
 // read is the real run in `preconditions.chromium.test.ts`, and is cut here.
 vi.mock('./preconditions.js', async (original) => ({
   ...(await original<typeof import('./preconditions.js')>()),
-  enterDescribes: async () => {},
+  enterDescribes: async () => 1,
 }));
 
 describe('a Playwright worker records what its specs executed', () => {

@@ -1658,15 +1658,13 @@
     6
   ],
   "packages/playwright-test/src/completed.ts docblock": [
-    17,
+    15,
     13
   ],
   "packages/playwright-test/src/docket.ts docblock": [
     15
   ],
   "packages/playwright-test/src/execution.ts block": [
-    10,
-    6,
     6
   ],
   "packages/playwright-test/src/fixture.ts block": [
