@@ -87,9 +87,8 @@ first.
   one row per **subject** of a visual run, page and heads joined; the story and
   route collectors record through it
 - `packages/playwright-test/src/attempt-journey.ts` — `attemptJourney`, one
-  attempt's journey on every browser context it can reach
-- `packages/playwright-test/src/judged-requests.ts` — `judgedRequests`, each
-  request those contexts make, held until it can be judged
+  attempt's journey on every browser context it can reach, and each request and
+  socket those contexts make
 - `packages/playwright-test/src/journey-verdict.ts` — `verdictOf`, what became of
   the journey such a request owed the service
 - `packages/playwright-test/src/worker-journey.ts` — `startWorker`, the journey

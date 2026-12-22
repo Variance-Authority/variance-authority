@@ -31,7 +31,7 @@ export function contextWithJar() {
   const sockets = new Set<(socket: object) => void>();
   const page = pageOf(sockets);
   let closed = false;
-  let tell = (): void => {};
+  let tell!: () => void;
   const told = new Promise<void>((resolve) => (tell = resolve));
   const heardAs = (event: string) => (event === 'close' ? closing : event === 'page' ? opened : hearing);
   const context = {

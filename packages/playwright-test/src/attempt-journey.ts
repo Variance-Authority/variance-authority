@@ -17,13 +17,12 @@
  * while Playwright reads or empties the jar.
  */
 
-import type { BrowserContext } from '@playwright/test';
+import type { BrowserContext, Page, Request, WebSocket } from '@playwright/test';
 import type { MintedJourney } from '@variance-authority/sense/journal';
 import { verdictOf, type SeenRequest } from './journey-verdict.js';
-import { judgedRequests } from './judged-requests.js';
-import { openingSockets } from './opening-sockets.js';
 import { clientOf, hear as hearClient, type ClientListener } from './playwright-client.js';
 import { quietly } from './quiet.js';
+import { sourceOf } from './requests.js';
 
 export interface AttemptJourney {
   /** The journey, minted once, for whoever it takes over from. */
@@ -100,15 +99,73 @@ export function attemptJourney(mint: Asker['mint'], lose: Asker['lose'], other?:
   // What takes over is put on while this still hears, and what leaves with it is the next one's.
   let following: MintedJourney | undefined;
   const judge = (seen: SeenRequest) => verdictOf(seen, [minted, other?.held(), following]);
-  const requests = judgedRequests(judge);
-  const sockets = openingSockets((address) => judge({ address }) === 'lost');
+  /** Each request heard, until the browser has said enough of it to be judged. */
+  const unjudged = new Map<Request, { readonly judged: Promise<void>; readonly unanswered: () => void }>();
+  /** Hear what `context` asks for, telling `loses` of each lost request, until the function returned is called. */
+  const hearRequests = (context: BrowserContext, loses: Asker['lose']): (() => void) => {
+    const onRequest = (request: Request): void => {
+      const settle = (seen: Omit<SeenRequest, 'address'>): void => {
+        // A route may send it on, so it is judged at the address it has now.
+        if (unjudged.delete(request) && judge({ address: request.url(), ...seen }) === 'lost') loses();
+      };
+      const read = async (): Promise<void> => {
+        const { cookie } = await request.allHeaders();
+        // One that carried it waits for no answer, which a long poll may never get.
+        if (judge({ address: request.url(), cookie }) === 'carried') return settle({ cookie });
+        const response = await request.response();
+        settle({ cookie, source: response === null ? undefined : await sourceOf(response) });
+      };
+      const unanswered = (): void => settle({});
+      unjudged.set(request, { judged: quietly(request, read).catch(unanswered), unanswered });
+    };
+    context.on('request', onRequest);
+    return () => void context.off('request', onRequest);
+  };
+  /** Wait for the judgement of each request that is over; one still running may never say. */
+  const judgedAll = async (): Promise<void> => {
+    await Promise.all([...unjudged].filter(([request]) => request.timing().responseEnd >= 0).map(([, { judged }]) => judged));
+  };
+
+  // Playwright announces a socket and never says which cookies its handshake took, nor when it
+  // left: one that left while the journey was off is heard after it is back. So a socket is
+  // believed only where the journey had not come off yet, and its handshake was through when it did.
+  const opening = new Map<WebSocket, () => void>();
+  let doubted = false;
+  const hearSockets = (context: BrowserContext, loses: Asker['lose']): (() => void) => {
+    const heard = new Set<Page>();
+    const onSocket = (socket: WebSocket): void => {
+      const lost = (): void => void (judge({ address: socket.url() }) === 'lost' && loses());
+      if (doubted) return lost();
+      opening.set(socket, lost);
+      // Nothing says a handshake is through but a frame, or the end of the socket.
+      for (const event of ['framesent', 'framereceived', 'close'] as const) {
+        socket.on(event as 'close', () => void opening.delete(socket));
+      }
+    };
+    const onPage = (page: Page): void => {
+      heard.add(page);
+      page.on('websocket', onSocket);
+    };
+    context.pages().forEach(onPage);
+    context.on('page', onPage);
+    return () => {
+      context.off('page', onPage);
+      for (const page of heard) page.off('websocket', onSocket);
+    };
+  };
+  /** The journey comes off: what is opening, or is heard from here on, may have left without it. */
+  const doubtSockets = (): void => {
+    doubted = true;
+    for (const lost of opening.values()) lost();
+    opening.clear();
+  };
   // The journey is off for a read, and a jar without it says nothing.
   let hidden = false;
   // Not every Playwright announces what a service worker asks for, so where there is one nobody can say.
   const askedUnheard = (context: BrowserContext): void => void (context.serviceWorkers().length > 0 && loseAll());
   const hide = (): void => {
     hidden = true;
-    sockets.off();
+    doubtSockets();
     for (const context of carrying.keys()) askedUnheard(context);
   };
   const show = (): void => {
@@ -209,7 +266,7 @@ export function attemptJourney(mint: Asker['mint'], lose: Asker['lose'], other?:
     held: () => minted,
     leave: async (context) => {
       await look(context, true);
-      await requests.ended();
+      await judgedAll();
     },
     carry: async (context) => {
       await mintOnce();
@@ -230,7 +287,7 @@ export function attemptJourney(mint: Asker['mint'], lose: Asker['lose'], other?:
         // Heard later than it was made, so whoever asked since the attempt began may have.
         // Before the write: one that refused it and still asks for something is heard asking.
         const loses = theirs === undefined ? loseAll : theirs.lose;
-        const unhears = [requests.hear(context, loses), sockets.hear(context, loses)];
+        const unhears = [hearRequests(context, loses), hearSockets(context, loses)];
         const unhear = (): void => unhears.forEach((stop) => stop());
         const entry: Carried = { unhear, closed, gone: announce, put: closed, on: false, seen: false };
         carrying.set(context, (carried = entry));
@@ -252,14 +309,15 @@ export function attemptJourney(mint: Asker['mint'], lose: Asker['lose'], other?:
       await minting;
       lookAll(true);
       following = carrying.size > 0 ? await next?.() : undefined;
-      if (following === undefined) sockets.off();
+      if (following === undefined) doubtSockets();
       await (following === undefined ? put(true) : put(false, following));
       await Promise.all(looks);
-      await requests.ended();
+      await judgedAll();
       show();
       unhearClient?.();
       unhearClient = undefined;
-      requests.settle();
+      // By its address alone: nobody waits for what is left any longer.
+      for (const { unanswered } of unjudged.values()) unanswered();
       for (const [context, { unhear }] of carrying) {
         unhear();
         context.off('close', gone);
