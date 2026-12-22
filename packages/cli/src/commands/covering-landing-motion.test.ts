@@ -10,7 +10,7 @@ import {
 } from '@variance-authority/sense/execution';
 import { landCases } from '@variance-authority/sense/landing';
 import { writeTestCoverage } from '@variance-authority/sense/coverage';
-import { motionAgainst, motionOfRuns, runsWrote } from './covering-motion.js';
+import { motionAgainst, motionOfLast, motionOfRuns, runsWrote } from './covering-motion.js';
 import { motionText } from './covering-motion-text.js';
 import { DISCOUNTS, REFUNDS, RUNS, block, checkout, enteredIn, git, keep, land, records, runOf, said, text } from './covering-landing-motion.fixture.js';
 
