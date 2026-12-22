@@ -64,7 +64,7 @@ export function definitionsOver(lists) {
  * whichever question it holds, and a reference only when a row sends it there.
  * One skill is held.
  */
-// Under 5,000 tokens to open it: a file of 14,338 bytes added 4,959 to an agent's context.
+// Under 5,000 tokens to open it: a file of 14,375 bytes added 4,975 to an agent's context.
 export const SKILL_BYTES = { 'packages/cli/skills/variance-authority/SKILL.md': 14400 };
 
 const PRAGMA =

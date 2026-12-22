@@ -13,7 +13,7 @@
 | `ask containment` | none | git history and the checkout's workspace list |
 | `ask concurrent` | none | git: a mainline ref, and the other worktrees and remote branches of the checkout that moved within the window, two hours unless `--since` says ([orient](orient.md#concurrent)) |
 | `ask landed` | none | git, the published source index for exported names, and the test-selection record when one is recorded: what landed on an area of the mainline over a window ([orient](orient.md#landed)) |
-| `watch`, `distill`, `reach` | none | see the reference that owns it: [live run](live-run.md), [distill](distill.md), [recording gaps](recording-gaps.md) |
+| `watch`, `distill`, `reach` | none | see the reference that owns it: [live run](live-run.md), [distill](distill.md), [test selection](test-selection.md) |
 | `index` | none | the checkout; it writes what [test selection](test-selection.md) and [orient](orient.md) read |
 | `covering`, `story`, `select`, `coverage`, `review` | optional; only the root file's `suites` and `cacheRoot` are read | the test-selection recording; with more than one suite declared, `--suite <name>`; `variance --help` lists the flags of `coverage` and `review` |
 | `carry` | optional; with `--config`, its baselines and report | what the host moves between jobs; `variance --help` lists its flags |
@@ -35,8 +35,9 @@ exit `2`. `yarn variance`, in Yarn 2 and later, prints only the CLI's output.
 
 ## The Map on a Tribunal
 
-A Tribunal draws the Map at `/map`, without the colourings by this change, by how
-often a package changes and by unmerged work. The page has a map once the
+A Tribunal draws the Map at `/map`, coloured by area, layer or role. The other
+colourings need a checkout or a recording, neither of which is published with
+the map: `variance view` draws those. The page has a map once the
 mainline's CI runs `variance index` and then `variance share --publish` to an
 `http` share, with a run report or a suite's record to send.
 
