@@ -19,7 +19,15 @@ reviews:
     custom_checks:
       - name: Alignment
         mode: error
+        # Its checkout's `origin/main` can be days old, so the base is read from the
+        # head's own history: GitHub commits every landing on main as
+        # "Merge pull request #n". A pull request merged into the branch looks the
+        # same, so the count of changed files picks the base. An earlier failure
+        # stands until a run finds it addressed or incorrect, so the text says when
+        # it is.
         instructions: |
+          The diff is `git diff <base> HEAD`. `git log -20 --committer=noreply@github.com --grep='^Merge pull request #' --format=%H HEAD` prints the candidates for <base>, newest first: take the first whose `git diff --name-only <base> HEAD` lists as many files as the pull request changes. If none does, or you cannot see that number, the diff is the pull request's own hunks in the files it lists. Never compare with `origin/main`: in your checkout it can be out of date, and show code already on main as this pull request's. Name the base and both numbers in your verdict.
+          Judge the whole of that diff on every run, and fail only for a hunk of it. An earlier failure is a claim to check against it, not evidence: it stands while a hunk still breaks the rule uncleared, whether or not you named that hunk before. When you have judged the whole diff and no such hunk is left, the earlier failure is addressed or incorrect, also when its explanation is unavailable: say so, and pass if nothing else fails.
           Judge the diff against the Code rules in .agents/references/change.md and the "Not ours" table in .compass/COMPASS.md; do not restate them, quote the rule you apply. Fail, quoting the hunk and the rule, when the diff breaks "One implementation", "Four roles, and complexity goes down", "Scope stops at a neighbour's answer", "No runner is the default" or "Performance is earned, and isolation is not how it is earned" in a way no tool already reports: tools/owners.check.ts holds timers, navigations, reloads and new pages, and yarn restrictions holds which file may import a runner. Also fail a flag switching between two behaviours, an option no task asked for, or an abstraction with one caller.
           A reason in the PR body clears a failure only with a measurement or a failing case.
   path_instructions:

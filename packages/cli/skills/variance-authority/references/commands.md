@@ -25,6 +25,16 @@
 | `hook` | none | a host's `PostToolUse` payload on stdin ([hook](hook.md)) |
 | `journeys inspect` | none | the record whose storage directory is read |
 
+## Run it
+
+`variance` is the `bin` of `@variance-authority/cli`, a devDependency, never
+installed globally. A bare `variance`, as this skill writes it, is on `PATH`
+only inside a package script: put `npm exec --`, `yarn` or `pnpm exec`
+before it. Without the `--`, npm keeps options such as `--name` for itself.
+From a folder whose `package.json` does not list the package, the package
+manager finds no `variance`, or offers to fetch a package of that name. Yarn 2
+and later have no `-s`, and `yarn -s variance` fails before the CLI starts.
+
 ## Help
 
 Bare `variance ask` prints every question in two lines: what it takes, and the

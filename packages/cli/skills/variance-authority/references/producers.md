@@ -2,9 +2,8 @@
 
 Every command in this skill reads evidence and creates none of it. When a
 reading, a field or a domain is unavailable, wire the package below that
-produces it, then fill the gap as
-[the skill](../SKILL.md#fill-a-gap-with-a-run-of-what-it-names) says. Treat the
-missing domain as unknown until then, never as an empty reading.
+produces it, then fill the gap as [recording gaps](recording-gaps.md) says.
+Treat the missing domain as unknown until then, never as an empty reading.
 
 ## Eyes attention
 
