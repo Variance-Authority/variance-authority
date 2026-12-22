@@ -133,7 +133,7 @@ showed what each of its cases enters. A case a filter left out, one a stopped
 run never started, one that failed before its fixtures and one that passed in a
 worker that died all leave no mark. The plan rejects reading that silence as a
 whole file, counting only what the run planned, and taking a pass for evidence.
-The [reporter replay](../../packages/playwright-test/src/partial-spec.test.ts)
+The [reporter replay](../../packages/playwright-test/src/partial-spec.tla.test.ts)
 records every run and every pair of runs, and reads the kept rows back.
 
 **Acquisition, stability and comparison.** The

@@ -1,3 +1,4 @@
+import { deepStrictEqual } from 'node:assert/strict';
 import { expect, it } from 'vitest';
 
 /** One case a TLA+ model exported: what it asks, and what the model answers. */
@@ -20,7 +21,7 @@ export type Observed<Answer> =
 /** The model's answer as the observation spells it: a list is a set where a set was observed. */
 function spelled(answer: unknown, observed: unknown): unknown {
   if (Array.isArray(answer)) {
-    if (observed instanceof Set) return new Set(answer);
+    if (observed instanceof Set) return distinct(answer);
     return answer.map((member, at) => spelled(member, Array.isArray(observed) ? observed[at] : undefined));
   }
   if (typeof answer !== 'object' || answer === null) return answer;
@@ -36,9 +37,12 @@ export function distinct<Member>(members: Iterable<Member>): ReadonlySet<Member>
   return set;
 }
 
-/** Fails unless every answer was observed, and nothing else was. */
+/**
+ * Fails unless every answer was observed, and nothing else was. Vitest's own comparison would
+ * let a matcher in the observation answer for the code.
+ */
 export function compared(observed: unknown, answers: object): void {
-  expect(observed).toStrictEqual(spelled(answers, observed));
+  deepStrictEqual(observed, spelled(answers, observed));
 }
 
 /**
