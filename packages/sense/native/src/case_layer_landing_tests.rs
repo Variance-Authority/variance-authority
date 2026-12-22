@@ -166,6 +166,16 @@ fn places_a_displaced_region_on_the_nearest_one_around_it_that_still_stands() {
 }
 
 #[test]
+fn places_a_region_the_edit_took_away_without_touching_its_lines() {
+    let held = [at("module", "", "", 1, 6), at("function", "total", "", 1, 3), at("function", "refund", "", 4, 6)];
+    let recorded = [at("module", "", "", 1, 8), at("function", "total", "", 1, 3)];
+    let wrapped = edit(&[hunk(3, 0, 4, 1), hunk(6, 0, 8, 1)], Some("bodies"));
+    let pairing = landed_through(&held, &recorded, Some(&[N, 0]), Some(&wrapped));
+    assert_eq!(pairing.lands, [0, 1]);
+    assert_eq!(pairing.displaced, [(2, 0)]);
+}
+
+#[test]
 fn pairs_the_top_level_when_a_branch_deletion_renumbers_its_siblings() {
     let held = [at("module", "", "", 1, 12), at("function", "f", "", 2, 11), at("branch", "f", "if#0", 3, 5), at("branch", "f", "if#1", 7, 9)];
     let recorded = [at("module", "", "", 1, 9), at("function", "f", "", 2, 8), at("branch", "f", "if#0", 4, 6)];

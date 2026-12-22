@@ -332,6 +332,41 @@ describe('the before layer of a landing', () => {
       expect(motion.moved?.unmeasured?.map((region) => [region.name, region.startLine])).toEqual([['render', 13]]);
     });
 
+    it('calls no region lost when the edits put a comment around it and took it away', async () => {
+      const { root } = await checkout();
+      const refund = 'export function refund(price: number) {\n  return -price;\n}\n';
+      const total = 'export function total(price: number) {\n  return price;\n}\n';
+      const [plain, wrapped] = [`${total}${refund}`, `${total}/*\n${refund}*/\n`];
+      const top = (endLine: number): ExecutionBlock => ({ ...block('<module>', 1, []), kind: 'module', endLine });
+      const commit = async (over: string) => {
+        await writeFile(join(root, 'src/total.ts'), over);
+        git(root, ['commit', '--quiet', '--allow-empty', '-am', 'step']);
+        return git(root, ['rev-parse', 'HEAD']);
+      };
+      const cut = (blocks: readonly ExecutionBlock[]): ExecutionIndex['modules'] => [{ file: 'src/total.ts', blocks }];
+      const base = await commit(plain);
+      const whole = await land(root, {}, {
+        ran: { tests: [DISCOUNTS, REFUNDS], modules: cut([top(6), { ...block('total', 1, [0]), endLine: 3 }, { ...block('refund', 4, [1]), endLine: 6 }]) },
+        finished: true,
+      }, base, plain);
+      const hidden = await commit(wrapped);
+      const part = await land(root, whole.sections, {
+        ran: { tests: [DISCOUNTS], modules: cut([top(8), { ...block('total', 1, [0]), endLine: 3 }]) },
+        finished: false,
+      }, hidden, wrapped, { text: plain, commit: base });
+      const head = await commit(plain);
+      const last = await land(root, part.sections, {
+        ran: { tests: [DISCOUNTS], modules: cut([top(6), { ...block('total', 1, [0]), endLine: 3 }, { ...block('refund', 4, []), endLine: 6 }]) },
+        finished: false,
+      }, head, plain, { text: wrapped, commit: hidden });
+
+      const motion = await motionAgainst(last.execution, whole.execution, { since: base, mergeBase: base }, root);
+
+      expect(motion.moved?.regions).toEqual([]);
+      expect(motion.moved?.testFiles).toEqual([]);
+      expect(motion.moved?.unmeasured?.map((region) => region.name)).toEqual(['refund']);
+    });
+
     it.each([
       { edits: 'deleted a branch and wrote it again', steps: [['p'], ['p', 'r']] },
       { edits: 'wrote a branch between two and then reordered them', steps: [['p', 'r', 'q'], ['q', 'r', 'p']] },

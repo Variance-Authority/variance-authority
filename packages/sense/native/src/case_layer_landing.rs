@@ -118,10 +118,10 @@ pub(crate) struct Pairing {
     /// Per recorded region the edit reached, the held region whose cases would
     /// have landed there, or -1.
     pub overwrote: Vec<i32>,
-    /// The held regions the edit touched whose cases neither of the above
-    /// places — deleted, or their address stands for another region now — each
-    /// with the recorded region the nearest held one around it was placed at,
-    /// whose text the edit therefore changed.
+    /// The held regions whose cases neither of the above places — deleted,
+    /// commented out by lines around them, or their address stands for another
+    /// region now — each with the recorded region the nearest held one around
+    /// it was placed at, whose text the edit therefore changed.
     pub displaced: Vec<(usize, usize)>,
     /// The edit could not be read: every held case ran another text everywhere.
     pub unread: bool,
@@ -223,7 +223,7 @@ pub(crate) fn landed_through(held: &[Block], recorded: &[Block], owners: Option<
         placed.entry(*from as usize).or_insert(at);
     }
     let displaced = (0..held.len())
-        .filter(|at| !placed.contains_key(at) && stays(change, &held[*at]).is_none())
+        .filter(|at| !placed.contains_key(at))
         .filter_map(|at| around(held, at, &placed).map(|to| (at, to)))
         .collect();
     Pairing { lands, inherits, overwrote, displaced, unread: false }
