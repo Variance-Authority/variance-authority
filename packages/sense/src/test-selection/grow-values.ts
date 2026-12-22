@@ -110,7 +110,7 @@ export interface UnhandedClass {
   readonly class: string;
   /**
    * `1`: a guard sends it where nothing handed went. `2`: a guard sends it where a handed falsy value of another kind went,
-   * or, for `undefined` and `null`, where the other went, and another guard may send the two apart.
+   * or, for `undefined` and `null`, where the other went, and another guard sends the two apart.
    */
   readonly tier: 1 | 2;
   /** The first guard, by line, that tells it apart. */
@@ -305,7 +305,7 @@ function parameter(
  * orders a number and the class is `NaN`, or where it orders a length against a bound that varies and the class is empty; tier 2,
  * for a falsy one, where a truthiness, nullish or member guard sends it where a handed falsy value of another kind, as
  * `kindOf` has it, went. `undefined` and `null` are of one kind: beside a handed one the other has a tier 2 only where some
- * guard of `everywhere`, all that read the value, may send the two apart. None where no guard does: nothing in the code says
+ * guard of `everywhere`, all that read the value, sends the two apart. None where no guard does: nothing in the code says
  * it matters.
  */
 function rank(candidate: Candidate, guards: readonly ParameterGuard[], observed: readonly Candidate[], everywhere: readonly ParameterGuard[]): UnhandedClass | undefined {
@@ -324,7 +324,7 @@ function rank(candidate: Candidate, guards: readonly ParameterGuard[], observed:
   if (candidate.value) return undefined;
   const nullish = NULLISH.includes(candidate.class);
   const twin = nullish ? observed.find((one) => NULLISH.includes(one.class)) : undefined;
-  if (twin !== undefined && everywhere.every((guard) => sameWay(guard, candidate, twin))) return undefined;
+  if (twin !== undefined && everywhere.every((guard) => outcome(guard, candidate) === outcome(guard, twin))) return undefined;
   for (const guard of guards) {
     if (guard.subject !== 'value' || !CONFLATING.has(guard.test)) continue;
     const went = outcome(guard, candidate);
@@ -332,12 +332,6 @@ function rank(candidate: Candidate, guards: readonly ParameterGuard[], observed:
     if (with_ !== undefined) return { class: candidate.class, tier: 2, line: guard.line, guard: guardText(guard), conflated: with_.class };
   }
   return undefined;
-}
-
-/** Whether a guard is known to send two values the same way. */
-function sameWay(guard: ParameterGuard, one: Candidate, other: Candidate): boolean {
-  const went = outcome(guard, one);
-  return went !== 'unknown' && went === outcome(guard, other);
 }
 
 /**

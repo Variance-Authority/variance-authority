@@ -116,9 +116,9 @@ describe('the values of a function\'s parameters', () => {
     expect(missing('x@1:7')).toEqual([]);
   });
 
-  it('names null as a handed undefined where a bound that varies may tell the two apart', () => {
-    const [s] = valuesOf(['s'], [{ name: 's', subject: 'value', test: 'bound', operator: '>', literal: null, spelled: 's > limit', line: 2 }, NOT_S], [{ case: 'a', notes: ['handed s=5', 'handed s=undefined'] }]);
-    expect(s!.unhanded).toContainEqual({ class: 'null', tier: 2, line: 3, guard: 's as a condition', conflated: 'undefined' });
+  it('names no null beside a handed undefined where the other guard is a length against a bound that varies', () => {
+    const [s] = valuesOf(['s'], [NOT_S, { name: 's', subject: 'length', test: 'bound', operator: '>', literal: null, spelled: 's.length > max', line: 4 }], [{ case: 'a', notes: ["handed s='abc'", 'handed s=undefined'] }]);
+    expect(s!.unhanded.map((one) => one.class)).not.toContain('null');
   });
 
   it('names null where a guard asks for undefined alone, though a case handed undefined', () => {
