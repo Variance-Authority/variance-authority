@@ -30,6 +30,7 @@ import { baselineKeyOf, runOf, subjectFromRun, viewportOf, type VarianceRun } fr
 import { regionOf, settledCapture } from './in-place.js';
 import { varianceCompletedFixtures, type VarianceCompletedFixtures } from './completed.js';
 import { varianceDocumentFixtures, type VarianceDocumentFixtures } from './documents.js';
+import { journeyOrigin } from './attempt-journey.js';
 import { arrangedText, snapshotCaseOf, type SnapshotCase } from './arranged.js';
 import { withEvidence, type Observed } from './evidence.js';
 import { engineOf, promote } from './promote.js';
@@ -44,6 +45,7 @@ import {
 import { runnerReprieve, varianceDesk, varianceVantageFixtures } from './vantage.js';
 import type { VarianceDesk, VarianceVantageFixtures, VarianceVantageWorkerFixtures } from './vantage.js';
 import { varianceWireFixtures, type VarianceWireFixtures } from './wire.js';
+import { startWorker } from './worker-journey.js';
 import { varianceDriveFixtures, type VarianceDriveFixtures } from './drive.js';
 import {
   varianceRendererFixtures,
@@ -194,11 +196,10 @@ export const varianceFixtures: Fixtures<
   // collected finds no listener and records nothing rather than throwing —
   // needs the listener installed before this fixture, which Playwright sets up
   // once the file has collected.
-  // One recorder per worker, closed when the worker is: a worker is a process,
-  // and a process that wrote the shared index per assertion would spend the run
-  // contending for a lock it holds for microseconds of work.
+  // One per worker: a write per assertion would contend for the index's lock.
+  // Automatic, so a hook's worker fixture is torn down before it.
   varianceRecorder: [
-    async ({ varianceExecution, varianceWire }, use, workerInfo) => {
+    async ({ playwright, varianceEvents, varianceExecution, varianceWire }, use, workerInfo) => {
       if (varianceExecution === false) {
         await use(undefined);
         return;
@@ -209,10 +210,12 @@ export const varianceFixtures: Fixtures<
         varianceWire,
         playwrightStanding((testInfo) => recorder.owner(testInfo)),
       );
+      const stop = startWorker(recorder, playwright, journeyOrigin(varianceEvents, workerInfo));
       await use(recorder);
+      await stop();
       await recorder.close();
     },
-    { scope: 'worker' },
+    { scope: 'worker', auto: true },
   ],
 
   varianceBundle: [
@@ -237,8 +240,8 @@ export const varianceFixtures: Fixtures<
   ],
 
   variance: async (
-    // `varianceJourney` is depended on rather than used: it is what puts the
-    // cookie on the context, and it has to be there before the subject
+    // `varianceJourney` is depended on rather than used: where only events are
+    // heard it is what puts the cookie on the context, and it has to be there before the subject
     // navigates — a head cannot be told which execution a request belongs to by
     // an id that arrived after the request did.
     //

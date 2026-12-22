@@ -3,6 +3,7 @@ import { listen } from '@variance-authority/wire/listen';
 import { afterEach, describe, expect, it } from 'vitest';
 import { driveJourneys } from './journey-driver.js';
 import { collectJourneys, unsettledScopes } from './journey.js';
+import { UNATTRIBUTED } from './stitch.js';
 import { forget, head, inRoot } from './__fixtures__/journey-head.js';
 
 afterEach(forget);
@@ -24,6 +25,26 @@ describe('a driver of journeys', () => {
     } finally {
       await driver.close();
     }
+  });
+
+  it('reads a shared journey as nobody\'s own', async () => {
+    await inRoot(async (root) => {
+      const driver = driveJourneys();
+      const collector = collectJourneys({ head: 'api', enabled: true });
+      try {
+        const parts = await head(root);
+        const { cookies } = await driver.mint('http://localhost', true);
+        await collector.enter(header(cookies), async () => parts.currency('de'));
+        await collector.flush();
+        await driver.settled();
+        const said = driver.reports.filter((report) => report.modules.length > 0);
+        expect(said.length).toBeGreaterThan(0);
+        expect(new Set(driver.reports.map((report) => report.journey))).toEqual(new Set([UNATTRIBUTED]));
+      } finally {
+        await collector.close();
+        await driver.close();
+      }
+    });
   });
 
   it('hears what a head ran under its journey, and waits for a request still being served', async () => {

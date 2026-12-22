@@ -992,16 +992,40 @@ export default {
 };
 ```
 
-Every test mints one **journey** — an opaque id for one execution of one subject,
+Every test that has a browser context mints one **journey** — an opaque id for one execution of one subject,
 one per attempt, because a flake and its retry are two executions a service has
-to be able to tell apart. The fixture puts it on the browser context before the
-spec navigates, beside the address this worker is listening on. The browser
+to be able to tell apart. The fixture puts it on every browser context open
+during the test before the spec navigates, beside the address this worker is listening on. The browser
 attaches both to every same-origin request, so nothing in the application is
 touched to send them, and the spec file's *name* never leaves the runner.
 `VARIANCE_AUTHORITY_JOURNEYS` only marks the service as under a run — any
 value will do, because where to report is a fact about the request rather than
 about the environment. `origin` overrides the origin the cookies are scoped to
-and defaults to the project's `baseURL`.
+and defaults to the project's `baseURL`. A path in either is ignored.
+
+While no test runs, a context carries a journey that names no test, whether your
+worker shares it or a hook opened it. What a `beforeAll`, an `afterAll` or an
+automatic worker fixture asks for through it counts for every spec that worker ran.
+A worker fixture that a test is the first to ask for is set up during that test, and
+what it asks for then counts for that test's spec alone.
+The `request` fixture carries no journey, because a state you save from it would
+hold one. What the service ran for it arrives with the next journey the service
+serves. When none follows in that worker, the spec is recorded as incomplete and
+runs next time. No journey is on the context
+while your code calls `storageState()` or `cookies()`, so a saved state holds only your suite's own
+cookies. A request the page sends to the service during such a call may leave
+without the journey: the spec is then recorded as incomplete and runs next time.
+`document.cookie` in the page does show both cookies. An application that drops
+every cookie, at logout for example, drops these too, and its spec is also recorded as
+incomplete, or every spec of the worker when it happens while no test runs. So is a spec
+that calls `context.request` while it reads the same context's cookies. A call your spec
+makes with Node's own `fetch` carries no journey, and nothing records it.
+
+If you have an automatic worker fixture that asks the service for something, add it after
+`varianceFixtures`. One set up before them can still ask for something after recording ends.
+When it opened a page or a `request` context before recording started, every spec of that
+worker is recorded as incomplete and runs each time. What it opens for the first time
+in its own teardown is not noticed, and a spec can then be skipped over it.
 
 Nothing is written by the service. Its accounts are acknowledged over the same
 listener the announcements below use, under the same journey, and the run's only

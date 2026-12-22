@@ -211,6 +211,7 @@ The four names are exported values, not conventions to retype:
 | `WIRE_SINK` | `@variance-authority/wire` | `'__VAW__'` — the global the carrier is installed on |
 | `JOURNEY_COOKIE` | `@variance-authority/wire` | `'variance-authority-journey'` |
 | `RETURN_COOKIE` | `@variance-authority/wire` | `'variance-authority-return'` |
+| `journeyCookies(address, journey, answersOn)` | `@variance-authority/wire` | Both cookies, for a browser context's `addCookies`, scoped to the whole origin of `address` |
 | `WIRE_REPORT` | `@variance-authority/wire/listen` | `'__VAW_REPORT__'` — the function a driver exposes in a page |
 
 ## `report` and `deliver`

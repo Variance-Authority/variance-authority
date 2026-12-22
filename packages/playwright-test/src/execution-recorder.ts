@@ -1,9 +1,9 @@
 // compass: variance-authority.reach.crossings
 /** What a worker's recorder offers the fixtures that drive it; `execution.ts` makes one. */
 
-import type { BrowserContext, Page, TestInfo } from '@playwright/test';
+import type { BrowserContext, TestInfo } from '@playwright/test';
 import type { CasePrecondition } from '@variance-authority/sense/case-said';
-import type { EvaluatingPage, ObservedAttempt, ObservedCase, ObservedSubject, RecordExecutionOptions } from '@variance-authority/sense/journal';
+import type { EvaluatingPage, MintedJourney, ObservedAttempt, ObservedCase, ObservedSubject, RecordExecutionOptions } from '@variance-authority/sense/journal';
 import type { ObservedTest } from './test-coordinate.js';
 
 /** What a run saw: nothing in it is judged, and `complete` says only that no test of the spec failed. */
@@ -59,24 +59,25 @@ export interface ExecutionRecorder {
    */
   readonly lose?: (owner: string, subject: ObservedTest) => void;
   /**
-   * Mint this execution's journey and put it on the page's context.
+   * Mint this execution's journey, or nothing in a run that names no heads.
    *
    * One opaque id per attempt, not per subject: a flake and its retry are two
-   * executions and the heads must be able to tell them apart. The browser
-   * attaches it to every same-origin request — navigations, subresources,
+   * executions and the heads must be able to tell them apart. The caller puts
+   * the cookies on every context the attempt drives, and the browser attaches
+   * them to every same-origin request — navigations, subresources,
    * `fetch` a library made with no `credentials` option, `sendBeacon`, a form
    * POST — so nothing in the application is touched to carry it.
    *
-   * Returns the journey, so anything else that needs this execution named — the
-   * `events` fixture, most of all — uses the one that is already on the context
-   * rather than minting a second and overwriting the first.
+   * Asked once an attempt: a second mint is a second execution, and its cookies
+   * would overwrite the first's.
    */
-  readonly join: (
-    page: Page,
-    owner: string,
-    origin?: string,
-    subject?: ObservedTest,
-  ) => Promise<string | undefined>;
+  readonly join: (owner: string | undefined, origin?: string, subject?: ObservedTest) => Promise<MintedJourney | undefined>;
+  /**
+   * Say that `owner` called a service without a journey, and by the function
+   * returned that the call was answered. What a head ran for it comes home with
+   * the next journey that head serves; where none does, `owner` is incomplete.
+   */
+  readonly uncarried: (owner: string) => () => void;
   /**
    * The owner key for one test, against the root this recorder was given.
    *

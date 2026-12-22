@@ -114,6 +114,16 @@ export function createExecutionRecorder(
   // another process, and a listener nobody can find is a port for nothing.
   const journeys = driveJourneys(wire);
   const reports = journeys.reports;
+  // Held apart from the accumulation rather than on it, because a head-only
+  // run has no page journal to hang the verdict from and the verdict is the
+  // same fact either way.
+  const retire = (owner: string): void => {
+    failed.add(owner);
+    const accumulated = owners.get(owner);
+    if (accumulated !== undefined) accumulated.complete = false;
+  };
+  // The calls no journey was on, each with how many reports were in once it was answered.
+  const uncarried: { readonly owner: string; after: number }[] = [];
   // The cases whose story is missing a document, until it is written.
   const lostCases = new Set<string>();
   let seen = false;
@@ -170,7 +180,7 @@ export function createExecutionRecorder(
       return journal.replaced ?? 0;
     },
 
-    join: async (page, owner, origin, subject) => {
+    join: async (owner, origin, subject) => {
       if (heads.length === 0) return undefined;
       const url = recording.origin ?? origin;
       if (url === undefined) {
@@ -184,11 +194,17 @@ export function createExecutionRecorder(
         );
         return undefined;
       }
-      const { journey, cookies } = await journeys.mint(url);
-      minted.set(journey, owner);
-      if (subject !== undefined) mintedFor.set(journey, { owner, subject });
-      await page.context().addCookies([...cookies]);
-      return journey;
+      const joined = await journeys.mint(url, owner === undefined);
+      if (owner === undefined) return joined;
+      minted.set(joined.journey, owner);
+      if (subject !== undefined) mintedFor.set(joined.journey, { owner, subject });
+      return joined;
+    },
+
+    uncarried: (owner) => {
+      const call = { owner, after: Infinity };
+      if (heads.length > 0) uncarried.push(call);
+      return () => void (call.after = reports.length);
     },
 
     declares: (testInfo, tests) => {
@@ -219,20 +235,19 @@ export function createExecutionRecorder(
       // Conservative on purpose: one failed test in a file retires the whole
       // file's claim, because the crossings it did not reach are unknowable and
       // an exclusion built on them would be a skip nobody asked for.
-      //
-      // Held apart from the accumulation rather than on it, because a head-only
-      // run has no page journal to hang the verdict from and the verdict is the
-      // same fact either way.
-      if (complete) return;
-      failed.add(owner);
-      const accumulated = owners.get(owner);
-      if (accumulated !== undefined) accumulated.complete = false;
+      if (!complete) retire(owner);
     },
 
     close: async () => {
       try {
         listener?.close();
         await journeys.settled();
+        for (const { owner, after } of uncarried) {
+          // A scope opened since, and not one that settled since: it may have
+          // taken what the head held before the call was answered.
+          const served = new Set(reports.slice(after).filter(({ opened }) => opened !== undefined).map(({ head }) => head));
+          if (!heads.every((head) => served.has(head))) retire(owner);
+        }
         await contribute();
       } finally {
         // Only a listener this recorder opened for itself: one it was handed

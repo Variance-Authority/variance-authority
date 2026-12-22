@@ -1,0 +1,277 @@
+import type { BrowserContext, TestInfo } from '@playwright/test';
+import { describe, expect, it } from 'vitest';
+import { attemptJourney, type AttemptJourney } from './attempt-journey.js';
+import { varianceEventFixtures } from './events.js';
+import type { ExecutionRecorder } from './execution-recorder.js';
+import { endAttempt, endBetweenTests } from './worker-journey.js';
+
+interface Calls {
+  onApiCallBegin(call: object, channel: { type?: string; method: string }): void;
+  onApiCallEnd(call: object): void;
+}
+
+/** A context whose jar and client a test drives by hand */
+function contextWithJar() {
+  const jar = new Set<string>();
+  const values = new Map<string, string>();
+  const written: string[] = [];
+  const listeners: Calls[] = [];
+  const hearing = new Set<(request: object) => void>();
+  const closing = new Set<(context: object) => void>();
+  const context = {
+    on: (event: string, hear: (request: object) => void) => void (event === 'close' ? closing : hearing).add(hear),
+    off: (event: string, hear: (request: object) => void) => void (event === 'close' ? closing : hearing).delete(hear),
+    addCookies: async (cookies: readonly { name: string; value: string; url: string; expires?: number }[]) =>
+      cookies.forEach(({ name, value, url, expires }) => {
+        written.push(expires === 0 ? `${name} off` : `${name}=${value} on ${url}`);
+        values.set(name, value);
+        return expires === 0 ? jar.delete(name) : jar.add(name);
+      }),
+    cookies: async () => [...jar].map((name) => ({ name, value: values.get(name) })),
+    _instrumentation: {
+      addListener: (listener: Calls) => listeners.push(listener),
+      removeListener: (listener: Calls) => listeners.splice(listeners.indexOf(listener), 1),
+    },
+  } as unknown as BrowserContext;
+  /** One API call of the test's; returns what ends it. */
+  const call = (method: string, does: () => void = () => {}, type?: string): (() => void) => {
+    const made = {};
+    for (const listener of listeners) listener.onApiCallBegin(made, { type, method });
+    does();
+    return () => {
+      for (const listener of listeners) listener.onApiCallEnd(made);
+    };
+  };
+  /** One request a page sends, with what is in the jar; `answered` says the browser told its headers. */
+  const request = async (url: string, answered = true): Promise<void> => {
+    const headers = { cookie: [...jar].map((name) => `${name}=1`).join('; ') };
+    hearing.forEach((hear) => hear({ url: () => url, allHeaders: () => (answered ? Promise.resolve(headers) : new Promise(() => {})) }));
+    await new Promise((resolve) => setImmediate(resolve));
+  };
+  const close = (): void => closing.forEach((hear) => hear(context));
+  return { context, jar, written, listeners, closing, call, request, close };
+}
+
+const attempt = (lose = () => {}) =>
+  attemptJourney(async () => ({ journey: 'j1', cookies: [{ name: 'journey', value: 'j1', url: 'http://shop.test' }] }), lose);
+
+describe('an attempt\'s journey', () => {
+  it('is off a context while its cookies are read, and back after the last read', async () => {
+    const { context, jar, call } = contextWithJar();
+    await attempt().carry(context);
+    call('click');
+    expect(jar.has('journey')).toBe(true);
+
+    const first = call('storageState');
+    const second = call('cookies');
+    expect(jar.has('journey')).toBe(false);
+    first();
+    expect(jar.has('journey')).toBe(false);
+    second();
+    expect(jar.has('journey')).toBe(true);
+  });
+
+  it.each(['clearCookies', 'setStorageState'])('is back after the test empties the jar with `%s`', async (method) => {
+    const { context, jar, call } = contextWithJar();
+    await attempt().carry(context);
+    call(method, () => jar.clear())();
+    expect([...jar]).toEqual(['journey']);
+  });
+
+  it.each([
+    ['none that carried it, though the call had only just ended', true, true, 0],
+    ['one that left without it', false, true, 1],
+    ['one whose headers the browser never told', true, false, 1],
+  ])('loses, of the requests around a read, %s', async (_, ended, answered, expected) => {
+    const { context, call, request } = contextWithJar();
+    let lost = 0;
+    const journey = attempt(() => void (lost += 1));
+    await journey.carry(context);
+    const read = call('storageState');
+    if (ended) read();
+    const sent = request('http://shop.test/api/price', answered);
+    if (!ended) read();
+    await sent;
+    await journey.end();
+    expect(lost).toBe(expected);
+  });
+
+  it.each([
+    ['when the attempt ends', async (journey: AttemptJourney) => void (await journey.end())],
+    ['before a context closes', async (journey: AttemptJourney, context: BrowserContext) => journey.leave(context)],
+  ])('loses what a page asked for once it dropped its own cookies, seen %s', async (_, look) => {
+    for (const drops of [false, true]) {
+      const { context, jar } = contextWithJar();
+      let lost = 0;
+      const journey = attempt(() => void (lost += 1));
+      await journey.carry(context);
+      if (drops) jar.clear();
+      await look(journey, context);
+      expect(lost).toBe(drops ? 1 : 0);
+    }
+  });
+
+  it.each([
+    ['held them until its browser closed', { drops: false, announced: true }, 0],
+    ['dropped them before its browser closed', { drops: true, announced: true }, 1],
+    ['went away with a browser nobody closed', { drops: false, announced: false }, 1],
+  ])('loses what it can on a context that closes unannounced: one that %s', async (_, { drops, announced }, expected) => {
+    const { context, jar, call, close } = contextWithJar();
+    let lost = 0;
+    const journey = attempt(() => void (lost += 1));
+    await journey.carry(context);
+    if (drops) jar.clear();
+    if (announced) call('close', () => {}, 'Browser');
+    await new Promise((resolve) => setImmediate(resolve));
+    close();
+    await journey.end();
+    expect(lost).toBe(expected);
+  });
+
+  it('sees that a page dropped them though a read put them back since', async () => {
+    const { context, jar, call } = contextWithJar();
+    let lost = 0;
+    const journey = attempt(() => void (lost += 1));
+    await journey.carry(context);
+    jar.clear();
+    call('storageState')();
+    expect([...jar]).toEqual(['journey']);
+    await journey.end();
+    expect(lost).toBe(1);
+  });
+
+  it.each([
+    ['during a read', ['storageState', 'fetch'], 1],
+    ['a read starts during', ['fetch', 'storageState'], 1],
+    ['with no read', ['fetch', 'click'], 0],
+  ])('loses a call `context.request` makes %s, which no page announces', async (_, methods, expected) => {
+    const { context, call } = contextWithJar();
+    let lost = 0;
+    const journey = attempt(() => void (lost += 1));
+    await journey.carry(context);
+    for (const done of methods.map((method) => call(method))) done();
+    await journey.end();
+    expect(lost).toBe(expected);
+  });
+
+  it.each([
+    ['nothing of one that asks for nothing more', [], 0],
+    ['what one still asks for', ['http://shop.test/api/price'], 1],
+  ])('takes a context that refuses it as closing, and loses %s', async (_, urls, expected) => {
+    const { context, request } = contextWithJar();
+    context.addCookies = () => Promise.reject(new Error('Target page, context or browser has been closed'));
+    let lost = 0;
+    const journey = attempt(() => void (lost += 1));
+    await journey.carry(context);
+    for (const url of urls) await request(url);
+    await journey.end();
+    expect(lost).toBe(expected);
+  });
+
+  it('waits for no context that closes before it answers', async () => {
+    const { context, close } = contextWithJar();
+    context.addCookies = () => new Promise(() => {});
+    const journey = attempt();
+    const carried = journey.carry(context);
+    await new Promise((resolve) => setImmediate(resolve));
+    close();
+    expect(await carried).toBe('j1');
+    expect(await journey.end()).toEqual([]);
+  });
+
+  it('leaves nothing listening on a context that outlives it', async () => {
+    const { context, closing } = contextWithJar();
+    const journey = attempt();
+    await journey.carry(context);
+    await journey.end();
+    expect(closing.size).toBe(0);
+  });
+
+  it('is in no read made while the attempt ends, and never back after it', async () => {
+    const { context, jar, listeners, call } = contextWithJar();
+    const journey = attempt();
+    await journey.carry(context);
+    const before = call('storageState');
+    const ending = journey.end();
+    let seen: boolean | undefined;
+    const during = call('storageState', () => void (seen = jar.has('journey')));
+    before();
+    during();
+    await ending;
+    await journey.carry(context);
+    expect({ seen, left: [...jar], listeners }).toEqual({ seen: false, left: [], listeners: [] });
+  });
+
+  it('is followed by the worker\'s, which a read hides and a request without it reports', async () => {
+    const { context, jar, call, request } = contextWithJar();
+    const marked: unknown[] = [];
+    const recorder = {
+      join: async () => ({ journey: 'w1', cookies: [{ name: 'journey', value: 'w1', url: 'http://shop.test' }] }),
+      uncarried: (owner: string) => marked.push(owner),
+    } as unknown as ExecutionRecorder;
+    const journey = attempt();
+    await journey.carry(context);
+    await endAttempt(journey, recorder, 'tests/shop.spec.ts', 'http://shop.test');
+    expect([...jar]).toEqual(['journey']);
+
+    const read = call('storageState');
+    expect([...jar]).toEqual([]);
+    await request('http://cdn.test/logo.png');
+    expect(marked).toEqual([]);
+    await request('http://shop.test/api/price');
+    expect(marked).toEqual(['tests/shop.spec.ts']);
+    read();
+    expect([...jar]).toEqual(['journey']);
+  });
+
+  it('takes over from the worker\'s in one write, so no request leaves with neither', async () => {
+    const { context, written } = contextWithJar();
+    const recorder = {
+      join: async () => ({ journey: 'w1', cookies: [{ name: 'journey', value: 'w1', url: 'http://shop.test' }] }),
+    } as unknown as ExecutionRecorder;
+    const first = attempt();
+    await first.carry(context);
+    await endAttempt(first, recorder, 'tests/shop.spec.ts', 'http://shop.test');
+    const second = attempt();
+    await endBetweenTests(recorder, second.mint);
+    await second.carry(context);
+    expect(written).not.toContain('journey off');
+    expect(written.at(-1)).toBe('journey=j1 on http://shop.test');
+  });
+
+  it('mints nothing for the worker when the test left no context open', async () => {
+    const { context, close } = contextWithJar();
+    let minted = 0;
+    const recorder = { join: async () => void (minted += 1) } as unknown as ExecutionRecorder;
+    const journey = attempt();
+    await journey.carry(context);
+    close();
+    await endAttempt(journey, recorder, 'tests/shop.spec.ts', 'http://shop.test');
+    expect(minted).toBe(0);
+  });
+
+  it('comes off when the test ends where services announce and nothing records them', async () => {
+    const { context, jar, written, call } = contextWithJar();
+    const varianceJourney = varianceEventFixtures.varianceJourney as unknown as (
+      args: object,
+      use: (journey: string | undefined) => Promise<void>,
+      testInfo: TestInfo,
+    ) => Promise<void>;
+    const seen: number[] = [];
+    await varianceJourney(
+      {
+        page: { context: () => context },
+        varianceEvents: { heads: true, origin: 'http://shop.test/app/' },
+        varianceEventDesk: { addressFor: () => 'http://desk.test' },
+      },
+      async () => {
+        seen.push(jar.size);
+        call('storageState', () => seen.push(jar.size))();
+        seen.push(jar.size);
+      },
+      { project: { use: {} } } as unknown as TestInfo,
+    );
+    expect([...seen, jar.size]).toEqual([2, 0, 2, 0]);
+    expect(written[0]).toMatch(/ on http:\/\/shop\.test$/);
+  });
+});

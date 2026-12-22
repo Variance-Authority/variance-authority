@@ -10,7 +10,7 @@ type ContextFixture = (
   testInfo: TestInfo,
 ) => Promise<void>;
 type DocumentsFixture = (
-  args: { readonly playwright: object; readonly varianceRecorder: ExecutionRecorder | undefined },
+  args: { readonly playwright: object; readonly varianceRecorder: ExecutionRecorder | undefined; readonly varianceEvents: object },
   use: () => Promise<void>,
   testInfo: TestInfo,
 ) => Promise<void>;
@@ -47,6 +47,7 @@ function recorderHeld(): ExecutionRecorder & { readonly marked: boolean[] } {
     marked,
     owner: () => 'tests/shop.spec.ts',
     follow: () => () => {},
+    join: async () => undefined,
     note: () => new Promise<number>(() => {}),
     mark: (_owner: string, complete: boolean) => marked.push(complete),
   } as unknown as ExecutionRecorder & { readonly marked: boolean[] };
@@ -61,13 +62,14 @@ function recorderCarrying(carried: number): ExecutionRecorder & { readonly marke
     lost,
     owner: () => 'tests/shop.spec.ts',
     follow: () => () => {},
+    join: async () => undefined,
     note: async () => carried,
     mark: (_owner: string, complete: boolean) => marked.push(complete),
     lose: (_owner: string, subject: { id: string }) => lost.push(subject.id),
   } as unknown as ExecutionRecorder & { readonly marked: boolean[]; readonly lost: string[] };
 }
 
-const testInfo = { file: SPEC, titlePath: ['shop.spec.ts', 'buys'], project: { name: '' }, testId: 't1' } as unknown as TestInfo;
+const testInfo = { file: SPEC, titlePath: ['shop.spec.ts', 'buys'], project: { name: '', use: { baseURL: 'http://shop.test' } }, testId: 't1' } as unknown as TestInfo;
 
 /**
  * The `context` fixture with `use`, inside the automatic `varianceDocuments` it
@@ -77,7 +79,7 @@ function contextFixture(recorder: ExecutionRecorder, use: (context: BrowserConte
   const [documents] = varianceDocumentFixtures.varianceDocuments as unknown as [DocumentsFixture];
   const context = varianceDocumentFixtures.context as unknown as ContextFixture;
   return documents(
-    { playwright: {}, varianceRecorder: recorder },
+    { playwright: {}, varianceRecorder: recorder, varianceEvents: {} },
     () => context({ context: contextOfOneFrame(navigations), varianceDocuments: undefined }, use, testInfo),
     testInfo,
   );
@@ -93,6 +95,98 @@ describe('the `context` fixture', () => {
   it('claims every page of the context before it loads, though the run tells no story and names no head', async () => {
     await contextFixture(recorderCarrying(0), async () => {});
     expect(installed).toEqual([claimPageSource()]);
+  });
+
+  it('puts one journey on every context of a test before it is handed on, and mints none for a test that opens none', async () => {
+    const asked: unknown[][] = [];
+    const recorder = {
+      ...recorderCarrying(0),
+      join: async (...args: unknown[]) => {
+        asked.push(args);
+        return { journey: `j${asked.length}`, cookies: [{ name: 'journey', value: `j${asked.length}`, url: 'http://shop.test' }] };
+      },
+    } as unknown as ExecutionRecorder;
+    const carried: string[] = [];
+    const open = (): BrowserContext =>
+      Object.assign(contextOfOneFrame(), {
+        addCookies: async (cookies: readonly { value: string }[]) => void carried.push(...cookies.map(({ value }) => value)),
+        cookies: async () => [],
+      });
+    const listeners: { runAfterCreateBrowserContext: (context: BrowserContext) => Promise<void> }[] = [];
+    const playwright = {
+      _instrumentation: { addListener: (listener: (typeof listeners)[number]) => listeners.push(listener), removeListener: () => {} },
+    };
+    const [documents] = varianceDocumentFixtures.varianceDocuments as unknown as [DocumentsFixture];
+    const run = (body: () => Promise<void>) =>
+      documents({ playwright, varianceRecorder: recorder, varianceEvents: {} }, body, { ...testInfo });
+
+    await run(async () => {});
+    expect(asked).toEqual([]);
+
+    await run(async () => {
+      await Promise.all([open(), open()].map((context) => listeners.at(-1)!.runAfterCreateBrowserContext(context)));
+      expect(carried).toEqual(['j1', 'j1']);
+      expect(asked).toEqual([['tests/shop.spec.ts', 'http://shop.test', expect.objectContaining({ id: 't1' })]]);
+    });
+  });
+
+  it('gives a context that outlives its test the next test\'s journey, and one no test owns between them', async () => {
+    let minted = 0;
+    const owners: unknown[] = [];
+    const recorder = {
+      ...recorderCarrying(0),
+      join: async (owner: string | undefined) => {
+        minted += 1;
+        owners.push(owner);
+        return { journey: `j${minted}`, cookies: [{ name: 'journey', value: `j${minted}`, url: 'http://shop.test' }] };
+      },
+    } as unknown as ExecutionRecorder;
+    const jar = new Map<string, string>();
+    const shared = Object.assign(contextOfOneFrame(), {
+      addCookies: async (cookies: readonly { name: string; value: string; expires?: number }[]) =>
+        cookies.forEach(({ name, value, expires }) => (expires === 0 ? jar.delete(name) : jar.set(name, value))),
+      cookies: async () => [...jar].map(([name, value]) => ({ name, value })),
+    });
+    const playwright = { _instrumentation: { addListener: () => {}, removeListener: () => {} }, _allContexts: () => [shared] };
+    const [documents] = varianceDocumentFixtures.varianceDocuments as unknown as [DocumentsFixture];
+    const seen: unknown[] = [];
+    for (let test = 0; test < 2; test += 1) {
+      const use = async () => void seen.push(jar.get('journey'));
+      await documents({ playwright, varianceRecorder: recorder, varianceEvents: {} }, use, { ...testInfo });
+      seen.push(jar.get('journey'));
+    }
+    expect(seen).toEqual(['j1', 'j2', 'j3', 'j4']);
+    expect(owners).toEqual(['tests/shop.spec.ts', undefined, 'tests/shop.spec.ts', undefined]);
+  });
+
+  it.each([
+    ['http://shop.test/api/price', [false]],
+    ['http://cdn.test/logo.png', []],
+  ])('does not believe a case whole whose page asked the service while its cookies were read: %s', async (url, marked) => {
+    const recorder = {
+      ...recorderCarrying(0),
+      join: async () => ({ journey: 'j1', cookies: [{ name: 'journey', value: 'j1', url: 'http://shop.test' }] }),
+    } as unknown as ExecutionRecorder & { readonly marked: boolean[] };
+    let client!: { onApiCallBegin(call: object, channel: { method: string }): void };
+    const shared = Object.assign(contextOfOneFrame(), {
+      addCookies: async () => {},
+      cookies: async () => [{ name: 'journey', value: 'j1' }],
+      _instrumentation: { addListener: (listener: typeof client) => void (client = listener), removeListener: () => {} },
+    });
+    const playwright = { _instrumentation: { addListener: () => {}, removeListener: () => {} }, _allContexts: () => [shared] };
+    const [documents] = varianceDocumentFixtures.varianceDocuments as unknown as [DocumentsFixture];
+    const request = { isNavigationRequest: () => false, method: () => 'GET', url: () => url, allHeaders: async () => ({}), resourceType: () => 'fetch' };
+
+    await documents(
+      { playwright, varianceRecorder: recorder, varianceEvents: {} },
+      async () => {
+        client.onApiCallBegin({}, { method: 'storageState' });
+        for (const listener of hearing) listener(request);
+      },
+      { ...testInfo },
+    );
+
+    expect(recorder.marked).toEqual(marked);
   });
 
   it('ends a teardown whose statement drain the page holds, and marks the case incomplete', async () => {
@@ -195,7 +289,7 @@ describe('the `context` fixture', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     let warned: number;
     try {
-      await documents({ playwright: {}, varianceRecorder: recorder }, async () => {}, testInfo);
+      await documents({ playwright: {}, varianceRecorder: recorder, varianceEvents: {} }, async () => {}, testInfo);
       warned = warn.mock.calls.length;
     } finally {
       warn.mockRestore();

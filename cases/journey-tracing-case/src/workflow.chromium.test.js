@@ -16,7 +16,7 @@ import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
 import { coveringTests, decodeExecutionIndex } from '@variance-authority/sense/execution';
-import { selectTestFiles } from '@variance-authority/sense/selection';
+import { narrowByExecution, selectTestFiles } from '@variance-authority/sense/selection';
 import { describe, expect, it } from 'vitest';
 import { unbuilt } from '../../unbuilt.mjs';
 
@@ -58,6 +58,7 @@ function playwright(work, env = {}) {
         VA_PORT: String((next += 1)),
         VA_RESULTS: join(work, 'playwright-results'),
         VA_COVERAGE: join(work, 'coverage.bin'),
+        VA_STATE: join(work, 'state.json'),
         // The inventory the service's build writes and the driver reads back.
         // Keyed by repository in the cache (docs/cache.md), and this repository
         // names no `cacheRoot`, so pointing both at one directory is the whole
@@ -157,6 +158,113 @@ live('a journey that crosses into a service', () => {
         coveringTests(index, { file: at('src/pricing.mjs'), line: await lineOf(text) }).map((test) => test.name);
       expect(await named("'1200 EUR'")).toEqual(['the euro branch is covered by this spec and no other']);
       expect(await named("'1200 USD'")).toEqual(['the dollar branch is covered by this spec and no other']);
+    });
+  }, 120_000);
+
+  it('selects a spec that names no fixture of ours by the service lines it ran', async () => {
+    await inFreshWork(async (work) => {
+      const run = await playwright(work, { VA_CASES: '1', VA_SPECS: '{spec,page-only}/*.spec.mjs' });
+      expect(run, run.output).toMatchObject({ code: 0 });
+      expect(run.output).toContain('4 passed');
+
+      const coverage = join(work, 'coverage.bin');
+      const dollars = await lineOf("'1200 USD'");
+      expect(await selectTestFiles(coverage, diffAt(at('src/pricing.mjs'), dollars))).toEqual([
+        at('src/page-only/page-only.spec.mjs'),
+        at('src/spec/dollars.spec.mjs'),
+      ]);
+
+      const index = decodeExecutionIndex(await readFile(coverage));
+      const named = async (text) =>
+        coveringTests(index, { file: at('src/pricing.mjs'), line: await lineOf(text) }).map((test) => test.name);
+      expect({ dollars: await named("'1200 USD'"), euros: await named("'1200 EUR'") }).toEqual({
+        dollars: ['asks for the page alone', 'the dollar branch is covered by this spec and no other'],
+        euros: ['opens its own context', 'the euro branch is covered by this spec and no other'],
+      });
+    });
+  }, 120_000);
+
+  it('tells apart the tests on a page the worker shares, and charges neither with a request between them', async () => {
+    await inFreshWork(async (work) => {
+      const run = await playwright(work, { VA_CASES: '1', VA_WORKERS: '1', VA_SPECS: 'shared-page/*.spec.mjs' });
+      expect(run, run.output).toMatchObject({ code: 0 });
+      expect(run.output).toContain('2 passed');
+
+      const coverage = join(work, 'coverage.bin');
+      const index = decodeExecutionIndex(await readFile(coverage));
+      const dollars = coveringTests(index, { file: at('src/pricing.mjs'), line: await lineOf("'1200 USD'") });
+      expect(dollars.map((test) => test.name)).toEqual(['is the first on the shared page', 'is the second on the shared page']);
+      // The second file's `beforeAll` asked for euros. The journey on the request
+      // names no test, so it could be either file's, and both are kept.
+      expect(await selectTestFiles(coverage, diffAt(at('src/pricing.mjs'), await lineOf("'1200 EUR'")))).toEqual([
+        at('src/shared-page/first.spec.mjs'),
+        at('src/shared-page/second.spec.mjs'),
+      ]);
+    });
+  }, 120_000);
+
+  it('keeps a spec for what its `afterAll` asked for, when no test runs after it', async () => {
+    await inFreshWork(async (work) => {
+      const run = await playwright(work, { VA_CASES: '1', VA_WORKERS: '1', VA_SPECS: 'after-last/*.spec.mjs' });
+      expect(run, run.output).toMatchObject({ code: 0 });
+      expect(run.output).toContain('1 passed');
+      expect(run.output).not.toContain('variance-authority:');
+
+      const { cookies } = JSON.parse(await readFile(join(work, 'state.json'), 'utf8'));
+      const euros = diffAt(at('src/pricing.mjs'), await lineOf("'1200 EUR'"));
+      expect({ saved: cookies, euros: await selectTestFiles(join(work, 'coverage.bin'), euros) }).toEqual({
+        saved: [],
+        euros: [at('src/after-last/only.spec.mjs')],
+      });
+    });
+  }, 120_000);
+
+  // In `last-ask`, no test follows to bring the lines home. In `off-the-jar`,
+  // the browser holds the journey, or a part of it, back from the service.
+  it.each([
+    ['a page its `afterAll` opened', 'last-ask/after-all', 'entered'],
+    ['a worker page being torn down', 'last-ask/teardown', 'entered'],
+    ['`request`, which carries no journey', 'last-ask/request', 'incomplete'],
+    ['`request`, with a page after it', 'last-ask/seed', 'entered'],
+    ['a page a worker fixture opened before ours', 'set-up-first/page', 'incomplete'],
+    ['a `request` a worker fixture made before ours', 'set-up-first/request', 'incomplete'],
+    ['a page whose service answers outside the path the origin names', 'off-the-jar/path', 'entered'],
+    ['a page that logged out by dropping every cookie', 'off-the-jar/logout', 'incomplete'],
+    ['a hook\'s page that logged out and closed with its browser', 'off-the-jar/hook-logout', 'incomplete'],
+  ])('never skips a spec over the lines asked for by %s', async (_, spec, held) => {
+    await inFreshWork(async (work) => {
+      const run = await playwright(work, { VA_CASES: '1', VA_WORKERS: '1', VA_SPECS: `${spec}.spec.mjs` });
+      expect(run, run.output).toMatchObject({ code: 0 });
+      expect(run.output).toContain('1 passed');
+
+      const euros = diffAt(at('src/pricing.mjs'), await lineOf("'1200 EUR'"));
+      const { entered, incomplete } = await narrowByExecution(join(work, 'coverage.bin'), euros);
+      expect({ entered, incomplete }).toEqual({ entered: [], incomplete: [], [held]: [at(`src/${spec}.spec.mjs`)] });
+    });
+  }, 120_000);
+
+  // One worker runs both files; a setup project is always another worker.
+  it.each([
+    ['the same worker', { VA_SPECS: 'saved-state/*.spec.mjs' }],
+    ['a setup project', { VA_SETUP: '1' }],
+  ])('leaves a saved state as the suite made it, and charges its reuse to no test that saved it: %s', async (_, env) => {
+    await inFreshWork(async (work) => {
+      const run = await playwright(work, { VA_CASES: '1', VA_WORKERS: '1', ...env });
+      expect(run, run.output).toMatchObject({ code: 0 });
+      expect(run.output).toContain('2 passed');
+
+      const coverage = join(work, 'coverage.bin');
+      const selected = async (text) => selectTestFiles(coverage, diffAt(at('src/pricing.mjs'), await lineOf(text)));
+      const { cookies } = JSON.parse(await readFile(join(work, 'state.json'), 'utf8'));
+      const index = decodeExecutionIndex(await readFile(coverage));
+      const charged = coveringTests(index, { file: at('src/pricing.mjs'), line: await lineOf("'1200 EUR'") });
+      expect({ saved: cookies.map(({ name }) => name), charged, euros: await selected("'1200 EUR'"), dollars: await selected("'1200 USD'") }).toEqual({
+        saved: ['session'],
+        // The `request` fixture carries no journey, so either file could own the line.
+        charged: [],
+        euros: [at('src/saved-state/first.spec.mjs'), at('src/saved-state/second.spec.mjs')],
+        dollars: [at('src/saved-state/first.spec.mjs'), at('src/saved-state/second.spec.mjs')],
+      });
     });
   }, 120_000);
 });

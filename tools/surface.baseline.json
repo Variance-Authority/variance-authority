@@ -5114,7 +5114,8 @@
         "WIRE_SINK": "const",
         "WireCarrier": "type",
         "channelFrom": "function",
-        "channelTo": "function"
+        "channelTo": "function",
+        "journeyCookies": "function"
       },
       "./listen": {
         "ListenOptions": "interface",

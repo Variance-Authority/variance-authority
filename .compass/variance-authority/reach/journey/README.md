@@ -85,6 +85,10 @@ first.
 - `packages/sense/src/test-selection/subject-recorder.ts` — `createSubjectRecorder`,
   one row per **subject** of a visual run, page and heads joined; the story and
   route collectors record through it
+- `packages/playwright-test/src/attempt-journey.ts` — `attemptJourney`, one
+  attempt's journey on every browser context it can reach
+- `packages/playwright-test/src/worker-journey.ts` — `startWorker`, the journey
+  a worker's contexts carry while no test runs, and the calls that carry none
 - `packages/route-collector/src/execution.ts` — a page's journey on its browser
   context, and the files its root names in `data-variance-reads`
 - `packages/cli/src/commands/journey.ts` — the ground the joined observations become

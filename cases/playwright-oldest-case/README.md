@@ -43,6 +43,8 @@ yarn vitest run --config vitest.chromium.config.mts cases/playwright-oldest-case
   `// pays` statement, which only a cut spec can tell apart.
 - A `beforeEach` inside a `describe` is placed at that `describe`, which is read
   from this release's own test loader in `lib/common/testLoader.js`.
+- A finished test's journey comes off a context that outlives it, and the
+  context's other cookies stay, on this release's own cookie jar.
 - `--shard 1/2` is refused when the configuration loads, because this release
   has no `preprocess` and would split the shard test by test.
 

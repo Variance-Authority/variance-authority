@@ -67,6 +67,22 @@ export const JOURNEY_COOKIE = 'variance-authority-journey';
 export const RETURN_COOKIE = 'variance-authority-return';
 
 /**
+ * Both cookies of one execution, in the shape a browser context takes them.
+ *
+ * They are scoped to the whole origin of `address`: a browser reads a path in
+ * it as the cookie's own, and would send neither to a service that answers
+ * beside the application. An address that is no URL is left for the browser to
+ * refuse.
+ */
+export function journeyCookies(address: string, journey: string, answersOn: string): { name: string; value: string; url: string }[] {
+  const url = URL.canParse(address) ? new URL(address).origin : address;
+  return [
+    { name: JOURNEY_COOKIE, value: journey, url },
+    { name: RETURN_COOKIE, value: answersOn, url },
+  ];
+}
+
+/**
  * The variable naming where a watcher listens, which is the address
  * `variance watch` prints. A run reads it to say what its tests are doing, and
  * a head reads it to say what a request nobody drove entered.

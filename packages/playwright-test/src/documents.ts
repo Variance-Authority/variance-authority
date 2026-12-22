@@ -29,9 +29,12 @@ import type {
 } from '@playwright/test';
 import { format } from 'node:util';
 import { claimPageSource } from '@variance-authority/sense/journal';
+import { attemptJourney, journeyOrigin, type AttemptJourney } from './attempt-journey.js';
 import type { RecorderFixture } from './completed.js';
+import type { VarianceEventWorkerFixtures } from './events.js';
 import { heardRequests } from './requests.js';
 import { testOf } from './test-coordinate.js';
+import { endAttempt, endBetweenTests } from './worker-journey.js';
 
 export interface VarianceDocumentFixtures {
   /**
@@ -51,6 +54,14 @@ function unheard(): void {
   );
 }
 
+/**
+ * Put this test's journey on `context` if it is not there yet, and name it;
+ * nothing where no head is recorded.
+ */
+export async function carriedJourney(context: BrowserContext, testInfo: TestInfo): Promise<string | undefined> {
+  return byTest.get(testInfo)?.journey.carry(context);
+}
+
 /** One test's documents, by the test, for the `context` fixture to hand its context to. */
 const byTest = new WeakMap<TestInfo, TestDocuments>();
 
@@ -67,6 +78,8 @@ interface Instrumented {
     readonly addListener: (listener: ContextListener) => void;
     readonly removeListener: (listener: ContextListener) => void;
   };
+  /** The contexts open now, which its trace recorder starts each test with. */
+  readonly _allContexts?: () => readonly BrowserContext[];
 }
 
 interface ContextListener {
@@ -84,32 +97,40 @@ interface ContextListener {
  */
 export const varianceDocumentFixtures: Fixtures<
   VarianceDocumentFixtures,
-  RecorderFixture,
+  RecorderFixture & Pick<VarianceEventWorkerFixtures, 'varianceEvents'>,
   PlaywrightTestArgs,
   PlaywrightWorkerArgs
 > = {
   varianceDocuments: [
-    async ({ playwright, varianceRecorder }, use, testInfo) => {
+    async ({ playwright, varianceRecorder, varianceEvents }, use, testInfo) => {
       if (varianceRecorder === undefined) {
         await use();
         return;
       }
-      const instrumentation = (playwright as unknown as Instrumented)._instrumentation;
+      const client = playwright as unknown as Instrumented;
+      const instrumentation = client._instrumentation;
       // Before the test's prints are heard: the warning is ours, not the spec's.
       if (instrumentation === undefined) unheard();
-      const documents = testDocuments(varianceRecorder, testInfo);
+      const origin = journeyOrigin(varianceEvents, testInfo);
+      const documents = testDocuments(varianceRecorder, testInfo, origin);
       const listener: ContextListener = {
         runAfterCreateBrowserContext: (context) => documents.adopt(context),
-        runBeforeCloseBrowserContext: (context) => documents.settle(context),
+        runBeforeCloseBrowserContext: async (context) => {
+          await documents.settle(context);
+          await documents.journey.leave(context);
+        },
       };
+      await endBetweenTests(varianceRecorder, documents.journey.mint);
       instrumentation?.addListener(listener);
       byTest.set(testInfo, documents);
       try {
+        // One the worker or a `beforeAll` opened, which this test may drive.
+        await Promise.all((client._allContexts?.() ?? []).map((context) => documents.journey.carry(context)));
         await use();
       } finally {
         instrumentation?.removeListener(listener);
         byTest.delete(testInfo);
-        await documents.close();
+        await documents.close().finally(() => endAttempt(documents.journey, varianceRecorder, varianceRecorder.owner(testInfo), origin));
       }
     },
     { auto: true },
@@ -152,6 +173,8 @@ function settlesInTime(work: Promise<void>): Promise<boolean> {
 
 /** One test's documents. */
 interface TestDocuments {
+  /** The one journey of this test, on every context it can reach. */
+  readonly journey: AttemptJourney;
   /** Tape and watch `context`'s documents for this test, once, before they load. */
   readonly adopt: (context: BrowserContext) => Promise<void>;
   /** Drain `context`'s documents and stop watching it, once, while it is open. */
@@ -197,7 +220,11 @@ const claimed = new WeakSet<BrowserContext>();
  * since which statement reached it is no longer known. A drain that fails is
  * passed over: the document watch and the teardown drain decide.
  */
-function testDocuments(recorder: NonNullable<RecorderFixture['varianceRecorder']>, testInfo: TestInfo): TestDocuments {
+function testDocuments(
+  recorder: NonNullable<RecorderFixture['varianceRecorder']>,
+  testInfo: TestInfo,
+  origin: string | undefined,
+): TestDocuments {
   type Cut = (line: number, file: string, hook: boolean) => unknown;
   const realm = globalThis as { __VA__?: { c?: Cut } };
   const outerRealm = realm.__VA__;
@@ -213,6 +240,7 @@ function testDocuments(recorder: NonNullable<RecorderFixture['varianceRecorder']
   let opened: Statement | undefined;
   let late = false;
   let lost = false;
+  const journey = attemptJourney(() => recorder.join(owner, origin, subject), () => recorder.mark(owner, false));
   let closed = false;
   let draining: Promise<void> = Promise.resolve();
   // What the pages sent, told only where a story is written.
@@ -311,6 +339,7 @@ function testDocuments(recorder: NonNullable<RecorderFixture['varianceRecorder']
   };
 
   return {
+    journey,
     adopt: async (context) => {
       if (closed) return;
       const known = adopted.get(context);
@@ -329,6 +358,8 @@ function testDocuments(recorder: NonNullable<RecorderFixture['varianceRecorder']
           taped.add(context);
           await context.addInitScript(recorder.storyPage);
         }
+        // And so its first request names this test to every service recorded.
+        await journey.carry(context);
         return {
           watch: watchDocuments(context, carried),
           unhear: requests?.hear(context) ?? (() => {}),
