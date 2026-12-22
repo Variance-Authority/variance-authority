@@ -147,11 +147,19 @@ export function attemptJourney(mint: Asker['mint'], lose: Asker['lose'], other?:
     heard.add(context);
     context.on('request', missed);
   };
+  // Not every Playwright announces what a service worker asks for, so where there is one nobody can say.
+  const askedUnheard = (context: BrowserContext): void => void (context.serviceWorkers().length > 0 && loseAll());
   const hear = (): void => {
-    for (const context of carrying.keys()) hearOn(context);
+    for (const context of carrying.keys()) {
+      hearOn(context);
+      askedUnheard(context);
+    }
   };
   const unhear = (): void => {
-    for (const context of heard) context.off('request', missed);
+    for (const context of heard) {
+      context.off('request', missed);
+      askedUnheard(context);
+    }
     heard.clear();
   };
   // A context may close under a write, as one an earlier test let go of without

@@ -165,6 +165,7 @@ describe('enterDescribes', () => {
       { location, fixtures: { shop: [() => {}, { scope: 'worker', title: 'page' }], cart: [() => {}, { title: 'a cart' }],
         till: [() => {}, { title: 'a till' }], tills: [() => {}, { scope: 'worker', title: 'a till' }] } },
       { location: override, fixtures: { shop: () => {} } },
+      { location: { file: '/repo/node_modules/playwright-depot/index.js' }, fixtures: { depot: [() => {}, { scope: 'worker' }] } },
     ];
     fixtures.push(...layers);
     const use = { location: { file: flags }, fixtures: { cart: () => {}, context: () => {},
@@ -184,6 +185,9 @@ describe('enterDescribes', () => {
       expect(shared({ title: 'context', location: use.location })).toBe(false);
       // An override that leaves the scope out has the one it overrides.
       expect(shared({ title: 'shop', location: override })).toBe(true);
+      // Playwright leaves out the location of a package whose folder name starts with its own too.
+      expect(shared({ title: 'depot', location: undefined })).toBe(true);
+      expect(shared({ title: 'a cart', location: undefined })).toBe(false);
     } finally {
       fixtures.splice(-layers.length);
       (await loaded())._use.pop();

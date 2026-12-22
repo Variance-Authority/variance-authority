@@ -4,6 +4,7 @@
  */
 
 import { resolve } from 'node:path';
+import type { TestInfo } from '@playwright/test';
 import { readTestCoverage } from '@variance-authority/sense/coverage';
 import { closeStage, foldStage, openStage } from '@variance-authority/sense/journal';
 import { channelTo, JOURNEY_COOKIE, RETURN_COOKIE } from '@variance-authority/wire';
@@ -82,6 +83,37 @@ describe('a worker whose run names heads', () => {
 
       const { subjects } = await foldStage(stage);
       expect(subjects.map((subject) => [subject.owner, subject.complete])).toEqual([[owner, false]]);
+    });
+  });
+
+  it.each([
+    ['incomplete when a worker asked for something between its tests, and none of them opened a page', true, false],
+    ['whole when that worker asked for nothing', false, true],
+  ])('takes a spec split over two workers for %s', async (_, between, complete) => {
+    await inRoot(async (root) => {
+      const stage = resolve(root, 'stage');
+      openStage(stage);
+      onTestFinished(() => closeStage(stage));
+      const { cacheRoot, id } = await instrumented(root);
+      const owner = 'tests/checkout.spec.ts';
+      const worker = () => createExecutionRecorder({ root, cacheRoot, coverageFile: resolve(root, 'coverage.bin'), heads: ['api'] }, asSeen);
+
+      const opens = worker();
+      const own = (await opens.join(owner, 'http://localhost:3000'))!;
+      await served(own.cookies[1]!.value, own.journey, [{ id, hits: [0], shared: [] }]);
+      opens.mark(owner, true);
+      await opens.close();
+      const hooked = worker();
+      if (between) {
+        const { cookies, journey } = (await hooked.join(undefined, 'http://localhost:3000'))!;
+        await served(cookies[1]!.value, journey, [{ id, hits: [1], shared: [] }]);
+      }
+      hooked.declares({ file: resolve(root, owner), testId: 'b2', retry: 0 } as TestInfo, 2);
+      hooked.mark(owner, true);
+      await hooked.close();
+
+      const { subjects } = await foldStage(stage);
+      expect(subjects.map((subject) => [subject.owner, subject.complete])).toEqual([[owner, complete]]);
     });
   });
 

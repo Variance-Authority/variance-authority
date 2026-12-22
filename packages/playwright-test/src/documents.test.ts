@@ -171,6 +171,7 @@ describe('the `context` fixture', () => {
     const shared = Object.assign(contextOfOneFrame(), {
       addCookies: async () => {},
       cookies: async () => [{ name: 'journey', value: 'j1' }],
+      serviceWorkers: () => [],
       _instrumentation: { addListener: (listener: typeof client) => void (client = listener), removeListener: () => {} },
     });
     const playwright = { _instrumentation: { addListener: () => {}, removeListener: () => {} }, _allContexts: () => [shared] };

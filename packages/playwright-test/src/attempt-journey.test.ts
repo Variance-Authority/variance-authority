@@ -18,7 +18,9 @@ function contextWithJar() {
   const listeners: Calls[] = [];
   const hearing = new Set<(request: object) => void>();
   const closing = new Set<(context: object) => void>();
+  const workers: object[] = [];
   const context = {
+    serviceWorkers: () => workers,
     on: (event: string, hear: (request: object) => void) => void (event === 'close' ? closing : hearing).add(hear),
     off: (event: string, hear: (request: object) => void) => void (event === 'close' ? closing : hearing).delete(hear),
     addCookies: async (cookies: readonly { name: string; value: string; url: string; expires?: number }[]) =>
@@ -54,7 +56,7 @@ function contextWithJar() {
     await new Promise((resolve) => setImmediate(resolve));
   };
   const close = (): void => closing.forEach((hear) => hear(context));
-  return { context, jar, written, listeners, closing, call, request, close };
+  return { context, jar, written, listeners, closing, workers, call, request, close };
 }
 
 const attempt = (lose = () => {}) =>
@@ -82,6 +84,25 @@ describe('an attempt\'s journey', () => {
     expect(jar.has('journey')).toBe(false);
     second();
     expect(jar.has('journey')).toBe(true);
+  });
+
+  // Playwright 1.55 announces no request of a service worker.
+  it.each([
+    ['was there', ['before'], 1],
+    ['came during it', ['during'], 1],
+    ['is not there', [], 0],
+  ])('loses the attempt over a read of its cookies where a service worker %s', async (_, when, times) => {
+    const { context, workers, call } = contextWithJar();
+    let lost = 0;
+    await attempt(() => void (lost = 1)).carry(context);
+    if (when.includes('before')) workers.push({});
+    call('click')();
+    expect(lost).toBe(0);
+    const read = call('storageState');
+    if (when.includes('during')) workers.push({});
+    read();
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(lost).toBe(times);
   });
 
   it('gives way to the worker\'s while a fixture the worker shares is set up, and is back for the first call after it', async () => {

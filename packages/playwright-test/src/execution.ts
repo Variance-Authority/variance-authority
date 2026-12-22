@@ -246,7 +246,10 @@ export function createExecutionRecorder(
       try {
         listener?.close();
         await journeys.settled();
-        if (workerUncarried) for (const owner of declared.keys()) retire(owner);
+        // What ran for no test is folded into the specs that minted a journey here. One that
+        // minted none has no row to fold it into, and another worker's may speak for it.
+        const folded = new Set(minted.values());
+        for (const owner of declared.keys()) if (workerUncarried || (ownerless.size > 0 && !folded.has(owner))) retire(owner);
         await contribute();
       } finally {
         // Only a listener this recorder opened for itself: one it was handed

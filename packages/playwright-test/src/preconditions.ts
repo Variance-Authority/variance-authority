@@ -19,7 +19,7 @@
 
 import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
+import { dirname, join, sep } from 'node:path';
 import { test, type TestInfo } from '@playwright/test';
 import type { PreconditionStanding } from '@variance-authority/sense/journal';
 import { caseKey, testOf } from './test-coordinate.js';
@@ -65,7 +65,7 @@ interface LoadedHook {
 /** The fixture Playwright sets up or tears down now, by the title its reports give it. */
 interface RunningFixture {
   readonly title: string;
-  /** The `extend` that declared it, which is its layer's own `location`; nothing for one of Playwright's own. */
+  /** The `extend` that declared it, which is its layer's own `location`; nothing where Playwright takes it for its own. */
   readonly location?: Location | undefined;
 }
 
@@ -122,12 +122,15 @@ export async function enterDescribes(testInfo: TestInfo): Promise<number> {
 export function runsForWorker(testInfo: TestInfo): boolean {
   const fixture = (testInfo as unknown as WorkerTestInfo)._timeoutManager?._running?.runnable?.fixture;
   if (fixture === undefined) return false;
-  // Playwright's own say no location. Those a worker shares open no page.
-  if ('location' in fixture && fixture.location === undefined) return false;
   registrations ??= [...testTypes].flatMap(({ fixtures }) => resolved([...fixtures, ...uses]));
+  const titled = registrations.filter(({ name, customTitle }) => (customTitle || name) === fixture.title);
+  // Playwright says no location for its own, and those a worker shares open no page. It says none
+  // either for a package whose folder's name starts with its own, whose registration has one.
+  if ('location' in fixture && fixture.location === undefined) {
+    return titled.some(({ scope, location }) => scope === 'worker' && location !== undefined && !location.file.startsWith(playwrightFolder() + sep));
+  }
   // Two fixtures may wear one title, so the `extend` or `test.use` that declared this one tells them apart.
-  const declared = registrations.filter(({ name, customTitle, location }) =>
-    (customTitle || name) === fixture.title && location === fixture.location);
+  const declared = titled.filter(({ location }) => location === fixture.location);
   return declared.length === 0 || declared.some(({ scope }) => scope === 'worker');
 }
 
@@ -243,10 +246,15 @@ function fromPlaywright(): NodeJS.Require {
  * path. Either is reached by file path from the installed package.
  */
 function fromCommon<Module>(name: 'testLoader' | 'fixtures'): Module {
-  const common = join(dirname(fromPlaywright().resolve('playwright/package.json')), 'lib/common');
+  const common = join(playwrightFolder(), 'lib/common');
   const separate = join(common, `${name}.js`);
   if (existsSync(separate)) return fromPlaywright()(separate) as Module;
   return (fromPlaywright()(join(common, 'index.js')) as Record<typeof name, Module>)[name];
+}
+
+/** Where the installed Playwright is. */
+function playwrightFolder(): string {
+  return dirname(fromPlaywright().resolve('playwright/package.json'));
 }
 
 /** The installed Playwright's version, as its package says it. */

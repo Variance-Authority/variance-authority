@@ -1020,7 +1020,8 @@ every spec of the worker when a worker fixture makes one. This holds for a call 
 address, a service you do not record included. No journey is on the context
 while your code calls `storageState()` or `cookies()`, so a saved state holds only your suite's own
 cookies. A request the page sends to the service during such a call may leave
-without the journey: the spec is then recorded as incomplete and runs next time.
+without the journey: the spec is then recorded as incomplete and runs next time. On a page
+with a service worker it always is, because the worker's own requests may not be heard.
 `document.cookie` in the page does show both cookies. An application that drops
 every cookie, at logout for example, drops these too, and its spec is also recorded as
 incomplete, or every spec of the worker when it happens while no test runs. So is a spec
