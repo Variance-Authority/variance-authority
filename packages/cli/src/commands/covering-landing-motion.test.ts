@@ -15,6 +15,7 @@ import { landCases } from '@variance-authority/sense/landing';
 import { writeTestCoverage } from '@variance-authority/sense/coverage';
 import { motionAgainst, motionOfLast, motionOfRuns, runsWrote, type CoveringMotion } from './covering-motion.js';
 import { motionText } from './covering-motion-text.js';
+import { replaying } from '../../../../tools/tla-plan-replaying.js';
 import plan from './__fixtures__/run-in-part.cases.json' with { type: 'json' };
 
 const DISCOUNTS = { id: 'total.test.ts > discounts', file: 'total.test.ts', name: 'discounts', stopped: false };
@@ -215,8 +216,10 @@ describe('the before layer of a landing', () => {
 
     it.each(plan.map((journey) => ({
       ...journey,
+      journey,
       told: journey.history.map(({ edited, committed, run }) => `${edited === 'none' ? '' : `edit ${edited}, `}${committed ? 'commit, ' : ''}${run}`).join(', then '),
-    })))('says what the record knows of each case after: $told', async ({ history, answer }) => {
+    })))('says what the record knows of each case after: $told', async ({ journey, history, answer }) => {
+      replaying(journey);
       const { root } = await checkout();
       const edits: Record<string, number> = {};
       let over = text(edits);
