@@ -3242,6 +3242,7 @@
         "hunksByFile": "function",
         "hunksOf": "function",
         "ignoredChange": "function",
+        "matchedThrough": "function",
         "placeAcross": "function",
         "placeInText": "function",
         "placeInTexts": "function",
