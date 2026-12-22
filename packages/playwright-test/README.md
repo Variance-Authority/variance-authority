@@ -1014,6 +1014,9 @@ test first asks for it, counts for that test alone: look it up in a worker fixtu
 instead. A spec whose test or hook runs while a page another spec opened is still open is
 recorded as incomplete and runs next time, so close what a spec opens.
 So is a spec whose hook opens a page in a worker where none of its tests does.
+When two workers run one spec, as two projects do, and in one of them a service named in
+`heads` reports nothing or there is no `baseURL`, a spec that opened a page in that one is
+recorded as incomplete, whatever the other recorded.
 The `request` fixture carries no journey, because a state you save from it would
 hold one. The service cannot say when it is done with such a call, so a spec that
 makes one, in a test or a hook, is recorded as incomplete and runs every time. So is

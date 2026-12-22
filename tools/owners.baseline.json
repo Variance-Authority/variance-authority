@@ -766,6 +766,11 @@
   },
   {
     "idiom": "fresh-page",
+    "at": "cases/journey-tracing-case/src/two-projects/quote.spec.mjs",
+    "count": 2
+  },
+  {
+    "idiom": "fresh-page",
     "at": "cases/journey-tracing-case/src/without-cookies/cached.spec.mjs",
     "count": 1
   },

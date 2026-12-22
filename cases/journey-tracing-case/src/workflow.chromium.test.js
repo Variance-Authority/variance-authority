@@ -310,6 +310,22 @@ live('a journey that crosses into a service', () => {
     });
   }, 120_000);
 
+  // Each project is a worker of its own, and the first one's record is whole.
+  it.each([
+    ['had no `baseURL`', 'address'],
+    ['asked a service that reports nothing', 'silent'],
+  ])('runs a spec whose second project %s, for the line only that project ran', async (_, second) => {
+    await inFreshWork(async (work) => {
+      const run = await playwright(work, { VA_SECOND: second });
+      expect(run, run.output).toMatchObject({ code: 0 });
+      expect(run.output).toContain('2 passed');
+
+      const euros = diffAt(at('src/pricing.mjs'), await lineOf("'1200 EUR'"));
+      const { entered, incomplete } = await narrowByExecution(join(work, 'coverage.bin'), euros);
+      expect({ entered, incomplete }).toEqual({ entered: [], incomplete: [at('src/two-projects/quote.spec.mjs')] });
+    });
+  }, 120_000);
+
   // One worker runs both files; a setup project is always another worker.
   it.each([
     ['the same worker', { VA_SPECS: 'saved-state/*.spec.mjs' }],

@@ -66,7 +66,9 @@ export type Seen =
   /** A `fetch` through a `request` object, with so many `request` contexts open. */
   | { readonly of: 'request call'; readonly contexts: number }
   /** Whether Playwright told of every context as it was opened. */
-  | { readonly of: 'contexts'; readonly told: boolean };
+  | { readonly of: 'contexts'; readonly told: boolean }
+  /** Whether a worker opened a page for no test, and a test of the spec one of its `own` there. */
+  | { readonly of: 'worker page'; readonly opened: boolean; readonly own: boolean };
 
 /** A page's site, or a socket's as the page that may open it spells it. */
 function siteOf(address: string): string {
@@ -126,5 +128,9 @@ export function doubtOf(seen: Seen): string | undefined {
       return seen.contexts === 0 ? undefined : 'a call of a `request` context carries no journey';
     case 'contexts':
       return seen.told ? undefined : 'a context may have been opened that Playwright did not tell of';
+    case 'worker page':
+      // What the worker's page ran is folded into the specs that minted a journey there. One that
+      // minted none has no row to fold it into, and another worker's may speak for it.
+      return !seen.opened || seen.own ? undefined : 'its worker opened a page for no test, and no test of the spec opened one there';
   }
 }

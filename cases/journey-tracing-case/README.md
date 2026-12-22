@@ -45,6 +45,7 @@ which participant was speaking.
 | [`src/without-cookies/`](src/without-cookies/) | Five requests that carry no cookies. One leaves them behind and one goes to another port, and both specs are recorded as incomplete. One goes to another host, one is answered by the test and one by the browser's cache, and those specs are skipped when the line behind them did not change. |
 | [`src/set-up-first/`](src/set-up-first/) | A worker fixture that comes before ours, with a page or a `request` it uses once ours is gone. Each spec is recorded as incomplete. |
 | [`src/saved-state/`](src/saved-state/) | One spec signs in and saves the browser's state, and another starts from it. The saved state holds no journey, so what the second asks for is not charged to the first. |
+| [`src/two-projects/`](src/two-projects/) | One spec that two projects run. The second has no `baseURL`, or asks a service that reports nothing, and the spec is recorded as incomplete although the first recorded it whole. |
 | [`src/workflow.chromium.test.js`](src/workflow.chromium.test.js) | The outer Vitest file. It runs the specs above through the Playwright CLI in throwaway directories, then asks the coverage index questions no spec can answer for itself. |
 
 ## Run it

@@ -49,6 +49,7 @@ import type { Wire } from '@variance-authority/wire/listen';
 import { resolve } from 'node:path';
 import type { ExecutionRecorder, Landing } from './execution-recorder.js';
 import type { ExecutionRecording } from './execution-recording.js';
+import { doubtOf, type Seen } from './journey-verdict.js';
 import { quietly } from './quiet.js';
 import { reachedLines } from './reached-lines.js';
 import { attemptKey, caseKey, ownerOf, type ObservedTest } from './test-coordinate.js';
@@ -130,6 +131,10 @@ export function createExecutionRecorder(
     if (owner !== undefined) retire(owner);
     doubts.set(owner, (doubts.get(owner) ?? new Set()).add(why));
   };
+  const judge = (owner: string | undefined, seen: Seen): void => {
+    const why = doubtOf(seen);
+    if (why !== undefined) doubt(owner, why);
+  };
   let saidUnaddressable = false;
   // The cases whose story is missing a document, until it is written.
   const lostCases = new Set<string>();
@@ -193,8 +198,11 @@ export function createExecutionRecorder(
       const given = recording.origin ?? origin;
       const url = addressable(given);
       if (url === undefined) {
-        // Nothing is set, so every head stays silent and `close` declines. The
-        // sentence is here because this failure has a fix the generic one does
+        // No head hears of the journey, and another worker may have had an address: the row
+        // this leaves stops that one's from speaking for the spec.
+        if (owner === undefined) doubt(undefined, 'its worker opened a page for no test, with no address to scope a journey to');
+        else retire(owner);
+        // The sentence is here because this failure has a fix the generic one does
         // not name. Every attempt asks, and one answer serves the worker.
         if (saidUnaddressable) return undefined;
         saidUnaddressable = true;
@@ -252,12 +260,10 @@ export function createExecutionRecorder(
       try {
         listener?.close();
         await journeys.settled();
-        // What ran for no test is folded into the specs that minted a journey here. One that
-        // minted none has no row to fold it into, and another worker's may speak for it.
-        const folded = new Set(minted.values());
+        const own = new Set(minted.values());
         for (const owner of declared.keys()) {
           if (doubts.has(undefined)) retire(owner);
-          else if (ownerless.size > 0 && !folded.has(owner)) doubt(owner, 'its worker opened a page for no test, and no test of the spec opened one there');
+          else judge(owner, { of: 'worker page', opened: ownerless.size > 0, own: own.has(owner) });
         }
         for (const [owner, whys] of doubts) {
           const more = whys.size > 1 ? ` (and ${whys.size - 1} more)` : '';
@@ -383,9 +389,9 @@ export function createExecutionRecorder(
     }
 
     const subjects: ObservedSubject[] = [];
-    // A retired spec has a row with nothing in it too: another worker may have
-    // run the rest of the file, and its row would speak for all of it.
-    for (const owner of new Set([...owners.keys(), ...failed])) {
+    // A retired spec has a row with nothing in it too, and so has one whose journey no head
+    // can be believed on: another worker's row would speak for the whole file.
+    for (const owner of new Set([...owners.keys(), ...failed, ...(stitched.complete ? [] : minted.values())])) {
       subjects.push({
         owner,
         complete: !failed.has(owner) && stitched.complete,

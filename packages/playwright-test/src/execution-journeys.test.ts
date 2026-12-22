@@ -3,6 +3,8 @@
  * address a head reports back to, for its browser contexts to carry.
  */
 
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import type { TestInfo } from '@playwright/test';
 import { readTestCoverage } from '@variance-authority/sense/coverage';
@@ -20,9 +22,17 @@ async function served(home: string, journey: string, modules: readonly object[])
   await service.deliver('journeys', { ...told, settled: 1, modules });
 }
 
+/** Where a recorder that has a row to write writes it, until the test ends. */
+async function somewhere(): Promise<{ root: string; coverageFile: string }> {
+  const root = await mkdtemp(resolve(tmpdir(), 'variance-playwright-journeys-'));
+  onTestFinished(() => rm(root, { recursive: true, force: true }));
+  return { root, coverageFile: resolve(root, 'coverage.bin') };
+}
+
 describe('a worker whose run names heads', () => {
   it('mints one journey and its way home, scoped to the origin', async () => {
-    const recorder = createExecutionRecorder({ heads: ['api'] }, asSeen);
+    const recording = await somewhere();
+    const recorder = createExecutionRecorder({ ...recording, heads: ['api'] }, asSeen);
     try {
       const joined = await recorder.join('checkout.spec.ts', 'http://localhost:3000');
 
@@ -80,6 +90,38 @@ describe('a worker whose run names heads', () => {
       await served(cookies[1]!.value, journey, [{ id, hits: [0], shared: [] }]);
       opens.mark(owner, true);
       await opens.close();
+
+      const { subjects } = await foldStage(stage);
+      expect(subjects.map((subject) => [subject.owner, subject.complete])).toEqual([[owner, false]]);
+    });
+  });
+
+  it.each([
+    ['no service reported back to', 'http://localhost:3000'],
+    ['that had no address to scope the journey to', undefined],
+  ])('takes a spec for incomplete from a worker %s, though another worker saw it whole', async (_, origin) => {
+    vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+    onTestFinished(() => void vi.restoreAllMocks());
+    await inRoot(async (root) => {
+      const stage = resolve(root, 'stage');
+      openStage(stage);
+      onTestFinished(() => closeStage(stage));
+      const { cacheRoot, id } = await instrumented(root);
+      const owner = 'tests/checkout.spec.ts';
+      const pageless = 'tests/sums.spec.ts';
+      const worker = () => createExecutionRecorder({ root, cacheRoot, coverageFile: resolve(root, 'coverage.bin'), heads: ['api'] }, asSeen);
+
+      const heard = worker();
+      const { cookies, journey } = (await heard.join(owner, 'http://localhost:3000'))!;
+      await served(cookies[1]!.value, journey, [{ id, hits: [0], shared: [] }]);
+      heard.mark(owner, true);
+      await heard.close();
+      const deaf = worker();
+      for (const spec of [owner, pageless]) deaf.declares({ file: resolve(root, spec), testId: spec, retry: 0 } as TestInfo, 1);
+      await deaf.join(owner, origin);
+      deaf.mark(owner, true);
+      deaf.mark(pageless, true);
+      await deaf.close();
 
       const { subjects } = await foldStage(stage);
       expect(subjects.map((subject) => [subject.owner, subject.complete])).toEqual([[owner, false]]);
@@ -234,7 +276,8 @@ describe('a worker whose service has no address a cookie can be scoped to', () =
   ])('mints nothing for %j, and says once which address it had', async (origin, says) => {
     const said = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
     onTestFinished(() => said.mockRestore());
-    const recorder = createExecutionRecorder({ heads: ['pricing'] }, asSeen);
+    const recording = await somewhere();
+    const recorder = createExecutionRecorder({ ...recording, heads: ['pricing'] }, asSeen);
     try {
       expect(await recorder.join('checkout.spec.ts', origin)).toBeUndefined();
       expect(await recorder.join('cart.spec.ts', origin)).toBeUndefined();
@@ -242,6 +285,20 @@ describe('a worker whose service has no address a cookie can be scoped to', () =
     } finally {
       await recorder.close();
     }
+  });
+
+  it('takes every spec of the worker for incomplete when a page of no test had none', async () => {
+    const said = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+    onTestFinished(() => said.mockRestore());
+    const recording = await somewhere();
+    const recorder = createExecutionRecorder({ ...recording, heads: ['pricing'] }, asSeen);
+    recorder.declares({ file: resolve(recording.root, 'cart.spec.ts'), testId: 'cart', retry: 0 } as TestInfo, 1);
+    await recorder.join(undefined, undefined);
+    recorder.mark('cart.spec.ts', true);
+    await recorder.close();
+
+    const { tests } = await readTestCoverage(recording.coverageFile);
+    expect(tests.map(({ file, complete }) => [file, complete])).toEqual([['cart.spec.ts', false]]);
   });
 });
 
