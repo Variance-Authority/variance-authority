@@ -37,7 +37,10 @@ const GONE = {
   'apps/app/src/entered.ts': "import { hush } from '@acme/gone';\nexport const entered = hush('loud');\n",
 };
 
-/** A published package, not built, whose tsconfig takes `outDir` and `rootDir` from the base it extends. */
+/**
+ * A published package, not built, whose tsconfig takes `outDir` and `rootDir` from the base it extends, beside
+ * one that publishes a wildcard, which makes the native index hand the whole workspace to this command.
+ */
 const INHERITED = {
   'packages/built/package.json': JSON.stringify({
     name: '@acme/built',
@@ -47,6 +50,8 @@ const INHERITED = {
   'packages/built/tsconfig.build.json': JSON.stringify({ compilerOptions: { outDir: './dist', rootDir: './src' } }),
   'packages/built/src/index.ts': 'export const plank = 1;\n',
   'packages/built/src/typed.ts': 'export const nail = 2;\n',
+  'packages/wild/package.json': JSON.stringify({ name: '@acme/wild', exports: { './*': './src/*.ts' } }),
+  'packages/wild/src/oak.ts': 'export const oak = 3;\n',
 };
 
 /** A published package that declares its entry by `typings` alone, naming a declaration file the checkout does not hold. */
@@ -427,7 +432,7 @@ describe('variance ask over a private app that reaches into another package', ()
     expect(typed.out).toMatch(/^@acme\/typed declares an entry this reading could not follow to a source file, .* so none of its names are listed\.$/m);
   });
 
-  it('names the import of a package that is not built and inherits its `outDir`', async () => {
+  it('names the import of a package that is not built and inherits its `outDir`, beside one that publishes a wildcard', async () => {
     checkout(INHERITED);
     expect((await run(['index'])).code).toBe(EXIT_CLEAN);
 
@@ -436,5 +441,7 @@ describe('variance ask over a private app that reaches into another package', ()
     expect(plank.out).toMatch(/^import \{ plank \} from '@acme\/built';$/m);
     const nail = await run(['ask', 'symbol', '--name', 'nail']);
     expect(nail.out).toMatch(/^import \{ nail \} from '@acme\/built\/typed';$/m);
+    const oak = await run(['ask', 'symbol', '--name', 'oak']);
+    expect(oak.out).toMatch(/^import \{ oak \} from '@acme\/wild\/oak';$/m);
   });
 });

@@ -3,7 +3,7 @@
 '@variance-authority/package': patch
 ---
 
-What a workspace publishes is read from its manifests by one reader, in the native addon. `variance index` and `@variance-authority/package` each had their own, so a change to one could leave `ask symbol` and `readOfferings` naming different entries.
+What a workspace publishes is read from its manifests by one reader, in the native addon. `variance index` and `@variance-authority/package` each had their own, and where any package publishes a wildcard the index was built with the second. So one package's wildcard could make `ask symbol` say it cannot tell whether another package, one that inherits its `outDir`, publishes a name.
 
 The checkout `openWorkspace` returns, from `@variance-authority/sense/checkout`, answers two new questions: `offerings(fields)`, the subpaths each published package opens with the source file behind each, and `targets()`, the package names and specifiers an import between packages is followed into. Its `holds(path)`, `text(path)` and `files(dir, pattern)` are gone: they served the reader that was removed. `readTexts`, from the same entry, reads a file's text.
 
