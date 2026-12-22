@@ -37,6 +37,17 @@ describe('an API call with cookies of its own', () => {
     expect(await lostOver('setExtraHTTPHeaders', type, { headers: own })).toEqual(lost);
   });
 
+  it('may be made with cookies a context gives it, where Playwright does not say which', async () => {
+    const { context, call } = contextWithJar();
+    delete (context as unknown as { _options?: object })._options;
+    const lost: string[] = [];
+    await attemptJourney(cookie('mine'), (why) => void lost.push(why)).carry(context);
+    call('fetch', undefined, 'APIRequestContext', { url: 'http://cdn.test/logo.png' })();
+    expect(lost).toEqual([]);
+    call('fetch', undefined, 'APIRequestContext', { url: '/api/price' })();
+    expect(lost).toEqual([expect.stringContaining('which headers')]);
+  });
+
   it('costs nothing where a context sets the header and makes no call', async () => {
     expect(await lostOver('click', 'Frame', {}, own)).toEqual([]);
   });

@@ -66,6 +66,7 @@ describe('doubtOf', () => {
     ['a worker page and none of the spec\'s own', { of: 'worker page', opened: true, own: false }, 'opened a page for no test'],
     ['a request without the journey', { ...request, address: `${shop}?key=secret` }, `a request to ${shop} left`],
     ['a call with cookies of its own', { ...called, headers: [{ name: 'Cookie', value: 'a=b' }] }, 'its own `Cookie` header'],
+    ['a call on a context whose headers nobody says', { ...called, headers: undefined }, 'which headers'],
     ['a context that gives each call its cookies', { ...called, address: undefined, headers: [{ name: 'cookie', value: 'a=b' }] }, 'its own `Cookie` header'],
   ])('does not over %s, and says why', (_, seen, why) => {
     expect(doubtOf(seen)).toContain(why);

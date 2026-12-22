@@ -5,6 +5,7 @@
 **Relates to:** issue 2651,
 [`preconditions.ts`](../../../packages/playwright-test/src/preconditions.ts),
 [`documents.ts`](../../../packages/playwright-test/src/documents.ts),
+[`attempt-journey.ts`](../../../packages/playwright-test/src/attempt-journey.ts),
 [spec 0093](../../specs/0093-a-case-names-its-preconditions.md)
 
 ## Context
@@ -51,12 +52,24 @@ An answer that cannot be read keeps specs, and never skips one:
 - No `_timeoutManager._running.runnable` at all: the test fails at setup, and
   the error names the internal and the Playwright version.
 
+**Two reads beside it follow the same rule**, each for an answer Playwright holds
+and publishes nowhere:
+
+- `_allContexts`, the contexts open as a test starts, one still being opened
+  included. The public `browser.contexts()` needs the browser in hand, which a
+  test that opened its own never gives us. Without it, every spec of a run with
+  `heads` is incomplete.
+- `_options.extraHTTPHeaders`, the headers a context gives each of its API calls.
+  A `Cookie` header among them replaces the journey. Without `_options`, a spec
+  that makes an API call to a service is incomplete.
+
 ## Consequences
 
 - A Playwright release that moves this state makes specs run that could have been
-  skipped. `preconditions.test.ts` and `documents.test.ts` have a case for each
-  shape above.
-- A new private read needs a reason of its own: this decision covers the scope of
-  the running fixture, not Playwright's state at large.
+  skipped. `preconditions.test.ts`, `documents.test.ts` and
+  `own-cookies.test.ts` have a case for each shape above.
+- A new private read needs a reason of its own, and a case for the day it is
+  missing: this decision covers the three reads above, not Playwright's state at
+  large.
 - When Playwright publishes the scope of the running fixture, read that and
   delete `runsForWorker`'s matching.

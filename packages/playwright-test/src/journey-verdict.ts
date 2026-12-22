@@ -49,8 +49,8 @@ type Pairs = readonly { readonly name: string; readonly value: string }[];
 export type Seen =
   /** A request a page or a worker of its sent, and all the browser says of it. */
   | ({ readonly of: 'request'; readonly journeys: Journeys } & SeenRequest)
-  /** The headers an API call to `address` sets itself, or those its context gives to each. A relative address is the service's. */
-  | { readonly of: 'own cookies'; readonly address?: string | undefined; readonly headers: Pairs; readonly journeys: Journeys }
+  /** The headers an API call to `address` sets itself, or those its context gives to each, `undefined` where Playwright does not say them. A relative address is the service's. */
+  | { readonly of: 'own cookies'; readonly address?: string | undefined; readonly headers: Pairs | undefined; readonly journeys: Journeys }
   /** A WebSocket to `address` from a page showing `frames`; `off` where the journey came off before its handshake was known to be through. */
   | { readonly of: 'socket'; readonly address: string; readonly frames: readonly string[]; readonly off: boolean; readonly journeys: Journeys }
   /** The service workers of a context the journey is off. */
@@ -95,13 +95,14 @@ export function doubtOf(seen: Seen): string | undefined {
       return verdictOf(seen, seen.journeys) === 'lost' ? `a request to ${placeOf(seen.address)} left without the journey, or nothing says that it carried it` : undefined;
     case 'own cookies': {
       // Playwright adds none of the jar's to a call that has a `Cookie` header.
-      const cookie = seen.headers.find(({ name }) => name.toLowerCase() === 'cookie')?.value;
+      const cookie = seen.headers === undefined ? '' : seen.headers.find(({ name }) => name.toLowerCase() === 'cookie')?.value;
       const service = seen.journeys.flatMap((journey) => journey?.cookies ?? [])[0]?.url;
       const address = seen.address ?? '';
       if (cookie === undefined || service === undefined || !URL.canParse(address, service)) return undefined;
-      return verdictOf({ address: new URL(address, service).href, cookie }, seen.journeys) === 'lost'
-        ? 'an API call sends its own `Cookie` header, which leaves the journey out'
-        : undefined;
+      if (verdictOf({ address: new URL(address, service).href, cookie }, seen.journeys) !== 'lost') return undefined;
+      return seen.headers === undefined
+        ? 'Playwright does not say which headers a context gives an API call, and one may be a `Cookie` header'
+        : 'an API call sends its own `Cookie` header, which leaves the journey out';
     }
     case 'socket':
       // Nothing says which cookies a handshake took, nor which frame opened it: the browser
