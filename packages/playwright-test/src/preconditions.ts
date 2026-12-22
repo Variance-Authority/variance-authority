@@ -106,32 +106,42 @@ export async function enterDescribes(testInfo: TestInfo): Promise<number> {
 }
 
 /**
- * Whether a fixture the whole worker shares is being set up or torn down now. A
- * fixture whose scope cannot be read counts as one: what it asks for is then
- * kept for every spec, and none is skipped over it.
+ * Whether a fixture the whole worker shares is being set up or torn down now, or
+ * nothing where Playwright names no fixture that runs. A fixture whose scope cannot
+ * be read counts as one: what it asks for is then kept for every spec, and none is
+ * skipped over it.
+ *
+ * Playwright publishes no scope, so this reads what it keeps to itself, as ADR-0104
+ * decides: its own resolver says the scope, and only who a request is charged to
+ * follows from it.
  */
-export function runsForWorker(testInfo: TestInfo): boolean {
+export function runsForWorker(testInfo: TestInfo): boolean | undefined {
   const fixture = (testInfo as unknown as WorkerTestInfo)._timeoutManager?._running?.runnable?.fixture;
-  if (fixture === undefined) return false;
+  if (fixture === undefined) return undefined;
   if (registrations === undefined) {
     const found: Registration[] = [];
-    for (const { fixtures } of testTypes) {
-      const { FixturePool } = fromCommon<{ FixturePool: FixturePool }>('fixtures');
-      for (const last of new FixturePool([...fixtures, ...uses], () => {})._registrations.values()) {
-        for (let each: Registration | undefined = last; each !== undefined; each = each.super) found.push(each);
-      }
-    }
     registrations = found;
+    try {
+      for (const { fixtures } of testTypes) {
+        const { FixturePool } = fromCommon<{ FixturePool: FixturePool }>('fixtures');
+        for (const last of new FixturePool([...fixtures, ...uses], () => {})._registrations.values()) {
+          for (let each: Registration | undefined = last; each !== undefined; each = each.super) found.push(each);
+        }
+      }
+    } catch {
+      // A resolver of another shape: with no declaration read, every fixture is the worker's.
+      registrations = [];
+    }
   }
   const titled = registrations.filter(({ name, customTitle }) => (customTitle || name) === fixture.title);
   // Playwright says no location for its own, and those a worker shares open no page. It says none
   // either for a package whose folder's name starts with its own, whose registration has one.
   if ('location' in fixture && fixture.location === undefined) {
-    return titled.length === 0 || titled.some(({ scope, location }) => scope === 'worker' && location !== undefined && !location.file.startsWith(playwrightFolder() + sep));
+    return titled.length === 0 || titled.some(({ scope, location }) => scope !== 'test' && !location?.file.startsWith(playwrightFolder() + sep));
   }
   // Two fixtures may wear one title, so the `extend` or `test.use` that declared this one tells them apart.
   const declared = titled.filter(({ location }) => location === fixture.location);
-  return declared.length === 0 || declared.some(({ scope }) => scope === 'worker');
+  return declared.length === 0 || declared.some(({ scope }) => scope !== 'test');
 }
 
 /**

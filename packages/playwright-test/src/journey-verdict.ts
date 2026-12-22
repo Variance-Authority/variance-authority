@@ -67,6 +67,8 @@ export type Seen =
   | { readonly of: 'request call'; readonly contexts: number }
   /** Whether Playwright told of every context as it was opened. */
   | { readonly of: 'contexts'; readonly told: boolean }
+  /** Whether Playwright named the fixture that runs, asked while one of ours did. */
+  | { readonly of: 'running fixture'; readonly named: boolean }
   /** Whether a worker opened a page for no test, and a test of the spec one of its `own` there. */
   | { readonly of: 'worker page'; readonly opened: boolean; readonly own: boolean };
 
@@ -132,6 +134,9 @@ export function doubtOf(seen: Seen): string | undefined {
       return seen.contexts === 0 ? undefined : 'a call of a `request` context carries no journey';
     case 'contexts':
       return seen.told ? undefined : 'a context may have been opened that Playwright did not tell of';
+    case 'running fixture':
+      // A worker fixture's request would then be taken for the test's, and only its spec kept for it.
+      return seen.named ? undefined : 'Playwright does not say which fixture runs, so a worker fixture\'s requests cannot be told from a test\'s';
     case 'worker page':
       // What the worker's page ran is folded into the specs that minted a journey there. One that
       // minted none has no row to fold it into, and another worker's may speak for it.

@@ -150,7 +150,7 @@ describe('enterDescribes', () => {
     ['one the file does not declare', { title: 'unheard of', phase: 'setup', location }, true],
     // Playwright shares a worker fixture of its own titled `context`, beside the test's.
     ['the context Playwright makes for the test', { title: 'context', phase: 'setup', location: undefined }, false],
-    ['no fixture', undefined, false],
+    ['no fixture', undefined, undefined],
   ])('says whether the worker shares the fixture that runs now: %s', async (_, fixture, shared) => {
     const { enterDescribes, runsForWorker } = await fresh();
     await enterDescribes(worker({ _requireFile: flags }));
@@ -193,6 +193,46 @@ describe('enterDescribes', () => {
     } finally {
       fixtures.splice(-layers.length);
       (await loaded())._use.pop();
+    }
+  });
+
+  /** Playwright's own modules, as the worker's `require` caches them, whose resolver of fixtures a case replaces. */
+  const common = () => {
+    const playwright = createRequire(createRequire(import.meta.url).resolve('@playwright/test'));
+    const path = playwright.resolve('playwright/lib/common');
+    playwright(path);
+    return playwright.cache[path]!;
+  };
+  type Pool = { _registrations: Map<string, Record<string, unknown>> };
+  type PoolOf = new (...args: unknown[]) => Pool;
+  /** The installed resolver, whose every declaration no longer says `field`. */
+  const without = (field: string) => (FixturePool: PoolOf) =>
+    class extends FixturePool {
+      constructor(...args: unknown[]) {
+        super(...args);
+        for (const each of this._registrations.values()) delete each[field];
+      }
+    };
+  it.each([
+    ['there is no resolver', () => undefined],
+    ['the resolver keeps no declarations', () => class {}],
+    ['a declaration does not say its scope', without('scope')],
+    ['a declaration does not say where it stands', without('location')],
+    ['a declaration does not say its name', without('name')],
+  ])('takes a fixture for the worker\'s where %s', async (_, change) => {
+    const module = common();
+    const kept = module.exports as { fixtures: { FixturePool: PoolOf } };
+    module.exports = { ...kept, fixtures: { ...kept.fixtures, FixturePool: change(kept.fixtures.FixturePool) } };
+    const fixtures = layersOf(await loaded());
+    fixtures.push({ location: { file: '/repo/node_modules/playwright-depot/index.js' }, fixtures: { depot: [() => {}, { scope: 'worker' }] } });
+    try {
+      const { enterDescribes, runsForWorker } = await fresh();
+      await enterDescribes(worker({ _requireFile: flags }));
+      const running = (fixture: object) => runsForWorker(worker({ _timeoutManager: { _running: { runnable: { fixture } } } }));
+      expect([running({ title: 'varianceRecorder', location }), running({ title: 'depot', location: undefined })]).toEqual([true, true]);
+    } finally {
+      fixtures.pop();
+      module.exports = kept;
     }
   });
 

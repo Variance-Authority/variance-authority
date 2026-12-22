@@ -145,6 +145,10 @@ describe('a worker, while no test runs', () => {
 
     const request = {};
     await tell('runAfterCreateRequestContext', request);
+    // Neither asks a service for anything.
+    await tell('onApiCallBegin', call, { type: 'APIRequestContext', method: 'storageState' });
+    await tell('onApiCallBegin', call, { type: 'Page', method: 'fetch' });
+    expect(told).toEqual([]);
     await tell('onApiCallBegin', call, fetch);
     expect(told).toEqual(['the worker called']);
     await tell('runBeforeCloseRequestContext', request);

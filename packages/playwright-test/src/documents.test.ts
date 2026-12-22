@@ -179,16 +179,21 @@ describe('the `context` fixture', () => {
     expect(owners).toEqual(['tests/shop.spec.ts', undefined, 'tests/shop.spec.ts', undefined]);
   });
 
-  it.each([
+  const client = { _instrumentation: { addListener: () => {}, removeListener: () => {} }, _allContexts: () => [] };
+  it.each<[string, string[], object, string[], object?]>([
     ['which contexts are open, in a run that names heads', ['shop'], { _instrumentation: { addListener: () => {}, removeListener: () => {} } }, ['the worker called']],
     ['which contexts are made, in a run that names heads', ['shop'], { _allContexts: () => [] }, ['the worker called']],
     ['either, in a run that names none', [], {}, []],
-  ])('believes no spec of a worker whose Playwright cannot say %s', async (_, heads, playwright, expected) => {
+    ['which fixture runs, in a run that names heads', ['shop'], client, ['the worker called'], {}],
+    ['which fixture runs, in a run that names none', [], client, [], {}],
+    ['nothing: it says all of it', ['shop'], client, []],
+  ])('believes no spec of a worker whose Playwright cannot say %s', async (_, heads, playwright, expected, runnable: object = { fixture: { title: 'varianceDocuments' } }) => {
     const told: string[] = [];
     const recorder = { ...recorderCarrying(0), heads, doubt: () => void told.push('the worker called') } as unknown as ExecutionRecorder;
     const [documents] = varianceDocumentFixtures.varianceDocuments as unknown as [DocumentsFixture];
 
-    await documents({ playwright, varianceRecorder: recorder, varianceEvents: {} }, async () => {}, { ...testInfo });
+    const info = { ...testInfo, _timeoutManager: { _running: { runnable } } };
+    await documents({ playwright, varianceRecorder: recorder, varianceEvents: {} }, async () => {}, info);
 
     expect(told).toEqual(expected);
   });

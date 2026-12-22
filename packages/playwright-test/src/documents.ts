@@ -85,8 +85,12 @@ export const varianceDocumentFixtures: Fixtures<
       // yet and is on no list of ours. Unanswered, one could keep another test's journey,
       // and one made where nobody listens would carry none.
       const runner = playwright as { readonly _allContexts?: () => readonly BrowserContext[] };
-      const why = doubtOf({ of: 'contexts', told: client !== undefined && runner._allContexts !== undefined });
-      if (varianceRecorder.heads.length > 0 && why !== undefined) varianceRecorder.doubt(undefined, why);
+      if (varianceRecorder.heads.length > 0) {
+        const why = doubtOf({ of: 'contexts', told: client !== undefined && runner._allContexts !== undefined })
+          // This fixture runs now, so an answer that none does is no answer.
+          ?? doubtOf({ of: 'running fixture', named: runsForWorker(testInfo) !== undefined });
+        if (why !== undefined) varianceRecorder.doubt(undefined, why);
+      }
       const origin = journeyOrigin(varianceEvents, testInfo);
       const documents = testDocuments(varianceRecorder, testInfo, origin);
       await endBetweenTests(varianceRecorder, documents.journey.mint, varianceRecorder.owner(testInfo));
@@ -216,7 +220,7 @@ function testDocuments(
   let opened: Statement | undefined;
   let late = false;
   let lost = false;
-  const journey = attemptJourney(() => recorder.join(owner, origin, subject), (why) => recorder.doubt(owner, why), workerAsking(recorder, () => runsForWorker(testInfo)));
+  const journey = attemptJourney(() => recorder.join(owner, origin, subject), (why) => recorder.doubt(owner, why), workerAsking(recorder, () => runsForWorker(testInfo) === true));
   let closed = false;
   let draining: Promise<void> = Promise.resolve();
   // What the pages sent, told only where a story is written.
