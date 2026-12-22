@@ -1,6 +1,5 @@
 import { execFile } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
-import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,7 +7,7 @@ import { promisify } from 'node:util';
 import { describe, expect, it } from 'vitest';
 import { EXIT_CLEAN, EXIT_OPERATOR } from '../exit.js';
 import { run } from './ask-packages.fixture.js';
-import { recorded, records, snapshot, SOURCES, useProvesEnvironment } from './proves.fixture.js';
+import { freePort, recorded, records, snapshot, SOURCES, useProvesEnvironment } from './proves.fixture.js';
 
 /** `variance proves`, through the command a person types, over a recorded test and a command that runs it. */
 
@@ -178,14 +177,14 @@ describe('variance proves', () => {
     expect(answered.out).toContain('\n  src/ready.mjs:1-3  function ready  returns nothing  not broken: no process the command started read the file, so the break was not run\n');
   });
 
-  it('names a break whose run enters only the other of two regions the walk names alike as not reached, not as a survivor', async () => {
+  it('names a break whose run enters only the other of two regions the walk names alike as not judged, not as a survivor', async () => {
     await recorded();
     const marker = join(mkdtempSync(join(tmpdir(), 'va-proves-pair-')), 'ran');
 
     const answered = await run(['proves', '--file', 'test/pair.check.mjs', '--name', 'pairs', '--', ...records('pairs', 'test/pair.check.mjs', { args: [marker] })]);
 
     expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
-    expect(answered.out).toMatch(/\n {2}src\/pair\.mjs:2 [^\n]*returns nothing {2}0\/1 failed; 1 not reached\n/);
+    expect(answered.out).toMatch(/\n {2}src\/pair\.mjs:2 [^\n]*returns nothing {2}0\/1 failed; 1 not judged\n/);
   });
 
   it('leaves unbroken a region whose break is the form a callback the walk names alike already holds, which the record cannot tell apart', async () => {
@@ -252,7 +251,8 @@ describe('variance proves', () => {
     }
   });
 
-  it('names a break the test passed without its run entering the region as not reached, not as a survivor', async () => {
+  // A test answered by a server that was up before the ask leaves this same record.
+  it('names no break of a test whose runs enter nothing of the code as reached or as a survivor, and says that no run judged it', async () => {
     await recorded({ 'test/idle.check.mjs': "import { existsSync, writeFileSync } from 'node:fs';\nimport { total } from '../src/total.mjs';\nif (!existsSync(process.argv[2])) {\n  writeFileSync(process.argv[2], '');\n  total(2, 3);\n}\n" });
     const marker = join(mkdtempSync(join(tmpdir(), 'va-proves-idle-')), 'ran');
 
@@ -260,7 +260,7 @@ describe('variance proves', () => {
 
     expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
     expect(answered.out).not.toContain('survived');
-    expect(answered.out).toContain('\n  src/total.mjs:1-3  function total  returns nothing  0/1 failed; 1 not reached\n');
+    expect(answered.out).toContain("\n  src/total.mjs:1-3  function total  returns nothing  0/1 failed; 1 not judged\n");
   });
 
   it('names a break whose run left no record as not judged, and a canary whose run left none as saying nothing, and does not guess from the exit code', async () => {
@@ -276,12 +276,7 @@ describe('variance proves', () => {
 
   it('runs the command one run at a time where the unbroken runs collide on a fixed port and one alone does not, and judges every break', async () => {
     // A free port, then a check that holds it as a web server does while its test runs, and stops when another run holds it.
-    const port = await new Promise<number>((done) => {
-      const probe = createServer().listen(0, () => {
-        const { port: free } = probe.address() as { port: number };
-        probe.close(() => done(free));
-      });
-    });
+    const port = await freePort();
     const server = `import { createServer } from 'node:net';\nconst server = createServer().once('error', () => process.exit(1)).listen(${port}, () => setTimeout(() => server.close(), 500));\nawait new Promise((done) => server.once('close', done));\n`;
     await recorded({ 'test/server.check.mjs': `${server}await import('./total.check.mjs');\n` });
 

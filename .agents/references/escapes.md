@@ -89,3 +89,9 @@ which then says which question would have seen the test.
    variable that switched what a test compares with, and 211 s on every pull
    request. A harness that makes the comparison itself leaves nothing to forget
    and runs nothing twice. #2977.
+20. **Can the evidence this decision reads tell its two causes apart, and is
+   there a run that can?** Where it cannot, reading it more closely guesses.
+   `proves` compared how copies of one test ended to infer whether they had
+   collided, and each review found another way copies collide without
+   differing. One run with nothing beside it says which it was. The fidelity
+   reviewer asks it of every diff that infers a cause. #2957.

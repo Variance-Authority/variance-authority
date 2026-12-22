@@ -16,7 +16,10 @@ export function standaloneEndEnv(cache: string): Record<string, string> {
   return { [standalone.ENDS_VARIABLE]: endedIn(cache) };
 }
 
-/** The finished outcomes a stopped runner managed to write, by exact test name. */
+/**
+ * The finished outcomes a stopped runner managed to write, by exact test name.
+ * They do not say whose text a test ran over.
+ */
 export async function stoppedEnds(cache: string, root: string, file: string): Promise<ReadonlyMap<string, RunEnd | undefined>> {
   const directory = endedIn(cache);
   const streams = await readdir(directory).catch((error: NodeJS.ErrnoException) => {
@@ -31,7 +34,7 @@ export async function stoppedEnds(cache: string, root: string, file: string): Pr
       if (physical(row.file) !== real) continue;
       const attempt = observedAttempt(row.invocation, 'failed', row.failure);
       const last = recordedAttempt(row.name, attempt, root);
-      found.set(row.name, found.has(row.name) ? undefined : { stopped: true, entered: false, last, asked: file });
+      found.set(row.name, found.has(row.name) ? undefined : { stopped: true, text: 'unnamed', last, asked: file });
     }
   }
   return found;

@@ -50,19 +50,37 @@ those, and counts each other judged test as not judged; one they judged no
 test of says so. One they could not judge at all gets a run of its own after
 the regions' breaks, unless its switch cannot go in, which leaves it not broken.
 That run sees its function entered, not the break reached, so a test that
-passes there with its function entered reads `not judged`, one that never
-entered it reads `not reached`, and only a stop gives a verdict. A fine break a
+passes there reads `not judged`, and only a stop gives a verdict. A fine break a
 shared run went quiet or exited under was reached there, so a pass in its run
 of its own reads as a region's does. Under a runner without the seam a line under the rows counts the
 fine breaks not tried. A run of its own serves the break under the same command
 and reads what happened to that break's candidate tests. Up to four such runs go
-at once, and the run with nothing broken goes as wide. Runs at once that collide, as a Playwright
-`webServer` on a fixed port or one build folder does, leave a test stopped, or
-with no record, in some of its copies. The run with nothing broken then goes once more, alone, and
-when that run keeps more tests, every run of the ask goes one at a time, and so
-does a later ask that reuses its answer: it costs time and asks nothing of the
-configuration. When it keeps no more, a test that stops in only some of its
-copies is left out, since its stop on a break could be the copies colliding. The break is served
+at once, and the run with nothing broken goes as wide. Runs at once can collide, as a Playwright
+`webServer` on a fixed port or one build folder does, and a test that stops
+there leaves the same record as one that stops by itself. So where any asked test
+stops, or leaves no record, in some copy, the run with nothing broken goes once
+more, alone. When that run keeps more tests, every run of the ask goes one at a
+time, and so does a later ask that reuses its answer: it costs time and asks
+nothing of the configuration. When it keeps no more, those tests are left out.
+Runs can also collide and still pass, when a test asks a server that another run
+started. So a test judges a break only when it entered the region in the text its
+own run was served. Any other end may be about another run's text and judges
+nothing. A test that runs the region in its own process and also
+uses a server or a build folder that another run can hold or overwrite can
+still be judged wrongly: it may end as that run's break decides. Give such a test
+a free port and a folder of its own, or check its row by hand. A break that none of its tests judged goes once more,
+alone, after the others, which costs at most one more run of it; the first line
+counts such a break once. Where one test judged it and another did not, the
+other reads `not judged`, and the next ask asks it alone of the two. `Not judged`
+is never kept, so each later ask pays for those runs again. From a run alone a
+stop also counts when a hook, the file's load or another test of the file ran
+the region: nothing but the break changed since the test passed, unless another
+program took its port after an earlier ask kept that pass. A pass there
+still judges nothing, since a server that was up before the ask may have
+answered it. Under Jest, a failure that a run wrote before it was killed at its
+deadline leaves no record of the region; it counts from a run alone too. A break
+that fails the file before any test of it starts, in a run that ends in time,
+reads `not judged`. The break is served
 to the processes the command starts, so `variance` writes no file of the
 checkout, and the command records to a scratch directory, so the record stays
 as it was; what the command itself writes in the checkout stays there. A
@@ -93,7 +111,11 @@ one. The canary is also inconclusive if it cannot start, no process
 reads the files or the run is still going after ten minutes, the bound the
 unbroken run has. Check the message below the rows.
 The command still judges individual breaks, but a survivor needs
-independent verification in these cases.
+independent verification in these cases. A server that was up before the
+ask, as under Playwright's `reuseExistingServer`, keeps a test that reaches the
+code only through it from its run's own text. Each row then says that no process read the file, or counts its tests
+`not judged`, and the message says that the canary's run left no record that
+they ran over its text: stop the server and ask again.
 
 An unbroken Rust row names the recorded cases it could not judge. If the row
 counts more cases than it names, use `covering` on the same region to find them.
@@ -134,7 +156,8 @@ breaks to capture the attribution.
 
 Each row names one break and shows how many of its candidate tests failed or
 proved it, along with the first names of those that survived. A passing candidate
-reads `not reached` when the run records that it missed the break. Which
+reads `not reached` when its attempt with nothing broken entered the region
+around the break and missed the break itself. Which
 failure count the row shows depends on what the break changes.
 
 Below the rows, `Tests that survived a break` names every survivor once:
@@ -189,29 +212,34 @@ count the row says how those tests stopped, where its run's record says:
 `timed out` is the runner's own limit, from a runner that records a limit
 apart from a failure, Playwright among them; under the others a limit reads as
 the line its error names. `Not reached` is a
-test that passed the break without its run entering the region: that run did
-not exercise it, so the pass says nothing about the test's assertions. Tests of
+test whose attempt with nothing broken, in a run many tests share, never came to
+the break: it was not tried on that test, so the row says nothing about the
+test's assertions. It is wrong for a test that asks a server another run holds:
+the region ran in that server, not in the test's own run. Tests of
 one full name in a file, and one test that two projects run, answer as one test:
 it failed when any of them did, and it survived only when each is known to have
 passed. Jest's report does not say which of them it failed, so one that ran to
 its end reads `not judged` there, and with nothing broken it counts as passing
 only when the whole command exits 0; give each test its own name, or ask with a
 command that runs one project. `Not
-judged` is a run that left no record of how the test ended, or a pass that
-entered the function in the run of its own of a fine break the shared runs
-left unjudged, which never shows the break reached. `Hung` is a break
+judged` is a run that left no record of how the test ended, a test that did not
+enter the region in its own run's text of the file, or a pass in the run of its
+own of a fine break the shared runs left unjudged, which never shows the break
+reached. `Hung` is a break
 that kept the test going past its deadline, so it was stopped after it read
-the broken file: neither a pass nor a failure. Where the test repeats in a run
-its file's tests share, the deadline is three times its own attempt with
+the broken file: neither a pass nor a failure. It is not kept, so the next ask
+tries it again. Beside other runs the test may have waited on another run's
+server: ask about that one function with `--function` to tell. Where the test
+repeats in a run its file's tests share, the deadline is three times its own attempt with
 nothing broken and at least a quarter of a second, so a test of one second may
 take two under a break but not five; in a run of its own, and for a break that
 never yields to the runner in a shared run, it is five times the slower of the
 whole unbroken run and the canary's, and at least two seconds: the canary is
 the first run on changed text, so it pays the start-up and transform a run of
 its own pays, which the unbroken run did not. `not broken` names why a region was left alone: its source
-changed since the recording, the record holds no one region at its lines, or no
+changed since the recording, the record holds no one region at its lines, no
 process the command started read the file, which happens when a bundler or the
-browser reads it rather than Node. The breaks past the cap are counted on a
+browser reads it rather than Node or when a server was already up. The breaks past the cap are counted on a
 line of their own.
 
 Treat a `survived` row as a candidate only when the canary worked, the

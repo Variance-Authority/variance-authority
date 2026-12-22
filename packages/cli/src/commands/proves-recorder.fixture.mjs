@@ -4,6 +4,8 @@
 // `--exit` overrides the exit code. `--unbroken-only` records runs over committed text.
 // `--unfinished` marks the file's run incomplete. `--stalls-shared` exits a shared run
 // under its first break. `--case-only-suite` adds a sibling record with cases and no coverage.
+// A module a check ran as a page was served it comes as a `data:` URL that names its file and holds its text.
+// Where that text is not the run's own, its row holds no region, as a captured page's does.
 
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
@@ -57,11 +59,14 @@ function ranCase({ check, rest }, id) {
   const seen = new Map();
   for (const entry of readdirSync(coverage)) {
     for (const { url, functions } of JSON.parse(readFileSync(join(coverage, entry), 'utf8')).result) {
-      if (url.startsWith('file:') && functions.some(({ ranges }) => ranges.some(({ count }) => count > 0))) {
-        const module = relative(root, fileURLToPath(url));
-        const text = readFileSync(join(root, module), 'utf8');
+      const served = /^data:text\/javascript;file=(?<file>[^,]+),(?<text>[^]*)$/u.exec(url)?.groups;
+      if ((served !== undefined || url.startsWith('file:')) && functions.some(({ ranges }) => ranges.some(({ count }) => count > 0))) {
+        const module = served?.file ?? relative(root, fileURLToPath(url));
+        const own = readFileSync(join(root, module), 'utf8');
+        const text = served === undefined ? own : decodeURIComponent(served.text);
         const lineAt = (offset) => text.slice(0, offset).split('\n').length;
         seen.set(module, {
+          own: text === own,
           named: new Map(functions.map(({ functionName, ranges }) => [functionName, ranges[0].count > 0])),
           // The callbacks V8 names nothing, by the line each starts on.
           anonymous: new Map(functions.filter(({ functionName }) => functionName === '').map(({ ranges }) => [lineAt(ranges[0].startOffset), ranges[0].count > 0])),
@@ -90,12 +95,13 @@ const status = cases.find((each) => each.status !== 0)?.status ?? 0;
 
 const wasEntered = (seen, module, row) => {
   const functions = seen.get(module);
-  if (functions === undefined) return false;
+  if (functions === undefined || !functions.own) return false;
   // A callback is entered when the function that starts on its line was called, and by its enclosing function when none does.
   if (row.name.includes('/') && functions.anonymous.has(row.startLine)) return functions.anonymous.get(row.startLine);
   return functions.named.get(row.name.split('/')[0]) ?? true;
 };
 const seenBy = (file) => cases.some(({ seen }) => seen.has(file));
+const ownText = (file) => cases.every(({ seen }) => seen.get(file)?.own !== false);
 
 const declared = JSON.parse(process.env.PROVES_REGIONS ?? '{}');
 const committed = (file) => spawnSync('git', ['show', `HEAD:${file}`], { cwd: root, encoding: 'utf8' }).stdout;
@@ -111,7 +117,7 @@ const { testCoverageFile } = await import(sense['record-location']);
 const tests = cases.map(({ id, name, stopped }) => ({ id, file: testFile, name, stopped }));
 const modules = Object.entries(declared).filter(([file]) => seenBy(file)).map(([file, regions]) => {
   const cut = sourceCut(readFileSync(join(root, file), 'utf8'), join(root, file), 'presence');
-  return { file, sourceDigest: cut.sourceDigest, rows: cut.rows.map((row) => ({ row, entered: regions.includes(`${row.name} ${row.path}`) ? cases.flatMap(({ seen }, at) => (wasEntered(seen, file, row) ? [at] : [])) : [] })) };
+  return { file, sourceDigest: cut.sourceDigest, instrumented: ownText(file), rows: (ownText(file) ? cut.rows : []).map((row) => ({ row, entered: regions.includes(`${row.name} ${row.path}`) ? cases.flatMap(({ seen }, at) => (wasEntered(seen, file, row) ? [at] : [])) : [] })) };
 });
 const none = 0xffffffff;
 const at = testCoverageFile(root, { suite });
@@ -122,10 +128,10 @@ await writeTestCoverage(at, {
   commit: spawnSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).stdout.trim(),
   // Each file the run ran under, by the digest of its text, as a runner names them: the test's own file first, then each check.
   tests: [{ file: testFile, complete, preconditions: [...new Set([testFile, ...cases.map(({ check }) => check)])].map((file) => ({ name: file, digest: sourceCut(readFileSync(join(root, file), 'utf8'), join(root, file), 'presence').sourceDigest })) }],
-  modules: modules.map(({ file, sourceDigest, rows }) => ({
+  modules: modules.map(({ file, sourceDigest, instrumented, rows }) => ({
     file,
     sourceDigest,
-    instrumented: true,
+    instrumented,
     blocks: rows.map(({ row, entered }) => ({ ...row, testFiles: entered.length === 0 ? [] : [testFile] })),
   })),
 });
