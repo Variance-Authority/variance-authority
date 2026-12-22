@@ -10,7 +10,7 @@
  * listed once a subject, where it ranks first.
  */
 
-import { kindOf } from './grow-values-classes.js';
+import { ONE_VALUE, kindOf } from './grow-values-classes.js';
 import type { ParameterValues, UnhandedClass } from './grow-values.js';
 
 /**
@@ -29,10 +29,10 @@ export function ranked(values: readonly ParameterValues[]): readonly ParameterVa
   const rows = values.flatMap((one, entry) => one.unhanded.map((row) => ({ entry, row, kinds: kinds.get(subject(one))!.size })));
   // A sort is stable: a tie keeps the entries' order, and the guards' within one.
   rows.sort((a, b) => b.kinds - a.kinds || a.row.tier - b.row.tier || a.row.line - b.row.line);
-  // Two values compared with share a class, and their arbitraries tell them apart.
+  // Two values compared with share a class, and their arbitraries tell them apart; a class of one value needs none.
   const said = new Set<string>();
   const once = rows.filter(({ entry, row }) => {
-    const asked = JSON.stringify([subject(values[entry]!), row.class, row.arbitrary]);
+    const asked = JSON.stringify([subject(values[entry]!), ONE_VALUE.has(row.class) ? row.class : row.arbitrary ?? row.class]);
     return !said.has(asked) && said.add(asked);
   });
   const listing = new Set(once.map(({ entry }) => entry));

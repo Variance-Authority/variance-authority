@@ -12,6 +12,9 @@ export const FAMILIES: readonly (readonly string[])[] = [
   ['0n', 'bigint'],
 ];
 export const NULLISH: readonly string[] = ['undefined', 'null'];
+
+/** The classes of one value: whatever arbitrary spells it, it is the same input. */
+export const ONE_VALUE: ReadonlySet<string> = new Set([...NULLISH, 'false', 'true', '0', '0n', 'NaN', "''"]);
 /** A value standing for each class no case handed, put to a guard as the case would. */
 export const SAMPLE: ReadonlyMap<string, unknown> = new Map<string, unknown>([
   ['0', 0], ['neg', -1], ['num', 1], ['NaN', Number.NaN], ["''", ''], ['str', 'a'], ['Array(0)', []], ['Array(1)', [0]], ['Array(n)', [0, 0]],

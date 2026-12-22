@@ -771,8 +771,10 @@ its first such read, with no arbitrary. A handed object, whatever it
 holds, a handed `undefined` or `null`, or a string the record cut short leaves
 it out. A falsy candidate that a condition or `??` sends where a handed falsy
 value of another family went is listed as read as that handed class.
-`undefined` and `null` are one family, so `options ?? {}` that was given
-`undefined` does not list `null`. A candidate no guard tells apart is left
+`undefined` and `null` are one family: where one of them was given and every
+guard of the value sends both the same way, the other is not listed, so
+`options ?? {}` that was given `undefined` does not list `null`. Another guard
+that tells them apart, such as `options === undefined`, brings it back. A candidate no guard tells apart is left
 out, so a parameter no guard reads lists only its handed classes.
 
 The candidates of a function are listed in one order. First come those of a

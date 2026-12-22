@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { ranked } from './grow-values-rank.js';
-import type { ParameterValues } from './grow-values.js';
+import type { ParameterValues, UnhandedClass } from './grow-values.js';
 
-const row = (kind: string, tier: 1 | 2, line: number) => ({ class: kind, tier, line, guard: `g${line}` });
+const row = (kind: string, tier: 1 | 2, line: number): UnhandedClass => ({ class: kind, tier, line, guard: `g${line}` });
 const handed = (...classes: string[]) => classes.map((kind) => ({ class: kind, cases: 1 }));
 const order = (values: readonly ParameterValues[]) => values.map((one) => `${one.site ?? one.name}: ${one.unhanded.map((x) => x.class).join(' ')}`);
 
@@ -86,6 +86,22 @@ describe('the order of a function\'s values', () => {
       local('x@3:1', 'x@2:7', ['str'], compared(3, 7)),
       local('x@5:1', 'x@2:7', ['str'], compared(5, 8)),
     ]))).toEqual(['x@3:1: num', 'x@5:1: num']);
+  });
+
+  it.each([
+    ['0', 'fc.constant(0)', 'fc.constantFrom(0, -0)'], ["''", 'fc.constant("")', "fc.constant('')"],
+  ])('names %s once for a local one guard compares with it and another reads as a condition', (kind, literal, whole) => {
+    expect(order(ranked([
+      local('x@3:1', 'x@2:7', ['str'], { ...row(kind, 1, 3), arbitrary: literal }),
+      local('x@5:1', 'x@2:7', ['str'], { ...row(kind, 1, 5), arbitrary: whole }),
+    ]))).toEqual([`x@3:1: ${kind}`, 'x@5:1: ']);
+  });
+
+  it('names a compared value once, where one site held another value of its class and one held none', () => {
+    expect(order(ranked([
+      local('x@3:1', 'x@2:7', ['num'], { ...row('7', 1, 3), arbitrary: 'fc.constant(7)' }),
+      local('x@5:1', 'x@2:7', ['str'], { ...row('num', 1, 5), arbitrary: 'fc.constant(7)' }),
+    ]))).toEqual(['x@3:1: 7', 'x@5:1: ']);
   });
 
   it('keeps an entry of no class before the entry it came before, and parts an entry where another\'s class ranks between two of its own', () => {

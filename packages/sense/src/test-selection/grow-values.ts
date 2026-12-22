@@ -10,7 +10,7 @@
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { arbitraryOf, classArbitrary } from './grow-arbitraries.js';
 import { lacking, lengthOf, literalsOf, offered, orderedAgainst } from './grow-values-candidates.js';
-import { beforeAmbiguity, classOf, kindOf, THROWS, type Candidate, type HandedCandidate } from './grow-values-classes.js';
+import { beforeAmbiguity, classOf, kindOf, NULLISH, THROWS, type Candidate, type HandedCandidate } from './grow-values-classes.js';
 import { BINDING, handedOf } from './grow-values-notes.js';
 import { guardText, outcome } from './grow-values-outcome.js';
 import type { ParameterTest } from './grow-values-parts.js';
@@ -108,7 +108,10 @@ export interface UnhandedClass {
    * any value that has the member, which none handed has.
    */
   readonly class: string;
-  /** `1`: a guard sends it where nothing handed went. `2`: a guard sends it where a handed falsy value of another kind went. */
+  /**
+   * `1`: a guard sends it where nothing handed went. `2`: a guard sends it where a handed falsy value of another kind went,
+   * or, for `undefined` and `null`, where the other went, and another guard may send the two apart.
+   */
   readonly tier: 1 | 2;
   /** The first guard, by line, that tells it apart. */
   readonly line: number;
@@ -244,11 +247,17 @@ export function valuesOf(
     const guard = sites.get(site)!, said = guard.never ?? [];
     return said.some((kind) => held.get(guard.binding ?? site)!.has(kind)) ? [] : said;
   };
+  // A local is noted at a site for each guard that reads it, and is one value at all of them.
+  const bound = new Map<string, ParameterGuard[]>();
+  for (const guard of guards) {
+    const key = guard.binding ?? guard.site;
+    if (key != null) (bound.get(key) ?? bound.set(key, []).get(key)!).push(guard);
+  }
   return [
     ...named.map((name) => parameter(name, shown.get(name) ?? new Map(), own.filter((guard) => guard.name === name), omitted.get(name), reach, reads.filter((read) => read.name === name))),
     // Each value no parameter holds after what was handed, in the order its guards first read it.
     ...[...sites].map(([site, { name, returned, local, binding }]) => ({
-      ...parameter(name, shown.get(site) ?? new Map(), guards.filter((guard) => guard.site === site), undefined, undefined, [], never(site)),
+      ...parameter(name, shown.get(site) ?? new Map(), guards.filter((guard) => guard.site === site), undefined, undefined, [], never(site), bound.get(binding ?? site)),
       site,
       ...(local == null ? {} : { local }), ...(returned == null ? {} : { returned }), ...(binding == null ? {} : { binding }),
     })),
@@ -266,6 +275,7 @@ function parameter(
   reach?: FunctionHops,
   reads: readonly MemberRead[] = [],
   never: readonly string[] = [],
+  everywhere: readonly ParameterGuard[] = guards,
 ): ParameterValues {
   const byClass = new Map<string, Set<string>>();
   for (const [value, cases] of shown) {
@@ -284,7 +294,7 @@ function parameter(
     if (never.includes(candidate.class)) return [];
     // A class offered for its length is told apart at a guard that asks for that length.
     const asks = (guard: ParameterGuard): boolean => guard.subject === 'length' && literalsOf(guard).includes(lengthOf(candidate, candidate));
-    const ranked = rank(candidate, candidate.partly === 'length' ? ordered.filter(asks) : ordered, put.handed);
+    const ranked = rank(candidate, candidate.partly === 'length' ? ordered.filter(asks) : ordered, put.handed, everywhere);
     return ranked === undefined ? [] : [{ ...ranked, ...given(arbitraryOf(candidate)) }];
   });
   return { name, handed, unhanded: [...unhanded.filter((one) => one.tier === 1), ...lacking(put.handed, reads), ...unhanded.filter((one) => one.tier === 2)] };
@@ -294,9 +304,11 @@ function parameter(
  * Where a guard first tells an unhanded class apart: tier 1 where it sends it where no handed value went, and else where it
  * orders a number and the class is `NaN`, or where it orders a length against a bound that varies and the class is empty; tier 2,
  * for a falsy one, where a truthiness, nullish or member guard sends it where a handed falsy value of another kind, as
- * `kindOf` has it, went. None where no guard does: nothing in the code says it matters.
+ * `kindOf` has it, went. `undefined` and `null` are of one kind: beside a handed one the other has a tier 2 only where some
+ * guard of `everywhere`, all that read the value, may send the two apart. None where no guard does: nothing in the code says
+ * it matters.
  */
-function rank(candidate: Candidate, guards: readonly ParameterGuard[], observed: readonly Candidate[]): UnhandedClass | undefined {
+function rank(candidate: Candidate, guards: readonly ParameterGuard[], observed: readonly Candidate[], everywhere: readonly ParameterGuard[]): UnhandedClass | undefined {
   let unordered: ParameterGuard | undefined;
   for (const guard of guards) {
     const went = new Set(observed.map((one) => outcome(guard, one)));
@@ -310,13 +322,22 @@ function rank(candidate: Candidate, guards: readonly ParameterGuard[], observed:
   const bound = guards.find((guard) => emptyAtBound(guard, candidate));
   if (bound !== undefined) return { class: candidate.class, tier: 1, line: bound.line, guard: guardText(bound), empty: true };
   if (candidate.value) return undefined;
+  const nullish = NULLISH.includes(candidate.class);
+  const twin = nullish ? observed.find((one) => NULLISH.includes(one.class)) : undefined;
+  if (twin !== undefined && everywhere.every((guard) => sameWay(guard, candidate, twin))) return undefined;
   for (const guard of guards) {
     if (guard.subject !== 'value' || !CONFLATING.has(guard.test)) continue;
     const went = outcome(guard, candidate);
-    const with_ = observed.find((one) => !one.value && kindOf(one.class) !== kindOf(candidate.class) && outcome(guard, one) === went);
+    const with_ = observed.find((one) => !one.value && (nullish || kindOf(one.class) !== kindOf(candidate.class)) && outcome(guard, one) === went);
     if (with_ !== undefined) return { class: candidate.class, tier: 2, line: guard.line, guard: guardText(guard), conflated: with_.class };
   }
   return undefined;
+}
+
+/** Whether a guard is known to send two values the same way. */
+function sameWay(guard: ParameterGuard, one: Candidate, other: Candidate): boolean {
+  const went = outcome(guard, one);
+  return went !== 'unknown' && went === outcome(guard, other);
 }
 
 /**
