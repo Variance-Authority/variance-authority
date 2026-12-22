@@ -5598,6 +5598,7 @@ __metadata:
     "@variance-authority/sense": "workspace:^"
     oxc-parser: "npm:^0.157.0"
     oxc-resolver: "npm:^11.24.2"
+    yaml: "npm:^2.9.0"
   languageName: unknown
   linkType: soft
 

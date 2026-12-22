@@ -1,6 +1,7 @@
 import { resolve } from 'node:path';
-import { type WorkspaceCheckout, type WorkspacePackage, type WorkspaceTargets, openWorkspace } from '@variance-authority/sense/checkout';
-import type { ImportTargets } from './entry.js';
+import { type WorkspaceCheckout, type WorkspacePackage, openWorkspace } from '@variance-authority/sense/checkout';
+import { type ImportTargets, importTargets } from './entry.js';
+import { parsed } from './manifest-read.js';
 
 /**
  * What a workspace publishes, read from the manifests rather than from a build.
@@ -73,8 +74,7 @@ export interface WorkspaceManifests {
 
 /** The workspace packages an import between packages is followed into, from the manifests alone. */
 export function readImportTargets(root: string): ImportTargets {
-  // bound: the packages the workspace declares, one entry per manifest.
-  return targetsOf(openWorkspace(resolve(root)).targets());
+  return targetsOf(openWorkspace(resolve(root)));
 }
 
 /**
@@ -88,8 +88,7 @@ export function readWorkspaceManifests(
   options: OfferingOptions = {},
   checkout: WorkspaceCheckout = openWorkspace(resolve(root)),
 ): WorkspaceManifests {
-  const read = checkout.offerings(options.offered ?? OFFERED);
-  return { offerings: read.packages.map((read) => offeringOf(read, options)), targets: targetsOf(read.targets) };
+  return { offerings: offeringsOf(checkout, options), targets: targetsOf(checkout) };
 }
 
 /**
@@ -102,11 +101,16 @@ export function readWorkspaceManifests(
  * drop the subpath.
  */
 export function readOfferings(root: string, options: OfferingOptions = {}): readonly Offering[] {
-  return openWorkspace(resolve(root)).offerings(options.offered ?? OFFERED).packages.map((read) => offeringOf(read, options));
+  return offeringsOf(openWorkspace(resolve(root)), options);
 }
 
-function targetsOf(read: WorkspaceTargets): ImportTargets {
-  return { published: new Set(read.published), unentered: new Set(read.unentered), declared: new Set(read.declared) };
+function offeringsOf(checkout: WorkspaceCheckout, options: OfferingOptions): readonly Offering[] {
+  return checkout.offerings(options.offered ?? OFFERED).map((read) => offeringOf(read, options));
+}
+
+function targetsOf(checkout: WorkspaceCheckout): ImportTargets {
+  // bound: one row per workspace member the root lists, never per file.
+  return importTargets(checkout.members().map(({ path, text }) => parsed(path, text)));
 }
 
 /** One package as it was read; throws the first thing not read of it unless `tolerant`. */

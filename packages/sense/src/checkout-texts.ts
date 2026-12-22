@@ -2,7 +2,7 @@
 
 import { native, nativeRefusal } from './addon.js';
 import type { NativeScanner } from './native.js';
-import type { CheckoutLook, NativeWorkspaceCheckout, WorkspaceOfferings, WorkspaceTargets } from './native-checkout.js';
+import type { CheckoutLook, NativeWorkspaceCheckout, WorkspacePackage } from './native-checkout.js';
 
 /** One file's text, or why it is not read. */
 export type CheckoutText = { readonly text: string } | { readonly unread: string };
@@ -62,12 +62,7 @@ export interface WorkspaceCheckout {
    * each, the `offered` fields of its manifest, and what could not be read.
    * Throws as {@link WorkspaceCheckout.members} does.
    */
-  offerings(offered: readonly string[]): WorkspaceOfferings;
-  /**
-   * What an import between members is followed into, from the manifests alone.
-   * Throws as {@link WorkspaceCheckout.members} does.
-   */
-  targets(): WorkspaceTargets;
+  offerings(offered: readonly string[]): readonly WorkspacePackage[];
   /**
    * Every look this checkout took at the disk since it was opened with
    * `observing`, or since the last call, each with what it answered: a
@@ -96,8 +91,6 @@ export function openWorkspace(root: string, options: { readonly observing?: bool
     declares: () => checkout.declares(),
     // bound: one row per workspace member and published subpath, never per file of the checkout.
     offerings: (offered) => checkout.offerings([...offered]),
-    // bound: one row per workspace member and specifier it declares, never per file of the checkout.
-    targets: () => checkout.targets(),
     // bound: one row per path the manifests and the member globs named, never per file of the checkout.
     observed: () => checkout.observed(),
   };

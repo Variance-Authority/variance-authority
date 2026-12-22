@@ -209,7 +209,7 @@ fn by_both_callers(name: &str, files: &[(&str, &[u8])]) -> [Vec<(String, String)
     let workspace = crate::workspace_members_napi::open_workspace(root.to_str().unwrap().to_owned(), None).offerings(Vec::new()).unwrap();
     let from_root = |source: &str| Path::new(source).strip_prefix(&root).unwrap().to_str().unwrap().to_owned();
     let indexed = index.packages[0].openings.iter().map(|opening| (opening.subpath.clone(), opening.source.clone())).collect();
-    let opened = workspace.packages[0].entrypoints.iter().map(|entry| (entry.subpath.clone(), from_root(&entry.source))).collect();
+    let opened = workspace[0].entrypoints.iter().map(|entry| (entry.subpath.clone(), from_root(&entry.source))).collect();
     let _ = fs::remove_dir_all(&root);
     [indexed, opened]
 }

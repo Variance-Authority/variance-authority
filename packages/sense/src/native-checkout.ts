@@ -18,7 +18,7 @@ export interface NativeWorkspaceMembers {
   readonly refused?: string | null;
 }
 
-/** What one workspace member publishes. */
+/** What one workspace member publishes, as `workspace_offerings.rs` reads its manifest. */
 export interface WorkspacePackage {
   readonly name: string;
   /** Its directory, absolute. */
@@ -33,22 +33,6 @@ export interface WorkspacePackage {
   readonly unreadable: readonly { readonly what: string; readonly why: string }[];
 }
 
-/** What an import between workspace members is followed into, each list in code-unit order. */
-export interface WorkspaceTargets {
-  /** Every name published. */
-  readonly published: readonly string[];
-  /** Every name with nothing written to enter it through. */
-  readonly unentered: readonly string[];
-  /** Every specifier a published manifest declares, as a package and a subpath. */
-  readonly declared: readonly string[];
-}
-
-/** What a workspace's members publish, as `workspace_offerings.rs` reads their manifests. */
-export interface WorkspaceOfferings {
-  readonly packages: readonly WorkspacePackage[];
-  readonly targets: WorkspaceTargets;
-}
-
 /** One workspace's checkout, as `workspace_members_napi.rs` holds it. */
 export interface NativeWorkspaceCheckout {
   /** The members, listed and read as the checkout holds them, a sparse checkout's left-out files included. */
@@ -56,9 +40,7 @@ export interface NativeWorkspaceCheckout {
   /** Whether the root lists any entry `members` would read; `true` where it refuses the list. */
   declares(): boolean;
   /** What the members publish, with the `offered` fields each writes; throws where the member list is refused. */
-  offerings(offered: string[]): WorkspaceOfferings;
-  /** What an import between members is followed into, from the manifests alone; throws where the member list is refused. */
-  targets(): WorkspaceTargets;
+  offerings(offered: string[]): WorkspacePackage[];
   /** Every look taken at the disk since the handle opened observing, or since the last call; none where it was not. */
   observed(): CheckoutLook[];
 }

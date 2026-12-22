@@ -12,7 +12,7 @@ use serde_json::{Map, Value};
 use crate::publication_inputs::Observed;
 use crate::workspace_checkout_view::configs;
 use crate::workspace_members::{declares, members, Tracked};
-use crate::workspace_offerings::{offerings, targets, Offering};
+use crate::workspace_offerings::{offerings, Offering};
 
 /// One member: its manifest's path and the text it holds.
 ///
@@ -78,32 +78,6 @@ impl WorkspacePackage {
     }
 }
 
-/// The members an import between packages is followed into, by what each
-/// declares, in code-unit order.
-#[napi(object)]
-pub struct WorkspaceTargets {
-    /// Every name published.
-    pub published: Vec<String>,
-    /// Every name with nothing written to enter it through.
-    pub unentered: Vec<String>,
-    /// Every specifier `exports` declares.
-    pub declared: Vec<String>,
-}
-
-impl WorkspaceTargets {
-    fn of(manifests: &[(PathBuf, Value)]) -> WorkspaceTargets {
-        let [published, unentered, declared] = targets(manifests);
-        WorkspaceTargets { published, unentered, declared }
-    }
-}
-
-/// What a workspace publishes.
-#[napi(object)]
-pub struct WorkspaceOfferings {
-    pub packages: Vec<WorkspacePackage>,
-    pub targets: WorkspaceTargets,
-}
-
 /// One workspace's checkout, as the disk holds it and as a sparse checkout
 /// leaves files out of it: git's index is read once, for every question asked
 /// of the same handle.
@@ -148,22 +122,11 @@ impl WorkspaceCheckout {
     ///
     /// bound: one row per workspace member and published subpath, never per file of the checkout.
     #[napi(catch_unwind)]
-    pub fn offerings(&self, offered: Vec<String>) -> napi::Result<WorkspaceOfferings> {
+    pub fn offerings(&self, offered: Vec<String>) -> napi::Result<Vec<WorkspacePackage>> {
         let listed = members(&self.checkout).map_err(napi::Error::from_reason)?;
-        let targets = WorkspaceTargets::of(&listed.manifests);
         let glob = |dir: &Path, pattern: &str| self.checkout.files(dir, pattern);
         let read = offerings(listed.manifests, &configs(&self.checkout), Some(&glob)).unwrap_or_default();
-        Ok(WorkspaceOfferings { packages: read.into_iter().map(|package| WorkspacePackage::of(package, &offered)).collect(), targets })
-    }
-
-    /// What an import between members is followed into, from the manifests
-    /// alone: no config is read and no source is looked for.
-    ///
-    /// bound: one row per workspace member and specifier it declares, never per file of the checkout.
-    #[napi(catch_unwind)]
-    pub fn targets(&self) -> napi::Result<WorkspaceTargets> {
-        let listed = members(&self.checkout).map_err(napi::Error::from_reason)?;
-        Ok(WorkspaceTargets::of(&listed.manifests))
+        Ok(read.into_iter().map(|package| WorkspacePackage::of(package, &offered)).collect())
     }
 
     /// Every look this handle took at the disk since it was opened observing, or since the last call, with what it
