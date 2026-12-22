@@ -41,26 +41,16 @@ link holds the complete flags.
 | A CLI command or CI invocation | [its package script, binary and registration](references/workspace-entrypoint.md#trace-an-executable-command) | `rg -n --fixed-strings 'billing:sync' package.json .github/` |
 | Text nothing in the source imports: YAML, JSON, Markdown, shell, workflows, logs | not `variance`: `rg` or `git grep` | `rg 'retryCount' .github/` |
 
-## Fill a gap with a run of what it names
-
-When an answer names missing recording evidence, take the bounded run or fetch
-that [its gap](references/recording-gaps.md) gives.
-
 ## Run the installed binary
 
-`variance` is the `bin` of `@variance-authority/cli`, a devDependency, never
-installed globally; if the package is missing, add it with the project's
-package manager. Run it as `npm exec variance`, `yarn variance` or
-`pnpm exec variance`: a bare `variance`, as this skill writes it, is on `PATH`
-only inside a package script. Yarn 2 and later have no `-s`, and
-`yarn -s variance` fails before the CLI starts. Run it from the folder whose
-`package.json` lists `@variance-authority/cli`, most often the repository root:
-from any other, the package manager finds no `variance`, or offers to fetch a
-package of that name.
+Run it as `npm exec -- variance`, `yarn variance` or `pnpm exec variance`, from the
+folder whose `package.json` lists `@variance-authority/cli`, most often the
+repository root. If the package is missing, add it as a devDependency with the
+project's package manager. When the command is not found or never starts, read
+[how to run it](references/commands.md#run-it).
 
 Bare `variance ask` lists every question with what it takes and answers. It
-reads no config and no run, so it is the whole install check. Arguments such as
-`--query` follow a question: `variance ask <question> ...`.
+reads no config and no run, so it is the whole install check.
 
 ## Before the first command of a kind
 
@@ -75,6 +65,7 @@ Take its next step before you read it as an answer:
 
 | The answer says | Next |
 |---|---|
+| `Gap (<reason>) on <scope>`, `Not loaded by`, or that a base cannot be compared | the bounded run or fetch [recording gaps](references/recording-gaps.md) gives for it |
 | `no readable workspace snapshot`, or a source index `written in format version <n>, and this release reads version <m>` | run `variance index`, then ask again; when the task forbids writing to the checkout, use `rg` or `git grep` instead |
 | `stopped itself holding <n> MiB of memory`, or `holds <n> MiB of memory, past half its limit` | a defect in variance: report the command with its output. Raising `VARIANCE_AUTHORITY_MEMORY_LIMIT` (in MiB, 20 GiB by default) does not fix it |
 | `proves`: `<n> more break(s) not tried` | ask again: [variance-testing](../variance-testing/SKILL.md#see-which-regions-a-test-would-not-notice-broken) says how |
@@ -97,7 +88,7 @@ condition holds.
 | What did my change do to the cases? | [covering](references/covering.md) | |
 | Before a change: which own tests to read, and what in the area no test of its package runs? | [covering](references/covering.md#before-a-change-what-to-read-and-what-is-unguarded) | |
 | Does the test I wrote close the region `grow` named? | [covering](references/covering.md#does-the-test-close-the-region) | |
-| An answer ended with a `Gap`. What runs next, and what does it cost? Which reading answers this question at all? | [Fast, Smart, Deep](references/fsd.md) | the gap names Deep: [story](references/story.md) |
+| What does the run a `Gap` names cost? Which reading answers this question at all? | [Fast, Smart, Deep](references/fsd.md) | the gap names Deep: [story](references/story.md) |
 | Which of them ran it with discounted prices mocked or a flag on? What state did a test run under? | [case preconditions](references/case-preconditions.md) | |
 | Where does this one test, or the few I am looking into, go, and in what order? What was each function handed, and where did this object come from? | [story](references/story.md) | |
 | How do I make this code faster, and show that it is? | [from a repeat to a faster program](references/make-it-faster.md) | you need the counts first: [story](references/story.md) |
