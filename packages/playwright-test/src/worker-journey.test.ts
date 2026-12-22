@@ -2,7 +2,7 @@ import { test, type BrowserContext, type TestInfo } from '@playwright/test';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ExecutionRecorder } from './execution-recorder.js';
 import { endAttempt, endBetweenTests, hearWorker, startWorker, workerDuring } from './worker-journey.js';
-import { attemptJourney, ofWorker } from './attempt-journey.js';
+import { attemptJourney } from './attempt-journey.js';
 
 const OWNER = 'tests/shop.spec.ts';
 
@@ -116,7 +116,7 @@ describe('a worker, while no test runs', () => {
     const { context } = contextWithJar();
     await tell('runAfterCreateBrowserContext', context);
     info.mockRestore();
-    expect(ofWorker.has(context)).toBe(own);
+    expect(workerDuring(recorder, {} as TestInfo).owns(context)).toBe(own);
   });
 
   it.each(['runAfterCreateBrowserContext', 'runAfterCreateRequestContext'])('counts no spec of the worker whole once one was opened before it started: %s', async (event) => {
@@ -131,11 +131,11 @@ describe('a worker, while no test runs', () => {
     expect(told).toEqual(['the worker called']);
   });
 
-  it('listens to nothing in a run that names no heads, whatever was opened before it started', async () => {
+  it.each(['names no heads', 'records nothing'])('listens to nothing in a run that %s, whatever was opened before it started', async (run) => {
     const { recorder, playwright, tell, told, listeners } = worker([]);
     hearWorker(playwright);
     await tell('runAfterCreateRequestContext', {});
-    stops.push(startWorker(recorder, playwright, 'http://shop.test'));
+    stops.push(startWorker(run === 'records nothing' ? undefined : recorder, playwright, 'http://shop.test'));
     expect({ listening: listeners.size, told }).toEqual({ listening: 0, told: [] });
   });
 

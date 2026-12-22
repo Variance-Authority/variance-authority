@@ -17,35 +17,11 @@
  * while Playwright reads or empties the jar.
  */
 
-import type { BrowserContext, Request, TestInfo } from '@playwright/test';
+import type { BrowserContext, Request } from '@playwright/test';
 import type { MintedJourney } from '@variance-authority/sense/journal';
 import { cookieIn } from '@variance-authority/wire';
-import type { VarianceEventsOptions } from './events.js';
+import { clientOf, hear as hearClient, type ClientListener } from './playwright-client.js';
 import { quietly } from './quiet.js';
-
-/** `address` where a cookie can be scoped to it: not an empty one, nor `localhost:3000`, whose scheme is `localhost:`. */
-export function addressable(address: string | undefined): string | undefined {
-  return address !== undefined && URL.canParse(address) && /^https?:$/.test(new URL(address).protocol) ? address : undefined;
-}
-
-/** The origin a test's or a worker's journey is scoped to, and so which services hear of it. */
-export function journeyOrigin(events: VarianceEventsOptions, { project }: Pick<TestInfo, 'project'>): string | undefined {
-  return addressable(events.origin ?? project.use.baseURL);
-}
-
-/** Told of each of Playwright's API calls before it is sent, and once it settled. */
-interface ApiCallListener {
-  readonly onApiCallBegin: (call: object, channel: { readonly type?: string; readonly method: string }) => void;
-  readonly onApiCallEnd: (call: object) => void;
-}
-
-/** A context's own client instrumentation, one for every context of its Playwright; a test's stand-in has none. */
-interface Instrumented {
-  readonly _instrumentation?: {
-    readonly addListener: (listener: ApiCallListener) => void;
-    readonly removeListener: (listener: ApiCallListener) => void;
-  };
-}
 
 export interface AttemptJourney {
   /** The journey, minted once, for whoever it takes over from. */
@@ -54,8 +30,8 @@ export interface AttemptJourney {
   readonly held: () => MintedJourney | undefined;
   /**
    * Put the journey on `context`, once, minting it for the first. Resolves to
-   * its id, or the worker's for a context of {@link ofWorker}, or nothing where
-   * no head is recorded.
+   * its id, or the worker's for a context it {@link Asker.owns}, or nothing
+   * where no head is recorded.
    */
   readonly carry: (context: BrowserContext) => Promise<string | undefined>;
   /** The open contexts the journey is on. */
@@ -77,9 +53,6 @@ export interface AttemptJourney {
  */
 const JAR_CALLS = new Set(['storageState', 'cookies', 'clearCookies', 'setStorageState']);
 
-/** The contexts a worker's fixture opened, which carry the worker's journey whichever test runs. */
-export const ofWorker = new WeakSet<BrowserContext>();
-
 /** One context the journey is on: its first write, whether its last look was answered, and its close, which `gone` announces. */
 interface Carried {
   put: Promise<void>;
@@ -92,6 +65,8 @@ interface Carried {
 /** Who else asks for something while the attempt runs: when, by which journey, and who to tell of a request that left without it. */
 export interface Asker extends Pick<AttemptJourney, 'mint' | 'held'> {
   readonly asks: () => boolean;
+  /** Whether `context` is theirs, and so carries their journey whoever asks. */
+  readonly owns: (context: BrowserContext) => boolean;
   readonly lose: () => void;
 }
 
@@ -114,11 +89,11 @@ export function attemptJourney(mint: Asker['mint'], lose: Asker['lose'], other?:
   const open = new Set<object>();
   const fetching = new Set<object>();
   const looks: Promise<void>[] = [];
-  let heardBy: Instrumented['_instrumentation'];
+  let unhearClient: (() => void) | undefined;
   let over = false;
-  /** What `context` carries, and who loses with it. */
-  const carriedBy = (context: BrowserContext): { journey: MintedJourney | undefined; loses: Asker['lose'] } =>
-    other !== undefined && ofWorker.has(context) ? { journey: other.held(), loses: other.lose } : { journey: on, loses: losing };
+  /** What `context` carries, or will once `next` takes over, and who loses with it. */
+  const carriedBy = (context: BrowserContext, next = on): { journey: MintedJourney | undefined; loses: Asker['lose'] } =>
+    other?.owns(context) === true ? { journey: other.held(), loses: other.lose } : { journey: next, loses: losing };
   const heard = new Set<BrowserContext>();
   const unjudged = new Set<Request>();
   const gone = (context: BrowserContext): void => {
@@ -174,7 +149,7 @@ export function attemptJourney(mint: Asker['mint'], lose: Asker['lose'], other?:
   // once restore each other's cookie and the spec's own go missing.
   const put = async (expired: boolean, next?: MintedJourney): Promise<void> => {
     const writes = [...carrying].map(([context, carried]) => {
-      const cookies = ((ofWorker.has(context) ? undefined : next) ?? carriedBy(context).journey)?.cookies ?? [];
+      const cookies = carriedBy(context, next).journey?.cookies ?? [];
       return write(context, carried, cookies.map((cookie) => (expired ? { ...cookie, expires: 0 } : cookie)));
     });
     // A browser that went away took the cookies with it.
@@ -217,7 +192,7 @@ export function attemptJourney(mint: Asker['mint'], lose: Asker['lose'], other?:
     if (open.size === 0) void put(false);
   };
 
-  const calls: ApiCallListener = {
+  const calls: ClientListener = {
     // One connection keeps its order: what is sent here is done before the call.
     onApiCallBegin: (call, { type, method }) => {
       turn();
@@ -251,17 +226,14 @@ export function attemptJourney(mint: Asker['mint'], lose: Asker['lose'], other?:
       await mintOnce();
       if (minted === undefined || over) return undefined;
       // Both in hand before a call needs either: one about to be sent waits for nothing.
-      const theirs = other !== undefined && ofWorker.has(context);
-      if (theirs || other?.asks() === true) await other!.mint();
+      const theirs = other?.owns(context) === true ? other : undefined;
+      if (theirs !== undefined || other?.asks() === true) await other!.mint();
       if (over) return undefined;
-      if (theirs) losers.add(other.lose);
+      if (theirs !== undefined) losers.add(theirs.lose);
       turn();
       const { journey } = carriedBy(context);
       if (journey === undefined) return undefined;
-      if (heardBy === undefined) {
-        heardBy = (context as Instrumented)._instrumentation;
-        heardBy?.addListener(calls);
-      }
+      unhearClient ??= hearClient(clientOf(context), calls);
       let carried = carrying.get(context);
       if (carried === undefined) {
         let announce!: () => void;
@@ -277,7 +249,7 @@ export function attemptJourney(mint: Asker['mint'], lose: Asker['lose'], other?:
         context.on('close', gone);
       }
       await carried.put;
-      return (theirs ? journey : minted).journey;
+      return (theirs === undefined ? minted : journey).journey;
     },
     carried: () => [...carrying.keys()],
     end: async (next) => {
@@ -290,8 +262,8 @@ export function attemptJourney(mint: Asker['mint'], lose: Asker['lose'], other?:
       await (following === undefined ? put(true) : put(false, following));
       await Promise.all(looks);
       unhear();
-      heardBy?.removeListener(calls);
-      heardBy = undefined;
+      unhearClient?.();
+      unhearClient = undefined;
       if (unjudged.size > 0) loseAll();
       unjudged.clear();
       for (const context of carrying.keys()) context.off('close', gone);

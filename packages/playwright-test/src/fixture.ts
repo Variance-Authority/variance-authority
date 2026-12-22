@@ -30,7 +30,7 @@ import { baselineKeyOf, runOf, subjectFromRun, viewportOf, type VarianceRun } fr
 import { regionOf, settledCapture } from './in-place.js';
 import { varianceCompletedFixtures, type VarianceCompletedFixtures } from './completed.js';
 import { varianceDocumentFixtures, type VarianceDocumentFixtures } from './documents.js';
-import { journeyOrigin } from './attempt-journey.js';
+import { journeyOrigin } from './journey-origin.js';
 import { arrangedText, snapshotCaseOf, type SnapshotCase } from './arranged.js';
 import { withEvidence, type Observed } from './evidence.js';
 import { engineOf, promote } from './promote.js';
@@ -201,6 +201,7 @@ export const varianceFixtures: Fixtures<
   varianceRecorder: [
     async ({ playwright, varianceEvents, varianceExecution, varianceWire }, use, workerInfo) => {
       if (varianceExecution === false) {
+        startWorker(undefined, playwright, undefined);
         await use(undefined);
         return;
       }

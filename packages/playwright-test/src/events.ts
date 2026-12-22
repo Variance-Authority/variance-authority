@@ -32,32 +32,13 @@ import { mintJourney } from '@variance-authority/sense/journey';
 import { journeyCookies } from '@variance-authority/wire';
 import { WIRE_REPORT, wireCarrierSource, type Wire } from '@variance-authority/wire/listen';
 import type { RecorderFixture } from './completed.js';
-import { attemptJourney, journeyOrigin } from './attempt-journey.js';
+import { attemptJourney } from './attempt-journey.js';
 import type { VarianceDocumentFixtures } from './documents.js';
+import { addressable, journeyOrigin, type VarianceEventsFixture, type VarianceEventsOptions } from './journey-origin.js';
 import type { VarianceVantageWorkerFixtures } from './vantage.js';
 import type { VarianceWireFixtures } from './wire.js';
 
-export interface VarianceEventsOptions {
-  /**
-   * Whether services announce in this run. Defaults to whether
-   * `VARIANCE_AUTHORITY_EVENTS` is set, which is also how a service was told, so
-   * one line in `webServer.env` configures both ends.
-   *
-   * False costs nothing at all: no listener, no cookie, and a page that still
-   * answers for itself.
-   */
-  readonly heads?: boolean;
-  /**
-   * The origin the cookies are scoped to. Defaults to the project's `baseURL`.
-   * Same-origin is the filter, so this is also the whole of the decision about
-   * which services are ever asked to announce.
-   */
-  readonly origin?: string;
-}
-
-export interface VarianceEventWorkerFixtures {
-  /** How this project listens. The defaults need no configuration. */
-  readonly varianceEvents: VarianceEventsOptions;
+export interface VarianceEventWorkerFixtures extends VarianceEventsFixture {
   /** The desk that routes what arrives to whichever test is waiting for it. */
   readonly varianceEventDesk: EventDesk;
 }
@@ -118,7 +99,7 @@ export const varianceEventFixtures: Fixtures<
   // One is minted here only where nothing records the heads: two under one
   // name, and whichever wrote last decides what they report under.
   varianceJourney: async ({ page, varianceDocuments, varianceEvents, varianceEventDesk }, use, testInfo) => {
-    const origin = journeyOrigin(varianceEvents, testInfo);
+    const origin = addressable(journeyOrigin(varianceEvents, testInfo));
     const joined = await varianceDocuments?.journey.carry(page.context());
     if (joined !== undefined || origin === undefined || !expectsHeads(varianceEvents)) {
       await use(joined);

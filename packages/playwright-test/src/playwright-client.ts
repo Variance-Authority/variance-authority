@@ -1,0 +1,45 @@
+// compass: variance-authority.reach.journey
+/**
+ * Playwright's own client, as its trace recorder hears it.
+ *
+ * The public `browser.on('context')` is not enough: `newContext` resolves
+ * without waiting for it, so whatever it starts races the context's first page,
+ * and nothing is heard before a context closes. One client serves every browser
+ * type, context and `request` of a Playwright, so whichever of them is asked,
+ * the same one answers.
+ */
+
+import type { BrowserContext } from '@playwright/test';
+
+/** What a listener is told. Playwright waits for what a `run` returns, and for nothing of what an `on` does. */
+export interface ClientListener {
+  readonly runAfterCreateBrowserContext?: (context: BrowserContext) => Promise<void>;
+  readonly runBeforeCloseBrowserContext?: (context: BrowserContext) => Promise<void>;
+  readonly runAfterCreateRequestContext?: (context: object) => Promise<void>;
+  readonly runBeforeCloseRequestContext?: (context: object) => Promise<void>;
+  /** Before the call is sent. */
+  readonly onApiCallBegin?: (call: object, channel: { readonly type?: string; readonly method: string }) => void;
+  /** Once it settled. */
+  readonly onApiCallEnd?: (call: object) => void;
+}
+
+export interface Client {
+  readonly addListener: (listener: ClientListener) => void;
+  readonly removeListener: (listener: ClientListener) => void;
+}
+
+/** The client behind `owner`, a `playwright`, a browser type or a context, or none where it lets nobody listen, as a test's stand-in. */
+export function clientOf(owner: object): Client | undefined {
+  return (owner as { readonly _instrumentation?: Client })._instrumentation;
+}
+
+/** Have `client` tell `listener`, where there is one, until the function returned is called. */
+export function hear(client: Client | undefined, listener: ClientListener): () => void {
+  client?.addListener(listener);
+  return () => client?.removeListener(listener);
+}
+
+/** The contexts of `playwright` open now, which its trace recorder starts each test with. */
+export function openContexts(playwright: object): readonly BrowserContext[] {
+  return (playwright as { readonly _allContexts?: () => readonly BrowserContext[] })._allContexts?.() ?? [];
+}

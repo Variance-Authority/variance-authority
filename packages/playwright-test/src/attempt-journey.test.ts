@@ -1,6 +1,6 @@
 import type { BrowserContext, TestInfo } from '@playwright/test';
 import { describe, expect, it } from 'vitest';
-import { attemptJourney, ofWorker, type AttemptJourney } from './attempt-journey.js';
+import { attemptJourney, type Asker, type AttemptJourney } from './attempt-journey.js';
 import { varianceEventFixtures } from './events.js';
 import type { ExecutionRecorder } from './execution-recorder.js';
 import { endAttempt, endBetweenTests } from './worker-journey.js';
@@ -64,10 +64,12 @@ const attempt = (lose = () => {}) =>
 
 const cookie = (value: string) => async () => ({ journey: value, cookies: [{ name: 'journey', value, url: 'http://shop.test' }] });
 
+const none = () => false;
+
 /** The worker, which asks for something while `asks` says so. */
 const asker = (asks: () => boolean, lose = () => {}) => {
   const { mint, held } = attemptJourney(cookie('worker'), () => {});
-  return { asks, mint, held, lose };
+  return { asks, owns: none, mint, held, lose };
 };
 
 describe('an attempt\'s journey', () => {
@@ -143,11 +145,16 @@ describe('an attempt\'s journey', () => {
   it('is never on a context the worker opened, whose requests stay the worker\'s through every test', async () => {
     const theirs = contextWithJar();
     const own = contextWithJar();
-    ofWorker.add(theirs.context);
     const lost: string[] = [];
-    const between = attemptJourney(cookie('worker'), () => {});
+    const worker: Asker = {
+      asks: none,
+      owns: (context) => context === theirs.context,
+      mint: () => between.mint(),
+      held: () => between.held(),
+      lose: () => void lost.push('worker'),
+    };
+    const between = attemptJourney(cookie('worker'), worker.lose, worker);
     await between.carry(theirs.context);
-    const worker = { asks: () => false, mint: between.mint, held: between.held, lose: () => void lost.push('worker') };
     const journey = attemptJourney(cookie('mine'), () => void lost.push('mine'), worker);
     await between.end(journey.mint);
     // The id it holds, so what the service announces under it finds the test that runs.
@@ -168,8 +175,7 @@ describe('an attempt\'s journey', () => {
 
   it('hands on a context the worker opened with no cookie where the worker has no journey', async () => {
     const { context, written } = contextWithJar();
-    ofWorker.add(context);
-    const nobody = { asks: () => false, mint: async () => undefined, held: () => undefined, lose: () => {} };
+    const nobody = { asks: none, owns: () => true, mint: async () => undefined, held: () => undefined, lose: () => {} };
     expect(await attemptJourney(cookie('mine'), () => {}, nobody).carry(context)).toBeUndefined();
     expect(written).toEqual([]);
   });
@@ -183,6 +189,17 @@ describe('an attempt\'s journey', () => {
     expect([...jar]).toEqual([]);
     read();
     expect(written.at(-1)).toBe('journey=mine on http://shop.test');
+  });
+
+  it('believes a request that left with the worker\'s journey, while a fixture the worker shares reads the cookies', async () => {
+    const { context, call, request } = contextWithJar();
+    let lost = 0;
+    const journey = attemptJourney(cookie('mine'), () => void (lost += 1), asker(() => true));
+    await journey.carry(context);
+    call('storageState')();
+    await request('http://shop.test/api/price');
+    await journey.end();
+    expect(lost).toBe(0);
   });
 
   it.each(['clearCookies', 'setStorageState'])('is back after the test empties the jar with `%s`', async (method) => {
@@ -271,7 +288,7 @@ describe('an attempt\'s journey', () => {
     const { context, written } = contextWithJar();
     let minted!: () => void;
     const mint = () => new Promise<undefined>((resolve) => (minted = () => resolve(undefined)));
-    const journey = attemptJourney(cookie('mine'), () => {}, { asks: () => true, mint, held: () => undefined, lose: () => {} });
+    const journey = attemptJourney(cookie('mine'), () => {}, { asks: () => true, owns: none, mint, held: () => undefined, lose: () => {} });
     const carried = journey.carry(context);
     await new Promise((resolve) => setImmediate(resolve));
     await journey.end();

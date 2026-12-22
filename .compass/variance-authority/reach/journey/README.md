@@ -89,6 +89,10 @@ first.
   attempt's journey on every browser context it can reach
 - `packages/playwright-test/src/worker-journey.ts` — `startWorker`, the journey
   a worker's contexts carry while no test runs, and the calls that carry none
+- `packages/playwright-test/src/journey-origin.ts` — `journeyOrigin`, the address
+  a project gives its journeys, and `addressable`, whether a cookie can have it
+- `packages/playwright-test/src/playwright-client.ts` — `hear`, the one place that
+  listens to Playwright's own client
 - `packages/route-collector/src/execution.ts` — a page's journey on its browser
   context, and the files its root names in `data-variance-reads`
 - `packages/cli/src/commands/journey.ts` — the ground the joined observations become

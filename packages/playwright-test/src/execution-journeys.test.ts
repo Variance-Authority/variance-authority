@@ -205,10 +205,17 @@ describe('a worker whose run names heads', () => {
 });
 
 describe('a worker whose service has no address a cookie can be scoped to', () => {
-  it.each(['', 'localhost:3000', undefined])('mints nothing for %j', async (origin) => {
+  it.each([
+    ['', 'was given ""'],
+    ['localhost:3000', 'was given "localhost:3000"'],
+    [undefined, 'was given none'],
+  ])('mints nothing for %j, and says which address it had', async (origin, says) => {
+    const said = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+    onTestFinished(() => said.mockRestore());
     const recorder = createExecutionRecorder({ heads: ['pricing'] }, asSeen);
     try {
       expect(await recorder.join('checkout.spec.ts', origin)).toBeUndefined();
+      expect(said.mock.calls[0]?.[0]).toContain(says);
     } finally {
       await recorder.close();
     }

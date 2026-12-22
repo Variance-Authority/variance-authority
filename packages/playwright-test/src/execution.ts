@@ -16,7 +16,6 @@
  * file is what gets selected.
  */
 
-import { addressable } from './attempt-journey.js';
 import {
   drainExecution,
   driveJourneys,
@@ -38,6 +37,7 @@ import {
 } from '@variance-authority/sense/journal';
 import { instrumentationId } from '@variance-authority/sense/instrument';
 import { timedSubjects } from './file-timing.js';
+import { addressable } from './journey-origin.js';
 import { stitchJourneys } from '@variance-authority/sense/journey';
 import { askedForStories, pageStories, storyPageSource, type StoryCase } from '@variance-authority/sense/story';
 import { saidAcross } from '@variance-authority/sense/case-said';
@@ -184,15 +184,16 @@ export function createExecutionRecorder(
 
     join: async (owner, origin, subject) => {
       if (heads.length === 0) return undefined;
-      const url = addressable(recording.origin ?? origin);
+      const given = recording.origin ?? origin;
+      const url = addressable(given);
       if (url === undefined) {
         // Nothing is set, so every head stays silent and `close` declines. The
         // sentence is here because this failure has a fix the generic one does
         // not name.
         process.stderr.write(
-          'variance-authority: journey recording needs an origin to scope its cookie to and ' +
-            'this project has no `baseURL` that starts with http:// or https://; heads will report nothing and this run will not ' +
-            'narrow the next one\n',
+          'variance-authority: journey recording scopes its cookie to an address that starts with http:// or https://, and ' +
+            `was given ${given === undefined ? 'none' : JSON.stringify(given)}; set the project's \`baseURL\`, or \`origin\` in ` +
+            '`varianceEvents` or `varianceExecution`. Heads will report nothing and this run will not narrow the next one\n',
         );
         return undefined;
       }

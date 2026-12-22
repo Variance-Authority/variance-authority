@@ -29,9 +29,10 @@ import type {
 } from '@playwright/test';
 import { format } from 'node:util';
 import { claimPageSource } from '@variance-authority/sense/journal';
-import { attemptJourney, journeyOrigin, type AttemptJourney } from './attempt-journey.js';
+import { attemptJourney, type AttemptJourney } from './attempt-journey.js';
 import type { RecorderFixture } from './completed.js';
-import type { VarianceEventWorkerFixtures } from './events.js';
+import { journeyOrigin, type VarianceEventsFixture } from './journey-origin.js';
+import { clientOf, hear, openContexts } from './playwright-client.js';
 import { heardRequests } from './requests.js';
 import { testOf } from './test-coordinate.js';
 import { endAttempt, endBetweenTests, workerDuring } from './worker-journey.js';
@@ -46,6 +47,7 @@ export interface VarianceDocumentFixtures {
 }
 
 let warned = false;
+/** A client nobody can listen to says so, and only the runner's `context` is adopted. */
 function unheard(): void {
   if (warned) return;
   warned = true;
@@ -53,28 +55,6 @@ function unheard(): void {
     'variance-authority: this Playwright client has no context instrumentation; ' +
       'a context a spec makes itself is not recorded, only the runner\'s `context`.',
   );
-}
-
-/**
- * Playwright's client instrumentation: what its own trace recorder hears every
- * context created and closed through. The public `browser.on('context')` is
- * not enough: `newContext` resolves without waiting for it, so the tape script
- * races the context's first page, and nothing is heard before a context
- * closes. A client without it says so, and only the runner's `context` is
- * adopted.
- */
-interface Instrumented {
-  readonly _instrumentation?: {
-    readonly addListener: (listener: ContextListener) => void;
-    readonly removeListener: (listener: ContextListener) => void;
-  };
-  /** The contexts open now, which its trace recorder starts each test with. */
-  readonly _allContexts?: () => readonly BrowserContext[];
-}
-
-interface ContextListener {
-  readonly runAfterCreateBrowserContext: (context: BrowserContext) => Promise<void>;
-  readonly runBeforeCloseBrowserContext: (context: BrowserContext) => Promise<void>;
 }
 
 /**
@@ -87,7 +67,7 @@ interface ContextListener {
  */
 export const varianceDocumentFixtures: Fixtures<
   VarianceDocumentFixtures,
-  RecorderFixture & Pick<VarianceEventWorkerFixtures, 'varianceEvents'>,
+  RecorderFixture & VarianceEventsFixture,
   PlaywrightTestArgs,
   PlaywrightWorkerArgs
 > = {
@@ -97,27 +77,25 @@ export const varianceDocumentFixtures: Fixtures<
         await use(undefined);
         return;
       }
-      const client = playwright as unknown as Instrumented;
-      const instrumentation = client._instrumentation;
+      const client = clientOf(playwright);
       // Before the test's prints are heard: the warning is ours, not the spec's.
-      if (instrumentation === undefined) unheard();
+      if (client === undefined) unheard();
       const origin = journeyOrigin(varianceEvents, testInfo);
       const documents = testDocuments(varianceRecorder, testInfo, origin);
-      const listener: ContextListener = {
+      await endBetweenTests(varianceRecorder, documents.journey.mint, varianceRecorder.owner(testInfo));
+      const unhear = hear(client, {
         runAfterCreateBrowserContext: (context) => documents.adopt(context),
         runBeforeCloseBrowserContext: async (context) => {
           await documents.settle(context);
           await documents.journey.leave(context);
         },
-      };
-      await endBetweenTests(varianceRecorder, documents.journey.mint, varianceRecorder.owner(testInfo));
-      instrumentation?.addListener(listener);
+      });
       try {
         // One the worker or a `beforeAll` opened, which this test may drive.
-        await Promise.all((client._allContexts?.() ?? []).map((context) => documents.journey.carry(context)));
+        await Promise.all(openContexts(playwright).map((context) => documents.journey.carry(context)));
         await use(documents);
       } finally {
-        instrumentation?.removeListener(listener);
+        unhear();
         await documents.close().finally(() => endAttempt(documents.journey, varianceRecorder, origin));
       }
     },

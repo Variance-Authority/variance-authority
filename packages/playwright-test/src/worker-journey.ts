@@ -18,34 +18,23 @@
  */
 
 import { chromium, test, type BrowserContext, type TestInfo } from '@playwright/test';
-import { attemptJourney, ofWorker, type Asker, type AttemptJourney } from './attempt-journey.js';
+import { attemptJourney, type Asker, type AttemptJourney } from './attempt-journey.js';
 import type { ExecutionRecorder } from './execution-recorder.js';
+import { clientOf, hear, type Client, type ClientListener } from './playwright-client.js';
 import { runsForWorker } from './preconditions.js';
-
-interface WorkerListener {
-  readonly runAfterCreateBrowserContext: (context: BrowserContext) => Promise<void>;
-  readonly runBeforeCloseBrowserContext?: (context: BrowserContext) => Promise<void>;
-  readonly runAfterCreateRequestContext: (context: object) => Promise<void>;
-  readonly runBeforeCloseRequestContext?: (context: object) => Promise<void>;
-  readonly onApiCallBegin?: (call: object, channel: { readonly type?: string; readonly method: string }) => void;
-}
-
-/** Playwright's client instrumentation, which hears of every context its worker makes. */
-interface Instrumented {
-  readonly _instrumentation?: {
-    readonly addListener: (listener: WorkerListener) => void;
-    readonly removeListener: (listener: WorkerListener) => void;
-  };
-}
 
 /** What a recorder's worker carries: its journey while no test runs, and its latest one, for what it asks while one does. */
 interface Worker {
   between?: AttemptJourney;
   latest?: AttemptJourney;
+  /** The spec whose test or hook opened a context, or none where the worker's own fixture did. */
+  readonly openedBy: WeakMap<BrowserContext, string | undefined>;
+  /** Tell the recorder of a request that left without the worker's journey. */
+  readonly lose: () => void;
 }
 
 /** The clients heard since this module loaded, and what tells whether one opened a context. */
-const heard = new WeakMap<object, () => boolean>();
+const heard = new WeakMap<Client, () => boolean>();
 
 /**
  * Hear, until the worker starts, whether `playwright` opens a context: a worker
@@ -53,14 +42,13 @@ const heard = new WeakMap<object, () => boolean>();
  * torn down, and neither can be recorded.
  */
 export function hearWorker(playwright: object): void {
-  const { _instrumentation: instrumentation } = playwright as Instrumented;
-  if (instrumentation === undefined) return;
+  const client = clientOf(playwright);
+  if (client === undefined) return;
   let opened = false;
   const open = async (): Promise<void> => void (opened = true);
-  const listener: WorkerListener = { runAfterCreateBrowserContext: open, runAfterCreateRequestContext: open };
-  instrumentation.addListener(listener);
-  heard.set(instrumentation, () => {
-    instrumentation.removeListener(listener);
+  const stop = hear(client, { runAfterCreateBrowserContext: open, runAfterCreateRequestContext: open });
+  heard.set(client, () => {
+    stop();
     return opened;
   });
 }
@@ -69,14 +57,11 @@ export function hearWorker(playwright: object): void {
 // type shares one client with the runner's `playwright`.
 hearWorker(chromium);
 
-/** The spec whose test or hook opened a context. */
-const openedBy = new WeakMap<BrowserContext, string>();
-
 const workers = new WeakMap<ExecutionRecorder, Worker>();
 
 function workerOf(recorder: ExecutionRecorder): Worker {
   let worker = workers.get(recorder);
-  if (worker === undefined) workers.set(recorder, (worker = {}));
+  if (worker === undefined) workers.set(recorder, (worker = { openedBy: new WeakMap(), lose: () => recorder.uncarried() }));
   return worker;
 }
 
@@ -96,40 +81,50 @@ function ownerNow(recorder: ExecutionRecorder): string | undefined {
  * says whether the one that runs now reads it, so this one is not whole.
  */
 function loseToOpenPages(recorder: ExecutionRecorder, between: AttemptJourney | undefined, now: (recorder: ExecutionRecorder) => string | undefined): void {
+  const { openedBy } = workerOf(recorder);
   const openers = (between?.carried() ?? []).flatMap((context) => openedBy.get(context) ?? []);
   const owner = openers.length === 0 ? undefined : now(recorder);
   if (owner !== undefined && openers.some((opener) => opener !== owner)) recorder.mark(owner, false);
 }
 
+/** The worker of `recorder`, which asks for something when `asks` says so. */
+function workerAsking(recorder: ExecutionRecorder, asks: Asker['asks']): Asker {
+  const worker = workerOf(recorder);
+  const { openedBy, lose } = worker;
+  return {
+    asks,
+    owns: (context) => openedBy.has(context) && openedBy.get(context) === undefined,
+    mint: async () => worker.latest?.mint(),
+    held: () => worker.latest?.held(),
+    lose,
+  };
+}
+
 /** The worker, as it asks for something while the test of `testInfo` runs. */
 export function workerDuring(recorder: ExecutionRecorder, testInfo: TestInfo): Asker {
-  return {
-    asks: () => runsForWorker(testInfo),
-    mint: async () => workerOf(recorder).latest?.mint(),
-    held: () => workerOf(recorder).latest?.held(),
-    lose: () => recorder.uncarried(),
-  };
+  return workerAsking(recorder, () => runsForWorker(testInfo));
 }
 
 /** Mint `recorder`'s journey for no test, once and only for a context to carry. */
 function betweenTests(recorder: ExecutionRecorder, minting: () => ReturnType<ExecutionRecorder['join']>): AttemptJourney {
-  const between = attemptJourney(minting, () => recorder.uncarried());
-  return Object.assign(workerOf(recorder), { between, latest: between }).between;
+  const worker = workerOf(recorder);
+  // What the worker opened stays the worker's when a test's journey takes over the rest.
+  const between = attemptJourney(minting, worker.lose, workerAsking(recorder, () => false));
+  return Object.assign(worker, { between, latest: between }).between;
 }
 
-/** Carry the worker's journey, and hear what cannot, until the function returned is called; nothing in a run that names no heads. */
-export function startWorker(recorder: ExecutionRecorder, playwright: object, origin: string | undefined): () => Promise<void> {
-  const { _instrumentation: instrumentation } = playwright as Instrumented;
-  // Asked with no heads too: the answer is what stops that listener.
-  const opened = instrumentation !== undefined && heard.get(instrumentation)?.() === true;
-  if (recorder.heads.length === 0) return async () => {};
+/** Carry the worker's journey, and hear what cannot, until the function returned is called; nothing in a run that records nothing or names no heads. */
+export function startWorker(recorder: ExecutionRecorder | undefined, playwright: object, origin: string | undefined): () => Promise<void> {
+  const client = clientOf(playwright);
+  // Asked whatever the run records: the answer is what stops that listener.
+  const opened = client !== undefined && heard.get(client)?.() === true;
+  if (recorder === undefined || recorder.heads.length === 0) return async () => {};
+  const { openedBy } = workerOf(recorder);
   const bare = new Set<object>();
-  const listener: WorkerListener = {
+  const listener: ClientListener = {
     // Heard before the test's own listener, which carries it by what this says.
     runAfterCreateBrowserContext: async (context) => {
-      const owner = ownerNow(recorder);
-      if (owner === undefined) ofWorker.add(context);
-      else openedBy.set(context, owner);
+      openedBy.set(context, ownerNow(recorder));
       await workerOf(recorder).between?.carry(context);
     },
     runBeforeCloseBrowserContext: async (context) => void (await workerOf(recorder).between?.leave(context)),
@@ -149,10 +144,10 @@ export function startWorker(recorder: ExecutionRecorder, playwright: object, ori
   };
   betweenTests(recorder, () => recorder.join(undefined, origin));
   if (opened) recorder.uncarried();
-  instrumentation?.addListener(listener);
+  const unhear = hear(client, listener);
   return async () => {
     await endBetweenTests(recorder);
-    instrumentation?.removeListener(listener);
+    unhear();
   };
 }
 
