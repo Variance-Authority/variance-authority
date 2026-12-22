@@ -123,8 +123,8 @@ runs that running everything would take. [The method and the scripts](docs/selec
 | ![A blue Variance button before the change.](examples/readme-case/artifacts/before.png) | ![The same Variance button in purple after the change.](examples/readme-case/artifacts/after.png) | ![The generated image diff, highlighting the repainted button in red.](examples/readme-case/artifacts/diff.png) |
 
 The [generated report](examples/readme-case/artifacts/report.txt) lists one
-change to review: the `Button` component changed colour, and nobody declared that
-change. The component is at line 9 of `Button.js`.
+change to review: the `Button` component changed colour, and nobody had marked
+that change as intended. The component is at line 9 of `Button.js`.
 
 ```text
 1 root(s): 0 authorized, 1 to review, 0 violation(s).
@@ -159,6 +159,38 @@ variance-authority: selected 12 of 340
 
 Here `npm test` starts Vitest, Jest, Rstest or Playwright. For the others, the
 runner's page gives the command.
+
+## What it works with
+
+### Test runners
+
+| Runner | Records | Runs only the tests a change needs | Splits by recorded time |
+| --- | --- | --- | --- |
+| [Vitest 4.1+](docs/vitest.md) | Each case; each file in browser mode | Yes | Yes |
+| [Jest 30](docs/jest.md) | Each case | Yes | Yes |
+| [Rstest](docs/rstest.md) | Each case; each file in browser mode | Yes | No |
+| [Playwright](docs/playwright.md) | Each test | Yes | Yes |
+| [Storybook](docs/storybook.md) | Each story | With `variance run --since` | With `variance run --shard` |
+| [`node:test`](docs/node-test.md) | Each case | Yes | No |
+| [JUnit on the JVM](docs/jvm.md) | Each test class | From a printed list | No |
+| [pytest](docs/python.md) | Each test | From a printed list | No |
+| [Cargo](docs/rust.md) | Each test | From a printed list | No |
+
+"From a printed list" means that `variance select` prints the tests, and your
+script passes them to the runner. [Compare every
+capability](docs/supported-frameworks.md), see which runners are not recorded, or
+connect one of your own.
+
+### Screens for visual review
+
+| Where your screens run now | Integration recipe |
+| --- | --- |
+| Playwright Test | [`@variance-authority/playwright-test`](packages/playwright-test/README.md#add-an-observation-to-a-test) |
+| Browserless Jest, Vitest, or Rstest with jsdom | [Capture in the test and render later](docs/start-unit.md) |
+| Vitest browser mode | [`@variance-authority/vitest-browser`](packages/vitest-browser/README.md#register-the-command) |
+| Storybook | [`@variance-authority/storybook-collector`](packages/storybook-collector/README.md#run-the-first-loop) |
+| Application routes or a static build | [`@variance-authority/route-collector`](packages/route-collector/README.md#put-one-route-through-review) |
+| Custom renderer, store, or pipeline | [`@variance-authority/observe`](packages/observe/README.md#choose-the-entrypoint) |
 
 ## How it works
 
@@ -198,38 +230,6 @@ lost.
 - **You can watch before you skip.** [Compare its choice with your full
   run](docs/selection-safety.md#try-it-before-it-skips-anything) on your own pull
   requests until you are convinced.
-
-## What it works with
-
-### Test runners
-
-| Runner | Records | Runs only the tests a change needs | Splits by recorded time |
-| --- | --- | --- | --- |
-| [Vitest 4.1+](docs/vitest.md) | Each case; each file in browser mode | Yes | Yes |
-| [Jest 30](docs/jest.md) | Each case | Yes | Yes |
-| [Rstest](docs/rstest.md) | Each case; each file in browser mode | Yes | No |
-| [Playwright](docs/playwright.md) | Each test | Yes | Yes |
-| [Storybook](docs/storybook.md) | Each story | With `variance run --since` | With `variance run --shard` |
-| [`node:test`](docs/node-test.md) | Each case | Yes | No |
-| [JUnit on the JVM](docs/jvm.md) | Each test class | From a printed list | No |
-| [pytest](docs/python.md) | Each test | From a printed list | No |
-| [Cargo](docs/rust.md) | Each test | From a printed list | No |
-
-"From a printed list" means that `variance select` prints the tests, and your
-script passes them to the runner. [Compare every
-capability](docs/supported-frameworks.md), see which runners are not recorded, or
-connect one of your own.
-
-### Screens for visual review
-
-| Existing host | Integration recipe |
-| --- | --- |
-| Playwright Test | [`@variance-authority/playwright-test`](packages/playwright-test/README.md#add-an-observation-to-a-test) |
-| Browserless Jest, Vitest, or Rstest with jsdom | [Capture in the test and render later](docs/start-unit.md) |
-| Vitest browser mode | [`@variance-authority/vitest-browser`](packages/vitest-browser/README.md#register-the-command) |
-| Storybook | [`@variance-authority/storybook-collector`](packages/storybook-collector/README.md#run-the-first-loop) |
-| Application routes or a static build | [`@variance-authority/route-collector`](packages/route-collector/README.md#put-one-route-through-review) |
-| Custom renderer, store, or pipeline | [`@variance-authority/observe`](packages/observe/README.md#choose-the-entrypoint) |
 
 ## Put it to work
 
