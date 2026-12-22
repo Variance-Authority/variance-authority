@@ -2,6 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it, onTestFinished } from 'vitest';
+import { replaying } from '../../../tools/tla-plan-replaying.js';
 import { CANDIDATE, IDENTITY, POSTED, ingest } from './__fixtures__/review.js';
 import { createDirectoryBucket } from './node/bucket.js';
 import { openDatabase } from './node/database.js';
@@ -13,9 +14,8 @@ import cases from './retained-approval.cases.json' with { type: 'json' };
  * TLA+ contract: tools/tla-test-plans/evidence/RetainedApproval.tla
  * Reopen the real stores and ask for the approved render and its neighbors.
  */
-it.each(cases)('keeps approval and its candidate $name', async ({
-  build, approvedSubject, otherSubject, paintedScale, buildScale, expire, expected,
-}) => {
+it.each(cases)('keeps approval and its candidate $name', async (plan) => {
+  const { build, approvedSubject, otherSubject, paintedScale, buildScale, expire, expected } = replaying(plan);
   const root = await mkdtemp(join(tmpdir(), 'variance-retained-approval-'));
   onTestFinished(() => rm(root, { force: true, recursive: true }));
   const dbPath = join(root, 'review.sqlite');

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { replaying } from '../../../../tools/tla-plan-replaying.js';
 import coverageReports from './__fixtures__/coverage-report.cases.json' with { type: 'json' };
 import { updateSourceIndex } from '@variance-authority/sense/published';
 import { repositoryLayers, testCoverageFile } from '@variance-authority/sense/record-location';
@@ -381,6 +382,7 @@ describe('a branch a run in part cut to another text, inside a function a case c
   });
 
   it.each(coverageReports)('reports current reach, measured absence and a historical visit in one answer', async (plan) => {
+    replaying(plan);
     const covering = (format: 'json' | 'text') => cli('covering', '--file', 'src/a.ts', '--format', format);
     const answer = JSON.parse(await covering('json')) as Covering;
     const regions = plan.regions.map(({ line }) => {

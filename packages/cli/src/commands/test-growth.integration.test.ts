@@ -5,6 +5,7 @@ import { readFileSync, rmSync } from 'node:fs';
 import { rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
+import { replaying } from '../../../../tools/tla-plan-replaying.js';
 import cases from './__fixtures__/test-growth.cases.json' with { type: 'json' };
 import { committedCheckout, repository } from './committed-checkout.fixture.js';
 import type { Covering } from './covering.js';
@@ -22,6 +23,7 @@ it('${existing}', () => expect(admit(0, true)).toBe(true));
 `;
 
 it.each(cases)('grows checks for an admission decision that the recorded case reached', async (plan) => {
+  replaying(plan);
   const root = await committedCheckout('variance-test-growth-', {
     'package.json': '{"name":"admission","private":true,"type":"module"}\n',
     'vitest.config.ts': `import { withTestSelection } from '@variance-authority/sense/vitest';
