@@ -253,6 +253,11 @@ export function inCaseOrder<Case extends CaseCoordinate>(cases: Iterable<Case>):
   );
 }
 
+/** What the id of every case of `file` run by `project` starts with; no other project's does. */
+export function idPrefix(file: string, project: string | undefined): string {
+  return project === undefined ? `${file} > ` : `|${project}| ${file} > `;
+}
+
 /**
  * The id the case index gives each of a run's cases, by {@link caseKey}.
  *
@@ -285,7 +290,7 @@ export function caseIds(cases: Iterable<CaseCoordinate>): ReadonlyMap<string, st
     const key = caseKey(coordinate);
     if (ids.has(key)) continue;
     const { file, name, project } = coordinate;
-    const prefix = project === undefined ? `${file} > ` : `|${project}| ${file} > `;
+    const prefix = idPrefix(file, project);
     const named = `${prefix}${name}`;
     const repeat = seen.get(named) ?? 0;
     seen.set(named, repeat + 1);

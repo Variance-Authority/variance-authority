@@ -47,6 +47,10 @@ export const STAGE_VARIABLE = 'VARIANCE_AUTHORITY_EXECUTION_STAGE';
 export interface StagedExecution {
   readonly subjects: readonly ObservedSubject[];
   readonly cases?: readonly ObservedCase[];
+  /** How many tests each owner's text declares, whether or not the run reached them. */
+  readonly declared?: Readonly<Record<string, number>>;
+  /** The attempts this evidence covers, each once: a passed attempt no contribution names died with its worker. */
+  readonly attempts?: readonly string[];
 }
 
 /** The run's staging directory, or nothing where this process merges for itself. */
@@ -113,9 +117,16 @@ export async function foldStage(directory: string): Promise<StagedExecution> {
   // per name, so the order it reads in reaches its answer. The owner first,
   // then the whole contribution, which is a total order over what can differ.
   const cases = foldCases(inWrittenOrder(staged.flatMap((one) => one.cases ?? []), caseOwner));
+  const declared = new Map<string, number>();
+  for (const [owner, tests] of staged.flatMap((one) => Object.entries(one.declared ?? {}))) {
+    declared.set(owner, Math.max(tests, declared.get(owner) ?? 0));
+  }
+  const attempts = staged.flatMap((one) => one.attempts ?? []);
   return {
     subjects: joinObservations([inWrittenOrder(staged.flatMap((one) => one.subjects), (subject) => subject.owner)]),
     cases,
+    ...(declared.size === 0 ? {} : { declared: Object.fromEntries(declared) }),
+    ...(attempts.length === 0 ? {} : { attempts }),
   };
 }
 

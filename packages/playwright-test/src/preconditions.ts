@@ -13,7 +13,8 @@
  * So each `beforeEach`'s depth is read from that tree once per file, before a
  * test's hooks run, keyed by the location object Playwright made when the hook
  * was declared; the running hook is the one whose location object the worker's
- * timeout slot holds.
+ * timeout slot holds. The same read counts the tests the tree declares, which
+ * no filter has narrowed.
  */
 
 import { existsSync } from 'node:fs';
@@ -37,6 +38,10 @@ interface LoadedSuite {
   readonly _hooks?: unknown;
 }
 
+interface LoadedTest {
+  readonly location: Location;
+}
+
 interface LoadedHook {
   readonly type: string;
   readonly location: Location;
@@ -52,15 +57,15 @@ interface WorkerTestInfo {
 /** How many `describe`s enclose each `beforeEach` read so far, by its declared location. */
 const depths = new WeakMap<Location, number>();
 
-/** The test files whose `beforeEach`s are in `depths`. */
-const read = new Set<string>();
+/** The test files read so far, each with how many tests every file it loaded declares: a helper may declare some. */
+const read = new Map<string, Map<string, number>>();
 
 /** Why this worker cannot say a hook's `describe`, once found. */
 let unread: Error | undefined;
 
 /**
  * Read which `describe` declared each `beforeEach` in a test's file, before
- * its hooks run.
+ * its hooks run, and answer how many tests that file declares.
  *
  * Every read here is of something Playwright keeps to itself. When one is
  * missing this throws, in the worker, naming that internal and the installed
@@ -68,24 +73,25 @@ let unread: Error | undefined;
  * say a hook's `describe` fails at setup, not at the first precondition a hook
  * happens to say.
  */
-export async function enterDescribes(testInfo: TestInfo): Promise<void> {
+export async function enterDescribes(testInfo: TestInfo): Promise<number> {
   if (unread !== undefined) throw unread;
   try {
-    await readDescribes(testInfo as unknown as WorkerTestInfo);
+    return (await readDescribes(testInfo as unknown as WorkerTestInfo)).get(testInfo.file) ?? 0;
   } catch (error) {
     unread = error as Error;
     throw unread;
   }
 }
 
-async function readDescribes(worker: WorkerTestInfo): Promise<void> {
+async function readDescribes(worker: WorkerTestInfo): Promise<ReadonlyMap<string, number>> {
   if (typeof worker._currentHookType !== 'function') throw missing('TestInfo._currentHookType()');
   if (worker._timeoutManager?._running?.runnable === undefined) {
     throw missing('TestInfo._timeoutManager._running.runnable');
   }
   const file = worker._requireFile;
   if (typeof file !== 'string') throw missing('TestInfo._requireFile');
-  if (read.has(file)) return;
+  const known = read.get(file);
+  if (known !== undefined) return known;
   let root: LoadedSuite;
   try {
     // A file the loader has cached comes back from the cache. It is called
@@ -96,11 +102,13 @@ async function readDescribes(worker: WorkerTestInfo): Promise<void> {
   } catch {
     throw missing(`suite tree cached for ${file} in the testLoader its worker used`);
   }
-  readSuite(root, 0);
-  read.add(file);
+  const tests = new Map<string, number>();
+  readSuite(root, 0, tests);
+  read.set(file, tests);
+  return tests;
 }
 
-function readSuite(suite: LoadedSuite, enclosing: number): void {
+function readSuite(suite: LoadedSuite, enclosing: number, tests: Map<string, number>): void {
   if (typeof suite._type !== 'string') throw missing('Suite._type');
   if (!Array.isArray(suite._hooks)) throw missing('Suite._hooks');
   if (!Array.isArray(suite._entries)) throw missing('Suite._entries');
@@ -108,8 +116,13 @@ function readSuite(suite: LoadedSuite, enclosing: number): void {
   for (const hook of suite._hooks as readonly LoadedHook[]) {
     if (hook.type === 'beforeEach') depths.set(hook.location, depth);
   }
-  for (const entry of suite._entries as readonly LoadedSuite[]) {
-    if ('_entries' in entry) readSuite(entry, depth);
+  for (const entry of suite._entries as readonly (LoadedSuite | LoadedTest)[]) {
+    if ('_entries' in entry) {
+      readSuite(entry, depth, tests);
+    } else {
+      const { file } = (entry as LoadedTest).location;
+      tests.set(file, (tests.get(file) ?? 0) + 1);
+    }
   }
 }
 
