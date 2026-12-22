@@ -293,7 +293,7 @@ export async function review(request: ParsedReview, { motion: moves = true } = {
   }
   const base = await diffPoint(ref, [], root);
   const point = base === undefined ? undefined : askedOnce(base);
-  const forward = point === undefined ? undefined : await diffSince(ref, [], point.base, { cwd: root });
+  const forward = point === undefined ? undefined : await diffSince(ref, [], point.base, { cwd: root, unified: 0 });
   if (point === undefined || forward === undefined) {
     const whose = mainline === undefined ? '' : `, where mainline ${mainline.mainline} published its record of "${mainline.suite}",`;
     throw new OperatorError(
@@ -446,9 +446,9 @@ const NO_LINE: readonly LineRange[] = [{ start: 0, end: 0 }];
 /**
  * The lines of the working tree the change wrote, in the record's names.
  *
- * They are the new side of the diff from the base, the direction a record's
- * lines are placed in: git can settle a moved function the other way round in
- * a reversed diff, and the function left alone would read as written.
+ * They are the new side of the diff from the base, taken as a record's lines
+ * are placed, forward and with no context: git can settle a moved function the
+ * other way round otherwise, and the one left alone would read as written.
  *
  * Text only removed left nothing to cover, so it is not asked about. A file
  * with only that is asked about at {@link NO_LINE}, and one the diff shows no
