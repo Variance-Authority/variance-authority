@@ -1,10 +1,7 @@
 {
   "model": "tools/tla-test-plans/evidence/RetainedApproval.tla",
   "replays": [
-    {
-      "file": "packages/tribunal/src/review.retention.test.ts",
-      "suite": "unit"
-    }
+    "packages/tribunal/src/review.retention.tla.test.ts"
   ],
   "config": [
     "INIT Init",

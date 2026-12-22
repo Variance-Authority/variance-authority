@@ -1,7 +1,7 @@
 ----------------------------- MODULE QueueCarry -----------------------------
 EXTENDS Sequences, TLC, Json
 
-CONSTANT Policy
+CONSTANTS Policy, Scenarios
 VARIABLE state
 
 QueueCases == {"a", "b", "c", "d"}
@@ -14,18 +14,19 @@ QueueInputs ==
    absent  |-> [plan |-> "none",  shard |-> "none"],
    missing |-> [plan |-> "known", shard |-> "none"],
    foreign |-> [plan |-> "none",  shard |-> "known"]]
+QueueScenarios == DOMAIN QueueInputs
 CarryScenarios == {"after ordinary repin", "after rebase"}
 
 Prior == [A |-> "P1", B1 |-> "M2", B2 |-> "M2", main |-> "M2"]
 Completed == {"B1"}
 
 Unbound == "unbound"
-Init == \E scenario \in DOMAIN QueueInputs \cup CarryScenarios :
+Init == \E scenario \in Scenarios :
   state = [scenario |-> scenario, phase |-> "new", admitted |-> {}, plannedRead |-> Unbound,
            placement |-> [read |-> Unbound, refused |-> FALSE, ran |-> {}], foldRead |-> Unbound,
            folded |-> Prior, base |-> Prior, selected |-> {}]
 
-Queue == state.scenario \in DOMAIN QueueInputs
+Queue == state.scenario \in QueueScenarios
 Input == IF Queue THEN QueueInputs[state.scenario] ELSE [plan |-> "restored", shard |-> "restored"]
 
 Ask == /\ state.phase = "new"

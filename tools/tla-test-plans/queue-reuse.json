@@ -1,10 +1,7 @@
 {
   "model": "tools/tla-test-plans/evidence/QueueReuse.tla",
   "replays": [
-    {
-      "file": "packages/cli/src/commands/select-tested-contract.test.ts",
-      "suite": "unit"
-    }
+    "packages/cli/src/commands/select-tested-contract.tla.test.ts"
   ],
   "config": [
     "INIT Init",
@@ -20,7 +17,7 @@
       ],
       "cases": {
         "file": "packages/cli/src/commands/__fixtures__/select-tested-contract.cases.json",
-        "answers": ["skip", "shardFiles"],
+        "answers": ["ordinary", "skip", "wholeTreeProof", "shardFiles"],
         "count": 8
       }
     },

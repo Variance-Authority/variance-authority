@@ -1,36 +1,48 @@
 [
   {
-    "cuts": "separate modules",
-    "kept": [
-      "pull-request",
-      "main-advance",
-      "new-push"
-    ],
-    "selected": [
-      "main-advance",
-      "new-push"
-    ]
+    "question": {
+      "cuts": "separate modules"
+    },
+    "answers": {
+      "kept": [
+        "pull-request",
+        "main-advance",
+        "new-push"
+      ],
+      "selected": [
+        "main-advance",
+        "new-push"
+      ]
+    }
   },
   {
-    "cuts": "shallow history",
-    "kept": [],
-    "selected": [
-      "pull-request",
-      "new-push"
-    ]
+    "question": {
+      "cuts": "shallow history"
+    },
+    "answers": {
+      "kept": [],
+      "selected": [
+        "pull-request",
+        "new-push"
+      ]
+    }
   },
   {
-    "cuts": "two versions of one module",
-    "kept": [
-      "pull-request",
-      "main-advance",
-      "new-push"
-    ],
-    "selected": [
-      "main-advance",
-      "new-push",
-      "older",
-      "untouched"
-    ]
+    "question": {
+      "cuts": "two versions of one module"
+    },
+    "answers": {
+      "kept": [
+        "pull-request",
+        "main-advance",
+        "new-push"
+      ],
+      "selected": [
+        "main-advance",
+        "new-push",
+        "older",
+        "untouched"
+      ]
+    }
   }
 ]

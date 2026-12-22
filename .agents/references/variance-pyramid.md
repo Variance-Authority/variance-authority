@@ -14,11 +14,10 @@ top, and every level below says only how its own state is read as that promise.
 
 CI proves the decision level and samples the execution level. TLC checks every
 state of a model inside its bounds. The code is run only on the cases the model
-exports: the plan job fails when a case has no passing replay that says it ran
-it, and names the case. It then runs the replays again with one answer of a case
-replaced by what a wrong policy of the plan answers there, and fails when they
-still pass. An answer that no wrong policy changes is not tried, and a model
-that is wrong in the same way as the code still passes. Two decisions in a row are proved
+exports. Each case is a question and the model's answers, and the
+[replay harness](../../tools/tla-replay.ts) compares every answer with what the
+code did, so a replay cannot leave one out. A model that is wrong in the same way
+as the code still passes. Two decisions in a row are proved
 apart: nothing yet proves that what `queue-reuse` claims is what `queue-handoff`
 reads.
 
@@ -26,7 +25,7 @@ reads.
 | --- | --- | --- |
 | Promise | What a person can rely on when they decide about a change: [`EvidenceClaims`](../../tools/tla-test-plans/evidence/EvidenceClaims.tla). | — |
 | Decision | What one step may answer from the evidence it can reach, with every stale, partial, foreign and missing case. | A mapping to the promise. TLC checks it for every reachable state inside the model's bounds. |
-| Execution | A real command, runner and record on one path. | A replay of a case the model exported. CI fails when an exported case is not replayed, or when no replay compares an answer a wrong policy changes. A replay holds for the answers it asserts on that case and shows nothing about the paths between. |
+| Execution | A real command, runner and record on one path. | A replay of a case the model exported. The plan check refuses a case file no replay imports. A replay holds for the answers of that case and shows nothing about the paths between. |
 
 Two things follow. A bug is a broken edge, and the level it broke at says what
 to do: when the decision contradicts the promise, the design is wrong and every
@@ -57,7 +56,7 @@ its own question and keeps the scope of its inputs.
 The [retained approval plan](../../tools/tla-test-plans/retained-approval.json)
 requests the candidate under its painted renderer and the build renderer, and
 asks for the decision on the approved subject and a different subject from the
-same build. The [Tribunal replay](../../packages/tribunal/src/review.retention.test.ts)
+same build. The [Tribunal replay](../../packages/tribunal/src/review.retention.tla.test.ts)
 ingests a comparison, approves its candidate, reopens SQLite and the image
 directory, and reads those scopes again after the build expires. The exact
 renderer returns comparable bytes; the other renderer returns the baseline
@@ -119,7 +118,7 @@ a zero cut and a cheap option must both hold. The original case supplies both,
 so it can reach the decision and pass with either operator. The
 [test-growth plan](../../tools/tla-test-plans/test-growth.json) rejects treating
 that visit as an assertion and rejects borrowing it for a different version.
-The [real recorder and CLI replay](../../packages/cli/src/commands/test-growth.integration.test.ts)
+The [real recorder and CLI replay](../../packages/cli/src/commands/test-growth.tla.integration.test.ts)
 asks about the edited line before rerunning. The old function visit still has
 historical provenance, and the edited line has a recording gap. After the run,
 the changed function has its own visit. Both model-derived inputs catch the
@@ -130,7 +129,7 @@ and recorded.
 [sweep plan](../../tools/tla-test-plans/stability-sweep.json) asks for the first
 comparison and, for an explicit sweep, also asks whether the subject agreed
 with its second reading. The
-[replay](../../packages/cli/src/stability-sweep.test.ts) checks an ordinary run
+[replay](../../packages/cli/src/stability-sweep.tla.test.ts) checks an ordinary run
 whose first capture is missing, a disabled sweep refused before acquisition
 or history, and enabled sweeps of one subject with a successful first capture.
 An unchanged first pair can coexist with a disagreement that holds the run
@@ -140,7 +139,7 @@ open. The replay checks what these runs send to history.
 models a pair of supplied rasters under one identity. Equal pixels support the
 image verdict, while the changed document supports a separate finding. The
 model rejects using matching pixels to fill an absent accessibility observation. The
-[comparison replay](../../packages/observe/src/signals.test.ts) checks these
+[comparison replay](../../packages/observe/src/visual-evidence.tla.test.ts) checks these
 signals through `observeRasters`. The [visual tutorial](../../docs/tutorial-ui-evidence.md)
 shows the larger workflow with collection, approval and a saved report. The
 comparison requests document and pixels. An explicit question about accessibility
@@ -148,7 +147,7 @@ would add an item to the answer scope.
 
 **Evidence reporting.** The [coverage report plan](../../tools/tla-test-plans/coverage-report.json)
 asks about three regions in one file. It rejects both dropping the gap and
-reporting unknown reach as confirmed absence. The [CLI replay](../../packages/cli/src/commands/covering-overwritten.integration.test.ts)
+reporting unknown reach as confirmed absence. The [CLI replay](../../packages/cli/src/commands/coverage-report.tla.integration.test.ts)
 reads a real whole run followed by an edit and a partial run. The same answer
 names a current visit, a region that no finished case reached, and a historical
 visit that leaves the edited line unknown.
@@ -157,11 +156,11 @@ visit that leaves the edited line unknown.
 [queue and carry plan](../../tools/tla-test-plans/queue-carry.json) asks about
 runner-discovered tests under the planner's placement and about case standing
 after the next base advances. The
-[queue replay](../../packages/cli/src/commands/queue-placement.integration.test.ts)
+[queue replay](../../packages/cli/src/commands/queue-placement.tla.integration.test.ts)
 runs both timed shards on a real tested merge. The same admission would miss
 the only failing file if one shard fell back to count, so that shard refuses
 before placing any files. The
-[carry replay](../../packages/cli/src/commands/carry-lifecycle.integration.test.ts)
+[carry replay](../../packages/cli/src/commands/carry-lifecycle.tla.integration.test.ts)
 checks the queue reading's identity on the recorded shard before folding.
 It checks the partial run's case commits after repin and rebase. The unrun sibling keeps its older standing and still schedules its
 file. Removing the first edit reschedules the earlier file after either base update.
@@ -175,7 +174,7 @@ change was read and reached nothing. An incomplete recording leaves the
 test eligible. When an install moves, a stale graph leaves its reach open
 even if every test finished in the previous recording.
 
-The [real selector replay](../../packages/cli/src/commands/select-install-graph.integration.test.ts)
+The [real selector replay](../../packages/cli/src/commands/select-install-graph.tla.integration.test.ts)
 records a test with Vitest, changes its dependency and blocks the source
 index update. The full run exhibits the failure the old graph would have
 let the gate skip. With a current graph the package reaches its importer,

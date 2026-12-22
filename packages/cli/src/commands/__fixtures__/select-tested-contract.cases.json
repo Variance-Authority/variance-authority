@@ -1,73 +1,105 @@
 [
   {
-    "ordinary": [
-      "total"
-    ],
-    "scenario": "wrong-mainline",
-    "shardFiles": 1,
-    "skip": [
-      "total"
-    ],
-    "wholeTreeProof": false
+    "question": {
+      "scenario": "wrong-mainline"
+    },
+    "answers": {
+      "ordinary": [
+        "total"
+      ],
+      "shardFiles": 1,
+      "skip": [
+        "total"
+      ],
+      "wholeTreeProof": false
+    }
   },
   {
-    "ordinary": [],
-    "scenario": "checked-tree",
-    "shardFiles": 0,
-    "skip": [
-      "other",
-      "total"
-    ],
-    "wholeTreeProof": true
+    "question": {
+      "scenario": "checked-tree"
+    },
+    "answers": {
+      "ordinary": [],
+      "shardFiles": 0,
+      "skip": [
+        "other",
+        "total"
+      ],
+      "wholeTreeProof": true
+    }
   },
   {
-    "ordinary": [],
-    "scenario": "dirty-tree",
-    "shardFiles": 2,
-    "skip": [],
-    "wholeTreeProof": false
+    "question": {
+      "scenario": "dirty-tree"
+    },
+    "answers": {
+      "ordinary": [],
+      "shardFiles": 2,
+      "skip": [],
+      "wholeTreeProof": false
+    }
   },
   {
-    "ordinary": [],
-    "scenario": "disjoint",
-    "shardFiles": 0,
-    "skip": [
-      "other",
-      "total"
-    ],
-    "wholeTreeProof": false
+    "question": {
+      "scenario": "disjoint"
+    },
+    "answers": {
+      "ordinary": [],
+      "shardFiles": 0,
+      "skip": [
+        "other",
+        "total"
+      ],
+      "wholeTreeProof": false
+    }
   },
   {
-    "ordinary": [],
-    "scenario": "historical-revert",
-    "shardFiles": 1,
-    "skip": [
-      "total"
-    ],
-    "wholeTreeProof": false
+    "question": {
+      "scenario": "historical-revert"
+    },
+    "answers": {
+      "ordinary": [],
+      "shardFiles": 1,
+      "skip": [
+        "total"
+      ],
+      "wholeTreeProof": false
+    }
   },
   {
-    "ordinary": [],
-    "scenario": "superseded-head",
-    "shardFiles": 2,
-    "skip": [],
-    "wholeTreeProof": false
+    "question": {
+      "scenario": "superseded-head"
+    },
+    "answers": {
+      "ordinary": [],
+      "shardFiles": 2,
+      "skip": [],
+      "wholeTreeProof": false
+    }
   },
   {
-    "ordinary": [],
-    "scenario": "two-prs",
-    "shardFiles": 2,
-    "skip": [],
-    "wholeTreeProof": false
+    "question": {
+      "scenario": "two-prs"
+    },
+    "answers": {
+      "ordinary": [],
+      "shardFiles": 2,
+      "skip": [],
+      "wholeTreeProof": false
+    }
   },
   {
-    "ordinary": [],
-    "scenario": "unrecorded-file",
-    "shardFiles": 1,
-    "skip": [
-      "other",
-      "total"
-    ],
-    "wholeTreeProof": true
+    "question": {
+      "scenario": "unrecorded-file"
+    },
+    "answers": {
+      "ordinary": [],
+      "shardFiles": 1,
+      "skip": [
+        "other",
+        "total"
+      ],
+      "wholeTreeProof": true
+    }
   }
 ]

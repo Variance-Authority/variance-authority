@@ -1,32 +1,40 @@
 [
   {
-    "approvedSubject": "story:todos--populated",
-    "build": "ci-1001",
-    "buildScale": 1,
-    "expected": {
-      "buildPresent": false,
-      "buildRenderer": "incomparable",
-      "otherDecision": "absent",
-      "painted": "comparable"
+    "question": {
+      "approvedSubject": "story:todos--populated",
+      "build": "ci-1001",
+      "buildScale": 1,
+      "expire": true,
+      "name": "after expiry",
+      "otherSubject": "story:toolbar",
+      "paintedScale": 2
     },
-    "expire": true,
-    "name": "after expiry",
-    "otherSubject": "story:toolbar",
-    "paintedScale": 2
+    "answers": {
+      "expected": {
+        "buildPresent": false,
+        "buildRenderer": "incomparable",
+        "otherDecision": "absent",
+        "painted": "comparable"
+      }
+    }
   },
   {
-    "approvedSubject": "story:todos--populated",
-    "build": "ci-1001",
-    "buildScale": 1,
-    "expected": {
-      "buildPresent": true,
-      "buildRenderer": "incomparable",
-      "otherDecision": "absent",
-      "painted": "comparable"
+    "question": {
+      "approvedSubject": "story:todos--populated",
+      "build": "ci-1001",
+      "buildScale": 1,
+      "expire": false,
+      "name": "after reopen",
+      "otherSubject": "story:toolbar",
+      "paintedScale": 2
     },
-    "expire": false,
-    "name": "after reopen",
-    "otherSubject": "story:toolbar",
-    "paintedScale": 2
+    "answers": {
+      "expected": {
+        "buildPresent": true,
+        "buildRenderer": "incomparable",
+        "otherDecision": "absent",
+        "painted": "comparable"
+      }
+    }
   }
 ]

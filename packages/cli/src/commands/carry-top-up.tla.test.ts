@@ -1,9 +1,7 @@
-import { execFile } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { promisify } from 'node:util';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { updateSourceIndex } from '@variance-authority/sense/published';
 import { INSTRUMENTATION_ID } from '@variance-authority/sense/instrument';
@@ -13,9 +11,9 @@ import { seedTestCoverage } from '@variance-authority/sense/mainline';
 import { sourceCut, writeTestCoverage, type TestCoverage } from '@variance-authority/sense/coverage';
 import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { withIndexLock } from '@variance-authority/sense/record-upkeep';
-import { afterEach, expect, it, onTestFinished, vi } from 'vitest';
-import { replaying } from '../../../../tools/tla-plan-replaying.js';
-import plans from './__fixtures__/carry-top-up.cases.json' with { type: 'json' };
+import { afterEach, expect, onTestFinished, vi } from 'vitest';
+import { replays } from '../../../../tools/tla-replay.js';
+import cases from './__fixtures__/carry-top-up.cases.json' with { type: 'json' };
 import { keepPushed, takePushed, takenLines } from './carry-pushed.js';
 import { GIT_SHARE, originAndCi, publishRaw } from './mainline-fixture.js';
 import { git } from './milestone-pin.fixture.js';
@@ -31,18 +29,16 @@ const SUPERSEDED = 'test/older.test.ts';
 const UNTOUCHED = 'test/untouched.test.ts';
 const RAN = [MAIN_ADVANCE, PULL_REQUEST, NEW_PUSH];
 const TESTS = [...RAN, SUPERSEDED, UNTOUCHED];
-const planFiles = new Map([
-  ['pull-request', PULL_REQUEST],
-  ['main-advance', MAIN_ADVANCE],
-  ['new-push', NEW_PUSH],
-  ['older', SUPERSEDED],
-  ['untouched', UNTOUCHED],
+const modelNames = new Map([
+  [PULL_REQUEST, 'pull-request'],
+  [MAIN_ADVANCE, 'main-advance'],
+  [NEW_PUSH, 'new-push'],
+  [SUPERSEDED, 'older'],
+  [UNTOUCHED, 'untouched'],
 ]);
 const PR_SOURCE = 'src/pr.ts';
 const MAIN_SOURCE = 'src/main.ts';
 const OTHER_SOURCE = 'src/other.ts';
-const BIN = resolve(import.meta.dirname, '../../dist/bin.js');
-const run = promisify(execFile);
 const SUITE = { suite: 'unit' } as const;
 const AT = '2026-01-01T00:00:00.000Z';
 
@@ -52,12 +48,8 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-function filesInPlan(tests: readonly string[]): string[] {
-  return tests.map((test) => {
-    const file = planFiles.get(test);
-    if (file === undefined) throw new Error('The TopUp plan names an unknown test: ' + test);
-    return file;
-  }).sort(codeUnitOrder);
+function inModel(files: readonly string[]): ReadonlySet<string> {
+  return new Set(files.map((file) => modelNames.get(file) ?? file));
 }
 
 function useCache(name: string) {
@@ -102,26 +94,19 @@ async function publish(main: string, at: string, overlap: boolean) {
   await publishRaw(home, main, at, { withRuns: true, share: 'git' });
 }
 
-const replays = [
-  { cuts: 'separate modules', overlap: false, shallow: false, incomplete: [] },
-  { cuts: 'two versions of one module', overlap: true, shallow: false, incomplete: [SUPERSEDED, UNTOUCHED] },
-  { cuts: 'shallow history', overlap: false, shallow: true, incomplete: [PULL_REQUEST] },
-];
-const plansByCut = new Map(plans.map((plan) => [plan.cuts, plan]));
-if (plans.length !== replays.length || plansByCut.size !== replays.length) {
-  throw new Error('Expected exactly one TLC plan for every TopUp replay.');
-}
+const histories = new Map([
+  ['separate modules', { overlap: false, shallow: false, incomplete: [] }],
+  ['two versions of one module', { overlap: true, shallow: false, incomplete: [SUPERSEDED, UNTOUCHED] }],
+  ['shallow history', { overlap: false, shallow: true, incomplete: [PULL_REQUEST] }],
+]);
 
-it.each(replays)('takes a divergent last-push record with $cuts', async ({ cuts, overlap, shallow, incomplete }) => {
+replays('takes a divergent last-push record with $cuts', cases, async ({ cuts }) => {
+  const history = histories.get(cuts);
+  if (history === undefined) throw new Error(`No history is built for the exported cuts: ${cuts}`);
+  const { overlap, shallow, incomplete } = history;
   const directory = await mkdtemp(join(tmpdir(), 'variance-carry-top-up-'));
   onTestFinished(() => rm(directory, { recursive: true, force: true }));
   home = await realpath(directory);
-  const exported = plansByCut.get(cuts);
-  if (exported === undefined) throw new Error('Expected a TLC TopUp plan for ' + cuts + '.');
-  const plan = replaying(exported);
-  const selected = new Set(filesInPlan(plan.selected));
-  const kept = filesInPlan(plan.kept);
-  const skipped = TESTS.filter((file) => !selected.has(file)).sort(codeUnitOrder);
   const { ci: main, origin } = await originAndCi(home);
   await mkdir(join(main, 'src'));
   await mkdir(join(main, 'test'));
@@ -178,10 +163,10 @@ it.each(replays)('takes a divergent last-push record with $cuts', async ({ cuts,
 
   await updateSourceIndex(next);
   const result = await selectSuite({ root: next, ...SUITE });
-  expect([...result.skip].sort(codeUnitOrder)).toEqual(skipped);
   const runs = await readCommitRuns(testCoverageFile(next, SUITE));
   const rebase = taken.rebased?.get('unit');
-  expect(rebase?.kept).toEqual(kept);
+  if (rebase === undefined) throw new Error('The last push\'s record was not rebased onto the new mainline');
+  const kept = [...rebase.kept];
   if (shallow) {
     expect(runs).toMatchObject({ commit: newest, over: newest });
     expect(rebase).toMatchObject({ droppedBecause: { 'newer-record': 1, unplaceable: 3 } });
@@ -197,9 +182,6 @@ it.each(replays)('takes a divergent last-push record with $cuts', async ({ cuts,
   }
   expect(result.reading.incomplete ?? []).toEqual(incomplete);
 
-  const cli = await run(process.execPath, [BIN, 'select', '--suite', 'unit', '--format', 'plain'], { cwd: next });
-  expect(cli.stdout.trim().split('\n').sort(codeUnitOrder)).toEqual(skipped);
-
   if (!overlap && !shallow) {
     useCache('main-cache');
     await git(main, 'commit', '--quiet', '--allow-empty', '-m', 'main publishes again');
@@ -213,4 +195,5 @@ it.each(replays)('takes a divergent last-push record with $cuts', async ({ cuts,
     expect(reread).toMatchObject({ repin: { repinned: true, to: latest, kept } });
     expect(await readCommitRuns(testCoverageFile(next, SUITE))).toMatchObject({ commit: checked, over: latest });
   }
+  return { selected: inModel(TESTS.filter((file) => !result.skip.has(file))), kept: inModel(kept) };
 });

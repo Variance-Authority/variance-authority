@@ -1,6 +1,6 @@
-import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { execFile } from 'node:child_process';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { availableParallelism, tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { canonicalize } from '@variance-authority/core/format';
@@ -23,18 +23,29 @@ function verifiedJar(file) {
   return jar;
 }
 
-function exportedRows(output) {
-  return output.split(/\r?\n/).filter((line) => line.startsWith(`"${prefix}`))
-    .map((line) => canonicalize(JSON.parse(JSON.parse(line).slice(prefix.length))));
+/** A case as its replay reads it: what the model asks, apart from what the model answers. */
+function split(row, answers) {
+  const entries = Object.entries(row);
+  return {
+    question: Object.fromEntries(entries.filter(([field]) => !answers.includes(field))),
+    answers: Object.fromEntries(entries.filter(([field]) => answers.includes(field))),
+  };
 }
 
-function casesFrom(output, label, expected) {
-  const rows = exportedRows(output);
+function casesFrom(output, label, expected, answers) {
+  const rows = [];
+  for (const line of output.split(/\r?\n/)) {
+    if (!line.startsWith(`"${prefix}`)) continue;
+    const row = JSON.parse(JSON.parse(line).slice(prefix.length));
+    rows.push(canonicalize(row));
+  }
   const distinct = new Set(rows).size;
   if (expected < 1 || rows.length !== expected || distinct !== expected) {
     throw new Error(`${label}: expected ${expected} distinct emitted cases, got ${distinct} distinct cases in ${rows.length} rows`);
   }
-  const cases = rows.sort(codeUnitOrder).map((row) => JSON.parse(row));
+  const cases = rows.sort(codeUnitOrder).map((row) => split(JSON.parse(row), answers));
+  const unanswered = answers.filter((field) => !cases.some((one) => Object.hasOwn(one.answers, field)));
+  if (unanswered.length > 0) throw new Error(`${label}: no case has the answers ${unanswered.join(', ')}`);
   return Buffer.from(`${JSON.stringify(cases, null, 2)}\n`);
 }
 
@@ -57,74 +68,89 @@ function heldToContract(model) {
   ].join('\n');
 }
 
-function runCheck(java, jar, directory, plan, check, index) {
+/** One TLC process, to its exit: an exit code other than 0 is an answer, and a process that did not run is not. */
+function tlc(java, args, directory) {
+  return new Promise((done) => {
+    // Fail the check if a model stops converging instead of tying up the rules job.
+    execFile(java, args, { cwd: directory, encoding: 'utf8', timeout: 30_000, maxBuffer: 16 * 1024 * 1024 }, (error, stdout, stderr) => {
+      done({ error: typeof error?.code === 'string' ? error : undefined, status: error === null ? 0 : error.code ?? error.signal, stdout, stderr });
+    });
+  });
+}
+
+async function runCheck(java, jar, directory, plan, check, index) {
   const label = `${plan.path}/${check.name}`;
   const config = join(directory, `${index}.cfg`);
   const refines = check.violates === undefined ? ['PROPERTY Refines'] : [];
-  // A wrong policy is explored past its first violation, so its cases say what it answers. TLC
-  // stops at the first invariant a state breaks, so `Export` goes before those the policy breaks.
-  const exports = check.violates === undefined ? [] : ['INVARIANT Export'];
-  writeFileSync(config, `${[...exports, ...plan.config, ...check.config, ...refines].join('\n')}\n`);
-  const run = spawnSync(java, [
-    '-XX:+UseParallelGC', '-Xmx512m', `-DTLA-Library=${dirname(plan.model)}`, '-cp', jar, 'tlc2.TLC', '-workers', '1',
-    ...check.violates === undefined ? [] : ['-continue'], '-noGenerateSpecTE', '-metadir', join(directory, `states-${index}`), '-config', config, 'Held.tla',
-  ], {
-    cwd: directory,
-    encoding: 'utf8',
-    // Fail the check if a model stops converging instead of tying up the rules job.
-    timeout: 30_000,
-    // TLC prints a trace for every state a wrong policy breaks.
-    maxBuffer: 64 * 1024 * 1024,
-  });
+  writeFileSync(config, `${[...plan.config, ...check.config, ...refines].join('\n')}\n`);
+  // A check lives for less than a second, so the JVM's optimising compiler and parallel collector
+  // cost it more than they return.
+  const run = await tlc(java, [
+    '-XX:+UseSerialGC', '-XX:TieredStopAtLevel=1', '-Xmx512m', `-DTLA-Library=${dirname(plan.model)}`, '-cp', jar, 'tlc2.TLC', '-workers', '1',
+    '-noGenerateSpecTE', '-metadir', join(directory, `states-${index}`), '-config', config, 'Held.tla',
+  ], directory);
   if (run.error) throw new Error(`${label}: could not run TLC: ${run.error.message}`);
   const fail = (why) => new Error(`${label}: ${why}\n${run.stdout}${run.stderr}`);
   if (check.violates !== undefined) {
-    const violated = /^Error: Invariant (\w+) is violated\.$/m.exec(run.stdout)?.[1];
-    if (violated !== check.violates) throw fail(`expected TLC to refute ${check.violates}`);
-    // With `-continue`, TLC exits with 0 after violations, and with an error's status after anything else.
-    if (run.status !== 0 || !/\b0 states left on queue\b/.test(run.stdout)) throw fail('TLC did not complete exploration');
-    const cases = [...new Set(exportedRows(run.stdout))].map((row) => JSON.parse(row));
+    const expected = `Error: Invariant ${check.violates} is violated.`;
+    if (run.status !== 12 || !run.stdout.split(/\r?\n/).includes(expected)) throw fail(`expected TLC to refute ${check.violates}`);
     console.log(`${label}: TLC refuted ${check.violates}`);
-    return { policy: check.name, cases };
+    return;
   }
-  if (run.status !== 0) throw fail(`TLC exited with ${run.status ?? run.signal}`);
+  if (run.status !== 0) throw fail(`TLC exited with ${run.status}`);
   const states = /\b([\d,]+) distinct states found, 0 states left on queue\b/.exec(run.stdout)?.[1];
   if (!states || !run.stdout.includes('Model checking completed. No error has been found.')) throw fail('TLC did not complete exploration');
   if (Number(states.replaceAll(',', '')) === 0) throw fail('TLC found no reachable states');
   console.log(`${label}: TLC explored ${states} distinct states, all of them refining EvidenceClaims`);
   if (check.cases !== undefined) {
     const expected = check.cases.count ?? Number(states.replaceAll(',', '')) - check.cases.statesWithoutCases;
-    return { cases: casesFrom(run.stdout, label, expected) };
+    return casesFrom(run.stdout, label, expected, check.cases.answers);
   }
 }
 
-function verify(java, jar, plan, snapshots, policies) {
-  const directory = mkdtempSync(join(tmpdir(), 'variance-tla-plan-'));
+/** Where a plan's checks run: the module TLC is given and the contract it is held to. */
+function workspace(plan, root, index) {
+  const directory = join(root, String(index));
+  mkdirSync(directory);
+  // Beside `Held.tla`, where TLC looks first: a model's own folder cannot bring a contract in its place.
+  copyFileSync(resolve('tools/tla-test-plans/evidence', contract), join(directory, contract));
+  writeFileSync(join(directory, 'Held.tla'), heldToContract(plan.model));
+  return directory;
+}
+
+/** Every check of every plan, a process each and as many at once as the machine has cores. */
+async function verify(java, jar, plans) {
+  const root = mkdtempSync(join(tmpdir(), 'variance-tla-plan-'));
+  const artifacts = new Map();
   try {
-    // Beside `Held.tla`, where TLC looks first: a model's own folder cannot bring a contract in its place.
-    copyFileSync(resolve('tools/tla-test-plans/evidence', contract), join(directory, contract));
-    writeFileSync(join(directory, 'Held.tla'), heldToContract(plan.model));
-    for (const [index, check] of plan.checks.entries()) {
-      const result = runCheck(java, jar, directory, plan, check, index);
-      if (result === undefined) continue;
-      if (result.policy !== undefined) {
-        policies.push({ path: plan.path, ...result });
-        continue;
-      }
-      const file = planPath(check.cases.file);
-      if (snapshots.has(file)) throw new Error(`${check.cases.file}: only one check can declare these cases`);
-      snapshots.set(file, result.cases);
-    }
+    const checks = plans.flatMap((plan, at) => {
+      const directory = workspace(plan, root, at);
+      return plan.checks.map((check, index) => ({ plan, check, index, directory }));
+    });
+    const waiting = checks.values();
+    const settled = await Promise.allSettled(Array.from({ length: availableParallelism() }, async () => {
+      for (const one of waiting) artifacts.set(one.check, await runCheck(java, jar, one.directory, one.plan, one.check, one.index));
+    }));
+    const failed = settled.filter(({ status }) => status === 'rejected');
+    if (failed.length > 0) throw new Error(failed.map(({ reason }) => reason.message).join('\n'));
   } finally {
-    rmSync(directory, { recursive: true, force: true });
+    rmSync(root, { recursive: true, force: true });
   }
+  const snapshots = new Map();
+  for (const check of plans.flatMap((plan) => plan.checks)) {
+    const artifact = artifacts.get(check);
+    if (artifact === undefined) continue;
+    const file = planPath(check.cases.file);
+    if (snapshots.has(file)) throw new Error(`${check.cases.file}: only one check can declare these cases`);
+    snapshots.set(file, artifact);
+  }
+  return snapshots;
 }
 
-/** What TLC exports: the plans' case files, and the cases each wrong policy answers. */
-export function explore(script, args, options = {}) {
+export async function explore(script, args) {
   const { values, positionals } = parseArgs({
     args,
-    options: { java: { type: 'string' }, jar: { type: 'string' }, ...options },
+    options: { java: { type: 'string' }, jar: { type: 'string' } },
     allowPositionals: true,
   });
   if (!values.java || !values.jar || positionals.length === 0) {
@@ -133,12 +159,10 @@ export function explore(script, args, options = {}) {
   const jar = verifiedJar(values.jar);
   const java = /[/\\]/.test(values.java) ? resolve(values.java) : values.java;
   const plans = positionals.map(declaration);
-  const snapshots = new Map();
-  const policies = [];
-  for (const plan of plans) verify(java, jar, plan, snapshots, policies);
+  const snapshots = await verify(java, jar, plans);
   const inputs = new Set([planPath('tools/tla-toolchain.json'), ...plans.map((plan) => planPath(plan.path))]);
   for (const file of snapshots.keys()) {
     if (inputs.has(file)) throw new Error(`${relative(process.cwd(), file)}: a fixture cannot replace a proof input`);
   }
-  return { snapshots, policies, values };
+  return snapshots;
 }

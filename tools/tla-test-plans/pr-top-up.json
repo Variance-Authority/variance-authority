@@ -1,10 +1,7 @@
 {
   "model": "tools/tla-test-plans/evidence/TopUp.tla",
   "replays": [
-    {
-      "file": "packages/cli/src/commands/carry-top-up.integration.test.ts",
-      "suite": "integration"
-    }
+    "packages/cli/src/commands/carry-top-up.tla.test.ts"
   ],
   "config": [
     "INIT Init",

@@ -1,0 +1,70 @@
+import { expect, it } from 'vitest';
+
+/** One case a TLA+ model exported: what it asks, and what the model answers. */
+interface ExportedCase {
+  readonly question: object;
+  readonly answers: object;
+}
+
+/**
+ * What the code did, in the shape of the model's answers. Where the model answers with a TLA+
+ * set, whose exported order means nothing, observe a `Set`.
+ */
+export type Observed<Answer> =
+  Answer extends readonly (infer Member)[] ? readonly Observed<Member>[] | ReadonlySet<Member>
+    : Answer extends object ? { readonly [Name in keyof Answer]: Observed<Answer[Name]> }
+      : Answer;
+
+/** The model's answer as the observation spells it: a list is a set where a set was observed. */
+function spelled(answer: unknown, observed: unknown): unknown {
+  if (Array.isArray(answer)) {
+    if (observed instanceof Set) return new Set(answer);
+    return answer.map((member, at) => spelled(member, Array.isArray(observed) ? observed[at] : undefined));
+  }
+  if (typeof answer !== 'object' || answer === null) return answer;
+  const named = (observed ?? {}) as Readonly<Record<string, unknown>>;
+  return Object.fromEntries(Object.entries(answer).map(([name, value]) => [name, spelled(value, named[name])]));
+}
+
+/** Fails unless every answer was observed, and nothing else was. */
+export function compared(observed: unknown, answers: object): void {
+  expect(observed).toStrictEqual(spelled(answers, observed));
+}
+
+/**
+ * Replays every case a TLA+ model exported, one test each, in a `*.tla.test.ts` file.
+ *
+ * `observe` is given only the question. It runs the code and returns what the code did, and the
+ * comparison with the model's answers is made here. So a replay cannot leave a case out, leave an
+ * answer uncompared, or arrange its scenario from the answer it is meant to check.
+ *
+ * `title` reads the question's fields as `it.each` does: `$scenario`.
+ */
+export function replays<Case extends ExportedCase>(
+  title: string,
+  cases: readonly Case[],
+  observe: (question: Case['question']) => Promise<Observed<Case['answers']>> | Observed<Case['answers']>,
+  timeout?: number,
+): void {
+  it.each(cases.map(({ question, answers }) => [question, answers] as const))(title, async (question, answers) => {
+    compared(await observe(question), answers);
+  }, timeout);
+}
+
+/**
+ * Replays every case in one test, for cases that are moments of one costly history: `observe`
+ * is given all the questions and returns what the code did for each, in the questions' order.
+ */
+export function replaysTogether<Case extends ExportedCase>(
+  title: string,
+  cases: readonly Case[],
+  observe: (questions: readonly Case['question'][]) => Promise<readonly Observed<Case['answers']>[]>,
+  timeout?: number,
+): void {
+  const questions = cases.map(({ question }) => question);
+  it(title, async () => {
+    const observed = await observe(questions);
+    expect(observed).toHaveLength(cases.length);
+    compared(observed.map((answers, at) => ({ question: questions[at], answers })), [...cases]);
+  }, timeout);
+}

@@ -1,10 +1,7 @@
 {
   "model": "tools/tla-test-plans/evidence/QueueHandoff.tla",
   "replays": [
-    {
-      "file": "packages/cli/src/commands/select-tested-hand.test.ts",
-      "suite": "unit"
-    }
+    "packages/cli/src/commands/select-tested-hand.tla.test.ts"
   ],
   "config": [
     "INIT Init",

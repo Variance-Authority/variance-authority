@@ -2,11 +2,8 @@ import { readFileSync, statSync } from 'node:fs';
 import { dirname, extname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { parseSync } from 'oxc-parser';
 
-export const replayScripts = {
-  unit: 'test:unit',
-  integration: 'test:integration',
-};
-
+const kind = /\.tla(?:\.integration)?\.test\.ts$/;
+const harness = /(?:^|\/)tools\/tla-replay\.js$/;
 const tlaName = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 export function planPath(file) {
@@ -28,18 +25,25 @@ export const contractLaws = ['Grounded', 'Accounted'];
 
 /**
  * Holds the plan to its other edge: a replay runs the cases the model wrote. Every case
- * file is imported by a replay, and every replay imports one.
+ * file is imported by a replay, and every replay imports one. Its tests are the harness's
+ * alone, so the harness makes every comparison with an answer.
  */
 function witnessed(file, checks, replays) {
   const cases = checks.flatMap((check) => check.cases === undefined ? [] : [check.cases.file]);
   if (cases.length === 0) throw new Error(`${file}: no check writes cases, so the replays run nothing the model said`);
   const named = new Set();
   for (const replay of replays) {
-    const { program } = parseSync(replay.file, readFileSync(replay.file, 'utf8'));
-    const imported = new Set(program.body.flatMap((statement) =>
-      statement.type === 'ImportDeclaration' ? [resolve(dirname(replay.file), statement.source.value)] : []));
+    const { program } = parseSync(replay, readFileSync(replay, 'utf8'));
+    const name = relative(process.cwd(), replay);
+    const imports = program.body.filter((statement) => statement.type === 'ImportDeclaration');
+    const ownTests = imports.some(({ source, specifiers }) => source.value === 'vitest'
+      && specifiers.some(({ imported }) => ['it', 'test'].includes(imported?.name)));
+    if (ownTests || !imports.some(({ source }) => harness.test(source.value))) {
+      throw new Error(`${file}: ${name} has to declare its tests with tools/tla-replay.ts alone`);
+    }
+    const imported = new Set(imports.map(({ source }) => resolve(dirname(replay), source.value)));
     const reads = cases.filter((path) => imported.has(planPath(path)));
-    if (reads.length === 0) throw new Error(`${file}: ${relative(process.cwd(), replay.file)} imports none of the plan's case files`);
+    if (reads.length === 0) throw new Error(`${file}: ${name} imports none of the plan's case files`);
     for (const path of reads) named.add(path);
   }
   const unread = cases.filter((path) => !named.has(path));
@@ -54,12 +58,10 @@ export function declaration(file) {
   const model = planPath(plan.model);
   if (extname(model) !== '.tla' || !statSync(model).isFile()) throw new Error(`${file}: expected a .tla model file`);
   const replays = plan.replays.map((replay) => {
-    if (!replay || typeof replay.suite !== 'string' || !Object.hasOwn(replayScripts, replay.suite)) {
-      throw new Error(`${file}: each replay needs a file and a unit or integration suite`);
-    }
-    const path = planPath(replay.file);
-    if (!statSync(path).isFile()) throw new Error(`${file}: expected a replay file at ${replay.file}`);
-    return { file: path, suite: replay.suite };
+    const path = planPath(replay);
+    if (!statSync(path).isFile()) throw new Error(`${file}: expected a replay file at ${replay}`);
+    if (!kind.test(replay)) throw new Error(`${file}: ${replay} is not named *.tla.test.ts or *.tla.integration.test.ts`);
+    return path;
   });
   const names = new Set();
   for (const check of plan.checks) {

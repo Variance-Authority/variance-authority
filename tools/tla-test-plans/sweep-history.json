@@ -1,10 +1,7 @@
 {
   "model": "tools/tla-test-plans/evidence/SweepHistory.tla",
   "replays": [
-    {
-      "file": "packages/server/src/http.test.ts",
-      "suite": "unit"
-    }
+    "packages/server/src/sweep-history.tla.test.ts"
   ],
   "config": [
     "INIT Init",

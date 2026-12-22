@@ -1,10 +1,7 @@
 {
   "model": "tools/tla-test-plans/evidence/ShardFold.tla",
   "replays": [
-    {
-      "file": "packages/cli/src/commands/land-shards.test.ts",
-      "suite": "unit"
-    }
+    "packages/cli/src/commands/shard-fold.tla.test.ts"
   ],
   "config": [
     "INIT Init",

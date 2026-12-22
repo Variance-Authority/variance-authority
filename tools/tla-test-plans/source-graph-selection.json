@@ -1,10 +1,7 @@
 {
   "model": "tools/tla-test-plans/evidence/SourceGraphSelection.tla",
   "replays": [
-    {
-      "file": "packages/cli/src/commands/select-install-graph.integration.test.ts",
-      "suite": "integration"
-    }
+    "packages/cli/src/commands/select-install-graph.tla.integration.test.ts"
   ],
   "config": [
     "INIT Init",

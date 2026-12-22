@@ -1,49 +1,52 @@
 {
   "model": "tools/tla-test-plans/evidence/QueueCarry.tla",
   "replays": [
-    {
-      "file": "packages/cli/src/commands/queue-placement.integration.test.ts",
-      "suite": "integration"
-    },
-    {
-      "file": "packages/cli/src/commands/carry-lifecycle.integration.test.ts",
-      "suite": "integration"
-    }
+    "packages/cli/src/commands/queue-placement.tla.integration.test.ts",
+    "packages/cli/src/commands/carry-lifecycle.tla.integration.test.ts"
   ],
   "config": ["INIT Init", "NEXT Next", "CHECK_DEADLOCK FALSE"],
   "checks": [
     {
-      "name": "selection, queue placement and standing",
-      "config": ["CONSTANT Policy = \"contract\"", "INVARIANTS Grounded Accounted BoundFold PartialFold Export"],
+      "name": "selection and queue placement",
+      "config": ["CONSTANT Policy = \"contract\"", "CONSTANT Scenarios <- QueueScenarios", "INVARIANTS Grounded Accounted BoundFold Export"],
+      "cases": {
+        "file": "packages/cli/src/commands/__fixtures__/queue-placement.cases.json",
+        "answers": ["admitted", "placement"],
+        "count": 4
+      }
+    },
+    {
+      "name": "partial fold and standing",
+      "config": ["CONSTANT Policy = \"contract\"", "CONSTANT Scenarios <- CarryScenarios", "INVARIANTS Grounded Accounted BoundFold PartialFold Export"],
       "cases": {
         "file": "packages/cli/src/commands/__fixtures__/queue-carry.cases.json",
-        "answers": ["admitted", "placement", "ran", "landed"],
-        "count": 6
+        "answers": ["admitted", "ran", "landed"],
+        "count": 2
       }
     },
     {
       "name": "count-on-mismatch",
-      "config": ["CONSTANT Policy = \"count-on-mismatch\"", "INVARIANT Grounded"],
+      "config": ["CONSTANT Policy = \"count-on-mismatch\"", "CONSTANT Scenarios <- QueueScenarios", "INVARIANT Grounded"],
       "violates": "Grounded"
     },
     {
       "name": "hide-refusal-gaps",
-      "config": ["CONSTANT Policy = \"hide-refusal-gaps\"", "INVARIANT Accounted"],
+      "config": ["CONSTANT Policy = \"hide-refusal-gaps\"", "CONSTANT Scenarios <- QueueScenarios", "INVARIANT Accounted"],
       "violates": "Accounted"
     },
     {
       "name": "land-unbound-placement",
-      "config": ["CONSTANT Policy = \"land-unbound-placement\"", "INVARIANT BoundFold"],
+      "config": ["CONSTANT Policy = \"land-unbound-placement\"", "CONSTANT Scenarios <- QueueScenarios", "INVARIANT BoundFold"],
       "violates": "BoundFold"
     },
     {
       "name": "promote-partial-file",
-      "config": ["CONSTANT Policy = \"promote-partial-file\"", "INVARIANT PartialFold"],
+      "config": ["CONSTANT Policy = \"promote-partial-file\"", "CONSTANT Scenarios <- CarryScenarios", "INVARIANT PartialFold"],
       "violates": "PartialFold"
     },
     {
       "name": "reset-carried-alpha",
-      "config": ["CONSTANT Policy = \"reset-carried-alpha\"", "INVARIANT Grounded"],
+      "config": ["CONSTANT Policy = \"reset-carried-alpha\"", "CONSTANT Scenarios <- CarryScenarios", "INVARIANT Grounded"],
       "violates": "Grounded"
     }
   ]

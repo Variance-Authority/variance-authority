@@ -1,14 +1,14 @@
 import { execFile } from 'node:child_process';
 import { access, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { promisify, stripVTControlCharacters } from 'node:util';
 import { updateSourceIndex } from '@variance-authority/sense/published';
 import { kept } from '@variance-authority/sense/suites';
 import { testCoverageFile } from '@variance-authority/sense/record-location';
-import { expect, it, vi } from 'vitest';
-import { replaying } from '../../../../tools/tla-plan-replaying.js';
-import plans from './__fixtures__/queue-carry.cases.json' with { type: 'json' };
+import { expect, vi } from 'vitest';
+import { replaysTogether } from '../../../../tools/tla-replay.js';
+import cases from './__fixtures__/queue-placement.cases.json' with { type: 'json' };
 import { handBase, receiveBase } from './carry-handed.js';
 import { GIT_SHARE, git, originAndCi, publishRaw } from './mainline-fixture.js';
 import { selectSuite } from './select-command.js';
@@ -35,7 +35,7 @@ export function right() {
 }
 `;
 
-it('refuses a queue shard missing the record that priced its placement', async () => {
+replaysTogether('refuses a queue shard missing the record that priced its placement', cases, async (questions) => {
   const dir = await mkdtemp(join(tmpdir(), 'variance-queue-placement-'));
   const config = join(dir, 'vitest.config.mjs');
   const useCache = (name: string) => vi.stubEnv('VARIANCE_AUTHORITY_CACHE', join(dir, name));
@@ -122,24 +122,18 @@ it('refuses a queue shard missing the record that priced its placement', async (
     await updateSourceIndex(fork);
     await shardsOutput({ ...plan, hand: without, budget: 100, unrecorded: 2 });
 
-    const witnesses = plans.filter((row) => row.placement !== undefined);
-    expect(witnesses).toHaveLength(4);
-    for (const witness of witnesses) {
-      const { scenario, admitted, placement } = replaying(witness);
+    const observed = [];
+    for (const { scenario } of questions) {
       const handed = scenario === 'absent' || scenario === 'foreign' ? without : reading;
       const received = scenario === 'absent' || scenario === 'missing' ? absent : base;
       const selected = await selectSuite({ root: fork, suite, since, ranAt: tested, atDistance, reading: handed });
-      expect(kept(selected, listing.trim().split('\n'))).toEqual(admitted.toSorted().map((file) => `test/${file}.test.ts`));
+      const admitted = kept(selected, listing.trim().split('\n')).map((file) => basename(file, '.test.ts'));
 
       const result = await shard(scenario, received, handed, '2/2')
         .catch((error: NodeJS.ErrnoException & { stdout: string; stderr: string }) => error);
       const ran = ranFrom(result.stdout);
       const refused = result.stderr.includes('selection and placement must read the same record');
-      expect({ ran: ran.toSorted(), refused }, `${scenario}\nstdout:\n${result.stdout}\nstderr:\n${result.stderr}`).toEqual({
-        ran: placement.ran.toSorted(), refused: placement.refused,
-      });
-
-      if (placement.refused) {
+      if (refused) {
         expect(result).toMatchObject({ code: 1 });
         await expect(access(testCoverageFile(fork, { suite }))).rejects.toMatchObject({ code: 'ENOENT' });
       } else if (scenario === 'matched') {
@@ -149,7 +143,9 @@ it('refuses a queue shard missing the record that priced its placement', async (
         expect(result.stderr).toContain('shard 2/2 by file count: 2 of 4 files');
         expect(result).not.toHaveProperty('code');
       }
+      observed.push({ admitted: new Set(admitted), placement: { ran: new Set(ran), refused } });
     }
+    return observed;
   } finally {
     vi.unstubAllEnvs();
     await rm(dir, { recursive: true, force: true });

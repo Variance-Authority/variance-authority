@@ -2,8 +2,8 @@ import { execFile } from 'node:child_process';
 import { cp, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { basename, delimiter, join, relative } from 'node:path';
 import { promisify } from 'node:util';
-import { expect, it, onTestFinished } from 'vitest';
-import { replaying } from '../../../../tools/tla-plan-replaying.js';
+import { expect, onTestFinished } from 'vitest';
+import { replays } from '../../../../tools/tla-replay.js';
 import { runReviewShell, stepNamed } from '../../../../tools/variance-action-review-steps.js';
 import { committedCheckout, repository } from './committed-checkout.fixture.js';
 import { git } from './review-fixture.js';
@@ -44,7 +44,9 @@ function outputOf(output: string, key: string): string {
   return lines[start].startsWith(prefix) ? lines[start].slice(prefix.length) : lines[start + 1];
 }
 
-function testProject(runner: (typeof runners)[keyof typeof runners]) {
+type Runner = (typeof runners)[keyof typeof runners];
+
+function testProject(runner: Runner) {
   const sources = files.map((name) => [`src/${name}.${runner.extension}`, runner.source(1)]);
   const tests = files.map((name) => [`test/${name}.test.${runner.extension}`,
     runner.test(name) + `it('${name}', () => expect(value()).toBeGreaterThan(0));\n`]);
@@ -57,11 +59,11 @@ function testProject(runner: (typeof runners)[keyof typeof runners]) {
   });
 }
 
-const replays = Object.entries(runners).flatMap(([name, runner]) =>
-  cases.map((scenario) => ({ ...scenario, scenario, name, runner })));
+for (const [name, runner] of Object.entries(runners)) {
+  replays(`${name} selects for $event with $restored recording`, cases, (question) => reviewed(runner, question));
+}
 
-it.each(replays)('$name runs $files for $event with $restored recording', async ({ runner, scenario }) => {
-  const { event, restored, files: expected, outcome } = replaying(scenario);
+async function reviewed(runner: Runner, { event, restored }: (typeof cases)[number]['question']) {
   const root = await testProject(runner);
   onTestFinished(() => rm(root, { recursive: true, force: true }));
   const program = join(repository, runner.program);
@@ -144,7 +146,9 @@ it.each(replays)('$name runs $files for $event with $restored recording', async 
   expect(status, stderr).toBe(0);
   expect(outputOf(await readFile(testOutput, 'utf8'), 'exit-code'), stderr).toBe('0');
   const report: { readonly testResults: readonly { readonly name: string }[] } = JSON.parse(await readFile(reportFile, 'utf8'));
-  expect(report.testResults.map(({ name }) => relative(root, name)).sort())
-    .toEqual(expected.map((name) => `test/${name}.test.${runner.extension}`).sort());
-  expect(stderr.includes('selected 1 of 2') ? 'selected' : 'full').toBe(outcome);
-});
+  const ran = report.testResults.map(({ name }) => relative(join(root, 'test'), name));
+  return {
+    files: new Set(ran.map((file) => basename(file, `.test.${runner.extension}`))),
+    outcome: stderr.includes('selected 1 of 2') ? 'selected' : 'full',
+  };
+}

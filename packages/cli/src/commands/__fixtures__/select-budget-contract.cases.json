@@ -1,130 +1,162 @@
 [
   {
-    "collection": false,
-    "edit": "fast",
-    "left": {
-      "edited": false,
-      "far": true,
-      "near": false,
-      "stranger": false
+    "question": {
+      "collection": false,
+      "edit": "fast"
     },
-    "runs": {
-      "edited": true,
-      "far": false,
-      "near": true,
-      "stranger": false
+    "answers": {
+      "left": {
+        "edited": false,
+        "far": true,
+        "near": false,
+        "stranger": false
+      },
+      "runs": {
+        "edited": true,
+        "far": false,
+        "near": true,
+        "stranger": false
+      }
     }
   },
   {
-    "collection": false,
-    "edit": "new",
-    "left": {
-      "edited": false,
-      "far": true,
-      "near": false,
-      "stranger": false
+    "question": {
+      "collection": false,
+      "edit": "new"
     },
-    "runs": {
-      "edited": true,
-      "far": false,
-      "near": true,
-      "stranger": false
+    "answers": {
+      "left": {
+        "edited": false,
+        "far": true,
+        "near": false,
+        "stranger": false
+      },
+      "runs": {
+        "edited": true,
+        "far": false,
+        "near": true,
+        "stranger": false
+      }
     }
   },
   {
-    "collection": false,
-    "edit": "none",
-    "left": {
-      "edited": false,
-      "far": true,
-      "near": false,
-      "stranger": false
+    "question": {
+      "collection": false,
+      "edit": "none"
     },
-    "runs": {
-      "edited": false,
-      "far": false,
-      "near": true,
-      "stranger": false
+    "answers": {
+      "left": {
+        "edited": false,
+        "far": true,
+        "near": false,
+        "stranger": false
+      },
+      "runs": {
+        "edited": false,
+        "far": false,
+        "near": true,
+        "stranger": false
+      }
     }
   },
   {
-    "collection": false,
-    "edit": "slow",
-    "left": {
-      "edited": false,
-      "far": true,
-      "near": true,
-      "stranger": false
+    "question": {
+      "collection": false,
+      "edit": "slow"
     },
-    "runs": {
-      "edited": true,
-      "far": false,
-      "near": false,
-      "stranger": false
+    "answers": {
+      "left": {
+        "edited": false,
+        "far": true,
+        "near": true,
+        "stranger": false
+      },
+      "runs": {
+        "edited": true,
+        "far": false,
+        "near": false,
+        "stranger": false
+      }
     }
   },
   {
-    "collection": true,
-    "edit": "fast",
-    "left": {
-      "edited": false,
-      "far": true,
-      "near": false,
-      "stranger": false
+    "question": {
+      "collection": true,
+      "edit": "fast"
     },
-    "runs": {
-      "edited": true,
-      "far": false,
-      "near": true,
-      "stranger": false
+    "answers": {
+      "left": {
+        "edited": false,
+        "far": true,
+        "near": false,
+        "stranger": false
+      },
+      "runs": {
+        "edited": true,
+        "far": false,
+        "near": true,
+        "stranger": false
+      }
     }
   },
   {
-    "collection": true,
-    "edit": "new",
-    "left": {
-      "edited": false,
-      "far": true,
-      "near": false,
-      "stranger": false
+    "question": {
+      "collection": true,
+      "edit": "new"
     },
-    "runs": {
-      "edited": true,
-      "far": false,
-      "near": true,
-      "stranger": false
+    "answers": {
+      "left": {
+        "edited": false,
+        "far": true,
+        "near": false,
+        "stranger": false
+      },
+      "runs": {
+        "edited": true,
+        "far": false,
+        "near": true,
+        "stranger": false
+      }
     }
   },
   {
-    "collection": true,
-    "edit": "none",
-    "left": {
-      "edited": false,
-      "far": true,
-      "near": false,
-      "stranger": false
+    "question": {
+      "collection": true,
+      "edit": "none"
     },
-    "runs": {
-      "edited": false,
-      "far": false,
-      "near": true,
-      "stranger": false
+    "answers": {
+      "left": {
+        "edited": false,
+        "far": true,
+        "near": false,
+        "stranger": false
+      },
+      "runs": {
+        "edited": false,
+        "far": false,
+        "near": true,
+        "stranger": false
+      }
     }
   },
   {
-    "collection": true,
-    "edit": "slow",
-    "left": {
-      "edited": false,
-      "far": true,
-      "near": true,
-      "stranger": false
+    "question": {
+      "collection": true,
+      "edit": "slow"
     },
-    "runs": {
-      "edited": true,
-      "far": false,
-      "near": false,
-      "stranger": false
+    "answers": {
+      "left": {
+        "edited": false,
+        "far": true,
+        "near": true,
+        "stranger": false
+      },
+      "runs": {
+        "edited": true,
+        "far": false,
+        "near": false,
+        "stranger": false
+      }
     }
   }
 ]
