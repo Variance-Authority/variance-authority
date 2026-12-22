@@ -721,11 +721,6 @@
   },
   {
     "idiom": "fresh-page",
-    "at": "cases/journey-tracing-case/src/shared-page/second.spec.mjs",
-    "count": 2
-  },
-  {
-    "idiom": "fresh-page",
     "at": "cases/journey-tracing-case/src/shared-setup/first.spec.mjs",
     "count": 1
   },
