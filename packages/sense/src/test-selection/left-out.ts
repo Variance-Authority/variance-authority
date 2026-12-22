@@ -6,12 +6,14 @@
  * Each project's cases are cases of their own, so the run of one says nothing
  * of the others: while the record holds the file's cases in a left-out project,
  * the file's row is incomplete, which keeps its crossings and selects it until
- * every project ran. A file it holds without a case does not say which project
+ * every project ran. A file it holds without any case does not say which project
  * entered what, so its row is incomplete too. A file the record never held in
  * that project has nothing to lose, so a record that one project alone feeds
  * still narrows.
  */
 
+// TODO: a file with a case may also hold crossings no case names, which a
+// left-out project may have made; the case index does not say. Issue 2985.
 // TODO: only Playwright's recording names the projects a run left out. Jest's
 // `--selectProjects` and the `--project` of Vitest and Rstest still land whole.
 

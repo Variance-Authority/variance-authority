@@ -4,7 +4,7 @@
  *
  * A whole spec retires all the record held for it. So it is whole only where
  * the run reached every test its text declares (`reached.ts`), and where the
- * record holds it in no project the run left out (`left-out.ts`). A recorder
+ * record cannot hold it for a project the run left out (`left-out.ts`). A recorder
  * hands over what it saw, and whoever lands the run asks here: the reporter for
  * a whole run, and a worker without one for its own part (`worker-landing.ts`).
  */
