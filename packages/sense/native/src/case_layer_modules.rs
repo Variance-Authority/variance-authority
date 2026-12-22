@@ -96,27 +96,41 @@ impl Layer<'_> {
         }
     }
 
+    /// The cases the held `module` holds at `regions`, called or overwritten, in one set.
+    fn held_cases(&mut self, module: &ShardModule, regions: impl Iterator<Item = usize>) -> Result<u32, String> {
+        let mut held = EMPTY;
+        for from in regions {
+            let ran = self.sets.translate(&mut self.from_held, module.called[from])?;
+            let was = self.held_over(module, from)?;
+            let both = self.sets.union(ran, was);
+            held = self.sets.union(held, both);
+        }
+        Ok(held)
+    }
+
     /// `recorded`'s regions, each with the cases its own sets name, translated
     /// by `own`, and the held cases that land on it from `held`. Each region
     /// is handed to the lines as a region of the `at`-th module written, which
     /// the run recorded as its `run_module`-th.
     ///
     /// A held case the edit overwrote — a case of the region the pairing says
-    /// it overwrote or the edit's lines carry onto it, one the held index held as overwritten, or every held case
+    /// it overwrote, one the held index held as overwritten, or every held case
     /// of the module where the edit is unread — ran a text this one does not
     /// hold. It is written into the region's overwritten set unless the region
     /// names it or the run measured it at this text.
+    /// A case of a region the edit left no place for is written so on the
+    /// module's own region, which says it has not run since.
     pub(crate) fn laid_on(&mut self, recorded: &Recorded<'_>, mut own: Option<&mut Source<'_>>, held: Option<&Over<'_>>, at: u32, run_module: u32) -> Result<Laid, String> {
         let count = recorded.blocks.len();
         let mut unread = EMPTY;
-        if let Some(over) = held.filter(|over| over.pairing.unread) {
-            for (from, set) in over.module.called.iter().enumerate() {
-                let carried = self.sets.translate(&mut self.from_held, *set)?;
-                let was = self.held_over(over.module, from)?;
-                let both = self.sets.union(carried, was);
-                unread = self.sets.union(unread, both);
+        let mut displaced = EMPTY;
+        if let Some(over) = held {
+            if over.pairing.unread {
+                unread = self.held_cases(over.module, 0..over.module.called.len())?;
             }
+            displaced = self.held_cases(over.module, over.pairing.displaced.iter().copied())?;
         }
+        let top = recorded.blocks.iter().position(|block| block.kind == "module");
         let (mut called, mut loaded, mut overwritten) = (Vec::with_capacity(count), Vec::with_capacity(count), Vec::with_capacity(count));
         for block in 0..count {
             let mine = match own.as_deref_mut() {
@@ -124,6 +138,7 @@ impl Layer<'_> {
                 None => EMPTY,
             };
             let from = held.map_or(-1, |over| over.pairing.lands[block]);
+            let other = held.map_or(-1, |over| over.pairing.overwrote[block]);
             let carried_in = match held {
                 Some(over) if from >= 0 => Some(self.sets.translate(&mut self.from_held, over.module.called[from as usize])?),
                 _ => None,
@@ -137,16 +152,13 @@ impl Layer<'_> {
                 Some(over) if from >= 0 => self.held_over(over.module, from as usize)?,
                 _ => EMPTY,
             };
-            let mut either = landed_over;
-            if let Some(over) = held {
-                let (addressed, drawn) = (over.pairing.overwrote[block], over.pairing.drawn[block]);
-                for other in [Some(addressed), (drawn != addressed).then_some(drawn)].into_iter().flatten().filter(|other| *other >= 0) {
-                    let ran = self.sets.translate(&mut self.from_held, over.module.called[other as usize])?;
-                    let was = self.held_over(over.module, other as usize)?;
-                    let both = self.sets.union(ran, was);
-                    either = self.sets.union(either, both);
-                }
-            }
+            let overwrote = match held {
+                Some(over) if other >= 0 => self.held_cases(over.module, std::iter::once(other as usize))?,
+                _ => EMPTY,
+            };
+            let either = self.sets.union(landed_over, overwrote);
+            let around = if top == Some(block) { displaced } else { EMPTY };
+            let either = self.sets.union(either, around);
             let unknown = self.sets.union(unread, either);
             let own_over = match (own.as_deref_mut(), recorded.overwritten.get(block)) {
                 (Some(source), Some(set)) => self.sets.translate(source, *set)?,

@@ -309,6 +309,16 @@ describe('a case the current record does not know to run a region', () => {
     expect(motion.unmeasured?.map((region) => region.name)).toEqual(['apply']);
   });
 
+  it('makes a region unmeasured when the case that is missing from it is marked on another region of the module', () => {
+    const base = index([A, B], [block('apply', 1, [1]), block('round', 10, [0])]);
+    const now = index([A, B], [block('apply', 1, []), unknown(block('round', 10, []), 1)]);
+
+    const motion = caseMotion(base, now, UNCHANGED);
+
+    expect(motion.unmeasured?.map((region) => region.name)).toEqual(['apply']);
+    expect(motion.regions.map((region) => [region.name, region.motion])).toEqual([['round', 'lost']]);
+  });
+
   it('reads the mark off a retained case too', () => {
     const base = index([A, B], [block('apply', 1, [1])]);
     const now = index([A], [block('apply', 1, [])]);

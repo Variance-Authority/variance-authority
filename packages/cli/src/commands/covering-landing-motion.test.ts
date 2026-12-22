@@ -282,6 +282,43 @@ describe('the before layer of a landing', () => {
     });
 
     it.each([
+      { edits: 'deleted a branch and wrote it again', steps: [['p'], ['p', 'r']] },
+      { edits: 'wrote a branch between two and then reordered them', steps: [['p', 'r', 'q'], ['q', 'r', 'p']] },
+    ])('calls no branch lost after two such runs in a row, when the edits $edits', async ({ steps }) => {
+      const { root } = await checkout();
+      const pick = (names: readonly string[]) => `export function pick(price: string) {\n${names.map((name) => `  if (price === '${name}') {\n    return '${name}';\n  }\n`).join('')}  return '';\n}\n`;
+      const cut = (names: readonly string[], entered: Readonly<Record<string, readonly number[]>>, all: readonly number[]): ExecutionIndex['modules'] => [{
+        file: 'src/total.ts',
+        blocks: [
+          { ...block('<module>', 1, []), kind: 'module' as const, endLine: 3 + names.length * 3 },
+          { ...block('pick', 1, all), endLine: 3 + names.length * 3 },
+          ...names.map((name, at) => ({ ...block('pick', 2 + at * 3, entered[name] ?? []), kind: 'branch' as const, path: `if[${at}]`, endLine: 4 + at * 3 })),
+        ],
+      }];
+      const commit = async (over: string) => {
+        await writeFile(join(root, 'src/total.ts'), over);
+        git(root, ['commit', '--quiet', '-am', 'step']);
+        return git(root, ['rev-parse', 'HEAD']);
+      };
+      let before = { text: pick(['p', 'q']), commit: await commit(pick(['p', 'q'])) };
+      const base = before.commit;
+      const whole = await land(root, {}, { ran: { tests: [DISCOUNTS, REFUNDS], modules: cut(['p', 'q'], { p: [0], q: [1] }, [0, 1]) }, finished: true }, base, before.text);
+      let last = whole;
+      for (const names of steps) {
+        const over = pick(names);
+        const head = await commit(over);
+        last = await land(root, last.sections, { ran: { tests: [DISCOUNTS], modules: cut(names, { p: [0] }, [0]) }, finished: false }, head, over, before);
+        before = { text: over, commit: head };
+      }
+
+      const motion = await motionAgainst(last.execution, whole.execution, { since: base, mergeBase: base }, root);
+
+      expect(motion.moved?.regions).toEqual([]);
+      expect(motion.moved?.testFiles).toEqual([]);
+      expect(motion.moved?.unmeasured?.map((region) => region.name)).toContain('pick');
+    });
+
+    it.each([
       { left: 'a case of the file that ran', other: REFUNDS, finished: false },
       { left: 'a whole other file', other: { ...REFUNDS, file: 'test/refunds.test.ts' }, finished: true },
     ])('calls no branch lost when the edit renumbered it and the run left out $left', async ({ other, finished }) => {

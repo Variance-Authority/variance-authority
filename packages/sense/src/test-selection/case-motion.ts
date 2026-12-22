@@ -2,7 +2,6 @@
 import type { Relations } from '@variance-authority/core/relate';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { addressKey } from './carried-rows.js';
-import { overwrittenIn } from './overwritten.js';
 import { placeThrough, type Hunk } from './placed.js';
 import { sameCut } from './region-landing.js';
 import type { ExecutionBlock, ExecutionIndex, ExecutionModule, ExecutionTest } from './reverse.js';
@@ -79,9 +78,9 @@ export interface CaseMotion {
    */
   readonly mismatched?: readonly MismatchedRow[];
   /**
-   * Regions whose cases at the base include one the current record marks as
-   * not known to run there ({@link overwrittenIn}): the
-   * region's text changed after that case last ran. Whether the case still
+   * Regions whose cases at the base include one the current record marks in the
+   * region's module (`overwritten` on a crossing): the module's code changed
+   * after that case last ran. Whether the case still
    * runs the region was not measured, so the region is neither lost, hidden
    * nor thinned, and the test file is not said to have left it. Absent from an
    * answer written before such cases were told apart: that is not the same as
@@ -137,8 +136,8 @@ export interface CaseMotionOptions {
  * one name, nor the cases can say which of two siblings an edit wrote between
  * them is new; the diff can. Only calls count; a region entered while its
  * module evaluated was entered by whichever case imported it first. A case
- * the current record marks as not known to run a region makes the region
- * unmeasured rather than moved.
+ * the current record marks anywhere in a module has not run since the module's
+ * code changed, so a region it is missing from is unmeasured rather than moved.
  */
 export function caseMotion(base: ExecutionIndex, now: ExecutionIndex, options: CaseMotionOptions): CaseMotion {
   const regions: RegionMotion[] = [];
@@ -170,7 +169,8 @@ export function caseMotion(base: ExecutionIndex, now: ExecutionIndex, options: C
       mismatched.push({ ...place(held.file, row), path: row.path, now: { ...place(module.file, block), path: block.path } });
     }
     const keptBy = keptCallers(retained, kept.get(module.file), module);
-    const unknownBy = keptCallers(retained, kept.get(module.file), module, unknownCallers);
+    const marked = markedIn(now, module);
+    if (retained !== undefined) for (const test of markedIn(retained, kept.get(module.file))) marked.add(test);
     for (const [row, block] of paired.pairs) {
       const region = place(module.file, block);
       const ran = callers(base, row);
@@ -185,8 +185,7 @@ export function caseMotion(base: ExecutionIndex, now: ExecutionIndex, options: C
       // now keeps the regions its retained cases reach.
       const was = filesOf(before);
       const is = filesOf(after);
-      const unknown = new Set([...unknownCallers(now, block), ...unknownBy(block)].map((test) => test.id));
-      const unsure = before.filter((test) => unknown.has(test.id) && !runsIds.has(test.id) && options.present?.(test.file) !== false);
+      const unsure = before.filter((test) => marked.has(test.id) && !runsIds.has(test.id) && options.present?.(test.file) !== false);
       const unsureOf = filesOf(unsure);
       for (const file of is) if (!was.has(file)) reachOf(file).entered.push(region);
       for (const file of was) if (!is.has(file) && !unsureOf.has(file)) reachOf(file).left.push(region);
@@ -361,11 +360,10 @@ function keptCallers(
   retained: ExecutionIndex | undefined,
   held: ExecutionModule | undefined,
   module: ExecutionModule,
-  read = callers,
 ): (block: ExecutionBlock) => readonly ExecutionTest[] {
   if (retained === undefined || held === undefined || !sameCut(held, module)) return () => [];
   const at = new Map(module.blocks.map((block, position) => [block, position]));
-  return (block) => read(retained, held.blocks[at.get(block)!]!);
+  return (block) => callers(retained, held.blocks[at.get(block)!]!);
 }
 
 /** The cases that called into a region, once each, in record order; one that ran it in another text (`overwritten`) is not known to. */
@@ -375,9 +373,19 @@ function callers(index: ExecutionIndex, block: ExecutionBlock): readonly Executi
   return [...at].sort((left, right) => left - right).map((test) => index.tests[test]!);
 }
 
-/** The cases a region's text changed under since each last ran: whether one still calls into it is not known. */
-function unknownCallers(index: ExecutionIndex, block: ExecutionBlock): readonly ExecutionTest[] {
-  return overwrittenIn(index, [block]) ?? [];
+/**
+ * The cases some region of a module is marked with (`overwritten`): none has
+ * run since the module's code changed. The mark is read for the whole module,
+ * because the region a case left can be one the record had no place to mark:
+ * the edit renumbered it, or deleted and rewrote it. A case that ran again
+ * carries no mark in the module.
+ */
+function markedIn(index: ExecutionIndex, module: ExecutionModule | undefined): Set<string> {
+  const marked = new Set<string>();
+  for (const block of module?.blocks ?? []) {
+    for (const crossing of block.crossings) if (crossing.overwritten === true) marked.add(index.tests[crossing.test]!.id);
+  }
+  return marked;
 }
 
 function filesOf(tests: readonly ExecutionTest[]): ReadonlySet<string> {

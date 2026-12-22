@@ -32,7 +32,7 @@ fn lands_each_region_on_the_one_at_its_lines_when_the_text_did_not_change() {
 #[test]
 fn lands_nothing_when_the_edit_could_not_be_had_and_says_so() {
     let regions = module(&[("module", 1, 9), ("function", 2, 4)]);
-    assert_eq!(landed_through(&regions, &regions, None, None), Pairing { lands: vec![-1, -1], inherits: vec![false, false], overwrote: vec![-1, -1], drawn: vec![-1, -1], unread: true });
+    assert_eq!(landed_through(&regions, &regions, None, None), Pairing { lands: vec![-1, -1], inherits: vec![false, false], overwrote: vec![-1, -1], displaced: vec![], unread: true });
     assert!(!landed_through(&regions, &regions, None, Some(&Edit::default())).unread);
 }
 
@@ -134,7 +134,7 @@ fn pairs_no_repeated_address_by_occurrence_where_the_cuts_hold_it_a_different_nu
 }
 
 #[test]
-fn names_the_held_region_the_lines_carry_onto_an_edited_one_when_the_edit_wrote_another_of_its_name() {
+fn names_a_touched_region_displaced_when_the_edit_wrote_another_at_its_address() {
     let held = [at("module", "", "", 1, 9), at("function", "render", "", 2, 4), at("function", "render", "", 6, 8)];
     let recorded = [
         at("module", "", "", 1, 13),
@@ -145,18 +145,15 @@ fn names_the_held_region_the_lines_carry_onto_an_edited_one_when_the_edit_wrote_
     let change = edit(&[hunk(1, 0, 2, 4), hunk(7, 1, 11, 1)], Some("bodies"));
     let pairing = landed_through(&held, &recorded, Some(&[N, 0, 0, 0]), Some(&change));
     assert_eq!(pairing.lands, [0, -1, 1, -1]);
-    assert_eq!(pairing.overwrote, [-1, 0, -1, 0]);
-    assert_eq!(pairing.drawn, [0, -1, -1, 2]);
+    assert_eq!(pairing.displaced, [2]);
 }
 
 #[test]
-fn names_the_held_branch_the_lines_carry_onto_one_when_the_edit_renumbered_it_and_wrote_one_at_its_address() {
-    let held = [at("module", "", "", 1, 10), at("function", "f", "entry", 1, 10), at("branch", "f", "if#0/then", 2, 4), at("branch", "f", "if#1/then", 6, 8)];
-    let recorded = held.clone();
-    let change = edit(&[hunk(2, 4, 1, 0), hunk(7, 1, 3, 1), hunk(8, 0, 5, 4)], Some("bodies"));
-    let pairing = landed_through(&held, &recorded, Some(&[N, 0, 1, 1]), Some(&change));
-    assert_eq!(pairing.overwrote, [-1, 1, 2, 3]);
-    assert_eq!(pairing.drawn, [0, 1, 3, -1]);
+fn names_nothing_displaced_when_each_touched_region_keeps_its_address() {
+    let held = module(&[("module", 1, 9), ("function", 2, 4)]);
+    let pairing = landed_through(&held, &held, Some(&[N, 0]), Some(&edit(&[hunk(3, 1, 3, 1)], Some("bodies"))));
+    assert_eq!(pairing.overwrote, [-1, 1]);
+    assert_eq!(pairing.displaced, [0_usize; 0]);
 }
 
 #[test]

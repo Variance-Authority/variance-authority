@@ -457,8 +457,8 @@ variance covering --since origin/main --against base/coverage.bin --format refs
   unwalked.
 - **gained** — no case ran it at the base, and one does now.
 
-A region under `Not measured` had a case that has not run since the code there
-changed, as after a run of part of its test file. Report it as unknown, or run
+A region under `Not measured` had a case that has not run since the code of
+that file changed, as after a run of part of its test file. Report it as unknown, or run
 that test file whole and ask again.
 
 Regions the base branch changed after the base was recorded are left out and

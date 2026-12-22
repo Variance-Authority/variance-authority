@@ -2589,9 +2589,9 @@ gained. `diff` is the `-U0` diff from the text `base` was recorded over to the
 text `now` was, by file, and it is the only way a region is paired: it carries
 each region at the base to the lines it stands on now. `relations` lets it name the stopped case behind a hidden region, and
 `exclude` leaves out modules whose motion belongs to another change.
-A region where the newer index marks a case of the base as `overwritten` is
-listed as `unmeasured`, not lost: the code there changed after that case last
-ran, so nothing measured whether it still runs the region. `present` says
+A region is listed as `unmeasured`, not lost, when a case that ran it at the
+base is marked `overwritten` anywhere in the region's module: code there changed
+after that case last ran, so nothing measured whether it still runs the region. `present` says
 whether a test file is still there. A case of a file that is gone runs nowhere,
 so its region is lost even where the index marks the case.
 When you

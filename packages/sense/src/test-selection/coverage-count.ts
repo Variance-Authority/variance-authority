@@ -355,8 +355,8 @@ export interface SuiteChange {
   readonly thinned: number;
   /**
    * Regions run at the base that no case is recorded running now, where the
-   * record marks a case that ran one as not known to
-   * ({@link CaseMotion.unmeasured}): the region changed after that case last ran.
+   * record marks a case that ran one ({@link CaseMotion.unmeasured}): the code
+   * of its module changed after that case last ran.
    */
   readonly unmeasured: number;
   /** Regions only the current record holds, in modules both records hold. */
