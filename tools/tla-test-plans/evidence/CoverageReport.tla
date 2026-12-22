@@ -55,5 +55,6 @@ requested ==
 
 readings == state.readings
 
-Export == IF ~published THEN TRUE ELSE PrintT("VARIANCE_TEST_PLAN " \o ToJson([regions |-> state.answer]))
+Export == IF ~published THEN TRUE ELSE PrintT("VARIANCE_TEST_PLAN " \o ToJson(
+  [question |-> [scenario |-> "a branch over a cut base"], answers |-> [regions |-> state.answer]]))
 ===========================================================================

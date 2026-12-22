@@ -1,34 +1,42 @@
 [
   {
-    "observedAtThirdPush": {
-      "A": "P1",
-      "B1": "P2",
-      "B2": "M3",
-      "main": "M3"
+    "question": {
+      "scenario": "after ordinary repin"
     },
-    "ranOnSecondPush": [
-      "B1"
-    ],
-    "scenario": "after ordinary repin",
-    "selectedFiles": [
-      "B",
-      "A"
-    ]
+    "answers": {
+      "observedAtThirdPush": {
+        "A": "P1",
+        "B1": "P2",
+        "B2": "M3",
+        "main": "M3"
+      },
+      "ranOnSecondPush": [
+        "B1"
+      ],
+      "selectedFiles": [
+        "B",
+        "A"
+      ]
+    }
   },
   {
-    "observedAtThirdPush": {
-      "A": "P1",
-      "B1": "P2",
-      "B2": "M3",
-      "main": "M3"
+    "question": {
+      "scenario": "after rebase"
     },
-    "ranOnSecondPush": [
-      "B1"
-    ],
-    "scenario": "after rebase",
-    "selectedFiles": [
-      "B",
-      "A"
-    ]
+    "answers": {
+      "observedAtThirdPush": {
+        "A": "P1",
+        "B1": "P2",
+        "B2": "M3",
+        "main": "M3"
+      },
+      "ranOnSecondPush": [
+        "B1"
+      ],
+      "selectedFiles": [
+        "B",
+        "A"
+      ]
+    }
   }
 ]

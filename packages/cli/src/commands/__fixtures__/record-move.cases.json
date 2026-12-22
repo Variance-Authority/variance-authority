@@ -1,458 +1,486 @@
 [
   {
-    "history": [
-      "move",
-      "part over M2"
-    ],
-    "readFrom": {
-      "discounts": {
-        "by": "run 1",
-        "dated": "run 1",
-        "regions": [
-          "applyDiscount"
-        ]
-      },
-      "refunds": {
-        "by": "M2",
-        "dated": "M2",
-        "regions": [
-          "refund"
-        ]
-      }
+    "question": {
+      "history": [
+        "move",
+        "part over M2"
+      ],
+      "steps": [
+        {
+          "did": "move"
+        },
+        {
+          "did": "part",
+          "finished": false,
+          "named": true,
+          "over": 2,
+          "ran": {
+            "discounts": [
+              "applyDiscount"
+            ]
+          }
+        }
+      ]
     },
-    "steps": [
-      {
-        "did": "move"
-      },
-      {
-        "did": "part",
-        "finished": false,
-        "named": true,
-        "over": 2,
-        "ran": {
-          "discounts": [
+    "answers": {
+      "readFrom": {
+        "discounts": {
+          "by": "run 1",
+          "dated": "run 1",
+          "regions": [
             "applyDiscount"
           ]
-        }
-      }
-    ]
-  },
-  {
-    "history": [
-      "part over M2",
-      "move",
-      "rest over M3",
-      "move"
-    ],
-    "readFrom": {
-      "discounts": {
-        "by": "M3",
-        "dated": "M3",
-        "regions": [
-          "applyDiscount",
-          "round"
-        ]
-      },
-      "refunds": {
-        "by": "run 2",
-        "dated": "run 2",
-        "regions": [
-          "refund"
-        ]
-      }
-    },
-    "steps": [
-      {
-        "did": "part",
-        "finished": false,
-        "named": true,
-        "over": 2,
-        "ran": {
-          "discounts": [
-            "applyDiscount"
-          ]
-        }
-      },
-      {
-        "did": "move"
-      },
-      {
-        "did": "rest",
-        "finished": false,
-        "named": true,
-        "over": 3,
-        "ran": {
-          "refunds": [
+        },
+        "refunds": {
+          "by": "M2",
+          "dated": "M2",
+          "regions": [
             "refund"
           ]
         }
-      },
-      {
-        "did": "move"
       }
-    ]
+    }
   },
   {
-    "history": [
-      "part over M2",
-      "move"
-    ],
-    "readFrom": {
-      "discounts": {
-        "by": "run 1",
-        "dated": "run 1",
-        "regions": [
-          "applyDiscount"
-        ]
-      },
-      "refunds": {
-        "by": "M2",
-        "dated": "M2",
-        "regions": [
-          "refund"
-        ]
-      }
+    "question": {
+      "history": [
+        "part over M2",
+        "move",
+        "rest over M3",
+        "move"
+      ],
+      "steps": [
+        {
+          "did": "part",
+          "finished": false,
+          "named": true,
+          "over": 2,
+          "ran": {
+            "discounts": [
+              "applyDiscount"
+            ]
+          }
+        },
+        {
+          "did": "move"
+        },
+        {
+          "did": "rest",
+          "finished": false,
+          "named": true,
+          "over": 3,
+          "ran": {
+            "refunds": [
+              "refund"
+            ]
+          }
+        },
+        {
+          "did": "move"
+        }
+      ]
     },
-    "steps": [
-      {
-        "did": "part",
-        "finished": false,
-        "named": true,
-        "over": 2,
-        "ran": {
-          "discounts": [
-            "applyDiscount"
-          ]
-        }
-      },
-      {
-        "did": "move"
-      }
-    ]
-  },
-  {
-    "history": [
-      "part over M3",
-      "move",
-      "move"
-    ],
-    "readFrom": {
-      "discounts": {
-        "by": "run 1",
-        "dated": "run 1",
-        "regions": [
-          "applyDiscount"
-        ]
-      },
-      "refunds": {
-        "by": "M3",
-        "dated": "M3",
-        "regions": [
-          "refund"
-        ]
-      }
-    },
-    "steps": [
-      {
-        "did": "part",
-        "finished": false,
-        "named": true,
-        "over": 3,
-        "ran": {
-          "discounts": [
-            "applyDiscount"
-          ]
-        }
-      },
-      {
-        "did": "move"
-      },
-      {
-        "did": "move"
-      }
-    ]
-  },
-  {
-    "history": [
-      "shorter over M1",
-      "carry",
-      "part over M2",
-      "move"
-    ],
-    "readFrom": {
-      "discounts": {
-        "by": "run 2",
-        "dated": "run 2",
-        "regions": [
-          "applyDiscount"
-        ]
-      },
-      "refunds": {
-        "by": "run 1",
-        "dated": "run 1",
-        "regions": []
-      }
-    },
-    "steps": [
-      {
-        "did": "shorter",
-        "finished": true,
-        "named": true,
-        "over": 1,
-        "ran": {
-          "discounts": [
-            "applyDiscount"
-          ]
-        }
-      },
-      {
-        "did": "carry"
-      },
-      {
-        "did": "part",
-        "finished": false,
-        "named": true,
-        "over": 2,
-        "ran": {
-          "discounts": [
-            "applyDiscount"
-          ]
-        }
-      },
-      {
-        "did": "move"
-      }
-    ]
-  },
-  {
-    "history": [
-      "shorter over M1",
-      "part over M2",
-      "move"
-    ],
-    "readFrom": {
-      "discounts": {
-        "by": "run 2",
-        "dated": "run 2",
-        "regions": [
-          "applyDiscount"
-        ]
-      },
-      "refunds": {
-        "by": "M2",
-        "dated": "M2",
-        "regions": [
-          "refund"
-        ]
-      }
-    },
-    "steps": [
-      {
-        "did": "shorter",
-        "finished": true,
-        "named": true,
-        "over": 1,
-        "ran": {
-          "discounts": [
-            "applyDiscount"
-          ]
-        }
-      },
-      {
-        "did": "part",
-        "finished": false,
-        "named": true,
-        "over": 2,
-        "ran": {
-          "discounts": [
-            "applyDiscount"
-          ]
-        }
-      },
-      {
-        "did": "move"
-      }
-    ]
-  },
-  {
-    "history": [
-      "shorter over M2",
-      "move"
-    ],
-    "readFrom": {
-      "discounts": {
-        "by": "run 1",
-        "dated": "run 1",
-        "regions": [
-          "applyDiscount"
-        ]
-      },
-      "refunds": {
-        "by": "run 1",
-        "dated": "run 1",
-        "regions": []
-      }
-    },
-    "steps": [
-      {
-        "did": "shorter",
-        "finished": true,
-        "named": true,
-        "over": 2,
-        "ran": {
-          "discounts": [
-            "applyDiscount"
-          ]
-        }
-      },
-      {
-        "did": "move"
-      }
-    ]
-  },
-  {
-    "history": [
-      "shorter over M2",
-      "part over M2",
-      "move"
-    ],
-    "readFrom": {
-      "discounts": {
-        "by": "run 2",
-        "dated": "run 2",
-        "regions": [
-          "applyDiscount"
-        ]
-      },
-      "refunds": {
-        "by": "run 1",
-        "dated": "run 1",
-        "regions": []
-      }
-    },
-    "steps": [
-      {
-        "did": "shorter",
-        "finished": true,
-        "named": true,
-        "over": 2,
-        "ran": {
-          "discounts": [
-            "applyDiscount"
-          ]
-        }
-      },
-      {
-        "did": "part",
-        "finished": false,
-        "named": true,
-        "over": 2,
-        "ran": {
-          "discounts": [
-            "applyDiscount"
-          ]
-        }
-      },
-      {
-        "did": "move"
-      }
-    ]
-  },
-  {
-    "history": [
-      "unnamed over M2",
-      "move"
-    ],
-    "readFrom": {
-      "discounts": {
-        "by": "M2",
-        "dated": "M2",
-        "regions": [
-          "applyDiscount",
-          "round"
-        ]
-      },
-      "refunds": {
-        "by": "M2",
-        "dated": "M2",
-        "regions": [
-          "refund"
-        ]
-      }
-    },
-    "steps": [
-      {
-        "did": "unnamed",
-        "finished": false,
-        "named": false,
-        "over": 2,
-        "ran": {
-          "discounts": [
-            "applyDiscount"
-          ]
-        }
-      },
-      {
-        "did": "move"
-      }
-    ]
-  },
-  {
-    "history": [
-      "whole over M1",
-      "carry",
-      "part over M2",
-      "move"
-    ],
-    "readFrom": {
-      "discounts": {
-        "by": "run 2",
-        "dated": "run 2",
-        "regions": [
-          "applyDiscount"
-        ]
-      },
-      "refunds": {
-        "by": "run 1",
-        "dated": "run 1",
-        "regions": [
-          "refund"
-        ]
-      }
-    },
-    "steps": [
-      {
-        "did": "whole",
-        "finished": true,
-        "named": true,
-        "over": 1,
-        "ran": {
-          "discounts": [
+    "answers": {
+      "readFrom": {
+        "discounts": {
+          "by": "M3",
+          "dated": "M3",
+          "regions": [
             "applyDiscount",
             "round"
-          ],
-          "refunds": [
+          ]
+        },
+        "refunds": {
+          "by": "run 2",
+          "dated": "run 2",
+          "regions": [
             "refund"
           ]
         }
-      },
-      {
-        "did": "carry"
-      },
-      {
-        "did": "part",
-        "finished": false,
-        "named": true,
-        "over": 2,
-        "ran": {
-          "discounts": [
+      }
+    }
+  },
+  {
+    "question": {
+      "history": [
+        "part over M2",
+        "move"
+      ],
+      "steps": [
+        {
+          "did": "part",
+          "finished": false,
+          "named": true,
+          "over": 2,
+          "ran": {
+            "discounts": [
+              "applyDiscount"
+            ]
+          }
+        },
+        {
+          "did": "move"
+        }
+      ]
+    },
+    "answers": {
+      "readFrom": {
+        "discounts": {
+          "by": "run 1",
+          "dated": "run 1",
+          "regions": [
             "applyDiscount"
           ]
+        },
+        "refunds": {
+          "by": "M2",
+          "dated": "M2",
+          "regions": [
+            "refund"
+          ]
         }
-      },
-      {
-        "did": "move"
       }
-    ]
+    }
+  },
+  {
+    "question": {
+      "history": [
+        "part over M3",
+        "move",
+        "move"
+      ],
+      "steps": [
+        {
+          "did": "part",
+          "finished": false,
+          "named": true,
+          "over": 3,
+          "ran": {
+            "discounts": [
+              "applyDiscount"
+            ]
+          }
+        },
+        {
+          "did": "move"
+        },
+        {
+          "did": "move"
+        }
+      ]
+    },
+    "answers": {
+      "readFrom": {
+        "discounts": {
+          "by": "run 1",
+          "dated": "run 1",
+          "regions": [
+            "applyDiscount"
+          ]
+        },
+        "refunds": {
+          "by": "M3",
+          "dated": "M3",
+          "regions": [
+            "refund"
+          ]
+        }
+      }
+    }
+  },
+  {
+    "question": {
+      "history": [
+        "shorter over M1",
+        "carry",
+        "part over M2",
+        "move"
+      ],
+      "steps": [
+        {
+          "did": "shorter",
+          "finished": true,
+          "named": true,
+          "over": 1,
+          "ran": {
+            "discounts": [
+              "applyDiscount"
+            ]
+          }
+        },
+        {
+          "did": "carry"
+        },
+        {
+          "did": "part",
+          "finished": false,
+          "named": true,
+          "over": 2,
+          "ran": {
+            "discounts": [
+              "applyDiscount"
+            ]
+          }
+        },
+        {
+          "did": "move"
+        }
+      ]
+    },
+    "answers": {
+      "readFrom": {
+        "discounts": {
+          "by": "run 2",
+          "dated": "run 2",
+          "regions": [
+            "applyDiscount"
+          ]
+        },
+        "refunds": "gone"
+      }
+    }
+  },
+  {
+    "question": {
+      "history": [
+        "shorter over M1",
+        "part over M2",
+        "move"
+      ],
+      "steps": [
+        {
+          "did": "shorter",
+          "finished": true,
+          "named": true,
+          "over": 1,
+          "ran": {
+            "discounts": [
+              "applyDiscount"
+            ]
+          }
+        },
+        {
+          "did": "part",
+          "finished": false,
+          "named": true,
+          "over": 2,
+          "ran": {
+            "discounts": [
+              "applyDiscount"
+            ]
+          }
+        },
+        {
+          "did": "move"
+        }
+      ]
+    },
+    "answers": {
+      "readFrom": {
+        "discounts": {
+          "by": "run 2",
+          "dated": "run 2",
+          "regions": [
+            "applyDiscount"
+          ]
+        },
+        "refunds": {
+          "by": "M2",
+          "dated": "M2",
+          "regions": [
+            "refund"
+          ]
+        }
+      }
+    }
+  },
+  {
+    "question": {
+      "history": [
+        "shorter over M2",
+        "move"
+      ],
+      "steps": [
+        {
+          "did": "shorter",
+          "finished": true,
+          "named": true,
+          "over": 2,
+          "ran": {
+            "discounts": [
+              "applyDiscount"
+            ]
+          }
+        },
+        {
+          "did": "move"
+        }
+      ]
+    },
+    "answers": {
+      "readFrom": {
+        "discounts": {
+          "by": "run 1",
+          "dated": "run 1",
+          "regions": [
+            "applyDiscount"
+          ]
+        },
+        "refunds": "gone"
+      }
+    }
+  },
+  {
+    "question": {
+      "history": [
+        "shorter over M2",
+        "part over M2",
+        "move"
+      ],
+      "steps": [
+        {
+          "did": "shorter",
+          "finished": true,
+          "named": true,
+          "over": 2,
+          "ran": {
+            "discounts": [
+              "applyDiscount"
+            ]
+          }
+        },
+        {
+          "did": "part",
+          "finished": false,
+          "named": true,
+          "over": 2,
+          "ran": {
+            "discounts": [
+              "applyDiscount"
+            ]
+          }
+        },
+        {
+          "did": "move"
+        }
+      ]
+    },
+    "answers": {
+      "readFrom": {
+        "discounts": {
+          "by": "run 2",
+          "dated": "run 2",
+          "regions": [
+            "applyDiscount"
+          ]
+        },
+        "refunds": "gone"
+      }
+    }
+  },
+  {
+    "question": {
+      "history": [
+        "unnamed over M2",
+        "move"
+      ],
+      "steps": [
+        {
+          "did": "unnamed",
+          "finished": false,
+          "named": false,
+          "over": 2,
+          "ran": {
+            "discounts": [
+              "applyDiscount"
+            ]
+          }
+        },
+        {
+          "did": "move"
+        }
+      ]
+    },
+    "answers": {
+      "readFrom": {
+        "discounts": {
+          "by": "M2",
+          "dated": "M2",
+          "regions": [
+            "applyDiscount",
+            "round"
+          ]
+        },
+        "refunds": {
+          "by": "M2",
+          "dated": "M2",
+          "regions": [
+            "refund"
+          ]
+        }
+      }
+    }
+  },
+  {
+    "question": {
+      "history": [
+        "whole over M1",
+        "carry",
+        "part over M2",
+        "move"
+      ],
+      "steps": [
+        {
+          "did": "whole",
+          "finished": true,
+          "named": true,
+          "over": 1,
+          "ran": {
+            "discounts": [
+              "applyDiscount",
+              "round"
+            ],
+            "refunds": [
+              "refund"
+            ]
+          }
+        },
+        {
+          "did": "carry"
+        },
+        {
+          "did": "part",
+          "finished": false,
+          "named": true,
+          "over": 2,
+          "ran": {
+            "discounts": [
+              "applyDiscount"
+            ]
+          }
+        },
+        {
+          "did": "move"
+        }
+      ]
+    },
+    "answers": {
+      "readFrom": {
+        "discounts": {
+          "by": "run 2",
+          "dated": "run 2",
+          "regions": [
+            "applyDiscount"
+          ]
+        },
+        "refunds": {
+          "by": "run 1",
+          "dated": "run 1",
+          "regions": [
+            "refund"
+          ]
+        }
+      }
+    }
   }
 ]

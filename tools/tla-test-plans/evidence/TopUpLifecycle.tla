@@ -160,10 +160,11 @@ ReplayProfile == phase = "selected-3" /\ ran = {"B1"} /\ undo
 Export ==
     IF ReplayProfile
     THEN PrintT("VARIANCE_TEST_PLAN " \o ToJson(
-        [scenario |-> IF viaRepin THEN "after ordinary repin" ELSE "after rebase",
-         ranOnSecondPush |-> ran,
-         observedAtThirdPush |-> obs,
-         selectedFiles |-> (IF "A" \in selected THEN {"A"} ELSE {}) \cup
-                           (IF (B \cap selected) # {} THEN {"B"} ELSE {})]))
+        [question |-> [scenario |-> IF viaRepin THEN "after ordinary repin" ELSE "after rebase"],
+         answers |-> [
+           ranOnSecondPush |-> ran,
+           observedAtThirdPush |-> obs,
+           selectedFiles |-> (IF "A" \in selected THEN {"A"} ELSE {}) \cup
+                             (IF (B \cap selected) # {} THEN {"B"} ELSE {})]]))
     ELSE TRUE
 ====

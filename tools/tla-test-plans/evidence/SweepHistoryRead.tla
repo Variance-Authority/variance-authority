@@ -49,8 +49,8 @@ claims == IF published THEN {Finding(i, asked, read[i]) : i \in DOMAIN read} ELS
 gaps == {}
 
 Export == IF committed /\ published THEN PrintT("VARIANCE_TEST_PLAN " \o ToJson(
-  [ appendBeforeRead |-> asked,
-    runs |-> IF read[1] THEN 1 ELSE 0,
-    occurrences |-> IF read[2] THEN 1 ELSE 0,
-    sweeps |-> IF read[3] THEN 1 ELSE 0 ])) ELSE TRUE
+  [ question |-> [appendBeforeRead |-> asked],
+    answers |-> [runs |-> IF read[1] THEN 1 ELSE 0,
+                 occurrences |-> IF read[2] THEN 1 ELSE 0,
+                 sweeps |-> IF read[3] THEN 1 ELSE 0] ])) ELSE TRUE
 =========================================================================

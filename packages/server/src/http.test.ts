@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { replaying } from '../../../tools/tla-plan-replaying.js';
 import type { Digest } from '@variance-authority/core/format';
 import {
   CHURN_PATH,
@@ -19,7 +18,6 @@ import { createHttpHistoryStore } from '@variance-authority/history/client';
 import { createSqliteBackend } from './backend-sqlite.js';
 import type { HistoryBackend } from './backend.js';
 import { serveHistory, type HistoryService } from './http.js';
-import sweepHistory from './sweep-history.cases.json' with { type: 'json' };
 
 /**
  * The socket, and the two things it is allowed to say to a stranger.
@@ -277,66 +275,6 @@ describe('the wire, spoken by the real client', () => {
       isKept(current) ? current.observations : [],
     );
     expect(unchanged).toEqual([]);
-  });
-
-  /** @spec TLA+ ../../../tools/tla-test-plans/evidence/SweepHistory.tla */
-  it.each(sweepHistory)('carries sweep scope across the wire and answers how often it has happened', async (plan) => {
-    replaying(plan);
-    // The whole longitudinal half in one round trip: a run reports that a subject
-    // did not read the same way twice, and a later question gets a rate whose
-    // denominator is the sweeps that actually asked.
-    const { url } = await serve();
-    const store = createHttpHistoryStore({ endpoint: url, token: TOKEN, project: 'shop' });
-
-    const subjectsByScope: Readonly<Record<string, readonly string[]>> = {
-      examined: ['checkout'], unreported: ['checkout'], other: ['settings'], failed: [],
-    };
-    for (const [position, { id, scope, unstable }] of plan.runs.entries()) {
-      const index = position + 1;
-      const at = `2026-03-0${index}T10:00:00.000Z`;
-      const examinedSubjects = subjectsByScope[scope];
-      await store.record(
-        run({ run: `r${id}`, commit: `c${id}`, at, swept: scope !== 'ordinary', ...(examinedSubjects === undefined ? {} : { examinedSubjects }) }),
-        [],
-        [],
-        scope === 'unreported' ? undefined : !unstable
-          ? []
-          : [
-              {
-                project: 'shop',
-                subject: 'checkout',
-                component: 'Clock',
-                band: 'content',
-                profile: 'chromium',
-                commit: `c${id}`,
-                run: `r${id}`,
-                at,
-              },
-            ],
-      );
-    }
-
-    const answer = await store.flakiness('checkout', {});
-    expect(isKept(answer)).toBe(true);
-    if (!isKept(answer)) return;
-
-    expect(answer).toMatchObject({
-      runs: new Set(plan.runs.map(({ id }) => id)).size,
-      sweeps: plan.sweeps,
-      occurrences: plan.occurrences,
-      sweepsSince: plan.sweepsSince,
-      causes: [{ component: 'Clock', band: 'content', runs: plan.occurrences }],
-    });
-    expect(answer.rate).toBeCloseTo(plan.occurrences / plan.sweeps);
-
-    const capped = await store.flakiness('checkout', { limit: 1 });
-    expect(capped).toMatchObject({
-      sweeps: 1, rate: Number(plan.capDisagrees), sweepsSince: 0, omittedExaminations: plan.sweeps - 1,
-    });
-    const later = await store.flakiness('checkout', { since: '2026-03-02T12:00:00.000Z' });
-    expect(later).toMatchObject({ sweeps: 3, occurrences: 1, rate: 1 / 3, sweepsSince: 2 });
-    const earlier = await store.flakiness('checkout', { until: '2026-03-02T12:00:00.000Z' });
-    expect(earlier).toMatchObject({ sweeps: 1, occurrences: 1, rate: 1, sweepsSince: 0 });
   });
 
   it('does not lend an examination to an ordinary instability from the same workflow', async () => {

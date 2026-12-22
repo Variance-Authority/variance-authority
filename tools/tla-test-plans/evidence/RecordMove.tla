@@ -158,7 +158,8 @@ Journeys ==
    <<At("shorter", 1), Carried, At("part", 2), Moved>>, <<At("whole", 1), Carried, At("part", 2), Moved>>}
 Told(step) == IF IsRun(step) THEN step.did \o " over " \o Mainline(step.over) ELSE step.did
 Export == (published /\ state.history \in Journeys) => PrintT("VARIANCE_TEST_PLAN " \o ToJson(
-  [history |-> [n \in 1..N |-> Told(state.history[n])],
-   steps |-> [n \in 1..N |-> IF Ran(n) THEN state.history[n] @@ Runs[Did(n)] ELSE state.history[n]],
-   readFrom |-> [c \in Cases |-> ReadFrom(c)]]))
+  [question |-> [history |-> [n \in 1..N |-> Told(state.history[n])],
+                 steps |-> [n \in 1..N |-> IF Ran(n) THEN state.history[n] @@ Runs[Did(n)] ELSE state.history[n]]],
+   \* A row that entered nothing is of a case a whole run showed is gone.
+   answers |-> [readFrom |-> [c \in Cases |-> IF state.rows[c].regions = {} THEN "gone" ELSE ReadFrom(c)]]]))
 =============================================================================

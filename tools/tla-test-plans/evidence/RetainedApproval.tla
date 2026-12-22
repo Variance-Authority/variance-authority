@@ -80,8 +80,8 @@ claims ==
        \cup (IF Policy = "omit-neighbor" THEN {} ELSE {Finding(Neighbor, "baseline", "absent")})
 
 Export == IF ~published THEN TRUE ELSE PrintT("VARIANCE_TEST_PLAN " \o ToJson(
-  [name |-> Scope.read, build |-> Build, approvedSubject |-> Subject, otherSubject |-> Neighbor,
-   paintedScale |-> PaintedScale, buildScale |-> BuildScale, expire |-> state.expire,
-   expected |-> [buildPresent |-> state.build, painted |-> Painted, buildRenderer |-> BuildRenderer,
-                 otherDecision |-> NeighborDecision]]))
+  [question |-> [name |-> Scope.read, build |-> Build, approvedSubject |-> Subject, otherSubject |-> Neighbor,
+                 paintedScale |-> PaintedScale, buildScale |-> BuildScale, expire |-> state.expire],
+   answers |-> [expected |-> [buildPresent |-> state.build, painted |-> Painted, buildRenderer |-> BuildRenderer,
+                              otherDecision |-> NeighborDecision]]]))
 ===========================================================================

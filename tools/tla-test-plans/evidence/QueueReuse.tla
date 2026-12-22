@@ -86,10 +86,11 @@ CheckedOut(scenario) == IF scenario = "wrong-mainline" THEN {"total"} ELSE {}
 Export ==
   IF ~published \/ state.ordinary # CheckedOut(state.scenario) THEN TRUE
   ELSE PrintT("VARIANCE_TEST_PLAN " \o ToJson([
-    scenario |-> state.scenario,
-    ordinary |-> state.ordinary,
-    skip |-> state.skip,
-    wholeTreeProof |-> WholeTreeProof(state.scenario),
-    shardFiles |-> Cardinality(state.run)
+    question |-> [scenario |-> state.scenario],
+    answers |-> [
+      ordinary |-> state.ordinary,
+      skip |-> state.skip,
+      wholeTreeProof |-> WholeTreeProof(state.scenario),
+      shardFiles |-> Cardinality(state.run)]
   ]))
 ============================================================
