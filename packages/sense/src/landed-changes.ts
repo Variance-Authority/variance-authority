@@ -10,7 +10,8 @@ import { codeUnitOrder } from '@variance-authority/core/segment';
 import { firstParentChanges, type CommitChange } from './commit-changes.js';
 import { DIFF_LINES, gitRead as git } from './git-plain.js';
 import { binaryPaths, diffPath, type LineRange } from './test-selection/diff-lines.js';
-import { backThrough, changeInRecord, changeReadOf, hunksByFile, hunksMeet, writtenOf, type Hunk } from './test-selection/placed.js';
+import { editLines, type EditLines } from './test-selection/edit-lines.js';
+import { changeInRecord, changeReadOf, hunksByFile, writtenOf, type Hunk } from './test-selection/placed.js';
 
 /** A run of lines of one file, in the checkout's numbers, and the commits that changed every line of it, newest first. */
 export interface LandedRegion {
@@ -73,18 +74,18 @@ export interface LandedChanges {
 }
 
 /** Whether a later hunk replaced only lines the commit wrote, one for one: then the checkout lines its credit gives are the commit's own. */
-function pairs(later: Hunk, own: readonly Hunk[]): boolean {
+function pairs(later: Hunk, own: EditLines): boolean {
   if (later.oldCount === 0) return true;
   if (later.oldCount !== later.newCount) return false;
   for (let line = later.newStart; line < later.newStart + later.newCount; line++) {
-    if (!own.some((hunk) => line >= hunk.newStart && line < hunk.newStart + hunk.newCount)) return false;
+    if (own.back(line) !== undefined) return false;
   }
   return true;
 }
 
 /** Where a hunk that only removed lines stood in the checkout, carried line by line as a written line is; a later hunk at its gap leaves it unplaced. */
-function removalAt(file: string, commit: string, removed: Hunk, standing: readonly Hunk[]): LandedRemoval {
-  const after = standing.some((later) => hunksMeet(later, removed)) ? undefined : backThrough(standing, removed.newStart);
+function removalAt(file: string, commit: string, removed: Hunk, standing: EditLines): LandedRemoval {
+  const after = standing.meets(removed) ? undefined : standing.back(removed.newStart);
   return after === undefined ? { file, commit } : { file, commit, after };
 }
 
@@ -123,14 +124,17 @@ export function landedChanges(root: string, mainline: string, after: string, pat
     const written = writtenOf(read);
     const standing = hunksByFile(stands);
     for (const [file, hunks] of read.hunks) {
-      if (!absent.has(file)) removals.push(...hunks.filter((hunk) => hunk.newCount === 0).map((hunk) => removalAt(file, one.commit, hunk, standing.get(file) ?? [])));
+      if (absent.has(file)) continue;
+      const stood = editLines(standing.get(file) ?? []);
+      for (const hunk of hunks) if (hunk.newCount === 0) removals.push(removalAt(file, one.commit, hunk, stood));
     }
     // A file git reads as binary, in what the commit wrote or in the checkout, has lines no hunk places.
     const opaque = new Set(unreadable.map(({ file }) => file));
     const unplaced = new Set([...binaryIn(wrote).filter(({ after }) => after).map(({ file }) => file), ...[...written.hunks.keys()].filter((file) => opaque.has(file))]);
     for (const file of unplaced) if (!absent.has(file)) binary.push({ file, commit: one.commit });
     for (const [file, hunks] of written.hunks) {
-      if (!absent.has(file) && (standing.get(file) ?? []).some((later) => !pairs(later, hunks) && hunks.some((own) => hunksMeet(later, own)))) unpaired.push({ file, commit: one.commit });
+      const own = editLines(hunks);
+      if (!absent.has(file) && (standing.get(file) ?? []).some((later) => !pairs(later, own) && own.meets(later))) unpaired.push({ file, commit: one.commit });
     }
     for (const [file, ranges] of changeInRecord(stands, written)) {
       if (!absent.has(file)) for (const range of ranges) if (range.added === undefined) spans.push({ file, range, commit: one.commit });
@@ -167,10 +171,11 @@ function cutsOf(root: string, commit: string, files: readonly string[]): readonl
   if (files.length === 0) return [];
   const moved = git(root, ['diff-tree', '-r', '-z', '-M', '--relative', '--diff-filter=R', '--name-status', `${commit}^1`, commit]).split('\0');
   const cuts: LandedCut[] = [];
+  const asked = new Set(files);
   // `-z` writes a rename as its status, the old path and the new one.
   for (let at = 0; at + 2 < moved.length; at += 3) {
     const [from, to] = [moved[at + 1]!, moved[at + 2]!];
-    if (files.includes(to)) cuts.push({ file: to, from, commit });
+    if (asked.has(to)) cuts.push({ file: to, from, commit });
   }
   return cuts;
 }
@@ -191,12 +196,27 @@ function regionsOf(spans: readonly { readonly file: string; readonly range: Line
   const regions: LandedRegion[] = [];
   for (const file of [...byFile.keys()].sort(codeUnitOrder)) {
     const list = byFile.get(file)!;
-    const bounds = [...new Set(list.flatMap(({ start, end }) => [start, end + 1]))].sort((one, other) => one - other);
+    const edges = new Map<number, Map<string, number>>();
+    const edge = (at: number, commit: string, by: number): void => {
+      const here = edges.get(at) ?? new Map<string, number>();
+      edges.set(at, here.set(commit, (here.get(commit) ?? 0) + by));
+    };
+    for (const { start, end, commit } of list) {
+      edge(start, commit, 1);
+      edge(end + 1, commit, -1);
+    }
+    const bounds = [...edges.keys()].sort((one, other) => one - other);
+    // The spans of each commit that hold the lines after the bound being read.
+    const holding = new Map<string, number>();
     let open: { start: number; end: number; key: string; commits: readonly string[] } | undefined;
     for (let at = 0; at + 1 < bounds.length; at++) {
       const [start, end] = [bounds[at]!, bounds[at + 1]! - 1];
-      const by = [...new Set(list.filter((span) => span.start <= start && end <= span.end).map(({ commit }) => commit))]
-        .sort((one, other) => order.get(one)! - order.get(other)!);
+      for (const [commit, by] of edges.get(start)!) {
+        const spans = (holding.get(commit) ?? 0) + by;
+        if (spans === 0) holding.delete(commit);
+        else holding.set(commit, spans);
+      }
+      const by = [...holding.keys()].sort((one, other) => order.get(one)! - order.get(other)!);
       const key = by.join(' ');
       if (open !== undefined && (by.length === 0 || key !== open.key || open.end + 1 !== start)) {
         regions.push({ file, start: open.start, end: open.end, commits: open.commits });

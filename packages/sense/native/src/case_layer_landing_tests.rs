@@ -1,4 +1,5 @@
 use super::*;
+use crate::line_map::Hunk;
 
 fn at(kind: &str, name: &str, path: &str, start_line: u32, end_line: u32) -> Block {
     Block { kind: kind.to_owned(), name: name.to_owned(), path: path.to_owned(), start_line, end_line, source: true }
@@ -14,7 +15,7 @@ fn hunk(old_start: i64, old_count: i64, new_start: i64, new_count: i64) -> Hunk 
 }
 
 fn edit(hunks: &[Hunk], reading: Option<&str>) -> Edit {
-    Edit { hunks: hunks.to_vec(), reading: reading.map(str::to_owned) }
+    Edit { lines: hunks.iter().copied().collect(), reading: reading.map(str::to_owned) }
 }
 
 fn lands(held: &[Block], recorded: &[Block], owners: Option<&[u32]>, change: &Edit) -> Vec<i32> {

@@ -1,0 +1,6 @@
+---
+"@variance-authority/sense": patch
+"@variance-authority/cli": patch
+---
+
+An edit's lines are placed by one reading of its hunks, in the native addon. `review`, `covering`, `grow` and `variance unmerged` had a second one in JavaScript, which read every hunk again for every region. Pairing the regions of a changed file with its record, naming the regions a change lands in, and finding the lines two changes share now take time in proportion to the file and the edit. Pairing 20,000 regions of one name took 4.6 s and takes 0.05 s.

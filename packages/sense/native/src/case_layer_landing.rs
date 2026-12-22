@@ -13,88 +13,25 @@ use std::cmp::Reverse;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::journey_record::{Block, NO_OWNER};
+use crate::line_map::LineMap;
 use crate::record_coverage_address::{addressed_alike, same_numbering};
 use crate::record_coverage_recut::spares;
 
 /// A region with no line of any file.
 const NO_LINE: u32 = 0;
 
-/// One `-U0` hunk: the old lines it replaced and the new lines it wrote.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Hunk {
-    pub old_start: i64,
-    pub old_count: i64,
-    pub new_start: i64,
-    pub new_count: i64,
-}
-
-/// What an edit did to a module: its hunks, and the selector's reading of the
+/// What an edit did to a module: its line map, and the selector's reading of the
 /// two texts, absent where no module reader claims the file.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Edit {
-    pub hunks: Vec<Hunk>,
+    pub lines: LineMap,
     pub reading: Option<String>,
-}
-
-/// Where the hunks place `start..=end`, and whether they touched it; `None`
-/// where they removed every line of it and wrote nothing in its place.
-// FIXME: `placeThrough` in `placed.ts` and `regionTouched` in `region-edit.ts`
-// run this step again in JavaScript for selection over an edit; selection
-// should ask the addon instead.
-pub(crate) fn place_through(hunks: &[Hunk], start_line: i64, end_line: i64) -> Option<(i64, i64, bool)> {
-    let (mut shift, mut moved, mut start, mut end, mut removed) = (0, false, None, None, 0);
-    for hunk in hunks {
-        let old_end = hunk.old_start + hunk.old_count - 1;
-        if hunk.old_count == 0 {
-            if hunk.old_start < start_line {
-                shift += hunk.new_count;
-            } else if hunk.old_start < end_line {
-                moved = true;
-            }
-            continue;
-        }
-        if old_end < start_line {
-            shift += hunk.new_count - hunk.old_count;
-            continue;
-        }
-        if hunk.old_start > end_line {
-            break;
-        }
-        moved = true;
-        let new_end = hunk.new_start + hunk.new_count.max(1) - 1;
-        if hunk.old_start <= start_line {
-            start = Some(if hunk.new_count == 0 { hunk.new_start + 1 } else { hunk.new_start });
-        }
-        if old_end >= end_line {
-            end = Some(if hunk.new_count == 0 { hunk.new_start } else { new_end });
-        }
-        removed += old_end.min(end_line) - hunk.old_start.max(start_line) + 1;
-    }
-    let rewritten = hunks.iter().any(|hunk| hunk.new_count > 0 && hunk.old_start <= end_line && hunk.old_start + hunk.old_count - 1 >= start_line);
-    if removed == end_line - start_line + 1 && !rewritten {
-        return None;
-    }
-    if !moved {
-        return Some((start_line + shift, end_line + shift, false));
-    }
-    let placed_start = start.unwrap_or(start_line + shift);
-    let placed_end = end.unwrap_or(end_line + shift_before(hunks, end_line));
-    Some((placed_start, placed_end.max(placed_start), true))
-}
-
-/// How far the edit moved an old line nothing touched.
-fn shift_before(hunks: &[Hunk], line: i64) -> i64 {
-    hunks
-        .iter()
-        .filter(|hunk| if hunk.old_count == 0 { hunk.old_start < line } else { hunk.old_start + hunk.old_count - 1 < line })
-        .map(|hunk| hunk.new_count - hunk.old_count)
-        .sum()
 }
 
 /// Whether `edit` reaches a region of `kind` it did not leave whole; a text
 /// the edit left whole runs as it did.
 fn edit_reaches(edit: &Edit, kind: &str) -> bool {
-    !spares(if edit.hunks.is_empty() { Some("none") } else { edit.reading.as_deref() }, kind)
+    !spares(if edit.lines.is_unchanged() { Some("none") } else { edit.reading.as_deref() }, kind)
 }
 
 /// The lines `edit` leaves a region at when it stays whole there, or `None`
@@ -104,7 +41,7 @@ fn stays(edit: &Edit, block: &Block) -> Option<(i64, i64)> {
     if block.start_line == NO_LINE {
         return Some((start, end));
     }
-    match place_through(&edit.hunks, start, end) {
+    match edit.lines.place(start, end) {
         Some((start, end, false)) => Some((start, end)),
         _ => None,
     }

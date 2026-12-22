@@ -2,7 +2,7 @@ use super::*;
 use crate::crossing_sets::{self, SetPool};
 use crate::journey_journal::{FINISHED, STOPPED, UNSETTLED};
 use crate::journey_record::Module;
-use super::super::case_layer_landing::Hunk;
+use crate::line_map::Hunk;
 
 fn case(file: &str, name: &str) -> Test {
     Test { id: format!("{file} > {name}"), file: file.to_owned(), name: name.to_owned(), project: None, runner: Some("vitest".to_owned()), settled: 0, heard: None }
@@ -150,7 +150,7 @@ fn lands_held_cases_where_the_edit_moved_their_region() {
     let held = index(&[case("a.test.ts", "one"), case("b.test.ts", "two")], &[("m.ts", &[1, 2], vec![vec![0], vec![1]])]);
     let fresh = index(&[case("a.test.ts", "one")], &[("m.ts", &[1, 4], vec![vec![0], vec![]])]);
     let mut files = ran(&["a.test.ts"], &["a.test.ts", "b.test.ts"]);
-    let edit = |_: &str| Ok(Some(Edit { hunks: vec![Hunk { old_start: 1, old_count: 0, new_start: 2, new_count: 2 }], reading: None }));
+    let edit = |_: &str| Ok(Some(Edit { lines: [Hunk { old_start: 1, old_count: 0, new_start: 2, new_count: 2 }].into_iter().collect(), reading: None }));
     files.edits = Edits::Asked(&edit);
     let layers = layer(Some(&held), &fresh, &files, None, false).unwrap();
     assert_eq!(read(&layers.merged), [("m.ts".to_owned(), vec![1, 4], vec![vec!["one".to_owned()], vec!["two".to_owned()]])]);
@@ -173,14 +173,14 @@ fn follows_each_held_module_onto_the_cut_its_rows_were_landed_at_whatever_its_li
     let asked = std::cell::Cell::new(0);
     let edit = |_: &str| {
         asked.set(asked.get() + 1);
-        Ok(Some(Edit { hunks: vec![Hunk { old_start: 1, old_count: 0, new_start: 2, new_count: 3 }], reading: None }))
+        Ok(Some(Edit { lines: [Hunk { old_start: 1, old_count: 0, new_start: 2, new_count: 3 }].into_iter().collect(), reading: None }))
     };
     let elsewhere = RowCut { file: "n.ts".to_owned(), ..at(&[1, 2]) };
     assert!(follow_cuts(&held, &[elsewhere], &edit).unwrap().is_none());
     // A module the index does not hold asks no edit.
     assert_eq!(asked.get(), 0);
     // An edit in place moves no line, and the case ran another text all the same.
-    let in_place = |_: &str| Ok(Some(Edit { hunks: vec![Hunk { old_start: 2, old_count: 1, new_start: 2, new_count: 1 }], reading: Some("bodies".to_owned()) }));
+    let in_place = |_: &str| Ok(Some(Edit { lines: [Hunk { old_start: 2, old_count: 1, new_start: 2, new_count: 1 }].into_iter().collect(), reading: Some("bodies".to_owned()) }));
     let edited = follow_cuts(&held, &[at(&[1, 2])], &in_place).unwrap().unwrap();
     assert_eq!(read(&edited), [("m.ts".to_owned(), vec![1, 2], vec![vec![], vec![]])]);
     let followed = follow_cuts(&held, &[at(&[1, 5])], &edit).unwrap().unwrap();
@@ -225,7 +225,7 @@ fn folds_many_removed_regions_onto_one_and_keeps_no_set_of_only_some_of_their_ca
     );
     let fresh = cut(vec![block("module", 1, 2)], &[case("b.test.ts", "one")], vec![vec![0]]);
     let mut files = ran(&["b.test.ts"], &["a.test.ts", "b.test.ts"]);
-    let edit = |_: &str| Ok(Some(Edit { hunks: vec![Hunk { old_start: 2, old_count: i64::from(REMOVED), new_start: 1, new_count: 0 }], reading: Some("bodies".to_owned()) }));
+    let edit = |_: &str| Ok(Some(Edit { lines: [Hunk { old_start: 2, old_count: i64::from(REMOVED), new_start: 1, new_count: 0 }].into_iter().collect(), reading: Some("bodies".to_owned()) }));
     files.edits = Edits::Asked(&edit);
 
     let shard = read_held(&layer(Some(&held), &fresh, &files, None, false).unwrap().merged).unwrap().unwrap().0;

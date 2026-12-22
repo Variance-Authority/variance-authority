@@ -8,7 +8,8 @@ import { digestString } from '../digest.js';
 import { changedLines } from './diff-lines.js';
 import { encodeTestCoverage } from './format.js';
 import type { TestCoverage } from './coverage.js';
-import { backThrough, changeInRecord, changeReadOf, hunksByFile, hunksOf, placeAcross, placeInText, placeInTexts, placeThrough, writtenOf } from './placed.js';
+import { editLines } from './edit-lines.js';
+import { changeInRecord, changeReadOf, hunksByFile, hunksOf, placeAcross, placeInText, placeInTexts, writtenOf } from './placed.js';
 import { stateOf } from './range-state.js';
 import type { CoveringTest, ExecutionTest } from './reverse.js';
 
@@ -37,7 +38,7 @@ const DIFF = [
   '',
 ].join('\n');
 const hunks = hunksOf(DIFF);
-const at = (startLine: number, endLine: number) => placeThrough(hunks, { startLine, endLine });
+const at = (startLine: number, endLine: number) => editLines(hunks).place({ startLine, endLine });
 
 describe('a recorded range in the text an editor holds', () => {
   it('reads every hunk header, with a count of one where git leaves it out', () => {
@@ -68,7 +69,7 @@ describe('a recorded range in the text an editor holds', () => {
   });
 
   it('finds the recorded line a held line was, and none for a line an edit wrote', () => {
-    expect([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((line) => backThrough(hunks, line)))
+    expect([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((line) => editLines(hunks).back(line)))
       .toEqual([1, 2, undefined, undefined, 3, 4, undefined, undefined, 6, 7, 10]);
   });
 });

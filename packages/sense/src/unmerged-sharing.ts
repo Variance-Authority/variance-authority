@@ -6,6 +6,7 @@
 
 // compass: variance-authority.reach
 
+import { firstAt } from './test-selection/first-at.js';
 import type { LineRange } from './test-selection/diff-lines.js';
 
 /** A remote branch a fetch moved within the window, as git names it short: `origin/topic`. */
@@ -36,12 +37,18 @@ export interface Sharing {
  * on changes to adjacent lines as on the same ones.
  */
 export function meeting(mine: readonly LineRange[], theirs: readonly LineRange[]): readonly LineRange[] {
-  const met = mine.flatMap((one) => theirs.flatMap((other) => {
-    const start = Math.max(one.start, other.start);
-    const end = Math.min(one.end, other.end);
-    if (start <= end) return [{ start, end }];
-    return start === end + 1 ? [{ start: end, end: start }] : [];
-  }));
+  const others = [...theirs].sort((one, other) => one.start - other.start);
+  let furthest = 0;
+  const reach = others.map(({ end }) => (furthest = Math.max(furthest, end)));
+  const met: LineRange[] = [];
+  for (const one of mine) {
+    for (let at = firstAt(others.length, (place) => reach[place]! >= one.start - 1); at < others.length && others[at]!.start <= one.end + 1; at += 1) {
+      const start = Math.max(one.start, others[at]!.start);
+      const end = Math.min(one.end, others[at]!.end);
+      if (start <= end) met.push({ start, end });
+      else if (start === end + 1) met.push({ start: end, end: start });
+    }
+  }
   return merged(met);
 }
 
@@ -58,18 +65,14 @@ export function merged(ranges: readonly LineRange[]): readonly LineRange[] {
 
 /** The readings of one change, those that share the same files and lines named together, in the order first read. */
 export function together(readings: readonly Sharing[]): readonly Sharing[] {
-  const out: Sharing[] = [];
+  const alike = new Map<string, Sharing[]>();
   for (const one of readings) {
-    const same = out.findIndex((seen) => sameShare(seen, one));
-    if (same === -1) out.push(one);
-    else out[same] = { ...out[same]!, places: [...out[same]!.places, ...one.places] };
+    const shared = JSON.stringify([one.files, [...one.lines]]);
+    const seen = alike.get(shared);
+    if (seen === undefined) alike.set(shared, [one]);
+    else seen.push(one);
   }
-  return out;
-}
-
-function sameShare(one: Sharing, other: Sharing): boolean {
-  const spans = (sharing: Sharing): string => JSON.stringify([sharing.files, [...sharing.lines]]);
-  return spans(one) === spans(other);
+  return [...alike.values()].map((same) => same.length === 1 ? same[0]! : { ...same[0]!, places: same.flatMap(({ places }) => places) });
 }
 
 /**

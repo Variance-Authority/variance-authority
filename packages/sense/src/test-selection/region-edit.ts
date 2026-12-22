@@ -16,9 +16,10 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { digestString } from '../digest.js';
+import { editLines } from './edit-lines.js';
 import { reaches, readEdit, type EditReading } from './edit-readings.js';
 import { keptTexts } from './kept-texts.js';
-import { hunksOf, placeThrough, type HeldLines, type Hunk } from './placed.js';
+import { hunksOf, type HeldLines, type Hunk } from './placed.js';
 import { blobsAt, textAtRecording } from './recorded-text.js';
 import { diffTextPairs } from './text-diff.js';
 import { NO_LINE } from './written-lines.js';
@@ -169,7 +170,7 @@ function editReaches(edit: Edit, kind: string): boolean {
 /** Where `edit` leaves `region`, by the rule {@link Landing} names. */
 function landing(edit: Edit, region: Region): Landing {
   if (region.startLine === NO_LINE) return { stays: region };
-  const through = placeThrough(edit.hunks, region);
+  const through = editLines(edit.hunks).place(region);
   if (through !== undefined && !through.moved) return { stays: through.lines };
   const reached = editReaches(edit, region.kind);
   return through === undefined ? { reached } : { reached, lines: through.lines };

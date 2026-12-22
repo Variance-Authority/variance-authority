@@ -152,4 +152,33 @@ describe('the hunks of a diff over many files', () => {
       ['src/new.ts', [{ oldStart: 0, oldCount: 0, newStart: 1, newCount: 1 }]],
     ]);
   });
+
+  it('pairs regions that share a name and a path each with its own, in the order the module lists them', () => {
+    const rows = [block('map.arg0', 5, 7), block('map.arg0', 5, 7), block('map.arg0', 8, 9)];
+    const now = [block('map.arg0', 2, 4), block('map.arg0', 2, 4), block('map.arg0', 5, 6)];
+
+    expect(matchedThrough(module(rows), module(now), HUNKS.slice(0, 1)).pairs).toEqual([[rows[0], now[0]], [rows[1], now[1]], [rows[2], now[2]]]);
+  });
+
+  // Reads of a region's first line, counted and not timed, so a busy machine cannot turn it red.
+  const reads = (count: number, name: (at: number) => string, path: (at: number) => string, hunks: readonly Hunk[], down: number): number => {
+    let read = 0;
+    const counted = (at: number, by: number, shape: string): ExecutionBlock => ({
+      ...block(name(at), 0, at * 4 + 4 + by, shape), get startLine() { read += 1; return at * 4 + 2 + by; },
+    });
+    const rows = Array.from({ length: count }, (_, at) => counted(at, 0, path(at)));
+    const now = Array.from({ length: count }, (_, at) => counted(at, down, path(at + down)));
+    expect(matchedThrough(module(rows), module(now), hunks).pairs).toHaveLength(count);
+    return read;
+  };
+  const above: readonly Hunk[] = [{ oldStart: 1, oldCount: 0, newStart: 2, newCount: 1 }];
+
+  it.each([
+    ['share one name under a line inserted above', () => 'map.arg0', () => 'entry', () => above, 1],
+    ['are branches a line above renumbered', () => 'total', (at: number) => `if#${at}/then`, () => above, 1],
+    ['were each edited', (at: number) => `f${at}`, () => 'entry', (count: number) => Array.from({ length: count }, (_, at) => ({ oldStart: at * 4 + 3, oldCount: 1, newStart: at * 4 + 3, newCount: 1 })), 0],
+  ])('reads each region about as often in a module eight times the size, when its regions %s', (_, name, path, hunks, down) => {
+    // Sorting alone reads twice as often a region at this size; a scan of every region for each reads eight times.
+    expect(reads(1600, name, path, hunks(1600), down) / reads(200, name, path, hunks(200), down)).toBeLessThan(16);
+  });
 });
