@@ -11,6 +11,7 @@ import { kept, lastRunsOf, testPlaces } from '@variance-authority/sense/suites';
 import { readCommitRuns } from '@variance-authority/sense/commit-runs';
 import { readOwnLayer, testCoverageFile } from '@variance-authority/sense/record-location';
 import { expect, it, vi } from 'vitest';
+import { replaying } from '../../../../tools/tla-plan-replaying.js';
 import plans from './__fixtures__/carry-top-up-lifecycle.cases.json' with { type: 'json' };
 import queueCarry from './__fixtures__/queue-carry.cases.json' with { type: 'json' };
 import { handBase, receiveBase } from './carry-handed.js';
@@ -206,6 +207,7 @@ it('alpha sibling', () => expect(alpha()).toBeGreaterThanOrEqual(0));
     expect(names(secondFold.file, A)).toEqual(['alpha observed', 'alpha sibling']);
     const betaName = (id: string) => betaNames[id as keyof typeof betaNames];
     for (const witness of witnesses) {
+      replaying(witness);
       expect(foldedBeta.map((row) => row.name).sort()).toEqual(witness.admitted.map(betaName).sort());
       expect(names(secondFold.shard, B)).toEqual(witness.ran.map(betaName).sort());
       const landed = new Set<string>(witness.landed.map(betaName));
@@ -233,6 +235,7 @@ it('alpha sibling', () => expect(alpha()).toBeGreaterThanOrEqual(0));
     await publish(third);
     const commits = { M2: second, M3: third, P1: oneAt, P2: twoAt } as const;
     async function replay(root: string, plan: Plan, partialAlpha?: string) {
+      replaying(plan);
       const file = testCoverageFile(root, SUITE);
       const runs = await readCommitRuns(file);
       const at = plan.observedAtThirdPush;

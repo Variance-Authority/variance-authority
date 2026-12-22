@@ -2,12 +2,13 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { expect, it } from 'vitest';
+import { replaying } from '../../../../tools/tla-plan-replaying.js';
 import cases from './__fixtures__/select-tested-contract.cases.json' with { type: 'json' };
 import { indexOutput } from './index-command.js';
 import { git } from './mainline-fixture.js';
 import { selectSuite } from './select-command.js';
 import { shardsOutput } from './shards-command.js';
-import { DEV, OTHER, TOTAL, queued, scratch, type Queue } from './select-tested.fixture.js';
+import { DEV, OTHER, TOTAL, queued, scratch, written, type Files, type Queue } from './select-tested.fixture.js';
 
 /** @spec TLA+ ../../../../tools/tla-test-plans/evidence/QueueReuse.tla */
 
@@ -26,8 +27,6 @@ type Plan = {
   shardFiles: number;
 };
 
-const plans: readonly Plan[] = cases as readonly Plan[];
-
 const changedOther = { 'src/other.ts': OTHER.replace('+ 1', '+ 2') };
 const changedTotal = { 'src/total.ts': TOTAL.replace('0.9', '0.8') };
 const defaultQueue: Queue = { base: changedTotal, prs: [changedOther], recordAt: 'fork' };
@@ -35,15 +34,17 @@ const rate = 'export const rate = 1;\n';
 const ratedOther = "import { rate } from './rate';\nexport function other(price: number): number {\n  return price + rate;\n}\n";
 
 const unrecordedTest = 'test/unrecorded.test.ts';
-const fixtures: Record<string, { queue: Queue; ordinary: readonly FileKind[]; onCurrentBase?: true }> = {
-  'checked-tree': { queue: defaultQueue, ordinary: [], onCurrentBase: true },
+const fixtures: Record<string, { queue: Queue; onCurrentBase?: true; uncommitted?: Files }> = {
+  'checked-tree': { queue: defaultQueue, onCurrentBase: true },
+  'dirty-tree': { queue: defaultQueue, onCurrentBase: true, uncommitted: { 'src/other.ts': OTHER.replace('+ 1', '+ 3') } },
+  disjoint: { queue: defaultQueue },
+  'superseded-head': { queue: { ...defaultQueue, past: { 'src/other.ts': OTHER.replace('+ 1', '+ 3') } } },
+  'two-prs': { queue: { ...defaultQueue, prs: [{ 'src/another.ts': rate }, changedOther] } },
   'unrecorded-file': {
     queue: { ...defaultQueue, start: { [unrecordedTest]: "it('runs the newly collected file', () => {});\n" } },
-    ordinary: [],
     onCurrentBase: true,
   },
   'historical-revert': {
-    ordinary: [],
     queue: {
       ...defaultQueue,
       start: { 'src/rate.ts': rate, 'src/other.ts': ratedOther },
@@ -52,15 +53,19 @@ const fixtures: Record<string, { queue: Queue; ordinary: readonly FileKind[]; on
       prs: [{ 'src/other.ts': ratedOther.replace('price + rate', 'price + rate + 1') }],
     },
   },
-  'wrong-mainline': { queue: { ...defaultQueue, base: changedOther }, ordinary: ['total'] },
+  'wrong-mainline': { queue: { ...defaultQueue, base: changedOther } },
 };
 
 function paths(kinds: readonly FileKind[]): string[] {
   return kinds.map((kind) => testFiles[kind]).sort(codeUnitOrder);
 }
 
-for (const [scenario, fixture] of Object.entries(fixtures)) {
+for (const plan of cases as readonly Plan[]) {
+  const { scenario } = plan;
   it(`matches the generated merge queue case for ${scenario}`, async () => {
+    replaying(plan);
+    const fixture = fixtures[scenario];
+    if (fixture === undefined) throw new Error(`No checkout is built for the exported scenario ${scenario}`);
     const checkout = await queued(home(), fixture.queue);
     let ranAt = checkout.tested;
     if (fixture.onCurrentBase) {
@@ -78,14 +83,11 @@ for (const [scenario, fixture] of Object.entries(fixtures)) {
       const mergeBase = await git(checkout.dir, 'merge-base', '--all', checkout.base, ranAt);
       expect(mergeBase === checkout.base).toBe(Boolean(fixture.onCurrentBase));
     }
+    if (fixture.uncommitted) await written(checkout.dir, fixture.uncommitted);
     await indexOutput({ cwd: checkout.dir });
 
     const ordinary = await selectSuite({ root: checkout.dir, since: checkout.base });
-    const expectedOrdinary = paths(fixture.ordinary);
-    expect([...ordinary.skip].sort(codeUnitOrder)).toEqual(expectedOrdinary);
-    const matching = plans.filter((plan) => plan.scenario === scenario && paths(plan.ordinary).join('\n') === expectedOrdinary.join('\n'));
-    expect(matching).toHaveLength(1);
-    const plan = matching[0]!;
+    expect([...ordinary.skip].sort(codeUnitOrder)).toEqual(paths(plan.ordinary));
 
     const asked = await selectSuite({ root: checkout.dir, since: checkout.base, ranAt });
     expect([...asked.skip].sort(codeUnitOrder)).toEqual(paths(plan.skip));

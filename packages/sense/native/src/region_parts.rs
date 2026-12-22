@@ -307,7 +307,7 @@ impl<'a> Reader<'_, '_, 'a> {
 }
 
 /// The method a call names and what it is called on, where neither may be skipped by `?.`.
-fn called<'e, 'a>(it: &'e CallExpression<'a>) -> Option<(&'e Expression<'a>, &'e str)> {
+pub(crate) fn called<'e, 'a>(it: &'e CallExpression<'a>) -> Option<(&'e Expression<'a>, &'e str)> {
     let skipped = it.optional || it.callee.as_member_expression().is_some_and(MemberExpression::optional);
     if skipped { None } else { method_of(&it.callee) }
 }

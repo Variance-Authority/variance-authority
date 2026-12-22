@@ -71,6 +71,11 @@ export interface ParameterGuard {
   readonly local?: boolean | null;
   /** For a local, where it is declared, as the resolver binds it: `base@3:7`. One local's guards share it. */
   readonly binding?: string | null;
+  /**
+   * For a value no parameter holds, which of `undefined` and `null` the file that makes it never makes it: both for
+   * `Object.keys(o)`. None where it may be either.
+   */
+  readonly never?: readonly string[] | null;
 }
 
 interface TestPlace {
@@ -229,11 +234,21 @@ export function valuesOf(
   }
   const under = (name: string): string[] => [name, ...paths.filter((path) => BINDING.exec(path)?.[0] === name)];
   const named = [...new Set([...parameters.flatMap(under), ...[...shown.keys()].filter((name) => !sites.has(name) && !isPath(name)).flatMap(under), ...paths])];
+  // What a run showed of a value overrules what its source says, at every site that reads the same binding.
+  const held = new Map<string, Set<string>>();
+  for (const [site, { binding }] of sites) {
+    const kinds = held.get(binding ?? site) ?? held.set(binding ?? site, new Set()).get(binding ?? site)!;
+    for (const value of shown.get(site)?.keys() ?? []) kinds.add(classOf(value));
+  }
+  const never = (site: string): readonly string[] => {
+    const guard = sites.get(site)!, said = guard.never ?? [];
+    return said.some((kind) => held.get(guard.binding ?? site)!.has(kind)) ? [] : said;
+  };
   return [
     ...named.map((name) => parameter(name, shown.get(name) ?? new Map(), own.filter((guard) => guard.name === name), omitted.get(name), reach, reads.filter((read) => read.name === name))),
     // Each value no parameter holds after what was handed, in the order its guards first read it.
     ...[...sites].map(([site, { name, returned, local, binding }]) => ({
-      ...parameter(name, shown.get(site) ?? new Map(), guards.filter((guard) => guard.site === site), undefined),
+      ...parameter(name, shown.get(site) ?? new Map(), guards.filter((guard) => guard.site === site), undefined, undefined, [], never(site)),
       site,
       ...(local == null ? {} : { local }), ...(returned == null ? {} : { returned }), ...(binding == null ? {} : { binding }),
     })),
@@ -250,6 +265,7 @@ function parameter(
   omitted: ReadonlySet<HandedNotes> | undefined,
   reach?: FunctionHops,
   reads: readonly MemberRead[] = [],
+  never: readonly string[] = [],
 ): ParameterValues {
   const byClass = new Map<string, Set<string>>();
   for (const [value, cases] of shown) {
@@ -265,6 +281,7 @@ function parameter(
   // A case whose note could not read the path may have held any class there, so none is named as not handed.
   if (omitted !== undefined) return { name, handed, unhanded: [], unnoted: new Set([...omitted].map(({ case: one }) => one)).size };
   const unhanded = put.unhanded.flatMap((candidate) => {
+    if (never.includes(candidate.class)) return [];
     // A class offered for its length is told apart at a guard that asks for that length.
     const asks = (guard: ParameterGuard): boolean => guard.subject === 'length' && literalsOf(guard).includes(lengthOf(candidate, candidate));
     const ranked = rank(candidate, candidate.partly === 'length' ? ordered.filter(asks) : ordered, put.handed);

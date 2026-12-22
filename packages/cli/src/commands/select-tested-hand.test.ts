@@ -4,6 +4,7 @@ import { changeHops } from '@variance-authority/sense/selection-run';
 import { kept, shardOf } from '@variance-authority/sense/suites';
 import { recordDigestAt } from '@variance-authority/sense/coverage';
 import { expect, it, vi } from 'vitest';
+import { replaying } from '../../../../tools/tla-plan-replaying.js';
 import cases from './__fixtures__/select-tested-hand.cases.json' with { type: 'json' };
 import { indexOutput } from './index-command.js';
 import { git } from './mainline-fixture.js';
@@ -39,6 +40,7 @@ function paths(kinds: readonly FileKind[]): string[] {
 }
 
 it.each(cases as readonly Plan[])('places the merge queue plan for $scenario', async (plan) => {
+  replaying(plan);
   const queue = await queued(home(), {
     start: { [testFiles.extra]: "it('runs the unrecorded file', () => {});\n" },
     base: { 'src/total.ts': TOTAL.replace('0.9', '0.8') },

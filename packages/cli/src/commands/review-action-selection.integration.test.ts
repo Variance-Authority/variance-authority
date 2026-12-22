@@ -3,6 +3,7 @@ import { cp, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { basename, delimiter, join, relative } from 'node:path';
 import { promisify } from 'node:util';
 import { expect, it, onTestFinished } from 'vitest';
+import { replaying } from '../../../../tools/tla-plan-replaying.js';
 import { runReviewShell, stepNamed } from '../../../../tools/variance-action-review-steps.js';
 import { committedCheckout, repository } from './committed-checkout.fixture.js';
 import { git } from './review-fixture.js';
@@ -57,9 +58,10 @@ function testProject(runner: (typeof runners)[keyof typeof runners]) {
 }
 
 const replays = Object.entries(runners).flatMap(([name, runner]) =>
-  cases.map((scenario) => ({ ...scenario, name, runner })));
+  cases.map((scenario) => ({ ...scenario, scenario, name, runner })));
 
-it.each(replays)('$name runs $files for $event with $restored recording', async ({ runner, event, restored, files: expected, outcome }) => {
+it.each(replays)('$name runs $files for $event with $restored recording', async ({ runner, scenario }) => {
+  const { event, restored, files: expected, outcome } = replaying(scenario);
   const root = await testProject(runner);
   onTestFinished(() => rm(root, { recursive: true, force: true }));
   const program = join(repository, runner.program);
