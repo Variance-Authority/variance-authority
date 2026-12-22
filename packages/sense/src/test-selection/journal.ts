@@ -61,7 +61,8 @@ import {
 } from './observed.js';
 import { commitOf } from './commit.js';
 import { noteAnEmptyRecord } from './finished-files.js';
-import { laidProbes, landable, landRun } from './commit-runs.js';
+import { heldProjects, laidProbes, landRun } from './commit-runs.js';
+import { unlessLeftOut } from './left-out.js';
 import { markCheckout } from './cache-layers.js';
 import { repositoryRoot } from './repository-root.js';
 import { busyIndex, withIndexLock } from './index-lock.js';
@@ -425,7 +426,8 @@ export async function recordExecution(
   const observed = options.cases ?? [];
   const eyes = eyesOfCases(observed);
   const attempts = attemptsOfCases(observed, root);
-  const owned = observed.length === 0 ? undefined : ownedExecutionIndexFrom(caseJournals(observed), byId);
+  const journals = caseJournals(observed);
+  const owned = observed.length === 0 ? undefined : ownedExecutionIndexFrom(journals, byId);
   const retried = owned === undefined ? undefined : retriedReadings(observed, byId);
   const cases =
     owned === undefined
@@ -437,16 +439,17 @@ export async function recordExecution(
         };
   // Read-modify-write, and more than one process does it. A Playwright suite
   // runs its workers as separate processes over one index, so the exclusion is
-  // between processes or it is nothing: two unlocked workers would each merge
-  // against the index they read at the start and the later rename would drop the
-  // earlier worker's whole contribution — silently, and in the unsafe direction.
+  // between processes or it is nothing: of two unlocked workers, the later rename
+  // would silently drop the earlier one's whole contribution.
   const merged = await withIndexLock(coverageFile, async (lock) => {
-    // A worktree layers onto the repository's months of recording rather than
-    // onto nothing. A no-op here and after the first run.
+    // A worktree layers onto the repository's recording. A no-op after the first run.
     await prepareRecord(lock, root, laidProbes(current), { cacheRoot: options.cacheRoot });
     // Read here, because the record this lands on is certain only once it is prepared.
-    const held = landable(coverageFile, { current, cases }, options.leftOut);
-    await landRun(coverageFile, held.current, root, options.cacheRoot, held.cases, options.checks === undefined ? undefined : landedChecks(options.checks, commit));
+    const rows = !options.leftOut?.size ? tests
+      : unlessLeftOut(tests, options.leftOut, new Set(journals.map(({ file }) => file)), heldProjects(coverageFile, new Set([...options.leftOut.values()].flat())));
+    // A run that laid no module lands its cases alone and retires no row.
+    const laid = laidProbes(current) === undefined ? current : { ...current, tests: rows };
+    await landRun(coverageFile, laid, root, options.cacheRoot, cases && { ...cases, run: { ...cases.run, tests: rows } }, options.checks === undefined ? undefined : landedChecks(options.checks, commit));
     markCheckout(repositoryRoot(root), options.cacheRoot);
   });
   if (!merged.held) {
@@ -461,8 +464,7 @@ export async function recordExecution(
   // A run that observed subjects and placed no module at all is a seam that
   // never engaged — a plugin the configuration dropped, an `include` that
   // matched nothing — and the snapshot it just wrote says every one of those
-  // subjects reaches no source. Said once, where the recording ends, as the
-  // Vitest and Jest seams say it.
+  // subjects reaches no source. Said once, as the Vitest and Jest seams say it.
   noteAnEmptyRecord(subjects.length, byId.size);
 
   return {

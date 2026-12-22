@@ -7,6 +7,8 @@
  * before it collects, and only the configuration still says it has the spec.
  */
 
+import type { WatchedTest } from './reached.js';
+
 /** A project the configuration names, and what Playwright answers for it (`playwright-answers.ts`). */
 export interface ConfiguredProject {
   readonly name: string;
@@ -21,6 +23,20 @@ export interface Ran {
   readonly file: string;
   readonly projects: ReadonlySet<string>;
   readonly titles?: readonly (string | undefined)[];
+}
+
+/** Where each spec of a finished run ran, by its owner. */
+export function ranOf(
+  tests: Iterable<Pick<WatchedTest<{ readonly name: string } | undefined>, 'owner' | 'project' | 'title'> & { readonly file: string }>,
+): ReadonlyMap<string, Ran> {
+  const ran = new Map<string, { readonly file: string; readonly projects: Set<string>; readonly titles: (string | undefined)[] }>();
+  for (const { owner, file, project, title } of tests) {
+    const here = ran.get(owner) ?? { file, projects: new Set(), titles: [] };
+    ran.set(owner, here);
+    here.projects.add(project?.name ?? '');
+    here.titles.push(title);
+  }
+  return ran;
 }
 
 /**

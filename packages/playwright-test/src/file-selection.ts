@@ -18,10 +18,10 @@
 
 // compass: variance-authority.reach
 
-import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { kept, type SuiteSelection } from '@variance-authority/sense/suites';
+import { playwrightMatchers } from './playwright-answers.js';
 import { fileOwner } from './test-coordinate.js';
 
 /** The `globalSetup` that reads the selection, by the path Playwright loads it from. */
@@ -76,20 +76,6 @@ export class SkippedFiles extends RegExp {
     asked.dropped.add(name);
     return true;
   }
-}
-
-type Matcher = (patterns: unknown) => (text: string) => boolean;
-
-/** Playwright's own readings of a project's patterns: `files` of `testMatch` and `testIgnore`, `titles` of `grep` and `grepInvert`. */
-export function playwrightMatchers(): { readonly files: Matcher; readonly titles: Matcher } {
-  // The `playwright` installed beside the adopter's `@playwright/test`, not
-  // ours, and an internal no export of it opens: only a load from there reaches it.
-  const playwright = createRequire(createRequire(import.meta.url).resolve('@playwright/test/package.json'));
-  const { createFileMatcher, createTitleMatcher } = playwright('playwright/lib/util') as {
-    readonly createFileMatcher: Matcher;
-    readonly createTitleMatcher: Matcher;
-  };
-  return { files: (patterns) => createFileMatcher(patterns), titles: (patterns) => createTitleMatcher(patterns) };
 }
 
 /**

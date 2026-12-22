@@ -6,11 +6,25 @@
  */
 
 import type { FullProject, Suite, TestCase } from '@playwright/test/reporter';
+import { createRequire } from 'node:module';
 import { sep } from 'node:path';
-import { playwrightMatchers } from './file-selection.js';
 import type { ConfiguredProject } from './left-out.js';
 import type { LastAttempt, WatchedTest } from './reached.js';
 import { attemptKey, fileOwner, testCaseOf } from './test-coordinate.js';
+
+type Matcher = (patterns: unknown) => (text: string) => boolean;
+
+/** Playwright's own readings of a project's patterns: `files` of `testMatch` and `testIgnore`, `titles` of `grep` and `grepInvert`. */
+export function playwrightMatchers(): { readonly files: Matcher; readonly titles: Matcher } {
+  // The `playwright` installed beside the adopter's `@playwright/test`, not
+  // ours, and an internal no export of it opens: only a load from there reaches it.
+  const playwright = createRequire(createRequire(import.meta.url).resolve('@playwright/test/package.json'));
+  const { createFileMatcher, createTitleMatcher } = playwright('playwright/lib/util') as {
+    readonly createFileMatcher: Matcher;
+    readonly createTitleMatcher: Matcher;
+  };
+  return { files: (patterns) => createFileMatcher(patterns), titles: (patterns) => createTitleMatcher(patterns) };
+}
 
 /**
  * The tests of a finished run as Playwright reports them. `attempts` are the
@@ -21,10 +35,11 @@ export function reportedTests(
   suite: Suite | undefined,
   attempts: ReadonlySet<string>,
   settled: (last: LastAttempt | undefined, expected: string) => boolean,
-): readonly WatchedTest<FullProject | undefined>[] {
+): readonly (WatchedTest<FullProject | undefined> & { readonly file: string })[] {
   return (suite?.allTests() ?? []).map((test) => {
     const last = test.results.at(-1);
     return {
+      file: test.location.file,
       owner: fileOwner(root, test.location.file),
       name: testCaseOf(test).name,
       project: test.parent.project(),
@@ -38,7 +53,7 @@ export function reportedTests(
  * What a project's `grep` reads of a test after the project's name, as
  * Playwright spells it; `undefined` from a Playwright that does not say.
  */
-export function grepTitle(test: TestCase): string | undefined {
+function grepTitle(test: TestCase): string | undefined {
   // The root suite's empty title and the project's come first.
   const above = ` ${test.parent.project()?.name ?? ''} `;
   return (test as unknown as { _grepTitleWithTags?(): string })._grepTitleWithTags?.().slice(above.length);

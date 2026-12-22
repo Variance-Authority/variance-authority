@@ -3,6 +3,7 @@ import type { BrowserContext, Page, TestInfo } from '@playwright/test';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createVariance, type CreateVarianceOptions } from './direct.js';
 import { inRoot } from './execution.fixture.js';
+import { runOf } from './run.js';
 
 /** A page that already carries the agent, in a context that takes a cookie. */
 const page = {
@@ -45,6 +46,27 @@ describe('a `createVariance` session in a spec whose tests cannot be counted', (
       expect(said.mock.calls.map(([text]) => String(text)).filter((text) => text.includes('runs every time'))).toEqual([
         expect.stringMatching(/^variance-authority: a spec that calls createVariance\(\) runs every time — .*Playwright \S+ has no TestInfo\./),
       ]);
+    });
+  });
+
+  it('says so of a spec that hands over a description of its run', async () => {
+    vi.resetModules();
+    const { createVariance: fresh } = await import('./direct.js');
+    await inRoot(async (root) => {
+      vi.stubEnv('TEST_WORKER_INDEX', '0');
+      vi.stubEnv('VARIANCE_AUTHORITY_CACHE', resolve(root, 'cache'));
+      const said = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+
+      await (await fresh(page, { ...runOf(unread(root)), accepting: false }, {
+        bundle: '',
+        baselines: resolve(root, 'baselines'),
+        materialization: { kind: 'in-place' },
+        tests: { root, coverageFile: resolve(root, 'coverage.bin') },
+      })).close();
+
+      expect(said.mock.calls.map(([text]) => String(text))).toContainEqual(
+        expect.stringMatching(/runs every time — it was not given Playwright's `testInfo`/),
+      );
     });
   });
 });

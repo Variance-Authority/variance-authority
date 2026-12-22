@@ -400,7 +400,9 @@ const variance = await createVariance(page, {
 | `accepting` | This run is the one promoting candidates to baselines. | `false`. Under `TestInfo` it is `--update-snapshots=all\|changed` and nothing else — `missing` is the flag's absence. |
 
 `runOf(testInfo)` is the same reading, exported for a suite that takes
-Playwright's answer and overrides one field.
+Playwright's answer and overrides one field. A spec that passes it with
+`tests: true` is recorded incomplete and runs every time: how many tests the
+spec declares is read from `testInfo` itself.
 
 #### An Rstest suite
 
@@ -526,8 +528,8 @@ Storybook.
 Playwright runs specs in worker processes, and the execution index is one file
 that is merged rather than appended to. A worker that merges for itself knows
 only its own tests, so a spec whose tests ran in several workers, or that has a
-skipped test, or that two projects run, is recorded incomplete and runs every
-time.
+skipped test, that two projects run, or that records through `createVariance`,
+is recorded incomplete and runs every time.
 
 So add the reporter. The workers stage what they recorded and it folds once, at
 the end of the run:

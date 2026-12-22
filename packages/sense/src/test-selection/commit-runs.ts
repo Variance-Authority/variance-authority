@@ -60,7 +60,7 @@ import { anotherBuilds, layeredOver, recordBytes } from './format-layer.js';
 import type { RunCoverage } from './format.js';
 import { RecordWithoutCoverage } from './format-validation.js';
 import { openTestCoverage } from './format-view.js';
-import { unlessLeftOut } from './left-out.js';
+import type { HeldProjects } from './left-out.js';
 import type { TestCoverage } from './coverage.js';
 import { keepRecordedInstall, type KeptInstall } from './kept-install.js';
 import { keepRecordedTexts, landedTree, ranOverTexts, type KeptTexts, type LandedTree } from './kept-texts.js';
@@ -198,25 +198,15 @@ export function laidProbes(current: Pick<TestCoverage, 'instrumentation' | 'modu
   return current.modules.length === 0 && current.tests.every((test) => test.complete) ? undefined : current.instrumentation;
 }
 
-/** The run as it may land on the record at `coverageFile`, whose lock the caller holds, given the projects it left out (`left-out.ts`). */
-export function landable<Cases extends FreshCases | undefined>(
-  coverageFile: string,
-  run: { readonly current: RunCoverage; readonly cases: Cases },
-  leftOut: ReadonlyMap<string, readonly string[]> = new Map(),
-): { readonly current: RunCoverage; readonly cases: Cases } {
-  if (leftOut.size === 0 || !existsSync(coverageFile)) return run;
+/** Which of `projects` the record at `coverageFile` holds a case of; the caller holds its lock. Nothing where there is no record. */
+export function heldProjects(coverageFile: string, projects: Iterable<string>): HeldProjects | undefined {
+  if (!existsSync(coverageFile)) return undefined;
   const { index } = casesRecordedOver(coverageFile, ['index']);
-  const named = new Set(run.cases === undefined ? [] : decodeExecutionTests(run.cases.fresh).map(({ file }) => file));
+  if (index === undefined) return {};
   // A case's id starts with its project, the only place the index names one.
-  const left = [...new Set([...leftOut.values()].flat())];
-  const held = index === undefined ? undefined : new Set(decodeExecutionTests(index).flatMap(({ id, file }) =>
-    left.filter((project) => id.startsWith(idPrefix(file, project === '' ? undefined : project)))));
-  const tests = unlessLeftOut(run.current.tests, leftOut, named, held);
-  return {
-    // A run that laid no module lands its cases alone and retires no row.
-    current: laidProbes(run.current) === undefined ? run.current : { ...run.current, tests },
-    cases: run.cases === undefined ? run.cases : { ...run.cases, run: { ...run.cases.run, tests } },
-  };
+  const asked = [...projects];
+  return { projects: new Set(decodeExecutionTests(index).flatMap(({ id, file }) =>
+    asked.filter((project) => id.startsWith(idPrefix(file, project === '' ? undefined : project))))) };
 }
 
 /**

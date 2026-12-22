@@ -33,8 +33,8 @@ import { recordFileFor } from '@variance-authority/sense/record-location';
 import { repositoryRoot } from '@variance-authority/sense/cache-root';
 import { runOrder, selectedLines, type SuiteTimes } from '@variance-authority/sense/suites';
 import { fileSelection, keptFiles } from './file-selection.js';
-import { leftOut, type Ran } from './left-out.js';
-import { configuredProjects, grepTitle, reportedTests, takes } from './playwright-answers.js';
+import { leftOut, ranOf } from './left-out.js';
+import { configuredProjects, reportedTests, takes } from './playwright-answers.js';
 import { onlyWhole, reachedOf, settled } from './reached.js';
 import { commandLineGrep, flagged, grepOf, runMode } from './run-scope.js';
 import { fileOf, fileOwner, testCaseOf } from './test-coordinate.js';
@@ -306,20 +306,6 @@ export default class implements Reporter {
     };
   }
 
-  /** Where each spec of the run was collected. */
-  #ran(): ReadonlyMap<string, Ran> {
-    const ran = new Map<string, { readonly file: string; readonly projects: Set<string>; readonly titles: (string | undefined)[] }>();
-    for (const test of this.#suite?.allTests() ?? []) {
-      const { file } = test.location;
-      const owner = fileOwner(this.#root, file);
-      const here = ran.get(owner) ?? { file, projects: new Set(), titles: [] };
-      ran.set(owner, here);
-      here.projects.add(test.parent.project()?.name ?? '');
-      here.titles.push(grepTitle(test));
-    }
-    return ran;
-  }
-
   async #fold(): Promise<void> {
     const directory = this.#directory ?? stagingDirectory();
     if (directory === undefined) return;
@@ -331,11 +317,12 @@ export default class implements Reporter {
       // A run that staged nothing — a grep or a selection that left no case —
       // still replaces the checks, or the run before it would answer for it.
       if (staged.subjects.length === 0) return await recordChecks(where, checks);
-      const reached = reachedOf(reportedTests(this.#root, this.#suite, new Set(staged.attempts), settled), takes);
+      const tests = reportedTests(this.#root, this.#suite, new Set(staged.attempts), settled);
+      const reached = reachedOf(tests, takes);
       const record = await recordExecution({
         root: this.#root,
         subjects: onlyWhole(staged.subjects, staged.declared ?? {}, reached),
-        leftOut: leftOut(configuredProjects(this.#config?.projects ?? []), this.#ran()),
+        leftOut: leftOut(configuredProjects(this.#config?.projects ?? []), ranOf(tests)),
         ...(this.#options.cacheRoot === undefined ? {} : { cacheRoot: this.#options.cacheRoot }),
         ...(this.#coverageFile === undefined ? {} : { coverageFile: this.#coverageFile }),
         ...(this.#options.suite === undefined ? {} : { suite: this.#options.suite }),

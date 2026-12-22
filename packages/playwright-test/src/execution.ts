@@ -301,7 +301,7 @@ export function createExecutionRecorder(
 
   /** The tests this process ran, all of the one project a worker runs, so no `grep` of another's is asked. */
   function watchedHere(): readonly WatchedTest<undefined>[] {
-    return [...cases].map(([key, { of }]) => ({ owner: of.file, name: of.name, title: of.name, project: undefined, settled: stopped.get(key) === false }));
+    return [...cases].map(([key, { of }]) => ({ owner: of.file, name: of.name, title: undefined, project: undefined, settled: stopped.get(key) === false }));
   }
 
   async function contribute(): Promise<void> {
@@ -398,7 +398,8 @@ export function createExecutionRecorder(
       process.stderr.write(
         'variance-authority: execution recording is on without its reporter; add ' +
           '`@variance-authority/playwright-test/reporter` to `reporter`, or a spec that no one ' +
-          'worker runs whole, or that two projects run, runs every time.\n',
+          'worker runs whole, that two projects run, or that records through createVariance(), ' +
+          'runs every time.\n',
       );
     }
     const record = await recordExecution({

@@ -110,8 +110,9 @@ export async function createVariance(
   // head sees this execution from here on rather than from the first request.
   // Callers who want the whole journey call `createVariance` before navigating.
   if (owner !== undefined) await recorder!.join(page, owner, run.baseURL);
-  if (owner !== undefined && 'project' in within) {
-    await enterDescribes(within as TestInfo).then((tests) => recorder!.declares(within as TestInfo, tests), uncounted);
+  if (owner !== undefined) {
+    if ('project' in within) await enterDescribes(within as TestInfo).then((tests) => recorder!.declares(within as TestInfo, tests), uncounted);
+    else uncounted(new Error("it was not given Playwright's `testInfo`, the only place that says how many tests the spec declares"));
   }
   const bundle = options.bundle ?? (await bundlePageAgent());
   const materialization = options.materialization ?? { kind: 'deferred' };
