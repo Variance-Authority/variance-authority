@@ -375,7 +375,7 @@ describe('what a change moved against the base', () => {
     expect(motionText({ base: { from: 'base.json', kind: 'record' }, moved })).toEqual([
       '',
       'Against base.json, no region moved.',
-      'Not measured, 1 region with a case that has not run since the code there changed:',
+      'Not measured, 1 region with a case that has not run since code in that file changed:',
       expect.stringMatching(/^  src\/total\.ts 1-20 .* — was /u),
     ]);
   });

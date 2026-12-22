@@ -92,7 +92,7 @@ export function motionText(
   }
   const carried = moved.unmeasured ?? [];
   if (carried.length > 0) {
-    lines.push(`Not measured, ${carried.length} region${carried.length === 1 ? '' : 's'} with a case that has not run since the code there changed:`);
+    lines.push(`Not measured, ${carried.length} region${carried.length === 1 ? '' : 's'} with a case that has not run since code in that file changed:`);
     for (const region of carried.slice(0, listed)) lines.push(`  ${place(region)} — was ${named(region.before)}`);
     lines.push(...notListed(carried.length - listed, 'region'));
   }

@@ -44,8 +44,11 @@ const MOVED = { digest: digestString(MOVED_TEXT), module: [1, 9], a: [3, 5], b: 
 // A comment written between `a` and `b`: inside the module's lines, outside every function, and nothing that runs.
 const NOTED_TEXT = FIRST_TEXT.replace('}\n\nexport function b', '}\n\n// b answers two\nexport function b');
 const NOTED = { digest: digestString(NOTED_TEXT), module: [1, 8], a: [1, 3], b: [6, 8] } as const;
+// The body of `b` written over in place: every region keeps its lines, and `b` runs other code.
+const EDITED_TEXT = FIRST_TEXT.replace('return 2', 'return 3');
+const EDITED = { digest: digestString(EDITED_TEXT), module: [1, 7], a: [1, 3], b: [5, 7] } as const;
 
-type Text = typeof AT_FIRST | typeof MOVED | typeof NOTED;
+type Text = typeof AT_FIRST | typeof MOVED | typeof NOTED | typeof EDITED;
 
 /** `FILE`'s rows over `text`, with the tests that entered each region. */
 function rows(text: Text, entered: { readonly module: readonly string[]; readonly a: readonly string[]; readonly b: readonly string[] }): TestCoverage['modules'][number] {
@@ -174,12 +177,17 @@ describe('landJourneys over a module a shard recorded at another text and kept n
     expect([change.lost, change.hidden, change.testFiles]).toEqual([0, 0, []]);
   });
 
-  // FIXME: a module the run did not record, whose rows are re-cut to a text that
-  // edits a body in place, keeps its held cases when no line moved: `cutAlike`
-  // reads the held cut as already standing at the rows. The cases of `two`, which
-  // ran `b`, stay on `b`; they should drop. Needs the landing to name the modules
-  // the run laid, so a held one is followed through the edit whatever its lines.
-  it.todo('keeps no case on a region edited in place, though no line moved — needs the landing to name the modules the run laid');
+  it('marks the case of a region edited in place, though no line moved', async () => {
+    const { landed, index, base, diff } = await landedAt(EDITED_TEXT, EDITED);
+
+    expect(landed.sourceDigest).toBe(EDITED.digest);
+    const module = index.modules.find((held) => held.file === FILE)!;
+    expect(module.blocks.map(({ name, crossings }) => [name, crossings.map((crossing) => [index.tests[crossing.test]!.file, crossing.overwritten === true])]))
+      .toEqual([['', [[ONE, false], [TWO, false]]], ['a', [[ONE, false]]], ['b', [[TWO, true]]]]);
+    expect(coveringTests(index, { file: FILE, line: EDITED.b[0] + 1 })).toEqual([]);
+    const change = coverageChange(base, index, { diff });
+    expect([change.lost, change.unmeasured, change.testFiles]).toEqual([0, 1, []]);
+  });
 });
 
 describe('followRows over a held index in the row spelling', () => {

@@ -392,7 +392,7 @@ export interface FileChange {
  * through the diff between the texts the two were recorded over, as the motion
  * pairs them.
  */
-export function coverageChange(base: ExecutionIndex, now: ExecutionIndex, options: Pick<CaseMotionOptions, 'diff' | 'present'>): SuiteChange {
+export function coverageChange(base: ExecutionIndex, now: ExecutionIndex, options: Pick<CaseMotionOptions, 'diff'>): SuiteChange {
   const motion = caseMotion(base, now, options);
   const current = new Map(now.modules.map((module) => [module.file, module]));
   const held = new Set(base.modules.map((module) => module.file));

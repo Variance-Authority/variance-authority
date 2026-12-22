@@ -31,7 +31,7 @@ import type { CoveringQuestion } from '../covering-args.js';
 import { keepCases, type CoveringScope } from './covering-scope.js';
 import { readExecutionIndex } from './execution-input.js';
 import { motionSides, type MotionSides } from './motion-sides.js';
-import { diffFromBase, movedOnBase, stillThere, unnamedCommit } from './base-diff.js';
+import { diffFromBase, movedOnBase, unnamedCommit } from './base-diff.js';
 import { cutElsewhere } from './before-texts.js';
 import { relationsFor } from './source-graph.js';
 
@@ -210,7 +210,7 @@ async function againstBefore(
   } catch (error) {
     throw new OperatorError(`the cases the last run retired in ${from} do not read (${error instanceof Error ? error.message : String(error)}), so what the run moved cannot be compared.`);
   }
-  const { commit, diff, repository } = await diffFromBase(at, root, BEFORE_LAYER);
+  const { commit, diff } = await diffFromBase(at, root, BEFORE_LAYER);
   const parting = since === undefined ? undefined : await movedOnBase(commit, since, root);
   const base: MotionBase = { ...unread, ...(parting === undefined ? {} : { mergeBase: parting.mergeBase, leftOut: parting.files }) };
   const cased = sides.cased.filter((module) => file === undefined || module === file);
@@ -221,7 +221,7 @@ async function againstBefore(
   // at both ends. A case a run here recorded says nothing of what came before.
   const retained = keepCases(current, new Set(full.tests.filter((test) => !asked.has(test.id) && !ran.has(test.file)).map((test) => test.id)));
   const exclude = new Set([...(parting?.files ?? []), ...elsewhere, ...unreadText.keys()]);
-  const moved = caseMotion(held, now, { ...(await graphFor(now, root)), present: stillThere(repository), exclude, retained, diff });
+  const moved = caseMotion(held, now, { ...(await graphFor(now, root)), exclude, retained, diff });
   return { base, moved: file === undefined ? moved : within(moved, file), ...(elsewhere.length === 0 ? {} : { unmeasured: elsewhere }),
     ...(unreadText.size === 0 ? {} : { unreadText: [...unreadText].map(([path, why]) => ({ file: path, why })) }) };
 }
@@ -284,12 +284,12 @@ export async function motionAgainst(
         'the run keeps the cases it replaced beside its index, and `review` reads them.',
     );
   }
-  const { commit, diff, repository } = await diffFromBase(await baseCommit(against), root, { name: `The base \`${against}\`` });
+  const { commit, diff } = await diffFromBase(await baseCommit(against), root, { name: `The base \`${against}\`` });
   const parting = await movedOnBase(commit, parted.since, root, parted.mergeBase);
   const { held, now } = await sides.read(diff.keys());
   const base: MotionBase = { from: against, kind: 'record', at: commit, mergeBase: parting.mergeBase, leftOut: parting.files };
   const exclude = new Set(parting.files);
-  return { base, moved: caseMotion(held, now, { ...(await graphFor(now, root)), present: stillThere(repository), exclude, diff }) };
+  return { base, moved: caseMotion(held, now, { ...(await graphFor(now, root)), exclude, diff }) };
 }
 
 /** The motion of one module, and each test file's reach into it. */

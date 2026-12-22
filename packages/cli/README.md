@@ -1123,10 +1123,10 @@ landed. Each region whose cases changed is one of four:
 - **gained**: no case walked it at the base, one or more do now.
 
 A region is not lost, hidden or thinned when a case that walked it at the base
-has not run since the code there changed. That is so when the last run left out
-the test file, and when it ran only part of the file, such as one test picked
-with `-t`. The record keeps such a case and marks it as not known to walk the
-region. The answer lists the region as not measured, and does not say that the
+has not run since the code of that file changed. That is so when the last run
+left out the test file, and when it ran only part of the file, such as one test
+picked with `-t`. The record keeps such a case and marks it as not known to walk
+the changed code. The answer lists the region as not measured, and does not say that the
 test file no longer enters it. A case that ran and stopped entering the region
 is lost, whatever else of its file was left out.
 
@@ -1575,7 +1575,7 @@ Each part is signed by what it does to the count. `newly run` and `no longer
 run` are regions whose cases changed, the `gained` and `lost` of
 [What a change moved](#what-a-change-moved); `no longer run after a case
 stopped` is its `hidden`. `unmeasured` regions had a case that has
-not run since the code there changed, so they are not counted as no longer
+not run since the code of that file changed, so they are not counted as no longer
 run. `added regions` and `removed regions` are regions
 only one of the two records has, in a file both have, and `newly loaded files`
 and `files no longer loaded` count the files only one of them has. `run by

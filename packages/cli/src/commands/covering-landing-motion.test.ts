@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -250,6 +250,28 @@ describe('the before layer of a landing', () => {
       expect(said(await motionOfRuns(full, last.execution, wrote, root))).toEqual(expected);
       expect(said(await motionOfLast(full, last.execution, [DISCOUNTS.id], root))).toEqual(expected);
       expect(said(await motionOfLast(full, last.execution, [DISCOUNTS.id], root, 'src/total.ts'))).toEqual(expected);
+    });
+
+    it('calls the region of a case lost once its test file is deleted, though the edit touched the region', async () => {
+      const { root } = await checkout();
+      const gone = { ...REFUNDS, id: 'src/gone.test.ts::refunds', file: 'src/gone.test.ts' };
+      await writeFile(join(root, gone.file), 'it("refunds", () => {});\n');
+      const commit = async (over: string) => {
+        await writeFile(join(root, 'src/total.ts'), over);
+        git(root, ['add', '-A']);
+        git(root, ['commit', '--quiet', '-m', 'step']);
+        return git(root, ['rev-parse', 'HEAD']);
+      };
+      const [before, after] = [text({}), text({ refund: 1 })];
+      const base = await commit(before);
+      const both = enteredIn(RUNS.whole.entered);
+      const whole = await land(root, {}, { ran: { ...both, tests: [DISCOUNTS, gone] }, finished: true }, base, before);
+      await rm(join(root, gone.file));
+      const head = await commit(after);
+      const part = await land(root, whole.sections, runOf('part'), head, after, { text: before, commit: base });
+
+      expect(said(await motionAgainst(part.execution, whole.execution, { since: base, mergeBase: base }, root)))
+        .toEqual({ lost: ['refund lost'], left: ['refund'], unmeasured: [] });
     });
 
     it('calls no region lost when the edit also wrote a region of its name above it', async () => {

@@ -5,6 +5,8 @@
 //! translated in the order the regions ask for it, so a layer interns each
 //! distinct set once however many regions name it.
 
+use rustc_hash::FxHashMap;
+
 use crate::case_shard::{Inventory, ShardModule};
 use crate::journey_record::{Block, Module};
 
@@ -119,18 +121,21 @@ impl Layer<'_> {
     /// hold. It is written into the region's overwritten set unless the region
     /// names it or the run measured it at this text.
     /// A case of a region the edit left no place for is written so on the
-    /// module's own region, which says it has not run since.
+    /// nearest region around it that has one, whose text lost it.
     pub(crate) fn laid_on(&mut self, recorded: &Recorded<'_>, mut own: Option<&mut Source<'_>>, held: Option<&Over<'_>>, at: u32, run_module: u32) -> Result<Laid, String> {
         let count = recorded.blocks.len();
         let mut unread = EMPTY;
-        let mut displaced = EMPTY;
+        let mut displaced: FxHashMap<usize, u32> = FxHashMap::default();
         if let Some(over) = held {
             if over.pairing.unread {
                 unread = self.held_cases(over.module, 0..over.module.called.len())?;
             }
-            displaced = self.held_cases(over.module, over.pairing.displaced.iter().copied())?;
+            for (from, to) in &over.pairing.displaced {
+                let cases = self.held_cases(over.module, std::iter::once(*from))?;
+                let both = self.sets.union(displaced.get(to).copied().unwrap_or(EMPTY), cases);
+                displaced.insert(*to, both);
+            }
         }
-        let top = recorded.blocks.iter().position(|block| block.kind == "module");
         let (mut called, mut loaded, mut overwritten) = (Vec::with_capacity(count), Vec::with_capacity(count), Vec::with_capacity(count));
         for block in 0..count {
             let mine = match own.as_deref_mut() {
@@ -157,8 +162,7 @@ impl Layer<'_> {
                 _ => EMPTY,
             };
             let either = self.sets.union(landed_over, overwrote);
-            let around = if top == Some(block) { displaced } else { EMPTY };
-            let either = self.sets.union(either, around);
+            let either = self.sets.union(either, displaced.get(&block).copied().unwrap_or(EMPTY));
             let unknown = self.sets.union(unread, either);
             let own_over = match (own.as_deref_mut(), recorded.overwritten.get(block)) {
                 (Some(source), Some(set)) => self.sets.translate(source, *set)?,

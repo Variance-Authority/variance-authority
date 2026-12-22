@@ -10,7 +10,6 @@
  */
 
 import { execFile } from 'node:child_process';
-import { existsSync } from 'node:fs';
 import { copyFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { promisify } from 'node:util';
@@ -55,7 +54,7 @@ export type Compare = (walk: Walk, base: Kept) => Promise<Compared>;
 export async function comparedInProcess(walk: Walk, base: Kept): Promise<Compared> {
   const indexOf = (file: string): ExecutionIndex => decodeExecutionIndex(caseSectionsAt(file).index!);
   const diff = hunksByFile((await run('git', ['diff', '-U0', '--no-color', base.commit], { cwd: walk.root })).stdout);
-  const change = coverageChange(indexOf(base.file), indexOf(walk.coverageFile), { diff, present: (test) => existsSync(resolve(walk.root, test)) });
+  const change = coverageChange(indexOf(base.file), indexOf(walk.coverageFile), { diff });
   const named = namer(walk);
   const answer: Compared = {
     lost: change.lost + change.hidden,

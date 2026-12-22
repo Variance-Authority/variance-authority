@@ -4,6 +4,7 @@ import { codeUnitOrder } from '@variance-authority/core/segment';
 import { addressKey } from './carried-rows.js';
 import { placeThrough, type Hunk } from './placed.js';
 import { sameCut } from './region-landing.js';
+import { markedIn } from './overwritten.js';
 import type { ExecutionBlock, ExecutionIndex, ExecutionModule, ExecutionTest } from './reverse.js';
 import { stoppedIn } from './stopped.js';
 
@@ -117,12 +118,6 @@ export interface CaseMotionOptions {
    * has nothing to compare.
    */
   readonly diff: ReadonlyMap<string, readonly Hunk[]>;
-  /**
-   * Whether a test file is still there to run. A case of a file that is gone
-   * runs nowhere, so its region is lost even where the record marks the case
-   * as not known. Absent: every test file is there.
-   */
-  readonly present?: (testFile: string) => boolean;
 }
 
 /**
@@ -185,7 +180,7 @@ export function caseMotion(base: ExecutionIndex, now: ExecutionIndex, options: C
       // now keeps the regions its retained cases reach.
       const was = filesOf(before);
       const is = filesOf(after);
-      const unsure = before.filter((test) => marked.has(test.id) && !runsIds.has(test.id) && options.present?.(test.file) !== false);
+      const unsure = before.filter((test) => marked.has(test.id) && !runsIds.has(test.id));
       const unsureOf = filesOf(unsure);
       for (const file of is) if (!was.has(file)) reachOf(file).entered.push(region);
       for (const file of was) if (!is.has(file) && !unsureOf.has(file)) reachOf(file).left.push(region);
@@ -371,21 +366,6 @@ function callers(index: ExecutionIndex, block: ExecutionBlock): readonly Executi
   const at = new Set<number>();
   for (const crossing of block.crossings) if (crossing.loaded !== true && crossing.overwritten !== true) at.add(crossing.test);
   return [...at].sort((left, right) => left - right).map((test) => index.tests[test]!);
-}
-
-/**
- * The cases some region of a module is marked with (`overwritten`): none has
- * run since the module's code changed. The mark is read for the whole module,
- * because the region a case left can be one the record had no place to mark:
- * the edit renumbered it, or deleted and rewrote it. A case that ran again
- * carries no mark in the module.
- */
-function markedIn(index: ExecutionIndex, module: ExecutionModule | undefined): Set<string> {
-  const marked = new Set<string>();
-  for (const block of module?.blocks ?? []) {
-    for (const crossing of block.crossings) if (crossing.overwritten === true) marked.add(index.tests[crossing.test]!.id);
-  }
-  return marked;
 }
 
 function filesOf(tests: readonly ExecutionTest[]): ReadonlySet<string> {

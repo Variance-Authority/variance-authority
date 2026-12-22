@@ -329,14 +329,4 @@ describe('a case the current record does not know to run a region', () => {
     expect(motion.regions).toEqual([]);
     expect(motion.unmeasured?.map((region) => region.name)).toEqual(['apply']);
   });
-
-  it('calls the region lost once the test file is gone, because nothing is left to run', () => {
-    const base = index([A, B], [block('apply', 1, [1])]);
-    const now = index([A, B], [unknown(block('apply', 1, []), 1)]);
-
-    const motion = caseMotion(base, now, { ...UNCHANGED, present: (file) => file !== B.file });
-
-    expect(motion.regions.map((region) => [region.name, region.motion])).toEqual([['apply', 'lost']]);
-    expect(motion.testFiles.map((test) => test.file)).toEqual(['b.test.ts']);
-  });
 });

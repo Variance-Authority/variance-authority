@@ -119,8 +119,10 @@ pub(crate) struct Pairing {
     /// have landed there, or -1.
     pub overwrote: Vec<i32>,
     /// The held regions the edit touched whose cases neither of the above
-    /// places: deleted, or their address stands for another region now.
-    pub displaced: Vec<usize>,
+    /// places — deleted, or their address stands for another region now — each
+    /// with the recorded region the nearest held one around it was placed at,
+    /// whose text the edit therefore changed.
+    pub displaced: Vec<(usize, usize)>,
     /// The edit could not be read: every held case ran another text everywhere.
     pub unread: bool,
 }
@@ -211,9 +213,31 @@ pub(crate) fn landed_through(held: &[Block], recorded: &[Block], owners: Option<
             lands[at] = decided[at];
         }
     }
-    let placed: FxHashSet<i32> = lands.iter().chain(&overwrote).copied().collect();
-    let displaced = (0..held.len()).filter(|at| !placed.contains(&(*at as i32)) && stays(change, &held[*at]).is_none()).collect();
+    // An owner is decided before the regions that inherit from it, so the first
+    // recorded region a held one is placed at is its own.
+    let mut placed: FxHashMap<usize, usize> = FxHashMap::default();
+    for (at, from) in decided.iter().enumerate().filter(|(_, from)| **from >= 0) {
+        placed.entry(*from as usize).or_insert(at);
+    }
+    let displaced = (0..held.len())
+        .filter(|at| !placed.contains_key(at) && stays(change, &held[*at]).is_none())
+        .filter_map(|at| around(held, at, &placed).map(|to| (at, to)))
+        .collect();
     Pairing { lands, inherits, overwrote, displaced, unread: false }
+}
+
+/// Where the smallest region of `held` around the one at `inner` was placed,
+/// among those `placed` names.
+fn around(held: &[Block], inner: usize, placed: &FxHashMap<usize, usize>) -> Option<usize> {
+    let inside = &held[inner];
+    placed
+        .iter()
+        .filter(|(at, _)| {
+            let block = &held[**at];
+            block.kind == "module" || (block.start_line != NO_LINE && block.start_line <= inside.start_line && inside.end_line <= block.end_line)
+        })
+        .min_by_key(|(at, _)| (held[**at].kind == "module", held[**at].end_line - held[**at].start_line, std::cmp::Reverse(**at)))
+        .map(|(_, to)| *to)
 }
 
 /// For each recorded region, the held region of the same cut it stands for,

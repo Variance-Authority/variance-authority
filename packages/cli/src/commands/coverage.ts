@@ -26,7 +26,7 @@ import type { ParsedCoverage } from '../coverage-args.js';
 import { OperatorError } from '../exit.js';
 import { selectedRecordOf } from './mainline-selected.js';
 import { parseAtDistance } from './select-leg.js';
-import { diffFromBase, stillThere } from './base-diff.js';
+import { diffFromBase } from './base-diff.js';
 import { baseCommit } from './covering-motion.js';
 import { coverageSource, harnessOf, readSource, readWithin, type CoverageSource, type MissedEntry } from './coverage-source.js';
 import { countEntries, packageOwnership, type CountedEntry } from './coverage-packages.js';
@@ -192,7 +192,7 @@ export async function coverage(request: ParsedCoverage, over: typeof textOver | 
       continue;
     }
     const { index: base } = await readWithin(found.from, scope);
-    const { commit, diff, repository } = await diffFromBase(found.commit, request.root, found);
+    const { commit, diff } = await diffFromBase(found.commit, request.root, found);
     bases.push({ ...(one === undefined ? {} : { name: one.name, kind: one.kind }), index: base });
     suites.push({
       ...named,
@@ -201,7 +201,7 @@ export async function coverage(request: ParsedCoverage, over: typeof textOver | 
       base: {
         from: found.from,
         commit,
-        change: coverageChange(base, index, { diff, present: stillThere(repository) }),
+        change: coverageChange(base, index, { diff }),
       },
     });
   }

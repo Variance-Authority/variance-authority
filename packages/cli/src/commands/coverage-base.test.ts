@@ -250,54 +250,40 @@ describe('coverage against a base whose commit it cannot diff from', () => {
 });
 
 describe('coverage against a base, for a case the record does not know to run a region', () => {
-  // `refund` is entered at the base by `src/gone.test.ts` alone. The run at H
+  // `refund` is entered at the base by `src/out.test.ts` alone. The run at H
   // ran only `src/pay.test.ts`, so the edit to `src/pay.ts` left the record
   // marking the case as not known to run it.
-  const GONE = { id: 'g', file: 'src/gone.test.ts', name: 'refunds', stopped: false };
+  const OUT = { id: 'g', file: 'src/out.test.ts', name: 'refunds', stopped: false };
   const entered = (at: ReturnType<typeof region>, test: number) => ({ ...at, crossings: [{ test, distance: 0 }] });
   const overwritten = (at: ReturnType<typeof region>, test: number) => ({ ...at, crossings: [{ test, distance: 0, overwritten: true as const }] });
   const CARRIED_BASE: Index = {
-    tests: [UNIT, GONE],
+    tests: [UNIT, OUT],
     modules: [{ file: 'src/pay.ts', blocks: [region('pick', 1, 5, true), entered(region('refund', 7, 9, false), 1)] }],
   };
   const CARRIED_NOW: Index = {
-    tests: [UNIT, GONE],
+    tests: [UNIT, OUT],
     modules: [{ file: 'src/pay.ts', blocks: [region('pick', 1, 6, true), overwritten(region('refund', 8, 10, false), 1)] }],
   };
 
-  async function carried(onDisk: boolean) {
-    const at = await copyOf(onDisk ? 'kept' : 'gone');
+  it('reads the region as unmeasured', async () => {
+    const at = await copyOf('left-out');
     const git = (...args: string[]) =>
       execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: at, encoding: 'utf8' }).trim();
     const P = git('rev-parse', 'HEAD');
     git('commit', '--quiet', '-am', 'now');
     const H = git('rev-parse', 'HEAD');
-    if (onDisk) await writeFile(join(at, GONE.file), "import './pay.js';\n");
     await publishIndex(at);
     const against = join(dirname(at), 'base.bin');
     await record(against, CARRIED_BASE, { commit: P, files: [] });
     const current = testCoverageFile(at, { suite: 'unit' });
-    const tests = [UNIT.file, GONE.file].map((file) => ({ file, complete: true, preconditions: [] }));
+    const tests = [UNIT.file, OUT.file].map((file) => ({ file, complete: true, preconditions: [] }));
     await record(current, CARRIED_NOW, undefined, { commit: H, tests });
     const answer = await ask(['coverage', '--root', at, '--suite', 'unit', '--against', against, '--format', 'json']);
     expect(answer.code).toBe(0);
-    return (JSON.parse(answer.out) as Coverage).suites[0]!.base!.change;
-  }
-
-  it('reads the region as unmeasured while the test file is on disk', async () => {
-    const change = await carried(true);
+    const { change } = (JSON.parse(answer.out) as Coverage).suites[0]!.base!;
 
     expect({ lost: change.lost, unmeasured: change.unmeasured }).toEqual({ lost: 0, unmeasured: 1 });
     expect(change.testFiles).toEqual([]);
-  });
-
-  it('reads the region only it entered as lost once the test file is gone, and names the file as having left it', async () => {
-    const change = await carried(false);
-
-    expect({ lost: change.lost, unmeasured: change.unmeasured }).toEqual({ lost: 1, unmeasured: 0 });
-    expect(change.testFiles).toEqual([
-      { file: GONE.file, entered: [], left: [expect.objectContaining({ name: 'refund', startLine: 8 })] },
-    ]);
   });
 });
 

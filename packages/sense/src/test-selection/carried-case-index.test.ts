@@ -335,6 +335,20 @@ describe('a case index carried over a module whose text moved on disk', () => {
     expect(landed.covering).toEqual({ 'n + 1': [caseOf(ONE)], 'n * 2': [caseOf(TWO)] });
   });
 
+  it.each([
+    ['kept no cases', () => landOver(TEXT, EDITED, false)],
+    ['kept cases of another module', () => landOver(TEXT, EDITED, true)],
+    ['is repinned onto a newer milestone', () => repinOver(TEXT, EDITED)],
+  ])('names no case on a region written over in place, though no line moved, when the run or record %s', async (_, land) => {
+    expect((await land()).covering).toEqual({ 'n + 1': [caseOf(ONE)], 'n * 2': [] });
+  });
+
+  it('keeps every case when the edit in place wrote a comment alone', async () => {
+    const landed = await landOver(TEXT, TEXT.replace('n * 2;', 'n * 2; // twice'), true);
+
+    expect(landed.covering).toEqual({ 'n + 1': [caseOf(ONE)], 'n * 2': [caseOf(TWO)] });
+  });
+
   it('stands at the lines on disk, where no address carries the rows onto the text there', async () => {
     // A callback written in front of two others moves their seats, so no
     // callback's address names one region in both cuts: the rows are re-cut to

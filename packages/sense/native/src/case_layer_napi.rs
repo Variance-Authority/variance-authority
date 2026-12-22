@@ -196,7 +196,7 @@ pub fn layer_case_before(kept: Option<Buffer>, retired: Option<Buffer>, ran: Vec
 }
 
 /// The index with each module `cuts` names laid onto that cut, or absent when
-/// nothing moved. `edit` is asked only of a held module laid onto another cut.
+/// it holds none of them. `edit` is asked only of a module it holds.
 #[napi(catch_unwind)]
 pub fn follow_case_cuts(index: Buffer, cuts: Vec<CaseCut>, edit: Function<String, Option<CaseEdit>>) -> napi::Result<Option<Buffer>> {
     let cuts: Vec<RowCut> = cuts.into_iter().map(|cut| RowCut { file: cut.file, blocks: cut.blocks, owners: cut.owners }).collect();

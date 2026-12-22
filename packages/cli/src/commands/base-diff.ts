@@ -10,7 +10,6 @@
  */
 
 import { execFile } from 'node:child_process';
-import { existsSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { promisify } from 'node:util';
 import { hunksByFile, type Hunk } from '@variance-authority/sense/change';
@@ -63,7 +62,7 @@ export async function diffFromBase(
   at: string | undefined,
   root: string,
   base: { readonly name: string; readonly unnamed?: string },
-): Promise<{ readonly commit: string; readonly diff: ReadonlyMap<string, readonly Hunk[]>; readonly repository: string }> {
+): Promise<{ readonly commit: string; readonly diff: ReadonlyMap<string, readonly Hunk[]> }> {
   const refuse = (why: string): never => {
     throw new OperatorError(`${base.name} ${why}`, { kind: 'undiffed' });
   };
@@ -74,7 +73,7 @@ export async function diffFromBase(
   await requireCommit(at, repository, base.name);
   const diff = await diffSince(at, [], at, { cwd: root, unified: 0 });
   if (diff === undefined) throw new OperatorError(unreadDiff(base.name, at), { kind: 'undiffed' });
-  return { commit: at, diff: hunksByFile(diff), repository };
+  return { commit: at, diff: hunksByFile(diff) };
 }
 
 /**
@@ -116,16 +115,4 @@ export async function filesBetween(from: string, to: string, root: string, top?:
     maxBuffer: 32 * 1024 * 1024,
   });
   return stdout.split('\0').filter((file) => file !== '').map((file) => relative(root, join(repository, file))).sort();
-}
-
-/** Whether a test file is on disk in `repository`, the checkout {@link diffFromBase} diffed the base in. */
-export function stillThere(repository: string): (testFile: string) => boolean {
-  const known = new Map<string, boolean>();
-  return (testFile) => {
-    const answered = known.get(testFile);
-    if (answered !== undefined) return answered;
-    const there = existsSync(join(repository, testFile));
-    known.set(testFile, there);
-    return there;
-  };
 }

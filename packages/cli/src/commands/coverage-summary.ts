@@ -24,7 +24,7 @@ function parts(change: SuiteChange): readonly Part[] {
     { sign: 1, count: change.gained, said: 'newly run', shown: change.gained > 0 },
     { sign: -1, count: change.lost, said: 'no longer run', shown: change.lost > 0 },
     { sign: -1, count: change.hidden, said: 'no longer run after a case stopped', shown: change.hidden > 0 },
-    { sign: -1, count: change.unmeasured, said: 'unmeasured: a case of theirs has not run since the code there changed', shown: change.unmeasured > 0 },
+    { sign: -1, count: change.unmeasured, said: 'unmeasured: a case of theirs has not run since code in that file changed', shown: change.unmeasured > 0 },
     { sign: 0, count: change.thinned, said: 'run by fewer cases', shown: change.thinned > 0 },
     { sign: 1, count: change.written.run, said: `run in ${regions(change.written.regions, 'added region')}`, shown: change.written.regions > 0 },
     { sign: -1, count: change.deleted.run, said: `had run in ${regions(change.deleted.regions, 'removed region')}`, shown: change.deleted.regions > 0 },
