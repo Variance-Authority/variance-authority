@@ -77,7 +77,7 @@ fn a_local_is_every_write_of_it_in_the_file_and_a_closures_is_one() {
     assert_eq!(of("let x: any = {}; [x] = p;"), "either");
     assert_eq!(of("let x: any = {}; ({ x } = p);"), "either");
     assert_eq!(of("let x: any = {}; ({ x = 1 } = p);"), "either");
-    assert_eq!(of("let x: any = {}; [...x] = p;"), NEITHER);
+    assert_eq!(of("let x: any = {}; [...x] = p;"), "either");
     assert_eq!(of("let x: any = {}; for (x of p) q();"), "either");
 }
 
@@ -90,23 +90,22 @@ fn a_var_can_be_undefined_and_one_that_shares_a_parameters_or_a_catch_name_can_b
 }
 
 #[test]
-fn a_name_taken_apart_or_looped_over_can_be_either_and_a_rest_is_neither() {
+fn a_name_taken_apart_or_looped_over_can_be_either() {
     assert_eq!(of("const { x } = p();"), "either");
     assert_eq!(of("const { x = 1 } = p();"), "either");
     assert_eq!(of("const [x] = [{}];"), "either");
-    assert_eq!(of("const [, ...x] = p();"), NEITHER);
-    assert_eq!(of("const { a, ...x } = p();"), NEITHER);
-    assert_eq!(of("const { a: [...[x]] } = p();"), "either");
+    assert_eq!(of("const [, ...x] = p();"), "either");
+    assert_eq!(of("const { a, ...x } = p();"), "either");
     assert_eq!(never("export function f(p: any) {\n  for (const x of p) if (x === 1) return 1;\n  for (const y in p) if (y === 'a') return 2;\n}\n"), ["x either", "y either"]);
 }
 
 #[test]
 fn a_built_in_is_read_by_its_exact_name_where_nothing_else_answers_to_it() {
-    for made in ["String(p)", "Array.from(p)", "Object.create(null)", "Date.now()", "Number.isInteger(p)", "Reflect.ownKeys(p)"] {
+    for made in ["String(p)", "Array.from(p)", "Object.create(null)", "Date.now()", "Number.isInteger(p)", "Reflect.ownKeys(p)", "globalThis.Object.keys(p)", "(Object as any).keys(p)", "Object['keys'](p)", "globalThis.String(p)"] {
         assert_eq!(of(&format!("const x: any = {made};")), NEITHER, "{made}");
     }
     assert_eq!(of("const x = Reflect.getPrototypeOf(p);"), "undefined");
-    for made in ["Object.hasOwn?.(p, q)", "Object?.keys(p)", "Object[p](q)", "Object.freeze(p)", "p.Object.keys(q)", "Reflect.get(p, q)", "JSON.stringify(p)", "globalThis.Object.keys(p)"] {
+    for made in ["Object.hasOwn?.(p, q)", "Object?.keys(p)", "Object[p](q)", "Object.freeze(p)", "p.Object.keys(q)", "Reflect.get(p, q)", "JSON.stringify(p)", "p.globalThis.Object.keys(q)", "globalThis.String?.(p)"] {
         assert_eq!(of(&format!("const x: any = {made};")), "either", "{made}");
     }
     assert_eq!(of("const Object = p; const x = Object.keys(q);"), "either");
@@ -124,9 +123,10 @@ fn a_name_another_script_or_a_type_declaration_can_fill_can_be_either() {
 }
 
 #[test]
-fn a_direct_eval_or_a_with_leaves_every_name_of_the_file_able_to_be_either() {
+fn a_direct_eval_or_a_with_leaves_every_name_and_call_of_the_file_able_to_be_either() {
     assert_eq!(of("let x: any = {}; eval(p);"), "either");
     assert_eq!(of("let x: any = {}; p.eval(q);"), NEITHER);
+    assert_eq!(never("export function f(p: any) {\n  eval(p);\n  return Object.keys(p) === null;\n}\n"), ["keys either"]);
     let with = "function f(p) {\n  let x = {};\n  with (p) { x = null; }\n  return x === 1;\n}\nmodule.exports = f;\n";
     let said: Vec<_> = guards_of(with, "f.cjs").expect("it parses").into_iter().flat_map(|function| function.guards).map(|guard| guard.never).collect();
     assert_eq!(said, [None]);
@@ -140,4 +140,17 @@ fn what_a_name_can_be_is_read_once_however_many_ways_lead_to_it() {
     }
     source.push_str("  return a199 === 1;\n}\n");
     assert_eq!(never(&source), ["a199 undefined+null"]);
+}
+
+#[test]
+fn locals_made_of_one_another_answer_the_same_in_whatever_order_they_are_asked() {
+    let source = |asked: [&str; 3]| {
+        let reads: String = asked.iter().map(|name| format!("  if ({name} === 1) return 1;\n")).collect();
+        format!("export function f(p: any) {{\n  let a: any = {{}};\n  let b: any = a;\n  let c: any = p ? b : null;\n  b = c ?? 1;\n  a = b;\n{reads}}}\n")
+    };
+    for asked in [["a", "b", "c"], ["c", "b", "a"], ["b", "c", "a"]] {
+        let mut said = never(&source(asked));
+        said.sort();
+        assert_eq!(said, ["a undefined+null", "b undefined+null", "c undefined"], "{asked:?}");
+    }
 }

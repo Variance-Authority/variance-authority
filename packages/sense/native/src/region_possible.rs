@@ -12,12 +12,13 @@
 //! only for a built-in whose result the language fixes, by its exact name and
 //! where the file declares no such name. Whatever is not read here can be
 //! anything: a parameter, a property, a destructured name, an import, an
-//! awaited value, any other call, and every name of a file with a direct
-//! `eval` or a `with`, or one at the top of a script, which another may write.
+//! awaited value, any other call, a name at the top of a script, which another
+//! may write, and every name and call of a file with a direct `eval` or a
+//! `with`.
 
 // compass: variance-authority.reach
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use oxc_ast::ast::*;
 use oxc_ast::AstKind;
@@ -26,6 +27,9 @@ use oxc_syntax::operator::{AssignmentOperator, UnaryOperator};
 use oxc_syntax::scope::ScopeFlags;
 use oxc_syntax::symbol::{SymbolFlags, SymbolId};
 use variance_sense_instrument::native::{bare, symbol_of, Noted};
+
+use crate::region_effects::global_of;
+use crate::region_parts::called;
 
 /// What a value can be: a set of the three below.
 type Can = u8;
@@ -56,7 +60,7 @@ pub(crate) struct Possible<'s, 'a> {
     dynamic: bool,
     /// What each call the language fixes the result of returns, by its span.
     calls: HashMap<(u32, u32), Can>,
-    /// Each local already answered.
+    /// What each local already read can be: nothing where only itself is written into it.
     locals: HashMap<SymbolId, Can>,
 }
 
@@ -77,6 +81,9 @@ impl<'s, 'a> Possible<'s, 'a> {
                 _ => {}
             }
         }
+        if dynamic {
+            calls.clear();
+        }
         let script = !program.body.iter().any(Statement::is_module_declaration);
         Self { scoping, nodes, script, dynamic, calls, locals: HashMap::new() }
     }
@@ -93,32 +100,60 @@ impl<'s, 'a> Possible<'s, 'a> {
         (!never.is_empty()).then_some(never)
     }
 
-    fn local(&mut self, local: SymbolId) -> Can {
-        if let Some(can) = self.locals.get(&local) {
-            return *can;
+    /// Every local the asked one is made of is read once and kept, so a file is read once however many are asked.
+    fn local(&mut self, asked: SymbolId) -> Can {
+        let mut into: HashMap<SymbolId, Vec<(SymbolId, bool)>> = HashMap::new();
+        let mut left = if self.locals.contains_key(&asked) { Vec::new() } else { vec![asked] };
+        while let Some(local) = left.pop() {
+            if self.locals.contains_key(&local) {
+                continue;
+            }
+            let Made { can, names, .. } = Made::of(self, local);
+            self.locals.insert(local, can);
+            for (name, picked) in names {
+                into.entry(name).or_default().push((local, picked));
+                left.push(name);
+            }
         }
-        let mut union = Union { of: self, can: 0, left: Vec::new(), seen: HashSet::new() };
-        union.name(local, false);
-        while let Some((expression, picked)) = union.left.pop() {
-            union.expression(expression, picked);
+        let mut grown: Vec<SymbolId> = into.keys().copied().collect();
+        while let Some(name) = grown.pop() {
+            let can = self.locals[&name];
+            for (local, picked) in into.get(&name).into_iter().flatten() {
+                let held = self.locals.get_mut(local).expect("a local made of another is read");
+                let union = *held | if *picked { can & OTHER } else { can };
+                if union != *held {
+                    *held = union;
+                    grown.push(*local);
+                }
+            }
         }
-        // A local nothing but itself is written into is one the file does not say.
-        let can = if union.can == 0 { ANY } else { union.can };
-        self.locals.insert(local, can);
-        can
+        match self.locals[&asked] {
+            0 => ANY,
+            can => can,
+        }
     }
 }
 
-/// What every expression a value can come from can be, each read once however many ways lead to it.
-struct Union<'u, 's, 'a> {
+/// What the declarations and the writes of one local put there: what they can be, and the locals they name.
+struct Made<'u, 's, 'a> {
     of: &'u Possible<'s, 'a>,
     can: Can,
-    /// The expressions still to read, each with whether a pick kept it only where it is not nullish.
+    /// Each other local it can hold the value of, with whether a pick kept it only where it is not nullish.
+    names: Vec<(SymbolId, bool)>,
+    /// The expressions still to read, each with the same.
     left: Vec<(&'a Expression<'a>, bool)>,
-    seen: HashSet<(SymbolId, bool)>,
 }
 
-impl<'a> Union<'_, '_, 'a> {
+impl<'u, 's, 'a> Made<'u, 's, 'a> {
+    fn of(of: &'u Possible<'s, 'a>, local: SymbolId) -> Self {
+        let mut made = Self { of, can: 0, names: Vec::new(), left: Vec::new() };
+        made.name(local);
+        while let Some((expression, picked)) = made.left.pop() {
+            made.expression(expression, picked);
+        }
+        made
+    }
+
     fn add(&mut self, can: Can, picked: bool) {
         self.can |= if picked { can & OTHER } else { can };
     }
@@ -134,7 +169,7 @@ impl<'a> Union<'_, '_, 'a> {
             Expression::UnaryExpression(it) => if it.operator == UnaryOperator::Void { UNDEFINED } else { OTHER },
             Expression::CallExpression(call) => self.of.calls.get(&(call.span.start, call.span.end)).copied().unwrap_or(ANY),
             Expression::Identifier(it) => match symbol_of(self.of.scoping, it) {
-                Some(symbol) => return self.name(symbol, picked),
+                Some(symbol) => return self.names.push((symbol, picked)),
                 None if it.name == "undefined" => UNDEFINED,
                 None => ANY,
             },
@@ -166,86 +201,60 @@ impl<'a> Union<'_, '_, 'a> {
     }
 
     /// A name: what its declarations and every write of it put there.
-    fn name(&mut self, symbol: SymbolId, picked: bool) {
-        if !self.seen.insert((symbol, picked)) {
-            return;
-        }
-        if let Some(can) = self.of.locals.get(&symbol) {
-            return self.add(*can, picked);
-        }
+    fn name(&mut self, symbol: SymbolId) {
         let (scoping, nodes) = (self.of.scoping, self.of.nodes);
         let (flags, scope) = (scoping.symbol_flags(symbol), scoping.symbol_scope_id(symbol));
         let variable = SymbolFlags::FunctionScopedVariable | SymbolFlags::BlockScopedVariable | SymbolFlags::ConstVariable;
         let shared = scoping.scope_flags(scope).contains(ScopeFlags::TsModuleBlock) || (self.of.script && scope == scoping.root_scope_id());
         if self.of.dynamic || shared || !variable.contains(flags) {
-            return self.add(ANY, picked);
+            return self.can = ANY;
         }
         for declaration in scoping.symbol_declarations(symbol) {
-            self.declared(symbol, declaration, picked);
+            self.declared(declaration);
         }
         for write in scoping.get_resolved_references(symbol).filter(|reference| reference.is_write()) {
             match nodes.parent_kind(write.node_id()) {
                 AstKind::AssignmentExpression(it) => match it.operator {
-                    AssignmentOperator::Assign | AssignmentOperator::LogicalOr | AssignmentOperator::LogicalNullish => self.left.push((&it.right, picked)),
-                    AssignmentOperator::LogicalAnd => self.add(ANY, picked),
-                    _ => self.add(OTHER, picked),
+                    AssignmentOperator::Assign | AssignmentOperator::LogicalOr | AssignmentOperator::LogicalNullish => self.left.push((&it.right, false)),
+                    AssignmentOperator::LogicalAnd => self.can |= ANY,
+                    _ => self.can |= OTHER,
                 },
-                AstKind::UpdateExpression(_) | AstKind::AssignmentTargetRest(_) => self.add(OTHER, picked),
-                _ => self.add(ANY, picked),
+                AstKind::UpdateExpression(_) => self.can |= OTHER,
+                _ => self.can |= ANY,
             }
         }
     }
 
     /// What one declaration of a name puts there.
-    fn declared(&mut self, symbol: SymbolId, declaration: NodeId, picked: bool) {
+    fn declared(&mut self, declaration: NodeId) {
         let nodes = self.of.nodes;
         let statement = nodes.parent_id(declaration);
         let (AstKind::VariableDeclarator(it), AstKind::VariableDeclaration(all)) = (nodes.kind(declaration), nodes.kind(statement)) else {
-            return self.add(ANY, picked);
+            return self.can = ANY;
         };
         if all.declare || matches!(nodes.parent_kind(statement), AstKind::ForOfStatement(_) | AstKind::ForInStatement(_)) {
-            return self.add(ANY, picked);
+            return self.can = ANY;
         }
         // A `var` is `undefined` until its statement runs.
         if all.kind.is_var() {
-            self.add(UNDEFINED, picked);
+            self.can |= UNDEFINED;
         }
         match (&it.id, &it.init) {
-            (BindingPattern::BindingIdentifier(_), Some(init)) => self.left.push((init, picked)),
-            (BindingPattern::BindingIdentifier(_), None) => self.add(UNDEFINED, picked),
-            (pattern, _) => self.add(if rests(pattern, symbol) { OTHER } else { ANY }, picked),
+            (BindingPattern::BindingIdentifier(_), Some(init)) => self.left.push((init, false)),
+            (BindingPattern::BindingIdentifier(_), None) => self.can |= UNDEFINED,
+            _ => self.can |= ANY,
         }
-    }
-}
-
-/// Whether a pattern binds the name to the rest of what it takes apart, which is always an array or an object.
-fn rests(pattern: &BindingPattern, symbol: SymbolId) -> bool {
-    let rest = |rest: &Option<oxc_allocator::Box<BindingRestElement>>| rest.as_ref().is_some_and(|it| match &it.argument {
-        BindingPattern::BindingIdentifier(name) => name.symbol_id.get() == Some(symbol),
-        inner => rests(inner, symbol),
-    });
-    match pattern {
-        BindingPattern::BindingIdentifier(_) => false,
-        BindingPattern::ObjectPattern(it) => rest(&it.rest) || it.properties.iter().any(|property| rests(&property.value, symbol)),
-        BindingPattern::ArrayPattern(it) => rest(&it.rest) || it.elements.iter().flatten().any(|element| rests(element, symbol)),
-        BindingPattern::AssignmentPattern(it) => rests(&it.left, symbol),
     }
 }
 
 /// What a call returns where the language fixes it, and anything for any other call.
 fn returned(scoping: &Scoping, call: &CallExpression) -> Can {
-    let global = |it: &IdentifierReference| symbol_of(scoping, it).is_none();
-    match &call.callee {
-        _ if call.optional => ANY,
-        Expression::Identifier(it) if global(it) && GLOBALS.contains(&it.name.as_str()) => OTHER,
-        Expression::StaticMemberExpression(it) if !it.optional => match &it.object {
-            Expression::Identifier(object) if global(object) => match (object.name.as_str(), it.property.name.as_str()) {
-                ("Object" | "Reflect", "getPrototypeOf") => NULL | OTHER,
-                (object, method) if METHODS.iter().any(|(name, methods)| *name == object && methods.contains(&method)) => OTHER,
-                _ => ANY,
-            },
-            _ => ANY,
-        },
+    if !call.optional && global_of(scoping, &call.callee).is_some_and(|name| GLOBALS.contains(&name)) {
+        return OTHER;
+    }
+    match called(call).and_then(|(object, method)| Some((global_of(scoping, object)?, method))) {
+        Some(("Object" | "Reflect", "getPrototypeOf")) => NULL | OTHER,
+        Some((object, method)) if METHODS.iter().any(|(name, methods)| *name == object && methods.contains(&method)) => OTHER,
         _ => ANY,
     }
 }
