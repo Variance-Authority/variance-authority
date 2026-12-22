@@ -153,6 +153,19 @@ describe.each<[string, readonly [string, ...string[]]]>([
     ]);
   }, 300_000);
 
+  it('names each entry of a table a function defines getters from: proven where a case reads the getter, survived where none does', async () => {
+    const answer = rowsOf(await proves('test/table.case.ts', 'src/table.ts'));
+
+    // Each entry is an array too, whose own strings go with it.
+    expect(answer.filter((row) => row.includes('entry '))).toEqual([
+      "  src/table.ts:4  function read  entry `['data', 'body']` removed at column 5  1/1 proven: 1 at test/table.case.ts:7",
+      "  src/table.ts:5  function read  entry `['status', 'status']` removed at column 5  1/1 proven: 1 at test/table.case.ts:8",
+      "  src/table.ts:6  function read  entry `['statusCode', 'status']` removed at column 5  0/1 proven; survived: reads the body and the status",
+      "  src/table.ts:7  function read  entry `['statusText', 'text']` removed at column 5  0/1 proven; survived: reads the body and the status",
+      "  src/table.ts:8  function read  entry `['statusMessage', 'text']` removed at column 5  0/1 proven; survived: reads the body and the status",
+    ]);
+  }, 300_000);
+
   it('reads a break proven when the asked test file judges it with a plain throw of its own, not an assertion library\'s', async () => {
     const answer = rowsOf(await proves('test/judged.case.ts', 'src/judged.ts'));
 
