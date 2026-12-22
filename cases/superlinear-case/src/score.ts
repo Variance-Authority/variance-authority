@@ -5,7 +5,7 @@
  */
 
 /** A detector's answer that says "this code does superlinear work". */
-export const SIGNALS = ['growth', 'growth:hidden', 'repeats', 'amplifiers:quadratic', 'amplifiers:growing'] as const;
+export const SIGNALS = ['growth', 'growth:hidden', 'repeats', 'amplifiers:quadratic', 'amplifiers:driven', 'amplifiers:growing'] as const;
 export type Signal = (typeof SIGNALS)[number];
 
 /** One row a detector marked, by the names of the functions it gives. */

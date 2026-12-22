@@ -24,7 +24,7 @@ export interface Case extends Labelled {
   readonly source: string;
 }
 
-const none = { growth: [], 'growth:hidden': [], repeats: [], 'amplifiers:quadratic': [], 'amplifiers:growing': [] } as const;
+const none = { growth: [], 'growth:hidden': [], repeats: [], 'amplifiers:quadratic': [], 'amplifiers:driven': [], 'amplifiers:growing': [] } as const;
 const dispatchFixture = {
   before: 'A model of the subscription checks in the React Redux cost-model harness.',
   source: 'reduxjs/react-redux-benchmarks#46',
@@ -57,7 +57,7 @@ export const INVENTORY: readonly Case[] = [
       { id: 'update', callee: 'HTMLCollection.js/ProxyHandler/get', real: true },
       { id: 'walk', callee: 'dom-tree.js/descendantsToArray', real: true },
     ],
-    marks: { ...none, 'amplifiers:growing': ['update'], repeats: ['walk'] },
+    marks: { ...none, 'amplifiers:driven': ['update'], 'amplifiers:growing': ['update'], repeats: ['walk'] },
   },
   {
     id: 'jsdom-child-nodes',
@@ -73,7 +73,7 @@ export const INVENTORY: readonly Case[] = [
       { id: 'update', callee: 'NodeList.js/ProxyHandler/get', real: true },
       { id: 'walk', callee: 'dom-tree.js/childrenToArray', real: true },
     ],
-    marks: { ...none, 'amplifiers:growing': ['update'], repeats: ['walk'] },
+    marks: { ...none, 'amplifiers:driven': ['update'], 'amplifiers:growing': ['update'], repeats: ['walk'] },
   },
   {
     id: 'role-depth',
@@ -290,8 +290,8 @@ export const INVENTORY: readonly Case[] = [
     before: '165d3102a',
     measured: 'Visits 220/840/3,280/12,960 at n 10–80, all in the test\'s n calls of n lines.',
     source: 'the verification of PR 2725, row 12',
-    labels: [{ id: 'scan', callee: 'pageChanges', real: false, class: 'runner as caller' }],
-    marks: none,
+    labels: [{ id: 'scan', callee: 'pageChanges', real: false, class: 'fresh input for each call' }],
+    marks: { ...none, 'amplifiers:driven': ['scan'] },
   },
   {
     ...dispatchFixture,
@@ -307,6 +307,18 @@ export const INVENTORY: readonly Case[] = [
       { id: 'updates', callee: 'updateRows', real: true },
     ],
     marks: { ...none, 'amplifiers:quadratic': ['scan'], repeats: ['updates'] },
+  },
+  {
+    ...dispatchFixture,
+    id: 'dispatch-driven',
+    scenario: 'dispatch-driven',
+    slope: 'superlinear',
+    problem: 'The same updates as `dispatch-global`, benchmarked the usual way: the loop over the dispatches is the test\'s own.',
+    mechanism: 'Each of n dispatches checks n mounted selectors of one list the test keeps.',
+    measured: 'At 16, 32, 64 and 128 rows, each dispatch checks n selectors and renders one row.',
+    fix: 'Notify the changed row by index.',
+    labels: [{ id: 'scan', callee: 'dispatchGlobal', real: true }],
+    marks: { ...none, 'amplifiers:driven': ['scan'], repeats: ['scan'] },
   },
   {
     id: 'react-placement',

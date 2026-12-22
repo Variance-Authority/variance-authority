@@ -4,7 +4,7 @@ Read this when a story marks a function as growing faster than its input, or whe
 something gets slower faster than the thing it works on gets bigger, in
 JavaScript or Rust. Each case
 named below is a scenario of [`cases/superlinear-case`](https://github.com/Variance-Authority/variance-authority/tree/main/cases/superlinear-case):
-ten solved problems recorded against the code before their fix, and ten negatives.
+eleven solved problems recorded against the code before their fix, and ten negatives.
 Its gate prints how often each detector is right today. A case not yet a scenario
 names its command instead. For the steps that follow
 a confirmed case, from timing to a held gain, read
@@ -20,7 +20,8 @@ tests, and `growing` reads the later calls of one run against the earlier ones.
 | Ask | Marks | What it misses |
 |---|---|---|
 | `--amplifiers`, a callee `growing` | a caller whose calls to one callee multiply within one run of it as the size grows | work inside one function, with no call to count |
-| `--amplifiers`, a callee `quadratic` | the same, read across the sizes of one test whose visits each call rise at every size | the same; a test run at one size, which it names to scale instead; and a callee the test calls itself, even through a getter (`jsdom-tags`), whose loop the test made |
+| `--amplifiers`, a callee `quadratic` | the same, read across the sizes of one test whose visits each call rise at every size | the same; a test run at one size, which it names to scale instead |
+| `--amplifiers`, a callee `driven by the test` | the same comparison for a callee the test's own loop calls, even through a getter (`jsdom-tags`), as a benchmark does (`dispatch-driven`): the work is quadratic if the application calls as often on one input | whether the calls share one input: read the test |
 | `--repeats --name <largest size>`, its first row | the loop that ran the most work | nothing on its own: it always names a loop, so it ranks and does not judge |
 | `--growth` | a function that did more work than the list it was handed | anything whose size is neither a list handed to it nor a test family's, such as a count of appends (`jsdom-tags`), and stories cut short (`partial`, `clipped`) |
 | `--growth`, a round that `took longer` | a round of one test family whose time rises with the rounds while its visits a round stay flat: a builtin or unrecorded code under it (`spread-reducer`) | a round of under 2 ms in all at the most rounds; a constant factor that does not grow (`immer-integer-keys`); a loop of under about 512 visits; Rust stories and browser page stories, which keep no clock |
@@ -91,7 +92,7 @@ costs never show:
 
 | Class | How it looks | How to recognise it | Case |
 |---|---|---|---|
-| The runner is the caller | `--amplifiers` names the test's own loop as the caller | The test chooses both how often to call and how big each input is. Count the calls of one run of the callee: flat | `page-changes` |
+| A new input for each call | `--amplifiers` says a row is `driven by the test` | The test hands each call an input of its own, so no call pays for the others. A store or list built once before the loop is the real case (`dispatch-driven`) | `page-changes` |
 | A callee of constant cost | a callee called many times, marked | Its visits per call stay flat, or shrink, as the size doubles | `arm-name` |
 | Calls each run flat | a callee whose calls per run do not grow, marked | Count the calls per run at each size: the same, so the square is across tests | `role-rows` |
 | Recursion | a function marked as its own callee | Each level does its own share; the visits of the whole are linear | none yet |

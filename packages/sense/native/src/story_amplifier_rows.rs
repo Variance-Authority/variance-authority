@@ -34,8 +34,11 @@ pub(crate) struct Amplifier<F> {
     /// The range of visits per call across the same runs.
     pub visits_per_call: Option<(f64, f64)>,
     /// Whether one test family's activations of the caller, at three call counts or more, make the square. Never the
-    /// runner's: its calls are the test's own loop, over inputs the test built.
+    /// runner's: see `driven`.
     pub quadratic: bool,
+    /// The same reading of a row the runner calls. The test's own loop chose how many calls to make, over one store it
+    /// keeps or inputs it built afresh, which the counts cannot tell apart: a condition, not the code's square.
+    pub driven: bool,
     /// How many whole stories hold one activation whose calls cost more the later they come.
     pub growing: usize,
     /// The first of those stories, most calls first, at most `WORST`.
@@ -91,7 +94,8 @@ pub(crate) fn amplifiers<F: Copy + Eq + std::hash::Hash + Ord>(reads: &[Read<Edg
             let mut points: Vec<_> = sampled.iter().filter(|(_, _, partial, _)| !partial).map(|(story, family, _, point)| (*story, *family, *point)).collect();
             points.sort_by_key(|(_, family, _)| *family);
             let families: Vec<Vec<(f64, f64)>> = points.chunk_by(|one, other| one.1 == other.1).map(|family| family.iter().map(|(_, _, point)| *point).collect()).collect();
-            let quadratic = caller.is_some() && families.iter().any(|family| quadratic(family));
+            let square = families.iter().any(|family| quadratic(family));
+            let (quadratic, driven) = (caller.is_some() && square, caller.is_none() && square);
             let mut grew: Vec<(usize, u64)> =
                 crossed.iter().filter(|(_, _, partial, edge)| !partial && edge.evidence.growing).map(|(story, _, _, edge)| (*story, edge.calls)).collect();
             grew.sort_by(|one, other| other.1.cmp(&one.1).then(one.0.cmp(&other.0)));
@@ -136,6 +140,7 @@ pub(crate) fn amplifiers<F: Copy + Eq + std::hash::Hash + Ord>(reads: &[Read<Edg
                 calls_per_entry,
                 visits_per_call,
                 quadratic,
+                driven,
                 growing: grew.len(),
                 growing_in: grew.iter().take(WORST).map(|(story, _)| *story).collect(),
                 worst,
@@ -143,7 +148,7 @@ pub(crate) fn amplifiers<F: Copy + Eq + std::hash::Hash + Ord>(reads: &[Read<Edg
             })
         })
         .collect();
-    let rank = |row: &Amplifier<F>| if row.quadratic || row.growing > 0 { 0 } else if row.scale.is_empty() { 2 } else { 1 };
+    let rank = |row: &Amplifier<F>| if row.quadratic || row.driven || row.growing > 0 { 0 } else if row.scale.is_empty() { 2 } else { 1 };
     rows.sort_by(|one, other| rank(one).cmp(&rank(other)).then(other.beyond.total_cmp(&one.beyond)).then_with(|| (one.caller, one.callee).cmp(&(other.caller, other.callee))));
     rows
 }

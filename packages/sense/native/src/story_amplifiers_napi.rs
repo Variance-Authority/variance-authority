@@ -117,6 +117,8 @@ pub struct AmplifierRow {
     pub calls_per_entry: Option<Vec<f64>>,
     pub visits_per_call: Option<Vec<f64>>,
     pub quadratic: bool,
+    /// The same reading of a row with no caller: the test's own loop made the calls.
+    pub driven: bool,
     /// How many whole stories found each call along the edge costing more than the calls before it.
     pub growing: u32,
     /// The first of those stories, most calls first, by their place among the stories asked about.
@@ -225,6 +227,7 @@ pub fn story_amplifiers(stories: Vec<String>, limit: u32) -> napi::Result<Amplif
                 calls_per_entry: row.calls_per_entry.map(|(low, high)| vec![low, high]),
                 visits_per_call: row.visits_per_call.map(|(low, high)| vec![low, high]),
                 quadratic: row.quadratic,
+                driven: row.driven,
                 growing: row.growing as u32,
                 growing_in: row.growing_in.iter().map(|story| *story as u32).collect(),
                 worst: row.worst.iter().map(|worst| AmplifiedStory { story: worst.story as u32, calls_per_entry: worst.calls_per_entry, visits_per_call: worst.visits_per_call }).collect(),

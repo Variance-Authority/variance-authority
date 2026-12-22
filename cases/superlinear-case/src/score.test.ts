@@ -7,7 +7,7 @@ const twice: Labelled = {
     { id: 'walk', callee: 'Items/_update', real: true },
     { id: 'memo', caller: 'charge', callee: 'all', real: false, class: 'memoised edge, real caller' },
   ],
-  marks: { 'amplifiers:quadratic': ['walk'], 'amplifiers:growing': [], growth: [], 'growth:hidden': [], repeats: ['memo'] },
+  marks: { 'amplifiers:quadratic': ['walk'], 'amplifiers:driven': [], 'amplifiers:growing': [], growth: [], 'growth:hidden': [], repeats: ['memo'] },
 };
 
 describe('judging one case', () => {
@@ -17,7 +17,7 @@ describe('judging one case', () => {
       { signal: 'repeats', caller: 'x/charge', callee: 'x/all' },
     ]);
     expect(judged).toEqual({
-      marked: { 'amplifiers:quadratic': ['walk'], 'amplifiers:growing': [], growth: [], 'growth:hidden': [], repeats: ['memo'] },
+      marked: { 'amplifiers:quadratic': ['walk'], 'amplifiers:driven': [], 'amplifiers:growing': [], growth: [], 'growth:hidden': [], repeats: ['memo'] },
       unlabelled: [],
       differs: [],
     });
@@ -65,7 +65,7 @@ describe('scoring the inventory', () => {
         { id: 'a', callee: 'a', real: true },
         { id: 'b', callee: 'b', real: true },
       ],
-      marks: { growth: ['a', 'b'], repeats: [], 'amplifiers:quadratic': [], 'amplifiers:growing': [] },
+      marks: { growth: ['a', 'b'], repeats: [], 'amplifiers:quadratic': [], 'amplifiers:driven': [], 'amplifiers:growing': [] },
     };
     const linear: Labelled = { id: 'linear', labels: [{ id: 'c', callee: 'c', real: false, class: 'linear' }], marks: wide.marks };
     const judged = { wide: judge(wide, [{ signal: 'growth', callee: 'a' }, { signal: 'growth', callee: 'b' }]), linear: judge(linear, [{ signal: 'growth', callee: 'c' }]) };
