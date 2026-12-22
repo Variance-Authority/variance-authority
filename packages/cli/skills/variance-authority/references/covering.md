@@ -754,8 +754,8 @@ local's length counts too, as `lines.length > maxLines` lists `Array(0)` for
 apart. The guard is shown with the length on its left. A member read with a
 fallback, such as `(ctx.request as Request)?.method || 'GET'` or the same with
 `??`, tests what it is read of. Where every handed value is a primitive without
-that member, so each case took the fallback, `a value with .method` is listed at
-the line of its first such read, with no arbitrary. A handed object, whatever it
+that member, so no case read one, `a value with .method` is listed at the line of
+its first such read, with no arbitrary. A handed object, whatever it
 holds, a handed `undefined` or `null`, or a string the record cut short leaves
 it out. A falsy candidate that a condition or `??` sends where a handed falsy
 value of another family went is listed as read as that handed class. A candidate no guard tells apart is left

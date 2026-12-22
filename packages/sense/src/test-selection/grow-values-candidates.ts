@@ -79,7 +79,7 @@ function candidates(observed: readonly Candidate[], guards: readonly ParameterGu
 }
 
 /**
- * Each member read with a fallback that no handed value has, so every case took the fallback. Only where each value is a
+ * Each member read with a fallback that no handed value has, so no case read one. Only where each value is a
  * primitive the note shows whole and neither nullish one: an object's members are not noted, so it may hold any.
  */
 export function lacking(handed: readonly HandedCandidate[], reads: readonly MemberRead[]): readonly UnhandedClass[] {
