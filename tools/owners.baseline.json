@@ -661,6 +661,16 @@
   },
   {
     "idiom": "fresh-page",
+    "at": "cases/journey-tracing-case/src/last-ask/awaited.spec.mjs",
+    "count": 1
+  },
+  {
+    "idiom": "fresh-page",
+    "at": "cases/journey-tracing-case/src/last-ask/late.spec.mjs",
+    "count": 1
+  },
+  {
+    "idiom": "fresh-page",
     "at": "cases/journey-tracing-case/src/last-ask/request.spec.mjs",
     "count": 1
   },
