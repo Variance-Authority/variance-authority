@@ -42,11 +42,6 @@ export function clientOf(owner: object): Client | undefined {
   return (owner as { readonly _instrumentation?: Client })._instrumentation;
 }
 
-/** The headers `context` was opened with, which its pages' requests and its API calls get. */
-export function headersOf(context: BrowserContext): Headers {
-  return (context as { readonly _options?: { readonly extraHTTPHeaders?: Headers } })._options?.extraHTTPHeaders ?? [];
-}
-
 /** Have `client` tell `listener`, where there is one, until the function returned is called. */
 export function hear(client: Client | undefined, listener: ClientListener): () => void {
   client?.addListener(listener);

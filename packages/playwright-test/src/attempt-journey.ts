@@ -20,7 +20,7 @@
 import type { BrowserContext, Page, Request, WebSocket } from '@playwright/test';
 import type { MintedJourney } from '@variance-authority/sense/journal';
 import { doubtOf, verdictOf, type Seen, type SeenRequest } from './journey-verdict.js';
-import { clientOf, headersOf, hear as hearClient, type ClientListener } from './playwright-client.js';
+import { clientOf, hear as hearClient, type ApiCall, type ClientListener } from './playwright-client.js';
 import { quietly } from './quiet.js';
 import { sourceOf } from './requests.js';
 
@@ -246,9 +246,10 @@ export function attemptJourney(mint: Asker['mint'], lose: Asker['lose'], other?:
       if (reads) open.add(call);
       if (reads || method === 'fetch') stands({ of: 'calls', reading: open.size, sending: fetching.size });
       if (method === 'fetch') {
-        // Nothing says which context it is made on, so each may be the one.
-        for (const headers of [params?.headers ?? [], ...[...carrying.keys()].map(headersOf)]) {
-          stands({ of: 'own cookies', address: params?.url, headers, journeys: journeys() });
+        // Nothing says which context it is made on, so each may be the one, with the headers it was opened with.
+        const opened = [...carrying.keys()] as { readonly _options?: { readonly extraHTTPHeaders?: NonNullable<ApiCall['params']>['headers'] } }[];
+        for (const headers of [params?.headers, ...opened.map(({ _options }) => _options?.extraHTTPHeaders)]) {
+          stands({ of: 'own cookies', address: params?.url, headers: headers ?? [], journeys: journeys() });
         }
       }
       // A context may outlive the attempt, and nothing says later that it was given them.
