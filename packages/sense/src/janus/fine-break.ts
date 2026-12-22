@@ -88,8 +88,6 @@ export function fineSites(path: string, source: string, block: Span, functions: 
     add(operator, node.start, node.type === 'Property' ? said('property `', node.key as Node) : said('entry `', node), node, (on) =>
       around(node.start, node.end, `...((${on}) ? ${empty} : ${empty[0]}`, `${empty[1]})`));
   };
-  // The outermost array literal visited last: an array inside it is part of one entry.
-  let outermost: Span = { start: 0, end: 0 };
   const visit = (node: unknown, parent?: Node): void => {
     if (node === null || typeof node !== 'object') return;
     if (Array.isArray(node)) {
@@ -99,7 +97,7 @@ export function fineSites(path: string, source: string, block: Span, functions: 
     const each = node as Node;
     if (typeof each.type !== 'string') return;
     if ('params' in each && own(each)) return;
-    if (TYPED.has(each.type)) return visit(each.expression, each);
+    if (TYPED.has(each.type) || each.type === 'ParenthesizedExpression') return visit(each.expression, parent);
     if (each.type.startsWith('TS')) return;
     sited(each, parent);
     for (const [key, value] of Object.entries(each)) {
@@ -160,8 +158,8 @@ export function fineSites(path: string, source: string, block: Span, functions: 
     if (parent?.type === 'ObjectExpression' && (node.type === 'SpreadElement' || (node.kind === 'init' && !node.method && !(named(node.key as Node) === '__proto__' && !node.computed && !node.shorthand)))) {
       remove('propertyRemoved', node, '{}');
     }
-    if (node.type === 'ArrayExpression' && !(node.start >= outermost.start && node.end <= outermost.end)) {
-      outermost = node;
+    // An array that is itself an entry, a row of a table, is taken out whole.
+    if (node.type === 'ArrayExpression' && parent?.type !== 'ArrayExpression') {
       for (const entry of node.elements as readonly (Node | null)[]) if (entry !== null) remove('entryRemoved', entry, '[]');
     }
   };

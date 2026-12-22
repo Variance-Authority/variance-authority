@@ -43,6 +43,7 @@ import {
   type TransformerEntry,
 } from './jest-transformer.js';
 import { globMatcher, isTestFile, slashed, type JestTestFiles } from './jest-test-files.js';
+import { uncheckedIn } from './unchecked-run.js';
 import { cadence, type CutTestFile } from '../instrument/cadence.js';
 import { behindCut, inlineBehindCut } from './cut-map.js';
 import { probeRecipe, type InstrumentMode, type ModuleId } from '../instrument/index.js';
@@ -129,7 +130,7 @@ export async function createTransformer(
   const rootDir = resolve(config.rootDir ?? root);
   const inner = config.transformer === undefined
     ? undefined
-    : await loadTransformer<JestTransformRequest, JestTransformedSource, JestTransformer>(rootDir, inProject(rootDir, config.transformer));
+    : await loadTransformer<JestTransformRequest, JestTransformedSource, JestTransformer>(rootDir, uncheckedIn(inProject(rootDir, config.transformer)));
   const mode = config.mode ?? 'presence';
   const recipe = probeRecipe(mode);
   // Under `loads` nothing is placed, so a transformer that places probes is not asked to.

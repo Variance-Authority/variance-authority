@@ -1,13 +1,14 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createTransformer, type JestTransformRequest } from './jest-transform.js';
 import { markedId } from './captured-modules.js';
 
 const temporary: string[] = [];
 
 afterEach(async () => {
+  vi.unstubAllEnvs();
   await Promise.all(temporary.splice(0).map((path) => rm(path, { recursive: true, force: true })));
 });
 
@@ -50,6 +51,28 @@ module.exports = { createTransformer: (options) => new Transformer(options) };
     const [other] = [(await createTransformer({ root, transformer: [resolve(root, 'transformer.cjs'), { own: 2 }] })).getCacheKey!('a', file, options)];
     expect(new Set([key, other]).size).toBe(2);
     expect(keyAsync).toBe(key);
+  });
+});
+
+describe('ts-jest in a run whose sources are not the checkout\'s', () => {
+  it('is handed its own options with the type check off, there and nowhere else, and no other transformer is', async () => {
+    const root = await project('variance-jest-unchecked-');
+    const says = 'module.exports = { createTransformer: (options) => ({ process: (source) => ({ code: `${source}// ${JSON.stringify(options)}` }) }) };\n';
+    for (const name of ['ts-jest', 'other-jest']) {
+      await mkdir(resolve(root, 'node_modules', name), { recursive: true });
+      await writeFile(resolve(root, 'node_modules', name, 'package.json'), JSON.stringify({ name, main: 'index.js' }));
+      await writeFile(resolve(root, 'node_modules', name, 'index.js'), says);
+    }
+    const handed = async (transformer: string | [string, Record<string, unknown>]) =>
+      (await createTransformer({ root, transformer })).process!('', resolve(root, 'src/a.js'), transformOptions(root)).code.match(/\/\/ (\{.*?\})/)![1];
+    const checked: [string, Record<string, unknown>] = ['ts-jest', { diagnostics: true, isolatedModules: false }];
+
+    expect(await handed(checked)).toBe('{"diagnostics":true,"isolatedModules":false}');
+    vi.stubEnv('VARIANCE_AUTHORITY_UNCHECKED', '1');
+    expect(await handed(checked)).toBe('{"diagnostics":false,"isolatedModules":false}');
+    expect(await handed('ts-jest')).toBe('{"diagnostics":false}');
+    expect(await handed(resolve(root, 'node_modules/ts-jest/index.js'))).toBe('{"diagnostics":false}');
+    expect(await handed(['other-jest', { diagnostics: true }])).toBe('{"diagnostics":true}');
   });
 });
 

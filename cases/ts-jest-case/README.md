@@ -15,8 +15,8 @@ fixture/jest.config.mjs      withTestSelection() over ts-jest, diagnostics on, t
 fixture/tsconfig.json        strict
 fixture/src/work.ts          typed functions: one throws, one builds on another
 fixture/src/later.ts         a callback run on a timer
-fixture/src/table.ts         a function that reads a table typed as pairs
-fixture/test/*.case.ts       a case that expects a throw, work built in a describe body, a case that waits for a timer, a case that reads one entry of the table
+fixture/src/table.ts         a function that reads a table typed as pairs, and one whose return type is the array it returns
+fixture/test/*.case.ts       a case that expects a throw, work built in a describe body, a case that waits for a timer, cases that read one entry of the table and a returned pair by position
 ```
 
 The outer test is
@@ -40,5 +40,8 @@ yarn vitest run --config vitest.integration.config.mts packages/cli/src/commands
 - A stop inside the served source names the line the checkout holds.
 - The fine breaks of work built in a describe body, and of a timer's callback,
   are judged rather than left untried.
-- Each entry of a table is removed alone while the table keeps the tuple type
-  written for it, so the entry no case reads survives by its own row.
+- Each entry of a table is removed alone, so the entry no case reads survives by
+  its own row.
+- An entry removed from an array whose type is inferred changes the type a test
+  file sees, and the breaks of its file are still judged: `proves` turns
+  ts-jest's diagnostics off for its own runs.

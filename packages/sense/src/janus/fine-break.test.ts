@@ -187,7 +187,7 @@ describe('fineSites', () => {
     expect(pick((id) => id === at('`!` dropped'))(1, 1, [7])).toEqual([{ 0: false, 1: 2 }, [7]]);
   });
 
-  it('removes each entry and spread of an outermost array alone, and none of an array nested in it, a hole or a destructuring pattern', () => {
+  it('removes each entry and spread of an array alone, and none of an array that is itself an entry, a hole or a destructuring pattern', () => {
     const source = [
       'export function table(a, more, seen) {',
       '  const [first, , [second] = [7]] = [seen(a), , [seen(1), 2], { tags: [3] }];',
@@ -209,6 +209,7 @@ describe('fineSites', () => {
       '2:38 entry `seen(a)` removed',
       '2:49 entry `[seen(1), 2]` removed',
       '2:63 entry `{ tags: [3] }` removed',
+      '2:72 entry `3` removed',
       '3:11 entry `[first, second]` removed',
       '3:28 entry `!a` removed',
       '3:32 entry `a < 4` removed',
@@ -227,6 +228,17 @@ describe('fineSites', () => {
       expect(run(switched.text, `${entry} removed`)).toStrictEqual(run(source.replace(written, '')));
     }
     expect(run(switched.text, '`5` → `6`')).toStrictEqual(run(source.replace('5', '6')));
+  });
+
+  it('takes a row out whole when a type or parentheses are written around it', () => {
+    const source = "export function rows() {\n  return [['a'] as const, (['b']), <const>['c'], [['d']]!];\n}\n";
+    const functions = (sourceCut(source, 'rows.ts', 'presence')?.blocks ?? []).filter(({ kind }) => kind === 'function');
+    expect(fineSites('rows.ts', source, functions[0]!, functions).map(({ change }) => change)).toEqual([
+      "entry `['a'] as const` removed",
+      "entry `(['b'])` removed",
+      "entry `<const>['c']` removed",
+      "entry `[['d']]!` removed",
+    ]);
   });
 
   it('removes a property named `__proto__` only where it defines one, computed or shorthand, and never where it sets the prototype', () => {
