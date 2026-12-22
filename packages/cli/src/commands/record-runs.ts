@@ -92,14 +92,9 @@ export async function runsWrote(from: string, runs: Pick<CommitRuns, 'commit' | 
  * read.
  */
 export function lastRun(record: string): LastCaseRun | 'unreadable' | undefined {
-  let last: Uint8Array | undefined;
   try {
-    last = caseSectionsAt(record).last;
-  } catch {
-    return 'unreadable';
-  }
-  if (last === undefined) return undefined;
-  try {
+    const { last } = caseSectionsAt(record);
+    if (last === undefined) return undefined;
     const run = JSON.parse(Buffer.from(last).toString('utf8')) as Partial<LastCaseRun> | null;
     return typeof run === 'object' && run !== null && Array.isArray(run.files) ? run as LastCaseRun : 'unreadable';
   } catch {
