@@ -238,9 +238,9 @@ Both commands print the reason and skip less:
   only the record stops skipping: a subject the baselines rule out is still
   skipped.
 - `variance select` runs every test file when the record holds no measurement of
-  a changed file, since only the index could say which tests import it. When the
-  record holds every changed file, it selects with the index as it stands. So
-  does `--local`, whatever the record holds.
+  a changed file and no test declares it, since only the index could say which
+  tests import it. For any other change it selects with the index as it stands.
+  So does `--local`, whatever the record holds.
 - A leg runs every selected test file, since a hop is an import the checkout
   holds now.
 

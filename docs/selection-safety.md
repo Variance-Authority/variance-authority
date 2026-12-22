@@ -103,7 +103,7 @@ against that text before it is compared with your diff.
 | git cannot produce the diff | every test file | `cannot read what changed since <ref>` / `no diff, so every test file runs` |
 | git cannot write the working state as a tree | every test file | `git could not write the working state as a tree to read what changed since <commit>: <what git said>` / `no diff, so every test file runs` |
 | The install cannot be compared or a current graph is unavailable to trace its changes | every test file when the doubt applies to the whole suite | the reason the comparison or trace could not be made, then `the reach of the change is unknown, so every test file runs` |
-| The [source index](source-index.md) could not be updated, and the record holds no measurement of a changed file | every test file, or those that last ran at the commits whose diff holds it | `the source index at <path> could not be updated to the checkout: <reason>`, then `and the record holds no measurement of <file>` / `the reach of the change is unknown, so every test file runs` |
+| The [source index](source-index.md) could not be updated, the record holds no measurement of a changed file, and no test declares it | every test file, or those that last ran at the commits whose diff holds it | `the source index at <path> could not be updated to the checkout: <reason>`, then `and the record holds no measurement of <file>` / `the reach of the change is unknown, so every test file runs` |
 | The diff moves a file the suite declares in `before` | every test file | `` the suite <name> rests on <files> before any test imports it, through its `before` entry `<entry>`, and this diff moves it `` / `what a suite rests on runs before every test in it, so every test file runs` |
 | The diff from the commit some test files last ran at moves a file the suite declares in `before` | those test files | `` the suite <name> rests on <files> before any test imports it, through its `before` entry `<entry>`, and the diff from <commit> moves it, so the N test files that last ran there run `` |
 | The diff from the journal's commit moves a file the suite declares in `before`, or the install's reach is unknown there, while some test files last ran elsewhere | the test files read from the journal's commit | the `before` sentence or the install's reason, then `, so every test file read from the journal's commit <commit> runs` |
@@ -120,10 +120,10 @@ and a note names the packages and the files. See
 If the source index could not be refreshed after an install
 change, the reach of that change is unknown. At the gate, the test files that
 last ran at the commit with that install difference stay in the run. The same
-holds for a changed file the record holds no measurement of: only the index says
-which tests import it, and one that was not updated may lack that import. When
-the record holds every changed file, the selection is the one it makes with the
-index as it stands.
+holds for a changed file the record holds no measurement of and no test declares:
+only the index says which tests import it, and one that was not updated may lack
+that import. For any other change, the selection is the one it makes with the
+index as it stands, so a test behind an import the index lacks can be skipped.
 
 Three doubts stop the command instead of widening it, because an answer would
 look like a clean one:
