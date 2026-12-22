@@ -2,6 +2,7 @@
 /// <depends path="../../../../cases/ts-jest-case/fixture/jest.config.mjs" />
 /// <depends path="../../../../cases/ts-jest-case/fixture/tsconfig.json" />
 /// <depends path="../../../../cases/ts-jest-case/fixture/test/later.case.ts" />
+/// <depends path="../../../../cases/ts-jest-case/fixture/test/table.case.ts" />
 /// <depends path="../../../../cases/ts-jest-case/fixture/test/total.case.ts" />
 /// <depends path="../../../../cases/ts-jest-case/fixture/test/work.case.ts" />
 import { resolve } from 'node:path';
@@ -46,5 +47,26 @@ describe('variance proves under ts-jest with its diagnostics on', () => {
     expect(answer.filter((row) => /function later\/setTimeout\.arg0 {2}`2` → `3`/u.test(row))).toEqual([
       expect.stringMatching(/ {2}1\/1 proven: 1 at test\/later\.case\.ts:6$/u),
     ]);
+  }, 120_000);
+
+  it('removes each entry of a table whose tuple type is written, and sounds the canary', async () => {
+    const answer = rowsOf(await proves('test/table.case.ts', 'src/table.ts'));
+
+    expect(answer.filter((row) => row.includes('canary') || row.includes('not tried'))).toEqual([]);
+    expect(answer.filter((row) => row.includes('function fields  entry '))).toEqual([
+      "  src/table.ts:3  function fields  entry `['first', 1]` removed at column 5  1/1 proven: 1 at test/table.case.ts:5",
+      "  src/table.ts:4  function fields  entry `['second', 2]` removed at column 5  0/1 proven; survived: reads the first field",
+    ]);
+  }, 120_000);
+
+  it('judges every break of a file whose arrays have the type their entries give them, though a removed entry changes it', async () => {
+    const answer = rowsOf(await proves('test/table.case.ts', 'src/table.ts'));
+
+    expect(answer.filter((row) => /not tried|not judged/u.test(row))).toEqual([]);
+    expect(answer.filter((row) => /function sized {2}entry /u.test(row))).toEqual([
+      expect.stringMatching(/entry `count > 0` removed at column \d+ {2}1\/1 proven/u),
+      expect.stringMatching(/entry `'many'` removed at column \d+ {2}1\/1 proven/u),
+    ]);
+    expect(answer.filter((row) => /function twice {2}/u.test(row)).length).toBeGreaterThan(1);
   }, 120_000);
 });
