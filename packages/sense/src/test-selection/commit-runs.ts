@@ -51,6 +51,7 @@ import { dropsCasesWithoutAny, layCases, recordedTexts, unansweredOver, type Fre
 import { casesRan } from './case-last-run.js';
 import { inputsOf } from './case-readings.js';
 import { casesRecordedOver, recordOfCases, withCaseSections, withoutChecks } from './case-record.js';
+import { idPrefix } from './cases.js';
 import { commitRunsFile, readCommitRuns } from './commit-runs-read.js';
 import { commitRunsText, storyRunsOver, withoutStoryRuns } from './commit-runs-text.js';
 import { askCoverageFile } from './coverage-file.js';
@@ -206,7 +207,11 @@ export function landable<Cases extends FreshCases | undefined>(
   if (leftOut.size === 0 || !existsSync(coverageFile)) return run;
   const { index } = casesRecordedOver(coverageFile, ['index']);
   const named = new Set(run.cases === undefined ? [] : decodeExecutionTests(run.cases.fresh).map(({ file }) => file));
-  const tests = unlessLeftOut(run.current.tests, leftOut, named, index === undefined ? undefined : decodeExecutionTests(index));
+  // A case's id starts with its project, the only place the index names one.
+  const left = [...new Set([...leftOut.values()].flat())];
+  const held = index === undefined ? undefined : new Set(decodeExecutionTests(index).flatMap(({ id, file }) =>
+    left.filter((project) => id.startsWith(idPrefix(file, project === '' ? undefined : project)))));
+  const tests = unlessLeftOut(run.current.tests, leftOut, named, held);
   return {
     // A run that laid no module lands its cases alone and retires no row.
     current: laidProbes(run.current) === undefined ? run.current : { ...run.current, tests },

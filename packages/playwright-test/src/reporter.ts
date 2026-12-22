@@ -34,7 +34,8 @@ import { repositoryRoot } from '@variance-authority/sense/cache-root';
 import { runOrder, selectedLines, type SuiteTimes } from '@variance-authority/sense/suites';
 import { fileSelection, keptFiles } from './file-selection.js';
 import { leftOut, type Ran } from './left-out.js';
-import { onlyWhole, reachedOf, reportedTests, takes, grepTitle } from './reached.js';
+import { configuredProjects, grepTitle, reportedTests, takes } from './playwright-answers.js';
+import { onlyWhole, reachedOf, settled } from './reached.js';
 import { commandLineGrep, flagged, grepOf, runMode } from './run-scope.js';
 import { fileOf, fileOwner, testCaseOf } from './test-coordinate.js';
 import { dirname, resolve } from 'node:path';
@@ -330,11 +331,11 @@ export default class implements Reporter {
       // A run that staged nothing — a grep or a selection that left no case —
       // still replaces the checks, or the run before it would answer for it.
       if (staged.subjects.length === 0) return await recordChecks(where, checks);
-      const reached = reachedOf(reportedTests(this.#root, this.#suite, new Set(staged.attempts)), takes);
+      const reached = reachedOf(reportedTests(this.#root, this.#suite, new Set(staged.attempts), settled), takes);
       const record = await recordExecution({
         root: this.#root,
         subjects: onlyWhole(staged.subjects, staged.declared ?? {}, reached),
-        leftOut: leftOut(this.#config?.projects ?? [], this.#ran()),
+        leftOut: leftOut(configuredProjects(this.#config?.projects ?? []), this.#ran()),
         ...(this.#options.cacheRoot === undefined ? {} : { cacheRoot: this.#options.cacheRoot }),
         ...(this.#coverageFile === undefined ? {} : { coverageFile: this.#coverageFile }),
         ...(this.#options.suite === undefined ? {} : { suite: this.#options.suite }),

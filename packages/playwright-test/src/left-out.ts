@@ -7,10 +7,14 @@
  * before it collects, and only the configuration still says it has the spec.
  */
 
-import type { FullProject } from '@playwright/test/reporter';
-import { sep } from 'node:path';
-import { playwrightMatchers } from './file-selection.js';
-import { takes } from './reached.js';
+/** A project the configuration names, and what Playwright answers for it (`playwright-answers.ts`). */
+export interface ConfiguredProject {
+  readonly name: string;
+  /** Whether Playwright collects the file, by its absolute path, for this project. */
+  readonly collects: (file: string) => boolean;
+  /** Whether the project's own `grep` takes a test of this title; one of no known title it may take. */
+  readonly takes: (title: string | undefined) => boolean;
+}
 
 /** Where a spec ran: its absolute path, the projects by name, and its tests' titles (`grepTitle`) where the whole run was seen. */
 export interface Ran {
@@ -25,21 +29,14 @@ export interface Ran {
  * missing from it; where they were not seen, it may take one.
  */
 export function leftOut(
-  configured: readonly FullProject[],
+  configured: readonly ConfiguredProject[],
   ran: ReadonlyMap<string, Ran>,
 ): ReadonlyMap<string, readonly string[]> {
-  // One project has no other to leave out, and asks Playwright for no matcher.
-  if (configured.length < 2) return new Map();
-  const { files: matcher } = playwrightMatchers();
-  const projects = configured.map((project) => ({ project, matches: matcher(project.testMatch), ignores: matcher(project.testIgnore) }));
   return new Map(
     [...ran].flatMap(([owner, { file, projects: here, titles }]) => {
-      const missing = projects.filter(({ project, matches, ignores }) =>
-        !here.has(project.name) &&
-        titles?.some((title) => takes(project, title)) !== false &&
-        file.startsWith(project.testDir.endsWith(sep) ? project.testDir : `${project.testDir}${sep}`) &&
-        matches(file) && !ignores(file));
-      return missing.length === 0 ? [] : [[owner, missing.map(({ project }) => project.name)] as const];
+      const missing = configured.filter(({ name, collects, takes }) =>
+        !here.has(name) && titles?.some(takes) !== false && collects(file));
+      return missing.length === 0 ? [] : [[owner, missing.map(({ name }) => name)] as const];
     }),
   );
 }

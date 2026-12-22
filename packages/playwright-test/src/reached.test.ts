@@ -1,7 +1,8 @@
 import type { FullProject, Suite, TestCase } from '@playwright/test/reporter';
 import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vitest';
-import { reachedOf, reportedTests, takes } from './reached.js';
+import { reportedTests, takes } from './playwright-answers.js';
+import { reachedOf, settled } from './reached.js';
 
 const desktop = { name: 'desktop', grep: /.*/, grepInvert: null } as FullProject;
 const mobile = { ...desktop, name: 'mobile' };
@@ -33,6 +34,7 @@ const reached = (tests: readonly TestCase[], lost?: string) => reachedOf(reporte
   '/repository',
   { allTests: () => tests } as unknown as Suite,
   new Set(tests.filter((test) => test.id !== lost).map((test) => `${test.id}#0`)),
+  settled,
 ), takes).get('tests/cart.spec.ts');
 
 describe('how many tests of a spec a run reached', () => {

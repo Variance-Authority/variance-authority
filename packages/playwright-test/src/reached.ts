@@ -10,9 +10,6 @@
  */
 
 import type { ObservedSubject } from '@variance-authority/sense/journal';
-import type { FullProject, Suite, TestCase } from '@playwright/test/reporter';
-import { playwrightMatchers } from './file-selection.js';
-import { attemptKey, fileOwner, testCaseOf } from './test-coordinate.js';
 
 /** One test one project was to run, as whoever watched it end saw it. */
 export interface WatchedTest<Project> {
@@ -55,35 +52,6 @@ export function reachedOf<Project>(
   );
 }
 
-/** The tests of a finished run as Playwright reports them. `attempts` are the ones a worker handed evidence of. */
-export function reportedTests(root: string, suite: Suite | undefined, attempts: ReadonlySet<string>): readonly WatchedTest<FullProject | undefined>[] {
-  return (suite?.allTests() ?? []).map((test) => ({
-    owner: fileOwner(root, test.location.file),
-    name: testCaseOf(test).name,
-    project: test.parent.project(),
-    title: grepTitle(test),
-    settled: settled(test, attempts),
-  }));
-}
-
-/**
- * What a project's `grep` reads of a test after the project's name, as
- * Playwright spells it; `undefined` from a Playwright that does not say.
- */
-export function grepTitle(test: TestCase): string | undefined {
-  // The root suite's empty title and the project's come first.
-  const above = ` ${test.parent.project()?.name ?? ''} `;
-  return (test as unknown as { _grepTitleWithTags?(): string })._grepTitleWithTags?.().slice(above.length);
-}
-
-/** Whether a project's own `grep` takes the test of `title`, by Playwright's own matcher. One of no known title it may take. */
-export function takes(project: FullProject | undefined, title: string | undefined): boolean {
-  if (project === undefined || title === undefined) return true;
-  const { titles } = playwrightMatchers();
-  const read = `${project.name} ${title}`;
-  return titles(project.grep)(read) && !(project.grepInvert !== null && titles(project.grepInvert)(read));
-}
-
 /** The subjects, each left complete only where the run reached every test its owner declares. */
 export function onlyWhole(
   subjects: readonly ObservedSubject[],
@@ -95,13 +63,18 @@ export function onlyWhole(
   );
 }
 
+/** The last attempt at a test: how it ended, and whether its worker handed over what it entered. */
+export interface LastAttempt {
+  readonly status: string;
+  readonly handed: boolean;
+}
+
 /**
  * Whether a test's last attempt passed and its worker handed over what it
  * entered, or skipped itself, as `usableOutcome` in `completed.ts` allows. A
- * test Playwright skipped because another failed still expects to pass.
+ * test Playwright skipped because another failed is still `expected` to pass.
  */
-function settled(test: TestCase, attempts: ReadonlySet<string>): boolean {
-  const last = test.results.at(-1);
-  if (last?.status === 'passed') return attempts.has(attemptKey(test.id, last.retry));
-  return last?.status === 'skipped' && test.expectedStatus === 'skipped';
+export function settled(last: LastAttempt | undefined, expected: string): boolean {
+  if (last?.status === 'passed') return last.handed;
+  return last?.status === 'skipped' && expected === 'skipped';
 }

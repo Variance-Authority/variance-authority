@@ -1,13 +1,14 @@
 import type { FullProject } from '@playwright/test/reporter';
 import { describe, expect, it } from 'vitest';
 import { leftOut } from './left-out.js';
+import { configuredProjects } from './playwright-answers.js';
 
 const project = (name: string, own: Partial<FullProject> = {}) =>
   ({ name, testDir: '/repository/tests', testMatch: '**/*.spec.ts', testIgnore: [], grep: /.*/, grepInvert: null, ...own }) as FullProject;
 
 /** Which projects a run of `cart.spec.ts` in `ran` left out, of `configured`, where the run saw its tests or could not. */
 function missing(configured: readonly FullProject[], ran: readonly string[], titles?: readonly string[]) {
-  return leftOut(configured, new Map([
+  return leftOut(configuredProjects(configured), new Map([
     ['tests/cart.spec.ts', { file: '/repository/tests/cart.spec.ts', projects: new Set(ran), ...(titles === undefined ? {} : { titles }) }],
   ])).get('tests/cart.spec.ts');
 }

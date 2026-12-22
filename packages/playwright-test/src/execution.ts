@@ -48,7 +48,8 @@ import type { ExecutionRecorder } from './execution-recorder.js';
 import type { ExecutionRecording } from './execution-recording.js';
 import { quietly } from './quiet.js';
 import { leftOut, type Ran } from './left-out.js';
-import { onlyWhole, reachedOf, takes, type WatchedTest } from './reached.js';
+import { configuredProjects, takes } from './playwright-answers.js';
+import { onlyWhole, reachedOf, type WatchedTest } from './reached.js';
 import { reachedLines } from './reached-lines.js';
 import { attemptKey, caseKey, ownerOf, type ObservedTest } from './test-coordinate.js';
 import { visitedPaths } from './visited-paths.js';
@@ -403,7 +404,7 @@ export function createExecutionRecorder(
     const record = await recordExecution({
       root,
       subjects: inWorker ? onlyWhole(joined, Object.fromEntries(declared), reachedOf(watchedHere(), takes)) : joined,
-      leftOut: leftOut(configured, ran),
+      leftOut: leftOut(configuredProjects(configured), ran),
       ...(recording.cacheRoot === undefined ? {} : { cacheRoot: recording.cacheRoot }),
       ...(recording.coverageFile === undefined ? {} : { coverageFile: resolve(start, recording.coverageFile) }),
       ...(recording.suite === undefined ? {} : { suite: recording.suite }),

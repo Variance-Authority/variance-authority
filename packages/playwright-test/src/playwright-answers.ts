@@ -1,0 +1,73 @@
+// compass: variance-authority.reach.crossings
+/**
+ * What Playwright answers about a run: the tests it reports, and which files
+ * and tests a project takes. Whether a run reached a whole spec is decided from
+ * these answers in `reached.ts` and `left-out.ts`, and neither reads Playwright.
+ */
+
+import type { FullProject, Suite, TestCase } from '@playwright/test/reporter';
+import { sep } from 'node:path';
+import { playwrightMatchers } from './file-selection.js';
+import type { ConfiguredProject } from './left-out.js';
+import type { LastAttempt, WatchedTest } from './reached.js';
+import { attemptKey, fileOwner, testCaseOf } from './test-coordinate.js';
+
+/**
+ * The tests of a finished run as Playwright reports them. `attempts` are the
+ * ones a worker handed evidence of, and `settled` judges the last of each test.
+ */
+export function reportedTests(
+  root: string,
+  suite: Suite | undefined,
+  attempts: ReadonlySet<string>,
+  settled: (last: LastAttempt | undefined, expected: string) => boolean,
+): readonly WatchedTest<FullProject | undefined>[] {
+  return (suite?.allTests() ?? []).map((test) => {
+    const last = test.results.at(-1);
+    return {
+      owner: fileOwner(root, test.location.file),
+      name: testCaseOf(test).name,
+      project: test.parent.project(),
+      title: grepTitle(test),
+      settled: settled(last && { status: last.status, handed: attempts.has(attemptKey(test.id, last.retry)) }, test.expectedStatus),
+    };
+  });
+}
+
+/**
+ * What a project's `grep` reads of a test after the project's name, as
+ * Playwright spells it; `undefined` from a Playwright that does not say.
+ */
+export function grepTitle(test: TestCase): string | undefined {
+  // The root suite's empty title and the project's come first.
+  const above = ` ${test.parent.project()?.name ?? ''} `;
+  return (test as unknown as { _grepTitleWithTags?(): string })._grepTitleWithTags?.().slice(above.length);
+}
+
+/** Whether a project's own `grep` takes the test of `title`, by Playwright's own matcher. One of no known title it may take. */
+export function takes(project: FullProject | undefined, title: string | undefined): boolean {
+  if (project === undefined || title === undefined) return true;
+  const { titles } = playwrightMatchers();
+  const read = `${project.name} ${title}`;
+  return titles(project.grep)(read) && !(project.grepInvert !== null && titles(project.grepInvert)(read));
+}
+
+/** The projects of a configuration. Playwright's matchers are loaded at the first question a project is asked. */
+export function configuredProjects(projects: readonly FullProject[]): readonly ConfiguredProject[] {
+  return projects.map((project) => {
+    let collects: ((file: string) => boolean) | undefined;
+    return {
+      name: project.name,
+      takes: (title) => takes(project, title),
+      collects: (file) => (collects ??= collector(project))(file),
+    };
+  });
+}
+
+/** Whether Playwright collects a file for a project, by its `testDir`, `testMatch` and `testIgnore`. */
+function collector(project: FullProject): (file: string) => boolean {
+  const { files } = playwrightMatchers();
+  const [matches, ignores] = [files(project.testMatch), files(project.testIgnore)];
+  const under = project.testDir.endsWith(sep) ? project.testDir : `${project.testDir}${sep}`;
+  return (file) => file.startsWith(under) && matches(file) && !ignores(file);
+}
