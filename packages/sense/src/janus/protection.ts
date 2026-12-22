@@ -23,7 +23,7 @@ import caseBreaks from '../test-selection/case-breaks.cjs';
 import { askedOrder, cutOf, extremeBreak, judgedBy, refusalFor, type Cut, type ExtremeRefusal, type ExtremeRegion } from './extreme.js';
 import { askedTests, reachingCondition, type Entering } from './asked-tests.js';
 import { baselineOf, leftOut, refusedBeforeRuns } from './baseline.js';
-import { canaryOf, UNREAD } from './canary.js';
+import { canaryOf } from './canary.js';
 import type { Block } from '../instrument/index.js';
 import { switchedText, type BreakOperator } from './break-text.js';
 import { saysNothing, type ExtremePolicy, type Stop } from './extreme-policy.js';
@@ -231,7 +231,7 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
     }
     const placed = { ...region, line: located.line, end: located.endLine };
     for (const broken of located.breaks) {
-      // A branch taken always is reached by every test that gets to its condition, not only by those that take it: the enclosing region's tests are asked, and one that never reaches the condition reads as not reached.
+      // A branch taken always is reached by every test that gets to its condition, not only by those that take it: the enclosing region's tests are asked, and one that never reaches the condition reads as not reached, or as not judged from a run of its own.
       const reaching = broken.operator === 'alwaysTaken' ? { ...each, tests: reachingCondition(each, cut, located.block, entering) } : each;
       const row = { each: reaching, operator: broken.operator, region: placed };
       if ('reason' in broken) unbroken(row, broken.reason);
@@ -395,10 +395,9 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
     canary = kept.canary;
     // A run of its own is a fresh process on text the checkout does not hold, as the canary is on the same files: it may take the policy's multiple of the slower of the unbroken run and the canary's, which paid the cold start the unbroken run did not.
     let apartDeadline = deadline;
-    let barren: string | undefined;
     if (planned.length > 0) {
       const said = await canaryOf(ran, root, file, planned, judged, policy);
-      ({ silence: canary, barren } = said);
+      canary = said.silence;
       if (said.took !== undefined) apartDeadline = Math.max(deadline, caseBreaks.deadlineAfter(policy.deadline, said.took));
     }
     const settling = apart.slice(0, planned.length);
@@ -413,7 +412,7 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
       if (served === undefined) return unread('the command could not be started');
       try {
         // A run that read no broken file says nothing of the break, however it ended.
-        if (served.unread.length > 0) return unread(UNREAD);
+        if (served.unread.length > 0) return unread('no process the command started read the file, so the break was not run');
         let silent = false;
         const finished = served.late ? await stoppedEnds(cache, root, file, alone) : undefined;
         const ends = [...each.tests].filter(([testName]) => judged.has(testName) && reuse.needed[id]!.has(testName)).map(([testName, test]): [string, RepeatedEnd] => {
@@ -434,11 +433,8 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
         await rm(cache, { recursive: true, force: true });
       }
     };
-    if (barren !== undefined) for (const { plan: { row } } of settling) answered.set(row, said(row, new Map(), new Map(), barren));
-    else {
-      runs = settling.length;
-      await settleEach(settling, width, settle);
-    }
+    runs = settling.length;
+    await settleEach(settling, width, settle);
     const seamless = seamed === undefined ? kept.seamless === true : !seamed;
     const askedBreaks = plans.flatMap(({ row }, id) => {
       if (!answered.has(row) && !stalled.has(id)) return [];

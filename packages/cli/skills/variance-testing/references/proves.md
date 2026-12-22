@@ -67,14 +67,16 @@ started. So a test judges a break only when it entered the region in the text it
 own run was served. Any other end may be about another run's text and judges
 nothing. One case can still be judged wrongly: a test that runs the region in its own process and also asks a server that another run holds
 ends as that run's break decides. Have such a test start its server on a free
-port, or check its verdict by hand. A break that no run judged so goes once more,
+port, or check its verdict by hand. A break that some test judged nothing of goes once more,
 alone, after the others, which costs at most one more run of it; the first line
 counts such a break once. From a run alone a
 stop also counts when a hook, the file's load or another test of the file ran
 the region: nothing but the break changed since the test passed. A pass there
 still judges nothing, since a server that was up before the ask may have
-answered it. Under Jest a break can fail the file before any test of it starts,
-which leaves no record of the region; such a stop counts from a run alone too. The break is served
+answered it. Under Jest, a failure that a run wrote before it was killed at its
+deadline leaves no record of the region; it counts from a run alone too. A break
+that fails the file before any test of it starts, in a run that ends in time,
+reads `not judged`. The break is served
 to the processes the command starts, so `variance` writes no file of the
 checkout, and the command records to a scratch directory, so the record stays
 as it was; what the command itself writes in the checkout stays there. A
@@ -107,9 +109,9 @@ unbroken run has. Check the message below the rows.
 The command still judges individual breaks, but a survivor needs
 independent verification in these cases. A server that was up before the
 ask, as under Playwright's `reuseExistingServer`, keeps every run from its own
-text. Each row then says that no process read the file, or that no test ran over
-its own run's text of it, and its breaks are not run: stop the server and ask
-again.
+text. Each row then says that no process read the file, or counts its tests
+`not judged`, and the message says that the canary's run left no record that
+they ran over its text: stop the server and ask again.
 
 An unbroken Rust row names the recorded cases it could not judge. If the row
 counts more cases than it names, use `covering` on the same region to find them.

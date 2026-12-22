@@ -198,7 +198,7 @@ if (sign(5) !== 1) process.exit(1);
   it.each([
     { serves: 'the files its test runs', check: movesOn, answer: (path: string) => SOURCES[path] },
     { serves: 'what the code answers', check: answersAt, answer: () => '5' },
-  ])('says no run was served its own text where a server was up before the ask and served $serves, and judges the breaks once it is down', async ({ check, answer }) => {
+  ])('judges no break where a server was up before the ask and served $serves, and judges the breaks once it is down', async ({ check, answer }) => {
     const port = await freePort();
     await recorded({ 'test/page.check.mjs': check(port) });
     const down = await upAt(port, answer);
@@ -209,8 +209,9 @@ if (sign(5) !== 1) process.exit(1);
 
     expect([before.code, before.err]).toEqual([EXIT_CLEAN, '']);
     for (const region of ['src/log.mjs:1-3  function log', 'src/total.mjs:1-3  function total']) {
-      expect(before.out).toContain(`\n  ${region}  returns nothing  not broken: no test ran over its own run's text of the file, as when a server was up before the ask, so the break was not run\n`);
+      expect(before.out).toContain(`\n  ${region}  returns nothing  0/1 failed; 1 not judged\n`);
     }
+    expect(before.out).toContain('The canary said nothing, so no survivor is vouched for: its run left no record that adds ran over its text.');
     expect(after.out).toContain(LOG_SURVIVES);
     expect(after.out).toContain(TOTAL_FAILS);
   });

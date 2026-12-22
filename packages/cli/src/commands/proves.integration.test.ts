@@ -252,7 +252,7 @@ describe('variance proves', () => {
   });
 
   // A test answered by a server that was up before the ask leaves this same record.
-  it('names no break of a test whose runs enter nothing of the code as reached or as a survivor, and says that none ran over its text', async () => {
+  it('names no break of a test whose runs enter nothing of the code as reached or as a survivor, and says that no run judged it', async () => {
     await recorded({ 'test/idle.check.mjs': "import { existsSync, writeFileSync } from 'node:fs';\nimport { total } from '../src/total.mjs';\nif (!existsSync(process.argv[2])) {\n  writeFileSync(process.argv[2], '');\n  total(2, 3);\n}\n" });
     const marker = join(mkdtempSync(join(tmpdir(), 'va-proves-idle-')), 'ran');
 
@@ -260,7 +260,7 @@ describe('variance proves', () => {
 
     expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
     expect(answered.out).not.toContain('survived');
-    expect(answered.out).toContain("\n  src/total.mjs:1-3  function total  returns nothing  not broken: no test ran over its own run's text of the file, as when a server was up before the ask, so the break was not run\n");
+    expect(answered.out).toContain("\n  src/total.mjs:1-3  function total  returns nothing  0/1 failed; 1 not judged\n");
   });
 
   it('names a break whose run left no record as not judged, and a canary whose run left none as saying nothing, and does not guess from the exit code', async () => {
