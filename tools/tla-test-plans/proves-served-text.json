@@ -1,11 +1,6 @@
 {
   "model": "tools/tla-test-plans/evidence/ProvesServedText.tla",
-  "replays": [
-    {
-      "file": "packages/sense/src/janus/served-text.test.ts",
-      "suite": "unit"
-    }
-  ],
+  "replays": ["packages/sense/src/janus/served-text.tla.test.ts"],
   "config": [
     "INIT Init",
     "NEXT Next",

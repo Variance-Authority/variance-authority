@@ -1,8 +1,8 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { expect, it, onTestFinished } from 'vitest';
-import { replaying } from '../../../tools/tla-plan-replaying.js';
+import { expect, onTestFinished } from 'vitest';
+import { replays } from '../../../tools/tla-replay.js';
 import { CANDIDATE, IDENTITY, POSTED, ingest } from './__fixtures__/review.js';
 import { createDirectoryBucket } from './node/bucket.js';
 import { openDatabase } from './node/database.js';
@@ -10,12 +10,17 @@ import { createReviewStore } from './review.js';
 import { createBucketStore } from './store.js';
 import cases from './retained-approval.cases.json' with { type: 'json' };
 
+function answerOf(found: { readonly comparable: boolean } | null) {
+  if (found === null) return 'absent';
+  return found.comparable ? 'comparable' : 'incomparable';
+}
+
 /**
  * TLA+ contract: tools/tla-test-plans/evidence/RetainedApproval.tla
  * Reopen the real stores and ask for the approved render and its neighbors.
  */
-it.each(cases)('keeps approval and its candidate $name', async (plan) => {
-  const { build, approvedSubject, otherSubject, paintedScale, buildScale, expire, expected } = replaying(plan);
+replays('keeps approval and its candidate $name', cases, async (question) => {
+  const { build, approvedSubject, otherSubject, paintedScale, buildScale, expire } = question;
   const root = await mkdtemp(join(tmpdir(), 'variance-retained-approval-'));
   onTestFinished(() => rm(root, { force: true, recursive: true }));
   const dbPath = join(root, 'review.sqlite');
@@ -55,28 +60,32 @@ it.each(cases)('keeps approval and its candidate $name', async (plan) => {
     const options = { db: reloaded, bucket: await createDirectoryBucket(bucketPath), project };
     const review = createReviewStore({ ...options, now: () => new Date('2026-07-01T12:00:00.000Z') });
     if (expire) await review.sweep(7);
-    expect((await review.build(build)) !== null).toBe(expected.buildPresent);
+    const buildPresent = (await review.build(build)) !== null;
 
     const baselines = createBucketStore(options);
     const key = { subject: approvedSubject };
     const found = await baselines.find(key, painted);
     expect(found).toMatchObject({
-      comparable: expected.painted === 'comparable',
       storedUnder: painted,
       raster: { identity: painted, documentDigest: image.documentDigest, bytes: CANDIDATE },
     });
-    expect(await baselines.find(key, machine)).toMatchObject({
-      comparable: expected.buildRenderer === 'comparable',
-      storedUnder: painted,
-    });
+    const onBuildRenderer = await baselines.find(key, machine);
+    expect(onBuildRenderer).toMatchObject({ storedUnder: painted });
     expect(await baselines.find({ subject: otherSubject }, painted)).toBeNull();
 
     expect(await review.decisions({ build, subject: approvedSubject })).toEqual([
       { build, subject: approvedSubject, decision: 'approved', by: reviewer, at: POSTED },
     ]);
-    expect(await review.decisions({ build, subject: otherSubject })).toEqual(
-      expected.otherDecision === 'absent' ? [] : [expect.objectContaining({ decision: expected.otherDecision })],
-    );
+    const others = await review.decisions({ build, subject: otherSubject });
+    expect(others.length).toBeLessThanOrEqual(1);
+    return {
+      expected: {
+        buildPresent,
+        painted: answerOf(found),
+        buildRenderer: answerOf(onBuildRenderer),
+        otherDecision: others[0]?.decision ?? 'absent',
+      },
+    };
   } finally {
     reloaded.close();
   }

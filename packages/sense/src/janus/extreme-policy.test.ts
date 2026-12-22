@@ -97,3 +97,17 @@ describe('which ends EXTREME judges', () => {
     expect(EXTREME.verdict({ stopped: undefined, text: OWN, alone: true })).toBe('unjudged');
   });
 });
+
+describe('EXTREME.again', () => {
+  it('sends a break again when none of its tests says anything, and never after a run alone', () => {
+    const judged = { stopped: true, text: OWN };
+    const silent = { stopped: true, text: { own: false, other: true, entered: false, ran: false } };
+
+    expect(EXTREME.again([judged, judged])).toBe(false);
+    expect(EXTREME.again([judged, silent])).toBe(false);
+    expect(EXTREME.again([silent, silent])).toBe(true);
+    // Every test hung, and a hang is an answer.
+    expect(EXTREME.again([])).toBe(false);
+    expect(EXTREME.again([{ ...silent, alone: true }])).toBe(false);
+  });
+});

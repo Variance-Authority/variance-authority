@@ -1,10 +1,7 @@
 {
   "model": "tools/tla-test-plans/evidence/SweepHistoryRead.tla",
   "replays": [
-    {
-      "file": "packages/tribunal/src/worker-history.test.ts",
-      "suite": "unit"
-    }
+    "packages/tribunal/src/sweep-history-read.tla.test.ts"
   ],
   "config": [
     "INIT Init",

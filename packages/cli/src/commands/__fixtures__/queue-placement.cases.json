@@ -1,0 +1,77 @@
+[
+  {
+    "question": {
+      "scenario": "absent"
+    },
+    "answers": {
+      "admitted": [
+        "c",
+        "d",
+        "a",
+        "b"
+      ],
+      "placement": {
+        "ran": [
+          "d",
+          "b"
+        ],
+        "refused": false
+      }
+    }
+  },
+  {
+    "question": {
+      "scenario": "foreign"
+    },
+    "answers": {
+      "admitted": [
+        "c",
+        "d",
+        "a",
+        "b"
+      ],
+      "placement": {
+        "ran": [],
+        "refused": true
+      }
+    }
+  },
+  {
+    "question": {
+      "scenario": "matched"
+    },
+    "answers": {
+      "admitted": [
+        "c",
+        "d",
+        "a",
+        "b"
+      ],
+      "placement": {
+        "ran": [
+          "c",
+          "d",
+          "b"
+        ],
+        "refused": false
+      }
+    }
+  },
+  {
+    "question": {
+      "scenario": "missing"
+    },
+    "answers": {
+      "admitted": [
+        "c",
+        "d",
+        "a",
+        "b"
+      ],
+      "placement": {
+        "ran": [],
+        "refused": true
+      }
+    }
+  }
+]

@@ -1,9 +1,13 @@
+/// <depends path="../../test/fixtures/recorded/vitest.config.mjs" />
+/// <depends path="../../test/fixtures/recorded/jest.config.cjs" />
+/// <depends path="../bin.ts" />
 import { execFile } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { cp, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { basename, delimiter, join, relative } from 'node:path';
 import { promisify } from 'node:util';
-import { expect, it, onTestFinished } from 'vitest';
-import { replaying } from '../../../../tools/tla-plan-replaying.js';
+import { expect, onTestFinished } from 'vitest';
+import { distinct, replays } from '../../../../tools/tla-replay.js';
 import { runReviewShell, stepNamed } from '../../../../tools/variance-action-review-steps.js';
 import { committedCheckout, repository } from './committed-checkout.fixture.js';
 import { git } from './review-fixture.js';
@@ -18,7 +22,7 @@ const runners = {
     program: 'node_modules/vitest/vitest.mjs',
     args: 'run --maxWorkers 1 --reporter=json --outputFile',
     config: 'vitest.config.mts',
-    wrapper: "import { withTestSelection } from '@variance-authority/sense/vitest';\nexport default withTestSelection({}, { suite: 'unit' });\n",
+    recorded: 'vitest.config.mjs',
     extension: 'ts',
     source: (value: number) => `export function value() {\n  return ${value};\n}\n`,
     test: (name: string) => `import { expect, it } from 'vitest';\nimport { value } from '../src/${name}';\n`,
@@ -27,7 +31,7 @@ const runners = {
     program: 'node_modules/jest/bin/jest.js',
     args: '--runInBand --watchman=false --json --outputFile',
     config: 'jest.config.cjs',
-    wrapper: "const { withTestSelection } = require('@variance-authority/sense/jest');\nmodule.exports = withTestSelection({ transform: {} }, { suite: 'unit' });\n",
+    recorded: 'jest.config.cjs',
     extension: 'js',
     source: (value: number) => `exports.value = function value() {\n  return ${value};\n};\n`,
     test: (name: string) => `const { value } = require('../src/${name}');\n`,
@@ -44,7 +48,9 @@ function outputOf(output: string, key: string): string {
   return lines[start].startsWith(prefix) ? lines[start].slice(prefix.length) : lines[start + 1];
 }
 
-function testProject(runner: (typeof runners)[keyof typeof runners]) {
+type Runner = (typeof runners)[keyof typeof runners];
+
+function testProject(runner: Runner) {
   const sources = files.map((name) => [`src/${name}.${runner.extension}`, runner.source(1)]);
   const tests = files.map((name) => [`test/${name}.test.${runner.extension}`,
     runner.test(name) + `it('${name}', () => expect(value()).toBeGreaterThan(0));\n`]);
@@ -52,16 +58,15 @@ function testProject(runner: (typeof runners)[keyof typeof runners]) {
     '.gitignore': 'node_modules\n.fixture-cache\n',
     'package.json': '{"name":"review-action-fixture","private":true}\n',
     'variance.config.json': '{"suites":{"unit":{"kind":"unit","carry":"actions-cache"}}}\n',
-    [runner.config]: runner.wrapper,
+    [runner.config]: readFileSync(join(repository, 'packages/cli/test/fixtures/recorded', runner.recorded), 'utf8'),
     ...Object.fromEntries([...sources, ...tests]),
   });
 }
 
-const replays = Object.entries(runners).flatMap(([name, runner]) =>
-  cases.map((scenario) => ({ ...scenario, scenario, name, runner })));
+replays('Vitest selects for $event with $restored recording', cases, (question) => reviewed(runners.Vitest, question));
+replays('Jest selects for $event with $restored recording', cases, (question) => reviewed(runners.Jest, question));
 
-it.each(replays)('$name runs $files for $event with $restored recording', async ({ runner, scenario }) => {
-  const { event, restored, files: expected, outcome } = replaying(scenario);
+async function reviewed(runner: Runner, { event, restored }: (typeof cases)[number]['question']) {
   const root = await testProject(runner);
   onTestFinished(() => rm(root, { recursive: true, force: true }));
   const program = join(repository, runner.program);
@@ -144,7 +149,9 @@ it.each(replays)('$name runs $files for $event with $restored recording', async 
   expect(status, stderr).toBe(0);
   expect(outputOf(await readFile(testOutput, 'utf8'), 'exit-code'), stderr).toBe('0');
   const report: { readonly testResults: readonly { readonly name: string }[] } = JSON.parse(await readFile(reportFile, 'utf8'));
-  expect(report.testResults.map(({ name }) => relative(root, name)).sort())
-    .toEqual(expected.map((name) => `test/${name}.test.${runner.extension}`).sort());
-  if (outcome === 'selected') expect(stderr).toContain('selected 1 of 2');
-});
+  const ran = report.testResults.map(({ name }) => relative(join(root, 'test'), name));
+  return {
+    files: distinct(ran.map((file) => basename(file, `.test.${runner.extension}`))),
+    outcome: stderr.includes('selected 1 of 2') ? 'selected' : 'full',
+  };
+}

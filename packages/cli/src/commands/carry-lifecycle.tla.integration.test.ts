@@ -1,3 +1,5 @@
+/// <depends path="../../test/fixtures/recorded/vitest.config.mjs" />
+/// <depends path="../bin.ts" />
 import { execFile } from 'node:child_process';
 import { cp, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -10,9 +12,9 @@ import { decodeExecutionIndex } from '@variance-authority/sense/execution';
 import { kept, lastRunsOf, testPlaces } from '@variance-authority/sense/suites';
 import { readCommitRuns } from '@variance-authority/sense/commit-runs';
 import { readOwnLayer, testCoverageFile } from '@variance-authority/sense/record-location';
-import { expect, it, vi } from 'vitest';
-import { replaying } from '../../../../tools/tla-plan-replaying.js';
-import plans from './__fixtures__/carry-top-up-lifecycle.cases.json' with { type: 'json' };
+import { beforeAll, expect, vi } from 'vitest';
+import { distinct, replaysTogether } from '../../../../tools/tla-replay.js';
+import lifecycle from './__fixtures__/carry-top-up-lifecycle.cases.json' with { type: 'json' };
 import queueCarry from './__fixtures__/queue-carry.cases.json' with { type: 'json' };
 import { handBase, receiveBase } from './carry-handed.js';
 import { keepPushed, takePushed } from './carry-pushed.js';
@@ -38,9 +40,8 @@ const A = 'test/alpha.test.ts';
 const B = 'test/beta.test.ts';
 const MAIN = 'test/main.test.ts';
 const FILES = [A, B, MAIN];
-const testFiles = { A, B } as const;
-const betaNames = { B1: 'beta first', B2: 'beta second' } as const;
-type Plan = (typeof plans)[number];
+const modelNames = new Map([[A, 'A'], [B, 'B'], ['beta first', 'B1'], ['beta second', 'B2']]);
+const inModel = (names: Iterable<string>): ReadonlySet<string> => distinct([...names].map((name) => modelNames.get(name) ?? name));
 type Handoff = { readonly reading: string; readonly since?: string; readonly ranAt?: string };
 const mainAlpha = 'export function alpha() { return 0; }\n';
 const changedAlpha = 'export function alpha() { return 1; }\n';
@@ -66,7 +67,28 @@ function casesIn(file: string, test: string) {
 
 const names = (file: string, test: string): string[] => casesIn(file, test).map((row) => row.name).sort();
 
-it('keeps observations through two top-ups, a partial shard fold and a rebase that removes an earlier edit', async () => {
+/**
+ * The one history both models describe: the queue model its partial fold, the top-up model its third push.
+ * It runs before either replay, so the record holds what it entered for both.
+ */
+let history: Awaited<ReturnType<typeof liveThrough>>;
+beforeAll(async () => {
+  history = await liveThrough();
+}, 120_000);
+
+const answersFor = <Answers>(scenario: string, byScenario: Readonly<Record<string, Answers>>): Answers => {
+  const answers = byScenario[scenario];
+  if (answers === undefined) throw new Error(`The history has no moment for the exported scenario ${scenario}`);
+  return answers;
+};
+
+replaysTogether('keeps observations through two top-ups and a rebase that removes an earlier edit', lifecycle, (questions) =>
+  questions.map(({ scenario }) => answersFor(scenario, history.thirdPush)));
+
+replaysTogether('lands what a partial shard ran, and only that', queueCarry, (questions) =>
+  questions.map(({ scenario }) => answersFor(scenario, history.partialFold)));
+
+async function liveThrough() {
   const dir = await mkdtemp(join(tmpdir(), 'variance-carry-lifecycle-'));
   const config = join(dir, 'vitest.config.mjs');
   const useCache = (name: string) => vi.stubEnv('VARIANCE_AUTHORITY_CACHE', join(dir, name));
@@ -102,7 +124,7 @@ it('keeps observations through two top-ups, a partial shard fold and a rebase th
 
   try {
     await symlink(join(repository, 'node_modules'), join(dir, 'node_modules'), 'dir');
-    await writeFile(config, "import { withTestSelection } from '@variance-authority/sense/vitest';\nexport default withTestSelection({ test: { globals: true } }, { suite: 'unit' });\n");
+    await cp(join(repository, 'packages/cli/test/fixtures/recorded/vitest.config.mjs'), config);
     const { ci: main, origin } = await originAndCi(dir);
     await mkdir(join(main, 'test'));
     await mkdir(join(main, 'src'));
@@ -119,11 +141,6 @@ it('alpha sibling', () => expect(alpha()).toBeGreaterThanOrEqual(0));
     await writeFile(join(main, MAIN), "import { main } from '../src/main';\nit('main observed', () => expect(main()).toBeGreaterThanOrEqual(0));\n");
     await git(main, 'remote', 'add', 'origin', origin);
     const first = await commit(main, 'main one');
-    const ordinary = plans.find((plan) => plan.scenario === 'after ordinary repin')!;
-    const rebased = plans.find((plan) => plan.scenario === 'after rebase')!;
-    expect(plans).toHaveLength(2);
-    const witnesses = queueCarry.filter((row) => row.landed !== undefined);
-    expect(witnesses).toHaveLength(2);
 
     async function publish(at: string) {
       await git(main, 'push', '--quiet', 'origin', 'main');
@@ -199,22 +216,19 @@ it('alpha sibling', () => expect(alpha()).toBeGreaterThanOrEqual(0));
     await git(branch, 'push', '--quiet', 'origin', 'pr');
     const two = await mergePush('two');
     const twoAt = await git(two, 'rev-parse', 'HEAD');
-    const partialNames = ordinary.ranOnSecondPush.map((id) => betaNames[id as keyof typeof betaNames]);
-    const secondFold = await shardAndFold(two, 'two', [B], firstCarry, partialNames[0]);
-    expect(names(secondFold.shard, B)).toEqual(partialNames);
+    const secondFold = await shardAndFold(two, 'two', [B], firstCarry, 'beta first');
+    const ranOnSecondPush = inModel(names(secondFold.shard, B));
     const foldedBeta = casesIn(secondFold.file, B);
-    const landings = (await readCommitRuns(secondFold.file))?.landings;
+    const landing = (await readCommitRuns(secondFold.file))?.landings.find((one) => one.partly?.includes(B));
+    expect(landing).toMatchObject({ partly: [B], cases: { [B]: expect.any(Array) } });
+    const landedIds = landing!.cases![B]!;
+    expect(foldedBeta.map((row) => row.id)).toEqual(expect.arrayContaining([...landedIds]));
+    const partialFold = {
+      admitted: inModel(foldedBeta.map((row) => row.name)),
+      ran: ranOnSecondPush,
+      landed: inModel(foldedBeta.filter((row) => landedIds.includes(row.id)).map((row) => row.name)),
+    };
     expect(names(secondFold.file, A)).toEqual(['alpha observed', 'alpha sibling']);
-    const betaName = (id: string) => betaNames[id as keyof typeof betaNames];
-    for (const witness of witnesses) {
-      replaying(witness);
-      expect(foldedBeta.map((row) => row.name).sort()).toEqual(witness.admitted.map(betaName).sort());
-      expect(names(secondFold.shard, B)).toEqual(witness.ran.map(betaName).sort());
-      const landed = new Set<string>(witness.landed.map(betaName));
-      expect(landings).toContainEqual(expect.objectContaining({
-        partly: [B], cases: { [B]: foldedBeta.filter((row) => landed.has(row.name)).map((row) => row.id) },
-      }));
-    }
     const secondCarry = join(dir, 'second-carry');
     expect((await keepPushed(two, secondCarry, 'origin/main')).bundled).toContain(twoAt);
 
@@ -233,31 +247,35 @@ it('alpha sibling', () => expect(alpha()).toBeGreaterThanOrEqual(0));
     await writeFile(join(main, 'src/main.ts'), 'export function main() { return 2; }\n');
     const third = await commit(main, 'main three');
     await publish(third);
-    const commits = { M2: second, M3: third, P1: oneAt, P2: twoAt } as const;
-    async function replay(root: string, plan: Plan, partialAlpha?: string) {
-      replaying(plan);
+    const commits = new Map([[second, 'M2'], [third, 'M3'], [oneAt, 'P1'], [twoAt, 'P2']]);
+    const pushNamed = (...at: (string | undefined)[]) => at.map((one) => commits.get(one ?? '') ?? `unnamed ${one}`).join(' and ');
+    async function standingAt(root: string, partialAlpha?: string) {
       const file = testCoverageFile(root, SUITE);
       const runs = await readCommitRuns(file);
-      const at = plan.observedAtThirdPush;
-      const commit = (name: string) => commits[name as keyof typeof commits];
-      expect(runs?.over).toBe(commit(at.main));
       const { places } = testPlaces({ commit: runs?.commit, runs, tests: FILES });
+      expect(runs?.over).toBe(places.get(MAIN)?.commit);
       const caseCommits = (test: string) => Object.fromEntries(lastRunsOf(places.get(test)!, test, casesIn(file, test))
         .flatMap((one) => (one.cases ?? []).map((name) => [name, one.runs.map((run) => run.commit)])));
       const beta = caseCommits(B);
-      const standing = { A: places.get(A)?.commit, main: places.get(MAIN)?.commit, B1: beta['beta first'], B2: beta['beta second'] };
-      expect(standing).toEqual({ A: commit(at.A), main: commit(at.main), B1: [commit(at.B1)], B2: [commit(at.B2)] });
       if (partialAlpha !== undefined) {
-        expect(caseCommits(A)).toEqual({ 'alpha observed': [partialAlpha], 'alpha sibling': [commit(at.A)] });
+        expect(caseCommits(A)).toEqual({ 'alpha observed': [partialAlpha], 'alpha sibling': [places.get(A)?.commit] });
       }
       const chosen = await selectSuite({ root, ...SUITE, atDistance: select });
-      const expected = new Set<string>(plan.selectedFiles.map((name) => testFiles[name as keyof typeof testFiles]));
-      const files = new Set(kept(chosen, FILES));
-      expect(files).toEqual(expected);
+      const files = kept(chosen, FILES);
       const { stdout } = await run(process.execPath, [cli, 'select', '--suite', 'unit', '--at-distance', '0-', '--format', 'plain'], {
         cwd: root, env: { ...childEnv, VARIANCE_AUTHORITY_CACHE: process.env['VARIANCE_AUTHORITY_CACHE'] },
       });
-      expect(stdout.trim().split('\n').filter(Boolean).sort()).toEqual(FILES.filter((test) => !expected.has(test)).sort());
+      expect(stdout.trim().split('\n').filter(Boolean).sort()).toEqual(FILES.filter((test) => !files.includes(test)).sort());
+      return {
+        observedAtThirdPush: {
+          A: pushNamed(places.get(A)?.commit),
+          B1: pushNamed(...(beta['beta first'] ?? [undefined])),
+          B2: pushNamed(...(beta['beta second'] ?? [undefined])),
+          main: pushNamed(places.get(MAIN)?.commit),
+        },
+        ranOnSecondPush,
+        selectedFiles: inModel(files),
+      };
     }
 
     await git(early, 'fetch', '--quiet', 'origin', 'main');
@@ -266,7 +284,7 @@ it('alpha sibling', () => expect(alpha()).toBeGreaterThanOrEqual(0));
     const base = await suiteBase(early, { env: {}, fetch: 'always' });
     expect(base).toMatchObject({ repin: { repinned: true, to: third, kept: expect.arrayContaining([A, B]) } });
     await updateSourceIndex(early);
-    await replay(early, ordinary, localAt);
+    const ordinary = await standingAt(early, localAt);
 
     await git(branch, 'fetch', '--quiet', 'origin', 'main');
     await git(branch, 'checkout', '--quiet', '--detach', 'origin/main');
@@ -276,9 +294,10 @@ it('alpha sibling', () => expect(alpha()).toBeGreaterThanOrEqual(0));
 
     const three = await mergePush('three');
     expect((await takePushed(three, secondCarry, ENV)).rebased?.get('unit')).toMatchObject({ to: third, kept: [A, B] });
-    await replay(three, rebased);
+    const rebased = await standingAt(three);
+    return { partialFold: { 'one case of an admitted file': partialFold }, thirdPush: { 'after ordinary repin': ordinary, 'after rebase': rebased } };
   } finally {
     vi.unstubAllEnvs();
     await rm(dir, { recursive: true, force: true });
   }
-}, 120_000);
+}

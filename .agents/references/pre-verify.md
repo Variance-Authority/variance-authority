@@ -264,6 +264,11 @@ no installed package moved. A fixture a test reads with `fs` is named by a
 `/// <depends path="…" />` in the module that reads it, or a change to it selects
 nothing; in `preconditions` it would select every test.
 
+Before you declare a dependency by hand, ask why the source index does not see
+it already. A config or a module a test writes out from a string hides its
+imports: keep it as a file under `test/fixtures`, name that file, and the index
+follows its imports.
+
 The whole suite runs only when the reading itself could not be made — an install
 it could not compare, or a snapshot with no whole observation of any file the
 suite collects — and the runner says which, after `declined:`.

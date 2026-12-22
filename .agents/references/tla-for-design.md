@@ -19,15 +19,23 @@ them. [#2862](https://github.com/Variance-Authority/variance-authority/issues/28
 
 The model describes what should happen. A recorded test shows what happened
 when the implementation ran. Translate a witness into the smallest real
-scenario that crosses the boundary. Assert the exact output plus any evidence
-identity that must survive it. Pass the case, as it was imported, to `replaying`
-from [tools/tla-plan-replaying.ts](../../tools/tla-plan-replaying.ts) in the test
-that runs it: the plan job counts
-a case as run when a passing test names it this way, and does not check what the
-test asserts. When a production fix is needed, reproduce the
-failure at that assertion before editing production code. When adding a pin for
-existing behavior, briefly substitute the wrong decision and check that the
-replay catches it.
+scenario that crosses the boundary. A replay is its own kind of test, and its
+name says so: `*.tla.test.ts` in the unit suite, `*.tla.integration.test.ts` in
+the integration suite. It declares its tests with `replays` from
+[tools/tla-replay.ts](../../tools/tla-replay.ts), which hands the body the
+question of each case and compares everything the model answered with what the
+body observed. The body is not handed the answers, so it cannot forget to
+compare one. Where the model answers with a set, return a `Set`,
+made with `distinct`; a sequence
+stays an array, because its order is part of the answer. When several cases are moments of
+one costly history, `replaysTogether` asks them all in one test. A fact outside
+the model stays an assertion in the body.
+
+Keep a replay as cheap as the boundary allows: call the function that decides,
+in process, and start a command or a runner only when that is the boundary in
+dispute. When a production fix is needed, reproduce the failure in the replay
+before editing production code. When adding a pin for existing behavior, briefly
+break the decision in the code and check that the replay catches it.
 
 A replay is no caller. Before moving code out of a function so that a replay
 can drive it, ask which decision the model is of: that one is a pure function,
@@ -44,8 +52,8 @@ the loss of the older sibling's evidence. [PR #2849](https://github.com/Variance
 
 Use the shared declarations in [tools/tla-test-plans](../../tools/tla-test-plans).
 A file-level or `describe`-level test comment can name the plan. The declaration
-is what the verifier discovers and passes to TLC, and the test runner reads the
-concrete fixtures and checks the implementation during the replay step.
+is what the verifier discovers and passes to TLC, and the test suites read the
+cases it exports and check the implementation.
 
 The verifier holds every passing policy to
 [`EvidenceClaims`](../../tools/tla-test-plans/evidence/EvidenceClaims.tla)
@@ -54,7 +62,8 @@ itself, and a model that does not define `readings`, `claims`, `requested`,
 wrong policies are refuted only by laws of the model's own: a model can satisfy
 the contract by claiming nothing, and then no wrong policy breaks it. And it
 refuses a plan with no link to the code: one check has to write cases, and each
-replay has to name a file of them.
+replay has to import a file of them, carry the kind in its name and declare its
+tests with the harness alone.
 
 Where the contract is too weak to refuse a wrong belief, strengthen the
 contract. The same check then runs over every model below it.
@@ -69,14 +78,23 @@ mkdir -p "$(dirname "$tla_jar")"
 tla_url=$(node -p "require('./tools/tla-toolchain.json').url")
 curl --fail --silent --show-error --location "$tla_url" --output "$tla_jar"
 node tools/tla-plan.mjs --java java --jar "$tla_jar" tools/tla-test-plans/shard-fold.json
-node tools/tla-plan-replays.mjs tools/tla-test-plans/shard-fold.json
+yarn vitest run packages/cli/src/commands/shard-fold.tla.test.ts
 ```
 
-Verification reads the committed witnesses and compares them byte for byte
-with the model output. The replay step runs by path so selection cannot skip
-a test of selection itself. It fails on an exported case that no passing replay
-of the plan named, and prints the case. Nothing checks that a replay
-asserts every answer in its case, so read that in review.
+Verification compares the committed cases byte for byte with the model output.
+It runs no replay: a replay is an ordinary test, so the recording chooses it when
+a change reaches the code or the case file it read, and the full suite runs them
+all. A replay added for a new boundary needs no wiring beyond its plan.
+
+A model exports each case as `[question |-> [...], answers |-> [...]]`, and the
+verifier refuses any other shape, so a field added to a model is compared or is
+named as part of the question. Four things are left to review: a body that takes
+an observation from the question or from the case file instead of the code, a
+decision filed under `question`, a `Set` returned where the order matters, and a
+model that is wrong in the same way as the code.
+
+A replay that starts a program or reads a file it does not import names it with
+`/// <depends path="…" />`, or the recording cannot choose the replay for it.
 
 After a deliberate contract change, regenerate the affected witnesses in the
 same shell, inspect the fixture diff, then verify and replay again.

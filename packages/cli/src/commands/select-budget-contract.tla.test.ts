@@ -1,5 +1,5 @@
-import { expect, it } from 'vitest';
-import { replaying } from '../../../../tools/tla-plan-replaying.js';
+import { expect } from 'vitest';
+import { replays } from '../../../../tools/tla-replay.js';
 import { kept, type SuiteTimes } from '@variance-authority/sense/suites';
 import type { ExecutionNarrowing, TestDistance } from '@variance-authority/sense/narrowing';
 import cases from './__fixtures__/select-budget-contract.cases.json' with { type: 'json' };
@@ -11,7 +11,6 @@ import type { SelectInput } from './select.js';
 
 type Edit = 'none' | 'new' | 'fast' | 'slow';
 type File = 'edited' | 'far' | 'near' | 'stranger';
-type Plan = { edit: Edit; collection: boolean; runs: Record<File, boolean>; left: Record<File, boolean> };
 
 const paths: Record<File, string> = {
   edited: 'test/edited.test.ts',
@@ -45,16 +44,18 @@ function times(edit: Edit): SuiteTimes {
   };
 }
 
-for (const plan of cases as readonly Plan[]) {
-  it(`matches the generated budget admission case for a ${plan.edit} edit, collected first: ${plan.collection}`, () => {
-    replaying(plan);
-    const discovered = [paths.far, paths.near, paths.stranger, ...(plan.edit === 'none' ? [] : [paths.edited])];
-    const budget = { seconds: 2, asked: true, ...(plan.collection ? { collected: new Set(discovered) } : {}) };
-    const cut = withinBudget(selection(plan.edit), times(plan.edit), budget, home);
+replays('admits a $edit edit under the budget, collected first: $collection', cases, (question) => {
+  const edit = question.edit as Edit;
+  const discovered = [paths.far, paths.near, paths.stranger, ...(edit === 'none' ? [] : [paths.edited])];
+  const budget = { seconds: 2, asked: true, ...(question.collection ? { collected: new Set(discovered) } : {}) };
+  const cut = withinBudget(selection(edit), times(edit), budget, home);
+  const left = [...(cut.left ?? [])].sort();
+  expect(cut.reading.left ?? []).toEqual(left);
 
-    const named = (files: Record<File, boolean>) => (Object.keys(paths) as File[]).filter((file) => files[file]).map((file) => paths[file]).sort();
-    expect([...kept(cut, discovered)].sort()).toEqual(named(plan.runs));
-    expect(cut.reading.left ?? []).toEqual(named(plan.left));
-    expect([...(cut.left ?? [])].sort()).toEqual(named(plan.left));
-  });
-}
+  const among = (files: readonly string[]) => {
+    expect(discovered).toEqual(expect.arrayContaining([...files]));
+    const held = (file: File) => files.includes(paths[file]);
+    return { edited: held('edited'), far: held('far'), near: held('near'), stranger: held('stranger') };
+  };
+  return { runs: among(kept(cut, discovered)), left: among(left) };
+});

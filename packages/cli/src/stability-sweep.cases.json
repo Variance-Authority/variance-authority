@@ -1,77 +1,97 @@
 [
   {
-    "capture": "matches",
-    "captures": 0,
-    "expected": {
-      "exit": 2,
-      "stability": "gap",
-      "swept": false,
-      "verdict": "gap"
+    "question": {
+      "capture": "matches",
+      "limit": 0,
+      "name": "sweep with second readings disabled",
+      "repeat": "differs",
+      "subject": "fixture:a",
+      "sweep": true
     },
-    "limit": 0,
-    "name": "sweep with second readings disabled",
-    "repeat": "differs",
-    "subject": "fixture:a",
-    "sweep": true
+    "answers": {
+      "captures": 0,
+      "expected": {
+        "exit": 2,
+        "stability": "gap",
+        "swept": false,
+        "verdict": "gap"
+      }
+    }
   },
   {
-    "capture": "matches",
-    "captures": 1,
-    "expected": {
-      "exit": 0,
-      "stability": "unasked",
-      "swept": false,
-      "verdict": "unchanged"
+    "question": {
+      "capture": "matches",
+      "limit": 1,
+      "name": "ordinary matching comparison",
+      "repeat": "differs",
+      "subject": "fixture:a",
+      "sweep": false
     },
-    "limit": 1,
-    "name": "ordinary matching comparison",
-    "repeat": "differs",
-    "subject": "fixture:a",
-    "sweep": false
+    "answers": {
+      "captures": 1,
+      "expected": {
+        "exit": 0,
+        "stability": "unasked",
+        "swept": false,
+        "verdict": "unchanged"
+      }
+    }
   },
   {
-    "capture": "matches",
-    "captures": 2,
-    "expected": {
-      "exit": 0,
-      "stability": "agreed",
-      "swept": true,
-      "verdict": "unchanged"
+    "question": {
+      "capture": "matches",
+      "limit": 1,
+      "name": "sweep with disagreeing readings",
+      "repeat": "differs",
+      "subject": "fixture:a",
+      "sweep": true
     },
-    "limit": 1,
-    "name": "sweep with matching readings",
-    "repeat": "matches",
-    "subject": "fixture:a",
-    "sweep": true
+    "answers": {
+      "captures": 2,
+      "expected": {
+        "exit": 1,
+        "stability": "disagreed",
+        "swept": true,
+        "verdict": "unchanged"
+      }
+    }
   },
   {
-    "capture": "matches",
-    "captures": 2,
-    "expected": {
-      "exit": 1,
-      "stability": "disagreed",
-      "swept": true,
-      "verdict": "unchanged"
+    "question": {
+      "capture": "matches",
+      "limit": 1,
+      "name": "sweep with matching readings",
+      "repeat": "matches",
+      "subject": "fixture:a",
+      "sweep": true
     },
-    "limit": 1,
-    "name": "sweep with disagreeing readings",
-    "repeat": "differs",
-    "subject": "fixture:a",
-    "sweep": true
+    "answers": {
+      "captures": 2,
+      "expected": {
+        "exit": 0,
+        "stability": "agreed",
+        "swept": true,
+        "verdict": "unchanged"
+      }
+    }
   },
   {
-    "capture": "missing",
-    "captures": 1,
-    "expected": {
-      "exit": 1,
-      "stability": "unasked",
-      "swept": false,
-      "verdict": "gap"
+    "question": {
+      "capture": "missing",
+      "limit": 1,
+      "name": "missing first capture",
+      "repeat": "differs",
+      "subject": "fixture:a",
+      "sweep": false
     },
-    "limit": 1,
-    "name": "missing first capture",
-    "repeat": "differs",
-    "subject": "fixture:a",
-    "sweep": false
+    "answers": {
+      "captures": 1,
+      "expected": {
+        "exit": 1,
+        "stability": "unasked",
+        "swept": false,
+        "verdict": "gap"
+      }
+    }
   }
 ]

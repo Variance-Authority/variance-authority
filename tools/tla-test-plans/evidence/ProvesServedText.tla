@@ -148,10 +148,11 @@ ApartRunsGoAtOnce == published /\ state.place = "none" => state.together
 
 \* The breaks are alike, so two pairs of ends show every way they meet.
 Witnessed == state.truth \in {<<"noticed", "survived">>, <<"silent", "noticed">>}
-Reading(end) == <<end.row, end.stopped>>
-Case == [beside |-> [each \in Breaks |-> Reading(state.beside[each])],
-         alone |-> [each \in Breaks |-> Reading(state.alone[each])],
-         expected |-> [each \in Breaks |-> Said(each)]]
+Reading(end) == IF end = Unread THEN "unread" ELSE end.row \o " " \o end.stopped
+Case == [question |-> [beside |-> [each \in Breaks |-> Reading(state.beside[each])],
+                       alone |-> [each \in Breaks |-> Reading(state.alone[each])]],
+         answers |-> [again |-> [each \in Breaks |-> state.alone[each] # Unread],
+                      said |-> [each \in Breaks |-> Said(each)]]]
 \* Many worlds leave one record, so each case is printed once: register 1 holds
 \* those printed.
 ASSUME TLCSet(1, {})

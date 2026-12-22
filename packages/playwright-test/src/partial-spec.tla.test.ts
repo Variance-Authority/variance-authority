@@ -5,8 +5,7 @@ import type { FullConfig, Suite, TestCase } from '@playwright/test/reporter';
 import { moduleId, stageExecution, stagingDirectory, type ExecutionJournal } from '@variance-authority/sense/journal';
 import { decodeTestCoverage } from '@variance-authority/sense/coverage';
 import { decodeExecutionIndex } from '@variance-authority/sense/execution';
-import { describe, expect, it } from 'vitest';
-import { replaying } from '../../../tools/tla-plan-replaying.js';
+import { replays } from '../../../tools/tla-replay.js';
 import plans from './__fixtures__/partial-spec.cases.json' with { type: 'json' };
 import ExecutionReporter from './reporter.js';
 
@@ -18,7 +17,7 @@ const OWNER = 'tests/cart.spec.ts';
 const SOURCE = ['export function change(cart) {', '  return cart;', '}'].join('\n');
 
 type Name = 'adds' | 'removes' | 'stopped';
-type Fate = (typeof plans)[number]['runs'][number]['removes'];
+type Fate = (typeof plans)[number]['question']['removes'][number];
 
 /** The module a case enters in one run, a different one each time, so the record says which run it holds. */
 const entered = (name: Name, run: number) => `${name}-${run}.js`;
@@ -67,24 +66,18 @@ async function recorded(root: string, runs: number) {
   return { whole: decodeTestCoverage(bytes).tests.find((test) => test.file === OWNER)?.complete, rows: { adds: row('adds'), removes: row('removes') } };
 }
 
-describe('a Playwright run that reached part of a spec, by the plan', () => {
-  it.each(plans.map((plan) => ({ plan, history: plan.runs.map((run) => run.fate).join(', then ') })))(
-    'records `removes` $history',
-    async ({ plan }) => {
-      const { runs, expected } = replaying(plan);
-      const root = await mkdtemp(resolve(tmpdir(), 'variance-partial-spec-'));
-      try {
-        // A case whose spec is gone from the checkout is retired, so the spec is there.
-        await mkdir(resolve(root, 'tests'));
-        await writeFile(resolve(root, OWNER), '');
-        for (const [at, { removes }] of runs.entries()) {
-          await Promise.all((['adds', 'removes', 'stopped'] as const).map((name) => writeFile(resolve(root, entered(name, at + 1)), SOURCE)));
-          await ran(root, at + 1, removes);
-        }
-        expect(await recorded(root, runs.length)).toEqual(expected);
-      } finally {
-        await rm(root, { recursive: true, force: true });
-      }
-    },
-  );
+replays('a Playwright run that reached part of a spec records `removes` after $history', plans, async ({ removes }) => {
+  const root = await mkdtemp(resolve(tmpdir(), 'variance-partial-spec-'));
+  try {
+    // A case whose spec is gone from the checkout is retired, so the spec is there.
+    await mkdir(resolve(root, 'tests'));
+    await writeFile(resolve(root, OWNER), '');
+    for (const [at, fate] of removes.entries()) {
+      await Promise.all((['adds', 'removes', 'stopped'] as const).map((name) => writeFile(resolve(root, entered(name, at + 1)), SOURCE)));
+      await ran(root, at + 1, fate);
+    }
+    return await recorded(root, removes.length);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });

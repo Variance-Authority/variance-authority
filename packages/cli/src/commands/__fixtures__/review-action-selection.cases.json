@@ -1,28 +1,40 @@
 [
   {
-    "event": "pull_request",
-    "files": [
-      "affected",
-      "other"
-    ],
-    "outcome": "full",
-    "restored": "none"
+    "question": {
+      "event": "pull_request",
+      "restored": "mainline"
+    },
+    "answers": {
+      "files": [
+        "affected"
+      ],
+      "outcome": "selected"
+    }
   },
   {
-    "event": "pull_request",
-    "files": [
-      "affected"
-    ],
-    "outcome": "selected",
-    "restored": "mainline"
+    "question": {
+      "event": "pull_request",
+      "restored": "none"
+    },
+    "answers": {
+      "files": [
+        "affected",
+        "other"
+      ],
+      "outcome": "full"
+    }
   },
   {
-    "event": "push",
-    "files": [
-      "affected",
-      "other"
-    ],
-    "outcome": "full",
-    "restored": "mainline"
+    "question": {
+      "event": "push",
+      "restored": "mainline"
+    },
+    "answers": {
+      "files": [
+        "affected",
+        "other"
+      ],
+      "outcome": "full"
+    }
   }
 ]
