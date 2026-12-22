@@ -703,7 +703,13 @@ it before; one declared once from a call, `const parts = split(value)` or with
 what the call returned. A member read of such a local, `o.k`, is a guard of it,
 which throws on `undefined` and `null`, unless another guard already tests the
 local. Its candidates are the classes it never was, put to its guards as a
-parameter's are.
+parameter's are, without a nullish one the file itself never makes it: neither
+`undefined` nor `null` for `Object.keys(o)` or a local that only ever holds an
+object literal, and `null` alone for `Object.getPrototypeOf(o)`. What the file
+does not settle keeps both: a parameter, a property, a destructured name, an
+awaited call or a call to a function of the project's own. So does a value a
+story noted holding a class the file says it never is, as under a test that
+mocks `Object.keys`.
 
 Each class comes with the [fast-check](https://fast-check.dev) arbitrary that
 generates it and no other, as source to paste into a property:
