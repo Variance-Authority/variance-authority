@@ -80,6 +80,12 @@ runs every test.
   { "suites": { "unit": { "kind": "unit", "before": ["pyproject.toml", "requirements.txt", "conftest.py"] } } }
   ```
 
-- **A narrowed recording.** A run narrowed with `-k` or `-m` records only the
-  tests it ran, yet takes their files as finished, so the tests it left out
-  stop being selected. Record the whole suite.
+
+## When a file runs though the change did not reach it
+
+A run narrowed by `-k`, `-m`, `--deselect`, `--lf` or a node id records a file
+as run in part when it left out one of the file's tests. The tests it left out
+keep what an earlier run recorded, and `variance select` leaves the file out
+only after a run takes it whole. A suite whose own options always leave tests
+out, such as `addopts = -m "not slow"`, runs the files with those tests every
+time. Record that suite with the option off, and `select` can leave them out.

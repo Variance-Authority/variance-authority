@@ -1,7 +1,9 @@
 import { resolve } from 'node:path';
 import type { BrowserContext, Locator, Page, TestInfo } from '@playwright/test';
 import { readTestCoverage } from '@variance-authority/sense/coverage';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { closeStage, foldStage, openStage } from '@variance-authority/sense/journal';
+import { channelTo } from '@variance-authority/wire';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { createVariance, type CreateVarianceOptions } from './direct.js';
 import { INSTRUMENTATION, inRoot, instrumented, pageReporting } from './execution.fixture.js';
 import { AGENT } from './page-agent.js';
@@ -20,7 +22,7 @@ vi.mock('./preconditions.js', async (original) => {
 const page = {
   addInitScript: async () => {},
   evaluate: async () => true,
-  context: () => ({ addCookies: async () => {}, on: () => {}, off: () => {} }) as unknown as BrowserContext,
+  context: () => ({ pages: () => [], addCookies: async () => {}, on: () => {}, off: () => {} }) as unknown as BrowserContext,
 } as unknown as Page;
 
 /** A worker's `TestInfo` from a Playwright whose load of the file cannot be found. */
@@ -56,6 +58,17 @@ describe('a `createVariance` session in a spec whose tests cannot be counted', (
       expect(said.mock.calls.map(([text]) => String(text)).filter((text) => text.includes('runs every time'))).toEqual([
         expect.stringMatching(/^variance-authority: a spec that calls createVariance\(\) runs every time — .*Playwright \S+ has no TestInfo\./),
       ]);
+    });
+  });
+
+  it('starts and closes for a run that names its spec and records nothing', async () => {
+    await inRoot(async (root) => {
+      const variance = await createVariance(page, { owner: 'tests/checkout.spec.ts' }, {
+        bundle: '',
+        baselines: resolve(root, 'baselines'),
+        materialization: { kind: 'in-place' },
+      });
+      await variance.close();
     });
   });
 
@@ -138,6 +151,43 @@ describe('a `createVariance` session that no reporter folds', () => {
       const { modules, tests } = await readTestCoverage(resolve(root, 'coverage.bin'));
       expect(modules.flatMap(({ blocks }) => blocks.map(({ testFiles }) => testFiles.length))).toEqual([1, 1]);
       expect(tests).toMatchObject([{ complete: false }]);
+    });
+  });
+});
+
+describe('a `createVariance` session a reporter folds', () => {
+  it.each([
+    ['whole while its page keeps the journey', false, true],
+    ['not whole once its page dropped the journey', true, false],
+  ])('stages its spec as %s', async (_, drops, complete) => {
+    await inRoot(async (root) => {
+      const stage = resolve(root, 'stage');
+      openStage(stage);
+      onTestFinished(() => closeStage(stage));
+      const { cacheRoot, id } = await instrumented(root);
+      const drained = pageReporting({ instrumentation: INSTRUMENTATION, modules: [{ id, hits: [0], shared: [] }] });
+      const jar: { name: string; value: string }[] = [];
+      const context = { pages: () => [], addCookies: async (cookies: typeof jar) => void jar.push(...cookies), cookies: async () => [...jar], on: () => {}, off: () => {} };
+      const carrying = {
+        ...page,
+        evaluate: async (read: () => unknown, global?: unknown) => global === AGENT ? true : drained.evaluate(read),
+        context: () => context,
+      } as unknown as Page;
+      const variance = await createVariance(carrying, { ...unread(root), testId: 'counted' }, {
+        bundle: '',
+        baselines: resolve(root, 'baselines'),
+        materialization: { kind: 'in-place' },
+        tests: { root, cacheRoot, coverageFile: resolve(root, 'coverage.bin'), heads: ['api'], origin: 'http://shop.test' },
+      });
+      const [journey, home] = jar;
+      await channelTo(new URL(home!.value).origin, journey!.value)!.deliver('journeys', {
+        version: 1, instrumentation: INSTRUMENTATION, head: 'api', scope: 'journey', opened: 1, settled: 1, modules: [],
+      });
+      await variance.observe({} as Locator);
+      if (drops) jar.length = 0;
+      await variance.close();
+
+      expect((await foldStage(stage)).subjects.map((subject) => subject.complete)).toEqual([complete]);
     });
   });
 });

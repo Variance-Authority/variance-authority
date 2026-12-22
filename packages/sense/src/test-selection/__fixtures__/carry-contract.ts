@@ -66,7 +66,7 @@ export interface Walk {
   readonly scratch: string;
   readonly coverageFile: string;
   readonly cacheRoot: string;
-  /** Which labels each test hits: the fixture's ground truth. */
+  /** Which labels each test hits, by its file or by the id of one case of it: the fixture's ground truth. */
   readonly hits: Readonly<Record<string, readonly string[]>>;
   readonly actions: Action[];
   readonly checks: { readonly name: string; readonly expected: unknown; readonly actual: unknown }[];
@@ -90,7 +90,7 @@ export async function openWalk(text: string, hits: Readonly<Record<string, reado
   const cacheRoot = resolve(scratch, 'cache');
   await mkdir(resolve(root, 'src'), { recursive: true });
   await mkdir(resolve(root, 'test'), { recursive: true });
-  for (const test of [...Object.keys(hits), ELSEWHERE_TEST]) await writeFile(resolve(root, test), '', 'utf8');
+  for (const test of new Set([...Object.keys(hits).map(fileOf), ELSEWHERE_TEST])) await writeFile(resolve(root, test), '', 'utf8');
   await writeFile(resolve(root, ELSEWHERE), 'export const elsewhere = 1;\n', 'utf8');
   await writeFile(resolve(root, SUBJECT), text, 'utf8');
   await git(root, 'init', '--quiet');
@@ -187,7 +187,7 @@ export interface RunOptions {
   readonly ms?: number;
   /** What the runner timed the one case of each file at. */
   readonly caseMs?: number;
-  /** The run took only some of the cases of each file, as one under a name filter does. */
+  /** The run took only some of the cases of each file, each to its end, as one under a name filter does. */
   readonly partial?: true;
 }
 
@@ -195,6 +195,7 @@ export interface RunOptions {
 export async function runTests(walk: Walk, tests: readonly string[], options: RunOptions = {}): Promise<void> {
   const { head } = walk;
   const complete = options.partial !== true;
+  const files = [...new Set(tests.map(fileOf))];
   const text = options.over ?? walk.text;
   const all = regionsOf(text);
   const labels = regionLabels(all);
@@ -228,7 +229,7 @@ export async function runTests(walk: Walk, tests: readonly string[], options: Ru
     version: 3,
     instrumentation: INSTRUMENTATION_ID,
     commit: head,
-    tests: tests.map((file) => ({
+    tests: files.map((file) => ({
       file, complete, preconditions: [{ name: file, digest: `source:${file}` }], ...(options.ms === undefined ? {} : { duration: options.ms }),
     })),
     modules: [{
@@ -241,8 +242,8 @@ export async function runTests(walk: Walk, tests: readonly string[], options: Ru
         return {
           ...block,
           ...(owner === undefined ? {} : { owner }),
-          testFiles: entering(region).sort(),
-          ...(region.block.kind === 'module' ? { loadedBy: [...tests].sort() } : {}),
+          testFiles: [...new Set(entering(region).map(fileOf))].sort(),
+          ...(region.block.kind === 'module' ? { loadedBy: [...files].sort() } : {}),
         };
       }),
     }],
@@ -250,7 +251,7 @@ export async function runTests(walk: Walk, tests: readonly string[], options: Ru
   const sets = new CrossingSets(tests.length);
   sets.intern([]);
   const fresh = encodeSetExecutionIndex({
-    tests: tests.map((file) => ({ id: caseOf(file), file, name: 'runs', ...(options.caseMs === undefined ? {} : { duration: options.caseMs }), ...endpointsIn(walk, file, options.answered) })),
+    tests: tests.map((test) => ({ id: caseOf(test), file: fileOf(test), name: caseOf(test).slice(fileOf(test).length + 3), ...(complete ? {} : { stopped: false }), ...(options.caseMs === undefined ? {} : { duration: options.caseMs }), ...endpointsIn(walk, test, options.answered) })),
     modules: [{
       file: SUBJECT,
       blocks: kept.map(({ block }) => ({
@@ -272,7 +273,7 @@ export async function runTests(walk: Walk, tests: readonly string[], options: Ru
   try {
     await landRun(walk.coverageFile, { ...coverage, ...(options.storyRun === undefined ? {} : { storyRun: options.storyRun }) }, walk.root, walk.cacheRoot, {
       fresh,
-      run: { tests: tests.map((file) => ({ file, complete })), commit: head },
+      run: { tests: files.map((file) => ({ file, complete })), commit: head },
     });
   } finally {
     await writeFile(resolve(walk.root, SUBJECT), walk.text, 'utf8');
@@ -318,9 +319,14 @@ export async function runElsewhere(walk: Walk): Promise<void> {
   });
 }
 
-/** The case a test file's run holds. */
-export function caseOf(file: string): string {
-  return `${file} > runs`;
+/** The case a test a walk names stands for: itself, or the one case of a file named whole. */
+export function caseOf(test: string): string {
+  return test.includes(' > ') ? test : `${test} > runs`;
+}
+
+/** The file of a test a walk names. */
+function fileOf(test: string): string {
+  return test.split(' > ')[0]!;
 }
 
 /** What the record holds of the subject, by the label each region stands for. */

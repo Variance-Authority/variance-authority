@@ -65,6 +65,7 @@ interface Loaded {
   _type: string;
   _hooks: { type: string; location: object }[];
   _entries: Loaded[];
+  _use: object[];
 }
 const loaded = async (): Promise<Loaded> => {
   const playwright = createRequire(createRequire(import.meta.url).resolve('@playwright/test'));
@@ -76,7 +77,12 @@ const loaded = async (): Promise<Loaded> => {
 // Its first load compiles with Babel, which it loads only then: on a cold CI runner
 // that took five seconds, so it is paid here, as the file is imported, and
 // every case after finds the tree cached.
-await loaded();
+const layersOf = (suite: Loaded): { fixtures: object; location: object }[] => {
+  const first = suite._entries[0]!;
+  return '_entries' in first ? layersOf(first) : (first as unknown as { _testType: { fixtures: ReturnType<typeof layersOf> } })._testType.fixtures;
+};
+// Where the file extends its `test` with our fixtures, which Playwright says of each as it runs.
+const { location } = layersOf(await loaded()).find(({ fixtures }) => 'varianceRecorder' in fixtures)!;
 
 describe('enterDescribes', () => {
   // A worker that cannot say a hook's describe throws once, at setup, and the
@@ -133,6 +139,115 @@ describe('enterDescribes', () => {
     const { enterDescribes } = await fresh();
     expect(await enterDescribes(worker({ _requireFile: flags, file: flags }))).toBe(3);
     expect(await enterDescribes(worker({ _requireFile: flags, file: '/repo/tests/helper.ts' }))).toBe(0);
+  });
+
+  // Ours are the fixtures here: the file extends its `test` with them.
+  it.each([
+    ['a worker fixture', { title: 'varianceRecorder', phase: 'setup', location }, true],
+    // After a test that failed, Playwright tears it down while that test is still the one that runs.
+    ['a worker fixture torn down', { title: 'varianceRecorder', phase: 'teardown', location }, true],
+    ['a fixture of the test', { title: 'varianceDocuments', phase: 'setup', location }, false],
+    ['one the file does not declare', { title: 'unheard of', phase: 'setup', location }, true],
+    // Playwright shares a worker fixture of its own titled `context`, beside the test's.
+    ['the context Playwright makes for the test', { title: 'context', phase: 'setup', location: undefined }, false],
+    ['no fixture', undefined, undefined],
+  ])('says whether the worker shares the fixture that runs now: %s', async (_, fixture, shared) => {
+    const { enterDescribes, runsForWorker } = await fresh();
+    await enterDescribes(worker({ _requireFile: flags }));
+    expect(runsForWorker(worker({ _timeoutManager: { _running: { runnable: { fixture } } } }))).toBe(shared);
+  });
+
+  it('knows a fixture by the `extend` that declares it, whatever title it wears', async () => {
+    const { enterDescribes, runsForWorker } = await fresh();
+    const running = (fixture: object) => runsForWorker(worker({ _timeoutManager: { _running: { runnable: { fixture } } } }));
+    // An automatic worker fixture is set up before the first test, and so before its file is read.
+    expect(running({ title: 'depot', location: undefined })).toBe(true);
+    const [location, override] = [{ file: '/repo/fixtures.ts' }, { file: '/repo/more.ts' }];
+    const fixtures = layersOf(await loaded());
+    const layers = [
+      { location, fixtures: { shop: [() => {}, { scope: 'worker', title: 'page' }], cart: [() => {}, { title: 'a cart' }],
+        till: [() => {}, { title: 'a till' }], tills: [() => {}, { scope: 'worker', title: 'a till' }] } },
+      { location: override, fixtures: { shop: () => {} } },
+      { location: { file: '/repo/node_modules/playwright-depot/index.js' }, fixtures: { depot: [() => {}, { scope: 'worker' }] } },
+    ];
+    fixtures.push(...layers);
+    const use = { location: { file: flags }, fixtures: { cart: () => {}, context: () => {},
+      // For another `test` of the file: this one has no `elsewhere`, which Playwright's resolver reports.
+      stall: ({ elsewhere }: { elsewhere: unknown }) => elsewhere } };
+    (await loaded())._use.push(use);
+    try {
+      await enterDescribes(worker({ _requireFile: flags }));
+      expect(running({ title: 'page', location })).toBe(true);
+      expect(running({ title: 'a cart', location })).toBe(false);
+      // Where one `extend` gives two of them one title, either may be the one running.
+      expect(running({ title: 'a till', location })).toBe(true);
+      // A `test.use` overrides it from the file, which is no `extend`.
+      expect(running({ title: 'a cart', location: use.location })).toBe(false);
+      // Playwright shares a worker fixture of its own titled `context` too.
+      expect(running({ title: 'context', location: use.location })).toBe(false);
+      // An override that leaves the scope out has the one it overrides.
+      expect(running({ title: 'shop', location: override })).toBe(true);
+      // Playwright leaves out the location of a package whose folder name starts with its own too.
+      expect(running({ title: 'depot', location: undefined })).toBe(true);
+      expect(running({ title: 'a cart', location: undefined })).toBe(false);
+    } finally {
+      fixtures.splice(-layers.length);
+      (await loaded())._use.pop();
+    }
+  });
+
+  /** Playwright's own modules, as the worker's `require` caches them, whose resolver of fixtures a case replaces. */
+  const common = () => {
+    const playwright = createRequire(createRequire(import.meta.url).resolve('@playwright/test'));
+    const path = playwright.resolve('playwright/lib/common');
+    playwright(path);
+    return playwright.cache[path]!;
+  };
+  type Pool = { _registrations: Map<string, Record<string, unknown>> };
+  type PoolOf = new (...args: unknown[]) => Pool;
+  /** The installed resolver, whose every declaration no longer says `field`. */
+  const without = (field: string) => (FixturePool: PoolOf) =>
+    class extends FixturePool {
+      constructor(...args: unknown[]) {
+        super(...args);
+        for (const each of this._registrations.values()) delete each[field];
+      }
+    };
+  it.each([
+    ['there is no resolver', () => undefined],
+    ['the resolver keeps no declarations', () => class {}],
+    ['a declaration does not say its scope', without('scope')],
+    ['a declaration does not say where it stands', without('location')],
+    ['a declaration does not say its name', without('name')],
+  ])('takes a fixture for the worker\'s where %s', async (_, change) => {
+    const module = common();
+    const kept = module.exports as { fixtures: { FixturePool: PoolOf } };
+    module.exports = { ...kept, fixtures: { ...kept.fixtures, FixturePool: change(kept.fixtures.FixturePool) } };
+    const fixtures = layersOf(await loaded());
+    fixtures.push({ location: { file: '/repo/node_modules/playwright-depot/index.js' }, fixtures: { depot: [() => {}, { scope: 'worker' }] } });
+    try {
+      const { enterDescribes, runsForWorker } = await fresh();
+      await enterDescribes(worker({ _requireFile: flags }));
+      const running = (fixture: object) => runsForWorker(worker({ _timeoutManager: { _running: { runnable: { fixture } } } }));
+      expect([running({ title: 'varianceRecorder', location }), running({ title: 'depot', location: undefined })]).toEqual([true, true]);
+    } finally {
+      fixtures.pop();
+      module.exports = kept;
+    }
+  });
+
+  it('starts where suites do not say what `test.use` gave them, and takes such a fixture for the worker\'s', async () => {
+    const root = await loaded();
+    const { _use: kept } = root;
+    delete (root as Partial<Loaded>)._use;
+    try {
+      const { enterDescribes, runsForWorker } = await fresh();
+      await enterDescribes(worker({ _requireFile: flags }));
+      const fixture = { title: 'context', location: { file: flags } };
+      expect(runsForWorker(worker({ _timeoutManager: { _running: { runnable: { fixture } } } }))).toBe(true);
+    } finally {
+      root._use = kept;
+    }
   });
 
   it.each(['_type', '_hooks', '_entries'] as const)(

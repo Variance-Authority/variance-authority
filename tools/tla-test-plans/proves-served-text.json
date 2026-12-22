@@ -1,0 +1,63 @@
+{
+  "model": "tools/tla-test-plans/evidence/ProvesServedText.tla",
+  "replays": ["packages/sense/src/janus/served-text.tla.test.ts"],
+  "config": [
+    "INIT Init",
+    "NEXT Next",
+    "CHECK_DEADLOCK FALSE",
+    "INVARIANT Grounded"
+  ],
+  "checks": [
+    {
+      "name": "two breaks that may meet at one port",
+      "config": [
+        "CONSTANT Policy = \"contract\"",
+        "INVARIANTS Accounted CollisionsCostNoAnswer ApartRunsGoAtOnce Export"
+      ],
+      "cases": {
+        "file": "packages/sense/src/janus/served-text.cases.json",
+        "count": 27
+      }
+    },
+    {
+      "name": "a-stop-is-noticed",
+      "config": ["CONSTANT Policy = \"a-stop-is-noticed\""],
+      "violates": "Grounded"
+    },
+    {
+      "name": "a-read-is-served",
+      "config": ["CONSTANT Policy = \"a-read-is-served\""],
+      "violates": "Grounded"
+    },
+    {
+      "name": "a-load-is-served",
+      "config": ["CONSTANT Policy = \"a-load-is-served\""],
+      "violates": "Grounded"
+    },
+    {
+      "name": "a-sibling-vouches",
+      "config": ["CONSTANT Policy = \"a-sibling-vouches\""],
+      "violates": "Grounded"
+    },
+    {
+      "name": "alone-is-served",
+      "config": ["CONSTANT Policy = \"alone-is-served\""],
+      "violates": "Grounded"
+    },
+    {
+      "name": "never-again",
+      "config": ["CONSTANT Policy = \"never-again\"", "INVARIANT CollisionsCostNoAnswer"],
+      "violates": "CollisionsCostNoAnswer"
+    },
+    {
+      "name": "quit-at-first-silent",
+      "config": ["CONSTANT Policy = \"quit-at-first-silent\"", "INVARIANT CollisionsCostNoAnswer"],
+      "violates": "CollisionsCostNoAnswer"
+    },
+    {
+      "name": "one-at-a-time",
+      "config": ["CONSTANT Policy = \"one-at-a-time\"", "INVARIANT ApartRunsGoAtOnce"],
+      "violates": "ApartRunsGoAtOnce"
+    }
+  ]
+}

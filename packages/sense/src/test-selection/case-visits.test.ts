@@ -1,11 +1,10 @@
 // compass: variance-authority.reach.crossings
 import { describe, expect, it } from 'vitest';
-import { layerCaseIndex } from './case-layer.js';
+import { layerCaseIndex, repinnedCases } from './case-layer.js';
 import { decodeCaseVisits, encodeCaseVisits, visitsOf, visitsOverIndex, type ReachedVisit } from './case-visits.js';
 import { visitedRegions } from './case-readings.js';
 import { decodeExecutionIndex } from './execution-format.js';
 import { encodeAsSetExecutionIndex, openSetColumns } from './execution-set-format.js';
-import { repinnedCases } from './milestone-repin.js';
 import { ran } from './__fixtures__/case-indexes.js';
 
 /** What a case did: each path with the regions that ran there, and the regions that ran on no page. */

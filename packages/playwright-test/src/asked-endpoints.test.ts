@@ -15,6 +15,8 @@ interface Answer {
   readonly body: number;
   readonly status?: number;
   readonly worker?: boolean;
+  /** When it was sent, where it was. */
+  readonly started?: number;
   /** The page left before the whole answer arrived. */
   readonly cut?: boolean;
   /** The whole answer arrives once this is done. */
@@ -31,10 +33,12 @@ function caseIn(engine = 'chromium', at = 'http://shop.test/cart?token=secret') 
     stop,
     /** Asks `url`, and gives back what answers it. */
     asks: (url: string, { method = 'GET', type = 'fetch', frame = () => ({ page: () => page }) as object } = {}) => {
+      let requestStart = -1;
       let sizes: () => Promise<object> = () => Promise.reject(new Error('closed'));
-      const request = { resourceType: () => type, url: () => url, method: () => method, frame, sizes: () => sizes() };
+      const request = { resourceType: () => type, url: () => url, method: () => method, frame, sizes: () => sizes(), timing: () => ({ requestStart }) };
       context.emit('request', request);
       return async (answer: Answer) => {
+        requestStart = answer.started ?? -1;
         if (answer.cut !== true) sizes = async () => { await answer.whole; return { responseHeadersSize: answer.headers, responseBodySize: answer.body }; };
         context.emit('response', {
           request: () => request, status: () => answer.status ?? 200, fromServiceWorker: () => answer.worker === true, serverAddr: async () => answer.address,
@@ -63,10 +67,11 @@ it('keeps an endpoint nobody is known to have answered, and drops the doubt once
   asks('http://shop.test/api/out');
   await asks('http://shop.test/api/offline')({ ...SERVED, worker: true });
   await asks('http://shop.test/api/moved')({ ...MOCKED, status: 302 });
+  await asks('http://shop.test/api/left')({ ...MOCKED, started: 3 });
   asks('http://shop.test/api/price');
   await asks('http://shop.test/api/price')(SERVED);
 
-  expect(read()).toEqual([['GET /api/out', undefined], ['GET /api/offline', undefined], ['GET /api/moved', undefined], ['GET /api/price', 'server']]);
+  expect(read()).toEqual([['GET /api/out', undefined], ['GET /api/offline', undefined], ['GET /api/moved', undefined], ['GET /api/left', undefined], ['GET /api/price', 'server']]);
 });
 
 it('says the server answered a request no cache answers, though the page left before the whole answer arrived', async () => {

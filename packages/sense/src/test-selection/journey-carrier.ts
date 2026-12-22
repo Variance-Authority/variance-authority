@@ -3,7 +3,7 @@
  * request, or the trace the application already propagates.
  */
 
-import { JOURNEY_COOKIE } from '@variance-authority/wire';
+import { JOURNEY_COOKIE, cookieIn } from '@variance-authority/wire';
 import journeyTrace from './journey-trace.cjs';
 
 /**
@@ -14,15 +14,7 @@ import journeyTrace from './journey-trace.cjs';
  * use that and pass the value straight to `JourneyCollector.enter`.
  */
 export function journeyOf(cookieHeader: string | undefined): string | undefined {
-  if (cookieHeader === undefined) return undefined;
-  for (const pair of cookieHeader.split(';')) {
-    const equals = pair.indexOf('=');
-    if (equals < 0) continue;
-    if (pair.slice(0, equals).trim() !== JOURNEY_COOKIE) continue;
-    const value = pair.slice(equals + 1).trim();
-    return value.length === 0 ? undefined : value;
-  }
-  return undefined;
+  return cookieIn(cookieHeader, JOURNEY_COOKIE);
 }
 
 /**

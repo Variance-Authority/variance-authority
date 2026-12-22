@@ -19,7 +19,7 @@ import { physical } from '../physical.js';
 import { observedAttempt, recordedAttempt } from '../test-selection/attempts-record.js';
 import { switchedText, type BreakOperator, type BrokenSpan } from './break-text.js';
 import type { FineSite } from './fine-break.js';
-import type { ExtremePolicy, Stop, Verdict } from './extreme-policy.js';
+import type { ExtremePolicy, Served, Stop, Verdict } from './extreme-policy.js';
 import type { Placed } from './protection-runs.js';
 
 /** One break to try in the run: the file it is made in, its span and how it is broken, and the tests that entered it by their recorded names. */
@@ -68,6 +68,9 @@ export interface Repeating {
   /** Once `judged` has settled, whether a run's seam said what it planned, undefined when no run started or the first ended, stopped or serving nothing, before its seam could say: a runner without the seam repeats no case in place. */
   seamed(): boolean | undefined;
 }
+
+/** The text of an attempt the seam saw reach the break: the run's own, in the test's own process. The seam does not see a text another run served, so `other` is assumed. */
+const HIT: Served = { own: true, other: false, entered: true, ran: true };
 
 /** The seam, required first in every Node process a shared run starts: one that opens no attempt, as a process the case starts, says each break it reaches was reached outside any. */
 const SEAM = fileURLToPath(new URL('../test-selection/case-breaks.cjs', import.meta.url));
@@ -154,8 +157,14 @@ function onePass(run: RepeatRun, scratch: string, root: string, file: string, br
   });
   const made = breaks.map(() => false);
   const fine = new Set(breaks.flatMap(({ span }, id) => ('switched' in span ? [id] : [])));
-  // A branch taken always is asked of every case of the region around it, some of which never reach its condition.
-  const around = new Set(breaks.flatMap(({ operator }, id) => (operator === 'alwaysTaken' ? [id] : [])));
+  // The breaks of the regions around each one its case may miss: a fine break, and a branch taken always, which is asked of every case of the region around it.
+  const isAround = (outer: number, inner: number): boolean => {
+    const [a, b] = [breaks[outer]!, breaks[inner]!];
+    return outer !== inner && !fine.has(outer) && a.path === b.path && a.span.start <= b.span.start && a.span.end >= b.span.end;
+  };
+  const every = breaks.map((_, id) => id);
+  const mayMiss = every.filter((id) => fine.has(id) || breaks[id]!.operator === 'alwaysTaken');
+  const around = new Map(mayMiss.map((id) => [id, new Set(every.filter((at) => isAround(at, id)))]));
   const served: Record<string, string> = {};
   for (const [path, { source, ids }] of files) {
     const asker = caseBreaks.askerIn(source);
@@ -372,7 +381,7 @@ async function linesIn(out: string): Promise<Line[]> {
  * another pass when its case stalled, or a run of its own. `placed` reads a
  * stop at the line the checkout holds.
  */
-function judge(lines: readonly Line[], judged: readonly (readonly string[])[], made: readonly boolean[], idled: ReadonlySet<string>, root: string, asked: string, fine: ReadonlySet<number>, around: ReadonlySet<number>, policy: ExtremePolicy, placed: Placed): (ReadonlyMap<string, RepeatedEnd> | undefined)[] {
+function judge(lines: readonly Line[], judged: readonly (readonly string[])[], made: readonly boolean[], idled: ReadonlySet<string>, root: string, asked: string, fine: ReadonlySet<number>, around: ReadonlyMap<number, ReadonlySet<number>>, policy: ExtremePolicy, placed: Placed): (ReadonlyMap<string, RepeatedEnd> | undefined)[] {
   const outside = new Set<number>();
   const first = firstClean(lines);
   type Ended = Extract<Line, { reached: boolean }>;
@@ -421,8 +430,8 @@ function judge(lines: readonly Line[], judged: readonly (readonly string[])[], m
       const own = cases.get(name)?.hit;
       if (own === undefined) continue;
       if (!own.has(id)) {
-        // A fine break stands inside a region the test entered, and a branch taken always is asked of the cases of the region around it: a clean attempt that missed either says it was not reached. Any other region's break is the record's, so a clean attempt that missed it disagrees with the record.
-        if (!fine.has(id) && !around.has(id)) continue;
+        // A clean attempt that entered the region around a fine break, or around a branch taken always, and missed it says it was not reached. One that entered no such region may have been answered by another run's server, and says nothing.
+        if (![...(around.get(id) ?? [])].some((each) => own.has(each))) continue;
         verdicts.set(name, { verdict: 'notReached' });
         continue;
       }
@@ -440,7 +449,8 @@ function judge(lines: readonly Line[], judged: readonly (readonly string[])[], m
         continue;
       }
       const last = recordedAttempt(name, observedAttempt(1, 'fail', { message: end.message, stack: end.stack, name: end.error }), root);
-      const run = { stopped: end.failed, entered: true, last, asked, fine: fine.has(id) };
+      // The attempt reached the break in this process, so it ran over this run's text.
+      const run = { stopped: end.failed, text: HIT, last, asked, fine: fine.has(id) };
       const verdict = policy.verdict(run);
       const stop = verdict === 'proven' || verdict === 'noticed' || verdict === 'failed' ? placed(policy.stop(run)) : undefined;
       verdicts.set(name, { verdict, ...(stop === undefined ? {} : { stop }) });

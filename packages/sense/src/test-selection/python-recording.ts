@@ -34,6 +34,8 @@ interface Written {
   readonly nodeid: string;
   readonly file: string;
   readonly passed: boolean;
+  /** Whether pytest left another test of the same file out: `-k`, `-m`, a node id, or a plugin that drops tests. */
+  readonly narrowed: boolean;
   readonly duration: number;
   readonly lines: Readonly<Record<string, readonly number[]>>;
 }
@@ -71,7 +73,8 @@ export async function recordPython(run: PythonRun): Promise<number> {
       finished.push({
         filepath: testFile,
         // A non-zero exit no failed test explains is pytest stopping early or a file that did not collect: a file that wrote is not known to have finished.
-        complete: code === 0 && ran.every((test) => test.passed),
+        // A narrowed file ran in part, so the tests pytest left out keep the rows an earlier run gave them.
+        complete: code === 0 && ran.every((test) => test.passed && !test.narrowed),
         cases: ran.map((test) => finishedCase(test.nodeid, undefined, test.duration)),
       });
     }

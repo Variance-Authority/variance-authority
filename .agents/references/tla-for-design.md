@@ -37,6 +37,13 @@ dispute. When a production fix is needed, reproduce the failure in the replay
 before editing production code. When adding a pin for existing behavior, briefly
 break the decision in the code and check that the replay catches it.
 
+A replay is no caller. Before moving code out of a function so that a replay
+can drive it, ask which decision the model is of: that one is a pure function,
+and the replay calls it. The loop that acts on it stays where it runs, and an
+integration test covers it. `proves` had its rule for a second run inside a loop
+of its own, which only the replay called from outside.
+[PR #2957](https://github.com/Variance-Authority/variance-authority/pull/2957)
+
 After a partial rerun, go straight to ordinary repin when checking persisted
 carry provenance. Another `carry take` revalidates the new commit and can hide
 the loss of the older sibling's evidence. [PR #2849](https://github.com/Variance-Authority/variance-authority/pull/2849)
@@ -88,6 +95,11 @@ model that is wrong in the same way as the code.
 
 A replay that starts a program or reads a file it does not import names it with
 `/// <depends path="…" />`, or the recording cannot choose the replay for it.
+
+TLC stops a check after 30 s, and CI's runner is several times slower than a
+desk machine. When a model takes seconds here, ask which histories no law can
+tell apart, and leave out all but one of each. Show that the larger and the
+smaller model give the same answers before the larger one goes.
 
 After a deliberate contract change, regenerate the affected witnesses in the
 same shell, inspect the fixture diff, then verify and replay again.

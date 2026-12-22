@@ -1,4 +1,5 @@
 import type { Locator, Page, TestInfo } from '@playwright/test';
+import { attemptJourney } from './attempt-journey.js';
 import type { Observed } from './evidence.js';
 import { createDeclarationReader } from '@variance-authority/playwright';
 import { createPlaywrightRenderer } from '@variance-authority/playwright/renderer';
@@ -116,8 +117,11 @@ export async function createVariance(
   // An additive helper is commonly called after the suite has navigated, so a
   // head sees this execution from here on rather than from the first request.
   // Callers who want the whole journey call `createVariance` before navigating.
+  const attempt =
+    recorder === undefined || owner === undefined
+      ? undefined
+      : attemptJourney(() => recorder.join(owner, run.baseURL), (why) => recorder.doubt(owner, why));
   if (recorder !== undefined && owner !== undefined) {
-    await recorder.join(page, owner, run.baseURL);
     if (info !== undefined) await enterDescribes(info).then((tests) => recorder.declares(info, tests), uncounted);
     else uncounted(new Error("it was not given Playwright's `testInfo`, the only place that says how many tests the spec declares"));
   }
@@ -156,6 +160,8 @@ export async function createVariance(
       : options.renderer;
 
   const declared = createDeclarationReader(page, { global: AGENT });
+  // Last, as nothing after it can fail: the caller has no `close` to take it off with.
+  await attempt?.carry(page.context());
 
   return {
     observe: async (locator, varianceOptions) => {
@@ -187,7 +193,7 @@ export async function createVariance(
     close: async () => {
       if (closed) return;
       closed = true;
-      await declared.close();
+      await declared.close().finally(() => attempt?.end());
       await recorder?.close();
       if (ownsRenderer) await renderer!.close();
       await owned?.sweep();

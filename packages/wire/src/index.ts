@@ -67,6 +67,22 @@ export const JOURNEY_COOKIE = 'variance-authority-journey';
 export const RETURN_COOKIE = 'variance-authority-return';
 
 /**
+ * Both cookies of one execution, in the shape a browser context takes them.
+ *
+ * They are scoped to the whole origin of `address`: a browser reads a path in
+ * it as the cookie's own, and would send neither to a service that answers
+ * beside the application. The address is an http or https one, which whoever
+ * mints has judged.
+ */
+export function journeyCookies(address: string, journey: string, answersOn: string): { name: string; value: string; url: string }[] {
+  const url = new URL(address).origin;
+  return [
+    { name: JOURNEY_COOKIE, value: journey, url },
+    { name: RETURN_COOKIE, value: answersOn, url },
+  ];
+}
+
+/**
  * The variable naming where a watcher listens, which is the address
  * `variance watch` prints. A run reads it to say what its tests are doing, and
  * a head reads it to say what a request nobody drove entered.
@@ -260,8 +276,12 @@ function addressIn(value: string | undefined): string | undefined {
 
 const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]', '::1']);
 
-/** One cookie, read out of a `Cookie` header. */
-function cookieIn(header: string | undefined, name: string): string | undefined {
+/**
+ * One cookie, read out of a `Cookie` header, or `undefined` where it is absent
+ * or empty. {@link channelFrom} reads both of an execution's with it, so a
+ * driver that asks it whether a request carried them gets the service's answer.
+ */
+export function cookieIn(header: string | undefined, name: string): string | undefined {
   if (header === undefined) return undefined;
   for (const pair of header.split(';')) {
     const equals = pair.indexOf('=');

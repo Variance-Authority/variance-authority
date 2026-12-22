@@ -92,6 +92,8 @@ export interface StitchJourneysOptions {
   readonly heads: readonly string[];
   /** Which subject each journey the driver minted belonged to. */
   readonly owners: ReadonlyMap<string, string>;
+  /** The journeys the driver minted for no subject: what a head ran for one is every subject's. */
+  readonly ownerless?: ReadonlySet<string>;
   /** Inputs each subject's observation depended on, by subject. */
   readonly preconditions?: ReadonlyMap<string, readonly CoveragePrecondition[]>;
   /**
@@ -170,7 +172,7 @@ export function stitchJourneys(options: StitchJourneysOptions): StitchedJourneys
     // A notice says an account is coming and carries nothing of its own.
     if (report.opened !== undefined) continue;
     const common = shared.get(report.head) ?? new Map<ModuleId, Set<number>>();
-    if (report.journey === UNATTRIBUTED) {
+    if (report.journey === UNATTRIBUTED || options.ownerless?.has(report.journey) === true) {
       add(common, report.modules, (module) => module.hits);
       shared.set(report.head, common);
       continue;

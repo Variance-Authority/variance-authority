@@ -7,7 +7,7 @@
       "observedAtThirdPush": {
         "A": "P1",
         "B1": "P2",
-        "B2": "M2",
+        "B2": "M3",
         "main": "M3"
       },
       "ranOnSecondPush": [
@@ -27,7 +27,7 @@
       "observedAtThirdPush": {
         "A": "P1",
         "B1": "P2",
-        "B2": "M2",
+        "B2": "M3",
         "main": "M3"
       },
       "ranOnSecondPush": [

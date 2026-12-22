@@ -1,6 +1,8 @@
 import { native } from '../addon.js';
 import type { NativeCaseEdit, NativeCaseRunFiles } from '../native-journey.js';
-import { openSetExecutionIndex, type OpenedSetExecutionIndex } from './execution-set-format.js';
+import { linesOf, movedLines, type CaseLines } from './case-lines.js';
+import { visitsOf } from './case-visits.js';
+import { decodeSetExecutionIndex, encodeAsSetExecutionIndex, openSetColumns, openSetExecutionIndex, type OpenedSetExecutionIndex } from './execution-set-format.js';
 import { whyAbsent } from './native-modules.js';
 import type { Edit, EditOf } from './region-edit.js';
 
@@ -54,6 +56,64 @@ export function layerCaseIndex(previous: Uint8Array | undefined, fresh: Uint8Arr
     ...(before == null ? {} : { before, beforeModules }),
     ...(unlined.length === 0 ? {} : { unlined }),
   };
+}
+
+/**
+ * The milestone's case index with the cases of `tests` laid over it from the
+ * record's own, and of each file in `partly` only the cases it names, beside
+ * the milestone's others. Without either there is nothing this checkout's
+ * cases could be laid on, and the record carries none. `edit` gives, of a
+ * module, the edit from the text the milestone cut it at to the text this
+ * checkout did. `kept` is the ids of the record's own cases it holds, and
+ * `laid` the index they were laid from, which names the modules that now stand
+ * at this checkout's text; absent when none was.
+ */
+export function repinnedCases(
+  milestone: Uint8Array | undefined,
+  own: Uint8Array | undefined,
+  tests: ReadonlySet<string>,
+  edit?: EditOf,
+  partly: ReadonlyMap<string, ReadonlySet<string>> = new Map(),
+): { readonly merged: Uint8Array | undefined; readonly kept: readonly string[]; readonly laid?: Uint8Array } {
+  const opened = own === undefined ? undefined : openSetExecutionIndex(own);
+  if (own === undefined || opened === undefined || tests.size + partly.size === 0) return { merged: milestone, kept: [] };
+  const index = decodeSetExecutionIndex(own);
+  // Crossings name a case by its position, so the kept cases are renumbered.
+  const at = new Map<number, number>();
+  const cases = index.tests.filter((test, position) => {
+    if (!tests.has(test.file) && partly.get(test.file)?.has(test.id) !== true) return false;
+    at.set(position, at.size);
+    return true;
+  });
+  // A module no kept case entered keeps the milestone's layout of it. One that
+  // is kept keeps its regions in place, so the owners it recorded still hold;
+  // they are carried by place, as two cuts of one file can stand side by side.
+  const kept = index.modules.flatMap((module, place) => {
+    const blocks = module.blocks.map((block) => ({
+      ...block,
+      crossings: block.crossings.flatMap((crossing) => {
+        const test = at.get(crossing.test);
+        return test === undefined ? [] : [{ ...crossing, test }];
+      }),
+    }));
+    return blocks.some((block) => block.crossings.length > 0) ? [{ module: { ...module, blocks }, owner: opened.modules[place]?.owner, place }] : [];
+  });
+  // A kept case's lines and visits name its modules by place, so they follow the kept modules.
+  const columns = openSetColumns(own);
+  const moved = new Map(kept.map(({ place }, to) => [place, to]));
+  const follow = (held: CaseLines): CaseLines => movedLines(held, (place) => moved.get(place));
+  const lines = [...at.keys()].map((position) => {
+    const held = linesOf(columns?.testLines, position);
+    return held && follow(held);
+  });
+  const visits = [...at.keys()].map((position) => {
+    const held = visitsOf(columns?.testVisits, position);
+    return held && { ...held, on: follow(held.on) };
+  });
+  const fresh = encodeAsSetExecutionIndex({ tests: cases, modules: kept.map(({ module }) => module) }, kept.map(({ owner }) => owner), { lines, visits });
+  const files = [...tests];
+  const { merged, last } = layerCaseIndex(milestone, fresh, { ran: [...files, ...partly.keys()], finished: files, before: false }, edit);
+  return { merged, kept: last, laid: fresh };
 }
 
 /** One run laid by {@link layCaseRun}: its layers, and the readings section laid with them; absent when it holds none. */
