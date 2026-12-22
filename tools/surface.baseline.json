@@ -3502,6 +3502,7 @@
         "GrowUnbased": "interface",
         "GrowUnplaced": "interface",
         "GrowVerdict": "interface",
+        "UnneededParts": "interface",
         "enteredBy": "function",
         "growCallers": "function",
         "growCloses": "function",
