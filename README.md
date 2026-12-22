@@ -15,8 +15,9 @@
 
 Variance Authority records which lines each test runs, in the test runner you
 already use. When you change a line, that record picks the tests to run. When a
-test fails, it shows where the failing run went a different way from a passing
-one. Visual review traces a changed screen to the line that changed it.
+test fails, it can show where the failing run went a different way from a passing
+one. Visual review names the component behind a changed screen, and where it is
+in your source.
 
 [Documentation](https://variance-authority.dev) ·
 [Set up your runner](docs/supported-frameworks.md) ·
@@ -25,7 +26,8 @@ one. Visual review traces a changed screen to the line that changed it.
 
 ## One changed line, 6 test files instead of 201
 
-Change one line in [Zod](docs/selection-zod.md), a library with 202 test files:
+Change one line of the Russian locale in [Zod](docs/selection-zod.md), a library
+with 202 test files:
 
 | Choose tests by | Test files to run |
 | --- | ---: |
@@ -34,9 +36,10 @@ Change one line in [Zod](docs/selection-zod.md), a library with 202 test files:
 | **The record of what each test ran** | **6** |
 
 Two of the six ran the changed line. The other four have no complete record, so
-they always run. The six took 1.5 seconds, and the whole suite 8.2. Over sixty real commits,
-the record skipped 57% of the test file runs, and recording added no measurable
-time. [The method and the scripts](docs/selection-zod.md) are public.
+they always run. On an M4 Max with Node 26, the six took 1.5 seconds and the
+whole suite 8.2. Over sixty real commits, the record skipped 57% of the test file
+runs, and recording added no measurable time. [The method and the
+scripts](docs/selection-zod.md) are public.
 
 ## What you can do with it
 
@@ -47,7 +50,8 @@ time. [The method and the scripts](docs/selection-zod.md) are public.
   run](docs/test-stories.md) of the same test, down to the branch and the value
   that differ.
 - **Review what changed on screen.** [Approve a visual change](docs/flows.md)
-  knowing which component and which line caused it, on machines you control.
+  knowing which component is behind it and where it is in your source, on
+  machines you control.
 - **Catch a test rewritten to pass.** [Run the old tests on the new
   code](docs/janus.md) when a change edits both.
 - **Find what no test checks.** [List the code a change leaves
@@ -70,8 +74,8 @@ You need Node.js 22.15 or newer.
    [Cargo](docs/rust.md)
 2. Run the whole suite once. That run writes the record.
 3. Change a line and run your tests again with `VARIANCE_AUTHORITY_SINCE` set.
-   Left empty, as here, it compares your files with the commit the record was
-   made at:
+   Left empty, as here, it checks each test file against what changed since that
+   file last ran to the end:
 
 ```bash
 $ VARIANCE_AUTHORITY_SINCE= npm test
@@ -83,16 +87,19 @@ others, the runner's page gives the command.
 
 ## Why you can trust a skipped test
 
-- **It runs everything when it is unsure.** If the record is missing or
-  incomplete, CI runs every test file, and the first line of output says why.
-- **The rule is model-checked.** The decision to skip a test is modelled in
+- **No record, no skip.** Without a record, CI runs every test file, and the
+  first line of output says why. A test file whose last recorded run failed or
+  stopped early always runs.
+- **The safeguards are model-checked.** In CI, a test with a missing or
+  incomplete record must never be skipped. That rule is written in
   [TLA+](https://lamport.azurewebsites.net/tla/tla.html). Our CI checks the
   model, checks that deliberately wrong versions of the rule fail, and replays
-  the model's cases against the real code. [What the model
-  covers](docs/selection-safety.md#the-rule-is-model-checked).
-- **The whole suite still runs on your main branch.** That run makes the record.
-  It also catches [what a skip can miss](docs/selection-safety.md#what-no-record-shows),
-  such as a file a test reads without importing it.
+  cases from it against the real code. [What the models cover, and what they do
+  not](docs/selection-safety.md#the-safeguards-are-model-checked).
+- **Your main branch is the backstop.** Keep running the whole suite there. That
+  run makes the record your branches read, and it catches [what a skip can
+  miss](docs/selection-safety.md#what-no-record-shows), such as a change to a
+  file a test reads without importing it.
 - **You can watch before you skip.** [Compare its choice with your full
   run](docs/selection-safety.md#try-it-before-it-skips-anything) on your own pull
   requests until you are convinced.
@@ -104,8 +111,8 @@ others, the runner's page gives the command.
 | ![A blue Variance button before the change.](examples/readme-case/artifacts/before.png) | ![The same Variance button in purple after the change.](examples/readme-case/artifacts/after.png) | ![The generated image diff, highlighting the repainted button in red.](examples/readme-case/artifacts/diff.png) |
 
 The [generated report](examples/readme-case/artifacts/report.txt) lists one
-change to review: the `Button` component changed colour, nobody declared that
-change, and line 9 of `Button.js` caused it.
+change to review: the `Button` component changed colour, and nobody declared that
+change. The component is at line 9 of `Button.js`.
 
 ```text
 1 root(s): 0 authorized, 1 to review, 0 violation(s).
@@ -133,6 +140,10 @@ your tests already reach:
 - [Follow a change through a small shop](examples/checkout-case), from the edit
   to the failing test. The [external cases](cases/README.md) run real hosts and
   runners.
+- Run a smaller example: [choose UI states from the source
+  graph](examples/selection-reuse), [find a change that moves no
+  pixel](examples/structural-change), or [separate an edit from an unstable
+  image](examples/dynamic-route-flake).
 - Read [what each package is for](docs/architecture.md#packages) and [why the
   project exists](docs/first-principles.md).
 
