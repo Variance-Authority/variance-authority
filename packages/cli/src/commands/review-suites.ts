@@ -79,13 +79,13 @@ export function nearestOfEach<P extends SuitePart>(parts: readonly P[], rank: (p
  *
  * `own` is the named suite's answer, read from `named.index`. Another suite
  * answers for a changed file only when it ran the file as the tree holds it
- * ({@link ranAsTree}): its cases then
- * ran the change, and a row recorded over other text holds those of the old code. The suites are joined as the handover joins them, by
- * {@link nearestOfEach}: each region is the part of the suite that came
- * nearest, and a named suite that ran the file as other text gives way to the
- * suites that ran it as the tree. When no other suite did, the named suite's
- * answer stands. A suite whose record cannot be read is left out here; the
- * coverage beside the review names it.
+ * ({@link ranAsTree}): its cases then ran the change, and a row recorded over
+ * other text holds those of the old code. The suites are joined as the
+ * handover joins them, by {@link nearestOfEach}: each region is the part of
+ * the suite that came nearest, and a named suite that ran the file as other
+ * text gives way to the suites that ran it as the tree. When no other suite
+ * did, the named suite's answer stands. A suite whose record cannot be read is
+ * left out here; the coverage beside the review names it.
  */
 export async function everySuiteRegions(
   root: string,

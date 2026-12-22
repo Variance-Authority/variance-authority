@@ -2,22 +2,14 @@
 /**
  * What a change did, and what the run after it did about it.
  *
- * Every answer in this file has an owner elsewhere, and this file only joins
- * them for the reader who has to decide whether to merge. The diff is git's.
- * The kind of edit is the addon's reading of both texts. Which cases entered a
- * changed line is the case index's. How far a test sits from the file is the
- * file graph's. What a config change reaches is each test's declared
- * preconditions. What an install moved is the lockfile's. Nothing is measured
- * here that one of those already knows.
+ * Every answer here has an owner elsewhere, and this file only joins them for
+ * the reader who has to decide whether to merge.
  *
- * It runs after the suite, so the record it reads already describes the change.
- * That fixes two coordinates. The change starts where the recording stood
- * before the first run at this commit, when git says it is an ancestor: the
- * runs record keeps that commit, since the snapshot names this one. And what
- * the change wrote is told in the working tree's lines, so coverage reads the
- * diff reversed, and a record cut from another text is carried to those lines
- * first, while the reading of each edit reads it forward, against the text it
- * replaced.
+ * The change starts where the recording stood before the first run at this
+ * commit, when git says it is an ancestor: the runs record keeps that commit,
+ * since the snapshot names this one. What the change wrote is told in the
+ * working tree's lines, so coverage reads the diff reversed, while the reading
+ * of each edit reads it forward, against the text it replaced.
  */
 
 import { existsSync, realpathSync } from 'node:fs';
