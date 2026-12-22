@@ -90,10 +90,12 @@ requested == state.requested
 pending == state.pending
 
 Export == IF state.stage # 5 THEN TRUE ELSE PrintT("VARIANCE_TEST_PLAN " \o ToJson([
-  baseline |-> [end |-> state.baseline, reached |-> state.baselineReach],
-  beforeChangedRun |-> state.beforeChangedRun,
-  beforeGrowth |-> [end |-> state.baselineOnBreak, reached |-> state.changedReach],
-  added |-> state.probes,
-  restored |-> [tests |-> state.restored, reached |-> state.restoredReach]
+  question |-> [scenario |-> "a changed decision the recorded case reached"],
+  answers |-> [
+    baseline |-> [end |-> state.baseline, reached |-> state.baselineReach],
+    beforeChangedRun |-> state.beforeChangedRun,
+    beforeGrowth |-> [end |-> state.baselineOnBreak, reached |-> state.changedReach],
+    added |-> state.probes,
+    restored |-> [tests |-> state.restored, reached |-> state.restoredReach]]
 ]))
 ===========================================================================

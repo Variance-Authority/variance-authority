@@ -99,16 +99,17 @@ gaps == IF ~published THEN {} ELSE {Question(f) : f \in {g \in Asked : Answer(g)
 
 \* The comparisons the tests replay.
 Step(edited, committed, run) == [edited |-> edited, committed |-> committed, run |-> run]
-Journeys == {
-  <<0, <<Step(None, TRUE, "whole"), Step("refund", FALSE, "part")>>>>,
-  <<0, <<Step("refund", TRUE, "partStopped")>>>>,
-  <<0, <<Step("applyDiscount", TRUE, "part")>>>>,
-  <<0, <<Step("refund", TRUE, "shorter")>>>>,
+Journeys ==
+  "an edit nobody committed, and a run in part" :> <<0, <<Step(None, TRUE, "whole"), Step("refund", FALSE, "part")>>>>
+  @@ "an edit to refund, and a run in part that stopped" :> <<0, <<Step("refund", TRUE, "partStopped")>>>>
+  @@ "an edit to applyDiscount, and a run in part" :> <<0, <<Step("applyDiscount", TRUE, "part")>>>>
+  @@ "an edit to refund, and a whole run of fewer cases" :> <<0, <<Step("refund", TRUE, "shorter")>>>>
   \* Both records leave `refunds` unknown, and the case the earlier one had in `refund` left it.
-  <<1, <<Step("refund", TRUE, "partBoth"), Step(None, TRUE, "part")>>>>,
+  @@ "two runs in part, with refund edited before the first" :> <<1, <<Step("refund", TRUE, "partBoth"), Step(None, TRUE, "part")>>>>
   \* The same, over text nobody edited: `refunds` is known to enter, so fewer do.
-  <<1, <<Step(None, TRUE, "partBoth"), Step(None, TRUE, "part")>>>>}
-Export == (published /\ Scope \in Journeys) => PrintT("VARIANCE_TEST_PLAN " \o ToJson(
-  [base |-> state.base, history |-> state.history,
-   answer |-> [f \in Functions |-> IF f \in Asked THEN Answer(f) ELSE "not asked"]]))
+  @@ "two runs in part over one text" :> <<1, <<Step(None, TRUE, "partBoth"), Step(None, TRUE, "part")>>>>
+Export == published => \A scenario \in DOMAIN Journeys :
+  Journeys[scenario] = Scope => PrintT("VARIANCE_TEST_PLAN " \o ToJson(
+    [question |-> [scenario |-> scenario, base |-> state.base, history |-> state.history],
+     answers |-> [f \in Functions |-> IF f \in Asked THEN Answer(f) ELSE "not asked"]]))
 =============================================================================

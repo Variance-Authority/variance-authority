@@ -118,7 +118,7 @@ ReplayKind ==
 Export ==
     IF Replay
     THEN PrintT("VARIANCE_TEST_PLAN " \o ToJson(
-        [cuts |-> ReplayKind, selected |-> selected,
-         kept |-> {test \in Tests : baseOf[test] = "S"}]))
+        [question |-> [cuts |-> ReplayKind],
+         answers |-> [selected |-> selected, kept |-> {test \in Tests : baseOf[test] = "S"}]]))
     ELSE TRUE
 =============================================================================

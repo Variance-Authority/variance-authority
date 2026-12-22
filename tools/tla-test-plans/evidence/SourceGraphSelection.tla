@@ -57,5 +57,6 @@ AdmitsWhileUnresolved == published /\ gaps # {} => state.admits
 NoMissedFailure == published /\ state.input.fails => state.admits
 
 Export == IF ~published THEN TRUE ELSE PrintT("VARIANCE_TEST_PLAN " \o ToJson(
-  [name |-> state.input.name, decision |-> state.decision, admits |-> state.admits, fails |-> state.input.fails]))
+  [question |-> [name |-> state.input.name, fails |-> state.input.fails],
+   answers |-> [decision |-> state.decision, admits |-> state.admits]]))
 =============================================================================
