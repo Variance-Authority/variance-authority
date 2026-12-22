@@ -69,12 +69,31 @@ impl Resolvers {
     fn governing(&self, from: &Path, kind: ResolutionKind) -> Governing {
         let (tsconfig, modules) = self.project_for(from, kind);
         let directory = from.parent().unwrap_or(from).to_owned();
-        let project = tsconfig.as_ref().map(|config| config.path().to_owned());
-        // The outer map already separates directories. Only neighbours share these shards.
+        let project = tsconfig.map(|config| config.path().to_owned());
+        let packages = Arc::clone(&self.answers.entry((project.clone(), self.package_scope(&directory), kind)).or_default());
+        // The outer map already separates directories, and only neighbours share
+        // these shards. A directory that is its own package scope keeps the table
+        // made above, which the whole scope shares.
         let answers = Arc::clone(&self.answers.entry((project, directory, kind)).or_insert_with(|| {
             Arc::new(Answers::with_shard_amount(2))
         }));
-        Governing { modules, answers, tsconfig }
+        Governing { modules, answers, packages }
+    }
+
+    /// The nearest directory, `directory` included, that holds a `node_modules` or
+    /// a `package.json`; empty when none does. Nothing below it installs a package
+    /// or names one, so under one project a package request reads the same from
+    /// everywhere in it.
+    fn package_scope(&self, directory: &Path) -> PathBuf {
+        if let Some(known) = self.package_scopes.get(directory) { return known.clone(); }
+        let holds = |name| self.canonical_if_present(&directory.join(name)).is_some();
+        let scope = if holds("node_modules") || holds("package.json") {
+            directory.to_owned()
+        } else {
+            directory.parent().map_or_else(PathBuf::new, |parent| self.package_scope(parent))
+        };
+        self.package_scopes.insert(directory.to_owned(), scope.clone());
+        scope
     }
 
     /// The same runtime order supplies both a landed repository path and the
@@ -85,13 +104,8 @@ impl Resolvers {
         mut candidates: Option<&mut Vec<String>>, allow_root_paths: &mut bool, project: impl Fn(Spelling, Resolution) -> Target<T>,
     ) -> Option<T> {
         let package = package_request(request);
-        // A relative request reaches OXC only past the listing — most often a
-        // directory whose manifest names its entry — so what OXC tried for it,
-        // a missing `source` target too, is recorded as a package's is.
-        let witnessed = package || crate::specifier::is_relative(request);
         let mut attempt = |resolver: &Resolver, conditions: &Resolver| {
-            let witnesses = candidates.as_deref_mut().filter(|_| witnessed).map(|paths| (root, paths));
-            let target = match self.lookup(resolver, conditions, from, request, ResolutionKind::Runtime, witnesses, None)? {
+            let target = match self.lookup(resolver, conditions, from, request, ResolutionKind::Runtime, (root, candidates.as_deref_mut()), None)? {
                 Target::File(file) => project(Spelling::Request(request), file),
                 Target::ConditionsOnly => Target::ConditionsOnly,
                 Target::NoFile => Target::NoFile,
@@ -132,13 +146,7 @@ impl Resolvers {
         for path in paths.config.resolve_path_alias(request) {
             let path = path.normalize();
             let Some(mapped) = path.to_str() else { continue };
-            let witnesses = candidates.as_deref_mut().map(|paths| {
-                if let Ok(relative) = path.strip_prefix(root) {
-                    paths.push(relative.to_string_lossy().replace('\\', "/"));
-                }
-                (root, paths)
-            });
-            match self.lookup(&paths.resolver, &paths.resolver, from, mapped, ResolutionKind::Runtime, witnesses, Some(root)) {
+            match self.lookup(&paths.resolver, &paths.resolver, from, mapped, ResolutionKind::Runtime, (root, candidates.as_deref_mut()), Some(root)) {
                 None => continue,
                 Some(Target::File(file)) => {
                     if let Target::File(file) = project(Spelling::Mapped(&paths.emitted), file) { return Some(file); }

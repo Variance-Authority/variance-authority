@@ -392,6 +392,32 @@ describe('a diff of files in no language this build reads', () => {
   });
 });
 
+describe('an index updated after the entry a package prefers appears', () => {
+  it('names the importer that now reaches it, under a named project', async () => {
+    const root = checkout({
+      '.gitignore': 'node_modules\n.variance\n',
+      'variance.config.json': '{ "typescript": { "tsconfig": "tsconfig.json" } }\n',
+      'tsconfig.json': '{}\n',
+      'package.json': '{ "private": true, "workspaces": ["packages/*"] }\n',
+      'packages/provider/package.json': '{ "name": "provider", "source": "./preferred/value.js", "main": "./legacy/value.js" }\n',
+      'packages/provider/legacy/value.js': 'export const value = 1;\n',
+      'packages/app/src/value.ts': "import { value } from 'provider';\nexport const used = value;\n",
+    });
+    mkdirSync(join(root, 'node_modules'));
+    symlinkSync(join(root, 'packages/provider'), join(root, 'node_modules/provider'));
+    await main(['index'], { out: () => {}, err: () => {} });
+
+    commit(root, { 'packages/provider/preferred/value.js': 'export const value = 2;\n' }, 'the preferred entry');
+    await main(['index'], { out: () => {}, err: () => {} });
+    commit(root, { 'packages/provider/preferred/value.js': 'export const value = 3;\n' }, 'an edit of it');
+
+    const said = await reach(['reach', '--since', 'HEAD~1']);
+
+    expect(said.code).toBe(EXIT_CLEAN);
+    expect(said.out.trim().split('\n')).toContain('packages/app/src/value.ts');
+  });
+});
+
 it.todo(
   'a file the diff renames is walked once, under its new path, and is not named as deleted — needs a `git mv` fixture under `a file the diff deletes`',
 );
