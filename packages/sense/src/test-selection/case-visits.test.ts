@@ -1,11 +1,10 @@
 // compass: variance-authority.reach.crossings
 import { describe, expect, it } from 'vitest';
-import { layerCaseIndex } from './case-layer.js';
+import { layerCaseIndex, repinnedCases } from './case-layer.js';
 import { decodeCaseVisits, encodeCaseVisits, visitsOf, visitsOverIndex, type ReachedVisit } from './case-visits.js';
 import { visitedRegions } from './case-readings.js';
 import { decodeExecutionIndex } from './execution-format.js';
 import { encodeAsSetExecutionIndex, openSetColumns } from './execution-set-format.js';
-import { repinnedCases } from './milestone-repin.js';
 import { ran } from './__fixtures__/case-indexes.js';
 
 /** What a case did: each path with the regions that ran there, and the regions that ran on no page. */
@@ -105,7 +104,7 @@ describe('a case\'s visits carried between runs', () => {
   });
 
   it('keeps the paths of the checkout\'s cases when a repin lays them over a newer milestone', () => {
-    expect(read(repinnedCases(index({ [B]: RETURNS }), index({ [A]: BUYS, [B]: { visits: [], elsewhere: ['src/shop.ts#home'] } }), new Set(['a.spec.ts']))!)).toEqual({
+    expect(read(repinnedCases(index({ [B]: RETURNS }), index({ [A]: BUYS, [B]: { visits: [], elsewhere: ['src/shop.ts#home'] } }), new Set(['a.spec.ts'])).merged!)).toEqual({
       [A]: BUYS,
       [B]: RETURNS,
     });

@@ -176,17 +176,16 @@ export function lastRunsOf(place: TestPlace, test: string, cases: readonly Pick<
   const runs = [place, ...(place.partly ?? [])];
   if (place.partly === undefined || cases === undefined || cases.length === 0) return [{ runs }];
   const groups = new Map<string, { readonly runs: readonly TestPlace[]; readonly cases: string[] }>();
-  const parts = partsNewestFirst(place, test);
   for (const one of cases) {
-    const last = lastRanIn(place, parts, one.id);
+    const last = lastRanIn(place, test, one.id);
     const key = last.map((run) => runs.indexOf(run)).join(' ');
     const group = groups.get(key) ?? { runs: last, cases: [] };
     group.cases.push(one.name);
     groups.set(key, group);
   }
-  const apart = [...groups.values()];
-  if (apart.length === 1) return [{ runs: apart[0]!.runs }];
-  return apart.map((part) => ({ runs: part.runs, cases: [...new Set(part.cases)].sort(codeUnitOrder) }));
+  const parts = [...groups.values()];
+  if (parts.length === 1) return [{ runs: parts[0]!.runs }];
+  return parts.map((part) => ({ runs: part.runs, cases: [...new Set(part.cases)].sort(codeUnitOrder) }));
 }
 
 /** The one cycle a story can answer for, after allowing for later partial runs with unknown case membership. */
@@ -201,40 +200,17 @@ export function storyRunFor(place: TestPlace | undefined, test: Pick<ExecutionTe
   return run.storyRun;
 }
 
-/** A run that ran a file in part, with the ids of the cases it laid of it; absent when it does not say. */
-interface PartRun {
-  readonly run: TestPlace;
-  readonly ran?: ReadonlySet<string>;
-}
-
-/** The runs that ran `test` in part, newest first. */
-function partsNewestFirst(place: TestPlace, test: string): readonly PartRun[] {
-  return [...(place.partly ?? [])].reverse().map((run) => {
-    const ran = run.cases?.[test];
-    return ran === undefined ? { run } : { run, ran: new Set(ran) };
-  });
-}
-
 /**
- * The runs case `id` of a file may have last run in: the latest that names it
+ * The runs case `id` of `test` may have last run in: the latest that names it
  * among the cases it laid, else the one that last finished the file, then each
  * later run that ran the file in part and does not say which of its cases.
  */
-function lastRanIn(place: TestPlace, parts: readonly PartRun[], id: string): readonly TestPlace[] {
+function lastRanIn(place: TestPlace, test: string, id: string): readonly TestPlace[] {
   const maybe: TestPlace[] = [];
-  for (const { run, ran } of parts) {
-    if (ran === undefined) maybe.unshift(run);
-    else if (ran.has(id)) return [run, ...maybe];
+  for (const part of [...(place.partly ?? [])].reverse()) {
+    const ran = part.cases?.[test];
+    if (ran === undefined) maybe.unshift(part);
+    else if (ran.includes(id)) return [part, ...maybe];
   }
   return [place, ...maybe];
-}
-
-/** The cases of `test` later partial runs named, where one run is known to have last run each and `counts` accepts it. */
-export function laidLast(place: TestPlace, test: string, counts: (run: TestPlace) => boolean): ReadonlySet<string> {
-  const parts = partsNewestFirst(place, test);
-  const named = new Set(parts.flatMap(({ ran }) => [...(ran ?? [])]));
-  return new Set([...named].filter((id) => {
-    const last = lastRanIn(place, parts, id);
-    return last.length === 1 && counts(last[0]!);
-  }));
 }

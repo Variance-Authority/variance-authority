@@ -3,13 +3,12 @@
 
 import { describe, expect, it } from 'vitest';
 import { index, ran, read } from './__fixtures__/case-indexes.js';
-import { layerCaseIndex } from './case-layer.js';
+import { layerCaseIndex, repinnedCases } from './case-layer.js';
 import { caseMotion } from './case-motion.js';
 import { CrossingSets } from './crossing-sets.js';
 import { decodeExecutionIndex } from './execution-format.js';
 import { NO_OWNER } from './format-layout.js';
 import { encodeSetExecutionIndex, openSetExecutionIndex, type SetExecutionModule } from './execution-set-format.js';
-import { repinnedCases } from './milestone-repin.js';
 
 /** A region with its lines: kind, name, first and last line, the cases that called it, and whether it ran while the module loaded. */
 type Nested = readonly [kind: string, name: string, lines: readonly [number, number], callers: readonly string[], loaded?: boolean];
@@ -111,7 +110,7 @@ describe('a module the run cut into more regions than the index holds', () => {
   });
 
   it('carries the cases of the region around a newly cut one onto it when a repin lays the checkout\'s cases over a newer milestone', () => {
-    const repinned = repinnedCases(held, fresh, new Set(['run.test.ts']));
+    const repinned = repinnedCases(held, fresh, new Set(['run.test.ts'])).merged;
 
     expect(read(repinned!).regions['src/durable.ts']).toMatchObject({
       'put/continuation/born': [observe, parity],
