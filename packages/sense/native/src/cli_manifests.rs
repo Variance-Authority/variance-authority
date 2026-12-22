@@ -243,12 +243,16 @@ fn own_setting(configs: &Configs, config: &Path, key: &str) -> Result<Option<Str
     Ok((Some(directory.as_path()) == config.parent()).then(|| value.as_str().map(str::to_owned)).flatten())
 }
 
-fn under_output<'a>(target: &'a Path, output: &str) -> Option<&'a Path> {
-    let out = normalize(Path::new(output));
+/// The path under `source` that a `target` under `out` is compiled from, or
+/// `None` for a target outside it. The inner `None` is a tsconfig that declares
+/// an `outDir` and no `rootDir`.
+fn compiled_from(target: &str, out: &str, source: Option<&str>) -> Option<Option<PathBuf>> {
+    let (target, out) = (normalize(Path::new(target)), normalize(Path::new(out)));
     if out.as_os_str().is_empty() {
         return None;
     }
-    target.strip_prefix(out).ok().filter(|rest| !rest.as_os_str().is_empty())
+    let relative = target.strip_prefix(out).ok().filter(|rest| !rest.as_os_str().is_empty())?;
+    Some(source.map(|source| Path::new(source).join(relative)))
 }
 
 /// The source a bare path to JavaScript opens: the declaration or source beside
@@ -267,11 +271,10 @@ fn beside(dir: &Path, condition: &Value, configs: &Configs) -> Result<Option<Pat
         extensions.iter().map(|ext| PathBuf::from(format!("{}.{ext}", stem.display()))).find(|path| configs.is_file(path))
     };
     let config = dir.join("tsconfig.json");
-    let written = normalize(Path::new(stem));
     if let Some(out) = own_setting(configs, &config, "outDir")? {
-        if let Some(relative) = under_output(&written, &out) {
-            let source = own_setting(configs, &config, "rootDir")?;
-            return Ok(source.and_then(|source| held(&dir.join(source).join(relative), sources)));
+        let source = own_setting(configs, &config, "rootDir")?;
+        if let Some(compiled) = compiled_from(stem, &out, source.as_deref()) {
+            return Ok(compiled.and_then(|compiled| held(&dir.join(compiled), sources)));
         }
     }
     let authored = dir.join(stem);
@@ -298,12 +301,11 @@ fn source_of(dir: &Path, types: &str, configs: &Configs) -> Result<PathBuf, Stri
             config.display()
         ));
     };
-    let target = normalize(Path::new(types));
-    let Some(relative) = under_output(&target, &out) else {
+    let Some(compiled) = compiled_from(types, &out, Some(&source)).flatten() else {
         return over_emitted(format!("`{types}` is not under this package's outDir `{out}`"));
     };
-    let relative = relative.to_string_lossy();
-    let stem = dir.join(source).join(relative.strip_suffix(".d.ts").unwrap_or(&relative));
+    let compiled = compiled.to_string_lossy();
+    let stem = dir.join(compiled.strip_suffix(".d.ts").unwrap_or(&compiled));
     let typed = PathBuf::from(format!("{}.ts", stem.display()));
     for path in [typed.clone(), PathBuf::from(format!("{}.tsx", stem.display()))] {
         if configs.is_file(&path) {

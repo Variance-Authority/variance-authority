@@ -89,13 +89,13 @@ function sourceOf(dir: string, types: string, checkout: Checkout): string {
     throw new Error(`\`${config}\` declares no \`rootDir\`/\`outDir\` pair, so \`${types}\` cannot be mapped back`);
   }
 
-  const relative = underOutput(types, outDir);
-  if (relative === undefined) {
+  const source = compiledFrom(types, output)?.source;
+  if (source === undefined) {
     if (checkout.holds(emitted)) return emitted;
     throw new Error(`\`${types}\` is not under this package's outDir \`${outDir}\``);
   }
 
-  const stem = join(dir, rootDir, relative.replace(/\.d\.ts$/, ''));
+  const stem = join(dir, source.replace(/\.d\.ts$/, ''));
   for (const extension of ['.ts', '.tsx']) {
     if (checkout.holds(`${stem}${extension}`)) return `${stem}${extension}`;
   }
@@ -163,7 +163,7 @@ function besideOf(dir: string, condition: unknown, checkout: Checkout): string |
   const found = /\.(m|c)?js$/.exec(condition);
   if (found === null) return undefined;
   const written = condition.slice(0, found.index);
-  const emitted = compiledFrom(dir, written, checkout);
+  const emitted = compiledFrom(written, outputOf(dir, checkout) ?? {});
   const stem = emitted === undefined ? written : emitted.source;
   if (stem === undefined) return undefined;
   const declaration = `${stem}.d.${found[1] ?? ''}ts`;
@@ -173,8 +173,14 @@ function besideOf(dir: string, condition: unknown, checkout: Checkout): string |
   return candidates.find((candidate) => checkout.holds(join(dir, candidate)));
 }
 
-/** The directories a package's own tsconfig compiles from and to, or `undefined` with no tsconfig. */
-function outputOf(dir: string, checkout: Checkout): { readonly outDir?: string; readonly rootDir?: string } | undefined {
+/** The directories a tsconfig compiles from and to, each absent when it names none. */
+interface Output {
+  readonly outDir?: string;
+  readonly rootDir?: string;
+}
+
+/** What a package's own tsconfig says it compiles from and to, or `undefined` with no tsconfig. */
+function outputOf(dir: string, checkout: Checkout): Output | undefined {
   const config = join(dir, 'tsconfig.json');
   const held = textOf(config, checkout);
   if (held === undefined) return undefined;
@@ -186,23 +192,17 @@ function outputOf(dir: string, checkout: Checkout): { readonly outDir?: string; 
   };
 }
 
-/** `target` spelt from `outDir`, or `undefined` for a target outside it. */
-function underOutput(target: string, outDir: string): string | undefined {
+/**
+ * The path under `rootDir` that a `target` under `outDir` is compiled from, or
+ * `undefined` for a target outside it. `source` is absent when the tsconfig
+ * declares an `outDir` and no `rootDir`.
+ */
+function compiledFrom(target: string, { outDir, rootDir }: Output): { readonly source: string | undefined } | undefined {
+  if (outDir === undefined) return undefined;
   const out = posix.normalize(`${outDir}/`);
   const path = posix.normalize(target);
-  return path.startsWith(out) ? path.slice(out.length) : undefined;
-}
-
-/**
- * The stem under `rootDir` that a stem under the package's `outDir` is compiled
- * from, or `undefined` for a stem outside it. `source` is absent when the
- * tsconfig declares an `outDir` and no `rootDir`.
- */
-function compiledFrom(dir: string, stem: string, checkout: Checkout): { readonly source: string | undefined } | undefined {
-  const { outDir, rootDir } = outputOf(dir, checkout) ?? {};
-  const relative = outDir === undefined ? undefined : underOutput(stem, outDir);
-  if (relative === undefined) return undefined;
-  return { source: rootDir === undefined ? undefined : posix.join(rootDir, relative) };
+  if (!path.startsWith(out)) return undefined;
+  return { source: rootDir === undefined ? undefined : posix.join(rootDir, path.slice(out.length)) };
 }
 
 const EMITTED_AS: Readonly<Record<string, string>> = { ts: 'js', tsx: 'js', mts: 'mjs', cts: 'cjs' };
