@@ -65,9 +65,12 @@ nothing of the configuration. When it keeps no more, those tests are left out.
 Runs can also collide and still pass, when a test asks a server that another run
 started. So a test judges a break only when it entered the region in the text its
 own run was served. Any other end, a hang among them, may be about another run's
-text and judges nothing. A break that no run judged so goes once more, alone,
-after the others, which costs at most one more run of it; the first line counts such a break
-once. From a run alone a
+text and judges nothing. One case can still be judged wrongly: a test that
+runs the region in its own process and also asks a server that another run holds
+ends as that run's break decides. Have such a test start its server on a free
+port, or check its verdict by hand. A break that no run judged so goes once more,
+alone, after the others, which costs at most one more run of it; the first line
+counts such a break once. From a run alone a
 stop also counts when a hook, the file's load or another test of the file ran
 the region: nothing but the break changed since the test passed. A pass there
 still judges nothing, since a server that was up before the ask may have

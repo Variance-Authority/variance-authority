@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { replaying } from '../../../../tools/tla-plan-replaying.js';
 import { EXTREME, overOwnText, saysNothing, type Served } from './extreme-policy.js';
 import plan from './settled.cases.json' with { type: 'json' };
 import { settleEach } from './settled.js';
@@ -27,7 +28,8 @@ const cases = plan as unknown as readonly Case[];
 const SAID = { proven: 'noticed', noticed: 'noticed', failed: 'noticed', survived: 'survived', notReached: 'not reached', unjudged: 'nothing' } as const;
 
 describe('breaks settled by runs of their own', () => {
-  it.each(cases)('says $expected of two breaks whose runs read $beside at once, and $alone alone', async ({ beside, alone, expected }) => {
+  it.each(cases)('says $expected of two breaks whose runs read $beside at once, and $alone alone', async (exported) => {
+    const { beside, alone, expected } = replaying(exported);
     const ran = [0, 0];
     const answers: string[] = [];
     await settleEach([0, 1], 4, async (each, isAlone) => {
