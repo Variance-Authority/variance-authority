@@ -6,7 +6,6 @@ import { PLACES } from './slices.mjs';
 
 const kind = /\.tla(?:\.integration)?\.test\.ts$/;
 const collected = picomatch(PLACES);
-const harness = /(?:^|\/)tools\/tla-replay\.js$/;
 const tlaName = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 export function planPath(file) {
@@ -39,13 +38,15 @@ function witnessed(file, checks, replays) {
     const { program } = parseSync(replay, readFileSync(replay, 'utf8'));
     const name = relative(process.cwd(), replay);
     const imports = program.body.filter((statement) => statement.type === 'ImportDeclaration');
+    const fromHarness = ({ source }) => resolve(dirname(replay), source.value) === planPath('tools/tla-replay.js');
+    // An import of all of vitest names nothing, and holds `it` and `test` too.
     const ownTests = imports.some(({ source, specifiers }) => source.value === 'vitest'
-      && specifiers.some(({ imported }) => ['it', 'test'].includes(imported?.name)));
-    if (ownTests || !imports.some(({ source }) => harness.test(source.value))) {
+      && specifiers.some(({ imported }) => [undefined, 'it', 'test'].includes(imported?.name)));
+    if (ownTests || !imports.some(fromHarness)) {
       throw new Error(`${file}: ${name} has to declare its tests with tools/tla-replay.ts alone`);
     }
-    const runners = new Set(imports.flatMap(({ source, specifiers }) => harness.test(source.value)
-      ? specifiers.filter(({ imported }) => ['replays', 'replaysTogether'].includes(imported?.name)).map(({ local }) => local.name) : []));
+    const runners = new Set(imports.filter(fromHarness).flatMap(({ specifiers }) => specifiers
+      .filter(({ imported }) => ['replays', 'replaysTogether'].includes(imported?.name)).map(({ local }) => local.name)));
     const imported = new Map(imports.map(({ source, specifiers }) =>
       [resolve(dirname(replay), source.value), specifiers[0]?.local.name]));
     const reads = cases.filter((path) => imported.has(planPath(path)));

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { declaration } from './tla-plan-declaration.mjs';
 
 const SRC = 'packages/budget/src';
-const HARNESS = "import { replays } from './tools/tla-replay.js';\n";
+const HARNESS = "import { replays } from '../../../tools/tla-replay.js';\n";
 const CASES = "import cases from './__fixtures__/budget.cases.json';\n";
 const RUN = "replays('answers', cases, () => ({}));\n";
 
@@ -98,7 +98,9 @@ describe('what a plan has to declare', () => {
 
   it.each([
     ['compares by itself', CASES],
-    ['declares a test beside the replay', `import { expect, it } from 'vitest';\n${HARNESS}${CASES}`],
+    ['declares a test beside the replay', `import { expect, it } from 'vitest';\n${HARNESS}${CASES}${RUN}`],
+    ['takes all of the test runner', `import * as vitest from 'vitest';\n${HARNESS}${CASES}${RUN}`],
+    ['takes a harness of its own, at a path that ends as the harness\'s does', HARNESS.replace('../../../', './') + CASES + RUN],
   ])('is refused for a replay that %s', (_, source) => {
     writeFileSync(join(root, SRC, 'loose.tla.test.ts'), source);
     expect(() => declare({ replays: [`${SRC}/loose.tla.test.ts`] })).toThrow(`plan.json: ${SRC}/loose.tla.test.ts has to declare its tests with tools/tla-replay.ts alone`);

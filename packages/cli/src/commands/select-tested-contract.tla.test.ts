@@ -7,7 +7,7 @@ import { indexOutput } from './index-command.js';
 import { git } from './mainline-fixture.js';
 import { selectSuite } from './select-command.js';
 import { shardsOutput } from './shards-command.js';
-import { DEV, OTHER, TOTAL, queued, scratch, written, type Files, type Queue } from './select-tested.fixture.js';
+import { DEV, OTHER, TOTAL, kindsOf, queued, scratch, written, type Files, type Queue } from './select-tested.fixture.js';
 
 /** @spec TLA+ ../../../../tools/tla-test-plans/evidence/QueueReuse.tla */
 
@@ -16,7 +16,6 @@ const testFiles = {
   other: 'test/other.test.ts',
   total: 'test/total.test.ts',
 } as const;
-type FileKind = keyof typeof testFiles;
 
 const changedOther = { 'src/other.ts': OTHER.replace('+ 1', '+ 2') };
 const changedTotal = { 'src/total.ts': TOTAL.replace('0.9', '0.8') };
@@ -46,13 +45,6 @@ const fixtures: Record<string, { queue: Queue; onCurrentBase?: true; uncommitted
   },
   'wrong-mainline': { queue: { ...defaultQueue, base: changedOther } },
 };
-
-function kindsOf(paths: ReadonlySet<string> | readonly string[]): ReadonlySet<FileKind> {
-  const listed = [...paths];
-  const kinds = (Object.keys(testFiles) as FileKind[]).filter((kind) => listed.includes(testFiles[kind]));
-  expect(kinds).toHaveLength(listed.length);
-  return new Set(kinds);
-}
 
 replays('reuses what the merge queue may for $scenario', cases, async ({ scenario }) => {
   const fixture = fixtures[scenario];
@@ -89,8 +81,8 @@ replays('reuses what the merge queue may for $scenario', cases, async ({ scenari
   expect(shards.shards === 0).toBe(shards.files === 0);
   if (scenario === 'unrecorded-file') expect(shards.untimed).toBe(1);
   return {
-    ordinary: kindsOf(ordinary.skip),
-    skip: kindsOf(asked.skip),
+    ordinary: kindsOf(testFiles, ordinary.skip),
+    skip: kindsOf(testFiles, asked.skip),
     wholeTreeProof: asked.notes.some((note) => note.includes('skips every test file: HEAD\'s tree')),
     shardFiles: shards.files,
   };

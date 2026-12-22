@@ -1,6 +1,4 @@
 /// <depends path="../../test/fixtures/recorded/vitest.config.mjs" />
-/// <depends path="../../../sense/src/test-selection/suite-selection.ts" />
-/// <depends path="../../../sense/src/test-selection/shard-placement.ts" />
 import { execFile } from 'node:child_process';
 import { access, cp, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';

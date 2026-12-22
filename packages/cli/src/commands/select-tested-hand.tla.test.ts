@@ -9,7 +9,7 @@ import cases from './__fixtures__/select-tested-hand.cases.json' with { type: 'j
 import { indexOutput } from './index-command.js';
 import { git } from './mainline-fixture.js';
 import { selectSuite } from './select-command.js';
-import { DEV, TOTAL, queued, scratch } from './select-tested.fixture.js';
+import { DEV, TOTAL, kindsOf, queued, scratch } from './select-tested.fixture.js';
 import { shardsOutput } from './shards-command.js';
 import { suiteTimes } from './suite-times.js';
 
@@ -22,14 +22,6 @@ const testFiles = {
   total: 'test/total.test.ts',
 } as const;
 const files = Object.values(testFiles).sort();
-
-type FileKind = keyof typeof testFiles;
-
-function kindsOf(paths: readonly string[]): ReadonlySet<FileKind> {
-  const kinds = (Object.keys(testFiles) as FileKind[]).filter((kind) => paths.includes(testFiles[kind]));
-  expect(kinds).toHaveLength(paths.length);
-  return new Set(kinds);
-}
 
 replays('places the merge queue plan for $scenario', cases, async (plan) => {
   const queue = await queued(home(), {
@@ -119,5 +111,5 @@ replays('places the merge queue plan for $scenario', cases, async (plan) => {
     await expect(selectSuite({ ...read, hand: join(home(), 'budgeted-reading.json'), budget: 1, collected: files }))
       .rejects.toThrow('cannot use a local test budget');
   }
-  return { admitted: kindsOf(admitted), first: kindsOf(first), second: kindsOf(second) };
+  return { admitted: kindsOf(testFiles, admitted), first: kindsOf(testFiles, first), second: kindsOf(testFiles, second) };
 });

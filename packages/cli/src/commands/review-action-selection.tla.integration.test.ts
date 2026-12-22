@@ -1,7 +1,6 @@
 /// <depends path="../../test/fixtures/recorded/vitest.config.mjs" />
 /// <depends path="../../test/fixtures/recorded/jest.config.cjs" />
 /// <depends path="../bin.ts" />
-/// <depends path="../../../sense/src/test-selection/suite-selection.ts" />
 import { execFile } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { cp, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
