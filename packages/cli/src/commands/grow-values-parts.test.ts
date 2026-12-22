@@ -38,6 +38,22 @@ describe('variance grow --function, on the parts of a test no noted value needed
     expect(out).not.toContain('secret');
   });
 
+  it.each([
+    ['includes("aaa")', [
+      '    line 2, kind.toLowerCase().includes("aaa"): no noted value needs .toLowerCase(); computed, would answer differently without: \'AAA\'; 1 noted value not read whole',
+    ]],
+    ['startsWith("aaa")', [
+      '    line 2, kind.toLowerCase().startsWith("aaa"): no noted value needs .toLowerCase(); computed, would answer differently without: \'AAA\'; 1 noted value not read whole',
+    ]],
+    ['includes("json")', []],
+    ['endsWith("a.js")', []],
+  ])('answers %s from the start of a value the record cut short, and says nothing where what follows could decide it', async (test, rows) => {
+    const root = await charged(`export function charge(kind: string): boolean {\n  return kind.toLowerCase().${test};\n}\n\n\n`);
+    told.stories = new Map([[CHARGES, [`handed kind='${'a'.repeat(39)}…'`]]]);
+    const { out } = await grow(root, '--file', 'packages/a/src/charge.ts', '--function', 'charge');
+    expect(out.split('\n').filter((line) => line.startsWith('    line 2, '))).toEqual(rows);
+  });
+
   it('names no more than six members of a list, and counts the rest', async () => {
     const root = await charged('export function charge(kind: string): boolean {\n  return ["a", "b", "c", "d", "e", "f", "g", "h", "i"].includes(kind);\n}\n\n\n');
     told.stories = new Map([[CHARGES, ["handed kind='a'"]]]);
