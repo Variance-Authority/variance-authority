@@ -31,16 +31,22 @@ export function leftOutOfAsked(text: string, file: string, asked: AskedLines | u
   const among = (lines: LeftOutLines['lines'], named: readonly number[] | undefined) =>
     named === undefined ? lines : lines.filter(([start, end]) => named.some((line) => start <= line && line <= end));
   const here = asked === undefined ? undefined : [...asked.placed.map((line) => line.held), ...asked.unplaced];
-  const left = (recorded?.lines ?? []).flatMap(([startLine, endLine]): LeftOutLines['lines'] => {
-    const now = placement === undefined ? { startLine, endLine } : placement.place({ startLine, endLine })?.lines;
-    return now === undefined ? [] : [[now.startLine, now.endLine]];
-  });
+  const left = carriedLines(recorded?.lines ?? [], placement?.place);
   const lines = among(left, here);
   const next = recorded === held ? [] : among(held?.lines ?? [], here)
     .filter(([start, end]) => !left.some((one) => one[0] <= end && start <= one[1]));
   const refused = held?.refused ?? [];
   if (lines.length + refused.length + next.length === 0) return undefined;
   return { lines, refused, ...(next.length === 0 ? {} : { next }) };
+}
+
+/** Recorded line ranges where `place` puts them, without those it has no place for; as they are with no `place`. */
+export function carriedLines(ranges: LeftOutLines['lines'], place: Placement['place'] | undefined): LeftOutLines['lines'] {
+  if (place === undefined) return ranges;
+  return ranges.flatMap(([startLine, endLine]): LeftOutLines['lines'] => {
+    const now = place({ startLine, endLine })?.lines;
+    return now === undefined ? [] : [[now.startLine, now.endLine]];
+  });
 }
 
 /** The functions comments leave out of each of `files`, by their lines, in the text the record of its rows ran over. */

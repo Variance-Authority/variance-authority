@@ -82,8 +82,10 @@ export function formatHandover(sections: readonly HandoverSection[]): string {
   const named = pointers.filter(({ worst }) => !(isReached(worst) && worst.region.reach === 'near'));
   const shown = named.slice(0, HANDOVER_LINES);
   const rest = pointers.filter((pointer) => !shown.includes(pointer));
-  const unread = unrecordedByAll(read.map(({ review: answer }) => answer));
-  const lines = [HANDOVER_START, `<details><summary>🧭 Coverage of the changed area: ${read.length === 0 ? 'no record read' : summary(pointers, unread.length)}</summary>`, ''];
+  const unread = byAll(read.map(({ review: answer }) => unrecordedSources(answer)));
+  const unnamed = byAll(read.map(({ review: answer }) => [...unrecordedSources(answer), ...(answer.unplaced?.files ?? [])]));
+  const unplaced = unnamed.filter((file) => !unread.includes(file));
+  const lines = [HANDOVER_START, `<details><summary>🧭 Coverage of the changed area: ${read.length === 0 ? 'no record read' : summary(pointers, unread.length, unplaced.length)}</summary>`, ''];
   if (read.length > 0) lines.push(origin(read), '');
   const tagged = read.length > 1;
   // Read from both: what a record from before the change reached is said apart, as the old code's.
@@ -93,7 +95,7 @@ export function formatHandover(sections: readonly HandoverSection[]): string {
   if (unread.length > 0) lines.push(...(pointers.length === 0 ? [] : ['']), unreadLine(unread));
   for (const section of sections) {
     if ('review' in section) {
-      for (const note of [section.review.probes, section.review.notUpdated, section.review.unplaced, section.review.runsUnread]) {
+      for (const note of [section.review.probes, section.review.notUpdated, section.review.unplaced?.note, section.review.runsUnread]) {
         if (note !== undefined) lines.push('', `${section.suite === undefined ? 'The record' : `\`${section.suite}\``}: ${note}`);
       }
     }
@@ -110,12 +112,12 @@ export function formatHandover(sections: readonly HandoverSection[]): string {
 }
 
 /**
- * The changed source files no suite read holds a row for, in any language:
- * the record names no function in them, so the summary may not say the change
- * touched none.
+ * The changed files every suite read lists: those no suite holds a row for, or
+ * none can place. No function in them is named, so the summary may not say the
+ * change touched none.
  */
-function unrecordedByAll(reviews: readonly Review[]): readonly string[] {
-  const [first, ...others] = reviews.map((answer) => new Set(unrecordedSources(answer)));
+function byAll(lists: readonly (readonly string[])[]): readonly string[] {
+  const [first, ...others] = lists.map((files) => new Set(files));
   return first === undefined ? [] : [...first].filter((file) => others.every((other) => other.has(file)));
 }
 
@@ -127,8 +129,9 @@ function unreadLine(files: readonly string[]): string {
   return `Not in the record, so no function in ${files.length === 1 ? 'it' : 'them'} is named: ${listed}.`;
 }
 
-function summary(pointers: readonly Pointer[], unread: number): string {
+function summary(pointers: readonly Pointer[], unread: number, unplaced: number): string {
   if (pointers.length === 0) {
+    if (unplaced > 0) return `no changed function named, ${unplaced} changed file${unplaced === 1 ? '' : 's'} with no place for ${unplaced === 1 ? 'its' : 'their'} recorded lines${unread === 0 ? '' : `, ${unread} not in the record`}`;
     return unread === 0 ? 'no changed function' : `no changed function in the record, ${unread} changed file${unread === 1 ? '' : 's'} not in it`;
   }
   const tops = pointers.filter(({ name }) => name === TOP_LEVEL).length;

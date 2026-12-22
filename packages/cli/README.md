@@ -1180,7 +1180,9 @@ Every declared suite is read, and when more than one is, each line names its
 suite; a suite whose record cannot be read is named with the reason, and one
 named with `--suite` fails instead. When a suite ran on the change, the runs
 on the change alone answer for every changed file it read: a record from before the
-change places the edit by its old lines, and its cases reached the old code.
+change stands at the lines its functions have now, but its cases reached the old code.
+A changed file whose recorded lines have no place in the working tree has no function
+named, and the block says why.
 Elsewhere a record from before the change answers, and a summary with no gap in it
 counts what only it reached; when the block reads both, a line it answers says *in the
 record*. The block sits between `<!-- variance-authority: handover -->` and

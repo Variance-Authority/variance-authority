@@ -2,8 +2,11 @@
 /**
  * What a change did, and what the run after it did about it.
  *
- * Every answer here has an owner elsewhere, and this file only joins them for
- * the reader who has to decide whether to merge.
+ * Every answer here has an owner, and this file only joins them. The diff is
+ * git's, and the kind of edit the addon's reading of both texts. Which cases
+ * entered a changed line is the case index's, how far a test sits the file
+ * graph's, what a config change reaches each test's declared preconditions',
+ * and what an install moved the lockfile's.
  *
  * The change starts where the recording stood before the first run at this
  * commit, when git says it is an ancestor: the runs record keeps that commit,
@@ -35,7 +38,7 @@ import { baseCases, casesMoved, namesByFile } from './review-base-cases.js';
 import { everySuiteRegions } from './review-suites.js';
 import { rowBlobs } from './record-rows-text.js';
 import { ranAsTree, recordedRegions, removedText } from './review-region.js';
-import { askedOf, driftedIn, unplacedNote } from './review-placed.js';
+import { askedOf, driftedIn, unplacedIn, type Unplaced } from './review-placed.js';
 import { packagesReachedIn, type PackageReach } from './review-install.js';
 import { changedPackagesOf } from './review-changed-packages.js';
 import { diffPoint, diffSince } from './since.js';
@@ -237,8 +240,8 @@ export interface Review {
   readonly runsUnread?: string;
   /** Why which text the record ran over is not known, when the source index could not be brought up to the checkout to name the tree's. */
   readonly notUpdated?: string;
-  /** Which changed files have no region named, when the text the record ran over could not be found. */
-  readonly unplaced?: string;
+  /** The changed files with no region named, when the record's lines have no place in the tree, and why. */
+  readonly unplaced?: Unplaced;
   /** Where the run's loads drifted from the walk against the mainline's, or why that was not checked (spec 0105). */
   readonly drift?: ReviewDrift;
 }
@@ -320,8 +323,9 @@ export async function review(request: ParsedReview, { motion: moves = true } = {
   const from = await recordedExecutionFile(root, request.suite, recorded.file);
   const now = inTreeLines(changedLines(backward), root, readings);
   const removed = removedText(forward);
-  const drifted = await driftedIn(from, root, now);
-  const { index: changedCases } = await readExecutionFor(from, askedOf(now, drifted));
+  const { index: atNow } = await readExecutionFor(from, now);
+  const drifted = await driftedIn(from, root, now, atNow);
+  const changedCases = drifted.size === 0 ? atNow : (await readExecutionFor(from, askedOf(now, drifted))).index;
   const suiteRegions = await recordedRegions(from, changedCases, now, relations, root, removed, drifted);
   const covered = request.coverage === true
     ? await everySuiteRegions(root, { ...(recorded.declared === undefined ? {} : { suite: recorded.declared.name }), record: from, index: changedCases }, suiteRegions, now, relations, removed, names)
@@ -372,7 +376,7 @@ export async function review(request: ParsedReview, { motion: moves = true } = {
   // A change with no recorded module ran nothing yet.
   const record = measured.length > 0 && fresh.size === measured.length ? 'ran' : 'before';
   const head = await reviewedCommit(point.repository, root);
-  const unplaced = unplacedNote(drifted);
+  const unplaced = unplacedIn(drifted);
   const gap = await probesGap(from, root, request.suite);
   // The baseline is the mainline's record whatever base the cases were read from, fetched here when nothing asked for it yet.
   const drift: ReviewDrift = runs === undefined ? { unchecked: 'no runs record stands beside this record, so which test files this change observed whole is not known' } : await readReviewDrift({
