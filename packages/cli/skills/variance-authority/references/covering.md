@@ -475,6 +475,9 @@ file is refused the same way, so commit before you compare:
 variance covering --file src/checkout/total.ts --cases last --format refs
 ```
 
+A run of part of a test file, as `-t` runs it, is compared on the cases it ran.
+The answer names the file under `Not compared`: run it whole to compare the rest.
+
 ## Before a change: what to read and what is unguarded
 
 `variance grow` reads the same record for the files a change is in and sorts

@@ -15,7 +15,8 @@ import {
 import { covering, type Covering } from './covering.js';
 import { formatCovering } from './covering-text.js';
 import { coveringAnswer } from './covering-suites.js';
-import { motionOfLast, motionOfRuns, motionText, runsWrote } from './covering-motion.js';
+import { motionOfLast, motionOfRuns, motionText } from './covering-motion.js';
+import { runsWrote } from './record-runs.js';
 import { indexOutput } from './index-command.js';
 import { gitStarted } from './mainline-fixture.js';
 
@@ -378,7 +379,7 @@ describe('what a change moved against the base', () => {
     expect(motionText({ base: { from: 'base.json', kind: 'record' }, moved })).toEqual([
       '',
       'Against base.json, no region moved.',
-      'Not measured, 1 region whose cases last ran before its file changed:',
+      'Not measured, 1 region whose cases are not known to have run since its file changed:',
       expect.stringMatching(/^  src\/total\.ts 1-20 .* — was /u),
     ]);
   });

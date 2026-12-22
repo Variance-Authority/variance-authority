@@ -2592,9 +2592,10 @@ each region at the base to the lines it stands on now. `relations` lets it name 
 `stands` names the test files the newer record carried rather than ran, with
 the files changed since each last ran: a region of a changed file that lost
 one of their cases is listed as `unmeasured`, not lost, because nothing ran to
-measure it.
-When you
-compare only the cases that ran, pass the rest of the record as `retained`: a
+measure it. `inPart` holds the test files run only in part, each with the cases
+that ran, as `ranInPart(landings)` reads it from the runs record: a case the run
+left out is unmeasured in the same way, and one that ran is measured whatever
+`stands` says of its file. When you compare only the cases that ran, pass the rest of the record as `retained`: a
 region one of those cases reaches keeps it at both ends, so it is not lost
 because the cases that ran stopped reaching it.
 `decodeExecutionIndex` reads the index out of the record:

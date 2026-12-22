@@ -1,0 +1,66 @@
+[
+  {
+    "history": [
+      "part"
+    ],
+    "notCompared": [
+      "refunds"
+    ],
+    "run": {
+      "finished": false,
+      "named": true,
+      "ran": {
+        "discounts": [
+          "applyDiscount"
+        ]
+      }
+    },
+    "stoppedEntering": {
+      "discounts": [
+        "round"
+      ]
+    }
+  },
+  {
+    "history": [
+      "shorter"
+    ],
+    "notCompared": [],
+    "run": {
+      "finished": true,
+      "named": true,
+      "ran": {
+        "discounts": [
+          "applyDiscount"
+        ]
+      }
+    },
+    "stoppedEntering": {
+      "discounts": [
+        "round"
+      ],
+      "refunds": [
+        "refund"
+      ]
+    }
+  },
+  {
+    "history": [
+      "unnamed"
+    ],
+    "notCompared": [
+      "discounts",
+      "refunds"
+    ],
+    "run": {
+      "finished": false,
+      "named": false,
+      "ran": {
+        "discounts": [
+          "applyDiscount"
+        ]
+      }
+    },
+    "stoppedEntering": []
+  }
+]

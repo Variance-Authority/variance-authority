@@ -5,6 +5,7 @@ import { addressKey } from './carried-rows.js';
 import { placeThrough, type Hunk } from './placed.js';
 import { sameCut } from './region-landing.js';
 import type { ExecutionBlock, ExecutionIndex, ExecutionModule, ExecutionTest } from './reverse.js';
+import { caseLeftOut, type RanInPart } from './landings.js';
 import type { Stand } from './stands.js';
 import { stoppedIn } from './stopped.js';
 
@@ -79,11 +80,11 @@ export interface CaseMotion {
    */
   readonly mismatched?: readonly MismatchedRow[];
   /**
-   * Regions whose cases at the base include one whose test file last ran
-   * before an edit to the region's file, and that the current record no
-   * longer holds there: the record carried that file's cases over the edit,
-   * and kept them only where the edit's reading spared the region. Whether
-   * the case still runs the region was not measured, so the region is
+   * Regions whose cases at the base include one that last ran before an edit
+   * to the region's file, and that the current record no longer holds there:
+   * its test file did not run since, or a run of part of it left the case out,
+   * and the record kept it only where the edit's reading spared the region.
+   * Whether the case still runs the region was not measured, so the region is
    * neither lost, hidden nor thinned, and the test file is not said to have
    * left it. Absent from an answer written before carried cases were told
    * apart: that is not the same as none.
@@ -113,6 +114,13 @@ export interface CaseMotionOptions {
    */
   readonly retained?: ExecutionIndex;
   /**
+   * The test files run only in part at the current record's commit, with the
+   * cases that ran. A case left out did not run, so a region the current record
+   * no longer credits it with was not measured to have lost it. A case that did
+   * run was measured, whatever `stands` says of its file. Absent: none was.
+   */
+  readonly inPart?: RanInPart;
+  /**
    * The `-U0` diff from the text the base was recorded over to the text the
    * current record was, by file, as `hunksByFile` reads it; a file it does not
    * hold did not change. It is the only pairing: a caller that cannot read it
@@ -124,7 +132,7 @@ export interface CaseMotionOptions {
    * not run at its commit, and the files changed since each last ran. A case
    * of one of them that the current record lost from a region of a changed
    * file was not measured gone. Absent: every case in the current record ran
-   * at its commit.
+   * at its commit. A file `inPart` holds is read there, by case, and not here.
    */
   readonly stands?: readonly Stand[];
 }
@@ -156,13 +164,13 @@ export function caseMotion(base: ExecutionIndex, now: ExecutionIndex, options: C
   const renumbered: MovedRegion[] = [];
   const mismatched: MismatchedRow[] = [];
   const unmeasured: Omit<RegionMotion, 'motion' | 'stopped'>[] = [];
+  const { retained, inPart = new Map() } = options;
   // Each carried test file, with the files changed since it last ran.
   const carried = new Map<string, ReadonlySet<string>>();
   for (const stand of options.stands ?? []) {
     const changed = new Set(stand.changed);
-    for (const test of stand.tests) carried.set(test, changed);
+    for (const test of stand.tests) if (!inPart.has(test)) carried.set(test, changed);
   }
-  const retained = options.retained;
   const kept = new Map(retained?.modules.map((module) => [module.file, module]));
   for (const held of base.modules) {
     if (options.exclude?.has(held.file) === true) continue;
@@ -193,12 +201,13 @@ export function caseMotion(base: ExecutionIndex, now: ExecutionIndex, options: C
       // now keeps the regions its retained cases reach.
       const was = filesOf(before);
       const is = filesOf(after);
-      // A carried file the edit reached kept no case here, which says nothing of whether it runs the region.
-      const unread = (file: string) => carried.get(file)?.has(module.file) === true;
+      // A case that did not run since the edit says nothing of whether it still runs the region.
+      const unrun = (test: ExecutionTest) => carried.get(test.file)?.has(module.file) === true || caseLeftOut(inPart, test);
+      const unread = new Set(before.filter(unrun).map((test) => test.file));
       for (const file of is) if (!was.has(file)) reachOf(file).entered.push(region);
-      for (const file of was) if (!is.has(file) && !unread(file)) reachOf(file).left.push(region);
+      for (const file of was) if (!is.has(file) && !unread.has(file)) reachOf(file).left.push(region);
       const moved = { ...region, before, now: after };
-      const gone = before.some((test) => !runsIds.has(test.id) && !still.some((kept) => kept.id === test.id) && unread(test.file));
+      const gone = before.some((test) => !runsIds.has(test.id) && !still.some((kept) => kept.id === test.id) && unrun(test));
       if (gone && (after.length === 0 || (before.length > 1 && after.length === 1))) unmeasured.push(moved);
       else if (before.length > 0 && after.length === 0) {
         if (stopped === null) stopped = stoppedIn(now, module, options.relations);

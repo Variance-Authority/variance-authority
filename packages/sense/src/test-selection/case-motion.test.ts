@@ -307,3 +307,22 @@ describe('a case the current record carried over an edit to the region\'s file',
     expect(motion.regions.map((region) => [region.name, region.motion])).toEqual([['apply', 'lost']]);
   });
 });
+
+describe('a case the last run of its test file left out', () => {
+  // `a.test.ts` holds two cases, and the run named only the first of them.
+  const LEFT = { id: 'a.test.ts > two', file: 'a.test.ts', name: 'two', stopped: false };
+  const inPart = new Map([[A.file, new Set([A.id])]]);
+
+  it.each([
+    { carried: 'names no stand of it', stands: [] },
+    { carried: 'counts its file as not finished since the edit', stands: [{ commit: 'c0ffee', tests: [A.file], changed: ['src/total.ts'], whole: [] }] },
+  ])('makes the region an edit dropped it from unmeasured, and still loses what the case that ran left, when the record $carried', ({ stands }) => {
+    const base = index([A, LEFT], [block('apply', 1, [0]), block('round', 10, [1])]);
+    const now = index([A, LEFT], [block('apply', 1, []), block('round', 10, [])]);
+
+    const motion = caseMotion(base, now, { ...UNCHANGED, inPart, stands });
+
+    expect(motion.regions.map((region) => [region.name, region.motion])).toEqual([['apply', 'lost']]);
+    expect(motion.unmeasured?.map((region) => region.name)).toEqual(['round']);
+  });
+});

@@ -11,7 +11,7 @@
  * the edit you just ran.
  */
 
-import { anyStopped, caseMotion, caseSectionsAt, decodeExecutionIndex, lastCaseRunOf, recordedCommit, whatLanded, type CaseMotion, type CommitRuns, type ExecutionIndex, type ExecutionTest, type LastCaseRun, type MovedRegion } from '@variance-authority/sense/test-selection';
+import { anyStopped, caseLeftOut, caseMotion, caseSectionsAt, decodeExecutionIndex, lastCaseRunOf, recordedCommit, type CaseMotion, type ExecutionIndex, type ExecutionTest, type MovedRegion, type RanInPart } from '@variance-authority/sense/test-selection';
 import { OperatorError } from '../exit.js';
 import type { CoveringQuestion } from '../covering-args.js';
 import { keepCases, type CoveringScope } from './covering-scope.js';
@@ -19,7 +19,7 @@ import { readExecutionIndex } from './execution-input.js';
 import { motionSides, type MotionSides } from './motion-sides.js';
 import { carriedOver, diffFromBase, movedOnBase, unnamedCommit } from './base-diff.js';
 import { cutElsewhere } from './before-texts.js';
-import { runsOnce, type RunsRead } from './record-runs.js';
+import { lastRun, ranInPartAt, runsOnce, type RunsRead, type RunsWrote } from './record-runs.js';
 import { relationsFor } from './source-graph.js';
 import { functionOf, regionKind } from './review-scope.js';
 
@@ -64,6 +64,11 @@ export interface CoveringMotion {
    */
   readonly unbased?: readonly string[];
   /**
+   * Test files the runs at this commit ran in part, so the cases they left out
+   * ({@link caseLeftOut}) are not compared. Absent when there are none.
+   */
+  readonly inPart?: readonly string[];
+  /**
    * Modules whose cases before were recorded over another text than the
    * commit they are compared from holds, so their regions stand on lines that
    * commit does not have. They are not compared, and nothing in them is lost
@@ -88,45 +93,6 @@ export interface CoveringMotion {
    * ran a test file again. Nothing is compared, and the review says so.
    */
   readonly undiffed?: string;
-}
-
-/**
- * Which test files' cases the before layer holds for the runs at one commit,
- * read from the run that wrote the case index last. That run names its commit
- * and every file the runs at that commit announced; the layer beside it is
- * this commit's only when the commits agree.
- *
- * - `compared`: the files whose cases are compared. The last run's own list
- *   when it was made at this commit, none when it was not, and the runs' own
- *   list when no run named itself, as before a run wrote one.
- * - `unwritten`: the files the runs named that `compared` leaves out; absent
- *   when no run named itself, because then it is not known.
- * - `lastRunUnread`: the last run's file could not be read, so neither is known.
- */
-export type RunsWrote =
-  | {
-    readonly compared: ReadonlySet<string>;
-    readonly at?: string;
-    readonly unwritten?: readonly string[];
-    readonly unbased?: readonly string[];
-  }
-  | { readonly lastRunUnread: string };
-
-export async function runsWrote(from: string, runs: Pick<CommitRuns, 'commit' | 'landings'>): Promise<RunsWrote> {
-  const last = lastRun(from);
-  if (last === 'unreadable') return { lastRunUnread: from };
-  const { files } = whatLanded(runs.landings);
-  if (last === undefined) return { compared: new Set(files) };
-  if (last.commit === undefined || last.commit !== runs.commit) return { compared: new Set(), unwritten: [...files] };
-  const written = new Set(last.files);
-  const unbased = new Set(last.unbased ?? []);
-  const compared = new Set(last.files.filter((test) => !unbased.has(test)));
-  return {
-    compared,
-    ...(last.before === undefined ? {} : { at: last.before }),
-    unwritten: files.filter((test) => !written.has(test)),
-    ...(unbased.size === 0 ? {} : { unbased: [...unbased] }),
-  };
 }
 
 /** The motion a request asks for: against `--against`, or under `--cases last` against the run before. */
@@ -159,30 +125,44 @@ export async function motionOfLast(
   since?: string,
   runs: RunsRead = runsOnce(from, root),
 ): Promise<CoveringMotion> {
-  const last = lastRun(from);
-  const at = last === 'unreadable' ? undefined : last?.before;
+  const read = lastRun(from);
+  const last = read === 'unreadable' ? undefined : read;
   const asked = new Set(cases);
-  const ran = new Set(last === 'unreadable' || last === undefined ? full.tests.filter((test) => asked.has(test.id)).map((test) => test.file) : last.files);
-  return againstBefore(full, from, cases, root, { at, file, since, ran, runs });
+  const lastFiles = new Set(full.tests.filter((test) => asked.has(test.id)).map((test) => test.file));
+  const ran = new Set(last?.files ?? lastFiles);
+  // The record says which files every run at this commit ran, and only which
+  // cases the last one did. A file whose every case another run ran is that
+  // run's; one that holds no case now has lost them all, whichever ran it.
+  const cased = new Set(full.tests.map((test) => test.file));
+  const files = new Set([...ran].filter((path) => lastFiles.has(path) || !cased.has(path)));
+  const inPart = await ranInPartAt(last?.commit, runs);
+  return { ...(await againstBefore(full, from, root, { at: last?.before, file, since, files, ran, inPart, runs })), ...inPartOf(full, files, inPart) };
+}
+
+/** The files, of `compared`, that hold a case the runs left out. */
+function inPartOf(full: Cases, compared: ReadonlySet<string>, inPart: RanInPart): Pick<CoveringMotion, 'inPart'> {
+  const said = new Set(full.tests.filter((test) => compared.has(test.file) && caseLeftOut(inPart, test)).map((test) => test.file));
+  return said.size === 0 ? {} : { inPart: [...said] };
 }
 
 /**
- * Cases against the before layer the record keeps. Given `files`, only
- * those test files' cases are read on either side, so a file the layer holds
- * and the cases asked about leave out is not read as lost. `ran` is every test
- * file the runs at this commit ran; any other file's cases retain earlier ones.
+ * The cases of `files` against the before layer the record keeps. No other test
+ * file's cases are read on either side, so one the layer holds is not read as
+ * lost. `ran` is every test file the runs at this commit ran; any other file's
+ * cases retain earlier ones, and so does a case the runs left out of a file
+ * they ran in part (`inPart`).
  */
 async function againstBefore(
   full: Cases,
   from: string,
-  cases: readonly string[],
   root: string,
-  { at, file, since, files, ran, runs }: {
+  { at, file, since, files, ran, inPart, runs }: {
     readonly at: string | undefined;
     readonly file?: string | undefined;
     readonly since?: string | undefined;
-    readonly files?: ReadonlySet<string>;
+    readonly files: ReadonlySet<string>;
     readonly ran: ReadonlySet<string>;
+    readonly inPart: RanInPart;
     readonly runs: RunsRead;
   },
 ): Promise<CoveringMotion> {
@@ -190,10 +170,10 @@ async function againstBefore(
   const sections = caseSectionsAt(from);
   const before = sections.before;
   if (before === undefined) return { base: unread }; // kept no before layer: nothing to compare, unlike one that does not read
-  const asked = new Set(cases);
+  const asked = new Set(full.tests.filter((test) => files.has(test.file) && !caseLeftOut(inPart, test)).map((test) => test.id));
   let sides: MotionSides;
   try {
-    sides = await motionSides({ file: from, section: 'before', ...(files === undefined ? {} : { files: [...files] }) }, { file: from, cases: [...asked] },
+    sides = await motionSides({ file: from, section: 'before', files: [...files] }, { file: from, cases: [...asked] },
       { base: () => decodeExecutionIndex(before), now: () => readExecutionIndex(from) });
   } catch (error) {
     throw new OperatorError(`the cases the last run retired in ${from} do not read (${error instanceof Error ? error.message : String(error)}), so what the run moved cannot be compared.`);
@@ -205,11 +185,11 @@ async function againstBefore(
   const { elsewhere, unread: unreadText } = cutElsewhere(cased, lastCaseRunOf(sections)?.beforeTexts, commit, root);
   const { held, now: current } = await sides.read(diff.keys(), file);
   const now = keepCases(current, asked);
-  // A case of a file no run here ran retains an earlier recording, which stands
-  // at both ends. A case a run here recorded says nothing of what came before.
-  const retained = keepCases(current, new Set(full.tests.filter((test) => !asked.has(test.id) && !ran.has(test.file)).map((test) => test.id)));
+  // A case no run here ran retains an earlier recording, which stands at both
+  // ends. A case a run here recorded says nothing of what came before.
+  const retained = keepCases(current, new Set(full.tests.filter((test) => caseLeftOut(inPart, test) || (!asked.has(test.id) && !ran.has(test.file))).map((test) => test.id)));
   const exclude = new Set([...(parting?.files ?? []), ...elsewhere, ...unreadText.keys()]);
-  const moved = caseMotion(held, now, { ...(await graphFor(now, root)), ...carriedOver(await runs(), repository), exclude, retained, diff });
+  const moved = caseMotion(held, now, { ...(await graphFor(now, root)), ...carriedOver(await runs(), repository), exclude, retained, inPart, diff });
   return { base, moved: file === undefined ? moved : within(moved, file), ...(elsewhere.length === 0 ? {} : { unmeasured: elsewhere }),
     ...(unreadText.size === 0 ? {} : { unreadText: [...unreadText].map(([path, why]) => ({ file: path, why })) }) };
 }
@@ -246,14 +226,14 @@ export async function motionOfRuns(
   const said = {
     ...(wrote.unwritten === undefined ? {} : { unwritten: wrote.unwritten.filter((test) => cased.has(test)) }),
     ...(unbased.length === 0 ? {} : { unbased }),
+    ...inPartOf(full, wrote.compared, wrote.inPart),
   };
   if (wrote.compared.size === 0) return { base, ...said };
-  const cases = full.tests.filter((test) => wrote.compared.has(test.file)).map((test) => test.id);
   const ran = new Set([...wrote.compared, ...(wrote.unwritten ?? []), ...(wrote.unbased ?? [])]);
   // A layer naming no commit is the record's own state, left uncompared; a
   // commit it names that this clone cannot diff from is refused.
   if (wrote.at === undefined) return { base, ...said, undiffed: unnamedCommit(BEFORE_LAYER) };
-  return { ...(await againstBefore(full, from, cases, root, { at: wrote.at, since, files: wrote.compared, ran, runs })), ...said };
+  return { ...(await againstBefore(full, from, root, { at: wrote.at, since, files: wrote.compared, ran, inPart: wrote.inPart, runs })), ...said };
 }
 
 /** The current record against the base `--against` names, with what the base's branch moved left out. */
@@ -301,6 +281,9 @@ export function motionText(
     : [`Not compared, no case index was written at this commit for: ${listedOf(motion.unwritten, listed, 'test file')}.`];
   if (motion.unbased !== undefined && motion.unbased.length > 0) {
     unwritten.push(`Not compared, no case of these was recorded before this commit's first run: ${listedOf(motion.unbased, listed, 'test file')}.`);
+  }
+  if (motion.inPart !== undefined) {
+    unwritten.push(`Not compared, the cases no run at this commit is known to have run, of test files run in part: ${listedOf(motion.inPart, listed, 'test file')}.`);
   }
   if (motion.undiffed !== undefined) return ['', `Not compared: ${motion.undiffed}`, ...unwritten];
   if (motion.lastRunUnread !== undefined) {
@@ -365,7 +348,7 @@ export function motionText(
   }
   const carried = moved.unmeasured ?? [];
   if (carried.length > 0) {
-    lines.push(`Not measured, ${carried.length} region${carried.length === 1 ? '' : 's'} whose cases last ran before ${carried.length === 1 ? 'its' : 'their'} file changed:`);
+    lines.push(`Not measured, ${carried.length} region${carried.length === 1 ? '' : 's'} whose cases are not known to have run since ${carried.length === 1 ? 'its' : 'their'} file changed:`);
     for (const region of carried.slice(0, listed)) lines.push(`  ${place(region)} — was ${named(region.before)}`);
     lines.push(...notListed(carried.length - listed, 'region'));
   }
@@ -471,25 +454,4 @@ export async function baseCommit(against: string): Promise<string | undefined> {
   const last = lastRun(against);
   if (last !== undefined && last !== 'unreadable' && last.commit !== undefined) return last.commit;
   return recordedCommit(against);
-}
-
-/**
- * The run that wrote a record's case index last: `undefined` when no run
- * named itself there, and `unreadable` when the record or its name does not
- * read.
- */
-function lastRun(record: string): LastCaseRun | 'unreadable' | undefined {
-  let last: Uint8Array | undefined;
-  try {
-    last = caseSectionsAt(record).last;
-  } catch {
-    return 'unreadable';
-  }
-  if (last === undefined) return undefined;
-  try {
-    const run = JSON.parse(Buffer.from(last).toString('utf8')) as Partial<LastCaseRun> | null;
-    return typeof run === 'object' && run !== null && Array.isArray(run.files) ? run as LastCaseRun : 'unreadable';
-  } catch {
-    return 'unreadable';
-  }
 }

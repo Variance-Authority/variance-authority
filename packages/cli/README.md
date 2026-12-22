@@ -1122,12 +1122,12 @@ landed. Each region whose cases changed is one of four:
 - **thinned**: several cases walked it at the base, one does now.
 - **gained**: no case walked it at the base, one or more do now.
 
-A region is none of the four when a case that walked it at the base belongs to
-a test file that has not run since the region's file changed. The record kept
-that file's cases from its last run and dropped them where the edit could have
-changed what they did, so whether the test still walks the region is not
-measured. The answer lists the region as not measured, and does not say that
-the test file no longer enters it.
+A region is none of the four when a case that walked it at the base has not run
+since the region's file changed: its test file has not, or only part of the
+file ran, as `-t` runs it, and left the case out. The record kept the case from
+its last run and dropped it where the edit could have changed what it did, so
+whether the test still walks the region is not measured. The answer lists the
+region as not measured, and does not say that the test file no longer enters it.
 
 A region that stayed walked is not listed. When nothing moved, the answer prints
 *no region moved*, because an empty list and a comparison that was not made

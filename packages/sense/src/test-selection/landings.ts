@@ -192,6 +192,34 @@ export function whatLanded(landings: readonly Landing[]): WhatLanded {
 }
 
 /**
+ * The test files some runs ran in part and none of them finished, each with the
+ * cases they named of it: none, where they named none. {@link caseLeftOut} reads it.
+ */
+export type RanInPart = ReadonlyMap<string, ReadonlySet<string>>;
+
+/** {@link RanInPart} by what `landings` say. */
+export function ranInPart(landings: readonly Landing[]): RanInPart {
+  const finished = new Set(landings.flatMap((landing) => landing.files));
+  const ran = new Map<string, ReadonlySet<string>>();
+  for (const { partly = [], cases } of landings) {
+    for (const file of partly) {
+      if (!finished.has(file)) ran.set(file, new Set([...(ran.get(file) ?? []), ...(cases?.[file] ?? [])]));
+    }
+  }
+  return ran;
+}
+
+/**
+ * Whether the runs left a case out: they ran part of its file and none names
+ * the case. The runs then say nothing of it, and what an earlier run recorded
+ * of it stands. Where they named no case, every case of the file is left out,
+ * since which of them ran is not known.
+ */
+export function caseLeftOut(ran: RanInPart, test: { readonly id: string; readonly file: string }): boolean {
+  return ran.get(test.file)?.has(test.id) === false;
+}
+
+/**
  * How long ago a run landed, against `now`, as an answer says it: floored to the unit a reader acts on: minutes in the
  * first hour, hours in the first two days, days after. A time later than `now`
  * is given as itself, since its age would be negative.
