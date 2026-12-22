@@ -146,8 +146,9 @@ export interface CaseMotionOptions {
  * module evaluated was entered by whichever case imported it first. A case
  * either record marks anywhere in a module had not run since the module's code
  * changed, so a region it is missing from there is unmeasured rather than moved.
- * That holds for a case no record knows to run the region, too: one marked at
- * both ends may have run it all along.
+ * That holds for a case no record knows to run the region, too: one marked now
+ * may have run it all along, unless the base holds the case unmarked in the
+ * module and so knows that it did not.
  */
 export function caseMotion(base: ExecutionIndex, now: ExecutionIndex, options: CaseMotionOptions): CaseMotion {
   const regions: RegionMotion[] = [];
@@ -164,6 +165,7 @@ export function caseMotion(base: ExecutionIndex, now: ExecutionIndex, options: C
   const unmeasured: UnmeasuredRegion[] = [];
   const retained = options.retained;
   const kept = new Map(retained?.modules.map((module) => [module.file, module]));
+  const baseIds = new Set(base.tests.map((test) => test.id));
   for (const held of base.modules) {
     if (options.exclude?.has(held.file) === true) continue;
     const module = current.get(held.file);
@@ -182,6 +184,8 @@ export function caseMotion(base: ExecutionIndex, now: ExecutionIndex, options: C
     const marked = markedIn(now, module);
     const markedBefore = markedIn(base, held);
     if (retained !== undefined) for (const [id, test] of markedIn(retained, kept.get(module.file))) marked.set(id, test);
+    // A case the base does not hold is not one it knows to have missed a region: a before layer holds only the files that ran.
+    const doubted = [...marked.values()].filter(({ id }) => !baseIds.has(id) || markedBefore.has(id));
     for (const [row, block] of paired.pairs) {
       const region = place(module.file, block);
       const ran = callers(base, row);
@@ -199,16 +203,18 @@ export function caseMotion(base: ExecutionIndex, now: ExecutionIndex, options: C
       const is = filesOf(after);
       const afterIds = new Set(after.map((test) => test.id));
       const unsure = before.filter((test) => marked.has(test.id) && !afterIds.has(test.id));
-      const known = new Set([...before, ...after].map((test) => test.id));
-      const here = new Set([...markedOn(now, block), ...markedOn(retained, keptAt)].map((test) => test.id));
-      const maybe = [...marked.values()].filter(({ id }) => !known.has(id) && (markedBefore.has(id) || here.has(id)));
+      const fewer = before.length > 0 && (after.length === 0 || (before.length > 1 && after.length === 1));
+      // Asked only where something would be said to have gone: most regions kept their cases, and a module can mark many.
+      const maybe = fewer || [...was].some((file) => !is.has(file))
+        ? neitherKnows([doubted, markedOn(now, block), markedOn(retained, keptAt)], [before, after])
+        : [];
       const unsureOf = filesOf([...unsure, ...maybe]);
       const unknown = unknownBefore(base, row, before, after, markedBefore);
       const unknownOf = filesOf(unknown);
       for (const file of is) if (!was.has(file) && !unknownOf.has(file)) reachOf(file).entered.push(region);
       for (const file of was) if (!is.has(file) && !unsureOf.has(file)) reachOf(file).left.push(region);
       const moved = { ...region, before, now: after };
-      if (unsure.length + maybe.length > 0 && before.length > 0 && (after.length === 0 || (before.length > 1 && after.length === 1))) {
+      if (fewer && unsure.length + maybe.length > 0) {
         unmeasured.push(maybe.length === 0 ? moved : { ...moved, unknown: maybe });
       }
       else if (before.length > 0 && after.length === 0) {
@@ -410,6 +416,12 @@ function unknownBefore(
   const known = new Set(before.map((test) => test.id));
   const unknown = new Map([...markedOn(base, row), ...after.filter((test) => marked.has(test.id))].map((test) => [test.id, test]));
   return [...unknown.values()].filter((test) => !known.has(test.id));
+}
+
+/** The cases that may run a region now and that neither end knows to run it, once each. */
+function neitherKnows(may: readonly (readonly ExecutionTest[])[], known: readonly (readonly ExecutionTest[])[]): readonly ExecutionTest[] {
+  const ids = new Set(known.flat().map((test) => test.id));
+  return [...new Map(may.flat().map((test) => [test.id, test])).values()].filter((test) => !ids.has(test.id));
 }
 
 /** The cases a record marks on one region. */

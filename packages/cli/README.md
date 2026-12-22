@@ -1128,14 +1128,16 @@ left out the test file, and when it ran only part of the file, such as one test
 picked with `-t`. The record keeps such a case and marks it as not known to walk
 the changed code. The answer lists the region as not measured, and does not say that the
 test file no longer enters it. A region is lost once every case that walked it has
-run again and stopped entering it, also when the run left out other cases of the
-test file. The mark counts for the whole source file: a case marked anywhere in
+run again and stopped entering it, also when the run left out other cases that
+the base knows did not walk it. The mark counts for the whole source file: a case marked anywhere in
 the file is not known to walk any region of it until it runs again.
 
-The same holds for a case that neither record is sure of: when the base already
-marked it on the region, or the record marks it there now, the region is not lost
-while that case has not run. The answer names it after *maybe*, beside the cases
-the base knew of.
+The same holds for a case that neither record is sure of. Such a case is marked
+in the file now, and the base does not know which regions of the file it ran:
+the base marks it there too, or does not hold it. While it has not run, no
+region of the file is lost. `--cases last` compares with the test files that ran,
+so there it is any marked case of another test file. The answer names it after
+*maybe*, beside the cases the base knew of.
 
 A region walked now is not gained when the base knows no case of it, but marks
 one that may have walked it. The answer lists it as not measured at the base,

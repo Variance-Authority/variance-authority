@@ -398,13 +398,27 @@ describe('a case the base does not know to run a region', () => {
     expect(caseMotion(base, now, UNCHANGED).testFiles).toEqual([]);
   });
 
-  it('makes a region unmeasured when the case that may run it was first recorded and then left out since the base', () => {
+  it.each([
+    ['records it for the first time', false],
+    ['retains it, as a before layer holds only the files that ran', true],
+  ])('makes a region unmeasured while a marked case the base does not hold may still run it, where the current record %s', (_, retains) => {
     const base = index([B], [block('apply', 1, [0]), block('round', 10, [0])]);
+    // The mark is on `apply`, and `A` may run `round` as well: nothing here says what it ran at the base.
+    const marking = index([A], [unknown(block('apply', 1, []), 0), block('round', 10, [])]);
+    const again = index([B], [block('apply', 1, []), block('round', 10, [])]);
+
+    const motion = retains ? caseMotion(base, again, { ...UNCHANGED, retained: marking }) : caseMotion(base, marking, UNCHANGED);
+
+    expect(motion.regions).toEqual([]);
+    expect(motion.unmeasured?.map((region) => [region.name, region.unknown])).toEqual([['apply', [A]], ['round', [A]]]);
+  });
+
+  it('leaves lost a region that a case marked elsewhere in the module is known not to have run at the base', () => {
+    const base = index([A, B], [block('apply', 1, [0]), block('round', 10, [1])]);
     const now = index([A, B], [unknown(block('apply', 1, []), 0), block('round', 10, [])]);
 
     const motion = caseMotion(base, now, UNCHANGED);
 
-    expect(motion.unmeasured?.map((region) => [region.name, region.unknown])).toEqual([['apply', [A]]]);
     expect(motion.regions.map((region) => [region.name, region.motion])).toEqual([['round', 'lost']]);
   });
 
