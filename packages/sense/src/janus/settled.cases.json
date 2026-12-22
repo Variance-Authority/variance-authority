@@ -25,7 +25,77 @@
       "noticed"
     ],
     "foreign": false,
+    "host": "page",
     "place": "next",
+    "touches": false,
+    "truth": [
+      "silent",
+      "noticed"
+    ]
+  },
+  {
+    "alone": [
+      [
+        "absent",
+        "unknown"
+      ],
+      [
+        "own",
+        "yes"
+      ]
+    ],
+    "beside": [
+      [
+        "absent",
+        "unknown"
+      ],
+      [
+        "absent",
+        "unknown"
+      ]
+    ],
+    "expected": [
+      "nothing",
+      "noticed"
+    ],
+    "foreign": false,
+    "host": "server",
+    "place": "next",
+    "touches": false,
+    "truth": [
+      "silent",
+      "noticed"
+    ]
+  },
+  {
+    "alone": [
+      [
+        "absent",
+        "unknown"
+      ],
+      [
+        "own",
+        "yes"
+      ]
+    ],
+    "beside": [
+      [
+        "absent",
+        "unknown"
+      ],
+      [
+        "absent",
+        "unknown"
+      ]
+    ],
+    "expected": [
+      "nothing",
+      "noticed"
+    ],
+    "foreign": false,
+    "host": "server",
+    "place": "next",
+    "touches": true,
     "truth": [
       "silent",
       "noticed"
@@ -57,7 +127,43 @@
       "noticed"
     ],
     "foreign": false,
+    "host": "page",
     "place": "strict",
+    "touches": false,
+    "truth": [
+      "silent",
+      "noticed"
+    ]
+  },
+  {
+    "alone": [
+      [
+        "absent",
+        "unknown"
+      ],
+      [
+        "own",
+        "yes"
+      ]
+    ],
+    "beside": [
+      [
+        "absent",
+        "unknown"
+      ],
+      [
+        "loaded",
+        "yes"
+      ]
+    ],
+    "expected": [
+      "nothing",
+      "noticed"
+    ],
+    "foreign": false,
+    "host": "server",
+    "place": "strict",
+    "touches": false,
     "truth": [
       "silent",
       "noticed"
@@ -89,7 +195,9 @@
       "noticed"
     ],
     "foreign": false,
+    "host": "page",
     "place": "next",
+    "touches": false,
     "truth": [
       "silent",
       "noticed"
@@ -121,7 +229,9 @@
       "noticed"
     ],
     "foreign": false,
+    "host": "page",
     "place": "none",
+    "touches": false,
     "truth": [
       "silent",
       "noticed"
@@ -153,7 +263,9 @@
       "noticed"
     ],
     "foreign": false,
+    "host": "page",
     "place": "strict",
+    "touches": false,
     "truth": [
       "silent",
       "noticed"
@@ -173,7 +285,7 @@
     "beside": [
       [
         "absent",
-        "yes"
+        "unknown"
       ],
       [
         "own",
@@ -185,7 +297,9 @@
       "noticed"
     ],
     "foreign": false,
-    "place": "strict",
+    "host": "server",
+    "place": "next",
+    "touches": false,
     "truth": [
       "silent",
       "noticed"
@@ -204,8 +318,8 @@
     ],
     "beside": [
       [
-        "other",
-        "yes"
+        "absent",
+        "unknown"
       ],
       [
         "own",
@@ -217,7 +331,9 @@
       "noticed"
     ],
     "foreign": false,
+    "host": "server",
     "place": "next",
+    "touches": true,
     "truth": [
       "silent",
       "noticed"
@@ -227,317 +343,1561 @@
     "alone": [
       [
         "absent",
-        "yes"
+        "unknown"
       ],
       [
-        "absent",
-        "yes"
+        "unread",
+        "unread"
       ]
     ],
     "beside": [
       [
         "absent",
-        "yes"
+        "unknown"
       ],
       [
-        "absent",
+        "own",
         "yes"
       ]
     ],
     "expected": [
       "nothing",
-      "nothing"
-    ],
-    "foreign": true,
-    "place": "strict",
-    "truth": [
-      "noticed",
-      "survived"
-    ]
-  },
-  {
-    "alone": [
-      [
-        "absent",
-        "yes"
-      ],
-      [
-        "absent",
-        "yes"
-      ]
-    ],
-    "beside": [
-      [
-        "absent",
-        "yes"
-      ],
-      [
-        "absent",
-        "yes"
-      ]
-    ],
-    "expected": [
-      "nothing",
-      "nothing"
-    ],
-    "foreign": true,
-    "place": "strict",
-    "truth": [
-      "silent",
       "noticed"
-    ]
-  },
-  {
-    "alone": [
-      [
-        "other",
-        "no"
-      ],
-      [
-        "other",
-        "no"
-      ]
-    ],
-    "beside": [
-      [
-        "other",
-        "no"
-      ],
-      [
-        "other",
-        "no"
-      ]
-    ],
-    "expected": [
-      "nothing",
-      "nothing"
-    ],
-    "foreign": true,
-    "place": "next",
-    "truth": [
-      "noticed",
-      "survived"
-    ]
-  },
-  {
-    "alone": [
-      [
-        "other",
-        "no"
-      ],
-      [
-        "other",
-        "no"
-      ]
-    ],
-    "beside": [
-      [
-        "other",
-        "no"
-      ],
-      [
-        "other",
-        "no"
-      ]
-    ],
-    "expected": [
-      "nothing",
-      "nothing"
-    ],
-    "foreign": true,
-    "place": "next",
-    "truth": [
-      "silent",
-      "noticed"
-    ]
-  },
-  {
-    "alone": [
-      [
-        "own",
-        "yes"
-      ],
-      [
-        "unread",
-        "unread"
-      ]
-    ],
-    "beside": [
-      [
-        "absent",
-        "yes"
-      ],
-      [
-        "own",
-        "no"
-      ]
-    ],
-    "expected": [
-      "noticed",
-      "survived"
     ],
     "foreign": false,
-    "place": "strict",
-    "truth": [
-      "noticed",
-      "survived"
-    ]
-  },
-  {
-    "alone": [
-      [
-        "own",
-        "yes"
-      ],
-      [
-        "unread",
-        "unread"
-      ]
-    ],
-    "beside": [
-      [
-        "other",
-        "no"
-      ],
-      [
-        "own",
-        "no"
-      ]
-    ],
-    "expected": [
-      "noticed",
-      "survived"
-    ],
-    "foreign": false,
-    "place": "next",
-    "truth": [
-      "noticed",
-      "survived"
-    ]
-  },
-  {
-    "alone": [
-      [
-        "unread",
-        "unread"
-      ],
-      [
-        "own",
-        "no"
-      ]
-    ],
-    "beside": [
-      [
-        "own",
-        "yes"
-      ],
-      [
-        "absent",
-        "yes"
-      ]
-    ],
-    "expected": [
-      "noticed",
-      "survived"
-    ],
-    "foreign": false,
-    "place": "strict",
-    "truth": [
-      "noticed",
-      "survived"
-    ]
-  },
-  {
-    "alone": [
-      [
-        "unread",
-        "unread"
-      ],
-      [
-        "own",
-        "no"
-      ]
-    ],
-    "beside": [
-      [
-        "own",
-        "yes"
-      ],
-      [
-        "other",
-        "yes"
-      ]
-    ],
-    "expected": [
-      "noticed",
-      "survived"
-    ],
-    "foreign": false,
-    "place": "next",
-    "truth": [
-      "noticed",
-      "survived"
-    ]
-  },
-  {
-    "alone": [
-      [
-        "unread",
-        "unread"
-      ],
-      [
-        "unread",
-        "unread"
-      ]
-    ],
-    "beside": [
-      [
-        "own",
-        "yes"
-      ],
-      [
-        "own",
-        "no"
-      ]
-    ],
-    "expected": [
-      "noticed",
-      "survived"
-    ],
-    "foreign": false,
-    "place": "next",
-    "truth": [
-      "noticed",
-      "survived"
-    ]
-  },
-  {
-    "alone": [
-      [
-        "unread",
-        "unread"
-      ],
-      [
-        "unread",
-        "unread"
-      ]
-    ],
-    "beside": [
-      [
-        "own",
-        "yes"
-      ],
-      [
-        "own",
-        "no"
-      ]
-    ],
-    "expected": [
-      "noticed",
-      "survived"
-    ],
-    "foreign": false,
+    "host": "server",
     "place": "none",
+    "touches": false,
+    "truth": [
+      "silent",
+      "noticed"
+    ]
+  },
+  {
+    "alone": [
+      [
+        "absent",
+        "unknown"
+      ],
+      [
+        "unread",
+        "unread"
+      ]
+    ],
+    "beside": [
+      [
+        "absent",
+        "unknown"
+      ],
+      [
+        "own",
+        "yes"
+      ]
+    ],
+    "expected": [
+      "nothing",
+      "noticed"
+    ],
+    "foreign": false,
+    "host": "server",
+    "place": "strict",
+    "touches": false,
+    "truth": [
+      "silent",
+      "noticed"
+    ]
+  },
+  {
+    "alone": [
+      [
+        "absent",
+        "unknown"
+      ],
+      [
+        "unread",
+        "unread"
+      ]
+    ],
+    "beside": [
+      [
+        "absent",
+        "yes"
+      ],
+      [
+        "own",
+        "yes"
+      ]
+    ],
+    "expected": [
+      "nothing",
+      "noticed"
+    ],
+    "foreign": false,
+    "host": "page",
+    "place": "strict",
+    "touches": false,
+    "truth": [
+      "silent",
+      "noticed"
+    ]
+  },
+  {
+    "alone": [
+      [
+        "absent",
+        "unknown"
+      ],
+      [
+        "unread",
+        "unread"
+      ]
+    ],
+    "beside": [
+      [
+        "loaded",
+        "yes"
+      ],
+      [
+        "own",
+        "yes"
+      ]
+    ],
+    "expected": [
+      "nothing",
+      "noticed"
+    ],
+    "foreign": false,
+    "host": "server",
+    "place": "next",
+    "touches": false,
+    "truth": [
+      "silent",
+      "noticed"
+    ]
+  },
+  {
+    "alone": [
+      [
+        "absent",
+        "unknown"
+      ],
+      [
+        "unread",
+        "unread"
+      ]
+    ],
+    "beside": [
+      [
+        "loaded",
+        "yes"
+      ],
+      [
+        "own",
+        "yes"
+      ]
+    ],
+    "expected": [
+      "nothing",
+      "noticed"
+    ],
+    "foreign": false,
+    "host": "server",
+    "place": "strict",
+    "touches": false,
+    "truth": [
+      "silent",
+      "noticed"
+    ]
+  },
+  {
+    "alone": [
+      [
+        "absent",
+        "unknown"
+      ],
+      [
+        "unread",
+        "unread"
+      ]
+    ],
+    "beside": [
+      [
+        "other",
+        "yes"
+      ],
+      [
+        "own",
+        "yes"
+      ]
+    ],
+    "expected": [
+      "nothing",
+      "noticed"
+    ],
+    "foreign": false,
+    "host": "page",
+    "place": "next",
+    "touches": false,
+    "truth": [
+      "silent",
+      "noticed"
+    ]
+  },
+  {
+    "alone": [
+      [
+        "absent",
+        "unknown"
+      ],
+      [
+        "unread",
+        "unread"
+      ]
+    ],
+    "beside": [
+      [
+        "touched",
+        "yes"
+      ],
+      [
+        "own",
+        "yes"
+      ]
+    ],
+    "expected": [
+      "nothing",
+      "noticed"
+    ],
+    "foreign": false,
+    "host": "server",
+    "place": "next",
+    "touches": true,
+    "truth": [
+      "silent",
+      "noticed"
+    ]
+  },
+  {
+    "alone": [
+      [
+        "absent",
+        "yes"
+      ],
+      [
+        "absent",
+        "yes"
+      ]
+    ],
+    "beside": [
+      [
+        "absent",
+        "yes"
+      ],
+      [
+        "absent",
+        "yes"
+      ]
+    ],
+    "expected": [
+      "nothing",
+      "nothing"
+    ],
+    "foreign": true,
+    "host": "page",
+    "place": "strict",
+    "touches": false,
+    "truth": [
+      "not reached",
+      "noticed"
+    ]
+  },
+  {
+    "alone": [
+      [
+        "absent",
+        "yes"
+      ],
+      [
+        "absent",
+        "yes"
+      ]
+    ],
+    "beside": [
+      [
+        "absent",
+        "yes"
+      ],
+      [
+        "absent",
+        "yes"
+      ]
+    ],
+    "expected": [
+      "nothing",
+      "nothing"
+    ],
+    "foreign": true,
+    "host": "page",
+    "place": "strict",
+    "touches": false,
+    "truth": [
+      "noticed",
+      "survived"
+    ]
+  },
+  {
+    "alone": [
+      [
+        "absent",
+        "yes"
+      ],
+      [
+        "absent",
+        "yes"
+      ]
+    ],
+    "beside": [
+      [
+        "absent",
+        "yes"
+      ],
+      [
+        "absent",
+        "yes"
+      ]
+    ],
+    "expected": [
+      "nothing",
+      "nothing"
+    ],
+    "foreign": true,
+    "host": "page",
+    "place": "strict",
+    "touches": false,
+    "truth": [
+      "silent",
+      "noticed"
+    ]
+  },
+  {
+    "alone": [
+      [
+        "loaded",
+        "no"
+      ],
+      [
+        "loaded",
+        "no"
+      ]
+    ],
+    "beside": [
+      [
+        "loaded",
+        "no"
+      ],
+      [
+        "loaded",
+        "no"
+      ]
+    ],
+    "expected": [
+      "nothing",
+      "nothing"
+    ],
+    "foreign": true,
+    "host": "server",
+    "place": "next",
+    "touches": false,
+    "truth": [
+      "not reached",
+      "noticed"
+    ]
+  },
+  {
+    "alone": [
+      [
+        "loaded",
+        "no"
+      ],
+      [
+        "loaded",
+        "no"
+      ]
+    ],
+    "beside": [
+      [
+        "loaded",
+        "no"
+      ],
+      [
+        "loaded",
+        "no"
+      ]
+    ],
+    "expected": [
+      "nothing",
+      "nothing"
+    ],
+    "foreign": true,
+    "host": "server",
+    "place": "next",
+    "touches": false,
+    "truth": [
+      "noticed",
+      "survived"
+    ]
+  },
+  {
+    "alone": [
+      [
+        "loaded",
+        "no"
+      ],
+      [
+        "loaded",
+        "no"
+      ]
+    ],
+    "beside": [
+      [
+        "loaded",
+        "no"
+      ],
+      [
+        "loaded",
+        "no"
+      ]
+    ],
+    "expected": [
+      "nothing",
+      "nothing"
+    ],
+    "foreign": true,
+    "host": "server",
+    "place": "next",
+    "touches": false,
+    "truth": [
+      "silent",
+      "noticed"
+    ]
+  },
+  {
+    "alone": [
+      [
+        "loaded",
+        "yes"
+      ],
+      [
+        "loaded",
+        "yes"
+      ]
+    ],
+    "beside": [
+      [
+        "loaded",
+        "yes"
+      ],
+      [
+        "loaded",
+        "yes"
+      ]
+    ],
+    "expected": [
+      "nothing",
+      "nothing"
+    ],
+    "foreign": true,
+    "host": "server",
+    "place": "strict",
+    "touches": false,
+    "truth": [
+      "not reached",
+      "noticed"
+    ]
+  },
+  {
+    "alone": [
+      [
+        "loaded",
+        "yes"
+      ],
+      [
+        "loaded",
+        "yes"
+      ]
+    ],
+    "beside": [
+      [
+        "loaded",
+        "yes"
+      ],
+      [
+        "loaded",
+        "yes"
+      ]
+    ],
+    "expected": [
+      "nothing",
+      "nothing"
+    ],
+    "foreign": true,
+    "host": "server",
+    "place": "strict",
+    "touches": false,
+    "truth": [
+      "noticed",
+      "survived"
+    ]
+  },
+  {
+    "alone": [
+      [
+        "loaded",
+        "yes"
+      ],
+      [
+        "loaded",
+        "yes"
+      ]
+    ],
+    "beside": [
+      [
+        "loaded",
+        "yes"
+      ],
+      [
+        "loaded",
+        "yes"
+      ]
+    ],
+    "expected": [
+      "nothing",
+      "nothing"
+    ],
+    "foreign": true,
+    "host": "server",
+    "place": "strict",
+    "touches": false,
+    "truth": [
+      "silent",
+      "noticed"
+    ]
+  },
+  {
+    "alone": [
+      [
+        "other",
+        "no"
+      ],
+      [
+        "other",
+        "no"
+      ]
+    ],
+    "beside": [
+      [
+        "other",
+        "no"
+      ],
+      [
+        "other",
+        "no"
+      ]
+    ],
+    "expected": [
+      "nothing",
+      "nothing"
+    ],
+    "foreign": true,
+    "host": "page",
+    "place": "next",
+    "touches": false,
+    "truth": [
+      "not reached",
+      "noticed"
+    ]
+  },
+  {
+    "alone": [
+      [
+        "other",
+        "no"
+      ],
+      [
+        "other",
+        "no"
+      ]
+    ],
+    "beside": [
+      [
+        "other",
+        "no"
+      ],
+      [
+        "other",
+        "no"
+      ]
+    ],
+    "expected": [
+      "nothing",
+      "nothing"
+    ],
+    "foreign": true,
+    "host": "page",
+    "place": "next",
+    "touches": false,
+    "truth": [
+      "noticed",
+      "survived"
+    ]
+  },
+  {
+    "alone": [
+      [
+        "other",
+        "no"
+      ],
+      [
+        "other",
+        "no"
+      ]
+    ],
+    "beside": [
+      [
+        "other",
+        "no"
+      ],
+      [
+        "other",
+        "no"
+      ]
+    ],
+    "expected": [
+      "nothing",
+      "nothing"
+    ],
+    "foreign": true,
+    "host": "page",
+    "place": "next",
+    "touches": false,
+    "truth": [
+      "silent",
+      "noticed"
+    ]
+  },
+  {
+    "alone": [
+      [
+        "own",
+        "yes"
+      ],
+      [
+        "unread",
+        "unread"
+      ]
+    ],
+    "beside": [
+      [
+        "absent",
+        "yes"
+      ],
+      [
+        "own",
+        "no"
+      ]
+    ],
+    "expected": [
+      "noticed",
+      "survived"
+    ],
+    "foreign": false,
+    "host": "page",
+    "place": "strict",
+    "touches": false,
+    "truth": [
+      "noticed",
+      "survived"
+    ]
+  },
+  {
+    "alone": [
+      [
+        "own",
+        "yes"
+      ],
+      [
+        "unread",
+        "unread"
+      ]
+    ],
+    "beside": [
+      [
+        "loaded",
+        "no"
+      ],
+      [
+        "own",
+        "no"
+      ]
+    ],
+    "expected": [
+      "noticed",
+      "survived"
+    ],
+    "foreign": false,
+    "host": "server",
+    "place": "next",
+    "touches": false,
+    "truth": [
+      "noticed",
+      "survived"
+    ]
+  },
+  {
+    "alone": [
+      [
+        "own",
+        "yes"
+      ],
+      [
+        "unread",
+        "unread"
+      ]
+    ],
+    "beside": [
+      [
+        "loaded",
+        "yes"
+      ],
+      [
+        "own",
+        "no"
+      ]
+    ],
+    "expected": [
+      "noticed",
+      "survived"
+    ],
+    "foreign": false,
+    "host": "server",
+    "place": "strict",
+    "touches": false,
+    "truth": [
+      "noticed",
+      "survived"
+    ]
+  },
+  {
+    "alone": [
+      [
+        "own",
+        "yes"
+      ],
+      [
+        "unread",
+        "unread"
+      ]
+    ],
+    "beside": [
+      [
+        "other",
+        "no"
+      ],
+      [
+        "own",
+        "no"
+      ]
+    ],
+    "expected": [
+      "noticed",
+      "survived"
+    ],
+    "foreign": false,
+    "host": "page",
+    "place": "next",
+    "touches": false,
+    "truth": [
+      "noticed",
+      "survived"
+    ]
+  },
+  {
+    "alone": [
+      [
+        "own",
+        "yes"
+      ],
+      [
+        "unread",
+        "unread"
+      ]
+    ],
+    "beside": [
+      [
+        "touched",
+        "no"
+      ],
+      [
+        "own",
+        "no"
+      ]
+    ],
+    "expected": [
+      "noticed",
+      "survived"
+    ],
+    "foreign": false,
+    "host": "server",
+    "place": "next",
+    "touches": true,
+    "truth": [
+      "noticed",
+      "survived"
+    ]
+  },
+  {
+    "alone": [
+      [
+        "touched",
+        "no"
+      ],
+      [
+        "own",
+        "yes"
+      ]
+    ],
+    "beside": [
+      [
+        "touched",
+        "no"
+      ],
+      [
+        "absent",
+        "yes"
+      ]
+    ],
+    "expected": [
+      "not reached",
+      "noticed"
+    ],
+    "foreign": false,
+    "host": "page",
+    "place": "strict",
+    "touches": false,
+    "truth": [
+      "not reached",
+      "noticed"
+    ]
+  },
+  {
+    "alone": [
+      [
+        "touched",
+        "no"
+      ],
+      [
+        "own",
+        "yes"
+      ]
+    ],
+    "beside": [
+      [
+        "touched",
+        "no"
+      ],
+      [
+        "loaded",
+        "no"
+      ]
+    ],
+    "expected": [
+      "not reached",
+      "noticed"
+    ],
+    "foreign": false,
+    "host": "server",
+    "place": "next",
+    "touches": false,
+    "truth": [
+      "not reached",
+      "noticed"
+    ]
+  },
+  {
+    "alone": [
+      [
+        "touched",
+        "no"
+      ],
+      [
+        "own",
+        "yes"
+      ]
+    ],
+    "beside": [
+      [
+        "touched",
+        "no"
+      ],
+      [
+        "loaded",
+        "yes"
+      ]
+    ],
+    "expected": [
+      "not reached",
+      "noticed"
+    ],
+    "foreign": false,
+    "host": "server",
+    "place": "strict",
+    "touches": false,
+    "truth": [
+      "not reached",
+      "noticed"
+    ]
+  },
+  {
+    "alone": [
+      [
+        "touched",
+        "no"
+      ],
+      [
+        "own",
+        "yes"
+      ]
+    ],
+    "beside": [
+      [
+        "touched",
+        "no"
+      ],
+      [
+        "other",
+        "no"
+      ]
+    ],
+    "expected": [
+      "not reached",
+      "noticed"
+    ],
+    "foreign": false,
+    "host": "page",
+    "place": "next",
+    "touches": false,
+    "truth": [
+      "not reached",
+      "noticed"
+    ]
+  },
+  {
+    "alone": [
+      [
+        "touched",
+        "no"
+      ],
+      [
+        "own",
+        "yes"
+      ]
+    ],
+    "beside": [
+      [
+        "touched",
+        "no"
+      ],
+      [
+        "touched",
+        "no"
+      ]
+    ],
+    "expected": [
+      "not reached",
+      "noticed"
+    ],
+    "foreign": false,
+    "host": "server",
+    "place": "next",
+    "touches": true,
+    "truth": [
+      "not reached",
+      "noticed"
+    ]
+  },
+  {
+    "alone": [
+      [
+        "touched",
+        "no"
+      ],
+      [
+        "unread",
+        "unread"
+      ]
+    ],
+    "beside": [
+      [
+        "absent",
+        "yes"
+      ],
+      [
+        "own",
+        "yes"
+      ]
+    ],
+    "expected": [
+      "not reached",
+      "noticed"
+    ],
+    "foreign": false,
+    "host": "page",
+    "place": "strict",
+    "touches": false,
+    "truth": [
+      "not reached",
+      "noticed"
+    ]
+  },
+  {
+    "alone": [
+      [
+        "touched",
+        "no"
+      ],
+      [
+        "unread",
+        "unread"
+      ]
+    ],
+    "beside": [
+      [
+        "loaded",
+        "yes"
+      ],
+      [
+        "own",
+        "yes"
+      ]
+    ],
+    "expected": [
+      "not reached",
+      "noticed"
+    ],
+    "foreign": false,
+    "host": "server",
+    "place": "next",
+    "touches": false,
+    "truth": [
+      "not reached",
+      "noticed"
+    ]
+  },
+  {
+    "alone": [
+      [
+        "touched",
+        "no"
+      ],
+      [
+        "unread",
+        "unread"
+      ]
+    ],
+    "beside": [
+      [
+        "loaded",
+        "yes"
+      ],
+      [
+        "own",
+        "yes"
+      ]
+    ],
+    "expected": [
+      "not reached",
+      "noticed"
+    ],
+    "foreign": false,
+    "host": "server",
+    "place": "strict",
+    "touches": false,
+    "truth": [
+      "not reached",
+      "noticed"
+    ]
+  },
+  {
+    "alone": [
+      [
+        "touched",
+        "no"
+      ],
+      [
+        "unread",
+        "unread"
+      ]
+    ],
+    "beside": [
+      [
+        "other",
+        "yes"
+      ],
+      [
+        "own",
+        "yes"
+      ]
+    ],
+    "expected": [
+      "not reached",
+      "noticed"
+    ],
+    "foreign": false,
+    "host": "page",
+    "place": "next",
+    "touches": false,
+    "truth": [
+      "not reached",
+      "noticed"
+    ]
+  },
+  {
+    "alone": [
+      [
+        "touched",
+        "no"
+      ],
+      [
+        "unread",
+        "unread"
+      ]
+    ],
+    "beside": [
+      [
+        "touched",
+        "no"
+      ],
+      [
+        "own",
+        "yes"
+      ]
+    ],
+    "expected": [
+      "not reached",
+      "noticed"
+    ],
+    "foreign": false,
+    "host": "page",
+    "place": "next",
+    "touches": false,
+    "truth": [
+      "not reached",
+      "noticed"
+    ]
+  },
+  {
+    "alone": [
+      [
+        "touched",
+        "no"
+      ],
+      [
+        "unread",
+        "unread"
+      ]
+    ],
+    "beside": [
+      [
+        "touched",
+        "no"
+      ],
+      [
+        "own",
+        "yes"
+      ]
+    ],
+    "expected": [
+      "not reached",
+      "noticed"
+    ],
+    "foreign": false,
+    "host": "page",
+    "place": "none",
+    "touches": false,
+    "truth": [
+      "not reached",
+      "noticed"
+    ]
+  },
+  {
+    "alone": [
+      [
+        "touched",
+        "no"
+      ],
+      [
+        "unread",
+        "unread"
+      ]
+    ],
+    "beside": [
+      [
+        "touched",
+        "no"
+      ],
+      [
+        "own",
+        "yes"
+      ]
+    ],
+    "expected": [
+      "not reached",
+      "noticed"
+    ],
+    "foreign": false,
+    "host": "page",
+    "place": "strict",
+    "touches": false,
+    "truth": [
+      "not reached",
+      "noticed"
+    ]
+  },
+  {
+    "alone": [
+      [
+        "touched",
+        "no"
+      ],
+      [
+        "unread",
+        "unread"
+      ]
+    ],
+    "beside": [
+      [
+        "touched",
+        "no"
+      ],
+      [
+        "own",
+        "yes"
+      ]
+    ],
+    "expected": [
+      "not reached",
+      "noticed"
+    ],
+    "foreign": false,
+    "host": "server",
+    "place": "next",
+    "touches": false,
+    "truth": [
+      "not reached",
+      "noticed"
+    ]
+  },
+  {
+    "alone": [
+      [
+        "touched",
+        "no"
+      ],
+      [
+        "unread",
+        "unread"
+      ]
+    ],
+    "beside": [
+      [
+        "touched",
+        "no"
+      ],
+      [
+        "own",
+        "yes"
+      ]
+    ],
+    "expected": [
+      "not reached",
+      "noticed"
+    ],
+    "foreign": false,
+    "host": "server",
+    "place": "next",
+    "touches": true,
+    "truth": [
+      "not reached",
+      "noticed"
+    ]
+  },
+  {
+    "alone": [
+      [
+        "touched",
+        "no"
+      ],
+      [
+        "unread",
+        "unread"
+      ]
+    ],
+    "beside": [
+      [
+        "touched",
+        "no"
+      ],
+      [
+        "own",
+        "yes"
+      ]
+    ],
+    "expected": [
+      "not reached",
+      "noticed"
+    ],
+    "foreign": false,
+    "host": "server",
+    "place": "none",
+    "touches": false,
+    "truth": [
+      "not reached",
+      "noticed"
+    ]
+  },
+  {
+    "alone": [
+      [
+        "touched",
+        "no"
+      ],
+      [
+        "unread",
+        "unread"
+      ]
+    ],
+    "beside": [
+      [
+        "touched",
+        "no"
+      ],
+      [
+        "own",
+        "yes"
+      ]
+    ],
+    "expected": [
+      "not reached",
+      "noticed"
+    ],
+    "foreign": false,
+    "host": "server",
+    "place": "strict",
+    "touches": false,
+    "truth": [
+      "not reached",
+      "noticed"
+    ]
+  },
+  {
+    "alone": [
+      [
+        "touched",
+        "no"
+      ],
+      [
+        "unread",
+        "unread"
+      ]
+    ],
+    "beside": [
+      [
+        "touched",
+        "yes"
+      ],
+      [
+        "own",
+        "yes"
+      ]
+    ],
+    "expected": [
+      "not reached",
+      "noticed"
+    ],
+    "foreign": false,
+    "host": "server",
+    "place": "next",
+    "touches": true,
+    "truth": [
+      "not reached",
+      "noticed"
+    ]
+  },
+  {
+    "alone": [
+      [
+        "unread",
+        "unread"
+      ],
+      [
+        "own",
+        "no"
+      ]
+    ],
+    "beside": [
+      [
+        "own",
+        "yes"
+      ],
+      [
+        "absent",
+        "yes"
+      ]
+    ],
+    "expected": [
+      "noticed",
+      "survived"
+    ],
+    "foreign": false,
+    "host": "page",
+    "place": "strict",
+    "touches": false,
+    "truth": [
+      "noticed",
+      "survived"
+    ]
+  },
+  {
+    "alone": [
+      [
+        "unread",
+        "unread"
+      ],
+      [
+        "own",
+        "no"
+      ]
+    ],
+    "beside": [
+      [
+        "own",
+        "yes"
+      ],
+      [
+        "loaded",
+        "yes"
+      ]
+    ],
+    "expected": [
+      "noticed",
+      "survived"
+    ],
+    "foreign": false,
+    "host": "server",
+    "place": "next",
+    "touches": false,
+    "truth": [
+      "noticed",
+      "survived"
+    ]
+  },
+  {
+    "alone": [
+      [
+        "unread",
+        "unread"
+      ],
+      [
+        "own",
+        "no"
+      ]
+    ],
+    "beside": [
+      [
+        "own",
+        "yes"
+      ],
+      [
+        "loaded",
+        "yes"
+      ]
+    ],
+    "expected": [
+      "noticed",
+      "survived"
+    ],
+    "foreign": false,
+    "host": "server",
+    "place": "strict",
+    "touches": false,
+    "truth": [
+      "noticed",
+      "survived"
+    ]
+  },
+  {
+    "alone": [
+      [
+        "unread",
+        "unread"
+      ],
+      [
+        "own",
+        "no"
+      ]
+    ],
+    "beside": [
+      [
+        "own",
+        "yes"
+      ],
+      [
+        "other",
+        "yes"
+      ]
+    ],
+    "expected": [
+      "noticed",
+      "survived"
+    ],
+    "foreign": false,
+    "host": "page",
+    "place": "next",
+    "touches": false,
+    "truth": [
+      "noticed",
+      "survived"
+    ]
+  },
+  {
+    "alone": [
+      [
+        "unread",
+        "unread"
+      ],
+      [
+        "own",
+        "no"
+      ]
+    ],
+    "beside": [
+      [
+        "own",
+        "yes"
+      ],
+      [
+        "touched",
+        "yes"
+      ]
+    ],
+    "expected": [
+      "noticed",
+      "survived"
+    ],
+    "foreign": false,
+    "host": "server",
+    "place": "next",
+    "touches": true,
     "truth": [
       "noticed",
       "survived"
@@ -569,7 +1929,213 @@
       "survived"
     ],
     "foreign": false,
+    "host": "page",
+    "place": "next",
+    "touches": false,
+    "truth": [
+      "noticed",
+      "survived"
+    ]
+  },
+  {
+    "alone": [
+      [
+        "unread",
+        "unread"
+      ],
+      [
+        "unread",
+        "unread"
+      ]
+    ],
+    "beside": [
+      [
+        "own",
+        "yes"
+      ],
+      [
+        "own",
+        "no"
+      ]
+    ],
+    "expected": [
+      "noticed",
+      "survived"
+    ],
+    "foreign": false,
+    "host": "page",
+    "place": "none",
+    "touches": false,
+    "truth": [
+      "noticed",
+      "survived"
+    ]
+  },
+  {
+    "alone": [
+      [
+        "unread",
+        "unread"
+      ],
+      [
+        "unread",
+        "unread"
+      ]
+    ],
+    "beside": [
+      [
+        "own",
+        "yes"
+      ],
+      [
+        "own",
+        "no"
+      ]
+    ],
+    "expected": [
+      "noticed",
+      "survived"
+    ],
+    "foreign": false,
+    "host": "page",
     "place": "strict",
+    "touches": false,
+    "truth": [
+      "noticed",
+      "survived"
+    ]
+  },
+  {
+    "alone": [
+      [
+        "unread",
+        "unread"
+      ],
+      [
+        "unread",
+        "unread"
+      ]
+    ],
+    "beside": [
+      [
+        "own",
+        "yes"
+      ],
+      [
+        "own",
+        "no"
+      ]
+    ],
+    "expected": [
+      "noticed",
+      "survived"
+    ],
+    "foreign": false,
+    "host": "server",
+    "place": "next",
+    "touches": false,
+    "truth": [
+      "noticed",
+      "survived"
+    ]
+  },
+  {
+    "alone": [
+      [
+        "unread",
+        "unread"
+      ],
+      [
+        "unread",
+        "unread"
+      ]
+    ],
+    "beside": [
+      [
+        "own",
+        "yes"
+      ],
+      [
+        "own",
+        "no"
+      ]
+    ],
+    "expected": [
+      "noticed",
+      "survived"
+    ],
+    "foreign": false,
+    "host": "server",
+    "place": "next",
+    "touches": true,
+    "truth": [
+      "noticed",
+      "survived"
+    ]
+  },
+  {
+    "alone": [
+      [
+        "unread",
+        "unread"
+      ],
+      [
+        "unread",
+        "unread"
+      ]
+    ],
+    "beside": [
+      [
+        "own",
+        "yes"
+      ],
+      [
+        "own",
+        "no"
+      ]
+    ],
+    "expected": [
+      "noticed",
+      "survived"
+    ],
+    "foreign": false,
+    "host": "server",
+    "place": "none",
+    "touches": false,
+    "truth": [
+      "noticed",
+      "survived"
+    ]
+  },
+  {
+    "alone": [
+      [
+        "unread",
+        "unread"
+      ],
+      [
+        "unread",
+        "unread"
+      ]
+    ],
+    "beside": [
+      [
+        "own",
+        "yes"
+      ],
+      [
+        "own",
+        "no"
+      ]
+    ],
+    "expected": [
+      "noticed",
+      "survived"
+    ],
+    "foreign": false,
+    "host": "server",
+    "place": "strict",
+    "touches": false,
     "truth": [
       "noticed",
       "survived"

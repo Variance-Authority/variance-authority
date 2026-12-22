@@ -43,6 +43,33 @@ const texts = Object.fromEntries(${JSON.stringify(SERVED)}.map((file) => [file, 
 await listen(0);
 ${page('server.address().port')}`;
 
+/**
+ * A check whose server runs the code, as an API does, and answers with what it returns. It takes another port where `port` is held, and the check still asks the first.
+ * The server of the run that breaks `total` starts a moment later, so where two runs meet it is the one that moves on.
+ */
+const answersAt = (port: number): string => `import { createServer } from 'node:http';
+import { readFileSync } from 'node:fs';
+import { log } from '../src/log.mjs';
+import { total } from '../src/total.mjs';
+if (readFileSync('src/total.mjs', 'utf8') !== ${JSON.stringify(SOURCES['src/total.mjs'])}) await new Promise((done) => setTimeout(done, 300));
+const server = createServer((request, response) => { log('adding'); response.end(String(total(2, 3))); });
+await new Promise((done) => server.once('error', () => server.listen(0, done)).listen(${port}, done));
+const answer = await (await fetch('http://localhost:${port}')).text();
+await new Promise((done) => setTimeout(done, 700));
+server.closeAllConnections();
+server.close();
+if (answer !== '5') process.exit(1);
+`;
+
+/** A check that stops in every broken run before it loads the code, as where another program took its port after the unbroken runs. */
+const stopsUnloaded = `import { readFileSync } from 'node:fs';
+const whole = ${JSON.stringify(SERVED.map((file) => SOURCES[file]))};
+if (${JSON.stringify(SERVED)}.some((file, at) => readFileSync(file, 'utf8') !== whole[at])) process.exit(1);
+const [{ log }, { total }] = await Promise.all([import('../src/log.mjs'), import('../src/total.mjs')]);
+log('adding');
+if (total(2, 3) !== 5) process.exit(1);
+`;
+
 const asked = (check: string, ...more: string[]): string[] => ['proves', '--file', 'test/total.check.mjs', '--name', 'adds', ...more, '--', ...records('adds', check, { file: 'test/total.check.mjs' })];
 
 const LOG_SURVIVES = '\n  src/log.mjs:1-3  function log  returns nothing  0/1 failed; survived: adds\n';
@@ -78,10 +105,33 @@ describe('variance proves, over a test that asks a server for the code', () => {
     expect(answered.out).toContain(TOTAL_FAILS);
   });
 
-  it('says no run was served its own text where a server was up before the ask, and judges the breaks once it is down', async () => {
+  it('judges each break by its own text where the server runs the code, and the run that moved on only loaded it', async () => {
+    await recorded({ 'test/page.check.mjs': answersAt(await freePort()) });
+
+    const answered = await run(asked('test/page.check.mjs'));
+
+    expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
+    expect(answered.out).toContain(LOG_SURVIVES);
+    expect(answered.out).toContain(TOTAL_FAILS);
+  });
+
+  it('takes nothing from a run that stopped before it loaded its text, in a break or in the canary', async () => {
+    await recorded({ 'test/page.check.mjs': stopsUnloaded });
+
+    const answered = await run(asked('test/page.check.mjs'));
+
+    expect(answered.out).toContain('\n  src/log.mjs:1-3  function log  returns nothing  0/1 failed; 1 not judged\n');
+    expect(answered.out).toContain('\n  src/total.mjs:1-3  function total  returns nothing  0/1 failed; 1 not judged\n');
+    expect(answered.out).toContain('The canary said nothing, so no survivor is vouched for: its run left no record that adds ran over its text.');
+  });
+
+  it.each([
+    { serves: 'the files its test runs', check: movesOn, answer: (path: string) => SOURCES[path] },
+    { serves: 'what the code answers', check: answersAt, answer: () => '5' },
+  ])('says no run was served its own text where a server was up before the ask and served $serves, and judges the breaks once it is down', async ({ check, answer }) => {
     const port = await freePort();
-    await recorded({ 'test/page.check.mjs': movesOn(port) });
-    const up = createServer((request, response) => response.end(SOURCES[request.url!.slice(1)])).listen(port);
+    await recorded({ 'test/page.check.mjs': check(port) });
+    const up = createServer((request, response) => response.end(answer(request.url!.slice(1)))).listen(port);
     await once(up, 'listening');
 
     const before = await run(asked('test/page.check.mjs'));

@@ -26,7 +26,7 @@ import { baselineOf, leftOut, refusedBeforeRuns } from './baseline.js';
 import { canaryOf } from './canary.js';
 import type { Block } from '../instrument/index.js';
 import { switchedText, type BreakOperator } from './break-text.js';
-import type { ExtremePolicy, Stop } from './extreme-policy.js';
+import { saysNothing, type ExtremePolicy, type Stop } from './extreme-policy.js';
 import { fineSites, type FineSite } from './fine-break.js';
 import { regionsUnder } from '../test-selection/source-target.js';
 import { keepVerdicts, keptBreakKey, keptVerdicts } from './kept.js';
@@ -388,22 +388,22 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
       }
       return true;
     });
-    // A region's break and a fine break a shared run hung or exited under take the runs of their own first: a fine break the shared runs left unjudged takes those left, and `limit` bounds the runs all of them cost.
+    // A region's break and a fine break a shared run hung or exited under take the runs of their own first: a fine break the shared runs left unjudged takes those left, and `limit` bounds how many breaks get one. A break that says nothing beside the others costs a second run.
     apart.sort((one, other) => Number(own(other)) - Number(own(one)));
     planned = apart.map(({ plan }) => plan).slice(0, limit);
     past = apart.length - planned.length;
     canary = kept.canary;
     // A run of its own is a fresh process on text the checkout does not hold, as the canary is on the same files: it may take the policy's multiple of the slower of the unbroken run and the canary's, which paid the cold start the unbroken run did not.
     let apartDeadline = deadline;
-    let over: boolean | undefined;
+    let foreign: true | undefined;
     if (planned.length > 0) {
       const said = await canaryOf(ran, root, file, planned, judged, policy);
-      ({ silence: canary, over } = said);
+      ({ silence: canary, foreign } = said);
       if (said.took !== undefined) apartDeadline = Math.max(deadline, caseBreaks.deadlineAfter(policy.deadline, said.took));
     }
     const settling = apart.slice(0, planned.length);
     const files = new Set(planned.map(({ row }) => row.region.file));
-    const settle = async (item: (typeof toRun)[number]): Promise<Settled> => {
+    const settle = async (item: (typeof toRun)[number], alone: boolean): Promise<Settled> => {
       const { plan: { row, cut, identity, text, at }, id } = item;
       const { each } = row;
       const index = toRun.indexOf(item);
@@ -416,14 +416,14 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
         // A run that read no broken file says nothing of the break, however it ended.
         if (served.unread.length > 0) return unread('no process the command started read the file, so the break was not run');
         let silent = false;
-        const finished = served.late ? await stoppedEnds(cache, root, file) : undefined;
+        const finished = served.late ? await stoppedEnds(cache, root, file, alone) : undefined;
         const ends = [...each.tests].filter(([testName]) => judged.has(testName) && reuse.needed[id]!.has(testName)).map(([testName, test]): [string, RepeatedEnd] => {
           const count = unbroken.cases.get(testName);
-          const recorded = judgedBy(root, file, test, cache, count, { files, region: { module: each.region.file, key: identity.key, apart: at.apart } });
+          const recorded = judgedBy(root, file, test, cache, count, { files, alone, region: { module: each.region.file, key: identity.key, apart: at.apart } });
           const early = count === 1 && !recorded.cases ? finished?.get(testName) : undefined;
           const end = early ?? recorded;
           if (served.late && end.stopped === undefined) return [testName, { verdict: 'hung' }];
-          silent ||= end.stopped === undefined || end.over === false;
+          silent ||= saysNothing(end);
           // A run of its own sees the function entered, not the fine site reached: the break a shared run hung or exited under was reached there, as was one the test's clean attempt there hit, so only a fine break the shared runs left unjudged and saw no clean attempt reach is unseen.
           const verdict = judging.verdict({ ...end, unseen: !own(item) && hits.get(testName)?.has(index) !== true, fine: row.site !== undefined });
           const stop = verdict === 'proven' || verdict === 'noticed' || verdict === 'failed' ? placed(policy.stop(end)) : undefined;
@@ -434,10 +434,10 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
         await rm(cache, { recursive: true, force: true });
       }
     };
-    if (over === false) {
+    if (foreign === true) {
       const reason = 'no test ran over its own run\'s text of the file, as when a server was up before the ask, so the break was not run';
       for (const { plan: { row } } of settling) answered.set(row, said(row, new Map(), new Map(), reason));
-    } else if (await settleEach(settling, width, over === true, settle)) width = 1;
+    } else await settleEach(settling, width, settle);
     const seamless = seamed === undefined ? kept.seamless === true : !seamed;
     const askedBreaks = plans.flatMap(({ row }, id) => {
       if (!answered.has(row) && !stalled.has(id)) return [];

@@ -27,6 +27,7 @@ import type { ExecutionTest } from '../test-selection/reverse.js';
 import { findModules, findString } from '../test-selection/lookup.js';
 import { breakText, type RegionOperator } from './break-text.js';
 import type { RunEnd } from './extreme-policy.js';
+import { overOwnText, type Served } from './settled.js';
 
 /** One region the asked test entered. */
 export interface ExtremeRegion {
@@ -65,6 +66,8 @@ export interface Asked {
 interface Broke {
   /** Every file the ask breaks, from the checkout's root: another run at once may have broken any of them. */
   readonly files: ReadonlySet<string>;
+  /** Whether the run went with no other beside it. */
+  readonly alone: boolean;
   /** `apart` holds the digests of the other regions of the file that carry the region's key, which are not it. */
   readonly region?: { readonly module: string; readonly key: string; readonly apart: ReadonlySet<string> };
 }
@@ -84,7 +87,6 @@ export function judgedBy(root: string, file: string, asked: NativeJourneyCase, c
     const ends: (boolean | undefined)[] = [];
     const bodies: (boolean | undefined)[] = [];
     let held = 0;
-    let entered = false;
     const texts: Served[] = [];
     let last: RunEnd['last'];
     for (const { ran, recording } of replayRecords(root, file, asked, cacheRoot)) {
@@ -104,45 +106,38 @@ export function judgedBy(root: string, file: string, asked: NativeJourneyCase, c
         if (fails === true) last = attempt ?? last;
       }
       if (broke === undefined) continue;
-      const { region } = broke;
-      askCoverageFile(recording, (coverage) => {
-        texts.push(servedIn(coverage, broke));
-        if (region === undefined || entered) return;
-        // Emptying a region keeps its row and key and changes its digest, so the key and a digest no other region of that key holds say it is the one.
-        entered = identified(coverage, ran.modules.filter(({ file: module }) => module === region.module)).some(({ regions }) =>
-          regions.some(({ region: each, identity }) => each.entered && identity?.key === region.key && !region.apart.has(identity.digest)),
-        );
-      });
+      askCoverageFile(recording, (coverage) => void texts.push(servedIn(coverage, ran.modules, broke)));
     }
     // What every case says: yes when one is known to, and no only when each is known not to.
     const any = (said: readonly (boolean | undefined)[]): boolean | undefined => said.includes(true) || (held < cases || said.includes(undefined) ? undefined : false);
     const stopped = any(ends);
-    // A region that never ran in the run's own text did not stop the test: a server that found its port held did, or another run's text.
-    const over = texts.some(({ own }) => own) && !texts.some(({ other }) => other) && (stopped !== true || broke?.region === undefined || entered || texts.some(({ ran }) => ran));
-    return { stopped, threw: any(bodies), cases: held, entered, asked: file, ...(broke === undefined ? {} : { over }), ...(last === undefined ? {} : { last }) };
+    const saw = (how: keyof Served): boolean => texts.some((each) => each[how]);
+    const served = { own: saw('own'), other: saw('other'), ran: saw('ran'), entered: saw('entered'), touched: saw('touched') };
+    // With nothing broken every text is the same one.
+    const over = broke === undefined || overOwnText(served, stopped, broke.alone);
+    return { stopped, threw: any(bodies), cases: held, entered: served.entered, over, asked: file, ...(last === undefined ? {} : { last }) };
   } catch {
     // A record that does not read says nothing of how the test ended.
-    return { stopped: undefined, entered: false };
+    return { stopped: undefined, entered: false, over: false };
   }
 }
 
-/** Whose text of the broken files one record holds: the run's own, another, and whether the broken region ran in its own. */
-interface Served {
-  readonly own: boolean;
-  readonly other: boolean;
-  readonly ran: boolean;
-}
-
 /** A record holds a module it was served over another text by a row without probes, since the probes that ran name a text the run cannot read. */
-function servedIn(coverage: TestCoverageView, { files, region }: Broke): Served {
+function servedIn(coverage: TestCoverageView, modules: readonly NativeRanModule[], { files, region }: Broke): Served {
   const probed = (file: string, as: 0 | 1): boolean => findModules(coverage, file).some((row) => coverage.moduleInstrumented.at(row) === as);
+  const broken = region === undefined ? files : new Set([region.module]);
+  const entered = identified(coverage, modules.filter(({ file }) => broken.has(file))).flatMap(({ regions }) => regions.filter(({ region: each }) => each.entered));
+  // Emptying a region keeps its row and key and changes its digest, so the key and a digest no other region of that key holds say it is the one.
+  const isBroken = (key: string, digest: string): boolean => key === region?.key && !region.apart.has(digest);
   return {
-    own: [...(region === undefined ? files : [region.module])].some((file) => probed(file, 1)),
+    own: [...broken].some((file) => probed(file, 1)),
     other: [...files].some((file) => probed(file, 0)),
-    // By any test of the file, or as it loaded: a hook or a load may run the region that stops the test.
-    ran: region !== undefined && recordedBlocks(coverage, region.module).some((block) => {
+    entered: entered.some(({ identity }) => identity !== undefined && isBroken(identity.key, identity.digest)),
+    touched: entered.length > 0,
+    // By any test of the file, or as it loaded: a hook or a load may run the region that stops the test. A run that broke no one region stops wherever it threw.
+    ran: region === undefined || recordedBlocks(coverage, region.module).some((block) => {
       const { key, digest } = blockIdentity(coverage, block);
-      return key === region.key && !region.apart.has(digest) && [coverage.blockSet.at(block), coverage.blockLoadedSet.at(block)].some((set) => coverage.crossings.members(set).length > 0);
+      return isBroken(key, digest) && [coverage.blockSet.at(block), coverage.blockLoadedSet.at(block)].some((set) => coverage.crossings.members(set).length > 0);
     }),
   };
 }

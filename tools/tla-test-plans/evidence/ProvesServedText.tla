@@ -13,14 +13,22 @@ Nobody == 0
 \* A server that was up before the ask, over the checkout's own text.
 Foreign == 3
 
-\* How a test ends over a break's text. `silent` ends its run unrecorded.
-Ends == {"noticed", "survived", "silent"}
+\* How a test ends over a break's text. `silent` ends its run unrecorded, and
+\* `not reached` passes through other code of the broken file.
+Ends == {"noticed", "survived", "not reached", "silent"}
+\* Where the code runs: in the page its test loads, or in the server itself.
+Hosts == {"page", "server"}
 
 Unread == [row |-> "unread", stopped |-> "unread", read |-> FALSE]
 
-Init == \E place \in Places, foreign \in BOOLEAN, truth \in [Breaks -> Ends] :
+\* `touches`: the test also runs other code of the file in its own process. With
+\* a foreign server that record is the one of a test that missed the break, so
+\* no policy can tell the two apart, and the plan leaves that world out.
+Init == \E place \in Places, host \in Hosts, foreign, touches \in BOOLEAN, truth \in [Breaks -> Ends] :
   /\ foreign => place # "none"
-  /\ state = [place |-> place, foreign |-> foreign, truth |-> truth, phase |-> "new",
+  /\ touches => place = "next" /\ host = "server" /\ ~foreign
+  /\ state = [place |-> place, host |-> host, foreign |-> foreign, touches |-> touches,
+              truth |-> truth, phase |-> "new",
               run |-> [each \in Breaks |-> "idle"], served |-> [each \in Breaks |-> Nobody],
               holder |-> IF foreign THEN Foreign ELSE Nobody,
               beside |-> [each \in Breaks |-> Unread], alone |-> [each \in Breaks |-> Unread],
@@ -49,15 +57,16 @@ Place(each) ==
 
 EndOver(by) == IF by = Foreign THEN "survived" ELSE state.truth[by]
 
-\* What the run's own record holds: whose text its module ran over, and how
-\* its test ended. A refused run records a stop and no module.
+\* What the run's own record holds: what its test ran of the broken file, and
+\* how it ended. A server loads its own text even where another one answers.
 Recorded(each) ==
   LET by == state.served[each]
       read == state.place = "next" \/ by = each
-  IN IF by = Nobody THEN [row |-> "absent", stopped |-> "yes", read |-> read]
-     ELSE IF EndOver(by) = "silent" THEN [row |-> "absent", stopped |-> "unknown", read |-> read]
-     ELSE [row |-> IF by = each THEN "own" ELSE "other",
-           stopped |-> IF EndOver(by) = "noticed" THEN "yes" ELSE "no", read |-> read]
+      unserved == IF state.host = "page" THEN IF by = Nobody THEN "absent" ELSE "other"
+                  ELSE IF state.touches THEN "touched" ELSE "loaded"
+  IN IF by # Nobody /\ EndOver(by) = "silent" THEN [row |-> "absent", stopped |-> "unknown", read |-> read]
+     ELSE [row |-> IF by # each THEN unserved ELSE IF state.truth[each] = "not reached" THEN "touched" ELSE "own",
+           stopped |-> IF by = Nobody \/ EndOver(by) = "noticed" THEN "yes" ELSE "no", read |-> read]
 
 End(each) ==
   /\ state.run[each] = "placed"
@@ -69,13 +78,18 @@ End(each) ==
                     !.alone[each] = IF late THEN Recorded(each) ELSE @]
 
 ByStop(end) == IF end.stopped = "yes" THEN "noticed" ELSE "survived"
+\* A pass that ran other code of the file, or by a wrong policy only loaded it.
+Missed(end, late) ==
+  /\ end.stopped = "no"
+  /\ \/ end.row = "touched" /\ (late \/ Policy = "a-miss-is-served")
+     \/ end.row = "loaded" /\ Policy = "a-load-is-served"
 
 Says(end, late) ==
   CASE end.stopped \in {"unread", "unknown"} -> "nothing"
     [] Policy = "a-stop-is-noticed" -> IF end.stopped = "no" /\ end.row # "own" THEN "not reached" ELSE ByStop(end)
     [] Policy = "a-read-is-served" -> IF end.read THEN ByStop(end) ELSE "nothing"
     [] Policy = "alone-is-served" /\ late -> ByStop(end)
-    [] OTHER -> IF end.row = "own" THEN ByStop(end) ELSE "nothing"
+    [] OTHER -> IF end.row = "own" THEN ByStop(end) ELSE IF Missed(end, late) THEN "not reached" ELSE "nothing"
 
 Silent == {each \in Breaks : Says(state.beside[each], FALSE) = "nothing" /\ state.alone[each] = Unread}
 Settled == \A each \in Breaks : state.run[each] = "ended"
@@ -132,11 +146,11 @@ CollisionsCostNoAnswer ==
 \* Runs that share no place still go at once.
 ApartRunsGoAtOnce == published /\ state.place = "none" => state.together
 
-\* The breaks are alike, so two pairs of ends show every way they meet.
-Witnessed == state.truth \in {<<"noticed", "survived">>, <<"silent", "noticed">>}
+\* The breaks are alike, so three pairs of ends show every way they meet.
+Witnessed == state.truth \in {<<"noticed", "survived">>, <<"silent", "noticed">>, <<"not reached", "noticed">>}
 Reading(end) == <<end.row, end.stopped>>
 Export == IF ~(published /\ Witnessed) THEN TRUE ELSE PrintT("VARIANCE_TEST_PLAN " \o ToJson(
-  [place |-> state.place, foreign |-> state.foreign, truth |-> state.truth,
+  [place |-> state.place, host |-> state.host, foreign |-> state.foreign, touches |-> state.touches, truth |-> state.truth,
    beside |-> [each \in Breaks |-> Reading(state.beside[each])],
    alone |-> [each \in Breaks |-> Reading(state.alone[each])],
    expected |-> [each \in Breaks |-> Said(each)]]))

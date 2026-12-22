@@ -22,7 +22,7 @@
       ],
       "cases": {
         "file": "packages/sense/src/janus/settled.cases.json",
-        "count": 18
+        "count": 63
       }
     },
     {
@@ -33,6 +33,16 @@
     {
       "name": "a-read-is-served",
       "config": ["CONSTANT Policy = \"a-read-is-served\""],
+      "violates": "Grounded"
+    },
+    {
+      "name": "a-load-is-served",
+      "config": ["CONSTANT Policy = \"a-load-is-served\""],
+      "violates": "Grounded"
+    },
+    {
+      "name": "a-miss-is-served",
+      "config": ["CONSTANT Policy = \"a-miss-is-served\""],
       "violates": "Grounded"
     },
     {

@@ -31,7 +31,7 @@ describe('EXTREME.collides', () => {
 
 describe('EXTREME.stop', () => {
   it('names a limit by how the attempt ended, any other failure by its frame, and nothing a record does not say', () => {
-    const stopped = (last?: { ended: string; message?: string; frame?: string }) => EXTREME.stop({ stopped: true, entered: true, ...(last === undefined ? {} : { last }) });
+    const stopped = (last?: { ended: string; message?: string; frame?: string }) => EXTREME.stop({ stopped: true, entered: true, over: true, ...(last === undefined ? {} : { last }) });
 
     expect(stopped({ ended: 'failed', message: 'Cannot read properties of undefined', frame: 'src/total.ts:2' })).toEqual({ at: 'src/total.ts:2' });
     expect(stopped({ ended: 'timedOut', frame: 'test/total.test.ts:4' })).toBe('timedOut');
@@ -45,7 +45,7 @@ describe('EXTREME.verdict', () => {
   it('reads a stop under a fine break noticed when the language itself threw it, and any other named stop by where it was thrown: noticed by code in a file the record probes, proven in the test, a helper or a library alone; failed from a failure its runner names no error for, and survived or not reached from a test that passed', () => {
     const sources = new Set(['src/total.ts', 'src/log.ts']);
     const ended = (error: string | undefined, frame: string | undefined, known: ReadonlySet<string> | null = sources) =>
-      EXTREME.verdict({ stopped: true, entered: true, fine: true, asked: 'test/total.test.ts', ...(known === null ? {} : { sources: known }), last: { ended: 'failed', ...(error === undefined ? {} : { error }), ...(frame === undefined ? {} : { frame }) } });
+      EXTREME.verdict({ stopped: true, entered: true, over: true, fine: true, asked: 'test/total.test.ts', ...(known === null ? {} : { sources: known }), last: { ended: 'failed', ...(error === undefined ? {} : { error }), ...(frame === undefined ? {} : { frame }) } });
 
     expect(ended('AssertionError', 'test/total.test.ts:5')).toBe('proven');
     // A check that throws a plain error is the test's judgement.
@@ -66,20 +66,20 @@ describe('EXTREME.verdict', () => {
     // A failure its runner names no error for, as every failure under Playwright, is neither an assertion nor shown to be none.
     expect(ended(undefined, 'test/total.test.ts:5')).toBe('failed');
     expect(ended(undefined, 'src/total.ts:2')).toBe('failed');
-    expect(EXTREME.verdict({ stopped: false, entered: true })).toBe('survived');
-    expect(EXTREME.verdict({ stopped: false, entered: false })).toBe('notReached');
-    expect(EXTREME.verdict({ stopped: undefined, entered: true })).toBe('unjudged');
+    expect(EXTREME.verdict({ stopped: false, entered: true, over: true })).toBe('survived');
+    expect(EXTREME.verdict({ stopped: false, entered: false, over: true })).toBe('notReached');
+    expect(EXTREME.verdict({ stopped: undefined, entered: true, over: true })).toBe('unjudged');
   });
 
   it('reads every stop under the break of a whole region failed, wherever its error was thrown', () => {
-    const under = (frame: string) => EXTREME.verdict({ stopped: true, entered: true, asked: 'test/total.test.ts', sources: new Set(['src/total.ts']), last: { ended: 'failed', error: 'AssertionError', frame } });
+    const under = (frame: string) => EXTREME.verdict({ stopped: true, entered: true, over: true, asked: 'test/total.test.ts', sources: new Set(['src/total.ts']), last: { ended: 'failed', error: 'AssertionError', frame } });
 
     expect([under('test/total.test.ts:5'), under('test/helpers.ts:9'), under('src/total.ts:2')]).toEqual(['failed', 'failed', 'failed']);
   });
 
   it('leaves a pass unjudged when its run saw the function entered but not the broken site reached, and judges a stop in that run as any other', () => {
-    expect(EXTREME.verdict({ stopped: false, entered: true, unseen: true })).toBe('unjudged');
-    expect(EXTREME.verdict({ stopped: false, entered: false, unseen: true })).toBe('notReached');
-    expect(EXTREME.verdict({ stopped: true, entered: true, fine: true, unseen: true, asked: 'test/a.test.ts', last: { ended: 'failed', error: 'AssertionError', frame: 'test/a.test.ts:3' } })).toBe('proven');
+    expect(EXTREME.verdict({ stopped: false, entered: true, over: true, unseen: true })).toBe('unjudged');
+    expect(EXTREME.verdict({ stopped: false, entered: false, over: true, unseen: true })).toBe('notReached');
+    expect(EXTREME.verdict({ stopped: true, entered: true, over: true, fine: true, unseen: true, asked: 'test/a.test.ts', last: { ended: 'failed', error: 'AssertionError', frame: 'test/a.test.ts:3' } })).toBe('proven');
   });
 });

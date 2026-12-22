@@ -65,9 +65,12 @@ configuration. When it keeps no more, a test that stops in only some of its
 copies is left out, since its stop on a break could be the copies colliding.
 Runs can also collide and still pass, when a test asks a server that another run
 started. So a test judges a break only when its record holds the broken file by
-the text its own run was served, and a stop counts only when the region ran in
-that text. A break that no run judged so goes once more, alone, after the
-others; when that judges it, a later ask goes one at a time. The break is served
+the text its own run was served. A stop counts only when the region ran in that
+text. A pass counts only when the test entered the region there, or entered
+other code of the file with no other run beside it, which reads `not reached`.
+A test that entered nothing of the file judges nothing: another server may have
+answered it. A break that no run judged so goes once more, alone, after the
+others. The break is served
 to the processes the command starts, so `variance` writes no file of the
 checkout, and the command records to a scratch directory, so the record stays
 as it was; what the command itself writes in the checkout stays there. A
@@ -197,8 +200,9 @@ count the row says how those tests stopped, where its run's record says:
 `timed out` is the runner's own limit, from a runner that records a limit
 apart from a failure, Playwright among them; under the others a limit reads as
 the line its error names. `Not reached` is a
-test that passed the break without its run entering the region: that run did
-not exercise it, so the pass says nothing about the test's assertions. Tests of
+test that passed the break without entering the region, though it entered other
+code of the file: that run did not exercise the region, so the pass says nothing
+about the test's assertions. Tests of
 one full name in a file, and one test that two projects run, answer as one test:
 it failed when any of them did, and it survived only when each is known to have
 passed. Jest's report does not say which of them it failed, so one that ran to
