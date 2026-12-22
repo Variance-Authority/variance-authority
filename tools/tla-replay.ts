@@ -11,7 +11,9 @@ interface ExportedCase {
  * set, whose exported order means nothing, observe a `Set`, made with `distinct`.
  */
 export type Observed<Answer> =
-  Answer extends readonly (infer Member)[] ? readonly Observed<Member>[] | ReadonlySet<Member>
+  Answer extends readonly (infer Member)[]
+    // A list that is empty in one case says nothing about its members.
+    ? [Member] extends [never] ? readonly unknown[] | ReadonlySet<unknown> : readonly Observed<Member>[] | ReadonlySet<Member>
     : Answer extends object ? { readonly [Name in keyof Answer]: Observed<Answer[Name]> }
       : Answer;
 
