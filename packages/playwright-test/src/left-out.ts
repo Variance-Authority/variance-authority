@@ -16,7 +16,7 @@ import { takes } from './reached.js';
 export interface Ran {
   readonly file: string;
   readonly projects: ReadonlySet<string>;
-  readonly titles?: readonly string[];
+  readonly titles?: readonly (string | undefined)[];
 }
 
 /**

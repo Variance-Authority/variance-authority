@@ -19,8 +19,8 @@ export interface WatchedTest<Project> {
   readonly owner: string;
   readonly name: string;
   readonly project: Project;
-  /** Every title below the project's name, then the tags: what a `grep` reads after that name. */
-  readonly title: string;
+  /** What a `grep` reads after the project's name (`grepTitle`). */
+  readonly title: string | undefined;
   /** Whether the run holds evidence of the whole test. */
   readonly settled: boolean;
 }
@@ -35,9 +35,9 @@ export interface WatchedTest<Project> {
  */
 export function reachedOf<Project>(
   tests: Iterable<WatchedTest<Project>>,
-  takes: (project: Project, title: string) => boolean,
+  takes: (project: Project, title: string | undefined) => boolean,
 ): ReadonlyMap<string, number> {
-  const specs = new Map<string, { readonly titles: Map<string, string>; readonly ran: Map<Project, Set<string>> }>();
+  const specs = new Map<string, { readonly titles: Map<string, string | undefined>; readonly ran: Map<Project, Set<string>> }>();
   const missed = new Set<string>();
   for (const { owner, name, project, title, settled } of tests) {
     if (!settled) missed.add(owner);
@@ -66,14 +66,19 @@ export function reportedTests(root: string, suite: Suite | undefined, attempts: 
   }));
 }
 
-/** What a project's `grep` reads of a test after the project's name. */
-export function grepTitle(test: TestCase): string {
-  return [...test.titlePath().slice(2), ...test.tags].join(' ');
+/**
+ * What a project's `grep` reads of a test after the project's name, as
+ * Playwright spells it; `undefined` from a Playwright that does not say.
+ */
+export function grepTitle(test: TestCase): string | undefined {
+  // The root suite's empty title and the project's come first.
+  const above = ` ${test.parent.project()?.name ?? ''} `;
+  return (test as unknown as { _grepTitleWithTags?(): string })._grepTitleWithTags?.().slice(above.length);
 }
 
-/** Whether a project's own `grep` takes the test of `title`, by Playwright's own matcher. */
-export function takes(project: FullProject | undefined, title: string): boolean {
-  if (project === undefined) return true;
+/** Whether a project's own `grep` takes the test of `title`, by Playwright's own matcher. One of no known title it may take. */
+export function takes(project: FullProject | undefined, title: string | undefined): boolean {
+  if (project === undefined || title === undefined) return true;
   const { titles } = playwrightMatchers();
   const read = `${project.name} ${title}`;
   return titles(project.grep)(read) && !(project.grepInvert !== null && titles(project.grepInvert)(read));

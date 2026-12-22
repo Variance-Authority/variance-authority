@@ -204,7 +204,7 @@ export function landable<Cases extends FreshCases | undefined>(
   leftOut: ReadonlyMap<string, readonly string[]> = new Map(),
 ): { readonly current: RunCoverage; readonly cases: Cases } {
   if (leftOut.size === 0 || !existsSync(coverageFile)) return run;
-  const { index } = casesRecordedOver(coverageFile);
+  const { index } = casesRecordedOver(coverageFile, ['index']);
   const named = new Set(run.cases === undefined ? [] : decodeExecutionTests(run.cases.fresh).map(({ file }) => file));
   const tests = unlessLeftOut(run.current.tests, leftOut, named, index === undefined ? undefined : decodeExecutionTests(index));
   return {

@@ -307,7 +307,7 @@ export default class implements Reporter {
 
   /** Where each spec of the run was collected. */
   #ran(): ReadonlyMap<string, Ran> {
-    const ran = new Map<string, { readonly file: string; readonly projects: Set<string>; readonly titles: string[] }>();
+    const ran = new Map<string, { readonly file: string; readonly projects: Set<string>; readonly titles: (string | undefined)[] }>();
     for (const test of this.#suite?.allTests() ?? []) {
       const { file } = test.location;
       const owner = fileOwner(this.#root, file);

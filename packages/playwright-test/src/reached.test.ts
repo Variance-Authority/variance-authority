@@ -1,4 +1,5 @@
 import type { FullProject, Suite, TestCase } from '@playwright/test/reporter';
+import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vitest';
 import { reachedOf, reportedTests, takes } from './reached.js';
 
@@ -6,13 +7,26 @@ const desktop = { name: 'desktop', grep: /.*/, grepInvert: null } as FullProject
 const mobile = { ...desktop, name: 'mobile' };
 const smoke = { ...desktop, name: 'smoke', grep: /@smoke/ };
 
-const passed = (name: string, project: FullProject, tags: readonly string[] = []) => ({
-  id: `${project.name}-${name}`, title: name, annotations: [], tags, expectedStatus: 'passed',
-  location: { file: '/repository/tests/cart.spec.ts', line: 1, column: 1 },
-  titlePath: () => ['', project.name, 'cart.spec.ts', name],
-  parent: { project: () => project },
-  results: [{ retry: 0, status: 'passed' }],
-}) as unknown as TestCase;
+// Playwright's own suites: what a `grep` reads of a test is theirs to spell.
+const playwright = createRequire(createRequire(import.meta.url).resolve('@playwright/test/package.json'));
+const { Suite: OwnSuite, TestCase: OwnTestCase } = (playwright('playwright/lib/common') as { test: Record<string, new (...from: unknown[]) => any> }).test;
+
+/** A test of `project` that passed, in a `describe` of `group`'s tags when there is one. */
+const passed = (name: string, project: FullProject, tags: readonly string[] = [], group?: readonly string[]) => {
+  const [root, own, file] = [['', 'root'], [project.name, 'project'], ['cart.spec.ts', 'file']].map((from) => new OwnSuite!(...from));
+  root._addSuite(own);
+  own._addSuite(file);
+  own._fullProject = { project };
+  let holder = file;
+  if (group !== undefined) {
+    holder = new OwnSuite!('checkout', 'describe');
+    holder._tags = group;
+    file._addSuite(holder);
+  }
+  const test = new OwnTestCase!(name, () => {}, {}, { file: '/repository/tests/cart.spec.ts', line: 1, column: 1 });
+  holder._addTest(test);
+  return Object.assign(test, { id: `${project.name}-${name}`, _tags: tags, results: [{ retry: 0, status: 'passed' }] }) as TestCase;
+};
 
 /** How many tests of the spec a run of `tests` reached, with evidence of all but `lost`. */
 const reached = (tests: readonly TestCase[], lost?: string) => reachedOf(reportedTests(
@@ -48,6 +62,20 @@ describe('how many tests of a spec a run reached', () => {
     const named = { ...desktop, name: 'named', grep: /^named cart\.spec\.ts (adds|removes) @fast$/g };
 
     expect(reached([passed('adds', desktop, ['@fast']), passed('removes', desktop, ['@fast']), passed('adds', named, ['@fast'])])).toBe(1);
+  });
+
+  it('reads a `describe`\'s tags where Playwright puts them, before the test\'s own title', () => {
+    const checkout = { ...desktop, name: 'smoke', grep: /@smoke (adds|removes)/ };
+
+    expect(reached([
+      passed('adds', desktop, [], ['@smoke']), passed('removes', desktop, [], ['@smoke']), passed('adds', checkout, [], ['@smoke']),
+    ])).toBe(1);
+  });
+
+  it('counts short where Playwright does not say what a `grep` reads', () => {
+    const unsaid = (test: TestCase) => Object.assign(test, { _grepTitleWithTags: undefined });
+
+    expect(reached([unsaid(passed('adds', desktop)), unsaid(passed('removes', desktop)), unsaid(passed('adds', smoke, ['@smoke']))])).toBe(1);
   });
 
   it('has no count when a test that passed was never handed over', () => {
