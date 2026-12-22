@@ -80,6 +80,13 @@ describe('how many tests of a spec a run reached', () => {
     expect(reached([unsaid(passed('adds', desktop)), unsaid(passed('removes', desktop)), unsaid(passed('adds', smoke, ['@smoke']))])).toBe(1);
   });
 
+  it('counts short where Playwright spells that title from something other than the project and the file', () => {
+    // Cut at the length of what should come first, these would lose their tag, and `smoke` would seem not to take them.
+    const respelled = (test: TestCase) => Object.assign(test, { _grepTitleWithTags: () => `@smoke ${test.title}` });
+
+    expect(reached([respelled(passed('adds', desktop)), respelled(passed('removes', desktop)), respelled(passed('adds', smoke))])).toBe(1);
+  });
+
   it('has no count when a test that passed was never handed over', () => {
     expect(reached([passed('adds', desktop), passed('removes', desktop)], 'desktop-adds')).toBeUndefined();
   });

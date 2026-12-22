@@ -56,15 +56,25 @@ export function reportedTests(
 function grepTitle(test: TestCase): string | undefined {
   // The root suite's empty title and the project's come first.
   const above = ` ${test.parent.project()?.name ?? ''} `;
-  return (test as unknown as { _grepTitleWithTags?(): string })._grepTitleWithTags?.().slice(above.length);
+  const read = (test as unknown as { _grepTitleWithTags?(): string })._grepTitleWithTags?.();
+  return read?.startsWith(above) ? read.slice(above.length) : undefined;
 }
 
 /** Whether a project's own `grep` takes the test of `title`, by Playwright's own matcher. One of no known title it may take. */
 export function takes(project: FullProject | undefined, title: string | undefined): boolean {
   if (project === undefined || title === undefined) return true;
+  let taken = greps.get(project);
+  if (taken === undefined) greps.set(project, taken = grepped(project));
+  return taken(`${project.name} ${title}`);
+}
+
+/** Each project's `grep`, built once: a run asks it of every title. */
+const greps = new WeakMap<FullProject, (read: string) => boolean>();
+
+function grepped({ grep, grepInvert }: FullProject): (read: string) => boolean {
   const { titles } = playwrightMatchers();
-  const read = `${project.name} ${title}`;
-  return titles(project.grep)(read) && !(project.grepInvert !== null && titles(project.grepInvert)(read));
+  const [matches, inverts] = [titles(grep), grepInvert === null ? undefined : titles(grepInvert)];
+  return (read) => matches(read) && inverts?.(read) !== true;
 }
 
 /** The projects of a configuration. Playwright's matchers are loaded at the first question a project is asked. */
