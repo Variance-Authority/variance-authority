@@ -43,7 +43,7 @@ import {
   type TransformerEntry,
 } from './jest-transformer.js';
 import { globMatcher, isTestFile, slashed, type JestTestFiles } from './jest-test-files.js';
-import { uncheckedIn } from './unchecked-run.js';
+import { UNCHECKED_VARIABLE } from './unchecked-run.js';
 import { cadence, type CutTestFile } from '../instrument/cadence.js';
 import { behindCut, inlineBehindCut } from './cut-map.js';
 import { probeRecipe, type InstrumentMode, type ModuleId } from '../instrument/index.js';
@@ -100,6 +100,18 @@ export interface JestTransformer extends JestShapedTransformer<JestTransformRequ
 /** An entry with `<rootDir>` replaced, which Jest does to a transformer's name and to nothing else in the entry. */
 const inProject = (rootDir: string, entry: TransformerEntry): TransformerEntry =>
   typeof entry === 'string' ? presets.rooted(rootDir, entry) : [presets.rooted(rootDir, entry[0]), entry[1]];
+
+/** ts-jest by its name, or by the path a preset resolves it to. */
+const TS_JEST = /(?:^|[\\/])ts-jest(?:[\\/]|$)/u;
+
+/**
+ * `entry`, with ts-jest's type check off in a run nothing type-checks: it checks
+ * a test file against the sources the run serves, and fails the file whole.
+ */
+function uncheckedIn(entry: TransformerEntry): TransformerEntry {
+  const [name, options] = typeof entry === 'string' ? [entry, {}] : entry;
+  return process.env[UNCHECKED_VARIABLE] === '1' && TS_JEST.test(name) ? [name, { ...options, diagnostics: false }] : entry;
+}
 
 /**
  * Build the transformer Jest will call, wrapping whichever one the configuration
