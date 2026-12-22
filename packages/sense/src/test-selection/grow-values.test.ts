@@ -76,11 +76,25 @@ describe('the values of a function\'s parameters', () => {
 
   it('names a falsy class a condition reads as a handed falsy value of another family second', () => {
     const [s] = valuesOf(['s'], [NOT_S], [{ case: 'a', notes: ["handed s='a'", 'handed s=undefined'] }]);
-    // `null` goes where the handed `undefined` went: a case that hands it is told nothing new by this guard, but a reader of it is.
-    expect(s!.unhanded).toEqual([
-      { class: "''", tier: 2, line: 3, guard: 's as a condition', conflated: 'undefined' },
-      { class: 'null', tier: 2, line: 3, guard: 's as a condition', conflated: 'undefined' },
-    ]);
+    // `null` is of the handed `undefined`'s own family and goes where it went.
+    expect(s!.unhanded).toEqual([{ class: "''", tier: 2, line: 3, guard: 's as a condition', conflated: 'undefined' }]);
+  });
+
+  it.each([['undefined', 'null'], ['null', 'undefined']])('names nothing at a `??` a case handed %s, though none handed %s', (given, other) => {
+    const [s] = valuesOf(['s'], [{ name: 's', subject: 'value', test: 'nullish', line: 3 }], [{ case: 'a', notes: ["handed s='a'", `handed s=${given}`] }]);
+    expect(s!.unhanded.map((one) => one.class)).not.toContain(other);
+    expect(s!.unhanded).toEqual([]);
+  });
+
+  it.each(['false', '0', "''"])('names both nullish ones a condition reads as a handed %s', (given) => {
+    const [s] = valuesOf(['s'], [NOT_S], [{ case: 'a', notes: ["handed s='a'", `handed s=${given}`] }]);
+    expect(s!.unhanded.filter((one) => one.class === 'undefined' || one.class === 'null')).toEqual(['undefined', 'null'].map((kind) =>
+      ({ class: kind, tier: 2, line: 3, guard: 's as a condition', conflated: given })));
+  });
+
+  it('names null where a guard asks for undefined alone, though a case handed undefined', () => {
+    const [s] = valuesOf(['s'], [{ name: 's', subject: 'value', test: 'compare', operator: '===', literal: 'undefined', line: 3 }], [{ case: 'a', notes: ['handed s=undefined'] }]);
+    expect(s!.unhanded).toContainEqual({ class: 'null', tier: 1, line: 3, guard: 's === undefined' });
   });
 
   it('lists only what was handed for a parameter no guard reads', () => {

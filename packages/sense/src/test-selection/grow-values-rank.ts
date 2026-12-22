@@ -6,6 +6,8 @@
  * something the function does not control, such as a lookup, a store or a
  * caller's data, so a kind it never saw there is the likelier to arrive. The
  * kinds are read from the classes the record showed, and from nothing else.
+ * A class is one input to try, however many guards read its subject: it is
+ * listed once a subject, where it ranks first.
  */
 
 import { kindOf } from './grow-values-classes.js';
@@ -27,8 +29,15 @@ export function ranked(values: readonly ParameterValues[]): readonly ParameterVa
   const rows = values.flatMap((one, entry) => one.unhanded.map((row) => ({ entry, row, kinds: kinds.get(subject(one))!.size })));
   // A sort is stable: a tie keeps the entries' order, and the guards' within one.
   rows.sort((a, b) => b.kinds - a.kinds || a.row.tier - b.row.tier || a.row.line - b.row.line);
+  // Two values compared with share a class, and their arbitraries tell them apart.
+  const said = new Set<string>();
+  const once = rows.filter(({ entry, row }) => {
+    const asked = JSON.stringify([subject(values[entry]!), row.class, row.arbitrary]);
+    return !said.has(asked) && said.add(asked);
+  });
+  const listing = new Set(once.map(({ entry }) => entry));
   const runs: { entry: number; rows: UnhandedClass[] }[] = [];
-  for (const { entry, row } of rows) {
+  for (const { entry, row } of once) {
     const last = runs.at(-1);
     if (last?.entry === entry) last.rows.push(row);
     else runs.push({ entry, rows: [row] });
@@ -37,7 +46,7 @@ export function ranked(values: readonly ParameterValues[]): readonly ParameterVa
   const before = new Map<number, ParameterValues[]>();
   let waiting: ParameterValues[] = [];
   values.forEach((one, entry) => {
-    if (one.unhanded.length === 0) waiting.push(one);
+    if (!listing.has(entry)) waiting.push(one.unhanded.length === 0 ? one : { ...one, unhanded: [] });
     else {
       before.set(entry, waiting);
       waiting = [];

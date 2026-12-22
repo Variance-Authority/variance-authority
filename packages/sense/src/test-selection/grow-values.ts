@@ -10,7 +10,7 @@
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { arbitraryOf, classArbitrary } from './grow-arbitraries.js';
 import { lacking, lengthOf, literalsOf, offered, orderedAgainst } from './grow-values-candidates.js';
-import { beforeAmbiguity, classOf, FAMILIES, kindOf, THROWS, type Candidate, type HandedCandidate } from './grow-values-classes.js';
+import { beforeAmbiguity, classOf, kindOf, THROWS, type Candidate, type HandedCandidate } from './grow-values-classes.js';
 import { BINDING, handedOf } from './grow-values-notes.js';
 import { guardText, outcome } from './grow-values-outcome.js';
 import type { ParameterTest } from './grow-values-parts.js';
@@ -108,7 +108,7 @@ export interface UnhandedClass {
    * any value that has the member, which none handed has.
    */
   readonly class: string;
-  /** `1`: a guard sends it where nothing handed went. `2`: a guard sends it where a handed falsy value of another family, or the other nullish one, went. */
+  /** `1`: a guard sends it where nothing handed went. `2`: a guard sends it where a handed falsy value of another kind went. */
   readonly tier: 1 | 2;
   /** The first guard, by line, that tells it apart. */
   readonly line: number;
@@ -130,7 +130,7 @@ export interface ParameterValues {
   readonly handed: readonly HandedClass[];
   /**
    * As `valuesOf` hands them over: the first tier first, then a handed class's family before a compared literal before
-   * `undefined` and `null`. The values section shows them in `ranked`'s order instead.
+   * `undefined` and `null`. The values section shows them in `ranked`'s order instead, each once for one value.
    */
   readonly unhanded: readonly UnhandedClass[];
   /** For a path some case's note read: the cases whose note gave its binding an object and the path nothing, when any did. */
@@ -293,8 +293,8 @@ function parameter(
 /**
  * Where a guard first tells an unhanded class apart: tier 1 where it sends it where no handed value went, and else where it
  * orders a number and the class is `NaN`, or where it orders a length against a bound that varies and the class is empty; tier 2,
- * for a falsy one, where a truthiness, nullish or member guard sends it where a handed falsy value of another family, or the
- * other nullish one, went. None where no guard does: nothing in the code says it matters.
+ * for a falsy one, where a truthiness, nullish or member guard sends it where a handed falsy value of another kind, as
+ * `kindOf` has it, went. None where no guard does: nothing in the code says it matters.
  */
 function rank(candidate: Candidate, guards: readonly ParameterGuard[], observed: readonly Candidate[]): UnhandedClass | undefined {
   let unordered: ParameterGuard | undefined;
@@ -313,7 +313,7 @@ function rank(candidate: Candidate, guards: readonly ParameterGuard[], observed:
   for (const guard of guards) {
     if (guard.subject !== 'value' || !CONFLATING.has(guard.test)) continue;
     const went = outcome(guard, candidate);
-    const with_ = observed.find((one) => !one.value && !kin(one.class, candidate.class) && outcome(guard, one) === went);
+    const with_ = observed.find((one) => !one.value && kindOf(one.class) !== kindOf(candidate.class) && outcome(guard, one) === went);
     if (with_ !== undefined) return { class: candidate.class, tier: 2, line: guard.line, guard: guardText(guard), conflated: with_.class };
   }
   return undefined;
@@ -332,13 +332,8 @@ function emptyAtBound(guard: ParameterGuard, { value }: Candidate): boolean {
   return guard.test === 'bound' && (value === '' || (Array.isArray(value) && value.length === 0));
 }
 
-/** The tests that can send a falsy value the way of one of another family, which tier 2 ranks by. */
+/** The tests that can send a falsy value the way of one of another kind, which tier 2 ranks by. */
 const CONFLATING = new Set(['truthy', 'nullish', 'member']);
-
-/** Whether two classes are of one family; `undefined` and `null` are of none, so each is told apart from the other. */
-function kin(a: string, b: string): boolean {
-  return FAMILIES.some((one) => one.includes(a)) && kindOf(a) === kindOf(b);
-}
 
 /** A known shared guard outcome settles the comparison even if other outcomes are unknown. */
 function compareOutcomes(guard: ParameterGuard, handed: readonly HandedCandidate[], closer: readonly HandedCandidate[]): 'matching' | 'different' | 'unknown' {
