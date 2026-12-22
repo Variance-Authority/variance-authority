@@ -20,20 +20,20 @@ import { join } from 'node:path';
 import { checkoutPath } from '../checkout-path.js';
 import { languageFor, parseWay } from '../files.js';
 import caseBreaks from '../test-selection/case-breaks.cjs';
+import { pool } from '../test-selection/pool.js';
 import { askedOrder, cutOf, extremeBreak, judgedBy, refusalFor, type Cut, type ExtremeRefusal, type ExtremeRegion } from './extreme.js';
 import { askedTests, reachingCondition, type Entering } from './asked-tests.js';
 import { baselineOf, leftOut, refusedBeforeRuns } from './baseline.js';
 import { canaryOf } from './canary.js';
 import type { Block } from '../instrument/index.js';
 import { switchedText, type BreakOperator } from './break-text.js';
-import { saysNothing, type ExtremePolicy, type Stop } from './extreme-policy.js';
+import { runsAgain, type ExtremePolicy, type RunEnd, type Stop } from './extreme-policy.js';
 import { fineSites, type FineSite } from './fine-break.js';
 import { regionsUnder } from '../test-selection/source-target.js';
 import { keepVerdicts, keptBreakKey, keptVerdicts } from './kept.js';
 import { keptAnswer, learnable, reuseOf, type Learnt } from './reuse.js';
 import { repeatedRun, type RepeatedEnd, type Repeating, type RepeatedVerdict } from './repeated.js';
 import { runIn } from './protection-runs.js';
-import { settleEach, type Settled } from './settled.js';
 import { standaloneEndEnv, stoppedEnds } from './standalone-ends.js';
 
 /** A region with one break and its verdicts, or an explanation of why it was left unbroken. */
@@ -402,18 +402,23 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
     }
     const settling = apart.slice(0, planned.length);
     const files = new Set(planned.map(({ row }) => row.region.file));
-    const settle = async (item: (typeof toRun)[number], alone: boolean): Promise<Settled> => {
+    // One run of one break; true when it says nothing of the break and the break goes again, which then waits for its answer.
+    const settle = async (item: (typeof toRun)[number], alone: boolean): Promise<boolean> => {
       const { plan: { row, cut, identity, text, at }, id } = item;
       const { each } = row;
       const index = toRun.indexOf(item);
-      const unread = (reason: string): Settled => ({ silent: true, conclude: () => void answered.set(row, said(row, new Map(), new Map(), reason)) });
+      const unread = (reason: string): boolean => {
+        const again = runsAgain([{ stopped: undefined, over: false }], alone);
+        if (!again) answered.set(row, said(row, new Map(), new Map(), reason));
+        return again;
+      };
       const broken = switched.get(id) ?? text;
       const { served, cache, placed } = await ran({ [cut.path]: broken }, apartDeadline, { cacheEnv: standaloneEndEnv });
       if (served === undefined) return unread('the command could not be started');
       try {
         // A run that read no broken file says nothing of the break, however it ended.
         if (served.unread.length > 0) return unread('no process the command started read the file, so the break was not run');
-        let silent = false;
+        const read: RunEnd[] = [];
         const finished = served.late ? await stoppedEnds(cache, root, file, alone) : undefined;
         const ends = [...each.tests].filter(([testName]) => judged.has(testName) && reuse.needed[id]!.has(testName)).map(([testName, test]): [string, RepeatedEnd] => {
           const count = unbroken.cases.get(testName);
@@ -422,19 +427,26 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
           const end = early ?? recorded;
           // A hang is an answer and is never kept, so a second run would pay its whole deadline again on every ask.
           if (served.late && end.stopped === undefined) return [testName, { verdict: 'hung' }];
-          silent ||= saysNothing(end);
+          read.push(end);
           // A run of its own sees the function entered, not the fine site reached: the break a shared run hung or exited under was reached there, as was one the test's clean attempt there hit, so only a fine break the shared runs left unjudged and saw no clean attempt reach is unseen.
           const verdict = judging.verdict({ ...end, unseen: !own(item) && hits.get(testName)?.has(index) !== true, fine: row.site !== undefined });
           const stop = verdict === 'proven' || verdict === 'noticed' || verdict === 'failed' ? placed(policy.stop(end)) : undefined;
           return [testName, { verdict, ...(stop === undefined ? {} : { stop }) }];
         });
-        return { silent, conclude: () => conclude(id, row, ends) };
+        const again = runsAgain(read, alone);
+        if (!again) conclude(id, row, ends);
+        return again;
       } finally {
         await rm(cache, { recursive: true, force: true });
       }
     };
     runs = settling.length;
-    await settleEach(settling, width, settle);
+    const atOnce = Math.min(width, settling.length);
+    const again: typeof settling = [];
+    await pool(atOnce, settling, async (item) => {
+      if (await settle(item, atOnce === 1)) again.push(item);
+    });
+    for (const item of again) await settle(item, true);
     const seamless = seamed === undefined ? kept.seamless === true : !seamed;
     const askedBreaks = plans.flatMap(({ row }, id) => {
       if (!answered.has(row) && !stalled.has(id)) return [];

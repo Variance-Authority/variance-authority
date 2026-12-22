@@ -29,6 +29,13 @@ failure at that assertion before editing production code. When adding a pin for
 existing behavior, briefly substitute the wrong decision and check that the
 replay catches it.
 
+A replay is no caller. Before moving code out of a function so that a replay
+can drive it, ask which decision the model is of: that one is a pure function,
+and the replay calls it. The loop that acts on it stays where it runs, and an
+integration test covers it. `proves` had its rule for a second run inside a loop
+of its own, which only the replay called from outside.
+[PR #2957](https://github.com/Variance-Authority/variance-authority/pull/2957)
+
 After a partial rerun, go straight to ordinary repin when checking persisted
 carry provenance. Another `carry take` revalidates the new commit and can hide
 the loss of the older sibling's evidence. [PR #2849](https://github.com/Variance-Authority/variance-authority/pull/2849)

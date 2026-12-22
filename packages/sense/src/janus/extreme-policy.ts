@@ -86,6 +86,16 @@ export function saysNothing({ stopped, over }: Pick<RunEnd, 'stopped' | 'over'>)
   return stopped === undefined || !over;
 }
 
+/**
+ * Whether a break goes once more, with nothing beside it, after a run that left
+ * these ends: one of them says nothing of the break, and runs beside it may be
+ * why. Two runs of one command can take one port or one folder, and no command
+ * says beforehand that it takes one.
+ */
+export function runsAgain(ends: readonly Pick<RunEnd, 'stopped' | 'over'>[], alone: boolean): boolean {
+  return !alone && ends.some(saysNothing);
+}
+
 export interface ExtremePolicy {
   /** The kinds of region a break is made in, each with the breaks made in it, in the order they run. */
   readonly breaks: Readonly<Record<string, readonly RegionOperator[]>>;

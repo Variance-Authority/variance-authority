@@ -2,7 +2,7 @@
   "model": "tools/tla-test-plans/evidence/ProvesServedText.tla",
   "replays": [
     {
-      "file": "packages/sense/src/janus/settled.test.ts",
+      "file": "packages/sense/src/janus/served-text.test.ts",
       "suite": "unit"
     }
   ],
@@ -20,7 +20,7 @@
         "INVARIANTS Accounted CollisionsCostNoAnswer ApartRunsGoAtOnce Export"
       ],
       "cases": {
-        "file": "packages/sense/src/janus/settled.cases.json",
+        "file": "packages/sense/src/janus/served-text.cases.json",
         "count": 27
       }
     },
