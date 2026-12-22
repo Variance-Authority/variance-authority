@@ -66,23 +66,26 @@ export async function publishedWhole(home: string, ci: string, commit: string, s
 
 /**
  * CI pushes one more commit to main, and the merge queue publishes the run it
- * made there of `total.test.ts` alone: `other.test.ts` stands at `stood`, where
- * a run last ran it.
+ * made there of one of its two test files: the other, `stands`, is at `stood`,
+ * where a run last ran it.
  */
-export async function publishedPartialNext(home: string, ci: string, stood: string): Promise<string> {
+export async function publishedPartialNext(
+  home: string, ci: string, stood: string, stands = 'test/other.test.ts', sections?: (record: string) => Promise<void>,
+): Promise<string> {
   const laptop = process.env['VARIANCE_AUTHORITY_CACHE'];
   vi.stubEnv('VARIANCE_AUTHORITY_CACHE', join(home, 'ci-cache'));
   const next = await pushedNext(ci);
   const record = testCoverageFile(ci, { suite: 'unit' });
   const both = ['test/other.test.ts', 'test/total.test.ts'];
   await writeTestCoverage(record, totalCoverage(next, both, [totalModule(both)]));
+  await sections?.(record);
   const at = '2026-01-02T00:00:00.000Z';
   const runs = {
     commit: next,
     latest: at,
     runs: 1,
-    landings: [{ files: ['test/total.test.ts'], first: at, latest: at, runs: 1 }],
-    standing: [{ commit: stood, files: ['test/other.test.ts'] }],
+    landings: [{ files: both.filter((file) => file !== stands), first: at, latest: at, runs: 1 }],
+    standing: [{ commit: stood, files: [stands] }],
   };
   await writeFile(commitRunsFile(record), `${JSON.stringify(runs, null, 2)}\n`);
   await publishRaw(home, ci, next, { withRuns: true, partial: true, share: 'git' });
@@ -91,7 +94,7 @@ export async function publishedPartialNext(home: string, ci: string, stood: stri
 }
 
 /** One more commit on main, pushed. */
-async function pushedNext(ci: string): Promise<string> {
+export async function pushedNext(ci: string): Promise<string> {
   await git(ci, 'commit', '--quiet', '--allow-empty', '-m', 'next');
   const next = await git(ci, 'rev-parse', 'HEAD');
   await git(ci, 'push', '--quiet', 'origin', 'main');

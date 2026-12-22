@@ -65,7 +65,10 @@ export interface OwnState {
    * the id is compared, never opened.
    */
   readonly tree?: string;
-  /** Verified prior-push commits for observations this state still holds. */
+  /**
+   * Verified commits this state's observations were made at before it: a prior
+   * push's, and those of the checkout's own runs kept through a move.
+   */
   readonly carriedFrom?: readonly string[];
   /** In code-unit order. */
   readonly files: readonly string[];

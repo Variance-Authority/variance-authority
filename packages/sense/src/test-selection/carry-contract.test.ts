@@ -19,6 +19,7 @@ import {
   ranOverThenCommittedElsewhere,
   ranOverThenKeptForgotten,
   renamedThenEdited,
+  partOfAFileThenMoved,
   pathsThenRunElsewhere,
   typeWrittenThenRunElsewhere,
 } from './__fixtures__/carry-stories.js';
@@ -94,6 +95,10 @@ describe('a record carried through a history, asked in-process', () => {
 
   it('compares a top level whose carried cases an import edit dropped as unmeasured, never as no longer run', async () => {
     await importEditedThenRunElsewhere(comparedInProcess);
+  });
+
+  it.each([['after', false], ['before', true]] as const)('gives a case a partial run left out the newer mainline record\'s evidence and date, and selects the file by it, that record read %s the run', async (_, readFirst) => {
+    await partOfAFileThenMoved(readFirst);
   });
 });
 
