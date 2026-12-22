@@ -105,6 +105,12 @@ describe('a change read in the numbers of the commit a record was made at', () =
     expect(read('', change)).toEqual([{ start: 4, end: 5 }]);
   });
 
+  it('charges a removal the record shows too once, as the record charges it', () => {
+    const removed = diffOf('@@ -5 +4,0 @@', '-five');
+
+    expect(read(removed, removed)).toEqual(changedLines(removed).get(FILE));
+  });
+
   it('charges the first line for a removal above it', () => {
     expect(read('', diffOf('@@ -1 +0,0 @@', '-one'))).toEqual([{ start: 1, end: 1 }]);
   });
