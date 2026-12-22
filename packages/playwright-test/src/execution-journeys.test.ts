@@ -5,10 +5,19 @@
 
 import { resolve } from 'node:path';
 import { readTestCoverage } from '@variance-authority/sense/coverage';
+import { closeStage, foldStage, openStage } from '@variance-authority/sense/journal';
 import { channelTo, JOURNEY_COOKIE, RETURN_COOKIE } from '@variance-authority/wire';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 import { INSTRUMENTATION, asSeen, inRoot, instrumented, pageReporting } from './execution.fixture.js';
 import { createExecutionRecorder } from './execution.js';
+
+/** The head `api` serves one request of `journey`, and tells `home` that it began and what it ran. */
+async function served(home: string, journey: string, modules: readonly object[]): Promise<void> {
+  const service = channelTo(new URL(home).origin, journey)!;
+  const told = { version: 1, instrumentation: INSTRUMENTATION, head: 'api', scope: 'journey' };
+  await service.deliver('journeys', { ...told, opened: 1, modules: [] });
+  await service.deliver('journeys', { ...told, settled: 1, modules });
+}
 
 describe('a worker whose run names heads', () => {
   it('mints one journey and its way home, scoped to the origin', async () => {
@@ -50,6 +59,46 @@ describe('a worker whose run names heads', () => {
       await recorder.close();
 
       expect((await readTestCoverage(coverageFile)).tests[0]!.complete).toBe(complete);
+    });
+  });
+
+  it('charges what a head ran for a test to that case, and not to the next one of its spec', async () => {
+    await inRoot(async (root) => {
+      const stage = resolve(root, 'stage');
+      openStage(stage);
+      onTestFinished(() => closeStage(stage));
+      const { cacheRoot, id } = await instrumented(root);
+      const recorder = createExecutionRecorder({ root, cacheRoot, coverageFile: resolve(root, 'coverage.bin'), heads: ['api'] }, asSeen);
+      for (const [region, name] of ['adds', 'pays'].entries()) {
+        const { cookies, journey } = (await recorder.join('tests/cart.spec.ts', 'http://localhost:3000', { id: name, name }))!;
+        await served(cookies[1]!.value, journey, [{ id, hits: [region], shared: [] }]);
+      }
+      await recorder.close();
+
+      const { cases } = await foldStage(stage);
+      expect(cases!.map((one) => [one.id, one.journal.modules[0]!.hits])).toEqual([['adds', [0]], ['pays', [1]]]);
+    });
+  });
+
+  it('charges what a head ran between two tests to every spec', async () => {
+    await inRoot(async (root) => {
+      const coverageFile = resolve(root, 'coverage.bin');
+      const { cacheRoot, id } = await instrumented(root);
+      const specs = ['tests/cart.spec.ts', 'tests/checkout.spec.ts'];
+      const recorder = createExecutionRecorder({ root, cacheRoot, coverageFile, heads: ['api'] }, asSeen);
+      const serve = async (owner: string | undefined, modules: readonly object[]): Promise<void> => {
+        const { cookies, journey } = (await recorder.join(owner, 'http://localhost:3000'))!;
+        await served(cookies[1]!.value, journey, modules);
+      };
+
+      for (const spec of specs) await serve(spec, [{ id, hits: [1], shared: [] }]);
+      await serve(undefined, [{ id, hits: [0], shared: [] }]);
+      for (const spec of specs) recorder.mark(spec, true);
+      await recorder.close();
+
+      const { tests, modules } = await readTestCoverage(coverageFile);
+      expect(tests.map(({ file, complete }) => [file, complete])).toEqual(specs.map((spec) => [spec, true]));
+      expect(modules[0]!.blocks.map((block) => block.testFiles).slice(0, 2)).toEqual([specs, specs]);
     });
   });
 });

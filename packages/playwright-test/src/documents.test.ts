@@ -5,13 +5,13 @@ import type { ExecutionRecorder } from './execution-recorder.js';
 import { varianceDocumentFixtures } from './documents.js';
 
 type ContextFixture = (
-  args: { readonly context: BrowserContext; readonly varianceDocuments: void },
+  args: { readonly context: BrowserContext; readonly varianceDocuments: unknown },
   use: (context: BrowserContext) => Promise<void>,
   testInfo: TestInfo,
 ) => Promise<void>;
 type DocumentsFixture = (
   args: { readonly playwright: object; readonly varianceRecorder: ExecutionRecorder | undefined; readonly varianceEvents: object },
-  use: () => Promise<void>,
+  use: (documents: unknown) => Promise<void>,
   testInfo: TestInfo,
 ) => Promise<void>;
 
@@ -80,7 +80,7 @@ function contextFixture(recorder: ExecutionRecorder, use: (context: BrowserConte
   const context = varianceDocumentFixtures.context as unknown as ContextFixture;
   return documents(
     { playwright: {}, varianceRecorder: recorder, varianceEvents: {} },
-    () => context({ context: contextOfOneFrame(navigations), varianceDocuments: undefined }, use, testInfo),
+    (handed) => context({ context: contextOfOneFrame(navigations), varianceDocuments: handed }, use, testInfo),
     testInfo,
   );
 }
@@ -182,6 +182,43 @@ describe('the `context` fixture', () => {
       async () => {
         client.onApiCallBegin({}, { method: 'storageState' });
         for (const listener of hearing) listener(request);
+      },
+      { ...testInfo },
+    );
+
+    expect(recorder.marked).toEqual(marked);
+  });
+
+  it.each([
+    ['held its cookies', [{ name: 'journey', value: 'j1' }], []],
+    ['dropped its cookies', [], [false]],
+  ])('believes a case by what a context it closed carried: one that %s', async (_, jar, marked) => {
+    const recorder = {
+      ...recorderCarrying(0),
+      join: async () => ({ journey: 'j1', cookies: [{ name: 'journey', value: 'j1', url: 'http://shop.test' }] }),
+    } as unknown as ExecutionRecorder & { readonly marked: boolean[] };
+    let closing: ((context: BrowserContext) => void) | undefined;
+    const opened = contextOfOneFrame();
+    const hear = opened.on.bind(opened) as (event: string, listener: NonNullable<typeof closing>) => BrowserContext;
+    Object.assign(opened, {
+      addCookies: async () => {},
+      cookies: async () => jar,
+      on: (event: string, listener: NonNullable<typeof closing>) => {
+        if (event === 'close') closing = listener;
+        return hear(event, listener);
+      },
+    });
+    type Told = Record<'runAfterCreateBrowserContext' | 'runBeforeCloseBrowserContext', (context: BrowserContext) => Promise<void>>;
+    let client!: Told;
+    const playwright = { _instrumentation: { addListener: (listener: Told) => void (client = listener), removeListener: () => {} } };
+    const [documents] = varianceDocumentFixtures.varianceDocuments as unknown as [DocumentsFixture];
+
+    await documents(
+      { playwright, varianceRecorder: recorder, varianceEvents: {} },
+      async () => {
+        await client.runAfterCreateBrowserContext(opened);
+        await client.runBeforeCloseBrowserContext(opened);
+        closing!(opened);
       },
       { ...testInfo },
     );

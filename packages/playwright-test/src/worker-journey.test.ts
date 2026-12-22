@@ -1,7 +1,7 @@
 import { test, type BrowserContext, type TestInfo } from '@playwright/test';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ExecutionRecorder } from './execution-recorder.js';
-import { endAttempt, endBetweenTests, hearWorker, startWorker } from './worker-journey.js';
+import { endAttempt, endBetweenTests, hearWorker, startWorker, workerDuring } from './worker-journey.js';
 import { attemptJourney, ofWorker } from './attempt-journey.js';
 
 const OWNER = 'tests/shop.spec.ts';
@@ -141,6 +141,28 @@ describe('a worker, while no test runs', () => {
     stops.push(startWorker(recorder, playwright, 'http://shop.test'));
     await endAttempt(attemptJourney(async () => undefined, () => {}), recorder, 'http://shop.test');
     expect(told).toEqual([]);
+  });
+
+  it('counts a spec whole over a client that tells nothing of what it opens', async () => {
+    const { recorder, told } = worker();
+    hearWorker({});
+    stops.push(startWorker(recorder, {}, 'http://shop.test'));
+    await endAttempt(attemptJourney(async () => undefined, () => {}), recorder, 'http://shop.test');
+    expect(told).toEqual([]);
+  });
+
+  it('carries and loses, on a context the test drives, what a fixture it sets up asks for', async () => {
+    const { recorder, playwright, told } = worker();
+    stops.push(startWorker(recorder, playwright, 'http://shop.test'));
+    const setsUp = { _timeoutManager: { _running: { runnable: { fixture: { title: 'rate', phase: 'setup' } } } } } as unknown as TestInfo;
+    const mine = async () => ({ journey: 'mine', cookies: [{ name: 'journey', value: 'mine', url: 'http://shop.test' }] });
+    const journey = attemptJourney(mine, () => void told.push('the test called'), workerDuring(recorder, setsUp));
+    const { context, carries } = contextWithJar();
+    await journey.carry(context);
+    expect(carries()).toEqual(['j1']);
+    context.cookies = async () => [];
+    await journey.leave(context);
+    expect(told).toEqual(['the worker called']);
   });
 
   it('counts no spec of the worker whole once what it asked for between two was lost', async () => {

@@ -39,9 +39,10 @@ import { endAttempt, endBetweenTests, workerDuring } from './worker-journey.js';
 export interface VarianceDocumentFixtures {
   /**
    * Nothing a test reads. It is here to adopt every context the test makes,
-   * and to drain them when the test is done.
+   * and to drain them when the test is done. The fixtures that put a context to
+   * use read it; nothing where the run records nothing.
    */
-  readonly varianceDocuments: void;
+  readonly varianceDocuments: TestDocuments | undefined;
 }
 
 let warned = false;
@@ -53,17 +54,6 @@ function unheard(): void {
       'a context a spec makes itself is not recorded, only the runner\'s `context`.',
   );
 }
-
-/**
- * Put this test's journey on `context` if it is not there yet, and name it;
- * nothing where no head is recorded.
- */
-export async function carriedJourney(context: BrowserContext, testInfo: TestInfo): Promise<string | undefined> {
-  return byTest.get(testInfo)?.journey.carry(context);
-}
-
-/** One test's documents, by the test, for the `context` fixture to hand its context to. */
-const byTest = new WeakMap<TestInfo, TestDocuments>();
 
 /**
  * Playwright's client instrumentation: what its own trace recorder hears every
@@ -104,7 +94,7 @@ export const varianceDocumentFixtures: Fixtures<
   varianceDocuments: [
     async ({ playwright, varianceRecorder, varianceEvents }, use, testInfo) => {
       if (varianceRecorder === undefined) {
-        await use();
+        await use(undefined);
         return;
       }
       const client = playwright as unknown as Instrumented;
@@ -122,14 +112,12 @@ export const varianceDocumentFixtures: Fixtures<
       };
       await endBetweenTests(varianceRecorder, documents.journey.mint, varianceRecorder.owner(testInfo));
       instrumentation?.addListener(listener);
-      byTest.set(testInfo, documents);
       try {
         // One the worker or a `beforeAll` opened, which this test may drive.
         await Promise.all((client._allContexts?.() ?? []).map((context) => documents.journey.carry(context)));
-        await use();
+        await use(documents);
       } finally {
         instrumentation?.removeListener(listener);
-        byTest.delete(testInfo);
         await documents.close().finally(() => endAttempt(documents.journey, varianceRecorder, origin));
       }
     },
@@ -137,9 +125,7 @@ export const varianceDocumentFixtures: Fixtures<
   ],
 
   // Asking for `varianceDocuments` sets it up first and tears it down after.
-  context: async ({ context, varianceDocuments }, use, testInfo) => {
-    void varianceDocuments;
-    const documents = byTest.get(testInfo);
+  context: async ({ context, varianceDocuments: documents }, use) => {
     if (documents === undefined) {
       await use(context);
       return;

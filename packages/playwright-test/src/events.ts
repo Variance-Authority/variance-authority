@@ -33,7 +33,7 @@ import { journeyCookies } from '@variance-authority/wire';
 import { WIRE_REPORT, wireCarrierSource, type Wire } from '@variance-authority/wire/listen';
 import type { RecorderFixture } from './completed.js';
 import { attemptJourney, journeyOrigin } from './attempt-journey.js';
-import { carriedJourney } from './documents.js';
+import type { VarianceDocumentFixtures } from './documents.js';
 import type { VarianceVantageWorkerFixtures } from './vantage.js';
 import type { VarianceWireFixtures } from './wire.js';
 
@@ -101,7 +101,7 @@ export const varianceEventFixtures: Fixtures<
     RecorderFixture &
     VarianceWireFixtures &
     VarianceVantageWorkerFixtures,
-  PlaywrightTestArgs,
+  PlaywrightTestArgs & VarianceDocumentFixtures,
   PlaywrightWorkerArgs
 > = {
   varianceEvents: [{}, { scope: 'worker', option: true }],
@@ -117,9 +117,9 @@ export const varianceEventFixtures: Fixtures<
   // The recorder's journey where it has one, on the context `page` really has.
   // One is minted here only where nothing records the heads: two under one
   // name, and whichever wrote last decides what they report under.
-  varianceJourney: async ({ page, varianceEvents, varianceEventDesk }, use, testInfo) => {
+  varianceJourney: async ({ page, varianceDocuments, varianceEvents, varianceEventDesk }, use, testInfo) => {
     const origin = journeyOrigin(varianceEvents, testInfo);
-    const joined = await carriedJourney(page.context(), testInfo);
+    const joined = await varianceDocuments?.journey.carry(page.context());
     if (joined !== undefined || origin === undefined || !expectsHeads(varianceEvents)) {
       await use(joined);
       return;

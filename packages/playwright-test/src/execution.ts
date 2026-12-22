@@ -34,7 +34,7 @@ import {
   type PreconditionStanding,
 } from '@variance-authority/sense/journal';
 import { timedSubjects } from './file-timing.js';
-import { stitchJourneys } from '@variance-authority/sense/journey';
+import { journeyReportFrom, stitchJourneys } from '@variance-authority/sense/journey';
 import { askedForStories, pageStories, storyPageSource, type StoryCase } from '@variance-authority/sense/story';
 import { saidAcross } from '@variance-authority/sense/case-said';
 import { limitAcross } from '@variance-authority/sense/execution';
@@ -89,6 +89,8 @@ export function createExecutionRecorder(
   const asked = askedEndpoints();
   const heads = recording.heads ?? [];
   const minted = new Map<string, string>();
+  // The journeys minted for no spec: what ran between two tests.
+  const ownerless = new Set<string>();
   // The case each journey was minted for, where the run records cases: a head
   // knows only the journey, so this is the one place its crossings meet a test.
   const mintedFor = new Map<string, { readonly owner: string; readonly subject: ObservedTest }>();
@@ -195,8 +197,11 @@ export function createExecutionRecorder(
         );
         return undefined;
       }
-      const joined = await journeys.mint(url, owner === undefined);
-      if (owner === undefined) return joined;
+      const joined = await journeys.mint(url);
+      if (owner === undefined) {
+        ownerless.add(joined.journey);
+        return joined;
+      }
       minted.set(joined.journey, owner);
       if (subject !== undefined) mintedFor.set(joined.journey, { owner, subject });
       return joined;
@@ -343,8 +348,11 @@ export function createExecutionRecorder(
 
     // Every head first: what they add up to decides whether the page's own
     // observations may be believed whole, so it cannot be settled afterwards.
+    // What ran between two tests is every spec's, as what a process ran is.
+    const told = reports.map((report) =>
+      ownerless.has(report.journey) ? journeyReportFrom(report.journey, { ...report, scope: 'process' })! : report);
     const stitched = stitchJourneys({
-      reports,
+      reports: told,
       heads,
       owners: minted,
       preconditions,
@@ -358,7 +366,7 @@ export function createExecutionRecorder(
     if (mintedFor.size > 0) {
       const keys = new Map([...mintedFor].map(([journey, { owner, subject }]) => [journey, `${owner}\u0000${subject.id}`]));
       const byKey = new Map([...mintedFor.values()].map((minted) => [`${minted.owner}\u0000${minted.subject.id}`, minted]));
-      for (const subjects of stitchJourneys({ reports, heads, owners: keys }).heads.values()) {
+      for (const subjects of stitchJourneys({ reports: told, heads, owners: keys }).heads.values()) {
         for (const { owner: key, journal } of subjects) {
           const { owner, subject } = byKey.get(key)!;
           instrumentation ??= journal.instrumentation;

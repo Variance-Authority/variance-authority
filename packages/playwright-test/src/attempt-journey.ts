@@ -254,7 +254,7 @@ export function attemptJourney(mint: Asker['mint'], lose: Asker['lose'], other?:
       }
       let carried = carrying.get(context);
       if (carried === undefined) {
-        let announce = (): void => {};
+        let announce!: () => void;
         const closed = new Promise<void>((resolve) => (announce = resolve));
         const entry: Carried = { closed, gone: announce, put: closed, on: false, seen: false };
         carrying.set(context, (carried = entry));
