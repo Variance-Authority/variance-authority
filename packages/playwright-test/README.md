@@ -1016,7 +1016,8 @@ incomplete and runs next time, so close what a spec opens.
 The `request` fixture carries no journey, because a state you save from it would
 hold one. What the service ran for it arrives with the next journey the service
 serves. When none follows in that worker, the spec is recorded as incomplete and
-runs next time. No journey is on the context
+runs next time. What a handler runs after it has answered such a call can miss that
+journey, and is then not recorded: make a call like that from a page. No journey is on the context
 while your code calls `storageState()` or `cookies()`, so a saved state holds only your suite's own
 cookies. A request the page sends to the service during such a call may leave
 without the journey: the spec is then recorded as incomplete and runs next time.

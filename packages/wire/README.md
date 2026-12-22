@@ -204,7 +204,7 @@ origin out of its own environment. It skips the carrier lookup on purpose: a
 driver has a carrier of its own installed, and resolving through `channelFrom`
 would route the run's reports back to itself. It applies the same address guard.
 
-The four names are exported values, not conventions to retype:
+The names and the cookie pair are exported, not conventions to retype:
 
 | Export | From | Value |
 | --- | --- | --- |
