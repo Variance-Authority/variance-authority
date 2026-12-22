@@ -79,11 +79,6 @@ claims ==
         Finding(Neighbor, "decision", NeighborDecision)}
        \cup (IF Policy = "omit-neighbor" THEN {} ELSE {Finding(Neighbor, "baseline", "absent")})
 
-Apex == INSTANCE EvidenceClaims
-Grounded == Apex!Grounded
-Accounted == Apex!Accounted
-RefinesEvidence == Apex!Spec
-
 Export == IF ~published THEN TRUE ELSE PrintT("VARIANCE_TEST_PLAN " \o ToJson(
   [name |-> Scope.read, build |-> Build, approvedSubject |-> Subject, otherSubject |-> Neighbor,
    paintedScale |-> PaintedScale, buildScale |-> BuildScale, expire |-> state.expire,

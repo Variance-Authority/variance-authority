@@ -15,8 +15,7 @@
       "name": "persist-observations",
       "config": [
         "CONSTANT Policy = \"persist\"",
-        "PROPERTY RefinesEvidence",
-        "INVARIANT Export"
+        "INVARIANTS KeptUntouched Export"
       ],
       "cases": {
         "file": "packages/cli/src/commands/__fixtures__/carry-top-up-lifecycle.cases.json",

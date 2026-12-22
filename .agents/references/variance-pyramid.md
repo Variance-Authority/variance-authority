@@ -11,6 +11,9 @@ It is a pyramid because each level is a refinement of the one above. The lower
 level has more steps, more state and more ways to fail, and every behaviour it
 allows is still one the upper level allows. So a promise is written once, at the
 top, and every level below says only how its own state is read as that promise.
+The last level is sampled: a replay shows the code obeying one case, not every
+behaviour. Two decisions in a row are also proved apart. Nothing yet proves that
+what `queue-reuse` claims is what `queue-handoff` reads.
 
 | Level | What it owns | How it refines the level above |
 | --- | --- | --- |

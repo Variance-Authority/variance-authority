@@ -48,11 +48,6 @@ readings == IF read = <<>> THEN {}
 claims == IF published THEN {Finding(i, asked, read[i]) : i \in DOMAIN read} ELSE {}
 gaps == {}
 
-Apex == INSTANCE EvidenceClaims
-Grounded == Apex!Grounded
-Accounted == Apex!Accounted
-RefinesEvidence == Apex!Spec
-
 Export == IF committed /\ published THEN PrintT("VARIANCE_TEST_PLAN " \o ToJson(
   [ appendBeforeRead |-> asked,
     runs |-> IF read[1] THEN 1 ELSE 0,

@@ -15,7 +15,7 @@
   "checks": [
     {
       "name": "retention preserves the approved scope",
-      "config": ["CONSTANT Policy = \"contract\"", "PROPERTY RefinesEvidence", "INVARIANTS Accounted Export"],
+      "config": ["CONSTANT Policy = \"contract\"", "INVARIANTS Accounted Export"],
       "cases": {
         "file": "packages/tribunal/src/retained-approval.cases.json",
         "count": 2

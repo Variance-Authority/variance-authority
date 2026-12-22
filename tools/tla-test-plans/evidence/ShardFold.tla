@@ -81,11 +81,6 @@ gaps ==
     [] state.status = "refused" -> AboutParts
     [] OTHER -> {}
 
-Apex == INSTANCE EvidenceClaims
-Grounded == Apex!Grounded
-Accounted == Apex!Accounted
-RefinesEvidence == Apex!Spec
-
 Export ==
   IF ~published THEN TRUE
   ELSE PrintT("VARIANCE_TEST_PLAN " \o ToJson([

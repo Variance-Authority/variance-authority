@@ -154,10 +154,8 @@ readings == IF requested = {} THEN {}
 claims == IF published THEN Findings(obs, ownedAt, Judged \ selected) ELSE {}
 gaps == IF published THEN (selected \cap Judged) \X {Push} \X {"as it was"} ELSE {}
 
-Apex == INSTANCE EvidenceClaims
-Grounded == Apex!Grounded
-Accounted == Apex!Accounted
-RefinesEvidence == Apex!Spec
+\* Keeping the fold for the next push answers nothing, and must leave this checkout's record alone.
+KeptUntouched == phase = "kept-2" => \A c \in B : obs[c] = SeenAt[c]
 
 ReplayProfile == phase = "selected-3" /\ ran = {"B1"} /\ undo
 Export ==

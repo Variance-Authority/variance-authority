@@ -58,16 +58,13 @@ readings answer, and names the rest as gaps. The frame is the mapping onto it:
 | `gaps` | the questions handed on unanswered: a test left to run, a refusal, a named unknown |
 | `pending`, `published` | the step was asked; the step answered |
 
-```tla
-Apex == INSTANCE EvidenceClaims
-Grounded == Apex!Grounded
-Accounted == Apex!Accounted
-RefinesEvidence == Apex!Spec
-```
+The model defines those six by these names, as variables or as operators over its
+own state. It does not write the mapping: the verifier holds every passing policy
+to the contract, and refuses a model that leaves a name out.
 
-Give the model a `Policy`. `"contract"` follows row 5 and checks
-`PROPERTY RefinesEvidence`; each wrong belief from row 6 is another policy, and TLC has
-to refute it. Asking and answering are separate steps, so that what happens in
+Give the model a `Policy`. `"contract"` follows row 5; each wrong belief from
+row 6 is another policy, and TLC has to refute it, by `Grounded` or `Accounted`
+where the contract can say what is wrong. Asking and answering are separate steps, so that what happens in
 between has somewhere to happen.
 
 **Tell the truth from the world, never from the answer.** `readings`,

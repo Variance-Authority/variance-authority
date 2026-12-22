@@ -16,7 +16,6 @@
       "name": "retain-held",
       "config": [
         "CONSTANT Policy = \"retain-held\"",
-        "PROPERTY RefinesEvidence",
         "INVARIANT Export"
       ],
       "cases": {

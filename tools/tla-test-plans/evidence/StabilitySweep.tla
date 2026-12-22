@@ -95,10 +95,6 @@ gaps == IF ~published THEN {}
         ELSE (IF state.reply.verdict = "gap" THEN {Question("first pair")} ELSE {})
              \cup (IF state.reply.stability = "gap" THEN {Question("repeatability")} ELSE {})
 
-Apex == INSTANCE EvidenceClaims
-Grounded == Apex!Grounded
-Accounted == Apex!Accounted
-RefinesEvidence == Apex!Spec
 CompletedSingleSubjectSweepWasRead == published /\ state.reply.swept = TRUE => state.second # "unread"
 
 Export == IF ~published THEN TRUE ELSE PrintT("VARIANCE_TEST_PLAN " \o ToJson(

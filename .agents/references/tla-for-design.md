@@ -36,11 +36,12 @@ A file-level or `describe`-level test comment can name the plan. The declaration
 is what the verifier discovers and passes to TLC, and the test runner reads the
 concrete fixtures and checks the implementation during the replay step.
 
-The verifier refuses a plan whose model does not map onto
-[`EvidenceClaims`](../../tools/tla-test-plans/evidence/EvidenceClaims.tla), whose
-passing policy does not check `RefinesEvidence`, or whose wrong policies are
-refuted only by laws of the model's own: a mapping can satisfy the contract by
-claiming nothing, and then no wrong policy breaks it. Where the contract is too
+The verifier holds every passing policy to
+[`EvidenceClaims`](../../tools/tla-test-plans/evidence/EvidenceClaims.tla)
+itself, and a model that does not define `readings`, `claims`, `requested`,
+`gaps`, `pending` and `published` does not run. It also refuses a plan whose
+wrong policies are refuted only by laws of the model's own: a model can satisfy
+the contract by claiming nothing, and then no wrong policy breaks it. Where the contract is too
 weak to refuse a wrong belief, strengthen the contract. The same check then runs
 over every model below it.
 

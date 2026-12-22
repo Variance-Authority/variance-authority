@@ -72,11 +72,6 @@ claims == IF state.outcome = "selected"
           THEN {Needed(file, file \in state.files) : file \in Suite \cup state.files} ELSE {}
 gaps == IF state.outcome = "full" THEN {Question(file) : file \in state.files} ELSE {}
 
-Apex == INSTANCE EvidenceClaims
-Grounded == Apex!Grounded
-Accounted == Apex!Accounted
-RefinesEvidence == Apex!Spec
-
 Export ==
   IF state.phase # "tested" THEN TRUE
   ELSE PrintT("VARIANCE_TEST_PLAN " \o ToJson([

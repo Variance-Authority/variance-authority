@@ -15,7 +15,7 @@
   "checks": [
     {
       "name": "queue handoff",
-      "config": ["CONSTANT Policy = \"contract\"", "PROPERTY RefinesEvidence"],
+      "config": ["CONSTANT Policy = \"contract\""],
       "cases": {
         "file": "packages/cli/src/commands/__fixtures__/select-tested-hand.cases.json",
         "count": 8

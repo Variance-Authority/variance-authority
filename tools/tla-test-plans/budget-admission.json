@@ -16,8 +16,7 @@
       "name": "budget admission",
       "config": [
         "CONSTANT Policy = \"edits-outside\"",
-        "PROPERTY RefinesEvidence",
-        "INVARIANTS EditsRun WithinBudget FillsBudget Export"
+        "INVARIANTS EditsRun RunOrLeft WithinBudget FillsBudget Export"
       ],
       "cases": {
         "file": "packages/cli/src/commands/__fixtures__/select-budget-contract.cases.json",

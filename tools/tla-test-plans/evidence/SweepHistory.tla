@@ -94,11 +94,6 @@ claims == IF ~published THEN {} ELSE
 \* A run that did not examine the test is counted among the runs and not among the sweeps.
 gaps == IF published THEN Questions(Ids(logged) \ Examined) ELSE {}
 
-Apex == INSTANCE EvidenceClaims
-Grounded == Apex!Grounded
-Accounted == Apex!Accounted
-RefinesEvidence == Apex!Spec
-
 Replayed(run) == run.id # 8
 Export == IF published /\ logged = {i \in 1..Len(Runs) : Replayed(Runs[i])}
   THEN PrintT("VARIANCE_TEST_PLAN " \o ToJson(

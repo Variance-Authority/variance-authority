@@ -104,11 +104,6 @@ readings == IF requested = {} THEN {} ELSE Findings([test \in Tests |-> LastSeen
 claims == IF published THEN Findings(baseOf, Tests \ selected) ELSE {}
 gaps == IF published THEN Same(selected) ELSE {}
 
-Apex == INSTANCE EvidenceClaims
-Grounded == Apex!Grounded
-Accounted == Apex!Accounted
-RefinesEvidence == Apex!Spec
-
 Replay ==
     /\ phase = "selected" /\ main = "M2"
     /\ origin = "S" /\ usable = "available" /\ ~rebased

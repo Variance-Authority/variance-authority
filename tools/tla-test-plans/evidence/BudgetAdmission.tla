@@ -79,13 +79,10 @@ Spoken == state.runs \cup state.left
 claims == IF published THEN {Finding(file) : file \in Spoken} ELSE {}
 gaps == IF published THEN {Question(file) : file \in Collected(state.edit) \ Spoken} ELSE {}
 
-Apex == INSTANCE EvidenceClaims
-Grounded == Apex!Grounded
-Accounted == Apex!Accounted
-RefinesEvidence == Apex!Spec
-
 \* An edit left for CI by name is accounted for, and the change still owes its own test a run here.
 EditsRun == published => Edited(state.edit) \subseteq state.runs
+\* Running a file and leaving it say the same of the change, so the contract cannot tell them apart.
+RunOrLeft == published => state.runs \cap state.left = {}
 
 \* A price bounds what is run beside the edit. No reading shows it, so the contract cannot say it.
 \* Both laws add up the prices as the scenario states them, apart from the plan's arithmetic.

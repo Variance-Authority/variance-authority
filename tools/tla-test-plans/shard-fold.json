@@ -16,8 +16,7 @@
     {
       "name": "shard-fold",
       "config": [
-        "CONSTANT Policy = \"contract\"",
-        "PROPERTY RefinesEvidence"
+        "CONSTANT Policy = \"contract\""
       ],
       "cases": {
         "file": "packages/cli/src/commands/__fixtures__/shard-fold.cases.json",

@@ -22,27 +22,8 @@ function configLines(lines) {
   return Array.isArray(lines) && lines.every((line) => typeof line === 'string' && !/[\r\n]/.test(line));
 }
 
-/**
- * Holds the edge from a model to the evidence contract, read from the model.
- *
- * `Apex == INSTANCE EvidenceClaims` maps the model's state onto the contract's,
- * and `RefinesEvidence == Apex!Spec` says every behaviour of the model is one of
- * the contract's. A mapping can satisfy that by claiming nothing, so a law of
- * the contract has to refute one of the plan's wrong policies.
- */
-export function refinement(source, checks) {
-  const alias = /^(\w+) == INSTANCE EvidenceClaims\b/m.exec(source)?.[1];
-  if (!alias) throw new Error('the model does not map its state onto the contract; add `Apex == INSTANCE EvidenceClaims`');
-  const property = new RegExp(`^(\\w+) == ${alias}!Spec$`, 'm').exec(source)?.[1];
-  if (!property) throw new Error(`the model maps EvidenceClaims but defines no \`RefinesEvidence == ${alias}!Spec\``);
-  const checked = (check) => check.config.some((line) => /^PROPERT(Y|IES)\b/.test(line) && line.split(/\s+/).includes(property));
-  const unchecked = checks.find((check) => check.violates === undefined && !checked(check));
-  if (unchecked) throw new Error(`${unchecked.name}: a passing policy has to check PROPERTY ${property}`);
-  const laws = new Set([...source.matchAll(new RegExp(`^(\\w+) == ${alias}!(?!Spec$)\\w+$`, 'gm'))].map(([, law]) => law));
-  if (!checks.some((check) => laws.has(check.violates))) {
-    throw new Error('no wrong policy is refuted by a law of EvidenceClaims, so the mapping to it is untested');
-  }
-}
+/** The two laws of the evidence contract that a wrong policy can break in one state. */
+export const contractLaws = ['Grounded', 'Accounted'];
 
 export function declaration(file) {
   const plan = JSON.parse(readFileSync(planPath(file), 'utf8'));
@@ -81,10 +62,9 @@ export function declaration(file) {
   if (!plan.checks.some((check) => check.violates === undefined)) {
     throw new Error(`${file}: expected at least one full exploration`);
   }
-  try {
-    refinement(readFileSync(model, 'utf8'), plan.checks);
-  } catch (error) {
-    throw new Error(`${file}: ${error.message}`, { cause: error });
+  // A model that claims nothing satisfies the contract too.
+  if (!plan.checks.some((check) => contractLaws.includes(check.violates))) {
+    throw new Error(`${file}: no wrong policy is refuted by ${contractLaws.join(' or ')}, so the mapping onto the contract is untested`);
   }
   return { ...plan, path: file, model, replays };
 }

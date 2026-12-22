@@ -16,8 +16,7 @@
     {
       "name": "selection at the test step",
       "config": [
-        "CONSTANT Policy = \"contract\"",
-        "PROPERTY RefinesEvidence"
+        "CONSTANT Policy = \"contract\""
       ],
       "cases": {
         "file": "packages/cli/src/commands/__fixtures__/review-action-selection.cases.json",

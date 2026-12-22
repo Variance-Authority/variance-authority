@@ -88,11 +88,6 @@ gaps == IF ~published THEN {}
         ELSE {Question(file) : file \in {one \in DOMAIN Placement :
                 state.shards[Placement[one]].result = "refused"}}
 
-Apex == INSTANCE EvidenceClaims
-Grounded == Apex!Grounded
-Accounted == Apex!Accounted
-RefinesEvidence == Apex!Spec
-
 Export ==
   IF ~published THEN TRUE
   ELSE PrintT("VARIANCE_TEST_PLAN " \o ToJson([

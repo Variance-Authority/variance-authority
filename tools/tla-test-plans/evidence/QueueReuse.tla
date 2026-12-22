@@ -76,11 +76,6 @@ readings == IF state.phase = "new" THEN {}
 claims == IF published THEN {Pass(file) : file \in state.skip} ELSE {}
 gaps == IF published THEN {Question(file) : file \in state.run} ELSE {}
 
-Apex == INSTANCE EvidenceClaims
-Grounded == Apex!Grounded
-Accounted == Apex!Accounted
-RefinesEvidence == Apex!Spec
-
 Export ==
   IF ~published THEN TRUE
   ELSE PrintT("VARIANCE_TEST_PLAN " \o ToJson([

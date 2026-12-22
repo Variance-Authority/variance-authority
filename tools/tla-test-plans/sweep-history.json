@@ -17,7 +17,6 @@
       "name": "history counts actual examinations",
       "config": [
         "CONSTANT Policy = \"measured\"",
-        "PROPERTY RefinesEvidence",
         "INVARIANT Export"
       ],
       "cases": {

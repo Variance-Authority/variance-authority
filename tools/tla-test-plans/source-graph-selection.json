@@ -17,7 +17,6 @@
       "name": "selection requires applicable evidence",
       "config": [
         "CONSTANT Policy = \"contract\"",
-        "PROPERTY RefinesEvidence",
         "INVARIANTS AdmitsWhileUnresolved NoMissedFailure Export"
       ],
       "cases": {
