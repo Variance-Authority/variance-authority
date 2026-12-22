@@ -261,10 +261,15 @@ trace a record or a file graph can read:
   nothing in the module:
   [a record needs a module graph per test file](selecting.md#a-record-needs-a-module-graph-per-test-file).
 - **Work another test started.** One test makes a service start a job, and a
-  test in another file or another Playwright worker waits for its result. The
-  record charges the job to the test that started it, or to none when that
-  test's worker ended before the job, so a change to the job's code can skip
-  the test that waits. Start the job in the test that waits for it.
+  test in another file, in the same Playwright worker or not, or in another
+  worker waits for its result. The record charges the job to the test that
+  started it, or to none when that test's worker ended before the job, so a
+  change to the job's code can skip the test that waits. Start the job in the
+  test that waits for it. The job is not recorded either when what waits for it
+  is the teardown of a worker fixture set up before `varianceFixtures`: add that
+  fixture after them. Both reach a spec that names only `page`: when its page
+  reports nothing itself, it runs every time without
+  [`heads`](../packages/playwright-test/README.md), and can be skipped with them.
 
 None of these is a doubt the run can detect, so none of them widens the run.
 

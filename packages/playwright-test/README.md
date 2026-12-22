@@ -1049,8 +1049,11 @@ way a silent head does, and the reason names the head.
 The worker does not wait for work the handler starts and does not return. That
 work is recorded under the test that asked for it while the worker is still
 running, and is not recorded after the worker has ended. A test that waits for
-work that a test in another file or another worker started can be skipped when
-that work's code changes:
+work that a test in another file, in the same worker or not, or in another worker
+started can be skipped when that work's code changes. Start the work in the test
+that waits for it. This reaches a spec that names only `page` too: when its page
+reports nothing itself, it runs every time without `heads`, and can be skipped with
+them. See
 [what no record shows](https://variance-authority.dev/docs/selection-safety#what-no-record-shows).
 
 Nothing above happens when `heads` is empty, which is the default and the
