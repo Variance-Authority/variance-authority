@@ -125,6 +125,7 @@ export function createExecutionRecorder(
   const retire = (owner: string): void => void failed.add(owner);
   // Whether the worker itself called with no journey: every spec it runs is retired, also one not declared yet.
   let workerUncarried = false;
+  let saidUnaddressable = false;
   // The cases whose story is missing a document, until it is written.
   const lostCases = new Set<string>();
   let seen = false;
@@ -189,7 +190,9 @@ export function createExecutionRecorder(
       if (url === undefined) {
         // Nothing is set, so every head stays silent and `close` declines. The
         // sentence is here because this failure has a fix the generic one does
-        // not name.
+        // not name. Every attempt asks, and one answer serves the worker.
+        if (saidUnaddressable) return undefined;
+        saidUnaddressable = true;
         process.stderr.write(
           'variance-authority: journey recording scopes its cookie to an address that starts with http:// or https://, and ' +
             `was given ${given === undefined ? 'none' : JSON.stringify(given)}; set the project's \`baseURL\`, or \`origin\` in ` +

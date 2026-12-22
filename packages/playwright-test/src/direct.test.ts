@@ -22,7 +22,7 @@ vi.mock('./preconditions.js', async (original) => {
 const page = {
   addInitScript: async () => {},
   evaluate: async () => true,
-  context: () => ({ addCookies: async () => {}, on: () => {}, off: () => {} }) as unknown as BrowserContext,
+  context: () => ({ pages: () => [], addCookies: async () => {}, on: () => {}, off: () => {} }) as unknown as BrowserContext,
 } as unknown as Page;
 
 /** A worker's `TestInfo` from a Playwright whose load of the file cannot be found. */
@@ -167,7 +167,7 @@ describe('a `createVariance` session a reporter folds', () => {
       const { cacheRoot, id } = await instrumented(root);
       const drained = pageReporting({ instrumentation: INSTRUMENTATION, modules: [{ id, hits: [0], shared: [] }] });
       const jar: { name: string; value: string }[] = [];
-      const context = { addCookies: async (cookies: typeof jar) => void jar.push(...cookies), cookies: async () => [...jar], on: () => {}, off: () => {} };
+      const context = { pages: () => [], addCookies: async (cookies: typeof jar) => void jar.push(...cookies), cookies: async () => [...jar], on: () => {}, off: () => {} };
       const carrying = {
         ...page,
         evaluate: async (read: () => unknown, global?: unknown) => global === AGENT ? true : drained.evaluate(read),

@@ -1,92 +1,10 @@
 import type { BrowserContext, TestInfo } from '@playwright/test';
 import { describe, expect, it } from 'vitest';
 import { attemptJourney, type Asker, type AttemptJourney } from './attempt-journey.js';
+import { contextWithJar } from './context-with-jar.fixture.js';
 import { varianceEventFixtures } from './events.js';
 import type { ExecutionRecorder } from './execution-recorder.js';
 import { betweenTests } from './worker-journey.js';
-
-interface Calls {
-  onApiCallBegin(call: object, channel: { type?: string; method: string }): void;
-  onApiCallEnd(call: object): void;
-}
-
-/** What the browser says of a request once it is answered; `sent` is the address a route sent it on to. */
-interface Answered {
-  readonly sent?: string;
-  readonly served?: { readonly address: object | null; readonly worker?: boolean } | null;
-  readonly started?: number;
-  readonly bytes?: number;
-  readonly status?: number;
-}
-
-/** A context whose jar and client a test drives by hand */
-function contextWithJar() {
-  const jar = new Set<string>();
-  const values = new Map<string, string>();
-  const written: string[] = [];
-  const listeners: Calls[] = [];
-  const hearing = new Set<(request: object) => void>();
-  const closing = new Set<(context: object) => void>();
-  const workers: object[] = [];
-  let closed = false;
-  let tell = (): void => {};
-  const told = new Promise<void>((resolve) => (tell = resolve));
-  const context = {
-    serviceWorkers: () => workers,
-    on: (event: string, hear: (request: object) => void) => void (event === 'close' ? closing : hearing).add(hear),
-    off: (event: string, hear: (request: object) => void) => void (event === 'close' ? closing : hearing).delete(hear),
-    addCookies: async (cookies: readonly { name: string; value: string; url: string; expires?: number }[]) =>
-      cookies.forEach(({ name, value, url, expires }) => {
-        written.push(expires === 0 ? `${name} off` : `${name}=${value} on ${url}`);
-        values.set(name, value);
-        return expires === 0 ? jar.delete(name) : jar.add(name);
-      }),
-    cookies: async () => [...jar].map((name) => ({ name, value: values.get(name) })),
-    _instrumentation: {
-      addListener: (listener: Calls) => listeners.push(listener),
-      removeListener: (listener: Calls) => listeners.splice(listeners.indexOf(listener), 1),
-    },
-  } as unknown as BrowserContext;
-  /** One API call of the test's; returns what ends it. */
-  const call = (method: string, does: () => void = () => {}, type?: string): (() => void) => {
-    const made = {};
-    for (const listener of listeners) listener.onApiCallBegin(made, { type, method });
-    does();
-    return () => {
-      for (const listener of listeners) listener.onApiCallEnd(made);
-    };
-  };
-  /** One request a page sends, with what is in the jar; `answer` is what the browser says when asked for its headers, `late` once `tell` is called. */
-  const request = async (url: string, answer: 'headers' | 'nothing' | 'refusal' | 'late' = 'headers', answered: Answered = {}): Promise<void> => {
-    const { sent = url, served = null, started = -1, bytes = 0, status = 200 } = answered;
-    const headers = { cookie: [...jar].map((name) => `${name}=${values.get(name) ?? ''}`).join('; ') };
-    const answers = {
-      headers: async () => headers,
-      late: () => told.then(() => (closed ? Promise.reject(new Error('closed')) : headers)),
-      nothing: () => new Promise(() => {}),
-      refusal: () => Promise.reject(new Error('Target page, context or browser has been closed')),
-    };
-    let address = url;
-    const made: object = {
-      url: () => address,
-      allHeaders: answers[answer],
-      method: () => 'GET',
-      response: async () => served && { request: () => made, status: () => status, serverAddr: async () => served.address, fromServiceWorker: () => served.worker === true },
-      timing: () => ({ requestStart: started, responseEnd: answer === 'nothing' ? -1 : 9 }),
-      // A cached answer counts the headers it read, and no byte moved.
-      sizes: async () => ({ responseHeadersSize: 120, responseBodySize: bytes - 120 }),
-    };
-    hearing.forEach((hear) => hear(made));
-    // A route runs after the request is announced.
-    address = sent;
-    await new Promise((resolve) => setImmediate(resolve));
-  };
-  const close = (): void => {
-    closed = true;
-    closing.forEach((hear) => hear(context));
-  };
-  return { context, jar, written, listeners, closing, hearing, workers, call, request, tell, close };
-}
 
 const cookie = (value: string) => async () => ({ journey: value, cookies: [{ name: 'journey', value, url: 'http://shop.test' }] });
 const attempt = (lose = () => {}) => attemptJourney(cookie('j1'), lose);
@@ -444,6 +362,20 @@ describe('an attempt\'s journey', () => {
     await ending;
     await journey.carry(context);
     expect({ seen, left: [...jar], listeners }).toEqual({ seen: false, left: [], listeners: [] });
+  });
+
+  it('believes a request that left with the journey that takes over, though this one still hears it', async () => {
+    const { context, request } = contextWithJar();
+    let lost = 0;
+    const journey = attempt(() => void (lost += 1));
+    await journey.carry(context);
+    const write = context.addCookies.bind(context);
+    context.addCookies = async (cookies) => {
+      await write(cookies);
+      await request('http://shop.test/poll');
+    };
+    await journey.end(cookie('j2'));
+    expect(lost).toBe(0);
   });
 
   it('is followed by the worker\'s, which a read hides and a request without it reports', async () => {

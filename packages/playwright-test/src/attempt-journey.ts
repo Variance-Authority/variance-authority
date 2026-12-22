@@ -19,8 +19,9 @@
 
 import type { BrowserContext } from '@playwright/test';
 import type { MintedJourney } from '@variance-authority/sense/journal';
-import { verdictOf } from './journey-verdict.js';
+import { verdictOf, type SeenRequest } from './journey-verdict.js';
 import { judgedRequests } from './judged-requests.js';
+import { openingSockets } from './opening-sockets.js';
 import { clientOf, hear as hearClient, type ClientListener } from './playwright-client.js';
 import { quietly } from './quiet.js';
 
@@ -96,13 +97,18 @@ export function attemptJourney(mint: Asker['mint'], lose: Asker['lose'], other?:
   /** What `context` carries, or will once `next` takes over, and who loses with it. */
   const carriedBy = (context: BrowserContext, next = on): { journey: MintedJourney | undefined; loses: Asker['lose'] } =>
     other?.owns(context) === true ? { journey: other.held(), loses: other.lose } : { journey: next, loses: losing };
-  const requests = judgedRequests((seen) => verdictOf(seen, [minted, other?.held()]));
+  // What takes over is put on while this still hears, and what leaves with it is the next one's.
+  let following: MintedJourney | undefined;
+  const judge = (seen: SeenRequest) => verdictOf(seen, [minted, other?.held(), following]);
+  const requests = judgedRequests(judge);
+  const sockets = openingSockets((address) => judge({ address }) === 'lost');
   // The journey is off for a read, and a jar without it says nothing.
   let hidden = false;
   // Not every Playwright announces what a service worker asks for, so where there is one nobody can say.
   const askedUnheard = (context: BrowserContext): void => void (context.serviceWorkers().length > 0 && loseAll());
   const hide = (): void => {
     hidden = true;
+    sockets.off();
     for (const context of carrying.keys()) askedUnheard(context);
   };
   const show = (): void => {
@@ -139,7 +145,7 @@ export function attemptJourney(mint: Asker['mint'], lose: Asker['lose'], other?:
    * Lose the attempt where `context` no longer holds what was put on it: an
    * application that clears its cookies at logout drops the journey, and what
    * leaves without it then can be a call no context announces, as one of
-   * `context.request` or a socket is. After the `last` look it asks for nothing
+   * `context.request` is, or a socket, whose cookies nobody says. After the `last` look it asks for nothing
    * more.
    */
   const look = async (context: BrowserContext, last: boolean): Promise<void> => {
@@ -223,7 +229,9 @@ export function attemptJourney(mint: Asker['mint'], lose: Asker['lose'], other?:
         const closed = new Promise<void>((resolve) => (announce = resolve));
         // Heard later than it was made, so whoever asked since the attempt began may have.
         // Before the write: one that refused it and still asks for something is heard asking.
-        const unhear = requests.hear(context, theirs === undefined ? loseAll : theirs.lose);
+        const loses = theirs === undefined ? loseAll : theirs.lose;
+        const unhears = [requests.hear(context, loses), sockets.hear(context, loses)];
+        const unhear = (): void => unhears.forEach((stop) => stop());
         const entry: Carried = { unhear, closed, gone: announce, put: closed, on: false, seen: false };
         carrying.set(context, (carried = entry));
         entry.put = write(context, entry, journey.cookies).then(
@@ -243,7 +251,8 @@ export function attemptJourney(mint: Asker['mint'], lose: Asker['lose'], other?:
       over = true;
       await minting;
       lookAll(true);
-      const following = carrying.size > 0 ? await next?.() : undefined;
+      following = carrying.size > 0 ? await next?.() : undefined;
+      if (following === undefined) sockets.off();
       await (following === undefined ? put(true) : put(false, following));
       await Promise.all(looks);
       await requests.ended();

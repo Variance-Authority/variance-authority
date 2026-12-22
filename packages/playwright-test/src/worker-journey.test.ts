@@ -32,6 +32,7 @@ function contextWithJar() {
   const jar: { value: string; expires?: number }[] = [];
   const closing: ((context: BrowserContext) => void)[] = [];
   const context = {
+    pages: () => [],
     addCookies: async (cookies: typeof jar) => void jar.push(...cookies),
     cookies: async () => jar,
     on: (event: string, hear: (typeof closing)[number]) => void (event === 'close' && closing.push(hear)),

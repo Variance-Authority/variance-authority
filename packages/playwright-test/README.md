@@ -1021,7 +1021,9 @@ every spec of the worker when a worker fixture makes one. This holds for a call 
 address, a service you do not record included. No journey is on the context
 while your code calls `storageState()` or `cookies()`, so a saved state holds only your suite's own
 cookies. A request the page sends to the service during such a call may leave
-without the journey: the spec is then recorded as incomplete and runs next time. On a page
+without the journey: the spec is then recorded as incomplete and runs next time. So is a spec
+whose page opens a WebSocket to the service at any time after such a call, or is still opening
+one when it starts, because nothing says which cookies a WebSocket took along. On a page
 with a service worker it always is, because the worker's own requests may not be heard.
 
 A request that leaves for the host of your `baseURL`, or of `origin` where you set it, on any

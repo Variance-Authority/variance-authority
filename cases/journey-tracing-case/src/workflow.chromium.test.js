@@ -274,6 +274,7 @@ live('a journey that crosses into a service', () => {
   it.each([
     ['runs a spec whose request left with no cookies', 'omit', true],
     ['runs a spec whose page and service answer on different ports', 'cross-port', true],
+    ['runs a spec whose request reached a second process of the service', 'replica', true],
     ['skips a spec that asked another host for something', 'elsewhere', false],
     ['skips a spec whose request the test answered itself', 'mocked', false],
     ['skips a spec whose request the browser answered from its cache', 'cached', false],

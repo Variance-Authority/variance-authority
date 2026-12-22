@@ -14,7 +14,8 @@ reported under it — so that a path through two processes is one path.
 
 ## Inputs and outputs
 
-In: an id minted per attempt where the run begins and carried on the request;
+In: an id minted per attempt, and one per worker for what it asks between two
+tests, carried on the request;
 inside each participant, the regions entered while a scope under that id is
 open. Out: one account per **journey** per participant, and — joined in the
 driver, which is the only party holding `journey → subject` — one observation
