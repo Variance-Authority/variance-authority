@@ -1,22 +1,14 @@
 /**
  * Move a checkout's record onto a newer milestone, keeping the cases it ran.
  *
- * A checkout's record is the milestone it was laid on with its own runs
- * folded in, and its ledger (`own-layer.ts`) says which tests are whose. When
- * a fetch brings a newer snapshot of the mainline, the record is rebuilt from
- * that snapshot's bytes with this checkout's tests laid over it, the way a
- * run's are. A file a run that still counts finished is this checkout's whole;
- * of any other it ran, only the cases whose last run counts are. Every other
- * case is the milestone's. Evidence and date come from that one answer, except
- * where a run recorded results only: its date is the milestone's.
+ * When a fetch brings a newer snapshot of the mainline, the record is rebuilt
+ * from that snapshot's bytes with what `keptByMove` keeps of this checkout's
+ * runs laid over it. Every other case is the milestone's. Evidence and date
+ * come from that one answer, except where a run recorded results only: its
+ * date is the milestone's.
  *
- * Only forward along HEAD's history. The new snapshot must be an ancestor of
- * HEAD and descend from the pinned one; a snapshot of a commit this branch
- * does not contain is someone else's base, and a pin git cannot place is
- * kept. The milestone usually answers for tests that ran off its history.
- * A validated last-push carry can retain rows standing on divergent commits,
- * because selection compares each of those commits with the new tree.
- *
+ * Only forward along HEAD's history: a snapshot of a commit this branch does
+ * not contain is someone else's base, and a pin git cannot place is kept.
  * The milestone's own files are read and never written.
  */
 

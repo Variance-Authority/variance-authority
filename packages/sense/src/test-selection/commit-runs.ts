@@ -117,19 +117,13 @@ export interface CommitRuns {
   /** Digest of the snapshot the story run IDs describe. */
   readonly storySnapshot?: string;
   /**
-   * The commit each other test in the snapshot last ran at, each with its test
-   * files in code-unit order. A test a landing lists is not listed. The commits are
-   * in the order their runs landed, earliest first, which is oldest first only
-   * along one line of history: a run may land at a commit older than the last.
-   * After a move onto a newer milestone (`milestone-repin.ts`) the milestone's
-   * runs come first, then this checkout's, each in that order.
+   * The commit each test no landing lists last ran at, its files in code-unit
+   * order. The commits are in the order their runs landed, earliest first; after
+   * a move onto a newer milestone, the milestone's runs and then the checkout's.
    *
-   * An entry is observed, or `assumed`: a record that could not place those
-   * tests listed them at its own `over`, and a reader says it read them there
-   * on an assumption. Absent when the run that wrote this record could not
-   * place a test and had no start to assume: the record it replaced did not
-   * speak for the snapshot the run was laid over. A reader that falls back, to
-   * `over` or to `commit`, says it did.
+   * An entry is `assumed` when a record could not place its tests and listed
+   * them at its own `over`. Absent when there was no start to assume either:
+   * a reader that falls back, to `over` or to `commit`, says it did.
    */
   readonly standing?: readonly StandingEntry[];
 }
