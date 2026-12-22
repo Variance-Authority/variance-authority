@@ -2,7 +2,7 @@
 
 import { native, nativeRefusal } from './addon.js';
 import type { NativeScanner } from './native.js';
-import type { CheckoutLook, NativeWorkspaceCheckout } from './native-checkout.js';
+import type { CheckoutLook, NativeWorkspaceCheckout, WorkspacePackage } from './native-checkout.js';
 
 /** One file's text, or why it is not read. */
 export type CheckoutText = { readonly text: string } | { readonly unread: string };
@@ -57,20 +57,12 @@ export interface WorkspaceCheckout {
    * alone declare nothing.
    */
   declares(): boolean;
-  /** Whether a file is at `path`, absolute under the root: on the disk, or left out of it by a sparse checkout. */
-  holds(path: string): boolean;
   /**
-   * The text of the file at `path`, absolute under the root, as
-   * {@link WorkspaceCheckout.holds} finds it, or why a file it holds is not
-   * read; `undefined` where it holds none.
+   * What the members publish: each package's subpaths with the source behind
+   * each, the `offered` fields of its manifest, and what could not be read.
+   * Throws as {@link WorkspaceCheckout.members} does.
    */
-  text(path: string): CheckoutText | undefined;
-  /**
-   * The files under `dir`, absolute under the root, that the glob `pattern`
-   * matches, relative to `dir` and in code-unit order, as the checkout holds
-   * them: a wildcard matches within one name, as `globSync` reads it.
-   */
-  files(dir: string, pattern: string): readonly string[];
+  offerings(offered: readonly string[]): readonly WorkspacePackage[];
   /**
    * Every look this checkout took at the disk since it was opened with
    * `observing`, or since the last call, each with what it answered: a
@@ -97,15 +89,8 @@ export function openWorkspace(root: string, options: { readonly observing?: bool
       return listed.members;
     },
     declares: () => checkout.declares(),
-    holds: (path) => checkout.holds(path),
-    text: (path) => {
-      const read = checkout.text(path);
-      if (read?.text != null) return { text: read.text };
-      if (read?.unread != null) return { unread: read.unread };
-      return undefined;
-    },
-    // bound: the files one published wildcard subpath matches.
-    files: (dir, pattern) => checkout.files(dir, pattern),
+    // bound: one row per workspace member and published subpath, never per file of the checkout.
+    offerings: (offered) => checkout.offerings([...offered]),
     // bound: one row per path the manifests and the member globs named, never per file of the checkout.
     observed: () => checkout.observed(),
   };

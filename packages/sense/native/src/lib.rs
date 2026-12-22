@@ -285,7 +285,9 @@ mod tree;
 #[cfg(unix)]
 mod watchman;
 mod witness;
+mod workspace_checkout_view;
 mod workspace_members;
+mod workspace_offerings;
 mod workspace_members_napi;
 mod world;
 

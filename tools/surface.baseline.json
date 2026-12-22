@@ -3626,6 +3626,7 @@
         "WorkingTreeChanges": "interface",
         "WorkspaceCheckout": "interface",
         "WorkspaceMember": "interface",
+        "WorkspacePackage": "interface",
         "changedAndNew": "function",
         "changedFiles": "function",
         "firstParentChanges": "function",
