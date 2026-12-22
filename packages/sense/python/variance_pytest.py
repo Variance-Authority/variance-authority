@@ -67,11 +67,32 @@ def pytest_runtest_protocol(item, nextitem):
                     "nodeid": item.nodeid,
                     "file": os.path.realpath(str(item.path)),
                     "passed": outcome,
+                    "narrowed": os.path.realpath(str(item.path)) in _narrowed,
                     "duration": (time.perf_counter() - _began) * 1000,
                     "lines": {file: sorted(lines) for file, lines in entered.items()},
                 },
                 out,
             )
+
+
+_reported = []
+_opened = set()
+_narrowed = set()
+
+
+@pytest.hookimpl(hookwrapper=True, trylast=True)
+def pytest_make_collect_report(collector):
+    """Note what a collector declares before `--lf` or a node id picks from it: pytest reports what a node id drops nowhere else."""
+    report = (yield).get_result()
+    _opened.add(id(collector))
+    _reported.extend(report.result)
+
+
+def pytest_collection_finish(session):
+    """A file is narrowed when it declared a test, or a class nobody opened, that this session does not run."""
+    kept = _opened.union(map(id, session.items))
+    _narrowed.update(os.path.realpath(str(node.path)) for node in _reported if id(node) not in kept)
+    _reported.clear()
 
 
 _failed = set()
