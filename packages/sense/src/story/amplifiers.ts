@@ -7,7 +7,8 @@
  * where the callee walks every item, does work that grows with
  * the square of the list; across one test recorded at three sizes or more, a
  * call's cost ranks with the calls each run and the visits rise against them
- * with a log-log slope of 1.5 or more, and that is the quadratic mark; within
+ * with a log-log slope of 1.5 or more, and that is the quadratic mark; where
+ * the row has no caller, the same reading is `driven` instead; within
  * one run of the caller each call costs more the
  * later it comes, and that is the growing mark. A row whose calls and costs rise
  * together only across different tests is unproven: it names the tests to run
@@ -46,6 +47,7 @@ export interface NativeAmplifierRow {
   readonly callsPerEntry?: readonly number[] | null;
   readonly visitsPerCall?: readonly number[] | null;
   readonly quadratic: boolean;
+  readonly driven: boolean;
   readonly growing: number;
   readonly growingIn: readonly number[];
   readonly worst: readonly NativeAmplifiedStory[];
@@ -113,8 +115,14 @@ export interface Amplifier {
   readonly callsPerEntry?: readonly [number, number];
   /** The fewest and the most visits per call across the same runs. Absent without a clean run. */
   readonly visitsPerCall?: readonly [number, number];
-  /** Whether, across at least three sizes of one test, each size makes more of both: the work grows with the square of what the calls are made for. */
+  /** Whether, across at least three sizes of one test, each size makes more of both: the work grows with the square of what the calls are made for. Never on a row with no caller, which is `driven` instead. */
   readonly quadratic: boolean;
+  /**
+   * The same reading where the row has no caller: the test's own loop made the calls, or a library the run did not
+   * instrument, or `through` where the row names it. The work is quadratic if the application makes as many calls on one input; a new input for each call
+   * gives the same counts, so the record cannot say which it is.
+   */
+  readonly driven: boolean;
   /** How many whole stories found each call along the edge, in call order, costing more than the calls before it: call `i` walking `i` items, read within one run of the caller. */
   readonly growing: number;
   /** The first three of those cases, most calls first. */
@@ -170,6 +178,7 @@ export function readAmplifiers(root: string, entries: readonly StoryEntry[], lim
       ...(row.callsPerEntry == null ? {} : { callsPerEntry: [row.callsPerEntry[0]!, row.callsPerEntry[1]!] as const }),
       ...(row.visitsPerCall == null ? {} : { visitsPerCall: [row.visitsPerCall[0]!, row.visitsPerCall[1]!] as const }),
       quadratic: row.quadratic,
+      driven: row.driven,
       growing: row.growing,
       growingIn: row.growingIn.map((story) => namedCase(entries[story]!)),
       worst: row.worst.map(({ story, callsPerEntry, visitsPerCall }) => {

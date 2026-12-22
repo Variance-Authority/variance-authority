@@ -13,7 +13,7 @@ describe('a review comment GitHub accepts', () => {
       motion: 'lost' as const, before: [DISCOUNTS], now: [],
     }));
     const unread = Array.from({ length: 50 }, (_, at) => `src/unread-${at}.ts`);
-    const moved = { regions, counts: { lost: 100, hidden: 0, thinned: 0, gained: 0 }, testFiles: [], unread };
+    const moved = { regions, counts: { lost: 100, hidden: 0, thinned: 0, gained: 0 }, testFiles: [], unread, unplaced: [] };
     const unwritten = Array.from({ length: 5000 }, (_, at) => `test/skipped-${at}.chromium.test.ts`);
 
     const listed = formatReview({ ...answer, motion: { base: { from: AGAINST, kind: 'record' }, moved, unwritten } }, 'markdown');

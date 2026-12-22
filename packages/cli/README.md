@@ -1113,7 +1113,12 @@ read as the others losing and gaining theirs; the answer counts those as
 renumbered. A region the diff carried onto lines where only a region of
 another path stands, with no edit in its function before it to explain the new
 path, is not compared: the answer lists it as not compared, with where it
-landed. Each region whose cases changed is one of four:
+landed. The diff cannot always say which region an edited one is. When an edit
+writes a second callback beside one of the same name and changes the first,
+either may be the callback the base has. When an edit leaves one of two such
+callbacks, it may be either. The answer then lists each base region that a
+case ran, or that may be a region a case runs now, as not compared, and calls
+no region lost or gained for it. Each region whose cases changed is one of four:
 
 - **lost**: cases walked it at the base, none do now, and every case that could
   have reached it finished. The region is no longer run.
@@ -1590,7 +1595,11 @@ run` are regions whose cases changed, the `gained` and `lost` of
 stopped` is its `hidden`. `unmeasured` regions had, or may have had, a case that has
 not run since the code of that file changed, so they are not counted as no longer
 run. `run now, and not known to have run before` counts the regions the base
-marks such a case for, so they are not counted as newly run. `added regions` and `removed regions` are regions
+marks such a case for, so they are not counted as newly run. `had run in 1 region the edit left
+unplaced` counts the base regions an edit left beside others of their name, so
+that nothing says which region each is now, and `run in 2 regions it may be now`
+counts those others. They are not counted as added, removed, newly run or no
+longer run. `added regions` and `removed regions` are regions
 only one of the two records has, in a file both have, and `newly loaded files`
 and `files no longer loaded` count the files only one of them has. `run by
 fewer cases` is unsigned, because those regions still run. The signed parts add

@@ -47,8 +47,8 @@ export function motionText(
       }: ${base.leftOut.join(', ')}.`,
     );
   }
-  const { counts } = moved;
-  if (moved.regions.length === 0) lines.push(`Against ${against}, no region moved.`);
+  const { counts, unplaced } = moved;
+  if (moved.regions.length === 0) lines.push(`Against ${against}, no region ${unplaced.length === 0 ? '' : 'is known to have '}moved.`);
   else {
     const said = (['lost', 'hidden', 'thinned', 'gained'] as const)
       .filter((motion) => counts[motion] > 0)
@@ -89,6 +89,11 @@ export function motionText(
       lines.push(`  ${place(row)} ${row.path} — now on ${row.now.startLine}-${row.now.endLine} ${row.now.path}`);
     }
     lines.push(...notListed(mismatched.length - listed, 'row'));
+  }
+  if (unplaced.length > 0) {
+    lines.push(`Not compared, ${unplaced.length} base region${unplaced.length === 1 ? '' : 's'} edited where the diff does not say which region ${unplaced.length === 1 ? 'it is' : 'each is'} now:`);
+    for (const row of unplaced.slice(0, listed)) lines.push(`  ${place(row)} — ${row.before.length === 0 ? 'no case ran it; one runs a region it may be now' : `was ${named(row.before)}`}`);
+    lines.push(...notListed(unplaced.length - listed, 'region'));
   }
   const carried = (moved.unmeasured ?? []).filter((region) => region.before.length > 0);
   if (carried.length > 0) {

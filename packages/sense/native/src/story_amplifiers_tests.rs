@@ -315,10 +315,10 @@ fn stories_of_different_tests_whose_calls_and_costs_rise_together_are_not_quadra
 }
 
 #[test]
-fn the_runner_calling_a_test_family_more_each_size_is_growing_and_never_quadratic() {
+fn the_runner_calling_a_test_family_more_each_size_is_driven_and_growing_and_never_quadratic() {
     // jsdom's `appends n and reads getElementsByTagName.length`: one test at n = 4, 8, 16, the runner calling `g` n
-    // times and each call walking every item so far. The test chose the count, so the sizes say nothing; that each call
-    // costs more than the one before is the callee's state, and the runs of eight calls or more show it.
+    // times and each call walking every item so far. The test chose the count, so the sizes mark it driven; that each
+    // call costs more than the one before is the callee's state, and the runs of eight calls or more show it.
     let tape = |n: u32| {
         let mut visits = Vec::new();
         for item in 1..=n {
@@ -330,13 +330,14 @@ fn the_runner_calling_a_test_family_more_each_size_is_growing_and_never_quadrati
     let reads = [4, 8, 16].map(|n| Read { story: n as usize, family: 7, partial: false, edges: walk(&tape(n), &[], &places(), &plain(2)).0 });
     let rows = amplifiers(&reads);
     let row = rows.iter().find(|row| (row.caller, row.callee) == (None, G)).unwrap();
-    assert_eq!((row.quadratic, row.growing_in.clone()), (false, vec![16, 8]), "{row:?}");
+    assert_eq!((row.quadratic, row.driven, row.growing_in.clone()), (false, true, vec![16, 8]), "{row:?}");
 }
 
 #[test]
-fn the_runner_calling_once_per_item_of_a_list_the_test_built_at_that_size_is_not_quadratic() {
+fn the_runner_calling_once_per_item_of_a_list_the_test_built_at_that_size_is_driven_and_not_quadratic() {
     // `pageChanges` under a test that loops over its own n patterns, each over n rows: the test made both the count and
     // the cost, and no call cost more for the calls before it, so the code under test carried nothing between them.
+    // The counts are those of one store the test updates n times, so the row says only that the test drives it.
     let tape = |n: u32| {
         let mut visits = Vec::new();
         for _ in 0..n {
@@ -348,7 +349,20 @@ fn the_runner_calling_once_per_item_of_a_list_the_test_built_at_that_size_is_not
     let reads = [4, 8, 16].map(|n| Read { story: n as usize, family: 7, partial: false, edges: walk(&tape(n), &[], &places(), &plain(2)).0 });
     let rows = amplifiers(&reads);
     let row = rows.iter().find(|row| (row.caller, row.callee) == (None, G)).unwrap();
-    assert!(!row.quadratic && row.scale.is_empty(), "{row:?}");
+    assert!(row.driven && !row.quadratic && row.scale.is_empty(), "{row:?}");
+}
+
+#[test]
+fn a_function_whose_last_act_is_the_call_leaves_the_row_to_the_runner_and_is_named_as_through() {
+    // The test calls `h` n times and `h` ends by calling `g`: the tape never shows `h` again, so the runner has the calls.
+    const H: u32 = 2;
+    let at = |function, owner: Option<u32>| Some(Place { function, entry: owner.is_none(), owner, resume: false });
+    let places = [at(F, None), at(F, Some(0)), at(F, Some(0)), at(G, None), at(G, Some(3)), at(H, None)];
+    let tape = |n: u32| (0..n).flat_map(|_| [5, 3].into_iter().chain(std::iter::repeat_n(4, n as usize))).collect::<Vec<_>>();
+    let reads = [4, 8, 16].map(|n| Read { story: n as usize, family: 7, partial: false, edges: walk(&tape(n), &[], &places, &plain(3)).0 });
+    let rows = amplifiers(&reads);
+    let row = rows.iter().find(|row| row.callee == G).unwrap();
+    assert_eq!((row.caller, row.through, row.driven), (None, Some(H), true), "{row:?}");
 }
 
 /// `f` calls `h` per item, and `h` calls `g` as its last act: once `g` starts, the tape never shows `h` again.

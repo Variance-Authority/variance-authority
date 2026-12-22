@@ -146,8 +146,8 @@ fn address_key<K: std::hash::Hash + Eq + Clone>(address: K, seen: &mut FxHashMap
 /// its kind and overwritten where it does not. Without `change`, nothing lands.
 // FIXME: the snapshot's `carried` in `record_coverage_recut.rs` pairs rows
 // across an edit by the same rule, except that it seats by address first and
-// withholds a disputed one; the two should share one pairing. `caseMotion` in
-// `case-motion.ts` pairs a third way, over the whole edit since its base, so
+// withholds a disputed one; the two should share one pairing. `matchedThrough` in
+// `paired-regions.ts` pairs a third way, over the whole edit since its base, so
 // among siblings of one name a mark set here can stand beside the region it
 // reads, and it reads marks for the whole module.
 pub(crate) fn landed_through(held: &[Block], recorded: &[Block], owners: Option<&[u32]>, change: Option<&Edit>) -> Pairing {

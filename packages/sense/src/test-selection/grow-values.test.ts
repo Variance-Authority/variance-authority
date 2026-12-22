@@ -76,11 +76,54 @@ describe('the values of a function\'s parameters', () => {
 
   it('names a falsy class a condition reads as a handed falsy value of another family second', () => {
     const [s] = valuesOf(['s'], [NOT_S], [{ case: 'a', notes: ["handed s='a'", 'handed s=undefined'] }]);
-    // `null` goes where the handed `undefined` went: a case that hands it is told nothing new by this guard, but a reader of it is.
-    expect(s!.unhanded).toEqual([
-      { class: "''", tier: 2, line: 3, guard: 's as a condition', conflated: 'undefined' },
-      { class: 'null', tier: 2, line: 3, guard: 's as a condition', conflated: 'undefined' },
-    ]);
+    // `null` is of the handed `undefined`'s own family and goes where it went.
+    expect(s!.unhanded).toEqual([{ class: "''", tier: 2, line: 3, guard: 's as a condition', conflated: 'undefined' }]);
+  });
+
+  it.each([['undefined', 'null'], ['null', 'undefined']])('names nothing at a `??` a case handed %s, though none handed %s', (given, other) => {
+    const [s] = valuesOf(['s'], [{ name: 's', subject: 'value', test: 'nullish', line: 3 }], [{ case: 'a', notes: ["handed s='a'", `handed s=${given}`] }]);
+    expect(s!.unhanded.map((one) => one.class)).not.toContain(other);
+    expect(s!.unhanded).toEqual([]);
+  });
+
+  it.each(['false', '0', "''"])('names both nullish ones a condition reads as a handed %s', (given) => {
+    const [s] = valuesOf(['s'], [NOT_S], [{ case: 'a', notes: ["handed s='a'", `handed s=${given}`] }]);
+    expect(s!.unhanded.filter((one) => one.class === 'undefined' || one.class === 'null')).toEqual(['undefined', 'null'].map((kind) =>
+      ({ class: kind, tier: 2, line: 3, guard: 's as a condition', conflated: given })));
+  });
+
+  it.each([
+    ['undefined', 'null', 'false'], ['undefined', 'null', '0'], ['undefined', 'null', "''"], ['null', 'undefined', 'false'],
+  ])('names nothing for the other nullish one where a case handed %s, though none handed %s and one handed %s goes there too', (given, other, falsy) => {
+    const [s] = valuesOf(['s'], [NOT_S], [{ case: 'a', notes: ["handed s='a'", `handed s=${given}`, `handed s=${falsy}`] }]);
+    expect(s!.unhanded.map((one) => one.class)).not.toContain(other);
+  });
+
+  it('names null as a handed undefined where another guard tells the two apart', () => {
+    const DEFINED: ParameterGuard = { name: 's', subject: 'value', test: 'compare', operator: '!==', literal: 'undefined', line: 2 };
+    const [s] = valuesOf(['s'], [DEFINED, { name: 's', subject: 'value', test: 'nullish', line: 3 }], [{ case: 'a', notes: ["handed s='a'", 'handed s=undefined'] }]);
+    expect(s!.unhanded).toEqual([{ class: 'null', tier: 2, line: 3, guard: 's ?? …', conflated: 'undefined' }]);
+  });
+
+  it('names null as a held undefined where a guard of the same local at another site tells the two apart, and not for a guard of another local', () => {
+    const at = (line: number, binding: string, guard: Partial<ParameterGuard>): ParameterGuard =>
+      ({ name: 'x', subject: 'value', test: 'nullish', line, site: `x@${line}:3`, local: true, binding, ...guard });
+    const missing = (first: string): string[] => valuesOf([], [
+      at(3, first, { test: 'compare', operator: '!==', literal: 'undefined' }), at(4, 'x@2:7', {}),
+    ], [{ case: 'a', notes: ["returned x@3:3='a'", 'returned x@3:3=undefined', "returned x@4:3='a'", 'returned x@4:3=undefined'] }])
+      .find((one) => one.site === 'x@4:3')!.unhanded.map((one) => one.class);
+    expect(missing('x@2:7')).toEqual(['null']);
+    expect(missing('x@1:7')).toEqual([]);
+  });
+
+  it('names no null beside a handed undefined where the other guard is a length against a bound that varies', () => {
+    const [s] = valuesOf(['s'], [NOT_S, { name: 's', subject: 'length', test: 'bound', operator: '>', literal: null, spelled: 's.length > max', line: 4 }], [{ case: 'a', notes: ["handed s='abc'", 'handed s=undefined'] }]);
+    expect(s!.unhanded.map((one) => one.class)).not.toContain('null');
+  });
+
+  it('names null where a guard asks for undefined alone, though a case handed undefined', () => {
+    const [s] = valuesOf(['s'], [{ name: 's', subject: 'value', test: 'compare', operator: '===', literal: 'undefined', line: 3 }], [{ case: 'a', notes: ['handed s=undefined'] }]);
+    expect(s!.unhanded).toContainEqual({ class: 'null', tier: 1, line: 3, guard: 's === undefined' });
   });
 
   it('lists only what was handed for a parameter no guard reads', () => {

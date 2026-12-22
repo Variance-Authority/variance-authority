@@ -10,7 +10,7 @@ import {
 } from '@variance-authority/sense/execution';
 import { landCases } from '@variance-authority/sense/landing';
 import { writeTestCoverage } from '@variance-authority/sense/coverage';
-import { motionAgainst, motionOfRuns, runsWrote } from './covering-motion.js';
+import { motionAgainst, motionOfLast, motionOfRuns, runsWrote } from './covering-motion.js';
 import { motionText } from './covering-motion-text.js';
 import { DISCOUNTS, REFUNDS, RUNS, block, checkout, enteredIn, git, keep, land, records, runOf, said, text } from './covering-landing-motion.fixture.js';
 
@@ -264,13 +264,16 @@ describe('the before layer of a landing', () => {
     });
 
     it.each([
-      { left: 'a case of the file that ran', other: REFUNDS, finished: false },
-      { left: 'a whole other file', other: { ...REFUNDS, file: 'test/refunds.test.ts' }, finished: true },
-    ])('calls no branch lost when the edit renumbered it and the run left out $left', async ({ other, finished }) => {
+      { left: 'a case of the file that ran', other: REFUNDS, finished: false, line: 'log', says: 'unmeasured', at: 2 },
+      { left: 'a whole other file', other: { ...REFUNDS, file: 'test/refunds.test.ts' }, finished: true, line: 'log', says: 'unmeasured', at: 2 },
+      // The edit of the last line runs into the guard written under it, so either branch may be the one the case ran.
+      { left: 'a case of the file that ran', other: REFUNDS, finished: false, line: 'round', says: 'unplaced', at: 9 },
+      { left: 'a whole other file', other: { ...REFUNDS, file: 'test/refunds.test.ts' }, finished: true, line: 'round', says: 'unplaced', at: 9 },
+    ] as const)('calls no branch lost but $says when the edit of its $line line renumbered it and the run left out $left', async ({ other, finished, line, says, at }) => {
       const { root } = await checkout();
       const guard = (by: string) => `  if (price > ${by}) {\n    price -= ${by};\n    log(${by});\n    tax(${by});\n    round(${by});\n  }\n`;
       const pick = (...guards: string[]) => `export function pick(price: number) {\n${guards.join('\n')}  return price;\n}\n`;
-      const [before, after] = [pick(guard('1'), guard('2')), pick(guard('2').replace('round(2)', 'round(20)'), guard('3'))];
+      const [before, after] = [pick(guard('1'), guard('2')), pick(guard('2').replace(`${line}(2)`, `${line}(20)`), guard('3'))];
       const commit = async (over: string) => {
         await writeFile(join(root, 'src/total.ts'), over);
         git(root, ['commit', '--quiet', '-am', 'step']);
@@ -296,7 +299,16 @@ describe('the before layer of a landing', () => {
       const motion = await motionAgainst(part.execution, whole.execution, { since: base, mergeBase: base }, root);
 
       expect(motion.moved?.regions).toEqual([]);
-      expect(motion.moved?.unmeasured?.map((region) => [region.kind, region.startLine])).toContainEqual(['branch', 2]);
+      expect(motion.moved?.testFiles).toEqual([]);
+      expect(motion.moved?.[says]?.map((region) => [region.kind, region.startLine])).toContainEqual(['branch', at]);
+      if (finished) return;
+      // The last run ran the file of both cases, so it is asked too, and a file is told of its own regions only.
+      const lastOf = async (file: string) => {
+        const { moved } = await motionOfLast(decodeExecutionIndex(part.sections.index!), part.execution, [DISCOUNTS.id, other.id], root, file);
+        return moved?.[says]?.map((region) => [region.kind, region.startLine]);
+      };
+      expect(await lastOf('src/total.ts')).toContainEqual(['branch', at]);
+      expect(await lastOf('src/other.ts')).toEqual([]);
     });
   });
 });
