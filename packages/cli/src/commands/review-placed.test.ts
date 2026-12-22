@@ -1,44 +1,41 @@
+import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { afterEach, describe, expect, it } from 'vitest';
-import { DISCOUNTS, block, changed } from './review-fixture.js';
-import { driftedIn, placedIndex, placedLeftOut, type Drifted } from './review-placed.js';
+import { AFTER, AFTER_LINES, changed } from './review-fixture.js';
+import { placedRecord } from './review-placed.js';
 
-/** `src/moved.ts` stands six lines down, and lost everything it held below line 9. */
-const drifted: Drifted = new Map([['src/moved.ts', {
-  place: ({ startLine, endLine }) => startLine > 9 ? undefined : { lines: { startLine: startLine + 6, endLine: endLine + 6 }, moved: false },
-}]]);
+/** What the run ran over: a comment left the function on line 9 out of the recording. */
+const RAN = `${AFTER}/* variance-disable -- runs in the page */\nfunction page() {}\n/* variance-enable */\n`;
+const HEAD = 'const RATE = 1;\nvoid RATE;\n';
 
 describe('a record placed at the lines of the tree', () => {
   const cwd = process.cwd();
   afterEach(() => process.chdir(cwd));
 
-  it('moves the regions of a drifted file, drops the ones with no place, and leaves the file beside it alone', () => {
-    const still = { file: 'src/still.ts', blocks: [block('kept', 1, 3, [0])] };
-    const index = { tests: [DISCOUNTS], modules: [{ file: 'src/moved.ts', blocks: [block('total', 1, 3, [0]), block('gone', 10, 12, [0])] }, still] };
+  const recorded = async () => {
+    const { root } = await changed({ suites: ['unit'], text: RAN, lines: AFTER_LINES, tree: `${HEAD}${RAN}` });
+    return { root, place: (file: string) => placedRecord(testCoverageFile(root, { suite: 'unit' }), root, new Map([[file, [{ start: 1, end: 2 }]]])) };
+  };
+  const lines = ({ modules }: Awaited<ReturnType<typeof placedRecord>>['index']) =>
+    modules.flatMap(({ blocks }) => blocks.map(({ name, startLine, endLine }) => [name, startLine, endLine]));
 
-    expect(placedIndex(index, drifted).modules).toEqual([{ file: 'src/moved.ts', blocks: [block('total', 7, 9, [0])] }, still]);
+  it('moves the regions and the functions a comment left out by the lines written above them, and keeps the record\'s own numbers beside', async () => {
+    const placed = await (await recorded()).place('src/total.ts');
+
+    expect(lines(placed.index)).toEqual([['applyDiscount', 3, 5], ['round', 7, 9]]);
+    expect(lines(placed.cases)).toEqual([['applyDiscount', 1, 3], ['round', 5, 7]]);
+    expect([...placed.leftOut]).toEqual([['src/total.ts', [[11, 11]]]]);
+    expect([...placed.unplaced]).toEqual([]);
   });
 
-  it('moves the functions a comment left out of the recorded text the same way', () => {
-    const apart = (name: string) => `/* variance-disable -- runs in the page */\nfunction ${name}() {}\n/* variance-enable */\n`;
-    const recorded = `${apart('total')}${'\n'.repeat(6)}${apart('gone')}`;
+  it('places nothing of a changed file the tree no longer holds, or the record holds no case of', async () => {
+    const { root, place } = await recorded();
+    expect([...(await place('config.json')).leftOut]).toEqual([]);
 
-    expect([...placedLeftOut(new Map([['src/moved.ts', { ...drifted.get('src/moved.ts')!, recorded }]]))]).toEqual([['src/moved.ts', [[8, 8]]]]);
-    expect([...placedLeftOut(drifted)]).toEqual([['src/moved.ts', []]]);
-  });
-
-  it('asks nothing of a changed file the tree no longer holds', async () => {
-    const { root } = await changed({ suites: ['unit'] });
-    const now = new Map([['src/removed.ts', [{ start: 1, end: 3 }]]]);
-
-    expect([...await driftedIn(testCoverageFile(root, { suite: 'unit' }), root, now, { tests: [], modules: [{ file: 'src/removed.ts', blocks: [] }] })]).toEqual([]);
-  });
-
-  it('does not read the record for a changed file it holds no case of', async () => {
-    const { root } = await changed({ suites: ['unit'] });
-    const now = new Map([['src/total.ts', [{ start: 1, end: 3 }]]]);
-
-    expect([...await driftedIn(join(root, 'no-record.vatc'), root, now, { tests: [], modules: [] })]).toEqual([]);
+    await rm(join(root, 'src/total.ts'));
+    const gone = await place('src/total.ts');
+    expect(gone.index).toBe(gone.cases);
+    expect([...gone.leftOut, ...gone.unplaced]).toEqual([]);
   });
 });

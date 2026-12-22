@@ -6,7 +6,7 @@ import type { ParsedReview } from '../review-args.js';
 import { review, type Reach, type Review, type ReviewRegion } from './review.js';
 import { functionOf, overwritten, TOP_LEVEL, unproven, unrecordedSources } from './review-scope.js';
 import { eachSuite, nearestOfEach, NEAREST, type MissedSuite } from './review-suites.js';
-import { FRESH_MARK, MARK, notKnown, REACH_WORD } from './review-words.js';
+import { FRESH_MARK, MARK, notKnown, REACH_WORD, unplacedNote } from './review-words.js';
 
 /** The line a pull request body's handover starts at: a re-run replaces everything up to {@link HANDOVER_END}. */
 export const HANDOVER_START = '<!-- variance-authority: handover -->';
@@ -83,7 +83,7 @@ export function formatHandover(sections: readonly HandoverSection[]): string {
   const shown = named.slice(0, HANDOVER_LINES);
   const rest = pointers.filter((pointer) => !shown.includes(pointer));
   const unread = byAll(read.map(({ review: answer }) => unrecordedSources(answer)));
-  const unnamed = byAll(read.map(({ review: answer }) => [...unrecordedSources(answer), ...(answer.unplaced?.files ?? [])]));
+  const unnamed = byAll(read.map(({ review: answer }) => [...unrecordedSources(answer), ...(answer.unplaced ?? []).map(({ file }) => file)]));
   const unplaced = unnamed.filter((file) => !unread.includes(file));
   const lines = [HANDOVER_START, `<details><summary>🧭 Coverage of the changed area: ${read.length === 0 ? 'no record read' : summary(pointers, unread.length, unplaced.length)}</summary>`, ''];
   if (read.length > 0) lines.push(origin(read), '');
@@ -95,7 +95,7 @@ export function formatHandover(sections: readonly HandoverSection[]): string {
   if (unread.length > 0) lines.push(...(pointers.length === 0 ? [] : ['']), unreadLine(unread));
   for (const section of sections) {
     if ('review' in section) {
-      for (const note of [section.review.probes, section.review.notUpdated, section.review.unplaced?.note, section.review.runsUnread]) {
+      for (const note of [section.review.probes, section.review.notUpdated, unplacedNote(section.review), section.review.runsUnread]) {
         if (note !== undefined) lines.push('', `${section.suite === undefined ? 'The record' : `\`${section.suite}\``}: ${note}`);
       }
     }
