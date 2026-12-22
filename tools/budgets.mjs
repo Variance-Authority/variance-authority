@@ -59,6 +59,14 @@ export function definitionsOver(lists) {
   return over;
 }
 
+/**
+ * Bytes of a skill's `SKILL.md`: an agent that opens the skill reads all of it,
+ * whichever question it holds, and a reference only when a row sends it there.
+ * One skill is held.
+ */
+// Under 5,000 tokens to open it: a file of 14,375 bytes added 4,975 to an agent's context.
+export const SKILL_BYTES = { 'packages/cli/skills/variance-authority/SKILL.md': 14400 };
+
 const PRAGMA =
   /^\s*(?:compass:|eslint-|oxlint-|@ts-|biome-ignore|prettier-ignore|c8 |v8 |istanbul |@vitest-environment|@jsx|#region|#endregion|<reference|<depends)/;
 const TAG = /^(?:@\w+(?:\s+\S+)?|\{@link\s+[^}]*\})$/;
