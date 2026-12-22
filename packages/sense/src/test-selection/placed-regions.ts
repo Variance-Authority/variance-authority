@@ -6,33 +6,39 @@ import type { ExecutionBlock, ExecutionModule } from './reverse.js';
 
 /**
  * Where each recorded region of `module` stands in the held text, by the
- * region; one with no lines there that are known to be its own is absent.
+ * region. One the edit removed is absent, and one that may still be there, at
+ * lines not known to be its own, has no `lines`.
  *
  * A region an edit touched stands where the held text's own cut has it. The
  * edit alone cannot say: git joins a rewritten last line and a function
  * written under it into one hunk, so {@link Placement.place} gives the region
- * the new function's lines too. One the edit renamed or deleted, or that the
- * held text has several candidates for ({@link standing}), is absent, because
- * any lines given for it would credit its cases to code they never ran. Only
- * where the held text cannot be cut does the region keep the edit's lines. The
- * text is cut only when an edit touched a region.
+ * the new function's lines too. Where the held text has several candidates for
+ * a region ({@link standing}), or does not parse, none is given: its cases
+ * would be credited to code they never ran. Only in a language the cut does
+ * not read does a region keep the edit's lines. The text is cut only when an
+ * edit touched a region.
  */
 export function placeRegions(
   module: ExecutionModule,
-  placement: Pick<Placement, 'place' | 'held'>,
-): ReadonlyMap<ExecutionBlock, { readonly lines: HeldLines; readonly moved: boolean }> {
-  const placed = new Map(module.blocks.flatMap((block) => {
+  placement: Pick<Placement, 'place' | 'recorded' | 'held'>,
+): ReadonlyMap<ExecutionBlock, PlacedRegion> {
+  const placed = new Map<ExecutionBlock, { readonly lines: HeldLines; readonly moved: boolean }>(module.blocks.flatMap((block) => {
     const now = placement.place(block);
     return now === undefined ? [] : [[block, now] as const];
   }));
-  const { held } = placement;
+  const { recorded, held } = placement;
   if (held === undefined || ![...placed.values()].some(({ moved }) => moved)) return placed;
   const cut = sourceCut(held, module.file, 'presence')?.rows;
-  if (cut === undefined) return placed;
+  if (cut === undefined) {
+    if (recorded === undefined || sourceCut(recorded, module.file, 'presence') === undefined) return placed;
+    return new Map([...placed].map(([block, now]) => [block, now.moved && block.source && block.kind !== 'module' ? { moved: true } : now]));
+  }
 
+  const stands = new Map<ExecutionBlock, PlacedRegion>(placed);
   const alike = new Map<string, Alike>();
   const group = (region: Pick<ExecutionBlock, 'kind' | 'name' | 'path'>): Alike => {
-    const key = `${region.kind}\0${region.name}\0${leafOf(region.path)}`;
+    // A function with no name is numbered by its turn in the text (`anon#0`), and one written above it takes the number.
+    const key = `${region.kind}\0${region.name.replace(/#\d+/g, '')}\0${leafOf(region.path)}`;
     const found = alike.get(key) ?? { recorded: [], held: [] };
     alike.set(key, found);
     return found;
@@ -47,14 +53,22 @@ export function placeRegions(
   }
   for (const regions of alike.values()) {
     const own = standing(regions);
+    const unsure = regions.held.length > own.size;
     for (const { block, moved } of regions.recorded) {
       if (!moved) continue;
       const lines = own.get(block);
-      if (lines === undefined) placed.delete(block);
-      else placed.set(block, { lines, moved: true });
+      if (lines === undefined && !unsure) stands.delete(block);
+      else stands.set(block, { ...(lines === undefined ? {} : { lines }), moved: true });
     }
   }
-  return placed;
+  return stands;
+}
+
+/** Where a recorded region stands: no `lines` when the held text does not say which are its own. */
+export interface PlacedRegion {
+  readonly lines?: HeldLines;
+  /** An edit touched it. */
+  readonly moved: boolean;
 }
 
 /** The regions of one kind, name and branch: the recorded ones where the edit carried them, and the held text's own. */
@@ -103,10 +117,10 @@ function standing({ recorded, held }: Alike): ReadonlyMap<ExecutionBlock, HeldLi
 }
 
 /** `module` with its regions where {@link placeRegions} has them, in their recorded order. */
-export function placedModule(module: ExecutionModule, placement: Pick<Placement, 'place' | 'held'>): ExecutionModule {
+export function placedModule(module: ExecutionModule, placement: Pick<Placement, 'place' | 'recorded' | 'held'>): ExecutionModule {
   const placed = placeRegions(module, placement);
   return { ...module, blocks: module.blocks.flatMap((block) => {
     const now = placed.get(block);
-    return now === undefined ? [] : [{ ...block, startLine: now.lines.startLine, endLine: now.lines.endLine }];
+    return now?.lines === undefined ? [] : [{ ...block, startLine: now.lines.startLine, endLine: now.lines.endLine }];
   }) };
 }

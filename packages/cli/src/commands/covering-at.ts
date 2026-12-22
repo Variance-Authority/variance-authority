@@ -204,8 +204,8 @@ function unrunParts(
     // A part a case ran in another text, or one a comment leaves out of the recording, is not one no case ran.
     if (reach === 'entered' || reach === 'loaded' || reach === 'overwritten' || reach === 'left-out') continue;
     const where = placed === undefined ? { lines: region, moved: false } : placed.get(regionKey(region));
-    // A part every line of which an edit removed has nowhere in the held text to be named.
-    if (where === undefined) continue;
+    // A part an edit removed, or whose own lines are not known, has nowhere in the held text to be named.
+    if (where?.lines === undefined) continue;
     parts.push({
       kind: region.kind,
       ...(region.name === scope ? {} : { name: region.name }),

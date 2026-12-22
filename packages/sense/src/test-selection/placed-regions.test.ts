@@ -12,7 +12,7 @@ function placedIn(recorded: string, held: string) {
   const blocks: ExecutionBlock[] = sourceCut(recorded, FILE, 'presence')!.rows.flatMap(({ kind, name, path, source, startLine, endLine }) =>
     startLine === undefined || endLine === undefined ? [] : [{ kind, name, path, source, startLine, endLine, crossings: [] }]);
   const hunks = hunksOf(diffTexts(recorded, held));
-  const placed = placeRegions({ file: FILE, blocks }, { held, place: (lines) => placeThrough(hunks, lines) });
+  const placed = placeRegions({ file: FILE, blocks }, { recorded, held, place: (lines) => placeThrough(hunks, lines) });
   return (name: string, path = 'entry') => {
     const region = blocks.find((block) => block.name === name && block.path === path);
     if (region === undefined) throw new Error(`no region ${name} ${path} among ${blocks.map((block) => `${block.name} ${block.path}`).join(', ')}`);
@@ -49,10 +49,31 @@ describe('where a region an edit touched stands', () => {
     expect(at('f', 'if#0/then')).toEqual([2, 7]);
   });
 
-  it('has no place when the text holds it no more, and the lines that replaced it when the text does not parse', () => {
+  it('has no place when a function with no name was written above one the edit changed, though it took its number', () => {
+    const old = "  (a) => {\n    log('old');\n    return a;\n  },\n";
+    const at = placedIn(`export const all = [\n${old}];\n`, `export const all = [\n${old.replace('old', 'new')}${old.replace('(a)', '(a, b)')}];\n`);
+
+    expect(at('anon#0')).toBeUndefined();
+  });
+
+  it('is its own method when a function written above renumbered the class with no name it is in', () => {
+    const recorded = 'export default class {\n  onBegin() {\n    return 1;\n  }\n}\n';
+    const at = placedIn(recorded, `export const pick = [() => 3];\n${recorded.replace('1', '1 + 2')}`);
+
+    expect(at('anon#0/onBegin')).toEqual([3, 5]);
+  });
+
+  it('has no place when the text does not parse, and one an edit left alone keeps its own', () => {
+    const recorded = 'export function a() {\n  return 1;\n}\nexport function b() {\n  return 2;\n}\n';
+    const at = placedIn(recorded, `${recorded.replace('return 2;\n}', 'return 3; }\nexport function half() {\n}')}export function c( {\n`);
+
+    expect(at('a')).toEqual([1, 3]);
+    expect(at('b')).toBeUndefined();
+  });
+
+  it('has no place when the text holds it no more', () => {
     const recorded = 'export function f(a) {\n  return a;\n}\n';
 
     expect(placedIn(recorded, recorded.replace('function f', 'function g'))('f')).toBeUndefined();
-    expect(placedIn(recorded, 'export function g(a {\n  return a;\n}\n')('f')).toEqual([1, 3]);
   });
 });

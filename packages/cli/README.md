@@ -805,7 +805,8 @@ line or a function checks your text against the record first, and names the
   directly against an edited one is not part of it, and has no recorded case.
   A function the edit renamed or deleted has no range, and neither has an edited
   one your text holds several candidates for, such as one of two callbacks
-  passed to the same call.
+  passed to the same call. While your text does not parse, no edited function
+  has one.
 - `stale`: the text changed, and the text the lines are numbered in could not
   be found. No ranges are printed, because ranges at the wrong numbers would be
   read as real. The answer names the cases that ran code in the file, and says
