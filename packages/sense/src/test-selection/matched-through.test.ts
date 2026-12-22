@@ -67,6 +67,15 @@ describe('regions paired through the diff between two texts', () => {
     });
   });
 
+  it('pairs two rows that share the one line an edit rewrote with the two regions on it, each at its own turn', () => {
+    const recorded = [block('anon#0', 5, 5), block('anon#1', 5, 5)];
+    const now = [block('anon#0', 5, 5), block('anon#1', 5, 5)];
+
+    expect(matchedThrough(module(recorded), module(now), [{ oldStart: 5, oldCount: 1, newStart: 5, newCount: 1 }])).toEqual({
+      pairs: [[recorded[0], now[0]], [recorded[1], now[1]]], mismatched: [], unplaced: [],
+    });
+  });
+
   it('pairs each of two rows one edit touched with the region at its own turn', () => {
     const first = block('panel/when.arg0', 5, 5);
     const second = block('panel/when.arg0', 6, 6);
