@@ -1,7 +1,7 @@
 // compass: variance-authority/runtime/attention
 import type { Relations } from '@variance-authority/core/relate';
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { leafOf, ownRegions, type Unplaced } from './alike-regions.js';
+import { leafOf, ownRegions, type Carried, type Unplaced } from './alike-regions.js';
 import { addressKey } from './carried-rows.js';
 import { placeThrough, type Hunk } from './placed.js';
 import { sameCut } from './region-landing.js';
@@ -293,14 +293,12 @@ export function matchedThrough(
   const taken = new Set<ExecutionBlock>();
   const pairs: (readonly [ExecutionBlock, ExecutionBlock])[] = [];
   const mismatched: (readonly [ExecutionBlock, ExecutionBlock])[] = [];
-  const touched = new Set<ExecutionBlock>();
-  const left: ExecutionBlock[] = [];
+  const left = new Map<ExecutionBlock, Carried>();
   for (const row of base.blocks) {
     const placed = placeThrough(hunks, row);
     if (placed === undefined) continue;
     if (placed.moved) {
-      touched.add(row);
-      if (row.source) left.push(row);
+      if (row.source) left.set(row, placed);
       continue;
     }
     const there = (named.get(key(row)) ?? []).filter((block) =>
@@ -309,7 +307,7 @@ export function matchedThrough(
     const block = there.find((one) => one.path === row.path) ?? there.find((one) => renumberedBy(hunks, base, row, one));
     if (block === undefined) {
       if (there[0] !== undefined) mismatched.push([row, there[0]]);
-      else if (row.source) left.push(row);
+      else if (row.source) left.set(row, placed);
       continue;
     }
     taken.add(block);
@@ -319,7 +317,7 @@ export function matchedThrough(
   const landed = new Set(mismatched.map(([, block]) => block));
   const { own, unplaced } = ownRegions(left, now.blocks.filter((block) => block.source && !taken.has(block) && !landed.has(block)), (range) => placeThrough(hunks, range));
   // An untouched row takes no region here: it only keeps the one on its lines from an edited row.
-  for (const [row, block] of own) if (touched.has(row)) pairs.push([row, block]);
+  for (const [row, block] of own) if (left.get(row)!.moved) pairs.push([row, block]);
   return { pairs, mismatched, unplaced };
 }
 

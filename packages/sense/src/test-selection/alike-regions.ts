@@ -5,8 +5,11 @@ import type { ExecutionBlock } from './reverse.js';
 /** What tells one source region from another in one text. */
 export type RegionAt = Pick<ExecutionBlock, 'kind' | 'name' | 'path'> & HeldLines;
 
-/** Where an edit carried a range: absent when it removed every line, `moved` when it touched one (`placeThrough`). */
-export type PlaceRange = (range: HeldLines) => { readonly lines: HeldLines; readonly moved: boolean } | undefined;
+/** Where an edit carried a range: `moved` when it touched one of its lines (`placeThrough`). */
+export interface Carried {
+  readonly lines: HeldLines;
+  readonly moved: boolean;
+}
 
 /** Which region of the text after an edit each region before it is. */
 export interface OwnRegions<Row, Held> {
@@ -27,13 +30,17 @@ export interface Unplaced<Row, Held> {
 }
 
 /**
- * Which of the regions `held` each of `rows` is, `rows` being those before an
- * edit and `held` those after it, both of source. Only regions of one kind,
+ * Which of the regions `held` each of `rows` is: `rows` are those before an
+ * edit, where it carried them, and `held` those after it, both of source. Only regions of one kind,
  * name and branch are compared ({@link leafOf}), and only a certain one is
  * given ({@link standing}): one edit can join a function's last line and a
  * function written under it, so the lines it carries a region to may hold two.
  */
-export function ownRegions<Row extends RegionAt, Held extends RegionAt>(rows: Iterable<Row>, held: Iterable<Held>, place: PlaceRange): OwnRegions<Row, Held> {
+export function ownRegions<Row extends RegionAt, Held extends RegionAt>(
+  rows: ReadonlyMap<Row, Carried>,
+  held: Iterable<Held>,
+  place: (range: HeldLines) => Carried | undefined,
+): OwnRegions<Row, Held> {
   const alike = new Map<string, { recorded: Recorded<Row>[]; held: Held[] }>();
   const group = ({ kind, name, path }: RegionAt) => {
     // A function with no name is numbered by its turn in the text (`anon#0`), and one written above it takes the number.
@@ -43,9 +50,7 @@ export function ownRegions<Row extends RegionAt, Held extends RegionAt>(rows: It
     return found;
   };
   for (const region of held) group(region).held.push(region);
-  for (const row of rows) {
-    const placed = place(row);
-    if (placed === undefined) continue;
+  for (const [row, placed] of rows) {
     const kept = [row.startLine, row.endLine].every((line) => place({ startLine: line, endLine: line })?.moved === false);
     group(row).recorded.push({ row, ...placed, kept });
   }
@@ -63,10 +68,8 @@ export function ownRegions<Row extends RegionAt, Held extends RegionAt>(rows: It
 }
 
 /** A region before the edit where the edit carried it: `moved` when it touched the region, `kept` when it left its first and last lines alone. */
-interface Recorded<Row> {
+interface Recorded<Row> extends Carried {
   readonly row: Row;
-  readonly lines: HeldLines;
-  readonly moved: boolean;
   readonly kept: boolean;
 }
 
