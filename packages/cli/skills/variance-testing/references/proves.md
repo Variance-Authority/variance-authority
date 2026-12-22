@@ -65,9 +65,10 @@ nothing of the configuration. When it keeps no more, those tests are left out.
 Runs can also collide and still pass, when a test asks a server that another run
 started. So a test judges a break only when it entered the region in the text its
 own run was served. Any other end may be about another run's text and judges
-nothing. One case can still be judged wrongly: a test that runs the region in its own process and also asks a server that another run holds
-ends as that run's break decides. Have such a test
-start its server on a free port, or check its row by hand. A break that none of its tests judged goes once more,
+nothing. A test that runs the region in its own process and also
+uses a server or a build folder that another run can hold or overwrite can
+still be judged wrongly: it may end as that run's break decides. Give such a test
+a free port and a folder of its own, or check its row by hand. A break that none of its tests judged goes once more,
 alone, after the others, which costs at most one more run of it; the first line
 counts such a break once. Where one test judged it and another did not, the
 other reads `not judged`, and the next ask asks it alone of the two. `Not judged`
@@ -111,8 +112,8 @@ reads the files or the run is still going after ten minutes, the bound the
 unbroken run has. Check the message below the rows.
 The command still judges individual breaks, but a survivor needs
 independent verification in these cases. A server that was up before the
-ask, as under Playwright's `reuseExistingServer`, keeps every run from its own
-text. Each row then says that no process read the file, or counts its tests
+ask, as under Playwright's `reuseExistingServer`, keeps a test that reaches the
+code only through it from its run's own text. Each row then says that no process read the file, or counts its tests
 `not judged`, and the message says that the canary's run left no record that
 they ran over its text: stop the server and ask again.
 
