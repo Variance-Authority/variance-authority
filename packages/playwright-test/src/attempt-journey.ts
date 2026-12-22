@@ -73,7 +73,7 @@ export interface Asker extends Pick<AttemptJourney, 'mint' | 'held'> {
 }
 
 /**
- * Whether `request` left the browser without the cookies `names` lists. An
+ * Whether `request` left the browser without the cookies `names` answers. An
  * adopter's page decides that and not its jar: `credentials: 'omit'` leaves them
  * behind, and so does a plain `fetch` to the service from another port.
  *
@@ -81,11 +81,10 @@ export interface Asker extends Pick<AttemptJourney, 'mint' | 'held'> {
  * the browser did from its cache. A header a browser or a route keeps back, a
  * service worker's answer and no answer prove nothing.
  */
-async function leftWithout(request: Request, names: readonly string[]): Promise<boolean> {
+async function leftWithout(request: Request, names: () => readonly string[]): Promise<boolean> {
   const headers = await request.allHeaders();
   // Read as the service reads it, so both agree on whether it was carried.
-  if (names.every((name) => cookieIn(headers['cookie'], name) !== undefined)) return false;
-  if ('host' in headers || ':authority' in headers) return true;
+  if (names().every((name) => cookieIn(headers['cookie'], name) !== undefined)) return false;
   const response = await request.response();
   const source = response === null ? undefined : await sourceOf(response);
   return source !== 'unsent' && source !== 'cached';
@@ -138,14 +137,16 @@ export function attemptJourney(mint: Asker['mint'], lose: Asker['lose'], other?:
     if (carried?.on === true && !carried.seen) loseAll();
   };
 
-  const asked = (context: BrowserContext, request: Request): void => {
+  /** The cookies `request` owes the service: none on its way to another host. A route may yet send it on, so it is asked of the address it has now. */
+  const due = (request: Request): readonly string[] => {
     const { hostname } = new URL(request.url());
-    const names = minted?.cookies.filter(({ url }) => new URL(url).hostname === hostname).map(({ name }) => name) ?? [];
-    if (names.length === 0) return;
+    return minted?.cookies.filter(({ url }) => new URL(url).hostname === hostname).map(({ name }) => name) ?? [];
+  };
+  const asked = (context: BrowserContext, request: Request): void => {
     // Heard later than it was made, so whoever asked since the attempt began may have.
     const loses = other?.owns(context) === true ? other.lose : loseAll;
-    const lost = (): void => void (unjudged.delete(request) && loses());
-    const judged = quietly(request, () => leftWithout(request, names)).then((left) => (left ? lost() : void unjudged.delete(request)), lost);
+    const lost = (): void => void (unjudged.delete(request) && due(request).length > 0 && loses());
+    const judged = quietly(request, () => leftWithout(request, () => due(request))).then((left) => (left ? lost() : void unjudged.delete(request)), lost);
     unjudged.set(request, { judged, lost });
   };
   /** Wait for the judgement of each request that is over; one still running may never say. */

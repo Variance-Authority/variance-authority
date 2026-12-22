@@ -64,9 +64,9 @@ export interface ExecutionRecorder {
    * One opaque id per attempt, not per subject: a flake and its retry are two
    * executions and the heads must be able to tell them apart. The caller puts
    * the cookies on every context the attempt drives, and the browser attaches
-   * them to every same-origin request — navigations, subresources,
-   * `fetch` a library made with no `credentials` option, `sendBeacon`, a form
-   * POST — so nothing in the application is touched to carry it.
+   * them to every request to the service's host that sends cookies: navigations,
+   * subresources, a plain `fetch` from a page on the same port, `sendBeacon`, a
+   * form POST. Nothing in the application is touched to carry it.
    *
    * Asked once an attempt: a second mint is a second execution, and its cookies
    * would overwrite the first's.

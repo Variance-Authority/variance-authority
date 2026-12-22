@@ -10,9 +10,9 @@ interface Calls {
   onApiCallEnd(call: object): void;
 }
 
-/** What the browser says of a request once it is answered; `host` is in its headers only where it left with them told. */
+/** What the browser says of a request once it is answered; `sent` is the address a route sent it on to. */
 interface Answered {
-  readonly host?: string;
+  readonly sent?: string;
   readonly served?: { readonly address: object | null; readonly worker?: boolean } | null;
   readonly started?: number;
   readonly bytes?: number;
@@ -57,17 +57,18 @@ function contextWithJar() {
     };
   };
   /** One request a page sends, with what is in the jar; `answer` is what the browser says when asked for its headers, `late` once `tell` is called. */
-  const request = async (url: string, answer: 'headers' | 'nothing' | 'refusal' | 'late' = 'headers', answered: Answered = { host: 'shop.test' }): Promise<void> => {
-    const { host, served = null, started = -1, bytes = 0, status = 200 } = answered;
-    const headers = { ...(host === undefined ? {} : { host }), cookie: [...jar].map((name) => `${name}=${values.get(name) ?? ''}`).join('; ') };
+  const request = async (url: string, answer: 'headers' | 'nothing' | 'refusal' | 'late' = 'headers', answered: Answered = {}): Promise<void> => {
+    const { sent = url, served = null, started = -1, bytes = 0, status = 200 } = answered;
+    const headers = { cookie: [...jar].map((name) => `${name}=${values.get(name) ?? ''}`).join('; ') };
     const answers = {
       headers: async () => headers,
       late: () => told.then(() => (closed ? Promise.reject(new Error('closed')) : headers)),
       nothing: () => new Promise(() => {}),
       refusal: () => Promise.reject(new Error('Target page, context or browser has been closed')),
     };
+    let address = url;
     const made: object = {
-      url: () => url,
+      url: () => address,
       allHeaders: answers[answer],
       method: () => 'GET',
       response: async () => served && { request: () => made, status: () => status, serverAddr: async () => served.address, fromServiceWorker: () => served.worker === true },
@@ -76,6 +77,8 @@ function contextWithJar() {
       sizes: async () => ({ responseHeadersSize: 120, responseBodySize: bytes - 120 }),
     };
     hearing.forEach((hear) => hear(made));
+    // A route runs after the request is announced.
+    address = sent;
     await new Promise((resolve) => setImmediate(resolve));
   };
   const close = (): void => {
@@ -260,11 +263,12 @@ describe('an attempt\'s journey', () => {
   // The jar holds the journey throughout: the request chose to leave it, and no read is near.
   const address = { ipAddress: '::1', port: 80 };
   it.each<[string, number, Answered, string?]>([
-    ['reached the service without its cookies', 1, { host: 'shop.test', served: { address } }],
-    ['went to another host', 0, { host: 'cdn.test', served: { address }, bytes: 120 }, 'http://cdn.test/logo.png'],
+    ['reached the service', 1, { served: { address }, bytes: 120 }],
+    ['went to another host', 0, { served: { address }, bytes: 120 }, 'http://cdn.test/logo.png'],
+    ['a route sent on from another host to the service', 1, { sent: 'http://shop.test/api/price', served: { address }, bytes: 120 }, 'http://api.test/price'],
+    ['a route sent on from the service to another host', 0, { sent: 'http://api.test/price', served: { address }, bytes: 120 }],
     ['the test answered itself', 0, { served: { address: null } }],
     ['the browser answered from its cache', 0, { served: { address } }],
-    ['left, though its headers are not told', 1, { served: { address }, bytes: 120 }],
     ['the service redirected, where the browser says nothing else of it and the page does not follow', 1, { served: { address: null }, status: 302 }],
     ['left and was cut off', 1, { served: { address: null }, started: 3 }],
     ['a service worker answered', 1, { served: { address: null, worker: true } }],
@@ -286,12 +290,13 @@ describe('an attempt\'s journey', () => {
     ['waits for what the browser is about to tell of one that is over, when a context closes', 'late', true, 0],
     ['waits for the same when the attempt ends', 'late', false, 0],
     ['loses a request still unanswered when a context closes', 'nothing', true, 1],
-  ] as const)('%s', async (_, answer, closes, expected) => {
+    ['loses none to another host still unanswered then', 'nothing', true, 0, 'http://cdn.test/poll'],
+  ] as const)('%s', async (_, answer, closes, expected, url = 'http://shop.test/api/price') => {
     const { context, request, tell, close } = contextWithJar();
     let lost = 0;
     const journey = attempt(() => void (lost += 1));
     await journey.carry(context);
-    await request('http://shop.test/api/price', answer);
+    await request(url, answer);
     const over = closes ? journey.leave(context).then(close).then(() => journey.end()) : journey.end();
     await new Promise((resolve) => setImmediate(resolve));
     tell();

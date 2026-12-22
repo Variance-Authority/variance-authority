@@ -843,8 +843,8 @@ story was recorded for the case:
 - `cached by the browser`: the browser had the answer already and asked nobody.
   Playwright turns the browser's cache off in a case that sets any route.
 - `answered by the server`: the answer came over the network.
-- `not known`: the request failed, or the answer to a `GET` or `HEAD` was not
-  whole when the page left or the case ended; a service worker answered it; or the answer has no
+- `not known`: the request failed or was cut off, or the answer to a `GET` or
+  `HEAD` was not whole when the page left or the case ended; a service worker answered it; or the answer has no
   server address and is a redirect, or came in a browser other than Chromium.
   So a case run in WebKit or Firefox never says `mocked by the test`.
 
@@ -1024,15 +1024,26 @@ cookies. A request the page sends to the service during such a call may leave
 without the journey: the spec is then recorded as incomplete and runs next time. On a page
 with a service worker it always is, because the worker's own requests may not be heard.
 
-A request to the host of your `baseURL`, or of `origin` where you set it, on any port, that
-leaves without the cookies makes the spec incomplete, and it runs every time. `credentials:
+A request that leaves for the host of your `baseURL`, or of `origin` where you set it, on any
+port, without the cookies makes the spec incomplete, and it runs every time. `credentials:
 'omit'` leaves them behind, and so does a plain `fetch` from a page on another port: send it
 with `credentials: 'include'`. One the test answers with `route.fulfill()` or the browser
-answers from its cache does not count. A request nobody can judge does count, in a spec that
-asks for `events` too: a long poll still unanswered when its page closes, one a navigation
-cancels, one that `route.abort()` ends or a service worker answers, the script of a
-`SharedWorker` in Chromium, and a redirect the service answers in WebKit. WebKit also tells the
-cookies of no request on a page with any `page.route`, so such a spec runs every time there.
+answers from its cache does not count, unless it sent no cookies and the answer is a redirect.
+
+A request to that host that nobody can judge counts too, in a spec that asks for `events` as
+well:
+
+- a long poll still unanswered when its page closes, one a navigation cancels, or one that cannot connect
+- one a service worker answers, and in Chromium the script of a service worker or a `SharedWorker`
+- one that `route.abort()` ends: in Chromium only when it left its cookies behind, in WebKit always
+- a redirect the browser answers from its cache, and in WebKit any redirect
+- in WebKit, every request the page lets through to the service while it has any `page.route`
+
+Playwright does not announce every request, so a spec can be skipped over the lines one of these
+ran: the `OPTIONS` request a browser sends before some requests to another port, a `fetch` with
+`keepalive` in Chromium as the page unloads, and what a `SharedWorker` asks for. Send the last
+two with cookies, and cover what an `OPTIONS` request runs in a test that calls the handler
+itself.
 
 A request to another host does not count, and carries no journey, also when a service `heads`
 names answers it: the spec can then be skipped when the lines it ran there change. `localhost`

@@ -264,13 +264,16 @@ trace a record or a file graph can read:
   the browser asks the service with an `OPTIONS` request of its own, which
   carries no cookie and which Playwright does not announce. Lines that only this
   request runs are charged to no test. Cover them in a test that calls the
-  handler itself. Playwright announces neither a `fetch` with `keepalive` that a
-  page sends as it unloads, in Chromium, nor what a `SharedWorker` asks for, in
-  WebKit. The page's other requests are different: when one leaves for the host
-  of the `baseURL` without its cookies, or nobody can say whether it did, the
-  spec runs every time, one that asks for `events` included.
+  handler itself.
+- **A request with no cookies that Playwright does not announce.** It announces
+  neither a `fetch` with `keepalive` that a page sends as it unloads, in
+  Chromium, nor what a `SharedWorker` asks for. When one of these leaves its
+  cookies behind, the lines it ran are charged to no test. Send it with
+  `credentials: 'include'`. The page's other requests are different: when one
+  leaves for the host of the `baseURL` without its cookies, or nobody can say
+  whether it did, the spec runs every time, one that asks for `events` included.
 - **A service reached by another host.** The journey is sent to the host of the
-  `baseURL` alone, on any port. A page on `localhost` that asks `127.0.0.1` or
+  `baseURL`, or of `origin` where that is set, on any port. A page on `localhost` that asks `127.0.0.1` or
   `api.example.test` for something carries none there, and the lines the service
   ran for it may be charged to no test, though
   [`heads`](../packages/playwright-test/README.md) names the service. Ask for it
