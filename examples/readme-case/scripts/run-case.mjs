@@ -11,7 +11,7 @@ import { indexDeclarations } from '@variance-authority/sense/declarations';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const PACKAGE_ROOT = join(HERE, '..');
-export const REPOSITORY_ROOT = join(PACKAGE_ROOT, '..', '..');
+const REPOSITORY_ROOT = join(PACKAGE_ROOT, '..', '..');
 export const ARTIFACT_ROOT = join(PACKAGE_ROOT, 'artifacts');
 
 const SOURCE_ROOT = join(PACKAGE_ROOT, 'src');
