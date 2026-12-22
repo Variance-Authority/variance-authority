@@ -54,8 +54,9 @@ variance.config.json`.
 `report` and `adjudicate` own the verdict and exit `1` when something needs
 review. `restrictions` exits `1` when a rule is broken, `grow --closes` when it
 rejects the test, and `culprit` when it leaves a failure undecided. `job` and
-`janus` exit with the command they run. `cargo` exits `101` and `python` `1`
-when the suite did not pass. `review --fail-on-uncovered` exits `1` when a
+`janus` exit with the command they run, and `janus` exits `1` when that command
+passed without reading a file it was served. `cargo` exits `101` and `python`
+`1` when the suite did not pass. `review --fail-on-uncovered` exits `1` when a
 changed function holds code no case ran, and `review --fail-on-lost` when
 regions the mainline ran no longer run. `2` is an operator error: a crash, a
 missing config, a refused question. Do not read a `1` as a crash.
