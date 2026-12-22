@@ -2,9 +2,9 @@ import { relationsOfFiles, type EdgeUse, type FileRecord } from '@variance-autho
 import { describe, expect, it } from 'vitest';
 import { encodeTestCoverage } from './format.js';
 import { openTestCoverage } from './format-view.js';
-import type { TestCoverage } from './index.js';
+import type { TestCoverage } from './coverage.js';
 import { narrowByExecutionFromView } from './select.js';
-import type { Precision } from './precision.js';
+import type { Precision } from './precision-steps.js';
 
 /**
  * One diff read at each precision a suite may declare.

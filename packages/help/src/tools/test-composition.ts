@@ -10,7 +10,7 @@
 
 // compass: variance-authority.report.agent-surface
 
-import { testCompositions, testGroups, type TestGroups } from '@variance-authority/sense';
+import { testCompositions, testGroups, type TestGroups } from '@variance-authority/sense/journeys';
 import { spellingOf, type Tool } from '@variance-authority/mcp/tools';
 import { ASKED_TEST_INPUT, askedTest, suitesAnswer, type SuiteAnswer } from './asked-test.js';
 import { RECORDING } from './format.js';

@@ -12,7 +12,8 @@ import {
   sourceMappingUrlOf,
   type SourceMap,
 } from './source-map.js';
-import { isVendorPath, servedPath, writerLocationOf } from './stack.js';
+import { isVendorPath } from '../format/stack-frames.js';
+import { servedPath, writerLocationOf } from './stack.js';
 
 /**
  * Spending the frames a page read, to get the file a reviewer opens.

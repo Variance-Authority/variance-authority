@@ -13,7 +13,7 @@ import { resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { testSelectionProbes, recordExecution } from './journal.js';
 import { instrumentationId } from '../instrument/index.js';
-import { readTestCoverage } from './index.js';
+import { readTestCoverage } from './coverage-snapshot.js';
 import { SOURCE, evaluate, forgetThePage, inRoot } from './__fixtures__/browser-page.js';
 
 afterEach(forgetThePage);

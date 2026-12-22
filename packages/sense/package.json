@@ -25,120 +25,77 @@
   },
   "type": "module",
   "exports": {
-    ".": {
-      "types": "./dist/index.d.ts",
-      "default": "./dist/index.js"
-    },
-    "./checkout-path": {
-      "types": "./dist/checkout-path.d.ts",
-      "default": "./dist/checkout-path.js"
-    },
-    "./read": {
-      "types": "./dist/read.d.ts",
-      "default": "./dist/read.js"
-    },
-    "./rarity": {
-      "types": "./dist/rarity.d.ts",
-      "default": "./dist/rarity.js"
-    },
-    "./lock": {
-      "types": "./dist/lock/index.d.ts",
-      "default": "./dist/lock/index.js"
-    },
-    "./taint": {
-      "types": "./dist/taint/index.d.ts",
-      "default": "./dist/taint/index.js"
-    },
-    "./instrument": {
-      "types": "./dist/instrument/index.d.ts",
-      "default": "./dist/instrument/index.js"
-    },
-    "./test-selection": {
-      "types": "./dist/test-selection/index.d.ts",
-      "default": "./dist/test-selection/index.js"
-    },
-    "./cache-root": {
-      "types": "./dist/test-selection/cache-root.d.ts",
-      "default": "./dist/test-selection/cache-root.js"
-    },
-    "./memory-ceiling": {
-      "types": "./dist/memory-ceiling.d.ts",
-      "default": "./dist/memory-ceiling.js"
-    },
-    "./side-effects": {
-      "types": "./dist/side-effects.d.ts",
-      "default": "./dist/side-effects.js"
-    },
-    "./journal": {
-      "types": "./dist/test-selection/journal.d.ts",
-      "default": "./dist/test-selection/journal.js"
-    },
-    "./journey": {
-      "types": "./dist/test-selection/journey.d.ts",
-      "default": "./dist/test-selection/journey.js"
-    },
-    "./record": {
-      "types": "./dist/test-selection/record-read.d.ts",
-      "default": "./dist/test-selection/record-read.js"
-    },
-    "./page": {
-      "types": "./dist/test-selection/page.d.ts",
-      "default": "./dist/test-selection/page.js"
-    },
-    "./precondition": {
-      "types": "./dist/test-selection/precondition.d.ts",
-      "default": "./dist/test-selection/precondition.js"
-    },
-    "./story": {
-      "types": "./dist/story/index.d.ts",
-      "default": "./dist/story/index.js"
-    },
-    "./vitest": {
-      "types": "./dist/test-selection/vitest.d.ts",
-      "default": "./dist/test-selection/vitest.js"
-    },
-    "./rstest": {
-      "types": "./dist/test-selection/rstest.d.ts",
-      "default": "./dist/test-selection/rstest.js"
-    },
-    "./probes-loader": {
-      "types": "./dist/test-selection/probes-loader.d.ts",
-      "default": "./dist/test-selection/probes-loader.js"
-    },
-    "./rstest-after-loader": {
-      "types": "./dist/test-selection/rstest-after-loader.d.ts",
-      "default": "./dist/test-selection/rstest-after-loader.js"
-    },
-    "./rstest-loader": {
-      "types": "./dist/test-selection/rstest-loader.d.ts",
-      "default": "./dist/test-selection/rstest-loader.js"
-    },
-    "./jest": {
-      "types": "./dist/test-selection/jest.d.ts",
-      "default": "./dist/test-selection/jest.js"
-    },
-    "./jest-transform": {
-      "types": "./dist/test-selection/jest-transform.d.ts",
-      "default": "./dist/test-selection/jest-transform.js"
-    },
-    "./jest-reporter": {
-      "types": "./dist/test-selection/jest-reporter.d.ts",
-      "default": "./dist/test-selection/jest-reporter.js"
-    },
-    "./runner": {
-      "types": "./dist/test-selection/runner.d.ts",
-      "default": "./dist/test-selection/runner.js"
-    },
-    "./node-test": {
-      "types": "./dist/test-selection/node-test.d.ts",
-      "default": "./dist/test-selection/node-test.js"
-    },
+    "./suites": "./dist/entries/suites.js",
+    "./record-location": "./dist/entries/record-location.js",
+    "./record-upkeep": "./dist/entries/record-upkeep.js",
+    "./mainline": "./dist/entries/mainline.js",
+    "./commit-runs": "./dist/entries/commit-runs.js",
+    "./job-record": "./dist/entries/job-record.js",
+    "./coverage": "./dist/entries/coverage.js",
+    "./landing": "./dist/entries/landing.js",
+    "./execution": "./dist/entries/execution.js",
+    "./covering": "./dist/entries/covering.js",
+    "./change": "./dist/entries/change.js",
+    "./narrowing": "./dist/entries/narrowing.js",
+    "./selection": "./dist/entries/selection.js",
+    "./selection-run": "./dist/entries/selection-run.js",
+    "./sessions": "./dist/entries/sessions.js",
+    "./case-said": "./dist/entries/case-said.js",
+    "./cases": "./dist/entries/cases.js",
+    "./stands": "./dist/entries/stands.js",
+    "./coverage-count": "./dist/entries/coverage-count.js",
+    "./grow-area": "./dist/entries/grow-area.js",
+    "./grow": "./dist/entries/grow.js",
+    "./protection": "./dist/entries/protection.js",
+    "./janus": "./dist/entries/janus.js",
+    "./distill": "./dist/entries/distill.js",
+    "./drift": "./dist/entries/drift.js",
+    "./cargo": "./dist/entries/cargo.js",
+    "./pytest": "./dist/entries/pytest.js",
+    "./jest-journeys": "./dist/entries/jest-journeys.js",
+    "./source-index": "./dist/entries/source-index.js",
+    "./checkout-path": "./dist/checkout-path.js",
+    "./checkout": "./dist/entries/checkout.js",
+    "./branches": "./dist/entries/branches.js",
+    "./names": "./dist/entries/names.js",
+    "./help-question": "./dist/entries/help-question.js",
+    "./declarations": "./dist/entries/declarations.js",
+    "./published": "./dist/entries/published.js",
+    "./packages": "./dist/entries/packages.js",
+    "./typescript": "./dist/entries/typescript.js",
+    "./code-map": "./dist/entries/code-map.js",
+    "./orient": "./dist/entries/orient.js",
+    "./journeys": "./dist/entries/journeys.js",
+    "./recorded": "./dist/entries/recorded.js",
+    "./taint": "./dist/entries/taint.js",
+    "./read": "./dist/read.js",
+    "./rarity": "./dist/rarity.js",
+    "./lock": "./dist/lock/index.js",
+    "./instrument": "./dist/instrument/index.js",
+    "./cache-root": "./dist/test-selection/cache-root.js",
+    "./memory-ceiling": "./dist/memory-ceiling.js",
+    "./side-effects": "./dist/side-effects.js",
+    "./journal": "./dist/test-selection/journal.js",
+    "./journey": "./dist/test-selection/journey.js",
+    "./record": "./dist/test-selection/record-read.js",
+    "./page": "./dist/test-selection/page.js",
+    "./precondition": "./dist/test-selection/precondition.js",
+    "./story": "./dist/story/index.js",
+    "./vitest": "./dist/test-selection/vitest.js",
+    "./rstest": "./dist/test-selection/rstest.js",
+    "./probes-loader": "./dist/test-selection/probes-loader.js",
+    "./rstest-after-loader": "./dist/test-selection/rstest-after-loader.js",
+    "./rstest-loader": "./dist/test-selection/rstest-loader.js",
+    "./jest": "./dist/test-selection/jest.js",
+    "./jest-transform": "./dist/test-selection/jest-transform.js",
+    "./jest-reporter": "./dist/test-selection/jest-reporter.js",
+    "./runner": "./dist/test-selection/runner.js",
+    "./node-test": "./dist/test-selection/node-test.js",
+    "./jest-cache": "./dist/entries/jest-cache.js",
     "./jest-setup": "./dist/test-selection/jest-setup.cjs",
     "./jest-globals": "./dist/test-selection/jest-globals.cjs",
     "./case-journey": "./dist/test-selection/case-journey.cjs"
   },
-  "main": "./dist/index.js",
-  "types": "./dist/index.d.ts",
   "files": [
     "dist",
     "!dist/**/*.d.ts.map",

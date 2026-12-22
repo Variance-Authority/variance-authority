@@ -5,7 +5,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { updateSourceIndex } from '@variance-authority/sense';
+import { updateSourceIndex } from '@variance-authority/sense/published';
 import { distillFiles, distillPieces } from './distill.js';
 
 /** The text the CLI writes for a distillation, joined. */

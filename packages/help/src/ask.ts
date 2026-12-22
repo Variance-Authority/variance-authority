@@ -2,7 +2,7 @@ import { HELP_TOOLS } from './tools.js';
 import type { Tool, ToolInvocation, Tree } from '@variance-authority/mcp/tools';
 import { spellingOf, verbOf } from '@variance-authority/mcp/tools';
 import type { Help } from '@variance-authority/package/help';
-import { asOneQuestion } from '@variance-authority/sense';
+import { asOneQuestion } from '@variance-authority/sense/help-question';
 import { snapshotLine } from './caught-up.js';
 import { workspaceGeneration } from './snapshot.js';
 import type { SearchIndex } from './search-index.js';

@@ -6,16 +6,13 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { readFlags } from '../args.js';
 import { parseCoveringArgs, type ParsedCovering } from '../covering-args.js';
 import { flagsFor, synopsisFor } from '../usage.js';
-import {
-  encodeExecutionIndex,
-  writeTestCoverage,
-  type ExecutionBlock,
-  type ExecutionIndex,
-} from '@variance-authority/sense/test-selection';
+import { encodeExecutionIndex, type ExecutionBlock, type ExecutionIndex } from '@variance-authority/sense/execution';
+import { writeTestCoverage } from '@variance-authority/sense/coverage';
 import { covering, type Covering } from './covering.js';
 import { formatCovering } from './covering-text.js';
 import { coveringAnswer } from './covering-suites.js';
-import { motionOfLast, motionOfRuns, motionText, runsWrote } from './covering-motion.js';
+import { motionOfLast, motionOfRuns, runsWrote } from './covering-motion.js';
+import { motionText } from './covering-motion-text.js';
 import { indexOutput } from './index-command.js';
 import { gitStarted } from './mainline-fixture.js';
 

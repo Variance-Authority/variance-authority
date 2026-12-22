@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ExecutionModule } from '@variance-authority/sense/test-selection';
+import type { ExecutionModule } from '@variance-authority/sense/execution';
 import { noFunction } from './covering-at.js';
 
 const block = (name: string) => ({ name, kind: 'function', source: true });

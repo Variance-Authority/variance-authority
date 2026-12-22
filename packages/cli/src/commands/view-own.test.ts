@@ -3,7 +3,9 @@ import { type DrawnMap, gapsOf, type MapPackage, type OwnCounts } from '@varianc
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { caseSectionsAt, testCoverageFile, writeTestCoverage } from '@variance-authority/sense/test-selection';
+import { caseSectionsAt } from '@variance-authority/sense/cases';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
+import { writeTestCoverage } from '@variance-authority/sense/coverage';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { packageRows } from './coverage-packages.js';
 import { coverage } from './coverage.js';

@@ -6,13 +6,11 @@ import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LineManifest } from '@variance-authority/core/share';
 import type { RunReport } from '@variance-authority/report';
-import {
-  caseSectionsOf,
-  commitRunsFile,
-  encodeExecutionIndex,
-  testCoverageFile,
-  writeTestCoverage,
-} from '@variance-authority/sense/test-selection';
+import { caseSectionsOf } from '@variance-authority/sense/cases';
+import { commitRunsFile } from '@variance-authority/sense/commit-runs';
+import { encodeExecutionIndex } from '@variance-authority/sense/execution';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
+import { writeTestCoverage } from '@variance-authority/sense/coverage';
 import type { Config } from '../config.js';
 import { unframe } from '../share-entries.js';
 import type { Env } from '../share-lines.js';

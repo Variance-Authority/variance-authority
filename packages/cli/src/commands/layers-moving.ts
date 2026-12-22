@@ -7,7 +7,7 @@
 // compass: variance-authority.reach.relations
 
 import { plural } from '@variance-authority/help/tools';
-import { layersMoving, type PackageLayer } from '@variance-authority/sense';
+import { layersMoving, type PackageLayer } from '@variance-authority/sense/code-map';
 import { OperatorError } from '../exit.js';
 import type { ParsedLayers } from '../layers-args.js';
 import { UNCHECKED } from './layers-without.js';

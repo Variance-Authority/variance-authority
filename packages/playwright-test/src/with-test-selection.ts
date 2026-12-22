@@ -28,13 +28,10 @@ import { createRequire } from 'node:module';
 import { dirname, parse, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { ExecutionRecording } from './execution-recording.js';
-import {
-  askedSelection,
-  recordFileFor,
-  repositoryRoot,
-  shardArgument,
-  type SuiteSelection,
-} from '@variance-authority/sense/test-selection';
+import { askedSelection } from '@variance-authority/sense/selection-run';
+import { recordFileFor } from '@variance-authority/sense/record-location';
+import { repositoryRoot } from '@variance-authority/sense/cache-root';
+import { shardArgument, type SuiteSelection } from '@variance-authority/sense/suites';
 import { SELECTION_SETUP, SkippedFiles, selectFiles } from './file-selection.js';
 import { runMode } from './run-scope.js';
 import { installedPlaywright, playwrightFrom, reporterArgument, shardRefusal, type PlaywrightShard } from './whole-file-shard.js';

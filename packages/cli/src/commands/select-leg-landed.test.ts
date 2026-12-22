@@ -4,7 +4,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { digestString } from '@variance-authority/core/format';
-import { landRun, testCoverageFile, type TestCoverage } from '@variance-authority/sense/test-selection';
+import { landRun } from '@variance-authority/sense/landing';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
+import type { TestCoverage } from '@variance-authority/sense/coverage';
 import { indexOutput } from './index-command.js';
 import { selectOutput } from './select-command.js';
 

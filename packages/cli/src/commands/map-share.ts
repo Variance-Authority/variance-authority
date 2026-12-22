@@ -7,7 +7,9 @@
 import { basename } from 'node:path';
 import type { ShareEntry, ShareLine } from '@variance-authority/core/share';
 import { encodeMap, MAP_ENTRY } from '@variance-authority/report/map';
-import { readPublishedNames, sourceIndexPath, workingTreeChanges } from '@variance-authority/sense';
+import { readPublishedNames } from '@variance-authority/sense/published';
+import { sourceIndexPath } from '@variance-authority/sense/source-index';
+import { workingTreeChanges } from '@variance-authority/sense/checkout';
 import type { ShareConfig } from '../config-share.js';
 import { messageOf } from '../config-values.js';
 import { committedAt, gitIn } from '../merge-spelling.js';

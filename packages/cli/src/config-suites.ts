@@ -1,4 +1,4 @@
-import { parseBefore, parseSuites, SuitesError, type DeclaredSuite } from '@variance-authority/sense/test-selection';
+import { parseBefore, parseSuites, SuitesError, type DeclaredSuite } from '@variance-authority/sense/suites';
 import { fail, type ParseOptions } from './config-values.js';
 
 /** What the repository runs, and what each run rests on before reach. */

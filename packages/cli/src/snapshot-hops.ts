@@ -1,6 +1,6 @@
 // compass: variance-authority.reach
 import type { Relations } from '@variance-authority/core/relate';
-import { distanceToSource, type SourcePoint } from '@variance-authority/sense/test-selection';
+import { distanceToSource, type SourcePoint } from '@variance-authority/sense/covering';
 
 /** Test-file hops in the selected snapshot, absent when it has no instrumented row for the point. */
 export async function snapshotHops(

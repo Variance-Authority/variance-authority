@@ -3,7 +3,7 @@ import { decodeTestCoverage, encodeTestCoverage } from './format.js';
 import { layCoverage } from './format-layer.js';
 import { FORMAT, LANE, NO_DURATION, UNLANED_FORMAT, sections, type Header, type Stored } from './format-layout.js';
 import { openTestCoverage } from './format-view.js';
-import type { TestCoverage } from './index.js';
+import type { TestCoverage } from './coverage.js';
 
 const TESTS = ['test/alpha.test.ts', 'test/beta.test.ts'];
 

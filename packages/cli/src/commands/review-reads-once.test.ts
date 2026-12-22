@@ -5,7 +5,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { digestString } from '@variance-authority/core/format';
 import { relationsOfFiles } from '@variance-authority/core/relate';
 import { INSTRUMENTATION_ID } from '@variance-authority/sense/instrument';
-import * as selection from '@variance-authority/sense/test-selection';
+import { commitRunsFile } from '@variance-authority/sense/commit-runs';
+import { writeTestCoverage } from '@variance-authority/sense/coverage';
+import { distancesToSources, distanceToSource } from '@variance-authority/sense/covering';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { readFlags } from '../args.js';
 import { parseReviewArgs } from '../review-args.js';
 import { flagsFor, synopsisFor } from '../usage.js';
@@ -15,8 +18,8 @@ import { review } from './review.js';
 import * as since from './since.js';
 
 // Both modules are stood in for to count what is asked of them; every answer is the real one.
-vi.mock('@variance-authority/sense/test-selection', async (original) => {
-  const actual = await original<typeof selection>();
+vi.mock('@variance-authority/sense/covering', async (original) => {
+  const actual = await original<typeof import('@variance-authority/sense/covering')>();
   return { ...actual, distanceToSource: vi.fn(actual.distanceToSource), distancesToSources: vi.fn(actual.distancesToSources) };
 });
 vi.mock('./since.js', async (original) => {
@@ -31,7 +34,7 @@ const FILES = ['src/a.ts', 'src/b.ts', 'src/c.ts'];
 async function record(): Promise<string> {
   const file = join(await mkdtemp(join(tmpdir(), 'variance-near-')), 'coverage.bin');
   const tests = [...FILES.map((module) => testOf(module)), 'test/all.test.ts'];
-  await selection.writeTestCoverage(file, {
+  await writeTestCoverage(file, {
     version: 3,
     instrumentation: INSTRUMENTATION_ID,
     tests: tests.map((test) => ({ file: test, complete: true, preconditions: [] })),
@@ -68,7 +71,7 @@ describe('what a review of several changed files asks for', () => {
     const near = await nearTests(await record(), FILES, relations);
 
     expect([...near].map(([file, { near: tests }]) => [file, [...tests]])).toEqual(FILES.map((file) => [file, [testOf(file)]]));
-    expect(vi.mocked(selection.distanceToSource).mock.calls.length + vi.mocked(selection.distancesToSources).mock.calls.length).toBe(1);
+    expect(vi.mocked(distanceToSource).mock.calls.length + vi.mocked(distancesToSources).mock.calls.length).toBe(1);
   });
 
   it("asks for each file's text at the base once, and still tells a created file", async () => {
@@ -78,7 +81,7 @@ describe('what a review of several changed files asks for', () => {
       'package-lock.json': [LOCK, LOCK.replace('shop', 'store')],
     } });
     // With a runs record beside it the review also checks drift, which compares the same files' texts again.
-    await writeFile(selection.commitRunsFile(selection.testCoverageFile(root)), JSON.stringify({
+    await writeFile(commitRunsFile(testCoverageFile(root)), JSON.stringify({
       commit: first, first: '2026-09-26T00:00:00.000Z', latest: '2026-09-26T00:00:00.000Z', runs: 1, files: ['test/total.test.ts'],
     }));
     await writeFile(join(root, 'src/fresh.ts'), 'export const fresh = 1;\n');

@@ -1,7 +1,7 @@
 // compass: variance-authority.reach
 import type { Relations } from '@variance-authority/core/relate';
 import type { ImporterReason } from './importers.js';
-import type { Precision } from './precision.js';
+import type { Precision } from './precision-steps.js';
 import type { Unmeasured } from './route.js';
 import type { FileReading } from './reading.js';
 

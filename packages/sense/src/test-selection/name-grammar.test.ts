@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  readName,
   NameGrammarError,
   nameIndex,
   parseNameGrammar,
   structuralParent,
   type NameGrammar,
-} from './index.js';
-import { readName } from './name-grammar.js';
+} from './name-grammar.js';
 
 /**
  * A name, read as the coordinate it is.

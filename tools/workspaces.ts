@@ -72,7 +72,7 @@ export interface Manifest {
   readonly dependencies?: Readonly<Record<string, string>>;
   readonly peerDependencies?: Readonly<Record<string, string>>;
   readonly devDependencies?: Readonly<Record<string, string>>;
-  readonly exports?: Readonly<Record<string, { readonly types?: string; readonly default?: string }>>;
+  readonly exports?: Readonly<Record<string, string | { readonly types?: string; readonly default?: string }>>;
   readonly bin?: Readonly<Record<string, string>>;
 }
 

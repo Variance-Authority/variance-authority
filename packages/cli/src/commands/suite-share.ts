@@ -26,7 +26,7 @@ import { copyFile, mkdir, readFile, readdir, realpath } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, posix, relative, resolve, sep } from 'node:path';
 import { publishLine } from '@variance-authority/core/share';
 import { instrumentationId } from '@variance-authority/sense/instrument';
-import type { DeclaredSuite } from '@variance-authority/sense/test-selection';
+import type { DeclaredSuite } from '@variance-authority/sense/suites';
 import { messageOf } from '../config-values.js';
 import { EXIT_CLEAN, EXIT_OPERATOR, OperatorError, type ExitCode } from '../exit.js';
 import { entryCarriesEyes, suiteEntry, suiteEntryOf } from '../share-entries.js';
@@ -94,8 +94,8 @@ async function publishOnLine(
   options: Pick<SuiteShareOptions, 'collected' | 'partial' | 'map'>,
 ): Promise<{ readonly done: RunPublish; readonly mainline: boolean }> {
   const env = here.env ?? process.env;
-  const selection = await import('@variance-authority/sense/test-selection');
-  const declared = declaredIn(selection.declaredSuites(root), suite);
+  const { declaredSuites } = await import('@variance-authority/sense/suites');
+  const declared = declaredIn(declaredSuites(root), suite);
   const off = (done: RunPublish) => ({ done, mainline: false });
   if (declared.carry !== 'share') {
     return off({ none: `the suite "${suite}" is not given to the share; its "carry" in the root config is not "share"` });
@@ -151,9 +151,10 @@ async function publishOnLine(
 
 /** Where `root` shares its records: the share in its root config, and the cache it reads them into. */
 async function placeOf(root: string) {
-  const selection = await import('@variance-authority/sense/test-selection');
-  const share = rootShare(selection.rootConfig(root));
-  return { ...(share === undefined ? {} : { share }), cacheRoot: selection.cacheRootFor(root) };
+  const { rootConfig } = await import('@variance-authority/sense/record-location');
+  const { cacheRootFor } = await import('@variance-authority/sense/cache-root');
+  const share = rootShare(rootConfig(root));
+  return { ...(share === undefined ? {} : { share }), cacheRoot: cacheRootFor(root) };
 }
 
 /** What `share` prints for one suite, and the code it exits with. `notes` are said beside `lines` when `lines` are a workflow's output. */
@@ -172,7 +173,8 @@ export interface SuiteShare {
  * wrote nothing exits `EXIT_OPERATOR`.
  */
 export async function suiteShare(root: string, options: SuiteShareOptions, here: Here = {}): Promise<SuiteShare> {
-  const selection = await import('@variance-authority/sense/test-selection');
+  const { keepsCases } = await import('@variance-authority/sense/cases');
+  const { testCoverageFile } = await import('@variance-authority/sense/record-location');
   if (options.publish) {
     const { suite, records } = options;
     const place = await placeOf(root);
@@ -195,7 +197,7 @@ export async function suiteShare(root: string, options: SuiteShareOptions, here:
   const { read, said, notices, landed } = await baseAndFold(root, options.suite, options.records, here);
   if (options.format !== 'github') return { lines: [said, ...notices, ...landed], exit: EXIT_CLEAN };
   const commit = read === undefined || 'miss' in read ? '' : read.commit;
-  const based = selection.keepsCases(selection.testCoverageFile(root, { suite: options.suite })) ? ['based=true'] : [];
+  const based = keepsCases(testCoverageFile(root, { suite: options.suite })) ? ['based=true'] : [];
   const notes = [said, ...notices.map((line) => `::notice::${line}`), ...landed];
   return { lines: [`commit=${commit}`, ...based], notes, exit: EXIT_CLEAN };
 }
@@ -217,9 +219,12 @@ async function baseAndFold(
   records: readonly string[] | undefined,
   here: Here,
 ): Promise<{ readonly read: MainlineBase | undefined; readonly said: string; readonly notices: readonly string[]; readonly landed: readonly string[] }> {
-  const selection = await import('@variance-authority/sense/test-selection');
-  const declared = declaredIn(selection.declaredSuites(root), suite);
-  const fetch = selection.mainlineHanded(root, suite) ? {} : { fetch: 'always' as const };
+  const { declaredSuites } = await import('@variance-authority/sense/suites');
+  const { mainlineHanded } = await import('@variance-authority/sense/mainline');
+  const { testCoverageFile } = await import('@variance-authority/sense/record-location');
+  const { keepsCases } = await import('@variance-authority/sense/cases');
+  const declared = declaredIn(declaredSuites(root), suite);
+  const fetch = mainlineHanded(root, suite) ? {} : { fetch: 'always' as const };
   const read = await mainlineBase(root, declared, { ...(here.env === undefined ? {} : { env: here.env }), ...fetch });
   const said =
     read === undefined
@@ -233,8 +238,8 @@ async function baseAndFold(
       : (await laidAsLeft(root, suite, records)) ?? (await landSuite(root, records, suite));
     return { read, said, notices, landed: [landed] };
   }
-  const own = selection.testCoverageFile(root, { suite });
-  if (notices.length > 0 || read === undefined || selection.keepsCases(own)) return { read, said, notices, landed: [] };
+  const own = testCoverageFile(root, { suite });
+  if (notices.length > 0 || read === undefined || keepsCases(own)) return { read, said, notices, landed: [] };
   const unbased = laid !== undefined
     ? `The ${suite} base record was read without its case index, ${uncased(suite)}`
     : (await recordHeld(own))
@@ -269,9 +274,10 @@ function ownUncased(suite: string, own: string, offered: boolean): string {
 async function laidAsLeft(root: string, suite: string, records: readonly string[]): Promise<string | undefined> {
   const [record] = records;
   if (record === undefined || records.length > 1) return undefined;
-  const selection = await import('@variance-authority/sense/test-selection');
-  if ((await selection.readCommitRuns(record).catch(() => undefined))?.over === undefined) return undefined;
-  const target = selection.testCoverageFile(root, { suite });
+  const { readCommitRuns } = await import('@variance-authority/sense/commit-runs');
+  const { testCoverageFile } = await import('@variance-authority/sense/record-location');
+  if ((await readCommitRuns(record).catch(() => undefined))?.over === undefined) return undefined;
+  const target = testCoverageFile(root, { suite });
   const [from, to] = [record, target].map((file) => `${basename(file).replace(/\.bin$/u, '')}.`);
   await mkdir(dirname(target), { recursive: true });
   await copyFile(record, target);

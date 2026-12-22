@@ -24,13 +24,12 @@ import type {
   CasesEntered,
   ExternalOrientation,
   FileDeclarations,
-  JourneysAround,
-  JourneysAsk,
   LineHeld,
   OrientFlows,
   PackagesAround,
   RecordedCases,
-} from '@variance-authority/sense';
+} from '@variance-authority/sense/orient';
+import type { JourneysAround, JourneysAsk } from '@variance-authority/sense/journeys';
 import { narrower, plural } from './format.js';
 import { formatDeclarations, formatLines } from './orient-declarations-format.js';
 import { formatJourneys } from './orient-journeys-format.js';

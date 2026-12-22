@@ -1,4 +1,4 @@
-import type { RecordedAttempts } from '@variance-authority/sense';
+import type { RecordedAttempts } from '@variance-authority/sense/recorded';
 import { describe, expect, it } from 'vitest';
 import { formatRetried, retriedTests } from './retried-tests.js';
 

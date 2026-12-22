@@ -8,7 +8,7 @@ import './view-buffer.js';
 import './view-no-node.js';
 import { drawAddress, html, type PlacedModules, type ViewChange, type ViewConcurrent, type ViewGrades, type ViewLanded, type ViewMap, type ViewOwn } from '@variance-authority/report/map';
 import type { History } from './view-history-tables.js';
-import type { MachinesBeside } from '@variance-authority/sense';
+import type { MachinesBeside } from '@variance-authority/sense/recorded';
 import { openRecord } from './view-record.js';
 import { evidencePane } from './view-evidence.js';
 import { viewNavigation } from './view-nav.js';

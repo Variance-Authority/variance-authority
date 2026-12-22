@@ -82,7 +82,7 @@ by reason. **Acceptance:** a run directory holding one truncated `.va` and one
 file it belonged to is demoted rather than the run lost.
 
 **2. A journal is written durably.** Temporary name, fsync, rename — the rule
-`packages/sense/src/test-selection/index.ts:312` already states for the snapshot, applied one layer earlier.
+`packages/sense/src/test-selection/record-bytes.ts:10` already states for the snapshot, applied one layer earlier.
 **Acceptance:** with a failure injected between write and rename, the run
 directory holds no `.va` at all — not a file a reader has to refuse.
 

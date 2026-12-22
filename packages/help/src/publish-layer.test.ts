@@ -2,7 +2,9 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { openQuestionsStore, sourceIndexPath, updateSourceIndex } from '@variance-authority/sense';
+import { openQuestionsStore } from '@variance-authority/sense/names';
+import { sourceIndexPath } from '@variance-authority/sense/source-index';
+import { updateSourceIndex } from '@variance-authority/sense/published';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { publishWorkspaceFromIndex } from './refresh-native.js';
 import { readWorkspaceSnapshot, workspaceSnapshotPath } from './snapshot.js';
@@ -11,8 +13,8 @@ import { nativeAnswer } from './tools/native-answer.js';
 /** How many times the rows and a layer were merged into one segment. */
 const merges = vi.hoisted(() => ({ count: 0 }));
 
-vi.mock('@variance-authority/sense', async (actual) => {
-  const sense = await actual<typeof import('@variance-authority/sense')>();
+vi.mock('@variance-authority/sense/names', async (actual) => {
+  const sense = await actual<typeof import('@variance-authority/sense/names')>();
   return {
     ...sense,
     mergedQuestionsRows: (...args: Parameters<typeof sense.mergedQuestionsRows>) => {

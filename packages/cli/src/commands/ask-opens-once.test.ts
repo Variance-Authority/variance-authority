@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { readWorkspaceForAnswer } from '@variance-authority/help';
 import { HELP } from '@variance-authority/help/tools';
-import { sourceIndexPath } from '@variance-authority/sense';
+import { sourceIndexPath } from '@variance-authority/sense/source-index';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EXIT_CLEAN } from '../exit.js';
 import { checkout, run } from './ask-packages.fixture.js';
@@ -39,7 +39,7 @@ const LEVIES = {
 
 /** The addon the source package loaded, the same object its readers call into. */
 async function addon(): Promise<Record<string, unknown>> {
-  const sense = fileURLToPath(import.meta.resolve('@variance-authority/sense'));
+  const sense = fileURLToPath(import.meta.resolve('@variance-authority/sense/read'));
   const { native } = (await import(pathToFileURL(join(dirname(sense), 'addon.js')).href)) as { native: () => Record<string, unknown> | undefined };
   return native()!;
 }

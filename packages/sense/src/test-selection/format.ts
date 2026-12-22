@@ -1,11 +1,5 @@
-import type {
-  FilePhases,
-  CoverageBlock,
-  CoverageModule,
-  CoveragePrecondition,
-  CoverageTest,
-  TestCoverage,
-} from './index.js';
+import type { FilePhases } from './reported-time.js';
+import type { CoverageBlock, CoverageModule, CoveragePrecondition, CoverageTest, TestCoverage } from './coverage.js';
 import {
   BLOCK_KINDS,
   MODEL,

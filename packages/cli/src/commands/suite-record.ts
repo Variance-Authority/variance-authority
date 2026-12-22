@@ -1,7 +1,9 @@
 // compass: variance-authority.reach
 
 import { loadRenderless } from '../config-load.js';
-import type { DeclaredSuite, Precision, RecordOrigin, Unmeasured } from '@variance-authority/sense/test-selection';
+import type { DeclaredSuite, Precision } from '@variance-authority/sense/suites';
+import type { RecordOrigin } from '@variance-authority/sense/mainline';
+import type { Unmeasured } from '@variance-authority/sense/narrowing';
 import { OperatorError } from '../exit.js';
 import { messageOf } from '../config-values.js';
 import { selectedMainline, selectedRecordOf } from './mainline-selected.js';
@@ -40,10 +42,10 @@ export async function suiteRecord(root: string, suite?: string): Promise<string>
  */
 export async function refiningRecord(root: string, suite?: string): Promise<string | undefined> {
   if (suite === undefined) {
-    const selection = await import('@variance-authority/sense/test-selection');
+    const { declaredSuites } = await import('@variance-authority/sense/suites');
     let several: boolean;
     try {
-      several = (selection.declaredSuites(root)?.length ?? 0) > 1;
+      several = (declaredSuites(root)?.length ?? 0) > 1;
     } catch (error) {
       throw new OperatorError(messageOf(error), { cause: error });
     }
@@ -54,9 +56,9 @@ export async function refiningRecord(root: string, suite?: string): Promise<stri
 
 /** This checkout's own layer, the one layer it may write, whatever {@link suiteRecord} would read. */
 export async function ownRecord(root: string, suite?: string): Promise<string> {
-  const selection = await import('@variance-authority/sense/test-selection');
+  const { testCoverageFile } = await import('@variance-authority/sense/record-location');
   const { name } = await namedSuite(root, suite);
-  return asOperator(() => selection.testCoverageFile(root, { suite: name }));
+  return asOperator(() => testCoverageFile(root, { suite: name }));
 }
 
 /**
@@ -70,16 +72,17 @@ export async function landingRecord(
   suite?: string,
   into?: string,
 ): Promise<{ readonly file: string; readonly selected: string | null | undefined }> {
-  const selection = await import('@variance-authority/sense/test-selection');
+  const { cachedRecord, cachedSuite, testCoverageFile } = await import('@variance-authority/sense/record-location');
+  const { declaredSuites } = await import('@variance-authority/sense/suites');
   if (into !== undefined) {
-    const inside = selection.cachedRecord(into, root);
+    const inside = cachedRecord(into, root);
     if (inside === undefined) return { file: into, selected: undefined };
-    const suite = selection.cachedSuite(inside);
-    const whose = asOperator(() => selection.declaredSuites(root))?.find((one) => one.name === suite);
+    const suite = cachedSuite(inside);
+    const whose = asOperator(() => declaredSuites(root))?.find((one) => one.name === suite);
     return { file: into, selected: await selectedMainline(root, whose) };
   }
   const { name, declared } = await namedSuite(root, suite);
-  const file = asOperator(() => selection.testCoverageFile(root, { suite: name }));
+  const file = asOperator(() => testCoverageFile(root, { suite: name }));
   return { file, selected: await selectedMainline(root, declared) };
 }
 
@@ -98,7 +101,7 @@ export async function selectingRecord(
   readonly ignore?: readonly string[];
 }> {
   const { file, declared } = await recordedSuite(root, suite);
-  const { unmeasuredOf } = await import('@variance-authority/sense/test-selection');
+  const { unmeasuredOf } = await import('@variance-authority/sense/narrowing');
   const unmeasured = unmeasuredOf(declared);
   return {
     file,
@@ -135,9 +138,9 @@ export async function recordedSuite(
  * and none is named.
  */
 export async function namedSuite(root: string, suite?: string): Promise<{ readonly name: string | undefined; readonly declared?: DeclaredSuite }> {
-  const selection = await import('@variance-authority/sense/test-selection');
-  const declared = asOperator(() => selection.declaredSuites(root));
-  const name = suite ?? selection.onlySuite(declared);
+  const { declaredSuites, onlySuite } = await import('@variance-authority/sense/suites');
+  const declared = asOperator(() => declaredSuites(root));
+  const name = suite ?? onlySuite(declared);
   if (name === undefined && declared !== undefined) {
     throw new OperatorError(
       `the root variance.config.json declares the suites ${declared.map((one) => `"${one.name}"`).join(', ')}, ` +

@@ -3,8 +3,11 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { readTree } from '@variance-authority/mcp/tools';
-import { sourceIndexPath } from '@variance-authority/sense';
-import { encodeExecutionIndex, encodeTestCoverage, recordOfCases, testCoverageFile } from '@variance-authority/sense/test-selection';
+import { sourceIndexPath } from '@variance-authority/sense/source-index';
+import { encodeExecutionIndex } from '@variance-authority/sense/execution';
+import { encodeTestCoverage } from '@variance-authority/sense/coverage';
+import { recordOfCases } from '@variance-authority/sense/cases';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { afterEach, expect, it, vi } from 'vitest';
 import { readHelp } from '../walk.js';
 import { discover } from './discover.js';

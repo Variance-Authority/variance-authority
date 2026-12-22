@@ -1,5 +1,5 @@
 // compass: variance-authority/runtime/attention
-import type { NativeDistillScope } from '@variance-authority/sense/test-selection';
+import type { NativeDistillScope } from '@variance-authority/sense/distill';
 import { importOf } from './own.js';
 
 /**

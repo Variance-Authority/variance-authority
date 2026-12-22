@@ -7,13 +7,8 @@
  * read it here, so the fetch, the refusals and the suite order are one.
  */
 
-import {
-  declaredSuites,
-  SUITE_KINDS,
-  testCoverageFile,
-  type DeclaredSuite,
-  type SuiteKind,
-} from '@variance-authority/sense/test-selection';
+import { declaredSuites, SUITE_KINDS, type DeclaredSuite, type SuiteKind } from '@variance-authority/sense/suites';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
 import type { CoveringSource } from '../covering-args.js';
 import { OperatorError, type RefusalKind } from '../exit.js';
 import { recordOf } from './covering-frame.js';

@@ -2,15 +2,11 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  commitRunsFile,
-  landRun,
-  readCommitRuns,
-  testCoverageFile,
-  whatLanded,
-  writeTestCoverage,
-  type TestCoverage,
-} from '@variance-authority/sense/test-selection';
+import { commitRunsFile, readCommitRuns } from '@variance-authority/sense/commit-runs';
+import { landRun } from '@variance-authority/sense/landing';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
+import { whatLanded } from '@variance-authority/sense/record-upkeep';
+import { writeTestCoverage, type TestCoverage } from '@variance-authority/sense/coverage';
 import { indexOutput } from './index-command.js';
 import { landJourneys } from './land.js';
 import { selectOutput } from './select-command.js';

@@ -12,7 +12,7 @@
  */
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import type { FanIn, FanInFile } from '@variance-authority/sense/test-selection';
+import type { FanIn, FanInFile } from '@variance-authority/sense/coverage-count';
 import { grouped, ratio, table } from './coverage-summary.js';
 
 /** How many files each list names; the JSON has every file. */

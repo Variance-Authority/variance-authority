@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { memoryLineCell, publishLine, type ShareEntry } from '@variance-authority/core/share';
-import { keptBehind } from '@variance-authority/sense/test-selection';
+import { keptBehind } from '@variance-authority/sense/mainline';
 import type { Config } from '../config.js';
 import { EXIT_CLEAN, OperatorError } from '../exit.js';
 import { parseArgs } from '../parse.js';

@@ -1,14 +1,15 @@
 import { resolve } from 'node:path';
 import type { FullConfig, Suite, TestRun } from '@playwright/test/reporter';
-import type { ChangeHops, SuiteTimes } from '@variance-authority/sense/test-selection';
+import type { ChangeHops } from '@variance-authority/sense/selection-run';
+import type { SuiteTimes } from '@variance-authority/sense/suites';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ExecutionReporter from './reporter.js';
 
 // What the checkout holds is each case's to say: the times of a record, and how
 // far each file is from a change.
 const held = vi.hoisted(() => ({ times: undefined as unknown, hops: undefined as unknown }));
-vi.mock('@variance-authority/sense/test-selection', async (original) => ({
-  ...(await original<typeof import('@variance-authority/sense/test-selection')>()),
+vi.mock('@variance-authority/sense/selection-run', async (original) => ({
+  ...(await original<typeof import('@variance-authority/sense/selection-run')>()),
   orderingTimes: () => held.times,
   landingTimes: () => held.times,
   changeHops: async () => held.hops,

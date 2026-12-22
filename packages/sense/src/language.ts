@@ -158,7 +158,13 @@ export function carriesCode(id: LanguageId): boolean {
   return id !== 'style';
 }
 
-/** Every extension `kindFor` keeps a request's kind for: the ones whose language is code. */
+/**
+ * Every extension `kindFor` keeps a request's kind for: the ones whose language is code.
+ *
+ * Published because *what was read* is a fact callers act on: a tool handed a
+ * changed path asks here whether the graph was ever going to hold it, and
+ * carries no extension list of its own to drift from this one.
+ */
 export const CODE_EXTENSIONS = [...READABLE].filter((suffix) => {
   const language = languageOf(suffix);
   return language !== undefined && carriesCode(language);

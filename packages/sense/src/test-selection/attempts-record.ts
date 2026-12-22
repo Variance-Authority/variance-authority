@@ -8,7 +8,7 @@
  */
 
 import { fileURLToPath } from 'node:url';
-import { isVendorPath, parseStackFrames } from '@variance-authority/core/attribute';
+import { isVendorPath, parseStackFrames } from '@variance-authority/core/format';
 import { AMBIENT, caseIds, caseKey, type CaseCoordinate } from './cases.js';
 import { META_KEY } from './meta-key.js';
 

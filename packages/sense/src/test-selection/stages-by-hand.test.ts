@@ -4,21 +4,17 @@ import { digestString } from '../digest.js';
 import { encodeTestCoverage } from './format.js';
 import { openTestCoverage } from './format-view.js';
 import { testsGovernedBy } from './lookup.js';
+import { changeOfDiff, changeOfFiles, changeOfPaths, ignoredChange, type Change } from './change.js';
 import {
-  changeOfDiff,
-  changeOfFiles,
-  changeOfPaths,
   dependsReachFromView,
-  ignoredChange,
   importersFromView,
-  narrowByChangeFromView,
   readRowlessFromView,
   testsDeclaringFromView,
   testsEnteringFromView,
-  type Change,
-  type ExecutionNarrowingOptions,
-  type TestCoverage,
-} from './index.js';
+} from './operations.js';
+import { narrowByChangeFromView } from './select.js';
+import type { ExecutionNarrowingOptions } from './narrowing.js';
+import type { TestCoverage } from './coverage.js';
 
 // Passed through, and counted: each call is one scan of the precondition table.
 vi.mock('./lookup.js', async (importOriginal) => {

@@ -1,5 +1,5 @@
 import { resolve } from 'node:path';
-import type { ImportCut } from '@variance-authority/sense';
+import type { ImportCut } from '@variance-authority/sense/code-map';
 import { noPositionals, type Flags } from './args.js';
 import { OperatorError } from './exit.js';
 

@@ -24,7 +24,7 @@
  * list, so each is held to the shape of an object name before git sees it.
  */
 
-import { commitRunsFile, type CommitRuns } from '@variance-authority/sense/test-selection';
+import { commitRunsFile, type CommitRuns } from '@variance-authority/sense/commit-runs';
 import { ask, cutShort } from '../clone-cut.js';
 import { OperatorError } from '../exit.js';
 

@@ -22,9 +22,9 @@ import {
   type CapturedModule,
   type ReadJournal,
 } from './instrumented-modules.js';
-import type { CoveragePrecondition, CoverageTest, FilePhases } from './index.js';
+import type { CoveragePrecondition, CoverageTest } from './coverage.js';
 import type { RunCrossings } from './run-crossings.js';
-import { reportedDuration, reportedPhases, summedPhases } from './reported-time.js';
+import { reportedDuration, reportedPhases, summedPhases, type FilePhases } from './reported-time.js';
 import type { ExecutedModule } from './probes.js';
 import { META_KEY } from './meta-key.js';
 import type { RunnerContext, RunnerProject } from './governing-config.js';

@@ -14,14 +14,16 @@ installed:
 ```js
 import { execFileSync } from 'node:child_process';
 import { relationsOfFiles } from '@variance-authority/core/relate';
-import { readPublishedSources, sourcesWithin, updateSourceIndex } from '@variance-authority/sense';
 import {
-  distanceByExecution,
-  groupByDistance,
-  indexFaces,
-  readableTestCoverage,
-  recordedCommit,
-} from '@variance-authority/sense/test-selection';
+  readPublishedSources,
+  sourcesWithin,
+  updateSourceIndex,
+} from '@variance-authority/sense/published';
+import { distanceByExecution } from '@variance-authority/sense/selection';
+import { groupByDistance } from '@variance-authority/sense/narrowing';
+import { indexFaces } from '@variance-authority/sense/case-said';
+import { readableTestCoverage } from '@variance-authority/sense/mainline';
+import { recordedCommit } from '@variance-authority/sense/coverage';
 
 const root = process.cwd();
 // Name the suite when the root variance.config.json declares several `suites`;
@@ -116,7 +118,7 @@ The package defines no command-line spelling. It defines three functions, and
 they are how you take one leg:
 
 ```js
-import { atDistance, distanceRange, remaining } from '@variance-authority/sense/test-selection';
+import { atDistance, distanceRange, remaining } from '@variance-authority/sense/narrowing';
 
 // `distances` is what `distanceByExecution` returned above.
 const range = distanceRange('0-2');       // undefined for anything unparsable

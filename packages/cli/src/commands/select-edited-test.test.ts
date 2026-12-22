@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { kept } from '@variance-authority/sense/test-selection';
+import { kept } from '@variance-authority/sense/suites';
 import { indexOutput } from './index-command.js';
 import { selectOutput, selectSuite } from './select-command.js';
 import { git } from './mainline-fixture.js';

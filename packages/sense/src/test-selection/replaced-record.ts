@@ -12,12 +12,13 @@
 
 import { closeSync, openSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
-import { commitRunsFile } from './commit-runs.js';
+import { commitRunsFile } from './commit-runs-read.js';
 import { descriptor } from './coverage-file.js';
 import { foreignProbes } from './format-layer.js';
 import type { IndexLock } from './index-lock.js';
 import { ownLayerFile } from './own-layer.js';
-import { cachedRecord, noteSeeded, seedTestCoverage } from './record-location.js';
+import { cachedRecord } from './record-location.js';
+import { noteSeeded, seedTestCoverage } from './seed-record.js';
 
 /**
  * Make the record under `lock` one a run under the probes `instrumentation` can

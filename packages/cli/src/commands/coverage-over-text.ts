@@ -10,20 +10,12 @@
 
 import { statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { checkoutListing, seedPaths } from '@variance-authority/sense';
-import {
-  editsBetween,
-  ranOver,
-  regionTouched,
-  testPlaces,
-  textAsks,
-  type CountedSuite,
-  type Edit,
-  type ExecutionIndex,
-  type HeldNames,
-  type RegionText,
-  type TestPlace,
-} from '@variance-authority/sense/test-selection';
+import { checkoutListing } from '@variance-authority/sense/checkout-path';
+import { seedPaths } from '@variance-authority/sense/source-index';
+import { editsBetween, ranOver, regionTouched, type Edit, type HeldNames } from '@variance-authority/sense/change';
+import { testPlaces, type TestPlace } from '@variance-authority/sense/suites';
+import { textAsks, type CountedSuite, type RegionText } from '@variance-authority/sense/coverage-count';
+import type { ExecutionIndex } from '@variance-authority/sense/execution';
 import { evidenceOf, type Evidence } from './covering-ran-evidence.js';
 import { rowsCut, type RowsCut } from './record-rows-text.js';
 import { runsOf } from './record-runs.js';

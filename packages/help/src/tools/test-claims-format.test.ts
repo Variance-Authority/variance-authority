@@ -1,4 +1,4 @@
-import type { RanRegion, TestComposition, TestRan } from '@variance-authority/sense';
+import type { RanRegion, TestComposition, TestRan } from '@variance-authority/sense/journeys';
 import { describe, expect, it } from 'vitest';
 import { formatTestClaims } from './test-claims-format.js';
 

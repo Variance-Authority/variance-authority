@@ -24,7 +24,11 @@ your directories hold and reach. `relationsOfFiles` and `affectedBy` from
 
 ```ts
 import { affectedBy, relationsOfFiles } from '@variance-authority/core/relate';
-import { readPublishedSources, sourcesWithin, updateSourceIndex } from '@variance-authority/sense';
+import {
+  readPublishedSources,
+  sourcesWithin,
+  updateSourceIndex,
+} from '@variance-authority/sense/published';
 
 const root = process.cwd();
 const update = await updateSourceIndex(root);

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { testFilesLoadingFromView, testsReachingFromView } from './at-source.js';
 import { encodeTestCoverage } from './format.js';
 import { openTestCoverage } from './format-view.js';
-import type { TestCoverage } from './index.js';
+import type { TestCoverage } from './coverage.js';
 import { coverage } from './__fixtures__/coverage.js';
 
 const view = (model: TestCoverage = coverage) => openTestCoverage(encodeTestCoverage(model));

@@ -19,7 +19,7 @@
 
 // compass: variance-authority.report.agent-surface
 
-import type { FileDeclaration, FileDeclarations, LineHeld, LineHolder } from '@variance-authority/sense';
+import type { FileDeclaration, FileDeclarations, LineHeld, LineHolder } from '@variance-authority/sense/orient';
 import { memberLines } from './container.js';
 import { linesOf, plural } from './format.js';
 import { holdsMembers, membersNotReadIn, membersReadIn, READ_FROM } from './members.js';

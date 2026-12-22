@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
-import { decodeExecutionIndex, keepsCases } from '@variance-authority/sense/test-selection';
+import { decodeExecutionIndex } from '@variance-authority/sense/execution';
+import { keepsCases } from '@variance-authority/sense/cases';
 import { afterAll, describe, expect, it } from 'vitest';
 import { BROWSER_AVAILABLE, removeRuns } from './runs.fixture.js';
 import { passing } from './sharded-files.fixture.js';

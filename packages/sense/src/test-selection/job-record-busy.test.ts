@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { testCoverageFile } from './index.js';
+import { testCoverageFile } from './record-location.js';
 import { landJob } from './job-record.js';
 
 vi.mock('./index-lock.js', async (original) => ({

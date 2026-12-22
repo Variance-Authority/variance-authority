@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
-import { openWorkspace } from '@variance-authority/sense';
+import { openWorkspace } from '@variance-authority/sense/checkout';
 import { readOfferings } from './manifest.js';
 
 /**

@@ -4,7 +4,7 @@ import { helpOf } from './store-value.js';
 import { rowsOf, type StoreRows } from './store-rows.js';
 import { decodersOf } from './store-decoders.js';
 import { NONE } from '@variance-authority/core/segment';
-import { joinedQuestionsRows, type JoinedQuestionsRows } from '@variance-authority/sense';
+import { joinedQuestionsRows, type JoinedQuestionsRows } from '@variance-authority/sense/names';
 import { USE_KINDS, rowAt, sectionsOf, storeHeadOf, type StoreHead } from './store-layout.js';
 
 /**

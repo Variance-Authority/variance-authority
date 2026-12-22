@@ -1,6 +1,6 @@
 // compass: variance-authority.reach.crossings
 import { percentOf } from '@variance-authority/report/map';
-import type { RunOver, SuiteChange, SuiteCount } from '@variance-authority/sense/test-selection';
+import type { RunOver, SuiteChange, SuiteCount } from '@variance-authority/sense/coverage-count';
 import { code } from './comment-text.js';
 import type { CoverageSource } from './coverage-source.js';
 import type { Coverage, CoverageSuite } from './coverage.js';

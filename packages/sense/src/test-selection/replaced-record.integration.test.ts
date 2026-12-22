@@ -6,7 +6,8 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { instrumentationId } from '../instrument/index.js';
-import { readTestCoverage, testCoverageFile, writeTestCoverage } from './index.js';
+import { readTestCoverage, writeTestCoverage } from './coverage-snapshot.js';
+import { testCoverageFile } from './record-location.js';
 
 /**
  * A run of a newer build over a record an older one left: the runner runs for

@@ -17,7 +17,7 @@ import { buildDocket } from '@variance-authority/core/judge';
 import { normalize } from '@variance-authority/core/rules';
 import { createHarness, type Harness } from '@variance-authority/playwright';
 import { comparePngs } from '@variance-authority/png';
-import { indexDeclarations } from '@variance-authority/sense';
+import { indexDeclarations } from '@variance-authority/sense/declarations';
 import type { Variant } from './workspace.js';
 import { pageAgentBundle } from '../test/page-agent-bundle.js';
 

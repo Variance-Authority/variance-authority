@@ -6,15 +6,13 @@ import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { publishLine } from '@variance-authority/core/share';
-import {
-  declaredSuites,
-  keepsCases,
-  readCommitRuns,
-  seedTestCoverage,
-  testCoverageFile,
-  withIndexLock,
-  writeTestCoverage,
-} from '@variance-authority/sense/test-selection';
+import { declaredSuites } from '@variance-authority/sense/suites';
+import { keepsCases } from '@variance-authority/sense/cases';
+import { readCommitRuns } from '@variance-authority/sense/commit-runs';
+import { seedTestCoverage } from '@variance-authority/sense/mainline';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
+import { withIndexLock } from '@variance-authority/sense/record-upkeep';
+import { writeTestCoverage } from '@variance-authority/sense/coverage';
 import { instrumentationId } from '@variance-authority/sense/instrument';
 import { variancePrecondition } from '@variance-authority/sense/precondition';
 import { parseArgs } from '../parse.js';

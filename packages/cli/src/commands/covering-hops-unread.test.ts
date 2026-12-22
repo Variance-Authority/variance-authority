@@ -2,11 +2,8 @@ import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import {
-  encodeExecutionIndex,
-  writeTestCoverage,
-  type ExecutionIndex,
-} from '@variance-authority/sense/test-selection';
+import { encodeExecutionIndex, type ExecutionIndex } from '@variance-authority/sense/execution';
+import { writeTestCoverage } from '@variance-authority/sense/coverage';
 import { INSTRUMENTATION_ID } from '@variance-authority/sense/instrument';
 import { readFlags } from '../args.js';
 import { parseCoveringArgs } from '../covering-args.js';
@@ -25,8 +22,8 @@ vi.mock('./covering-frame.js', async (original) => ({
   placementFor: async () => undefined,
 }));
 vi.mock('./source-graph.js', () => ({ relationsFor: async () => ({}) }));
-vi.mock('@variance-authority/sense/test-selection', async (original) => ({
-  ...await original<typeof import('@variance-authority/sense/test-selection')>(),
+vi.mock('@variance-authority/sense/covering', async (original) => ({
+  ...await original<typeof import('@variance-authority/sense/covering')>(),
   distanceToSource: async () => ({ audience: { recorded: false }, distances: [] }),
 }));
 

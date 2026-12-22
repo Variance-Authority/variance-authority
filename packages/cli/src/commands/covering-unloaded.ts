@@ -17,8 +17,8 @@
  * file, and offering it sends the reader to ask about code they did not mean.
  */
 
-import type { TestFileEntered } from '@variance-authority/sense';
-import type { SuiteKind } from '@variance-authority/sense/test-selection';
+import type { TestFileEntered } from '@variance-authority/sense/journeys';
+import type { SuiteKind } from '@variance-authority/sense/suites';
 import { OperatorError } from '../exit.js';
 
 /** Refuse `file`, which the record at `from`, holding `count` files when that is known, does not hold. */

@@ -9,7 +9,7 @@ import { landCases, layCases } from './case-landing.js';
 import { lastCaseRunOf } from './case-last-run.js';
 import { decodeExecutionIndex } from './execution-format.js';
 import { encodeAsSetExecutionIndex } from './execution-set-format.js';
-import { writeTestCoverage } from './index.js';
+import { writeTestCoverage } from './coverage-snapshot.js';
 
 const files = ['a.test.ts', 'b.test.ts'];
 const id = (file: string): string => `${file} > greets`;

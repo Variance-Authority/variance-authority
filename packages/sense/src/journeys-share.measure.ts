@@ -6,7 +6,8 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { prepareJourneys } from './journeys.js';
 import { updateSourceIndex } from './published.js';
 import { keepsCases } from './test-selection/case-record.js';
-import { nearestTestCoverage, testCoverageFile } from './test-selection/record-location.js';
+import { nearestTestCoverage } from './test-selection/nearest-record.js';
+import { testCoverageFile } from './test-selection/record-location.js';
 import { declaredSuites } from './test-selection/suites.js';
 
 // compass: variance-authority.reach.relations

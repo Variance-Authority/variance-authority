@@ -6,24 +6,24 @@
  * refs, which `covering-refs.ts` writes.
  */
 
+import { formatCoveringChange, lostText } from '@variance-authority/sense/covering';
 import {
-  formatCoveringChange,
   unenteredSaid,
   whyUnentered,
   type CoveringTest,
   type ExecutionTest,
-  type HeldLines,
-} from '@variance-authority/sense/test-selection';
+} from '@variance-authority/sense/execution';
+import type { HeldLines } from '@variance-authority/sense/change';
 import { nextPage, pageAt, paged, spellingOf, type Page } from '@variance-authority/mcp/tools';
 import { FIRST_PAGE } from '../covering-args.js';
 import { quoted } from '../direct-call.js';
 import { runsOfLines, runsText, targetText, type UnrunPart } from './covering-at.js';
 import { calledInto, casesByFile, type CoveringFile } from './covering-files.js';
 import type { CoveringRange } from './covering-frame.js';
-import { motionText } from './covering-motion.js';
+import { motionText } from './covering-motion-text.js';
 import { preconditionText } from './covering-unloaded.js';
 import { formatCoveringRefs } from './covering-refs.js';
-import { heldText, lostText } from '@variance-authority/sense/test-selection';
+import { heldText } from '@variance-authority/sense/case-said';
 import { whereText } from './covering-where.js';
 import { leftOutText } from './left-out.js';
 import { evidenceGapText } from './evidence-gap.js';
@@ -398,7 +398,7 @@ export function narrowedText(answer: Covering): readonly string[] {
 /**
  * The review reading.
  *
- * The words live in `@variance-authority/sense/test-selection` beside
+ * The words live in `@variance-authority/sense/covering` beside
  * `coveringChange`. All this adds is what only the CLI can state: the ref the
  * diff was taken against, that an index was read, and the commit it stands at.
  */

@@ -17,21 +17,15 @@ import { cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import type { Dirent } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { instrumentationId } from '@variance-authority/sense/instrument';
-import { holdsCommit } from '@variance-authority/sense';
-import {
-  cacheRootFor,
-  declaredSuites,
-  foreignProbes,
-  keepsCases,
-  mainlineHanded,
-  markCarriedOwnStates,
-  mainlineReadRoot,
-  namedCommits,
-  readCommitRuns,
-  readFetchedMainline,
-  testCoverageFile,
-  type Repin,
-} from '@variance-authority/sense/test-selection';
+import { holdsCommit } from '@variance-authority/sense/branches';
+import { cacheRootFor } from '@variance-authority/sense/cache-root';
+import { declaredSuites } from '@variance-authority/sense/suites';
+import { foreignProbes } from '@variance-authority/sense/landing';
+import { keepsCases } from '@variance-authority/sense/cases';
+import { mainlineHanded, mainlineReadRoot, readFetchedMainline } from '@variance-authority/sense/mainline';
+import { markCarriedOwnStates, testCoverageFile } from '@variance-authority/sense/record-location';
+import { namedCommits, readCommitRuns } from '@variance-authority/sense/commit-runs';
+import type { Repin } from '@variance-authority/sense/job-record';
 import type { ParsedCarry } from '../carry-args.js';
 import { EXIT_CLEAN, OperatorError, type ExitCode } from '../exit.js';
 import type { Env } from '../share-lines.js';

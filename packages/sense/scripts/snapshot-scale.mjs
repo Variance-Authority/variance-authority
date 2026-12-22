@@ -45,7 +45,7 @@ import { coverageModule } from '../dist/test-selection/coverage-rows.js';
 import { foldCrossings } from '../dist/test-selection/crossing-fold.js';
 import journalFormat from '../dist/test-selection/journal-format.cjs';
 import { encodeTestCoverage } from '../dist/test-selection/format.js';
-import { combineRecords } from '../dist/test-selection/index.js';
+import { combineRecords } from '../dist/test-selection/record-combine.js';
 import { buildSnapshot } from './snapshot-scale-build.mjs';
 import {
   BARRELS,

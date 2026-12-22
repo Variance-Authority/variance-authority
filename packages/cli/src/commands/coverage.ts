@@ -17,27 +17,11 @@
 
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import {
-  coverageAtDistance,
-  countCoverage,
-  coverageChange,
-  coverageFanIn,
-  declaredSuites,
-  earnedCoverage,
-  keepsCases,
-  recordedCommit,
-  testCoverageFile,
-  testHops,
-  type CountedSuite,
-  type CoverageCount,
-  type DeclaredSuite,
-  type EarnedCoverage,
-  type FanIn,
-  type OwnedFile,
-  type SuiteChange,
-  type SuiteKind,
-  type TestHops,
-} from '@variance-authority/sense/test-selection';
+import { coverageAtDistance, countCoverage, coverageChange, coverageFanIn, earnedCoverage, testHops, type CountedSuite, type CoverageCount, type EarnedCoverage, type FanIn, type OwnedFile, type SuiteChange, type TestHops } from '@variance-authority/sense/coverage-count';
+import { recordedCommit } from '@variance-authority/sense/coverage';
+import { declaredSuites, type DeclaredSuite, type SuiteKind } from '@variance-authority/sense/suites';
+import { keepsCases } from '@variance-authority/sense/cases';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
 import type { ParsedCoverage } from '../coverage-args.js';
 import { OperatorError } from '../exit.js';
 import { selectedRecordOf } from './mainline-selected.js';

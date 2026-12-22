@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { afterAll, describe, expect, it } from 'vitest';
 import { decodeExecutionIndex } from './execution-format.js';
-import { readTestCoverage } from './index.js';
+import { readTestCoverage } from './coverage-snapshot.js';
 
 // One test file run by two Jest projects, recorded through the real seam into
 // a directory of its own for each run.

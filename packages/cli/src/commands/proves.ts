@@ -12,7 +12,8 @@
  * why.
  */
 
-import { EXTREME, protectionOf, repositoryRoot } from '@variance-authority/sense/test-selection';
+import { EXTREME, protectionOf } from '@variance-authority/sense/protection';
+import { repositoryRoot } from '@variance-authority/sense/cache-root';
 import { EXIT_CLEAN, OperatorError, type ExitCode } from '../exit.js';
 import type { ParsedProves } from '../proves-args.js';
 import type { Streams } from './configless.js';

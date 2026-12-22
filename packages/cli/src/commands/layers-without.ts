@@ -9,7 +9,14 @@
 // compass: variance-authority.reach.relations
 
 import { plural } from '@variance-authority/help/tools';
-import { layersWithout, packageCycles, type CutCycle, type FileCycle, type ImportCut, type PackageLayer } from '@variance-authority/sense';
+import {
+  layersWithout,
+  type CutCycle,
+  type FileCycle,
+  type ImportCut,
+  type PackageLayer,
+} from '@variance-authority/sense/code-map';
+import { packageCycles } from '@variance-authority/sense/packages';
 import { OperatorError } from '../exit.js';
 import { closedBy } from './layers-cycles.js';
 

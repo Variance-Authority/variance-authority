@@ -6,7 +6,7 @@ import { checkoutFile } from './checkout-file.js';
 import { DEEP_TESTS } from './deep-tests.js';
 import { OperatorError } from './exit.js';
 import { GRADES } from './grades.js';
-import type { GrowClaim } from '@variance-authority/sense/test-selection';
+import type { GrowClaim } from '@variance-authority/sense/grow';
 
 /** `variance grow`: the area asked about, what in it the change touches, and the record it is read from. */
 export interface ParsedGrow {

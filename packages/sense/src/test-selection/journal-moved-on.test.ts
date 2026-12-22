@@ -2,7 +2,8 @@ import { writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { testSelectionProbes, recordExecution } from './journal.js';
-import { narrowByExecution, readTestCoverage } from './index.js';
+import { narrowByExecution } from './file-readers.js';
+import { readTestCoverage } from './coverage-snapshot.js';
 import {
   PREMIUM_LINE,
   SOURCE,

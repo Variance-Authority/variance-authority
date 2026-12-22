@@ -9,7 +9,12 @@
 import { readdir, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, vi } from 'vitest';
-import { commitRunsFile, declaredSuites, seedTestCoverage, testCoverageFile, withIndexLock, writeTestCoverage, type TestCoverage } from '@variance-authority/sense/test-selection';
+import { commitRunsFile } from '@variance-authority/sense/commit-runs';
+import { declaredSuites } from '@variance-authority/sense/suites';
+import { seedTestCoverage } from '@variance-authority/sense/mainline';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
+import { withIndexLock } from '@variance-authority/sense/record-upkeep';
+import { writeTestCoverage, type TestCoverage } from '@variance-authority/sense/coverage';
 import type { Env } from '../share-lines.js';
 import { collectedBoth, git as gitIn, gitPublished, probedModule, publishRaw, PUSH, ranWhole, totalCoverage, totalModule } from './mainline-fixture.js';
 import { mainlineBase } from './mainline-base.js';

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { CodeRoles, CodeRoute } from '@variance-authority/sense';
+import type { CodeRoles, CodeRoute } from '@variance-authority/sense/code-map';
 import { ROOTS_SHOWN, formatRoles } from './roles-format.js';
 
 /**

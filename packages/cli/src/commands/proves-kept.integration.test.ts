@@ -1,4 +1,4 @@
-import { EXTREME, keptStrength, protectionOf, type KeptBreak } from '@variance-authority/sense/test-selection';
+import { EXTREME, keptStrength, protectionOf, type KeptBreak } from '@variance-authority/sense/protection';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

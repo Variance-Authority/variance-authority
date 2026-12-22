@@ -18,7 +18,7 @@
 
 // compass: variance-authority.report.agent-surface
 
-import { aliasesOf, BINDING, declaredOf, type DeclaredName } from '@variance-authority/sense';
+import { aliasesOf, BINDING, declaredOf, type DeclaredName } from '@variance-authority/sense/names';
 import type { Said } from './held-sentence.js';
 import type { AliasMatch, DeclaredMatch, DeclaredRead, HeldMatch, Matches, MatchingFiles } from './search-matches.js';
 import { boundOf, SLOT } from './declaration-key.js';

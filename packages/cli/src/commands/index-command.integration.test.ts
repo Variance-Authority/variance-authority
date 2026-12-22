@@ -6,7 +6,9 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { encodeSegment } from '@variance-authority/core/segment';
 import { publishedHead } from '@variance-authority/help';
-import { prepareCodeMap, sourceIndexPath, updateSourceIndex } from '@variance-authority/sense';
+import { prepareCodeMap } from '@variance-authority/sense/code-map';
+import { sourceIndexPath } from '@variance-authority/sense/source-index';
+import { updateSourceIndex } from '@variance-authority/sense/published';
 import { afterEach, beforeEach, describe, expect, it, onTestFailed, onTestFinished, vi } from 'vitest';
 import '../bin.fixture.js';
 import { main } from '../bin.js';
@@ -95,7 +97,7 @@ describe('variance index', () => {
     execFileSync('git', ['worktree', 'add', '--quiet', '-b', 'beside', elsewhere], { cwd: root, stdio: 'pipe' });
     // The holder says so from inside its turn, and lets go on the first line it reads.
     const holder = spawn(process.execPath, ['--input-type=module', '-e', [
-      "const { inIndexTurn } = await import('@variance-authority/sense');",
+      "const { inIndexTurn } = await import('@variance-authority/sense/source-index');",
       `await inIndexTurn(${JSON.stringify(elsewhere)}, () => new Promise((resolve) => { process.stdout.write('held\\n'); process.stdin.once('data', resolve); }), () => {}, () => {});`,
     ].join('\n')], { cwd: PACKAGE, env: process.env });
     let stderr = '';

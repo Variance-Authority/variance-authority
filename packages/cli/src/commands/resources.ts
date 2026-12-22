@@ -3,15 +3,10 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import type { HistoryStore } from '@variance-authority/history';
 import type { PngDecoder } from '@variance-authority/png';
-import {
-  type Change,
-  type ExecutionNarrowing,
-  type Stand,
-  type StandQuestion,
-  type TestDistance,
-  type Precision,
-  type Unmeasured,
-} from '@variance-authority/sense/test-selection';
+import type { Change } from '@variance-authority/sense/change';
+import type { ExecutionNarrowing, TestDistance, Unmeasured } from '@variance-authority/sense/narrowing';
+import type { Stand, StandQuestion } from '@variance-authority/sense/stands';
+import type { Precision } from '@variance-authority/sense/suites';
 import type { RasterStore } from '@variance-authority/raster';
 import type { Relations } from '@variance-authority/core/relate';
 import type { Config } from '../config.js';
@@ -166,7 +161,7 @@ export async function suiteJourney(
   scan: () => Promise<Relations>,
 ): Promise<(ExecutionNarrowing & { readonly probes?: string }) | undefined> {
   const { file, ...declared } = await selectingRecord(root, suite);
-  const { byRelations } = await import('@variance-authority/sense/test-selection');
+  const { byRelations } = await import('@variance-authority/sense/suites');
   const graph = relations ?? (byRelations(declared.precision) ? await scan() : undefined);
   const narrowing = await journeyAgainst(root, diff, graph, file, root, declared);
   // A record cut under other probes narrows as it holds it, and says what that
@@ -201,14 +196,17 @@ export async function recordAgainst(
   },
 ): Promise<{ readonly narrowing: ExecutionNarrowing; readonly distances?: readonly TestDistance[] } | undefined> {
   const { relations, at, checkout = root, unmeasured, ignore, precision } = options;
-  const selection = await import('@variance-authority/sense/test-selection');
+  const { textAtRecording, changedLines } = await import('@variance-authority/sense/change');
+  const { keptTexts, keptDigests } = await import('@variance-authority/sense/covering');
+  const { distanceByExecution, narrowByExecution } = await import('@variance-authority/sense/selection');
+  const { RecordWithoutCoverage } = await import('@variance-authority/sense/record');
   // FIXME: reads what this machine holds, not the record `select` reads, so a new worktree answers from a stale record (#962).
   const file = at ?? (await suiteRecord(root));
-  const sourceAt = selection.textAtRecording(root, (typeof diff === 'string' ? selection.changedLines(diff) : diff.lines).keys());
+  const sourceAt = textAtRecording(root, (typeof diff === 'string' ? changedLines(diff) : diff.lines).keys());
   const asked = {
     sourceAt,
-    keptText: selection.keptTexts(checkout),
-    ...(options.undone === false ? {} : { keptDigests: selection.keptDigests(checkout) }),
+    keptText: keptTexts(checkout),
+    ...(options.undone === false ? {} : { keptDigests: keptDigests(checkout) }),
     root,
     ...(relations === undefined ? {} : { relations }),
     ...(unmeasured === undefined ? {} : { unmeasured }),
@@ -218,11 +216,11 @@ export async function recordAgainst(
 
   try {
     return options.distances === true
-      ? await selection.distanceByExecution(file, diff, asked)
-      : { narrowing: await selection.narrowByExecution(file, diff, asked) };
+      ? await distanceByExecution(file, diff, asked)
+      : { narrowing: await narrowByExecution(file, diff, asked) };
   } catch (error) {
     // A record whose run instrumented nothing measured nothing: it narrows nothing, as no record does.
-    if (isMissing(error) || error instanceof selection.RecordWithoutCoverage) return undefined;
+    if (isMissing(error) || error instanceof RecordWithoutCoverage) return undefined;
     throw new OperatorError(
       `the recorded execution journal at ${said(file)} could not be read: ${messageOf(error)}. ` +
         'A run that ignored it would look exactly like a run that never had one.',
@@ -240,9 +238,9 @@ export async function recordPerStand(
   stands: readonly Stand[],
   ask: (question: StandQuestion) => ReturnType<typeof recordAgainst>,
 ): ReturnType<typeof recordAgainst> {
-  const selection = await import('@variance-authority/sense/test-selection');
+  const { askPerStand } = await import('@variance-authority/sense/stands');
   let missing = false;
-  const answer = await selection.askPerStand(stands, async (question) => {
+  const answer = await askPerStand(stands, async (question) => {
     const asked = await ask(question);
     if (asked === undefined) missing = true;
     return asked ?? { narrowing: { whole: [], entered: [], unread: [], stale: [], because: [] } };
@@ -271,19 +269,20 @@ export async function recordedJourneys(
   /** A snapshot somewhere other than this repository's cache — one `landJourneys` just wrote. */
   at?: string,
 ): Promise<JourneyReading> {
-  const selection = await import('@variance-authority/sense/test-selection');
+  const { readTestCoverage, journeyDivergences } = await import('@variance-authority/sense/coverage');
+  const { RecordWithoutCoverage } = await import('@variance-authority/sense/record');
   // FIXME: reads what this machine holds, not the record `select` reads, so a new worktree answers from a stale record (#962).
   const file = at ?? (await suiteRecord(root));
 
   let coverage;
   try {
-    coverage = await selection.readTestCoverage(file);
+    coverage = await readTestCoverage(file);
   } catch (error) {
     // The path either way. An operator whose build carries no probes has to be
     // told where the file this wanted would have been, and that is precisely the
     // reading with no snapshot to carry it. A record whose run instrumented
     // nothing carries none either.
-    if (isMissing(error) || error instanceof selection.RecordWithoutCoverage) return { at: file };
+    if (isMissing(error) || error instanceof RecordWithoutCoverage) return { at: file };
     throw new OperatorError(
       `the recorded execution journal at ${file} could not be read: ${messageOf(error)}. ` +
         'A reading that skipped it would look exactly like a repository that never recorded anything.',
@@ -323,7 +322,7 @@ export async function recordedJourneys(
       // how many it excluded would read a shrunken pool as an agreeing one.
       truncated: sorted(inScope.filter((test) => !test.complete).map((test) => test.file)),
       unrecorded: sorted((observers ?? []).filter((name) => !held.has(name))),
-      found: selection.journeyDivergences(
+      found: journeyDivergences(
         coverage,
         observers === undefined ? {} : { observers },
       ),

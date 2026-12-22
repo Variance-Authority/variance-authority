@@ -1,5 +1,5 @@
 import { opening, sentencesOf } from '@variance-authority/package/help';
-import { describedWordsNative } from '@variance-authority/sense';
+import { describedWordsNative } from '@variance-authority/sense/names';
 
 // compass: variance-authority.report.agent-surface
 

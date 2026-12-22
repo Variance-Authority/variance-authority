@@ -2,7 +2,7 @@ import type { EyesArchive } from '@variance-authority/eyes';
 import type { PresentationReport } from '@variance-authority/presentation';
 import type { RunReport } from '@variance-authority/report';
 import type { ScenarioArchiveManifest } from '@variance-authority/scenario/archive';
-import type { ExecutionIndex } from '@variance-authority/sense/test-selection';
+import type { ExecutionIndex } from '@variance-authority/sense/execution';
 import type { VantageState } from '@variance-authority/vantage';
 
 /**

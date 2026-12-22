@@ -15,12 +15,12 @@
  */
 
 import type { ShareEntry } from '@variance-authority/core/share';
-import type { SourceFetch } from '@variance-authority/sense';
+import type { SourceFetch } from '@variance-authority/sense/published';
 import { sourceIndexEntry } from '../share-entries.js';
 
 /** The entry this release's index is published and fetched under. */
 async function sourceIndexEntryName(): Promise<string> {
-  const { SOURCE_INDEX_VERSION } = await import('@variance-authority/sense');
+  const { SOURCE_INDEX_VERSION } = await import('@variance-authority/sense/source-index');
   return sourceIndexEntry(SOURCE_INDEX_VERSION);
 }
 
@@ -34,15 +34,21 @@ export async function sourceIndexEntryOf(
   at: { readonly commit: string; readonly head?: string },
   piece?: number,
 ): Promise<{ readonly entry: ShareEntry; readonly image: (digest: string) => Promise<Uint8Array> } | { readonly unpublished: string }> {
-  const sense = await import('@variance-authority/sense');
-  const path = sense.sourceIndexPath(root);
-  const chain = await sense.sourceIndexChain(path);
-  const written = chain === undefined ? undefined : await sense.sourceIndexWrittenIn(path);
+  const {
+    sourceIndexPath,
+    sourceIndexChain,
+    sourceIndexWrittenIn,
+    SOURCE_INDEX_VERSION,
+    carriedSourceIndex,
+  } = await import('@variance-authority/sense/source-index');
+  const path = sourceIndexPath(root);
+  const chain = await sourceIndexChain(path);
+  const written = chain === undefined ? undefined : await sourceIndexWrittenIn(path);
   if (chain === undefined || written === undefined) return { unpublished: `this checkout has no source index at ${path} that reads` };
-  if (written !== sense.SOURCE_INDEX_VERSION) {
-    return { unpublished: `the source index at ${path} was written in format version ${String(written)}, and this release writes ${String(sense.SOURCE_INDEX_VERSION)}` };
+  if (written !== SOURCE_INDEX_VERSION) {
+    return { unpublished: `the source index at ${path} was written in format version ${String(written)}, and this release writes ${String(SOURCE_INDEX_VERSION)}` };
   }
-  const carried = await sense.carriedSourceIndex(chain, piece);
+  const carried = await carriedSourceIndex(chain, piece);
   const entry: ShareEntry = {
     name: await sourceIndexEntryName(),
     commit: at.commit,
@@ -65,7 +71,8 @@ export async function sourceIndexEntryOf(
 export const fetchFromMainline: SourceFetch = async (root, into, signal, held) => {
   // Loaded here: every reader of the index imports this, and a repository that did not opt in loads nothing more.
   const { rootShare } = await import('./mainline-selected.js');
-  const { cacheRootFor, rootConfig } = await import('@variance-authority/sense/test-selection');
+  const { cacheRootFor } = await import('@variance-authority/sense/cache-root');
+  const { rootConfig } = await import('@variance-authority/sense/record-location');
   // The opt-in first: a repository that did not opt in asks git nothing, and a share section that does not parse opts in to nothing.
   let share: ReturnType<typeof rootShare>;
   try {
@@ -81,7 +88,7 @@ export const fetchFromMainline: SourceFetch = async (root, into, signal, held) =
   };
   try {
     const { readerMainline } = await import('../share-lines.js');
-    const { sourceIndexLayered, placeSourceIndex } = await import('@variance-authority/sense');
+    const { sourceIndexLayered, placeSourceIndex } = await import('@variance-authority/sense/source-index');
     const name = await sourceIndexEntryName();
     const chosen = await readerMainline({ share }, process.env, root);
     if ('missing' in chosen) return missed(`the share holds no ${name} (unconfigured: nothing answered from ${chosen.missing.join(', ')})`);

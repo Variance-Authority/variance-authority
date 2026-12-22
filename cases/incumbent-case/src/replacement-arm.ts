@@ -16,7 +16,7 @@ import { buildDocket } from '@variance-authority/core/judge';
 import { normalize } from '@variance-authority/core/rules';
 import { comparePngs } from '@variance-authority/png';
 import type { Harness } from '@variance-authority/playwright';
-import { indexDeclarations } from '@variance-authority/sense';
+import { indexDeclarations } from '@variance-authority/sense/declarations';
 import { SCENARIOS, type Expectation, type Scenario, type Variant } from './scenarios.js';
 
 /**

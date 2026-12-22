@@ -14,7 +14,7 @@
  * property of the file, not of the question.
  */
 
-import type { CoveringTest, ExecutionIndex } from '@variance-authority/sense/test-selection';
+import type { CoveringTest, ExecutionIndex } from '@variance-authority/sense/execution';
 
 /** One test file among the cases that reached a line or function. */
 export interface CoveringFile {

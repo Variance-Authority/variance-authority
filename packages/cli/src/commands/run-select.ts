@@ -35,7 +35,8 @@ import {
   type BeforeReach,
   type Relations,
 } from '@variance-authority/core/relate';
-import { ignoredBy, readingLines, withEveryReading, type ExecutionNarrowing, type FileReading } from '@variance-authority/sense/test-selection';
+import { ignoredBy, type ExecutionNarrowing } from '@variance-authority/sense/narrowing';
+import { readingLines, withEveryReading, type FileReading } from '@variance-authority/sense/change';
 import type { ReachReport } from '@variance-authority/report';
 import { OperatorError } from '../exit.js';
 import { affectedSubjects, type Affected } from './affected.js';

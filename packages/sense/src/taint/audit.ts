@@ -28,7 +28,7 @@
 
 import { RUNTIME_EDGES, dependenciesOf, idOf, nodeAt, type Relations } from '@variance-authority/core/relate';
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import type { TestCoverage } from '../test-selection/index.js';
+import type { TestCoverage } from '../test-selection/coverage.js';
 import type { Tainted } from './index.js';
 
 export type TaintDeviationKind = 'shadowed-but-entered' | 'reachable-but-not-entered' | 'added-but-not-entered';

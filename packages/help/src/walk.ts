@@ -1,7 +1,14 @@
 import { relative, resolve } from 'node:path';
 import { createReader, namesReachedBy, readOfferings, type Names, type Offering } from '@variance-authority/package';
 import { readUsage, type Deep, type Help, type HelpOptions, type Taken, type Use } from '@variance-authority/package/help';
-import { joinWalkedHelp, type NameUse, type PublishedName, type PublishPackage, type StoreDeep, type StoreUse } from '@variance-authority/sense';
+import {
+  joinWalkedHelp,
+  type NameUse,
+  type PublishedName,
+  type PublishPackage,
+  type StoreDeep,
+  type StoreUse,
+} from '@variance-authority/sense/names';
 import { heldStore } from './snapshot.js';
 import { specifierOf } from './tools/find.js';
 

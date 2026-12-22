@@ -6,13 +6,10 @@ import { tmpdir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import {
-  caseIndexOf,
-  decodeExecutionIndex,
-  openSetColumns,
-  rowOf,
-  type ExecutionIndex,
-} from '@variance-authority/sense/test-selection';
+import { caseIndexOf } from '@variance-authority/sense/cases';
+import { decodeExecutionIndex, type ExecutionIndex } from '@variance-authority/sense/execution';
+import { openSetColumns } from '@variance-authority/sense/record';
+import { rowOf } from '@variance-authority/sense/case-said';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 // A case's lines are read by sense's selection, which publishes no reader of
 // them, so this reads them the way it does.

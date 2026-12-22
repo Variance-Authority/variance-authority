@@ -25,7 +25,7 @@ import {
   type Stored,
 } from './format-layout.js';
 import { openTestCoverage } from './format-view.js';
-import type { CoverageTest, TestCoverage } from './index.js';
+import type { CoverageTest, TestCoverage } from './coverage.js';
 
 const TESTS = ['test/alpha.test.ts', 'test/beta.test.ts', 'test/gamma.test.ts'];
 

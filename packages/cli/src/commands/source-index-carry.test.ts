@@ -9,8 +9,8 @@ import {
   sourceIndexChain,
   sourceIndexPath,
   sourceIndexWrittenIn,
-  updateSourceIndex,
-} from '@variance-authority/sense';
+} from '@variance-authority/sense/source-index';
+import { updateSourceIndex } from '@variance-authority/sense/published';
 import { memoryLineCell, publishLine } from '@variance-authority/core/share';
 import { git } from './mainline-fixture.js';
 import { OLDER, SOURCES, asOlderRelease } from './source-index-fixture.js';

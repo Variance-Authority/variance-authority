@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { chromium, type Browser, type Page } from '@playwright/test';
-import { testCoverageFile } from '@variance-authority/sense/test-selection';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { cloneOf, gitPublished } from './mainline-fixture.js';
 import { viewOutput } from './view-command.js';

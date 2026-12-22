@@ -2,14 +2,10 @@ import { mkdtemp, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  encodeAsSetExecutionIndex,
-  readTestCoverage,
-  recordedEyesAt,
-  rowOf,
-  writeTestCoverage,
-  type ExecutionTest,
-} from '@variance-authority/sense/test-selection';
+import { encodeAsSetExecutionIndex, type ExecutionTest } from '@variance-authority/sense/execution';
+import { readTestCoverage, writeTestCoverage } from '@variance-authority/sense/coverage';
+import { recordedEyesAt } from '@variance-authority/sense/cases';
+import { rowOf } from '@variance-authority/sense/case-said';
 import { readExecutionIndex } from './execution-input.js';
 import { landJourneys } from './land.js';
 import { published, wholeRecord } from './mainline-fixture.js';

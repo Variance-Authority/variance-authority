@@ -9,7 +9,7 @@
 
 // compass: variance-authority.reach
 
-import { recordedTrace } from '@variance-authority/sense';
+import { recordedTrace } from '@variance-authority/sense/recorded';
 import { OperatorError } from '../exit.js';
 import { otlpOf } from './trace-otlp.js';
 

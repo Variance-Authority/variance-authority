@@ -6,7 +6,8 @@
 // compass: variance-authority.reach.relations
 
 import { plural } from '@variance-authority/help/tools';
-import type { CycleMoves, FileCycle, FileCycles, PackageImport } from '@variance-authority/sense';
+import type { CycleMoves, PackageImport } from '@variance-authority/sense/packages';
+import type { FileCycle, FileCycles } from '@variance-authority/sense/code-map';
 
 type Show = (name: string) => string;
 

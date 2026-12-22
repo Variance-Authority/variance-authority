@@ -1,5 +1,5 @@
 import type { JourneyParting, JourneyRegionRecord, JourneysReport } from '@variance-authority/report';
-import type { CaseLanding } from '@variance-authority/sense/test-selection';
+import type { CaseLanding } from '@variance-authority/sense/landing';
 import { many } from './prose-counts.js';
 
 /**

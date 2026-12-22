@@ -7,7 +7,7 @@ owns what a setting means),
 [what a suite ignores](../../changes-before-and-beyond.md#what-a-suite-ignores)
 (a suite's declared nature decides which changes reach it),
 [`packages/sense/src/test-selection/cache-layers.ts`](../../../packages/sense/src/test-selection/cache-layers.ts),
-[`packages/sense/src/test-selection/index.ts`](../../../packages/sense/src/test-selection/index.ts)
+[`packages/sense/src/test-selection/suites.ts`](../../../packages/sense/src/test-selection/suites.ts)
 
 ## Context
 

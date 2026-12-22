@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { beforeReach, changedBefore, relationsOfFiles, type Relations } from '@variance-authority/core/relate';
-import { readPublishedSources, sourcesWithin, updateSourceIndex } from '@variance-authority/sense';
-import { beforeOf } from '@variance-authority/sense/test-selection';
+import { readPublishedSources, sourcesWithin, updateSourceIndex } from '@variance-authority/sense/published';
+import { beforeOf } from '@variance-authority/sense/suites';
 import { AGENTS, ROOT, inputsOf } from './page-agents.mjs';
 
 /**

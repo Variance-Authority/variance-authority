@@ -113,6 +113,14 @@ pull request, with the new reason.
   is something an adopter installs and learns. A library is optimized for its
   users, never for its own suite: no new subpath or extraction to make the
   repository's tests cheaper.
+- **An entry answers one question**, and exports what a caller asking it needs.
+  No entry exports the whole package, because Node evaluates everything an entry
+  reaches for a caller who wanted one name. An entry is split when its callers
+  come for different answers and each loads the others' modules for nothing; a
+  name moves to the entry its callers already import. Inside a package an import
+  names the declaring module, never the package's own entry. Where a package has
+  many entries, each is one path and no `types` condition: TypeScript finds the
+  `.d.ts` beside it, and Node parses the whole map again at every import.
 - **A new published package earns its place**: somebody installs it for what it
   is for. One that exists only so two packages share a helper is removed, and
   trusted publishing cannot create a package at release.

@@ -6,7 +6,9 @@ import { afterEach, expect, it } from 'vitest';
 import { instrumentationId } from '../instrument/index.js';
 import { CACHE_VARIABLE } from './cache-layers.js';
 import { decodeTestCoverage } from './format.js';
-import { mainlineReadRoot, testCoverageFile, writeFetchedMainline, writeTestCoverage } from './index.js';
+import { mainlineReadRoot, writeFetchedMainline } from './mainline-layer.js';
+import { testCoverageFile } from './record-location.js';
+import { writeTestCoverage } from './coverage-snapshot.js';
 import SelectionReporter from './jest-reporter.js';
 
 const here = fileURLToPath(import.meta.url);

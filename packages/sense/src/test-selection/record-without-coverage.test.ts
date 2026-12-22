@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { caseSectionsAt, keepsCases, recordedEyesAt, withoutCoverage } from './case-record.js';
-import { commitRunsFile, landRun, readCommitRuns } from './commit-runs.js';
+import { commitRunsFile, readCommitRuns } from './commit-runs-read.js';
+import { landRun } from './commit-runs.js';
 import { storyRunsOver } from './commit-runs-text.js';
 import { CrossingSets } from './crossing-sets.js';
 import { encodeSetExecutionIndex } from './execution-set-format.js';
@@ -14,7 +15,9 @@ import { RecordWithoutCoverage } from './format-validation.js';
 import { decodeTestCoverage } from './format.js';
 import { recordDigest } from './record-digest.js';
 import { testPlaces } from './test-places.js';
-import { narrowByExecution, writeTestCoverage, type TestCoverage } from './index.js';
+import { narrowByExecution } from './file-readers.js';
+import { writeTestCoverage } from './coverage-snapshot.js';
+import type { TestCoverage } from './coverage.js';
 
 /**
  * A run that keeps its cases and instruments no module (spec 0094, item 2): its

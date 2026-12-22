@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, expect, it } from 'vitest';
 import { readHelp } from '../walk.js';
-import { updateSourceIndex } from '@variance-authority/sense';
+import { updateSourceIndex } from '@variance-authority/sense/published';
 import { refreshDependencyLexicon } from '../dependency-lexicon.js';
 import { symbol } from './symbol.js';
 

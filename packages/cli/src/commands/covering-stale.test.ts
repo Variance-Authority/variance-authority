@@ -3,14 +3,14 @@ import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { updateSourceIndex } from '@variance-authority/sense';
+import { updateSourceIndex } from '@variance-authority/sense/published';
 import {
   encodeAsSetExecutionIndex,
-  writeTestCoverage,
   type ExecutionIndex,
   type ExecutionTest,
-  type Placement,
-} from '@variance-authority/sense/test-selection';
+} from '@variance-authority/sense/execution';
+import { writeTestCoverage } from '@variance-authority/sense/coverage';
+import type { Placement } from '@variance-authority/sense/change';
 import { INSTRUMENTATION_ID } from '@variance-authority/sense/instrument';
 import { digestString } from '@variance-authority/core/format';
 import { readFlags } from '../args.js';

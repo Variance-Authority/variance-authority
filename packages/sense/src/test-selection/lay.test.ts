@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { INSTRUMENTATION_ID } from '../instrument/index.js';
 import { laidCoverage } from './__fixtures__/laid.js';
-import type { TestCoverage } from './index.js';
+import type { TestCoverage } from './coverage.js';
 
 const BASELINE = '1111111111111111111111111111111111111111';
 const LOCAL = '2222222222222222222222222222222222222222';

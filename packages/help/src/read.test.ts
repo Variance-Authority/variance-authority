@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { treeOf, type FileRecord, type Tree } from '@variance-authority/mcp/tools';
 import { type Help } from '@variance-authority/package/help';
 import { readHelp } from './walk.js';
-import { openQuestionsStore, restampHelpStore } from '@variance-authority/sense';
+import { openQuestionsStore, restampHelpStore } from '@variance-authority/sense/names';
 import { taintTable } from '@variance-authority/sense/taint';
 import { publishedHead, readWorkspaceSnapshot, workspaceGeneration, workspaceReadStarted, workspaceSnapshotPath } from './snapshot.js';
 import { readWorkspace, readWorkspaceForAnswer, refreshWorkspace } from './read.js';

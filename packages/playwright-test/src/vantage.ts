@@ -71,7 +71,7 @@ import {
   type Waited,
   type WaitOptions,
 } from '@variance-authority/vantage';
-import { repositoryRoot } from '@variance-authority/sense/test-selection';
+import { repositoryRoot } from '@variance-authority/sense/cache-root';
 import { ownerOf } from './test-coordinate.js';
 
 /** What a test author calls to be seen. */

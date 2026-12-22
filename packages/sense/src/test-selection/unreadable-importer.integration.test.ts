@@ -10,7 +10,7 @@ import { relationsOfFiles, type Relations } from '@variance-authority/core/relat
 import { scanRelations } from '../test-support/scan.js';
 import { taintRecords } from '../taint/index.js';
 import { mockTaint } from '../taint/mocks.js';
-import { narrowByExecution } from './index.js';
+import { narrowByExecution } from './file-readers.js';
 
 /**
  * An importer the parser cannot read is answered whole.

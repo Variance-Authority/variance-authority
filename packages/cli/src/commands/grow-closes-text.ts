@@ -5,10 +5,10 @@
  * change was laid on, when one is at hand, and after it. A cited line is the agent's claim, and the text says so.
  */
 
-import type { GrowRejection } from '@variance-authority/sense/test-selection';
+import type { GrowRejection } from '@variance-authority/sense/grow';
 import type { GrowClosed } from './grow-closes.js';
 import { plural } from '@variance-authority/help/tools';
-import { UNREPORTED, unpassedAttempt } from '@variance-authority/sense';
+import { UNREPORTED, unpassedAttempt } from '@variance-authority/sense/recorded';
 import { countLine, exposing, place } from './grow-text.js';
 
 /** Say the verdict as asked. */

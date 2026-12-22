@@ -144,7 +144,7 @@ async function witnessed(asked: Asked, witness: Witness, exec: Gh): Promise<{ re
 
 /** Every record in `files` restated from the commit `proof` names at `landed`, or why one cannot be: it was made elsewhere. */
 async function restated(dir: string, files: readonly string[], id: string, proof: Proof, landed: string): Promise<string | undefined> {
-  const { restateRecord } = await import('@variance-authority/sense/test-selection');
+  const { restateRecord } = await import('@variance-authority/sense/landing');
   for (const file of files) {
     const done = await restateRecord(file, proof.tested, landed);
     if ('madeAt' in done) return `run ${id} did not test ${proof.madeOf}: ${file.slice(dir.length + 1)} was made at ${done.madeAt ?? 'no commit'}, not at ${short(proof.tested)}`;

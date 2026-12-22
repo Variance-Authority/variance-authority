@@ -1,33 +1,5 @@
 // compass: variance-authority.reach
-/**
- * How precisely a suite's selection decides which tests to skip.
- *
- * Selection reads one record, the regions each test entered, and the import
- * graph beside it. A team that adopts it rarely trusts the finest reading on
- * the first day: a skipped test is a cost they cannot see. So a suite declares
- * the step it trusts as `suites.<name>.precision`, and moves down when it is
- * ready. Nothing is recorded differently at any step; each is a reading of the
- * same record and the same graph.
- *
- * - `file` — a test runs when it imports a changed file, directly or through
- *   other files, or when it loaded one.
- * - `symbol` — the same walk, entering only the importers of the exports a
- *   change moved, and every test that loaded a changed file.
- * - `file-use` — a test runs when it loaded a changed file.
- * - `function-use` — a test runs when it entered the declaration a changed line
- *   is in. The top level is read as at `region-use`, and each region that
- *   reading charges is widened to its function: a changed value is every test
- *   that entered a function reading it, and a change that runs as the module
- *   loads is every test that loaded the file.
- * - `region-use` — a test runs when it entered the region a changed line is in.
- *   This is what a suite that declares nothing reads.
- *
- * Each step runs every test a finer one runs. The graph and the record trust
- * different evidence — a traced walk takes loading a module to declare its
- * exports and nothing else, and a runner's setup file loads a module no import
- * names — so `file` and `symbol` add what the walk reaches to what `file-use`
- * reads rather than replace it.
- */
+/** Selection at the two steps the import graph answers, `file` and `symbol`. */
 
 import { extname } from 'node:path';
 import { RUNTIME_EDGES, affectedBy, idOf, trailOf, type Relations } from '@variance-authority/core/relate';
@@ -43,17 +15,6 @@ import { findTest, testPathOf } from './lookup.js';
 import { applied, type Hunk } from './patch.js';
 import { textAtRecording } from './recorded-text.js';
 import type { ExecutionNarrowing, SelectionCause, SelectionReason } from './narrowing.js';
-
-/** The steps of precision, coarsest first. */
-export const PRECISION_STEPS = ['file', 'symbol', 'file-use', 'function-use', 'region-use'] as const;
-
-/** One of {@link PRECISION_STEPS}. */
-export type Precision = (typeof PRECISION_STEPS)[number];
-
-/** Whether `precision` adds what the import graph reaches to the `file-use` reading. */
-export function byRelations(precision: Precision | undefined): precision is 'file' | 'symbol' {
-  return precision === 'file' || precision === 'symbol';
-}
 
 /**
  * The recorded tests the import graph reaches from `changed`, each with the

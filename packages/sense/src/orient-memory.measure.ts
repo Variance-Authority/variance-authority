@@ -7,7 +7,7 @@ import { recordedCases } from './orient.js';
 import { updateSourceIndex } from './published.js';
 import { CrossingSets } from './test-selection/crossing-sets.js';
 import { encodeSetExecutionIndex } from './test-selection/execution-set-format.js';
-import { writeTestCoverage } from './test-selection/index.js';
+import { writeTestCoverage } from './test-selection/coverage-snapshot.js';
 import { testCoverageFile } from './test-selection/record-location.js';
 
 // compass: variance-authority.reach.relations
@@ -60,11 +60,11 @@ function recording(): Buffer {
 }
 
 describe('the modules orientation reaches', () => {
-  it('load under the measure config, the CommonJS TypeScript source the selection entry point imports among them', async () => {
-    const selection = await import('./test-selection/index.js');
+  it('load under the measure config, the CommonJS TypeScript source of the journal format among them', async () => {
+    const bytes = await import('./test-selection/record-bytes.js');
     const journals = await import('./test-selection/journal-format.cjs');
 
-    expect(typeof selection.writeCoverageBytes).toBe('function');
+    expect(typeof bytes.writeCoverageBytes).toBe('function');
     expect(typeof journals.default.decodeJournal).toBe('function');
   });
 });

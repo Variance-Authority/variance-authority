@@ -2,14 +2,9 @@ import { mkdir, mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { sourceIndexPath } from '@variance-authority/sense';
-import {
-  atDistance,
-  type ExecutionNarrowing,
-  kept,
-  placed,
-  type TestDistance,
-} from '@variance-authority/sense/test-selection';
+import { sourceIndexPath } from '@variance-authority/sense/source-index';
+import { atDistance, type ExecutionNarrowing, type TestDistance } from '@variance-authority/sense/narrowing';
+import { kept, placed } from '@variance-authority/sense/suites';
 import '../bin.fixture.js';
 import { main } from '../bin.js';
 import { parseArgs } from '../parse.js';

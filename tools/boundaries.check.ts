@@ -158,7 +158,13 @@ describe('every advertised entrypoint exists', () => {
     (_name, workspace) => {
       const missing: string[] = [];
       for (const [entry, target] of Object.entries(workspace.manifest.exports ?? {})) {
-        for (const path of [target.types, target.default]) {
+        // A target that is one path has its declarations beside it, where TypeScript looks for them.
+        // The build writes them for what it emits, and for no file written by hand.
+        const paths =
+          typeof target === 'string'
+            ? [target, target.replace(/^(\.\/dist\/.*)\.([cm]?)js$/, '$1.d.$2ts')]
+            : [target.types, target.default];
+        for (const path of paths) {
           if (path !== undefined && !existsSync(join(workspace.dir, path))) {
             missing.push(`${entry} → ${path}`);
           }

@@ -7,7 +7,7 @@ import {
   type SemanticSnapshot,
 } from '@variance-authority/core/format';
 import type { Plan, PlannedSubject } from './collector.js';
-import type { NameGrammar } from '@variance-authority/sense/test-selection';
+import type { NameGrammar } from '@variance-authority/sense/case-said';
 import { resolveParents, variationsOf, variationsWanted } from './variations.js';
 
 /**

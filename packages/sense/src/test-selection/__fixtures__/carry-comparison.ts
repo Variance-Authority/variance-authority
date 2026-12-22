@@ -15,7 +15,7 @@ import { copyFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { caseSectionsAt } from '../case-record.js';
-import { readCommitRuns } from '../commit-runs.js';
+import { readCommitRuns } from '../commit-runs-read.js';
 import { coverageChange, type SuiteChange } from '../coverage-count.js';
 import { decodeExecutionIndex } from '../execution-format.js';
 import { hunksByFile } from '../placed.js';

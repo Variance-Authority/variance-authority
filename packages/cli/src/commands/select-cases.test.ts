@@ -4,15 +4,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { digestString } from '@variance-authority/core/format';
-import {
-  encodeExecutionIndex,
-  testCoverageFile,
-  writeTestCoverage,
-  type ExecutionBlock,
-  type ExecutionIndex,
-  type ExecutionNarrowing,
-  type TestCoverage,
-} from '@variance-authority/sense/test-selection';
+import { encodeExecutionIndex, type ExecutionBlock, type ExecutionIndex } from '@variance-authority/sense/execution';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
+import { writeTestCoverage, type TestCoverage } from '@variance-authority/sense/coverage';
+import type { ExecutionNarrowing } from '@variance-authority/sense/narrowing';
 import { casesToSkip } from './select-cases.js';
 import { selectSuite } from './select-command.js';
 import { indexOutput } from './index-command.js';

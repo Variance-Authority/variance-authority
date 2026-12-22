@@ -9,18 +9,15 @@
  */
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
+import { assumedOf, testPlaces } from '@variance-authority/sense/suites';
 import {
-  assumedOf,
   coveringTestsInFile,
   functionsUnder,
   overwrittenIn,
-  ranOver,
-  readsTheSnapshot,
-  testPlaces,
   type ExecutionIndex,
   type ExecutionTest,
-  type Placement,
-} from '@variance-authority/sense/test-selection';
+} from '@variance-authority/sense/execution';
+import { ranOver, readsTheSnapshot, type Placement } from '@variance-authority/sense/change';
 import type { RunsRead } from './record-runs.js';
 import { evidenceOf, kindsAt, type Evidence, type Region } from './covering-ran-evidence.js';
 import { standsOf, unitsOf, verdictOf, type Bases, type Judged, type Unit } from './covering-ran-stands.js';

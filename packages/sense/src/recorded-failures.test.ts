@@ -7,10 +7,11 @@ import { INSTRUMENTATION_ID, instrument } from './instrument/index.js';
 import { recordedFailures } from './recorded-failures.js';
 import { attemptsSection } from './test-selection/__fixtures__/attempts.js';
 import { withCaseSections } from './test-selection/case-record.js';
-import { commitRunsFile, landRun } from './test-selection/commit-runs.js';
+import { commitRunsFile } from './test-selection/commit-runs-read.js';
+import { landRun } from './test-selection/commit-runs.js';
 import { commitRunsText } from './test-selection/commit-runs-text.js';
 import { coverageBlock } from './test-selection/coverage-rows.js';
-import { writeTestCoverage } from './test-selection/index.js';
+import { writeTestCoverage } from './test-selection/coverage-snapshot.js';
 import { encodeAsSetExecutionIndex } from './test-selection/execution-set-format.js';
 
 const COMMIT = 'f'.repeat(40);

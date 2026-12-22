@@ -18,7 +18,7 @@ import {
   openSetExecutionIndex,
   type SetExecutionModule,
 } from './execution-set-format.js';
-import { writeTestCoverage } from './index.js';
+import { writeTestCoverage } from './coverage-snapshot.js';
 import { index as settledIndex } from './__fixtures__/case-indexes.js';
 import { sectionOf, type ReadingsShape } from './__fixtures__/readings.js';
 

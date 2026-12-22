@@ -1,6 +1,6 @@
 import type { FileSet, Tool, ToolInvocation } from '@variance-authority/mcp/tools';
 import { OFFSET_SCHEMA, START_POINT_SCHEMA, pageOf, pathsOf, saysStartPoint, spellingOf, startPointArg, stringArg } from '@variance-authority/mcp/tools';
-import { testsRan } from '@variance-authority/sense';
+import { testsRan } from '@variance-authority/sense/journeys';
 import { areaOf, startPointNeeded } from './area.js';
 import { formatGrepRan, grepRan } from './grep-ran.js';
 import type { Hit } from './ripgrep.js';

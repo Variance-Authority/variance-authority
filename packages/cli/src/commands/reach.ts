@@ -62,7 +62,7 @@ import {
   type Relations,
 } from '@variance-authority/core/relate';
 import type { ReachedComponent } from '@variance-authority/report';
-import { ignoredBy } from '@variance-authority/sense/test-selection';
+import { ignoredBy } from '@variance-authority/sense/narrowing';
 import { NO_INSTALL_DIFF, withoutManifests, type InstallDiff } from './installed.js';
 import { beyondOf } from './select-beyond.js';
 import { listed, many } from './prose-counts.js';

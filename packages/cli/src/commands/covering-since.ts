@@ -4,12 +4,12 @@
  * coordinates, and each changed region stated over every case that reached it.
  */
 
-import { changeInRecord, changeReadOf, unheldLines, type ChangeRead, type CoveringRegion, type LineRange } from '@variance-authority/sense/test-selection';
+import { changeInRecord, changeReadOf, type ChangeRead, type LineRange } from '@variance-authority/sense/change';
+import { unheldLines, type CoveringRegion, type ChangingCommit } from '@variance-authority/sense/covering';
 import { OperatorError } from '../exit.js';
 import { requireCommit, unreadDiff } from './base-diff.js';
 import { regionState } from './covering-frame.js';
 import { diffPoint, diffSince, topLevel } from './since.js';
-import type { ChangingCommit } from '@variance-authority/sense/test-selection';
 import type { Covering, StatedChange, StatedRegion } from './covering.js';
 
 /** A changed region as `--where` lists it, stated, with the cases that stopped, over every case that reached it. */
@@ -139,7 +139,7 @@ const lines = new WeakMap<ListedChange, Promise<readonly { readonly commit: stri
  */
 export async function withCommits(listed: ListedChange, root: string, changed: readonly StatedChange[]): Promise<readonly StatedChange[]> {
   if (changed.length === 0) return changed;
-  const line = lines.get(listed) ?? import('@variance-authority/sense').then(({ firstParentChangesBetween }) => firstParentChangesBetween(root, listed.base, 'HEAD'));
+  const line = lines.get(listed) ?? import('@variance-authority/sense/checkout').then(({ firstParentChangesBetween }) => firstParentChangesBetween(root, listed.base, 'HEAD'));
   lines.set(listed, line);
   const commits = await line;
   return changed.map((file) => ({

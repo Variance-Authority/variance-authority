@@ -75,10 +75,7 @@ import { recordFileFor } from './record-location.js';
 import { prepareRecord } from './replaced-record.js';
 import { readMachine } from './machine-read.js';
 import type { RunCoverage } from './format.js';
-import {
-  type CoveragePrecondition,
-  type CoverageTest,
-} from './index.js';
+import type { CoveragePrecondition, CoverageTest } from './coverage.js';
 
 export { EXECUTION_GLOBAL } from './execution-global.js';
 export {
@@ -97,15 +94,10 @@ export {
   type TestSelectionRuleOptions,
 } from './probes-rule.js';
 
-/** What a module reports itself as, for a driver that writes its own journal. */
-export type { ModuleId };
 export { moduleId } from './captured-modules.js';
 
 /** Replacing one hook of a resolved Vite plugin, keeping its `order` and `filter`. */
 export { afterHook, type AfterHook, type HookedPlugin } from './plugin-hooks.js';
-
-/** The probe recipe both halves of this seam have to agree on. */
-export type { InstrumentMode };
 
 /** Where the probes go: after the project's transforms, or ahead of them. */
 export type { ProbePlacement } from './instrumented-modules.js';
@@ -126,7 +118,6 @@ export type { ObservedEyes } from './eyes-record.js';
 export type { ObservedAttempt } from './attempts-record.js';
 export type { CheckedAttempt, ChecksScope } from './checks-record.js';
 export { listenForPreconditions, type PreconditionListener, type PreconditionStanding } from './precondition-listener.js';
-export { preconditionText, saidAcross, type CasePrecondition, type Said } from './case-said.js';
 export {
   STAGE_VARIABLE,
   closeStage,

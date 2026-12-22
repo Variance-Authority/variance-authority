@@ -10,7 +10,7 @@
 // compass: variance-authority.report.agent-surface
 
 import type { Tool } from '@variance-authority/mcp/tools';
-import { recordedDurations, type DurationScope } from '@variance-authority/sense';
+import { recordedDurations, type DurationScope } from '@variance-authority/sense/recorded';
 import { limitOf, spellingOf, type Spelling } from '@variance-authority/mcp/tools';
 import { RECORDING } from './format.js';
 import { formatSlowest } from './slowest-format.js';
