@@ -74,12 +74,12 @@ describe('the states a function\'s calls reached, and those its guards allow tha
   });
 
   it('offers no way of a parameter by a value its note shows too little of for the guard to read', () => {
-    const IS_ABC: ParameterGuard = { name: 's', subject: 'value', test: 'compare', operator: '===', literal: '"abc"', line: 3 };
-    const states = statesOf([], [ABOVE_ZERO, IS_ABC], [
+    const IS_LONG: ParameterGuard = { name: 's', subject: 'value', test: 'compare', operator: '===', literal: `"ab${'c'.repeat(50)}"`, line: 3 };
+    const states = statesOf([], [ABOVE_ZERO, IS_LONG], [
       { case: 'a', notes: [`handed n=5, s='ab${'c'.repeat(37)}…'`] },
       { case: 'b', notes: ["handed n=-1, s='abc'"] },
     ]);
-    expect(states.reached).toEqual([{ outcomes: ['true', null], cases: ['a'] }, { outcomes: ['false', 'true'], cases: ['b'] }]);
+    expect(states.reached).toEqual([{ outcomes: ['true', null], cases: ['a'] }, { outcomes: ['false', 'false'], cases: ['b'] }]);
     // Two ways of each parameter, so four states: the clipped value is no third way, and no gap is one of it.
     expect(states.unreached).toBe(3);
     expect(states.missing.flatMap((state) => state.outcomes)).not.toContain(null);

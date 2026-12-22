@@ -104,7 +104,8 @@ depends on effects or earlier calls belongs in the
 
 Run `variance grow --file <source> --function <name>` and read Values. Use the
 project's property test runner to check the law separately on inputs from each
-class Values names, including the classes no case handed. Choose values within
+class Values names, including the classes no case handed, and on each input it
+says it `computed` for a part of a test no noted value needs. Choose values within
 the law's domain that take the guard path you want to exercise. If a class
 cannot do that, record why. Use the project's table syntax with one input per
 class when there is no property runner. Derive what the assertion expects from

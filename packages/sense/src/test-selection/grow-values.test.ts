@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { handedOf } from './grow-values-notes.js';
 import { classOf } from './grow-values-classes.js';
+import { outcome } from './grow-values-outcome.js';
 import { valuesOf as valuesGiven, type ParameterGuard } from './grow-values.js';
 
 /** The classes alone: each class's arbitrary is `grow-arbitraries.test.ts`'s to pin. */
@@ -297,6 +298,21 @@ describe('the values of a function\'s parameters', () => {
     // An object's contents and a clipped string's length are not in the note, so neither guard is read: only the nullish ones stay.
     expect(d!.unhanded.filter((one) => one.line === 2).map((one) => one.class)).toEqual([]);
     expect(s!.unhanded.filter((one) => one.line === 3).map((one) => one.class)).toEqual([]);
+  });
+
+  it('reads a string cut short by its start where the start settles the comparison', () => {
+    const IS = (literal: string): ParameterGuard => ({ name: 's', subject: 'value', test: 'compare', operator: '===', literal, line: 2 });
+    const named = (literal: string, shown: string): string[] => valuesOf(['s'], [IS(literal)], [{ case: 'a', notes: [`handed s=${shown}`] }])[0]!.unhanded.map((one) => one.class);
+    expect(named('"json"', `'${'a'.repeat(39)}…'`)).toEqual(["'json'"]);
+    expect(named('"json"', "'a\\nb'")).toEqual(["'json'"]);
+    // What follows the start may spell the literal, so the guard tells nothing apart.
+    expect(named(`"${'a'.repeat(50)}"`, `'${'a'.repeat(39)}…'`)).toEqual([]);
+  });
+
+  it('reads no order from the start of a string cut short, which settles only whether it equals another', () => {
+    const BEFORE_B: ParameterGuard = { name: 's', subject: 'value', test: 'compare', operator: '<', literal: '"b"', line: 2 };
+    expect(outcome(BEFORE_B, { class: 'string', value: 'a'.repeat(39), partly: 'clipped' })).toBe('unknown');
+    expect(outcome({ ...BEFORE_B, operator: '!==' }, { class: 'string', value: 'a'.repeat(39), partly: 'clipped' })).toBe('true');
   });
 
   it('lists a local a call returned into after the parameters, and reads no class from a returned note cut at the tap\'s length', () => {
