@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -76,5 +76,18 @@ describe('the `outDir` and `rootDir` a package inherits', () => {
     expect(broken?.entrypoints).toEqual([]);
     expect(broken?.unreadable).toEqual([expect.stringMatching(/^broken \. — .*tsconfig\.base\.json is not readable JSON: /)]);
     expect(() => readOfferings(root)).toThrow(/tsconfig\.base\.json is not readable JSON/);
+  });
+
+  it.skipIf(process.getuid?.() === 0)('are unknown when its tsconfig cannot be read, and the reason names the file once', () => {
+    const root = workspace({
+      'package.json': '{ "name": "shut", "main": "./dist/index.js" }',
+      'tsconfig.json': '{ "compilerOptions": { "outDir": "./dist", "rootDir": "./src" } }',
+      'src/index.ts': 'export const one = 1;\n',
+    });
+    chmodSync(join(root, 'tsconfig.json'), 0o000);
+
+    const [shut] = readOfferings(root, { tolerant: true });
+
+    expect(shut?.unreadable?.map((why) => why.split('could not be read').length - 1)).toEqual([1, 1]);
   });
 });

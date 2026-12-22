@@ -26,7 +26,10 @@ impl FileSystem for Held {
     }
 
     fn read(&self, path: &Path) -> io::Result<Vec<u8>> {
-        self.0.held(path).map_err(io::Error::other)?.ok_or_else(|| io::ErrorKind::NotFound.into())
+        // Every other file system leaves naming the file to the caller.
+        let named = format!("{} could not be read: ", path.display());
+        let held = self.0.held(path).map_err(|why| io::Error::other(why.strip_prefix(&named).unwrap_or(&why).to_owned()))?;
+        held.ok_or_else(|| io::ErrorKind::NotFound.into())
     }
 
     fn read_to_string(&self, path: &Path) -> io::Result<String> {
