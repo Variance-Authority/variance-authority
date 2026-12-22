@@ -234,7 +234,7 @@ describe('a module the index holds at an older text than the snapshot', () => {
     expect(unlined).toBeUndefined();
   });
 
-  it('lands a held callback on neither sibling when a comment on its own line leaves its lines nothing to match, and says of both that whether its cases run there is not known', () => {
+  it('lands a held callback on neither sibling when a comment on its own line leaves its lines nothing to match, and says of the one at its lines that whether its cases run there is not known', () => {
     const other = 'other.test.ts > keeps';
     const [filter, map] = ['changelogOf/filter.arg0', 'changelogOf/map.arg0'];
     const lacking = cutAt([one, other], 'src/changelog.ts', [[273, [one, other], filter], [283, [one, other], map]]);
@@ -244,12 +244,12 @@ describe('a module the index holds at an older text than the snapshot', () => {
 
     const { merged } = layerCaseIndex(lacking, whole, { ...ran(['blocks.test.ts']), }, (file) => (file === 'src/changelog.ts' ? comment : undefined));
 
-    // The index holds `map` once and the run twice, so the address names neither: `other` ran one of them.
+    // The index holds `map` once and the run twice, so the address names neither: `other` ran the one at line 283.
     const regions = decodeExecutionIndex(merged).modules[0]!.blocks;
     const tests = decodeExecutionIndex(merged).tests;
     expect(regions.map((block) => [block.startLine, block.crossings.map((crossing) => `${tests[crossing.test]!.id}${crossing.overwritten === true ? ', not known' : ''}`)])).toEqual([
       [273, [one, other]],
-      [276, [`${other}, not known`]],
+      [276, []],
       [283, [one, `${other}, not known`]],
     ]);
   });

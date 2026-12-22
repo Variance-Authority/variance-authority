@@ -280,5 +280,41 @@ describe('the before layer of a landing', () => {
       expect(motion.moved?.regions).toEqual([]);
       expect(motion.moved?.unmeasured?.map((region) => [region.name, region.startLine])).toEqual([['render', 13]]);
     });
+
+    it.each([
+      { left: 'a case of the file that ran', other: REFUNDS, finished: false },
+      { left: 'a whole other file', other: { ...REFUNDS, file: 'test/refunds.test.ts' }, finished: true },
+    ])('calls no branch lost when the edit renumbered it and the run left out $left', async ({ other, finished }) => {
+      const { root } = await checkout();
+      const guard = (by: string) => `  if (price > ${by}) {\n    price -= ${by};\n    log(${by});\n    tax(${by});\n    round(${by});\n  }\n`;
+      const pick = (...guards: string[]) => `export function pick(price: number) {\n${guards.join('\n')}  return price;\n}\n`;
+      const [before, after] = [pick(guard('1'), guard('2')), pick(guard('2').replace('round(2)', 'round(20)'), guard('3'))];
+      const commit = async (over: string) => {
+        await writeFile(join(root, 'src/total.ts'), over);
+        git(root, ['commit', '--quiet', '-am', 'step']);
+        return git(root, ['rev-parse', 'HEAD']);
+      };
+      const cut = (whole: readonly number[], first: readonly number[], second: readonly number[]): ExecutionIndex['modules'] => [{
+        file: 'src/total.ts',
+        blocks: [
+          { ...block('<module>', 1, []), kind: 'module' as const, endLine: 16 },
+          { ...block('pick', 1, whole), endLine: 16 },
+          { ...block('pick', 2, first), kind: 'branch' as const, path: 'if#0/then', endLine: 7 },
+          { ...block('pick', 9, second), kind: 'branch' as const, path: 'if#1/then', endLine: 14 },
+        ],
+      }];
+      // A case of a file that is gone runs nowhere, so its test file has to be there.
+      await mkdir(join(root, 'test'), { recursive: true });
+      await writeFile(join(root, other.file), 'it("refunds", () => {});\n');
+      const base = await commit(before);
+      const whole = await land(root, {}, { ran: { tests: [DISCOUNTS, other], modules: cut([0, 1], [0], [1]) }, finished: true }, base, before);
+      const head = await commit(after);
+      const part = await land(root, whole.sections, { ran: { tests: [DISCOUNTS], modules: cut([0], [], []) }, finished }, head, after, { text: before, commit: base });
+
+      const motion = await motionAgainst(part.execution, whole.execution, { since: base, mergeBase: base }, root);
+
+      expect(motion.moved?.regions).toEqual([]);
+      expect(motion.moved?.unmeasured?.map((region) => [region.kind, region.startLine])).toContainEqual(['branch', 2]);
+    });
   });
 });

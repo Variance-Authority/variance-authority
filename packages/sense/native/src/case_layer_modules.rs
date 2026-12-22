@@ -102,7 +102,7 @@ impl Layer<'_> {
     /// the run recorded as its `run_module`-th.
     ///
     /// A held case the edit overwrote — a case of the region the pairing says
-    /// it overwrote or may be, one the held index held as overwritten, or every held case
+    /// it overwrote or the edit's lines carry onto it, one the held index held as overwritten, or every held case
     /// of the module where the edit is unread — ran a text this one does not
     /// hold. It is written into the region's overwritten set unless the region
     /// names it or the run measured it at this text.
@@ -124,7 +124,6 @@ impl Layer<'_> {
                 None => EMPTY,
             };
             let from = held.map_or(-1, |over| over.pairing.lands[block]);
-            let other = held.map_or(-1, |over| over.pairing.overwrote[block]);
             let carried_in = match held {
                 Some(over) if from >= 0 => Some(self.sets.translate(&mut self.from_held, over.module.called[from as usize])?),
                 _ => None,
@@ -138,19 +137,12 @@ impl Layer<'_> {
                 Some(over) if from >= 0 => self.held_over(over.module, from as usize)?,
                 _ => EMPTY,
             };
-            let overwrote = match held {
-                Some(over) if other >= 0 => {
+            let mut either = landed_over;
+            if let Some(over) = held {
+                let (addressed, drawn) = (over.pairing.overwrote[block], over.pairing.drawn[block]);
+                for other in [Some(addressed), (drawn != addressed).then_some(drawn)].into_iter().flatten().filter(|other| *other >= 0) {
                     let ran = self.sets.translate(&mut self.from_held, over.module.called[other as usize])?;
                     let was = self.held_over(over.module, other as usize)?;
-                    self.sets.union(ran, was)
-                }
-                _ => EMPTY,
-            };
-            let mut either = self.sets.union(landed_over, overwrote);
-            if let Some(over) = held {
-                for &from in &over.pairing.contested[block] {
-                    let ran = self.sets.translate(&mut self.from_held, over.module.called[from as usize])?;
-                    let was = self.held_over(over.module, from as usize)?;
                     let both = self.sets.union(ran, was);
                     either = self.sets.union(either, both);
                 }

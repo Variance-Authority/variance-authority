@@ -13,5 +13,6 @@ left out.
 from the newer index, where they are marked `overwritten`. The `stands` option
 is gone. `present`, which says whether a test file is still there, is new.
 
-The recording marks a left-out case also where an edit wrote another region of
-the same name, so that its region cannot be told from the new one.
+The recording marks a left-out case also on the region an edit's lines carry
+its old one onto, when the edit wrote or removed another region of that name or
+a branch before it.

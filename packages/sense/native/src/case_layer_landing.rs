@@ -6,8 +6,8 @@
 //! spares its kind; where it does not, they ran another text there and are
 //! overwritten. A region with no seat pairs by address where both cuts
 //! numbered their regions alike, and otherwise takes what the region around
-//! it took, and is said to be any held region of its kind and name that is
-//! left without a place.
+//! it took. An address can name a sibling the edit renumbered, so the region
+//! the hunks carry a touched one onto is named beside it.
 
 use rustc_hash::{FxHashMap, FxHashSet};
 
@@ -119,12 +119,50 @@ pub(crate) struct Pairing {
     /// Per recorded region the edit reached, the held region whose cases would
     /// have landed there, or -1.
     pub overwrote: Vec<i32>,
-    /// Per recorded region that pairs with no held one, the held regions of its
-    /// kind and name that landed nowhere: it may be any of them, so whether
-    /// their cases run it is not known.
-    pub contested: Vec<Vec<u32>>,
+    /// Per recorded region, the touched held region the hunks carry onto it, or
+    /// -1: whether that region's cases still run it is not known.
+    pub drawn: Vec<i32>,
     /// The edit could not be read: every held case ran another text everywhere.
     pub unread: bool,
+}
+
+/// The last segment of a structural path without its occurrence: an edit can
+/// renumber a branch or nest it deeper, and never turns `then` into `else`.
+fn leaf_of(path: &str) -> &str {
+    let last = path.rsplit('/').next().unwrap_or(path);
+    match last.rsplit_once('#') {
+        Some((leaf, nth)) if !nth.is_empty() && nth.bytes().all(|digit| digit.is_ascii_digit()) => leaf,
+        _ => last,
+    }
+}
+
+/// Per recorded region no untouched one is `seated` at, the touched held
+/// region the edit carried onto it, or -1. The hunks place a touched region
+/// only approximately, so it takes the nearest free region of its kind, name
+/// and leaf that overlaps where they place it.
+fn drawn_through(change: &Edit, held: &[Block], recorded: &[Block], seated: &[i32]) -> Vec<i32> {
+    let mut drawn = vec![-1; recorded.len()];
+    let mut free: FxHashMap<(&str, &str, &str), Vec<usize>> = FxHashMap::default();
+    for (at, block) in recorded.iter().enumerate().filter(|(at, _)| seated[*at] < 0) {
+        free.entry((block.kind.as_str(), block.name.as_str(), leaf_of(&block.path))).or_default().push(at);
+    }
+    if free.is_empty() {
+        return drawn;
+    }
+    for (from, block) in held.iter().enumerate().filter(|(_, block)| block.start_line != NO_LINE) {
+        let Some((start, end, true)) = place_through(&change.hunks, i64::from(block.start_line), i64::from(block.end_line)) else { continue };
+        let Some(group) = free.get_mut(&(block.kind.as_str(), block.name.as_str(), leaf_of(&block.path))) else { continue };
+        let nearest = group
+            .iter()
+            .enumerate()
+            .filter(|(_, at)| i64::from(recorded[**at].start_line) <= end && i64::from(recorded[**at].end_line) >= start)
+            .min_by_key(|(_, at)| (i64::from(recorded[**at].start_line) - start).abs())
+            .map(|(nth, _)| nth);
+        if let Some(nth) = nearest {
+            drawn[group.remove(nth)] = from as i32;
+        }
+    }
+    drawn
 }
 
 fn address(block: &Block) -> (String, String) {
@@ -149,8 +187,7 @@ pub(crate) fn landed_through(held: &[Block], recorded: &[Block], owners: Option<
     let mut lands = vec![-1; recorded.len()];
     let mut inherits = vec![false; recorded.len()];
     let mut overwrote = vec![-1; recorded.len()];
-    let mut contested = vec![Vec::new(); recorded.len()];
-    let Some(change) = change else { return Pairing { lands, inherits, overwrote, contested, unread: true } };
+    let Some(change) = change else { return Pairing { lands, inherits, overwrote, drawn: vec![-1; recorded.len()], unread: true } };
     let mut seats: FxHashMap<(&str, i64, i64), Vec<i32>> = FxHashMap::default();
     for (at, block) in held.iter().enumerate() {
         if let Some((start, end)) = stays(change, block) {
@@ -168,7 +205,8 @@ pub(crate) fn landed_through(held: &[Block], recorded: &[Block], owners: Option<
             found
         })
         .collect();
-    let mut occupied: FxHashSet<i32> = seated.iter().copied().filter(|from| *from >= 0).collect();
+    let drawn = drawn_through(change, held, recorded, &seated);
+    let occupied: FxHashSet<i32> = seated.iter().copied().filter(|from| *from >= 0).collect();
     let top = held.iter().position(|block| block.kind == "module");
     // A cut the edit left at its lines seats every region, and takes no address apart.
     let by_address = recorded.iter().enumerate().any(|(at, block)| seated[at] < 0 && !(top.is_some() && block.kind == "module"));
@@ -190,8 +228,6 @@ pub(crate) fn landed_through(held: &[Block], recorded: &[Block], owners: Option<
         found
     });
     let mut decided = vec![-1_i32; recorded.len()];
-    let mut unpaired = Vec::new();
-    let mut addressed_to = Vec::new();
     for (at, block) in recorded.iter().enumerate() {
         if seated[at] >= 0 {
             (decided[at], lands[at]) = (seated[at], seated[at]);
@@ -203,18 +239,11 @@ pub(crate) fn landed_through(held: &[Block], recorded: &[Block], owners: Option<
         };
         let owner = owners.and_then(|owners| owners.get(at)).copied().unwrap_or(NO_OWNER);
         decided[at] = match was {
-            Some(was) if !occupied.contains(&(was as i32)) && held[was].kind == block.kind => {
-                addressed_to.push(was as i32);
-                was as i32
-            }
+            Some(was) if !occupied.contains(&(was as i32)) && held[was].kind == block.kind => was as i32,
+            _ if owner == NO_OWNER => -1,
             _ => {
-                unpaired.push(at);
-                if owner == NO_OWNER {
-                    -1
-                } else {
-                    inherits[at] = true;
-                    decided.get(owner as usize).copied().unwrap_or(-1)
-                }
+                inherits[at] = true;
+                decided.get(owner as usize).copied().unwrap_or(-1)
             }
         };
         if edit_reaches(change, &block.kind) {
@@ -223,19 +252,7 @@ pub(crate) fn landed_through(held: &[Block], recorded: &[Block], owners: Option<
             lands[at] = decided[at];
         }
     }
-    if !unpaired.is_empty() {
-        occupied.extend(addressed_to);
-        let mut placeless: FxHashMap<(&str, &str), Vec<u32>> = FxHashMap::default();
-        for (from, block) in held.iter().enumerate().filter(|(from, _)| !occupied.contains(&(*from as i32))) {
-            placeless.entry((block.kind.as_str(), block.name.as_str())).or_default().push(from as u32);
-        }
-        for at in unpaired {
-            if let Some(from) = placeless.get(&(recorded[at].kind.as_str(), recorded[at].name.as_str())) {
-                contested[at].clone_from(from);
-            }
-        }
-    }
-    Pairing { lands, inherits, overwrote, contested, unread: false }
+    Pairing { lands, inherits, overwrote, drawn, unread: false }
 }
 
 /// For each recorded region, the held region of the same cut it stands for,
