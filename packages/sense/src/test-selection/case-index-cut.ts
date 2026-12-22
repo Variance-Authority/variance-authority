@@ -16,6 +16,7 @@ import { askCoverageFile } from './coverage-file.js';
 import { findModules } from './lookup.js';
 import { native } from '../addon.js';
 import { whyAbsent } from './native-modules.js';
+import { placeInTexts, type Placement } from './placed.js';
 import type { Cut } from './region-landing.js';
 import { NO_LINE } from './written-lines.js';
 
@@ -54,6 +55,24 @@ export function casesCutApart(coverageFile: string, modules: readonly IndexedCut
     }
     return apart;
   });
+}
+
+/**
+ * Frame each held text for the lines of `modules`, the case index of the
+ * record at `coverageFile` (`placeInTexts`). The frame is the snapshot's, which
+ * is the index's too only where both were cut alike, so a file cut apart
+ * ({@link casesCutApart}) is `stale`, marked `cutApart`.
+ */
+export function placeCases(
+  coverageFile: string,
+  root: string,
+  texts: ReadonlyMap<string, string>,
+  modules: readonly IndexedCut[],
+): ReadonlyMap<string, Placement> {
+  const apart = casesCutApart(coverageFile, modules.filter((module) => texts.has(module.file)));
+  return new Map([...placeInTexts(coverageFile, root, texts)].map(([file, placement]) => [file, apart.has(file)
+    ? { frame: 'stale', ...(placement.at === undefined ? {} : { at: placement.at }), cutApart: true, place: () => undefined, recordedLine: () => undefined }
+    : placement]));
 }
 
 /** The regions one snapshot row holds lines for, as a cut. */

@@ -16,8 +16,8 @@ An editor that wants to show all of this on every file open would have to
 start seven processes and join their answers itself.
 **Built on:** `coveringTestsInFile` and `coveringChange` in
 `packages/sense/src/test-selection/reverse.ts`, `frameOf` in
-`packages/sense/src/test-selection/frame.ts`, `placeInText` in
-`packages/sense/src/test-selection/placed.ts`, `stateOf` in
+`packages/sense/src/test-selection/frame.ts`, `placeCases` in
+`packages/sense/src/test-selection/case-index-cut.ts`, `stateOf` in
 `packages/sense/src/test-selection/range-state.ts`, the one-shot
 `covering --file --text` in `packages/cli/src/commands/covering-frame.ts`, the change reading in
 `packages/sense/src/test-selection/reading.ts`, the selection causes in
@@ -77,7 +77,7 @@ so the two spellings cannot drift.
 { "id": 7, "file": "src/cart/total.ts", "text": "…the buffer…" }
 ```
 
-`placeInText` already decides the frame (`recorded`, `mapped` or `stale`), and
+`placeCases` already decides the frame (`recorded`, `mapped` or `stale`), and
 the one-shot `covering --file --text -` already carries every range through it
 with `moved` on the ones an edit touched. The reader passes `text` to the same
 function and frames every other line-keyed facet through the same placement:

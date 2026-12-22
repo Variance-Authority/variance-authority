@@ -7,6 +7,8 @@
 
 When the record's lines have no place in the working tree, because the text it ran over can no longer be found or its cases were cut from another text than its rows, the review names no function of that file and says so. The handover's summary counts such files instead of saying that no function changed.
 
-`variance covering --file` and `variance review` give a function an edit touched the same lines: its own, and not those of a function written against its first or last line. Before, `covering --file` listed such a new function's lines as covered by its neighbour's cases.
+`variance covering --file` and `variance review` give a function an edit touched the same lines: its own, and not those of a function written against its first or last line. Before, `covering --file` listed such a new function's lines as covered by its neighbour's cases. A function the edit renamed or deleted, or that the file now holds several candidates for, is given no lines of its own.
 
-`@variance-authority/sense/change` exports `placeRegions` and `placedModule`, which put a file's recorded regions at their lines in its text now, and a mapped `Placement` holds the `hunks` it was mapped through and that text, as `held`.
+`variance covering --file` answers `stale`, with `cutApart`, when the record's cases of the file were cut from another text than its rows. Before, it printed their old line numbers as places in the file.
+
+`@variance-authority/sense/change` exports `placeRegions` and `placedModule`, which put a file's recorded regions at their lines in its text now, and a mapped `Placement` holds that text, as `held`. `placeInText` is removed: ask `placeInTexts` for the one file. `@variance-authority/sense/cases` exports `placeCases`, which places a case index's lines and says which files it cannot.

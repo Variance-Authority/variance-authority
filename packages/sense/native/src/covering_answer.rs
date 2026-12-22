@@ -7,9 +7,11 @@ use std::path::{Component, Path, PathBuf};
 
 use serde::Serialize;
 
+use crate::journey::case_layer_landing::cut_apart;
 use crate::journey_columns::FileFrame;
 use crate::journey_journal::{FINISHED, STOPPED};
 use crate::journey_read::Journey;
+use crate::journey_record::Block;
 use crate::record_layout::LAYOUT;
 
 #[path = "covering_view.rs"]
@@ -187,6 +189,16 @@ pub(crate) fn answer(request: Request<'_>) -> Option<(i32, String)> {
     };
     let regions = journey.regions(module).ok()?;
     let kinds = regions.iter().map(|region| journey.text(region.kind)).collect::<Result<Vec<_>, _>>().ok()?;
+    if let Some(coverage) = coverage.as_mut() {
+        // Cases cut at other text than the snapshot stand at lines of neither: the caller says so.
+        let held = regions.iter().zip(&kinds).map(|(region, kind)| {
+            Ok(Block { kind: (*kind).to_owned(), name: journey.text(region.name)?.to_owned(), path: journey.text(region.path)?.to_owned(), start_line: region.start, end_line: region.end, source: region.source })
+        });
+        let held = held.collect::<Result<Vec<_>, String>>().ok()?;
+        if crate::coverage_rows::cuts_of(coverage, &request.file).ok()?.iter().any(|cut| cut_apart(&held, cut)) {
+            return None;
+        }
+    }
     let mut tests = Vec::with_capacity(journey.tests());
     let mut complete = true;
     let mut any_stopped = false;

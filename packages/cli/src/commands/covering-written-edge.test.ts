@@ -63,6 +63,10 @@ async function askedOver(tree: string) {
   }));
 }
 
+/** The lines the answer gives a case of its own call, apart from the module's. */
+const linesOf = (ranges: Awaited<ReturnType<typeof askedOver>>, name: string) =>
+  ranges.filter(({ cases }) => cases.includes(name)).map(({ lines }) => lines);
+
 describe('a file edited since its recording, with a function written against an edited one', () => {
   const cwd = process.cwd();
   afterEach(() => process.chdir(cwd));
@@ -91,5 +95,21 @@ describe('a file edited since its recording, with a function written against an 
 
     expect(ranges.find(({ cases }) => cases.includes('rounds'))).toMatchObject({ lines: [8, 8] });
     expect(ranges.filter(({ cases, moved }) => cases.length > 0 && moved)).toEqual([]);
+  });
+
+  it('gives a renamed function only the loop the edit left alone in it, and none of the lines of the one written under it', async () => {
+    const ranges = await askedOver(RECORDED
+      .replace('applyDiscount', 'totalOf')
+      .replace('  return sum;\n}\n', `  return Math.max(sum, 0);\n}\n${HALF}`));
+
+    expect(linesOf(ranges, 'discounts')).toEqual([[3, 3], [4, 5]]);
+    expect(linesOf(ranges, 'rounds')).not.toEqual([]);
+  });
+
+  it('gives a deleted function none of the lines of the one written in its place', async () => {
+    const ranges = await askedOver(`${HALF}${RECORDED.slice(RECORDED.indexOf('\nexport function round'))}`);
+
+    expect(linesOf(ranges, 'discounts')).toEqual([]);
+    expect(linesOf(ranges, 'rounds')).not.toEqual([]);
   });
 });

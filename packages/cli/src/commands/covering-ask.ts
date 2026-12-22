@@ -24,7 +24,7 @@ import { addedSince, testFile, unloadedFile, unreadCommit, unreadPreconditions }
 import { heldAsPrecondition } from './held-as-precondition.js';
 import { listedIn } from './covering-where.js';
 import { leftOutFunctions } from './left-out.js';
-import { staleAnswer } from './covering-stale.js';
+import { framedBy, staleAnswer } from './covering-stale.js';
 import { placedRanges, statedRanges, type placementFor, type CoveringRange } from './covering-frame.js';
 import { changeSince, stated, stoodOn, withCommits } from './covering-since.js';
 import { coveringAt, countOf, loadersOf } from './covering-at.js';
@@ -108,9 +108,9 @@ export async function ask(
   const framed = await held.placing();
   const placement = framed === undefined || 'unheld' in framed ? undefined : framed;
   const unheld = framed !== undefined && 'unheld' in framed ? { unheld: true as const } : {};
-  const frame = placement === undefined ? unheld : { frame: placement.frame };
+  const frame = placement === undefined ? unheld : framedBy(placement);
   if (placement?.frame === 'stale' && request.function === undefined) {
-    return staleAnswer(request as CoveringAt, { index, ...(before === undefined ? {} : { before }), from, near, graph, ...(placement.at === undefined ? {} : { at: placement.at }) }, held.entered, reach);
+    return staleAnswer(request as CoveringAt, { index, ...(before === undefined ? {} : { before }), from, near, graph, placement }, held.entered, reach);
   }
 
   const leftOut = leftOutFunctions(request.root, [file], rows).get(file) ?? [];

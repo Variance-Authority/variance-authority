@@ -20,19 +20,20 @@ export interface HeldLines {
  * - `mapped`: the text differs, and the text the suite ran over was found at
  *   the recorded commit. {@link Placement.place} carries each range through the
  *   lines the edit left alone.
- * - `stale`: the text differs and the recorded text cannot be found, so no
- *   recorded line number is a place in anything held.
+ * - `stale`: the text differs and the recorded text cannot be found, or the
+ *   lines asked about are numbered in another (`cutApart`), so no recorded line
+ *   number is a place in anything held.
  */
 export interface Placement {
   readonly frame: 'recorded' | 'mapped' | 'stale';
   /** The commit the record stands at, when it says. */
   readonly at?: string;
+  /** Under `stale`: the case index was cut from another text than the snapshot's rows, so the text of those does not place its lines (`placeCases`). */
+  readonly cutApart?: true;
   /** The text the record's lines are numbered in: the held one under `recorded`, the one found under `mapped`. */
   readonly recorded?: string;
   /** The text the lines are placed in, under `mapped`. */
   readonly held?: string;
-  /** The edits between the two texts, under `mapped`. */
-  readonly hunks?: readonly Hunk[];
   /**
    * A recorded range in the held text. `moved` when an edit touched it, with
    * the lines it spans now; absent when the edit removed every line of it.
@@ -81,17 +82,12 @@ export function placeInTexts(snapshot: string, root: string, texts: ReadonlyMap<
     } else {
       const hunks = hunksBetween(framed.text, text);
       placements.set(file, {
-        frame: 'mapped', ...at, recorded: framed.text, held: text, hunks, place: (lines) => placeThrough(hunks, lines), recordedLine: (line) => backThrough(hunks, line),
+        frame: 'mapped', ...at, recorded: framed.text, held: text, place: (lines) => placeThrough(hunks, lines), recordedLine: (line) => backThrough(hunks, line),
         unplacedLines: () => unplacedLines(hunks),
       });
     }
   }
   return placements;
-}
-
-/** {@link placeInTexts} for one file. */
-export function placeInText(snapshot: string, root: string, file: string, text: string): Placement | undefined {
-  return placeInTexts(snapshot, root, new Map([[file, text]])).get(file);
 }
 
 /**

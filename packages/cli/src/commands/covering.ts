@@ -198,6 +198,8 @@ export interface Covering {
    * ran over is `ran`'s to say.
    */
   readonly frame?: 'recorded' | 'mapped' | 'stale';
+  /** Under `stale`: the record's cases of the file were cut from another text than its rows, so no text they are numbered in is named. */
+  readonly cutApart?: true;
   /** The asked file is not on disk and no `--text` was given, so nothing is framed, and any lines given are the record's. */
   readonly unheld?: true;
   /** Where the index was read, for a program to check an empty answer against; the text answers name no file. */
@@ -301,7 +303,7 @@ export async function covering(request: CoveringQuestion, graph: Graph = graphOn
     text = request.since === undefined ? await heldText(request as CoveringAt) : undefined;
     const held = {
       text,
-      placing: () => (placed ??= placementFor(request as CoveringAt, record?.snapshot, text)),
+      placing: () => (placed ??= placementFor(request as CoveringAt, record?.snapshot, text, whole)),
       ranOther: (other: ReadonlyMap<string, readonly string[]>) => {
         ranOther = other;
       },

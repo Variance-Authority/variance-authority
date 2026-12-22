@@ -12,14 +12,14 @@
 
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { casesCutApart } from '@variance-authority/sense/cases';
-import { placeInTexts, placedModule, type LineRange, type Placement } from '@variance-authority/sense/change';
+import { placeCases } from '@variance-authority/sense/cases';
+import { placedModule, type LineRange, type Placement } from '@variance-authority/sense/change';
 import type { ExecutionIndex } from '@variance-authority/sense/execution';
 import { leftOutOf, type LeftOutLines } from '@variance-authority/sense/grow-area';
 import { carriedLines } from './left-out.js';
 
 /** The way from the record's lines of one file to the tree's, or why there is none. */
-export interface Drift extends Pick<Placement, 'place' | 'recorded' | 'held' | 'hunks'> {
+export interface Drift extends Pick<Placement, 'place' | 'recorded' | 'held'> {
   readonly unplaced?: string;
 }
 
@@ -28,10 +28,9 @@ export type Drifted = ReadonlyMap<string, Drift>;
 
 /**
  * The files of `now` whose regions in `index`, the case index read from
- * `record`, are not at the tree's lines. The record's snapshot names the text
- * it was cut from and the index names none, so the snapshot's text places the
- * index only where both were cut alike ({@link casesCutApart}). A file the
- * record holds no row for is not one.
+ * `record`, are not at the tree's lines, by the placement `covering --file`
+ * answers with ({@link placeCases}). A file the record holds no row for is not
+ * one.
  */
 export async function driftedIn(record: string, root: string, now: ReadonlyMap<string, readonly LineRange[]>, index: ExecutionIndex): Promise<Drifted> {
   const texts = new Map<string, string>();
@@ -39,10 +38,9 @@ export async function driftedIn(record: string, root: string, now: ReadonlyMap<s
     const text = await readFile(resolve(root, file), 'utf8').catch(() => undefined);
     if (text !== undefined) texts.set(file, text);
   }
-  const apart = casesCutApart(record, index.modules.filter((module) => texts.has(module.file)));
-  return new Map([...placeInTexts(record, root, texts)].flatMap(([file, placement]): [string, Drift][] => {
-    const { frame, at, place } = placement;
-    if (apart.has(file)) return [[file, { place: () => undefined, unplaced: "the record's cases were cut from another text than its rows" }]];
+  return new Map([...placeCases(record, root, texts, index.modules)].flatMap(([file, placement]): [string, Drift][] => {
+    const { frame, at, place, cutApart } = placement;
+    if (cutApart === true) return [[file, { place, unplaced: "the record's cases were cut from another text than its rows" }]];
     if (frame === 'recorded') return [];
     if (frame === 'mapped') return [[file, placement]];
     const made = at === undefined ? '' : ` (the record was made at \`${at.slice(0, 12)}\`: fetch that commit if this clone lacks it)`;
@@ -60,8 +58,7 @@ export function askedOf(now: ReadonlyMap<string, readonly LineRange[]>, drifted:
 
 /**
  * `index` with each drifted file's regions at the tree's lines. A region is
- * left out when its place is not known, or when the change removed all its
- * lines and wrote none there (`placeRegions`).
+ * left out when no lines there are known to be its own (`placeRegions`).
  */
 export function placedIndex(index: ExecutionIndex, drifted: Drifted): ExecutionIndex {
   if (drifted.size === 0) return index;

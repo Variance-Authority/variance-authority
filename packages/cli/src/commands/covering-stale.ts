@@ -1,7 +1,8 @@
 // compass: variance-authority.reach
 /**
  * `variance covering` over a file edited since the recording whose recorded
- * text could not be found: no recorded line is a place in what is held.
+ * text could not be found, or whose cases were cut from another text than the
+ * record's rows: no recorded line is a place in what is held.
  *
  * That leaves the file, and the record still says which cases ran code in it.
  * So the answer names them, and names what the gap takes away: which of them
@@ -10,6 +11,7 @@
  */
 
 import { coveringTestsInFile, type CoveringTest, type ExecutionIndex } from '@variance-authority/sense/execution';
+import type { Placement } from '@variance-authority/sense/change';
 import type { CoveringAt } from '../covering-args.js';
 import { countOf, loadersOf } from './covering-at.js';
 import type { Graph } from './gap-selection.js';
@@ -25,8 +27,8 @@ export interface ReadStale {
   readonly near: Narrowing;
   /** The checkout's file graph, read at most once per invocation. */
   readonly graph: Graph;
-  /** The commit the record stands at, when it says. */
-  readonly at?: string;
+  /** How the record's lines stand in the held text: stale, and why. */
+  readonly placement: Placement;
 }
 
 /**
@@ -42,7 +44,7 @@ export async function staleAnswer(
   entered: (tests: readonly CoveringTest[]) => void,
   reach?: (tests: readonly CoveringTest[]) => void,
 ): Promise<Covering> {
-  const { index, before, from, near, at } = read;
+  const { index, before, from, near, placement } = read;
   const file = request.file;
   // No recorded line is a place here, so the question is the whole module's, whatever line it named.
   const graph = await loadersOf(before ?? index, file, read.graph, from)();
@@ -55,7 +57,12 @@ export async function staleAnswer(
   const target = request.lines !== undefined
     ? { target: { lines: request.lines } }
     : request.line === undefined ? {} : { target: { line: request.line } };
-  return { file, ...target, tests, frame: 'stale', from, ...(at === undefined ? {} : { at }), ...countOf(near, kept.length, found.length) };
+  return { file, ...target, tests, ...framedBy(placement), from, ...(placement.at === undefined ? {} : { at: placement.at }), ...countOf(near, kept.length, found.length) };
+}
+
+/** How the lines of an answer stand in the held text, as the answer says it. */
+export function framedBy({ frame, cutApart }: Placement): Pick<Covering, 'frame' | 'cutApart'> {
+  return { frame, ...(cutApart === undefined ? {} : { cutApart }) };
 }
 
 /** Each case once, in the order the ranges name them, starred only when it never called in. */
@@ -70,7 +77,7 @@ function once(tests: readonly CoveringTest[]): readonly CoveringTest[] {
 
 /**
  * Whether the answer is the one `staleAnswer` gives: about the file, a line or
- * a run of lines whose recorded text could not be found. A function is named,
+ * a run of lines whose record has no line in the held text. A function is named,
  * not numbered, so its cases are still the record's and its answer is the
  * usual one, with the frame said under it.
  */
@@ -84,7 +91,9 @@ export function staleFile(answer: Covering): boolean {
  * to name is closed by them, after a colon.
  */
 export function staleLines(answer: Covering): { readonly gone: string; readonly header?: string } {
-  const gone = `${answer.file} is not the text the record's lines are numbered in, and that text could not be found, so no recorded line is a place in it.`;
+  const gone = answer.cutApart === true
+    ? `The record's cases of ${answer.file} were cut from another text than its rows, so no recorded line is a place in it.`
+    : `${answer.file} is not the text the record's lines are numbered in, and that text could not be found, so no recorded line is a place in it.`;
   const tests = answer.tests ?? [];
   // Under `--where`, *kept none* is said already; *no named test ran code here* would read as nothing having run it.
   if (tests.length === 0 && (answer.where?.of ?? 0) > 0) return { gone };

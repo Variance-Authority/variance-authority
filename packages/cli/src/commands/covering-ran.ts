@@ -14,10 +14,12 @@ import {
   coveringTestsInFile,
   functionsUnder,
   overwrittenIn,
+  regionsUnder,
   type ExecutionIndex,
   type ExecutionTest,
 } from '@variance-authority/sense/execution';
 import { placeRegions, ranOver, readsTheSnapshot, type Placement } from '@variance-authority/sense/change';
+import { sourceCut } from '@variance-authority/sense/coverage';
 import type { RunsRead } from './record-runs.js';
 import { evidenceOf, kindsAt, type Evidence, type Region } from './covering-ran-evidence.js';
 import { standsOf, unitsOf, verdictOf, type Bases, type Judged, type Unit } from './covering-ran-stands.js';
@@ -397,8 +399,14 @@ function regionOf(answer: RanNamed, question: RanQuestion): Region {
   // `covering` answers a function only of a module the record holds a block of it in.
   const module = question.index!.modules.find((candidate) => candidate.file === answer.file)!;
   const placed = placeRegions(module, placement);
-  return { held: functionsUnder(module.blocks, target.function).flatMap((block) => {
+  const held = functionsUnder(module.blocks, target.function).flatMap((block) => {
     const lines = placed.get(block)?.lines;
     return lines === undefined ? [] : [{ ...lines, kind: block.kind }];
-  }) };
+  });
+  // Several of one name are in the text and which is the recorded one is not known, so it is not said to be gone.
+  const cut = held.length > 0 || placement.held === undefined ? undefined : sourceCut(placement.held, answer.file!, 'presence');
+  if (cut !== undefined && regionsUnder(cut.rows, target.function).some(({ kind, source }) => source && kind === 'function')) {
+    return { unknown: `the record does not say which ${target.function} of ${answer.file!} as it is now is the recorded one` };
+  }
+  return { held };
 }

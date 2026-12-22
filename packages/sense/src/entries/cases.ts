@@ -10,7 +10,7 @@ export type { NativeCombinedRecord as CombinedRecord, NativeCombinedShard as Com
 export { attemptsKept } from '../test-selection/attempts-kept.js';
 export type { RecordedAttempt } from '../test-selection/attempts-record.js';
 export { followRows, followRowsIn, standingAt } from '../test-selection/case-cuts.js';
-export { casesCutApart, type IndexedCut } from '../test-selection/case-index-cut.js';
+export { casesCutApart, placeCases, type IndexedCut } from '../test-selection/case-index-cut.js';
 export { casesRan, lastCaseRunOf, type LastCaseRun } from '../test-selection/case-last-run.js';
 export {
   caseMotion, type CaseMotion, type CaseMotionOptions, type MismatchedRow, type MovedRegion, type RegionMotion,

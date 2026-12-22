@@ -34,7 +34,8 @@ import {
   type Reach,
   type SourceTestRange,
 } from '@variance-authority/sense/execution';
-import { placeInText, placeRegions, type HeldLines, type Placement } from '@variance-authority/sense/change';
+import { placeRegions, type HeldLines, type Placement } from '@variance-authority/sense/change';
+import { placeCases } from '@variance-authority/sense/cases';
 import { readableTestCoverage } from '@variance-authority/sense/mainline';
 import { recordedCommit } from '@variance-authority/sense/coverage';
 import type { CoveringRegion } from '@variance-authority/sense/covering';
@@ -55,16 +56,18 @@ export interface CoveringRange extends SourceTestRange {
  * Frame the file a question names in `text`, the one {@link heldText} read,
  * against `snapshot`, the record {@link recordOf} found; `unheld` when no text
  * is held to frame, the file being off disk and no `--text` given; or nothing
- * when there is no snapshot to frame it against.
+ * when there is no snapshot to frame it against. `index` is the record's case
+ * index before `--where` narrowed it, whose lines are the ones placed.
  */
 export async function placementFor(
   request: CoveringAt,
   snapshot: string | undefined,
   text: string | undefined,
+  index: ExecutionIndex | undefined,
 ): Promise<Placement | { readonly unheld: true } | undefined> {
   if (text === undefined) return { unheld: true };
   if (snapshot === undefined || !existsSync(snapshot)) return undefined;
-  return placeInText(snapshot, request.root, request.file, text);
+  return placeCases(snapshot, request.root, new Map([[request.file, text]]), index?.modules ?? []).get(request.file);
 }
 
 /** A source with the record already resolved for it, when one was. */

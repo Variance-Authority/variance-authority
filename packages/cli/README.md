@@ -803,10 +803,15 @@ line or a function checks your text against the record first, and names the
 - `mapped`: the text changed, and every range was carried to where its lines
   stand now. A range an edit touched is marked `moved`. A function you wrote
   directly against an edited one is not part of it, and has no recorded case.
+  A function the edit renamed or deleted has no range, and neither has an edited
+  one your text holds several candidates for, such as one of two callbacks
+  passed to the same call.
 - `stale`: the text changed, and the text the lines are numbered in could not
   be found. No ranges are printed, because ranges at the wrong numbers would be
   read as real. The answer names the cases that ran code in the file, and says
-  that which of them ran the line you asked about cannot be said.
+  that which of them ran the line you asked about cannot be said. The same is
+  answered, with `cutApart` in the JSON, when the record's cases were cut from
+  another text than its rows.
 
 ```bash
 variance covering --file src/checkout/total.ts --text - --format json < buffer.ts

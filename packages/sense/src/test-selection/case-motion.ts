@@ -344,7 +344,7 @@ function renumberedBy(hunks: readonly Hunk[], base: ExecutionModule, row: Execut
  * `for#0/body/if#0/then` are `then`, and never `else`. An edit can renumber a
  * branch or nest it deeper; it cannot turn one branch into another.
  */
-function leafOf(path: string): string {
+export function leafOf(path: string): string {
   return path.slice(path.lastIndexOf('/') + 1).replace(/#\d+$/, '');
 }
 

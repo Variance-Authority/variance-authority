@@ -100,6 +100,8 @@ it.each([
         tests: [a, b].map((file) => ({ file, complete: true, preconditions: [] })),
         modules: [{ file, instrumented: true, sourceDigest: digestString(readFileSync(file, 'utf8')), blocks: [
           { ordinal: 0, kind: 'module', name: file, path: 'module', digest: digestString(file), startLine: 1, endLine: 3, source: true, testFiles: [a, b] },
+          { ordinal: 1, kind: 'function', name: 'greet', path: 'entry', digest: digestString('greet'), startLine: 1, endLine: 3, source: true, testFiles: [a, b] },
+          { ordinal: 2, kind: 'branch', name: 'greet', path: 'if#0/then', digest: digestString('then'), startLine: 2, endLine: 2, source: true, testFiles: [] },
         ] }],
       }, { index });
     }
@@ -171,7 +173,7 @@ it.each([
       tests: [spec, ...(extra === undefined ? [] : [extra])].map((one) => ({ file: one, complete: true, preconditions: [] })),
       modules: [{ file, instrumented: true, sourceDigest: digestString(readFileSync(file, 'utf8')), blocks: [
         { ordinal: 0, kind: 'module', name: file, path: 'module', digest: digestString(file), startLine: 1, endLine: 3, source: true, testFiles: [spec], loadedBy: extra === undefined || loadedBy === undefined ? [spec] : [extra, spec] },
-        ...(loadedBy === 'region' ? [{ ordinal: 1, kind: 'branch' as const, name: 'load', path: 'load', digest: digestString('load'), startLine: 5, endLine: 5, source: true, testFiles: [spec], loadedBy: [spec] }] : []),
+        { ordinal: 1, kind: 'branch', name: 'load', path: 'load', digest: digestString('load'), startLine: 5, endLine: 5, source: true, testFiles: [spec], ...(loadedBy === 'region' ? { loadedBy: [spec] } : {}) },
       ] }],
     }, { index });
     const env = { ...process.env, npm_config_user_agent: '' };
@@ -185,6 +187,42 @@ it.each([
     const empty = join(root, 'empty-path');
     mkdirSync(empty);
     const actual = spawnSync(executable, args, { cwd: root, env: { ...env, PATH: empty }, encoding: 'utf8' });
+    expect([actual.status, actual.stdout, actual.stderr]).toEqual([expected.status, expected.stdout, expected.stderr]);
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+it('says through the package bin, as Node does, that the cases stand at other lines than the text the record names', async () => {
+  const previous = process.cwd();
+  const file = 'packages/lib/src/greet.ts';
+  const test = 'packages/lib/src/greet.test.ts';
+  const root = checkout({});
+  try {
+    expect((await run(['index', '--wait'])).code).toBe(0);
+    const recording = testCoverageFile(root, {});
+    mkdirSync(dirname(recording), { recursive: true });
+    const greet = { kind: 'function' as const, name: 'greet', path: 'entry', source: true };
+    // The snapshot moved on to the text on disk and the cases kept the lines of the one before it.
+    await writeTestCoverage(recording, {
+      version: 3,
+      instrumentation: INSTRUMENTATION_ID,
+      commit: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
+      tests: [{ file: test, complete: true, preconditions: [] }],
+      modules: [{ file, instrumented: true, sourceDigest: digestString(readFileSync(file, 'utf8')), blocks: [
+        { ordinal: 0, ...greet, digest: digestString('greet'), startLine: 1, endLine: 3, testFiles: [test] },
+      ] }],
+    }, { index: encodeAsSetExecutionIndex({
+      tests: [{ id: 'greets', file: test, name: 'greets by name', stopped: false }],
+      modules: [{ file, blocks: [{ ...greet, startLine: 4, endLine: 6, crossings: [{ test: 0, distance: 0 }] }] }],
+    }) });
+    const env = { ...process.env, npm_config_user_agent: '' };
+    const args = ['covering', '--file', file, '--format', 'refs'];
+    const expected = spawnSync(process.execPath, [nodeEntry, ...args], { cwd: root, env, encoding: 'utf8' });
+    expect(expected.status, expected.stderr).toBe(0);
+    expect(expected.stdout).not.toContain('recorded ranges');
+    const actual = spawnSync(executable, args, { cwd: root, env, encoding: 'utf8' });
     expect([actual.status, actual.stdout, actual.stderr]).toEqual([expected.status, expected.stdout, expected.stderr]);
   } finally {
     process.chdir(previous);

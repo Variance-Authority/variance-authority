@@ -14,7 +14,7 @@ export {
   ranOver, readsTheSnapshot, type HeldNames, type NotHeld, type RanOver, type RanOverEvidence,
 } from '../test-selection/place-text.js';
 export {
-  changeInRecord, changeReadOf, hunksByFile, placeAcross, placeInText, placeInTexts, writtenOf, type ChangeRead,
+  changeInRecord, changeReadOf, hunksByFile, placeAcross, placeInTexts, writtenOf, type ChangeRead,
   type HeldLines, type Hunk, type Placement,
 } from '../test-selection/placed.js';
 export { placeRegions, placedModule } from '../test-selection/placed-regions.js';

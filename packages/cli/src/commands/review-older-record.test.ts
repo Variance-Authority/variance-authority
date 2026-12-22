@@ -8,6 +8,7 @@ import { parseCoveringArgs } from '../covering-args.js';
 import { parseReviewArgs } from '../review-args.js';
 import { flagsFor, synopsisFor } from '../usage.js';
 import { covering } from './covering.js';
+import { formatCovering } from './covering-text.js';
 import { review, type Review } from './review.js';
 import { formatHandover } from './review-handover.js';
 import { formatReview } from './review-text.js';
@@ -50,12 +51,15 @@ async function editedSince(tree: string, ran: string = AFTER, lines: TotalLines 
 const total = (answer: Review) => answer.files.find((file) => file.file === 'src/total.ts');
 const regions = (answer: Review) => total(answer)?.regions?.map(({ name, startLine, endLine, edit, cases }) => [name, startLine, endLine, edit, cases]);
 
-/** The ranges `covering --file` says an edit touched and a case entered, over the same record and tree. */
+/** `covering --file`, over the same record and tree. */
+const coveringOf = (root: string) => covering(parseCoveringArgs(readFlags(
+  ['--file', 'src/total.ts', '--suite', 'unit', '--root', root],
+  'covering', flagsFor('covering'), synopsisFor('covering'),
+)));
+
+/** The ranges `covering --file` says an edit touched and a case entered. */
 async function movedRanges(root: string) {
-  const asked = await covering(parseCoveringArgs(readFlags(
-    ['--file', 'src/total.ts', '--suite', 'unit', '--root', root],
-    'covering', flagsFor('covering'), synopsisFor('covering'),
-  )));
+  const asked = await coveringOf(root);
   return asked.ranges?.flatMap(({ moved, tests, startLine, endLine }) => (moved === true ? tests.map(({ name }) => [name, startLine, endLine]) : []));
 }
 
@@ -134,12 +138,19 @@ describe('a review of a change its record was cut before', () => {
 
   it('names no function by a line of the case index, and says so, when the index was cut from another text than the snapshot', async () => {
     const tree = `${RATES}${AFTER}`;
-    const { answer } = await editedSince(tree, tree, { applyDiscount: [7, 9], round: [11, 13] });
+    const { root, answer } = await editedSince(tree, tree, { applyDiscount: [7, 9], round: [11, 13] });
 
     expect(regions(answer)).toEqual([]);
     expect(answer.record).toBe('before');
     expect(formatReview(answer, 'text')).toContain('`src/total.ts`: the record\'s cases were cut from another text than its rows');
     expect(formatReview(answer, 'text')).not.toContain('could not be found');
     expect(formatHandover([{ review: answer }])).toContain('no changed function named, 1 changed file with no place for its recorded lines');
+
+    const asked = await coveringOf(root);
+    expect(asked.ranges).toBeUndefined();
+    expect(asked.tests?.map(({ name }) => name).sort()).toEqual(['discounts', 'rounds']);
+    const said = formatCovering(asked, 'text', Date.now());
+    expect(said).toContain("The record's cases of src/total.ts were cut from another text than its rows, so no recorded line is a place in it.");
+    expect(said).not.toContain('could not be found');
   });
 });

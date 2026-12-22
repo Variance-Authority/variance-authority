@@ -8,7 +8,7 @@ import { digestString } from '../digest.js';
 import { changedLines } from './diff-lines.js';
 import { encodeTestCoverage } from './format.js';
 import type { TestCoverage } from './coverage.js';
-import { backThrough, changeInRecord, changeReadOf, hunksByFile, hunksOf, placeAcross, placeInText, placeInTexts, placeThrough, writtenOf } from './placed.js';
+import { backThrough, changeInRecord, changeReadOf, hunksByFile, hunksOf, placeAcross, placeInTexts, placeThrough, writtenOf } from './placed.js';
 import { stateOf } from './range-state.js';
 import type { CoveringTest, ExecutionTest } from './reverse.js';
 
@@ -255,7 +255,6 @@ describe('the text a snapshot recorded each held file from', () => {
       // No held line is a recorded one where the numbering text is not found, so neither a range nor a line is placed.
       const stale = placed.get('src/two.ts')!;
       expect([stale.place({ startLine: 1, endLine: 2 }), stale.recordedLine(1)]).toEqual([undefined, undefined]);
-      expect(placeInText(snapshot, root, 'src/pay.ts', HELD)?.recorded).toBe(RAN);
     });
   });
 });

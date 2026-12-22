@@ -20,6 +20,7 @@ use std::ops::Range;
 use crate::journey_columns::{self, Decoded};
 use crate::case_shard::strings;
 use crate::crossing_sets::decode_set;
+use crate::journey_record::Block;
 use crate::record_layout::LAYOUT;
 /// `BLOCK_KINDS` in `format-layout.ts`.
 pub(crate) const MODULE: u32 = 0;
@@ -46,6 +47,35 @@ const COLUMNS: [&str; 14] = [
     "sets.blob",
     "sets.off",
 ];
+
+/// The snapshot's cut of `file`, one per build that read it: the regions that kept lines. `snapshotCut` in
+/// `case-index-cut.ts` is the twin. None where the record holds no coverage columns.
+pub(crate) fn cuts_of(record: &mut journey_columns::FileFrame, file: &str) -> Result<Vec<Vec<Block>>, String> {
+    let decoded = record.selected(&["blocks.name", "blocks.path"])?;
+    if decoded.is_empty() {
+        return Ok(Vec::new());
+    }
+    let (names, paths) = (decoded.words("blocks.name")?, decoded.words("blocks.path")?);
+    let rows = CoverageRows::of_frame(record)?;
+    let word = |ids: &[u32], block: usize| ids.get(block).ok_or_else(|| "coverage block columns disagree".to_owned()).and_then(|id| rows.text(*id));
+    rows.rows_of(file)?
+        .map(|module| {
+            rows.blocks(module)?
+                .filter(|block| rows.start[*block] != NO_LINE)
+                .map(|block| {
+                    Ok(Block {
+                        kind: LAYOUT.coverage.block_kinds.get(rows.kind[block] as usize).ok_or("a coverage block's kind is unknown")?.clone(),
+                        name: word(&names, block)?.to_owned(),
+                        path: word(&paths, block)?.to_owned(),
+                        start_line: rows.start[block],
+                        end_line: rows.end[block],
+                        source: rows.source(block),
+                    })
+                })
+                .collect()
+        })
+        .collect()
+}
 
 /// A record's coverage rows, decoded and checked against each other.
 pub(crate) struct CoverageRows {
