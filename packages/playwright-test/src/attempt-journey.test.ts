@@ -88,10 +88,8 @@ function contextWithJar() {
   return { context, jar, written, listeners, closing, hearing, workers, call, request, tell, close };
 }
 
-const attempt = (lose = () => {}) =>
-  attemptJourney(async () => ({ journey: 'j1', cookies: [{ name: 'journey', value: 'j1', url: 'http://shop.test' }] }), lose);
-
 const cookie = (value: string) => async () => ({ journey: value, cookies: [{ name: 'journey', value, url: 'http://shop.test' }] });
+const attempt = (lose = () => {}) => attemptJourney(cookie('j1'), lose);
 const none = () => false;
 
 /** The worker, which asks for something while `asks` says so. */
@@ -245,6 +243,7 @@ describe('an attempt\'s journey', () => {
     ['one that left without it', false, 'headers', 1],
     ['one that left with only a cookie whose name ends as ours does', false, 'headers', 1, { name: 'old-journey', value: 'j0' }],
     ['one that left with the journey emptied, which a service reads as none', false, 'headers', 1, { name: 'journey', value: '' }],
+    ['one that left with a journey neither the test nor the worker has', false, 'headers', 1, { name: 'journey', value: 'j9' }],
     ['one whose headers the browser never told', true, 'nothing', 1],
     ['one whose headers the browser refused to tell', true, 'refusal', 1],
   ] as const)('loses, of the requests around a read, %s', async (_, ended, answer, expected, theirs?: { name: string; value: string }) => {

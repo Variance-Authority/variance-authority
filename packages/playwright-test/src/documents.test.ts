@@ -178,12 +178,12 @@ describe('the `context` fixture', () => {
   });
 
   it.each([
-    ['names heads', ['shop'], ['the worker called']],
-    ['names none', [], []],
-  ])('believes no spec of a worker whose Playwright cannot say which contexts are open, in a run that %s', async (_, heads, expected) => {
+    ['which contexts are open, in a run that names heads', ['shop'], { _instrumentation: { addListener: () => {}, removeListener: () => {} } }, ['the worker called']],
+    ['which contexts are made, in a run that names heads', ['shop'], { _allContexts: () => [] }, ['the worker called']],
+    ['either, in a run that names none', [], {}, []],
+  ])('believes no spec of a worker whose Playwright cannot say %s', async (_, heads, playwright, expected) => {
     const told: string[] = [];
     const recorder = { ...recorderCarrying(0), heads, uncarried: () => void told.push('the worker called') } as unknown as ExecutionRecorder;
-    const playwright = { _instrumentation: { addListener: () => {}, removeListener: () => {} } };
     const [documents] = varianceDocumentFixtures.varianceDocuments as unknown as [DocumentsFixture];
 
     await documents({ playwright, varianceRecorder: recorder, varianceEvents: {} }, async () => {}, { ...testInfo });

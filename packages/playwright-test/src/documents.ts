@@ -81,10 +81,11 @@ export const varianceDocumentFixtures: Fixtures<
         untold('this Playwright client has no context instrumentation; a context a spec makes itself is not recorded, only the runner\'s `context`.');
       }
       // Playwright is asked which are open, because one still being opened carries nothing
-      // yet and is on no list of ours. Unanswered, one could keep another test's journey.
+      // yet and is on no list of ours. Unanswered, one could keep another test's journey,
+      // and one made where nobody listens would carry none.
       const runner = playwright as { readonly _allContexts?: () => readonly BrowserContext[] };
-      if (runner._allContexts === undefined && varianceRecorder.heads.length > 0) {
-        untold('this Playwright client does not say which contexts are open; every spec this worker runs is recorded as incomplete and runs next time.');
+      if ((client === undefined || runner._allContexts === undefined) && varianceRecorder.heads.length > 0) {
+        untold('this Playwright client does not tell of every context; every spec this worker runs is recorded as incomplete and runs next time.');
         varianceRecorder.uncarried();
       }
       const origin = journeyOrigin(varianceEvents, testInfo);
