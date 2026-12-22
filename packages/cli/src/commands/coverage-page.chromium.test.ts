@@ -31,6 +31,7 @@ const region = (name: string, startLine: number) => ({ file: LONG, kind: 'functi
 const CHANGE: SuiteChange = {
   gained: 406, lost: 50, hidden: 0, unmeasured: 0, unknownBefore: 0, thinned: 3,
   written: { regions: 0, run: 0 }, deleted: { regions: 0, run: 0 },
+  unplaced: { base: { regions: 0, run: 0 }, now: { regions: 0, run: 0 } },
   arrived: { regions: 0, run: 0, files: [] }, departed: { regions: 0, run: 0, files: [], ran: [] },
   testFiles: [{ file: 'packages/cli/src/side-job.chromium.test.ts', entered: [region('one', 1)], left: [region('two', 9)] }],
   files: [{ file: LONG, started: 406, stopped: 50 }],
