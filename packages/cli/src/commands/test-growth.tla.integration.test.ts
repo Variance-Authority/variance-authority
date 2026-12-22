@@ -7,6 +7,7 @@ import { rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect } from 'vitest';
 import { distinct, replays } from '../../../../tools/tla-replay.js';
+import { VITEST_SELECTION } from '../../../../tools/vitest-selection.js';
 import cases from './__fixtures__/test-growth.cases.json' with { type: 'json' };
 import { committedCheckout, repository } from './committed-checkout.fixture.js';
 import type { Covering } from './covering.js';
@@ -31,8 +32,7 @@ const grown = [
 replays('grows checks for an admission decision that the recorded case reached', cases, async () => {
   const root = await committedCheckout('variance-test-growth-', {
     'package.json': '{"name":"admission","private":true,"type":"module"}\n',
-    'vitest.config.ts': `import { withTestSelection } from '@variance-authority/sense/vitest';
-export default withTestSelection({ test: { include: ['src/*.test.ts'] } });\n`,
+    'vitest.config.ts': `${VITEST_SELECTION}export default withTestSelection({ test: { include: ['src/*.test.ts'] } });\n`,
     [source]: original,
     [test]: initialTest,
   });

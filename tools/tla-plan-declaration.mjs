@@ -41,13 +41,15 @@ function witnessed(file, checks, replays) {
     if (ownTests || !imports.some(({ source }) => harness.test(source.value))) {
       throw new Error(`${file}: ${name} has to declare its tests with tools/tla-replay.ts alone`);
     }
+    const runners = new Set(imports.flatMap(({ source, specifiers }) => harness.test(source.value)
+      ? specifiers.filter(({ imported }) => ['replays', 'replaysTogether'].includes(imported?.name)).map(({ local }) => local.name) : []));
     const imported = new Map(imports.map(({ source, specifiers }) =>
       [resolve(dirname(replay), source.value), specifiers[0]?.local.name]));
     const reads = cases.filter((path) => imported.has(planPath(path)));
     if (reads.length === 0) throw new Error(`${file}: ${name} imports none of the plan's case files`);
     const handed = new Set(program.body.flatMap(({ type, expression }) =>
       type === 'ExpressionStatement' && expression.type === 'CallExpression'
-        && ['replays', 'replaysTogether'].includes(expression.callee.name) ? [expression.arguments[1]?.name] : []));
+        && runners.has(expression.callee.name) ? [expression.arguments[1]?.name] : []));
     for (const path of reads) {
       if (!handed.has(imported.get(planPath(path)))) throw new Error(`${file}: ${name} has to hand ${path} whole to the harness`);
       named.add(path);

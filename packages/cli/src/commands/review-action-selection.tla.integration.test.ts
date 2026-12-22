@@ -6,6 +6,8 @@ import { basename, delimiter, join, relative } from 'node:path';
 import { promisify } from 'node:util';
 import { expect, onTestFinished } from 'vitest';
 import { distinct, replays } from '../../../../tools/tla-replay.js';
+import { JEST_SELECTION } from '../../../../tools/jest-selection.js';
+import { VITEST_SELECTION } from '../../../../tools/vitest-selection.js';
 import { runReviewShell, stepNamed } from '../../../../tools/variance-action-review-steps.js';
 import { committedCheckout, repository } from './committed-checkout.fixture.js';
 import { git } from './review-fixture.js';
@@ -20,7 +22,7 @@ const runners = {
     program: 'node_modules/vitest/vitest.mjs',
     args: 'run --maxWorkers 1 --reporter=json --outputFile',
     config: 'vitest.config.mts',
-    wrapper: "import { withTestSelection } from '@variance-authority/sense/vitest';\nexport default withTestSelection({}, { suite: 'unit' });\n",
+    wrapper: VITEST_SELECTION + "export default withTestSelection({}, { suite: 'unit' });\n",
     extension: 'ts',
     source: (value: number) => `export function value() {\n  return ${value};\n}\n`,
     test: (name: string) => `import { expect, it } from 'vitest';\nimport { value } from '../src/${name}';\n`,
@@ -29,7 +31,7 @@ const runners = {
     program: 'node_modules/jest/bin/jest.js',
     args: '--runInBand --watchman=false --json --outputFile',
     config: 'jest.config.cjs',
-    wrapper: "const { withTestSelection } = require('@variance-authority/sense/jest');\nmodule.exports = withTestSelection({ transform: {} }, { suite: 'unit' });\n",
+    wrapper: JEST_SELECTION + "module.exports = withTestSelection({ transform: {} }, { suite: 'unit' });\n",
     extension: 'js',
     source: (value: number) => `exports.value = function value() {\n  return ${value};\n};\n`,
     test: (name: string) => `const { value } = require('../src/${name}');\n`,

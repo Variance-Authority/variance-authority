@@ -68,6 +68,12 @@ describe('what a plan has to declare', () => {
     expect(declare({ replays: [file] }).replays).toEqual([join(root, file)]);
   });
 
+  it('is refused for a replay that hands its cases to its own function under the harness\'s name', () => {
+    const file = 'own.tla.test.ts';
+    writeFileSync(join(root, file), `${HARNESS.replace('replays', 'distinct')}${CASES}const replays = () => {};\n${RUN}`);
+    expect(() => declare({ replays: [file] })).toThrow('plan.json: own.tla.test.ts has to hand __fixtures__/budget.cases.json whole to the harness');
+  });
+
   it.each([
     ['never hands over', ''],
     ['cuts down', RUN.replace('cases', 'cases.slice(1)')],

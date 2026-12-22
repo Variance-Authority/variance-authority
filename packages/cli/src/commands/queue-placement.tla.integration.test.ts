@@ -10,6 +10,7 @@ import { kept } from '@variance-authority/sense/suites';
 import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { expect, vi } from 'vitest';
 import { distinct, replaysTogether } from '../../../../tools/tla-replay.js';
+import { VITEST_SELECTION } from '../../../../tools/vitest-selection.js';
 import cases from './__fixtures__/queue-placement.cases.json' with { type: 'json' };
 import { handBase, receiveBase } from './carry-handed.js';
 import { GIT_SHARE, git, originAndCi, publishRaw } from './mainline-fixture.js';
@@ -49,7 +50,7 @@ replaysTogether('refuses a queue shard missing the record that priced its placem
 
   try {
     await symlink(join(repository, 'node_modules'), join(dir, 'node_modules'), 'dir');
-    await writeFile(config, "import { withTestSelection } from '@variance-authority/sense/vitest';\nexport default withTestSelection({ test: { globals: true } }, { suite: 'unit' });\n");
+    await writeFile(config, VITEST_SELECTION + "export default withTestSelection({ test: { globals: true } }, { suite: 'unit' });\n");
     const { ci: fork, origin } = await originAndCi(dir);
     await mkdir(join(fork, 'src'));
     await mkdir(join(fork, 'test'));

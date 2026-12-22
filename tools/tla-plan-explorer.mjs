@@ -82,8 +82,8 @@ async function runCheck(java, jar, directory, plan, check, index) {
   const config = join(directory, `${index}.cfg`);
   const refines = check.violates === undefined ? ['PROPERTY Refines'] : [];
   writeFileSync(config, `${[...plan.config, ...check.config, ...refines].join('\n')}\n`);
-  // A check lives for less than a second, so the JVM's optimising compiler and parallel collector
-  // cost it more than they return.
+  // A check lives for less than a second. With the optimising compiler and the parallel collector,
+  // the same checks take 72 s of processor time instead of 43 s.
   const run = await tlc(java, [
     '-XX:+UseSerialGC', '-XX:TieredStopAtLevel=1', '-Xmx512m', `-DTLA-Library=${dirname(plan.model)}`, '-cp', jar, 'tlc2.TLC', '-workers', '1',
     '-noGenerateSpecTE', '-metadir', join(directory, `states-${index}`), '-config', config, 'Held.tla',

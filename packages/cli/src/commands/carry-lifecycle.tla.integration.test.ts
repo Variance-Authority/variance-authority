@@ -12,8 +12,9 @@ import { decodeExecutionIndex } from '@variance-authority/sense/execution';
 import { kept, lastRunsOf, testPlaces } from '@variance-authority/sense/suites';
 import { readCommitRuns } from '@variance-authority/sense/commit-runs';
 import { readOwnLayer, testCoverageFile } from '@variance-authority/sense/record-location';
-import { expect, vi } from 'vitest';
+import { beforeAll, expect, vi } from 'vitest';
 import { distinct, replaysTogether } from '../../../../tools/tla-replay.js';
+import { VITEST_SELECTION } from '../../../../tools/vitest-selection.js';
 import lifecycle from './__fixtures__/carry-top-up-lifecycle.cases.json' with { type: 'json' };
 import queueCarry from './__fixtures__/queue-carry.cases.json' with { type: 'json' };
 import { handBase, receiveBase } from './carry-handed.js';
@@ -67,9 +68,14 @@ function casesIn(file: string, test: string) {
 
 const names = (file: string, test: string): string[] => casesIn(file, test).map((row) => row.name).sort();
 
-let lived: ReturnType<typeof liveThrough> | undefined;
-/** The one history both models describe: the queue model its partial fold, the top-up model its third push. */
-const history = () => lived ??= liveThrough();
+/**
+ * The one history both models describe: the queue model its partial fold, the top-up model its third push.
+ * It runs before either replay, so the record holds what it entered for both.
+ */
+let history: Awaited<ReturnType<typeof liveThrough>>;
+beforeAll(async () => {
+  history = await liveThrough();
+}, 120_000);
 
 const answersFor = <Answers>(scenario: string, byScenario: Readonly<Record<string, Answers>>): Answers => {
   const answers = byScenario[scenario];
@@ -77,15 +83,11 @@ const answersFor = <Answers>(scenario: string, byScenario: Readonly<Record<strin
   return answers;
 };
 
-replaysTogether('keeps observations through two top-ups and a rebase that removes an earlier edit', lifecycle, async (questions) => {
-  const { thirdPush } = await history();
-  return questions.map(({ scenario }) => answersFor(scenario, thirdPush));
-}, 120_000);
+replaysTogether('keeps observations through two top-ups and a rebase that removes an earlier edit', lifecycle, (questions) =>
+  questions.map(({ scenario }) => answersFor(scenario, history.thirdPush)));
 
-replaysTogether('lands what a partial shard ran, and only that', queueCarry, async (questions) => {
-  const { partialFold } = await history();
-  return questions.map(({ scenario }) => answersFor(scenario, partialFold));
-}, 120_000);
+replaysTogether('lands what a partial shard ran, and only that', queueCarry, (questions) =>
+  questions.map(({ scenario }) => answersFor(scenario, history.partialFold)));
 
 async function liveThrough() {
   const dir = await mkdtemp(join(tmpdir(), 'variance-carry-lifecycle-'));
@@ -123,7 +125,7 @@ async function liveThrough() {
 
   try {
     await symlink(join(repository, 'node_modules'), join(dir, 'node_modules'), 'dir');
-    await writeFile(config, "import { withTestSelection } from '@variance-authority/sense/vitest';\nexport default withTestSelection({ test: { globals: true } }, { suite: 'unit' });\n");
+    await writeFile(config, VITEST_SELECTION + "export default withTestSelection({ test: { globals: true } }, { suite: 'unit' });\n");
     const { ci: main, origin } = await originAndCi(dir);
     await mkdir(join(main, 'test'));
     await mkdir(join(main, 'src'));
