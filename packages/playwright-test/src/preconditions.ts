@@ -15,6 +15,9 @@
  * was declared; the running hook is the one whose location object the worker's
  * timeout slot holds. The same read counts the tests the tree declares, which
  * no filter has narrowed.
+ *
+ * That tree also says which fixtures the whole worker shares, which
+ * `runsForWorker` answers for the fixture that runs now.
  */
 
 import { existsSync } from 'node:fs';

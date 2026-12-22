@@ -1014,10 +1014,10 @@ test first asks for it, counts for that test alone: look it up in a worker fixtu
 instead. A spec that starts while a page another spec opened is still open is recorded as
 incomplete and runs next time, so close what a spec opens.
 The `request` fixture carries no journey, because a state you save from it would
-hold one. What the service ran for it arrives with the next journey the service
-serves. When none follows in that worker, the spec is recorded as incomplete and
-runs next time. What a handler runs after it has answered such a call can miss that
-journey, and is then not recorded: make a call like that from a page. No journey is on the context
+hold one. The service cannot say when it is done with such a call, so a spec that
+makes one is recorded as incomplete and runs every time. So is every spec of the
+worker when a hook or a worker fixture makes one. This holds for a call to any
+address, a service you do not record included. No journey is on the context
 while your code calls `storageState()` or `cookies()`, so a saved state holds only your suite's own
 cookies. A request the page sends to the service during such a call may leave
 without the journey: the spec is then recorded as incomplete and runs next time.
@@ -1031,7 +1031,8 @@ If you have an automatic worker fixture that asks the service for something, add
 `varianceFixtures`. One set up before them can still ask for something after recording ends.
 When it opened a page or a `request` context before recording started, every spec of that
 worker is recorded as incomplete and runs each time. What it opens for the first time
-in its own teardown is not noticed, and a spec can then be skipped over it.
+in its own teardown is not noticed, and a spec can then be skipped over it. The same is true
+when its teardown waits for work a test left the service doing: that work is not recorded.
 
 Nothing is written by the service. Its accounts are acknowledged over the same
 listener the announcements below use, under the same journey, and the run's only
@@ -1042,6 +1043,13 @@ log flushed after `end()`. The head reports that a request opened before the
 handler runs, so at teardown the worker waits up to five seconds for every
 opened request to report. One still open at that point retires the run the same
 way a silent head does, and the reason names the head.
+
+The worker does not wait for work the handler starts and does not return. That
+work is recorded under the test that asked for it while the worker is still
+running, and is not recorded after the worker has ended. A test that waits for
+work that a test in another file or another worker started can be skipped when
+that work's code changes:
+[what no record shows](https://variance-authority.dev/docs/selection-safety#what-no-record-shows).
 
 Nothing above happens when `heads` is empty, which is the default and the
 ordinary case. A suite driving one application has one instrumented process, and

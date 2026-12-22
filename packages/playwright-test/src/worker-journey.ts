@@ -9,9 +9,9 @@
  * no test owns, which every spec of the worker is kept for.
  *
  * A `request` context carries none: its jar is the suite's to save, and
- * Playwright offers no moment to take a cookie off before it is read. What the
- * service ran for it comes home with the next journey the service serves, so
- * the recorder is told of the call, and believes the spec whole only if one was.
+ * Playwright offers no moment to take a cookie off before it is read. The
+ * service never says when it is done with such a call, so no spec that made one
+ * is believed whole, whichever service the call was for.
  *
  * A fixture the worker shares is the worker's while a test runs too: the first
  * test to need it has it set up, and the next one finds it made.
@@ -28,7 +28,6 @@ interface WorkerListener {
   readonly runAfterCreateRequestContext: (context: object) => Promise<void>;
   readonly runBeforeCloseRequestContext?: (context: object) => Promise<void>;
   readonly onApiCallBegin?: (call: object, channel: { readonly type?: string; readonly method: string }) => void;
-  readonly onApiCallEnd?: (call: object) => void;
 }
 
 /** Playwright's client instrumentation, which hears of every context its worker makes. */
@@ -92,7 +91,7 @@ function ownerNow(recorder: ExecutionRecorder): string | undefined {
   return runsForWorker(testInfo) ? undefined : recorder.owner(testInfo);
 }
 
-/** No spec of the worker is whole: a call never answered, which no journey served since can bring home. */
+/** No spec of the worker is whole. */
 function loseWorker(recorder: ExecutionRecorder): void {
   recorder.uncarried();
 }
@@ -117,7 +116,6 @@ function betweenTests(recorder: ExecutionRecorder, minting: () => ReturnType<Exe
 export function startWorker(recorder: ExecutionRecorder, playwright: object, origin: string | undefined): () => Promise<void> {
   const { _instrumentation: instrumentation } = playwright as Instrumented;
   const bare = new Set<object>();
-  const calls = new Map<object, () => void>();
   const listener: WorkerListener = {
     // Heard before the test's own listener, which carries it by what this says.
     runAfterCreateBrowserContext: async (context) => {
@@ -129,15 +127,10 @@ export function startWorker(recorder: ExecutionRecorder, playwright: object, ori
     runBeforeCloseBrowserContext: async (context) => void (await workerOf(recorder).between?.leave(context)),
     runAfterCreateRequestContext: async (context) => void bare.add(context),
     runBeforeCloseRequestContext: async (context) => void bare.delete(context),
-    onApiCallBegin: (call, { type, method }) => {
+    onApiCallBegin: (_, { type, method }) => {
       // `context.request` makes the same call and is not told apart: with none
       // of the other kind open it is the only one there is.
-      if (type !== 'APIRequestContext' || method !== 'fetch' || bare.size === 0) return;
-      calls.set(call, recorder.uncarried(ownerNow(recorder)));
-    },
-    onApiCallEnd: (call) => {
-      calls.get(call)?.();
-      calls.delete(call);
+      if (type === 'APIRequestContext' && method === 'fetch' && bare.size > 0) recorder.uncarried(ownerNow(recorder));
     },
   };
   betweenTests(recorder, () => recorder.join(undefined, origin));

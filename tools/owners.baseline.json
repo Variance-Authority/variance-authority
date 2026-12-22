@@ -666,11 +666,6 @@
   },
   {
     "idiom": "fresh-page",
-    "at": "cases/journey-tracing-case/src/last-ask/seed.spec.mjs",
-    "count": 1
-  },
-  {
-    "idiom": "fresh-page",
     "at": "cases/journey-tracing-case/src/last-ask/teardown.spec.mjs",
     "count": 4
   },

@@ -260,6 +260,11 @@ trace a record or a file graph can read:
   test files, a file that reads what an earlier file's evaluation left runs
   nothing in the module:
   [a record needs a module graph per test file](selecting.md#a-record-needs-a-module-graph-per-test-file).
+- **Work another test started.** One test makes a service start a job, and a
+  test in another file or another Playwright worker waits for its result. The
+  record charges the job to the test that started it, or to none when that
+  test's worker ended before the job, so a change to the job's code can skip
+  the test that waits. Start the job in the test that waits for it.
 
 None of these is a doubt the run can detect, so none of them widens the run.
 

@@ -6,13 +6,11 @@
 
 import { enterModules, enteredModules, type EnteredModules, type ExecutedModule } from '@variance-authority/sense/journal';
 
-export interface Accumulated extends EnteredModules {
-  complete: boolean;
-}
+export type Accumulated = EnteredModules;
 
-/** An accumulation that has seen nothing yet, and so has missed nothing. */
+/** An accumulation that has seen nothing yet. */
 export function accumulation(): Accumulated {
-  return { ...enteredModules(), complete: true };
+  return enteredModules();
 }
 
 /** Fold one drained window into an accumulation, keeping each way a region was entered apart. */

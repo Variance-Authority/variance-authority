@@ -117,16 +117,11 @@ export function createExecutionRecorder(
   // another process, and a listener nobody can find is a port for nothing.
   const journeys = driveJourneys(wire);
   const reports = journeys.reports;
-  // Held apart from the accumulation rather than on it, because a head-only
-  // run has no page journal to hang the verdict from and the verdict is the
-  // same fact either way.
-  const retire = (owner: string): void => {
-    failed.add(owner);
-    const accumulated = owners.get(owner);
-    if (accumulated !== undefined) accumulated.complete = false;
-  };
-  // The calls no journey was on, each with how many reports were in once it was answered.
-  const uncarried: { readonly owner: string | undefined; after: number }[] = [];
+  // The one place a spec's verdict is kept: it can be given before the page
+  // has reported anything, or where no page ever does.
+  const retire = (owner: string): void => void failed.add(owner);
+  // Whether the worker itself called with no journey: every spec it runs is retired, also one not declared yet.
+  let workerUncarried = false;
   // The cases whose story is missing a document, until it is written.
   const lostCases = new Set<string>();
   let seen = false;
@@ -208,9 +203,9 @@ export function createExecutionRecorder(
     },
 
     uncarried: (owner) => {
-      const call = { owner, after: Infinity };
-      if (heads.length > 0) uncarried.push(call);
-      return () => void (call.after = reports.length);
+      if (heads.length === 0) return;
+      if (owner === undefined) workerUncarried = true;
+      else retire(owner);
     },
 
     declares: (testInfo, tests) => {
@@ -248,13 +243,7 @@ export function createExecutionRecorder(
       try {
         listener?.close();
         await journeys.settled();
-        for (const { owner, after } of uncarried) {
-          // A scope opened since, and not one that settled since: it may have
-          // taken what the head held before the call was answered.
-          const served = new Set(reports.slice(after).filter(({ opened }) => opened !== undefined).map(({ head }) => head));
-          if (heads.every((head) => served.has(head))) continue;
-          for (const each of owner === undefined ? declared.keys() : [owner]) retire(each);
-        }
+        if (workerUncarried) for (const owner of declared.keys()) retire(owner);
         await contribute();
       } finally {
         // Only a listener this recorder opened for itself: one it was handed
@@ -377,7 +366,7 @@ export function createExecutionRecorder(
     for (const [owner, accumulated] of owners) {
       subjects.push({
         owner,
-        complete: accumulated.complete && stitched.complete,
+        complete: !failed.has(owner) && stitched.complete,
         ...(spent.has(owner) ? { duration: spent.get(owner)! } : {}),
         ...(began.has(owner) ? { start: began.get(owner)! } : {}),
         ...(laned.has(owner) ? { lane: laned.get(owner)! } : {}),

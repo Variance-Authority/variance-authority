@@ -17,10 +17,7 @@ function worker() {
     owner: () => OWNER,
     join: async () => ({ journey: `j${(minted += 1)}`, cookies: [{ name: 'journey', value: `j${minted}`, url: 'http://shop.test' }] }),
     mark: (owner: string, complete: boolean) => void told.push(`${owner} ${complete ? 'whole' : 'incomplete'}`),
-    uncarried: (owner = 'the worker') => {
-      told.push(`${owner} called`);
-      return () => told.push(`${owner} answered`);
-    },
+    uncarried: (owner = 'the worker') => void told.push(`${owner} called`),
   } as unknown as ExecutionRecorder;
   const playwright = { _instrumentation: { addListener: (it: Told) => listeners.add(it), removeListener: (it: Told) => listeners.delete(it) } };
   const tell = async (event: string, ...args: unknown[]): Promise<void> => {
@@ -68,7 +65,6 @@ describe('a worker, while no test runs', () => {
     const call = {};
     const fetch = { type: 'APIRequestContext', method: 'fetch' };
     await tell('onApiCallBegin', call, fetch);
-    await tell('onApiCallEnd', call);
     // With no context of its own open, the call is `context.request`'s, which carries the journey.
     expect(told).toEqual([]);
 
@@ -76,10 +72,9 @@ describe('a worker, while no test runs', () => {
     await tell('runAfterCreateRequestContext', request);
     await tell('onApiCallBegin', call, fetch);
     expect(told).toEqual(['the worker called']);
-    await tell('onApiCallEnd', call);
     await tell('runBeforeCloseRequestContext', request);
     await tell('onApiCallBegin', call, fetch);
-    expect(told).toEqual(['the worker called', 'the worker answered']);
+    expect(told).toEqual(['the worker called']);
   });
 
   it.each([

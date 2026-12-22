@@ -73,12 +73,11 @@ export interface ExecutionRecorder {
    */
   readonly join: (owner: string | undefined, origin?: string, subject?: ObservedTest) => Promise<MintedJourney | undefined>;
   /**
-   * Say that `owner` called a service without a journey, and by the function
-   * returned that the call was answered. What a head ran for it comes home with
-   * the next journey that head serves; where none does, `owner` is incomplete.
-   * With no `owner` the call was the worker's, and then every spec of it is.
+   * Say that `owner` called a service without a journey, so it is incomplete:
+   * no head says when it is done with such a call. With no `owner` the call was
+   * the worker's, and then every spec of it is.
    */
-  readonly uncarried: (owner?: string) => () => void;
+  readonly uncarried: (owner?: string) => void;
   /**
    * The owner key for one test, against the root this recorder was given.
    *

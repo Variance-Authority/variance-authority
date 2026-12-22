@@ -37,8 +37,7 @@ describe('a worker whose run names heads', () => {
   });
 
   it.each([
-    ['whole once every head served a journey after it', ['api', 'tax'], ['api', 'tax'], true],
-    ['incomplete while one head served none after it', ['api', 'tax'], ['api'], false],
+    ['incomplete, though every head served a journey after it', ['api', 'tax'], ['api', 'tax'], false],
     ['whole when it made no such call', ['api', 'tax'], undefined, true],
   ])('takes a spec that called without a journey as %s', async (_, heads, after, complete) => {
     await inRoot(async (root) => {
@@ -52,7 +51,7 @@ describe('a worker whose run names heads', () => {
         service.deliver('journeys', { version: 1, instrumentation: INSTRUMENTATION, head, scope: 'journey', opened: 1, settled: 1, modules: [] });
 
       for (const head of heads) await serve(head);
-      if (after !== undefined) recorder.uncarried(owner)();
+      if (after !== undefined) recorder.uncarried(owner);
       for (const head of after ?? []) await serve(head);
       await recorder.note(pageReporting({ instrumentation: INSTRUMENTATION, modules: [{ id, hits: [0], shared: [0] }] }), owner);
       recorder.mark(owner, true);
