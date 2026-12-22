@@ -233,8 +233,13 @@ That is the case *Record before you review* warns about, made safe the same
 way: the record names the commit it was made at, and the changed lines are
 paired with it through the diff from that commit, not read as if they had not
 moved. So a line says which cases stood on the function before the change,
-which is the right place to start reading, and code the change wrote shows as
-*new, not run yet* rather than as uncovered. A suite you ran on the change
+which is the right place to start reading, and a function whose lines the
+change rewrote whole shows as *new, not run yet* rather than as uncovered. A
+function the change added is not named until a suite runs it, because the
+record holds no such function. A file whose recorded lines cannot be placed in
+your checkout has a line that gives the reason, and a summary with no function
+to name counts it: *no changed function named, 1 changed file with no place for
+its recorded lines*. A suite you ran on the change
 answers alone for every changed file it read, since an older record's cases reached
 the old code; where the block reads both, a summary with no gap counts what
 only an older record reached, and its lines say *in the record*. What CI's run did

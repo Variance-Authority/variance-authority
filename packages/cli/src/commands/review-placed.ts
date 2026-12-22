@@ -29,15 +29,17 @@ export type Drifted = ReadonlyMap<string, Drift>;
 /**
  * The files of `now` whose regions in `index`, the case index read from
  * `record`, are not at the tree's lines, by the placement `covering --file`
- * answers with ({@link placeCases}). A file the record holds no row for is not
+ * answers with ({@link placeCases}). A file the index holds no region of is not
  * one.
  */
 export async function driftedIn(record: string, root: string, now: ReadonlyMap<string, readonly LineRange[]>, index: ExecutionIndex): Promise<Drifted> {
   const texts = new Map<string, string>();
-  for (const file of now.keys()) {
+  for (const { file } of index.modules) {
+    if (!now.has(file)) continue;
     const text = await readFile(resolve(root, file), 'utf8').catch(() => undefined);
     if (text !== undefined) texts.set(file, text);
   }
+  if (texts.size === 0) return new Map();
   return new Map([...placeCases(record, root, texts, index.modules)].flatMap(([file, placement]): [string, Drift][] => {
     const { frame, at, place, cutApart } = placement;
     if (cutApart === true) return [[file, { place, unplaced: "the record's cases were cut from another text than its rows" }]];

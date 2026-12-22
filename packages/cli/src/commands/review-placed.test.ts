@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { afterEach, describe, expect, it } from 'vitest';
 import { DISCOUNTS, block, changed } from './review-fixture.js';
@@ -31,6 +32,13 @@ describe('a record placed at the lines of the tree', () => {
     const { root } = await changed({ suites: ['unit'] });
     const now = new Map([['src/removed.ts', [{ start: 1, end: 3 }]]]);
 
-    expect([...await driftedIn(testCoverageFile(root, { suite: 'unit' }), root, now, { tests: [], modules: [] })]).toEqual([]);
+    expect([...await driftedIn(testCoverageFile(root, { suite: 'unit' }), root, now, { tests: [], modules: [{ file: 'src/removed.ts', blocks: [] }] })]).toEqual([]);
+  });
+
+  it('does not read the record for a changed file it holds no case of', async () => {
+    const { root } = await changed({ suites: ['unit'] });
+    const now = new Map([['src/total.ts', [{ start: 1, end: 3 }]]]);
+
+    expect([...await driftedIn(join(root, 'no-record.vatc'), root, now, { tests: [], modules: [] })]).toEqual([]);
   });
 });
